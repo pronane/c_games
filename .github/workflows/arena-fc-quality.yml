@@ -113,7 +113,7 @@ jobs:
   benchmarks:
     name: Benchmarks (performance + gameplay vs base)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out this change
         uses: actions/checkout@v4
@@ -155,10 +155,13 @@ jobs:
             fi
             (cd head/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll perf --reps 5 --out "$out/head_perf_$i.json" > /dev/null)
           done
+          # Gameplay is deterministic (CPU time doesn't matter), so base and head run side
+          # by side: 64 real-time matches take ~6.5 min each.
           if [ -d base/arena-fc ]; then
-            (cd base/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/base_gameplay.json" > /dev/null)
+            (cd base/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/base_gameplay.json" > /dev/null) &
           fi
           (cd head/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/head_gameplay.json" > /dev/null)
+          wait
       - name: Compare with the base
         run: |
           out="$RUNNER_TEMP/bench"
