@@ -72,6 +72,15 @@ public static class GraphicsReport
             }
         heights.Sort();
         r["players_in_shot"] = heights.Count;
+        if (cam != null)
+        {
+            // The framing: image metrics are only comparable between shots with the same one.
+            var t = cam.GlobalTransform;
+            var fwd = -t.Basis.Z;
+            r["camera_pos"] = new[] { Math.Round(t.Origin.X, 3), Math.Round(t.Origin.Y, 3), Math.Round(t.Origin.Z, 3) };
+            r["camera_fwd"] = new[] { Math.Round(fwd.X, 4), Math.Round(fwd.Y, 4), Math.Round(fwd.Z, 4) };
+            r["camera_fov"] = Math.Round(cam.Fov, 2);
+        }
         r["player_height_px_median"] = heights.Count > 0 ? Math.Round(heights[heights.Count / 2], 1) : 0.0;
         r["player_height_px_max"] = heights.Count > 0 ? Math.Round(heights[^1], 1) : 0.0;
         r["player_height_frac_median"] = heights.Count > 0 ? Math.Round(heights[heights.Count / 2] / img.GetHeight(), 4) : 0.0;
