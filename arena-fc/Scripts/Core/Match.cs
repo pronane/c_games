@@ -188,6 +188,23 @@ public sealed class PlayerState
 public sealed class BallState
 {
     public Vector3 Pos, Vel, Spin, PassTarget;
+    /// <summary>Physical angular velocity (rad/s, world axes). Ground contact couples it
+    /// to Vel (skid-to-roll); the view draws the ball's rotation from it. Spin above is
+    /// the separate aerodynamic curve term that drives Magnus.</summary>
+    public Vector3 Roll;
+    /// <summary>Seconds since the carrier last touched the ball (dribbling).</summary>
+    public float SinceTouch;
+    /// <summary>While carried, the ball's own rolling velocity between touches. Vel keeps
+    /// meaning "moves with the carrier" for everything that reads it (AI, prediction).</summary>
+    public Vector3 CarryVel;
+    /// <summary>While carried, where the ball really is in its touch cycle (drawn by the
+    /// view). Pos holds the carrier's close-control spot for the rest of the simulation.</summary>
+    public Vector3 CarryPos;
+    /// <summary>Carry touch cycle: the ball's lead ahead of the carrier at the last touch
+    /// (m) and how much faster than him it left his foot (m/s).</summary>
+    public float CarryLead, CarryGap;
+    /// <summary>Player whose carry the fields above belong to (-1 none).</summary>
+    public int CarryOwner = -1;
     public int Owner = -1;
     public int LastTouch = -1, LastTouchSide = -1, PassFrom = -1, PassReceiver = -1;
     public Vector3 LastTouchPos;
@@ -504,7 +521,9 @@ public sealed partial class MatchEngine
             if (isPass) State.Passes[actor.Team]++;
             b.Owner = -1;
             b.Vel = b.PendingVel;
+            b.CarryOwner = -1;
             b.Spin = b.PendingSpin;
+            b.Roll = LaunchRoll(b.Vel);
             b.Pos = b.PendingPos;
             b.FreeTime = 0;
             b.NoPickup = b.PendingNoPickup;
@@ -569,7 +588,7 @@ public sealed partial class MatchEngine
     {
         State.Ball.Pos = new Vector3(0, Mx.BallRadius, 0);
         State.Ball.Vel = Vector3.Zero;
-        State.Ball.Spin = Vector3.Zero;
+        State.Ball.Spin = Vector3.Zero; State.Ball.Roll = Vector3.Zero;
         State.Ball.Owner = -1;
         State.Ball.HasPending = false; State.Ball.PendingKind = 0; State.Ball.PendingFrom = -1;
         State.Ball.FreeTime = 0;
@@ -1040,48 +1059,31 @@ public sealed partial class MatchEngine
             }
             else
             {
-                Vector3 f = Mx.Norm(Mx.Flat(owner.Facing));
-                if (f.LengthSquared() < .1f) f = new Vector3(1, 0, 0);
-                float bob = MathF.Sin(_globalTime * 13f) * .012f;
-                // Phase 0.3 dribble touch interval: lead grows with speed
-                // (0.15m close control -> 0.60m sprint) with alternating touches.
-                // Sprinting adds a knock-on (ball pushed ahead faster than the runner).
-                float planar = Mx.Flat(owner.Vel).Length();
-                float speedT = Mx.Clamp(planar / 6f, 0f, 1f);
-                float touch = MathF.Sin(owner.AnimPhase * 2f) * (0.03f + speedT * 0.05f);
-                float lead = owner.Dribbling
-                    ? Mx.Lerp(0.12f, 0.35f, speedT) + touch * 0.6f
-                    : Mx.Lerp(0.15f, 0.60f, speedT) + touch;
-                if (owner.Sprinting && planar > 4.5f) lead += 0.08f; // knock-on
-                Vector3 side = owner.Dribbling
-                    ? new Vector3(-f.Z, 0, f.X) * MathF.Sin(owner.AnimPhase) * .14f
-                    : Vector3.Zero;
-                S.Ball.Pos = owner.Pos + f * lead + side + new Vector3(0, Mx.BallRadius + bob, 0);
+                CarryBall(owner, dt);
                 // A carried ball that crosses a line is released so BallPhysics can rule
                 // on it this tick: dribbling into the net used to be no goal, and
                 // dribbling over the touchline was never out of play.
                 // A keeper holding the ball only takes it over his line if he goes over
                 // himself (a catch on the line put the held ball 0.4 m behind it: own goal).
                 Vector3 lineCheck = owner.IsKeeper ? owner.Pos : S.Ball.Pos;
-                if (!owner.MustPlayBall // a throw-in taker stands behind the line by law
+                if (S.Ball.Owner == owner.Index && !owner.MustPlayBall // a throw-in taker stands behind the line by law
                     && (MathF.Abs(lineCheck.X) > Mx.HalfLength + .02f || MathF.Abs(lineCheck.Z) > Mx.HalfWidth + .2f))
                 {
                     S.Ball.Owner = -1;
-                    S.Ball.Vel = owner.Vel;
+                    S.Ball.Vel = owner.IsKeeper || owner.MustPlayBall ? owner.Vel : S.Ball.CarryVel;
+                    S.Ball.CarryOwner = -1;
                     S.Ball.FreeTime = 0f;
+                }
+                if (S.Ball.Owner == owner.Index)
+                {
                     S.Ball.LastTouch = owner.Index;
                     S.Ball.LastTouchSide = owner.Team;
+                    S.Ball.LastTouchPos = S.Ball.Pos;
                 }
-                // Knock-on: sprinting pushes the ball slightly ahead of the runner.
-                S.Ball.Vel = owner.Sprinting && planar > 4.5f ? owner.Vel * 1.12f : owner.Vel;
-                S.Ball.Spin = Vector3.Zero;
-                S.Ball.LastTouch = owner.Index;
-                S.Ball.LastTouchSide = owner.Team;
-                S.Ball.LastTouchPos = S.Ball.Pos;
                 S.PossessionTime[owner.Team] += dt;
             }
         }
-        if (S.Ball.Owner < 0) BallPhysics(dt);
+        if (S.Ball.Owner < 0) { S.Ball.CarryOwner = -1; BallPhysics(dt); }
         // While a first-touch capture is pending, nobody else may steal the ball.
         if (!S.Ball.HasPending) TryPossession(dt);
         EnforceRestartLaws(dt);
@@ -2865,7 +2867,7 @@ public sealed partial class MatchEngine
         State.Ball.Pos = Mx.Clamp(pos.X, -Mx.HalfLength + 1f, Mx.HalfLength - 1f) * Vector3.UnitX
                         + new Vector3(0, Mx.BallRadius, Mx.Clamp(pos.Z, -zLimit, zLimit));
         State.Ball.Vel = Vector3.Zero;
-        State.Ball.Spin = Vector3.Zero;
+        State.Ball.Spin = Vector3.Zero; State.Ball.Roll = Vector3.Zero;
         State.Ball.NoPickup = 0;
         int best = -1; float bd = float.MaxValue;
         if (penalty && Options.Mode == 3)
@@ -3198,19 +3200,6 @@ public sealed partial class MatchEngine
         if (planar > .15f) p.Facing = Mx.Norm(Mx.Lerp(p.Facing, Mx.Flat(p.Vel), MathF.Min(1f, dt * 7f)));
         else if (State.Ball.Owner == p.Index || p.IsKeeper) p.Facing = Mx.Norm(Mx.Lerp(p.Facing, Mx.FlatDir(p.Pos, GoalPos(p.Team)), MathF.Min(1f, dt * 5f)));
         p.AnimPhase += dt * (2.2f + planar * (p.Sprinting ? 1.9f : 1.5f) + (p.Dribbling ? 3.2f : 0f));
-        // Phase 2.2: dribble touch interval — ball stays close, periodic
-        // touches keep it glued.  Faster when sprinting, slower when jogging.
-        if (p.Dribbling && State.Ball.Owner == p.Index)
-        {
-            p.DribbleTouchTimer -= dt;
-            if (p.DribbleTouchTimer <= 0f)
-            {
-                p.DribbleTouchTimer = sprint ? .28f : .45f;
-                // Small touch: nudge the ball forward (visual only, owner stays).
-                Vector3 touchDir = Mx.FlatDir(p.Pos, p.Pos + Mx.Flat(p.Facing) * 2f);
-                State.Ball.Pos = p.Pos + touchDir * .35f + new Vector3(0, Mx.BallRadius, 0);
-            }
-        }
         if (p.ActionTimer <= 0) p.Action = planar > 1.2f ? "run" : "idle";
         // Personal space prevents target convergence from turning into a stack.
         // The coordinated press assignment above leaves more players on shape.
@@ -3236,8 +3225,23 @@ public sealed partial class MatchEngine
 
     /// <summary>Speed-proportional rolling drag (1/s) on grass.</summary>
     public const float RollDrag = .30f;
-    /// <summary>Constant rolling resistance (m/s²) on grass.</summary>
-    public const float RollResistance = 1.0f;
+    /// <summary>Constant rolling resistance (m/s²) on dry grass. Tuned to the FIFA
+    /// Quality ball-roll test: released from a 1 m ramp (about 3.4 m/s) a ball rolls
+    /// 4-10 m. 0.6 gives about 4.8 m (1.0 gave 3.6 m: the ball died too soon).</summary>
+    public const float RollResistance = 0.6f;
+
+    /// <summary>A ball's angular velocity as it leaves the foot. Ground passes are
+    /// struck through the top half and roll at once; driven low balls carry some
+    /// forward roll; lofted balls leave with little, so they skid and lose pace on
+    /// landing until friction spins them up.</summary>
+    public static Vector3 LaunchRoll(Vector3 vel)
+    {
+        Vector3 rolling = ArenaFC.Core.Football.BallTrajectory.RollingSpinFor(new Vector3(vel.X, 0f, vel.Z));
+        if (vel.Y < .5f) return rolling;
+        return vel.Y > 3f ? rolling * LoftedLaunchRoll : rolling * .5f;
+    }
+    /// <summary>Forward roll a lofted ball leaves the foot with, as a fraction of rolling.</summary>
+    public const float LoftedLaunchRoll = .5f;
 
     /// <summary>Launch speed for a ground ball to cover <paramref name="dist"/> metres
     /// and still be travelling at <paramref name="arrive"/> m/s when it gets there,
@@ -3255,13 +3259,186 @@ public sealed partial class MatchEngine
         return lo;
     }
 
+    // ---- #349 Dribbling: real touches, the ball rolls free in between ----
+    /// <summary>Touches taken while carrying the ball (telemetry, not match state).</summary>
+    public int DribbleTouches;
+    /// <summary>Carries that ended because a touch ran too far or an opponent reached
+    /// the ball between touches (telemetry).</summary>
+    public int HeavyTouchLosses;
+    /// <summary>Ball-to-carrier distances (m) sampled while carrying above 5.5 m/s, for the
+    /// dribble benchmark. Only recorded when <see cref="RecordDribbleSamples"/> is set.</summary>
+    public readonly List<float> SprintCarryDistances = new();
+    public bool RecordDribbleSamples;
+
+    /// <summary>Time between touches (s) when carrying at <paramref name="speedT"/> of
+    /// top speed: close control ~0.4 s, jog ~0.7 s, sprint ~1.1 s (a touch every 3-5
+    /// strides), and a knock-on sprint longer still.</summary>
+    internal static float TouchInterval(float speedT, bool closeControl, bool knockOn)
+    {
+        float t = closeControl ? Mx.Lerp(.35f, .6f, speedT) : Mx.Lerp(.45f, 1.1f, speedT);
+        return knockOn ? t * 1.45f : t;
+    }
+
+    /// <summary>The carrier's ball.  It used to be re-placed a fixed 0.15-0.68 m in front
+    /// of him every tick, moving at exactly his speed, so it looked glued on.  Now he
+    /// touches it on every few strides: each touch sends it ahead faster than he is
+    /// running, it slows at the #401 rolling rate (closed form, along his line) and he
+    /// catches it for the next touch.  Its true speed drives the spin the view draws.
+    /// Held at the foot instead for a keeper's hands, a set piece, standing still,
+    /// shielding, or the wind-up of a pass or shot.  A heavy touch can be lost.</summary>
+    private void CarryBall(PlayerState owner, float dt)
+    {
+        var b = State.Ball;
+        Vector3 f = Mx.Norm(Mx.Flat(owner.Facing));
+        if (f.LengthSquared() < .1f) f = new Vector3(1, 0, 0);
+        float planar = Mx.Flat(owner.Vel).Length();
+        float speedT = Mx.Clamp(planar / 7f, 0f, 1f);
+        Vector3 dir = planar > .3f ? Mx.Norm(Mx.Flat(owner.Vel)) : f;
+        bool releasing = b.HasPending && b.PendingKind == 1 && b.PendingFrom == owner.Index;
+        bool held = owner.IsKeeper || owner.MustPlayBall || owner.Shielding || releasing || planar < .9f;
+        b.Spin = Vector3.Zero;
+        if (b.CarryOwner != owner.Index)
+        {
+            // New carry: start from wherever the ball is relative to him.
+            b.CarryOwner = owner.Index;
+            b.CarryPos = b.Pos;
+            b.CarryLead = Mx.Clamp(Vector3.Dot(Mx.Flat(b.Pos - owner.Pos), dir), .25f, 1.2f);
+            b.CarryGap = 0f;
+            b.SinceTouch = 0f;
+        }
+        b.SinceTouch += dt;
+        float lead;
+        Vector3 relVel;
+        if (held)
+        {
+            float footLead = owner.IsKeeper ? .4f : Vector3.Dot(Mx.Flat(FootBallSpot(owner) - owner.Pos), dir);
+            // Drawn in to the foot over a few frames (a set-up touch), never teleported.
+            b.CarryLead += (footLead - b.CarryLead) * (owner.IsKeeper || owner.MustPlayBall ? 1f : 1f - MathF.Exp(-12f * dt));
+            b.CarryGap = 0f; b.SinceTouch = 0f;
+            lead = b.CarryLead;
+            relVel = Vector3.Zero;
+        }
+        else
+        {
+            // Rolling deceleration at his speed (#401: resistance + drag + air).
+            float decel = RollResistance + RollDrag * planar + .0035f * planar * planar;
+            float t = b.SinceTouch;
+            float gNow = b.CarryGap - decel * t;          // ball speed relative to him
+            lead = b.CarryLead + b.CarryGap * t - .5f * decel * t * t;
+            float touchAt = .38f + .1f * speedT;           // ball back at the striking foot
+            if ((lead <= touchAt && gNow <= 0f && t > .12f) || lead < .2f)
+            {
+                // Touch: lengths shrink under pressure; a knock-on needs space ahead.
+                float nearestOpp = 99f;
+                foreach (var q in State.Players)
+                    if (q.Team != owner.Team && !q.SentOff) nearestOpp = MathF.Min(nearestOpp, Mx.FlatDist(q.Pos, owner.Pos));
+                float pressure = Mx.Clamp((5f - nearestOpp) / 3.5f, 0f, 1f);
+                bool close = owner.Dribbling || pressure > .6f;
+                bool knock = planar > 5.5f && pressure < .2f;
+                float interval = TouchInterval(speedT, close, knock) * (1f - .55f * pressure);
+                // Touch quality: technique and archetype set the error; pressure adds to it.
+                float skill = Mx.Clamp(owner.Spec.Passing * .7f + (owner.Spec.Archetype == Archetype.Controlled ? .25f : .1f), .2f, 1f);
+                float paceNoise = 1f + TouchNoise(owner.Index) * ((1f - skill) * .3f + (nearestOpp < 2.5f ? .12f : 0f)) * speedT;
+                // A ball sent g faster than him opens a gap of g^2/2a and is caught after 2g/a.
+                b.CarryLead = MathF.Max(lead, touchAt);
+                b.CarryGap = decel * interval * .5f * MathF.Max(.5f, paceNoise);
+                b.SinceTouch = 0f;
+                lead = b.CarryLead;
+                gNow = b.CarryGap;
+                DribbleTouches++;
+            }
+            relVel = dir * gNow;
+            if (RecordDribbleSamples && planar > 5.5f) SprintCarryDistances.Add(Mx.FlatDist(b.CarryPos, owner.Pos));
+            // Lost it: a heavy touch ran too far, or an opponent got to the ball first.
+            if (lead > 4.2f) { PlaceCarried(owner, dir, lead, relVel); LoseCarry(owner); return; }
+            // (a normal knock-on stays under ~1.3 m; 1.6 m is a genuinely heavy touch)
+            if (lead > 1.6f)
+            {
+                Vector3 ballAt = owner.Pos + dir * lead;
+                foreach (var q in State.Players)
+                {
+                    if (q.Team == owner.Team || q.SentOff || !IsActive(q) || q.TackleLock > 0f) continue;
+                    if (Mx.FlatDist(q.Pos, ballAt) < .6f) { PlaceCarried(owner, dir, lead, relVel); LoseCarry(owner); return; }
+                }
+            }
+        }
+        PlaceCarried(owner, dir, lead, relVel);
+    }
+
+    /// <summary>Put the carried ball <paramref name="lead"/> m along his line, eased so a
+    /// change of direction swings it round over a few frames instead of snapping.</summary>
+    private void PlaceCarried(PlayerState owner, Vector3 dir, float lead, Vector3 relVel)
+    {
+        var b = State.Ball;
+        // The real ball (drawn, spun, and lost on a heavy touch): ease its offset from him
+        // (not its absolute position, which would make it trail at running pace), so a
+        // turn swings it round over a few frames.
+        Vector3 prevOffset = Mx.Flat(b.CarryPos - (owner.Pos - owner.Vel * Dt));
+        Vector3 wantOffset = dir * lead;
+        float k = owner.IsKeeper || owner.MustPlayBall ? 1f : 1f - MathF.Exp(-20f * Dt);
+        Vector3 offset = prevOffset + (wantOffset - prevOffset) * k;
+        b.CarryPos = owner.Pos + offset + new Vector3(0, Mx.BallRadius, 0);
+        b.CarryVel = Mx.Flat(owner.Vel) + relVel; // what it is really doing on the grass
+        b.Roll = ArenaFC.Core.Football.BallTrajectory.RollingSpinFor(b.CarryVel);
+        // What the rest of the simulation reads while he has it: his close-control spot,
+        // exactly where the glued ball used to be, moving with him.  The AI's pressing,
+        // spacing, prediction and law checks are tuned to it, so possession plays out as
+        // before while the ball you see is touched on and rolls (#349).
+        b.Pos = FootBallSpot(owner);
+        b.Vel = owner.Sprinting && Mx.Flat(owner.Vel).Length() > 4.5f ? owner.Vel * 1.12f : owner.Vel;
+    }
+
+    /// <summary>The carrier's close-control spot: 0.15-0.6 m along his facing by speed,
+    /// with the stride's touch rhythm (and a dribbler's side to side) - where the old glued
+    /// ball was drawn.  Ball.Pos holds it while he has the ball (see PlaceCarried).</summary>
+    internal Vector3 FootBallSpot(PlayerState owner)
+    {
+        Vector3 f = Mx.Norm(Mx.Flat(owner.Facing));
+        if (f.LengthSquared() < .1f) f = new Vector3(1, 0, 0);
+        float planar = Mx.Flat(owner.Vel).Length();
+        float speedT = Mx.Clamp(planar / 6f, 0f, 1f);
+        float touch = MathF.Sin(owner.AnimPhase * 2f) * (0.03f + speedT * 0.05f);
+        float lead = owner.Dribbling ? Mx.Lerp(0.12f, 0.35f, speedT) + touch * 0.6f : Mx.Lerp(0.15f, 0.60f, speedT) + touch;
+        if (owner.Sprinting && planar > 4.5f) lead += 0.08f;
+        Vector3 side = owner.Dribbling ? new Vector3(-f.Z, 0, f.X) * MathF.Sin(owner.AnimPhase) * .14f : Vector3.Zero;
+        float bob = MathF.Sin(_globalTime * 13f) * .012f;
+        return owner.Pos + f * lead + side + new Vector3(0, Mx.BallRadius + bob, 0);
+    }
+
+    /// <summary>Deterministic touch-quality noise in [-1, 1] from the tick and the player,
+    /// so dribbling does not draw from (and reshuffle) the match's random stream.</summary>
+    private float TouchNoise(int player)
+    {
+        uint h = (uint)_tick * 2654435761u ^ (uint)(player + 1) * 2246822519u ^ (uint)Options.Seed * 3266489917u;
+        h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+        return (h & 0xFFFFFF) / (float)0x800000 - 1f;
+    }
+
+    /// <summary>The carrier no longer has the ball: it is loose, and the normal pickup
+    /// decides who gets it next (often the opponent who reached it).</summary>
+    private void LoseCarry(PlayerState owner)
+    {
+        var b = State.Ball;
+        b.Owner = -1;
+        b.Pos = b.CarryPos;
+        b.Vel = b.CarryVel;
+        b.CarryOwner = -1;
+        b.FreeTime = 0f;
+        b.NoPickup = 0f;
+        b.LastTouch = owner.Index;
+        b.LastTouchSide = owner.Team;
+        b.PassFrom = -1; b.PassReceiver = -1;
+        owner.PossessionLock = MathF.Max(owner.PossessionLock, .15f);
+        HeavyTouchLosses++;
+    }
+
     private void BallPhysics(float dt)
     {
         var b = State.Ball;
         b.FreeTime += dt;
         // Shared authoritative core integration (gravity, Magnus, knuckleball,
         // drag, wind, air/ground friction, bounce). Collisions/outcomes below.
-        ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, dt,
+        ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, ref b.Roll, dt,
             Weather.Raining, Weather.WindX, Weather.WindZ, Rng.Signed);
 
         // --- Posts and crossbar ---
@@ -3581,6 +3758,7 @@ public sealed partial class MatchEngine
             b.Owner = best;
             b.Vel = Vector3.Zero;
             b.Spin = Vector3.Zero;
+            b.Roll = Vector3.Zero;
             b.FreeTime = 0;
             p.PossessionLock = .12f;
             b.LastTouch = best; b.LastTouchSide = p.Team; b.LastTouchPos = b.Pos;
@@ -3692,7 +3870,7 @@ public sealed partial class MatchEngine
 
     private ArenaFC.Core.Football.BallTrajectory PredictBall(float horizonSeconds)
         => ArenaFC.Core.Football.BallTrajectory.Predict(State.Ball.Pos, State.Ball.Vel, State.Ball.Spin, horizonSeconds,
-            Weather.Raining, Weather.WindX, Weather.WindZ);
+            Weather.Raining, Weather.WindX, Weather.WindZ, State.Ball.Roll);
     public int TacticalRoleChanges;
     public int TacticalPressAssignments;
     public int TacticalCoverAssignments;

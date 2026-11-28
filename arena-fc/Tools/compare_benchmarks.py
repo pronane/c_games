@@ -115,6 +115,8 @@ def main(argv=None):
             continue
         if "min" in rule and h < rule["min"]:
             ok = False
+        if "max" in rule and h > rule["max"]:
+            ok = False
         if "max_increase" in rule and b is not None and h > b + rule["max_increase"]:
             ok = False
         if not ok:

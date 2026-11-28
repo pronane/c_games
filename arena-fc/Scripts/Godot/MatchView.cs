@@ -78,6 +78,8 @@ public partial class MatchView : Node3D
     }
 
     private static Vector3 G(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+    private Vector3 _ballDrawn, _ballDrawOffset;
+    private bool _ballWasCarried;
 
     private static StandardMaterial3D MarkerMaterial(Color c) => new()
     {
@@ -636,7 +638,7 @@ public partial class MatchView : Node3D
                     MotionAudio.Play(this, motion);
                 }
             }       
-            RigAnimator.Pose(rig, p, dt, _time, b.Pos);
+            RigAnimator.Pose(rig, p, dt, _time, b.Owner >= 0 ? b.CarryPos : b.Pos);
             var ambient = _ambient[i].Update(dt, _time, i == owner, i != owner, p.Stamina);
             var (faceYaw, facePitch, faceRoll) = _face[i].Update(dt);
             if (rig.BoneIndex.TryGetValue("Head", out int headBone) && rig.Skeleton != null
@@ -655,21 +657,40 @@ public partial class MatchView : Node3D
             rig.NameLabel.Visible = false;
         }
         Officials?.Sync(Engine, dt, _time);
-        Ball.Position = G(b.Pos);
+        // A carried ball is drawn where it really is in its touch cycle (CarryPos: pushed
+        // ahead, rolling, touched again); the simulation keeps the carrier's control spot
+        // in Pos.  When a carry ends (tackle, pass, shot) the drawn ball eases onto the
+        // simulation's ball over ~0.1 s instead of jumping the difference.
+        var drawTarget = G(b.Owner >= 0 ? b.CarryPos : b.Pos);
+        if (_ballWasCarried && b.Owner < 0) _ballDrawOffset = _ballDrawn - drawTarget;
+        _ballWasCarried = b.Owner >= 0;
+        _ballDrawOffset *= Mathf.Exp(-30f * dt);
+        if (_ballDrawOffset.LengthSquared() > 4f) _ballDrawOffset = Vector3.Zero; // a restart: snap
+        _ballDrawn = drawTarget + _ballDrawOffset;
+        Ball.Position = _ballDrawn;
         float shadowHeight = Math.Clamp(b.Pos.Y, 0f, 8f);
         float shadowRadius = .62f + shadowHeight * .045f;
-        BallShadow.Position = new Vector3(b.Pos.X, .022f, b.Pos.Z);
+        BallShadow.Position = new Vector3(_ballDrawn.X, .022f, _ballDrawn.Z);
         BallShadow.Scale = new Vector3(shadowRadius, shadowRadius, shadowRadius);
         if (BallShadow.MaterialOverride is StandardMaterial3D shadowMaterial)
             shadowMaterial.AlbedoColor = new Color(.015f, .025f, .018f, Math.Clamp(.38f - shadowHeight * .035f, .08f, .38f));
-        var v = Mx.Flat(b.Vel);
-        Ball.RotationDegrees += new Vector3(v.Z, 0, -v.X) * (dt * 190f);
+        // Rotate the ball by its physical angular velocity (rad/s) about that axis.
+        // This used to add (v.Z, 0, -v.X) * 190 degrees per second to the Euler angles:
+        // about 36% of a true roll (v / r = 521 deg/s per m/s), so the ball looked as if
+        // it were sliding, and the Euler sum made the roll axis drift as it turned.
+        var w = new Vector3(b.Roll.X, b.Roll.Y, b.Roll.Z);
+        float wl = w.Length();
+        if (wl > 1e-3f)
+        {
+            var q = new Quaternion(w / wl, wl * dt) * Ball.Quaternion;
+            Ball.Quaternion = q.Normalized();
+        }
 
         // Ball, ball owner, controlled player and nearest opponent each get a
         // distinct, always-on marker.  The thin single ring was unreadable in
         // the recording; billboarded nameplates make possession obvious.
         BallRing.Visible = true;
-        BallRing.Position = new Vector3(b.Pos.X, .05f, b.Pos.Z);
+        BallRing.Position = new Vector3(_ballDrawn.X, .05f, _ballDrawn.Z);
         BallRing.RotationDegrees = Vector3.Zero;
         OwnerRing.Visible = hasOwner && owner != ctrl;
         OwnerArrow.Visible = hasOwner && owner != ctrl;
