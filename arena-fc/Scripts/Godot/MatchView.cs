@@ -302,6 +302,9 @@ public partial class MatchView : Node3D
         base._ExitTree();
     }
 
+    /// <summary>Draw the match without stepping it (see --freeze-sim in Boot).</summary>
+    public bool FreezeSim;
+
     public override void _PhysicsProcess(double delta)
     {
         if (!_built) return;
@@ -346,6 +349,15 @@ public partial class MatchView : Node3D
             if (!_photoKeyHeld) { _photoKeyHeld = true; Hud.TogglePhotoMode(); }
         }
         else _photoKeyHeld = false;
+        // QA / graphics benchmark (--freeze-sim): the match is held at its kick-off
+        // line-up and only drawn, so a shot shows the same scene whatever the gameplay
+        // code does (a mid-match frame changed with every change to how the match plays).
+        if (FreezeSim)
+        {
+            Sync(dt);
+            Hud.Update(Engine, dt, Input.Charge, Cam.ModeName);
+            return;
+        }
         if (Hud.Paused)
         {
             // Keep draining authoritative packets even while the local UI is paused.
