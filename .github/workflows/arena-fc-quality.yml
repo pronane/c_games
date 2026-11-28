@@ -156,9 +156,9 @@ jobs:
             (cd head/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll perf --reps 5 --out "$out/head_perf_$i.json" > /dev/null)
           done
           if [ -d base/arena-fc ]; then
-            (cd base/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 8 --out "$out/base_gameplay.json" > /dev/null)
+            (cd base/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/base_gameplay.json" > /dev/null)
           fi
-          (cd head/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 8 --out "$out/head_gameplay.json" > /dev/null)
+          (cd head/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/head_gameplay.json" > /dev/null)
       - name: Compare with the base
         run: |
           out="$RUNNER_TEMP/bench"
