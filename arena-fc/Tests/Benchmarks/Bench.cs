@@ -7,7 +7,8 @@
 //           matching (MotionDriver.UpdatePlayer for all 22 players every tick), median of
 //           --reps runs after a warm-up run.  CPU time, not wall time, so other load on the
 //           machine matters less; CI still runs base and head alternately on one runner.
-// gameplay  --matches full 90-minute AI-vs-AI matches.  The simulation is deterministic, so these
+// gameplay  --matches full 90-minute AI-vs-AI matches at real time (TimeSpeed 1: the game's
+//           default 15x clock simulated only 6 minutes of football per "90 minutes").  The simulation is deterministic, so these
 //           numbers only change when the game changes: goals, shots, xG, passes, tackles, fouls,
 //           possession, restarts, and motion-matching quality (clips used, transitions,
 //           contact timing) per match.
@@ -117,15 +118,15 @@ else if (mode == "gameplay")
     var per = new List<Dictionary<string, double>>();
     foreach (int seed in Enumerable.Range(4100, matches))
     {
-        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45 });
+        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = 1f });
         var s = e.State;
-        // Motion matching is driven for the first 15 game minutes of the first match only: it
+        // Motion matching is driven for the first game minute of the first match only: it
         // costs ~5 ms per frame for 22 players, and the simulation numbers don't depend on it.
         var driver = seed == 4100 ? LoadMotion(s.Players.Length) : null;
         var kinds = new Dictionary<EventKind, int>();
         MatchEvent? seen = null;
         int ticks = 0, restarts = 0; Phase prev = s.Phase;
-        while (s.Phase != Phase.FullTime && ticks < 60 * 60 * 30)
+        while (s.Phase != Phase.FullTime && ticks < 60 * 60 * 130)
         {
             s.Controlled = -1;
             e.Step(MatchEngine.Dt, PlayerCommand.None);
@@ -159,7 +160,7 @@ else if (mode == "gameplay")
             ["finished"] = s.Phase == Phase.FullTime ? 1 : 0,
         });
         if (mm != null)
-            result["motion_first_15_min"] = new Dictionary<string, double>
+            result["motion_first_minute"] = new Dictionary<string, double>
             {
                 ["transitions"] = mm.TransitionEvents,
                 ["contact_events"] = mm.ContactEvents,
