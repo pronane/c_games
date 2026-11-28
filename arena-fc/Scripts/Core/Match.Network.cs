@@ -175,6 +175,11 @@ public sealed partial class MatchEngine
         s.Ball.Pos = new Vector3(b.X, b.Y, b.Z);
         s.Ball.Vel = new Vector3(b.Vx, b.Vy, b.Vz);
         s.Ball.Spin = new Vector3(b.Sx, b.Sy, b.Sz);
+        s.Ball.Roll = new Vector3(b.Rx, b.Ry, b.Rz);
+        s.Ball.SinceTouch = b.St;
+        s.Ball.CarryVel = new Vector3(b.Cvx, 0f, b.Cvz); s.Ball.CarryOwner = b.Co;
+        s.Ball.CarryLead = b.Cl; s.Ball.CarryGap = b.Cg;
+        s.Ball.CarryPos = new Vector3(b.Cpx, Mx.BallRadius, b.Cpz);
         s.Ball.Owner = b.O; s.Ball.LastTouch = b.Lt; s.Ball.LastTouchSide = b.Lts;
         s.Ball.PassFrom = b.Pf; s.Ball.PassReceiver = b.Pr;
         s.Ball.PassTarget = new Vector3(b.Px, 0f, b.Pz);
@@ -246,7 +251,7 @@ public sealed partial class MatchEngine
 
     private static BallState CloneBall(BallState b) => new()
     {
-        Pos = b.Pos, Vel = b.Vel, Spin = b.Spin, PassTarget = b.PassTarget,
+        Pos = b.Pos, Vel = b.Vel, Spin = b.Spin, Roll = b.Roll, SinceTouch = b.SinceTouch, CarryVel = b.CarryVel, CarryPos = b.CarryPos, CarryLead = b.CarryLead, CarryGap = b.CarryGap, CarryOwner = b.CarryOwner, PassTarget = b.PassTarget,
         Owner = b.Owner, LastTouch = b.LastTouch, LastTouchSide = b.LastTouchSide,
         PassFrom = b.PassFrom, PassReceiver = b.PassReceiver,
         LastTouchPos = b.LastTouchPos, FreeTime = b.FreeTime, NoPickup = b.NoPickup,

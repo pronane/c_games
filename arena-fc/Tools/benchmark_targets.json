@@ -104,6 +104,32 @@
     "motion_first_minute.contact_frame_error": {
       "max_increase": 0.5,
       "label": "ball-contact timing error (frames)"
+    },
+    "ball_physics.ramp_roll_m": {
+      "min": 4.0,
+      "max": 10.0,
+      "label": "ball roll from a 1 m ramp, m (FIFA Quality test: 4-10)"
+    },
+    "ball_physics.max_spin_error": {
+      "max": 0.05,
+      "label": "rolling ball's spin within 5% of speed / radius"
+    },
+    "ball_physics.max_speed_before_stop": {
+      "max": 0.05,
+      "label": "no sudden stop (m/s on the last frame before rest)"
+    },
+    "ball_physics.skid_end_speed_ratio": {
+      "min": 0.55,
+      "max": 0.65,
+      "label": "skid-to-roll keeps 0.6 of a spinless ball's speed (shell ball)"
+    },
+    "dribble.fast_carry_dist_spread": {
+      "min": 0.4,
+      "label": "carried ball distance varies through each touch (m, p95-p5 above 5.5 m/s)"
+    },
+    "dribble.fast_carry_dist_p95": {
+      "max": 3.0,
+      "label": "carried ball stays within 3 m at pace (p95)"
     }
   }
 }
