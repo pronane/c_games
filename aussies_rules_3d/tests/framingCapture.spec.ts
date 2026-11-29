@@ -1,3 +1,4 @@
+import { captureVisibilityLine } from '../src/render/captureVisibility';
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -67,4 +68,12 @@ it('publishes scripted capture measurements as API-readable annotations and reje
     writeFileSync(join(dir, 'state-011.json'), JSON.stringify({ tick: 999, mode: 'broadcast', ballNdc: [0, 0, 0.9], ballMinorPixels: 6, crowd5: 3 }));
     expect(run().status).toBe(1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it('manual-render visibility observations feed the unchanged framing gate', () => {
+  const line = captureVisibilityLine([0.2, -0.1, 0.9], [0.4, 0.2, 0.9]) + '\n';
+  expect(check(line.repeat(2), true).status).toBe(0);
+  expect(check(line, true).status).toBe(1);
+  expect(check((captureVisibilityLine([0.9, 0, 0.9], [0, 0, 0.9]) + '\n').repeat(2), true).status).toBe(1);
+  expect(check((captureVisibilityLine([0, 0, NaN], null) + '\n').repeat(2), true).status).toBe(1);
 });
