@@ -6,13 +6,31 @@ on:
     paths:
       - "arena-fc/**"
       - ".github/workflows/**"
+      - ".github/actions/**"
   pull_request:
     paths:
       - "arena-fc/**"
       - ".github/workflows/**"
+      - ".github/actions/**"
   schedule:
     - cron: "17 3 * * *"
+  # Re-run on demand for any branch (agents: Tools/ci_status.py --dispatch arena-fc-quality.yml
+  # --ref BRANCH --input match_seed=2031 ...). The inputs pick the match the capture and
+  # recording jobs show; other jobs ignore them.
   workflow_dispatch:
+    inputs:
+      match_seed:
+        description: Match seed for the rendered captures and the gameplay recording
+        default: "2026"
+      match_size:
+        description: Players a side (5, 7 or 11)
+        default: "11"
+      camera:
+        description: Camera mode for the dispatched match shot (0 broadcast, 1 ball follow, 2 shoulder, 3 sideline, 4 tactical, 5 goal-line, 6 spider)
+        default: "0"
+      shot_frame:
+        description: Frame at which the dispatched match shot is taken
+        default: "240"
 
 permissions:
   contents: read
@@ -38,6 +56,12 @@ jobs:
       - name: Validate committed clip manifest and GLB container
         working-directory: arena-fc
         run: python Tools/ci_validate_assets.py
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-asset-contracts
+          status: ${{ job.status }}
 
   simulation-stress:
     name: Seeded simulation stress and determinism
@@ -66,6 +90,14 @@ jobs:
           name: arena-fc-simulation-stress
           path: arena-fc/ci-stress.log
           if-no-files-found: warn
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-simulation-stress
+          status: ${{ job.status }}
+          log: arena-fc/ci-stress.log
+          evidence: arena-fc-simulation-stress
 
   dotnet-coverage:
     name: .NET core coverage report
@@ -109,6 +141,13 @@ jobs:
             arena-fc/coverage-core.cobertura.xml
             arena-fc/coverage-match-core.cobertura.xml
           if-no-files-found: warn
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-coverage
+          status: ${{ job.status }}
+          evidence: arena-fc-dotnet-coverage
 
   benchmarks:
     name: Benchmarks (performance + gameplay vs base)
@@ -180,6 +219,14 @@ jobs:
           retention-days: 30
           path: ${{ runner.temp }}/bench/
           if-no-files-found: warn
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./head/.github/actions/ci-result
+        with:
+          check: arena-fc-benchmarks
+          status: ${{ job.status }}
+          metrics: ${{ runner.temp }}/bench/comparison.json ${{ runner.temp }}/bench/head_gameplay.json
+          evidence: arena-fc-benchmarks
 
   graphics-shots:
     name: Graphics shots (${{ matrix.side }})
@@ -251,6 +298,14 @@ jobs:
           retention-days: 7
           path: ${{ runner.temp }}/graphics-${{ matrix.side }}/
           if-no-files-found: warn
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always() && matrix.side == 'head'
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-graphics-shots-head
+          status: ${{ job.status }}
+          metrics: ${{ runner.temp }}/graphics-head/graphics.json
+          evidence: arena-fc-graphics-head
 
   graphics-benchmark:
     name: Graphics benchmark (vs base)
@@ -295,6 +350,14 @@ jobs:
           archive: false
           retention-days: 7
           if-no-files-found: warn
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-graphics-benchmark
+          status: ${{ job.status }}
+          metrics: ${{ runner.temp }}/g/graphics-comparison.json
+          evidence: graphics-shots.png
 
   gameplay-recording:
     name: Gameplay recording (video + targets)
@@ -342,7 +405,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . \
             --rendering-driver opengl3 --audio-driver Dummy \
             --write-movie "$out/match.avi" --fixed-fps 30 --quit-after "$RECORD_FRAMES" \
-            -- --match --size 11 --seed 2026 --ai-vs-ai --gameplay-report "$out/gameplay.json" \
+            -- --match --size ${{ inputs.match_size || '11' }} --seed ${{ inputs.match_seed || '2026' }} --ai-vs-ai --gameplay-report "$out/gameplay.json" \
             2>&1 | tee "$out/godot.log"
           test -s "$out/match.avi"
           test -s "$out/gameplay.json"
@@ -404,6 +467,15 @@ jobs:
             ${{ runner.temp }}/gameplay-recording/contact-sheet.png
             ${{ runner.temp }}/gameplay-recording/preview.gif
           if-no-files-found: warn
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-gameplay-recording
+          status: ${{ job.status }}
+          metrics: ${{ runner.temp }}/gameplay-recording/recording-check.json
+          log: ${{ runner.temp }}/gameplay-recording/godot.log
+          evidence: arena-fc-gameplay-recording-check
 
   godot-render-captures:
     name: Godot rendered rig and gameplay captures
@@ -484,6 +556,24 @@ jobs:
             --script res://Tools/shot.gd -- "$RUNNER_TEMP/arena-captures/gameplay"
           test -s "$RUNNER_TEMP/arena-captures/gameplay/play_0.png"
           test -s "$RUNNER_TEMP/arena-captures/gameplay/goal.png"
+      - name: Render the dispatched match scenario
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: arena-fc
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          SEED: ${{ inputs.match_seed }}
+          SIZE: ${{ inputs.match_size }}
+          CAMERA: ${{ inputs.camera }}
+          FRAME: ${{ inputs.shot_frame }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/arena-captures/dispatch"
+          shot="$RUNNER_TEMP/arena-captures/dispatch/match-seed$SEED-size$SIZE-cam$CAMERA-f$FRAME.png"
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . \
+            --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -- \
+            --match --size "$SIZE" --seed "$SEED" --ai-vs-ai --camera "$CAMERA" \
+            --shot-frame "$FRAME" --screenshot --shot-out "$shot" \
+            --graphics-report "${shot%.png}.json" | tee "$RUNNER_TEMP/arena-captures/dispatch/godot.log"
+          test -s "$shot" || { echo "::error title=Dispatched match shot::no screenshot for seed=$SEED size=$SIZE camera=$CAMERA frame=$FRAME (see godot.log in arena-fc-rendered-captures)"; exit 1; }
       - name: Upload rendered evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -498,3 +588,11 @@ jobs:
           name: arena-fc-production-runtime-evidence
           path: ${{ runner.temp }}/arena-runtime-evidence/
           if-no-files-found: warn
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-render-captures
+          status: ${{ job.status }}
+          metrics: ${{ runner.temp }}/arena-runtime-evidence/runtime-evidence.json
+          evidence: arena-fc-rendered-captures arena-fc-production-runtime-evidence

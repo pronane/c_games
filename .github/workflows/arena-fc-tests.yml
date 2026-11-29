@@ -1,9 +1,11 @@
 name: Arena FC tests
 on:
   push:
-    paths: ['arena-fc/**', 'sprite_forge/sforge/**', 'shared/netplay/server/**', '.github/workflows/arena-fc-tests.yml']
+    paths: ['arena-fc/**', 'sprite_forge/sforge/**', 'shared/netplay/server/**', '.github/workflows/arena-fc-tests.yml', '.github/actions/**']
   pull_request:
-    paths: ['arena-fc/**', 'sprite_forge/sforge/**', 'shared/netplay/server/**', '.github/workflows/arena-fc-tests.yml']
+    paths: ['arena-fc/**', 'sprite_forge/sforge/**', 'shared/netplay/server/**', '.github/workflows/arena-fc-tests.yml', '.github/actions/**']
+  # Re-run on demand for any branch (agents: Tools/ci_status.py --dispatch arena-fc-tests.yml --ref BRANCH).
+  workflow_dispatch:
 
 jobs:
   # Audio, replay, set-piece aim, rig builder and the browser edition's game loop, headless in Godot.
@@ -24,6 +26,12 @@ jobs:
   # The desktop game is C#.  Compile it with .NET 9 and run the pure-match-core
   # regression suite (possession stability, set pieces, human shots).  Without
   # this job a C# syntax/type error in Scripts/** only shows up on a Windows build.
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-gdscript
+          status: ${{ job.status }}
   dotnet-core:
     runs-on: ubuntu-latest
     steps:
@@ -126,6 +134,14 @@ jobs:
   # The actual game, not just the pure C# core: build the Godot assemblies and run
   # the in-engine selftest (skinned rig, GLB round trip, shaders, stadium, HUD,
   # character editor and a full 3D 5v5 match pipeline) headlessly.
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-dotnet-core
+          status: ${{ job.status }}
+          log: arena-fc/matchcoretests.log
+          evidence: arena-fc-dotnet-test-logs
   godot-selftest:
     runs-on: ubuntu-latest
     steps:
@@ -171,6 +187,14 @@ jobs:
           path: |
             arena-fc/selftest.log
             arena-fc/build-debug.log
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-selftest
+          status: ${{ job.status }}
+          log: arena-fc/selftest.log
+          evidence: arena-fc-selftest-log
 
   node-hub:
     runs-on: ubuntu-latest
@@ -187,3 +211,9 @@ jobs:
           sleep 2
           python3 ../../../arena-fc/Tools/net_smoketest.py --url ws://127.0.0.1:7791 --seconds 4
           python3 ../../../arena-fc/Tools/net_v2_smoketest.py --url ws://127.0.0.1:7791
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: arena-fc-node-hub
+          status: ${{ job.status }}
