@@ -1754,6 +1754,19 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
      * flight. A stale/off-screen/blended renderer pose must never move it. */
     (void)user;
     ga_visual_reset(&releaseVisual);
+    if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
+        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        const GamePlayer *p = &g->players[team][idx];
+        const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+        int foot = actionFoot[action];
+        if (s->poseValid && foot >= 0) {
+            Vector3 at = boneWorld(s, foot, p->x, p->z, poseYaw(s, p));
+            Vector3 launch = { g->ball.x - HL, g->ball.height, g->ball.z - HW };
+            printf("KICK_REVIEW previous_pose clip=%d foot_to_carried_m=%.4f foot_to_launch_m=%.4f (previous_frame_proxy)\n",
+                   s->poseClip, Vector3Distance(at, ballDrawPos), Vector3Distance(at, launch));
+        } else printf("KICK_REVIEW previous_pose unavailable\n");
+        fflush(stdout);
+    }
     if (action == GAME_ACT_HANDPASS && haveModel && team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const GamePlayer *p = &g->players[team][idx];
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
