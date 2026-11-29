@@ -16,7 +16,7 @@ public enum FirstTouchKind
 /// <summary>
 /// Chooses a first-touch variant from approach speed, ball height, and pressure.
 /// Presentation can map the result to trap / thigh_control / chest_control clips;
-/// sim can bias DirectedTouch vs kill-at-feet.
+/// the touch outcome itself is ReceiveModel (#350).
 /// </summary>
 public static class FirstTouch
 {
