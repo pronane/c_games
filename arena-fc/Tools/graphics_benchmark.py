@@ -24,6 +24,7 @@ Needs numpy and Pillow.
 import argparse
 import glob
 import json
+import math
 import os
 import re
 import struct
@@ -174,6 +175,23 @@ def compare(a):
     lines = ["## Graphics benchmark: %s", "",
              "Shots rendered with **%s** on the CI runner (no GPU: this is the web/mobile renderer; the desktop "
              "Forward+ look needs a GPU run). FC targets are estimates of an FC 25-class game." % renderer, ""]
+    # Image metrics and draw calls depend on what is in frame: when a shot's camera moved
+    # (a deliberate framing change), they are reported but not compared.
+    reframed = set()
+    if base:
+        for shot in (head.get("shots") or {}):
+            hr = lookup(head, "shots.%s.render" % shot) or {}
+            br = lookup(base, "shots.%s.render" % shot) or {}
+            if "camera_pos" in hr and "camera_pos" in br:
+                dp = math.dist(hr["camera_pos"], br["camera_pos"])
+                nh, nb = math.hypot(*hr["camera_fwd"]) or 1.0, math.hypot(*br["camera_fwd"]) or 1.0
+                dot = sum(x * y for x, y in zip(hr["camera_fwd"], br["camera_fwd"])) / (nh * nb)
+                ang = math.degrees(math.acos(max(-1.0, min(1.0, dot))))
+                if dp > .5 or ang > 2 or abs(hr["camera_fov"] - br["camera_fov"]) > 1:
+                    reframed.add(shot)
+    if reframed:
+        lines += ["Camera framing changed in: **%s** (moved or re-aimed). Their image metrics and draw calls "
+                  "are shown but not compared with the base." % ", ".join(sorted(reframed)), ""]
     for section, metrics in T["metrics"].items():
         lines += ["### " + section, "", "| | measure | FC-class target | base | this change | gap |", "|---|---|---|---|---|---|"]
         for key, rule in metrics.items():
@@ -181,11 +199,14 @@ def compare(a):
             if h is None:
                 continue
             b = lookup(base, key) if base else None
+            parts = key.split(".")
+            framing_dependent = len(parts) > 3 and parts[0] == "shots" and parts[1] in reframed and (
+                parts[2] == "image" or parts[3] == "draw_calls_in_frame")
             higher = rule.get("higher_is_better", True)
             tol = rule.get("tolerance", 0)
             tolr = rule.get("tolerance_pct", 0) / 100.0
             worse = False
-            if b is not None:
+            if b is not None and not framing_dependent:
                 allow = max(tol, abs(b) * tolr)
                 worse = (h < b - allow) if higher else (h > b + allow)
             if worse:

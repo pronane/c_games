@@ -16,8 +16,15 @@ shot() {
     --shot-out "$out/$name.png" --graphics-report "$out/$name.json" > "$out/$name.log" 2>&1 || true
   test -s "$out/$name.png" && test -s "$out/$name.json" || { echo "::error::shot $name failed"; tail -20 "$out/$name.log"; failed=1; }
 }
-shot broadcast --match --size 11 --seed 2026 --ai-vs-ai --camera 0 --shot-frame 240
-shot close     --match --size 11 --seed 2026 --ai-vs-ai --camera 2 --shot-frame 90   # closer view costs more per frame on software GL
+# The match shots are staged: --freeze-sim holds the kick-off line-up, so the frame only
+# changes when the graphics do (a mid-match frame changed with every gameplay change).
+# A base from before --freeze-sim existed can't stage them, so it skips them.
+if grep -q -- '--freeze-sim' Scripts/Godot/Boot.cs; then
+  shot broadcast --match --size 11 --seed 2026 --ai-vs-ai --camera 0 --freeze-sim --shot-frame 60
+  shot close     --match --size 11 --seed 2026 --ai-vs-ai --camera 2 --freeze-sim --shot-frame 60
+else
+  echo "::notice::this checkout predates staged shots (--freeze-sim); skipping the match shots"
+fi
 shot player    --rigshot
 shot face      --rigshot --rigshot-face
 exit "$failed"
