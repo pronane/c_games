@@ -21,6 +21,8 @@ public partial class MatchView : Node3D
     // BlendLearner: which movement clip each player is actually using.
     private readonly BlendLearner _blend = new();
     private readonly MotionDriver _motion = new();
+    // QA: --gameplay-report PATH (see GameplayReport)
+    private readonly GameplayReport? _gameplay = GameplayReport.PathFromArgs() is string gp ? new GameplayReport(gp) : null;
     private int _blendFrame;
     private AmbientAction[] _ambientTag = Array.Empty<AmbientAction>();
     private Emotion[] _faceTag = Array.Empty<Emotion>();
@@ -294,6 +296,15 @@ public partial class MatchView : Node3D
         Sync(0f);
     }
 
+    public override void _ExitTree()
+    {
+        if (_gameplay != null && Engine != null) _gameplay.Write(Engine, Rigs, _motion.Metrics);
+        base._ExitTree();
+    }
+
+    /// <summary>Draw the match without stepping it (see --freeze-sim in Boot).</summary>
+    public bool FreezeSim;
+
     public override void _PhysicsProcess(double delta)
     {
         if (!_built) return;
@@ -338,6 +349,15 @@ public partial class MatchView : Node3D
             if (!_photoKeyHeld) { _photoKeyHeld = true; Hud.TogglePhotoMode(); }
         }
         else _photoKeyHeld = false;
+        // QA / graphics benchmark (--freeze-sim): the match is held at its kick-off
+        // line-up and only drawn, so a shot shows the same scene whatever the gameplay
+        // code does (a mid-match frame changed with every change to how the match plays).
+        if (FreezeSim)
+        {
+            Sync(dt);
+            Hud.Update(Engine, dt, Input.Charge, Cam.ModeName);
+            return;
+        }
         if (Hud.Paused)
         {
             // Keep draining authoritative packets even while the local UI is paused.
@@ -356,7 +376,9 @@ public partial class MatchView : Node3D
             if (_aiVsAi) { Engine.State.Controlled = -1; _pending = PlayerCommand.None; }
             int before = Engine.CurrentTick;
             var stepped = _pending;
+            long gpStep = GameplayReport.Now();
             Engine.Step(dt, _pending);
+            _gameplay?.AddStep(GameplayReport.Ms(gpStep));
             bool ticked = Engine.CurrentTick != before;
             if (ticked) _pending = PlayerCommand.None;
             if (_coach != null)
@@ -367,7 +389,9 @@ public partial class MatchView : Node3D
             }
         }
         PlayEventSounds();
+        long gpSync = GameplayReport.Now();
         Sync(dt);
+        if (_gameplay != null) { _gameplay.AddSync(GameplayReport.Ms(gpSync)); _gameplay.Frame(Engine, Rigs, delta); }
         // Crowd reacts to goals and settles back down between them.
         int goals = Engine.State.Score[0] + Engine.State.Score[1];
         if (_lastGoals >= 0 && goals > _lastGoals)
@@ -600,11 +624,18 @@ public partial class MatchView : Node3D
             rig.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
             float yaw = MathF.Atan2(p.Facing.X, p.Facing.Z);
             rig.Rotation = new Vector3(0, yaw, 0);
-            // MotionDriver owns only render-phase state; simulation PlayerState and BallState
-            // remain read-only inputs. Keep the mature procedural selector if metadata is absent.
-            var motion = _motion.UpdatePlayer(i, p, b, owner == i, Engine.CurrentTick);
-            if (rig.Soccer != null && motion != null)
-                rig.Soccer.ApplyMotion(motion);
+            // M4: consume authoritative sim contracts; do not synthesize local copies.
+            Engine.LastActionContracts.TryGetValue(i, out var contract);
+            var motion = _motion.UpdatePlayer(i, p, b, owner == i, Engine.CurrentTick, contract);
+            if (rig.Soccer != null)
+            {
+                rig.Soccer.AnimMetrics = _motion.Metrics;
+                if (motion != null)
+                {
+                    rig.Soccer.ApplyMotion(motion);
+                    MotionAudio.Play(this, motion);
+                }
+            }       
             RigAnimator.Pose(rig, p, dt, _time, b.Pos);
             var ambient = _ambient[i].Update(dt, _time, i == owner, i != owner, p.Stamina);
             var (faceYaw, facePitch, faceRoll) = _face[i].Update(dt);
