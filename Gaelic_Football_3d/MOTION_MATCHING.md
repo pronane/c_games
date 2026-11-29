@@ -761,3 +761,17 @@ at (-40, 0, -40) mm it yields 1,951/1,963. These sampled, overlapping triangle
 counts are neither penetration depths nor contact area. The simple curl is not
 suitable for gameplay or a rendered comparison yet; wrist placement, finger
 articulation, thumb and surface contact must be solved together.
+
+### Moving kick capture fixture
+
+The manual visual workflow also records a scripted Meshy kick after a half-second
+moving approach, with assist off and on: 30 Hz side view and 60 Hz broadcast view.
+`GF_KICK_REVIEW_MOVING=1` supplies the movement input without resetting possession
+or skipping the rules. The fixture fails if the player did not move, lost the
+ball before the kick, or did not release exactly once. It compares approach,
+release and launch logs across the pair. `GF_KICK_REVIEW_FPS` selects 30, 60 or
+120 simulation and recording frames per second; only the two workflow cases
+above are captured by default. `GF_KICK_REVIEW_BROADCAST=1` uses the normal
+broadcast camera instead of the close side camera. Compressed API previews remain
+24 fps; full-rate recordings are in the workflow artifacts. These are scripted,
+uncontested scenarios, not live match validation or a human quality verdict.

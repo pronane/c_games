@@ -242,6 +242,34 @@ static int validate_kick_anchor_draw_guard(void)
     return 1;
 }
 
+/* Exercise the exact moving-review input schedule against the rules at all
+ * supported rates. This does not validate rendering or a contested match. */
+static int validate_moving_kick_fixture(const char *mode, int fps)
+{
+    GameState g; KickReleaseProbe probe = {0};
+    game_init(&g); g.enforce_three_v_three = 0; g.ai_support = 1;
+    game_start_half(&g, 1);
+    g.restart_pending = 0; g.restart_type = GAME_RESTART_NONE;
+    g.players[0][9].x = 70; g.players[0][9].z = 42;
+    g.players[0][9].facing_x = 1; g.players[0][9].facing_z = 0;
+    g.ball_team = 0; g.ball_player = 9; g.ball.in_flight = 0;
+    game_select_player(&g, 9); g.on_release = record_kick_release; g.user = &probe;
+    for (int frame = 1; frame <= 5 * fps; ++frame) {
+        GameInput in = kickReviewInput(frame, fps, 1);
+        for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+            if (t == 0 && i == 9) continue;
+            g.players[t][i].x = 4.0f + i; g.players[t][i].z = t ? 4.0f : 80.0f;
+            g.players[t][i].action = GAME_ACT_NONE;
+        }
+        if (in.kick && (g.players[0][9].x < 70.1f || g.players[0][9].movement < .1f ||
+                        g.ball_team != 0 || g.ball_player != 9)) return 0;
+        game_update(&g, in, 1.0f / fps);
+    }
+    if (probe.count != 1 || probe.action != GAME_ACT_KICK || !probe.valid_flight || probe.player != 9) return 0;
+    printf("kick_moving_fixture mode=%s fps=%d approach=ok releases=1 (no rendering)\n", mode, fps);
+    return 1;
+}
+
 static int validate_kick_modes(ActionClip legacy)
 {
     ActionClip selected = ACTION_CLIPS[GAME_ACT_KICK];
@@ -251,7 +279,8 @@ static int validate_kick_modes(ActionClip legacy)
         detectContacts();
         for (int fps = 30; fps <= 120; fps *= 2)
             if (!validate_kick_lifecycle(mode ? "legacy" : "selected", fps, 0) ||
-                !validate_kick_lifecycle(mode ? "legacy" : "selected", fps, 1)) ok = 0;
+                !validate_kick_lifecycle(mode ? "legacy" : "selected", fps, 1) ||
+                !validate_moving_kick_fixture(mode ? "legacy" : "selected", fps)) ok = 0;
     }
     ACTION_CLIPS[GAME_ACT_KICK] = selected;
     detectContacts();

@@ -3630,12 +3630,28 @@ static void motionBad(const char *msg)
 /* Real-input review fixture: no action clock scrubbing or forced possession
  * after setup. The normal game_update drives the kick and release callback. */
 static int kickReviewReleases, kickReviewStarted;
+/* Review-only fixed timestep, also used as the encoder frame rate. */
+static int kickReviewFps(void)
+{
+    const char *value = getenv("GF_KICK_REVIEW_FPS");
+    if (value && strcmp(value, "60") == 0) return 60;
+    if (value && strcmp(value, "120") == 0) return 120;
+    return 30;
+}
+static GameInput kickReviewInput(int frame, int fps, int moving)
+{
+    GameInput in = {0};
+    in.kick = frame == 2 * fps;
+    if (moving && frame >= 3 * fps / 2 && frame <= 3 * fps) in.move_x = 0.55f;
+    return in;
+}
 static void shotScriptKickReview(int frame, int *state, int *introDemo)
 {
     const int me = 9;
     if (frame == 1) {
         newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
-        gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
+        gfxQuality = 1; camMode = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 5;
+        camSide = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 1; showPerf = 0; simPad(1);
         game.enforce_three_v_three = 0;
         scenarioCarry(0, me, 70.0f, 42.0f);
         kickReviewReleases = 0; kickReviewStarted = 0;
@@ -3648,7 +3664,7 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         game.players[t][i].action = GAME_ACT_NONE;
     }
     pad.axis[0] = pad.axis[1] = 0;
-    if (frame == 150) {
+    if (frame == 5 * kickReviewFps()) {
         if (!kickReviewStarted || kickReviewReleases != 1) motionBad("real-input kick did not start and release exactly once");
         printf("KICK_REVIEW end started=%d releases=%d\n", kickReviewStarted, kickReviewReleases);
         fflush(stdout); motionDone = 1;
@@ -4064,6 +4080,7 @@ int main(int argc, char **argv)
     while (!WindowShouldClose() && !quit) {
         double frameStart = GetTime();
         float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : 1.0f / 60.0f) : fminf(GetFrameTime(), 1.0f / 30.0f);
+        if (shotsMotion && getenv("GF_KICK_REVIEW")) dt = 1.0f / kickReviewFps();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -4174,7 +4191,19 @@ int main(int argc, char **argv)
             GameInput in;
             int ai = state != ST_PLAY || introDemo || demo;
             in = ai ? demoInput() : readInput(dt);
-            if (shotsMotion && getenv("GF_KICK_REVIEW")) { in = (GameInput){0}; in.kick = frame == 60; }
+            if (shotsMotion && getenv("GF_KICK_REVIEW")) {
+                int fps = kickReviewFps();
+                /* Rules still count steps and may interrupt; no possession reset. */
+                in = kickReviewInput(frame, fps, getenv("GF_KICK_REVIEW_MOVING") != NULL);
+                if (in.kick && getenv("GF_KICK_REVIEW_MOVING")) {
+                    GamePlayer *p = &game.players[0][9];
+                    printf("KICK_REVIEW approach x=%.4f z=%.4f movement=%.3f steps=%d fps=%d camera=%s\n",
+                           p->x, p->z, p->movement, game.steps_carried, fps,
+                           getenv("GF_KICK_REVIEW_BROADCAST") ? "broadcast" : "side");
+                    if (p->x < 70.1f || p->movement < .1f || game.ball_team != 0 || game.ball_player != 9)
+                        motionBad("moving kick approach did not retain possession and move");
+                }
+            }
             if (state == ST_PLAY && !ai && !shots) applyAssist(&in);
             double u0 = GetTime();
             game_update(&game, in, dt);
@@ -4302,9 +4331,9 @@ int main(int argc, char **argv)
             if (!motionMp4 && frame == 1) {
                 char cmd[640];
                 snprintf(cmd, sizeof cmd,
-                         "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r 30 -i - "
+                         "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r %d -i - "
                          "-vf scale=960:540 -c:v libx264 -pix_fmt yuv420p -movflags +faststart \"%s\"",
-                         rw, rh, recordMotion);
+                         rw, rh, (shotsMotion && getenv("GF_KICK_REVIEW")) ? kickReviewFps() : 30, recordMotion);
                 motionMp4 = popen(cmd, "w");
             }
             px = rlReadScreenPixels(rw, rh);
