@@ -47,7 +47,7 @@ jobs:
               if not path.exists():
                   continue
               lines = [line for line in path.read_text(errors="replace").splitlines()
-                       if "MOTION FAIL" in line or "MOTION contact" in line or "MOTION FAILED" in line]
+                       if "MOTION FAIL" in line or "MOTION contact" in line or "MOTION kick-contact" in line]
               for line in lines[-20:]:
                   line = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print("::error title=Motion capture {}::{}".format(name, line))

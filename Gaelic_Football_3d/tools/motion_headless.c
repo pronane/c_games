@@ -1189,6 +1189,12 @@ int main(int argc, char **argv)
     if (!load_model_animation(asset)) { fprintf(stderr, "Invalid or unsupported model animations: %s\n", asset); return 1; }
     if (!validate_meshy_mappings()) { fprintf(stderr, "Meshy mapping validation failed\n"); return 1; }
     detectContacts(); detectJogDirection();
+    for (int i = 0; i < MESHY_ACTION_COUNT; ++i) {
+        const MeshyAction *m = &MESHY_ACTIONS[i];
+        if (m->contactBy && clipIdx[C_MZ_0 + i] >= 0)
+            printf("meshy_detected action=%d contact=%.3f duration=%.3f clip_contact=%.3f\n",
+                   m->action, game_action_contact(m->action), game_action_duration(m->action), actionContactClip[m->action]);
+    }
     printf("jog_playback=%s\n", reverseJog ? "reversed" : "authored");
     initActionMetadata(); buildMotionDatabase(NULL); buildActionDatabase();
     if (!motionReady || !actionReady || !actionMeta[GAME_ACT_SOLO].action || !actionMeta[GAME_ACT_HANDPASS].action) {

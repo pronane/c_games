@@ -3683,7 +3683,8 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     if (frame >= 670 && frame < 820) {
         float u = (float)(frame - 670) / 150.0f;
         int act = u < 0.25f ? GAME_ACT_SOLO : u < 0.5f ? GAME_ACT_BOUNCE : u < 0.75f ? GAME_ACT_HANDPASS : GAME_ACT_KICK;
-        float dur, lu, q0;
+        float dur, lu, q0, previousTime = p->action_time;
+        int previousAction = p->action;
         if (game.ball_team != 0) scenarioCarry(0, me, p->x, p->z);
         p->action_released = 1;
         p->action = act;
@@ -3691,11 +3692,17 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         q0 = floorf(u * 4.0f) / 4.0f;
         lu = (u - q0) / 0.25f;
         p->action_time = fmaxf(0.0f, lu * dur * 0.92f - 0.04f);
+        /* The selected Meshy kick can contact near the end of its window,
+         * beyond the generic scrub's 92% cap. Force one exact contact sample:
+         * the following fixed 1/30 s simulation update advances to contact. */
+        if (act == GAME_ACT_KICK && frame == 815)
+            p->action_time = fmaxf(0.0f, game_action_contact(act) - 1.0f / 30.0f);
         camHands = 1; camMode = 5; pad.axis[0] = 0.15f;
         if (frame > 671) {
             /* ballDrawPos is the previous frame, which was this same action just before a quarter boundary */
             static int prevAct = -1;
-            static float bestSolo = 99, bestBounce = 99, bestFist = 99, bestKick = 99;
+            static float bestSolo = 99, bestBounce = 99, bestFist = 99, bestKick = 99, contactKick = 99;
+            static int sawKickContact = 0;
             if (prevAct == GAME_ACT_SOLO) bestSolo = fminf(bestSolo, ballDrawPos.y);
             if (prevAct == GAME_ACT_BOUNCE) bestBounce = fminf(bestBounce, ballDrawPos.y);
             if (prevAct == GAME_ACT_HANDPASS && boneHandR >= 0) {
@@ -3705,6 +3712,11 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
             if (prevAct == GAME_ACT_KICK && boneFootR >= 0) {
                 int h = actionFoot[GAME_ACT_KICK] >= 0 ? actionFoot[GAME_ACT_KICK] : boneFootR;
                 bestKick = fminf(bestKick, Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos));
+                if (previousAction == GAME_ACT_KICK && fabsf(previousTime - game_action_contact(GAME_ACT_KICK)) < 0.001f &&
+                    game.ball_team == 0 && game.ball_player == me) {
+                    sawKickContact = 1;
+                    contactKick = Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos);
+                }
             }
             prevAct = act;
             if (frame == 819) {
@@ -3713,7 +3725,11 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
                 if (bestSolo > 0.45f) motionBad("solo ball did not reach the foot");
                 if (bestBounce > 0.28f) motionBad("bounce did not reach the ground");
                 if (bestFist > 0.30f) motionBad("fist pass left the striking hand");
-                if (bestKick > 0.40f) motionBad("kick did not meet the foot");
+                printf("MOTION kick-contact sampled %d distance %.2f time %.3f duration %.3f\n",
+                       sawKickContact, contactKick, game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK));
+                fflush(stdout);
+                if (!sawKickContact) motionBad("kick contact frame was not sampled");
+                if (bestKick > 0.40f || contactKick > 0.40f) motionBad("kick did not meet the foot");
             }
         }
     }
