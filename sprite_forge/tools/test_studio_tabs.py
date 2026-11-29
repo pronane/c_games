@@ -120,7 +120,10 @@ class _Fake:
 def motion_checks(GM):
     from sforge import motionlib as ML
     rows = GM.move_rows(ML.builtin_dir())
-    starter = ML.open_library(ML.builtin_dir()).names()
+    # the CC0 starter itself: open_library also searches motion_library_owned/ (v11.41), whose Meshy clips include
+    # lying and crouching moves and are checked by test_meshy / check_motion instead
+    starter = [n for n in ML.open_library(ML.builtin_dir()).names()
+               if os.path.isfile(os.path.join(ML.builtin_dir(), n + ".json"))]
     names = [r[0] for r in rows]
     rec("5 every starter move is listed with category, length and licence",
         set(starter) <= set(names) and all(r[2] > 0 and r[5] for r in rows if r[0] in starter),

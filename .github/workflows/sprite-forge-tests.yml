@@ -1,9 +1,12 @@
 name: Sprite Forge tests
 on:
   push:
-    paths: ["sprite_forge/**", "HD_Fighter/sprite_specs/**", "Gaelic_Football_3d/assets/models/**", ".github/workflows/sprite-forge-tests.yml"]
+    paths: ["sprite_forge/**", "HD_Fighter/sprite_specs/**", "Gaelic_Football_3d/assets/models/**", ".github/workflows/sprite-forge-tests.yml", ".github/actions/**"]
   pull_request:
-    paths: ["sprite_forge/**", "HD_Fighter/sprite_specs/**", "Gaelic_Football_3d/assets/models/**", ".github/workflows/sprite-forge-tests.yml"]
+    paths: ["sprite_forge/**", "HD_Fighter/sprite_specs/**", "Gaelic_Football_3d/assets/models/**", ".github/workflows/sprite-forge-tests.yml", ".github/actions/**"]
+  # Re-run on demand for any branch (agents: arena-fc/Tools/ci_status.py --dispatch sprite-forge-tests.yml --ref BRANCH).
+  workflow_dispatch:
+
 jobs:
   limbs:
     runs-on: ubuntu-latest
@@ -73,3 +76,10 @@ jobs:
         with:
           name: limbs-selftest
           path: sprite_forge/limbs_selftest
+      - name: Result JSON for agents (ci-result; see AGENTS.md)
+        if: always()
+        uses: ./.github/actions/ci-result
+        with:
+          check: sprite-forge-tests
+          status: ${{ job.status }}
+          evidence: limbs-selftest
