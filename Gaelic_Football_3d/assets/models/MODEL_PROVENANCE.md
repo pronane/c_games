@@ -14,10 +14,17 @@ per-clip source paths, hashes, prompts and ownership/licence statement are in
 `meshy_clips.json` from the same commit. Some source records exist only at that
 upstream commit, not yet in this branch's Sprite Forge checkout.
 
-The newly appended clips are **not yet wired into game actions**. This import
-does not adopt the other PR's Arena FC changes or enable its action mappings.
-Existing animation behavior and simulation authority remain unchanged; the new
-clips need separate contact, transition, performance and rendered review before
-being selected in gameplay. Rebuilding just `gaelic_squad.py` uses the source
-template and will not reproduce the 65 appended clips; their generator and
-full Sprite Forge catalogue are in the upstream commit.
+Nine appended clips are now mapped to game actions by default via
+`src/meshy_clips.h` (kick, free kick, kickout, ground kick, pickup, tackle,
+bounce, catch and fall). `--no-meshy` keeps the original action clips, and a
+missing optional clip falls back to its original action. These mappings were
+added after the initial import. They need further contact, transition,
+performance and rendered gameplay review. Startup detects contact and sets
+rules-engine action timings from the selected animation, so changing a mapping
+can affect action timing; the simulation still owns possession and ball flight.
+The action motion matcher currently supports handpass and solo only.
+
+Rebuilding just `gaelic_squad.py` uses the source template and will not
+reproduce the 65 appended clips. `tools/add_meshy_clips.py` and the Sprite Forge
+catalogues generate them; consult the source records and licence statement
+before redistributing.

@@ -347,8 +347,8 @@ so kicks release on the true contact frame.
   defined in `assets/source/squad.txt`.  `assets/models/gaelic_player.glb` holds every look's meshes (body, kit,
   hair, brows, lashes, eyes, facial hair) on the same 52-bone skeleton, and
   `assets/models/gaelic_player.parts` says which look and role each mesh has.  Each player draws one look; the
-  kit texture is swapped per team as before. The imported Meshy clips are present in the GLB but are not yet
-  selected by the game's action code; the existing 32 animations still drive gameplay. Their owner-labelled
+  kit texture is swapped per team as before. Nine imported Meshy clips are selected for actions by default when available;
+  use `--no-meshy` to retain the original action clips. These mappings need further contact and rendered review. Their owner-labelled
   provenance is in `assets/models/meshy_clips.json`; see `assets/models/MODEL_PROVENANCE.md`. Rebuild: `python3 sprite_forge/tools/gaelic_squad.py --out /tmp/sq
   --install` (needs the MakeHuman library: `python3 sprite_forge/forge.py human --setup --full`).  Without the
   .parts file the game draws the GLB as one player, as before.
