@@ -24,13 +24,19 @@ jobs:
       group: issue-progress-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /reviews/issue-monitor/
-            /reviews/2026-11-29/issue-inventory-2021.csv
+      # Fetch only the three reporting inputs at this run's exact commit. The games
+      # contain large assets and a legacy gitlink without a .gitmodules URL.
+      - name: Read monitor and baseline from the run commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in reviews/issue-monitor/{monitor.py,test_monitor.py} reviews/2026-11-29/issue-inventory-2021.csv; do
+            mkdir -p "$(dirname "$path")"
+            gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_SHA" \
+              -H 'Accept: application/vnd.github.raw+json' > "$path"
+          done
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
