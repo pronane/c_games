@@ -106,6 +106,29 @@ visual measurement. The live release does not apply the handpass-only visual
 correction. Captures use a controlled stationary fixture, and do not settle
 naturalness, other frame rates, or the proper replacement contact time.
 
+### Experimental kick release handoff
+
+`--kick-release-assist` is **off by default**. It leaves the simulation ball,
+release clock and action timing untouched. If the same player has a recent
+carried-ball draw and a fresh, fully blended selected kick pose, it tentatively
+anchors the first flight draw to the prior drawn ball and fades back to the
+simulation trajectory over 0.15 s. The first post-update simulation position,
+not the callback launch position, is used to calculate a correction; anchors
+more than 1.25 m from that position are rejected. Stale, absent, changed-player,
+wrong-clip, blended, culled or interrupted situations fall back to normal flight.
+The guard checks pose and ball sample age against 0.12 s of real time. The
+entire correction is visual; a moving ball's visible path differs temporarily
+from the simulated path and must be evaluated before this is enabled.
+
+In the controlled 30 Hz [A/B run 46306971045](https://github.com/pronane/c_games/actions/runs/46306971045),
+Meshy used the assist: its first rendered flight point was 0.000 m from the
+prior carried-ball draw and 1.031 m from the post-update simulated ball. Legacy
+was rejected by the 1.25 m distance guard (1.862 m gap), so its flight stayed
+uncorrected. Release frame and launch vectors matched A/B for each mode. This
+is one stationary scripted input and a 24 fps compressed preview, not proof of
+foot contact, natural-looking travel, live match safety or other frame rates.
+The unusually late Meshy contact and same-update action-end risk are unchanged.
+
 ## Release safety and visual alignment
 
 `game.c` remains authoritative for action timing, possession and ball flight.
