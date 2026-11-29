@@ -22,8 +22,11 @@ is used for visual toe contact, **not** as a new gameplay event.
 
 The source GLB's horizontal root motion is stripped. The library's trajectory
 query is therefore not enabled in Gaelic, and no trajectories are fabricated.
-Only the current two action clips are supported; bounce, pickup, kicks, catches,
-keeper actions and paired interactions still use the original selector.
+Only handpass and solo use the action matcher. Other actions use the ordinary
+selector, which can select one of nine Meshy mappings by default (or the legacy
+clip with `--no-meshy` or a missing optional clip). Startup derives action
+timings from the selected clips; contact and gameplay equivalence still need
+review. Keeper actions and paired interactions are not motion-matched.
 
 ## Offline bake
 

@@ -59,6 +59,48 @@ static int load_model_animation(const char *path)
     return 1;
 }
 
+/* Check the actual frontend mappings, including missing-clip fallback. This is
+ * structural validation, not evidence that the motion or contact looks right. */
+static int validate_meshy_mappings(void)
+{
+    ActionClip saved[GAME_ACT_COUNT];
+    int expected = 0, applied;
+    memcpy(saved, ACTION_CLIPS, sizeof saved);
+    for (int i = 0; i < MESHY_ACTION_COUNT; ++i) {
+        const MeshyAction *m = &MESHY_ACTIONS[i];
+        int slot = C_MZ_0 + i;
+        if (slot >= C_COUNT || m->action <= GAME_ACT_NONE || m->action >= GAME_ACT_COUNT ||
+            !isfinite(m->start) || !isfinite(m->end) || !isfinite(m->rate) ||
+            m->start < 0 || m->end <= m->start || m->rate <= 0 || m->contactBy < 0 || m->contactBy > 4) return 0;
+        for (int j = 0; j < i; ++j) if (MESHY_ACTIONS[j].action == m->action) return 0;
+        if (clipIdx[slot] < 0) continue; /* optional in alternate models */
+        ++expected;
+        if (m->end > clipLen(slot) + 1.0f / ANIM_FPS) return 0;
+        if (ACTION_CLIPS[m->action].clip != slot) return 0;
+        printf("meshy_mapping action=%d clip=%s start=%.3f end=%.3f rate=%.3f contact_by=%d length=%.3f\n",
+               m->action, m->clip, m->start, m->end, m->rate, m->contactBy, clipLen(slot));
+    }
+    /* Apply from distinct sentinel values to prove missing assets and the
+     * --no-meshy policy do not overwrite the original action selection. */
+    for (int i = 0; i < MESHY_ACTION_COUNT; ++i) {
+        const MeshyAction *m = &MESHY_ACTIONS[i];
+        int slot = C_MZ_0 + i, found = clipIdx[slot];
+        ActionClip sentinel = { C_IDLE, 0.1f, 0.2f, 1.0f, 0 };
+        ACTION_CLIPS[m->action] = sentinel;
+        clipIdx[slot] = -1;
+        applied = applyMeshyActions();
+        if (applied != expected - (found >= 0) || ACTION_CLIPS[m->action].clip != C_IDLE) return 0;
+        clipIdx[slot] = found;
+    }
+    memcpy(ACTION_CLIPS, saved, sizeof saved);
+    useMeshy = 0;
+    applied = applyMeshyActions();
+    useMeshy = 1;
+    if (applied != 0 || memcmp(saved, ACTION_CLIPS, sizeof saved)) return 0;
+    printf("meshy_mapping_check available=%d fallback=ok no_meshy=ok (not visual validation)\n", expected);
+    return 1;
+}
+
 /* Run a normal input through two identical rules states, only one of which
  * drives the presentation matcher. No rendered poses or graphics are involved. */
 static int validate_action(int act, float dt)
@@ -1145,6 +1187,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Only self-contained .glb models are supported.\n"); return 2;
     } }
     if (!load_model_animation(asset)) { fprintf(stderr, "Invalid or unsupported model animations: %s\n", asset); return 1; }
+    if (!validate_meshy_mappings()) { fprintf(stderr, "Meshy mapping validation failed\n"); return 1; }
     detectContacts(); detectJogDirection();
     printf("jog_playback=%s\n", reverseJog ? "reversed" : "authored");
     initActionMetadata(); buildMotionDatabase(NULL); buildActionDatabase();
