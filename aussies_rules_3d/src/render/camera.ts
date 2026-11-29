@@ -248,11 +248,12 @@ export class BroadcastCamera {
     const alpha = 1 - Math.exp(-dt * 3.2);
     this.camera.position.lerp(this.desired, alpha);
     this.renderedAim.lerp(this.lookAt, alpha);
-    // Emergency recovery includes ball and ground context, never distant selection.
+    // Recover the same immediate context as the planner after easing;
+    // otherwise a moving landing point can leave the rendered frame.
     // Ordinary travel uses the wider predictive planning region above.
     if (this.mode !== 'celebration') {
       const emergency = enforceFraming(this.camera.position, this.renderedAim,
-        this.camera.fov, this.camera.aspect, subjects.slice(0, 2), SAFE_MARGIN);
+        this.camera.fov, this.camera.aspect, subjects, SAFE_MARGIN);
       if (emergency) {
         this.camera.position.copy(emergency.position);
         this.renderedAim.copy(emergency.lookAt);
