@@ -45,3 +45,27 @@ Start with Gaelic `tests/core_tests.c` and `tools/motion_headless.c`, including 
 ## First simulation implementation to recommend
 
 After #280, agreement on #408 and #405, and shared contracts/ADR #281, take **[#283](https://github.com/pronane/c_games/issues/283)** as the first production slice: clock and lifecycle with a stub world or compatibility adapter, not shared ball physics. The proof is a tick-indexed input fixture run under 30/60/120 Hz and irregular render schedules with equal elapsed time and no overload: assert identical ordered stage/events and per-tick state hashes in the same implementation at 60 Hz. Add separate cases for zero, negative, non-finite and huge deltas, catch-up cap and reported dropped time, pause/resume without a backlog, and a sport-owned clock advanced only from ticks. Keep existing clients unchanged until adapter checks can compare against #280; a passing scheduler test alone does not prove gameplay parity.
+
+## #280 checkpoint: headless traces (2026-11-29)
+
+This checkpoint adds fixtures and CI, not a gameplay or simulation-core change. Source gameplay revision: `14fdc6cff5c59f2c526b282bf99ca313f4df1fe6`; same sandbox/toolchains as above. To regenerate from the repository root after `npm ci` in `aussies_rules_3d/`:
+
+```sh
+export TRACE_DIR="$(mktemp -d)"
+{ git rev-parse HEAD; cc --version; node --version; } > "$TRACE_DIR/build.txt"
+bash docs/architecture/baselines/gaelic_trace.sh
+(cd aussies_rules_3d && npm test -- tests/deterministicBaseline.spec.ts)
+```
+
+The `Sports baseline traces` workflow uploads the same build metadata and trace files. Compare reference files with `diff -u` on the same platform and toolchain; first mismatched tick/row is the starting point for investigation. These are state projections, not serialized worlds or cross-platform hashes.
+
+| Fixture | Observed coverage | Repeats |
+|---|---|---|
+| Gaelic `kickout` and `open-play` | 30 players, 1,800 ticks each, seed 11; scripted short kickout with release callback, plus open play with kick/handpass/tackle inputs, possession/restart/score fields and sampled event state. | 10 byte-identical each |
+| Aussie `open-play` | 36 on-field players, 3,600 ticks, seed 11; centre ball-up, throw-in, kick-in, kick/handball, tackle/free, goal and behind observed. | 10 byte-identical |
+| Aussie `short-match` | Accelerated five-second quarters; reached `matchEnd` at 3,036 ticks. Not regulation-length play. | 10 byte-identical |
+| Aussie four `pressure-*` fixtures | 180 ticks each; reused capture setup, observed kick/mark, handball and tackle events across cases. Not a claim about natural pressure play. | 10 byte-identical each |
+
+Gaelic CSV v1 records a scenario header, ordered release callbacks, and per-tick sampled last event, possession/restart/score, RNG, ball and player projections (hex floats; player order by team then index). The sampled last event can persist across ticks and is not an event count. Inputs are reconstructed from fixture ID and tick in `gaelic_trace.c`; default core options are used, not the raylib frontend. Aussie JSONL v1 records settings, input, ordered events and state projection. Timing is intentionally excluded from both comparisons. `npm run check` passed all five checks with **215 tests** after the addition.
+
+**Still open for #280:** dedicated Gaelic contested-ball/contact/score cases with explicit outcome checks, a full-match Gaelic client trace (the headless `game_update` fixture does not drive the frontend match clock), and visual references and median/p95 phase timings on configured client runners. The sandbox cannot provide the requested rendered reference set. Do not treat the synthetic search figure or Vitest duration as a frame or simulation budget.
