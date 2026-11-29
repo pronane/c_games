@@ -1082,15 +1082,7 @@ public sealed partial class MatchEngine
             // used to send the receiver running off while the ball rolled past him
             // (about half of all failed AI passes).
             bool trapping = S.Ball.HasPending && S.Ball.PendingKind == 2 && S.Ball.PendingFrom == p.Index;
-            if (trapping)
-            {
-                // #350: meet the ball - be where it will be at the touch's contact frame,
-                // not on the spot where the touch began (it then rolled past him and was
-                // snapped back to his feet from up to 2 m away).
-                float elapsed = p.ActionDuration - p.ActionTimer;
-                float left = MathF.Max(0f, p.ActionContactAt - elapsed);
-                p.Target = S.Ball.Pos + Mx.Flat(S.Ball.Vel) * left - Mx.FlatDir(p.Pos, S.Ball.Pos) * .25f;
-            }
+
             if (p.DecisionTimer <= 0 && !trapping)
             {
                 p.DecisionTimer = Rng.Range(.08f, .18f);
@@ -3347,9 +3339,10 @@ public sealed partial class MatchEngine
         if (human && p.JockeyState > 0) speed *= .72f;           // jockeying: short side-on steps
         if (p.Dribbling) speed *= .88f;
         // Phase 0.2: plant feet while trapping/controlling (first touch).
-        // #350: only after the contact frame - before it he moves to meet the ball.
+        // Phase 0.2: plant feet while trapping/controlling (first touch).  (#350 times the
+        // contact to the ball's closest approach, so he no longer needs to chase it.)
         if (p.ActionTimer > 0f && (p.Action == "trap" || p.Action == "chest_control" || p.Action == "header"))
-            speed *= p.ActionDuration - p.ActionTimer < p.ActionContactAt ? .90f : .30f;
+            speed *= .30f;
         // Phase 2.2: explosive burst (FC-style) — short acceleration spike.
         p.DribbleBurstCd = MathF.Max(0f, p.DribbleBurstCd - dt);
         float burst = 0f;
