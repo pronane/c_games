@@ -1,0 +1,1 @@
+export function contextDiagnostics(states: { mode?: string; phase?: string; view?: string; tick: number; camera: {contextPlayers: number; contextVisible: number} }[]): { mode: string; phase: string; view: string; ticks: number[] }[];
