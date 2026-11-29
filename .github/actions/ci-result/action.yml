@@ -1,0 +1,52 @@
+name: CI result JSON
+description: >
+  Writes a small machine-readable result for this job (check, pass/fail, commit,
+  run, metrics, log tail) and uploads it as the artifact ci-result-<check>, even
+  when the job failed. Agents read these with arena-fc/Tools/ci_status.py --results
+  (see AGENTS.md). Call it as the last step with `if: always()`.
+inputs:
+  check:
+    description: Short, unique check name (becomes the artifact name ci-result-<check>).
+    required: true
+  status:
+    description: The job status (pass the job.status expression).
+    required: true
+  metrics:
+    description: Optional JSON files whose numeric top-level values are copied in (space-separated paths).
+    required: false
+    default: ""
+  log:
+    description: Optional log file; its last 40 lines go into the result.
+    required: false
+    default: ""
+  evidence:
+    description: Optional names of the other artifacts this job uploads (space-separated).
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Write the result
+      shell: bash
+      env:
+        CHECK: ${{ inputs.check }}
+        STATUS: ${{ inputs.status }}
+        METRICS: ${{ inputs.metrics }}
+        LOG: ${{ inputs.log }}
+        EVIDENCE: ${{ inputs.evidence }}
+        SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        WORKFLOW: ${{ github.workflow }}
+        JOB: ${{ github.job }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        EVENT: ${{ github.event_name }}
+        REF: ${{ github.head_ref || github.ref_name }}
+      run: python3 "$GITHUB_ACTION_PATH/write_result.py"
+    - name: Upload the result
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ci-result-${{ inputs.check }}
+        path: ${{ runner.temp }}/ci-result/${{ inputs.check }}.json
+        retention-days: 14
+        if-no-files-found: error
