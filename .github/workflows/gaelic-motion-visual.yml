@@ -34,6 +34,24 @@ jobs:
           timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --no-motion-match --record-motion build/motion-ab/original.mp4 > build/motion-ab/original.log 2>&1
           test -s build/motion-ab/matching.mp4
           test -s build/motion-ab/original.mp4
+      # Recording logs are normally artifacts; surface the motion assertions as
+      # annotations too so a failed capture is diagnosable without artifact access.
+      - name: Report capture failures
+        if: failure()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          for name in ("matching", "original"):
+              path = Path("build/motion-ab") / (name + ".log")
+              if not path.exists():
+                  continue
+              lines = [line for line in path.read_text(errors="replace").splitlines()
+                       if "MOTION FAIL" in line or "MOTION contact" in line or "MOTION FAILED" in line]
+              for line in lines[-20:]:
+                  line = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print("::error title=Motion capture {}::{}".format(name, line))
+          PYCODE
       - name: Capture 30-player bench logs
         working-directory: Gaelic_Football_3d
         run: |
