@@ -3323,12 +3323,12 @@ public sealed partial class MatchEngine
             if (q.Index == p.Index) continue;
             Vector3 diff = Mx.Flat(p.Pos - q.Pos);
             float dd = diff.Length();
+            if (dd <= .001f || dd >= 1.2f) continue;
             // #353: a challenge is body on body - the challenger and the carrier may close
             // to shoulder to shoulder (0.6 m between centres), never through each other.
-            bool duel = (p.Tackle != TackleKind.None && q.Index == State.Ball.Owner)
-                        || (q.Tackle != TackleKind.None && p.Index == State.Ball.Owner);
-            float space = duel ? .60f : 1.2f;
-            if (dd > .001f && dd < space) p.Pos += Mx.Norm(diff) * (space - dd) * .65f;
+            float space = (p.Tackle != TackleKind.None && q.Index == State.Ball.Owner)
+                          || (q.Tackle != TackleKind.None && p.Index == State.Ball.Owner) ? .60f : 1.2f;
+            if (dd < space) p.Pos += Mx.Norm(diff) * (space - dd) * .65f;
         }
         // Only the carrier and the nearest presser should be right on top of the ball.
         // IMPORTANT: only while the ball is OWNED.  Around a loose ball everybody
