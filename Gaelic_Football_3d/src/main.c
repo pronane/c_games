@@ -1754,6 +1754,19 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
      * flight. A stale/off-screen/blended renderer pose must never move it. */
     (void)user;
     ga_visual_reset(&releaseVisual);
+    if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
+        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        const GamePlayer *p = &g->players[team][idx];
+        const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+        int foot = actionFoot[action];
+        if (s->poseValid && foot >= 0) {
+            Vector3 at = boneWorld(s, foot, p->x, p->z, poseYaw(s, p));
+            Vector3 launch = { g->ball.x - HL, g->ball.height, g->ball.z - HW };
+            printf("KICK_REVIEW previous_pose clip=%d foot_to_carried_m=%.4f foot_to_launch_m=%.4f (previous_frame_proxy)\n",
+                   s->poseClip, Vector3Distance(at, ballDrawPos), Vector3Distance(at, launch));
+        } else printf("KICK_REVIEW previous_pose unavailable\n");
+        fflush(stdout);
+    }
     if (action == GAME_ACT_HANDPASS && haveModel && team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const GamePlayer *p = &g->players[team][idx];
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
@@ -3569,6 +3582,34 @@ static void motionBad(const char *msg)
     fprintf(stderr, "MOTION FAIL %s\n", msg);
     motionFail = 1;
 }
+/* Real-input review fixture: no action clock scrubbing or forced possession
+ * after setup. The normal game_update drives the kick and release callback. */
+static int kickReviewReleases, kickReviewStarted;
+static void shotScriptKickReview(int frame, int *state, int *introDemo)
+{
+    const int me = 9;
+    if (frame == 1) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
+        game.enforce_three_v_three = 0;
+        scenarioCarry(0, me, 70.0f, 42.0f);
+        kickReviewReleases = 0; kickReviewStarted = 0;
+        printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f\n",
+               useMeshy ? "meshy" : "legacy", game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK));
+    }
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if (t == 0 && i == me) continue;
+        game.players[t][i].x = 4.0f + i; game.players[t][i].z = t ? 4.0f : 80.0f;
+        game.players[t][i].action = GAME_ACT_NONE;
+    }
+    pad.axis[0] = pad.axis[1] = 0;
+    if (frame == 150) {
+        if (!kickReviewStarted || kickReviewReleases != 1) motionBad("real-input kick did not start and release exactly once");
+        printf("KICK_REVIEW end started=%d releases=%d\n", kickReviewStarted, kickReviewReleases);
+        fflush(stdout); motionDone = 1;
+    }
+}
+
 static void shotScriptMotion(int frame, int *state, float *stateT, int *introDemo)
 {
     int me = 9, t, i;
@@ -3985,7 +4026,8 @@ int main(int argc, char **argv)
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
-        if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
+        if (shotsMotion && getenv("GF_KICK_REVIEW")) shotScriptKickReview(frame, &state, &introDemo);
+        else if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
@@ -4086,10 +4128,21 @@ int main(int argc, char **argv)
             GameInput in;
             int ai = state != ST_PLAY || introDemo || demo;
             in = ai ? demoInput() : readInput(dt);
+            if (shotsMotion && getenv("GF_KICK_REVIEW")) { in = (GameInput){0}; in.kick = frame == 60; }
             if (state == ST_PLAY && !ai && !shots) applyAssist(&in);
             double u0 = GetTime();
             game_update(&game, in, dt);
-            if (state == ST_PLAY && !ai && !training && !shots34) autoSwitch(dt);
+            if (shotsMotion && getenv("GF_KICK_REVIEW")) {
+                GamePlayer *p = &game.players[0][9];
+                if (p->action == GAME_ACT_KICK) kickReviewStarted = 1;
+                if (releaseFlash == 0 && lastReleaseAction == GAME_ACT_KICK) {
+                    ++kickReviewReleases;
+                    printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
+                           frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
+                    fflush(stdout);
+                }
+            }
+            if (state == ST_PLAY && !ai && !training && !shots34 && !(shotsMotion && getenv("GF_KICK_REVIEW"))) autoSwitch(dt);
             else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
             if (switchFlash > 0) switchFlash -= dt;
             if (training) trainingTick(dt);
