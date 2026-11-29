@@ -126,7 +126,10 @@ public static class BroadcastPlan
                 fov = 45f;
                 break;
             default: // default broadcast: closer active-play framing, stable and facing-independent
-                target = ClampPitch(new Vector3(focus.X - 4f, 22f, focus.Z + 32f), 14f, 22f);
+                // #369: 16 m up and 23 m back (~27.6 m from the play, was 22 m / 32 m, ~38 m):
+                // a player at the focus is ~8% of the frame height, FC-broadcast-like,
+                // while a third of the pitch width stays in view.
+                target = ClampPitch(new Vector3(focus.X - 3f, 16f, focus.Z + 23f), 14f, 22f);
                 look = ClampPitch(new Vector3(focus.X, 1.2f, focus.Z), 2f, 2f);
                 fov = 45f + adaptiveWiden;
                 break;

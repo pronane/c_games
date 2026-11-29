@@ -192,6 +192,9 @@ public static class RenderProfile
         }
     }
 
+    /// <summary>QA: replaces the Forward+ tonemap exposure (--exposure X) for tuning runs.</summary>
+    public static float? ExposureOverride;
+
     /// <summary>Lighting effects and the broadcast colour grade (D3) for the match environment.</summary>
     public static void ApplyEnvironment(Godot.Environment env, string lighting, DirectionalLight3D? sun)
     {
@@ -204,10 +207,13 @@ public static class RenderProfile
         bool night = lighting == "night";
         // AgX: filmic highlight roll-off (floodlights, white kits in sun) without ACES's hue shifts
         env.TonemapMode = Godot.Environment.ToneMapper.Agx;
-        env.TonemapExposure = night ? 1.25f : 1.15f;
-        // AgX is flatter than ACES: give back the TV feed's punch
+        // #368: tuned on an RTX 3090 (29 Nov, staged kick-off shot): at 1.15 the pitch came out at
+        // brightness 34 against 65 on the GL path (half as bright, and dull); 2.2 gives ~57.
+        env.TonemapExposure = ExposureOverride ?? (night ? 2.4f : 2.2f);
+        // AgX is flatter than ACES: give back the TV feed's punch (its colourfulness was ~46
+        // against ~65 on GL at the same brightness)
         env.AdjustmentContrast = 1.14f;
-        env.AdjustmentSaturation = 1.12f;
+        env.AdjustmentSaturation = 1.22f;
         // Forward+ fog is physically based and far heavier than the GL path at the same density: keep only
         // a whisper of aerial perspective across the bowl
         env.FogDensity = night ? .0003f : .00035f;
