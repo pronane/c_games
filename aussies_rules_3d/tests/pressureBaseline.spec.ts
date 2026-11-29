@@ -50,13 +50,14 @@ describe('pressure baseline fixtures', () => {
 });
 
 describe('contest composition matrix (geometry, not visual acceptance)', () => {
+  for (const aspect of [16 / 9, 4 / 3])
   for (const [x, z] of [[0, 0], [-68, 50], [68, -50], [-68, -50], [68, 50]]) {
-    it(`fits nearby context at ${x},${z}`, () => {
+    it(`fits readable nearby context at ${x},${z}, aspect=${aspect}`, () => {
       const s = create(); setupPressureFixture(s, 'pressure-kick');
       // Shift the whole isolated fixture, preserving local relative positions.
       for (const p of s.state.players) { p.x += x; p.z += z; }
       Object.assign(s.state.ball, { x, z, y: 1 });
-      const camera = new PerspectiveCamera(46, 16 / 9, 0.5, 1600);
+      const camera = new PerspectiveCamera(46, aspect, 0.5, 1600);
       const rig = new BroadcastCamera(camera);
       for (let i = 0; i < 240; i++) rig.update(1 / 60, s.state);
       const ball = new Vector3(x, 1, z).project(camera);
@@ -66,6 +67,12 @@ describe('contest composition matrix (geometry, not visual acceptance)', () => {
       expect(rig.diagnostics.contextVisible).toBe(rig.diagnostics.contextPlayers);
       expect(rig.diagnostics.landingVisible).toBe(true);
       expect(contestContext(s.state).players.length).toBeLessThanOrEqual(4);
+      // Projected-size regression only; continuous visual review is still required.
+      const feet = new Vector3(x, 0, z).project(camera);
+      const head = new Vector3(x, 1.8, z).project(camera);
+      const heightPx = Math.hypot((head.x - feet.x) * aspect, head.y - feet.y) * 720 / 2;
+      expect(heightPx).toBeGreaterThan(24);
+      expect(camera.position.z).toBeGreaterThan(60);
     });
   }
 });

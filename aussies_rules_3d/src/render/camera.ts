@@ -222,8 +222,10 @@ export class BroadcastCamera {
     // Remain on the TV side of the touchline, using a damped lens to retain
     // action scale at the far side rather than driving inside the near wing.
     const range = Math.max(1, this.desired.distanceTo(this.target));
+    // Far-wing play needs a narrower lens while remaining outside the near
+    // touchline. Subject fitting still opens the shot when context requires it.
     const lens = this.mode === 'broadcast' && this.view === 'broadcast'
-      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((22 + this.openness * 8) / range)), 24, 52)
+      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((16 + this.openness * 8) / range)), 12, 52)
       : 46;
     if (Math.abs(lens - this.camera.fov) > 0.35) {
       this.camera.fov += (lens - this.camera.fov) * (1 - Math.exp(-dt * 1.6));
