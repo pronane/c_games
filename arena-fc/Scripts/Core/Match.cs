@@ -1409,7 +1409,12 @@ public sealed partial class MatchEngine
             }
             if (!humanKeeper && ball.Owner < 0 && !ball.HasPending && TryShotCrossing(p, out Vector3 cross, out float tCross))
             {
-                p.Target = new Vector3(cross.X, 0, cross.Z);
+                // #354: he cannot move before he has read the shot (his reaction delay);
+                // he used to start across to the predicted crossing point the instant the
+                // ball was struck.  After that he gets across as fast as he can, and the
+                // dive covers the rest (KeeperModel.Judge).
+                float react = KeeperModel.ReactionDelay(p.Spec.Goalkeeping, Mx.Flat(p.Vel).Length() < 2.2f, 0f, false);
+                p.Target = ball.FreeTime < react ? p.Pos : new Vector3(cross.X, 0, cross.Z);
                 float lateral = MathF.Abs(cross.Z - p.Pos.Z);
                 if (tCross < .55f && lateral > .6f && (p.ActionTimer <= 0 || p.Action == "keeper_penalty_set"))
                     SetAction(p, "dive", .65f, .50f);
@@ -3364,10 +3369,123 @@ public sealed partial class MatchEngine
         return lo;
     }
 
+    /// <summary>Diagnostics for the shot matrix and benchmark: saves by outcome
+    /// (index = SaveOutcome; 0 = beaten on target).  Engine-side, never affects play.</summary>
+    public readonly int[] SaveCounts = new int[5];
+    /// <summary>The last shot judged: what he needed and what he had.</summary>
+    public SaveJudgement LastSaveJudgement;
+
+    /// <summary>#354: a ball moving towards his goal crosses the keeper's plane this tick.
+    /// Judge it once, where his feet are now (his footwork already happened in Decide),
+    /// from the time since it was struck.  Returns true when he touched it.</summary>
+    /// <summary>Each keeper's velocity when the ball was last struck: whether he was set.</summary>
+    private readonly Vector3[] _keeperVelAtStrike = new Vector3[2];
+
+    private bool JudgeKeeperShots(Vector3 prev, float dt)
+    {
+        var b = State.Ball;
+        if (b.FreeTime <= dt * 1.01f)
+            foreach (var q in State.Players) if (q.IsKeeper && q.Team is 0 or 1) _keeperVelAtStrike[q.Team] = q.Vel;
+        foreach (var k in State.Players)
+        {
+            if (!k.IsKeeper || k.SentOff) continue;
+            float gx = OwnGoalPos(k.Team).X, side = MathF.Sign(gx);
+            if (MathF.Abs(k.Pos.X - gx) > 16.5f || b.Vel.X * side < 4f) continue;
+            // His own side's ball: only a deflection or a fast misplaced ball is a "shot".
+            bool ownTouch = b.LastTouchSide == k.Team;
+            if (ownTouch && (b.PassReceiver >= 0 || b.Vel.Length() < 10f)) continue;
+            float a0 = (prev.X - k.Pos.X) * side, a1 = (b.Pos.X - k.Pos.X) * side;
+            if (!(a0 < 0f && a1 >= 0f)) continue;
+            float frac = a0 / (a0 - a1);
+            Vector3 cross = prev + (b.Pos - prev) * frac; cross.X = k.Pos.X;
+            if (MathF.Abs(cross.Z - k.Pos.Z) > 4.5f || cross.Y > 4f) continue;
+            // Bodies between the strike and him when it was hit: a screened shot is seen late.
+            float screen = 0f;
+            Vector3 from = Mx.Flat(b.LastTouchPos), to = Mx.Flat(k.Pos);
+            Vector3 line = to - from; float len = line.Length();
+            if (len > 2f)
+                foreach (var q in State.Players)
+                {
+                    if (q.IsKeeper || q.SentOff || q.Index == b.LastTouch) continue;
+                    float along = Vector3.Dot(Mx.Flat(q.Pos) - from, line / len);
+                    if (along < 1.5f || along > len - 1.5f) continue;
+                    float off = (Mx.Flat(q.Pos) - from - line / len * along).Length();
+                    if (off < .6f) screen = MathF.Min(1f, screen + .5f);
+                }
+            // On target? Ask the match's own flight prediction (drag, dip, spin) at the line.
+            int onTargetKnown = 0;
+            if (MathF.Abs(b.Vel.X) > 1f)
+            {
+                float tl = (gx - b.Pos.X) / b.Vel.X;
+                if (tl > 0f && tl < 3f)
+                {
+                    var at = BallPred(tl + .05f).At(tl).Position;
+                    onTargetKnown = MathF.Abs(at.Z) < Mx.GoalHalfWidth - .05f && at.Y < Mx.GoalHeight ? 1 : -1;
+                }
+            }
+            int committed = State.ShootoutShotTaken && State.ShootoutTakerSide == 1 && k.Team == 0 && !Options.AwayHuman
+                            ? State.ShootoutDive : 0;
+            var shot = new KeeperShot
+            {
+                Cross = cross, BallVel = b.Vel, KeeperPos = k.Pos, KeeperVel = _keeperVelAtStrike[k.Team & 1],
+                SinceStrike = b.FreeTime - (1f - frac) * dt,
+                GoalX = gx, GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
+                Goalkeeping = k.Spec.Goalkeeping, Height = k.Spec.Height, Pace = k.Spec.Pace,
+                Screen = screen, Deflected = ownTouch, CommittedSide = committed, OnTargetKnown = onTargetKnown,
+            };
+            var j = KeeperModel.Judge(shot, Rng.Next(), Rng.Next(), Rng.Next());
+            LastSaveJudgement = j;
+            // A wide one he lets go unless he can simply take it.
+            if (!j.OnTarget && j.Outcome != SaveOutcome.Catch) continue;
+            if (j.Outcome == SaveOutcome.Beaten)
+            {
+                SaveCounts[0]++;
+                if (j.Required < j.Reach + 1.2f && k.ActionTimer <= 0f) SetAction(k, "dive", .65f, .30f);
+                continue;
+            }
+            SaveCounts[(int)j.Outcome]++;
+            b.Pos = cross + new Vector3(-side * .05f, 0f, 0f);
+            b.LastTouch = k.Index; b.LastTouchSide = k.Team; b.LastTouchPos = b.Pos;
+            b.PassReceiver = -1; b.PassFrom = -1; b.FreeTime = 0f;
+            bool stretching = j.Required > 1.1f;
+            if (j.Outcome == SaveOutcome.Catch)
+            {
+                b.Owner = k.Index; b.Vel = Vector3.Zero; b.HasPending = false;
+                k.PossessionLock = .15f;
+                SetAction(k, stretching ? "dive" : "catch", stretching ? .65f : .40f, stretching ? .30f : .50f);
+                Add(EventKind.Save, $"{k.Spec.DisplayName} makes the save!");
+                return true;
+            }
+            b.Vel = j.NewVel;
+            b.NoPickup = j.Outcome == SaveOutcome.Fumble ? .25f : .15f;
+            SetAction(k, stretching ? "dive" : "parry", stretching ? .65f : .60f, stretching ? .30f : .50f);
+            Add(EventKind.Save, j.Outcome switch
+            {
+                SaveOutcome.Tip => cross.Y > Mx.GoalHeight - .65f ? $"{k.Spec.DisplayName} tips it over the bar!" : $"{k.Spec.DisplayName} turns it round the post!",
+                SaveOutcome.Fumble => $"{k.Spec.DisplayName} spills it!",
+                _ => $"{k.Spec.DisplayName} parries it away!",
+            });
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>#354: an opponent's fast ball travelling more towards his goal than across
+    /// it - a shot, which JudgeKeeperShots judges.  Crosses and passes are still claimed
+    /// or collected through the normal touch rules.</summary>
+    private bool IsShotAtKeeper(PlayerState k)
+    {
+        var b = State.Ball;
+        float side = MathF.Sign(OwnGoalPos(k.Team).X);
+        return b.LastTouchSide != k.Team && b.PassReceiver < 0 && b.Vel.Length() > 9f
+               && b.Vel.X * side > MathF.Abs(b.Vel.Z);
+    }
+
     private void BallPhysics(float dt)
     {
         var b = State.Ball;
         b.FreeTime += dt;
+        Vector3 prevPos = b.Pos;
         // Shared authoritative core integration (gravity, Magnus, knuckleball,
         // drag, wind, air/ground friction, bounce). Collisions/outcomes below.
         ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, dt,
@@ -3395,6 +3513,9 @@ public sealed partial class MatchEngine
             }
         }
 
+        // --- Goalkeeper: the shot reaches his plane (#354) ---
+        if (b.Owner < 0 && JudgeKeeperShots(prevPos, dt)) return;
+
         // --- Goal ---
         if (MathF.Abs(b.Pos.X) > Mx.HalfLength + .02f && MathF.Abs(b.Pos.X) < Mx.HalfLength + 2f
             && MathF.Abs(b.Pos.Z) < Mx.GoalHalfWidth - .05f && b.Pos.Y < Mx.GoalHeight)
@@ -3405,61 +3526,19 @@ public sealed partial class MatchEngine
             return;
         }
 
-        // --- Goalkeeper save / parry (Phase 0.5) ---
-        // Fast shots are parried (deflected), slow ones are caught. Mirrors the
-        // browser keeper_saves() threshold so desktop and web agree.
+        // --- Goalkeeper gathers a loose, slow ball at his feet or chest ---
+        // (Shots are judged by JudgeKeeperShots above, from reaction, stance and reach.)
         foreach (var p in State.Players)
         {
-            if (!p.IsKeeper) continue;
-            // Measured from his chest, not his boots: a shot at the bar straight at
-            // him (2 m up) used to be out of a standing keeper's reach.
+            if (!p.IsKeeper || p.SentOff) continue;
             float d = (p.Pos + new Vector3(0, .9f, 0) - b.Pos).Length();
-            float reach = p.Action == "dive" ? 1.70f : 1.20f;
-            // A penalty dive you committed to: full stretch the way you went (a keeper
-            // covers ~2.5 m sideways), nothing extra the other way.
-            if (State.ShootoutShotTaken && State.ShootoutTakerSide == 1 && p.Team == 0 && !Options.AwayHuman && State.ShootoutDive != 0
-                && MathF.Sign(b.Pos.Z - p.Pos.Z) == State.ShootoutDive)
-                reach = 2.4f;
-            if (d < reach && b.Pos.Y < 2.5f && b.FreeTime > .1f && !GoingWide(p))
+            if (d < 1.2f && b.Pos.Y < 2.5f && b.FreeTime > .1f && b.Vel.Length() < 9f && !GoingWide(p)
+                && InArea(p.Pos, OwnGoalPos(p.Team).X, 0f))
             {
-                float spd = b.Vel.Length();
-                bool diving = p.Action == "dive";
-                // Hold it when he can: a shot straight at him at a sane pace is caught;
-                // a stretching dive or a rocket is pushed away.  (Every shot over
-                // 18 m/s used to be parried: 45 of 79 shots.)
-                float catchChance = Mx.Clamp(1f - (spd - 15f) / 20f, 0f, 1f) * (diving ? .45f : 1f) * (d < .75f ? 1f : .65f);
-                if (spd > 10f && Rng.Next() > catchChance)
-                {
-                    // Parry: either back out into play or tipped round the post /
-                    // over the bar for a corner.  The keeper is the last touch (it
-                    // used to stay with the shooter, so a parry out was a goal kick).
-                    float sign = SideSign(p.Team);
-                    b.LastTouch = p.Index; b.LastTouchSide = p.Team;
-                    if (Rng.Next() < .60f)
-                    {
-                        float side = b.Pos.Z >= p.Pos.Z ? 1f : -1f;
-                        bool overBar = b.Pos.Y > 1.6f && Rng.Next() < .5f;
-                        // Own goal is at -sign: a tip keeps travelling towards the goal
-                        // line, but high (over the bar) or wide (round the post).
-                        b.Vel = overBar
-                            ? new Vector3(-sign * spd * .30f, 7.0f, Rng.Signed() * 1.5f)
-                            : new Vector3(-sign * spd * .18f, 1.2f, side * spd * .45f);
-                    }
-                    else
-                        // Back out into play, away from goal.  This used to be -sign,
-                        // i.e. towards his own net ("parries it away!" ... GOAL).
-                        b.Vel = new Vector3(sign * spd * .35f, 3.0f,
-                            (b.Pos.Z - p.Pos.Z) * 4.0f + Rng.Signed() * 3f);
-                    b.NoPickup = .15f;
-                    SetAction(p, "parry", .60f, .50f);
-                    Add(EventKind.Save, $"{p.Spec.DisplayName} parries it away!");
-                    return;
-                }
-                b.Owner = p.Index;
+                b.Owner = p.Index; b.Vel = Vector3.Zero;
                 b.LastTouch = p.Index; b.LastTouchSide = p.Team;
                 p.PossessionLock = .15f;
                 SetAction(p, "catch", .40f, .50f);
-                Add(EventKind.Save, $"{p.Spec.DisplayName} makes the save!");
                 return;
             }
         }
@@ -3544,6 +3623,8 @@ public sealed partial class MatchEngine
                 if (p.IsKeeper)
                 {
                     if (!InArea(p.Pos, OwnGoalPos(p.Team).X, 0f) || b.Pos.Y > p.Spec.Height + 1.3f || d > 1.6f * 1.6f) continue;
+                    // #354: a cross is claimed here; an opponent's shot is judged by JudgeKeeperShots.
+                    if (IsShotAtKeeper(p)) continue;
                     float kAir = AerialScore(p, b.Pos) + 2.5f;
                     if (kAir > bestAir) { bestAir = kAir; best = p.Index; }
                     continue;
@@ -3554,6 +3635,9 @@ public sealed partial class MatchEngine
                 continue;
             }
             if (p.IsKeeper && GoingWide(p)) continue;    // he lets a wide one go
+            // #354: an opponent's shot is judged by JudgeKeeperShots (reaction, reach),
+            // not collected because it passed within 1.5 m of him.
+            if (p.IsKeeper && IsShotAtKeeper(p)) continue;
             float radius = p.IsKeeper ? 1.5f : 1.0f;
             if (d < radius * radius && d < bd) { bd = d; best = p.Index; }
         }
@@ -3562,7 +3646,8 @@ public sealed partial class MatchEngine
             var k = State.Players[best];
             // Catch it, or punch it clear when an attacker is challenging him.
             bool challenged = State.Players.Any(q => q.Team != k.Team && !q.SentOff && Mx.FlatDist(q.Pos, b.Pos) < 1.3f);
-            if (challenged && Rng.Next() < .45f)
+            float stretchK = Mx.Clamp(Mx.FlatDist(k.Pos, b.Pos) / 1.6f, 0f, 1f);
+            if (Rng.Next() < KeeperModel.PunchChance(k.Spec.Goalkeeping, challenged, b.Vel.Length(), stretchK))
             {
                 Vector3 away = Mx.Norm(Mx.Flat(b.Pos - OwnGoalPos(k.Team)) + new Vector3(0, 0, Rng.Signed() * .4f));
                 b.Vel = away * Rng.Range(12f, 17f) + new Vector3(0, Rng.Range(4f, 7f), 0);
