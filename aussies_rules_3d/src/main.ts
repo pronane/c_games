@@ -77,6 +77,7 @@ class Game {
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
   private captureTick = 0;
+  private capturePresentationReady = false;
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
   private motionProbe = new MotionProbe();
   ballShadow!: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
@@ -592,6 +593,10 @@ class Game {
 
   private frame(now: number): void {
     requestAnimationFrame((t) => this.frame(t));
+    // Manual capture owns rendering after the initial readiness frame. The RAF
+    // loop must not keep rasterising unchanged multi-million-triangle scenes
+    // between explicit capture requests on software renderers.
+    if (AB_MANUAL && this.capturePresentationReady) return;
     const wallDt = Math.max(1e-4, (now - this.lastTime) / 1000);
     const dt = AB_MATCH ? 1 / 30 : Math.min(0.1, wallDt);
     this.lastTime = now;
@@ -610,6 +615,7 @@ class Game {
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
     this.world.renderer.render(this.world.scene, this.world.camera);
     if (AB_MODE) Object.assign(window, { __captureReady: true });
+    if (AB_MANUAL) this.capturePresentationReady = true;
     if (AB_MODE) {
       this.fpsEma += ((1 / wallDt) - this.fpsEma) * 0.05;
       this.abFrameTimes.push(wallDt);
