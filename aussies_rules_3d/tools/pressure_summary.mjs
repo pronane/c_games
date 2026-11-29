@@ -1,3 +1,4 @@
+import { contextDiagnostics } from './context_diagnostics.mjs';
 /** Republish compact facts, not a visual score. Never advances gameplay. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,3 +19,6 @@ notice('Pressure funnel', { counts: p.tackleFunnel.counts, heldTicks: p.tackleFu
   pressureTicks: p.tackleFunnel.pressureTicks, units: p.tackleFunnel.units });
 notice('Pressure video identity', { bytes: video.length, sha256: crypto.createHash('sha256').update(video).digest('hex'),
   exitReason: r.exitReason, budget: r.budget, simulatedPlayback: true, gpuBenchmark: false });
+
+const states = r.frames.map(f => read(f.state));
+notice('Pressure context failure ticks', { sourceRun: process.env.SOURCE_RUN, fixture: p.fixture, groups: contextDiagnostics(states) });

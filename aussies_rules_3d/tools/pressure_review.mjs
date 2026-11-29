@@ -1,3 +1,4 @@
+import { contextDiagnostics } from './context_diagnostics.mjs';
 /** Scenario-specific evidence checks; never asserts human/visual acceptance. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,7 @@ if (states.some(s => !s.motionLoaded)) fail.push('motion fallback');
 const contextFailures = states.filter(s => s.camera.contextPlayers > 0 && s.camera.contextVisible < s.camera.contextPlayers).length;
 const report = { fixture: last.fixture, frames: states.length, simulationSeconds: last.simulationSeconds,
   wallSeconds: recording.wallSeconds, playbackFps: recording.simulationHz / recording.ticksPerFrame,
+  contextFailureGroups: contextDiagnostics(states),
   contextFailures, landingFailures: states.filter(s => !s.camera.landingVisible).length,
   tackleFunnel: last.tackleFunnel, events: [...events], fail, visualAcceptance: 'pending continuous human review' };
 fs.writeFileSync(path.join(root, 'pressure-review.json'), JSON.stringify(report, null, 2));
