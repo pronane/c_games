@@ -1,0 +1,51 @@
+name: Gaelic frontend baseline
+on:
+  pull_request:
+    paths:
+      - 'Gaelic_Football_3d/src/main.c'
+      - 'docs/architecture/baselines/gaelic_frontend.py'
+      - '.github/workflows/gaelic-frontend-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GF_BENCH_EVIDENCE: '1'
+      LC_ALL: C
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Record frontend clock and rendered frame samples separately
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/frontend-baseline
+          { git rev-parse HEAD; uname -a; lscpu; cc --version; } > build/frontend-baseline/runner.txt
+          for case in clock render; do
+            if [[ $case == clock ]]; then
+              frames=36600
+              flags=(--bench-skip 3)
+              validate=(--full-match)
+            else
+              frames=600
+              flags=()
+              validate=()
+            fi
+            printf '%s\n' "1280x720 software GL, CPU skin, quality 0, bench=$frames ${flags[*]}" > "build/frontend-baseline/$case.settings"
+            timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football \
+              --cpu-skin --quality 0 --bench "$frames" "${flags[@]}" > "build/frontend-baseline/$case.log" 2>&1
+            python3 ../docs/architecture/baselines/gaelic_frontend.py "build/frontend-baseline/$case.log" \
+              "build/frontend-baseline/$case" --frames "$frames" "${validate[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-frontend-baseline
+          path: Gaelic_Football_3d/build/frontend-baseline/
