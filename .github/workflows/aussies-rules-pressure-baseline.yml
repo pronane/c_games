@@ -79,3 +79,27 @@ jobs:
           run-id: ${{ inputs.review_run }}
           github-token: ${{ github.token }}
       - run: node aussies_rules_3d/tools/pressure_evidence.mjs recovered
+
+      - name: Republish validated report and video identity
+        if: hashFiles('recovered/pressure-review.json') != ''
+        env:
+          SOURCE_RUN: ${{ inputs.review_run }}
+        run: node aussies_rules_3d/tools/pressure_summary.mjs recovered
+      - name: Republish source preview 000
+        if: hashFiles('recovered/pressure-review.json') != ''
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-000.jpg
+      - name: Republish source preview 030
+        if: hashFiles('recovered/pressure-review.json') != ''
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-030.jpg
+      - name: Republish source preview 060
+        if: hashFiles('recovered/pressure-review.json') != ''
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-060.jpg
+      - name: Republish source preview 090
+        if: hashFiles('recovered/pressure-review.json') != ''
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-090.jpg
+      - name: Republish source preview 120
+        if: hashFiles('recovered/pressure-review.json') != ''
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-120.jpg
+      - name: Republish source preview 150
+        if: hashFiles('recovered/pressure-review.json') != ''
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-150.jpg
