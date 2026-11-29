@@ -1660,7 +1660,9 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
 }
 
 /* ---- ball ---------------------------------------------------------------- */
-static Vector3 ballDrawPos;
+static Vector3 ballDrawPos, lastCarriedBall;
+static int lastCarriedTeam = -1, lastCarriedPlayer = -1, kickReleaseAssist;
+static double lastCarriedTime;
 static GAReleaseVisual releaseVisual;
 
 static float poseYaw(const AnimState *s, const GamePlayer *p)
@@ -1759,6 +1761,8 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
         const GamePlayer *p = &g->players[team][idx];
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
         int foot = actionFoot[action];
+        printf("KICK_REVIEW launch x=%.4f y=%.4f z=%.4f vx=%.4f vy=%.4f vz=%.4f\n",
+               g->ball.x, g->ball.height, g->ball.z, g->ball.velocity_x, g->ball.velocity_y, g->ball.velocity_z);
         if (s->poseValid && foot >= 0) {
             Vector3 at = boneWorld(s, foot, p->x, p->z, poseYaw(s, p));
             Vector3 launch = { g->ball.x - HL, g->ball.height, g->ball.z - HW };
@@ -1766,6 +1770,24 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
                    s->poseClip, Vector3Distance(at, ballDrawPos), Vector3Distance(at, launch));
         } else printf("KICK_REVIEW previous_pose unavailable\n");
         fflush(stdout);
+    }
+    /* Experimental visual-only kick handoff, never enabled by default. Use
+     * only the immediately prior drawn ball of this actor and the same fully
+     * blended kick pose; stale, culled, switched or distant cases fall back. */
+    if (action == GAME_ACT_KICK && kickReleaseAssist && haveModel &&
+        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+        double now = GetTime();
+        float age = (float)(now - lastCarriedTime), poseAge = (float)(now - s->poseTime);
+        float previous[3] = { lastCarriedBall.x, lastCarriedBall.y, lastCarriedBall.z };
+        int valid = lastCarriedTeam == team && lastCarriedPlayer == idx && s->poseValid &&
+                    s->poseClip == ACTION_CLIPS[action].clip && s->blend >= .999f &&
+                    isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
+        int accepted = ga_visual_start_fresh(&releaseVisual, previous, valid, age, .12f, .15f, 1.25f);
+        if (getenv("GF_KICK_REVIEW")) {
+            printf("KICK_REVIEW assist pending=%d valid=%d age=%.4f pose_age=%.4f blend=%.3f\n", accepted, valid, age, poseAge, s->blend);
+            fflush(stdout);
+        }
     }
     if (action == GAME_ACT_HANDPASS && haveModel && team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const GamePlayer *p = &g->players[team][idx];
@@ -2968,13 +2990,24 @@ static void drawWorld(float dt)
     if (showMarkers && camMotionDetail != 2) drawSelectionMarkers();
 
     /* ball: in the carrier's hands / on the foot, otherwise physics position */
-    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel)
+    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel) {
         ballDrawPos = carriedBall(game.ball_team, game.ball_player);
-    else {
+        lastCarriedBall = ballDrawPos; lastCarriedTeam = game.ball_team; lastCarriedPlayer = game.ball_player;
+        lastCarriedTime = GetTime();
+    } else {
         float simulated[3] = {game.ball.x - HL, fmaxf(game.ball.height, BALL_R), game.ball.z - HW};
         float visual[3];
+        int pending = releaseVisual.pending;
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
         ballDrawPos = (Vector3){visual[0], fmaxf(visual[1], BALL_R), visual[2]};
+        if (getenv("GF_KICK_REVIEW") && kickReleaseAssist && releaseFlash == 0) {
+            printf("KICK_REVIEW first_draw pending=%d applied=%d visual_to_previous_m=%.4f visual_to_sim_m=%.4f\n",
+                   pending, pending && releaseVisual.remaining > 0,
+                   Vector3Distance(ballDrawPos, lastCarriedBall),
+                   Vector3Distance(ballDrawPos, (Vector3){simulated[0], simulated[1], simulated[2]}));
+            fflush(stdout);
+        }
+        lastCarriedTeam = lastCarriedPlayer = -1;
     }
     if (game.ball_team >= 0) ga_visual_reset(&releaseVisual);
     drawBallLit(ballDrawPos);
@@ -3075,6 +3108,7 @@ static void scenarioCarry(int team, int idx, float x, float z)
 static void newMatch(void)
 {
     ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
     game_init(&game);
     game.enforce_three_v_three = 1;
     training = 0;
@@ -3879,6 +3913,7 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
         else if (strcmp(argv[i], "--no-meshy") == 0) useMeshy = 0;
+        else if (strcmp(argv[i], "--kick-release-assist") == 0) kickReleaseAssist = 1;
         else if (strcmp(argv[i], "--jog-arm-assist") == 0) jogArmAssist = 1;
         else if (strcmp(argv[i], "--jog-hand-relax") == 0) jogHandRelax = 1;
         else if (strcmp(argv[i], "--jog-hand-relax-strong") == 0) jogHandRelax = 2;

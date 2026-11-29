@@ -321,20 +321,25 @@ jobs:
         working-directory: Gaelic_Football_3d
         run: |
           mkdir -p build/kick-review
-          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/kick-review/meshy.mp4 > build/kick-review/meshy.log 2>&1
-          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --no-meshy --record-motion build/kick-review/legacy.mp4 > build/kick-review/legacy.log 2>&1
-          for mode in meshy legacy; do
+          for mode in meshy legacy meshy-assist legacy-assist; do
+            flags=()
+            case "$mode" in legacy*) flags+=(--no-meshy);; esac
+            case "$mode" in *-assist) flags+=(--kick-release-assist);; esac
+            timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
             test -s "build/kick-review/$mode.mp4"
-            grep -q "KICK_REVIEW begin selected=$mode" "build/kick-review/$mode.log"
+            grep -q "KICK_REVIEW begin selected=${mode%%-*}" "build/kick-review/$mode.log"
             test "$(grep -c 'KICK_REVIEW release' "build/kick-review/$mode.log")" -eq 1
             grep -q 'KICK_REVIEW end started=1 releases=1' "build/kick-review/$mode.log"
+          done
+          for mode in meshy legacy; do
+            diff <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode.log") <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode-assist.log")
           done
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for mode in meshy legacy; do
+          for mode in meshy legacy meshy-assist legacy-assist; do
             python3 tools/review_video_payload.py "build/kick-review/$mode.mp4" --label "kick-$mode" --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-review/$mode-preview.json"
             gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-review/$mode-preview.json" > /dev/null
           done
@@ -344,7 +349,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          for mode in ('meshy', 'legacy'):
+          for mode in ('meshy', 'legacy', 'meshy-assist', 'legacy-assist'):
               path = Path('build/kick-review') / (mode + '.log')
               if not path.exists(): continue
               for line in path.read_text(errors='replace').splitlines():
