@@ -352,11 +352,12 @@ jobs:
           for mode in ('meshy', 'legacy', 'meshy-assist', 'legacy-assist'):
               path = Path('build/kick-review') / (mode + '.log')
               if not path.exists(): continue
-              for line in path.read_text(errors='replace').splitlines():
-                  if 'KICK_REVIEW' in line or 'MOTION FAIL' in line:
-                      line = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-                      level = 'error' if 'MOTION FAIL' in line else 'notice'
-                      print(f'::{level} title=Real input kick {mode}::{line}')
+              lines = [line for line in path.read_text(errors='replace').splitlines()
+                       if 'KICK_REVIEW' in line or 'MOTION FAIL' in line]
+              if lines:
+                  text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  level = 'error' if any('MOTION FAIL' in line for line in lines) else 'notice'
+                  print(f'::{level} title=Real input kick {mode}::{text}')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
