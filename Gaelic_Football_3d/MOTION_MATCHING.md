@@ -71,6 +71,27 @@ with `--bake-motion`. The fingerprints detect accidental mismatches, not hostile
 files. Bump the cache version whenever the IDs or extraction semantics change.
 Caches are local build artifacts; no new animation assets are added.
 
+## Kick timing investigation
+
+The headless model test now queues a real kick through `game_update` for the
+loaded Meshy and legacy mappings, at 30, 60 and 120 updates/s and four sub-tick
+phases. It checks one release with finite flight data, no release after
+pre-contact possession loss, and identical ball state with/without the observer.
+The shared `am_action_step_events` diagnostic checks crossings without issuing
+simulation events. A post-action interval catches duplicated release callbacks.
+
+For the shipped model, the selected Meshy kick detects contact at 0.909 s of
+0.938 s; the legacy kick detects 0.298 s of 0.937 s. In one of four sampled
+30 Hz phases the Meshy action ended in the same update as release, so the next
+pose selection no longer sees that action. This did not occur in the sampled
+60/120 Hz or legacy cases. Discrete-step offsets, phase selection and the
+current render/update ordering matter: this is not a rendered or comprehensive
+real-time test. It confirms that clip selection changes gameplay timing and can
+remove a post-release action pose. Do not equate the scripted forced-contact
+capture with a live gameplay release. Contact detection remains a speed
+heuristic and needs clip-level, ball/foot and rendered validation before any
+timing or default-action changes.
+
 ## Release safety and visual alignment
 
 `game.c` remains authoritative for action timing, possession and ball flight.
