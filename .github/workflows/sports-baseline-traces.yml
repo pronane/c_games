@@ -12,14 +12,14 @@ permissions:
 jobs:
   traces:
     runs-on: ubuntu-latest
-    env:
-      TRACE_DIR: ${{ runner.temp }}/sports-traces
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: |
+          export TRACE_DIR="$RUNNER_TEMP/sports-traces"
+          echo "TRACE_DIR=$TRACE_DIR" >> "$GITHUB_ENV"
           mkdir -p "$TRACE_DIR"
           { git rev-parse HEAD; cc --version; node --version; } > "$TRACE_DIR/build.txt"
           bash docs/architecture/baselines/gaelic_trace.sh
@@ -30,4 +30,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: sports-baseline-traces
-          path: ${{ env.TRACE_DIR }}
+          path: ${{ runner.temp }}/sports-traces
