@@ -125,7 +125,19 @@ def main(argv=None):
         check(group, label, fmt % val, ok, target)
 
     lim("gameplay", "passes", "passes")
-    lim("gameplay", "possession_changes", "possession changes")
+    # Possession changes about once every 27 s in real football (~200 a match), so the
+    # target is per 30 s of play: a 20 s clip where one side keeps the ball is normal
+    # (it failed #515 and #521 on that alone).  Below 30 s it is reported, not judged.
+    secs = rep.get("seconds") or 0
+    per30 = T["gameplay"].get("min_possession_changes", 0)
+    need = int(per30 * secs // 30)
+    pc = rep.get("possession_changes")
+    if pc is None:
+        check("gameplay", "possession changes", "missing", False, "present")
+    elif need == 0:
+        check("gameplay", "possession changes", "%s (%.0f s of play)" % (pc, secs), True, "reported only below 30 s of play")
+    else:
+        check("gameplay", "possession changes", "%s in %.0f s" % (pc, secs), pc >= need, ">= %d (1 per 30 s)" % need)
     lim("gameplay", "ball_distance_m", "ball travelled (m)")
     lim("gameplay", "player_distance_m", "players ran (m, all)")
     lim("gameplay", "distinct_clips", "animation clips used")
