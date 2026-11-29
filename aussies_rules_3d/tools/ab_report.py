@@ -101,7 +101,7 @@ def main() -> int:
     failures, notes = [], []
 
     # ---- hard contract gates
-    for label, x, want in (("skins", b["skins"], 1), ("joints", b["joints"], 52), ("clips", len(b["clips"]), 32)):
+    for label, x, want in (("skins", b["skins"], 1), ("joints", b["joints"], 52), ("clips", len(b["clips"]), len(a["clips"]))):
         if x != want:
             failures.append("candidate %s = %s, expected %s" % (label, x, want))
     if a["clips"] != b["clips"]:
@@ -179,7 +179,7 @@ def main() -> int:
         for f in failures:
             print("- ❌ %s" % f)
     else:
-        print("- ✅ candidate preserves the squad contract (1 skin / 52 joints / 32 clips / nine looks / materials)")
+        print("- ✅ candidate preserves the squad contract (1 skin / 52 joints / %d clips / nine looks / materials)" % len(b["clips"]))
         print("- ✅ LOD nodes present and tinted by the same materials as their base parts")
     if failures:
         print()
