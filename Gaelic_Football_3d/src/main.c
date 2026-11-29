@@ -176,6 +176,7 @@ typedef struct {
     GAActionState matchedAction;
     double poseTime;
     int poseValid, poseClip;
+    unsigned int poseDrawSerial; /* only current world draw, for release anchors */
     int useBounce;
     Vector3 cradleCenter;           /* model-space ball used to place the hands */
     int cradleValid;
@@ -183,6 +184,11 @@ typedef struct {
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
 static AnimState as[N_CHAR];
+static unsigned int worldDrawSerial;
+static int poseDrawnThisFrame(const AnimState *s)
+{
+    return s && s->poseValid && worldDrawSerial != 0 && s->poseDrawSerial == worldDrawSerial;
+}
 
 static GameState game;
 static int camMode = 0;
@@ -1528,6 +1534,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     uploadPose(s, &lm);
     if ((int)(s - as) == 9) measureCarrierFoot();
     s->poseTime = GetTime(); s->poseValid = 1; s->poseClip = clip;
+    s->poseDrawSerial = worldDrawSerial;
     poseOverride = -1;
     tSkin += GetTime() - t0;
     skinnedThisFrame++;
@@ -2929,6 +2936,7 @@ static int hiddenOff(int team, int i)
 
 static void drawWorld(float dt)
 {
+    if (++worldDrawSerial == 0) ++worldDrawSerial;
     drawSky(cam);
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
@@ -2992,8 +3000,11 @@ static void drawWorld(float dt)
     /* ball: in the carrier's hands / on the foot, otherwise physics position */
     if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel) {
         ballDrawPos = carriedBall(game.ball_team, game.ball_player);
-        lastCarriedBall = ballDrawPos; lastCarriedTeam = game.ball_team; lastCarriedPlayer = game.ball_player;
-        lastCarriedTime = GetTime();
+        if (game.ball_team < 2 && game.ball_player < GAME_TEAM_SIZE &&
+            poseDrawnThisFrame(&as[game.ball_team * GAME_TEAM_SIZE + game.ball_player])) {
+            lastCarriedBall = ballDrawPos; lastCarriedTeam = game.ball_team; lastCarriedPlayer = game.ball_player;
+            lastCarriedTime = GetTime();
+        } else lastCarriedTeam = lastCarriedPlayer = -1;
     } else {
         float simulated[3] = {game.ball.x - HL, fmaxf(game.ball.height, BALL_R), game.ball.z - HW};
         float visual[3];
