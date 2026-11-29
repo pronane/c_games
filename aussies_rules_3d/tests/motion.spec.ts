@@ -36,8 +36,8 @@ describe('kick routing', () => {
 });
 
 describe('baked AFL motion assets', () => {
-  it('ship a valid 32-clip manifest with sane durations', () => {
-    expect(manifest).toHaveLength(32);
+  it('ship a valid 49-clip manifest with sane durations', () => {
+    expect(manifest).toHaveLength(49);
     for (const clip of manifest) {
       expect(clip.duration).toBeGreaterThan(0);
       expect(clip.boneCount).toBe(52);

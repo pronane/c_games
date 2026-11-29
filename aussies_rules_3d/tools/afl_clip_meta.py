@@ -39,3 +39,30 @@ CLIP_META = {
     "dive_high":        ("KeeperDive", "Aerial",       0.40,  0.0, 0.0, False),
     "dive_save":        ("KeeperDive", "Contested",    0.45,  0.0, 0.0, False),
 }
+
+# Owned Meshy clips. No verified ball-contact/foot-plant annotations exist yet;
+# -1 explicitly leaves gameplay timing authoritative. Dedicated prevents e.g.
+# a speccy or shepherd being selected as an arbitrary recovery/approach clip.
+OWNED_META = {
+    'mz_aussie_' + name: (cat, ball, -1, speed, turn, loop)
+    for name, cat, ball, speed, turn, loop in [
+        ('bounce', 'Skill', 'Possessed', 3.4, 0, False),
+        ('celebrate', 'Celebrate', 'None', 0, 0, False),
+        ('drop_punt', 'Kick', 'Possessed', 0, 0, False),
+        ('fall', 'Recovery', 'None', 0, 0, False),
+        ('get_up', 'Recovery', 'None', 0, 0, False),
+        ('handball', 'Pass', 'Possessed', 0, 0, False),
+        ('mark', 'Approach', 'Aerial', 0, 0, False),
+        ('pick_up', 'Approach', 'Approaching', 0, 0, False),
+        ('ruck_tap', 'Skill', 'Aerial', 0, 0, False),
+        ('set_shot', 'Kick', 'Possessed', 0, 0, False),
+        ('shepherd', 'Shield', 'Contested', 0, 0, False),
+        ('sidestep', 'Cut', 'None', 2.5, 2.2, False),
+        ('smother', 'Skill', 'Contested', 0, 0, False),
+        ('snap', 'Kick', 'Possessed', 0, 0, False),
+        ('speccy', 'Approach', 'Aerial', 0, 0, False),
+        ('sprint', 'Locomotion', 'None', 6.5, 0, True),
+        ('tackle', 'Tackle', 'Contested', 0, 0, False),
+    ]
+}
+CLIP_META.update(OWNED_META)

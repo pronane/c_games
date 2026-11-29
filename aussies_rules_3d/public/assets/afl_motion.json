@@ -338,6 +338,329 @@
    "duration": 1.5
   },
   {
+   "id": "mz_aussie_bounce",
+   "category": "Skill",
+   "ballState": "Possessed",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 3.4,
+   "preferredSpeed": 3.4,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 0.833333
+  },
+  {
+   "id": "mz_aussie_celebrate",
+   "category": "Celebrate",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.966667
+  },
+  {
+   "id": "mz_aussie_drop_punt",
+   "category": "Kick",
+   "ballState": "Possessed",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.466667
+  },
+  {
+   "id": "mz_aussie_fall",
+   "category": "Recovery",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.466667
+  },
+  {
+   "id": "mz_aussie_get_up",
+   "category": "Recovery",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 3.966667
+  },
+  {
+   "id": "mz_aussie_handball",
+   "category": "Pass",
+   "ballState": "Possessed",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.966667
+  },
+  {
+   "id": "mz_aussie_mark",
+   "category": "Approach",
+   "ballState": "Aerial",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.966667
+  },
+  {
+   "id": "mz_aussie_pick_up",
+   "category": "Approach",
+   "ballState": "Approaching",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.966667
+  },
+  {
+   "id": "mz_aussie_ruck_tap",
+   "category": "Skill",
+   "ballState": "Aerial",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.466667
+  },
+  {
+   "id": "mz_aussie_set_shot",
+   "category": "Kick",
+   "ballState": "Possessed",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.966667
+  },
+  {
+   "id": "mz_aussie_shepherd",
+   "category": "Shield",
+   "ballState": "Contested",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.966667
+  },
+  {
+   "id": "mz_aussie_sidestep",
+   "category": "Cut",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 2.5,
+   "preferredSpeed": 2.5,
+   "preferredTurnRate": 2.2,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.966667
+  },
+  {
+   "id": "mz_aussie_smother",
+   "category": "Skill",
+   "ballState": "Contested",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.966667
+  },
+  {
+   "id": "mz_aussie_snap",
+   "category": "Kick",
+   "ballState": "Possessed",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.466667
+  },
+  {
+   "id": "mz_aussie_speccy",
+   "category": "Approach",
+   "ballState": "Aerial",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.966667
+  },
+  {
+   "id": "mz_aussie_sprint",
+   "category": "Locomotion",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 6.5,
+   "preferredSpeed": 6.5,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": true,
+   "duration": 0.566667
+  },
+  {
+   "id": "mz_aussie_tackle",
+   "category": "Tackle",
+   "ballState": "Contested",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0,
+   "preferredTurnRate": 0,
+   "tags": [
+    "dedicated",
+    "owned-meshy"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.466667
+  },
+  {
    "id": "pickup",
    "category": "Approach",
    "ballState": "Approaching",

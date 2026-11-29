@@ -1,3 +1,4 @@
+import { ownedClip } from '../motion/ownedClips';
 import { playerModelYaw } from '../sim/locomotion';
 /**
  * Players — the rigged, skinned, animated footballers from Gaelic_Football_3d
@@ -169,7 +170,7 @@ export function createPlayerViews(
     const mixer = new THREE.AnimationMixer(root);
     const actions = new Map<string, THREE.AnimationAction>();
     for (const [gameName, clipName] of Object.entries(CLIP_ALIASES)) {
-      const clip = clips.get(clipName);
+      const clip = clips.get(ownedClip(gameName === 'sprint' ? 'sprint' : clipName, clips)) ?? clips.get(clipName);
       if (!clip) continue;
       const action = mixer.clipAction(clip);
       if (gameName === 'kick' || gameName === 'handball' || gameName === 'tackle' || gameName === 'mark_jump' || gameName === 'hit_deck') {

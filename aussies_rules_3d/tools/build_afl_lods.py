@@ -285,13 +285,15 @@ def main() -> int:
     names = rig.bones
     clips = list(rig.clips)
     assert rig.nb == 52, "joint count changed: %d" % rig.nb
-    assert len(clips) == 32, "clip count changed: %d" % len(clips)
+    # every clip of the shipped asset must survive the bake (its count grows as Sprite Forge adds moves)
+    want = len(list(gltfread.load(GLB).clips))
+    assert len(clips) == want, "clip count changed: %d (shipped asset has %d)" % (len(clips), want)
     doc_names = []
     from sforge import glbpack
     j, _ = glbpack.read_glb(OUT)
     doc_names = [nd.get("name") for nd in j["nodes"]]
     lod_nodes = sum(1 for nm in doc_names if nm and ("_lod1" in nm or "_lod2" in nm))
-    print("candidate OK: 52 joints, 32 clips, %d LOD nodes" % lod_nodes)
+    print("candidate OK: 52 joints, %d clips, %d LOD nodes" % (len(clips), lod_nodes))
     with open(os.path.join(OUT_DIR, "lod_report.json"), "w") as fh:
         json.dump({"parts": table, "variants": report, "lod_nodes": lod_nodes}, fh, indent=1)
     u = strip_untextured_uvs(OUT)

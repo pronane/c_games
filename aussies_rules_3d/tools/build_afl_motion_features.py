@@ -110,7 +110,7 @@ def main() -> int:
             "rootVelocityZ": round(float(pref_speed), 3),
             "preferredSpeed": pref_speed,
             "preferredTurnRate": pref_turn,
-            "tags": [],
+            "tags": ["dedicated", "owned-meshy"] if clip_id in afl_clip_meta.OWNED_META else [],
             "boneCount": len(names),
             "loop": bool(loop),
             "duration": round(duration, 6),
@@ -176,7 +176,7 @@ def main() -> int:
                 "phase": round(phase, 6),
                 "category": category,
                 "ballState": ball,
-                "styleTag": "",
+                "styleTag": "dedicated" if clip_id in afl_clip_meta.OWNED_META else "",
                 "features": [round(float(x), 6) for x in feat],
             })
 
