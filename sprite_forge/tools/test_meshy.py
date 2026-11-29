@@ -145,6 +145,26 @@ check("prime travel cap: a 30 m/s take is scaled to 8 m/s and the original is re
       abs(v - 8.0) < 1e-6 and fast["meshy"]["travel"]["peak_ms"] == 30.0 and abs(f - 8 / 30) < 1e-6, (v, fast.get("meshy")))
 slow = {"keys": [[0, {"pos": [0, 0]}], [1, {"pos": [0, 2]}]], "duration": 1.0}
 check("prime travel cap: a take under 8 m/s is left alone", MC.cap_travel(slow) == 1.0 and slow["keys"][1][1]["pos"] == [0, 2])
+jump = {"keys": [[i / 4.0, {"lift": l}] for i, l in enumerate((0.0, 0.5, 1.2, 0.4, 0.0))]}
+f = MC.cap_lift(jump)
+lifts = [k[1]["lift"] for k in jump["keys"]]
+check("prime jump cap: a 1.2 m leap is scaled to 0.8 m, standing frames stay on the ground, a normal jump is left alone",
+      abs(max(lifts) - 0.8) < 1e-9 and lifts[0] == 0.0 and lifts[-1] == 0.0
+      and MC.cap_lift({"keys": [[0, {"lift": 0.0}], [1, {"lift": 0.6}]]}) == 1.0, lifts)
+from sforge import librarybuild as LB
+import numpy as np
+class _R:
+    nb, meta, bind = 2, {"hips_index": 0}, np.array([np.eye(4), np.eye(4)])
+_ctx = LB.LibContext.__new__(LB.LibContext)
+if _ctx is not None:
+    _ctx.rig = _R(); _ctx.rig.bind[1, 1, 3] = 1.7
+    Ws = [np.array([np.eye(4), np.eye(4)]) for _ in range(3)]
+    for i, W in enumerate(Ws):
+        W[:, 2, 3] += 2.0 * i
+    out = _ctx.in_place(Ws)
+    short = _ctx.in_place([np.array([np.eye(4)] * 2), np.array([np.eye(4)] * 2)])
+    check("library rigs draw a travelling move in place (hips over the anchor), like the mannequin",
+          all(abs(W[0, 2, 3]) < 1e-9 for W in out), [W[0, 2, 3] for W in out])
 tmpd = tempfile.mkdtemp(prefix="meshy_prime_")
 json.dump({"name": "mz_t_x", "keys": [], "keep": True}, open(os.path.join(tmpd, "mz_t_x.json"), "w"))
 bad_src = os.path.join(tmpd, "broken.fbx"); open(bad_src, "wb").write(b"not an fbx")

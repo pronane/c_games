@@ -82,6 +82,28 @@ def cap_travel(rec, peak=MAX_TRAVEL_MS):
     return f
 
 
+MAX_LIFT_M = 0.8          # an elite footballer's jump; Meshy prime's header take left the ground by 1.06 m
+
+
+def cap_lift(rec, peak=MAX_LIFT_M):
+    """Meshy prime can also jump far higher than a person (a header with the feet 1.2 m off the grass). Scale the
+    root's lift above its lowest value so the highest point is `peak` m; the original is kept in rec["meshy"]["lift"].
+    Used for prime takes only - swift's acrobatics (a backflip) are left as they are."""
+    keys = rec.get("keys") or []
+    L = [float(k[1].get("lift", 0.0)) for k in keys]
+    if not L:
+        return 1.0
+    lo, hi = min(L), max(L)
+    if hi - lo <= peak:
+        return 1.0
+    f = peak / (hi - lo)
+    for k, l in zip(keys, L):
+        if "lift" in k[1]:
+            k[1]["lift"] = lo + (l - lo) * f
+    rec.setdefault("meshy", {})["lift"] = {"peak_m": round(hi - lo, 3), "scaled_to_m": peak, "factor": round(f, 3)}
+    return f
+
+
 def plan(spec, moves=None, mode=None):
     mode = mode or spec.get("mode", "swift")
     names = [m for m in (moves or list(spec["moves"]))]
@@ -126,6 +148,7 @@ def import_prime_safely(src, clip, m, out, pack, move):
     rec = json.load(open(rec_p, encoding="utf-8"))
     rec["name"] = clip
     rec.setdefault("meshy", {})["mode"] = "prime"
+    cap_lift(rec)
     final = os.path.join(out, clip + ".json")
     with open(final, "w", encoding="utf-8") as f:
         json.dump(rec, f)

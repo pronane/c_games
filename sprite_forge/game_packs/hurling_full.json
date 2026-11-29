@@ -612,7 +612,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand stands stil"
+   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand stands stil",
+   "prefer": [
+    "mz_hurling_solo"
+   ]
   },
   {
    "name": "strike_left_side",
@@ -756,7 +759,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand raises both"
+   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand raises both",
+   "prefer": [
+    "mz_hurling_catch"
+   ]
   },
   {
    "name": "hand_tap_pass",
@@ -942,7 +948,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper holding the s"
+   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper holding the s",
+   "prefer": [
+    "mz_hurling_catch"
+   ]
   },
   {
    "name": "gk_puckout_short",

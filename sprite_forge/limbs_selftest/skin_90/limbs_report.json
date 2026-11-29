@@ -1,0 +1,719 @@
+{
+ "engine": "side-rig",
+ "motion": "polish",
+ "turn": "90",
+ "preset": "fighter14",
+ "limits": {
+  "cover": 0.9,
+  "foot": 0.25,
+  "piece_frac": 0.004,
+  "flap_amp": 30.0,
+  "flap_reversals": 2,
+  "snap_arm": 75.0,
+  "snap_leg": 60.0,
+  "hyper": 12.0,
+  "tol_frac": 0.005
+ },
+ "moves": {
+  "idle": {
+   "status": "PASS",
+   "frames": 6,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 2.5,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "forearm n": {
+     "peak_speed": 0.2,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "upper arm f": {
+     "peak_speed": 2.8,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "forearm f": {
+     "peak_speed": 0.2,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "walk": {
+   "status": "PASS",
+   "frames": 8,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 4.3,
+     "reversals": 0,
+     "max_swing": 8.5
+    },
+    "forearm n": {
+     "peak_speed": 0.1,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "upper arm f": {
+     "peak_speed": 4.3,
+     "reversals": 0,
+     "max_swing": 8.5
+    },
+    "forearm f": {
+     "peak_speed": 0.1,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh n": {
+     "peak_speed": 14.1,
+     "reversals": 0,
+     "max_swing": 40.0
+    },
+    "shin n": {
+     "peak_speed": 21.4,
+     "reversals": 1,
+     "max_swing": 49.7
+    },
+    "thigh f": {
+     "peak_speed": 14.1,
+     "reversals": 0,
+     "max_swing": 40.0
+    },
+    "shin f": {
+     "peak_speed": 21.4,
+     "reversals": 0,
+     "max_swing": 49.7
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "crouch": {
+   "status": "PASS",
+   "frames": 4,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 4.4,
+     "reversals": 0,
+     "max_swing": 4.4
+    },
+    "forearm n": {
+     "peak_speed": 4.4,
+     "reversals": 0,
+     "max_swing": 4.4
+    },
+    "upper arm f": {
+     "peak_speed": 0.4,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "forearm f": {
+     "peak_speed": 2.4,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh n": {
+     "peak_speed": 31.2,
+     "reversals": 0,
+     "max_swing": 46.8
+    },
+    "shin n": {
+     "peak_speed": 5.6,
+     "reversals": 0,
+     "max_swing": 5.6
+    },
+    "thigh f": {
+     "peak_speed": 27.2,
+     "reversals": 0,
+     "max_swing": 40.8
+    },
+    "shin f": {
+     "peak_speed": 3.2,
+     "reversals": 0,
+     "max_swing": 3.2
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "jump": {
+   "status": "PASS",
+   "frames": 8,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 37.6,
+     "reversals": 1,
+     "max_swing": 37.6
+    },
+    "forearm n": {
+     "peak_speed": 5.9,
+     "reversals": 0,
+     "max_swing": 5.9
+    },
+    "upper arm f": {
+     "peak_speed": 4.0,
+     "reversals": 0,
+     "max_swing": 6.0
+    },
+    "forearm f": {
+     "peak_speed": 6.6,
+     "reversals": 0,
+     "max_swing": 6.6
+    },
+    "thigh n": {
+     "peak_speed": 51.0,
+     "reversals": 2,
+     "max_swing": 94.0
+    },
+    "shin n": {
+     "peak_speed": 20.4,
+     "reversals": 0,
+     "max_swing": 20.4
+    },
+    "thigh f": {
+     "peak_speed": 52.8,
+     "reversals": 2,
+     "max_swing": 96.0
+    },
+    "shin f": {
+     "peak_speed": 7.0,
+     "reversals": 0,
+     "max_swing": 12.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "punch": {
+   "status": "PASS",
+   "frames": 6,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 41.0,
+     "reversals": 1,
+     "max_swing": 68.0
+    },
+    "forearm n": {
+     "peak_speed": 50.0,
+     "reversals": 1,
+     "max_swing": 75.0
+    },
+    "upper arm f": {
+     "peak_speed": 19.0,
+     "reversals": 0,
+     "max_swing": 19.0
+    },
+    "forearm f": {
+     "peak_speed": 21.0,
+     "reversals": 0,
+     "max_swing": 21.0
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "kick": {
+   "status": "PASS",
+   "frames": 7,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 11.0,
+     "reversals": 0,
+     "max_swing": 19.0
+    },
+    "forearm n": {
+     "peak_speed": 11.0,
+     "reversals": 0,
+     "max_swing": 19.0
+    },
+    "upper arm f": {
+     "peak_speed": 24.0,
+     "reversals": 1,
+     "max_swing": 39.0
+    },
+    "forearm f": {
+     "peak_speed": 21.0,
+     "reversals": 0,
+     "max_swing": 25.0
+    },
+    "thigh n": {
+     "peak_speed": 52.0,
+     "reversals": 1,
+     "max_swing": 100.0
+    },
+    "shin n": {
+     "peak_speed": 60.0,
+     "reversals": 1,
+     "max_swing": 130.0
+    },
+    "thigh f": {
+     "peak_speed": 6.0,
+     "reversals": 0,
+     "max_swing": 6.0
+    },
+    "shin f": {
+     "peak_speed": 2.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "special1": {
+   "status": "PASS",
+   "frames": 8,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 71.1,
+     "reversals": 1,
+     "max_swing": 107.0
+    },
+    "forearm n": {
+     "peak_speed": 60.4,
+     "reversals": 0,
+     "max_swing": 86.0
+    },
+    "upper arm f": {
+     "peak_speed": 60.6,
+     "reversals": 1,
+     "max_swing": 100.0
+    },
+    "forearm f": {
+     "peak_speed": 39.9,
+     "reversals": 0,
+     "max_swing": 63.7
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "special2": {
+   "status": "PASS",
+   "frames": 10,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 50.0,
+     "reversals": 1,
+     "max_swing": 126.7
+    },
+    "forearm n": {
+     "peak_speed": 74.2,
+     "reversals": 0,
+     "max_swing": 218.5
+    },
+    "upper arm f": {
+     "peak_speed": 13.0,
+     "reversals": 0,
+     "max_swing": 32.0
+    },
+    "forearm f": {
+     "peak_speed": 19.4,
+     "reversals": 0,
+     "max_swing": 35.6
+    },
+    "thigh n": {
+     "peak_speed": 12.8,
+     "reversals": 0,
+     "max_swing": 22.0
+    },
+    "shin n": {
+     "peak_speed": 14.2,
+     "reversals": 0,
+     "max_swing": 20.0
+    },
+    "thigh f": {
+     "peak_speed": 24.5,
+     "reversals": 1,
+     "max_swing": 42.0
+    },
+    "shin f": {
+     "peak_speed": 5.0,
+     "reversals": 0,
+     "max_swing": 5.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "block": {
+   "status": "PASS",
+   "frames": 3,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 28.0,
+     "reversals": 0,
+     "max_swing": 28.0
+    },
+    "forearm n": {
+     "peak_speed": 15.0,
+     "reversals": 0,
+     "max_swing": 15.0
+    },
+    "upper arm f": {
+     "peak_speed": 17.0,
+     "reversals": 0,
+     "max_swing": 17.0
+    },
+    "forearm f": {
+     "peak_speed": 25.5,
+     "reversals": 0,
+     "max_swing": 25.5
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "hit": {
+   "status": "PASS",
+   "frames": 4,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 6.2,
+     "reversals": 0,
+     "max_swing": 9.2
+    },
+    "forearm n": {
+     "peak_speed": 56.8,
+     "reversals": 0,
+     "max_swing": 99.0
+    },
+    "upper arm f": {
+     "peak_speed": 17.6,
+     "reversals": 0,
+     "max_swing": 24.2
+    },
+    "forearm f": {
+     "peak_speed": 36.9,
+     "reversals": 0,
+     "max_swing": 66.0
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "throw": {
+   "status": "PASS",
+   "frames": 8,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 71.9,
+     "reversals": 1,
+     "max_swing": 172.5
+    },
+    "forearm n": {
+     "peak_speed": 74.4,
+     "reversals": 2,
+     "max_swing": 112.5
+    },
+    "upper arm f": {
+     "peak_speed": 66.5,
+     "reversals": 1,
+     "max_swing": 138.5
+    },
+    "forearm f": {
+     "peak_speed": 73.3,
+     "reversals": 2,
+     "max_swing": 107.8
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "jumpattack": {
+   "status": "PASS",
+   "frames": 6,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 14.0,
+     "reversals": 0,
+     "max_swing": 18.0
+    },
+    "forearm n": {
+     "peak_speed": 14.0,
+     "reversals": 0,
+     "max_swing": 18.0
+    },
+    "upper arm f": {
+     "peak_speed": 14.0,
+     "reversals": 0,
+     "max_swing": 18.0
+    },
+    "forearm f": {
+     "peak_speed": 14.0,
+     "reversals": 0,
+     "max_swing": 18.0
+    },
+    "thigh n": {
+     "peak_speed": 33.0,
+     "reversals": 1,
+     "max_swing": 33.0
+    },
+    "shin n": {
+     "peak_speed": 54.0,
+     "reversals": 1,
+     "max_swing": 96.0
+    },
+    "thigh f": {
+     "peak_speed": 5.0,
+     "reversals": 0,
+     "max_swing": 5.0
+    },
+    "shin f": {
+     "peak_speed": 5.0,
+     "reversals": 0,
+     "max_swing": 5.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "taunt": {
+   "status": "PASS",
+   "frames": 8,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "forearm n": {
+     "peak_speed": 39.2,
+     "reversals": 2,
+     "max_swing": 39.2
+    },
+    "upper arm f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "forearm f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  },
+  "victory": {
+   "status": "PASS",
+   "frames": 10,
+   "frame_issues": [],
+   "motion": {
+    "upper arm n": {
+     "peak_speed": 11.8,
+     "reversals": 0,
+     "max_swing": 11.8
+    },
+    "forearm n": {
+     "peak_speed": 7.9,
+     "reversals": 0,
+     "max_swing": 7.9
+    },
+    "upper arm f": {
+     "peak_speed": 14.7,
+     "reversals": 0,
+     "max_swing": 14.7
+    },
+    "forearm f": {
+     "peak_speed": 9.8,
+     "reversals": 0,
+     "max_swing": 9.8
+    },
+    "thigh n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin n": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "thigh f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    },
+    "shin f": {
+     "peak_speed": 0.0,
+     "reversals": 0,
+     "max_swing": 0.0
+    }
+   },
+   "motion_issues": [],
+   "min_coverage": 1.0
+  }
+ },
+ "rest_coverage": {
+  "neck-nS": 1.0,
+  "neck-fS": 1.0,
+  "nS-nE": 1.0,
+  "nE-nW": 1.0,
+  "fS-fE": 1.0,
+  "fE-fW": 1.0,
+  "pelvis-nP": 1.0,
+  "pelvis-fP": 1.0,
+  "nP-nK": 1.0,
+  "nK-nA": 1.0,
+  "fP-fK": 1.0,
+  "fK-fA": 1.0
+ }
+}

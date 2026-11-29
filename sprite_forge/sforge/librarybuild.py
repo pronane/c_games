@@ -249,8 +249,39 @@ class LibContext:
         ts, lp = self.times(cl, n, m.loop)
         if not animate:
             ts = ts[:1]
-        return [self.rig.render(self.rig.fk(cl.local_at(t, lp)) if cl.frames > 1 else self.rig.worlds(cl, 0.0), rs, self.kit,
-                                scale=self.scale) for t in ts]
+        Ws = [self.rig.fk(cl.local_at(t, lp)) if cl.frames > 1 else self.rig.worlds(cl, 0.0) for t in ts]
+        Ws = self.in_place(Ws)
+        return [self.rig.render(W, rs, self.kit, scale=self.scale) for W in Ws]
+
+    def in_place(self, Ws):
+        """v11.45: the mannequin rule (anim.in_place) for library rigs too - a move whose hips travel more than
+        anim.SPRITE_TRAVEL_M across the ground is drawn with that travel taken out, so a run-in tackle or a cut
+        across the pitch stays over the cell's anchor; shorter shifts (a lunge, a sway) are kept as they are."""
+        import numpy as np
+        from .anim import SPRITE_TRAVEL_M
+        if not Ws or not self.rig.nb:
+            return Ws
+        h = self.rig.meta.get("hips_index", 0)
+        xz = np.array([[W[h, 0, 3], W[h, 2, 3]] for W in Ws], dtype=float)
+        if float(np.max(np.linalg.norm(xz - xz[0], axis=1))) <= SPRITE_TRAVEL_M * self.rig_height_scale():
+            return Ws
+        out = []
+        for W, (x, z) in zip(Ws, xz - xz[0]):
+            W = W.copy()
+            W[:, 0, 3] -= x
+            W[:, 2, 3] -= z
+            out.append(W)
+        return out
+
+    def rig_height_scale(self):
+        """rig units per metre of a 1.8 m person (library rigs come in metres, centimetres or other units)"""
+        import numpy as np
+        try:
+            ys = self.rig.bind[:, 1, 3]
+            hgt = float(np.ptp(ys))
+            return hgt / 1.7 if hgt > 0 else 1.0
+        except Exception:
+            return 1.0
 
 
 def library_frames(cfg, report):

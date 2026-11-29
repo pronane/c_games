@@ -43,7 +43,8 @@
    "loop": true,
    "library": "solo",
    "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand stands still facing straight ahead, bouncing the ball up and down on the flat of the stick held out in front, the same small bounce over and over. The body never turns.",
-   "no_clip": "two takes did not loop cleanly"
+   "reuse": "mz_hurling_solo",
+   "why": "two takes did not loop; the solo is the same ball-on-the-hurley touch"
   },
   "strike_left_side": {
    "category": "Ball",
@@ -93,7 +94,8 @@
    "loop": false,
    "library": "catch",
    "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand raises both arms up in front of the face together, catches a ball in the open left hand at head height, then turns in one movement to face the other way.",
-   "no_clip": "a hurling catch is one-handed; the catch check needs both hands up"
+   "reuse": "mz_hurling_catch",
+   "why": "a hurling catch is one-handed and the catch check needs both hands; the reviewed catch"
   },
   "hand_tap_pass": {
    "category": "Ball",
@@ -150,7 +152,8 @@
    "loop": false,
    "library": "catch",
    "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper holding the stick in the right hand who brings both hands up together in front of the chest and catches a hard shot in the open left hand, the stick held up beside it.",
-   "no_clip": "as catch_and_turn"
+   "reuse": "mz_hurling_catch",
+   "why": "as catch_and_turn"
   },
   "gk_puckout_short": {
    "category": "Goalkeeper",
