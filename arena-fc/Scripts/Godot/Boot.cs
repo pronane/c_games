@@ -71,14 +71,39 @@ public partial class Boot : Node3D
         if (Has("--no-game")) { GD.Print("ARENA_FC_HEADLESS_OK"); CallDeferred(nameof(QuitClean)); return; }
         if (Has("--dump-rig")) { DumpRig(); CallDeferred(nameof(QuitClean)); return; }
 
+        // --exposure X: QA override of the Forward+ tonemap exposure (lighting tuning runs, #368).
+        if (Value("--exposure") is string ex && float.TryParse(ex, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float exv))
+            RenderProfile.ExposureOverride = exv;
         if (Has("--rigshot"))
         {
             // --rigshot [--rigshot-club N] [--rigshot-player K] [--rigshot-back] [--rigshot-far]
             // close-up of one squad player in his club kit (kit / boots / face QA).
-            var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(.08f, .12f, .15f), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(1, 1, 1), AmbientLightEnergy = 1f, TonemapMode = Godot.Environment.ToneMapper.Aces };
+            // Lit like the match (#368): a sky for ambient and reflections, a shadow-casting
+            // sun, a grass floor to bounce off and to take the contact shadow, and the
+            // match's own tonemapping per quality tier.  It used to be a flat white ambient
+            // at full strength with two unshadowed lights, which washed skin and kits out.
+            var sky = new ProceduralSkyMaterial
+            {
+                SkyTopColor = new Color(.32f, .5f, .78f), SkyHorizonColor = new Color(.72f, .8f, .88f),
+                GroundBottomColor = new Color(.1f, .14f, .08f), GroundHorizonColor = new Color(.45f, .55f, .42f),
+            };
+            var env = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky },
+                AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = .3f,
+                ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
+                TonemapMode = Godot.Environment.ToneMapper.Aces, TonemapExposure = .9f,
+            };
             AddChild(new WorldEnvironment { Environment = env });
-            AddChild(new DirectionalLight3D { LightEnergy = 2f, RotationDegrees = new Vector3(-35, -35, 0) });
-            AddChild(new DirectionalLight3D { LightEnergy = .8f, RotationDegrees = new Vector3(-25, 145, 0) });
+            var sun = new DirectionalLight3D { LightEnergy = 1.35f, RotationDegrees = new Vector3(-38, -35, 0), ShadowEnabled = true, ShadowBlur = 1f };
+            AddChild(sun);
+            AddChild(new DirectionalLight3D { LightEnergy = .35f, RotationDegrees = new Vector3(-20, 145, 0) });   // soft fill from the stand side
+            AddChild(new MeshInstance3D
+            {
+                Mesh = new PlaneMesh { Size = new Vector2(400, 400) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(.09f, .2f, .07f), Roughness = .95f },
+            });
+            RenderProfile.ApplyEnvironment(env, "day", sun);
             var spec = new CharacterSpec { KitPrimary = "#d7263d", KitSecondary = "#ffffff", ShortsColor = "#14213d" };
             if (Has("--rigshot-club"))
             {
