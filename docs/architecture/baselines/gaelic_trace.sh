@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+export LC_ALL=C
+printf 'commit=%s\n' "$(git rev-parse HEAD)"
+${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src \
+  docs/architecture/baselines/gaelic_trace.c Gaelic_Football_3d/src/game.c -lm -o "$out/trace"
+for scenario in kickout open-play; do
+  "$out/trace" "$scenario" > "$out/reference"
+  for run in {2..10}; do
+    "$out/trace" "$scenario" > "$out/repeat"
+    diff -u "$out/reference" "$out/repeat"
+  done
+  if [[ $scenario == kickout ]]; then grep -q '^release,' "$out/reference"; fi
+  printf '%s: 10 identical traces, %s\n' "$scenario" "$(sha256sum < "$out/reference" | cut -d' ' -f1)"
+  if [[ -n ${TRACE_DIR:-} ]]; then mkdir -p "$TRACE_DIR"; cp "$out/reference" "$TRACE_DIR/gaelic-$scenario.csv"; fi
+done
