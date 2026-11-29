@@ -1693,9 +1693,8 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     Check("calibration: team length in possession 27-41 m (real 34)", lin is >= 27 and <= 41, $"{lin:0.0}");
     Check("calibration: team length out of possession 25-36 m (real 30)", lout is >= 25 and <= 36, $"{lout:0.0}");
     Check("calibration: width in possession 37-50 m (real 43)", win is >= 37 and <= 50, $"{win:0.0}");
-    // The defending block sits right at the floor (main ~28.1 m, real 34) and any change to
-    // the trajectory moves it +-0.3 m; widening the block is #363. Floor 27 until then.
-    Check("calibration: width out of possession 27-39 m (real 34)", wout is >= 27 and <= 39, $"{wout:0.0}");
+    // (#363 widened the block: back to the original 28 m floor.)
+    Check("calibration: width out of possession 28-39 m (real 34)", wout is >= 28 and <= 39, $"{wout:0.0}");
     Check("calibration: back line 15-29 m in front of the keeper (real 21)", dl is >= 15 and <= 29, $"{dl:0.0}");
     Check("calibration: carriers are not mobbed (nearest opponent median >= 2 m, real 6.5)", pm >= 2.0, $"{pm:0.00}");
     Check("calibration: mean running speed <= 3.8 m/s (real 2.1)", sm <= 3.8, $"{sm:0.00}");
@@ -3117,6 +3116,111 @@ Section("M6 clip manifest provenance/root velocity");
     Check("#352 AI: on target 25-60% (real ~33%), conversion 3-20% (real ~11%)",
           sh > 20 && ot / (float)sh is >= .25f and <= .60f && gl / (float)sh is >= .03f and <= .20f,
           $"{ot}/{sh} on target, {gl} goals");
+}
+
+// ---- #363 / #517: pressing triggers, cover shadow, box defending, aerial contest ----
+{
+    // Set up: away side (team 1) has the ball at a chosen spot and facing; home defends.
+    MatchEngine Press(Vector3 at, Vector3 facing, int seed)
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = seed, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1; S.ControlLock = 99f;
+        var c = S.Players[e.Options.TeamSize + 6];
+        c.Pos = at; c.Facing = facing; c.Target = at; c.DecisionTimer = 99f; c.Vel = Vector3.Zero;
+        S.Ball.Owner = c.Index; S.Ball.Pos = at + Mx.Norm(facing) * .3f + new Vector3(0, Mx.BallRadius, 0); S.Ball.HasPending = false;
+        return e;
+    }
+    int doubled = 0, shadowed = 0, trials = 0;
+    for (int k = 0; k < 8; k++)
+    {
+        // Trigger: back to our goal by the touchline.
+        var e = Press(new Vector3(-8f + k, 0, -(Mx.HalfWidth - 3f)), Vector3.Zero, 3630 + k);
+        var S = e.State; var c = S.Players[S.Ball.Owner];
+        // the defending side is in its shape nearby, as it would be in play
+        foreach (var (q, i) in S.Players.Where(q => q.Team != c.Team && !q.IsKeeper).Take(4).Select((q, i) => (q, i)))
+            q.Pos = c.Pos + new Vector3((i - 1.5f) * 3f, 0, 5f + i);
+        c.Facing = -Mx.FlatDir(c.Pos, e.GoalPos(c.Team));
+        int close = 0;
+        for (int t = 0; t < 120; t++)
+        {
+            c.Target = c.Pos; c.DecisionTimer = 99f; c.Facing = -Mx.FlatDir(c.Pos, e.GoalPos(c.Team)); S.Ball.Owner = c.Index;
+            e.Step(1f / 60f, PlayerCommand.None);
+            // (two men within 3.5 m: the spacing rules keep the second ~3 m off while the first engages)
+            close = S.Players.Count(q => q.Team != c.Team && !q.IsKeeper && Mx.FlatDist(q.Pos, c.Pos) < 3.5f);
+        }
+        if (close >= 2) doubled++;
+        // No trigger: facing their goal in the middle - the second man shadows the forward option.
+        var f = Press(new Vector3(-5f + k, 0, 0f), Vector3.Zero, 3640 + k);
+        var F = f.State; var fc = F.Players[F.Ball.Owner];
+        float best = 99f;
+        for (int t = 0; t < 120; t++)
+        {
+            fc.Target = fc.Pos; fc.DecisionTimer = 99f; fc.Facing = Mx.FlatDir(fc.Pos, f.GoalPos(fc.Team)); F.Ball.Owner = fc.Index;
+            f.Step(1f / 60f, PlayerCommand.None);
+        }
+        int attack = f.SideSign(fc.Team); PlayerState? opt = null; float ox = fc.Pos.X * attack + 2f;
+        foreach (var q in F.Players) if (q.Team == fc.Team && q != fc && !q.IsKeeper && q.Pos.X * attack > ox && Mx.FlatDist(q.Pos, fc.Pos) < 28f) { ox = q.Pos.X * attack; opt = q; }
+        if (opt != null)
+        {
+            Vector3 u = Mx.FlatDir(fc.Pos, opt.Pos); float len = Mx.FlatDist(fc.Pos, opt.Pos);
+            foreach (var q in F.Players)
+            {
+                if (q.Team == fc.Team || q.IsKeeper) continue;
+                Vector3 d = Mx.Flat(q.Pos - fc.Pos); float along = Vector3.Dot(d, u);
+                if (along > 1f && along < len - 1f) best = MathF.Min(best, (d - u * along).Length());
+            }
+            if (best < 1.6f) shadowed++;
+        }
+        trials++;
+    }
+    Check("#363 press: a back-to-goal carrier by the touchline is closed down by two (double press)", doubled >= 6, $"{doubled}/{trials}");
+    Check("#363 press: otherwise a defender stands in the lane to his forward option (cover shadow)", shadowed >= 5, $"{shadowed}/{trials}");
+
+    // A cross dropping into the box: defenders go with the runners.
+    int marked = 0, runners = 0;
+    for (int k = 0; k < 6; k++)
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3650 + k, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1;
+        float own = e.OwnGoalPos(0).X, sg = MathF.Sign(own);
+        var att = S.Players.Where(q => q.Team == 1 && !q.IsKeeper).Take(3).ToArray();
+        for (int i = 0; i < att.Length; i++) { att[i].Pos = new Vector3(own - sg * (8f + i * 2.5f), 0, -4f + i * 4f); att[i].DecisionTimer = 99f; att[i].Target = att[i].Pos; }
+        // the defence is back in and around its box, as it would be when a cross comes in
+        foreach (var (q, i) in S.Players.Where(q => q.Team == 0 && !q.IsKeeper).Take(5).Select((q, i) => (q, i)))
+            q.Pos = new Vector3(own - sg * (6f + i * 2.5f), 0, -7f + i * 3.5f);
+        var b = S.Ball; b.Owner = -1; b.HasPending = false; b.LastTouchSide = 1; b.LastTouch = att[0].Index; b.PassReceiver = att[0].Index;
+        b.Pos = new Vector3(own - sg * 14f, 1.2f, Mx.HalfWidth - 6f); b.FreeTime = 0f;
+        var land = new Vector3(own - sg * 9f, 0, 0); float T = 1.1f;
+        b.Vel = new Vector3((land.X - b.Pos.X) / T, (2.2f - 1.2f + .5f * 9.81f * T * T) / T, (land.Z - b.Pos.Z) / T);
+        for (int t = 0; t < 55; t++) { foreach (var a in att) { a.Target = a.Pos; a.DecisionTimer = 99f; } e.Step(1f / 60f, PlayerCommand.None); }
+        foreach (var a in att)
+        {
+            runners++;
+            if (S.Players.Any(q => q.Team == 0 && !q.IsKeeper && Mx.FlatDist(q.Pos, a.Pos) < 2.2f)) marked++;
+        }
+    }
+    Check("#517 box: runners in the box are picked up when a cross comes in (>= 2 in 3)", marked * 3 >= runners * 2, $"{marked}/{runners}");
+
+    // Aerial contest: a stronger defender at the ball takes away the free first-time strike.
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3660, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1;
+        float own = e.OwnGoalPos(0).X, sg = MathF.Sign(own);
+        var a = S.Players.First(q => q.Team == 1 && q.Role == Role.Forward); var d = S.Players.First(q => q.Team == 0 && q.Role == Role.Defender);
+        a.Spec = new CharacterSpec { Height = 1.72f, Bulk = .85f, Shooting = .6f, Defending = .3f, Pace = .7f, Passing = .6f };
+        d.Spec = new CharacterSpec { Height = 1.95f, Bulk = 1.25f, Shooting = .3f, Defending = .9f, Pace = .6f, Passing = .5f };
+        int struck = 0;
+        for (int k = 0; k < 20; k++)
+        {
+            a.Pos = new Vector3(own - sg * 9f, 0, 0); d.Pos = a.Pos + new Vector3(sg * .5f, 0, .4f); a.PossessionLock = 0f; d.PossessionLock = 0f;
+            var b = S.Ball; b.Owner = -1; b.HasPending = false; b.LastTouchSide = 1; b.PassReceiver = a.Index; b.NoPickup = 0f; b.FreeTime = .5f;
+            b.Pos = a.Pos + new Vector3(0, 1.8f, .2f); b.Vel = new Vector3(0, -1f, 0);
+            int shots0 = S.Shots[1];
+            e.Step(1f / 60f, PlayerCommand.None);
+            if (S.Shots[1] > shots0) struck++;
+        }
+        Check("#517 aerial: a stronger defender at the ball stops the attacker's free first-time strike (<= 3 in 20)", struck <= 3, $"{struck}/20");
+    }
 }
 
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");

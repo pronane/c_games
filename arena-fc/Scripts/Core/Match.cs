@@ -1730,6 +1730,29 @@ public sealed partial class MatchEngine
             bool isPresser = tacAssign?.Role == "press";
             bool isCoverRole = tacAssign?.Role == "cover";
             bool isChaser = isPresser || isCoverRole || (tacAssign == null && (p.Index == chaser1 || p.Index == chaser2 || p.Index == chaser3));
+            // #517: a cross dropping into our box - the two nearest attack the drop zone,
+            // the rest go with the runners in the box, tight and goal-side.  (Marking used
+            // to switch off whenever the ball was in the air: nobody owns it.)
+            if (!p.IsKeeper && CrossIntoBox(p.Team, out Vector3 drop))
+            {
+                if (IsNearestToDrop(p, drop, 2)) { p.Target = drop; p.Pressing = true; }
+                else if (p.Role != Role.Forward)
+                {
+                    var own = OwnGoalPos(p.Team);
+                    PlayerState? runner = null; float rd = 9f;
+                    foreach (var q in S.Players)
+                    {
+                        if (q.Team == p.Team || q.SentOff || q.IsKeeper || Mx.FlatDist(q.Pos, own) > 22f) continue;
+                        float qd = Mx.FlatDist(q.Pos, p.Pos);
+                        if (qd < rd) { rd = qd; runner = q; }
+                    }
+                    if (runner != null)
+                        p.Target = runner.Pos + Mx.FlatDir(runner.Pos, own) * .6f + Mx.FlatDir(runner.Pos, drop) * .45f;
+                    p.Pressing = runner != null;
+                }
+                if (p.Target != p.Pos && p.ActionTimer <= 0f) p.Action = "run";
+                if (p.Pressing || p.Role != Role.Forward) return;
+            }
             if (isChaser)
             {
                 if (oppOwns)
@@ -1742,9 +1765,29 @@ public sealed partial class MatchEngine
                     {
                         p.JockeyState = 1; // jockeying
                         bool nearBox = Mx.FlatDist(carrier.Pos, GoalPos(carrier.Team)) < 30f;
-                        if (tacAssign != null && isCoverRole)
+                        if ((p.Index == chaser2 || isCoverRole) && PressTrigger(carrier) && IsNearestToDrop(p, carrier.Pos, 2))
+                        {
+                            // #363 press trigger: the second man closes the inside lane (trap).
+                            Vector3 inside = new(0, 0, carrier.Pos.Z > 0 ? -1f : 1f);
+                            p.Target = carrier.Pos + inside * 1.7f + goalDir * -.6f;
+                            p.Pressing = true;
+                        }
+                        else if (tacAssign != null && isCoverRole)
                         {
                             p.Target = tacAssign.MovementTarget;
+                        }
+                        else if (p.Index == chaser2 && PressTrigger(carrier))
+                        {
+                            // #363 press trigger: the second man closes the inside lane (trap).
+                            Vector3 inside = new(0, 0, carrier.Pos.Z > 0 ? -1f : 1f);
+                            p.Target = carrier.Pos + inside * 1.7f + goalDir * -.6f;
+                            p.Pressing = true;
+                        }
+                        else if (p.Index == chaser2 && ForwardOption(carrier) is PlayerState opt)
+                        {
+                            // #363 cover shadow: stand in the lane to his most dangerous forward option.
+                            float od = Mx.FlatDist(carrier.Pos, opt.Pos);
+                            p.Target = carrier.Pos + Mx.FlatDir(carrier.Pos, opt.Pos) * MathF.Min(6f, od * .45f);
                         }
                         else
                         {
@@ -1755,7 +1798,7 @@ public sealed partial class MatchEngine
                         }
                         if (Mx.FlatDist(p.Pos, carrier.Pos) < 3f)
                             p.JockeyState = 2; // containing
-                        p.Pressing = false;
+                        if (!((p.Index == chaser2 || isCoverRole) && PressTrigger(carrier))) p.Pressing = false;
                     }
                     else
                     {
@@ -1765,7 +1808,7 @@ public sealed partial class MatchEngine
                         bool heavy = Mx.FlatDist(carrier.Pos, ball.Pos) > 1.1f || carrier.FirstTouchQuality < .25f;   // #350 scale (ReceiveModel.Quality)
                         bool danger = Mx.FlatDist(carrier.Pos, GoalPos(carrier.Team)) < 28f;
                         float phase = (S.Clock / MathF.Max(1f, Options.TimeSpeed) * .5f + p.Index * .37f) % 1f;
-                        if (heavy || danger || phase < .12f) lane = .9f;
+                        if (heavy || danger || phase < .12f || PressTrigger(carrier)) lane = .9f;
                         Vector3 pressTarget = carrier.Pos + goalDir * lane + Mx.Flat(carrier.Vel) * .22f;
                         if (tacAssign != null && isPresser)
                             pressTarget = Mx.Lerp(pressTarget, tacAssign.MovementTarget, 0.5f);
@@ -1913,8 +1956,11 @@ public sealed partial class MatchEngine
             // slot scale slightly to retain a 25-30 m team length.
             float centre = bx * .50f - .40f;
             x = centre + (slot.x + .34f) * .79f;
-            z = (slot.z * .66f + bz * .28f) * width;
-            if (p.Role == Role.Defender) x = MathF.Min(x, bx - .03f);
+            z = (slot.z * .78f + bz * .26f) * width;      // #363: ~34 m wide (was ~28)
+            if (p.Role == Role.Defender)
+            {
+                x = MathF.Min(x, bx - .03f);
+            }
             x = MathF.Max(x, -.80f);
         }
         x = Mx.Clamp(x, -.86f, .80f);
@@ -1934,6 +1980,79 @@ public sealed partial class MatchEngine
             }
         }
         return world;
+    }
+
+    /// <summary>#363: back-line shift in the defending frame (-1 own goal .. 1): about -0.10
+    /// (≈ 5 m deeper) when their carrier is free and facing our goal, +0.04 when he is
+    /// pressed or facing back.</summary>
+    private float BackLineShift(int team)
+    {
+        var b = State.Ball;
+        if (b.Owner < 0 || b.Owner >= State.Players.Length) return 0f;
+        var c = State.Players[b.Owner];
+        if (c.Team == team) return 0f;
+        Vector3 toGoal = Mx.FlatDir(c.Pos, GoalPos(c.Team));
+        float facing = Vector3.Dot(Mx.Norm(Mx.Flat(c.Facing)), toGoal);
+        NearestOpponent(c, out float pd);
+        if (pd > 4f && facing > .4f) return -.10f;
+        if (pd < 2.5f || facing < -.35f) return .04f;
+        return 0f;
+    }
+
+    /// <summary>#363 pressing triggers: a heavy touch, his back to goal, or the touchline
+    /// as an extra defender - the moments to close him down together.</summary>
+    private bool PressTrigger(PlayerState carrier)
+    {
+        var b = State.Ball;
+        Vector3 goalDir = Mx.FlatDir(carrier.Pos, GoalPos(carrier.Team));
+        bool heavy = Mx.FlatDist(carrier.Pos, b.Pos) > 1.1f || carrier.FirstTouchQuality < .25f;
+        bool backToGoal = Vector3.Dot(Mx.Norm(Mx.Flat(carrier.Facing)), goalDir) < -.35f;
+        bool touchline = MathF.Abs(carrier.Pos.Z) > Mx.HalfWidth - 6f;
+        return heavy || backToGoal || touchline;
+    }
+
+    /// <summary>The carrier's most dangerous forward option within 28 m (furthest forward).</summary>
+    private PlayerState? ForwardOption(PlayerState carrier)
+    {
+        int attack = SideSign(carrier.Team); PlayerState? best = null; float bx = carrier.Pos.X * attack + 2f;
+        foreach (var q in State.Players)
+        {
+            if (q.Team != carrier.Team || q.Index == carrier.Index || q.SentOff || q.IsKeeper) continue;
+            float qx = q.Pos.X * attack;
+            if (qx > bx && Mx.FlatDist(q.Pos, carrier.Pos) < 28f) { bx = qx; best = q; }
+        }
+        return best;
+    }
+
+    /// <summary>#517: an opponent's ball in the air that will drop inside this team's
+    /// penalty area within 1.6 s; <paramref name="drop"/> = where it comes down to
+    /// head height.</summary>
+    private bool CrossIntoBox(int team, out Vector3 drop)
+    {
+        var b = State.Ball; drop = default;
+        if (b.Owner >= 0 || b.LastTouchSide == team || b.LastTouchSide < 0) return false;
+        if (b.Pos.Y < .9f && b.Vel.Y < 1.5f) return false;
+        float ownX = OwnGoalPos(team).X;
+        var pred = _tacticalBallPred ?? BallPred(1.6f);
+        for (float t = .1f; t <= 1.6f; t += .1f)
+        {
+            var at = pred.At(t).Position;
+            if (at.Y < 2.3f && (t > .25f || b.Vel.Y < 0f))
+            {
+                if (!InArea(at, ownX, 0f)) return false;
+                drop = new Vector3(at.X, 0f, at.Z);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsNearestToDrop(PlayerState p, Vector3 drop, int n)
+    {
+        float d = Mx.FlatDist(p.Pos, drop); int closer = 0;
+        foreach (var q in State.Players)
+            if (q.Team == p.Team && q.Index != p.Index && !q.IsKeeper && !q.SentOff && Mx.FlatDist(q.Pos, drop) < d && ++closer >= n) return false;
+        return true;
     }
 
     /// <summary>The opposition's second-last player (offside line), in
@@ -3697,6 +3816,11 @@ public sealed partial class MatchEngine
             // not collected because it passed within 1.5 m of him.
             if (p.IsKeeper && IsShotAtKeeper(p)) continue;
             float radius = p.IsKeeper ? 1.5f : 1.0f;
+            // #517/#363: a defender reading an opponent's pass gets a foot to it a little
+            // further out (anticipation) - interceptions end attacks the way offside
+            // whistles used to.
+            if (!p.IsKeeper && b.PassReceiver >= 0 && b.LastTouchSide >= 0 && b.LastTouchSide != p.Team)
+                radius = 1.0f + .45f * p.Spec.Defending;
             if (d < radius * radius && d < bd) { bd = d; best = p.Index; }
         }
         if (high && best >= 0 && State.Players[best].IsKeeper)

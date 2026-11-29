@@ -168,6 +168,12 @@ public sealed partial class MatchEngine
         var b = State.Ball;
         if (b.LastTouchSide != p.Team && b.LastTouchSide >= 0 && Mx.FlatDist(p.Pos, GoalPos(p.Team)) > 18f) return false;
         if (Mx.FlatDist(p.Pos, GoalPos(p.Team)) > 18f) return false;
+        // #517: a defender at the ball who is stronger in the air contests it - no clean
+        // first-time strike; the aerial duel (TryPossession) decides who gets it.
+        float mine = AerialScore(p, b.Pos);
+        foreach (var q in State.Players)
+            if (q.Team != p.Team && !q.SentOff && !q.IsKeeper && Mx.FlatDist(q.Pos, b.Pos) < 1.3f
+                && b.Pos.Y < HeaderReach(q) && AerialScore(q, b.Pos) > mine) return false;
         // #352: only when it is worth a shot - xG after bodies in the lane, less for a ball
         // at head height; otherwise the normal touch rules bring it down or head it on.
         Span<Vector3> lane = stackalloc Vector3[State.Players.Length]; int nl = 0;
