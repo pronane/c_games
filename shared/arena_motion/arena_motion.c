@@ -332,3 +332,14 @@ int am_rebase_rigid_pose(const float old_pos[3], const float old_rot[4],
     for (int i=0;i<4;++i) out_rot[i]=(float)result[i];
     return 1;
 }
+
+int am_action_step_events(float before, float after, float event, float end, int *events)
+{
+    int result = 0;
+    if (!events || !isfinite(before) || !isfinite(after) || !isfinite(event) || !isfinite(end) ||
+        before < 0 || after < before || event < 0 || end <= 0 || event > end) return 0;
+    if (before < event && after >= event) result |= AM_STEP_EVENT;
+    if (before < end && after >= end) result |= AM_STEP_END;
+    *events = result;
+    return 1;
+}

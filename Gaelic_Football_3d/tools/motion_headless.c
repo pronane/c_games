@@ -139,6 +139,109 @@ static int validate_action(int act, float dt)
     return saw && matched && (act == GAME_ACT_HANDPASS ? releaseCount == 1 : releaseCount == 0);
 }
 
+typedef struct {
+    int count, action, team, player, valid_flight;
+    float action_time;
+} KickReleaseProbe;
+
+static void record_kick_release(const GameState *g, int team, int player, int action, void *user)
+{
+    KickReleaseProbe *probe = user;
+    ++probe->count;
+    probe->action = action; probe->team = team; probe->player = player;
+    probe->action_time = g->players[team][player].action_time;
+    probe->valid_flight = g->ball_team == -1 && g->ball_player == -1 && g->ball.in_flight &&
+                          isfinite(g->ball.x) && isfinite(g->ball.z) && isfinite(g->ball.height) &&
+                          isfinite(g->ball.velocity_x) && isfinite(g->ball.velocity_y) && isfinite(g->ball.velocity_z);
+}
+
+/* Real input and game_update, with four sub-tick phases. Count releases and
+ * report whether the action still exists after the release update, when the
+ * renderer next selects a clip. This does not render the ball or animation. */
+static int validate_kick_lifecycle(const char *mode, int fps, int interrupted)
+{
+    const float dt = 1.0f / fps;
+    int ended_on_release = 0; float worst_late = 0;
+    for (int phase = 0; phase < 4; ++phase) {
+        GameState g, baseline; GameInput input = {0}; KickReleaseProbe probe = {0};
+        int who, saw = 0, saw_end = 0, release_tick_action = -1;
+        float contact = game_action_contact(GAME_ACT_KICK);
+        float duration = game_action_duration(GAME_ACT_KICK);
+        game_init(&g); g.enforce_three_v_three = 0; who = g.ball_player;
+        for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+            if (i != who) { g.players[0][i].x = 5; g.players[0][i].z = 80; }
+            g.players[1][i].x = 135; g.players[1][i].z = 80;
+        }
+        g.on_release = record_kick_release; g.user = &probe;
+        input.kick = 1; game_update(&g, input, dt); input.kick = 0;
+        if (g.players[0][who].action != GAME_ACT_KICK || probe.count) return 0;
+        if (interrupted) {
+            /* Lose the ball before contact. Do not let anyone recover it. */
+            g.ball_team = -1; g.ball_player = -1; g.ball.in_flight = 1;
+            g.ball.x = 5; g.ball.z = 5; g.ball.height = 20;
+        }
+        baseline = g; baseline.on_release = NULL; baseline.user = NULL;
+        if (phase) {
+            game_update(&g, input, dt * (float)phase / 4.0f);
+            game_update(&baseline, input, dt * (float)phase / 4.0f);
+        }
+        for (int step = 0; step < 3 * fps; ++step) {
+            int before = probe.count, crossings = 0;
+            float before_time = g.players[0][who].action_time;
+            game_update(&g, input, dt);
+            if (!am_action_step_events(before_time, g.players[0][who].action_time, contact, duration, &crossings)) return 0;
+            if (!interrupted && ((crossings & AM_STEP_EVENT) != 0) != (probe.count > before)) return 0;
+            if ((crossings & AM_STEP_END) && g.players[0][who].action == GAME_ACT_KICK) return 0;
+            game_update(&baseline, input, dt);
+            if (g.ball_team != baseline.ball_team || g.ball_player != baseline.ball_player ||
+                g.ball.in_flight != baseline.ball.in_flight || g.ball.x != baseline.ball.x ||
+                g.ball.z != baseline.ball.z || g.ball.height != baseline.ball.height ||
+                g.ball.velocity_x != baseline.ball.velocity_x || g.ball.velocity_y != baseline.ball.velocity_y ||
+                g.ball.velocity_z != baseline.ball.velocity_z ||
+                g.players[0][who].action != baseline.players[0][who].action) return 0;
+            if (probe.count > before) release_tick_action = g.players[0][who].action;
+            if (g.players[0][who].action == GAME_ACT_KICK) saw = 1;
+            else if (saw) { saw_end = 1; break; }
+        }
+        if (!saw || !saw_end) return 0;
+        for (int step = 0; step < fps / 4; ++step) {
+            game_update(&g, input, dt);
+            game_update(&baseline, input, dt);
+            if (g.ball_team != baseline.ball_team || g.ball_player != baseline.ball_player ||
+                g.ball.x != baseline.ball.x || g.ball.z != baseline.ball.z || g.ball.height != baseline.ball.height ||
+                g.ball.velocity_x != baseline.ball.velocity_x || g.ball.velocity_y != baseline.ball.velocity_y ||
+                g.ball.velocity_z != baseline.ball.velocity_z) return 0;
+        }
+        if (interrupted) { if (probe.count != 0) return 0; continue; }
+        if (probe.count != 1 || probe.action != GAME_ACT_KICK || probe.team != 0 ||
+            probe.player != who || !probe.valid_flight || probe.action_time < contact - 1e-5f ||
+            probe.action_time > contact + dt + 1e-4f) return 0;
+        if (release_tick_action != GAME_ACT_KICK) ++ended_on_release;
+        worst_late = fmaxf(worst_late, probe.action_time - contact);
+    }
+    printf("kick_lifecycle mode=%s fps=%d interrupted=%d phases=4 releases_per_phase=%d "
+           "end_on_release=%d contact=%.3f duration=%.3f worst_late_ms=%.1f observer=unchanged (no rendering)\n",
+           mode, fps, interrupted, interrupted ? 0 : 1, ended_on_release,
+           game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK), worst_late * 1000);
+    return 1;
+}
+
+static int validate_kick_modes(ActionClip legacy)
+{
+    ActionClip selected = ACTION_CLIPS[GAME_ACT_KICK];
+    int ok = 1;
+    for (int mode = 0; mode < 2; ++mode) {
+        ACTION_CLIPS[GAME_ACT_KICK] = mode ? legacy : selected;
+        detectContacts();
+        for (int fps = 30; fps <= 120; fps *= 2)
+            if (!validate_kick_lifecycle(mode ? "legacy" : "selected", fps, 0) ||
+                !validate_kick_lifecycle(mode ? "legacy" : "selected", fps, 1)) ok = 0;
+    }
+    ACTION_CLIPS[GAME_ACT_KICK] = selected;
+    detectContacts();
+    return ok;
+}
+
 static int validate_interruption(void)
 {
     GameState g; GameInput input = {0}; AnimState slot = {0}; int who, clip; float t;
@@ -1115,6 +1218,7 @@ static int export_turn_poses(const char *asset, const char *out, int fps, int ap
 int main(int argc, char **argv)
 {
     const char *asset, *cache;
+    ActionClip legacyKick = ACTION_CLIPS[GAME_ACT_KICK];
     if ((argc==5 || argc==6 || argc==9 || argc==10 || argc==11 || argc==12 || argc==13) && !strcmp(argv[1],"--export-grip-poses")) {
         float clearance=0, follow=0, curl=0; Vector3 offset={0}; char *end=NULL; int replant=0, coherent=0;
         if (argc>=6) { clearance=strtof(argv[5],&end); if (end==argv[5] || *end || !isfinite(clearance) || clearance<.012f || clearance>.06f) { fprintf(stderr,"Invalid grip clearance\n"); return 1; } }
@@ -1218,6 +1322,7 @@ int main(int argc, char **argv)
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
+    if (!validate_kick_modes(legacyKick)) { fprintf(stderr, "Kick lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
     return 0;

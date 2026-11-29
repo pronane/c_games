@@ -221,4 +221,17 @@ static void rigid_rebase(void)
     assert(!am_rebase_rigid_pose(oldp,bad,newp,id,cp,id,out,rot) && out[0]==7 && rot[0]==7);
     cp[0]=NAN; assert(!am_rebase_rigid_pose(oldp,id,newp,id,cp,id,out,rot));
 }
-int main(void) { features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); puts("arena motion tests passed"); return 0; }
+static void action_step_events(void)
+{
+    int flags = 99;
+    assert(am_action_step_events(.8f,.9f,.9f,.95f,&flags) && flags == AM_STEP_EVENT);
+    assert(am_action_step_events(.8f,1.f,.9f,.95f,&flags) && flags == (AM_STEP_EVENT | AM_STEP_END));
+    assert(am_action_step_events(.9f,.95f,.9f,.95f,&flags) && flags == AM_STEP_END);
+    assert(am_action_step_events(.95f,1.f,.9f,.95f,&flags) && flags == 0);
+    flags = 42;
+    assert(!am_action_step_events(1,0,.9f,.95f,&flags) && flags == 42);
+    assert(!am_action_step_events(0,1,NAN,.95f,&flags) && flags == 42);
+    assert(!am_action_step_events(0,1,1,.95f,&flags) && flags == 42);
+    assert(!am_action_step_events(0,1,.9f,.95f,NULL));
+}
+int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); puts("arena motion tests passed"); return 0; }
