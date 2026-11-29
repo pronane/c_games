@@ -249,8 +249,29 @@ class LibContext:
         ts, lp = self.times(cl, n, m.loop)
         if not animate:
             ts = ts[:1]
-        return [self.rig.render(self.rig.fk(cl.local_at(t, lp)) if cl.frames > 1 else self.rig.worlds(cl, 0.0), rs, self.kit,
-                                scale=self.scale) for t in ts]
+        Ws = [self.rig.fk(cl.local_at(t, lp)) if cl.frames > 1 else self.rig.worlds(cl, 0.0) for t in ts]
+        return [self.rig.render(W, rs, self.kit, scale=self.scale) for W in sprite_in_place(self.rig, Ws)]
+
+
+def sprite_in_place(rig, Ws):
+    """v11.42: a library take that travels (a Meshy change of direction or spin crosses ~2 m) is drawn in place, as the
+    mannequin's moves are (anim.in_place): the game moves the character, the cell does not. Shorter shifts (a lunge,
+    a sway, under anim.SPRITE_TRAVEL_M) are kept. Bone worlds in, bone worlds out (hips' X/Z travel removed)."""
+    from .anim import SPRITE_TRAVEL_M
+    if len(Ws) < 2 or not rig.nb:
+        return Ws
+    h = rig.meta.get("hips_index", 0)
+    xz = np.array([[W[h, 0, 3], W[h, 2, 3]] for W in Ws], dtype=float)
+    d = xz - xz[0]
+    if float(np.max(np.linalg.norm(d, axis=1))) <= SPRITE_TRAVEL_M:
+        return Ws
+    out = []
+    for W, (dx, dz) in zip(Ws, d):
+        W2 = np.array(W, dtype=float, copy=True)
+        W2[:, 0, 3] -= dx
+        W2[:, 2, 3] -= dz
+        out.append(W2)
+    return out
 
 
 def library_frames(cfg, report):
