@@ -1,6 +1,7 @@
+import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { BallReadability } from './render/ballReadability';
-import { captureIntent } from './sim/captureScenario';
+import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
  * Aussie Rules 3D — entry point and game loop.
  *
@@ -40,6 +41,7 @@ const AB_PARAMS = typeof window !== 'undefined' ? new URLSearchParams(window.loc
 const AB_MODE = !!AB_PARAMS?.has('ab');
 const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
+const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MATCH && AB_PARAMS?.get('drive') === 'manual';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
@@ -76,6 +78,8 @@ class Game {
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
   private captureTick = 0;
+  private capturePresentationReady = false;
+  private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
   private motionProbe = new MotionProbe();
   ballShadow!: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   broadcast!: BroadcastCamera;
@@ -184,7 +188,10 @@ class Game {
     this.setupTouch();
     this.startAttract();
     this.menus.show('title');
-    if (AB_MATCH) this.startMatch();
+    if (AB_MATCH) {
+      this.startMatch();
+      if (isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
+    }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
       document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
@@ -228,7 +235,17 @@ class Game {
         const crowd5 = this.sim!.state.players.filter(p => !p.onBench && Math.hypot(p.x - b.x, p.z - b.z) < 5).length;
         const ballNdc = new THREE.Vector3(b.x, b.y, b.z).project(this.world.camera);
         const groundNdc = new THREE.Vector3(b.x, 0.15, b.z).project(this.world.camera);
-        const state = { view: this.broadcast.view,
+        // RAF is intentionally idle in manual capture. Measure each frame here,
+        // after its actual render, so visibility telemetry cannot disappear.
+        if (this.broadcast.mode !== 'celebration') {
+          const playerNdc = cp ? new THREE.Vector3(cp.x, 1 + (cp.y ?? 0), cp.z).project(this.world.camera) : null;
+          console.log(captureVisibilityLine(ballNdc.toArray(), playerNdc?.toArray() ?? null));
+        }
+        const state = { fixture: AB_FIXTURE || 'match', simulationSeconds: this.captureTick / 60,
+          events: this.captureEvents.slice(),
+          possession: { holderId: b.holderId, mode: b.mode },
+          tackleFunnel: this.sim!.tackleProbe.snapshot(),
+          view: this.broadcast.view,
           cameraOutsideBroadcastSide: this.broadcast.mode !== 'broadcast' || this.broadcast.view !== 'broadcast' || this.world.camera.position.z >= FIELD.boundaryB + 8,
           groundNdc: [groundNdc.x, groundNdc.y, groundNdc.z],
           worldBall: [b.x, b.y, b.z], ballNdc: [ballNdc.x, ballNdc.y, ballNdc.z],
@@ -583,6 +600,10 @@ class Game {
 
   private frame(now: number): void {
     requestAnimationFrame((t) => this.frame(t));
+    // Manual capture owns rendering after the initial readiness frame. The RAF
+    // loop must not keep rasterising unchanged multi-million-triangle scenes
+    // between explicit capture requests on software renderers.
+    if (AB_MANUAL && this.capturePresentationReady) return;
     const wallDt = Math.max(1e-4, (now - this.lastTime) / 1000);
     const dt = AB_MATCH ? 1 / 30 : Math.min(0.1, wallDt);
     this.lastTime = now;
@@ -601,6 +622,7 @@ class Game {
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
     this.world.renderer.render(this.world.scene, this.world.camera);
     if (AB_MODE) Object.assign(window, { __captureReady: true });
+    if (AB_MANUAL) this.capturePresentationReady = true;
     if (AB_MODE) {
       this.fpsEma += ((1 / wallDt) - this.fpsEma) * 0.05;
       this.abFrameTimes.push(wallDt);
@@ -690,7 +712,11 @@ class Game {
         handball: first ? intent.handball : false,
         switchPlayer: first ? intent.switchPlayer : false,
       };
-      const events = sim.update(simDt, AB_MATCH ? captureIntent(this.captureTick++) : sub);
+      const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : captureIntent(this.captureTick++)) : sub);
+      if (AB_MATCH) {
+        for (const e of events) this.captureEvents.push({ tick: this.captureTick, type: e.type, playerId: e.playerId, text: e.text });
+        this.captureEvents = this.captureEvents.slice(-128);
+      }
       this.handleEvents(events);
       this.accum -= simDt;
       first = false;

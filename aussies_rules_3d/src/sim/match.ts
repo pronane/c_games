@@ -14,6 +14,7 @@ import {
 import { attackGoalX, clampInside, defendGoalX, isOutOfBounds } from '../rules/field';
 import { stepLocomotion } from './locomotion';
 import { TeamPlan } from './teamPlan';
+import { TackleProbe } from './tackleProbe';
 import { RulesEngine } from '../rules/engine';
 import { launchHandball, launchKick, stepBall, predictDrop } from './ball';
 import { AiContext, AiIntent, Difficulty, aiIntentFor, emptyIntent } from './ai';
@@ -80,6 +81,7 @@ export class MatchSim {
   private cpuTacklerId = -1;
   private cpuCarrierId = -1;
   private teamPlan = new TeamPlan();
+  readonly tackleProbe = new TackleProbe();
   readonly diagnostics = { tackles: 0, misses: 0, frees: 0, ballUps: 0, whistles: 0, liveSeconds: 0,
     freesByReason: {} as Record<string, number>, lastTackles: [] as { tackler: number; carrier: number; phase: string; distance: number; outcome: string }[] };
   private runSinceBounce = 0;
@@ -363,6 +365,7 @@ export class MatchSim {
     if (b.mode === 'held' && carrier && b.holderId === carrier.id) {
       this.tryTackles(carrier, dt, human);
     } else {
+      this.tackleProbe.record('noCarrier');
       this.cpuTackleTimer = 0; this.cpuTacklerId = -1; this.cpuCarrierId = -1;
     }
 
@@ -494,7 +497,12 @@ export class MatchSim {
   private tryTackles(carrier: PlayerState, dt: number, human: HumanIntent): void {
     const s = this.engine.state;
     const RESTART_PHASES = new Set(['kickIn', 'centreBallUp', 'ballUp', 'throwIn', 'freeKick']);
-    if (RESTART_PHASES.has(s.phase)) { this.cpuTackleTimer = 0; this.cpuTacklerId = -1; return; }
+    this.tackleProbe.heldTicks++;
+    const opponents = s.players.filter(p => !p.onBench && p.team !== carrier.team);
+    const nearest = Math.min(...opponents.map(p => Math.hypot(p.x - carrier.x, p.z - carrier.z)));
+    this.tackleProbe.nearestDistance = Number.isFinite(nearest) ? nearest : null;
+    if (nearest <= 5) this.tackleProbe.pressureTicks++;
+    if (RESTART_PHASES.has(s.phase)) { this.tackleProbe.record('protected', -1, carrier.id); this.cpuTackleTimer = 0; this.cpuTacklerId = -1; return; }
     let nearestAi: PlayerState | null = null;
     let nearestAiDist = Infinity;
 
@@ -503,16 +511,19 @@ export class MatchSim {
       const d = Math.hypot(p.x - carrier.x, p.z - carrier.z);
       // AI opponents get considered out to their commit range; the separation
       // force holds bodies at ~1.7 m, so the old 1.55 m cutoff was unreachable.
-      if (d > (p.id === this.controlledId ? HUMAN_TACKLE_RADIUS : CPU_TACKLE_RANGE)) continue;
-      if (p.tackleCooldown > 0) continue;
+      if (d > (p.id === this.controlledId ? HUMAN_TACKLE_RADIUS : CPU_TACKLE_RANGE)) { this.tackleProbe.record('outOfRange'); continue; }
+      if (p.tackleCooldown > 0) { this.tackleProbe.record('cooldown'); continue; }
+      this.tackleProbe.record('eligible');
 
       if (p.id === this.controlledId) {
         // human tackle: only on the button — walking into a man isn't one
         if (human.tackle && d <= HUMAN_TACKLE_RADIUS) {
+          this.tackleProbe.record('attempt', p.id, carrier.id, d);
           p.tackleCooldown = 0.6;
           this.commitTackle(p, carrier);
           return;
         }
+        this.tackleProbe.record('buttonNotPressed');
         continue;
       }
       if (d < nearestAiDist) {
@@ -528,13 +539,15 @@ export class MatchSim {
       this.cpuTacklerId = nearestAi.id;
       this.cpuCarrierId = carrier.id;
       this.cpuTackleTimer += dt;
+      this.tackleProbe.record('commitWait');
       if (this.cpuTackleTimer >= CPU_TACKLE_COMMIT_TIME) {
         this.cpuTackleTimer = 0;
         nearestAi.tackleCooldown = CPU_TACKLE_COOLDOWN;
         // difficulty tunes how clean the attempt is once committed
         const missChance = this.difficulty === 'afl' ? 0.30 : this.difficulty === 'club' ? 0.42 : 0.55;
+        this.tackleProbe.record('attempt', nearestAi.id, carrier.id, nearestAiDist);
         const roll = this.rng();
-        if (roll < missChance) { this.diagnostics.misses++; return; } // committed but brought down nothing — the carrier slips clear
+        if (roll < missChance) { this.tackleProbe.record('miss', nearestAi.id, carrier.id, nearestAiDist); this.diagnostics.misses++; return; } // committed but brought down nothing — the carrier slips clear
         this.commitTackle(nearestAi, carrier);
       }
     } else {
@@ -544,6 +557,7 @@ export class MatchSim {
 
   private commitTackle(tackler: PlayerState, carrier: PlayerState): void {
     const s = this.engine.state;
+    this.tackleProbe.record('contact', tackler.id, carrier.id, Math.hypot(tackler.x - carrier.x, tackler.z - carrier.z));
     this.diagnostics.tackles++;
     // This controller performs standing wraps only: being behind is legal and
     // is not evidence of a push. High/push actions need actual action geometry.
