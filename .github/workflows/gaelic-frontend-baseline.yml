@@ -43,6 +43,8 @@ jobs:
               --cpu-skin --quality 0 --bench "$frames" "${flags[@]}" > "build/frontend-baseline/$case.log" 2>&1
             python3 ../docs/architecture/baselines/gaelic_frontend.py "build/frontend-baseline/$case.log" \
               "build/frontend-baseline/$case" --frames "$frames" "${validate[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+            summary=$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])), separators=(",", ":")))' "build/frontend-baseline/$case/summary.json")
+            printf '::notice title=Gaelic frontend baseline (%s)::%s\n' "$case" "$summary"
           done
       - uses: actions/upload-artifact@v4
         if: always()
