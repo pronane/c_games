@@ -1,6 +1,12 @@
 name: Aussie rules pressure baseline
 on:
   workflow_dispatch:
+    inputs:
+      review_run:
+        description: 'Recover diagnostics from an existing pressure run without rerunning gameplay'
+        required: false
+        default: ''
+        type: string
   pull_request:
     paths:
       - 'aussies_rules_3d/**'
@@ -8,8 +14,10 @@ on:
       - '.github/workflows/aussies-rules-pressure-baseline.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
   pressure:
+    if: github.event_name != 'workflow_dispatch' || inputs.review_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -45,9 +53,29 @@ jobs:
           node tools/pressure_review.mjs build/pressure
           ffmpeg -hide_banner -loglevel error -y -framerate 30 -i build/pressure/frame-%03d.png \
             -vf 'scale=1280:-2' -pix_fmt yuv420p build/pressure/review.mp4
+      - name: Publish bounded capture diagnostics even after failure
+        if: always()
+        run: node tools/pressure_evidence.mjs build/pressure
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pressure-${{ matrix.fixture }}
           path: aussies_rules_3d/build/pressure/
           retention-days: 14
+
+  recover:
+    if: github.event_name == 'workflow_dispatch' && inputs.review_run != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [pressure-kick, pressure-handball, pressure-tackle, pressure-escape]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pressure-${{ matrix.fixture }}
+          path: recovered
+          run-id: ${{ inputs.review_run }}
+          github-token: ${{ github.token }}
+      - run: node aussies_rules_3d/tools/pressure_evidence.mjs recovered
