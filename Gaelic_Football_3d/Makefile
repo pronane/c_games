@@ -27,6 +27,8 @@ test:
 	$(CC) -std=c99 -Wall -Wextra -Isrc tests/action_motion_tests.c src/action_motion.c ../shared/arena_motion/arena_motion.c -lm -o action_motion_tests && ./action_motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc tests/release_visual_tests.c src/release_visual.c -lm -o release_visual_tests && ./release_visual_tests
 	$(CC) -std=c99 -Wall -Wextra ../shared/arena_motion/tests/arena_motion_tests.c ../shared/arena_motion/arena_motion.c -lm -o arena_motion_tests && ./arena_motion_tests
+	python3 tests/shorts_skin_tests.py
+	python3 tests/shorts_motion_tests.py
 
 # Headless raylib 5.5 animation-only tool: GNU ld discards all draw code.
 # Uses the vendored raylib source, not an installed renderer; no display needed.
@@ -36,6 +38,7 @@ motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/mai
 
 test-motion-model: motion_headless
 	python3 tests/run_motion_model_tests.py ./motion_headless assets/models/gaelic_player.glb
+	python3 tests/shorts_runtime_tests.py ./motion_headless assets/models/gaelic_player.glb
 
 run: $(TARGET)
 	./$(TARGET)

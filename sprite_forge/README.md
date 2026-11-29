@@ -52,8 +52,116 @@ same commands and the same limits.
 Limits: the starter is procedural keys, not motion capture. A video import needs MediaPipe
 (`python tools/setup_pose.py`); without it the checker says so and does not keep the video.
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
-fewer frames. No Mixamo or Meshy clips. Do not commit a recording of a real person.
+fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.41: Meshy AI - Gaelic football moves nobody has filmed
+
+There is no mocap of a hand pass, a solo, a toe-lift or a Gaelic high catch to copy. `forge.py meshy` generates them
+with Meshy's Text to Motion, straight from Meshy's REST API (the same calls as the Meshy MCP server, without needing it).
+
+* **Commands** (key: `MESHY_API_KEY`, or the first line of `~/.config/meshy/key`; never in the repo):
+  * `forge.py meshy balance` and `forge.py meshy library [--search kick]`: free.
+  * `forge.py meshy motion --pack gaelic --dry-run`: the moves and the credits. Without `--dry-run` it generates
+    them (`--moves a,b`, `--mode swift|prime`, `--max-credits N`, `--force` to redo a move).
+  * `forge.py meshy import --pack gaelic`: free re-import of the saved source files after an importer change.
+* **How it works:** one prompt per move in `game_packs/meshy/<pack>.json`. Each clip is generated (swift: 3
+  credits, BVH), its source kept in `motion_library_owned/src/meshy/<pack>/`, imported onto the shared skeleton
+  as `mz_<pack>_<move>` in `motion_library_owned/`, and checked by `check_motion`. A clip that passes is added to
+  that move's `"prefer"` list after the clips already there, so your own human-derived clips (CMU, Mixamo, the
+  Gaelic key poses) still win where you have them; one that fails is not shipped and the report says why.
+* **Gaelic:** 26 moves generated (hand pass, solo, carry, hold, toe-lift and aerial pick-ups, low and high kick
+  passes, point and goal shots, low, chest and leap catches, the front tackle, dummy, sidestep, spin, fist pass and
+  fist point, both celebrations, fall, get-up, injured idle, change of direction, stop). Four needed a second prompt
+  (solo loop, low catch, sidestep width, get-up ending standing). `check_motion --pack gaelic`: 36 of 36 pass,
+  with 0 procedural stand-ins left (26 were). Sprite QA on the mannequin: 0 FAIL.
+* **Aussie rules, hurling, rugby** (prompts in `game_packs/meshy/`): 17 + 15 + 18 clips. Aussie: running
+  bounce, drop punt, set shot, snap, handball, chest mark, speccy, ruck tap, tackle, shepherd, smother, pick-up,
+  sidestep, fall, get-up, goal celebration, sprint. Hurling (the prompts keep the hands where the hurley is held; the
+  pack attaches the hurley and helmet): solo, strike from the hand, ground strike, puckout, free, jab lift, catch,
+  hand pass, hook, block, shoulder, sidestep, fall, both celebrations. Rugby: carry, spin pass, offload, punt,
+  drop goal, place kick, high catch, lineout jump, low tackle, hand-off, ruck, try, pick-up, sidestep, fall,
+  get-up, hit, sprint. Procedural stand-ins: Aussie 14 -> 0, hurling 15 -> 0, rugby 15 -> 1 (the scrum: Meshy's
+  would not loop, so the pack keeps its own). Every clip passes `check_motion`; sprite QA 0 FAIL on all three.
+* **`"reuse"`:** a prompt-file move may name another pack's clip instead of a prompt (`{"reuse": "mz_aussie_sprint"}`),
+  wired the same way with no credits: hurling's sprint and get-up, and Gaelic's sprint (so Gaelic has 0 left).
+* **Meshy's skeleton:** its BVH names the thigh `{S}Leg` and the shin `{S}Shin` (Mixamo calls the shin `{S}Leg`). A
+  `meshy` bone convention reads it the right way round.
+* **`motion_library_owned/`:** clips the project owner holds the rights to (Meshy paid-plan output), licensed
+  `LicenseRef-Owned-Meshy`, redistributable with this project. Searched after your own library and before the
+  CC0 starter, which stays CC0 and Meshy-free.
+* `tools/test_meshy.py`: 18 checks against a fake Meshy (no network, no credits), plus the shipped clips.
+
+Next: soccer, tennis and wrestling stand-ins the same way, and Meshy player models
+(text / image to 3D, rigged on the Mixamo skeleton, `forge.py library add --preset meshy-paid`).
+
+## New in v11.41: "models" and "environments" library kinds
+
+Two new kinds sit beside rigs, animations, kits, outfits and props. They are listed, licensed, packed and
+installed like the others.
+
+**models** (`sforge/modellib.py`): machine-learning models as versioned assets.
+* Each one is `library/models/<name>/model.json` + `licence.json` + its weights, when they are stored.
+* model.json gives the task (detector / pose2d / pose3d / lifter / motion_matching / motion_generator), the
+  version, the format, a sha256, the role, metrics, what uses it and a licence caveat to confirm.
+* A model trained here also lists `trained_on`, with each dataset's `ml_training`. A model trained on any
+  data that is not `ml_training = yes` is flagged, and `library pack` refuses it. Learned Motion Matching
+  networks go in this way.
+* `forge.py library models import-registry` brings in everything in `sforge/models/registry.json`:
+  * the lifter, with its weights and a checksum;
+  * the OpenMMLab and MediaPipe models, by URL.
+  * OpenMMLab models whose training data has a caveat (Human-Art, Body7) are `ml_training = unknown`.
+* `library models latest --task lifter` finds the highest version of a task.
+* `library models add --name lmm_v1 --task motion_matching --file lmm_v1.onnx --trained-on soccertrack=yes ...`
+
+**environments** (`sforge/environments.py`): a ground to play in, as one recipe.
+* A recipe sets the sport and a preset for each part:
+  * the stadium (bowl / classic / ground, plus overrides);
+  * the turf cut;
+  * crowd fill and colours;
+  * the board atlas;
+  * the goals;
+  * the touchline staff.
+* Presets: `soccer_bowl`, `soccer_classic`, `soccer_ground`, `gaelic_ground`, `hurling_ground`,
+  `rugby_ground` and `aussie_oval`, all CC0.
+* `library envs seed` adds the presets. `library envs add --name night_derby --from soccer_classic --set
+  crowd.fill=1 --set pitch.mow=rings` makes your own.
+* `library envs build --name soccer_ground --out DIR` writes:
+  * `stadium.glb` and its seats;
+  * `pitch.png`;
+  * `crowd.glb`;
+  * `adboards.png`;
+  * `goal.glb`;
+  * the touchline placements and props;
+  * an `environment.json` that a game reads first.
+* Parts a sport has no model for yet (rugby and Aussie rules posts, Aussie turf markings) are left out, and
+  `validate` says so.
+
+The Library tab shows both kinds, with their details and problems. Tests: `python3 tools/test_models_envs.py` (in CI).
+
+## New in v11.40: real categories, sub-type tags and training rights for imported moves
+
+Imported moves used to be filed under catch-alls ("Mocap", "Imported", "Recorded", "Library"). They are now
+filed into the library's own action categories (Kicking, Ball, Ball handling, Defence, Goalkeeper,
+Locomotion...). Each move also gets structured tags (`sforge/motiontags.py`):
+
+| tag | values |
+|---|---|
+| `action` | pass, lofted, cross, shot, free_kick, penalty, clearance, header, first_touch, dribble, tackle, block, save, run, walk, backpedal, sidestep, cut, stop... |
+| `gait` / `direction` | walk / jog / run / sprint; forward / back / side (moving loops, from the root speed) |
+| `style` | e.g. neutral, proud, heavyset, crouched, when the source names one |
+| `source` / `capture` | cmu, skillcorner, soccertrack, 100style, veo, rohr, mixamo...; studio / match_video / procedural |
+
+* `jointtrack.keys_record`, `motion import` and `motion record` tag every new move. They re-file only
+  catch-all categories, so a game's own clip names (Arena FC's "Kick", "FirstTouch") are kept.
+* The old category is kept in `import.category_was`. A move whose action cannot be told stays where it was
+  and is tagged `needs_category`.
+* Licence records have a new field, **`ml_training: yes / no / unknown`**. It says whether models (learned
+  motion matching, motion generators, the pose lifter) may be trained on the asset. Mixamo is `no`; packs whose
+  terms are silent are `unknown`, and training leaves them out. See LIBRARY_LICENSING.md.
+* `python3 tools/retag_motions.py FOLDER [--write] [--keep-category] [--ml-training FOLDER=yes]` re-files and
+  tags a folder of moves and reports the training-eligible set per category and source.
+* The built-in `motion_library` is tagged, with `ml_training = yes` (all CC0 procedural moves).
+* Tests: `python3 tools/test_motiontags.py` (in CI).
 ## New in v11.39: the touchline - benches, managers, ball kids, photographers, real goal nets, corner flags (fed back from Arena FC)
 
 - **`sforge.pitchside`:** clips for everyone round the pitch, authored in the pose channels and QA'd.

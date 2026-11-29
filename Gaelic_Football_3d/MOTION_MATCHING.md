@@ -106,3 +106,126 @@ frame timing can still cause visible discrepancies: these need graphics testing.
 - Add authored/captured trajectory data and more licensed Gaelic actions before
   extending the matcher beyond these clips. The shipped GLB has no moving bounce
   clip; Mixamo metadata in the source bounce FBX is not evidence of a licence.
+
+### Player presentation follow-up
+
+A supplied 37-second matching-on motion recording showed ball/hand overlap,
+forward-leaning poses and close-ups that can crop the character. The recording
+is a scripted scrub, not a normal match. The sampled source jog, run and carry
+clips had forward-bending knees, while the stride and foot-plant IK could bend
+some knees backwards. Leg IK now retains the authored pole where possible and
+uses a model-forward fallback when a new target would reverse it; the two-bone
+solver also clamps both too-near and too-far targets. A small, bounded upper
+body correction reduces excessive forward lean in locomotion without changing
+rules positions. The carried ball now uses the same centre as the full-weight
+procedural grip, and the wrist targets are outside the ball.
+
+`test-motion-model` exercises the shipped locomotion clips through the leg IK,
+checking finite positions, knee direction and segment lengths, and checks torso
+and grip bone-position proxies. These are numerical checks only: they do not
+prove that the skinned hand mesh clears the ball or that motion looks natural.
+The corrected rendering, foot-plant smoothness and real gameplay actions still
+need visual A/B review. Trajectory matching, expanded actions, full 30-player
+hardware profiling and the broader graphics work remain outstanding.
+
+A follow-up visual review found the leg still looked too straight. A model-space
+probe showed the old stride/plant adjustments brought the hip-to-foot reach
+above 94% of the two-bone length in 28 of 41 run samples for each leg (versus
+7 of 41 in the source run clip). The procedural stride and maximum reach are
+now capped more conservatively; the model test checks the cap for both legs.
+This may trade some foot locking for sliding and needs rendered evaluation,
+especially at sprint speed. The motion matcher selects clip entries; these leg
+IK adjustments are separate from the shared matching library.
+
+A later recording showed a stiff jog, finger/ball intersection and apparent
+shorts deformation. The jog now limits procedural stride expansion at lower
+speeds, and fades a planted-foot constraint in and out using the shared
+`am_smooth` helper. Finger bone *segments*, not just endpoints, are kept outside
+an expanded ball in a full-weight procedural grip. The tests cover the fade at
+30/60 Hz and segment distances for the shipped model. Neither bone clearance nor
+these numerical tests establish skin/ball clearance or natural movement; this
+needs fresh rendered A/B review. The shorts are separate skinned meshes. An extra pelvis-only offset has been
+removed because it distorted the hip-to-leg hierarchy, but the mesh still
+needs deformation/weight inspection; no cloth or mesh fix is claimed here.
+Research sources and their code/data licence boundaries are in
+`../shared/arena_motion/RESEARCH.md`; no third-party footage or motion data is
+shipped or used to train a model.
+
+The visual workflow also has a CMU experiment: it downloads a pinned BVH take,
+checks its hash, imports and retargets it with Sprite Forge, and compares the
+shipped jog against a temporary in-place candidate under identical quick motion
+scripts. This tests real captured locomotion rather than only adjusting a
+procedural clip. No candidate is installed or added to the repository; it must
+be visually reviewed and is not proof of Gaelic skill or hand-contact quality.
+See `../shared/arena_motion/RESEARCH.md` for source terms and limitations.
+
+### Forward-jog direction
+
+The shared gait helper compares low-foot movement over a cycle. For the
+forward-jog slot only, clearly forward-moving low feet trigger reverse clip
+playback; ambiguous and already-correct cycles retain their authored direction.
+This is a heuristic, not a replacement for validated motion capture. Playback,
+matching features and their velocities use the same mapping; cache version 3
+invalidates older extracted features. The shipped model triggers reversal.
+Headless checks establish pose/feature alignment, not visual realism or shorts
+mesh deformation. In particular, the shorts' skinned geometry and weights still
+need rendered investigation; bone-length checks cannot validate their hem.
+
+Locomotion cross-fades advance the outgoing cycle instead of holding the last
+pose, using the same speed-dependent cadence as clip selection. This applies
+only between locomotion clips; action and bounce timing remain unchanged. The
+headless report includes low-foot velocity and pelvis-relative hand ranges for
+candidate comparisons. These are raw clip-pose measurements, not a measurement
+of final skinned vertices, ball carrying, ground slip or rendered appearance.
+
+At lower forward-jog speeds (up to 2.2 m/s) the stride adjustment preserves the
+captured leg pose; its additional reach ramps in through 3.2 m/s using the
+shared cubic easing function. Foot planting remains enabled. This is a
+presentation-only heuristic and does not change the player's world motion.
+The headless model check also reports low-foot horizontal world-ankle motion
+before stride adjustment, after stride adjustment, and after planting, at 30
+and 60 Hz. It uses a constant straight-line speed, samples an ankle rather than
+a sole vertex, and classifies low feet using the unadjusted clip; it does not
+measure rendered slipping, skinned shorts, or general gameplay.
+
+### Jog visual and shorts diagnostics
+
+The manual visual workflow records both the shipped and local experimental CMU
+model with their normal tracking camera and, separately, a world-fixed side
+camera during frames 120–209 of the same scripted jog. The fixed view makes
+field travel easier to judge; it does not automatically quantify foot slip.
+The workflow saves the camera logs alongside the videos.
+
+`python3 tools/inspect_shorts_skin.py assets/models/gaelic_player.glb` reports
+bind-space low-hem vertices and their mean skin weights by side, for each
+shorts mesh. In the current shipped model the two low hems have essentially
+matching bind heights and approximately 97% corresponding-thigh / 3% pelvis
+weights. This is an approximate bind-space band, not an animated hem or visual
+proof; it does not identify the cause of the observed changing shorts length.
+
+`python3 tools/inspect_shorts_motion.py assets/models/gaelic_player.glb`
+evaluates the actual GLB jog transforms and linear-blend skinning on the
+bind-selected hem vertices. It reports mean and maximum individual-vertex
+thigh-local vertical offset ranges, not screen-space or cloth length. For the
+first shipped shorts mesh sampled at 60 phases, the mean hem offset ranges are
+about 1.4 mm and 0.8 mm; individual vertices reach 7.3 mm and 4.8 mm. The
+experimental CMU candidate measured about 2.3 mm mean and 9.9 mm maximum
+individual range on each side. These measurements exclude procedural IK,
+renderer behavior, camera perspective and occlusion. They do not rule out the
+reported visual issue or validate a fix.
+
+`python3 tools/inspect_shorts_runtime.py MODEL.glb --tool ./motion_headless
+--speed 3.5 --fps 60` extends this comparison: raylib 5.5 samples paired
+poses before and after the same `lengthenStride` and `plantFeet` routines used
+by the game, then the inspector skins the selected hem vertices. It checks
+that GLB inverse binds agree with raylib's node-based bind convention. It
+compares each vertex's thigh-local Y at the *same time* before and after IK;
+this is not a measurement of the hem in world space or on screen. It warms up
+for one second and samples three seconds at constant speed on a straight path.
+The script excludes full rendering, turns, culling, transitions, other actions,
+and any differences in raylib 6. The no-IK control and 30/60 Hz sampling are
+tested. In the local experimental CMU jog at 60 Hz, across all nine shorts
+meshes, the maximum paired IK change was 1.2 mm at 2 m/s and 2.4 mm at
+3.5 m/s for a sampled vertex; mean-hem changes peaked at 0.34 mm and 0.69 mm
+respectively. This is limited evidence for those scenarios, not a fix or proof
+that the visually reported shorts issue is absent.

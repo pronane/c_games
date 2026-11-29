@@ -39,6 +39,9 @@ from .rigrec import FPS, inv_rigid
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILTIN = os.path.join(HERE, "motion_library")
+# v11.41: clips the project owner holds the rights to (Meshy Text to Motion on a paid plan). Shipped in git, not CC0.
+# Searched after your own library and before the CC0 starter; names are prefixed (mz_<pack>_<move>) so nothing is shadowed.
+OWNED = os.path.join(HERE, "motion_library_owned")
 
 CC0 = dict(spdx="CC0-1.0", custom_text="", author="Sprite Forge Studio",
            source_url="", redistribution="yes", attribution="",
@@ -109,9 +112,9 @@ class MotionLibrary:
             dirs.append(pref)
         if os.path.abspath(self.write_dir) not in dirs:
             dirs.append(self.write_dir)
-        b = os.path.abspath(BUILTIN)
-        if b not in dirs:
-            dirs.append(b)
+        for b in (os.path.abspath(OWNED), os.path.abspath(BUILTIN)):
+            if b not in dirs and (b != os.path.abspath(OWNED) or os.path.isdir(b)):
+                dirs.append(b)
         self.dirs = dirs
         self.prefer = pref
 
@@ -685,6 +688,8 @@ def record_keys(keys_path, name=None, path=None, loop=None, licence=None, catego
         "loop": lp, "source": "mocap:" + os.path.basename(keys_path), "origin": "record",
         "licence": lic, "keys": keys, "duration": 1.0 if lp else 0.8,
     }
+    from . import motiontags as MT
+    MT.retag(rec)  # v11.40: tags + a real category instead of "Recorded" when the move can be told
     lib = open_library(path)
     out = lib.save(rec)
     return rec, out, validate_licence(lic)
@@ -1129,6 +1134,8 @@ def import_file(path, name=None, clip=None, library=None, licence=None, loop=Non
             "note": "Projected onto the mannequin's semantic joints. Fingers, twist bones and facial tracks are not kept.",
         },
     }
+    from . import motiontags as MT
+    MT.retag(rec)  # v11.40: tags + a real category instead of "Imported" when the move can be told
     out = open_library(library).save(rec)
     return rec, out, validate_licence(lic)
 

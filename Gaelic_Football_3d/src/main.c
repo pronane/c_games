@@ -47,6 +47,9 @@ static const char *playerGlb = "assets/models/gaelic_player.glb";
 #define ANIM_FPS 60.0f
 #define HALF_SECONDS 300.0f          /* real seconds per half, shown as 35 min */
 #define BALL_R GAME_BALL_REST        /* 0.11 m radius: size-5 ball, ~70 cm round */
+/* Presentation-only procedural leg extension limits. */
+#define GA_LEG_MAX_REACH 0.95f
+#define GA_LEG_MAX_STRIDE_SCALE 1.55f
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
 #define SIN_BIN_REAL (600.0f * HALF_SECONDS / 2100.0f)   /* 10 match minutes in real seconds */
@@ -97,6 +100,7 @@ static GAActionMeta actionMeta[GAME_ACT_COUNT];
 static int actionReady, actionCacheLoaded;
 static const int motionActions[] = { GAME_ACT_HANDPASS, GAME_ACT_SOLO };
 static int motionMatching = 1, motionReady = 0;
+static int reverseJog = 0;
 
 static Model model;
 static ModelAnimation *anims;
@@ -134,12 +138,15 @@ typedef struct {
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
+    float plantWeight[2];
     int lastAction;
     float lastActionTime;
     GAActionState matchedAction;
     double poseTime;
     int poseValid, poseClip;
     int useBounce;
+    Vector3 cradleCenter;           /* model-space ball used to place the hands */
+    int cradleValid;
 } AnimState;
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
@@ -218,6 +225,18 @@ static float clipLen(int clip)
     return (float)(n - 1) / ANIM_FPS;   /* raylib bakes keyframes at ANIM_FPS; the last frame is the clip end */
 }
 
+/* Reverse only an observed backwards forward-jog cycle. Simulation and
+ * matcher clocks still progress forwards; map them to the clip here. */
+static float clipPlaybackTime(int clip, float t)
+{
+    if (clip == C_JOG && reverseJog && poseOverride < 0) {
+        float len = clipLen(clip), p = fmodf(t, len);
+        if (p < 0) p += len;
+        return fmodf(len - p, len);
+    }
+    return t;
+}
+
 #if RAYLIB_VERSION_MAJOR < 6
 /* Pose at a time in seconds, interpolated between baked frames so a sparse cycle does not step.
  * raylib 6 does this inside UpdateModelAnimation (float frame). */
@@ -230,7 +249,7 @@ static void sampleClip(int clip, float t, Transform *out)
     int i0, i1;
     Transform *A, *B;
     if (n <= 0) return;
-    frame = t * ANIM_FPS;
+    frame = clipPlaybackTime(clip, t) * ANIM_FPS;
     if (frame < 0.0f) frame = 0.0f;
     if (frame > (float)(n - 1)) frame = (float)(n - 1);
     i0 = (int)frame;
@@ -251,7 +270,7 @@ static void sampleClip(int clip, float t, Transform *out)
 static float clipFrame(int clip, float t)
 {
     int n = ANIM_FRAMES(*animFor(clip));
-    float f = t * ANIM_FPS;
+    float f = clipPlaybackTime(clip, t) * ANIM_FPS;
     if (f < 0.0f) f = 0.0f;
     if (n > 1 && f > (float)(n - 1) - 0.001f) f = (float)(n - 1) - 0.001f;
     return f;
@@ -265,6 +284,29 @@ static int motionLocomotion(int clip)
     return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL;
 }
 
+/* Detect direction only for the forward-jog slot, not for idle, sidestepping,
+ * actions or arbitrary backwards clips. Ambiguous data is left untouched. */
+static void detectJogDirection(void)
+{
+    ModelAnimation *a; float *left, *right; int n, direction;
+    reverseJog = 0;
+    if (clipIdx[C_JOG] < 0 || boneFootL < 0 || boneFootR < 0) return;
+    a = animFor(C_JOG); n = ANIM_FRAMES(*a) - 1;
+    if (n < 8 || n > 1000000) return;
+    left = malloc((size_t)n * 2 * sizeof(float)); right = malloc((size_t)n * 2 * sizeof(float));
+    if (!left || !right) { free(left); free(right); return; }
+    for (int f = 0; f < n; ++f) {
+        Transform *p = ANIM_POSES(*a)[f];
+        if (!p) { free(left); free(right); return; }
+        left[2*f] = p[boneFootL].translation.y; left[2*f+1] = p[boneFootL].translation.z;
+        right[2*f] = p[boneFootR].translation.y; right[2*f+1] = p[boneFootR].translation.z;
+    }
+    direction = am_gait_reverse(left, right, n);
+    reverseJog = direction == 1;
+    free(left); free(right);
+    TraceLog(LOG_INFO, "GAME: forward jog playback %s", reverseJog ? "reversed" : direction == 0 ? "authored" : "ambiguous, authored");
+}
+
 static int motionFeatures(int clip, int frame, float out[MM_DIMS])
 {
     ModelAnimation *a;
@@ -274,7 +316,10 @@ static int motionFeatures(int clip, int frame, float out[MM_DIMS])
     a = animFor(clip); n = ANIM_FRAMES(*a) - 1;
     if (n < 3) return 0;
     if (motionLocomotion(clip)) {
-        frame = ((frame % n) + n) % n; prev = (frame + n - 1) % n; next = (frame + 1) % n;
+        frame = ((frame % n) + n) % n;
+        if (clip == C_JOG && reverseJog) {
+            frame = (n - frame) % n; prev = (frame + 1) % n; next = (frame + n - 1) % n;
+        } else { prev = (frame + n - 1) % n; next = (frame + 1) % n; }
     } else {
         if (frame < 0) frame = 0;
         if (frame > n) frame = n;
@@ -464,6 +509,34 @@ static void matchAction(AnimState *s, const GamePlayer *p, int carrying, int *cl
     s->lastAction = act; s->lastActionTime = p->action_time;
 }
 
+/* Keep low-speed jogging close to the captured pose, allowing extra stride
+ * only as speed rises. Gameplay movement is not modified. */
+static float strideLimit(float speed)
+{
+    return 1.0f + (GA_LEG_MAX_STRIDE_SCALE - 1.0f) * Clamp((speed - 1.0f) / 6.0f, 0.0f, 1.0f);
+}
+
+/* Shared cadence for the active locomotion clip and the outgoing clip during
+ * a cross-fade. Continuing the outgoing cycle avoids freezing its arms and
+ * legs for up to 0.4 seconds whenever movement state changes. */
+static float locomotionRate(const AnimState *s, int clip)
+{
+    float prefer;
+    int turning;
+    if (clip == C_IDLE) return .35f;
+    turning = s->turnRate > 2.0f && s->speed > .9f && s->speed < 6.2f;
+    prefer = Clamp(.90f + .13f * s->speed, .90f, 2.15f);
+    if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);
+    if (s->accel < -2.2f) prefer *= .84f;
+    if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
+    return Clamp(prefer * clipLen(clip), .70f, 1.70f);
+}
+static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
+{
+    if (s->blend < 1.0f && !s->useBounce && motionLocomotion(s->prevClip) && motionLocomotion(clip))
+        s->prevT = am_loop_advance(s->prevT, dt, locomotionRate(s, s->prevClip), clipLen(s->prevClip));
+}
+
 /* ---- choose clip for a player from the game state ---------------------- */
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
@@ -525,8 +598,17 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
         stride = s->speed / prefer;
         if (stride > 2.25f) stride = 2.25f;
-        s->strideScale = Clamp(stride / authored, 1.0f, 2.35f);
-        rate = Clamp(prefer * clipLen(*clip), 0.70f, 1.70f);
+        /* Avoid forcing the short source cycle into a rigid split at speed.
+         * Some high-speed ground sliding is preferable to locked knees. */
+        s->strideScale = Clamp(stride / authored, 1.0f, strideLimit(s->speed));
+        /* Keep the captured jog at low speeds. Forced leg IK can increase
+         * sliding and make short motion-capture strides look stiff. Ramp in
+         * extra reach smoothly at higher speeds instead of switching it on. */
+        if (*clip == C_JOG) {
+            float amount = am_smoothstep((s->speed - 2.2f) / 1.0f);
+            s->strideScale = 1.0f + (s->strideScale - 1.0f) * amount;
+        }
+        rate = locomotionRate(s, *clip);
         s->runPhase += dt * rate;
         *t = fmodf(s->runPhase, clipLen(*clip));
         return;
@@ -668,13 +750,14 @@ static void solveArm(Transform *pose, int upper, int lower, int hand, int mid,
     Vector3 S = pose[upper].translation, E = pose[lower].translation, H = pose[hand].translation;
     float L1 = Vector3Distance(S, E), L2 = Vector3Distance(E, H);
     Vector3 dir, elbow;
-    float dist, a, h2, h;
+    float dist, rawDist, a, h2, h;
     Quaternion qHand;
     int b, nb;
     if (L1 < 0.04f || L2 < 0.04f) return;
     dir = Vector3Subtract(target, S);
     dist = Vector3Length(dir);
     if (dist < 0.02f) return;
+    rawDist = dist;
     if (dist > L1 + L2 - 0.01f) dist = L1 + L2 - 0.01f;
     if (dist < fabsf(L1 - L2) + 0.01f) dist = fabsf(L1 - L2) + 0.01f;
     dir = Vector3Scale(dir, dist / Vector3Length(Vector3Subtract(target, S)));
@@ -683,12 +766,15 @@ static void solveArm(Transform *pose, int upper, int lower, int hand, int mid,
     h = h2 > 0.0f ? sqrtf(h2) : 0.0f;
     dir = Vector3Normalize(dir);
     pole = Vector3Subtract(pole, Vector3Scale(dir, Vector3DotProduct(pole, dir)));
-    if (Vector3Length(pole) < 1e-4f) pole = (Vector3){ 0, -1, 0 };
+    if (Vector3Length(pole) < 1e-4f) {
+        Vector3 axis = fabsf(dir.y) < 0.9f ? (Vector3){0, 1, 0} : (Vector3){1, 0, 0};
+        pole = Vector3Subtract(axis, Vector3Scale(dir, Vector3DotProduct(axis, dir)));
+    }
     pole = Vector3Normalize(pole);
     elbow = Vector3Add(Vector3Add(S, Vector3Scale(dir, a)), Vector3Scale(pole, h));
     /* wrist lands on the target; if the chain cannot quite reach, put it at the solved distance */
-    if (Vector3Distance(target, S) > L1 + L2 - 0.01f)
-        target = Vector3Add(S, Vector3Scale(Vector3Normalize(Vector3Subtract(target, S)), dist));
+    if (fabsf(rawDist - dist) > 1e-6f)
+        target = Vector3Add(S, Vector3Scale(dir, dist));
     (void)mid;
     (void)curlAt;
     (void)qHand;
@@ -761,6 +847,30 @@ static Vector3 outsideBall(Vector3 ball, Vector3 p)
     if (len < BALL_R + ballClear) return Vector3Add(ball, Vector3Scale(d, (BALL_R + ballClear + 0.002f) / len));
     return p;
 }
+/* Knuckle endpoints outside a sphere are not enough: the straight segment
+ * between them can still cut through it. Move this finger chain outward as a
+ * unit until both bone segments clear an expanded ball. Mesh collision still
+ * requires visual/vertex verification. */
+static float gripSegmentDistance(Vector3 ball, Vector3 a, Vector3 b)
+{
+    Vector3 ab = Vector3Subtract(b, a), rel = Vector3Subtract(ball, a);
+    float d = Vector3DotProduct(ab, ab);
+    float t = d > 1e-10f ? Clamp(Vector3DotProduct(rel, ab) / d, 0, 1) : 0;
+    return Vector3Distance(ball, Vector3Add(a, Vector3Scale(ab, t)));
+}
+static void plantFingerClear(Transform *pose, int b1, int b2, int b3,
+                             Vector3 ball, Vector3 p1, Vector3 p2, Vector3 p3)
+{
+    float nearest = fminf(gripSegmentDistance(ball, p1, p2), gripSegmentDistance(ball, p2, p3));
+    float radius = BALL_R + ballClear + .012f;
+    if (nearest > 1e-4f && nearest < radius) {
+        float scale = fminf(radius / nearest, 1.5f);
+        p1 = Vector3Add(ball, Vector3Scale(Vector3Subtract(p1, ball), scale));
+        p2 = Vector3Add(ball, Vector3Scale(Vector3Subtract(p2, ball), scale));
+        p3 = Vector3Add(ball, Vector3Scale(Vector3Subtract(p3, ball), scale));
+    }
+    plantFinger(pose, b1, b2, b3, p1, p2, p3);
+}
 static void wrapHand(Transform *pose, int side, Vector3 ball)
 {
     /* side +1 is the character's left. Knuckles and tips stay outside the leather. */
@@ -771,12 +881,12 @@ static void wrapHand(Transform *pose, int side, Vector3 ball)
     for (i = 0; i < 4; i++) {
         float y = 0.055f - (float)i * 0.030f;
         float x = (float)side;
-        plantFinger(pose, base[i], base[i] + 10, base[i] + 20,
+        plantFingerClear(pose, base[i], base[i] + 10, base[i] + 20, ball,
                     outsideBall(ball, (Vector3){ ball.x + x * 0.10f, ball.y + y, ball.z + 0.02f }),
                     outsideBall(ball, (Vector3){ ball.x + x * 0.06f, ball.y + y + 0.04f, ball.z + 0.09f }),
                     outsideBall(ball, (Vector3){ ball.x + x * 0.02f, ball.y + y * 0.3f, ball.z + 0.11f }));
     }
-    plantFinger(pose, base[4], base[4] + 10, base[4] + 20,
+    plantFingerClear(pose, base[4], base[4] + 10, base[4] + 20, ball,
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.09f, ball.y + 0.08f, ball.z - 0.02f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.05f, ball.y + 0.11f, ball.z + 0.04f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.02f, ball.y + 0.10f, ball.z + 0.09f }));
@@ -819,6 +929,7 @@ static void cradleBall(AnimState *s, int clip)
     float tuck;
     int nb, i;
     (void)clip;
+    s->cradleValid = 0;
     if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) return;
     nb = MODEL_BONECOUNT(model);
     memcpy(saved, s->pose, sizeof(Transform) * (size_t)nb);
@@ -833,15 +944,15 @@ static void cradleBall(AnimState *s, int clip)
         };
         curl = (Vector3){ ball.x, ball.y + 0.05f, ball.z + 0.03f };
         {
-            Vector3 wL = { ball.x + 0.09f, ball.y - 0.01f, ball.z - 0.02f };
-            Vector3 wR = { ball.x - 0.09f, ball.y - 0.01f, ball.z - 0.02f };
+            Vector3 wL = outsideBall(ball, (Vector3){ ball.x + 0.13f, ball.y - 0.01f, ball.z - 0.02f });
+            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.13f, ball.y - 0.01f, ball.z - 0.02f });
             solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, wL,
                      (Vector3){ 1.0f, -0.45f, -0.15f }, curl);
             solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, wR,
                      (Vector3){ -1.0f, -0.45f, -0.15f }, curl);
-            orientHand(s->pose, boneHandL, 1.0f, wL,
+            orientHand(s->pose, boneHandL, 1.0f, s->pose[boneHandL].translation,
                        (Vector3){ -0.25f, 0.45f, 0.86f }, (Vector3){ 1.0f, 0.15f, -0.1f });
-            orientHand(s->pose, boneHandR, -1.0f, wR,
+            orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation,
                        (Vector3){ 0.25f, 0.45f, 0.86f }, (Vector3){ -1.0f, 0.15f, -0.1f });
         }
         wrapHand(s->pose, 1, ball);
@@ -850,14 +961,15 @@ static void cradleBall(AnimState *s, int clip)
         ball = (Vector3){ chest.x - 0.10f, chest.y - 0.02f, chest.z + 0.16f };
         curl = (Vector3){ ball.x, ball.y + 0.04f, ball.z + 0.02f };
         {
-            Vector3 wR = { ball.x - 0.02f, ball.y - 0.01f, ball.z - 0.04f };
+            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.02f, ball.y - 0.01f, ball.z - 0.04f });
             solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, wR,
                      (Vector3){ -0.7f, -0.35f, 0.15f }, curl);
-            orientHand(s->pose, boneHandR, -1.0f, wR,
+            orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation,
                        (Vector3){ 0.15f, 0.35f, 0.92f }, (Vector3){ -0.9f, 0.2f, 0.0f });
         }
         wrapHand(s->pose, -1, ball);
     }
+    if (w >= 0.999f) { s->cradleCenter = ball; s->cradleValid = 1; }
     if (w < 0.999f) {
         for (i = 0; i < nb; i++) {
             if (!boneUnder(i, boneArmUL) && !boneUnder(i, boneArmUR)) continue;
@@ -928,7 +1040,24 @@ static int finite3(Vector3 v)
 {
     return v.x == v.x && v.y == v.y && v.z == v.z && fabsf(v.x) < 80.0f && fabsf(v.y) < 80.0f && fabsf(v.z) < 80.0f;
 }
-static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int toe)
+/* Preserve the authored knee direction whenever it is forward of the
+ * hip-to-ankle line. If a new IK target would flip it, use model-forward as a
+ * stable pole instead. The imported player's forward axis is +Z. */
+static Vector3 legPole(Vector3 hip, Vector3 knee, Vector3 target)
+{
+    Vector3 d = Vector3Subtract(target, hip), pole = Vector3Subtract(knee, hip);
+    float length = Vector3Length(d);
+    if (length < 1e-4f) return pole;
+    d = Vector3Scale(d, 1.0f / length);
+    pole = Vector3Subtract(pole, Vector3Scale(d, Vector3DotProduct(pole, d)));
+    if (pole.z < 0.0f || Vector3Length(pole) < 1e-4f) {
+        Vector3 forward = {0, 0, 1};
+        Vector3 projected = Vector3Subtract(forward, Vector3Scale(d, d.z));
+        if (Vector3Length(projected) >= 1e-4f) pole = projected;
+    }
+    return pole;
+}
+static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int toe, float dt)
 {
     Vector3 hip, oldFoot, model, pole, worldFoot, wp, rel;
     float L1, L2, yaw, lift;
@@ -938,13 +1067,13 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     yaw = s->bodyYaw;
     worldFoot = Vector3Add(W(s->lastX, 0, s->lastZ),
                            Vector3RotateByAxisAngle(s->pose[foot].translation, (Vector3){ 0, 1, 0 }, yaw));
-    if (lift > 0.20f) { s->plantOn[side] = 0; return; }
-    if (!s->plantOn[side]) {
-        if (lift > 0.11f) return;
+    if (lift > 0.20f) s->plantOn[side] = 0;
+    if (!s->plantOn[side] && s->plantWeight[side] < .02f && lift <= 0.11f) {
         s->plantX[side] = worldFoot.x;
         s->plantZ[side] = worldFoot.z;
         s->plantOn[side] = 1;
     }
+    if (!s->plantOn[side] && s->plantWeight[side] < .001f) { s->plantWeight[side] = 0; return; }
     wp = W(s->lastX, 0, s->lastZ);
     rel = (Vector3){ s->plantX[side] - wp.x, 0.08f, s->plantZ[side] - wp.z };
     model = Vector3RotateByAxisAngle(rel, (Vector3){ 0, 1, 0 }, -yaw);
@@ -952,19 +1081,24 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     hip = s->pose[thigh].translation;
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, s->pose[foot].translation);
-    if (L1 < 0.05f || L2 < 0.05f) return;
-    if (Vector3Distance(hip, model) > (L1 + L2) * 0.97f) { s->plantOn[side] = 0; return; }
+    if (L1 < 0.05f || L2 < 0.05f) { s->plantOn[side] = 0; s->plantWeight[side] = 0; return; }
+    if (Vector3Distance(hip, model) > (L1 + L2) * GA_LEG_MAX_REACH) s->plantOn[side] = 0;
+    s->plantWeight[side] = am_smooth(s->plantWeight[side], s->plantOn[side] ? 1.f : 0.f, dt,
+                                     s->plantOn[side] ? .07f : .09f);
+    oldFoot = s->pose[foot].translation;
+    model = Vector3Lerp(oldFoot, model, s->plantWeight[side]);
+    { float distance = Vector3Distance(hip, model), reach = (L1 + L2) * GA_LEG_MAX_REACH;
+      if (distance > reach) model = Vector3Add(hip, Vector3Scale(Vector3Subtract(model, hip), reach / distance)); }
     keepT = s->pose[thigh]; keepC = s->pose[calf]; keepF = s->pose[foot];
     keepToe = toe >= 0 ? s->pose[toe] : keepF;
-    pole = Vector3Subtract(s->pose[calf].translation, hip);
-    if (Vector3Length(pole) < 1e-3f) pole = (Vector3){ side ? -1.0f : 1.0f, 0.2f, 1.0f };
+    pole = legPole(hip, s->pose[calf].translation, model);
     oldFoot = s->pose[foot].translation;
     solveArm(s->pose, thigh, calf, foot, -1, model, pole, model);
     if (!finite3(s->pose[foot].translation) || !finite3(s->pose[calf].translation) ||
         Vector3Distance(hip, s->pose[foot].translation) > L1 + L2 + 0.02f) {
         s->pose[thigh] = keepT; s->pose[calf] = keepC; s->pose[foot] = keepF;
         if (toe >= 0) s->pose[toe] = keepToe;
-        s->plantOn[side] = 0;
+        s->plantOn[side] = 0; s->plantWeight[side] = 0;
         return;
     }
     if (toe >= 0)
@@ -975,6 +1109,8 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
     Vector3 hip, footP, delta, target, old;
     float L1, L2, reach, dist;
     if (thigh < 0 || calf < 0 || foot < 0 || scale < 1.04f) return;
+    scale = fminf(scale, strideLimit(s->speed));
+    if (scale < 1.04f) return;
     hip = s->pose[thigh].translation;
     footP = s->pose[foot].translation;
     delta = Vector3Subtract(footP, hip);
@@ -982,13 +1118,13 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
     target = Vector3Add(hip, delta);
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, footP);
-    reach = (L1 + L2) * 0.97f;
+    reach = (L1 + L2) * GA_LEG_MAX_REACH;
     dist = Vector3Distance(hip, target);
     if (L1 < 0.05f || L2 < 0.05f || reach < 0.1f) return;
     if (dist > reach) target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / dist));
     old = footP;
     solveArm(s->pose, thigh, calf, foot, -1, target,
-             Vector3Subtract(s->pose[calf].translation, hip), target);
+             legPole(hip, s->pose[calf].translation, target), target);
     if (toe >= 0)
         s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, old));
 }
@@ -998,28 +1134,47 @@ static void lengthenStride(AnimState *s)
     stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale);
     stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale);
 }
-static void plantFeet(AnimState *s)
+static void plantFeet(AnimState *s, float dt)
 {
     if (s->speed < 0.45f || legBusy(s) || boneThighL < 0) {
         s->plantOn[0] = s->plantOn[1] = 0;
+        s->plantWeight[0] = s->plantWeight[1] = 0;
         return;
     }
-    plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL);
-    plantOne(s, 1, boneThighR, boneCalfR, boneFootR, boneToeR);
-}
-/* A few centimetres of the pelvis toward the foot that is down. Not a whole-body tilt. */
-static void weightOntoStance(AnimState *s)
-{
-    float shift;
-    if (bonePelvis < 0 || boneFootL < 0 || s->speed < 0.5f || legBusy(s)) return;
-    shift = s->pose[boneFootL].translation.y < s->pose[boneFootR].translation.y ? 0.028f : -0.028f;
-    s->pose[bonePelvis].translation.x += shift;
+    plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL, dt);
+    plantOne(s, 1, boneThighR, boneCalfR, boneFootR, boneToeR, dt);
 }
 /* Chest leads the hips through a turn; the head stays closer to the facing. Small, and only while turning. */
 static void twistBone(Transform *bone, float ang)
 {
     Quaternion q = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, ang);
     bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
+}
+/* Ease excessive forward pitch in the imported standing/running clips while
+ * retaining a modest athletic lean. Rotate only the upper-body subtree about
+ * its spine pivot; do this before placing the carrying arms. */
+static void balanceTorso(AnimState *s, int clip)
+{
+    int idx = (int)(s - as);
+    Vector3 pivot, axis = {1, 0, 0};
+    float excess, height, angle, allowed;
+    Quaternion q;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || !motionLocomotion(clip) ||
+        game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action != GAME_ACT_NONE ||
+        boneSpine1 < 0 || boneHead < 0 || bonePelvis < 0) return;
+    pivot = s->pose[boneSpine1].translation;
+    height = s->pose[boneHead].translation.y - pivot.y;
+    if (height < .2f) return;
+    allowed = .10f + .012f * Clamp(s->speed, 0.0f, 8.0f);
+    excess = s->pose[boneHead].translation.z - s->pose[bonePelvis].translation.z - allowed;
+    if (excess <= 0) return;
+    angle = -Clamp(atan2f(excess, height), 0, .14f);
+    q = QuaternionFromAxisAngle(axis, angle);
+    for (int b = 0; b < MODEL_BONECOUNT(model); ++b) {
+        if (!boneUnder(b, boneSpine1)) continue;
+        s->pose[b].translation = Vector3Add(pivot, Vector3RotateByQuaternion(Vector3Subtract(s->pose[b].translation, pivot), q));
+        s->pose[b].rotation = QuaternionNormalize(QuaternionMultiply(q, s->pose[b].rotation));
+    }
 }
 static void coordinateTurn(AnimState *s)
 {
@@ -1047,6 +1202,8 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     if (clip != s->clip) {
         s->prevClip = s->clip; s->prevT = s->t; s->blend = 0.0f;
         s->clip = clip;
+    } else {
+        advancePreviousLocomotion(s, clip, dt);
     }
     s->t = t;
     if (poseFar) s->blend = 1.0f;
@@ -1097,10 +1254,10 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     }
     memcpy(s->pose, scratchPose, sizeof(Transform) * (size_t)nb);
 #endif
+    balanceTorso(s, clip);
     cradleBall(s, clip);
     lengthenStride(s);
-    plantFeet(s);
-    weightOntoStance(s);
+    plantFeet(s, dt);
     coordinateTurn(s);
     uploadPose(s, &lm);
     if ((int)(s - as) == 9) measureCarrierFoot();
@@ -1260,8 +1417,12 @@ static Vector3 carriedBall(int team, int idx)
     float yaw = poseYaw(s, p);
     Vector3 f = { sinf(yaw), 0, cosf(yaw) };
     Vector3 hands = handsMid(s, p);
-    Vector3 hold = hands;   /* both hands: the cradle pose puts a wrist on each side of this point */
+    Vector3 hold = hands;
     float u;
+    /* Use the same centre the procedural grip was built around. Reconstructing
+     * it from the wrists puts the ball inside the hand, especially in sprint. */
+    if (p->action == GAME_ACT_NONE && s->poseValid && s->cradleValid)
+        hold = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(s->cradleCenter, (Vector3){0, 1, 0}, yaw));
     switch (p->action) {
     case GAME_ACT_SOLO: {          /* onto the toe, not the ankle or the thigh */
         float d = game_action_duration(GAME_ACT_SOLO);
@@ -1857,7 +2018,8 @@ static void applyAssist(GameInput *in)
 
 /* ---- camera ---------------------------------------------------------------- */
 static Vector3 camFocus;
-static int camOverride = 0;       /* 1 wide stadium orbit, 2 referee/card close-up */
+static int camOverride = 0;       /* 1 stadium orbit, 2 referee close-up, 3 fixed motion-test side */
+static Vector3 camMotionFixed;
 static int camHardSnap = 0;       /* motion test: jump the camera instead of flying through the stand */
 static int camSide = 0;            /* motion test: side-on, so the feet can be judged against the lines */
 static float camOverrideT = 0;
@@ -1951,6 +2113,11 @@ static void updateCamera(float dt)
     } else if (camOverride == 1) {
         float a = 0.35f + camOverrideT * 0.12f;
         pos = (Vector3){ sinf(a) * 150.0f, 62.0f, cosf(a) * 120.0f }; tgt = (Vector3){ 0, 4, 0 }; cam.fovy = 50; snap = 1.0f;
+    } else if (camOverride == 3) {
+        /* Fixed world-space camera for the scripted jog comparison only. */
+        tgt = camMotionFixed;
+        pos = Vector3Add(tgt, (Vector3){ 0, 1.4f, 18.0f });
+        cam.fovy = 38; snap = 1.0f;
     } else if (camOverride == 2) {
         Vector3 r = W(game.referee.x, 0, game.referee.z);
         Vector3 ob = r;
@@ -3167,6 +3334,19 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     else if (frame < 300) { pad.axis[0] = 1.0f; pad.btn[GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = 1; camMode = 5; }
     else if (frame < 360) { }
     else if (frame < 440) pad.axis[0] = -0.85f;
+    /* Optional stationary camera during the jog segment. Input, simulation,
+     * and pose selection remain identical to the normal tracking capture. */
+    if (getenv("GF_FIXED_JOG")) {
+        if (frame == 120) {
+            camMotionFixed = W(p->x + 5.0f, .9f, p->z);
+            camSide = 0; camOverride = 3;
+            printf("MOTION fixed-camera begin frame %d target %.2f %.2f %.2f\n",
+                   frame, camMotionFixed.x, camMotionFixed.y, camMotionFixed.z);
+        } else if (frame == 210) {
+            camOverride = 0; camSide = 1;
+            printf("MOTION fixed-camera end frame %d\n", frame);
+        }
+    }
     if (frame == 40 || frame == 100 || frame == 160 || frame == 250 || frame == 340) {
         static float footLo = 99, footHi = -99, bufLo = 99, bufHi = -99;
         head = haveModel && boneHead >= 0 ? s->pose[boneHead].translation.y : 1.7f;
@@ -3411,6 +3591,7 @@ int main(int argc, char **argv)
         scratch.frameCount = 1; scratch.framePoses = scratchPosePtr;
 #endif
         detectContacts();
+        detectJogDirection();
         initActionMetadata();
         buildMotionDatabase(motionBake ? NULL : motionCache);
         if (!actionCacheLoaded) buildActionDatabase();

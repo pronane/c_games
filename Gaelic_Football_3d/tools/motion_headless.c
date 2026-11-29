@@ -204,6 +204,206 @@ static int compare_entry_poses(int action)
     return worse == 0;
 }
 
+/* Check real clip poses after the same presentation-only leg adjustments used
+ * by the renderer. This detects a backwards model-space knee and segment-length
+ * violations, not whether the skinned mesh looks natural on screen. */
+static int validate_leg_ik(void)
+{
+    const int clips[] = {C_JOG, C_RUN, C_RUN_BALL};
+    boneThighL = findBone("thigh_l"); boneThighR = findBone("thigh_r");
+    boneCalfL = findBone("calf_l"); boneCalfR = findBone("calf_r");
+    boneToeL = findBone("ball_l"); boneToeR = findBone("ball_r");
+    if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0) return 0;
+    game_init(&game); game.players[0][9].action = GAME_ACT_NONE;
+    for (int c = 0; c < 3; ++c) {
+        ModelAnimation *a = animFor(clips[c]); AnimState *s = &as[9];
+        int n = ANIM_FRAMES(*a)-1, backward = 0, bad_length = 0, straight = 0, authoredStraight = 0, count = 0;
+        memset(s, 0, sizeof *s); s->speed = 5; s->strideScale = 2.35f;
+        for (int f = 0; f < 2*n; ++f) {
+            float lengths[2][2]; int wasStraight[2];
+            sampleClip(clips[c], (f % n) / ANIM_FPS, s->pose);
+            s->lastX += .06f;
+            for (int side = 0; side < 2; ++side) {
+                int h = side ? boneThighR : boneThighL, k = side ? boneCalfR : boneCalfL, b = side ? boneFootR : boneFootL;
+                lengths[side][0] = Vector3Distance(s->pose[h].translation, s->pose[k].translation);
+                lengths[side][1] = Vector3Distance(s->pose[k].translation, s->pose[b].translation);
+                wasStraight[side] = Vector3Distance(s->pose[h].translation, s->pose[b].translation) >
+                    (lengths[side][0] + lengths[side][1]) * (GA_LEG_MAX_REACH + .001f);
+                authoredStraight += wasStraight[side];
+            }
+            lengthenStride(s); plantFeet(s, 1.f/30.f);
+            for (int side = 0; side < 2; ++side) {
+                int h = side ? boneThighR : boneThighL, k = side ? boneCalfR : boneCalfL, b = side ? boneFootR : boneFootL;
+                Vector3 hip = s->pose[h].translation, knee = s->pose[k].translation, foot = s->pose[b].translation;
+                Vector3 d = Vector3Normalize(Vector3Subtract(foot, hip));
+                Vector3 v = Vector3Subtract(knee, hip);
+                Vector3 pole = Vector3Subtract(v, Vector3Scale(d, Vector3DotProduct(v, d)));
+                if (!finite3(knee) || !finite3(foot) || pole.z < -0.005f) backward++;
+                if (!wasStraight[side] && Vector3Distance(hip, foot) >
+                    (lengths[side][0] + lengths[side][1]) * (GA_LEG_MAX_REACH + .001f)) straight++;
+                if (fabsf(Vector3Distance(hip, knee)-lengths[side][0]) > .002f ||
+                    fabsf(Vector3Distance(knee, foot)-lengths[side][1]) > .002f) bad_length++;
+                count++;
+            }
+        }
+        printf("leg_ik clip=%s samples=%d backward=%d bad_length=%d newly_overextended=%d authored_overextended=%d\n", CLIP_NAMES[clips[c]], count, backward, bad_length, straight, authoredStraight);
+        if (backward || bad_length || straight) return 0;
+    }
+    return 1;
+}
+
+static int validate_jog_stride_ramp(void)
+{
+    const float speeds[] = {2.0f, 2.2f, 2.2001f, 2.7f, 3.2f, 3.5f};
+    float scale[6]; int clip; float t; AnimState slot = {0};
+    GamePlayer p = {0};
+    game_init(&game); game.ball_team = -1; game.ball_player = -1;
+    for (int i = 0; i < 6; ++i) {
+        slot.speed = speeds[i]; desiredClip(0, 9, &p, &slot, 1.f/60, &clip, &t);
+        if (clip != C_JOG || !isfinite(slot.strideScale)) return 0;
+        scale[i] = slot.strideScale;
+    }
+    printf("jog_stride_ramp %.4f %.4f %.4f %.4f %.4f %.4f\n",
+           scale[0], scale[1], scale[2], scale[3], scale[4], scale[5]);
+    return scale[0] == 1.0f && scale[1] == 1.0f && fabsf(scale[2]-scale[1]) < .0001f &&
+           scale[3] > scale[2] && scale[4] > scale[3] && scale[5] >= scale[4] &&
+           scale[5] <= strideLimit(speeds[5]) + .0001f;
+}
+
+/* Drive the actual presentation gait at constant world velocity. The ankle
+ * proxy measures horizontal world displacement while the unadjusted clip is
+ * low, not sole/mesh contact or proof of rendered foot planting. */
+static int report_jog_ground_proxy(float dt, float speed)
+{
+    AnimState *s = &as[9]; GamePlayer *p; Transform raw[MAX_BONES];
+    double rawDist = 0, scaledDist = 0, adjustedDist = 0, activeDist = 0;
+    float prevRaw[2] = {0}, prevScaled[2] = {0}, prevAdjusted[2] = {0}, prevY[2] = {0};
+    int count = 0, active = 0, clip = -1; float t = 0;
+    game_init(&game); game.ball_team = -1; game.ball_player = -1;
+    p = &game.players[0][9]; p->action = GAME_ACT_NONE; p->jump_time = 0;
+    memset(s, 0, sizeof *s); s->speed = speed;
+    for (int step = 0; step < (int)(5.0f/dt); ++step) {
+        float rawWorld[2], scaledWorld[2], adjustedWorld[2];
+        desiredClip(0, 9, p, s, dt, &clip, &t);
+        if (clip != C_JOG) return 0;
+        s->lastZ += speed * dt;
+        sampleClip(clip, t, raw);
+        memcpy(s->pose, raw, (size_t)model.boneCount * sizeof(Transform));
+        lengthenStride(s);
+        scaledWorld[0] = s->lastZ + s->pose[boneFootL].translation.z;
+        scaledWorld[1] = s->lastZ + s->pose[boneFootR].translation.z;
+        plantFeet(s, dt);
+        for (int side = 0; side < 2; ++side) {
+            int f = side ? boneFootR : boneFootL;
+            rawWorld[side] = s->lastZ + raw[f].translation.z;
+            adjustedWorld[side] = s->lastZ + s->pose[f].translation.z;
+            if (!isfinite(adjustedWorld[side])) return 0;
+            if (step > (int)(1.0f/dt) && raw[f].translation.y <= .11f && prevY[side] <= .11f) {
+                rawDist += fabs(rawWorld[side] - prevRaw[side]);
+                scaledDist += fabs(scaledWorld[side] - prevScaled[side]);
+                adjustedDist += fabs(adjustedWorld[side] - prevAdjusted[side]);
+                count++;
+                if (s->plantOn[side] && s->plantWeight[side] > .5f) {
+                    activeDist += fabs(adjustedWorld[side] - prevAdjusted[side]); active++;
+                }
+            }
+            prevRaw[side] = rawWorld[side]; prevScaled[side] = scaledWorld[side]; prevAdjusted[side] = adjustedWorld[side];
+            prevY[side] = raw[f].translation.y;
+        }
+    }
+    printf("jog_ground_proxy dt=%.4f speed=%.1f samples=%d raw_mps=%.3f scaled_mps=%.3f adjusted_mps=%.3f planted_samples=%d planted_mps=%.3f (ankle_proxy_only)\n",
+           dt, speed, count, count ? rawDist/(count*dt) : 0, count ? scaledDist/(count*dt) : 0, count ? adjustedDist/(count*dt) : 0,
+           active, active ? activeDist/(active*dt) : 0);
+    return count > 0;
+}
+
+/* Exercise the plant's attack and release with a fixed real-model pose and
+ * fixed position, so render step size is the only variable. */
+static int validate_plant_envelope(void)
+{
+    ModelAnimation *a = animFor(C_JOG); int f, n = ANIM_FRAMES(*a)-1;
+    float values[2][2];
+    for (f = 0; f < n; ++f) {
+        Transform *p = ANIM_POSES(*a)[f]; Vector3 hip = p[boneThighL].translation, knee = p[boneCalfL].translation;
+        Vector3 target = p[boneFootL].translation; float length = Vector3Distance(hip, knee) + Vector3Distance(knee, target);
+        if (target.y > .11f) continue;
+        target.y = .08f;
+        if (Vector3Distance(hip, target) < length * GA_LEG_MAX_REACH) break;
+    }
+    if (f == n) return 0;
+    for (int rate = 0; rate < 2; ++rate) {
+        AnimState *s = &as[9]; int hz = rate ? 60 : 30;
+        memset(s, 0, sizeof *s); s->speed = 2;
+        for (int step = 0; step < hz/5; ++step) {
+            memcpy(s->pose, ANIM_POSES(*a)[f], model.boneCount*sizeof(Transform));
+            plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL, 1.f/hz);
+        }
+        if (!s->plantOn[0]) return 0;
+        values[rate][0] = s->plantWeight[0];
+        for (int step = 0; step < hz/5; ++step) {
+            memcpy(s->pose, ANIM_POSES(*a)[f], model.boneCount*sizeof(Transform));
+            s->pose[boneFootL].translation.y = .3f;
+            plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL, 1.f/hz);
+        }
+        values[rate][1] = s->plantWeight[0];
+        if (s->plantOn[0] || values[rate][0] <= values[rate][1]) return 0;
+    }
+    printf("plant_envelope attack_30=%.4f attack_60=%.4f release_30=%.4f release_60=%.4f\n", values[0][0], values[1][0], values[0][1], values[1][1]);
+    return fabsf(values[0][0] - values[1][0]) < 1e-5f && fabsf(values[0][1] - values[1][1]) < 1e-5f;
+}
+
+static int validate_torso_and_grip(void)
+{
+    const int clips[] = {C_IDLE, C_JOG, C_RUN, C_RUN_BALL};
+    AnimState *s = &as[9]; int changed = 0;
+    boneSpine = findBone("spine_03"); boneSpine1 = findBone("spine_01");
+    boneArmUL = findBone("upperarm_l"); boneArmUR = findBone("upperarm_r");
+    boneArmLL = findBone("lowerarm_l"); boneArmLR = findBone("lowerarm_r");
+    boneMidL = findBone("middle_01_l"); boneMidR = findBone("middle_01_r");
+    if (boneSpine < 0 || boneSpine1 < 0 || boneArmUL < 0 || boneArmUR < 0 || boneArmLL < 0 || boneArmLR < 0) return 0;
+    /* The loader does not expose mesh bind poses headlessly; a valid rotation
+     * suffices to test positions, not actual hand mesh collision. */
+    model.bindPose = ANIM_POSES(anims[0])[0];
+    game_init(&game); game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].action = GAME_ACT_NONE;
+    for (int c = 0; c < 4; ++c) {
+        ModelAnimation *a = animFor(clips[c]); int n = ANIM_FRAMES(*a)-1;
+        for (int f = 0; f < n; f += 3) {
+            float before, after; Vector3 hip, head, ball;
+            memset(s, 0, sizeof *s); s->speed = clips[c] == C_IDLE ? 0 : clips[c] == C_JOG ? 3 : 7;
+            memcpy(s->pose, ANIM_POSES(*a)[f], model.boneCount*sizeof(Transform));
+            hip = s->pose[bonePelvis].translation; head = s->pose[boneHead].translation;
+            before = head.z - hip.z; balanceTorso(s, clips[c]);
+            after = s->pose[boneHead].translation.z - s->pose[bonePelvis].translation.z;
+            if (!finite3(s->pose[boneHead].translation) || after > before + 1e-5f ||
+                Vector3Distance(hip, s->pose[bonePelvis].translation) > 1e-6f) return 0;
+            if (after < before - .001f) changed++;
+            cradleBall(s, clips[c]);
+            if (!s->cradleValid) return 0;
+            s->poseValid = 1; s->yawInit = 1;
+            ball = carriedBall(0, 9);
+            ball = Vector3Subtract(ball, W(game.players[0][9].x, 0, game.players[0][9].z));
+            if (Vector3Distance(ball, s->cradleCenter) > 1e-5f) return 0;
+            for (int side = 0; side < 2; ++side) {
+                const int left[] = {22, 23, 25, 24, 26}, right[] = {27, 28, 30, 29, 31};
+                const int *fingers = side ? right : left;
+                int wrist = side ? boneHandR : boneHandL;
+                if (s->speed < 5.9f || side) {
+                    if (!finite3(s->pose[wrist].translation) || Vector3Distance(s->pose[wrist].translation, ball) < BALL_R - .001f) return 0;
+                    for (int finger = 0; finger < 5; ++finger) {
+                        int b = fingers[finger];
+                        float d1 = gripSegmentDistance(ball, s->pose[b].translation, s->pose[b+10].translation);
+                        float d2 = gripSegmentDistance(ball, s->pose[b+10].translation, s->pose[b+20].translation);
+                        if (fminf(d1, d2) < BALL_R + ballClear + .011f) return 0;
+                    }
+                }
+            }
+        }
+    }
+    printf("torso_and_grip corrected=%d centre_consistent=1 (bone_proxy_only)\n", changed);
+    return changed > 0;
+}
+
 /* Worst-case microbenchmark: all 30 players perform an action-entry search AND
  * a gait-entry search each iteration. It does not include game/renderer work. */
 static int benchmark_search(void)
@@ -225,16 +425,174 @@ static int benchmark_search(void)
     return gaitHits == ITERATIONS * PLAYERS && selected > 0;
 }
 
+static int validate_jog_playback(void)
+{
+    ModelAnimation *a = animFor(C_JOG); int n = ANIM_FRAMES(*a)-1;
+    Transform *sample = malloc(sizeof(Transform) * (size_t)model.boneCount);
+    float feature[MM_DIMS]; int ok = sample != NULL;
+    if (!ok || n < 8) { free(sample); return 0; }
+    for (int f = 0; f < n && ok; ++f) {
+        int source = reverseJog ? (n-f)%n : f;
+        sampleClip(C_JOG, f/ANIM_FPS, sample);
+        if (!motionFeatures(C_JOG, f, feature) ||
+            fabsf(sample[boneFootL].translation.z - ANIM_POSES(*a)[source][boneFootL].translation.z) > .001f ||
+            fabsf(feature[1] - sample[boneFootL].translation.z) > .001f) ok = 0;
+    }
+    free(sample);
+    printf("jog_playback_feature_alignment=%s\n", ok ? "ok" : "failed");
+    return ok;
+}
+
+static int validate_locomotion_transition(void)
+{
+    AnimState a = {0}, b = {0}, action = {0}, bounce = {0};
+    a.prevClip = b.prevClip = C_JOG; a.speed = b.speed = 3; a.prevT = b.prevT = .1f;
+    a.blend = b.blend = .5f;
+    for (int i = 0; i < 6; ++i) advancePreviousLocomotion(&a, C_RUN, 1.f/30);
+    for (int i = 0; i < 12; ++i) advancePreviousLocomotion(&b, C_RUN, 1.f/60);
+    action = bounce = a; action.prevT = bounce.prevT = .1f; bounce.useBounce = 1;
+    advancePreviousLocomotion(&action, C_KICK_PLACE, 1.f/30);
+    advancePreviousLocomotion(&bounce, C_RUN, 1.f/30);
+    printf("locomotion_transition outgoing_30=%.4f outgoing_60=%.4f action_unchanged=%d bounce_unchanged=%d\n",
+           a.prevT, b.prevT, action.prevT == .1f, bounce.prevT == .1f);
+    return fabsf(a.prevT - b.prevT) < .0001f && fabsf(a.prevT - .1f) > .01f &&
+           action.prevT == .1f && bounce.prevT == .1f;
+}
+
+/* Pose-space diagnostics, not a substitute for rendered mesh or gameplay
+ * validation. Pelvis-relative measurements remove vertical body bob. */
+static int report_jog_motion(void)
+{
+    int n = ANIM_FRAMES(*animFor(C_JOG)) - 1, count = 0;
+    double handMin[2] = {1e9, 1e9}, handMax[2] = {-1e9, -1e9};
+    double low[2] = {1e9, 1e9}, sum = 0, products = 0, aa = 0, bb = 0;
+    double hand[2][2048], foot[2][2048], height[2][2048], mean[2] = {0, 0};
+    Transform pose[MAX_BONES];
+    if (n < 8 || n > 2048) return 0;
+    for (int i = 0; i < n; ++i) {
+        sampleClip(C_JOG, i / ANIM_FPS, pose);
+        for (int side = 0; side < 2; ++side) {
+            int f = side ? boneFootR : boneFootL, h = side ? boneHandR : boneHandL;
+            foot[side][i] = pose[f].translation.z - pose[bonePelvis].translation.z;
+            height[side][i] = pose[f].translation.y;
+            hand[side][i] = pose[h].translation.z - pose[bonePelvis].translation.z;
+            if (!isfinite(foot[side][i]) || !isfinite(height[side][i]) || !isfinite(hand[side][i])) return 0;
+            low[side] = fmin(low[side], height[side][i]);
+            handMin[side] = fmin(handMin[side], hand[side][i]);
+            handMax[side] = fmax(handMax[side], hand[side][i]);
+            mean[side] += hand[side][i] / n;
+        }
+    }
+    for (int i = 0; i < n; ++i) {
+        int j = (i + 1) % n;
+        double x = hand[0][i]-mean[0], y = hand[1][i]-mean[1];
+        products += x*y; aa += x*x; bb += y*y;
+        for (int side = 0; side < 2; ++side)
+            if (height[side][i] <= low[side]+.06 && height[side][j] <= low[side]+.06) {
+                sum += (foot[side][j]-foot[side][i])*ANIM_FPS; ++count;
+            }
+    }
+    printf("jog_pose_metrics low_foot_velocity_mps=%.3f low_samples=%d hand_range_m=%.3f,%.3f hand_correlation=%.3f (clip_pose_only)\n",
+           count ? sum/count : 0, count, handMax[0]-handMin[0], handMax[1]-handMin[1],
+           aa > 1e-10 && bb > 1e-10 ? products/sqrt(aa*bb) : 0);
+    return count > 0;
+}
+
+/* Export paired global poses for the exact same sample before and after the
+ * gameplay presentation's stride/plant IK. This is a constant-speed straight
+ * path after a one-second warmup, not a recording of a rendered match. */
+static void write_json_string(FILE *f, const char *s)
+{
+    fputc('"', f);
+    for (; *s; ++s) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') { fputc('\\', f); fputc(c, f); }
+        else if (c < 32) fprintf(f, "\\u%04x", c);
+        else fputc(c, f);
+    }
+    fputc('"', f);
+}
+static int write_pose(FILE *f, Transform *pose, int n)
+{
+    fputc('[', f);
+    for (int b = 0; b < n; ++b) {
+        Transform p = pose[b];
+        float v[10] = {p.translation.x, p.translation.y, p.translation.z,
+                       p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
+                       p.scale.x, p.scale.y, p.scale.z};
+        if (b) fputc(',', f);
+        fputc('[', f);
+        for (int k = 0; k < 10; ++k) {
+            if (!isfinite(v[k])) return 0;
+            fprintf(f, "%s%.9g", k ? "," : "", v[k]);
+        }
+        fputc(']', f);
+    }
+    fputc(']', f); return !ferror(f);
+}
+static int export_jog_poses(const char *asset, const char *out, float speed, int fps, int apply_ik)
+{
+    FILE *f; AnimState *s = &as[9]; GamePlayer *p; int clip; float t;
+    Transform raw[MAX_BONES];
+    if (!isfinite(speed) || speed < .7f || speed >= 4.6f || (fps != 30 && fps != 60) || !strcmp(asset, out)) return 0;
+    if (!load_model_animation(asset)) return 0;
+    detectJogDirection();
+    boneThighL = findBone("thigh_l"); boneThighR = findBone("thigh_r");
+    boneCalfL = findBone("calf_l"); boneCalfR = findBone("calf_r");
+    boneToeL = findBone("ball_l"); boneToeR = findBone("ball_r");
+    if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0) return 0;
+    f = fopen(out, "wb"); if (!f) return 0;
+    game_init(&game); game.ball_team = -1; game.ball_player = -1;
+    p = &game.players[0][9]; p->action = GAME_ACT_NONE; p->jump_time = 0;
+    memset(s, 0, sizeof *s); s->speed = speed;
+    fprintf(f, "{\"format\":1,\"fps\":%d,\"speed_mps\":%.9g,\"warmup_seconds\":1,\"ik\":%s,\"bones\":[", fps, speed, apply_ik ? "true" : "false");
+    for (int b = 0; b < model.boneCount; ++b) { if (b) fputc(',', f); write_json_string(f, model.bones[b].name); }
+    fputs("],\"frames\":[", f);
+    for (int step = 0; step < fps*4; ++step) {
+        desiredClip(0, 9, p, s, 1.f/fps, &clip, &t);
+        if (clip != C_JOG) { fclose(f); return 0; }
+        s->lastZ += speed/fps;
+        sampleClip(clip, t, raw);
+        memcpy(s->pose, raw, sizeof(Transform)*(size_t)model.boneCount);
+        if (apply_ik) { lengthenStride(s); plantFeet(s, 1.f/fps); }
+        if (step < fps) continue;
+        if (step > fps) fputc(',', f);
+        fprintf(f, "{\"clip_time\":%.9g,\"raw\":", t);
+        if (!write_pose(f, raw, model.boneCount)) { fclose(f); return 0; }
+        fputs(",\"adjusted\":", f);
+        if (!write_pose(f, s->pose, model.boneCount)) { fclose(f); return 0; }
+        fputc('}', f);
+    }
+    fputs("]}\n", f);
+    if (fclose(f)) return 0;
+    UnloadModelAnimations(anims, animCount);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     const char *asset, *cache;
+    if (argc == 6 || argc == 7) {
+        if (!strcmp(argv[1], "--export-jog-poses") &&
+            (argc == 6 || !strcmp(argv[6], "--no-ik"))) {
+            char *endSpeed, *endFps;
+            float speed = strtof(argv[4], &endSpeed); long fps = strtol(argv[5], &endFps, 10);
+            if (*endSpeed || *endFps || (fps != 30 && fps != 60) ||
+                !export_jog_poses(argv[2], argv[3], speed, (int)fps, argc == 6)) {
+                fprintf(stderr, "Jog pose export failed\n"); return 1;
+            }
+            return 0;
+        }
+    }
     if (argc != 3) { fprintf(stderr, "Usage: motion_headless MODEL.glb OUTPUT.gfmotion\n"); return 2; }
     asset = argv[1]; cache = argv[2];
     { size_t len = strlen(asset); if (len < 4 || strcmp(asset + len - 4, ".glb")) {
         fprintf(stderr, "Only self-contained .glb models are supported.\n"); return 2;
     } }
     if (!load_model_animation(asset)) { fprintf(stderr, "Invalid or unsupported model animations: %s\n", asset); return 1; }
-    detectContacts(); initActionMetadata(); buildMotionDatabase(NULL); buildActionDatabase();
+    detectContacts(); detectJogDirection();
+    printf("jog_playback=%s\n", reverseJog ? "reversed" : "authored");
+    initActionMetadata(); buildMotionDatabase(NULL); buildActionDatabase();
     if (!motionReady || !actionReady || !actionMeta[GAME_ACT_SOLO].action || !actionMeta[GAME_ACT_HANDPASS].action) {
         fprintf(stderr, "Could not bake gait and both action databases\n"); return 1;
     }
@@ -247,12 +605,12 @@ int main(int argc, char **argv)
         !same_rows(&actionDb, &referenceActions)) { fprintf(stderr, "Cache round trip failed\n"); return 1; }
     printf("model=%s bones=%d clips=%d gait_rows=%d action_rows=%d cache_roundtrip=ok\n",
            asset, model.boneCount, animCount, motionDb.count, actionDb.count);
-    if (!validate_old_cache_fallback(cache) || !validate_late_observation() ||
+    if (!validate_jog_playback() || !validate_locomotion_transition() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
         !validate_offscreen_release(1.f/60.f, 0) || !validate_offscreen_release(1.f/30.f, 0) ||
         !validate_offscreen_release(1.f/60.f, 1) || !validate_offscreen_release(1.f/30.f, 1) ||
         !validate_action(GAME_ACT_HANDPASS, 1.f/60.f) || !validate_action(GAME_ACT_HANDPASS, 1.f/30.f) ||
         !validate_action(GAME_ACT_SOLO, 1.f/60.f) || !validate_action(GAME_ACT_SOLO, 1.f/30.f) ||
-        !validate_interruption() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
