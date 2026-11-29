@@ -1,3 +1,4 @@
+import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { BallReadability } from './render/ballReadability';
 import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
@@ -234,6 +235,12 @@ class Game {
         const crowd5 = this.sim!.state.players.filter(p => !p.onBench && Math.hypot(p.x - b.x, p.z - b.z) < 5).length;
         const ballNdc = new THREE.Vector3(b.x, b.y, b.z).project(this.world.camera);
         const groundNdc = new THREE.Vector3(b.x, 0.15, b.z).project(this.world.camera);
+        // RAF is intentionally idle in manual capture. Measure each frame here,
+        // after its actual render, so visibility telemetry cannot disappear.
+        if (this.broadcast.mode !== 'celebration') {
+          const playerNdc = cp ? new THREE.Vector3(cp.x, 1 + (cp.y ?? 0), cp.z).project(this.world.camera) : null;
+          console.log(captureVisibilityLine(ballNdc.toArray(), playerNdc?.toArray() ?? null));
+        }
         const state = { fixture: AB_FIXTURE || 'match', simulationSeconds: this.captureTick / 60,
           events: this.captureEvents.slice(),
           possession: { holderId: b.holderId, mode: b.mode },
