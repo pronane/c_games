@@ -777,3 +777,21 @@ captured by default. `GF_KICK_REVIEW_BROADCAST=1` uses the normal
 broadcast camera instead of the close side camera. Compressed API previews remain
 24 fps; full-rate recordings are in the workflow artifacts. These are scripted,
 uncontested scenarios, not live match validation or a human quality verdict.
+
+### Real-input carry and handpass review
+
+The `GF_CARRY_REVIEW=1` recording fixture drives a short standing, jogging and
+sprinting carry followed by a handpass input at 30 Hz. After initial setup it
+never refreshes possession, steps or action time. The rules still count carry
+steps and may interrupt the action; the fixture asserts possession at the
+handpass input, four sampled actual drawn poses, and exactly one handpass
+release. The headless model test executes the same input schedule through the
+rules without rendering. `carry-review` in the manual visual workflow captures
+a 30 fps video and publishes a compressed 24 fps, two-second preview from
+1.7 seconds (jog-to-sprint and handpass). The full five-second video is an
+artifact. Samples taken after drawing report wrist-to-ball-centre distances and
+the minimum signed distance of ten distal finger *joint centres* to the ball
+sphere. A negative number places a sampled joint centre inside the sphere; it
+is not a mesh or triangle-surface clearance result. The pose must have actually
+been drawn in that frame. These samples and an uncontested scripted close view
+do not prove continuous clearance, good hand contact or match quality.

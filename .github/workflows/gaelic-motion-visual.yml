@@ -448,3 +448,61 @@ jobs:
           name: gaelic-kick-moving-${{ matrix.fps }}-${{ matrix.camera }}
           path: Gaelic_Football_3d/build/kick-moving/
           if-no-files-found: warn
+
+  carry-review:
+    name: Real-input carry and handpass
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: write
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GF_CARRY_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build Gaelic football
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Capture real-input carry and handpass
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/carry-review
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/carry-review/carry.mp4 > build/carry-review/carry.log 2>&1
+          test -s build/carry-review/carry.mp4
+          grep -q 'CARRY_REVIEW approach' build/carry-review/carry.log
+          for frame in 30 55 72 75; do grep -q "CARRY_REVIEW sample frame=$frame " build/carry-review/carry.log; done
+          test "$(grep -c 'CARRY_REVIEW launch' build/carry-review/carry.log)" -eq 1
+          grep -q 'CARRY_REVIEW end releases=1' build/carry-review/carry.log
+      - name: Publish short preview
+        working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/review_video_payload.py build/carry-review/carry.mp4 --label carry-real-input --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > build/carry-review/carry-preview.json
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input build/carry-review/carry-preview.json > /dev/null
+      - name: Report observations
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('build/carry-review/carry.log')
+          if path.exists():
+              lines = [line for line in path.read_text(errors='replace').splitlines() if 'CARRY_REVIEW' in line or 'MOTION FAIL' in line]
+              if lines:
+                  text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  level = 'error' if any('MOTION FAIL' in line for line in lines) else 'notice'
+                  print(f'::{level} title=Real-input carry and handpass::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-real-input-carry-review
+          path: Gaelic_Football_3d/build/carry-review/
+          if-no-files-found: warn

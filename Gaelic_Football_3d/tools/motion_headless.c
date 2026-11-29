@@ -226,6 +226,35 @@ static int validate_kick_lifecycle(const char *mode, int fps, int interrupted)
     return 1;
 }
 
+/* Use the same 30 Hz input schedule as the rendered carry review, with no
+ * forced possession after setup. This is a rules check, not a mesh check. */
+static int validate_carry_review_fixture(void)
+{
+    GameState g; KickReleaseProbe probe = {0}; int saw = 0;
+    game_init(&g); g.enforce_three_v_three = 0; g.ai_support = 1;
+    game_start_half(&g, 1); g.restart_pending = 0; g.restart_type = GAME_RESTART_NONE;
+    g.players[0][9].x = 70; g.players[0][9].z = 42;
+    g.players[0][9].facing_x = 1; g.players[0][9].facing_z = 0;
+    g.ball_team = 0; g.ball_player = 9; g.ball.in_flight = 0;
+    game_select_player(&g, 9); g.on_release = record_kick_release; g.user = &probe;
+    for (int frame = 1; frame <= 150; ++frame) {
+        GameInput in = carryReviewInput(frame);
+        for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+            if (t == 0 && i == 9) continue;
+            g.players[t][i].x = 4.0f + i; g.players[t][i].z = t ? 4.0f : 80.0f;
+            g.players[t][i].action = GAME_ACT_NONE;
+        }
+        if (in.handpass && (g.players[0][9].x < 75 || g.players[0][9].movement < .9f ||
+                            g.ball_team != 0 || g.ball_player != 9)) return 0;
+        game_update(&g, in, 1.0f / 30);
+        if (g.players[0][9].action == GAME_ACT_HANDPASS) saw = 1;
+    }
+    if (!saw || probe.count != 1 || probe.action != GAME_ACT_HANDPASS ||
+        probe.team != 0 || probe.player != 9 || !probe.valid_flight) return 0;
+    puts("carry_review_fixture approach=ok handpass=started releases=1 fps=30 (no rendering)");
+    return 1;
+}
+
 /* Anchor ownership requires a pose actually drawn in the same world frame;
  * a fresh-but-culled prior pose must not qualify. */
 static int validate_kick_anchor_draw_guard(void)
@@ -1367,7 +1396,7 @@ int main(int argc, char **argv)
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
-    if (!validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick)) { fprintf(stderr, "Kick lifecycle check failed\n"); return 1; }
+    if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick)) { fprintf(stderr, "Kick lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
     return 0;
