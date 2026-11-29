@@ -92,6 +92,20 @@ capture with a live gameplay release. Contact detection remains a speed
 heuristic and needs clip-level, ball/foot and rendered validation before any
 timing or default-action changes.
 
+The `GF_KICK_REVIEW=1` visual fixture drives a real kick input through the
+normal simulation rather than scrubbing or marking the action released. It
+captures the selected and `--no-meshy` actions at 30 simulation updates/s;
+see workflow `gaelic-motion-visual.yml`, job `kick-review`. In run
+[46296035761](https://github.com/pronane/c_games/actions/runs/46296035761),
+both released once, at action time 0.933 s (Meshy) and 0.300 s (legacy).
+At the callback, the previous rendered foot joint was 0.120 m / 0.280 m from
+the previous drawn carried ball, and 0.429 m / 1.008 m from the simulation's
+launch point (Meshy / legacy). These are one-frame-old joint-centre and launch
+position proxies, not ball-surface collision, toe contact, or a frame-perfect
+visual measurement. The live release does not apply the handpass-only visual
+correction. Captures use a controlled stationary fixture, and do not settle
+naturalness, other frame rates, or the proper replacement contact time.
+
 ## Release safety and visual alignment
 
 `game.c` remains authoritative for action timing, possession and ball flight.
