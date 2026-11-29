@@ -175,8 +175,11 @@ def main() -> int:
     except Exception as exc:
         print(f"FAIL asset contracts: {exc}", file=sys.stderr)
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import gate_annotate
-        gate_annotate.error("asset contracts", str(exc))
+        try:
+            import gate_annotate
+            gate_annotate.error("asset contracts", str(exc))
+        except ImportError:
+            pass
         return 1
 
 

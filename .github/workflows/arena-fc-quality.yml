@@ -259,7 +259,7 @@ jobs:
         if: steps.ref.outputs.sha != '' && matrix.side == 'base'
         run: |
           git fetch -q --depth=1 origin ${{ github.sha }}
-          git checkout ${{ github.sha }} -- arena-fc/Tools/graphics_shots.sh arena-fc/Tools/graphics_benchmark.py arena-fc/Tools/graphics_targets.json
+          git checkout ${{ github.sha }} -- arena-fc/Tools/graphics_shots.sh arena-fc/Tools/graphics_benchmark.py arena-fc/Tools/graphics_targets.json arena-fc/Tools/gate_annotate.py
       - uses: actions/setup-dotnet@v4
         if: steps.ref.outputs.sha != ''
         with:

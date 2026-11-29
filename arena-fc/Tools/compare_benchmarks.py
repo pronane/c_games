@@ -23,7 +23,13 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate_annotate  # noqa: E402
+try:
+    import gate_annotate  # noqa: E402
+except ImportError:  # a checkout without it (a base side): plain-text failures, never a crash
+    class gate_annotate:  # noqa: N801
+        @staticmethod
+        def error(gate, measure, *a, **k):
+            print("GATE FAIL %s: %s %s" % (gate, measure, a))
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
