@@ -494,6 +494,77 @@ public sealed partial class MatchEngine
     }
 
     /// <summary>Fire a pending ball release/capture whose contact time has elapsed.</summary>
+    /// <summary>Diagnostics: receptions by TouchResult. Engine-side, never affects play.</summary>
+    public readonly int[] ReceiveCounts = new int[5];
+    public ReceiveResult LastReception;
+
+    private ReceiveInput ReceiveInputFor(PlayerState p, Vector3 ballVel, Vector3 intent, bool knock)
+    {
+        var b = State.Ball;
+        var opp = NearestOpponent(p, out float od);
+        float closing = opp == null ? 0f : -Vector3.Dot(Mx.Flat(opp.Vel - p.Vel), Mx.FlatDir(p.Pos, opp.Pos));
+        return new ReceiveInput
+        {
+            BallPos = b.Pos, BallVel = ballVel, ReceiverPos = p.Pos, ReceiverVel = p.Vel, ReceiverFacing = p.Facing,
+            Technique = ReceiveModel.TechniqueOf(p.Spec), PreferredFoot = p.PreferredFoot, Stamina = p.Stamina,
+            PressureDist = opp == null ? 99f : od, PressureClosing = closing, Intent = intent, Knock = knock,
+        };
+    }
+
+    /// <summary>#350: the first touch at the clip's contact frame.  Returns true when the
+    /// ball is not simply killed at his feet (steered, heavy or missed).</summary>
+    private bool JudgeReception(PlayerState p)
+    {
+        var b = State.Ball;
+        // The ball ran out of his reach while the touch played: he never touches it
+        // (it used to be snapped back to his feet from wherever it had got to).
+        if (Mx.FlatDist(p.Pos, b.Pos) > 1.15f || b.Pos.Y > HeaderReach(p))
+        {
+            p.TouchDir = Vector2.Zero; p.TouchKnock = false;
+            ReceiveCounts[(int)TouchResult.Miss]++;
+            b.NoPickup = 0f;
+            return true;
+        }
+        if (p.MustPlayBall || State.Phase != Phase.Play) return false;
+        Vector3 intent = Vector3.Zero; bool knock = false;
+        bool human = p.Index == State.Controlled || (Options.AwayHuman && p.Index == State.ControlledAway);
+        if (p.TouchDir.LengthSquared() >= .2f) { intent = new Vector3(p.TouchDir.X, 0, p.TouchDir.Y); knock = p.TouchKnock; }
+        else if (!human)
+        {
+            // The AI takes it away from a defender closing in, towards goal when it can.
+            var opp = NearestOpponent(p, out float od);
+            if (opp != null && od < 2.6f)
+                intent = Mx.Norm(Mx.FlatDir(opp.Pos, p.Pos) * .7f + Mx.FlatDir(p.Pos, GoalPos(p.Team)) * .3f);
+        }
+        p.TouchDir = Vector2.Zero; p.TouchKnock = false;
+        Vector3 incoming = b.PendingVel.LengthSquared() > .01f ? b.PendingVel : b.Vel;
+        var res = ReceiveModel.Resolve(ReceiveInputFor(p, incoming, intent, knock), Rng.Next(), Rng.Next());
+        LastReception = res;
+        ReceiveCounts[(int)res.Result]++;
+        p.FirstTouchQuality = res.Quality;
+        if (res.Result == TouchResult.Cushion) return false;
+        b.Owner = -1;
+        b.FreeTime = 0f;
+        b.LastTouch = p.Index; b.LastTouchSide = p.Team; b.LastTouchPos = b.Pos;
+        if (res.Result is TouchResult.Redirect or TouchResult.KnockOn)
+        {
+            Vector3 dir = Mx.Norm(Mx.Flat(res.BallVel));
+            b.Pos = new Vector3(p.Pos.X, Mx.BallRadius, p.Pos.Z) + dir * .45f;
+            b.Vel = res.BallVel;
+            b.NoPickup = .14f;
+            p.PossessionLock = .14f;
+            p.Target = p.Pos + dir * (res.BallVel.Length() * .7f);
+            p.Facing = dir;
+        }
+        else
+        {
+            b.Vel = res.BallVel;
+            b.NoPickup = .20f;
+            p.PossessionLock = .30f;
+        }
+        return true;
+    }
+
     private void FirePending()
     {
         var b = State.Ball;
@@ -544,9 +615,10 @@ public sealed partial class MatchEngine
         }
         else if (b.PendingKind == 2)
         {
-            // Capture: first touch completes (trap/thigh/chest/header).  A steered
-            // touch knocks it into space; otherwise the ball is killed at his feet.
-            if (DirectedTouch(actor)) { actor.ActionReleased = true; b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1; return; }
+            // Capture: first touch completes (trap/thigh/chest/header).  #350: judged by
+            // ReceiveModel with the pace it arrived at - cushioned at his feet, steered into
+            // space (stick, or the AI turning away from pressure), heavy, or through him.
+            if (JudgeReception(actor)) { actor.ActionReleased = true; b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1; return; }
             b.Owner = b.PendingFrom;
             b.Vel = Vector3.Zero;
             b.Spin = Vector3.Zero;
@@ -1010,6 +1082,7 @@ public sealed partial class MatchEngine
             // used to send the receiver running off while the ball rolled past him
             // (about half of all failed AI passes).
             bool trapping = S.Ball.HasPending && S.Ball.PendingKind == 2 && S.Ball.PendingFrom == p.Index;
+
             if (p.DecisionTimer <= 0 && !trapping)
             {
                 p.DecisionTimer = Rng.Range(.08f, .18f);
@@ -1681,7 +1754,7 @@ public sealed partial class MatchEngine
                         p.JockeyState = 0;
                         float lane = 2.6f / Mx.Clamp(p.TacticsPressMult, .6f, 1.7f);
                         float gap = Mx.FlatDist(p.Pos, carrier.Pos);
-                        bool heavy = Mx.FlatDist(carrier.Pos, ball.Pos) > 1.1f || carrier.FirstTouchQuality < .4f;
+                        bool heavy = Mx.FlatDist(carrier.Pos, ball.Pos) > 1.1f || carrier.FirstTouchQuality < .25f;   // #350 scale (ReceiveModel.Quality)
                         bool danger = Mx.FlatDist(carrier.Pos, GoalPos(carrier.Team)) < 28f;
                         float phase = (S.Clock / MathF.Max(1f, Options.TimeSpeed) * .5f + p.Index * .37f) % 1f;
                         if (heavy || danger || phase < .12f) lane = .9f;
@@ -1767,7 +1840,7 @@ public sealed partial class MatchEngine
                     float sep = Mx.FlatDist(carrier.Pos, ball.Pos);
                     float dBall = Mx.FlatDist(p.Pos, ball.Pos);
                     bool striking = ball.HasPending && ball.PendingKind == 1 && ball.PendingFrom == carrier.Index;
-                    bool exposed = sep > .42f || carrier.FirstTouchQuality < .5f || striking;
+                    bool exposed = sep > .42f || carrier.FirstTouchQuality < .33f || striking;   // #350 scale
                     float front = Vector3.Dot(Mx.Norm(Mx.Flat(carrier.Facing)), Mx.FlatDir(carrier.Pos, p.Pos));
                     float perSec = 0f;
                     if (presser)
@@ -3266,6 +3339,8 @@ public sealed partial class MatchEngine
         if (human && p.JockeyState > 0) speed *= .72f;           // jockeying: short side-on steps
         if (p.Dribbling) speed *= .88f;
         // Phase 0.2: plant feet while trapping/controlling (first touch).
+        // Phase 0.2: plant feet while trapping/controlling (first touch).  (#350 times the
+        // contact to the ball's closest approach, so he no longer needs to chase it.)
         if (p.ActionTimer > 0f && (p.Action == "trap" || p.Action == "chest_control" || p.Action == "header"))
             speed *= .30f;
         // Phase 2.2: explosive burst (FC-style) — short acceleration spike.
@@ -3722,15 +3797,12 @@ public sealed partial class MatchEngine
                 }
             }
             bool needsTouch = !p.IsKeeper && (b.Pos.Y > 0.35f || ballSpeed > 4f);
-            // Pressure: nearest opponent distance (closer = more pressure).
+            // #350: touch quality from technique, surface, pace, orientation, weak foot,
+            // fatigue and pressure (ReceiveModel).
             var nearestOpp = NearestOpponent(p, out float oppDist);
-            float pressure = Mx.Clamp(1f - oppDist / 6f, 0f, 1f);
-            float staminaFactor = Mx.Clamp(p.Stamina * 1.4f, 0f, 1f);
-            float skillFactor = p.Spec.Passing * .5f + p.Spec.Pace * .3f + .2f;
-            float presetFactor = Options.Preset == MatchPreset.Authentic ? .92f : 1f;
-            // Fatigue: tired players (stamina < 0.3) trap significantly worse.
-            float fatiguePenalty = p.Stamina < 0.3f ? (0.3f - p.Stamina) * 1.5f : 0f;
-            float quality = Mx.Clamp((skillFactor * .5f + staminaFactor * .3f + (1f - pressure) * .2f) * presetFactor - fatiguePenalty, .10f, 1f);
+            var rin = ReceiveInputFor(p, b.Vel, Vector3.Zero, false);
+            float skillFactor = ReceiveModel.TechniqueOf(p.Spec);
+            float quality = ReceiveModel.Quality(rin, out _) * (Options.Preset == MatchPreset.Authentic ? .96f : 1f);
             p.FirstTouchQuality = quality;
             if (needsTouch)
             {
@@ -3746,30 +3818,34 @@ public sealed partial class MatchEngine
                     touchAction = FirstTouch.ActionToken(ft); // thigh_control
                 else if (ft == FirstTouchKind.Redirect)
                     touchAction = "trap";
-                contactFrac = FirstTouch.ContactFractionBias(ft);
+                // #350: contact when the ball is at its closest to him - not a fixed 0.2 s
+                // later, by which time a pass had rolled a metre past him (and the ball was
+                // damped before he touched it, then snapped back to his feet).  The clip is
+                // played so its contact frame lands then (ActionContactAt).
+                Vector3 rel = Mx.Flat(b.Pos - p.Pos), hvel = Mx.Flat(b.Vel);
+                float tca = hvel.LengthSquared() > .01f ? -Vector3.Dot(rel, hvel) / hvel.LengthSquared() : 0f;
+                contactFrac = Mx.Clamp(tca, .03f, .25f) / .50f;
                 SetAction(p, touchAction, .50f, contactFrac);
-                p.Target = b.Pos; // plant feet on the spot
-                // A ground ball is cushioned by the receiving foot: it slows into his
-                // stride instead of rolling on at pass speed while the touch plays.
-                if (touchAction == "trap")
-                {
-                    Vector3 hv = Mx.Flat(b.Vel);
-                    float keep = Mx.Lerp(.45f, .20f, quality);
-                    b.Vel = new Vector3(hv.X * keep, b.Vel.Y, hv.Z * keep);
-                    p.Target = b.Pos + Mx.Flat(b.Vel) * .3f;
-                }
+                p.Target = b.Pos + hvel * Mx.Clamp(tca, 0f, .25f);
                 b.HasPending = true; b.PendingKind = 2; b.PendingFrom = best;
                 b.PendingReceiver = b.PassReceiver; b.PendingTarget = b.PassTarget;
+                b.PendingVel = rin.BallVel;            // #350: judged at contact with the pace it arrived at
                 return;
             }
-            // Heavy touch (low quality): ball runs away slightly (knock-on).
-            if (quality < .45f)
+            // #350: a slow ground ball - judged at once.  A heavy touch or a miss gets away
+            // from him; otherwise it is his (no stick on this path: it is killed at his feet).
+            if (!p.IsKeeper && !p.MustPlayBall && State.Phase == Phase.Play)
             {
-                Vector3 knockDir = Mx.FlatDir(p.Pos, b.Pos);
-                b.Vel = knockDir * (1f - quality) * 3.5f;
-                b.NoPickup = .12f;
-                p.PossessionLock = .25f;
-                return;
+                var res = ReceiveModel.Resolve(rin, Rng.Next(), Rng.Next());
+                ReceiveCounts[(int)res.Result]++;
+                if (res.Result is TouchResult.Heavy or TouchResult.Miss)
+                {
+                    b.Vel = res.BallVel;
+                    b.NoPickup = .14f;
+                    b.LastTouch = p.Index; b.LastTouchSide = p.Team; b.LastTouchPos = b.Pos;
+                    p.PossessionLock = .25f;
+                    return;
+                }
             }
             bool intercepted = b.LastTouchSide >= 0 && b.LastTouchSide != p.Team;
             b.Owner = best;

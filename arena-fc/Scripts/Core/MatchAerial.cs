@@ -84,29 +84,7 @@ public sealed partial class MatchEngine
         p.TouchKnock = cmd.Sprint;
     }
 
-    /// <summary>Called when a first-touch capture completes: a steered touch sends the
-    /// ball 1-3 m into space in the stick direction (further when sprinting) and the
-    /// player runs onto it; no stick = the ball is killed at his feet.</summary>
-    private bool DirectedTouch(PlayerState p)
-    {
-        var dir2 = p.TouchDir;
-        p.TouchDir = Vector2.Zero;
-        if (dir2.LengthSquared() < .2f) return false;
-        var b = State.Ball;
-        var dir = Vector3.Normalize(new Vector3(dir2.X, 0, dir2.Y));
-        float quality = Mx.Clamp(p.FirstTouchQuality, .1f, 1f);
-        float knock = (p.TouchKnock ? 6.0f : 3.2f) * (1.25f - quality * .35f);
-        p.TouchKnock = false;
-        b.Owner = -1;
-        b.Pos = new Vector3(p.Pos.X, Mx.BallRadius, p.Pos.Z) + dir * .45f;
-        b.Vel = dir * knock;
-        b.FreeTime = 0f; b.NoPickup = .14f;
-        b.LastTouch = p.Index; b.LastTouchSide = p.Team; b.LastTouchPos = b.Pos;
-        p.PossessionLock = .14f;
-        p.Target = p.Pos + dir * (knock * .7f);
-        p.Facing = dir;
-        return true;
-    }
+    // (#350: the first touch at contact is judged by MatchEngine.JudgeReception / ReceiveModel.)
 
     /// <summary>First-time header or volley.  Shot = at goal (aim with the stick for a
     /// side of the goal), pass = to the best team-mate.  The ball is struck where it is.</summary>

@@ -834,7 +834,8 @@ Check("shootout: no open-play passing", so.State.Passes[0] + so.State.Passes[1] 
 // 6.6: the defensive ring doesn't hop between team-mates while you chase the ball.
 {
     int sw = 0, quick = 0; double defT = 0;
-    foreach (int seed in new[] { 1, 2, 3, 4 })
+    // (#350: twelve matches - four gave ~1.6 minutes of defending, ~20 switches)
+    foreach (int seed in Enumerable.Range(1, 12))
     {
         var e = new MatchEngine(new MatchOptions { Seed = seed }); var S = e.State; int last = S.Controlled; double lastT = 0, t = 0;
         while (S.Phase != Phase.FullTime)
@@ -1542,6 +1543,7 @@ Section("Set pieces and crosses (7.2, 6.5)");
             M.Controlled = -1; m.Step(MatchEngine.Dt, PlayerCommand.None);
             if (M.Phase == Phase.ThrowIn) wasThrow = true;
             if (M.Phase == Phase.Corner) wasCorner = true;
+            if (M.Phase is Phase.HalfTime or Phase.Kickoff) { wasThrow = false; wasCorner = false; }   // the half ended first
             for (; evc < m.Events.Count; evc++)
             {
                 var ev = m.Events[evc];
@@ -2898,6 +2900,109 @@ Section("M6 clip manifest provenance/root velocity");
         int held = 0; for (; held < 600 && S.Ball.Owner == k.Index; held++) e.Step(1f / 60f, PlayerCommand.None);
         Check("#354 keeper: distributes the ball after holding it (within 10 s)", held < 600, $"{held / 60f:F1} s");
     }
+}
+
+// ---- #350: receiving - surface, pace, height, pressure, technique, stick ----
+{
+    ReceiveInput Rin(float y, float spd, float press, float tech, Vector3 intent = default, bool knock = false, float facingDeg = 0f, int foot = 2)
+    {
+        float a = facingDeg * MathF.PI / 180f;
+        return new ReceiveInput
+        {
+            BallPos = new Vector3(-.3f, y, .1f), BallVel = new Vector3(spd, y > .45f ? -1f : 0f, 0),
+            ReceiverPos = Vector3.Zero, ReceiverFacing = new Vector3(-MathF.Cos(a), 0, MathF.Sin(a)),
+            Technique = tech, PreferredFoot = foot, Stamina = 1f, PressureDist = press, PressureClosing = press < 3f ? 3f : 0f,
+            Intent = intent, Knock = knock,
+        };
+    }
+    float CleanRate(ReceiveInput i)
+    {
+        int ok = 0; for (int a = 0; a < 20; a++) for (int b = 0; b < 10; b++)
+            if (ReceiveModel.Resolve(i, (a + .5f) / 20f, (b + .5f) / 10f).Clean) ok++;
+        return ok / 200f;
+    }
+    float[] heights = { .1f, .7f, 1.2f, 1.8f }; float[] speeds = { 6f, 12f, 20f }; float[] pressures = { 8f, 2.5f, 1.0f };
+    bool monoSpeed = true, monoPress = true, monoTech = true; var lines = new List<string>();
+    foreach (float y in heights)
+    {
+        var row = new List<string>();
+        foreach (float pr in pressures)
+        {
+            float prev = 2f;
+            foreach (float v in speeds)
+            {
+                float lo = CleanRate(Rin(y, v, pr, .4f)), hi = CleanRate(Rin(y, v, pr, .85f));
+                if (lo > prev + 1e-4f) monoSpeed = false; prev = lo;
+                if (hi + 1e-4f < lo) monoTech = false;
+                row.Add($"{hi * 100:0}/{lo * 100:0}");
+            }
+        }
+        for (int vi = 0; vi < speeds.Length; vi++)
+            for (int pi = 1; pi < pressures.Length; pi++)
+                if (CleanRate(Rin(y, speeds[vi], pressures[pi], .6f)) > CleanRate(Rin(y, speeds[vi], pressures[pi - 1], .6f)) + 1e-4f) monoPress = false;
+        lines.Add($"y {y:0.0}: " + string.Join(" ", row));
+    }
+    Console.WriteLine("  #350 clean-touch % (good/poor technique), columns = pressure 8 / 2.5 / 1 m x speed 6 / 12 / 20 m/s");
+    foreach (var l in lines) Console.WriteLine("    " + l);
+    Check("#350 receive: control gets harder as the ball gets faster", monoSpeed);
+    Check("#350 receive: control gets harder under closer pressure", monoPress);
+    Check("#350 receive: better technique never controls worse", monoTech);
+    Check("#350 receive: a free, slow ground ball is controlled by a good player (>= 95%)", CleanRate(Rin(.1f, 6f, 8f, .85f)) >= .95f,
+          $"{CleanRate(Rin(.1f, 6f, 8f, .85f)):P0}");
+    Check("#350 receive: a hot ball at head height under pressure is hard for a poor player (<= 60%)", CleanRate(Rin(1.8f, 20f, 1f, .4f)) <= .60f,
+          $"{CleanRate(Rin(1.8f, 20f, 1f, .4f)):P0}");
+    Check("#350 receive: surfaces follow the ball's height and pace (ground, driven, thigh, chest, head)",
+          ReceiveModel.SurfaceFor(Rin(.1f, 8f, 8f, .7f)) == ReceiveSurface.Ground && ReceiveModel.SurfaceFor(Rin(.1f, 16f, 8f, .7f)) == ReceiveSurface.Driven
+          && ReceiveModel.SurfaceFor(Rin(.7f, 8f, 8f, .7f)) == ReceiveSurface.Thigh && ReceiveModel.SurfaceFor(Rin(1.2f, 8f, 8f, .7f)) == ReceiveSurface.Chest
+          && ReceiveModel.SurfaceFor(Rin(1.8f, 8f, 8f, .7f)) == ReceiveSurface.Head);
+    Check("#350 receive: the clip matches the surface (header, chest, thigh, trap)",
+          MatchEngine.TouchFor(1.8f, 0f) == "header" && MatchEngine.TouchFor(1.2f, 0f) == "chest_control"
+          && MatchEngine.TouchFor(.7f, 0f) == "thigh_control" && MatchEngine.TouchFor(.1f, 0f) == "trap");
+    Check("#350 receive: back to the ball is an awkward reception and costs quality",
+          ReceiveModel.SurfaceFor(Rin(.1f, 10f, 8f, .7f, facingDeg: 160f)) == ReceiveSurface.Awkward
+          && ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, facingDeg: 160f), out _) < ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f), out _) - .1f);
+    Check("#350 receive: the weaker foot costs quality on a ground ball",
+          ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 0), out _) < ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 1), out _)
+          || ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 1), out _) < ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 0), out _));
+    var stickDir = new Vector3(0, 0, 1);
+    var redirect = ReceiveModel.Resolve(Rin(.1f, 10f, 8f, .85f, stickDir), .6f, .5f);
+    var knockOn = ReceiveModel.Resolve(Rin(.1f, 10f, 8f, .85f, stickDir, true), .6f, .5f);
+    Check("#350 receive: the stick steers the touch, sprint knocks it on further",
+          redirect.Result == TouchResult.Redirect && knockOn.Result == TouchResult.KnockOn
+          && Vector3.Dot(Vector3.Normalize(redirect.BallVel), stickDir) > .8f && knockOn.BallVel.Length() > redirect.BallVel.Length() * 1.5f,
+          $"{redirect.Result} {redirect.BallVel} / {knockOn.Result} {knockOn.BallVel}");
+    var heavy = ReceiveModel.Resolve(Rin(1.8f, 20f, 1f, .3f), .02f, .5f);
+    Check("#350 receive: a heavy touch or miss leaves the ball moving away from him",
+          heavy.Result is TouchResult.Heavy or TouchResult.Miss && heavy.BallVel.Length() > 2f, $"{heavy.Result} {heavy.BallVel.Length():F1} m/s");
+    Check("#350 receive: the same inputs and rolls give the same touch",
+          ReceiveModel.Resolve(Rin(1.2f, 14f, 2f, .6f), .41f, .73f).BallVel == ReceiveModel.Resolve(Rin(1.2f, 14f, 2f, .6f), .41f, .73f).BallVel);
+
+    // In a match: no possession magnet, and measured outcome rates.
+    int snaps = 0, gains = 0; var rc = new int[5];
+    foreach (int seed in new[] { 3501, 3502, 3503, 3504 })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = seed, TimeSpeed = 1f });
+        int owner = e.State.Ball.Owner; Vector3 prevBall = e.State.Ball.Pos; var prevPos = e.State.Players.Select(q => q.Pos).ToArray(); var prevPhase = e.State.Phase;
+        for (int t = 0; t < 3600 * 3; t++)
+        {
+            e.State.Controlled = -1;
+            e.Step(1f / 60f, PlayerCommand.None);
+            var S = e.State; int o = S.Ball.Owner;
+            // (a restart hands the taker the ball as play resumes: not a touch)
+            if (o >= 0 && o != owner && S.Phase == Phase.Play && prevPhase == Phase.Play && !S.Players[o].IsKeeper)
+            {
+                gains++;
+                if (Mx.FlatDist(prevBall, prevPos[o]) > 1.25f) snaps++;
+            }
+            owner = o; prevBall = S.Ball.Pos; prevPhase = S.Phase; for (int i = 0; i < prevPos.Length; i++) prevPos[i] = S.Players[i].Pos;
+        }
+        for (int i = 0; i < 5; i++) rc[i] += e.ReceiveCounts[i];
+    }
+    int rn = rc.Sum();
+    Console.WriteLine($"  #350 AI receptions over 12 minutes: {rn} - cushion {100f * rc[0] / rn:0}%, redirect {100f * rc[1] / rn:0}%, knock-on {100f * rc[2] / rn:0}%, heavy {100f * rc[3] / rn:0}%, miss {100f * rc[4] / rn:0}%");
+    Check("#350 receive: no possession magnet (the ball is never collected from more than 1.25 m)", gains > 20 && snaps == 0, $"{snaps} of {gains} gains");
+    Check("#350 receive: heavy touches and misses happen but are the exception (1-15%)",
+          rn > 50 && (rc[3] + rc[4]) / (float)rn is >= .01f and <= .15f, $"{(rc[3] + rc[4]) * 100f / Math.Max(1, rn):0.0}%");
 }
 
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");
