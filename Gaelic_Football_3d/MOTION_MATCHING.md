@@ -765,13 +765,15 @@ articulation, thumb and surface contact must be solved together.
 ### Moving kick capture fixture
 
 The manual visual workflow also records a scripted Meshy kick after a half-second
-moving approach, with assist off and on: 30 Hz side view and 60 Hz broadcast view.
+moving approach, with assist off and on: 30, 60 and 120 Hz side views and
+30 and 60 Hz broadcast views. The overlapping cameras and rates help separate
+frame-rate and camera effects instead of changing both at once.
 `GF_KICK_REVIEW_MOVING=1` supplies the movement input without resetting possession
 or skipping the rules. The fixture fails if the player did not move, lost the
 ball before the kick, or did not release exactly once. It compares approach,
 release and launch logs across the pair. `GF_KICK_REVIEW_FPS` selects 30, 60 or
-120 simulation and recording frames per second; only the two workflow cases
-above are captured by default. `GF_KICK_REVIEW_BROADCAST=1` uses the normal
+120 simulation and recording frames per second; the workflow cases above are
+captured by default. `GF_KICK_REVIEW_BROADCAST=1` uses the normal
 broadcast camera instead of the close side camera. Compressed API previews remain
 24 fps; full-rate recordings are in the workflow artifacts. These are scripted,
 uncontested scenarios, not live match validation or a human quality verdict.

@@ -377,6 +377,12 @@ jobs:
           - fps: 30
             camera: side
           - fps: 60
+            camera: side
+          - fps: 120
+            camera: side
+          - fps: 30
+            camera: broadcast
+          - fps: 60
             camera: broadcast
     permissions:
       contents: read
