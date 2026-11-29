@@ -24,6 +24,14 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import gate_annotate  # noqa: E402
+except ImportError:  # a checkout without it (a base side): plain-text failures, never a crash
+    class gate_annotate:  # noqa: N801
+        @staticmethod
+        def error(gate, measure, *a, **k):
+            print("GATE FAIL %s: %s %s" % (gate, measure, a))
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -143,6 +151,8 @@ def main(argv=None):
                     gif], check=False)
 
     failed = [r for r in rows if not r[4]]
+    for group, name, value, target, _ in failed:
+        gate_annotate.error("gameplay recording", "%s: %s" % (group, name), value, None, target)
     lines = ["## Gameplay recording: %s" % ("all targets met" if not failed else "%d target(s) missed" % len(failed)), ""]
     if a.artifact_url:
         lines += ["Recording, contact sheet and preview: [download](%s)" % a.artifact_url, ""]

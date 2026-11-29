@@ -56,6 +56,12 @@ jobs:
       - name: Validate committed clip manifest and GLB container
         working-directory: arena-fc
         run: python Tools/ci_validate_assets.py
+      - name: Gate tools fail on known-bad fixtures (each must exit 1 with an ::error annotation)
+        working-directory: arena-fc
+        # The fixture run's own ::error lines are expected; hide them from the PR annotations.
+        run: |
+          set -o pipefail
+          python Tools/test_gate_tools.py | sed 's/^::error/(expected) error/'
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./.github/actions/ci-result
@@ -89,7 +95,7 @@ jobs:
         with:
           name: arena-fc-simulation-stress
           path: arena-fc/ci-stress.log
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./.github/actions/ci-result
@@ -140,7 +146,7 @@ jobs:
           path: |
             arena-fc/coverage-core.cobertura.xml
             arena-fc/coverage-match-core.cobertura.xml
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./.github/actions/ci-result
@@ -218,7 +224,7 @@ jobs:
           name: arena-fc-benchmarks
           retention-days: 30
           path: ${{ runner.temp }}/bench/
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./head/.github/actions/ci-result
@@ -253,7 +259,7 @@ jobs:
         if: steps.ref.outputs.sha != '' && matrix.side == 'base'
         run: |
           git fetch -q --depth=1 origin ${{ github.sha }}
-          git checkout ${{ github.sha }} -- arena-fc/Tools/graphics_shots.sh arena-fc/Tools/graphics_benchmark.py arena-fc/Tools/graphics_targets.json
+          git checkout ${{ github.sha }} -- arena-fc/Tools/graphics_shots.sh arena-fc/Tools/graphics_benchmark.py arena-fc/Tools/graphics_targets.json arena-fc/Tools/gate_annotate.py
       - uses: actions/setup-dotnet@v4
         if: steps.ref.outputs.sha != ''
         with:
@@ -297,7 +303,7 @@ jobs:
           name: arena-fc-graphics-${{ matrix.side }}
           retention-days: 7
           path: ${{ runner.temp }}/graphics-${{ matrix.side }}/
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always() && matrix.side == 'head'
         uses: ./.github/actions/ci-result
@@ -349,7 +355,7 @@ jobs:
           path: ${{ runner.temp }}/graphics-shots.png
           archive: false
           retention-days: 7
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./.github/actions/ci-result
@@ -435,7 +441,7 @@ jobs:
           path: ${{ runner.temp }}/rec-upload/${{ env.RECORDING }}
           archive: false
           retention-days: 3
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Delete this branch's older recordings
         if: always() && steps.upload.outputs.artifact-id != ''
         env:
@@ -466,7 +472,7 @@ jobs:
             ${{ runner.temp }}/gameplay-recording/godot.log
             ${{ runner.temp }}/gameplay-recording/contact-sheet.png
             ${{ runner.temp }}/gameplay-recording/preview.gif
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./.github/actions/ci-result
@@ -580,14 +586,14 @@ jobs:
         with:
           name: arena-fc-rendered-captures
           path: ${{ runner.temp }}/arena-captures/
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Upload production runtime metrics and captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: arena-fc-production-runtime-evidence
           path: ${{ runner.temp }}/arena-runtime-evidence/
-          if-no-files-found: warn
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./.github/actions/ci-result

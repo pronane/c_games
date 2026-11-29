@@ -10,6 +10,7 @@ From `arena-fc/`:
 |---|---|
 | Python tooling compiles | `python -m compileall -q Tools` |
 | Asset contracts | `python Tools/ci_validate_assets.py` |
+| Gate tools catch bad input | `python Tools/test_gate_tools.py` (feeds every gate a known-bad fixture; each must exit 1 with an `::error`) |
 | Clip manifest matches the GLB | `python Tools/bake_clip_manifest_v2.py --check Data/clips/clip_manifest.json Data/models/soccer_player.glb` |
 | Benchmark comparison logic | `python Tools/compare_benchmarks.py --head-gameplay H.json --base-gameplay B.json --targets Tools/benchmark_targets.json` (with JSON downloaded from CI) |
 | Graphics comparison logic | `python Tools/graphics_benchmark.py compare --head H.json --base B.json --targets Tools/graphics_targets.json` |
@@ -87,7 +88,31 @@ Measured on 29 Nov 2026 from the last 40 completed runs of each workflow:
 
 **Flaky jobs: none confirmed.** Every failure on main was a real breakage that persisted until it was fixed (`test_hd_v10.py kairo`, 18–19 Nov; `test_roster_look.py`, 28 Nov). Gameplay and graphics gates were noise-sensitive before #410 and #466; they now use 64 matches and staged shots. A whole quality run takes about 30–35 minutes, mostly the recording.
 
-## 6. Rules that still apply
+## 6. What a gate failure looks like
+
+Every gate tool (`compare_benchmarks.py`, `graphics_benchmark.py`, `check_recording.py`, `ci_validate_assets.py`) prints each failure as a GitHub `::error` annotation, through `Tools/gate_annotate.py`:
+
+```
+benchmarks: gameplay goals, value=0.1, base=2.6, limit=gap may grow by 1.8, sha=94f04062d94b (gap 1.90 vs base gap 0.00)
+```
+
+They show on the PR's Checks tab and in `ci_status.py` output. Evidence uploads use `if-no-files-found: error` when the job otherwise passed, so a green job always has its evidence. When the job already failed, a missing file is only a warning, so it doesn't bury the real error.
+
+## 7. Recommended branch protection for `main` (owner setting)
+
+Mark these checks as **required** under Settings, Branches, `main`:
+
+- `Arena FC tests`: dotnet-core, godot-selftest, godot-gdscript, node-hub
+- `Arena FC quality gates`: Asset and Python contracts, Seeded simulation stress and determinism, Performance and gameplay benchmarks, Graphics benchmark (vs base), Godot rendered rig and gameplay captures
+- `Determinism + netplay tests`: sim-linux, sim-windows, sim-compare
+
+Also:
+
+- Turn on **Require branches to be up to date**, so the benchmarks compare against the real base.
+- Leave **Gameplay recording** and **.NET coverage** as information only. The recording is slow (about 24 min), and its targets are aspirations, not regressions.
+- Keep path filters: a check skipped by a path filter counts as passing.
+
+## 8. Rules that still apply
 - Merging a change to how a gate measures (thresholds, samples, what is compared) needs the owner. Propose it in its own PR.
 - No unlicensed assets. Mixamo is never used for ML training. Raw footage is never committed.
 - In a PR, list the checks run locally and the checks run in CI separately, with the run URLs and the head SHA.
