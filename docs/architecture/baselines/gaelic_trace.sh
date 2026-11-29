@@ -7,7 +7,7 @@ export LC_ALL=C
 printf 'commit=%s\n' "$(git rev-parse HEAD)"
 ${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src \
   docs/architecture/baselines/gaelic_trace.c Gaelic_Football_3d/src/game.c -lm -o "$out/trace"
-for scenario in kickout open-play; do
+for scenario in kickout open-play high-field tackle goal; do
   "$out/trace" "$scenario" > "$out/reference"
   for run in {2..10}; do
     "$out/trace" "$scenario" > "$out/repeat"

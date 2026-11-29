@@ -14,7 +14,13 @@ int main(int argc, char **argv)
     GameState g;
     int tick;
     int kickout = argc == 2 && !strcmp(argv[1], "kickout");
-    if (argc != 2 || (!kickout && strcmp(argv[1], "open-play"))) return 2;
+    if (argc != 2) return 2;
+    int open = !strcmp(argv[1], "open-play");
+    int contest = !strcmp(argv[1], "high-field");
+    int tackle = !strcmp(argv[1], "tackle");
+    int score = !strcmp(argv[1], "goal");
+    int observed = 0;
+    if (!kickout && !open && !contest && !tackle && !score) return 2;
     game_init(&g);
     g.rng = 11;
     g.on_release = release;
@@ -26,11 +32,29 @@ int main(int argc, char **argv)
         g.ball.x = g.players[0][0].x = GAME_KICKOUT_LINE;
         g.ball.z = g.players[0][0].z = GAME_PITCH_WIDTH * .5f;
     }
+    GamePlayer *selected = &g.players[0][g.selected_player];
+    /* Initial states mirror the corresponding core_tests.c scenarios. */
+    if (contest || score) {
+        g.has_ball = 0;
+        g.ball_team = g.ball_player = -1;
+        g.ball.in_flight = 1;
+        g.ball.x = contest ? selected->x - 1.0f : GAME_PITCH_LENGTH - 0.05f;
+        g.ball.z = contest ? selected->z : GAME_PITCH_WIDTH * .5f;
+        g.ball.height = contest ? 2.0f : 1.0f;
+        g.ball.velocity_x = contest ? 10.0f : 5.0f;
+    } else if (tackle) {
+        g.ball_team = 1;
+        g.ball_player = 0;
+        g.ball.x = selected->x;
+        g.ball.z = selected->z;
+    }
     printf("gaelic-trace-v1,scenario=%s,seed=11,hz=60,team-size=%d\n", argv[1], GAME_TEAM_SIZE);
-    for (tick = 0; tick < 1800; ++tick) {
+    for (tick = 0; tick < (open || kickout ? 1800 : 180); ++tick) {
         GameInput in = {0};
         if (kickout && !tick) { in.kick = 1; in.kickout_plan = 1; }
-        if (!kickout) {
+        in.high_field = contest && !tick;
+        in.tackle = tackle && !tick;
+        if (open) {
             in.move_x = 1;
             in.move_z = tick % 240 < 120 ? .5f : -.5f;
             in.power = .6f;
@@ -39,6 +63,12 @@ int main(int argc, char **argv)
             in.tackle = tick % 90 == 30;
         }
         game_update(&g, in, 1.0f / 60.0f);
+        if ((contest && g.event == GAME_EVENT_HIGH_FIELD && g.ball_team == 0 &&
+             g.ball_player == g.selected_player && !g.ball.in_flight) ||
+            (tackle && g.event == GAME_EVENT_TACKLE && g.ball_team == 0 &&
+             g.ball_player == g.selected_player && g.has_ball) ||
+            (score && g.event == GAME_EVENT_GOAL && g.goals == 1 && g.points == 0 &&
+             g.restart_pending)) observed = 1;
         /* Hex floats avoid decimal rounding; no padding, pointers or wall time. */
         printf("tick,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%u,%a,%a,%a,%a,%a,%a,%d",
                tick, g.event, g.event_team, g.restart_pending, g.restart_type,
@@ -51,6 +81,10 @@ int main(int argc, char **argv)
             printf(",%a,%a,%d,%a,%a", p->x, p->z, p->action, p->action_time, p->stamina);
         }
         putchar('\n');
+    }
+    if (!(open || kickout || observed)) {
+        fprintf(stderr, "%s: expected outcome not observed\n", argv[1]);
+        return 1;
     }
     return ferror(stdout) != 0;
 }
