@@ -226,6 +226,22 @@ static int validate_kick_lifecycle(const char *mode, int fps, int interrupted)
     return 1;
 }
 
+/* Anchor ownership requires a pose actually drawn in the same world frame;
+ * a fresh-but-culled prior pose must not qualify. */
+static int validate_kick_anchor_draw_guard(void)
+{
+    AnimState s = {0}; unsigned int original = worldDrawSerial;
+    worldDrawSerial = 7; s.poseValid = 1; s.poseDrawSerial = 7;
+    if (!poseDrawnThisFrame(&s)) return 0;
+    s.poseDrawSerial = 6; if (poseDrawnThisFrame(&s)) return 0;
+    s.poseDrawSerial = 7; s.poseValid = 0; if (poseDrawnThisFrame(&s)) return 0;
+    worldDrawSerial = 0; s.poseValid = 1; s.poseDrawSerial = 0;
+    if (poseDrawnThisFrame(&s) || poseDrawnThisFrame(NULL)) return 0;
+    worldDrawSerial = original;
+    puts("kick_anchor_draw_guard current=ok culled=blocked");
+    return 1;
+}
+
 static int validate_kick_modes(ActionClip legacy)
 {
     ActionClip selected = ACTION_CLIPS[GAME_ACT_KICK];
@@ -1322,7 +1338,7 @@ int main(int argc, char **argv)
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
-    if (!validate_kick_modes(legacyKick)) { fprintf(stderr, "Kick lifecycle check failed\n"); return 1; }
+    if (!validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick)) { fprintf(stderr, "Kick lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
     return 0;
