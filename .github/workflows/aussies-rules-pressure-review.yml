@@ -1,0 +1,44 @@
+name: Aussie rules pressure evidence review
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Completed pressure capture run to validate and republish (no gameplay rerun)'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [pressure-kick, pressure-handball, pressure-tackle, pressure-escape]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pressure-${{ matrix.fixture }}
+          path: recovered
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+      - name: Revalidate original capture integrity
+        run: python3 shared/sports_capture/validate.py recovered
+      - name: Publish measured evidence and video identity
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: node aussies_rules_3d/tools/pressure_summary.mjs recovered
+      - name: Preview at 0 seconds
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-000.jpg
+      - name: Preview at 1 second
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-030.jpg
+      - name: Preview at 2 seconds
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-060.jpg
+      - name: Preview at 3 seconds
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-090.jpg
+      - name: Preview at 4 seconds
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-120.jpg
+      - name: Preview at 5 seconds
+        run: node aussies_rules_3d/tools/publish_preview.mjs recovered/preview-150.jpg
