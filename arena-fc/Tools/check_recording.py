@@ -24,6 +24,8 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate_annotate  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -143,6 +145,8 @@ def main(argv=None):
                     gif], check=False)
 
     failed = [r for r in rows if not r[4]]
+    for group, name, value, target, _ in failed:
+        gate_annotate.error("gameplay recording", "%s: %s" % (group, name), value, None, target)
     lines = ["## Gameplay recording: %s" % ("all targets met" if not failed else "%d target(s) missed" % len(failed)), ""]
     if a.artifact_url:
         lines += ["Recording, contact sheet and preview: [download](%s)" % a.artifact_url, ""]

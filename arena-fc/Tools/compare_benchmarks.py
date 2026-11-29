@@ -22,6 +22,8 @@ import os
 import statistics
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate_annotate  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -75,6 +77,8 @@ def main(argv=None):
             ok = ch <= rule["max_slowdown"]
             if not ok:
                 fails.append(rule["label"])
+                gate_annotate.error("benchmarks", rule["label"], h, b, "+%.0f%% slowdown" % (rule["max_slowdown"] * 100),
+                                    "%+.1f%%" % (ch * 100))
             lines.append("| %s | %s | %.1f | %.1f | %+.1f%% | <= +%.0f%% |" % (
                 "✅" if ok else "❌", rule["label"], b, h, ch * 100, rule["max_slowdown"] * 100))
             rows.append(dict(kind="perf", key=key, base=b, head=h, change=ch, ok=ok))
@@ -100,6 +104,8 @@ def main(argv=None):
             ok = gh <= gb + rule["tolerance"]
         if not ok:
             fails.append("gameplay: " + key)
+            gate_annotate.error("benchmarks", "gameplay " + key, h, b, "gap to real %g-%g may grow by %g" % (
+                band[0], band[1], rule["tolerance"]), "gap %.2f vs base gap %.2f" % (gh, outside(b, band)))
         status = "✅" if ok and gh == 0 else ("❌" if not ok else "🟡")
         gap = "in range" if gh == 0 else ("%.1f %s" % (gh, "below" if h < band[0] else "above"))
         lines.append("| %s | %s | %g–%g | %s | %.1f | %s |" % (
@@ -119,6 +125,8 @@ def main(argv=None):
             ok = False
         if not ok:
             fails.append(rule["label"])
+            gate_annotate.error("benchmarks", rule["label"], h, b, ", ".join(
+                "%s %s" % (k, rule[k]) for k in ("min", "max_increase") if k in rule))
         lines.append("| %s | %s | | %s | %s | must |" % ("✅" if ok else "❌", rule["label"],
                                                          "n/a" if b is None else round(b, 3), round(h, 3)))
         rows.append(dict(kind="must", key=key, base=b, head=h, ok=ok))

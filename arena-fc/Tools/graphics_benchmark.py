@@ -30,6 +30,8 @@ import re
 import struct
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate_annotate  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -211,6 +213,8 @@ def compare(a):
                 worse = (h < b - allow) if higher else (h > b + allow)
             if worse:
                 fails.append(rule.get("label", key))
+                gate_annotate.error("graphics benchmark", rule.get("label", key), h, b,
+                                    "%s by at most %g" % ("drop" if higher else "rise", allow), key)
             fc = rule.get("fc")
             if fc is None:
                 gap, status = "", ("❌" if worse else "✅")

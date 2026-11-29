@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import struct
+import os
 import sys
 from pathlib import Path
 
@@ -173,6 +174,9 @@ def main() -> int:
         return 0
     except Exception as exc:
         print(f"FAIL asset contracts: {exc}", file=sys.stderr)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import gate_annotate
+        gate_annotate.error("asset contracts", str(exc))
         return 1
 
 
