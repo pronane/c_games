@@ -13,6 +13,7 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const { createCaptureServer } = require('./capture_server.cjs');
 
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
@@ -31,6 +32,10 @@ for (const pair of QUERY_RAW.split('&').filter(Boolean)) {
   const i = pair.indexOf('=');
   if (i > 0) QUERY[pair.slice(0, i)] = decodeURIComponent(pair.slice(i + 1));
 }
+const TICKS_PER_FRAME = Number(take('--ticks-per-frame', '30'));
+if (!Number.isInteger(TICKS_PER_FRAME) || TICKS_PER_FRAME < 1 || TICKS_PER_FRAME > 600) throw new Error('Invalid ticks-per-frame');
+const started = Date.now();
+const recording = [];
 const FRAMES = Number(take('--frames', '30'));
 const INTERVAL_MS = Number(take('--interval-ms', '600'));
 const SETTLE_MS = Number(take('--settle-ms', '15000'));
@@ -90,7 +95,7 @@ async function capture(win, i) {
   if (i >= FRAMES) return finish(0);
   if (QUERY.drive === 'manual') {
     try {
-      const state = await win.webContents.executeJavaScript('window.__advanceCapture ? window.__advanceCapture(30) : null');
+      const state = await win.webContents.executeJavaScript(`window.__advanceCapture ? window.__advanceCapture(${TICKS_PER_FRAME}) : null`);
       if (!state) throw new Error('Scripted match did not become ready');
       fs.writeFileSync(path.join(OUT, `state-${String(i).padStart(3, '0')}.json`), JSON.stringify(state, null, 2));
     } catch (err) { consoleLog.push('capture scenario failed: ' + err); return finish(1); }
@@ -99,6 +104,12 @@ async function capture(win, i) {
     const file = path.join(OUT, `frame-${String(i).padStart(3, '0')}.png`);
     try {
       fs.writeFileSync(file, img.toPNG());
+      if (QUERY.drive === 'manual') {
+        const stateFile = `state-${String(i).padStart(3, '0')}.json`;
+        const digest = name => crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, name))).digest('hex');
+        recording.push({ index: i, image: path.basename(file), state: stateFile,
+          imageSha256: digest(path.basename(file)), stateSha256: digest(stateFile) });
+      }
       // A small set of game-only JPEGs can also travel through check annotations.
       if (QUERY.drive === 'manual' && i % 6 === 0) {
         let preview = img.resize({ width: 480 }).toJPEG(35);
@@ -119,6 +130,8 @@ function finish(code) {
   if (finishing) return;
   finishing = true;
   try {
+    fs.writeFileSync(path.join(OUT, 'recording.json'), JSON.stringify({ simulationHz: 60, ticksPerFrame: TICKS_PER_FRAME,
+      wallSeconds: (Date.now() - started) / 1000, complete: code === 0 && recording.length === FRAMES, frames: recording }, null, 2));
     fs.writeFileSync(path.join(OUT, 'console.log'), consoleLog.join('\n'));
     const frames = fs.readdirSync(OUT).filter((f) => f.endsWith('.png'));
     let bytes = 0;

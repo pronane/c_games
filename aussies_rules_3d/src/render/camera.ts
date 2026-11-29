@@ -16,6 +16,7 @@
  */
 import * as THREE from 'three';
 import { FIELD, MatchState } from '../rules/types';
+import { contestContext } from './contestContext';
 import { attackGoalX } from '../rules/field';
 import { enforceFraming, SAFE_MARGIN, type FitSubject } from './framing';
 
@@ -46,7 +47,7 @@ export class BroadcastCamera {
   private fitHold = 0;
   private shotKey = '';
   private renderedAim = new THREE.Vector3(0, 1, 0);
-  readonly diagnostics = { emergencyCorrections: 0, playerExcluded: false };
+  readonly diagnostics = { emergencyCorrections: 0, playerExcluded: false, contextPlayers: 0, contextVisible: 0, landingVisible: false };
   private zoomOffset = 0;
   private zoomIdleT = 0;
 
@@ -206,6 +207,13 @@ export class BroadcastCamera {
       { x: b.x, y: Math.max(b.y, 0.15), z: b.z, weight: 1.3 },
       { x: b.x, y: 0.15, z: b.z, weight: 1 },
     ];
+    const context = contestContext(state);
+    if (this.mode !== 'celebration') {
+      // Include immediate participants and the anticipated landing ground, not
+      // merely the ball centre. Never fit the entire roster or remote selection.
+      subjects.push({ x: context.anchor.x, y: 0.15, z: context.anchor.z, weight: 1 });
+      for (const p of context.players) subjects.push({ x: p.x, y: 1, z: p.z, weight: 0.8 });
+    }
     // Do not tilt up into the stands just to centre a high ball.
     if (this.mode !== 'celebration') this.desired.y = Math.max(this.desired.y, b.y + 12);
     const nearby = controlled && Math.hypot(controlled.x - b.x, controlled.z - b.z) < 22;
@@ -250,6 +258,14 @@ export class BroadcastCamera {
       }
     }
     this.camera.lookAt(this.renderedAim);
+    this.camera.updateMatrixWorld(true);
+    const visible = (x: number, y: number, z: number) => {
+      const p = new THREE.Vector3(x, y, z).project(this.camera);
+      return Number.isFinite(p.x) && Math.abs(p.x) <= 0.9 && Math.abs(p.y) <= 0.9 && Math.abs(p.z) <= 1;
+    };
+    this.diagnostics.contextPlayers = context.players.length;
+    this.diagnostics.contextVisible = context.players.filter(p => visible(p.x, 1, p.z)).length;
+    this.diagnostics.landingVisible = visible(context.anchor.x, 0.15, context.anchor.z);
   }
 
   /** Slight zoom toward goal for set shots. */

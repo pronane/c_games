@@ -1,0 +1,53 @@
+name: Aussie rules pressure baseline
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'aussies_rules_3d/**'
+      - 'shared/sports_capture/**'
+      - '.github/workflows/aussies-rules-pressure-baseline.yml'
+permissions:
+  contents: read
+jobs:
+  pressure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [pressure-kick, pressure-handball, pressure-tackle, pressure-escape]
+    defaults:
+      run:
+        working-directory: aussies_rules_3d
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: aussies_rules_3d/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth ffmpeg libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1
+      - run: npm ci
+      - run: npm run check
+      - name: Capture every two simulation ticks (30 fps playback, not real-time benchmark)
+        env:
+          FIXTURE: ${{ matrix.fixture }}
+          ELECTRON_DISABLE_SANDBOX: '1'
+        run: |
+          mkdir -p build/pressure
+          timeout 900 xvfb-run -a -s '-screen 0 1440x810x24' \
+            node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs \
+            --out build/pressure --frames 180 --ticks-per-frame 2 --interval-ms 1 --settle-ms 1000 \
+            --query "ab=1&scenario=match&drive=manual&fixture=$FIXTURE"
+      - name: Validate paired evidence and encode simulation-time video
+        run: |
+          python3 ../shared/sports_capture/validate.py build/pressure | tee build/pressure/integrity.json
+          node tools/pressure_review.mjs build/pressure
+          ffmpeg -hide_banner -loglevel error -y -framerate 30 -i build/pressure/frame-%03d.png \
+            -vf 'scale=1280:-2' -pix_fmt yuv420p build/pressure/review.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pressure-${{ matrix.fixture }}
+          path: aussies_rules_3d/build/pressure/
+          retention-days: 14

@@ -30,7 +30,7 @@ it('audits seeded gameplay flow without treating aggregate numbers as visual acc
     }
     expect(Object.keys(reasons).length).toBeGreaterThan(0);
     expect(sim.diagnostics.liveSeconds).toBeGreaterThan(0);
-    reports.push({ seed, simulatedSeconds: 60, diagnostics: sim.diagnostics,
+    reports.push({ seed, simulatedSeconds: 60, diagnostics: sim.diagnostics, tackleFunnel: sim.tackleProbe.snapshot(),
       meanLiveCrowd5: crowd / Math.max(1, crowdSamples), backwards, runningSamples, events: reasons });
   }
   mkdirSync('build/gameplay-audit', { recursive: true });
