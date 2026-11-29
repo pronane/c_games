@@ -354,7 +354,9 @@ def main() -> int:
           "p.Pressing" in match_cs and "chaser3" in match_cs and "1.12f" in match_cs)
     check("slide tackle, shield and strength contest exist",
           "bool Slide" in match_cs and "bool Shield" in match_cs
-          and "AttemptSlide" in match_cs and "between *" in match_cs
+          and "AttemptSlide" in match_cs and "TackleKind.Shoulder" in match_cs
+          # #353: the strength / position contest lives in the duel resolver
+          and "strength * .9f" in (ROOT / "Scripts" / "Core" / "TackleDuel.cs").read_text(encoding="utf-8")
           and "cmd.Slide" in controls_cs and "cmd.Shield" in controls_cs)
     check("auto-select keeps the controlled player near the ball",
           "ControlLock" in match_cs and "FindNearestHome(S.Ball.Pos, true)" in match_cs)
@@ -362,7 +364,7 @@ def main() -> int:
           'SetAction(carrier, "foul"' in match_cs and "FOUL · FREE KICK" in hud_cs
           and 'p.Action == "slide"' in world3d)
     check("player spacing avoids scrums",
-          "1.2f - dd) * .65f" in match_cs
+          "? .60f : 1.2f" in match_cs and "(space - dd) * .65f" in match_cs
           and "1.8f - bd) * .42f" in match_cs
           and "State.Ball.Owner >= 0 && p.Index != State.Ball.Owner" in match_cs)
     rig_cs = (ROOT / "Scripts" / "Core" / "RigDefinition.cs").read_text(encoding="utf-8")

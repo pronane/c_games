@@ -95,7 +95,10 @@ for (int ts = 2027; ts < 2026 + PressSeeds; ts++)
 // One seed's longest run is one trajectory; any of the minutes will do.
 Check("a carrier can dribble for several seconds", longestHold > 180, $"longest={longestHold} ticks over {PressSeeds} seeds");
 Check("opposition closes down the carrier", nearTotal / (float)PressSeeds > 400, $"avg nearTicks={nearTotal / (float)PressSeeds:0} (seed 2026: {nearTicks})");
-Check("opposition wins the ball back", tackleTotal / (float)PressSeeds >= 3f, $"avg tackles={tackleTotal / (float)PressSeeds:0.0} (seed 2026: {tackles})");
+// #353: one minute of play here is one real minute of football (the 15x clock only
+// speeds the scoreboard). Real football wins ~0.3-0.5 tackles a minute; the old
+// floor of 3 a minute encoded the lunge-every-0.8-s scrum (~1,000 a match).
+Check("opposition wins the ball back", tackleTotal / (float)PressSeeds is >= .12f and <= 2.5f, $"avg tackles={tackleTotal / (float)PressSeeds:0.00} a minute (seed 2026: {tackles})");
 Check("free kicks are not handed out for invisible fouls", fouls <= 3, $"fouls={fouls}");
 // One seed is one trajectory: any gameplay change (e.g. more shots on target, so
 // more goalmouth scrambles) moves it.  Judge the average over six seeds.
@@ -1566,7 +1569,7 @@ Section("Human controls: kick-off, restarts, FC slide button");
     // At your restarts the ring is on the taker, and one press plays it.
     int ours = 0, onTaker = 0;
     var e3 = new MatchEngine(new MatchOptions { Seed = 2 }); var S3 = e3.State; var last = S3.Phase;
-    for (int t = 0; t < 60 * 60 * 3 && S3.Phase != Phase.FullTime; t++)
+    for (int t = 0; t < 60 * 60 * 12 && S3.Phase != Phase.FullTime && ours < 4; t++)
     {
         bool restart = last is Phase.ThrowIn or Phase.FreeKick or Phase.Corner or Phase.GoalKick && S3.Phase == Phase.Play;
         last = S3.Phase;
@@ -1646,8 +1649,11 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     Check("gate: shots per match 4-35", gShots / n is >= 4 and <= 35, $"{gShots / n:0.0}");
     Check("gate: goals per match 0.5-6", gGoals / n is >= .5 and <= 6, $"{gGoals / n:0.0}");
     Check("gate: passes per match 80-700", gPasses / n is >= 80 and <= 700, $"{gPasses / n:0}");
-    Check("gate: tackles per match 20-130", gTackles / n is >= 20 and <= 130, $"{gTackles / n:0}");
-    Check("gate: fouls per match 1-30", gFouls / n is >= 1 and <= 30, $"{gFouls / n:0.0}");
+    // #353: a default-clock "match" is six real minutes of football. Real rates (25-45
+    // won tackles, 16-26 fouls per 90) are ~2-3 tackles and ~1-2 fouls in six minutes;
+    // the bands catch both the old scrum (~67 tackles here) and nobody tackling.
+    Check("gate: tackles per 6 min of play 0.8-15", gTackles / n is >= .8 and <= 15, $"{gTackles / n:0.0}");
+    Check("gate: fouls per 6 min of play 0.2-8", gFouls / n is >= .2 and <= 8, $"{gFouls / n:0.0}");
     Check("gate: cards per match at most 8", gCards / n <= 8, $"{gCards / n:0.0}");
     // Real: ~11% of shots are goals.  Before the keeper fixes it was ~35% (keepers
     // carried catches back over their own line, and only moved inside 13 m).
@@ -2361,7 +2367,9 @@ Section("M4 authoritative action contracts");
     var e = new MatchEngine(new MatchOptions { Seed = 55, TeamSize = 11, AwayHuman = true });
     bool sawCarrier = false, sawAction = false, keyOk = true, fieldsOk = true;
     var seenIntents = new HashSet<string>();
-    for (int t = 0; t < 1800; t++)
+    // #353: challenges are chosen, not rolled twice a second, so the first tackle
+    // can take a couple of minutes to appear; stop as soon as it has.
+    for (int t = 0; t < 60 * 60 * 6 && (t < 1800 || !seenIntents.Contains("tackle")); t++)
     {
         e.Step(1f / 60f, PlayerCommand.None);
         foreach (var kv in e.LastActionContracts)
@@ -2658,6 +2666,105 @@ Section("M6 clip manifest provenance/root velocity");
     {
         Check("M6 manifest present for validation", false, "manifest not found; run from arena-fc");
     }
+}
+
+// ---- #353: tackles are timed duels (reach, approach, timing, strength, skill) ----
+{
+    DuelPlayer Pl(Vector3 pos, Vector3 facing, float def = .6f, float bulk = 1f) =>
+        new DuelPlayer { Pos = pos, Facing = facing, Defending = def, Pace = .7f, Passing = .7f, Bulk = bulk, Stamina = 1f };
+    var carrierP = Pl(Vector3.Zero, new Vector3(1, 0, 0));
+    // Ball knocked 0.7 m ahead of a carrier running +X; defender goal-side in front of it.
+    var front = new DuelInput { Kind = TackleKind.Standing, Carrier = carrierP, Ball = new Vector3(.7f, 0, 0),
+                                Defender = Pl(new Vector3(1.6f, 0, .2f), new Vector3(-1, 0, 0)) };
+    // Ball under the boot (0.3 m), defender coming through the back of the carrier.
+    var behind = new DuelInput { Kind = TackleKind.Standing, Carrier = carrierP, Ball = new Vector3(.3f, 0, 0),
+                                 Defender = Pl(new Vector3(-.55f, 0, .3f), new Vector3(1, 0, 0)) };
+    var gF = TackleDuel.Contact(front); var oF = TackleDuel.Odds(front, gF);
+    var gB = TackleDuel.Contact(behind); var oB = TackleDuel.Odds(behind, gB);
+    Check("#353 duel: an exposed ball in front is in reach", gF.BallInReach && gF.Front > .8f && gF.Exposure > .9f,
+          $"dist={gF.BallDist:F2} angle={gF.BallAngle:F0} front={gF.Front:F2} exp={gF.Exposure:F2}");
+    Check("#353 duel: front + exposed wins far more often than through the back", oF.PWin > oB.PWin + .25f,
+          $"front {oF.PWin:F2} vs behind {oB.PWin:F2}");
+    Check("#353 duel: through the back is a foul far more often", oB.PFoul > oF.PFoul * 2f && oB.PFoul > .4f,
+          $"behind {oB.PFoul:F2} vs front {oF.PFoul:F2} (screened {gB.Screened:F2})");
+    var far = front; far.Defender.Pos = new Vector3(2.4f, 0, .2f);
+    Check("#353 duel: a ball 1.7 m away is out of a standing tackle's reach", !TackleDuel.Contact(far).BallInReach,
+          $"dist={TackleDuel.Contact(far).BallDist:F2}");
+    var slideFar = far; slideFar.Kind = TackleKind.Slide; slideFar.Defender.Pos = new Vector3(2.05f, 0, .1f);
+    Check("#353 duel: a slide reaches further than a standing tackle",
+          TackleDuel.FootReach(TackleKind.Slide).Reach > TackleDuel.FootReach(TackleKind.Standing).Reach
+          && TackleDuel.Contact(slideFar).BallInReach && !TackleDuel.Contact(new DuelInput { Kind = TackleKind.Standing,
+             Carrier = carrierP, Ball = front.Ball, Defender = slideFar.Defender }).BallInReach);
+    Check("#353 duel: a missed slide costs more recovery than a missed standing tackle",
+          TackleDuel.RecoveryAfter(TackleKind.Slide, DuelOutcome.Whiff) > TackleDuel.RecoveryAfter(TackleKind.Standing, DuelOutcome.Whiff) + .3f
+          && TackleDuel.Window(TackleKind.Slide).Close > TackleDuel.Window(TackleKind.Standing).Close);
+    var shielded = front; shielded.Shield = .5f;
+    Check("#353 duel: a shielding carrier is harder to dispossess", TackleDuel.Odds(shielded, gF).PWin < oF.PWin - .2f,
+          $"{TackleDuel.Odds(shielded, gF).PWin:F2} vs {oF.PWin:F2}");
+    var weak = front; weak.Defender.Defending = .25f; var strong = front; strong.Defender.Defending = .9f;
+    Check("#353 duel: a better defender wins more and fouls less",
+          TackleDuel.Odds(strong, gF).PWin > TackleDuel.Odds(weak, gF).PWin + .15f
+          && TackleDuel.Odds(strong, gF).PFoul < TackleDuel.Odds(weak, gF).PFoul);
+    var sh = new DuelInput { Kind = TackleKind.Shoulder, Carrier = carrierP, Ball = new Vector3(.35f, 0, 0) };
+    var big = sh; big.Defender = Pl(new Vector3(.2f, 0, .8f), new Vector3(1, 0, 0), .6f, 1.3f);
+    var small = sh; small.Defender = Pl(new Vector3(.2f, 0, .8f), new Vector3(1, 0, 0), .6f, .8f);
+    Check("#353 duel: a shoulder charge is a strength contest, side by side",
+          TackleDuel.Contact(big).BallInReach
+          && TackleDuel.Odds(big, TackleDuel.Contact(big)).PWin > TackleDuel.Odds(small, TackleDuel.Contact(small)).PWin + .3f);
+    // Outcome rates over a fixed roll grid (deterministic), front and behind.
+    int[] Rates(DuelInput i) { var c = new int[6]; for (int a = 0; a < 40; a++) for (int b = 0; b < 40; b++)
+        c[(int)TackleDuel.Resolve(i, (a + .5f) / 40f, (b + .5f) / 40f).Outcome]++; return c; }
+    var rF = Rates(front); var rB = Rates(behind);
+    Console.WriteLine($"  #353 measured duel rates (1600 rolls)  front: clean {rF[1]/16f:0}% deflect {rF[2]/16f:0}% foul {rF[3]/16f:0}% miss {rF[4]/16f:0}%"
+                      + $"  | behind: clean {rB[1]/16f:0}% deflect {rB[2]/16f:0}% foul {rB[3]/16f:0}% miss {rB[4]/16f:0}%");
+    Check("#353 duel: all four outcomes occur, each in a sane share", rF[1] > 0 && rF[2] > 0 && rF[3] > 0 && rF[4] > 0
+          && rF[3] < 400 && rB[3] > 600, $"front foul {rF[3]}/1600, behind foul {rB[3]}/1600");
+    Check("#353 duel: the same inputs and rolls give the same outcome",
+          TackleDuel.Resolve(front, .37f, .61f).Outcome == TackleDuel.Resolve(front, .37f, .61f).Outcome);
+
+    // In a match: well-timed challenges beat button spam.  A human defender faces an
+    // AI carrier running at him; "spam" presses tackle whenever he can, "timed" only
+    // when the ball is knocked ahead of the carrier and within reach.
+    (int started, int won, int fouls, int beaten, float minGap) Run(bool timed)
+    {
+        int st = 0, wn = 0, fl = 0, bt = 0; float gap = 9f;
+        for (int trial = 0; trial < 24; trial++)
+        {
+            var e = new MatchEngine(new MatchOptions { Seed = 3530 + trial, TimeSpeed = 15f });
+            var S = e.State; S.Phase = Phase.Play; S.PhaseTimer = 0f; S.ControlLock = 99f;
+            int away = e.Options.TeamSize; var me = S.Players[0]; var c = S.Players[away + 5];
+            me.Pos = new Vector3(0, 0, 0); me.Facing = new Vector3(-1, 0, 0); me.Target = me.Pos;
+            me.TackleLock = 0f; me.DecisionTimer = 99f; S.Controlled = 0;
+            c.Pos = new Vector3(5f + trial % 3, 0, (trial % 5 - 2) * .25f); c.Facing = new Vector3(-1, 0, 0);
+            c.Vel = new Vector3(-4.5f, 0, 0); c.Target = new Vector3(-20f, 0, c.Pos.Z); c.DecisionTimer = 99f; c.Dribbling = false;
+            S.Ball.Owner = c.Index; S.Ball.Pos = c.Pos + new Vector3(-.4f, Mx.BallRadius, 0); S.Ball.HasPending = false;
+            foreach (var q in S.Players) if (q.Index != me.Index && q.Index != c.Index) { q.Pos = new Vector3(30f, 0, q.Index * 1.5f - 16f); q.Target = q.Pos; q.DecisionTimer = 99f; }
+            var before = (int[])e.DuelCounts.Clone(); int fouls0 = S.Fouls[0];
+            for (int t = 0; t < 150 && S.Phase == Phase.Play && S.Ball.Owner == c.Index; t++)
+            {
+                c.Target = new Vector3(-20f, 0, c.Pos.Z); c.DecisionTimer = 99f;
+                float sep = Mx.FlatDist(c.Pos, S.Ball.Pos), reach = Mx.FlatDist(me.Pos, S.Ball.Pos);
+                bool press = me.TackleLock <= 0f && (!timed || (sep > .42f && reach < 1.6f));
+                e.Step(1f / 60f, new PlayerCommand { Tackle = press });
+                if (me.Tackle != TackleKind.None) gap = MathF.Min(gap, Mx.FlatDist(me.Pos, c.Pos));
+            }
+            st += e.DuelCounts[0] - before[0]; wn += e.DuelCounts[1] + e.DuelCounts[2] - before[1] - before[2];
+            fl += S.Fouls[0] - fouls0; bt += e.DuelCounts[4] + e.DuelCounts[5] - before[4] - before[5];
+        }
+        return (st, wn, fl, bt, gap);
+    }
+    var spam = Run(false); var timedR = Run(true);
+    float rate(int a, int b) => b == 0 ? 0 : a / (float)b;
+    Console.WriteLine($"  #353 timed vs spam over 24 run-ins: timed {timedR.won}/{timedR.started} won, {timedR.fouls} fouls, {timedR.beaten} beaten"
+                      + $" | spam {spam.won}/{spam.started} won, {spam.fouls} fouls, {spam.beaten} beaten");
+    Check("#353 scenario: timed challenges win the ball more often per attempt than spam",
+          timedR.started >= 8 && rate(timedR.won, timedR.started) > rate(spam.won, spam.started) + .10f,
+          $"timed {rate(timedR.won, timedR.started):P0} of {timedR.started}, spam {rate(spam.won, spam.started):P0} of {spam.started}");
+    Check("#353 scenario: spamming leaves the defender beaten or fouling more",
+          rate(spam.beaten + spam.fouls, spam.started) > rate(timedR.beaten + timedR.fouls, timedR.started),
+          $"spam {rate(spam.beaten + spam.fouls, spam.started):P0}, timed {rate(timedR.beaten + timedR.fouls, timedR.started):P0}");
+    Check("#353 scenario: challenger and carrier never overlap (centres >= 0.45 m)",
+          MathF.Min(spam.minGap, timedR.minGap) >= .45f, $"min {MathF.Min(spam.minGap, timedR.minGap):F2} m");
 }
 
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");

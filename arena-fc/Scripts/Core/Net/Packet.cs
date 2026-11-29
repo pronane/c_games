@@ -134,6 +134,8 @@ public sealed class FullPlayerDto
     [JsonPropertyName("mpb")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Mpb { get; set; }
     [JsonPropertyName("so")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool So { get; set; }
     [JsonPropertyName("jk")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Jk { get; set; }
+    [JsonPropertyName("tk")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Tk { get; set; }
+    [JsonPropertyName("tc")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public float Tc { get; set; }
     [JsonPropertyName("rt")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Rt { get; set; }
     [JsonPropertyName("sk")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public float Sk { get; set; }
     [JsonPropertyName("fq")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public float Fq { get; set; } = 1f;
@@ -151,7 +153,7 @@ public sealed class FullPlayerDto
         Dt = p.DecisionTimer, Pl = p.PossessionLock, Tl = p.TackleLock,
         A = p.Action, Ik = p.IsKeeper, C = p.Cards, Pr = p.Pressing, Sh = p.Shielding,
         Drb = p.Dribbling, Spr = p.Sprinting, Mpb = p.MustPlayBall, So = p.SentOff,
-        Jk = p.JockeyState, Rt = p.RunType, Sk = p.SkillTimer, Fq = p.FirstTouchQuality,
+        Jk = p.JockeyState, Tk = (int)p.Tackle, Tc = p.TackleClock, Rt = p.RunType, Sk = p.SkillTimer, Fq = p.FirstTouchQuality,
         Tp = p.TacticsPressMult,
         Team = p.Team, Slot = p.Slot, Role = (int)p.Role,
     };
