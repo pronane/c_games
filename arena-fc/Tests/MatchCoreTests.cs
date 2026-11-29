@@ -3005,5 +3005,119 @@ Section("M6 clip manifest provenance/root velocity");
           rn > 50 && (rc[3] + rc[4]) / (float)rn is >= .01f and <= .15f, $"{(rc[3] + rc[4]) * 100f / Math.Max(1, rn):0.0}%");
 }
 
+// ---- #352: finishing - aim, error, shot kinds, selection ----
+{
+    ShotInput Si(ShotKind k, float fin = .75f, float press = 9f, float stam = 1f, float timing = 1f, Vector2 aim = default,
+                 float facingDeg = 0f, int foot = 2, float speed = 0f, float keeperZ = 0f)
+    {
+        float a = facingDeg * MathF.PI / 180f;
+        return new ShotInput
+        {
+            Kind = k, BallPos = new Vector3(36.5f, .11f, 0f), ShooterPos = new Vector3(36.1f, 0, 0),
+            ShooterVel = new Vector3(speed, 0, 0), ShooterFacing = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)),
+            Goal = new Vector3(52.5f, 0, 0), GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
+            KeeperPos = new Vector3(51.5f, 0, keeperZ), HasKeeper = true, Finishing = fin, Stamina = stam,
+            PreferredFoot = foot, PressureDist = press, Timing = timing, Aim = aim,
+        };
+    }
+    float Spread(ShotInput i) => ShotModel.Plan(i, .5f, .5f, .5f, .5f, .5f, .5f).SpreadAngle;
+    Check("#352 shot: placement is tighter than a driven shot, power looser",
+          Spread(Si(ShotKind.Placement)) < Spread(Si(ShotKind.Control)) && Spread(Si(ShotKind.Control)) < Spread(Si(ShotKind.Power)));
+    Check("#352 shot: volleys, headers and aerial volleys are harder than a struck shot",
+          Spread(Si(ShotKind.HalfVolley)) > Spread(Si(ShotKind.Control)) && Spread(Si(ShotKind.Volley)) > Spread(Si(ShotKind.HalfVolley))
+          && Spread(Si(ShotKind.AerialVolley)) > Spread(Si(ShotKind.Volley)) && Spread(Si(ShotKind.Header)) > Spread(Si(ShotKind.Control)));
+    Check("#352 shot: a better finisher is more accurate", Spread(Si(ShotKind.Control, .9f)) < Spread(Si(ShotKind.Control, .4f)) * .6f);
+    Check("#352 shot: pressure, fatigue, poor timing, sprinting and a body turned away all widen the spread",
+          Spread(Si(ShotKind.Control, press: 1f)) > Spread(Si(ShotKind.Control)) * 1.3f
+          && Spread(Si(ShotKind.Control, stam: .1f)) > Spread(Si(ShotKind.Control)) * 1.2f
+          && Spread(Si(ShotKind.Control, timing: .3f)) > Spread(Si(ShotKind.Control)) * 1.5f
+          && Spread(Si(ShotKind.Control, speed: 8f)) > Spread(Si(ShotKind.Control)) * 1.2f
+          && Spread(Si(ShotKind.Control, facingDeg: 140f)) > Spread(Si(ShotKind.Control)) * 1.4f);
+    var rightFooter = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, -1f), foot: 1), .5f, .5f, .5f, .5f, .5f, .5f);
+    var bothFooted = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, -1f), foot: 2), .5f, .5f, .5f, .5f, .5f, .5f);
+    Check("#352 shot: placing it across with the weaker foot costs accuracy",
+          rightFooter.WeakFoot && !bothFooted.WeakFoot && rightFooter.SpreadAngle > bothFooted.SpreadAngle * 1.25f,
+          $"weak={rightFooter.WeakFoot} {rightFooter.SpreadAngle:F3} vs {bothFooted.SpreadAngle:F3}");
+    var aimL = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, 1f)), .5f, .5f, .5f, .5f, .5f, .5f);
+    var aimR = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, -1f)), .5f, .5f, .5f, .5f, .5f, .5f);
+    var aimC = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(1f, 0)), .5f, .5f, .5f, .5f, .5f, .5f);
+    Check("#352 shot: the stick aims it - across = that post, at goal = central",
+          aimL.Aimed.Z > 2.4f && aimR.Aimed.Z < -2.4f && MathF.Abs(aimC.Aimed.Z) < .4f && aimL.Aimed.Z < Mx.GoalHalfWidth,
+          $"{aimL.Aimed.Z:F2} / {aimR.Aimed.Z:F2} / {aimC.Aimed.Z:F2}");
+    Check("#352 shot: the AI goes for the bigger gap beside the keeper",
+          ShotModel.Plan(Si(ShotKind.Control, .85f, keeperZ: 1.5f), .9f, .5f, .5f, .5f, .5f, .5f).Aimed.Z < -2f
+          && ShotModel.Plan(Si(ShotKind.Control, .85f, keeperZ: -1.5f), .9f, .5f, .5f, .5f, .5f, .5f).Aimed.Z > 2f);
+    Check("#352 shot: kinds aim at their heights (low skims, chip high, header down)",
+          ShotModel.AimHeight(ShotKind.Low, Mx.GoalHeight, .5f) < .3f && ShotModel.AimHeight(ShotKind.Chip, Mx.GoalHeight, .5f) > 1.8f
+          && ShotModel.AimHeight(ShotKind.Header, Mx.GoalHeight, .9f) < .8f);
+    Check("#352 shot: the same inputs and rolls give the same target",
+          ShotModel.Plan(Si(ShotKind.Power), .3f, .6f, .2f, .7f, .4f, .9f).Target == ShotModel.Plan(Si(ShotKind.Power), .3f, .6f, .2f, .7f, .4f, .9f).Target);
+    Check("#352 shot: a defender in the lane closes the shot, one off it does not",
+          ShotModel.LaneOpen(new Vector3(36, 0, 0), new Vector3(52.5f, 0, 0), new[] { new Vector3(44, 0, .1f) }) < .6f
+          && ShotModel.LaneOpen(new Vector3(36, 0, 0), new Vector3(52.5f, 0, 0), new[] { new Vector3(44, 0, 6f) }) > .99f);
+
+    // Golden scenarios in a match: each struck kind from 16 m, both sides, keeper out of the way.
+    (int onT, int n, int sideOk, bool early) Golden(ShotStyle style, float charge, float aimY, int seeds = 12)
+    {
+        int onT = 0, n = 0, sideOk = 0; bool early = false;
+        for (int k = 0; k < seeds; k++)
+        {
+            var m = Playable(0, 8f);
+            var me = m.State.Players[0];
+            float gx = m.GoalPos(0).X, sgn = MathF.Sign(gx);
+            me.Pos = new Vector3(gx - sgn * 16f, 0, (k % 3 - 1) * 2f); me.Facing = new Vector3(sgn, 0, 0); me.Target = me.Pos;
+            m.State.Ball.Pos = me.Pos + new Vector3(sgn * .35f, Mx.BallRadius, 0); m.State.Ball.Owner = 0;
+            var gk = m.State.Players.First(q => q.IsKeeper && q.Team == 1); gk.Pos = new Vector3(gk.Pos.X, 0, 25f);
+            float y = aimY * (k % 2 == 0 ? 1 : -1);
+            m.Step(MatchEngine.Dt, new PlayerCommand { Shoot = true, Charge = charge, ShotStyle = style, Move = new Vector2(0, y) });
+            for (int i = 0; i < 40 && m.State.Ball.HasPending; i++)
+            {
+                if (m.State.Ball.Owner != 0 && m.State.Ball.HasPending) early = true;
+                float elapsed = me.ActionDuration - me.ActionTimer;
+                if (!m.State.Ball.HasPending && elapsed + 1e-3f < me.ActionContactAt) early = true;
+                m.Step(MatchEngine.Dt, PlayerCommand.None);
+            }
+            var b = m.State.Ball; float crossZ = float.NaN, crossY = 0f;
+            for (int i = 0; i < 150 && float.IsNaN(crossZ); i++)
+            {
+                m.Step(MatchEngine.Dt, PlayerCommand.None);
+                if (MathF.Abs(b.Pos.X) >= MathF.Abs(gx) - .05f) { crossZ = b.Pos.Z; crossY = b.Pos.Y; }
+                if (m.State.Phase != Phase.Play && float.IsNaN(crossZ)) { crossZ = b.Pos.Z; crossY = b.Pos.Y; }
+            }
+            n++;
+            if (MathF.Abs(crossZ) < Mx.GoalHalfWidth && crossY < Mx.GoalHeight) onT++;
+            if (MathF.Abs(y) > .2f && MathF.Sign(crossZ) == MathF.Sign(y)) sideOk++;
+        }
+        return (onT, n, sideOk, early);
+    }
+    var gPlace = Golden(ShotStyle.Auto, .25f, 1f); var gPower = Golden(ShotStyle.Auto, .95f, 1f);
+    var gFin = Golden(ShotStyle.Finesse, .6f, 1f); var gChip = Golden(ShotStyle.Chip, .5f, .6f);
+    var gLow = Golden(ShotStyle.Low, .6f, 1f); var gTriv = Golden(ShotStyle.Trivela, .6f, 1f);
+    Console.WriteLine($"  #352 golden shots from 16 m (on target / side as aimed of 12): placement {gPlace.onT}/{gPlace.sideOk}, power {gPower.onT}/{gPower.sideOk}, " +
+                      $"finesse {gFin.onT}/{gFin.sideOk}, chip {gChip.onT}/{gChip.sideOk}, low {gLow.onT}/{gLow.sideOk}, trivela {gTriv.onT}/{gTriv.sideOk}");
+    Check("#352 golden: placement goes where it is aimed far more often than an over-hit power shot",
+          gPlace.sideOk >= 10 && gPlace.onT > gPower.onT, $"placement {gPlace.onT} on target, power {gPower.onT}");
+    Check("#352 golden: every struck kind fires and mostly goes the aimed side",
+          new[] { gPlace, gFin, gLow, gTriv }.All(g => g.sideOk >= 8) && gChip.sideOk >= 6);
+    Check("#352 golden: no shot leaves the foot before the clip's contact frame",
+          !new[] { gPlace, gPower, gFin, gChip, gLow, gTriv }.Any(g => g.early));
+
+    // AI play: measured on-target and conversion rates and the shot mix.
+    int sh = 0, ot = 0, gl = 0; var byKind = new int[11];
+    foreach (int seed in new[] { 3521, 3522, 3523, 3524 })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = seed, TimeSpeed = 1f });
+        for (int t = 0; t < 60 * 60 * 6; t++) { e.State.Controlled = -1; e.Step(1f / 60f, PlayerCommand.None); }
+        sh += e.State.Shots[0] + e.State.Shots[1]; ot += e.State.ShotsOnTarget[0] + e.State.ShotsOnTarget[1];
+        gl += e.State.Score[0] + e.State.Score[1];
+        for (int i = 0; i < 11; i++) byKind[i] += e.ShotsByKind[i];
+    }
+    Console.WriteLine($"  #352 AI shots over 24 min: {sh} shots, {100f * ot / Math.Max(1, sh):0}% on target, {100f * gl / Math.Max(1, sh):0.0}% scored; mix: " +
+                      string.Join(", ", Enumerable.Range(0, 11).Where(i => byKind[i] > 0).Select(i => $"{(ShotKind)i} {byKind[i]}")));
+    Check("#352 AI: on target 25-60% (real ~33%), conversion 3-20% (real ~11%)",
+          sh > 20 && ot / (float)sh is >= .25f and <= .60f && gl / (float)sh is >= .03f and <= .20f,
+          $"{ot}/{sh} on target, {gl} goals");
+}
+
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

@@ -1591,8 +1591,16 @@ public sealed partial class MatchEngine
                 // (bars lowered again once keepers stopped parrying every shot back
                 // into play: rebounds had been half the shots - real teams take ~12 a match)
                 float bar = (pressed ? .028f : .042f) / (1f + Options.Difficulty * .08f);
-                bool chance = distGoal < 32f && xgHere > bar && Rng.Next() < .45f;
-                bool speculative = distGoal < 30f && xgHere > .02f && Rng.Next() < .06f;
+                // #352: shot selection.  What the shot can see of the goal (bodies in the
+                // lane), and a rate per second that rises with the chance - not 45% at every
+                // 0.13 s decision once the position passed the bar (~3.5 shots a second,
+                // ~140 a match against ~25 in real football).
+                Span<Vector3> lane = stackalloc Vector3[S.Players.Length]; int nl = 0;
+                foreach (var q in S.Players) if (q.Team != p.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
+                float xgEff = xgHere * ShotModel.LaneOpen(ball.Pos, goal, lane[..nl]);
+                float perSec = xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f;
+                bool chance = distGoal < 32f && Rng.Next() < perSec * .13f;
+                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < .006f;
                 if (chance || speculative)
                 {
                     float power = distGoal < 12f ? Rng.Range(.42f, .72f) : Rng.Range(.58f, .92f);
@@ -2142,7 +2150,10 @@ public sealed partial class MatchEngine
                 if (d > 18f) score -= 4f + (d - 18f) * .60f;
                 else score += MathF.Max(0f, 12f - d) * .35f;
             }
-            if (Options.Offside && IsOffside(q, from)) score -= 30f;
+            // #352 follow-on: an AI passer doesn't pick a team-mate standing offside (it
+            // played them in whenever nothing else scored higher: ~42 offsides a match,
+            // real 2-6).  A human's aimed pass still goes where it is aimed.
+            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 30f; }
             // AI build-up looks for the winger in the final 40 m (to get crosses in).
             if (!hasAim && !laneBlocked && MathF.Abs(q.Pos.Z) > Mx.HalfWidth * .45f
                 && MathF.Abs(GoalPos(from.Team).X - q.Pos.X) < 40f) score += 2.5f;
@@ -2454,44 +2465,21 @@ public sealed partial class MatchEngine
             timingQuality = timingDist < 0.075f ? 1f : timingDist < 0.15f ? 0.8f : timingDist < 0.25f ? 0.5f : 0.3f;
             p.ShotTimingQuality = timingQuality;
         }
-        // Phase 3: weak foot — if shot is on the "wrong" side, accuracy penalty.
-        float weakFootPenalty = 1f;
-        if (Options.WeakFoot && p.PreferredFoot != 2)
-        {
-            // Determine foot based on ball position relative to player facing
-            float footSide = (target.Z - b.Pos.Z) * MathF.Sign(p.Facing.X);
-            int shotFoot = footSide > 0 ? 1 : 0; // 0=left, 1=right
-            if (shotFoot != p.PreferredFoot)
-                weakFootPenalty = 1.4f; // 40% more error with weak foot
-        }
-        // Aim for the corners when skill is high (placement) or power (far post).
-        float cornerBias = shotType == ShotType.Placement || shotType == ShotType.Finesse || shotType == ShotType.Trivela ? .9f : .6f;
-        target.Z = MathF.Sign(target.Z) * Mx.Lerp(Mx.GoalHalfWidth * .2f, Mx.GoalHalfWidth * .86f, p.Spec.Shooting * cornerBias * Rng.Next());
-        // The stick aims the shot: across the goal = that post (the side used to be
-        // random, so "aim with the left stick" did nothing).
-        if (aim.LengthSquared() > .1f && MathF.Abs(aim.Y) > .2f)
-            target.Z = MathF.Sign(aim.Y) * Mx.Lerp(Mx.GoalHalfWidth * .45f, Mx.GoalHalfWidth * .86f, MathF.Min(1f, MathF.Abs(aim.Y) + p.Spec.Shooting * .3f));
-        else if (aim.LengthSquared() > .1f)
-            target.Z *= .35f;                                      // stick straight at goal: aim central
-        if (shotType == ShotType.Chip) target.Y = Mx.GoalHeight * .8f;
-        if (shotType == ShotType.Low) target.Y = .2f;
+        // (Phase 3 weak foot: now ShotModel.WeakFoot, applied to the spread.)
+        // #352: aim and error from ShotModel - the stick, or for the AI the bigger gap
+        // beside the keeper; spread from finishing, kind of finish, weak foot, body shape,
+        // balance, pressure, fatigue and timing.  (The side used to be a coin toss and the
+        // keeper's position was ignored: a third of AI shots went within 0.5 m of him.)
+        NearestOpponent(p, out float shotPress);
+        var plan = ShotModel.Plan(ShotInputFor(p, KindOf(shotType), shotPress, timingQuality, aim),
+                                  Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next());
+        LastShotPlan = plan;
+        ShotsByKind[(int)KindOf(shotType)]++; _lastShotKind = (int)KindOf(shotType);
+        target = plan.Target;
+        if (shotType == ShotType.Chip) target.Y = MathF.Max(target.Y, Mx.GoalHeight * .7f);
         Vector3 dir = Mx.FlatDir(b.Pos, target);
         float dist = Mx.FlatDist(b.Pos, target);
-        // A defender closing in hurries the strike (shots ignored pressure: 52% were
-        // on target against ~33% in real football, and goal kicks were rare).
-        NearestOpponent(p, out float shotPress);
-        float hurried = Mx.Clamp(1f - (shotPress - .8f) / 2.7f, 0f, 1f);
-        float err = (1f - p.Spec.Shooting) * 3.4f + (isVolley ? 1.2f : 0f) + MathF.Max(0f, dist - 18f) * .08f + hurried * 1.0f;
-        // Placement/finesse shots are more accurate; power shots less so.
-        if (shotType == ShotType.Placement) err *= .6f;
-        if (shotType == ShotType.Finesse) err *= .5f;
-        if (shotType == ShotType.Trivela) err *= .7f;          // harder to strike cleanly
-        if (shotType == ShotType.Power) err *= 1.3f;
-        err *= weakFootPenalty;
-        err *= (2f - timingQuality); // poor timing = more error
-        // Keep the AI's placement error realistic without biasing routine shots
-        // outside the frame; the previous 0.16 multiplier yielded only 3% conversion.
-        dir = Mx.Norm(dir + new Vector3(0, 0, Rng.Signed() * err * .13f));
+        float err = 0f;
         float power = Mx.Lerp(17f, 31f, charge) * Mx.Lerp(.82f, 1.12f, p.Spec.Shooting);
         if (shotType == ShotType.Placement) power *= .75f;
         if (shotType == ShotType.Finesse) power *= .8f;
@@ -2515,17 +2503,11 @@ public sealed partial class MatchEngine
             // Aimed height by shot type, then what goes wrong: over-hitting (charge
             // past .85) leans back and lifts it, bad timing scatters it, sprinting
             // through the shot gets under it, the weak foot is less clean.
-            float hT = shotType switch
-            {
-                ShotType.Placement => target.Y * .55f,
-                ShotType.Finesse or ShotType.Trivela => Mx.Lerp(.9f, 2.1f, Rng.Next()),
-                _ => target.Y,
-            };
+            // (#352: aimed height, timing, weak foot and balance are in the ShotModel plan.)
+            float hT = target.Y;
             float overHit = MathF.Max(0f, charge - .85f) / .15f;
             hT += overHit * Rng.Range(.5f, 2.4f) * (1f + dist / 30f);   // worse from range
-            hT += Rng.Signed() * (1f - timingQuality) * 1.1f;
             if (p.Sprinting) hT += .3f;
-            hT += Rng.Signed() * (weakFootPenalty - 1f) * .8f;
             hT = MathF.Max(.12f, hT);
             float tFlight = dist / MathF.Max(8f, power) * 1.06f;
             float vy = (hT - b.Pos.Y) / tFlight - .5f * Mx.Gravity * tFlight;
@@ -3659,6 +3641,7 @@ public sealed partial class MatchEngine
 
     private void Goal(int side)
     {
+        if (_lastShotKind >= 0) GoalsByKind[_lastShotKind]++;
         AddStoppage(30f);
         State.Score[side]++;
         State.GoalScorer = State.Ball.LastTouch;
@@ -3752,7 +3735,15 @@ public sealed partial class MatchEngine
             {
                 // AI winners don't try to cushion a high ball: attackers go for goal,
                 // defenders head it clear, everyone else heads it on.
-                if (Mx.FlatDist(w.Pos, GoalPos(w.Team)) < 18f) { FirstTimeStrike(w, true, Rng.Range(.45f, .9f), Vector2.Zero); return; }
+                // #352: shoot first time only when it is worth it (xG after bodies in the lane),
+                // not from anywhere inside 18 m (~54 headers and volleys a match, real ~6).
+                if (Mx.FlatDist(w.Pos, GoalPos(w.Team)) < 18f)
+                {
+                    Span<Vector3> lane = stackalloc Vector3[State.Players.Length]; int nl = 0;
+                    foreach (var q in State.Players) if (q.Team != w.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
+                    float xgFt = XgFrom(w.Pos, w.Team, false) * ShotModel.LaneOpen(b.Pos, GoalPos(w.Team), lane[..nl]) * (b.Pos.Y > 1.25f ? .55f : .8f);
+                    if (xgFt > .12f || Rng.Next() < .10f) { FirstTimeStrike(w, true, Rng.Range(.45f, .9f), Vector2.Zero); return; }
+                }
                 if (Mx.FlatDist(w.Pos, OwnGoalPos(w.Team)) < Mx.HalfLength) { HeaderClearance(w); if (b.HasPending) return; }
                 FirstTimeStrike(w, false, .5f, Vector2.Zero);
                 return;
@@ -4030,6 +4021,37 @@ public sealed partial class MatchEngine
     {
         "overlap" => 1, "underlap" => 2, "decoy" => 3, _ => 4,
     };
+
+    /// <summary>The last shot's plan (aim, error spread): diagnostics for tests.</summary>
+    public ShotPlan LastShotPlan;
+    /// <summary>Diagnostics: shots and goals by ShotKind (engine-side, never affects play).</summary>
+    public readonly int[] ShotsByKind = new int[11], GoalsByKind = new int[11];
+    private int _lastShotKind = -1;
+
+    private static ShotKind KindOf(ShotType t) => t switch
+    {
+        ShotType.Placement => ShotKind.Placement,
+        ShotType.Power => ShotKind.Power,
+        ShotType.Finesse => ShotKind.Finesse,
+        ShotType.Trivela => ShotKind.Trivela,
+        ShotType.Chip => ShotKind.Chip,
+        ShotType.Low => ShotKind.Low,
+        ShotType.Volley => ShotKind.Volley,
+        _ => ShotKind.Control,
+    };
+
+    private ShotInput ShotInputFor(PlayerState p, ShotKind kind, float pressDist, float timing, Vector2 aim)
+    {
+        var keeper = State.Players.FirstOrDefault(q => q.IsKeeper && !q.SentOff && q.Team != p.Team);
+        return new ShotInput
+        {
+            Kind = kind, BallPos = State.Ball.Pos, ShooterPos = p.Pos, ShooterVel = p.Vel, ShooterFacing = p.Facing,
+            Goal = GoalPos(p.Team), GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
+            KeeperPos = keeper?.Pos ?? Vector3.Zero, HasKeeper = keeper != null,
+            Finishing = p.Spec.Shooting, Stamina = p.Stamina, PreferredFoot = Options.WeakFoot ? p.PreferredFoot : 2,
+            PressureDist = pressDist, Timing = timing, Aim = aim,
+        };
+    }
 
     private float ShotXg(PlayerState p, Vector3 target)
     {
