@@ -116,7 +116,12 @@ void game_select_player(GameState *game, int player_index);
 
 static void sync_selected_player(GameState *game)
 {
-    GamePlayer *player = &game->players[0][game->selected_player];
+    GamePlayer *player;
+    if (game->selected_player < 0 || game->selected_player >= GAME_TEAM_SIZE) {
+        game->has_ball = 0;
+        return;
+    }
+    player = &game->players[0][game->selected_player];
     game->player_x = player->x;
     game->player_z = player->z;
     game->facing_x = player->facing_x;
@@ -2541,81 +2546,84 @@ void game_update(GameState *game, GameInput input, float delta_time)
 
     update_actions(game, delta_time, &release_flight_dt);
     sync_selected_player(game);
-    controlled = &game->players[0][game->selected_player];
-    busy = player_busy(controlled);
-    if (controlled->jump_time > 0.0f) {
-        controlled->jump_time -= delta_time;
-        if (controlled->jump_time < 0.0f) controlled->jump_time = 0.0f;
-    }
-    if (input.high_field && !game->has_ball && controlled->jump_time <= 0.0f)
-        controlled->jump_time = 0.75f;
-    move_length = sqrtf(input.move_x * input.move_x + input.move_z * input.move_z);
-    if (move_length > 1.0f) {
-        input.move_x /= move_length;
-        input.move_z /= move_length;
-        move_length = 1.0f;
-    }
-    if (game->pickup_team == 0 &&
-        game->pickup_player == game->selected_player)
-        move_length = 0.0f;
-
-    if (input.jockey && !game->has_ball && game->ball_team == 1 && game->ball_player >= 0 &&
-        !game->restart_pending && !busy) {
-        /* shadow the carrier about 2 m goal-side; the stick only shades him across */
-        const GamePlayer *a = &game->players[1][game->ball_player];
-        float gx = 0.0f - a->x, gz = GAME_PITCH_WIDTH * 0.5f - a->z;
-        float gl = sqrtf(gx * gx + gz * gz);
-        float tx, tz, dx, dz, d, step, speed;
-        if (gl < 0.01f) gl = 0.01f;
-        tx = a->x + gx / gl * 2.05f + input.move_x * 1.6f;
-        tz = a->z + gz / gl * 2.05f + input.move_z * 1.6f;
-        dx = tx - controlled->x; dz = tz - controlled->z;
-        d = sqrtf(dx * dx + dz * dz);
-        speed = JOCKEY_SPEED * stamina_scale(controlled);
-        if (d > 0.35f) {
-            step = fminf(speed * delta_time, d);
-            controlled->x = clampf(controlled->x + dx / d * step, 1.0f, GAME_PITCH_LENGTH - 1.0f);
-            controlled->z = clampf(controlled->z + dz / d * step, 1.0f, GAME_PITCH_WIDTH - 1.0f);
-            controlled->movement = clampf(step / (PLAYER_SPEED * delta_time), 0.0f, 0.85f);
-        } else controlled->movement *= 0.5f;
-        dx = a->x - controlled->x; dz = a->z - controlled->z;
-        d = sqrtf(dx * dx + dz * dz);
-        if (d > 0.05f) { controlled->facing_x = dx / d; controlled->facing_z = dz / d; }
-        move_length = 0.0f;   /* the stick has been used as a shade, not a sprint */
-    }
-    if (move_length > 0.01f) {
-        float speed = (input.sprint ? SPRINT_SPEED : PLAYER_SPEED) *
-                      (game->has_ball ? 0.95f : 1.0f) * (busy ? 0.3f : 1.0f) *
-                      stamina_scale(controlled);
-        controlled->facing_x = input.move_x / move_length;
-        controlled->facing_z = input.move_z / move_length;
-        if (game->restart_pending && game->has_ball) {
-            controlled->movement = 0.0f;          /* free taker: aim only */
-        } else {
-            float step = speed * move_length * delta_time;
-            int rhythm = game->solo_rhythm && game->has_ball && !game->restart_pending &&
-                         controlled->action == GAME_ACT_NONE &&
-                         !input.kick && !input.kick_low && !input.kick_high &&
-                         !input.kick_long && !input.handpass &&
-                         game_solo_rhythm_due(game);
-            controlled->movement = move_length;
-            controlled->x = clampf(controlled->x + controlled->facing_x * step,
-                                   1.0f, GAME_PITCH_LENGTH - 1.0f);
-            controlled->z = clampf(controlled->z + controlled->facing_z * step,
-                                   1.0f, GAME_PITCH_WIDTH - 1.0f);
-            if (rhythm) {
-                /* step 4: toe-tap, or bounce when that is the legal one */
-                if (!game->last_was_bounce) {
-                    if (!start_bounce(game, 0, controlled)) return;
-                } else start_solo(game, controlled);
-            } else if (game->has_ball && count_steps(game, step)) {
-                sync_selected_player(game);
-                award_free(game, 1, controlled->x, controlled->z, GAME_EVENT_FOUR_STEPS);
-                return;
-            }
+    controlled = (game->selected_player >= 0 && game->selected_player < GAME_TEAM_SIZE)
+                     ? &game->players[0][game->selected_player] : NULL;
+    busy = controlled ? player_busy(controlled) : 0;
+    if (controlled) {
+        if (controlled->jump_time > 0.0f) {
+            controlled->jump_time -= delta_time;
+            if (controlled->jump_time < 0.0f) controlled->jump_time = 0.0f;
         }
-    } else {
-        controlled->movement *= 0.2f;
+        if (input.high_field && !game->has_ball && controlled->jump_time <= 0.0f)
+            controlled->jump_time = 0.75f;
+        move_length = sqrtf(input.move_x * input.move_x + input.move_z * input.move_z);
+        if (move_length > 1.0f) {
+            input.move_x /= move_length;
+            input.move_z /= move_length;
+            move_length = 1.0f;
+        }
+        if (game->pickup_team == 0 &&
+            game->pickup_player == game->selected_player)
+            move_length = 0.0f;
+
+        if (input.jockey && !game->has_ball && game->ball_team == 1 && game->ball_player >= 0 &&
+            !game->restart_pending && !busy) {
+            /* shadow the carrier about 2 m goal-side; the stick only shades him across */
+            const GamePlayer *a = &game->players[1][game->ball_player];
+            float gx = 0.0f - a->x, gz = GAME_PITCH_WIDTH * 0.5f - a->z;
+            float gl = sqrtf(gx * gx + gz * gz);
+            float tx, tz, dx, dz, d, step, speed;
+            if (gl < 0.01f) gl = 0.01f;
+            tx = a->x + gx / gl * 2.05f + input.move_x * 1.6f;
+            tz = a->z + gz / gl * 2.05f + input.move_z * 1.6f;
+            dx = tx - controlled->x; dz = tz - controlled->z;
+            d = sqrtf(dx * dx + dz * dz);
+            speed = JOCKEY_SPEED * stamina_scale(controlled);
+            if (d > 0.35f) {
+                step = fminf(speed * delta_time, d);
+                controlled->x = clampf(controlled->x + dx / d * step, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+                controlled->z = clampf(controlled->z + dz / d * step, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+                controlled->movement = clampf(step / (PLAYER_SPEED * delta_time), 0.0f, 0.85f);
+            } else controlled->movement *= 0.5f;
+            dx = a->x - controlled->x; dz = a->z - controlled->z;
+            d = sqrtf(dx * dx + dz * dz);
+            if (d > 0.05f) { controlled->facing_x = dx / d; controlled->facing_z = dz / d; }
+            move_length = 0.0f;   /* the stick has been used as a shade, not a sprint */
+        }
+        if (move_length > 0.01f) {
+            float speed = (input.sprint ? SPRINT_SPEED : PLAYER_SPEED) *
+                          (game->has_ball ? 0.95f : 1.0f) * (busy ? 0.3f : 1.0f) *
+                          stamina_scale(controlled);
+            controlled->facing_x = input.move_x / move_length;
+            controlled->facing_z = input.move_z / move_length;
+            if (game->restart_pending && game->has_ball) {
+                controlled->movement = 0.0f;          /* free taker: aim only */
+            } else {
+                float step = speed * move_length * delta_time;
+                int rhythm = game->solo_rhythm && game->has_ball && !game->restart_pending &&
+                             controlled->action == GAME_ACT_NONE &&
+                             !input.kick && !input.kick_low && !input.kick_high &&
+                             !input.kick_long && !input.handpass &&
+                             game_solo_rhythm_due(game);
+                controlled->movement = move_length;
+                controlled->x = clampf(controlled->x + controlled->facing_x * step,
+                                       1.0f, GAME_PITCH_LENGTH - 1.0f);
+                controlled->z = clampf(controlled->z + controlled->facing_z * step,
+                                       1.0f, GAME_PITCH_WIDTH - 1.0f);
+                if (rhythm) {
+                    /* step 4: toe-tap, or bounce when that is the legal one */
+                    if (!game->last_was_bounce) {
+                        if (!start_bounce(game, 0, controlled)) return;
+                    } else start_solo(game, controlled);
+                } else if (game->has_ball && count_steps(game, step)) {
+                    sync_selected_player(game);
+                    award_free(game, 1, controlled->x, controlled->z, GAME_EVENT_FOUR_STEPS);
+                    return;
+                }
+            }
+        } else {
+            controlled->movement *= 0.2f;
+        }
     }
 
     sync_selected_player(game);
@@ -2642,7 +2650,7 @@ void game_update(GameState *game, GameInput input, float delta_time)
     }
 
     if (game->restart_pending) {
-        int solo_go = game->restart_type == GAME_RESTART_FREE && input.solo &&
+        int solo_go = controlled && game->restart_type == GAME_RESTART_FREE && input.solo &&
                       game->has_ball &&
                       (game->mark_play_on ||
                        controlled->x < GAME_PITCH_LENGTH - GAME_KICKOUT_LINE);
@@ -2662,7 +2670,7 @@ void game_update(GameState *game, GameInput input, float delta_time)
         }
     }
 
-    if (game->has_ball && !busy) {
+    if (controlled && game->has_ball && !busy) {
         int action = restart_kick_action(game);
         /* power > 0 comes from the 3D frontend (charge bar + aim assist);
          * power == 0 keeps the original fixed kick values. */
@@ -2688,7 +2696,7 @@ void game_update(GameState *game, GameInput input, float delta_time)
         } else if (input.bounce && controlled->action == GAME_ACT_NONE) {
             if (!start_bounce(game, 0, controlled)) return;
         }
-    } else if (input.tackle && game->ball_team == 1 && !busy &&
+    } else if (controlled && input.tackle && game->ball_team == 1 && !busy &&
                controlled->tackle_cooldown <= 0.0f && game->protect_time <= 0.0f &&
                !game->restart_pending &&
                distance_squared(controlled->x, controlled->z,
@@ -2730,7 +2738,7 @@ void game_update(GameState *game, GameInput input, float delta_time)
         }
     }
 
-    if (input.special && !game->has_ball && !busy && game->selected_player != 0 &&
+    if (controlled && input.special && !game->has_ball && !busy && game->selected_player != 0 &&
         !game->restart_pending && controlled->action == GAME_ACT_NONE) {
         /* special move: hook or head hit - lands on the contact frame, straight red */
         begin_action(controlled, frand01(game) < 0.5f ? GAME_ACT_HOOK : GAME_ACT_HEAD_HIT);
