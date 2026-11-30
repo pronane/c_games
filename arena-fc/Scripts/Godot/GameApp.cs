@@ -405,7 +405,7 @@ public partial class GameApp : Node3D
         bool isTraining = Mode == GameMode.Training || Mode == GameMode.PracticeArena || Mode == GameMode.SkillGames;
         var opts = new MatchOptions
         {
-            TeamSize = Options.TeamSize, HalfMinutes = Options.HalfMinutes, TimeSpeed = Options.TimeSpeed,
+            TeamSize = Options.TeamSize, HalfMinutes = Options.HalfMinutes, TimeSpeed = Options.TimeSpeed, Pace = Options.Pace,
             Difficulty = Options.Difficulty,
             Offside = isTraining ? false : Options.Offside,
             Fouls = isTraining ? false : Options.Fouls,
@@ -508,7 +508,7 @@ public partial class GameApp : Node3D
         _online?.Close();
         _online = new OnlineMatch(new MatchOptions
         {
-            TeamSize = Options.TeamSize, Seed = Options.Seed, TimeSpeed = Options.TimeSpeed,
+            TeamSize = Options.TeamSize, Seed = Options.Seed, TimeSpeed = Options.TimeSpeed, Pace = Options.Pace,
             HalfMinutes = Options.HalfMinutes, Difficulty = Options.Difficulty,
             HomeClub = Options.HomeClub, AwayClub = Options.AwayClub,
             HomeFormation = Options.HomeFormation, AwayFormation = Options.AwayFormation,
@@ -555,7 +555,7 @@ public partial class GameApp : Node3D
         var o = online.Options;
         view.Init(new MatchOptions
         {
-            TeamSize = o.TeamSize, HalfMinutes = o.HalfMinutes, TimeSpeed = o.TimeSpeed,
+            TeamSize = o.TeamSize, HalfMinutes = o.HalfMinutes, TimeSpeed = o.TimeSpeed, Pace = o.Pace,
             Difficulty = o.Difficulty, Offside = true, Fouls = true,
             HomeClub = o.HomeClub, AwayClub = o.AwayClub, Seed = o.Seed,
             HomeFormation = o.HomeFormation, AwayFormation = o.AwayFormation,
@@ -637,6 +637,10 @@ public partial class GameApp : Node3D
         v.AddChild(Ui.Combo(new[] { "Short · 6 min", "Standard · 12 min (FC 25)", "Long · 20 min" },
             Options.TimeSpeed >= 12f ? 0 : Options.TimeSpeed >= 6f ? 1 : 2,
             i => Options.TimeSpeed = i == 0 ? 15f : i == 1 ? 7.5f : 4.5f));
+        v.AddChild(Ui.Lbl("GAME PACE", 15, Ui.Sub));
+        // Pace profiles side by side: FC 25's quicker movement, or real football's.
+        v.AddChild(Ui.Combo(new[] { "FC 25", "Real football" }, (int)Options.Pace,
+            i => Options.Pace = (PaceProfile)i));
         v.AddChild(Ui.Lbl("AI DIFFICULTY", 15, Ui.Sub));
         v.AddChild(Ui.Combo(new[] { "Amateur", "Professional", "World class", "Legendary" }, Options.Difficulty, i => Options.Difficulty = i));
         v.AddChild(Ui.Lbl("HOME / AWAY CLUB", 15, Ui.Sub));

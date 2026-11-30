@@ -2,6 +2,8 @@
 const { app, BrowserWindow } = require('electron');
 const { writeFileSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { createCaptureServer } = require('./capture_server.cjs');
 const { captureBudget, deadlineReason } = require('./capture_budget.cjs');
 const { validateTimingReport } = require('./live_timing_validation.cjs');
 const output = process.argv[2];
@@ -9,18 +11,25 @@ const budget = captureBudget(840000, 120000);
 const started = Date.now();
 let lastProgress = started, lastFrames = -1;
 let progress = null;
+const recent = [];
 mkdirSync(path.dirname(output), { recursive: true });
 const persist = (outcome, error = null) => {
-  const state = { outcome, error, budget, wallSeconds: (Date.now() - started) / 1000, progress };
+  const state = { outcome, error, budget, wallSeconds: (Date.now() - started) / 1000, progress, browser: recent };
   writeFileSync(path.join(path.dirname(output), 'status.json'), JSON.stringify(state, null, 2));
   return state;
 };
+const annotate = (level, title, text) => {
+  const escaped = String(text).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  console.log(`::${level} title=${title}::${escaped}`);
+};
+function fail(error) {
+  annotate('error', 'Aussie live timing failed', JSON.stringify(persist('failed', String(error))));
+  app.exit(1);
+}
 persist('starting');
-const { setTimeout: delay } = require('node:timers/promises');
-const { createCaptureServer } = require('./capture_server.cjs');
-
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 app.commandLine.appendSwitch('use-angle', 'swiftshader');
+app.commandLine.appendSwitch('disable-gpu-sandbox');
 app.disableHardwareAcceleration();
 
 app.whenReady().then(async () => {
@@ -31,17 +40,20 @@ app.whenReady().then(async () => {
   });
   const win = new BrowserWindow({ width: 1440, height: 810, useContentSize: true,
     webPreferences: { sandbox: true, backgroundThrottling: false } });
-  win.webContents.on('render-process-gone', (_event, details) => {
-    console.error('Renderer exited:', details.reason);
-    persist('renderer-exited', details.reason);
-    app.exit(1);
+  win.webContents.on('console-message', (_event, _level, message) => {
+    recent.push(String(message).slice(0, 350));
+    if (recent.length > 8) recent.shift();
   });
-  win.webContents.on('console-message', (_event, level, message) => {
-    if (level >= 2) console.error('Renderer:', message);
-  });
-  await win.loadURL(`http://127.0.0.1:${server.address().port}/?liveTiming=1`);
+  win.webContents.on('render-process-gone', (_event, details) => fail(`Renderer exited: ${details.reason}`));
+  await win.loadURL(`http://127.0.0.1:${server.address().port}/index.html?liveTiming=1`);
   while (true) {
-    progress = await win.webContents.executeJavaScript('window.__liveTimingProgress ?? null');
+    const status = await win.webContents.executeJavaScript(`({
+      report: window.__liveTiming ?? null,
+      progress: window.__liveTimingProgress ?? null,
+      error: window.__liveTimingError ?? null,
+    })`);
+    if (status.error) throw new Error(`Game boot failed: ${status.error}`);
+    progress = status.progress;
     if (Number.isInteger(progress?.frames) && progress.frames > lastFrames) {
       lastFrames = progress.frames;
       lastProgress = Date.now();
@@ -49,19 +61,16 @@ app.whenReady().then(async () => {
     }
     const reason = deadlineReason(Date.now(), started, lastProgress, budget);
     if (reason) throw new Error(reason);
-    const report = await win.webContents.executeJavaScript('window.__liveTiming ?? null');
+    const report = status.report;
     if (report) {
       validateTimingReport(report);
       const { samples, ...summary } = report;
-      writeFileSync(process.argv[2], JSON.stringify(report, null, 2) + '\n');
+      writeFileSync(output, JSON.stringify(report, null, 2) + '\n');
       persist('complete');
-      console.log(`::notice title=Aussie live timing::${JSON.stringify(summary)}`);
+      annotate('notice', 'Aussie live timing', JSON.stringify(summary));
       app.exit(0);
       return;
     }
-    await delay(2000);
+    await delay(10_000);
   }
-}).catch(error => {
-  console.error(`::error title=Aussie live timing failed::${JSON.stringify(persist('failed', String(error))).replace(/%/g, '%25')}`);
-  app.exit(1);
-});
+}).catch(fail);

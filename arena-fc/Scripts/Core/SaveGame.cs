@@ -20,6 +20,7 @@ public sealed class SettingsDto
     public int TeamSize = 11;
     public float HalfMinutes = 45f;
     public float TimeSpeed = 7.5f;          // #348: FC 25's 6-minute halves
+    public int Pace;                        // PaceProfile: 0 FC 25 (default), 1 real football
     public int Difficulty = 1;
     public int HomeClub;
     public int AwayClub = 1;
@@ -41,7 +42,7 @@ public sealed class SettingsDto
 
     public void CopyFrom(MatchOptions o, Tactics t)
     {
-        TeamSize = o.TeamSize; HalfMinutes = o.HalfMinutes; TimeSpeed = o.TimeSpeed;
+        TeamSize = o.TeamSize; HalfMinutes = o.HalfMinutes; TimeSpeed = o.TimeSpeed; Pace = (int)o.Pace;
         Difficulty = o.Difficulty; HomeClub = o.HomeClub; AwayClub = o.AwayClub;
         HomeFormation = o.HomeFormation; AwayFormation = o.AwayFormation;
         Offside = o.Offside; Fouls = o.Fouls; TimedFinishing = o.TimedFinishing; WeakFoot = o.WeakFoot;
@@ -55,6 +56,7 @@ public sealed class SettingsDto
         o.TeamSize = TeamSize is 5 or 7 or 11 ? TeamSize : 11;
         o.HalfMinutes = Math.Clamp(HalfMinutes, 1f, 120f);
         o.TimeSpeed = Math.Clamp(TimeSpeed, 1f, 90f);
+        o.Pace = Enum.IsDefined(typeof(PaceProfile), Pace) ? (PaceProfile)Pace : PaceProfile.Fc25;
         o.Difficulty = Math.Clamp(Difficulty, 0, 3);
         o.HomeClub = Math.Clamp(HomeClub, 0, Clubs.All.Length - 1);
         o.AwayClub = Math.Clamp(AwayClub, 0, Clubs.All.Length - 1);

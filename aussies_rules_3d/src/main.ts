@@ -661,6 +661,7 @@ class Game {
       Object.assign(window, { __liveTimingProgress: {
         frames: this.timingFrames, warmup: TIMING_WARMUP,
         samples: this.timingSamples.length, expectedSamples: TIMING_FRAMES,
+        players, asset: this.timingAsset,
       } });
       if (this.timingSamples.length === TIMING_FRAMES) {
         const canvas = this.world.renderer.domElement;
@@ -1054,6 +1055,7 @@ function toHumanIntent(f: InputFrame): HumanIntent {
 // Kick off
 const game = new Game();
 game.boot().catch((err) => {
+  if (LIVE_TIMING) Object.assign(window, { __liveTimingError: String(err) });
   console.error(err);
   const load = document.getElementById('loadtext');
   if (load) load.textContent = `Failed to start: ${String(err)}`;

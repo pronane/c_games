@@ -10,6 +10,7 @@ All of these run on every PR in `.github/workflows/arena-fc-quality.yml`. The sa
 |---|---|---|
 | Performance | `dotnet run -c Release --project Tests/Benchmarks -- perf --out perf.json --reps 5` | 11v11, 3 seeds × 3,600 ticks; CPU time, median of runs; base and head alternate on one runner |
 | Gameplay | `dotnet run -c Release --project Tests/Benchmarks -- gameplay --out gameplay.json --matches 64` | 11v11, seeds 4100–4163, full matches at FC 25's clock (TimeSpeed 7.5: 6-minute halves, 12 real minutes), judged as per-match totals against FC 25 ranges (v2) |
+| Gameplay, real-football pace | `dotnet run -c Release --project Tests/Benchmarks -- gameplay --profile real --out gameplay_real.json --matches 64` | same seeds, full 90-minute matches at real time (TimeSpeed 1) with real-football movement (`PaceProfile.RealFootball`), judged against the real-football ranges (`gameplay_real`) |
 | Ball physics and dribbling | written into `gameplay.json` (`ball_physics`, `dribble`) | ramp roll from 3.43 m/s; stops from 5, 10 and 20 m/s; skid from 10 m/s; first match's carries above 5.5 m/s |
 | Graphics | `GODOT=... bash Tools/graphics_shots.sh OUT opengl3`, then `python3 Tools/graphics_benchmark.py measure --shots OUT --glb Data/models/soccer_player.glb --out graphics.json` | seed 2026; broadcast and shoulder shots staged at kick-off (`--freeze-sim`); player and face close-ups |
 | Recording | Godot movie maker, 600 frames at 30 fps, 1280×720 | 11v11, seed 2026, AI vs AI |
@@ -101,7 +102,30 @@ Tolerance = 0.53 × the per-match standard deviation over 64 matches at TimeSpee
 
 **By this yardstick:** passes, fouls, cards and possession are in range. Arena FC is **short of chances** (goals, shots, corners) and has **too many offsides**, so those are the next targets.
 
+## Version 3 numbers (30 Nov 2026): pace profiles side by side
+Owner decision: keep FC 25 as the default and keep the original real-football pace as its own profile, each judged against its own yardstick. An eFootball 25 profile joins when its reference footage is measured. The game menu has a **Game pace** choice (FC 25 / Real football), saved with the settings.
+
+CI runs both profiles for base and head. FC 25 numbers and ranges are as in v2. The real-football profile uses the v1 bands and tolerances (`gameplay_real` in `Tools/benchmark_targets.json`):
+
+| stat | real football | Arena FC, real pace | tolerance |
+|---|---|---|---|
+| goals | 2–3.5 | 9.0 | 1.8 |
+| shots | 20–30 | 91.8 | 10.1 |
+| shots on target | 7–11 | 40.6 | 8.1 |
+| xG | 2.2–3.4 | 10.4 | 1.9 |
+| passes | 700–1100 | 1861 | 26.5 |
+| tackles | 25–45 | 28.5 | 24.8 |
+| fouls | 16–26 | 18.7 | 3.2 |
+| cards | 2–5 | 7.6 | 1.5 |
+| corners | 8–12 | 7.1 | 2.65 |
+| offsides | 2–6 | 37.0 | 2.8 |
+| home possession % | 40–60 | 46.4 | 1.0 |
+| out of play | 55–80 | 125 | 8.0 |
+
+**By this yardstick:** tackles, fouls and possession are in range; at real time the game is still about 3× too frantic (chances, passes, offsides). The first PR on v3 reports the real-pace table without gating it, because its base had no real-pace profile.
+
 ## History
+- **v3 (30 Nov 2026).** Pace profiles side by side: FC 25 (default) and real football, each with its own yardstick.
 - **v2 (30 Nov 2026).** FC 25 per-match yardstick at FC 25's clock and pace (#348). The first PR on v2 reports gameplay without gating it, because its base ran at the old clock.
 - **v1 (29 Nov 2026).** Real-time 64-match gameplay benchmark (#410); staged graphics shots, with camera-aware comparison (#466); ball and dribble checks arrive with #401 and #349.
 - **Before:**
