@@ -26,6 +26,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "clip_sha256": "452580978f1bcad5e357b6997d20e6684ddc1149a76dc1e97286d313496ed320",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -59,6 +60,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/walk.json",
+      "clip_sha256": "5b01e43e60147ead027be36df1ba8a4cc05eed1dc04904fa9129f50f1c9bd445",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -92,6 +94,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/run.json",
+      "clip_sha256": "5927296f30c777333b031c9f5ec9405f615a37e679cae5f5c389af89db1e2f0a",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -125,6 +128,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sprint.json",
+      "clip_sha256": "dd63de906f6679c38a41c55c07de8805fd19140fc44b9376194eecdd6f31fd78",
       "meshy": {
         "prompt": "",
         "mode": "swift",
@@ -162,6 +166,7 @@
       },
       "seconds_until_contact": 0.6572,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_solo.json",
+      "clip_sha256": "5453339acbaa9f747599f5e04ea7454011c6e420c1f2ef30c0b2be4d6f0f5dfc",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands runs in a straight line doing the solo: holds the stick out in front at waist height with its flat end level, and bounces the small ball up and down on it while running at a jog. No turning.",
         "mode": "swift",
@@ -196,6 +201,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_strike.json",
+      "clip_sha256": "89976387797ef82ec1119e4bfeec1d072cdaa8a04ecf21c286f49121e024c2a9",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, strikes from the hand: stands side-on, tosses the ball up with the left hand, takes the stick back over the right shoulder and swings it through hard across the body, following through high over the left shoulder.",
         "mode": "swift",
@@ -230,6 +236,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_ground_strike.json",
+      "clip_sha256": "1db03ba293f2644ba295986e3b74804f1b4e64286d8dfac76e61110bb4bed66b",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands strikes the ball off the ground: running, stays low and swings the stick along the ground in a fast flat arc like a hockey drive, following through to waist height.",
         "mode": "swift",
@@ -264,6 +271,7 @@
       },
       "seconds_until_contact": 1.6952,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_puckout.json",
+      "clip_sha256": "edb8ed0e04ec4ef445df106bd27ad6210bb0d5a0b7ad0a4e7e42c2323cd62179",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands is the goalkeeper taking a puckout: lifts the ball up off the stick, tosses it up, takes a big backswing and hits it as far as possible with a full swing, following through high.",
         "mode": "swift",
@@ -298,6 +306,7 @@
       },
       "seconds_until_contact": 2.1191,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_free.json",
+      "clip_sha256": "9ef763c95e84e03c2f718384b2a99bf071569e2732411e634bae679a03cf9036",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands takes a free: stands still, bends and lifts the ball onto the flat of the stick, flicks it up, then strikes it with a careful full swing over the bar, watching it.",
         "mode": "swift",
@@ -332,6 +341,7 @@
       },
       "seconds_until_contact": 0.8429,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_lift.json",
+      "clip_sha256": "649118f9207a60e4595c8232f7ef6e0800f5593a3babd8fa26bfa8f4e0846c13",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand does the jab lift: running, bends low, slides the flat end of the stick under the ball on the ground, flicks it up and catches it in the left hand, then stands.",
         "mode": "swift",
@@ -366,6 +376,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_catch.json",
+      "clip_sha256": "42fffd4b88b85b75277fed24f77f7c037b62830948447b2a63ecc083a4e88b3b",
       "meshy": {
         "prompt": "A hurler holding a hurley in the right hand jumps and catches a high ball: both arms go up above the head together, the open left hand catches the ball and the right hand holds the stick up beside it to protect the catch, then lands on both feet and brings the ball to the chest.",
         "mode": "swift",
@@ -400,6 +411,7 @@
       },
       "seconds_until_contact": 1.18,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_hand_pass.json",
+      "clip_sha256": "ba12b3a1b1a8aa8f65dd93744f1c00adb345258e24472ea5ef433deb1174ff9c",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, down by the side, hand passes: holds the ball on the open left palm and slaps it away with the left hand to a team-mate with a short sharp push.",
         "mode": "swift",
@@ -434,6 +446,7 @@
       },
       "seconds_until_contact": 0.7867,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_hook.json",
+      "clip_sha256": "ceff85f5c9b66a6f430dcf345206bd8def1af997dd9ce89d162f8983a6a27c81",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands hooks: comes in from behind an opponent and reaches the stick out low and over to catch the opponent's stick mid-swing, pulling it back.",
         "mode": "swift",
@@ -468,6 +481,7 @@
       },
       "seconds_until_contact": 0.7867,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_block.json",
+      "clip_sha256": "fb939444847e7b18477edc3877fbfa171657840c4200444040f39600ca121205",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands blocks: stands square to an opponent and raises the stick high in front of the body with both hands to block a strike, absorbing the hit.",
         "mode": "swift",
@@ -502,6 +516,7 @@
       },
       "seconds_until_contact": 0.8429,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_shoulder.json",
+      "clip_sha256": "f96924b8311757774f5ad405caac8c5469d28497956d0b3b4fe32e656885fae0",
       "meshy": {
         "prompt": "A hurler holding a hurley in the right hand stands almost in place and gives a fair shoulder charge: one short step to the side, leans in and bumps side-on with the left shoulder, elbow tucked in, then steps back to where it started.",
         "mode": "swift",
@@ -539,6 +554,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_sidestep.json",
+      "clip_sha256": "b901f114d1bfe549bd5d6803192a6f4fcb37f476891e0011d499847062974b23",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, ball in the left, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right.",
         "mode": "swift",
@@ -573,6 +589,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_fall.json",
+      "clip_sha256": "09a64e2922ffd846a7faf1120a874957f24ca1eb199d73315eb0f71aafd64672",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, running, is knocked off balance, stumbles and falls onto the ground on the side, the free arm out to break the fall.",
         "mode": "swift",
@@ -607,6 +624,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_get_up.json",
+      "clip_sha256": "fa165dd15ae6a1519ca830af25470c6080cc5914a3a321eea89b1ee910b4f9af",
       "meshy": {
         "prompt": "",
         "mode": "swift",
@@ -641,6 +659,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/hit.json",
+      "clip_sha256": "75453ef97351623d30bbca7ee966f415e8312dcb2792baf1f7b4bfce4034ce7c",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -671,6 +690,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_celebrate_point.json",
+      "clip_sha256": "b4da63ceab5c0f2b78ab6e518cc5cfcf8cd8796f96fca743de5ed5de63a062ea",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a point: turns and raises the stick straight up in the air once, then jogs back.",
         "mode": "swift",
@@ -705,6 +725,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_celebrate_goal.json",
+      "clip_sha256": "c84fddfb8d015dda2a36facf7ba3cccfe57fff50800b7f628b9dc13b5a318246",
       "meshy": {
         "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a goal: runs forward with the stick held high above the head, jumps and punches the air with the free fist.",
         "mode": "swift",
