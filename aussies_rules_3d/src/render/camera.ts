@@ -57,6 +57,18 @@ export class BroadcastCamera {
     this.lookAt.set(0, 1, 0);
   }
 
+  /** Restore gameplay controls after the automatic menu director. */
+  beginMatch(): void {
+    this.view = 'broadcast';
+    this.setMode('broadcast');
+    this.zoomOffset = 0;
+    this.zoomIdleT = 0;
+    this.heldDistance = 0;
+    this.fitHold = 0;
+    this.shotKey = '';
+    this.chaseDir.set(1, 0);
+  }
+
   setMode(mode: CameraMode): void {
     if (this.mode !== mode) {
       this.celebrationT = 0;
@@ -254,6 +266,9 @@ export class BroadcastCamera {
     const alpha = 1 - Math.exp(-dt * 3.2);
     this.camera.position.lerp(this.desired, alpha);
     this.renderedAim.lerp(this.lookAt, alpha);
+    // Menu aerial poses may start inside the ground: broadcast owns its side.
+    if (this.mode === 'broadcast' && this.view === 'broadcast')
+      this.camera.position.z = Math.max(this.camera.position.z, FIELD.boundaryB + 8);
     // Recover the same immediate context as the planner after easing;
     // otherwise a moving landing point can leave the rendered frame.
     // Ordinary travel uses the wider predictive planning region above.
