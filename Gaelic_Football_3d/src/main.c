@@ -4141,6 +4141,7 @@ int main(int argc, char **argv)
     if (state == ST_PLAY) introDemo = 0;
     if (bench) { demo = 1; camMode = 0; }
     if (startTraining) newTraining();
+    const int benchEvidence = bench && getenv("GF_BENCH_EVIDENCE") != NULL;
     double benchT0 = 0, benchSum[6] = { 0 }; int benchN = 0;
 
     FILE *rec = NULL, *recWav = NULL;
@@ -4370,6 +4371,15 @@ int main(int argc, char **argv)
             float k = 0.08f;
             pSkin += (tSkin * 1000 - pSkin) * k; pUpdate += (tUpdate * 1000 - pUpdate) * k; pWorld += (tWorld * 1000 - pWorld) * k;
             pHud += (tHud * 1000 - pHud) * k; pSwap += (tSwap * 1000 - pSwap) * k; pFrame += (tFrame * 1000 - pFrame) * k;
+        }
+        if (benchEvidence) {
+            printf("BENCH_STATE %d,%d,%d,%a,%d,%d,%d,%d,%d,%d,%d,%a,%a,%a\n",
+                   frame, game.half, fullTime, clockT, game.team_goals[0], game.team_points[0],
+                   game.team_goals[1], game.team_points[1], game.event, game.ball_team,
+                   game.ball_player, game.ball.x, game.ball.z, game.ball.height);
+            if (frame > 60)
+                printf("BENCH_SAMPLE %d,%.6f,%.6f,%.6f,%.6f,%.6f\n", frame,
+                       tUpdate * 1000, tSkin * 1000, tWorld * 1000, tSwap * 1000, tFrame * 1000);
         }
         if (bench) {
             if (frame == 60) benchT0 = GetTime();
