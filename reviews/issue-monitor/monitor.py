@@ -1,4 +1,4 @@
-"""Read-only daily GitHub issue census. Python standard library + authenticated gh CLI."""
+"""Read-only GitHub issue census and per-analysis progress ledger. Python standard library + authenticated gh CLI."""
 import argparse
 import csv
 import json
@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SEED_REPO = "pronane/c_games"
-SEED = Path(__file__).resolve().parents[1] / "2026-11-29/issue-inventory-2021.csv"
-SEED_TIME = "2026-11-29T20:21:56Z"
+ROOT = Path(__file__).resolve().parents[2]
+REVIEWED = Path(__file__).with_name("reviewed.csv")
 PROJECTS = {
     "proj:arena-fc": "Arena FC", "proj:shared-engine": "Shared Sports Engine",
     "proj:sprite-forge": "Sprite Forge", "proj:aussie-rules": "Aussie Rules 3D",
@@ -19,6 +19,7 @@ INVENTORY = "number project area kind parent_for_report state state_reason proje
 METRICS = "issues open_issues epics done left duplicates other_closed".split()
 HISTORY = ["captured_at", "scope", "project", "area", *METRICS]
 CHANGES = "number change before after project area title url".split()
+PROGRESS = "captured_at scope project done left completion_pct change_pp relative_change_pct since_first_pp".split()
 
 ISSUES = """query($owner:String!, $name:String!, $endCursor:String) {
   repository(owner:$owner, name:$name) {
@@ -56,7 +57,7 @@ def read_csv(path):
 
 def csv_cell(value):
     # Contributor-supplied text must not become a spreadsheet formula.
-    return "'" + str(value) if str(value).lstrip().startswith(("=", "+", "-", "@")) else value
+    return "'" + value if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")) else value
 
 
 def write_csv(path, fields, rows):
@@ -65,6 +66,19 @@ def write_csv(path, fields, rows):
         writer.writeheader()
         for row in rows:
             writer.writerow({k: csv_cell(v) for k, v in row.items()})
+
+
+def instant(stamp):
+    # Accept the whole-second stamps in older artifacts and fractional seconds on new runs.
+    return datetime.fromisoformat(stamp.replace('Z', '+00:00'))
+
+
+def reviewed_captures(repo):
+    if repo.lower() != SEED_REPO:
+        return []
+    # A reviewed CSV can have additional audit columns; keep just the inventory schema.
+    return sorted(((entry['captured_at'], [{k: r[k] for k in INVENTORY} for r in read_csv(ROOT/entry['inventory'])])
+                   for entry in read_csv(REVIEWED)), key=lambda capture: instant(capture[0]))
 
 
 def classify(nodes, seed, repo):
@@ -99,8 +113,12 @@ def classify(nodes, seed, repo):
             project = PROJECTS.get(tag, tag)
         elif n["title"].lower().startswith("gaelic:"):
             project = "Gaelic Football 3D"
+        elif parent:
+            project = parent["project"]
         else:
-            project = parent["project"] if parent else "Unclassified"
+            # Only carry an explicitly reviewed *unlabelled* assignment; removing a live
+            # project label must not silently preserve the old label's attribution.
+            project = old.get("project", "Unclassified") if not old.get("project_labels") else "Unclassified"
         kind = "task"
         if "epic" in labels:
             kind = "programme" if old.get("kind") == "programme" or "programme:" in n["title"].lower() else "epic"
@@ -153,8 +171,90 @@ def samples(rows, when):
 
 
 def daily_history(history, rows, when):
-    # A manual rerun and the scheduled run on the same UTC day contribute only one sample.
+    # Day-end view only. The separate progress ledger retains every run.
     return [r for r in history if r["captured_at"][:10] != when[:10]] + samples(rows, when)
+
+
+def point_change(rate, reference):
+    if rate is None or reference is None:
+        return None
+    return round(rate - reference, 2) or 0.0  # avoid displaying negative zero
+
+
+def progress_history(*sources):
+    """One project row and a weighted total per observation. Also accepts v1 history.csv.
+
+    Sources are complete observations. On a timestamp collision replace the whole
+    capture (not individual rows), so a removed project cannot be counted twice.
+    """
+    captures = {}
+    for source in sources:
+        batch = defaultdict(dict)
+        for r in source:
+            scope = r['scope']
+            if scope in ('project', 'repository'):
+                name = r['project'] if scope == 'project' else 'Total'
+                batch[r['captured_at']][scope, name] = (int(r['done']), int(r['left']))
+        captures.update(batch)
+    result, previous, first = [], {}, {}
+    for when in sorted(captures, key=instant):
+        groups = captures[when]
+        projects = [v for (scope, _), v in groups.items() if scope == 'project']
+        if groups.get(('repository', 'Total')) != (sum(d for d, _ in projects), sum(o for _, o in projects)):
+            raise ValueError(f'Project counts do not reconcile with the repository total at {when}')
+        rates = {}
+        for (scope, name), (done, left) in sorted(groups.items()):  # total last
+            key = scope, name
+            rate = 100 * done / (done + left) if done + left else None
+            rates[key] = rate
+            if rate is not None:
+                first.setdefault(key, rate)
+            prior = previous.get(key)
+            relative = (round(100 * (rate - prior) / prior, 2) or 0.0) if rate is not None and prior else None
+            result.append(dict(captured_at=when, scope=scope, project=name, done=done, left=left,
+                               completion_pct=round(rate, 2) if rate is not None else None,
+                               change_pp=point_change(rate, prior), relative_change_pct=relative,
+                               since_first_pp=point_change(rate, first.get(key))))
+        previous = rates  # no fabricated zero or prior rate for a new/absent project
+    return result
+
+
+def legacy_progress(history, when, inventory, archived):
+    # v1 sometimes left reviewed, unlabelled issues under Unclassified. For its
+    # last run we have the actual inventory: use only attributions known *then*,
+    # without changing a single issue state or the original daily history.
+    reviewed = next((rows for t, rows in reversed(archived) if instant(t) <= instant(when)), [])
+    known = {r['number']: r['project'] for r in reviewed if not r['project_labels']}
+    aligned = [dict(r, project=known.get(r['number'], 'Unclassified'))
+               if r['project'] == 'Unclassified' and not r['project_labels'] else r for r in inventory]
+    return progress_history(history, samples(aligned, when))
+
+
+def pct(value):
+    return '—' if value is None else f'{value:.2f}%'
+
+
+def signed(value):
+    return '—' if value is None else (f'{value:+.2f}' if value else '0.00')
+
+
+def trend_table(progress, limit=5):
+    """Compact view of per-analysis rates; progress.csv keeps every timestamp."""
+    times = [r['captured_at'] for r in progress if r['scope'] == 'repository'][-limit:]
+    by_key = defaultdict(dict)
+    for r in progress:
+        if r['captured_at'] in times:
+            by_key[r['scope'], r['project']][r['captured_at']] = r['completion_pct']
+    # Use minute labels unless two observations share a minute; the CSV keeps exact UTC stamps.
+    labels = [t[:16] if sum(v[:16] == t[:16] for v in times) == 1 else t.removesuffix('Z') for t in times]
+    lines = ['| Project | ' + ' | '.join(label.replace('T', ' ') for label in labels) + ' |',
+             '|---|' + '---:|' * len(times)]
+    for (scope, name), values in sorted(by_key.items()):
+        cells = [md(name), *(pct(values.get(t)) for t in times)]
+        if scope == 'repository':
+            cells = [f'**{v}**' for v in cells]
+        lines.append('| ' + ' | '.join(cells) + ' |')
+    return '\n'.join(lines)
 
 
 def changes(previous, current):
@@ -189,22 +289,33 @@ def md(text):
     return re.sub(r"([\\`*_\[\]|])", r"\\\1", " ".join(str(text).split()).replace("<", "&lt;"))
 
 
-def report(repo, branch, sha, now, since, note, previous, current, history, delta, prs):
+def report(repo, branch, sha, now, since, note, previous, current, history, progress, delta, prs):
     before, after = counts(previous), counts(current)
-    def completion(c):
-        denom = c['done'] + c['left']
-        return f"{100*c['done']/denom:.1f}%" if denom else '—'
+    current_progress = [r for r in progress if r['captured_at'] == now]
+    current_samples = samples(current, now)
+    current_counts = {c['project']: c for c in current_samples if c['scope'] == 'project'}
+    totals = [r for r in progress if r['scope'] == 'repository']
+    total = totals[-1]
     lines = [f"# Daily issue progress · {now[:10]}", "", f"{now} · [{md(repo)} @ {sha[:7]}](https://github.com/{repo}/commit/{sha})",
-             "", f"**{after['done']} completed · {after['left']} open tasks · {completion(after)} complete.** "
+             "", f"**{after['done']} completed · {after['left']} open tasks · {pct(total['completion_pct'])} complete.** "
              f"{after['issues']} issues in all ({after['open_issues']} open, {after['issues']-after['open_issues']} closed).",
              f"Since {since}: completed **{after['done']-before['done']:+d}**, open tasks **{after['left']-before['left']:+d}**. {note}",
-             "", "## By project", "", "| Project | Issues | Epics | Done | Open tasks | Δ open tasks | Duplicates | Other closed tasks | Done % |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "", "## By project", "", "| Project | Issues | Epics | Done | Open tasks | Δ open tasks | Duplicates | Other closed tasks | Complete | Δ vs previous (pp) | Relative change (%) | Δ since first (pp) |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     old_open = Counter(r['project'] for r in previous if status(r) == 'open')
-    for c in samples(current, now):
-        if c['scope'] == 'project':
-            lines.append(f"| {md(c['project'])} | {c['issues']} | {c['epics']} | {c['done']} | {c['left']} | "
-                         f"{c['left']-old_open[c['project']]:+d} | {c['duplicates']} | {c['other_closed']} | {completion(c)} |")
+    for r in current_progress:
+        name = r['project']
+        is_total = r['scope'] == 'repository'
+        c = after if is_total else current_counts[name]
+        old = before['left'] if is_total else old_open[name]
+        cells = [md(name), c['issues'], c['epics'], c['done'], c['left'], f"{c['left']-old:+d}", c['duplicates'],
+                 c['other_closed'], pct(r['completion_pct']), signed(r['change_pp']), signed(r['relative_change_pct']), signed(r['since_first_pp'])]
+        lines.append('| ' + ' | '.join(f'**{v}**' if is_total else str(v) for v in cells) + ' |')
+    lines += ["", "Completion uses all completed and open tasks at that analysis. The point change (pp) is the difference in rates; relative change (%) divides that difference by the previous rate (undefined if zero). "
+              "New tasks and project reassignments can change a rate without a closure. The total uses pooled task counts, not an average of project rates.",
+              "", "## Running completion · latest five analyses (UTC)", "", trend_table(progress), "",
+              f"Repository baseline: {totals[0]['captured_at']}. Δ since first compares each project to its own first defined rate. "
+              "`progress.csv` includes every available observation, even multiple analyses on one day. A dash means no comparable rate."]
     lines += ["", "## Recent daily history", "", "| UTC day | Issues | Done tasks | Open tasks |", "|---|---:|---:|---:|"]
     for c in [r for r in history if r['scope'] == 'repository'][-14:]:
         lines.append(f"| {c['captured_at'][:10]} | {c['issues']} | {c['done']} | {c['left']} |")
@@ -215,7 +326,7 @@ def report(repo, branch, sha, now, since, note, previous, current, history, delt
         lines.append("No issue additions, removals, state changes or workstream moves.")
     if len(delta) > 50:
         lines.append("Full list in `changes.csv`.")
-    merged = sorted((r for r in prs if r['mergedAt'] and since < r['mergedAt'] <= now), key=lambda r:r['mergedAt'])
+    merged = sorted((r for r in prs if r['mergedAt'] and instant(since) < instant(r['mergedAt']) <= instant(now)), key=lambda r:r['mergedAt'])
     opened = [r for r in prs if r['state'] == 'OPEN']
     for title, group in ((f"Merged to {md(branch)} since comparison", merged), ("Open PRs targeting the default branch", opened)):
         lines += ["", f"### {title} ({len(group)})", ""]
@@ -226,7 +337,7 @@ def report(repo, branch, sha, now, since, note, previous, current, history, delt
         if len(group) > 30:
             lines.append("Showing the first 30.")
     lines += ["", "## By work area", "", "| Project | Area | Done | Open tasks |", "|---|---|---:|---:|"]
-    for c in samples(current, now):
+    for c in current_samples:
         if c['scope'] == 'area':
             lines.append(f"| {md(c['project'])} | {md(c['area'])} | {c['done']} | {c['left']} |")
     lines += ["", "Done = a task closed as completed. Epics, duplicates and other closures are excluded from done ÷ (done + open tasks). "
@@ -241,22 +352,32 @@ def main():
     parser.add_argument('--previous', type=Path, help='Directory of the previous successful report artifact')
     args = parser.parse_args()
     repo = args.repo
-    now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    seed = read_csv(SEED) if repo.lower() == SEED_REPO else []
-    if args.previous:
-        meta = json.loads((args.previous/'snapshot.json').read_text())
-        if meta['repo'] != repo or meta['captured_at'] > now:
+    now = datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
+    archived = [(t, rows) for t, rows in reviewed_captures(repo) if instant(t) <= instant(now)]
+    seed_time, seed = archived[-1] if archived else (now, [])
+    previous, since = seed, seed_time
+    reviewed_history = [c for t, rows in archived for c in samples(rows, t)]
+    history, carried = [], []
+    for t, rows in archived:
+        history = daily_history(history, rows, t)
+    note = ("No previous artifact loaded; using the latest reviewed inventory. Unobserved runs are not inferred."
+            if archived else "First observation; no earlier inventory available.")
+    predecessor = args.previous or (args.out if (args.out/'snapshot.json').is_file() else None)
+    if predecessor:
+        meta = json.loads((predecessor/'snapshot.json').read_text())
+        if meta['repo'].lower() != repo.lower() or instant(meta['captured_at']) > instant(now):
             raise ValueError('Predecessor belongs to another repo or is newer than this capture')
-        previous = read_csv(args.previous/'issue-inventory.csv')
-        history = read_csv(args.previous/'history.csv')
-        since = meta['captured_at']
-        note = "Compared with the previous successful report."
-    else:
-        previous = seed
-        since = SEED_TIME if seed else now
-        history = samples(seed, since) if seed else []
-        note = ("No previous artifact loaded; using the reviewed 29 November baseline (any intervening days are not sampled)."
-                if seed else "First observation; no earlier inventory available.")
+        history = read_csv(predecessor/'history.csv')
+        # Older artifacts stored one count snapshot per UTC day, with no rate columns.
+        prior = read_csv(predecessor/'issue-inventory.csv')
+        old_time = meta['captured_at']
+        carried = (read_csv(predecessor/'progress.csv') if (predecessor/'progress.csv').is_file()
+                   else legacy_progress(history, old_time, prior, archived))
+        if not archived or instant(old_time) > instant(seed_time):
+            previous, since = prior, old_time
+            note = "Compared with the previous successful report."
+        else:
+            note = "Compared with the latest reviewed inventory; earlier artifact history is retained."
     issue_pages = pages(repo, ISSUES)
     nodes = [n for page in issue_pages for n in page['issues']['nodes']]
     if len({n['number'] for n in nodes}) != len(nodes) or len(nodes) != issue_pages[-1]['issues']['totalCount']:
@@ -266,13 +387,15 @@ def main():
     current = classify(nodes, seed, repo)
     prs = [n for page in pages(repo, PRS, branch=branch) for n in page['pullRequests']['nodes']]
     delta = list(changes(previous, current))
+    progress = progress_history(carried, reviewed_history, samples(current, now))
     history = daily_history(history, current, now)
     args.out.mkdir(parents=True, exist_ok=True)
     write_csv(args.out/'issue-inventory.csv', INVENTORY, current)
     write_csv(args.out/'changes.csv', CHANGES, delta)
+    write_csv(args.out/'progress.csv', PROGRESS, progress)
     write_csv(args.out/'history.csv', HISTORY, history)
     (args.out/'snapshot.json').write_text(json.dumps(dict(repo=repo, captured_at=now, branch=branch, sha=sha), indent=2)+'\n')
-    (args.out/'report.md').write_text(report(repo, branch, sha, now, since, note, previous, current, history, delta, prs))
+    (args.out/'report.md').write_text(report(repo, branch, sha, now, since, note, previous, current, history, progress, delta, prs))
     print(f"{len(current)} issues; {len(delta)} changed since {since}. Report: {args.out/'report.md'}")
 
 
