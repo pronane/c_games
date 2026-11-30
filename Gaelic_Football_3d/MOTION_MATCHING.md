@@ -761,3 +761,37 @@ at (-40, 0, -40) mm it yields 1,951/1,963. These sampled, overlapping triangle
 counts are neither penetration depths nor contact area. The simple curl is not
 suitable for gameplay or a rendered comparison yet; wrist placement, finger
 articulation, thumb and surface contact must be solved together.
+
+### Moving kick capture fixture
+
+The manual visual workflow also records a scripted Meshy kick after a half-second
+moving approach, with assist off and on: 30, 60 and 120 Hz side views and
+30 and 60 Hz broadcast views. The overlapping cameras and rates help separate
+frame-rate and camera effects instead of changing both at once.
+`GF_KICK_REVIEW_MOVING=1` supplies the movement input without resetting possession
+or skipping the rules. The fixture fails if the player did not move, lost the
+ball before the kick, or did not release exactly once. It compares approach,
+release and launch logs across the pair. `GF_KICK_REVIEW_FPS` selects 30, 60 or
+120 simulation and recording frames per second; the workflow cases above are
+captured by default. `GF_KICK_REVIEW_BROADCAST=1` uses the normal
+broadcast camera instead of the close side camera. Compressed API previews remain
+24 fps; full-rate recordings are in the workflow artifacts. These are scripted,
+uncontested scenarios, not live match validation or a human quality verdict.
+
+### Real-input carry and handpass review
+
+The `GF_CARRY_REVIEW=1` recording fixture drives a short standing, jogging and
+sprinting carry followed by a handpass input at 30 Hz. After initial setup it
+never refreshes possession, steps or action time. The rules still count carry
+steps and may interrupt the action; the fixture asserts possession at the
+handpass input, four sampled actual drawn poses, and exactly one handpass
+release. The headless model test executes the same input schedule through the
+rules without rendering. `carry-review` in the manual visual workflow captures
+a 30 fps video and publishes a compressed 24 fps, two-second preview from
+1.7 seconds (jog-to-sprint and handpass). The full five-second video is an
+artifact. Samples taken after drawing report wrist-to-ball-centre distances and
+the minimum signed distance of ten distal finger *joint centres* to the ball
+sphere. A negative number places a sampled joint centre inside the sphere; it
+is not a mesh or triangle-surface clearance result. The pose must have actually
+been drawn in that frame. These samples and an uncontested scripted close view
+do not prove continuous clearance, good hand contact or match quality.
