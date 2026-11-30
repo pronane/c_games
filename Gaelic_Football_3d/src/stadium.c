@@ -907,7 +907,7 @@ static void loadPlayerShadowMap(void)
 
 static int beginPlayerShadowPass(Vector3 focus)
 {
-    if (!haveLit || !renderCfg.dynamic_player_shadows || !playerShadowRT.id) return 0;
+    if (!haveLit || !renderCfg.dynamic_player_shadows || (benchSkip & 2) || !playerShadowRT.id) return 0;
     const float span = 130.0f;
     float texelWorld = span / (float)PLAYER_SHADOW_RES;
     float fx = floorf(focus.x / texelWorld) * texelWorld;
@@ -989,7 +989,7 @@ static int ensurePostTarget(int sw, int sh)
 
 static int postBegin(int sw, int sh)
 {
-    if (noPostFx || !havePost || !ensurePostTarget(sw, sh)) {
+    if (noPostFx || gfxQuality == 0 || (benchSkip & 3) == 3 || !havePost || !ensurePostTarget(sw, sh)) {
         postActive = 0;
         return 0;
     }
