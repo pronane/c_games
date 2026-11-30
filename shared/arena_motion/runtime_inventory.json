@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "assets": {
+    "Gaelic_Football_3d/assets/models/gaelic_player.glb": {
+      "role": "Shipped squad model with embedded motion",
+      "sha256": "522e9008aedfa09f3d889054cbebbadc818171db295ca42ea7a20441be9028e4",
+      "status": "evidence-recorded",
+      "licence_status": "Producer records per-clip ownership; no new combined-asset clearance asserted",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md",
+        "Gaelic_Football_3d/assets/models/meshy_clips.json"
+      ],
+      "rig": "52-joint squad; selected bindings audited"
+    },
+    "Gaelic_Football_3d/assets/models/gaelic_player.parts": {
+      "role": "Squad variant mapping sidecar",
+      "sha256": "43118bc68dab6c3094bb68ebdba8b12a632af47d07f9747afd46aa3564c4f79c",
+      "status": "evidence-recorded",
+      "licence_status": "Companion metadata; no separate reuse permission asserted",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md"
+      ],
+      "rig": null
+    },
+    "Gaelic_Football_3d/assets/models/meshy_clips.json": {
+      "role": "Per-clip producer/source ledger",
+      "sha256": "4085eb1c0b30c5f5ae16ed65dd415639fb8c58b469b81829f2d3c754b0c809a5",
+      "status": "evidence-recorded",
+      "licence_status": "Records declarations; does not grant permission",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md"
+      ],
+      "rig": null
+    },
+    "aussies_rules_3d/public/assets/gaelic_player.glb": {
+      "role": "Shipped Aussie fallback squad with embedded motion",
+      "sha256": "d6f40ef347962550fd74618b4715eb82ddfaf46a8a4a3046e66610100e31f3db",
+      "status": "evidence-recorded",
+      "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "aussies_rules_3d/docs/AFL_PLAYER.md",
+        "aussies_rules_3d/public/assets/afl_owned_motion_sources.json"
+      ],
+      "rig": "52-joint squad; selected leg bindings audited"
+    },
+    "aussies_rules_3d/public/assets/player.glb": {
+      "role": "Alternate shipped player model",
+      "sha256": "1de30d7528ad7c5c2e0a6949517c20fe3af3ad003ed58ae746427e42c6612480",
+      "status": "unverified",
+      "licence_status": "Not verified for new derived use",
+      "new_derived_use": "blocked",
+      "evidence": [],
+      "rig": "19 joints; not covered by squad audit"
+    },
+    "aussies_rules_3d/public/assets/afl_motion.json": {
+      "role": "Runtime motion metadata",
+      "sha256": "be90b4b617e9fa2d492322e8d7298ebc5be8981fa8fbe9dd01b23f55e12b54de",
+      "status": "unverified",
+      "licence_status": "Not verified for new derived use",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "aussies_rules_3d/tools/afl_clip_meta.py"
+      ],
+      "rig": null
+    },
+    "aussies_rules_3d/public/assets/afl_motion_features.json": {
+      "role": "Baked motion feature database",
+      "sha256": "7467179c55e515bb0af025e55b5b3d6e04d55a9a9086c868eed09f3941ae7c3c",
+      "status": "unverified",
+      "licence_status": "Not verified for new derived use",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "aussies_rules_3d/tools/build_afl_motion_features.py"
+      ],
+      "rig": null
+    },
+    "aussies_rules_3d/public/assets/afl_owned_motion_sources.json": {
+      "role": "Owned motion source ledger",
+      "sha256": "0d88cb3ae950c13dc44a43671110e1de91b88b3ec6c75d6a44aacf496ae406f7",
+      "status": "evidence-recorded",
+      "licence_status": "Records declarations; does not grant permission",
+      "new_derived_use": "blocked",
+      "evidence": [],
+      "rig": null
+    },
+    "aussies_rules_3d/public/assets/ball.glb": {
+      "role": "Non-player scene model",
+      "sha256": "3282d6ed91c3818bc045998972a7ebbf5e00549dc8f7b7d28f5d5fc715949038",
+      "status": "non-motion",
+      "licence_status": "Not verified for new derived use",
+      "new_derived_use": "blocked",
+      "evidence": [],
+      "rig": null
+    },
+    "aussies_rules_3d/public/assets/stadium.glb": {
+      "role": "Non-player scene model",
+      "sha256": "ba7ca303ea3ea1f42837a7c9572d52ead634ede30a00f3224e5856b45e18ec8e",
+      "status": "non-motion",
+      "licence_status": "Not verified for new derived use",
+      "new_derived_use": "blocked",
+      "evidence": [],
+      "rig": null
+    }
+  }
+}

@@ -74,3 +74,19 @@ is not asserted to implement the 52-joint squad contract. This is not a full
 retargeting or mesh/animation validator: inverse bind binary values, animation
 channel compatibility, optional/downloaded models and full inventory are not
 covered. No loader or fallback changes.
+
+## Shipped runtime inventory (#296)
+
+`runtime_inventory.json` records every scoped GLB/glTF, JSON, parts sidecar and
+motion cache under Gaelic `assets/models/` and Aussie `public/assets/` in a
+clean checkout. `runtime_inventory.py` rejects unlisted, missing, or changed
+files. Static ball and stadium models are recorded as exclusions rather than
+silently skipped. Source templates outside these runtime roots and optional
+build outputs not shipped in the repository are outside this gate. Run on a
+clean checkout so locally generated caches are not mistaken for shipped files.
+
+`evidence-recorded` only means a source ledger or producer documentation was
+located; it does not grant permission. All scoped entries remain blocked for
+new derived use in this inventory. Current loading and fallback behavior is
+unchanged. This byte-level inventory is not a complete per-animation legal or
+retargeting audit. New derivation requires separate provenance review.
