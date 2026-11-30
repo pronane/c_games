@@ -1611,7 +1611,8 @@ public sealed partial class MatchEngine
                 // #517: in and around the box a forward still pulls the trigger through bodies - FC 25 has
                 // about a quarter of its shots blocked, and blocked shots are where most corners come from.
                 // Ours only shot at an open goal, so nothing was ever blocked.
-                if (xgHere > .07f && open < .6f && distGoal < 22f) perSec += .45f * (1f - open);
+                // (FC 25 pace only: the real-football profile already shoots ~4x too often, #351)
+                if (Options.Pace == PaceProfile.Fc25 && xgHere > .07f && open < .6f && distGoal < 22f) perSec += .45f * (1f - open);
                 bool chance = distGoal < 32f && Rng.Next() < perSec * .13f;
                 bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < .006f;
                 if (chance || speculative)
@@ -3062,7 +3063,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
         bool contested = false;
         foreach (var q in State.Players)
             if (q.Team != p.Team && !q.SentOff && Mx.FlatDist(q.Pos, p.Pos) < 1.8f) { contested = true; break; }
-        bool glance = MathF.Abs(own.X - p.Pos.X) < 16f && Rng.Next() < (contested ? .55f : .28f) * (1.2f - .4f * p.Spec.Defending);
+        bool glance = Options.Pace == PaceProfile.Fc25 && MathF.Abs(own.X - p.Pos.X) < 16f && Rng.Next() < (contested ? .55f : .28f) * (1.2f - .4f * p.Spec.Defending);
         if (glance)
         {
             float zs = MathF.Abs(b.Pos.Z) > 1f ? MathF.Sign(b.Pos.Z) : Rng.Signed() >= 0 ? 1f : -1f;
