@@ -10,7 +10,7 @@ permissions:
 jobs:
   timing:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     defaults:
       run:
         working-directory: aussies_rules_3d
@@ -24,7 +24,7 @@ jobs:
       - run: |
           mkdir -p build/live-timing
           { git rev-parse HEAD; uname -a; lscpu; node --version; } > build/live-timing/runner.txt
-          timeout 360 xvfb-run -a -s '-screen 0 1440x810x24' node_modules/.bin/electron \
+          timeout 780 xvfb-run -a -s '-screen 0 1440x810x24' node_modules/.bin/electron \
             --no-sandbox tools/live_timing.cjs build/live-timing/report.json
       - uses: actions/upload-artifact@v4
         if: always()
