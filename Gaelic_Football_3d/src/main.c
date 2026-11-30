@@ -50,7 +50,7 @@ static const char *playerGlb = "assets/models/gaelic_player.glb";
 #define BALL_R GAME_BALL_REST        /* 0.11 m radius: size-5 ball, ~70 cm round */
 /* Presentation-only procedural leg extension limits. */
 #define GA_LEG_MAX_REACH 0.95f
-#define GA_LEG_MAX_STRIDE_SCALE 1.55f
+#define GA_LEG_MAX_STRIDE_SCALE 1.75f
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
 #define SIN_BIN_REAL (600.0f * HALF_SECONDS / 2100.0f)   /* 10 match minutes in real seconds */
@@ -192,6 +192,7 @@ static int poseDrawnThisFrame(const AnimState *s)
 
 static GameState game;
 static int camMode = 0;
+static int radarMode = GAME_RADAR_FULL;
 static const char *CAM_NAMES[] = { "Broadcast (side)", "TV close (side)", "Chase", "Behind goal", "Tactical", "Player close-up" };
 #define CAM_COUNT 6
 static float charge = -1.0f;
@@ -483,7 +484,11 @@ static void detectContacts(void)
     for (int a = 1; a < GAME_ACT_COUNT; a++) {
         ActionClip *ac = &ACTION_CLIPS[a];
         float best = -1.0f, bestT = ac->start;
-        int bestBone = boneFootR;
+        float fallbackBest = -1.0f, fallbackT = ac->start;
+        int bestBone = boneFootR, fallbackBone = boneFootR;
+        int isKick = a == GAME_ACT_KICK || a == GAME_ACT_FREE_KICK ||
+                     a == GAME_ACT_KICKOUT || a == GAME_ACT_GROUND_KICK;
+        float maxY = a == GAME_ACT_GROUND_KICK ? 0.50f : 0.82f;
         if (!ac->contactBy) continue;
         for (float t = ac->start; t <= ac->end - df; t += df) {
             Transform *p = clipPose(ac->clip, t), *q = clipPose(ac->clip, t + df);
@@ -497,17 +502,19 @@ static void detectContacts(void)
                 if (ac->contactBy == 1) v = Vector3Distance(b, q[cands[k]].translation) / df;
                 else if (ac->contactBy == 2) v = b.y;
                 else v = sqrtf((b.x - pel.x) * (b.x - pel.x) + (b.z - pel.z) * (b.z - pel.z));
+                if (v > fallbackBest) { fallbackBest = v; fallbackT = t; fallbackBone = cands[k]; }
+                if (isKick && (b.z - pel.z <= 0.08f || b.y > maxY)) continue;
                 if (v > best) { best = v; bestT = t; bestBone = cands[k]; }
             }
         }
+        if (best < 0.0f) { best = fallbackBest; bestT = fallbackT; bestBone = fallbackBone; }
         actionContactClip[a] = ac->contactBy == 2 ? bestT - 2.0f / ANIM_FPS : bestT;
         actionFoot[a] = bestBone;
         actionContactPos[a] = clipPose(ac->clip, actionContactClip[a])[bestBone].translation;
-        game_set_action_timing(a, (actionContactClip[a] - ac->start) / ac->rate,
-                               (ac->end - ac->start) / ac->rate);
         TraceLog(LOG_INFO, "GAME: action %d clip '%s' contact at %.2fs (bone %s, metric %.2f)", a,
                  CLIP_NAMES[ac->clip], actionContactClip[a], MODEL_BONES(model)[bestBone].name, best);
     }
+    game_apply_canonical_action_timing();
     for (int a = 1; a < GAME_ACT_COUNT; a++) {
         ActionClip *ac = &ACTION_CLIPS[a];
         if (!ac->contactBy) game_set_action_timing(a, 0.0f, (ac->end - ac->start) / ac->rate);
@@ -590,7 +597,8 @@ static float locomotionRate(const AnimState *s, int clip)
     int turning;
     if (clip == C_IDLE) return .35f;
     turning = s->turnRate > 2.0f && s->speed > .9f && s->speed < 6.2f;
-    prefer = Clamp(.90f + .13f * s->speed, .90f, 2.15f);
+    prefer = clip == C_JOG ? Clamp(1.05f + .16f * s->speed, 1.05f, 2.15f)
+                           : Clamp(.90f + .13f * s->speed, .90f, 2.15f);
     if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);
     if (s->accel < -2.2f) prefer *= .84f;
     if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
@@ -621,9 +629,21 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     if (p->action != GAME_ACT_NONE) {
         ActionClip *ac = &ACTION_CLIPS[p->action];
+        float simContact = game_action_contact(p->action);
+        float simDur = game_action_duration(p->action);
+        float clipContact = actionContactClip[p->action];
         *clip = ac->clip;
         if (p->action == GAME_ACT_PICKUP && keeper) { *clip = C_KEEPER_SCOOP; *t = fminf(0.20f + p->action_time * 1.3f, 1.6f); return; }
         if (p->action == GAME_ACT_CATCH && keeper) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
+        if (ac->contactBy != 0 && simContact > 0.01f && clipContact > ac->start && clipContact < ac->end) {
+            if (p->action_time <= simContact)
+                *t = ac->start + (p->action_time / simContact) * (clipContact - ac->start);
+            else {
+                float followDur = fmaxf(0.05f, simDur - simContact);
+                *t = fminf(clipContact + ((p->action_time - simContact) / followDur) * (ac->end - clipContact), ac->end);
+            }
+            return;
+        }
         *t = fminf(ac->start + p->action_time * ac->rate, ac->end);
         return;
     }
@@ -654,10 +674,11 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         int turning = s->turnRate > 2.0f && s->speed > 0.9f && s->speed < 6.2f;
         if (carrying) *clip = C_RUN_BALL;
         else if (turning) *clip = C_SIDESTEP;
-        else if (s->speed < 4.6f) *clip = C_JOG;
+        else if (s->speed < 4.0f) *clip = C_JOG;
         else *clip = C_RUN;
         authored = *clip == C_JOG ? 0.77f : *clip == C_RUN ? 1.12f : *clip == C_RUN_BALL ? 0.90f : 0.58f;
-        prefer = Clamp(0.90f + 0.13f * s->speed, 0.90f, 2.15f);
+        prefer = *clip == C_JOG ? Clamp(1.05f + 0.16f * s->speed, 1.05f, 2.15f)
+                                : Clamp(0.90f + 0.13f * s->speed, 0.90f, 2.15f);
         if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);   /* short quick steps leaving a stand */
         if (s->accel < -2.2f) prefer *= 0.84f;                        /* longer plant as he stops */
         if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
@@ -1005,14 +1026,14 @@ static void wrapHand(Transform *pose, int side, Vector3 ball)
         float y = 0.055f - (float)i * 0.030f;
         float x = (float)side;
         plantFingerClear(pose, base[i], base[i] + 10, base[i] + 20, ball,
-                    outsideBall(ball, (Vector3){ ball.x + x * 0.10f, ball.y + y, ball.z + 0.02f }),
-                    outsideBall(ball, (Vector3){ ball.x + x * 0.06f, ball.y + y + 0.04f, ball.z + 0.09f }),
-                    outsideBall(ball, (Vector3){ ball.x + x * 0.02f, ball.y + y * 0.3f, ball.z + 0.11f }));
+                    outsideBall(ball, (Vector3){ ball.x + x * 0.132f, ball.y + y, ball.z + 0.02f }),
+                    outsideBall(ball, (Vector3){ ball.x + x * 0.080f, ball.y + y + 0.04f, ball.z + 0.09f }),
+                    outsideBall(ball, (Vector3){ ball.x + x * 0.030f, ball.y + y * 0.3f, ball.z + 0.122f }));
     }
     plantFingerClear(pose, base[4], base[4] + 10, base[4] + 20, ball,
-                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.09f, ball.y + 0.08f, ball.z - 0.02f }),
-                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.05f, ball.y + 0.11f, ball.z + 0.04f }),
-                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.02f, ball.y + 0.10f, ball.z + 0.09f }));
+                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.122f, ball.y + 0.08f, ball.z - 0.02f }),
+                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.070f, ball.y + 0.120f, ball.z + 0.04f }),
+                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.030f, ball.y + 0.110f, ball.z + 0.100f }));
 }
 static float cradleWeight(const AnimState *s)
 {
@@ -1068,8 +1089,8 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
         };
         curl = (Vector3){ ball.x, ball.y + 0.05f, ball.z + 0.03f };
         {
-            Vector3 wL = outsideBall(ball, (Vector3){ ball.x + 0.13f, ball.y - 0.01f, ball.z - 0.02f });
-            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.13f, ball.y - 0.01f, ball.z - 0.02f });
+            Vector3 wL = outsideBall(ball, (Vector3){ ball.x + 0.165f, ball.y - 0.015f, ball.z - 0.015f });
+            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.165f, ball.y - 0.015f, ball.z - 0.015f });
             solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, wL,
                      (Vector3){ 1.0f, -0.45f, -0.15f }, curl);
             solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, wR,
@@ -1085,13 +1106,13 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
         ball = (Vector3){ chest.x - 0.10f, chest.y - 0.02f, chest.z + 0.16f };
         curl = (Vector3){ ball.x, ball.y + 0.04f, ball.z + 0.02f };
         {
-            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.02f, ball.y - 0.01f, ball.z - 0.04f });
+            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.165f, ball.y - 0.02f, ball.z - 0.01f });
             if (sprintOffset.x != 0 || sprintOffset.y != 0 || sprintOffset.z != 0)
                 wR = Vector3Add(wR, sprintOffset);
             solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, wR,
                      (Vector3){ -0.7f, -0.35f, 0.15f }, curl);
             orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation,
-                       (Vector3){ 0.15f, 0.35f, 0.92f }, (Vector3){ -0.9f, 0.2f, 0.0f });
+                       (Vector3){ 0.20f, 0.40f, 0.90f }, (Vector3){ -1.0f, 0.15f, -0.1f });
         }
         wrapHand(s->pose, -1, ball);
     }
@@ -1125,6 +1146,44 @@ static void diagnosticGrip(AnimState *s, int clip, Vector3 offset, float follow,
             int b=fingers[i];
             plantFingerClear(s->pose,b,b+10,b+20,s->cradleCenter,
                              s->pose[b].translation,s->pose[b+10].translation,s->pose[b+20].translation);
+        }
+    }
+}
+
+static Vector3 handpassBallLocal(const AnimState *s)
+{
+    Vector3 hl = s->pose[boneHandL].translation;
+    Vector3 hr = s->pose[boneHandR].translation;
+    return (Vector3){ (hl.x + hr.x) * 0.5f, (hl.y + hr.y) * 0.5f + 0.05f, (hl.z + hr.z) * 0.5f + 0.11f };
+}
+
+static void clearHandpassFingers(AnimState *s)
+{
+    static const int fingers[2][5] = {
+        { 22, 23, 25, 24, 26 },
+        { 27, 28, 30, 29, 31 }
+    };
+    int idx = (int)(s - as), team, pi;
+    const GamePlayer *p;
+    Vector3 ball;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneHandL < 0 || boneHandR < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    if (game.ball_team != team || game.ball_player != pi) return;
+    p = &game.players[team][pi];
+    if (p->action != GAME_ACT_HANDPASS || p->action_released ||
+        p->action_time > game_action_contact(GAME_ACT_HANDPASS) + 1e-4f) return;
+    ball = handpassBallLocal(s);
+    for (int side = 0; side < 2; ++side) {
+        for (int i = 0; i < 5; ++i) {
+            int b = fingers[side][i];
+            if (b + 20 >= MODEL_BONECOUNT(model)) continue;
+            Vector3 p1 = s->pose[b].translation;
+            Vector3 p2 = s->pose[b + 10].translation;
+            Vector3 p3 = s->pose[b + 20].translation;
+            float d = fminf(gripSegmentDistance(ball, p1, p2), gripSegmentDistance(ball, p2, p3));
+            if (d < BALL_R + ballClear + 0.012f)
+                plantFingerClear(s->pose, b, b + 10, b + 20, ball, p1, p2, p3);
         }
     }
 }
@@ -1227,8 +1286,8 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     yaw = s->bodyYaw;
     worldFoot = Vector3Add(W(s->lastX, 0, s->lastZ),
                            Vector3RotateByAxisAngle(s->pose[foot].translation, (Vector3){ 0, 1, 0 }, yaw));
-    if (lift > 0.20f) s->plantOn[side] = 0;
-    if (!s->plantOn[side] && s->plantWeight[side] < .02f && lift <= 0.11f) {
+    if (lift > 0.185f) s->plantOn[side] = 0;
+    if (!s->plantOn[side] && s->plantWeight[side] < .08f && lift <= 0.125f) {
         s->plantX[side] = worldFoot.x;
         s->plantZ[side] = worldFoot.z;
         s->plantOn[side] = 1;
@@ -1244,7 +1303,7 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     if (L1 < 0.05f || L2 < 0.05f) { s->plantOn[side] = 0; s->plantWeight[side] = 0; return; }
     if (Vector3Distance(hip, model) > (L1 + L2) * GA_LEG_MAX_REACH) s->plantOn[side] = 0;
     s->plantWeight[side] = am_smooth(s->plantWeight[side], s->plantOn[side] ? 1.f : 0.f, dt,
-                                     s->plantOn[side] ? .07f : .09f);
+                                     s->plantOn[side] ? .025f : .040f);
     oldFoot = s->pose[foot].translation;
     model = Vector3Lerp(oldFoot, model, s->plantWeight[side]);
     { float distance = Vector3Distance(hip, model), reach = (L1 + L2) * GA_LEG_MAX_REACH;
@@ -1437,6 +1496,55 @@ static void balanceTorso(AnimState *s, int clip)
         s->pose[b].rotation = QuaternionNormalize(QuaternionMultiply(q, s->pose[b].rotation));
     }
 }
+static void rotateSubtreeAboutBone(Transform *pose, int root, Quaternion q)
+{
+    Vector3 pivot = pose[root].translation;
+    int nb = MODEL_BONECOUNT(model);
+    for (int b = 0; b < nb; ++b) {
+        if (!boneUnder(b, root)) continue;
+        pose[b].translation = Vector3Add(pivot, Vector3RotateByQuaternion(Vector3Subtract(pose[b].translation, pivot), q));
+        pose[b].rotation = QuaternionNormalize(QuaternionMultiply(q, pose[b].rotation));
+    }
+}
+static void shapeRunningTorso(AnimState *s, int clip)
+{
+    int idx = (int)(s - as), team, pi, carrying;
+    const GamePlayer *p;
+    float speedW, lead, twist;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || s->useBounce ||
+        (clip != C_JOG && clip != C_RUN && clip != C_RUN_BALL) ||
+        boneSpine1 < 0 || boneSpine < 0 || boneHead < 0 || bonePelvis < 0 ||
+        boneCalfL < 0 || boneCalfR < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    p = &game.players[team][pi];
+    if (p->action != GAME_ACT_NONE || p->jump_time > 0.0f) return;
+    carrying = game.ball_team == team && game.ball_player == pi;
+    speedW = am_smoothstep((s->speed - 0.8f) / 1.4f);
+    if (speedW <= 0.0f) return;
+    if (clip == C_JOG) {
+        float currentLean = s->pose[boneHead].translation.z - s->pose[bonePelvis].translation.z;
+        if (currentLean < 0.22f) {
+            float pitch = 0.09f * speedW * am_smoothstep((0.22f - currentLean) / 0.12f);
+            if (pitch > 1e-4f)
+                rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, pitch));
+        }
+    }
+    lead = s->pose[boneCalfL].translation.z - s->pose[boneCalfR].translation.z;
+    twist = am_gait_counter_twist(lead, 0.35f, carrying ? 0.04f : 0.14f) * speedW;
+    if (fabsf(twist) > 1e-4f) {
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, twist * 0.40f));
+        rotateSubtreeAboutBone(s->pose, boneSpine, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, twist * 0.60f));
+        rotateSubtreeAboutBone(s->pose, boneHead, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, -twist * 0.85f));
+    }
+    if (!carrying && clip == C_JOG && boneArmUL >= 0 && boneArmUR >= 0) {
+        float armAng = am_gait_counter_twist(lead, 0.35f, 0.22f) * speedW;
+        if (fabsf(armAng) > 1e-4f) {
+            rotateSubtreeAboutBone(s->pose, boneArmUL, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, armAng));
+            rotateSubtreeAboutBone(s->pose, boneArmUR, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, -armAng));
+        }
+    }
+}
 static void coordinateTurn(AnimState *s)
 {
     float lead;
@@ -1525,9 +1633,11 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     sampleBlendedPose(s, clip, t, w);
 #endif
     balanceTorso(s, clip);
+    shapeRunningTorso(s, clip);
     assistJogArms(s, clip);
     relaxJogHands(s, clip, dt);
     cradleBall(s, clip);
+    clearHandpassFingers(s);
     lengthenStride(s);
     plantFeet(s, dt);
     coordinateTurn(s);
@@ -1710,8 +1820,12 @@ static Vector3 carriedBall(int team, int idx)
         at.y = fmaxf(at.y + 0.025f, BALL_R);
         float contact = game_action_contact(GAME_ACT_SOLO);
         if (contact > .01f && contact < d - .01f) {
-            if (p->action_time <= contact) return Vector3Lerp(hands, at, Clamp(p->action_time / contact, 0, 1));
-            return Vector3Lerp(at, hands, Clamp((p->action_time - contact) / (d - contact), 0, 1));
+            if (p->action_time <= contact) {
+                float k = Clamp(p->action_time / contact, 0.0f, 1.0f);
+                return Vector3Lerp(hands, at, k * k);
+            }
+            float k = Clamp((p->action_time - contact) / (d - contact), 0.0f, 1.0f);
+            return Vector3Lerp(at, hands, 1.0f - (1.0f - k) * (1.0f - k));
         }
         u = p->action_time / d;
         if (u < 0.30f) return Vector3Lerp(hands, at, u / 0.30f);
@@ -1725,20 +1839,37 @@ static Vector3 carriedBall(int team, int idx)
         if (u < 0.4f) return Vector3Lerp(hold, ground, (u / 0.4f) * (u / 0.4f));
         return Vector3Lerp(ground, hands, sqrtf((u - 0.4f) / 0.6f));
     }
-    case GAME_ACT_FREE_KICK: case GAME_ACT_KICKOUT: case GAME_ACT_GROUND_KICK: {
+    case GAME_ACT_KICKOUT: case GAME_ACT_GROUND_KICK: {
         /* placed ball: sits where the kicking foot meets it on the contact frame */
         Vector3 c = Vector3RotateByAxisAngle(actionContactPos[p->action], (Vector3){ 0, 1, 0 }, yaw);
         return Vector3Add(W(p->x, BALL_R, p->z), (Vector3){ c.x + f.x * 0.08f, 0, c.z + f.z * 0.08f });
     }
+    case GAME_ACT_FREE_KICK:
     case GAME_ACT_KICK: {
-        /* drop punt: held, then dropped from the hands onto the kicking foot */
-        ActionClip *ac = &ACTION_CLIPS[p->action];
-        float contact = (actionContactClip[p->action] - ac->start) / ac->rate;
-        float dropT = 0.22f;
-        Vector3 foot = Vector3Add(boneWorld(s, actionFoot[p->action], p->x, p->z, yaw), Vector3Add(Vector3Scale(f, 0.1f), (Vector3){ 0, 0.08f, 0 }));
-        if (p->action_time < contact - dropT) return hands;
+        if (p->action == GAME_ACT_FREE_KICK && ACTION_CLIPS[GAME_ACT_FREE_KICK].clip == C_KICK_PLACE) {
+            Vector3 c = Vector3RotateByAxisAngle(actionContactPos[p->action], (Vector3){ 0, 1, 0 }, yaw);
+            return Vector3Add(W(p->x, BALL_R, p->z), (Vector3){ c.x + f.x * 0.08f, 0, c.z + f.z * 0.08f });
+        }
+        /* drop punt: held in the forward guiding hand, then dropped cleanly onto the toe/instep */
+        float contact = game_action_contact(p->action);
+        float dropT = 0.15f;
+        int fb = actionFoot[p->action];
+        int toe = fb == boneFootL ? boneToeL : boneToeR;
+        Vector3 hl = boneWorld(s, boneHandL >= 0 ? boneHandL : bonePelvis, p->x, p->z, yaw);
+        Vector3 hr = boneWorld(s, boneHandR >= 0 ? boneHandR : bonePelvis, p->x, p->z, yaw);
+        Vector3 base = W(p->x, 0, p->z);
+        float dl = Vector3DotProduct(Vector3Subtract(hl, base), f);
+        float dr = Vector3DotProduct(Vector3Subtract(hr, base), f);
+        Vector3 dropHand = (dl >= dr) ? hl : hr;
+        float fwd = fmaxf(dl, dr);
+        dropHand = Vector3Add(dropHand, Vector3Scale(f, fwd < 0.22f ? (0.28f - fwd) : 0.08f));
+        dropHand.y = Clamp(dropHand.y - 0.04f, 0.95f, 1.32f);
+        Vector3 foot = boneWorld(s, toe >= 0 ? toe : fb, p->x, p->z, yaw);
+        foot = Vector3Add(foot, Vector3Add(Vector3Scale(f, 0.08f), (Vector3){ 0, 0.06f, 0 }));
+        foot.y = fmaxf(foot.y, BALL_R + 0.02f);
+        if (p->action_time < contact - dropT) return dropHand;
         u = Clamp((p->action_time - (contact - dropT)) / dropT, 0.0f, 1.0f);
-        return Vector3Lerp(hands, foot, u * u);
+        return Vector3Lerp(dropHand, foot, u * u);
     }
     case GAME_ACT_PICKUP: {    /* toe-lift off the ground, then into the cradle */
         float d = game_action_duration(GAME_ACT_PICKUP);
@@ -1749,9 +1880,11 @@ static Vector3 carriedBall(int team, int idx)
         return Vector3Lerp(foot, hands, (u - 0.40f) / 0.60f);
     }
     case GAME_ACT_HANDPASS: {
-        int h = actionFoot[GAME_ACT_HANDPASS];
-        if (h < 0) h = boneHandR;
-        return Vector3Add(boneWorld(s, h, p->x, p->z, yaw), Vector3Scale(f, 0.06f));
+        if (s->poseValid && boneHandL >= 0 && boneHandR >= 0) {
+            Vector3 local = handpassBallLocal(s);
+            return Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw));
+        }
+        return hands;
     }
     default:
         return hold;
@@ -1807,10 +1940,9 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
     if (action == GAME_ACT_HANDPASS && haveModel && team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const GamePlayer *p = &g->players[team][idx];
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
-        int h = actionFoot[action];
-        if (h >= 0 && s->poseValid && s->poseClip == C_HAND_PASS && GetTime() - s->poseTime <= .12) {
+        if (boneHandL >= 0 && boneHandR >= 0 && s->poseValid && s->poseClip == C_HAND_PASS && GetTime() - s->poseTime <= .12) {
             float yaw = poseYaw(s, p);
-            Vector3 hand = Vector3Add(boneWorld(s, h, p->x, p->z, yaw), (Vector3){ sinf(yaw)*.06f, 0, cosf(yaw)*.06f });
+            Vector3 hand = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(handpassBallLocal(s), (Vector3){ 0, 1, 0 }, yaw));
             float launch[3] = {g->ball.x - HL, g->ball.height, g->ball.z - HW};
             float contact[3] = {hand.x, hand.y, hand.z};
             ga_visual_start(&releaseVisual, launch, contact, .15f, 1.5f);
@@ -2664,6 +2796,103 @@ static int passTarget(void);
 static const char *SURNAMES[2][GAME_TEAM_SIZE];
 static void drawTrainingHUD(int sw, int sh);
 
+static void radarToScreen(float x, float z, int rx, int ry, int rw, int rh, int *sx, int *sy, int *inside)
+{
+    float u, v;
+    int in = game_radar_point(x, z, 0, radarMode, &u, &v);
+    if (sx) *sx = rx + (int)(u * (float)rw + 0.5f);
+    if (sy) *sy = ry + (int)(v * (float)rh + 0.5f);
+    if (inside) *inside = in;
+}
+
+static void drawTacticalRadar(int sw, int sh)
+{
+    int rw = 224, rh = 136;
+    int rx = sw - rw - 14, ry = sh - rh - 56;
+    int pad = 6;
+    Color lineCol = (Color){ 235, 245, 235, 135 };
+    Color attTint = (Color){ 48, 128, 56, 75 };
+    int x0, y0, x1, y1, mx, gy0, gy1;
+    if (radarMode == GAME_RADAR_OFF || training || showControls || camHands || camSide || camJogCloseup)
+        return;
+    DrawRectangle(rx - pad, ry - 20, rw + pad * 2, rh + pad + 22, (Color){ 0, 0, 0, 165 });
+    DrawRectangleLines(rx - pad, ry - 20, rw + pad * 2, rh + pad + 22, (Color){ 255, 255, 255, 70 });
+    DrawRectangle(rx, ry, rw, rh, (Color){ 24, 72, 34, 215 });
+    /* Highlight attacking half / 40m zone on the right toward the target goal */
+    if (radarMode == GAME_RADAR_FULL) {
+        radarToScreen(GAME_PITCH_LENGTH * 0.5f, 0.0f, rx, ry, rw, rh, &mx, &y0, NULL);
+        DrawRectangle(mx, ry, rx + rw - mx, rh, attTint);
+        DrawLine(mx, ry, mx, ry + rh, lineCol);
+    } else {
+        radarToScreen(GAME_PITCH_LENGTH - GAME_SCORING_ARC, 0.0f, rx, ry, rw, rh, &mx, &y0, NULL);
+        DrawRectangle(mx, ry, rx + rw - mx, rh, attTint);
+    }
+    DrawRectangleLines(rx, ry, rw, rh, lineCol);
+    /* Key tactical pitch lines: 45m, 20m, 13m and 40m scoring arc */
+    {
+        static const float marks_full[] = { 13.0f, 20.0f, 45.0f, 95.0f, 120.0f, 127.0f };
+        for (int i = 0; i < 6; i++) {
+            float x = marks_full[i];
+            if (radarMode == GAME_RADAR_ATTACKING && x < GAME_PITCH_LENGTH * 0.5f) continue;
+            radarToScreen(x, 0.0f, rx, ry, rw, rh, &x0, &y0, NULL);
+            DrawLine(x0, ry, x0, ry + rh, (Color){ 235, 245, 235, 75 });
+        }
+        /* Attacking 40m scoring arc (centered on home attacking goal at x=140, z=42.5) */
+        for (int s = 0; s < 16; s++) {
+            float a0 = -PI * 0.5f + PI * (float)s / 16.0f;
+            float a1 = -PI * 0.5f + PI * (float)(s + 1) / 16.0f;
+            float ax0 = GAME_PITCH_LENGTH - cosf(a0) * GAME_SCORING_ARC;
+            float az0 = GAME_PITCH_WIDTH * 0.5f + sinf(a0) * GAME_SCORING_ARC;
+            float ax1 = GAME_PITCH_LENGTH - cosf(a1) * GAME_SCORING_ARC;
+            float az1 = GAME_PITCH_WIDTH * 0.5f + sinf(a1) * GAME_SCORING_ARC;
+            if (az0 < 0 || az0 > GAME_PITCH_WIDTH || az1 < 0 || az1 > GAME_PITCH_WIDTH) continue;
+            radarToScreen(ax0, az0, rx, ry, rw, rh, &x0, &y0, NULL);
+            radarToScreen(ax1, az1, rx, ry, rw, rh, &x1, &y1, NULL);
+            DrawLine(x0, y0, x1, y1, (Color){ 255, 220, 110, 150 });
+        }
+        /* Attacking goalposts */
+        radarToScreen(GAME_PITCH_LENGTH, GAME_PITCH_WIDTH * 0.5f - 3.25f, rx, ry, rw, rh, &x0, &gy0, NULL);
+        radarToScreen(GAME_PITCH_LENGTH, GAME_PITCH_WIDTH * 0.5f + 3.25f, rx, ry, rw, rh, &x1, &gy1, NULL);
+        DrawRectangle(x0 - 2, gy0, 4, gy1 - gy0 > 2 ? gy1 - gy0 : 2, GOLD);
+    }
+    /* Camera focus footprint relative to the attacking zone */
+    {
+        float cx = cam.target.x + HL, cz = cam.target.z + HW;
+        float spanX = radarMode == GAME_RADAR_ATTACKING ? 18.0f : 22.0f;
+        float spanZ = 14.0f;
+        int inCam;
+        radarToScreen(cx - spanX, cz - spanZ, rx, ry, rw, rh, &x0, &y0, &inCam);
+        radarToScreen(cx + spanX, cz + spanZ, rx, ry, rw, rh, &x1, &y1, NULL);
+        if (x1 > x0 + 2 && y1 > y0 + 2)
+            DrawRectangleLines(x0, y0, x1 - x0, y1 - y0, (Color){ 255, 255, 255, 95 });
+    }
+    /* Players (away then home, selected & pass target highlighted) */
+    int target = passTarget();
+    for (int t = 1; t >= 0; t--) {
+        for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &game.players[t][i];
+            int px, py, inside;
+            if (p->off) continue;
+            radarToScreen(p->x, p->z, rx, ry, rw, rh, &px, &py, &inside);
+            Color col = t == 0 ? (Color){ 80, 150, 255, inside ? 255 : 130 }
+                               : (Color){ 235, 65, 75, inside ? 255 : 130 };
+            float r = inside ? (i == 0 ? 2.6f : 3.1f) : 2.2f;
+            if (t == 0 && i == target) DrawCircleLines(px, py, 5.5f, (Color){ 120, 235, 255, 235 });
+            if (t == 0 && i == game.selected_player) DrawCircleLines(px, py, 5.8f, GOLD);
+            DrawCircle(px, py, r, col);
+        }
+    }
+    /* Ball */
+    {
+        int bx, by, inside;
+        radarToScreen(game.ball.x, game.ball.z, rx, ry, rw, rh, &bx, &by, &inside);
+        if (game.ball.height > 1.2f) DrawCircleLines(bx, by, 5.5f, RAYWHITE);
+        DrawCircle(bx, by, 3.2f, (Color){ 255, 240, 120, 255 });
+    }
+    DrawText(radarMode == GAME_RADAR_ATTACKING ? "RADAR [M]: ATTACK HALF ->" : "RADAR [M]: FULL PITCH  ATT ->",
+             rx, ry - 16, 12, (Color){ 235, 240, 210, 235 });
+}
+
 static void drawHUD(int sw, int sh)
 {
     char a[32], b[32];
@@ -2766,7 +2995,10 @@ static void drawHUD(int sw, int sh)
         DrawText(ev, sw / 2 - w / 2, sh / 4, 34, fullTime ? GOLD : RAYWHITE);
     }
     drawCommentary(sw, sh);
-    DrawText(TextFormat("Cam %d: %s   Auto-solo (T, step 4): %s   Gfx: %s", camMode + 1, CAM_NAMES[camMode], game.solo_rhythm ? "on" : "off", QUALITY_NAMES[gfxQuality]), sw - 640, sh - 46, 16, RAYWHITE);
+    drawTacticalRadar(sw, sh);
+    DrawText(TextFormat("Cam %d: %s   Radar (M): %s   Auto-solo (T): %s   Gfx: %s", camMode + 1, CAM_NAMES[camMode],
+                        radarMode == GAME_RADAR_FULL ? "full" : radarMode == GAME_RADAR_ATTACKING ? "att" : "off",
+                        game.solo_rhythm ? "on" : "off", QUALITY_NAMES[gfxQuality]), sw - 700, sh - 46, 16, RAYWHITE);
     if (training) return;
     if (game.contest_time > 0.0f && game.contest_grade > 0) {
         const char *g = game.contest_grade == 2 ? "JUMP: PERFECT" : game.contest_grade == 1 ? "JUMP: EARLY" :
@@ -4208,6 +4440,7 @@ int main(int argc, char **argv)
                 if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) camMode = (camMode + CAM_COUNT - 1) % CAM_COUNT;
             }
             for (int k = 0; k < CAM_COUNT; k++) if (IsKeyPressed(KEY_ONE + k)) camMode = k;
+            if (IsKeyPressed(KEY_M)) radarMode = (radarMode + 1) % 3;
             if (IsKeyPressed(KEY_T)) game.solo_rhythm = !game.solo_rhythm;
             if (IsKeyPressed(KEY_P) || (padPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) && !fullTime)) paused = !paused;
             if (confirm && fullTime) newMatch();

@@ -114,4 +114,7 @@ float am_smoothstep(float x);
 /* Frame-rate-independent exponential approach. dt and response are seconds;
  * invalid inputs, negative dt or nonpositive response leave current unchanged. */
 float am_smooth(float current, float target, float dt, float response);
+/* Smooth, bounded axial counter-rotation in radians from forward leg lead
+ * (e.g. left thigh minus right thigh forward offset). Returns 0 on invalid input. */
+float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radians);
 #endif

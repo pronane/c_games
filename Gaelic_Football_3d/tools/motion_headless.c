@@ -807,6 +807,45 @@ static int validate_torso_and_grip(void)
     return changed > 0;
 }
 
+static int validate_handpass_grip(void)
+{
+    AnimState *s = &as[9];
+    ActionClip *ac = &ACTION_CLIPS[GAME_ACT_HANDPASS];
+    float contact = game_action_contact(GAME_ACT_HANDPASS), minGap = 99.0f;
+    int samples = 0;
+    game_init(&game); game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].action = GAME_ACT_HANDPASS;
+    game.players[0][9].action_released = 0;
+    for (float t = 0.0f; t <= contact + 1e-4f; t += 1.0f / 60.0f) {
+        Vector3 ball, cball;
+        memset(s, 0, sizeof *s);
+        game.players[0][9].action_time = t;
+        sampleClip(ac->clip, fminf(ac->start + t * ac->rate, ac->end), s->pose);
+        clearHandpassFingers(s);
+        s->poseValid = 1; s->yawInit = 1;
+        ball = handpassBallLocal(s);
+        cball = Vector3Subtract(carriedBall(0, 9), W(game.players[0][9].x, 0, game.players[0][9].z));
+        if (Vector3Distance(ball, cball) > 1e-5f) return 0;
+        for (int side = 0; side < 2; ++side) {
+            static const int left[5] = {22,23,25,24,26}, right[5] = {27,28,30,29,31};
+            const int *f = side ? right : left;
+            int wrist = side ? boneHandR : boneHandL;
+            if (!finite3(s->pose[wrist].translation) || Vector3Distance(s->pose[wrist].translation, ball) < BALL_R - 0.001f) return 0;
+            for (int k = 0; k < 5; ++k) {
+                int b = f[k];
+                float d1 = gripSegmentDistance(ball, s->pose[b].translation, s->pose[b+10].translation);
+                float d2 = gripSegmentDistance(ball, s->pose[b+10].translation, s->pose[b+20].translation);
+                float g = fminf(d1, d2) - BALL_R;
+                if (g < minGap) minGap = g;
+                if (fminf(d1, d2) < BALL_R + ballClear + 0.011f) return 0;
+            }
+        }
+        ++samples;
+    }
+    printf("handpass_grip samples=%d min_segment_gap_m=%.4f centre_consistent=1 (bone_proxy_only)\n", samples, minGap);
+    return samples > 0;
+}
+
 /* Worst-case microbenchmark: all 30 players perform an action-entry search AND
  * a gait-entry search each iteration. It does not include game/renderer work. */
 static int benchmark_search(void)
@@ -1392,7 +1431,7 @@ int main(int argc, char **argv)
         !validate_offscreen_release(1.f/60.f, 1) || !validate_offscreen_release(1.f/30.f, 1) ||
         !validate_action(GAME_ACT_HANDPASS, 1.f/60.f) || !validate_action(GAME_ACT_HANDPASS, 1.f/30.f) ||
         !validate_action(GAME_ACT_SOLO, 1.f/60.f) || !validate_action(GAME_ACT_SOLO, 1.f/30.f) ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }

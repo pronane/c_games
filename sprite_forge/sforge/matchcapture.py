@@ -246,13 +246,16 @@ LIFT_SLOTS = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 3
 # ------------------------------------------------------------------ moments
 # Halpe-26 indices used below
 H_LHIP, H_RHIP, H_LSH, H_RSH, H_LKNEE, H_RKNEE, H_LANK, H_RANK = 11, 12, 5, 6, 13, 14, 15, 16
+H_LELBOW, H_RELBOW, H_LWRIST, H_RWRIST = 7, 8, 9, 10
 LEG_H = (11, 12, 13, 14, 15, 16)
+UPPER_H = (5, 6, 7, 8, 9, 10)
 
 
 def _smooth(a, k=3):
     if len(a) < k: return a
     ker = np.ones(k) / k
-    return np.stack([np.convolve(a[:, d], ker, mode="same") for d in range(a.shape[1])], 1)
+    pad = np.pad(a, ((k // 2, k - 1 - k // 2), (0, 0)), mode="edge")
+    return np.stack([np.convolve(pad[:, d], ker, mode="valid") for d in range(a.shape[1])], 1)
 
 
 def strikes_2d(K, fps, min_speed=7.0, min_score=.45):
@@ -286,6 +289,93 @@ def strikes_2d(K, fps, min_speed=7.0, min_score=.45):
     return keep
 
 
+def handpasses_2d(K, fps, min_speed=3.0, min_score=.45):
+    """Gaelic handpasses from the 2D skeleton: one hand steadies at chest/waist height while the
+    opposite hand whips across/forward near that holding hand. -> [(frame, hand, speed)]"""
+    hip = .5 * (K[:, H_LHIP, :2] + K[:, H_RHIP, :2])
+    sh = .5 * (K[:, H_LSH, :2] + K[:, H_RSH, :2])
+    torso = np.median(np.linalg.norm(sh - hip, axis=1))
+    if torso < 8:
+        return []
+    sc = K[:, list(UPPER_H), 2].mean(1)
+    rel_l = _smooth(K[:, H_LWRIST, :2] - hip) / torso
+    rel_r = _smooth(K[:, H_RWRIST, :2] - hip) / torso
+    sp_l = np.r_[0.0, np.linalg.norm(np.diff(rel_l, axis=0), axis=1) * fps]
+    sp_r = np.r_[0.0, np.linalg.norm(np.diff(rel_r, axis=0), axis=1) * fps]
+    r = max(1, int(.25 * fps))
+    out = []
+    for side, sp_strike, wr_strike, sp_hold, wr_hold in (
+        ("L", sp_l, K[:, H_LWRIST, :2], sp_r, K[:, H_RWRIST, :2]),
+        ("R", sp_r, K[:, H_RWRIST, :2], sp_l, K[:, H_LWRIST, :2]),
+    ):
+        for i in range(r, len(sp_strike) - r):
+            if sp_strike[i] < min_speed or sc[i] < min_score:
+                continue
+            if sp_strike[i] < sp_strike[i - r:i + r + 1].max():
+                continue
+            # holding hand stays calmer while striking wrist arrives near it at chest/waist level
+            if sp_hold[max(0, i - r // 2):i + r // 2 + 1].mean() > sp_strike[i] * 0.65:
+                continue
+            near = np.linalg.norm(wr_strike[max(0, i - 1):i + 2] - wr_hold[max(0, i - 1):i + 2], axis=1).min() / torso
+            if near > 0.65:
+                continue
+            mid_y = float(wr_hold[i, 1])
+            if mid_y < sh[i, 1] - 0.2 * torso or mid_y > hip[i, 1] + 0.25 * torso:
+                continue
+            out.append((i, side, float(sp_strike[i])))
+    out.sort()
+    keep = []
+    for m in out:
+        if not keep or m[0] - keep[-1][0] > .5 * fps:
+            keep.append(m)
+        elif m[2] > keep[-1][2]:
+            keep[-1] = m
+    return keep
+
+
+def solos_2d(K, fps, min_speed=2.6, max_knee_peak=145.0, min_score=.45):
+    """Gaelic solo (toe-tap) from 2D skeleton: ankle rises sharply while knee remains flexed
+    (< max_knee_peak, unlike a full drop-punt kick) and a hand drops down to hip level to release the ball. -> [(frame, foot, speed)]"""
+    hip = .5 * (K[:, H_LHIP, :2] + K[:, H_RHIP, :2])
+    sh = .5 * (K[:, H_LSH, :2] + K[:, H_RSH, :2])
+    torso = np.median(np.linalg.norm(sh - hip, axis=1))
+    if torso < 8:
+        return []
+    sc = K[:, list(LEG_H), 2].mean(1)
+    r = max(1, int(.25 * fps))
+    out = []
+    for side, (kn, an, hp) in (("L", (H_LKNEE, H_LANK, H_LHIP)), ("R", (H_RKNEE, H_RANK, H_RHIP))):
+        rel = _smooth(K[:, an, :2] - hip) / torso
+        sp = np.r_[0.0, np.linalg.norm(np.diff(rel, axis=0), axis=1) * fps]
+        a = K[:, hp, :2] - K[:, kn, :2]
+        b = K[:, an, :2] - K[:, kn, :2]
+        cos = (a * b).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1), 1e-6)
+        knee = np.degrees(np.arccos(np.clip(cos, -1, 1)))
+        for i in range(r, len(sp) - r):
+            if sp[i] < min_speed or sc[i] < min_score:
+                continue
+            if sp[i] < sp[i - r:i + r + 1].max():
+                continue
+            # Solo keeps the knee bent (< max_knee_peak) at contact, unlike a full straight-legged kick
+            if knee[i] > max_knee_peak:
+                continue
+            if rel[i, 1] > 1.25:  # image y down -> small rel_y means high ankle toward waist/knee
+                continue
+            # At least one wrist dipped down to hip level in the ball-drop window [i-r, i]
+            drop_y = max(K[max(0, i - r):i + 1, H_LWRIST, 1].max(), K[max(0, i - r):i + 1, H_RWRIST, 1].max())
+            if drop_y < hip[i, 1] - 0.05 * torso:
+                continue
+            out.append((i, side, float(sp[i])))
+    out.sort()
+    keep = []
+    for m in out:
+        if not keep or m[0] - keep[-1][0] > .5 * fps:
+            keep.append(m)
+        elif m[2] > keep[-1][2]:
+            keep[-1] = m
+    return keep
+
+
 # ------------------------------------------------------------------ main
 def process(video, out_dir, models_dir, detector="yolox", fps=15.0, min_height=80, log=print, max_frames=None,
             pose_model="rtmpose_l_halpe26", start_s=0.0):
@@ -316,7 +406,7 @@ def process(video, out_dir, models_dir, detector="yolox", fps=15.0, min_height=8
               and np.median([b[3] - b[1] for b in t["frames"].values()]) >= min_height]
     t_det = time.time() - t0
     clip_id = "%08x" % (zlib.crc32(os.path.basename(video).encode()) & 0xffffffff)   # stable across runs
-    takes, stats = [], dict(tracks=len(tracks), strikes=0, runs=0, rejected=0)
+    takes, stats = [], dict(tracks=len(tracks), strikes=0, handpasses=0, solos=0, runs=0, rejected=0)
     for t in tracks:
         idx = sorted(t["frames"])
         # contiguous frames only (gaps filled with the last box)
@@ -328,6 +418,7 @@ def process(video, out_dir, models_dir, detector="yolox", fps=15.0, min_height=8
         P = np.full((len(Y), 33, 3), np.nan)
         P[:, LIFT_SLOTS] = Y
         legs = K[:, list(LEG_H), 2].mean(1)
+        upper = K[:, list(UPPER_H), 2].mean(1)
         for fr_i, foot, speed in strikes_2d(K, fps_eff):
             lo, hi = fr_i - int(.8 * fps_eff), fr_i + int(.5 * fps_eff)
             if lo < 0 or hi >= len(P) or legs[lo:hi + 1].mean() < .5:
@@ -341,6 +432,34 @@ def process(video, out_dir, models_dir, detector="yolox", fps=15.0, min_height=8
             stats["strikes"] += 1
             takes.append(dict(kind="strike", keys=keys, rep=rep, contact=round((fr_i - lo) / max(1, hi - lo), 4),
                               foot=foot, peak_speed=round(speed, 2), vis=round(float(legs[lo:hi + 1].mean()), 3)))
+        for fr_i, hand, speed in handpasses_2d(K, fps_eff):
+            lo, hi = fr_i - int(.6 * fps_eff), fr_i + int(.5 * fps_eff)
+            if lo < 0 or hi >= len(P) or upper[lo:hi + 1].mean() < .5:
+                stats["rejected"] += 1; continue
+            try:
+                keys, rep = JT.fit_landmarks(P[lo:hi + 1], fps=fps_eff, face_frame=fr_i - lo)
+            except ValueError:
+                stats["rejected"] += 1; continue
+            if rep["mean_bone_err_deg"] > 6.0:
+                stats["rejected"] += 1; continue
+            stats["handpasses"] += 1
+            takes.append(dict(kind="handpass", sub="hand_pass", keys=keys, rep=rep,
+                              contact=round((fr_i - lo) / max(1, hi - lo), 4), hand=hand,
+                              peak_speed=round(speed, 2), vis=round(float(legs[lo:hi + 1].mean()), 3)))
+        for fr_i, foot, speed in solos_2d(K, fps_eff):
+            lo, hi = fr_i - int(.5 * fps_eff), fr_i + int(.45 * fps_eff)
+            if lo < 0 or hi >= len(P) or legs[lo:hi + 1].mean() < .5:
+                stats["rejected"] += 1; continue
+            try:
+                keys, rep = JT.fit_landmarks(P[lo:hi + 1], fps=fps_eff, face_frame=fr_i - lo)
+            except ValueError:
+                stats["rejected"] += 1; continue
+            if rep["mean_bone_err_deg"] > 6.0:
+                stats["rejected"] += 1; continue
+            stats["solos"] += 1
+            takes.append(dict(kind="solo", sub="solo", keys=keys, rep=rep,
+                              contact=round((fr_i - lo) / max(1, hi - lo), 4), foot=foot,
+                              peak_speed=round(speed, 2), vis=round(float(legs[lo:hi + 1].mean()), 3)))
         # steady running: a two-stride loop where the player is clearly running
         hts = np.array([t["frames"].get(f, t["frames"][idx[0]])[3] - t["frames"].get(f, t["frames"][idx[0]])[1]
                         for f in range(idx[0], idx[-1] + 1)], float)
@@ -358,8 +477,8 @@ def process(video, out_dir, models_dir, detector="yolox", fps=15.0, min_height=8
             except ValueError:
                 pass
     frames.clear()
-    log("  %s: %d frames @ %.1f fps, %d tracks, %d strikes, %d run loops, %d rejected (%.0fs detect, %.0fs total)" % (
-        os.path.basename(video), fi, fps_eff, stats["tracks"], stats["strikes"], stats["runs"], stats["rejected"],
+    log("  %s: %d frames @ %.1f fps, %d tracks, %d strikes, %d handpasses, %d solos, %d run loops, %d rejected (%.0fs detect, %.0fs total)" % (
+        os.path.basename(video), fi, fps_eff, stats["tracks"], stats["strikes"], stats["handpasses"], stats["solos"], stats["runs"], stats["rejected"],
         t_det, time.time() - t0))
     return clip_id, takes
 
@@ -371,6 +490,9 @@ def process(video, out_dir, models_dir, detector="yolox", fps=15.0, min_height=8
 EVENT_KINDS = {
     "pass": ("kick", "pass", 1.0, .6), "high pass": ("kick", "lofted", 1.0, .7), "cross": ("kick", "cross", 1.0, .7),
     "shot": ("kick", "shot", 1.0, .7), "free kick": ("kick", "free_kick", 1.2, .7),
+    "hand pass": ("handpass", "hand_pass", .7, .5), "handpass": ("handpass", "hand_pass", .7, .5),
+    "solo": ("solo", "solo", .6, .5), "kickout": ("kick", "kick_out", 1.1, .7),
+    "high catch": ("catch", "high_catch", .8, .6),
     "header": ("header", "header", .9, .6), "player successful tackle": ("tackle", "tackle", .9, .7),
     "ball player block": ("block", "block", .8, .6), "throw in": ("throw_in", "throw_in", 1.2, .6),
     "drive": ("carry", "carry", 0.0, 2.4),
@@ -542,7 +664,8 @@ def write_takes(out, takes, clip_id, lic, prefix="mc", footage="match video"):
     n_by = {}
     for t in index["takes"]:
         n_by[t["kind"]] = max(n_by.get(t["kind"], 0), int(t["name"].rsplit("_", 1)[-1]))
-    cat = {"strike": "Kick", "kick": "Kick", "run": "Locomotion", "carry": "Dribble", "header": "Kick",
+    cat = {"strike": "Kick", "kick": "Kick", "run": "Locomotion", "carry": "Dribble", "solo": "Dribble",
+           "handpass": "Pass", "catch": "Aerial", "header": "Kick",
            "tackle": "Tackle", "block": "Tackle", "throw_in": "Pass"}
     for tk in takes:
         n_by[tk["kind"]] = n_by.get(tk["kind"], 0) + 1

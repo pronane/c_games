@@ -6,7 +6,13 @@ This copies that clip's channels onto the squad skeleton without touching meshes
 materials or the other clips, and without writing over the file it read.
 
     python3 forge.py gaelic-clip check PLAYER.glb --parts gaelic_player.parts --textures assets/textures
+    python3 forge.py gaelic-clip bake MOTION.json --template makehuman_template.glb --out clip.glb
     python3 forge.py gaelic-clip merge PLAYER.glb CLIP.glb --source jog --name bounce --out /tmp/gf_candidate --parts gaelic_player.parts
+
+Single-camera video takes (from `sforge.matchcapture`) can suffer from side-on limb occlusion or
+left/right mirroring; `bake` checks `import.leg_visibility` (must be >= 0.35 when recorded),
+`import.contact` (in [0, 1] when >= 0), and bone/quaternion limits before `merge` copies channels
+onto `gaelic_player.glb` while preserving all 32 base clips and 65 `mz_*` Meshy clips.
 
 `forge.py gaelic-fit` fits an external mesh onto this skeleton. It does not merge clips.
 Do not run gaelic_squad.py --install from here.
@@ -388,6 +394,65 @@ def _sha(path):
     return h.hexdigest()
 
 
+def bake_motion_glb(motion_record, template_glb, out_glb, clip_name=None, duration=None, min_leg_vis=0.35):
+    """Bake a Sprite Forge Motion JSON (from matchcapture / jointtrack / build_gaelic_moves)
+    onto the MakeHuman template skeleton as an in-place GLB animation ready for `gaelic-clip merge`.
+    Guards single-camera occlusion (`import.leg_visibility`) and `import.contact` bounds.
+    Returns a report dict."""
+    from . import bonemap as BM, gltfread as GR, motions as MO, retarget as RT, rigrec as RR
+    rec = json.load(open(motion_record, encoding="utf-8")) if isinstance(motion_record, (str, os.PathLike)) else dict(motion_record)
+    name = clip_name or rec.get("name") or "motion"
+    imp = rec.get("import") or {}
+    leg_vis = imp.get("leg_visibility")
+    if leg_vis is not None and float(leg_vis) < float(min_leg_vis):
+        raise ValueError("motion record %r leg_visibility %.3f < %.2f (side-on occlusion guard)" % (
+            name, float(leg_vis), float(min_leg_vis)))
+    contact = imp.get("contact")
+    if contact is not None and float(contact) >= 0.0 and float(contact) > 1.0:
+        raise ValueError("motion record %r contact %.4f out of [0, 1]" % (name, float(contact)))
+    dur = float(duration or rec.get("duration") or imp.get("duration") or 0.9)
+    loop = bool(rec.get("loop", False))
+    raw_keys = rec.get("keys") or []
+    keys = [(float(k[0]), dict(k[1])) for k in raw_keys]
+    if not keys:
+        raise ValueError("motion record %r has no keys" % name)
+    mot = MO.Motion(name, keys=keys, loop=loop, desc=rec.get("desc", ""), category=rec.get("category", "General"))
+    man = RR.from_mannequin(clips=[])
+    mrec = BM.detect(man)
+    clip = RR.motion_clip(man, name, loop=loop, duration=dur, motion=mot)
+    tgt = GR.load(template_glb)
+    if tgt.nb > MAX_BONES:
+        raise ValueError("template %s has %d bones > game limit %d" % (template_glb, tgt.nb, MAX_BONES))
+    trec = BM.detect(tgt)
+    ret, rpt = RT.retarget(man, mrec, clip, tgt, trec, root_motion="inplace", name=name)
+    tgt.clips = {name: ret}
+    out_dir = os.path.dirname(os.path.abspath(out_glb))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    RR.write_glb(tgt, out_glb, clips=[name], root_motion="inplace", with_mesh=False)
+    cdoc, cbuf = read_glb(out_glb)
+    anims = {a.get("name"): a for a in cdoc.get("animations", [])}
+    key_err, key_rep = inspect_animation(cdoc, cbuf, anims[name])
+    if key_err:
+        raise ValueError("baked clip failed validation: " + "; ".join(key_err))
+    return {
+        "ok": True,
+        "name": name,
+        "duration": round(dur, 4),
+        "loop": loop,
+        "mapped_bones": int(rpt.get("common_bones", 0)),
+        "mean_dir_err_deg": rpt.get("mean_dir_err_deg"),
+        "keys": key_rep,
+        "out": os.path.abspath(out_glb),
+    }
+
+
+def cmd_bake(a):
+    rep = bake_motion_glb(a.motion, a.template, a.out, clip_name=a.name, duration=a.duration)
+    print(json.dumps(rep, indent=1))
+    return 0
+
+
 def cmd_check(a):
     doc, _buf = read_glb(a.player)
     err = validate(doc, a.parts, a.textures)
@@ -489,6 +554,12 @@ def main(argv):
     c.add_argument("player")
     c.add_argument("--parts")
     c.add_argument("--textures", help="directory of kit_*.png (left jersey/socks/boots, right shorts)")
+    b = sub.add_parser("bake", help="bake a Sprite Forge motion JSON onto makehuman_template.glb as an in-place clip GLB")
+    b.add_argument("motion", help="motion JSON from matchcapture, jointtrack, or build_gaelic_moves")
+    b.add_argument("--template", required=True, help="MakeHuman template or gaelic_player GLB")
+    b.add_argument("--out", required=True, help="output clip GLB path")
+    b.add_argument("--name", default=None, help="override animation clip name")
+    b.add_argument("--duration", type=float, default=None, help="override clip duration in seconds")
     m = sub.add_parser("merge", help="copy one clip onto a new player GLB; does not modify the inputs")
     m.add_argument("player")
     m.add_argument("clip", help="GLB from forge.py retarget ... --out (one or more clips)")
@@ -506,6 +577,8 @@ def main(argv):
     a = p.parse_args(argv)
     if a.cmd == "check":
         return cmd_check(a)
+    if a.cmd == "bake":
+        return cmd_bake(a)
     return cmd_merge(a)
 
 

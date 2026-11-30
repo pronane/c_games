@@ -343,3 +343,13 @@ int am_action_step_events(float before, float after, float event, float end, int
     *events = result;
     return 1;
 }
+
+float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radians)
+{
+    float u, mag;
+    if (!isfinite(leg_lead_m) || !isfinite(leg_span_m) || !isfinite(max_radians) ||
+        leg_span_m <= 1e-4f || max_radians <= 0.0f) return 0.0f;
+    u = leg_lead_m / leg_span_m;
+    mag = am_smoothstep(fabsf(u));
+    return (u >= 0.0f ? 1.0f : -1.0f) * max_radians * mag;
+}

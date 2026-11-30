@@ -169,7 +169,29 @@ typedef struct GamePlayer {
     float sin_bin;          /* real seconds left in the sin bin */
     int fouls_committed;
     float stamina;          /* v3.4: 0..1, drained by sprinting */
+    int ai_intent;          /* GameAiIntent: traceable tactical reason */
+    const char *ai_reason;  /* human-readable intent description */
 } GamePlayer;
+
+typedef enum GameAiIntent {
+    GAME_AI_NONE = 0,
+    GAME_AI_HOLD_RESTART,
+    GAME_AI_KICKOUT_ARC_CLEAR,
+    GAME_AI_KICKOUT_RECEIVER,
+    GAME_AI_KICKOUT_PRESS,
+    GAME_AI_CONTEST_LOOSE,
+    GAME_AI_PRESS_CARRIER,
+    GAME_AI_MARK_GOALSIDE,
+    GAME_AI_SUPPORT_CLOSE,
+    GAME_AI_SUPPORT_DEEP,
+    GAME_AI_FORMATION,
+    GAME_AI_CARRY_SOLO_OR_BOUNCE,
+    GAME_AI_CARRY_ADVANCE,
+    GAME_AI_CARRY_HOLD_HALF,
+    GAME_AI_SHOOT,
+    GAME_AI_HANDPASS,
+    GAME_AI_KICKPASS
+} GameAiIntent;
 
 typedef struct GameOfficial {
     float x, z, facing_x, facing_z, movement;
@@ -270,6 +292,7 @@ typedef struct GameState {
 void game_init(GameState *game);
 void game_start_half(GameState *game, int half);
 void game_set_action_timing(int action, float contact, float duration);
+void game_apply_canonical_action_timing(void);
 float game_action_duration(int action);
 float game_action_contact(int action);
 int game_carrier_steps(const GameState *game);
@@ -287,7 +310,15 @@ const char *game_event_text(GameEvent event);
 int game_players_on(const GameState *game, int team);
 void game_force_foul(GameState *game, int off_team, int off_idx, int foul);  /* scripted scenes */
 int game_goal_chance_zone(int attacking_team, float x, float z);
+typedef enum GameRadarMode {
+    GAME_RADAR_FULL = 0,
+    GAME_RADAR_ATTACKING = 1,
+    GAME_RADAR_OFF = 2
+} GameRadarMode;
+
 const char *game_team_name(int team_index);
 const char *game_player_role(int player_index);
+const char *game_ai_intent_name(GameAiIntent intent);
+int game_radar_point(float x, float z, int attacking_team, int mode, float *u, float *v);
 
 #endif
