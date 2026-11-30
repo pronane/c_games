@@ -26,6 +26,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "clip_sha256": "452580978f1bcad5e357b6997d20e6684ddc1149a76dc1e97286d313496ed320",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -59,6 +60,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/walk.json",
+      "clip_sha256": "5b01e43e60147ead027be36df1ba8a4cc05eed1dc04904fa9129f50f1c9bd445",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -92,6 +94,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/run.json",
+      "clip_sha256": "5927296f30c777333b031c9f5ec9405f615a37e679cae5f5c389af89db1e2f0a",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -125,6 +128,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_sprint.json",
+      "clip_sha256": "74ca02e6f7f1721083bd49b6acb848a9229152635fdce9176383d375aa88101f",
       "meshy": {
         "prompt": "A rugby union player sprints flat out in a dead straight line, facing forward, long powerful strides, arms pumping. No turning.",
         "mode": "swift",
@@ -162,6 +166,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_carry.json",
+      "clip_sha256": "973452a93826103242dd5c7047f20746e769e774ca77d29e4dacc32ea3fa90c5",
       "meshy": {
         "prompt": "A rugby union player runs in a straight line carrying the oval ball in both hands in front of the chest, upright, ready to pass, steady fast jog. No turning.",
         "mode": "swift",
@@ -196,6 +201,7 @@
       },
       "seconds_until_contact": 1.1238,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_pass.json",
+      "clip_sha256": "6cff58fb552fb40722c206b42e33631217232b587b291cef73935a1c90f9fd55",
       "meshy": {
         "prompt": "A rugby union player spin passes to the left: running, swings the oval ball from the right hip across the body with both hands and releases it to the left with a flick of the wrists, arms following through towards the target.",
         "mode": "swift",
@@ -230,6 +236,7 @@
       },
       "seconds_until_contact": 1.18,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_offload.json",
+      "clip_sha256": "e5bee58a5773652c3e167d3ebbfd65ca45e8084af09c015858a7983e137bad75",
       "meshy": {
         "prompt": "A rugby union player offloads in the tackle: running, is being held around the waist, twists the upper body and pops the ball up with one hand to a team-mate behind.",
         "mode": "swift",
@@ -264,6 +271,7 @@
       },
       "seconds_until_contact": 1.762,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_kick.json",
+      "clip_sha256": "9ebfa1b2b4e24fb81b7a595307751bf182db200853f554fd669cc1af0f15f6be",
       "meshy": {
         "prompt": "A rugby union player kicks for touch: holds the oval ball out in front, drops it onto the right foot and punts it long, the leg swinging up high, arms out for balance.",
         "mode": "swift",
@@ -298,6 +306,7 @@
       },
       "seconds_until_contact": 1.762,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_drop_goal.json",
+      "clip_sha256": "70cb433ae6be1a4bcf6490f851be42e7e2ce4a427a26d61fa512b4334e8b45d5",
       "meshy": {
         "prompt": "A rugby union player kicks a drop goal: drops the oval ball point-down to the ground in front and kicks it on the half-volley just as it bounces, leg swinging through and up.",
         "mode": "swift",
@@ -332,6 +341,7 @@
       },
       "seconds_until_contact": 1.6952,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_place_kick.json",
+      "clip_sha256": "d828d62001512645b7a044ce6df1b38224b9be4f8a15956c1f6ac343521d7948",
       "meshy": {
         "prompt": "A rugby union player takes a place kick from a tee: steps back, stands still, then takes a curved run-up of four steps and kicks the ball off the ground with the inside of the right foot, following through high.",
         "mode": "swift",
@@ -366,6 +376,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_catch.json",
+      "clip_sha256": "5dcaa61870fad06166768bd4ce64491ce8fb4ffa17e0571402ff46c070f47bcb",
       "meshy": {
         "prompt": "A rugby union player catches a high kick: jumps off one foot with the other knee raised high in front, both arms stretched up to catch the ball overhead, pulls it into the chest and lands.",
         "mode": "swift",
@@ -400,6 +411,7 @@
       },
       "seconds_until_contact": 1.762,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_lineout.json",
+      "clip_sha256": "a3f30bf6969bc3c6e90f26425fa6f48a5d4bb0e98e1466b43713f70927b2a122",
       "meshy": {
         "prompt": "A rugby union player jumps at a lineout: crouches, springs straight up as high as possible with both arms fully stretched above the head to catch the ball, holds it overhead and comes back down.",
         "mode": "swift",
@@ -434,6 +446,7 @@
       },
       "seconds_until_contact": 1.0572,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_tackle.json",
+      "clip_sha256": "668f1bdcf22f10738bf20bf736ec570f2c861a005ca192275a2e2fb3a038e462",
       "meshy": {
         "prompt": "A rugby union player makes a low tackle: runs in, bends low, drives the shoulder into an opponent's thighs, wraps both arms tight around the legs and goes to the ground with them.",
         "mode": "swift",
@@ -468,6 +481,7 @@
       },
       "seconds_until_contact": 0.7867,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_hand_off.json",
+      "clip_sha256": "1cebcba6063a3ea8036196274231d520326ad49172d78b0e660973d648d1239c",
       "meshy": {
         "prompt": "A rugby union player hands off a tackler: running with the ball under the left arm, pushes the right arm out straight and fends the defender away with the open palm, then keeps running.",
         "mode": "swift",
@@ -502,6 +516,7 @@
       },
       "seconds_until_contact": 0.2286,
       "clip_path": "",
+      "clip_sha256": "",
       "meshy": {
         "prompt": "A rugby forward in a scrum: torso bent forward flat and horizontal like a table at hip height, head up, arms reaching out sideways to bind, legs bent and set back wide, pushing forward with short driving steps in a steady repeating rhythm, staying bent over the whole time.",
         "mode": "swift",
@@ -536,6 +551,7 @@
       },
       "seconds_until_contact": 1.0572,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_ruck.json",
+      "clip_sha256": "37a94baa53054ed0ae51c3e5647cd3bc26aced1285f556a93f5e4acbb1d0ca19",
       "meshy": {
         "prompt": "A rugby union player hits a ruck: runs in, bends low with a flat back, drives forward over the ball on the ground with the shoulders, short powerful steps, then stays low.",
         "mode": "swift",
@@ -570,6 +586,7 @@
       },
       "seconds_until_contact": 1.762,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_try.json",
+      "clip_sha256": "846aabf16e6d492a7df0370a3a11c7e1c6da7d99ca28340a2539f7cde2491651",
       "meshy": {
         "prompt": "A rugby union player scores a try: runs in, dives forward holding the ball in both hands and lands on the chest, pressing the ball down onto the ground with both hands.",
         "mode": "swift",
@@ -604,6 +621,7 @@
       },
       "seconds_until_contact": 1.1238,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_pick_up.json",
+      "clip_sha256": "cada28c0f11c920e74bd0cd27f9be60d0d10d00aa2359d00c4e9de69dfe08736",
       "meshy": {
         "prompt": "A rugby union player picks up the ball: running, bends low and scoops the oval ball off the ground in both hands, brings it into the chest and keeps running.",
         "mode": "swift",
@@ -641,6 +659,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_sidestep.json",
+      "clip_sha256": "ea6d953446b03a80cd67633d9e15746fe9b04f80ddbc3db75731f80c6166a3f4",
       "meshy": {
         "prompt": "A rugby union player holding the ball in both hands, steps hard off the left foot one long stride sideways to the right to beat a defender, then a second step to the right.",
         "mode": "swift",
@@ -675,6 +694,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_fall.json",
+      "clip_sha256": "3d839c82123217a2a94d73c72b07df674e73d28fcfdf50b7849908d6201a565e",
       "meshy": {
         "prompt": "A rugby union player running, is tackled from the side, loses balance and falls onto the ground on the side, holding the ball.",
         "mode": "swift",
@@ -709,6 +729,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_get_up.json",
+      "clip_sha256": "ffd4479c3275e06518e544ca232dbfb488816ce0afad98ff941ab288a177afa1",
       "meshy": {
         "prompt": "A rugby union player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
         "mode": "swift",
@@ -743,6 +764,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_rugby_hit.json",
+      "clip_sha256": "478e1a3c8b6639a117cfb1afc5019e50e1fb3dd2cb8bd87a865f55979601e6a5",
       "meshy": {
         "prompt": "A rugby union player is hit hard by a tackle from the front: jolts back, upper body folding forward, stumbles a step backwards and steadies.",
         "mode": "swift",
@@ -777,6 +799,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/wave.json",
+      "clip_sha256": "366dba72002f7b228cc8b8ee1c0d9c6ba803d531b06c923b51df593300081608",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
