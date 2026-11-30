@@ -60,10 +60,19 @@ static void test_render_tiers(void)
     assert(laptop.tier == GAA_RENDER_TIER_LAPTOP);
     assert(laptop.render_scale < 1.0f && laptop.agx_tonemap == 1 && laptop.fxaa == 1);
     assert(laptop.bloom == 0 && laptop.crowd_stride == 2 && laptop.dynamic_player_shadows == 0);
+    assert(laptop.player_shadow_res == 0 && laptop.ssao == 0 && laptop.pbr_detail == 0);
+    assert(gaa_render_lod_for_dist(&laptop, 10.0f, 0) == 0);
+    assert(gaa_render_lod_for_dist(&laptop, 25.0f, 0) == 1);
+    assert(gaa_render_lod_for_dist(&laptop, 45.0f, 0) == 2);
+    assert(gaa_render_lod_for_dist(&laptop, 45.0f, 1) == 0);
 
     assert(broadcast.tier == GAA_RENDER_TIER_BROADCAST);
     assert(broadcast.render_scale == 1.0f && broadcast.hdr_fbo == 1 && broadcast.bloom == 1);
     assert(broadcast.shadow_mode == 2 && broadcast.crowd_stride == 1 && broadcast.dynamic_player_shadows == 1);
+    assert(broadcast.player_shadow_res == 4096 && broadcast.ssao == 1 && broadcast.pbr_detail == 1);
+    assert(gaa_render_lod_for_dist(&broadcast, 35.0f, 0) == 0);
+    assert(gaa_render_lod_for_dist(&broadcast, 50.0f, 0) == 1);
+    assert(gaa_render_lod_for_dist(&broadcast, 75.0f, 0) == 2);
 
     assert(strcmp(gaa_render_tier_id(GAA_RENDER_TIER_LAPTOP), "laptop") == 0);
     assert(strcmp(gaa_render_tier_id(GAA_RENDER_TIER_BROADCAST), "broadcast") == 0);

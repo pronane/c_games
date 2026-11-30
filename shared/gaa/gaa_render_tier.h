@@ -28,6 +28,12 @@ typedef struct GaaRenderConfig {
     float pose_lod_reuse_dist;
     float hair_cull_dist;
     float planar_shadow_dist;
+    int player_shadow_res;
+    float player_shadow_span;
+    int ssao;
+    int pbr_detail;
+    float lod1_dist;
+    float lod2_dist;
 } GaaRenderConfig;
 
 static inline GaaRenderConfig gaa_render_config_for_tier(GaaRenderTier tier)
@@ -51,7 +57,13 @@ static inline GaaRenderConfig gaa_render_config_for_tier(GaaRenderTier tier)
             40.0f,  /* pose_far_dist */
             58.0f,  /* pose_lod_reuse_dist */
             48.0f,  /* hair_cull_dist */
-            48.0f   /* planar_shadow_dist */
+            48.0f,  /* planar_shadow_dist */
+            4096,   /* player_shadow_res: 4K dynamic player + ball shadows */
+            96.0f,  /* player_shadow_span: tight camera-frustum dynamic shadow span */
+            1,      /* ssao: contact grounding AO */
+            1,      /* pbr_detail: SSS skin, clearcoat eyes, anisotropic hair, rain/grass */
+            42.0f,  /* lod1_dist */
+            68.0f   /* lod2_dist */
         };
         return cfg;
     }
@@ -74,10 +86,24 @@ static inline GaaRenderConfig gaa_render_config_for_tier(GaaRenderTier tier)
             22.0f,  /* pose_far_dist */
             34.0f,  /* pose_lod_reuse_dist */
             24.0f,  /* hair_cull_dist */
-            24.0f   /* planar_shadow_dist */
+            24.0f,  /* planar_shadow_dist */
+            0,      /* player_shadow_res: <= 1 shadow pass per frame */
+            0.0f,   /* player_shadow_span */
+            0,      /* ssao */
+            0,      /* pbr_detail: normal + AO + cheap skin wrap */
+            20.0f,  /* lod1_dist */
+            36.0f   /* lod2_dist */
         };
         return cfg;
     }
+}
+
+static inline int gaa_render_lod_for_dist(const GaaRenderConfig *cfg, float dist, int force_lod0)
+{
+    if (force_lod0 || !cfg) return 0;
+    if (dist > cfg->lod2_dist) return 2;
+    if (dist > cfg->lod1_dist) return 1;
+    return 0;
 }
 
 static inline const char *gaa_render_tier_id(GaaRenderTier tier)
