@@ -491,7 +491,7 @@
       "loop": true,
       "frames": 8,
       "fps": 10.0,
-      "duration_s": 1.0,
+      "duration_s": 0.8,
       "root_motion": "in_place",
       "root_displacement_m": 0.0,
       "events": {
@@ -500,21 +500,21 @@
         "hit_end_frac": 0.8571,
         "footsteps_frac": []
       },
-      "seconds_until_contact": 0.2857,
-      "clip_path": "sprite_forge/motion_library/rugby_scrum.json",
+      "seconds_until_contact": 0.2286,
+      "clip_path": "",
       "meshy": {
         "prompt": "A rugby forward in a scrum: torso bent forward flat and horizontal like a table at hip height, head up, arms reaching out sideways to bind, legs bent and set back wide, pushing forward with short driving steps in a steady repeating rhythm, staying bent over the whole time.",
         "mode": "swift",
         "target_duration_s": 3.0
       },
       "provenance": {
-        "origin": "builtin",
-        "source": "procedural:rugby_scrum",
+        "origin": "procedural_starter",
+        "source": "sprite_forge/motion_library/rugby_scrum",
         "licence_spdx": "CC0-1.0",
         "redistribution": "yes",
         "author": "Sprite Forge Studio",
         "source_url": "",
-        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+        "notes": "CC0. Baked from Sprite Forge procedural motions (sforge/motions.py) by motionlib.seed_starter. No Mixamo, Meshy, or other third-party motion. Safe to ship and to put in a pack."
       }
     },
     {

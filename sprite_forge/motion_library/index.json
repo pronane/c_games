@@ -42,8 +42,7 @@
   "slam",
   "pin",
   "aim",
-  "pickup",
-  "rugby_scrum"
+  "pickup"
  ],
  "licence": "licence.json"
 }

@@ -351,9 +351,6 @@
   {
    "name": "scrum",
    "library": "rugby_scrum",
-   "prefer": [
-    "rugby_scrum"
-   ],
    "frames": 8,
    "fps": 10,
    "loop": true,

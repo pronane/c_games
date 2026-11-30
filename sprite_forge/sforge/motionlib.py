@@ -67,7 +67,7 @@ STARTER = [
     # #450: replace remaining pack stand-ins with dedicated CC0 procedural motions
     ("backhand", "backhand"), ("volley", "volley"),
     ("grapple", "grapple"), ("slam", "slam"), ("pin", "pin"),
-    ("aim", "aim"), ("pickup", "pickup"), ("rugby_scrum", "rugby_scrum"),
+    ("aim", "aim"), ("pickup", "pickup"),
 ]
 
 _SKIP = {"licence.json", "index.json", "set.json", "session_report.json"}

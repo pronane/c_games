@@ -847,22 +847,6 @@ M("pickup", "Fighter", "stoop and pick up item or weapon off ground", keys=K(
     (0.65, P(CROUCH, hips=(34, 0, 0), arm_R=(76, 8, 0), elbow_R=52)),
     (1, P(READY))))
 
-M("rugby_scrum", "Rugby", "bound forward scrum drive", func=lambda t: P(
-    CROUCH,
-    hips=(52 + 4 * math.sin(2 * math.pi * t), 0, 0),
-    spine=(16, 0, 0),
-    chest=(10, 0, 0),
-    neck=(-28, 0, 0),
-    arm_L=(84, 34, 0),
-    arm_R=(84, 34, 0),
-    elbow_L=65,
-    elbow_R=65,
-    leg_L=(44 + 18 * math.sin(2 * math.pi * t), 8, 0),
-    leg_R=(44 - 18 * math.sin(2 * math.pi * t), 8, 0),
-    knee_L=68 + 18 * math.cos(2 * math.pi * t),
-    knee_R=68 - 18 * math.cos(2 * math.pi * t),
-), loop=True)
-
 # ---------------------------------------------------------------- v11.21 field-sport pack
 # Skill moves, thigh control, chip / trivela / bicycle kick, keeper penalty set,
 # punch and headbutt - fed back from Arena FC (see sforge/fieldsport_motions.py).

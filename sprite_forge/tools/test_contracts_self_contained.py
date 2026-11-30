@@ -32,6 +32,9 @@ def test_standin_moves_replaced_450() -> None:
             if pack_file == "gaelic.json":
                 assert expected_clip in (m.get("prefer") or [])
                 assert (SF_ROOT / "motion_library_owned" / f"{expected_clip}.json").is_file()
+            elif pack_file == "rugby.json":
+                assert m.get("library") == expected_clip, f"{pack_file}:{move_name} -> {m.get('library')}"
+                assert expected_clip in (m.get("own") or []), f"{pack_file}:{move_name} missing own {expected_clip}"
             else:
                 assert m.get("library") == expected_clip, f"{pack_file}:{move_name} -> {m.get('library')}"
                 assert (SF_ROOT / "motion_library" / f"{expected_clip}.json").is_file()
