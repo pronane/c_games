@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'docs/architecture/baselines/motion_runtime.c'
+      - 'docs/architecture/baselines/motion_authored.c'
+      - 'aussies_rules_3d/tests/authoredMotionBenchmark.spec.ts'
+      - 'aussies_rules_3d/public/assets/afl_motion_features.json'
       - 'aussies_rules_3d/tests/motionRuntimeBenchmark.spec.ts'
       - 'shared/arena_motion/**'
       - '.github/workflows/motion-runtime-benchmark.yml'
@@ -58,3 +61,14 @@ jobs:
         with:
           name: motion-runtime-test-log
           path: ${{ runner.temp }}/motion-runtime/test.log
+      - name: Verify authored corpus near-tie conformance
+        run: |
+          set -o pipefail
+          export MOTION_AUTHORED_NATIVE="$RUNNER_TEMP/motion-authored"
+          cc -std=c99 -O3 -ffp-contract=off -Wall -Wextra -Werror -Ishared/arena_motion \
+            docs/architecture/baselines/motion_authored.c shared/arena_motion/arena_motion.c -lm -o "$MOTION_AUTHORED_NATIVE"
+          cd aussies_rules_3d
+          NO_COLOR=1 npm test -- tests/authoredMotionBenchmark.spec.ts | tee "$RUNNER_TEMP/motion-authored.log"
+          report=$(sed -n 's/^MOTION_AUTHORED //p' "$RUNNER_TEMP/motion-authored.log")
+          test -n "$report"
+          printf '::notice title=Authored motion reference::%s\n' "$report"

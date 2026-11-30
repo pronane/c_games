@@ -31,3 +31,9 @@ CI publishes WASM raw/gzip bytes for the module and Node glue, initialization, s
 | Emscripten Node loader raw / gzip | 7,626 / 2,489 bytes |
 
 Keep this as a named reference workload. Compare timing trends only on matched toolchains and runners, using repeated runs and a reported distribution. No timing threshold is inferred from this single run; exact match IDs remain the correctness gate. Preserve the synthetic baseline when adding the authored-corpus and browser benchmarks so their numbers are not mistaken for a regression against a different workload.
+
+## Authored locomotion reference v1 (native C and TS)
+
+The separate authored probe reads the shipped `afl_motion_features.json` without changing assets. The TS adapter selects the 118 possessed locomotion rows, strips no feature dimensions, and supplies baked scales and weights to the test-only native harness. This intentionally compares the shared search subset: no style, incumbent, temporal penalty, or client action semantics cross the boundary. Queries are the 118 baked row vectors and 118 Float32 midpoints to nearest distinct neighbors. Both winners must be within `1e-6 * max(1, bestCost)` of the independent weighted minimum; a unique winner outside that tie band must have the same row index. The exact-ID gate in the synthetic benchmark is unchanged.
+
+Local Linux x86-64 on base `0811be6`: corpus SHA-256 `7467179c55e515bb0af025e55b5b3d6e04d55a9a9086c868eed09f3941ae7c3c`, 236 queries passed (118 near ties, zero divergent equivalent winners). One observation: C query CPU time 0.871 ms; TS elapsed 18.115 ms. No timing gate and no comparison to the synthetic workload. Reproduce with the `Verify authored corpus near-tie conformance` workflow step. Authored WASM and production browser startup/bundle measurements remain follow-up work; no runtime is selected.
