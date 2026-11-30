@@ -168,6 +168,7 @@ public sealed partial class MatchEngine
             p.Dribbling = d.Drb; p.Sprinting = d.Spr;
             p.MustPlayBall = d.Mpb; p.SentOff = d.So;
             p.JockeyState = d.Jk; p.RunType = d.Rt; p.SkillTimer = d.Sk;
+            p.Tackle = (TackleKind)d.Tk; p.TackleClock = d.Tc;
             p.FirstTouchQuality = d.Fq; p.TacticsPressMult = d.Tp;
             p.Team = d.Team; p.Slot = d.Slot; p.Role = (Role)d.Role;
         }
@@ -238,6 +239,7 @@ public sealed partial class MatchEngine
         FirstTouchQuality = p.FirstTouchQuality,
         DribbleTouchTimer = p.DribbleTouchTimer, DribbleBurstCd = p.DribbleBurstCd,
         DribbleMomentum = p.DribbleMomentum, JockeyState = p.JockeyState, RunType = p.RunType,
+        Tackle = p.Tackle, TackleClock = p.TackleClock,
         ShieldLeanX = p.ShieldLeanX, ShieldLeanZ = p.ShieldLeanZ, ShieldRotY = p.ShieldRotY,
         CurrentSkill = p.CurrentSkill, SkillTimer = p.SkillTimer,
         TacticsPressMult = p.TacticsPressMult, TacticsRunMult = p.TacticsRunMult,

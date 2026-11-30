@@ -16,7 +16,7 @@ TARGET := gaelic_football
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c src/game.c src/motion_match.c src/motion_match.h src/motion_cache.c src/motion_cache.h src/action_motion.c src/action_motion.h src/release_visual.c src/release_visual.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h src/game.h src/stadium.c src/sfx.c src/pad.c
+$(TARGET): src/main.c src/meshy_clips.h src/game.c src/motion_match.c src/motion_match.h src/motion_cache.c src/motion_cache.h src/action_motion.c src/action_motion.h src/release_visual.c src/release_visual.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h src/game.h src/stadium.c src/sfx.c src/pad.c
 	$(CC) $(CFLAGS) -Isrc src/main.c src/game.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c ../shared/arena_motion/arena_motion.c -o $@ $(LDFLAGS) $(LIBS)
 
 test:
@@ -32,6 +32,7 @@ test:
 	python3 tests/review_frames_tests.py
 	python3 tests/review_video_tests.py
 	python3 tests/hand_reference_tests.py
+	python3 tests/model_import_tests.py
 
 # Headless raylib 5.5 animation-only tool: GNU ld discards all draw code.
 # Uses the vendored raylib source, not an installed renderer; no display needed.

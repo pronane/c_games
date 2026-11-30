@@ -16,6 +16,7 @@
  */
 import * as THREE from 'three';
 import { FIELD, MatchState } from '../rules/types';
+import { contestContext } from './contestContext';
 import { attackGoalX } from '../rules/field';
 import { enforceFraming, SAFE_MARGIN, type FitSubject } from './framing';
 
@@ -46,7 +47,7 @@ export class BroadcastCamera {
   private fitHold = 0;
   private shotKey = '';
   private renderedAim = new THREE.Vector3(0, 1, 0);
-  readonly diagnostics = { emergencyCorrections: 0, playerExcluded: false };
+  readonly diagnostics = { emergencyCorrections: 0, playerExcluded: false, contextPlayers: 0, contextVisible: 0, landingVisible: false };
   private zoomOffset = 0;
   private zoomIdleT = 0;
 
@@ -206,6 +207,13 @@ export class BroadcastCamera {
       { x: b.x, y: Math.max(b.y, 0.15), z: b.z, weight: 1.3 },
       { x: b.x, y: 0.15, z: b.z, weight: 1 },
     ];
+    const context = contestContext(state);
+    if (this.mode !== 'celebration') {
+      // Include immediate participants and the anticipated landing ground, not
+      // merely the ball centre. Never fit the entire roster or remote selection.
+      subjects.push({ x: context.anchor.x, y: 0.15, z: context.anchor.z, weight: 1 });
+      for (const p of context.players) subjects.push({ x: p.x, y: 1, z: p.z, weight: 0.8 });
+    }
     // Do not tilt up into the stands just to centre a high ball.
     if (this.mode !== 'celebration') this.desired.y = Math.max(this.desired.y, b.y + 12);
     const nearby = controlled && Math.hypot(controlled.x - b.x, controlled.z - b.z) < 22;
@@ -214,8 +222,10 @@ export class BroadcastCamera {
     // Remain on the TV side of the touchline, using a damped lens to retain
     // action scale at the far side rather than driving inside the near wing.
     const range = Math.max(1, this.desired.distanceTo(this.target));
+    // Far-wing play needs a narrower lens while remaining outside the near
+    // touchline. Subject fitting still opens the shot when context requires it.
     const lens = this.mode === 'broadcast' && this.view === 'broadcast'
-      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((22 + this.openness * 8) / range)), 24, 52)
+      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((16 + this.openness * 8) / range)), 12, 52)
       : 46;
     if (Math.abs(lens - this.camera.fov) > 0.35) {
       this.camera.fov += (lens - this.camera.fov) * (1 - Math.exp(-dt * 1.6));
@@ -238,11 +248,12 @@ export class BroadcastCamera {
     const alpha = 1 - Math.exp(-dt * 3.2);
     this.camera.position.lerp(this.desired, alpha);
     this.renderedAim.lerp(this.lookAt, alpha);
-    // Emergency recovery includes ball and ground context, never distant selection.
+    // Recover the same immediate context as the planner after easing;
+    // otherwise a moving landing point can leave the rendered frame.
     // Ordinary travel uses the wider predictive planning region above.
     if (this.mode !== 'celebration') {
       const emergency = enforceFraming(this.camera.position, this.renderedAim,
-        this.camera.fov, this.camera.aspect, subjects.slice(0, 2), SAFE_MARGIN);
+        this.camera.fov, this.camera.aspect, subjects, SAFE_MARGIN);
       if (emergency) {
         this.camera.position.copy(emergency.position);
         this.renderedAim.copy(emergency.lookAt);
@@ -250,6 +261,14 @@ export class BroadcastCamera {
       }
     }
     this.camera.lookAt(this.renderedAim);
+    this.camera.updateMatrixWorld(true);
+    const visible = (x: number, y: number, z: number) => {
+      const p = new THREE.Vector3(x, y, z).project(this.camera);
+      return Number.isFinite(p.x) && Math.abs(p.x) <= 0.9 && Math.abs(p.y) <= 0.9 && Math.abs(p.z) <= 1;
+    };
+    this.diagnostics.contextPlayers = context.players.length;
+    this.diagnostics.contextVisible = context.players.filter(p => visible(p.x, 1, p.z)).length;
+    this.diagnostics.landingVisible = visible(context.anchor.x, 0.15, context.anchor.z);
   }
 
   /** Slight zoom toward goal for set shots. */

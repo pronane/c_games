@@ -24,6 +24,14 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import gate_annotate  # noqa: E402
+except ImportError:  # a checkout without it (a base side): plain-text failures, never a crash
+    class gate_annotate:  # noqa: N801
+        @staticmethod
+        def error(gate, measure, *a, **k):
+            print("GATE FAIL %s: %s %s" % (gate, measure, a))
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -117,7 +125,19 @@ def main(argv=None):
         check(group, label, fmt % val, ok, target)
 
     lim("gameplay", "passes", "passes")
-    lim("gameplay", "possession_changes", "possession changes")
+    # Possession changes about once every 27 s in real football (~200 a match), so the
+    # target is per 30 s of play: a 20 s clip where one side keeps the ball is normal
+    # (it failed #515 and #521 on that alone).  Below 30 s it is reported, not judged.
+    secs = rep.get("seconds") or 0
+    per30 = T["gameplay"].get("min_possession_changes", 0)
+    need = int(per30 * secs // 30)
+    pc = rep.get("possession_changes")
+    if pc is None:
+        check("gameplay", "possession changes", "missing", False, "present")
+    elif need == 0:
+        check("gameplay", "possession changes", "%s (%.0f s of play)" % (pc, secs), True, "reported only below 30 s of play")
+    else:
+        check("gameplay", "possession changes", "%s in %.0f s" % (pc, secs), pc >= need, ">= %d (1 per 30 s)" % need)
     lim("gameplay", "ball_distance_m", "ball travelled (m)")
     lim("gameplay", "player_distance_m", "players ran (m, all)")
     lim("gameplay", "distinct_clips", "animation clips used")
@@ -143,6 +163,8 @@ def main(argv=None):
                     gif], check=False)
 
     failed = [r for r in rows if not r[4]]
+    for group, name, value, target, _ in failed:
+        gate_annotate.error("gameplay recording", "%s: %s" % (group, name), value, None, target)
     lines = ["## Gameplay recording: %s" % ("all targets met" if not failed else "%d target(s) missed" % len(failed)), ""]
     if a.artifact_url:
         lines += ["Recording, contact sheet and preview: [download](%s)" % a.artifact_url, ""]

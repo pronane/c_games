@@ -1,0 +1,213 @@
+number,project,area,kind,parent_for_report,state,state_reason,project_labels,title,url
+278,Shared Sports Engine,Programme overview,programme,,open,,proj:shared-engine,EPIC: Build C-Games Sports Engine and upgrade Gaelic Football 3D + Aussie Rules 3D,https://github.com/pronane/c_games/issues/278
+279,Shared Sports Engine,M0: Discovery and ownership,task,278,open,,proj:shared-engine,M0: Produce verified repository inventory and baseline report,https://github.com/pronane/c_games/issues/279
+280,Shared Sports Engine,M0: Discovery and ownership,task,278,open,,proj:shared-engine,M0: Capture deterministic gameplay and performance baselines,https://github.com/pronane/c_games/issues/280
+281,Shared Sports Engine,M0: Discovery and ownership,task,278,open,,proj:shared-engine,M1: Approve shared engine architecture and technology decision records,https://github.com/pronane/c_games/issues/281
+282,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,"M1: Define versioned shared identifiers, units and coordinate conventions",https://github.com/pronane/c_games/issues/282
+283,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,"M1: Implement shared simulation tick, clock and lifecycle contracts",https://github.com/pronane/c_games/issues/283
+284,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,"M1: Implement deterministic random, stable iteration and state validation",https://github.com/pronane/c_games/issues/284
+285,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,M1: Define shared gameplay event bus and sport-rule adapter boundary,https://github.com/pronane/c_games/issues/285
+286,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,"M1: Implement match snapshots, state hashes and replay recording",https://github.com/pronane/c_games/issues/286
+287,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,"M2: Implement shared player state, attributes and locomotion model",https://github.com/pronane/c_games/issues/287
+288,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,"M2: Implement shared collision, contact and physical interaction primitives",https://github.com/pronane/c_games/issues/288
+289,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,M2: Define pluggable ball physics and sport-specific ball profiles,https://github.com/pronane/c_games/issues/289
+290,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,"M2: Implement possession, carrying and action execution contracts",https://github.com/pronane/c_games/issues/290
+291,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,M2: Implement shared perception queries and world awareness,https://github.com/pronane/c_games/issues/291
+292,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,M2: Implement tactical coordinator and team-role assignment,https://github.com/pronane/c_games/issues/292
+293,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,M2: Implement shared decision engine and action-contract executor,https://github.com/pronane/c_games/issues/293
+294,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,"M2: Implement shared spatial positioning, navigation and formation primitives",https://github.com/pronane/c_games/issues/294
+295,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,"M2: Implement player archetypes, skill profiles and fatigue modifiers",https://github.com/pronane/c_games/issues/295
+296,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,"M3: Define animation asset manifest, skeleton mapping and provenance pipeline",https://github.com/pronane/c_games/issues/296
+297,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,M3: Upgrade Arena Motion core with stable versioned query and database API,https://github.com/pronane/c_games/issues/297
+298,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,M3: Add authentic root-motion and trajectory extraction/baking,https://github.com/pronane/c_games/issues/298
+299,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,M3: Implement robust motion matching queries and action deadline alignment,https://github.com/pronane/c_games/issues/299
+300,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,M3: Implement inertialisation and robust animation transition blending,https://github.com/pronane/c_games/issues/300
+301,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,"M3: Implement foot, hand, ball and ground contact IK framework",https://github.com/pronane/c_games/issues/301
+302,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,M3: Implement paired player interaction and synchronized contact animation,https://github.com/pronane/c_games/issues/302
+303,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine,"M3: Implement animation LOD, culling safety and profiling budgets",https://github.com/pronane/c_games/issues/303
+304,Shared Sports Engine,M4: Gaelic client,task,278,open,,proj:shared-engine,M4: Audit and correct Gaelic Football laws with official-source traceability,https://github.com/pronane/c_games/issues/304
+305,Shared Sports Engine,M4: Aussie client,task,278,open,,proj:shared-engine,M4: Audit and correct Aussie Rules laws with official AFL-source traceability,https://github.com/pronane/c_games/issues/305
+306,Shared Sports Engine,M4: Gaelic client,task,278,open,,proj:shared-engine,M4: Implement Gaelic-specific ball actions and contact mechanics,https://github.com/pronane/c_games/issues/306
+307,Shared Sports Engine,M4: Gaelic client,task,278,open,,proj:shared-engine,"M4: Implement Gaelic tactical policies, formations and team behaviours",https://github.com/pronane/c_games/issues/307
+308,Shared Sports Engine,M4: Aussie client,task,278,open,,proj:shared-engine,"M4: Implement Aussie-specific ball actions, marks, tackles and contests",https://github.com/pronane/c_games/issues/308
+309,Shared Sports Engine,M4: Aussie client,task,278,open,,proj:shared-engine,"M4: Implement Aussie tactical policies, formations and role intelligence",https://github.com/pronane/c_games/issues/309
+310,Shared Sports Engine,M4: Gaelic client,task,278,open,,proj:shared-engine,M4: Integrate shared C engine contracts into Gaelic raylib client,https://github.com/pronane/c_games/issues/310
+311,Shared Sports Engine,M4: Aussie client,task,278,open,,proj:shared-engine,M4: Integrate shared engine contracts into Aussie TypeScript/three.js client,https://github.com/pronane/c_games/issues/311
+312,Shared Sports Engine,M4: Cross-client and sport systems,task,278,open,,proj:shared-engine,M4: Build cross-language conformance and golden scenario test harness,https://github.com/pronane/c_games/issues/312
+313,Shared Sports Engine,"M5: Presentation, competitions and saves",task,278,open,,proj:shared-engine,"M5: Implement shared broadcast presentation, replay camera and match event feeds",https://github.com/pronane/c_games/issues/313
+314,Shared Sports Engine,"M5: Presentation, competitions and saves",task,278,open,,proj:shared-engine,"M5: Implement shared competition, season, career and player progression framework",https://github.com/pronane/c_games/issues/314
+315,Shared Sports Engine,M0/M5: Netplay,task,278,open,,proj:shared-engine,M5: Define authoritative multiplayer and network session architecture,https://github.com/pronane/c_games/issues/315
+316,Shared Sports Engine,M5: CI and release QA,task,278,open,,proj:shared-engine,"M5: Establish CI, build matrix, quality gates and agent contribution contract",https://github.com/pronane/c_games/issues/316
+317,Shared Sports Engine,M5: CI and release QA,task,278,open,,proj:shared-engine,"M5: Add release QA matrix, accessibility, performance and regression gates",https://github.com/pronane/c_games/issues/317
+318,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,"M1: Define reusable field geometry, zones, goals and restart-location contracts",https://github.com/pronane/c_games/issues/318
+319,Shared Sports Engine,M2: Shared gameplay and AI,task,278,open,,proj:shared-engine,M2: Implement shared input action map and device abstraction,https://github.com/pronane/c_games/issues/319
+320,Shared Sports Engine,M4: Cross-client and sport systems,task,278,open,,proj:shared-engine,"M4: Implement sport-specific referee, umpire and officiating state machines",https://github.com/pronane/c_games/issues/320
+321,Shared Sports Engine,M4: Cross-client and sport systems,task,278,open,,proj:shared-engine,M4: Implement goalkeeper and goal/behind target behaviours per sport,https://github.com/pronane/c_games/issues/321
+322,Shared Sports Engine,M4: Cross-client and sport systems,task,278,open,,proj:shared-engine,"M4: Build training, tutorials and contextual skill-practice framework",https://github.com/pronane/c_games/issues/322
+323,Shared Sports Engine,"M5: Presentation, competitions and saves",task,278,open,,proj:shared-engine,"M5: Implement team, roster, kits and player identity content pipeline",https://github.com/pronane/c_games/issues/323
+324,Shared Sports Engine,"M5: Presentation, competitions and saves",task,278,open,,proj:shared-engine,"M5: Standardise stadium, pitch and environment asset pipeline",https://github.com/pronane/c_games/issues/324
+325,Shared Sports Engine,"M5: Presentation, competitions and saves",task,278,open,,proj:shared-engine,"M5: Implement shared audio event, crowd ambience and commentary adapter",https://github.com/pronane/c_games/issues/325
+326,Shared Sports Engine,"M5: Presentation, competitions and saves",task,278,open,,proj:shared-engine,"M5: Implement versioned settings, save migration and recovery framework",https://github.com/pronane/c_games/issues/326
+327,Shared Sports Engine,M0/M5: Netplay,task,278,open,,proj:shared-engine,M5: Implement online multiplayer after deterministic/session gates pass,https://github.com/pronane/c_games/issues/327
+328,Shared Sports Engine,M0: Discovery and ownership,task,278,open,,proj:shared-engine,M0: Specify Arena FC compatibility adapter and future multi-sport extension contract,https://github.com/pronane/c_games/issues/328
+329,Arena FC,Programme overview,programme,,open,,proj:arena-fc,EPIC: Arena FC — FC 25 / PES-eFootball playability parity programme,https://github.com/pronane/c_games/issues/329
+330,Arena FC,M0: Baselines and architecture,epic,329,open,,proj:arena-fc,EPIC M0: Recover PR #271 and establish trustworthy Arena FC baselines,https://github.com/pronane/c_games/issues/330
+331,Arena FC,M1: Motion and animation,epic,329,open,,proj:arena-fc,EPIC M1: Complete Arena Motion Engine and animation quality,https://github.com/pronane/c_games/issues/331
+332,Arena FC,M2: Football mechanics,epic,329,open,,proj:arena-fc,EPIC M2: Deliver FC/eFootball-level football feel and mechanics,https://github.com/pronane/c_games/issues/332
+333,Arena FC,M3: Tactics and controls,epic,329,open,,proj:arena-fc,"EPIC M3: Build intelligent teams, tactics and player individuality",https://github.com/pronane/c_games/issues/333
+334,Arena FC,M4: Presentation and platforms,epic,329,open,,proj:arena-fc,"EPIC M4: Raise presentation, content and cross-platform experience",https://github.com/pronane/c_games/issues/334
+335,Arena FC,"M5: Modes, online and release",epic,329,open,,proj:arena-fc,"EPIC M5: Complete modes, online competition and release quality",https://github.com/pronane/c_games/issues/335
+336,Arena FC,M0: Baselines and architecture,task,330,closed,completed,proj:arena-fc,M0: Recover and validate PR #271 motion-engine branch before further integration,https://github.com/pronane/c_games/issues/336
+337,Arena FC,M0: Baselines and architecture,task,330,open,,proj:arena-fc,M0: Produce current-source Arena FC capability inventory and gap evidence,https://github.com/pronane/c_games/issues/337
+338,Arena FC,M0: Baselines and architecture,task,330,closed,completed,proj:arena-fc,"M0: Establish repeatable gameplay, animation and performance baselines",https://github.com/pronane/c_games/issues/338
+339,Arena FC,M0: Baselines and architecture,task,330,closed,completed,proj:arena-fc,M0: Repair and harden Arena FC quality-gate workflows,https://github.com/pronane/c_games/issues/339
+340,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Audit and curate the v2 animation clip corpus with provenance,https://github.com/pronane/c_games/issues/340
+341,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Improve motion-matching feature representation and query quality,https://github.com/pronane/c_games/issues/341
+342,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Complete trajectory-conditioned locomotion and player-style variation,https://github.com/pronane/c_games/issues/342
+343,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,"M1: Finish grounded rig solving, foot orientation and pelvis compensation",https://github.com/pronane/c_games/issues/343
+344,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Complete contact-frame and ball-action synchronisation end to end,https://github.com/pronane/c_games/issues/344
+345,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Add paired player interactions and contact-aware animation,https://github.com/pronane/c_games/issues/345
+346,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,"M1: Wire motion events to footsteps, turf, audio and effects",https://github.com/pronane/c_games/issues/346
+347,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,"M1: Add motion LOD, caching and animation runtime budgets",https://github.com/pronane/c_games/issues/347
+348,Arena FC,M2: Football mechanics,task,332,open,,proj:arena-fc,"M2: Tune player acceleration, inertia, turning and movement responsiveness",https://github.com/pronane/c_games/issues/348
+349,Arena FC,M2: Football mechanics,task,332,open,,proj:arena-fc,M2: Replace ball-glue possession with controllable touch and separation mechanics,https://github.com/pronane/c_games/issues/349
+350,Arena FC,M2: Football mechanics,task,332,closed,completed,proj:arena-fc,"M2: Complete first-touch, trapping and aerial receiving skill model",https://github.com/pronane/c_games/issues/350
+351,Arena FC,M2: Football mechanics,task,332,open,,proj:arena-fc,M2: Complete passing and through-ball model with player intent,https://github.com/pronane/c_games/issues/351
+352,Arena FC,M2: Football mechanics,task,332,open,,proj:arena-fc,"M2: Complete shooting, finishing and volley/shot selection model",https://github.com/pronane/c_games/issues/352
+353,Arena FC,M2: Football mechanics,task,332,closed,completed,proj:arena-fc,"M2: Replace tackle probability-only outcomes with timing, body position and duel resolution",https://github.com/pronane/c_games/issues/353
+354,Arena FC,M2: Football mechanics,task,332,closed,completed,proj:arena-fc,"M2: Upgrade goalkeeper positioning, decisions, saves and distribution",https://github.com/pronane/c_games/issues/354
+355,Arena FC,M2: Football mechanics,task,332,open,,proj:arena-fc,"M2: Audit referee, foul, advantage, cards and set-piece laws end to end",https://github.com/pronane/c_games/issues/355
+356,Arena FC,M0: Baselines and architecture,task,330,closed,duplicate,proj:arena-fc,M0: Produce current-source Arena FC capability inventory and gap evidence,https://github.com/pronane/c_games/issues/356
+357,Arena FC,M0: Baselines and architecture,task,330,closed,duplicate,proj:arena-fc,"M0: Establish repeatable gameplay, animation and performance baselines",https://github.com/pronane/c_games/issues/357
+358,Arena FC,M0: Baselines and architecture,task,330,closed,duplicate,proj:arena-fc,M0: Repair and harden Arena FC quality-gate workflows,https://github.com/pronane/c_games/issues/358
+359,Arena FC,M1: Motion and animation,task,331,closed,duplicate,proj:arena-fc,M1: Audit and curate the v2 animation clip corpus with provenance,https://github.com/pronane/c_games/issues/359
+360,Arena FC,M1: Motion and animation,task,331,closed,duplicate,proj:arena-fc,M1: Improve motion-matching feature representation and query quality,https://github.com/pronane/c_games/issues/360
+361,Arena FC,M3: Tactics and controls,task,333,open,,proj:arena-fc,M3: Implement player roles and fluid attack/defence formations,https://github.com/pronane/c_games/issues/361
+362,Arena FC,M3: Tactics and controls,task,333,open,,proj:arena-fc,"M3: Add coordinated attacking runs, support options and link-up patterns",https://github.com/pronane/c_games/issues/362
+363,Arena FC,M3: Tactics and controls,task,333,open,,proj:arena-fc,"M3: Add disciplined defensive block, pressing triggers and cover",https://github.com/pronane/c_games/issues/363
+364,Arena FC,M3: Tactics and controls,task,333,open,,proj:arena-fc,M3: Implement attack-to-defence and defence-to-attack transition logic,https://github.com/pronane/c_games/issues/364
+365,Arena FC,M3: Tactics and controls,task,333,open,,proj:arena-fc,"M3: Make player attributes, archetypes and playstyles materially affect behaviour",https://github.com/pronane/c_games/issues/365
+366,Arena FC,M3: Tactics and controls,task,333,open,,proj:arena-fc,M3: Add tactical presets and in-match tactical control,https://github.com/pronane/c_games/issues/366
+367,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,"M4: Improve original player models, identity variation and deformation",https://github.com/pronane/c_games/issues/367
+368,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,"M4: Upgrade stadium, pitch, lighting, weather and crowd presentation",https://github.com/pronane/c_games/issues/368
+369,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,"M4: Deliver broadcast camera, replay controls and highlight capture",https://github.com/pronane/c_games/issues/369
+370,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,"M4: Complete audio, crowd ambience and event-driven commentary adapters",https://github.com/pronane/c_games/issues/370
+371,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,"M4: Improve HUD readability, accessibility, onboarding and control remapping",https://github.com/pronane/c_games/issues/371
+372,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,M4: Define and validate platform quality tiers and browser gameplay parity,https://github.com/pronane/c_games/issues/372
+373,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Complete career mode, player progression, squads and save persistence",https://github.com/pronane/c_games/issues/373
+374,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Complete leagues, cups, tournaments and competition presentation",https://github.com/pronane/c_games/issues/374
+375,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Complete training, practice arena, skill games and contextual coaching",https://github.com/pronane/c_games/issues/375
+376,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Implement match analysis, tactical feedback and replay-linked statistics",https://github.com/pronane/c_games/issues/376
+377,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Harden online competition, matchmaking, reconnect and anti-cheat boundaries",https://github.com/pronane/c_games/issues/377
+378,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Release readiness, regression matrix and agent contribution gates",https://github.com/pronane/c_games/issues/378
+382,Arena FC,M0: Baselines and architecture,task,330,closed,completed,proj:arena-fc,M0: Make CI the build and test oracle for agents without Godot or .NET,https://github.com/pronane/c_games/issues/382
+383,Arena FC,M0: Baselines and architecture,task,330,open,,proj:arena-fc,ARCH: Keep MatchCore and the Arena Motion Engine sport-agnostic (sport profiles),https://github.com/pronane/c_games/issues/383
+384,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Scale the motion corpus from hundreds to thousands of quality-checked clips,https://github.com/pronane/c_games/issues/384
+385,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Train and integrate Learned Motion Matching models,https://github.com/pronane/c_games/issues/385
+386,Arena FC,M1: Motion and animation,task,331,open,,proj:arena-fc,M1: Add physics-based body contact and reaction blending,https://github.com/pronane/c_games/issues/386
+387,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF: Sprite Forge counterparts and shared motion-quality metrics for the parity backlog,https://github.com/pronane/c_games/issues/387
+388,Arena FC,M2: Football mechanics,task,332,open,,proj:arena-fc,"M2: In-match fatigue, stamina, injuries, substitutions and form",https://github.com/pronane/c_games/issues/388
+389,Arena FC,M3: Tactics and controls,task,333,open,,proj:arena-fc,"M3: Control schemes, assist levels, difficulty tiers and user-directed teammate actions",https://github.com/pronane/c_games/issues/389
+390,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,"M4: Match-day presentation: walk-outs, line-ups, celebrations and TV graphics",https://github.com/pronane/c_games/issues/390
+391,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,"M4: Asset size, compression and far-LOD budgets for web and mobile",https://github.com/pronane/c_games/issues/391
+392,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF: Squad-scale original player identity generator in Sprite Forge,https://github.com/pronane/c_games/issues/392
+393,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Original player, club and league database with ratings",https://github.com/pronane/c_games/issues/393
+394,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,M5: Edit mode and community content sharing,https://github.com/pronane/c_games/issues/394
+395,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Scope decision and audit: Ultimate Team, Pro Clubs, Rush-style 5v5, local co-op and kick-off",https://github.com/pronane/c_games/issues/395
+396,Arena FC,"M5: Modes, online and release",task,335,open,,proj:arena-fc,"M5: Live operations: accounts, privacy, age rating, telemetry, store builds and content updates",https://github.com/pronane/c_games/issues/396
+401,Arena FC,M2: Football mechanics,task,332,open,,proj:arena-fc,"M2: Realistic ball ground physics: rolling, skid-to-roll, spin and stopping",https://github.com/pronane/c_games/issues/401
+402,Arena FC,M4: Presentation and platforms,task,334,open,,proj:arena-fc,M4: Review FC 25 reference footage and build a visual-realism checklist,https://github.com/pronane/c_games/issues/402
+403,Arena FC,M0: Baselines and architecture,task,330,open,,proj:arena-fc,M0: On-demand Forward+ GPU graphics benchmark (run when needed),https://github.com/pronane/c_games/issues/403
+404,Shared Sports Engine,M0/M4: Hurling client and shared GAA layer,task,278,open,,proj:shared-engine,M0/M4: Add Hurling 3D as third engine client — de-fork from Gaelic and extract shared GAA layer,https://github.com/pronane/c_games/issues/404
+405,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,M1 ADR: Single C simulation core compiled to WebAssembly for Aussie Rules (vs TypeScript port),https://github.com/pronane/c_games/issues/405
+406,Shared Sports Engine,M0/M5: Netplay,task,278,open,,proj:shared-engine,M0/M5: Build multiplayer on existing shared/netplay — inventory and gap against #315,https://github.com/pronane/c_games/issues/406
+407,Shared Sports Engine,M3: Animation and motion,task,278,open,,proj:shared-engine; proj:sprite-forge,M3: Ingest Sprite Forge / Meshy per-sport motion packs into the shared animation manifest,https://github.com/pronane/c_games/issues/407
+408,Shared Sports Engine,M0: Discovery and ownership,task,278,open,,proj:arena-fc; proj:shared-engine,M0: Reconcile Sports Engine epic #278 with Arena FC epic #329 — one owner per shared subsystem,https://github.com/pronane/c_games/issues/408
+409,Shared Sports Engine,M1: Contracts and simulation,task,278,open,,proj:shared-engine,M1: Unreal / alternative frontend readiness checklist — keep the C core engine-neutral,https://github.com/pronane/c_games/issues/409
+412,Sprite Forge,Programme overview,programme,,open,,proj:sprite-forge,SF PROGRAMME: Sprite Forge public release (free core + donations),https://github.com/pronane/c_games/issues/412
+413,Sprite Forge,1: Extraction and output contracts,epic,412,open,,proj:sprite-forge,SF EPIC 1: Make Sprite Forge self-contained and extract-ready inside c_games,https://github.com/pronane/c_games/issues/413
+414,Sprite Forge,1: Extraction and output contracts,task,413,open,,proj:sprite-forge,SF 1.1: Audit and remove cross-folder dependencies,https://github.com/pronane/c_games/issues/414
+415,Sprite Forge,1: Extraction and output contracts,task,413,open,,proj:sprite-forge,SF 1.2: Define and version the output contract the games consume,https://github.com/pronane/c_games/issues/415
+416,Sprite Forge,1: Extraction and output contracts,task,413,open,,proj:sprite-forge,SF 1.3: Repo hygiene: large binaries and committed media,https://github.com/pronane/c_games/issues/416
+417,Sprite Forge,1: Extraction and output contracts,task,413,open,,proj:sprite-forge,SF 1.4: Single version source and a CHANGELOG,https://github.com/pronane/c_games/issues/417
+418,Sprite Forge,1: Extraction and output contracts,task,413,open,,proj:sprite-forge,SF 1.5: Extraction dry-run job (subtree split),https://github.com/pronane/c_games/issues/418
+419,Sprite Forge,2: Install and onboarding,epic,412,open,,proj:sprite-forge,SF EPIC 2: One-command install and a great first hour,https://github.com/pronane/c_games/issues/419
+420,Sprite Forge,2: Install and onboarding,task,419,open,,proj:sprite-forge,SF 2.1: Verify setup scripts on clean machines (CI matrix),https://github.com/pronane/c_games/issues/420
+421,Sprite Forge,2: Install and onboarding,task,419,open,,proj:sprite-forge,SF 2.2: Quickstart command and Studio first-run wizard,https://github.com/pronane/c_games/issues/421
+422,Sprite Forge,2: Install and onboarding,task,419,open,,proj:sprite-forge,SF 2.3: Clear messages for optional dependencies,https://github.com/pronane/c_games/issues/422
+423,Sprite Forge,2: Install and onboarding,task,419,open,,proj:sprite-forge,SF 2.4: Redistributable demo content bundle,https://github.com/pronane/c_games/issues/423
+424,Sprite Forge,3: Packaging and distribution,epic,412,open,,proj:sprite-forge,SF EPIC 3: Packaging and distribution,https://github.com/pronane/c_games/issues/424
+425,Sprite Forge,3: Packaging and distribution,task,424,open,,proj:sprite-forge,SF 3.1: Release workflow with Sprite Forge-only tags,https://github.com/pronane/c_games/issues/425
+426,Sprite Forge,3: Packaging and distribution,task,424,open,,proj:sprite-forge,SF 3.2: Windows portable build,https://github.com/pronane/c_games/issues/426
+427,Sprite Forge,3: Packaging and distribution,task,424,open,,proj:sprite-forge,SF 3.3: Linux and macOS archives,https://github.com/pronane/c_games/issues/427
+428,Sprite Forge,3: Packaging and distribution,task,424,open,,proj:sprite-forge,SF 3.4: pip package with a `sprite-forge` CLI,https://github.com/pronane/c_games/issues/428
+429,Sprite Forge,3: Packaging and distribution,task,424,open,,proj:sprite-forge,SF 3.5: Engine-side add-ons: Godot addon and Unity package for the loaders,https://github.com/pronane/c_games/issues/429
+430,Sprite Forge,4: Documentation and positioning,epic,412,open,,proj:sprite-forge,SF EPIC 4: Documentation and positioning,https://github.com/pronane/c_games/issues/430
+431,Sprite Forge,4: Documentation and positioning,task,430,open,,proj:sprite-forge,SF 4.1: Rewrite README front page,https://github.com/pronane/c_games/issues/431
+432,Sprite Forge,4: Documentation and positioning,task,430,open,,proj:sprite-forge,SF 4.2: Tutorials for each main workflow,https://github.com/pronane/c_games/issues/432
+433,Sprite Forge,4: Documentation and positioning,task,430,open,,proj:sprite-forge,SF 4.3: Engine support matrix with verification status,https://github.com/pronane/c_games/issues/433
+434,Sprite Forge,4: Documentation and positioning,task,430,open,,proj:sprite-forge,SF 4.4: Comparison page: where Sprite Forge fits,https://github.com/pronane/c_games/issues/434
+435,Sprite Forge,4: Documentation and positioning,task,430,open,,proj:sprite-forge,SF 4.5: Docs site,https://github.com/pronane/c_games/issues/435
+436,Sprite Forge,"5: Licensing, provenance and trust",epic,412,open,,proj:sprite-forge,"SF EPIC 5: Licensing, library and trust",https://github.com/pronane/c_games/issues/436
+437,Sprite Forge,"5: Licensing, provenance and trust",task,436,open,,proj:sprite-forge,SF 5.1: Choose and add a licence for Sprite Forge code,https://github.com/pronane/c_games/issues/437
+438,Sprite Forge,"5: Licensing, provenance and trust",task,436,open,,proj:sprite-forge,SF 5.2: Rotate the Meshy API key and add secret scanning,https://github.com/pronane/c_games/issues/438
+439,Sprite Forge,"5: Licensing, provenance and trust",task,436,open,,proj:sprite-forge,SF 5.3: THIRD_PARTY_NOTICES and a dependency SBOM,https://github.com/pronane/c_games/issues/439
+440,Sprite Forge,"5: Licensing, provenance and trust",task,436,open,,proj:sprite-forge,SF 5.4: CI gate: committed content must be redistributable,https://github.com/pronane/c_games/issues/440
+441,Sprite Forge,"5: Licensing, provenance and trust",task,436,open,,proj:sprite-forge,SF 5.5: Meshy provenance: record the plan each asset was made on,https://github.com/pronane/c_games/issues/441
+442,Sprite Forge,"5: Licensing, provenance and trust",task,436,open,,proj:sprite-forge,SF 5.6: Privacy and consent policy for captures,https://github.com/pronane/c_games/issues/442
+443,Sprite Forge,6: Quality and robustness,epic,412,open,,proj:sprite-forge,SF EPIC 6: Quality and robustness for outside users,https://github.com/pronane/c_games/issues/443
+444,Sprite Forge,6: Quality and robustness,task,443,open,,proj:sprite-forge,"SF 6.1: Split CI into fast PR checks and a nightly full run, on 3 OSes",https://github.com/pronane/c_games/issues/444
+445,Sprite Forge,6: Quality and robustness,task,443,open,,proj:sprite-forge,SF 6.2: Verify engine exports in the real Unity and Unreal,https://github.com/pronane/c_games/issues/445
+446,Sprite Forge,6: Quality and robustness,task,443,open,,proj:sprite-forge,SF 6.3: Capture regression set beyond the five samples,https://github.com/pronane/c_games/issues/446
+447,Sprite Forge,6: Quality and robustness,task,443,open,,proj:sprite-forge,SF 6.4: Diagnostics bundle for bug reports,https://github.com/pronane/c_games/issues/447
+448,Sprite Forge,6: Quality and robustness,task,443,open,,proj:sprite-forge,SF 6.5: Documented minimum spec and performance budget,https://github.com/pronane/c_games/issues/448
+449,Sprite Forge,7: Motion and content pipeline,epic,412,open,,proj:sprite-forge,SF EPIC 7: Motion and content pipeline for outside users,https://github.com/pronane/c_games/issues/449
+450,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF 7.1: Replace the last stand-in moves,https://github.com/pronane/c_games/issues/450
+451,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,"SF 7.2: Female bodies in looks, then women's packs",https://github.com/pronane/c_games/issues/451
+452,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF 7.3: Fight outfits for fighting-game packs,https://github.com/pronane/c_games/issues/452
+453,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF 7.4: Oval ball in engine exports,https://github.com/pronane/c_games/issues/453
+454,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF 7.5: Game-pack authoring guide and schema validation,https://github.com/pronane/c_games/issues/454
+455,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF 7.6: Optional local image-to-3D backend (no paid AI),https://github.com/pronane/c_games/issues/455
+456,Sprite Forge,7: Motion and content pipeline,task,449,open,,proj:sprite-forge,SF 7.7: Live 3D preview and clip in/out cutting in the Studio,https://github.com/pronane/c_games/issues/456
+457,Sprite Forge,8: Donations and sustainability,epic,412,open,,proj:sprite-forge,"SF EPIC 8: Sustainability: donations first, light commercial later",https://github.com/pronane/c_games/issues/457
+458,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.1: Write SUPPORT.md and the support message,https://github.com/pronane/c_games/issues/458
+459,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.2: Set up GitHub Sponsors with 2-3 tiers,https://github.com/pronane/c_games/issues/459
+460,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.3: Set up Ko-fi (one-time and monthly),https://github.com/pronane/c_games/issues/460
+461,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.4: Add FUNDING.yml and support links everywhere,https://github.com/pronane/c_games/issues/461
+462,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.5: Public supporters list (opt-in),https://github.com/pronane/c_games/issues/462
+463,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.6: Transparency: short 'what your support funded' updates,https://github.com/pronane/c_games/issues/463
+464,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.7: Decide the early-access benefit and how to deliver it,https://github.com/pronane/c_games/issues/464
+465,Sprite Forge,8: Donations and sustainability,task,457,open,,proj:sprite-forge,SF 8.8: Review light commercial extras against third-party terms,https://github.com/pronane/c_games/issues/465
+474,Sprite Forge,Standalone: Shipped-pack regression,task,,closed,completed,proj:sprite-forge,"SF: test_roster_look.py test 8 fails on main — gaelic tall rig clips change_direction, spin, stop",https://github.com/pronane/c_games/issues/474
+479,Aussie Rules 3D,Programme overview,programme,,open,,proj:aussie-rules,Aussie rules PROGRAMME: Coherent on-pitch football and release readiness,https://github.com/pronane/c_games/issues/479
+480,Aussie Rules 3D,A: Action and motion,epic,479,open,,proj:aussie-rules,Aussie rules EPIC A: Action coherence and motion quality,https://github.com/pronane/c_games/issues/480
+481,Aussie Rules 3D,A: Action and motion,task,480,open,,proj:aussie-rules,Aussie rules A1: Establish continuous visual baseline and disposal-under-pressure fixture,https://github.com/pronane/c_games/issues/481
+482,Aussie Rules 3D,A: Action and motion,task,480,open,,proj:aussie-rules,Aussie rules A2: Implement authoritative disposal prepare-contact-recovery lifecycle,https://github.com/pronane/c_games/issues/482
+483,Aussie Rules 3D,A: Action and motion,task,480,open,,proj:aussie-rules,Aussie rules A3: Review owned clips and author verified contact metadata,https://github.com/pronane/c_games/issues/483
+484,Aussie Rules 3D,A: Action and motion,task,480,open,,proj:aussie-rules,Aussie rules A4: Validate locomotion transitions and measure stance-foot drift,https://github.com/pronane/c_games/issues/484
+485,Aussie Rules 3D,B: Contests and team play,epic,479,open,,proj:aussie-rules,Aussie rules EPIC B: Contested possession and purposeful team flow,https://github.com/pronane/c_games/issues/485
+486,Aussie Rules 3D,B: Contests and team play,task,485,open,,proj:aussie-rules,Aussie rules B1: Instrument pressure and tackle opportunity-to-outcome funnel,https://github.com/pronane/c_games/issues/486
+487,Aussie Rules 3D,B: Contests and team play,task,485,open,,proj:aussie-rules,Aussie rules B2: Tune closing pressure and carrier disposal decisions,https://github.com/pronane/c_games/issues/487
+488,Aussie Rules 3D,B: Contests and team play,task,485,open,,proj:aussie-rules,Aussie rules B3: Build aerial-entry and boundary-restart acceptance fixture,https://github.com/pronane/c_games/issues/488
+489,Aussie Rules 3D,B: Contests and team play,task,485,open,,proj:aussie-rules,"Aussie rules B4: Validate support lanes, defensive cover and transitions",https://github.com/pronane/c_games/issues/489
+490,Aussie Rules 3D,"C: Camera, control and feedback",epic,479,open,,proj:aussie-rules,"Aussie rules EPIC C: Gameplay readability, camera and player control",https://github.com/pronane/c_games/issues/490
+491,Aussie Rules 3D,"C: Camera, control and feedback",task,490,open,,proj:aussie-rules,Aussie rules C1: Finish ball-and-contest camera composition acceptance,https://github.com/pronane/c_games/issues/491
+492,Aussie Rules 3D,"C: Camera, control and feedback",task,490,open,,proj:aussie-rules,"Aussie rules C2: Validate selection, switching and controller responsiveness",https://github.com/pronane/c_games/issues/492
+493,Aussie Rules 3D,"C: Camera, control and feedback",task,490,open,,proj:aussie-rules,"Aussie rules C3: Make possession, action and umpire feedback unambiguous",https://github.com/pronane/c_games/issues/493
+494,Aussie Rules 3D,D: Laws and restarts,epic,479,open,,proj:aussie-rules,Aussie rules EPIC D: Rules integration and coherent restarts,https://github.com/pronane/c_games/issues/494
+495,Aussie Rules 3D,D: Laws and restarts,task,494,open,,proj:aussie-rules,Aussie rules D1: Audit tackle and prior-opportunity outcomes end to end,https://github.com/pronane/c_games/issues/495
+496,Aussie Rules 3D,D: Laws and restarts,task,494,open,,proj:aussie-rules,"Aussie rules D2: Decide advantage, stand-rule and ruck-crossing semantics",https://github.com/pronane/c_games/issues/496
+497,Aussie Rules 3D,D: Laws and restarts,task,494,open,,proj:aussie-rules,"Aussie rules D3: Verify marks, scoring and all restart return-to-play paths",https://github.com/pronane/c_games/issues/497
+498,Aussie Rules 3D,E: Shared contracts and tooling,epic,479,open,,proj:aussie-rules,Aussie rules EPIC E: Shared sports contracts and reusable tooling,https://github.com/pronane/c_games/issues/498
+499,Aussie Rules 3D,E: Shared contracts and tooling,task,498,open,,proj:aussie-rules,Aussie rules E1: Define cross-language motion and diagnostics contracts,https://github.com/pronane/c_games/issues/499
+500,Aussie Rules 3D,E: Shared contracts and tooling,task,498,open,,proj:aussie-rules,Aussie rules E2: Harden reproducible owned-motion and LOD asset builds,https://github.com/pronane/c_games/issues/500
+501,Aussie Rules 3D,E: Shared contracts and tooling,task,498,open,,proj:aussie-rules,Aussie rules E3: Decide simulation and multiplayer reuse architecture,https://github.com/pronane/c_games/issues/501
+502,Aussie Rules 3D,F: Match acceptance and release,epic,479,open,,proj:aussie-rules,Aussie rules EPIC F: Full-match acceptance and product readiness,https://github.com/pronane/c_games/issues/502
+503,Aussie Rules 3D,F: Match acceptance and release,task,502,open,,proj:aussie-rules,"Aussie rules F1: Establish real-device performance, stability and asset budgets",https://github.com/pronane/c_games/issues/503
+504,Aussie Rules 3D,F: Match acceptance and release,task,502,open,,proj:aussie-rules,"Aussie rules F2: Validate accessibility, controls and mechanics training",https://github.com/pronane/c_games/issues/504
+505,Aussie Rules 3D,F: Match acceptance and release,task,502,open,,proj:aussie-rules,Aussie rules F3: Remediate dependency risks and consolidate current documentation,https://github.com/pronane/c_games/issues/505
+506,Aussie Rules 3D,F: Match acceptance and release,task,502,open,,proj:aussie-rules,Aussie rules F4: Accept a complete shortened match across seeds and human play,https://github.com/pronane/c_games/issues/506
+507,Aussie Rules 3D,F: Match acceptance and release,task,502,open,,proj:aussie-rules,"Aussie rules F5: Scope training expansion, competitions and save persistence",https://github.com/pronane/c_games/issues/507
+508,Aussie Rules 3D,F: Match acceptance and release,task,502,open,,proj:aussie-rules,"Aussie rules F6: Decide original content, creation-sharing and presentation uplift",https://github.com/pronane/c_games/issues/508
+510,Gaelic Football 3D,Action timing and contact,task,278,open,,,Gaelic: review active Meshy actions and ball-contact timing,https://github.com/pronane/c_games/issues/510
+511,Gaelic Football 3D,"Gait, foot planting and kit deformation",task,278,open,,,"Gaelic: validate gait, foot planting and shorts deformation in motion",https://github.com/pronane/c_games/issues/511

@@ -7,6 +7,7 @@
  * the outgoing and incoming clips are weighted (1-blend, blend).
  */
 import * as THREE from 'three';
+import { ownedClip } from '../motion/ownedClips';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MotionDatabase,
@@ -210,8 +211,8 @@ export class MotionBinding {
   /** Force a one-shot (kick, tackle, ...). Released automatically when it ends.
    * Kicks route by last-frame speed (set shot when standing, on-the-run punt otherwise). */
   forceOneShot(anim: string): void {
-    const clip = routeOneShot(anim, this.lastSpeed);
-    if (clip && this.actions.has(clip)) this.forcedClip = clip;
+    const clip = ownedClip(routeOneShot(anim, this.lastSpeed) || anim, this.actions);
+    if (clip && this.actions.has(clip) && !this.assets.meta.get(clip)?.loop) this.forcedClip = clip;
   }
 
   /** Foot-plant flags for audio/FX; updated every frame. */
@@ -241,7 +242,9 @@ export class MotionBinding {
 
     const speed = Math.hypot(p.vx, p.vz);
     this.lastSpeed = speed;
-    const forced = this.forcedClip;
+    const sprint = speed > 5.4 && ballState === 'None' && (intent === 'move' || intent === 'sprint')
+      ? ownedClip('sprint', this.actions) : null;
+    const forced = this.forcedClip ?? (sprint && this.actions.has(sprint) ? sprint : null);
     this.assets.engine.update(
       this.state, speed, -this.smoothedTurn, ballState, intent, dt,
       secondsUntilContact, 1, null, localVel, localVel, forced, this.style

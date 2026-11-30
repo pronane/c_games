@@ -1,6 +1,7 @@
+import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { BallReadability } from './render/ballReadability';
-import { captureIntent } from './sim/captureScenario';
+import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
  * Aussie Rules 3D — entry point and game loop.
  *
@@ -40,7 +41,8 @@ const AB_PARAMS = typeof window !== 'undefined' ? new URLSearchParams(window.loc
 const AB_MODE = !!AB_PARAMS?.has('ab');
 const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
-const AB_MANUAL = AB_MATCH && AB_PARAMS?.get('drive') === 'manual';
+const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
+const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
 type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
@@ -76,6 +78,8 @@ class Game {
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
   private captureTick = 0;
+  private capturePresentationReady = false;
+  private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
   private motionProbe = new MotionProbe();
   ballShadow!: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   broadcast!: BroadcastCamera;
@@ -184,7 +188,10 @@ class Game {
     this.setupTouch();
     this.startAttract();
     this.menus.show('title');
-    if (AB_MATCH) this.startMatch();
+    if (AB_MATCH) {
+      this.startMatch();
+      if (isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
+    }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
       document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
@@ -220,6 +227,25 @@ class Game {
     if (AB_MANUAL) {
       // CI owns simulation progress, not SwiftShader's wall-clock frame rate.
       Object.assign(window, { __advanceCapture: (ticks: number) => {
+        if (!Number.isInteger(ticks) || ticks < 1 || ticks > 600) throw new Error('Invalid capture tick count');
+        if (!AB_MATCH) {
+          for (let i = 0; i < ticks; i++) {
+            this.captureTick++;
+            this.stepAttract(1 / 60);
+          }
+          this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
+          this.world.renderer.render(this.world.scene, this.world.camera);
+          const b = this.demoSim!.state.ball;
+          const ballNdc = new THREE.Vector3(b.x, Math.max(b.y, 0.15), b.z).project(this.world.camera);
+          console.log(captureVisibilityLine(ballNdc.toArray(), null));
+          const state = { scenario: 'attract', tick: this.captureTick, simulationSeconds: this.captureTick / 60,
+            seed: 0x5eed5eed, phase: this.demoSim!.state.phase, view: this.broadcast.view,
+            worldBall: [b.x, b.y, b.z], ballNdc: ballNdc.toArray(),
+            cameraPosition: this.world.camera.position.toArray(), fov: this.world.camera.fov,
+            camera: { ...this.broadcast.diagnostics } };
+          console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
+          return state;
+        }
         for (let i = 0; i < Math.min(600, Math.max(0, ticks)); i++) this.stepMatch(1 / 60);
         this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
         this.world.renderer.render(this.world.scene, this.world.camera);
@@ -228,7 +254,17 @@ class Game {
         const crowd5 = this.sim!.state.players.filter(p => !p.onBench && Math.hypot(p.x - b.x, p.z - b.z) < 5).length;
         const ballNdc = new THREE.Vector3(b.x, b.y, b.z).project(this.world.camera);
         const groundNdc = new THREE.Vector3(b.x, 0.15, b.z).project(this.world.camera);
-        const state = { view: this.broadcast.view,
+        // RAF is intentionally idle in manual capture. Measure each frame here,
+        // after its actual render, so visibility telemetry cannot disappear.
+        if (this.broadcast.mode !== 'celebration') {
+          const playerNdc = cp ? new THREE.Vector3(cp.x, 1 + (cp.y ?? 0), cp.z).project(this.world.camera) : null;
+          console.log(captureVisibilityLine(ballNdc.toArray(), playerNdc?.toArray() ?? null));
+        }
+        const state = { fixture: AB_FIXTURE || 'match', simulationSeconds: this.captureTick / 60,
+          events: this.captureEvents.slice(),
+          possession: { holderId: b.holderId, mode: b.mode },
+          tackleFunnel: this.sim!.tackleProbe.snapshot(),
+          view: this.broadcast.view,
           cameraOutsideBroadcastSide: this.broadcast.mode !== 'broadcast' || this.broadcast.view !== 'broadcast' || this.world.camera.position.z >= FIELD.boundaryB + 8,
           groundNdc: [groundNdc.x, groundNdc.y, groundNdc.z],
           worldBall: [b.x, b.y, b.z], ballNdc: [ballNdc.x, ballNdc.y, ballNdc.z],
@@ -375,7 +411,7 @@ class Game {
       return;
     }
     // cinematic sweep: broadcast → aerial → wing, 9 s each
-    this.menuCamT += dt;
+    this.menuCamT = AB_MANUAL ? this.captureTick / 60 : this.menuCamT + dt;
     const CYCLE: Array<'broadcast' | 'aerial' | 'wing'> = ['broadcast', 'aerial', 'wing'];
     this.broadcast.view = CYCLE[Math.floor(this.menuCamT / 9) % CYCLE.length];
     const b = sim.state.ball;
@@ -583,6 +619,10 @@ class Game {
 
   private frame(now: number): void {
     requestAnimationFrame((t) => this.frame(t));
+    // Manual capture owns rendering after the initial readiness frame. The RAF
+    // loop must not keep rasterising unchanged multi-million-triangle scenes
+    // between explicit capture requests on software renderers.
+    if (AB_MANUAL && this.capturePresentationReady) return;
     const wallDt = Math.max(1e-4, (now - this.lastTime) / 1000);
     const dt = AB_MATCH ? 1 / 30 : Math.min(0.1, wallDt);
     this.lastTime = now;
@@ -593,7 +633,7 @@ class Game {
       // menu-like phase: controller/keyboard navigation for the visible screen
       this.updateMenuInput(this.input.poll(0));
     }
-    if (this.phase === 'menu') {
+    if (this.phase === 'menu' && !AB_MANUAL) {
       this.stepAttract(dt);
     }
 
@@ -601,6 +641,7 @@ class Game {
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
     this.world.renderer.render(this.world.scene, this.world.camera);
     if (AB_MODE) Object.assign(window, { __captureReady: true });
+    if (AB_MANUAL) this.capturePresentationReady = true;
     if (AB_MODE) {
       this.fpsEma += ((1 / wallDt) - this.fpsEma) * 0.05;
       this.abFrameTimes.push(wallDt);
@@ -619,6 +660,18 @@ class Game {
           const bn = ndcOf(camBall.x, Math.max(camBall.y, 0.15), camBall.z);
           if (bn && Math.abs(bn.x) <= 0.78 && Math.abs(bn.y) <= 0.78) this.abCamBallIn++;
           if (bn) this.abCamBallMax = Math.max(this.abCamBallMax, Math.abs(bn.x), Math.abs(bn.y));
+          else {
+            // A depth-invalid/nonfinite projection must not look like perfect
+            // centring (max=0). Keep the failure and its first pose per window.
+            if (this.abCamBallMax !== 999) console.log(`AB_CAM_INVALID ${JSON.stringify({
+              phase: this.phase, mode: this.broadcast.mode, view: this.broadcast.view,
+              ball: [camBall.x, camBall.y, camBall.z], camera: cam.position.toArray(),
+              rotation: cam.quaternion.toArray(), fov: cam.fov, aspect: cam.aspect,
+              near: cam.near, far: cam.far,
+              ndc: new THREE.Vector3(camBall.x, Math.max(camBall.y, 0.15), camBall.z).project(cam).toArray(),
+            })}`);
+            this.abCamBallMax = 999;
+          }
           if (this.phase === 'playing' && this.sim) {
             const cp = this.sim.controlled();
             if (cp) {
@@ -690,7 +743,11 @@ class Game {
         handball: first ? intent.handball : false,
         switchPlayer: first ? intent.switchPlayer : false,
       };
-      const events = sim.update(simDt, AB_MATCH ? captureIntent(this.captureTick++) : sub);
+      const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : captureIntent(this.captureTick++)) : sub);
+      if (AB_MATCH) {
+        for (const e of events) this.captureEvents.push({ tick: this.captureTick, type: e.type, playerId: e.playerId, text: e.text });
+        this.captureEvents = this.captureEvents.slice(-128);
+      }
       this.handleEvents(events);
       this.accum -= simDt;
       first = false;

@@ -13,6 +13,7 @@
   "gameplay": {
     "min_passes": 3,
     "min_possession_changes": 1,
+    "_possession_changes": "per 30 s of play (real ~1 per 27 s); below 30 s of play it is reported, not judged",
     "min_ball_distance_m": 60,
     "min_player_distance_m": 600,
     "min_distinct_clips": 8,

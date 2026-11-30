@@ -95,6 +95,7 @@ Launch options:
 - `--no-motion-match` uses the original gait and action selectors (for A/B comparisons).
 - `--jog-arm-assist` opts into an experimental, bounded arm-swing adjustment for weak, coordinated forward-jog clips; it is off by default and does not affect ball-carrying or actions.
 - `--jog-hand-relax` opts into a separate experimental, bounded idle-reference finger pose for nearly static jog fingers. It is off by default and excluded during ball carrying, actions and jumps.
+- `--kick-release-assist` enables an **experimental, presentation-only** kick ball handoff; it is off by default. Missing, stale, blended or distant anchors fall back to uncorrected flight. It does not change kick timing or physics.
 - `--bake-motion FILE` samples the loaded model and writes a versioned gait and action cache, then exits (requires a graphics environment).
 - `--motion-cache FILE` loads that cache if it matches the model and raylib version; otherwise it samples the model at startup.
 - `--no-intro`
@@ -296,7 +297,7 @@ The advanced mark, kick-out mark, back-pass, dissent and cards are in the engine
 this build: early-movement offences at the throw-in, and extra time.
 
 ## Animation
-`assets/models/gaelic_player.glb` holds the skinned player (52 bones) plus 32 clips. The ball
+`assets/models/gaelic_player.glb` holds the skinned player (52 bones) plus 97 clips: the original 32 and 65 additional Sprite Forge Meshy clips. The ball
 (size 5, 22 cm) is attached to the hand bones while carrying. In a solo it drops to the foot
 and comes back; in a bounce it goes to the ground ahead. Kicks and handpasses release on the
 contact clock from the rules engine's flight origin. Clips cross-fade over 0.15 s.
@@ -345,9 +346,11 @@ so kicks release on the true contact frame.
 * **Squad looks (since v3.4):** the players are realistic MakeHuman footballers with nine different looks
   (hair styles and colours, a balding veteran, beards, a moustache, skins, eye colours, muscle and face shapes),
   defined in `assets/source/squad.txt`.  `assets/models/gaelic_player.glb` holds every look's meshes (body, kit,
-  hair, brows, lashes, eyes, facial hair) on the same 52-bone skeleton and 32 clips, and
+  hair, brows, lashes, eyes, facial hair) on the same 52-bone skeleton, and
   `assets/models/gaelic_player.parts` says which look and role each mesh has.  Each player draws one look; the
-  kit texture is swapped per team as before.  Rebuild: `python3 sprite_forge/tools/gaelic_squad.py --out /tmp/sq
+  kit texture is swapped per team as before. Nine imported Meshy clips are selected for actions by default when available;
+  use `--no-meshy` to retain the original action clips. These mappings need further contact and rendered review. Their owner-labelled
+  provenance is in `assets/models/meshy_clips.json`; see `assets/models/MODEL_PROVENANCE.md`. Rebuild: `python3 sprite_forge/tools/gaelic_squad.py --out /tmp/sq
   --install` (needs the MakeHuman library: `python3 sprite_forge/forge.py human --setup --full`).  Without the
   .parts file the game draws the GLB as one player, as before.
 * `tools/convert_assets.sh` rebuilds the *animation clips* and the old MakeHuman model from the FBX files

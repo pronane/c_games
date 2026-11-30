@@ -22,8 +22,11 @@ is used for visual toe contact, **not** as a new gameplay event.
 
 The source GLB's horizontal root motion is stripped. The library's trajectory
 query is therefore not enabled in Gaelic, and no trajectories are fabricated.
-Only the current two action clips are supported; bounce, pickup, kicks, catches,
-keeper actions and paired interactions still use the original selector.
+Only handpass and solo use the action matcher. Other actions use the ordinary
+selector, which can select one of nine Meshy mappings by default (or the legacy
+clip with `--no-meshy` or a missing optional clip). Startup derives action
+timings from the selected clips; contact and gameplay equivalence still need
+review. Keeper actions and paired interactions are not motion-matched.
 
 ## Offline bake
 
@@ -67,6 +70,64 @@ using the cache. Old v1 caches are rejected and rebuilt at startup; rebake them
 with `--bake-motion`. The fingerprints detect accidental mismatches, not hostile
 files. Bump the cache version whenever the IDs or extraction semantics change.
 Caches are local build artifacts; no new animation assets are added.
+
+## Kick timing investigation
+
+The headless model test now queues a real kick through `game_update` for the
+loaded Meshy and legacy mappings, at 30, 60 and 120 updates/s and four sub-tick
+phases. It checks one release with finite flight data, no release after
+pre-contact possession loss, and identical ball state with/without the observer.
+The shared `am_action_step_events` diagnostic checks crossings without issuing
+simulation events. A post-action interval catches duplicated release callbacks.
+
+For the shipped model, the selected Meshy kick detects contact at 0.909 s of
+0.938 s; the legacy kick detects 0.298 s of 0.937 s. In one of four sampled
+30 Hz phases the Meshy action ended in the same update as release, so the next
+pose selection no longer sees that action. This did not occur in the sampled
+60/120 Hz or legacy cases. Discrete-step offsets, phase selection and the
+current render/update ordering matter: this is not a rendered or comprehensive
+real-time test. It confirms that clip selection changes gameplay timing and can
+remove a post-release action pose. Do not equate the scripted forced-contact
+capture with a live gameplay release. Contact detection remains a speed
+heuristic and needs clip-level, ball/foot and rendered validation before any
+timing or default-action changes.
+
+The `GF_KICK_REVIEW=1` visual fixture drives a real kick input through the
+normal simulation rather than scrubbing or marking the action released. It
+captures the selected and `--no-meshy` actions at 30 simulation updates/s;
+see workflow `gaelic-motion-visual.yml`, job `kick-review`. In run
+[46296035761](https://github.com/pronane/c_games/actions/runs/46296035761),
+both released once, at action time 0.933 s (Meshy) and 0.300 s (legacy).
+At the callback, the previous rendered foot joint was 0.120 m / 0.280 m from
+the previous drawn carried ball, and 0.429 m / 1.008 m from the simulation's
+launch point (Meshy / legacy). These are one-frame-old joint-centre and launch
+position proxies, not ball-surface collision, toe contact, or a frame-perfect
+visual measurement. The live release does not apply the handpass-only visual
+correction. Captures use a controlled stationary fixture, and do not settle
+naturalness, other frame rates, or the proper replacement contact time.
+
+### Experimental kick release handoff
+
+`--kick-release-assist` is **off by default**. It leaves the simulation ball,
+release clock and action timing untouched. If the same player has a recent
+carried-ball draw and a fresh, fully blended selected kick pose, it tentatively
+anchors the first flight draw to the prior drawn ball and fades back to the
+simulation trajectory over 0.15 s. The first post-update simulation position,
+not the callback launch position, is used to calculate a correction; anchors
+more than 1.25 m from that position are rejected. Stale, absent, changed-player,
+wrong-clip, blended, culled or interrupted situations fall back to normal flight.
+The guard checks pose and ball sample age against 0.12 s of real time. The
+entire correction is visual; a moving ball's visible path differs temporarily
+from the simulated path and must be evaluated before this is enabled.
+
+In the controlled 30 Hz [A/B run 46306971045](https://github.com/pronane/c_games/actions/runs/46306971045),
+Meshy used the assist: its first rendered flight point was 0.000 m from the
+prior carried-ball draw and 1.031 m from the post-update simulated ball. Legacy
+was rejected by the 1.25 m distance guard (1.862 m gap), so its flight stayed
+uncorrected. Release frame and launch vectors matched A/B for each mode. This
+is one stationary scripted input and a 24 fps compressed preview, not proof of
+foot contact, natural-looking travel, live match safety or other frame rates.
+The unusually late Meshy contact and same-update action-end risk are unchanged.
 
 ## Release safety and visual alignment
 
@@ -700,3 +761,37 @@ at (-40, 0, -40) mm it yields 1,951/1,963. These sampled, overlapping triangle
 counts are neither penetration depths nor contact area. The simple curl is not
 suitable for gameplay or a rendered comparison yet; wrist placement, finger
 articulation, thumb and surface contact must be solved together.
+
+### Moving kick capture fixture
+
+The manual visual workflow also records a scripted Meshy kick after a half-second
+moving approach, with assist off and on: 30, 60 and 120 Hz side views and
+30 and 60 Hz broadcast views. The overlapping cameras and rates help separate
+frame-rate and camera effects instead of changing both at once.
+`GF_KICK_REVIEW_MOVING=1` supplies the movement input without resetting possession
+or skipping the rules. The fixture fails if the player did not move, lost the
+ball before the kick, or did not release exactly once. It compares approach,
+release and launch logs across the pair. `GF_KICK_REVIEW_FPS` selects 30, 60 or
+120 simulation and recording frames per second; the workflow cases above are
+captured by default. `GF_KICK_REVIEW_BROADCAST=1` uses the normal
+broadcast camera instead of the close side camera. Compressed API previews remain
+24 fps; full-rate recordings are in the workflow artifacts. These are scripted,
+uncontested scenarios, not live match validation or a human quality verdict.
+
+### Real-input carry and handpass review
+
+The `GF_CARRY_REVIEW=1` recording fixture drives a short standing, jogging and
+sprinting carry followed by a handpass input at 30 Hz. After initial setup it
+never refreshes possession, steps or action time. The rules still count carry
+steps and may interrupt the action; the fixture asserts possession at the
+handpass input, four sampled actual drawn poses, and exactly one handpass
+release. The headless model test executes the same input schedule through the
+rules without rendering. `carry-review` in the manual visual workflow captures
+a 30 fps video and publishes a compressed 24 fps, two-second preview from
+1.7 seconds (jog-to-sprint and handpass). The full five-second video is an
+artifact. Samples taken after drawing report wrist-to-ball-centre distances and
+the minimum signed distance of ten distal finger *joint centres* to the ball
+sphere. A negative number places a sampled joint centre inside the sphere; it
+is not a mesh or triangle-surface clearance result. The pose must have actually
+been drawn in that frame. These samples and an uncontested scripted close view
+do not prove continuous clearance, good hand contact or match quality.

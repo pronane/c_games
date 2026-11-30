@@ -20,4 +20,8 @@ jobs:
       - name: Unit tests
         run: make -C Gaelic_Football_3d test
       - name: Actual model bake, reload, actions and search-cost probe
-        run: make -C Gaelic_Football_3d test-motion-model
+        run: |
+          make -C Gaelic_Football_3d test-motion-model | tee "$RUNNER_TEMP/gaelic-model.log"
+          while IFS= read -r line; do
+            echo "::notice title=Kick lifecycle::$line"
+          done < <(grep '^kick_lifecycle ' "$RUNNER_TEMP/gaelic-model.log")

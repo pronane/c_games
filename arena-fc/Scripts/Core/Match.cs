@@ -14,6 +14,8 @@ public enum EventKind { Info, Pass, Shot, Save, Goal, Tackle, Foul, Offside, Out
 /// <summary>Phase 2.9 gameplay preset (FC 26-style Authentic/Competitive).
 /// Authentic = measured tempo, realistic tackle accuracy, weather on.
 /// Competitive = faster pace, more forgiving tackles, arcade feel.</summary>
+public enum PaceProfile { Fc25 = 0, RealFootball = 1 }
+
 public enum MatchPreset { Authentic, Competitive }
 
 /// <summary>Phase 3.7 quality preset: Low/Med/High + auto-detect.
@@ -25,6 +27,10 @@ public sealed class MatchOptions
     public int TeamSize = 11;                 // 5, 7 or 11 per side
     public float HalfMinutes = 45f;          // *game* minutes
     public float TimeSpeed = 15f;            // game seconds per real second
+    /// <summary>#348: how fast players move per real second.  Fc25 (default) matches the
+    /// FC 25 reference footage (mean 3.4 m/s, sprinting 8% of the time); RealFootball is
+    /// the tracking-data calibration (mean 2.1 m/s, sprinting 0.6%).</summary>
+    public PaceProfile Pace = PaceProfile.Fc25;
     public int Difficulty = 1;               // 0 easy .. 3 legendary
     public int Seed = 2026;
     public bool Offside = true;
@@ -162,6 +168,10 @@ public sealed class PlayerState
     public float DribbleTouchTimer, DribbleBurstCd, DribbleMomentum;
     // Phase 2.5 defending: jockey state (0=idle, 1=jockeying, 2=contain).
     public int JockeyState;
+    /// <summary>#353 challenge in progress: its kind and seconds since it started
+    /// (TackleDuel.Window says when the foot can reach).  None when not challenging.</summary>
+    public TackleKind Tackle;
+    public float TackleClock;
     // Phase 2.7 off-ball: run type (0=none, 1=overlap, 2=underlap, 3=decoy, 4=third-man).
     public int RunType;
     // M9 shielding: visible body lean/rotation when protecting ball.
@@ -507,6 +517,77 @@ public sealed partial class MatchEngine
     }
 
     /// <summary>Fire a pending ball release/capture whose contact time has elapsed.</summary>
+    /// <summary>Diagnostics: receptions by TouchResult. Engine-side, never affects play.</summary>
+    public readonly int[] ReceiveCounts = new int[5];
+    public ReceiveResult LastReception;
+
+    private ReceiveInput ReceiveInputFor(PlayerState p, Vector3 ballVel, Vector3 intent, bool knock)
+    {
+        var b = State.Ball;
+        var opp = NearestOpponent(p, out float od);
+        float closing = opp == null ? 0f : -Vector3.Dot(Mx.Flat(opp.Vel - p.Vel), Mx.FlatDir(p.Pos, opp.Pos));
+        return new ReceiveInput
+        {
+            BallPos = b.Pos, BallVel = ballVel, ReceiverPos = p.Pos, ReceiverVel = p.Vel, ReceiverFacing = p.Facing,
+            Technique = ReceiveModel.TechniqueOf(p.Spec), PreferredFoot = p.PreferredFoot, Stamina = p.Stamina,
+            PressureDist = opp == null ? 99f : od, PressureClosing = closing, Intent = intent, Knock = knock,
+        };
+    }
+
+    /// <summary>#350: the first touch at the clip's contact frame.  Returns true when the
+    /// ball is not simply killed at his feet (steered, heavy or missed).</summary>
+    private bool JudgeReception(PlayerState p)
+    {
+        var b = State.Ball;
+        // The ball ran out of his reach while the touch played: he never touches it
+        // (it used to be snapped back to his feet from wherever it had got to).
+        if (Mx.FlatDist(p.Pos, b.Pos) > 1.15f || b.Pos.Y > HeaderReach(p))
+        {
+            p.TouchDir = Vector2.Zero; p.TouchKnock = false;
+            ReceiveCounts[(int)TouchResult.Miss]++;
+            b.NoPickup = 0f;
+            return true;
+        }
+        if (p.MustPlayBall || State.Phase != Phase.Play) return false;
+        Vector3 intent = Vector3.Zero; bool knock = false;
+        bool human = p.Index == State.Controlled || (Options.AwayHuman && p.Index == State.ControlledAway);
+        if (p.TouchDir.LengthSquared() >= .2f) { intent = new Vector3(p.TouchDir.X, 0, p.TouchDir.Y); knock = p.TouchKnock; }
+        else if (!human)
+        {
+            // The AI takes it away from a defender closing in, towards goal when it can.
+            var opp = NearestOpponent(p, out float od);
+            if (opp != null && od < 2.6f)
+                intent = Mx.Norm(Mx.FlatDir(opp.Pos, p.Pos) * .7f + Mx.FlatDir(p.Pos, GoalPos(p.Team)) * .3f);
+        }
+        p.TouchDir = Vector2.Zero; p.TouchKnock = false;
+        Vector3 incoming = b.PendingVel.LengthSquared() > .01f ? b.PendingVel : b.Vel;
+        var res = ReceiveModel.Resolve(ReceiveInputFor(p, incoming, intent, knock), Rng.Next(), Rng.Next());
+        LastReception = res;
+        ReceiveCounts[(int)res.Result]++;
+        p.FirstTouchQuality = res.Quality;
+        if (res.Result == TouchResult.Cushion) return false;
+        b.Owner = -1;
+        b.FreeTime = 0f;
+        b.LastTouch = p.Index; b.LastTouchSide = p.Team; b.LastTouchPos = b.Pos;
+        if (res.Result is TouchResult.Redirect or TouchResult.KnockOn)
+        {
+            Vector3 dir = Mx.Norm(Mx.Flat(res.BallVel));
+            b.Pos = new Vector3(p.Pos.X, Mx.BallRadius, p.Pos.Z) + dir * .45f;
+            b.Vel = res.BallVel;
+            b.NoPickup = .14f;
+            p.PossessionLock = .14f;
+            p.Target = p.Pos + dir * (res.BallVel.Length() * .7f);
+            p.Facing = dir;
+        }
+        else
+        {
+            b.Vel = res.BallVel;
+            b.NoPickup = .20f;
+            p.PossessionLock = .30f;
+        }
+        return true;
+    }
+
     private void FirePending()
     {
         var b = State.Ball;
@@ -559,9 +640,10 @@ public sealed partial class MatchEngine
         }
         else if (b.PendingKind == 2)
         {
-            // Capture: first touch completes (trap/thigh/chest/header).  A steered
-            // touch knocks it into space; otherwise the ball is killed at his feet.
-            if (DirectedTouch(actor)) { actor.ActionReleased = true; b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1; return; }
+            // Capture: first touch completes (trap/thigh/chest/header).  #350: judged by
+            // ReceiveModel with the pace it arrived at - cushioned at his feet, steered into
+            // space (stick, or the AI turning away from pressure), heavy, or through him.
+            if (JudgeReception(actor)) { actor.ActionReleased = true; b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1; return; }
             b.Owner = b.PendingFrom;
             b.Vel = Vector3.Zero;
             b.Spin = Vector3.Zero;
@@ -1025,6 +1107,7 @@ public sealed partial class MatchEngine
             // used to send the receiver running off while the ball rolled past him
             // (about half of all failed AI passes).
             bool trapping = S.Ball.HasPending && S.Ball.PendingKind == 2 && S.Ball.PendingFrom == p.Index;
+
             if (p.DecisionTimer <= 0 && !trapping)
             {
                 p.DecisionTimer = Rng.Range(.08f, .18f);
@@ -1040,6 +1123,8 @@ public sealed partial class MatchEngine
             MovePlayer(p, dt, For(p.Index), humans.Contains(p.Index));
         }
 
+        // #353: challenges in their contact window meet the ball or the man (or miss).
+        UpdateTackles(dt);
         // ---- Ball ----
         S.Ball.NoPickup = MathF.Max(0, S.Ball.NoPickup - dt);
         // Phase 0: fire event-synced release/capture at ball_contact time.
@@ -1153,16 +1238,18 @@ public sealed partial class MatchEngine
                 if (IsTraining) chance = 1f; // the training ground teaches the input, not the odds
                 if (Rng.Next() < chance)
                 {
-                    p.CurrentSkill = cmd.Skill;
-                    p.SkillTimer = SkillMoves.Duration(cmd.Skill);
-                    SetAction(p, SkillMoves.ClipName(cmd.Skill), p.SkillTimer, 0.5f);
+                    // v11.42: play one of the input's family of moves (the training ground teaches the input itself).
+                    var played = IsTraining ? cmd.Skill : SkillMoves.Variant(cmd.Skill, Rng.Next());
+                    p.CurrentSkill = played;
+                    p.SkillTimer = SkillMoves.Duration(played);
+                    SetAction(p, SkillMoves.ClipName(played), p.SkillTimer, 0.5f);
                     // Evade: burst away from opponent
                     if (nearestOpp != null)
                     {
                         Vector3 away = Mx.Flat(p.Pos - nearestOpp.Pos);
                         p.Vel += Mx.Norm(away) * 2.5f;
                     }
-                    Add(EventKind.Info, $"{p.Spec.DisplayName} pulls off a {SkillMoves.DisplayName(cmd.Skill)}!");
+                    Add(EventKind.Info, $"{p.Spec.DisplayName} pulls off a {SkillMoves.DisplayName(played)}!");
                 }
                 else
                 {
@@ -1403,7 +1490,12 @@ public sealed partial class MatchEngine
             }
             if (!humanKeeper && ball.Owner < 0 && !ball.HasPending && TryShotCrossing(p, out Vector3 cross, out float tCross))
             {
-                p.Target = new Vector3(cross.X, 0, cross.Z);
+                // #354: he cannot move before he has read the shot (his reaction delay);
+                // he used to start across to the predicted crossing point the instant the
+                // ball was struck.  After that he gets across as fast as he can, and the
+                // dive covers the rest (KeeperModel.Judge).
+                float react = KeeperModel.ReactionDelay(p.Spec.Goalkeeping, Mx.Flat(p.Vel).Length() < 2.2f, 0f, false);
+                p.Target = ball.FreeTime < react ? p.Pos : new Vector3(cross.X, 0, cross.Z);
                 float lateral = MathF.Abs(cross.Z - p.Pos.Z);
                 if (tCross < .55f && lateral > .6f && (p.ActionTimer <= 0 || p.Action == "keeper_penalty_set"))
                     SetAction(p, "dive", .65f, .50f);
@@ -1507,8 +1599,16 @@ public sealed partial class MatchEngine
                 // (bars lowered again once keepers stopped parrying every shot back
                 // into play: rebounds had been half the shots - real teams take ~12 a match)
                 float bar = (pressed ? .028f : .042f) / (1f + Options.Difficulty * .08f);
-                bool chance = distGoal < 32f && xgHere > bar && Rng.Next() < .45f;
-                bool speculative = distGoal < 30f && xgHere > .02f && Rng.Next() < .06f;
+                // #352: shot selection.  What the shot can see of the goal (bodies in the
+                // lane), and a rate per second that rises with the chance - not 45% at every
+                // 0.13 s decision once the position passed the bar (~3.5 shots a second,
+                // ~140 a match against ~25 in real football).
+                Span<Vector3> lane = stackalloc Vector3[S.Players.Length]; int nl = 0;
+                foreach (var q in S.Players) if (q.Team != p.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
+                float xgEff = xgHere * ShotModel.LaneOpen(ball.Pos, goal, lane[..nl]);
+                float perSec = xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f;
+                bool chance = distGoal < 32f && Rng.Next() < perSec * .13f;
+                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < .006f;
                 if (chance || speculative)
                 {
                     float power = distGoal < 12f ? Rng.Range(.42f, .72f) : Rng.Range(.58f, .92f);
@@ -1638,6 +1738,29 @@ public sealed partial class MatchEngine
             bool isPresser = tacAssign?.Role == "press";
             bool isCoverRole = tacAssign?.Role == "cover";
             bool isChaser = isPresser || isCoverRole || (tacAssign == null && (p.Index == chaser1 || p.Index == chaser2 || p.Index == chaser3));
+            // #517: a cross dropping into our box - the two nearest attack the drop zone,
+            // the rest go with the runners in the box, tight and goal-side.  (Marking used
+            // to switch off whenever the ball was in the air: nobody owns it.)
+            if (!p.IsKeeper && CrossIntoBox(p.Team, out Vector3 drop))
+            {
+                if (IsNearestToDrop(p, drop, 2)) { p.Target = drop; p.Pressing = true; }
+                else if (p.Role != Role.Forward)
+                {
+                    var own = OwnGoalPos(p.Team);
+                    PlayerState? runner = null; float rd = 9f;
+                    foreach (var q in S.Players)
+                    {
+                        if (q.Team == p.Team || q.SentOff || q.IsKeeper || Mx.FlatDist(q.Pos, own) > 22f) continue;
+                        float qd = Mx.FlatDist(q.Pos, p.Pos);
+                        if (qd < rd) { rd = qd; runner = q; }
+                    }
+                    if (runner != null)
+                        p.Target = runner.Pos + Mx.FlatDir(runner.Pos, own) * .6f + Mx.FlatDir(runner.Pos, drop) * .45f;
+                    p.Pressing = runner != null;
+                }
+                if (p.Target != p.Pos && p.ActionTimer <= 0f) p.Action = "run";
+                if (p.Pressing || p.Role != Role.Forward) return;
+            }
             if (isChaser)
             {
                 if (oppOwns)
@@ -1650,9 +1773,29 @@ public sealed partial class MatchEngine
                     {
                         p.JockeyState = 1; // jockeying
                         bool nearBox = Mx.FlatDist(carrier.Pos, GoalPos(carrier.Team)) < 30f;
-                        if (tacAssign != null && isCoverRole)
+                        if ((p.Index == chaser2 || isCoverRole) && PressTrigger(carrier) && IsNearestToDrop(p, carrier.Pos, 2))
+                        {
+                            // #363 press trigger: the second man closes the inside lane (trap).
+                            Vector3 inside = new(0, 0, carrier.Pos.Z > 0 ? -1f : 1f);
+                            p.Target = carrier.Pos + inside * 1.7f + goalDir * -.6f;
+                            p.Pressing = true;
+                        }
+                        else if (tacAssign != null && isCoverRole)
                         {
                             p.Target = tacAssign.MovementTarget;
+                        }
+                        else if (p.Index == chaser2 && PressTrigger(carrier))
+                        {
+                            // #363 press trigger: the second man closes the inside lane (trap).
+                            Vector3 inside = new(0, 0, carrier.Pos.Z > 0 ? -1f : 1f);
+                            p.Target = carrier.Pos + inside * 1.7f + goalDir * -.6f;
+                            p.Pressing = true;
+                        }
+                        else if (p.Index == chaser2 && ForwardOption(carrier) is PlayerState opt)
+                        {
+                            // #363 cover shadow: stand in the lane to his most dangerous forward option.
+                            float od = Mx.FlatDist(carrier.Pos, opt.Pos);
+                            p.Target = carrier.Pos + Mx.FlatDir(carrier.Pos, opt.Pos) * MathF.Min(6f, od * .45f);
                         }
                         else
                         {
@@ -1663,17 +1806,17 @@ public sealed partial class MatchEngine
                         }
                         if (Mx.FlatDist(p.Pos, carrier.Pos) < 3f)
                             p.JockeyState = 2; // containing
-                        p.Pressing = false;
+                        if (!((p.Index == chaser2 || isCoverRole) && PressTrigger(carrier))) p.Pressing = false;
                     }
                     else
                     {
                         p.JockeyState = 0;
                         float lane = 2.6f / Mx.Clamp(p.TacticsPressMult, .6f, 1.7f);
                         float gap = Mx.FlatDist(p.Pos, carrier.Pos);
-                        bool heavy = Mx.FlatDist(carrier.Pos, ball.Pos) > 1.1f || carrier.FirstTouchQuality < .4f;
+                        bool heavy = Mx.FlatDist(carrier.Pos, ball.Pos) > 1.1f || carrier.FirstTouchQuality < .25f;   // #350 scale (ReceiveModel.Quality)
                         bool danger = Mx.FlatDist(carrier.Pos, GoalPos(carrier.Team)) < 28f;
                         float phase = (S.Clock / MathF.Max(1f, Options.TimeSpeed) * .5f + p.Index * .37f) % 1f;
-                        if (heavy || danger || phase < .12f) lane = .9f;
+                        if (heavy || danger || phase < .12f || PressTrigger(carrier)) lane = .9f;
                         Vector3 pressTarget = carrier.Pos + goalDir * lane + Mx.Flat(carrier.Vel) * .22f;
                         if (tacAssign != null && isPresser)
                             pressTarget = Mx.Lerp(pressTarget, tacAssign.MovementTarget, 0.5f);
@@ -1746,12 +1889,31 @@ public sealed partial class MatchEngine
                 // 2.2 m used to lunge ~3 times a second (~120 tackles a match).
                 var tac = GetTacticalAssignment(p.Index);
                 bool presser = tac != null ? tac.Role == "press" : p.Index == PrimaryChaser(p.Team, 0);
-                float looseTouch = Mx.FlatDist(carrier.Pos, ball.Pos) > .45f || carrier.FirstTouchQuality < .5f ? .22f : 0f;
-                float aggression = presser
-                    ? .22f + Options.Difficulty * .04f + (p.Spec.Defending - .5f) * .08f + looseTouch
-                    : (tac?.Role == "cover" ? .04f : .01f);
-                if (p.Team != carrier.Team && d < 2.0f && p.TackleLock <= 0 && Rng.Next() < aggression)
-                    AttemptTackle(p);
+                // #353: commit when the challenge can win it - the ball is reachable and
+                // exposed (a heavy touch, the ball knocked ahead, a wind-up to block) -
+                // otherwise stay on your feet and jockey.  A rate per second, sampled at
+                // the ~0.13 s decision clock: it used to be 22% a decision for anyone
+                // within 2 m (about two lunges a second, ~1,000 tackles a match).
+                if (p.Team != carrier.Team && p.TackleLock <= 0 && p.Tackle == TackleKind.None && d < 2.2f)
+                {
+                    float sep = Mx.FlatDist(carrier.Pos, ball.Pos);
+                    float dBall = Mx.FlatDist(p.Pos, ball.Pos);
+                    bool striking = ball.HasPending && ball.PendingKind == 1 && ball.PendingFrom == carrier.Index;
+                    bool exposed = sep > .42f || carrier.FirstTouchQuality < .33f || striking;   // #350 scale
+                    float front = Vector3.Dot(Mx.Norm(Mx.Flat(carrier.Facing)), Mx.FlatDir(carrier.Pos, p.Pos));
+                    float perSec = 0f;
+                    if (presser)
+                        perSec = dBall < 2.1f && exposed ? .45f + (p.Spec.Defending - .5f) * .40f + Options.Difficulty * .06f
+                               : dBall < 1.9f ? .06f                       // impatience
+                               : 0f;
+                    else if (tac?.Role == "cover" && exposed && dBall < 2.0f) perSec = .14f;
+                    if (front < -.3f) perSec *= .30f;                     // from behind: hold off
+                    // #348: at FC 25 pace defenders reach the carrier more often; the same
+                    // per-second rate then meant ~46 tackles and ~33 fouls a match.
+                    if (Options.Pace == PaceProfile.Fc25) perSec *= .62f;
+                    if (Rng.Next() < perSec * .13f)
+                        AttemptTackle(p);
+                }
             }
         }
         // Goal celebration / foul reaction
@@ -1805,8 +1967,11 @@ public sealed partial class MatchEngine
             // slot scale slightly to retain a 25-30 m team length.
             float centre = bx * .50f - .40f;
             x = centre + (slot.x + .34f) * .79f;
-            z = (slot.z * .66f + bz * .28f) * width;
-            if (p.Role == Role.Defender) x = MathF.Min(x, bx - .03f);
+            z = (slot.z * .78f + bz * .26f) * width;      // #363: ~34 m wide (was ~28)
+            if (p.Role == Role.Defender)
+            {
+                x = MathF.Min(x, bx - .03f);
+            }
             x = MathF.Max(x, -.80f);
         }
         x = Mx.Clamp(x, -.86f, .80f);
@@ -1826,6 +1991,79 @@ public sealed partial class MatchEngine
             }
         }
         return world;
+    }
+
+    /// <summary>#363: back-line shift in the defending frame (-1 own goal .. 1): about -0.10
+    /// (≈ 5 m deeper) when their carrier is free and facing our goal, +0.04 when he is
+    /// pressed or facing back.</summary>
+    private float BackLineShift(int team)
+    {
+        var b = State.Ball;
+        if (b.Owner < 0 || b.Owner >= State.Players.Length) return 0f;
+        var c = State.Players[b.Owner];
+        if (c.Team == team) return 0f;
+        Vector3 toGoal = Mx.FlatDir(c.Pos, GoalPos(c.Team));
+        float facing = Vector3.Dot(Mx.Norm(Mx.Flat(c.Facing)), toGoal);
+        NearestOpponent(c, out float pd);
+        if (pd > 4f && facing > .4f) return -.10f;
+        if (pd < 2.5f || facing < -.35f) return .04f;
+        return 0f;
+    }
+
+    /// <summary>#363 pressing triggers: a heavy touch, his back to goal, or the touchline
+    /// as an extra defender - the moments to close him down together.</summary>
+    private bool PressTrigger(PlayerState carrier)
+    {
+        var b = State.Ball;
+        Vector3 goalDir = Mx.FlatDir(carrier.Pos, GoalPos(carrier.Team));
+        bool heavy = Mx.FlatDist(carrier.Pos, b.Pos) > 1.1f || carrier.FirstTouchQuality < .25f;
+        bool backToGoal = Vector3.Dot(Mx.Norm(Mx.Flat(carrier.Facing)), goalDir) < -.35f;
+        bool touchline = MathF.Abs(carrier.Pos.Z) > Mx.HalfWidth - 6f;
+        return heavy || backToGoal || touchline;
+    }
+
+    /// <summary>The carrier's most dangerous forward option within 28 m (furthest forward).</summary>
+    private PlayerState? ForwardOption(PlayerState carrier)
+    {
+        int attack = SideSign(carrier.Team); PlayerState? best = null; float bx = carrier.Pos.X * attack + 2f;
+        foreach (var q in State.Players)
+        {
+            if (q.Team != carrier.Team || q.Index == carrier.Index || q.SentOff || q.IsKeeper) continue;
+            float qx = q.Pos.X * attack;
+            if (qx > bx && Mx.FlatDist(q.Pos, carrier.Pos) < 28f) { bx = qx; best = q; }
+        }
+        return best;
+    }
+
+    /// <summary>#517: an opponent's ball in the air that will drop inside this team's
+    /// penalty area within 1.6 s; <paramref name="drop"/> = where it comes down to
+    /// head height.</summary>
+    private bool CrossIntoBox(int team, out Vector3 drop)
+    {
+        var b = State.Ball; drop = default;
+        if (b.Owner >= 0 || b.LastTouchSide == team || b.LastTouchSide < 0) return false;
+        if (b.Pos.Y < .9f && b.Vel.Y < 1.5f) return false;
+        float ownX = OwnGoalPos(team).X;
+        var pred = _tacticalBallPred ?? BallPred(1.6f);
+        for (float t = .1f; t <= 1.6f; t += .1f)
+        {
+            var at = pred.At(t).Position;
+            if (at.Y < 2.3f && (t > .25f || b.Vel.Y < 0f))
+            {
+                if (!InArea(at, ownX, 0f)) return false;
+                drop = new Vector3(at.X, 0f, at.Z);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsNearestToDrop(PlayerState p, Vector3 drop, int n)
+    {
+        float d = Mx.FlatDist(p.Pos, drop); int closer = 0;
+        foreach (var q in State.Players)
+            if (q.Team == p.Team && q.Index != p.Index && !q.IsKeeper && !q.SentOff && Mx.FlatDist(q.Pos, drop) < d && ++closer >= n) return false;
+        return true;
     }
 
     /// <summary>The opposition's second-last player (offside line), in
@@ -2042,7 +2280,10 @@ public sealed partial class MatchEngine
                 if (d > 18f) score -= 4f + (d - 18f) * .60f;
                 else score += MathF.Max(0f, 12f - d) * .35f;
             }
-            if (Options.Offside && IsOffside(q, from)) score -= 30f;
+            // #352 follow-on: an AI passer doesn't pick a team-mate standing offside (it
+            // played them in whenever nothing else scored higher: ~42 offsides a match,
+            // real 2-6).  A human's aimed pass still goes where it is aimed.
+            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 30f; }
             // AI build-up looks for the winger in the final 40 m (to get crosses in).
             if (!hasAim && !laneBlocked && MathF.Abs(q.Pos.Z) > Mx.HalfWidth * .45f
                 && MathF.Abs(GoalPos(from.Team).X - q.Pos.X) < 40f) score += 2.5f;
@@ -2354,44 +2595,21 @@ public sealed partial class MatchEngine
             timingQuality = timingDist < 0.075f ? 1f : timingDist < 0.15f ? 0.8f : timingDist < 0.25f ? 0.5f : 0.3f;
             p.ShotTimingQuality = timingQuality;
         }
-        // Phase 3: weak foot — if shot is on the "wrong" side, accuracy penalty.
-        float weakFootPenalty = 1f;
-        if (Options.WeakFoot && p.PreferredFoot != 2)
-        {
-            // Determine foot based on ball position relative to player facing
-            float footSide = (target.Z - b.Pos.Z) * MathF.Sign(p.Facing.X);
-            int shotFoot = footSide > 0 ? 1 : 0; // 0=left, 1=right
-            if (shotFoot != p.PreferredFoot)
-                weakFootPenalty = 1.4f; // 40% more error with weak foot
-        }
-        // Aim for the corners when skill is high (placement) or power (far post).
-        float cornerBias = shotType == ShotType.Placement || shotType == ShotType.Finesse || shotType == ShotType.Trivela ? .9f : .6f;
-        target.Z = MathF.Sign(target.Z) * Mx.Lerp(Mx.GoalHalfWidth * .2f, Mx.GoalHalfWidth * .86f, p.Spec.Shooting * cornerBias * Rng.Next());
-        // The stick aims the shot: across the goal = that post (the side used to be
-        // random, so "aim with the left stick" did nothing).
-        if (aim.LengthSquared() > .1f && MathF.Abs(aim.Y) > .2f)
-            target.Z = MathF.Sign(aim.Y) * Mx.Lerp(Mx.GoalHalfWidth * .45f, Mx.GoalHalfWidth * .86f, MathF.Min(1f, MathF.Abs(aim.Y) + p.Spec.Shooting * .3f));
-        else if (aim.LengthSquared() > .1f)
-            target.Z *= .35f;                                      // stick straight at goal: aim central
-        if (shotType == ShotType.Chip) target.Y = Mx.GoalHeight * .8f;
-        if (shotType == ShotType.Low) target.Y = .2f;
+        // (Phase 3 weak foot: now ShotModel.WeakFoot, applied to the spread.)
+        // #352: aim and error from ShotModel - the stick, or for the AI the bigger gap
+        // beside the keeper; spread from finishing, kind of finish, weak foot, body shape,
+        // balance, pressure, fatigue and timing.  (The side used to be a coin toss and the
+        // keeper's position was ignored: a third of AI shots went within 0.5 m of him.)
+        NearestOpponent(p, out float shotPress);
+        var plan = ShotModel.Plan(ShotInputFor(p, KindOf(shotType), shotPress, timingQuality, aim),
+                                  Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next());
+        LastShotPlan = plan;
+        ShotsByKind[(int)KindOf(shotType)]++; _lastShotKind = (int)KindOf(shotType);
+        target = plan.Target;
+        if (shotType == ShotType.Chip) target.Y = MathF.Max(target.Y, Mx.GoalHeight * .7f);
         Vector3 dir = Mx.FlatDir(b.Pos, target);
         float dist = Mx.FlatDist(b.Pos, target);
-        // A defender closing in hurries the strike (shots ignored pressure: 52% were
-        // on target against ~33% in real football, and goal kicks were rare).
-        NearestOpponent(p, out float shotPress);
-        float hurried = Mx.Clamp(1f - (shotPress - .8f) / 2.7f, 0f, 1f);
-        float err = (1f - p.Spec.Shooting) * 3.4f + (isVolley ? 1.2f : 0f) + MathF.Max(0f, dist - 18f) * .08f + hurried * 1.0f;
-        // Placement/finesse shots are more accurate; power shots less so.
-        if (shotType == ShotType.Placement) err *= .6f;
-        if (shotType == ShotType.Finesse) err *= .5f;
-        if (shotType == ShotType.Trivela) err *= .7f;          // harder to strike cleanly
-        if (shotType == ShotType.Power) err *= 1.3f;
-        err *= weakFootPenalty;
-        err *= (2f - timingQuality); // poor timing = more error
-        // Keep the AI's placement error realistic without biasing routine shots
-        // outside the frame; the previous 0.16 multiplier yielded only 3% conversion.
-        dir = Mx.Norm(dir + new Vector3(0, 0, Rng.Signed() * err * .13f));
+        float err = 0f;
         float power = Mx.Lerp(17f, 31f, charge) * Mx.Lerp(.82f, 1.12f, p.Spec.Shooting);
         if (shotType == ShotType.Placement) power *= .75f;
         if (shotType == ShotType.Finesse) power *= .8f;
@@ -2415,17 +2633,11 @@ public sealed partial class MatchEngine
             // Aimed height by shot type, then what goes wrong: over-hitting (charge
             // past .85) leans back and lifts it, bad timing scatters it, sprinting
             // through the shot gets under it, the weak foot is less clean.
-            float hT = shotType switch
-            {
-                ShotType.Placement => target.Y * .55f,
-                ShotType.Finesse or ShotType.Trivela => Mx.Lerp(.9f, 2.1f, Rng.Next()),
-                _ => target.Y,
-            };
+            // (#352: aimed height, timing, weak foot and balance are in the ShotModel plan.)
+            float hT = target.Y;
             float overHit = MathF.Max(0f, charge - .85f) / .15f;
             hT += overHit * Rng.Range(.5f, 2.4f) * (1f + dist / 30f);   // worse from range
-            hT += Rng.Signed() * (1f - timingQuality) * 1.1f;
             if (p.Sprinting) hT += .3f;
-            hT += Rng.Signed() * (weakFootPenalty - 1f) * .8f;
             hT = MathF.Max(.12f, hT);
             float tFlight = dist / MathF.Max(8f, power) * 1.06f;
             float vy = (hT - b.Pos.Y) / tFlight - .5f * Mx.Gravity * tFlight;
@@ -2491,116 +2703,196 @@ public sealed partial class MatchEngine
         Add(EventKind.Shot, $"{p.Spec.DisplayName} {shotLabel}!");
     }
 
-    /// <summary>Standing tackle, or a committed slide with more reach and more foul risk.
-    /// Phase 2.5: jockey/contain state, timing meter, shoulder vs slide,
-    /// less-automatic tackles (eFootball v5.4 lesson).</summary>
+    /// <summary>Diagnostics: challenges started and how they ended, indexed by
+    /// <see cref="DuelOutcome"/> (0 = started).  Engine-side counters, not match state:
+    /// they are for the benchmark and the scenario tests, and never affect play.</summary>
+    public readonly int[] DuelCounts = new int[6];
+
+    /// <summary>#353: start a challenge.  Standing tackle / poke, a committed slide
+    /// (longer reach, longer window, more foul risk, longer recovery) or, when sprinting
+    /// in close, a shoulder charge.  Nothing is decided here: the challenge has a
+    /// contact window (TackleDuel.Window) and is judged when the foot or body actually
+    /// reaches the ball or the man (UpdateTackles).  A challenge that reaches nothing is
+    /// a whiff and costs recovery time, so well-timed challenges beat button spam.</summary>
     private void AttemptTackle(PlayerState p, bool slide = false, bool powered = false)
     {
-        p.TackleLock = slide ? 1.35f : .8f;
-        // Shoulder charge when close and powered (strength contest, no slide).
-        bool shoulder = powered && !slide && Mx.FlatDist(p.Pos, State.Ball.Pos) < 2f;
-        SetAction(p, slide ? "slide" : shoulder ? "shoulder_charge" : "tackle",
-                  slide ? .60f : shoulder ? .50f : .45f, .40f);
         var b = State.Ball;
-        if (b.Owner < 0) return;
-        var carrier = State.Players[b.Owner];
-        if (carrier.Team == p.Team) return;
+        PlayerState? carrier = b.Owner >= 0 && b.Owner < State.Players.Length ? State.Players[b.Owner] : null;
+        bool shoulder = powered && !slide && carrier != null && Mx.FlatDist(p.Pos, carrier.Pos) < 1.6f;
+        var kind = slide ? TackleKind.Slide : shoulder ? TackleKind.Shoulder : TackleKind.Standing;
+        p.TackleLock = slide ? 1.35f : .8f;
+        // The clip's contact frame sits inside the window, so foot and ball meet on screen
+        // when the sim judges them (window open + 40% of its length).
+        var (open, close) = TackleDuel.Window(kind);
+        float dur = slide ? .60f : shoulder ? .50f : .45f;
+        SetAction(p, slide ? "slide" : shoulder ? "shoulder_charge" : "tackle", dur,
+                  Mx.Clamp((open + (close - open) * .4f) / dur, .1f, .9f));
+        p.Tackle = kind;
+        p.TackleClock = 0f;
+        DuelCounts[0]++;
+        if (carrier == null || carrier.Team == p.Team) return;
         float d = Mx.FlatDist(p.Pos, carrier.Pos);
-        float reach = slide ? 4.6f : shoulder ? 2.8f : 3.6f;
+        Vector3 toBall = Mx.FlatDir(p.Pos, b.Pos);
+        // Face the ball: the challenge goes where the defender is looking.
+        if (d < 6f) p.Facing = toBall;
+        if (slide && d < 6f)
+        {
+            // A slide is committed: the body travels along the ground towards the ball.
+            float v = MathF.Max(Mx.Flat(p.Vel).Length(), 6.2f);
+            p.Vel = toBall * v;
+            p.Target = p.Pos + toBall * 3.2f;
+        }
         // A HUMAN challenge button should visibly close the last couple of
         // metres.  AI already has three pressers, so lunging every AI tackle
         // would drag the whole defence into the carrier and re-create the
         // "players bunched together" scrum from the recording.
         bool humanChallenge = p.Index == State.Controlled
                               || (Options.AwayHuman && p.Index == State.ControlledAway);
-        if (humanChallenge && d > 2.2f && d < 5.2f)
+        if (!slide && humanChallenge && d > 1.2f && d < 5.2f)
         {
             Vector3 lungeDir = Mx.FlatDir(p.Pos, carrier.Pos);
-            p.Target = carrier.Pos - lungeDir * 1.5f;
+            p.Target = carrier.Pos - lungeDir * .7f;
             p.Vel += lungeDir * 1.6f;
             p.Pressing = true;
         }
-        if (d > reach) return;
+    }
 
-        // Phase 2.5: timing meter — tackles are less automatic.  The chance
-        // is lower than before; positioning (between) and timing matter more.
-        // "Use your power to get between the player and the ball": a defender on the
-        // goal side / in front of the carrier wins the strength contest more often,
-        // while a shielding carrier makes himself harder to dispossess.
-        Vector3 f = Mx.Norm(Mx.Flat(carrier.Facing));
-        float contestD = MathF.Max(1f, d - 1.0f);
-        float between = Mx.Clamp(Vector3.Dot(Mx.Flat(p.Pos - carrier.Pos), f) / MathF.Max(.4f, contestD), -1f, 1f);
-        float strength = (p.Spec.Bulk - 1f) * .35f + p.Spec.Defending * .22f;
-        // M9: Full shielding integration — body positioning + strength + stamina.
+    private DuelInput DuelInputFor(PlayerState p, PlayerState carrier)
+    {
+        var b = State.Ball;
         float shield = 0f;
+        float d = Mx.FlatDist(p.Pos, carrier.Pos);
         if (carrier.Shielding)
         {
-            float oppDist = d;
             int strengthAttr = (int)(carrier.Spec.Bulk * 50f + carrier.Spec.Pace * 30f);
-            shield = Shielding.Effectiveness(oppDist, strengthAttr, carrier.Stamina);
-            // Visible body lean when shielding (M9)
+            shield = Shielding.Effectiveness(d, strengthAttr, carrier.Stamina);
             var (leanX, leanZ, rotY) = Shielding.GetPose(
                 (p.Pos.X - carrier.Pos.X) / Math.Max(0.1f, d),
-                (p.Pos.Z - carrier.Pos.Z) / Math.Max(0.1f, d),
-                oppDist, strengthAttr);
-            carrier.ShieldLeanX = leanX;
-            carrier.ShieldLeanZ = leanZ;
-            carrier.ShieldRotY = rotY;
+                (p.Pos.Z - carrier.Pos.Z) / Math.Max(0.1f, d), d, strengthAttr);
+            carrier.ShieldLeanX = leanX; carrier.ShieldLeanZ = leanZ; carrier.ShieldRotY = rotY;
         }
-        float dribble = carrier.Dribbling ? .16f : 0f;
-        // Jockeying (staying goal-side, not diving in) improves the chance.
-        float jockeyBonus = p.JockeyState == 2 ? .08f : p.JockeyState == 1 ? .04f : 0f;
-        // Preset: Authentic has more realistic (lower) tackle accuracy.
-        float presetTackle = Options.Preset == MatchPreset.Authentic ? .88f : 1f;
-        float chance = (.42f + p.Spec.Defending * .32f + strength + between * .22f - shield - dribble
-                       - carrier.Spec.Pace * .12f - (contestD - 1f) * .10f
-                       + (slide ? .14f : 0f) + (powered ? .10f : 0f) + jockeyBonus) * presetTackle;
-        // Ball already being struck (pass/shot wind-up): only a well-timed block
-        // gets there first. Without this ~1 in 4 AI passes was stolen mid-kick.
-        if (b.HasPending && b.PendingKind == 1 && b.PendingFrom == carrier.Index) chance *= .30f;
-        chance = Mx.Clamp(chance, .03f, .85f);
-        if (Rng.Next() < chance)
+        static DuelPlayer Of(PlayerState q) => new()
         {
-            // A successful tackle cancels any wind-up the carrier had started.
-            b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1;
-            carrier.PossessionLock = .45f;
-            p.JockeyState = 0;
-            // Not every won tackle is a clean pick-up: slides and pokes knock it
-            // loose (where most real throw-ins and corners come from).
-            // Near the touchline a challenge usually puts it out for a throw (real
-            // matches have ~40 throw-ins; ours had ~2 once a repeat-throw bug went).
-            float toLine = Mx.HalfWidth - MathF.Abs(carrier.Pos.Z);
-            bool byLine = toLine < 7f;
-            float pokeChance = (slide ? .55f : .48f) + (byLine ? .52f : 0f);
-            if (Rng.Next() < pokeChance)
+            Pos = q.Pos, Vel = q.Vel, Facing = q.Facing,
+            Defending = q.Spec.Defending, Pace = q.Spec.Pace, Passing = q.Spec.Passing,
+            Bulk = q.Spec.Bulk, Stamina = q.Stamina,
+        };
+        return new DuelInput
+        {
+            Kind = p.Tackle, Defender = Of(p), Carrier = Of(carrier), Ball = b.Pos,
+            Jockey = p.JockeyState, Shield = Mx.Clamp(shield, 0f, 1f) * .5f,
+            CarrierDribbling = carrier.Dribbling,
+            CarrierStriking = b.HasPending && b.PendingKind == 1 && b.PendingFrom == carrier.Index,
+        };
+    }
+
+    /// <summary>#353: advance every challenge through its window.  The first tick the
+    /// defender's foot reaches the ball, or his body the man, the duel is judged once.
+    /// A window that closes with nothing reached is a whiff.</summary>
+    private void UpdateTackles(float dt)
+    {
+        var S = State;
+        foreach (var p in S.Players)
+        {
+            if (p.Tackle == TackleKind.None) continue;
+            p.TackleClock += dt;
+            var b = S.Ball;
+            var (open, close) = TackleDuel.Window(p.Tackle);
+            bool live = S.Phase == Phase.Play && !p.SentOff && b.Owner >= 0 && b.Owner < S.Players.Length
+                        && S.Players[b.Owner].Team != p.Team;
+            if (!live)
             {
-                Vector3 through = Mx.FlatDir(p.Pos, carrier.Pos);
-                float ang = Rng.Range(-1.0f, 1.0f);
-                Vector3 dir = new(through.X * MathF.Cos(ang) - through.Z * MathF.Sin(ang), 0,
-                                  through.X * MathF.Sin(ang) + through.Z * MathF.Cos(ang));
-                if (byLine && Rng.Next() < .82f)
-                    dir = Mx.Norm(dir * .4f + new Vector3(0, 0, MathF.Sign(carrier.Pos.Z)));
-                b.Owner = -1;
-                b.Vel = dir * Rng.Range(4f, slide ? 10f : 7f);
-                b.LastTouch = p.Index; b.LastTouchSide = p.Team;
-                b.NoPickup = .12f; b.FreeTime = 0f;
-                p.PossessionLock = .25f;
-                Add(EventKind.Tackle, $"{p.Spec.DisplayName} pokes it away!");
+                // The ball went (pass, shot, loose): nothing to meet. A loose ball is
+                // picked up by the normal touch rules.
+                if (p.TackleClock >= close || b.Owner >= 0) p.Tackle = TackleKind.None;
+                continue;
             }
-            else
+            var carrier = S.Players[b.Owner];
+            // The challenge steps in: the standing foot / shoulder goes to the ball over the
+            // wind-up and window (a slide already travels on its own velocity).
+            if (p.Tackle != TackleKind.Slide && p.TackleClock < close)
             {
-                b.Owner = p.Index;
-                p.PossessionLock = .12f;
-                b.Vel = Vector3.Zero;
-                Add(EventKind.Tackle, $"{p.Spec.DisplayName} wins the ball!");
+                Vector3 to = Mx.Flat(b.Pos - p.Pos);
+                float gap = to.Length() - .55f;
+                if (gap > 0f) p.Pos += Mx.Norm(to) * MathF.Min(gap, (p.Tackle == TackleKind.Shoulder ? 3.2f : 4.2f) * dt);
             }
+            if (p.TackleClock < open) continue;
+            var input = DuelInputFor(p, carrier);
+            var g = TackleDuel.Contact(input);
+            if (g.BallInReach || g.BodyInReach)
+                ApplyDuel(p, carrier, TackleDuel.Resolve(input, Rng.Next(), Rng.Next()));
+            else if (p.TackleClock >= close)
+                ApplyDuel(p, carrier, new DuelResult { Outcome = DuelOutcome.Whiff, Geometry = g });
         }
-        else if (Options.Fouls && contestD < (slide ? 2.6f : 1.7f)
-                 && Rng.Next() < (slide ? .26f : .10f))
+    }
+
+    private void ApplyDuel(PlayerState p, PlayerState carrier, in DuelResult r)
+    {
+        var b = State.Ball;
+        var kind = p.Tackle;
+        bool slide = kind == TackleKind.Slide;
+        p.Tackle = TackleKind.None;
+        DuelCounts[(int)r.Outcome]++;
+        float recover = TackleDuel.RecoveryAfter(kind, r.Outcome);
+        p.TackleLock = MathF.Max(p.TackleLock, recover);
+        switch (r.Outcome)
         {
-            // Only a genuinely close, failed challenge can be a foul now: previously
-            // every miss at 2 m had an ~18% chance of a free kick that looked like
-            // nothing happened.  Give the victim a visible stumble too.
+            case DuelOutcome.Clean:
+            case DuelOutcome.Deflect:
+            {
+                // A successful tackle cancels any wind-up the carrier had started.
+                b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1;
+                carrier.PossessionLock = .45f;
+                p.JockeyState = 0;
+                // Near the touchline a challenge usually puts it out for a throw.
+                float toLine = Mx.HalfWidth - MathF.Abs(carrier.Pos.Z);
+                bool byLine = toLine < 7f;
+                bool loose = r.Outcome == DuelOutcome.Deflect || (byLine && Rng.Next() < .45f);
+                if (loose)
+                {
+                    Vector3 through = Mx.FlatDir(p.Pos, b.Pos);
+                    float ang = Rng.Range(-1.0f, 1.0f);
+                    Vector3 dir = new(through.X * MathF.Cos(ang) - through.Z * MathF.Sin(ang), 0,
+                                      through.X * MathF.Sin(ang) + through.Z * MathF.Cos(ang));
+                    if (byLine && Rng.Next() < .82f)
+                        dir = Mx.Norm(dir * .4f + new Vector3(0, 0, MathF.Sign(carrier.Pos.Z)));
+                    b.Owner = -1;
+                    b.Vel = dir * Rng.Range(4f, slide ? 10f : 7f);
+                    b.LastTouch = p.Index; b.LastTouchSide = p.Team;
+                    b.NoPickup = .12f; b.FreeTime = 0f;
+                    p.PossessionLock = .25f;
+                    Add(EventKind.Tackle, $"{p.Spec.DisplayName} pokes it away!");
+                }
+                else
+                {
+                    b.Owner = p.Index;
+                    p.PossessionLock = .12f;
+                    b.Vel = Vector3.Zero;
+                    p.TackleLock = MathF.Min(p.TackleLock, .25f);   // he has the ball: no recovery stumble
+                    Add(EventKind.Tackle, $"{p.Spec.DisplayName} wins the ball!");
+                }
+                // The carrier loses his balance a little.
+                carrier.Vel *= .55f;
+                break;
+            }
+            case DuelOutcome.Foul:
+                if (Options.Fouls) CommitFoul(p, carrier, slide);
+                break;
+            case DuelOutcome.Miss:
+            case DuelOutcome.Whiff:
+                // Beaten: the defender is off balance and the carrier goes past.
+                p.Vel *= slide ? .15f : .40f;
+                p.Pressing = false;
+                p.JockeyState = 0;
+                break;
+        }
+    }
+
+    /// <summary>A challenge judged a foul: free kick or penalty, and the referee's card.</summary>
+    private void CommitFoul(PlayerState p, PlayerState carrier, bool slide)
+    {
+        var b = State.Ball;
+        {
             State.Fouls[p.Team]++;
             SetAction(carrier, "foul", 1.1f, .40f);
             carrier.Vel *= .2f;
@@ -2614,7 +2906,7 @@ public sealed partial class MatchEngine
             // RefereeSystem (G9) had advantage, penalties, cards and injury all
             // implemented and nothing calling it.  Decisions now go through it,
             // so the referee is a single authority instead of four RNG rolls.
-            var decision = _referee.DecideFoul(inBox, denial, slide, false, slide ? .82f : .45f);
+            var decision = _referee.DecideFoul(inBox, denial, slide, false, slide ? .62f : .30f);
             bool straightRed = decision == RefereeDecision.RedCard;
             bool booked = !straightRed && decision == RefereeDecision.YellowCard;
             bool injury = decision == RefereeDecision.Injury;
@@ -3101,12 +3393,14 @@ public sealed partial class MatchEngine
             bool pressingSprint = p.Pressing && dist > 7f;
             bool urgent = pressingSprint || (p.RunType == 5 && State.Ball.Owner >= 0)
                           || (State.Ball.Owner < 0 && Mx.FlatDist(p.Target, BallFocus()) < 3f);
-            sprint = !human && (dist > (urgent ? 5f : 24f) || pressingSprint) && p.Stamina > .25f;
+            bool fc25 = Options.Pace == PaceProfile.Fc25;
+            sprint = !human && (dist > (urgent ? (fc25 ? 4f : 5f) : (fc25 ? 14f : 24f)) || pressingSprint) && p.Stamina > .25f;
             if (!urgent && !sprint && wish.LengthSquared() > 0f)
             {
                 // Arrival in real units: walk (<2 m away), jog (~2.5-3.5 m/s up to 10 m),
                 // run (~5 m/s) to 20 m; sprint beyond (above).
                 float want = dist < 2f ? 1.0f + dist * .35f : dist < 10f ? 2.2f + (dist - 2f) * .16f : 3.5f + MathF.Min(1f, (dist - 10f) / 10f) * 1.6f;
+                if (fc25 && !p.IsKeeper) want *= 1.28f;     // #348: FC 25 jogs and runs quicker (keepers still shuffle)
                 float top = p.MaxSpeed * Mx.Lerp(.72f, 1f, p.Stamina);
                 wish *= MathF.Min(1f, want / MathF.Max(1f, top));
             }
@@ -3159,6 +3453,8 @@ public sealed partial class MatchEngine
         if (human && p.JockeyState > 0) speed *= .72f;           // jockeying: short side-on steps
         if (p.Dribbling) speed *= .88f;
         // Phase 0.2: plant feet while trapping/controlling (first touch).
+        // Phase 0.2: plant feet while trapping/controlling (first touch).  (#350 times the
+        // contact to the ball's closest approach, so he no longer needs to chase it.)
         if (p.ActionTimer > 0f && (p.Action == "trap" || p.Action == "chest_control" || p.Action == "header"))
             speed *= .30f;
         // Phase 2.2: explosive burst (FC-style) — short acceleration spike.
@@ -3208,12 +3504,17 @@ public sealed partial class MatchEngine
             if (q.Index == p.Index) continue;
             Vector3 diff = Mx.Flat(p.Pos - q.Pos);
             float dd = diff.Length();
-            if (dd > .001f && dd < 1.2f) p.Pos += Mx.Norm(diff) * (1.2f - dd) * .65f;
+            if (dd <= .001f || dd >= 1.2f) continue;
+            // #353: a challenge is body on body - the challenger and the carrier may close
+            // to shoulder to shoulder (0.6 m between centres), never through each other.
+            float space = (p.Tackle != TackleKind.None && q.Index == State.Ball.Owner)
+                          || (q.Tackle != TackleKind.None && p.Index == State.Ball.Owner) ? .60f : 1.2f;
+            if (dd < space) p.Pos += Mx.Norm(diff) * (space - dd) * .65f;
         }
         // Only the carrier and the nearest presser should be right on top of the ball.
         // IMPORTANT: only while the ball is OWNED.  Around a loose ball everybody
         // must be allowed to converge, or nobody ever reaches pickup range.
-        if (State.Ball.Owner >= 0 && p.Index != State.Ball.Owner && !p.Pressing)
+        if (State.Ball.Owner >= 0 && p.Index != State.Ball.Owner && !p.Pressing && p.Tackle == TackleKind.None)
         {
             Vector3 away = Mx.Flat(p.Pos - State.Ball.Pos);
             float bd = away.Length();
@@ -3432,10 +3733,124 @@ public sealed partial class MatchEngine
         HeavyTouchLosses++;
     }
 
+
+    /// <summary>Diagnostics for the shot matrix and benchmark: saves by outcome
+    /// (index = SaveOutcome; 0 = beaten on target).  Engine-side, never affects play.</summary>
+    public readonly int[] SaveCounts = new int[5];
+    /// <summary>The last shot judged: what he needed and what he had.</summary>
+    public SaveJudgement LastSaveJudgement;
+
+    /// <summary>#354: a ball moving towards his goal crosses the keeper's plane this tick.
+    /// Judge it once, where his feet are now (his footwork already happened in Decide),
+    /// from the time since it was struck.  Returns true when he touched it.</summary>
+    /// <summary>Each keeper's velocity when the ball was last struck: whether he was set.</summary>
+    private readonly Vector3[] _keeperVelAtStrike = new Vector3[2];
+
+    private bool JudgeKeeperShots(Vector3 prev, float dt)
+    {
+        var b = State.Ball;
+        if (b.FreeTime <= dt * 1.01f)
+            foreach (var q in State.Players) if (q.IsKeeper && q.Team is 0 or 1) _keeperVelAtStrike[q.Team] = q.Vel;
+        foreach (var k in State.Players)
+        {
+            if (!k.IsKeeper || k.SentOff) continue;
+            float gx = OwnGoalPos(k.Team).X, side = MathF.Sign(gx);
+            if (MathF.Abs(k.Pos.X - gx) > 16.5f || b.Vel.X * side < 4f) continue;
+            // His own side's ball: only a deflection or a fast misplaced ball is a "shot".
+            bool ownTouch = b.LastTouchSide == k.Team;
+            if (ownTouch && (b.PassReceiver >= 0 || b.Vel.Length() < 10f)) continue;
+            float a0 = (prev.X - k.Pos.X) * side, a1 = (b.Pos.X - k.Pos.X) * side;
+            if (!(a0 < 0f && a1 >= 0f)) continue;
+            float frac = a0 / (a0 - a1);
+            Vector3 cross = prev + (b.Pos - prev) * frac; cross.X = k.Pos.X;
+            if (MathF.Abs(cross.Z - k.Pos.Z) > 4.5f || cross.Y > 4f) continue;
+            // Bodies between the strike and him when it was hit: a screened shot is seen late.
+            float screen = 0f;
+            Vector3 from = Mx.Flat(b.LastTouchPos), to = Mx.Flat(k.Pos);
+            Vector3 line = to - from; float len = line.Length();
+            if (len > 2f)
+                foreach (var q in State.Players)
+                {
+                    if (q.IsKeeper || q.SentOff || q.Index == b.LastTouch) continue;
+                    float along = Vector3.Dot(Mx.Flat(q.Pos) - from, line / len);
+                    if (along < 1.5f || along > len - 1.5f) continue;
+                    float off = (Mx.Flat(q.Pos) - from - line / len * along).Length();
+                    if (off < .6f) screen = MathF.Min(1f, screen + .5f);
+                }
+            // On target? Ask the match's own flight prediction (drag, dip, spin) at the line.
+            int onTargetKnown = 0;
+            if (MathF.Abs(b.Vel.X) > 1f)
+            {
+                float tl = (gx - b.Pos.X) / b.Vel.X;
+                if (tl > 0f && tl < 3f)
+                {
+                    var at = BallPred(tl + .05f).At(tl).Position;
+                    onTargetKnown = MathF.Abs(at.Z) < Mx.GoalHalfWidth - .05f && at.Y < Mx.GoalHeight ? 1 : -1;
+                }
+            }
+            int committed = State.ShootoutShotTaken && State.ShootoutTakerSide == 1 && k.Team == 0 && !Options.AwayHuman
+                            ? State.ShootoutDive : 0;
+            var shot = new KeeperShot
+            {
+                Cross = cross, BallVel = b.Vel, KeeperPos = k.Pos, KeeperVel = _keeperVelAtStrike[k.Team & 1],
+                SinceStrike = b.FreeTime - (1f - frac) * dt,
+                GoalX = gx, GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
+                Goalkeeping = k.Spec.Goalkeeping, Height = k.Spec.Height, Pace = k.Spec.Pace,
+                Screen = screen, Deflected = ownTouch, CommittedSide = committed, OnTargetKnown = onTargetKnown,
+            };
+            var j = KeeperModel.Judge(shot, Rng.Next(), Rng.Next(), Rng.Next());
+            LastSaveJudgement = j;
+            // A wide one he lets go unless he can simply take it.
+            if (!j.OnTarget && j.Outcome != SaveOutcome.Catch) continue;
+            if (j.Outcome == SaveOutcome.Beaten)
+            {
+                SaveCounts[0]++;
+                if (j.Required < j.Reach + 1.2f && k.ActionTimer <= 0f) SetAction(k, "dive", .65f, .30f);
+                continue;
+            }
+            SaveCounts[(int)j.Outcome]++;
+            b.Pos = cross + new Vector3(-side * .05f, 0f, 0f);
+            b.LastTouch = k.Index; b.LastTouchSide = k.Team; b.LastTouchPos = b.Pos;
+            b.PassReceiver = -1; b.PassFrom = -1; b.FreeTime = 0f;
+            bool stretching = j.Required > 1.1f;
+            if (j.Outcome == SaveOutcome.Catch)
+            {
+                b.Owner = k.Index; b.Vel = Vector3.Zero; b.HasPending = false;
+                k.PossessionLock = .15f;
+                SetAction(k, stretching ? "dive" : "catch", stretching ? .65f : .40f, stretching ? .30f : .50f);
+                Add(EventKind.Save, $"{k.Spec.DisplayName} makes the save!");
+                return true;
+            }
+            b.Vel = j.NewVel;
+            b.NoPickup = j.Outcome == SaveOutcome.Fumble ? .25f : .15f;
+            SetAction(k, stretching ? "dive" : "parry", stretching ? .65f : .60f, stretching ? .30f : .50f);
+            Add(EventKind.Save, j.Outcome switch
+            {
+                SaveOutcome.Tip => cross.Y > Mx.GoalHeight - .65f ? $"{k.Spec.DisplayName} tips it over the bar!" : $"{k.Spec.DisplayName} turns it round the post!",
+                SaveOutcome.Fumble => $"{k.Spec.DisplayName} spills it!",
+                _ => $"{k.Spec.DisplayName} parries it away!",
+            });
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>#354: an opponent's fast ball travelling more towards his goal than across
+    /// it - a shot, which JudgeKeeperShots judges.  Crosses and passes are still claimed
+    /// or collected through the normal touch rules.</summary>
+    private bool IsShotAtKeeper(PlayerState k)
+    {
+        var b = State.Ball;
+        float side = MathF.Sign(OwnGoalPos(k.Team).X);
+        return b.LastTouchSide != k.Team && b.PassReceiver < 0 && b.Vel.Length() > 9f
+               && b.Vel.X * side > MathF.Abs(b.Vel.Z);
+    }
+
     private void BallPhysics(float dt)
     {
         var b = State.Ball;
         b.FreeTime += dt;
+        Vector3 prevPos = b.Pos;
         // Shared authoritative core integration (gravity, Magnus, knuckleball,
         // drag, wind, air/ground friction, bounce). Collisions/outcomes below.
         ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, ref b.Roll, dt,
@@ -3463,6 +3878,9 @@ public sealed partial class MatchEngine
             }
         }
 
+        // --- Goalkeeper: the shot reaches his plane (#354) ---
+        if (b.Owner < 0 && JudgeKeeperShots(prevPos, dt)) return;
+
         // --- Goal ---
         if (MathF.Abs(b.Pos.X) > Mx.HalfLength + .02f && MathF.Abs(b.Pos.X) < Mx.HalfLength + 2f
             && MathF.Abs(b.Pos.Z) < Mx.GoalHalfWidth - .05f && b.Pos.Y < Mx.GoalHeight)
@@ -3473,61 +3891,19 @@ public sealed partial class MatchEngine
             return;
         }
 
-        // --- Goalkeeper save / parry (Phase 0.5) ---
-        // Fast shots are parried (deflected), slow ones are caught. Mirrors the
-        // browser keeper_saves() threshold so desktop and web agree.
+        // --- Goalkeeper gathers a loose, slow ball at his feet or chest ---
+        // (Shots are judged by JudgeKeeperShots above, from reaction, stance and reach.)
         foreach (var p in State.Players)
         {
-            if (!p.IsKeeper) continue;
-            // Measured from his chest, not his boots: a shot at the bar straight at
-            // him (2 m up) used to be out of a standing keeper's reach.
+            if (!p.IsKeeper || p.SentOff) continue;
             float d = (p.Pos + new Vector3(0, .9f, 0) - b.Pos).Length();
-            float reach = p.Action == "dive" ? 1.70f : 1.20f;
-            // A penalty dive you committed to: full stretch the way you went (a keeper
-            // covers ~2.5 m sideways), nothing extra the other way.
-            if (State.ShootoutShotTaken && State.ShootoutTakerSide == 1 && p.Team == 0 && !Options.AwayHuman && State.ShootoutDive != 0
-                && MathF.Sign(b.Pos.Z - p.Pos.Z) == State.ShootoutDive)
-                reach = 2.4f;
-            if (d < reach && b.Pos.Y < 2.5f && b.FreeTime > .1f && !GoingWide(p))
+            if (d < 1.2f && b.Pos.Y < 2.5f && b.FreeTime > .1f && b.Vel.Length() < 9f && !GoingWide(p)
+                && InArea(p.Pos, OwnGoalPos(p.Team).X, 0f))
             {
-                float spd = b.Vel.Length();
-                bool diving = p.Action == "dive";
-                // Hold it when he can: a shot straight at him at a sane pace is caught;
-                // a stretching dive or a rocket is pushed away.  (Every shot over
-                // 18 m/s used to be parried: 45 of 79 shots.)
-                float catchChance = Mx.Clamp(1f - (spd - 15f) / 20f, 0f, 1f) * (diving ? .45f : 1f) * (d < .75f ? 1f : .65f);
-                if (spd > 10f && Rng.Next() > catchChance)
-                {
-                    // Parry: either back out into play or tipped round the post /
-                    // over the bar for a corner.  The keeper is the last touch (it
-                    // used to stay with the shooter, so a parry out was a goal kick).
-                    float sign = SideSign(p.Team);
-                    b.LastTouch = p.Index; b.LastTouchSide = p.Team;
-                    if (Rng.Next() < .60f)
-                    {
-                        float side = b.Pos.Z >= p.Pos.Z ? 1f : -1f;
-                        bool overBar = b.Pos.Y > 1.6f && Rng.Next() < .5f;
-                        // Own goal is at -sign: a tip keeps travelling towards the goal
-                        // line, but high (over the bar) or wide (round the post).
-                        b.Vel = overBar
-                            ? new Vector3(-sign * spd * .30f, 7.0f, Rng.Signed() * 1.5f)
-                            : new Vector3(-sign * spd * .18f, 1.2f, side * spd * .45f);
-                    }
-                    else
-                        // Back out into play, away from goal.  This used to be -sign,
-                        // i.e. towards his own net ("parries it away!" ... GOAL).
-                        b.Vel = new Vector3(sign * spd * .35f, 3.0f,
-                            (b.Pos.Z - p.Pos.Z) * 4.0f + Rng.Signed() * 3f);
-                    b.NoPickup = .15f;
-                    SetAction(p, "parry", .60f, .50f);
-                    Add(EventKind.Save, $"{p.Spec.DisplayName} parries it away!");
-                    return;
-                }
-                b.Owner = p.Index;
+                b.Owner = p.Index; b.Vel = Vector3.Zero;
                 b.LastTouch = p.Index; b.LastTouchSide = p.Team;
                 p.PossessionLock = .15f;
                 SetAction(p, "catch", .40f, .50f);
-                Add(EventKind.Save, $"{p.Spec.DisplayName} makes the save!");
                 return;
             }
         }
@@ -3573,6 +3949,7 @@ public sealed partial class MatchEngine
 
     private void Goal(int side)
     {
+        if (_lastShotKind >= 0) GoalsByKind[_lastShotKind]++;
         AddStoppage(30f);
         State.Score[side]++;
         State.GoalScorer = State.Ball.LastTouch;
@@ -3612,6 +3989,8 @@ public sealed partial class MatchEngine
                 if (p.IsKeeper)
                 {
                     if (!InArea(p.Pos, OwnGoalPos(p.Team).X, 0f) || b.Pos.Y > p.Spec.Height + 1.3f || d > 1.6f * 1.6f) continue;
+                    // #354: a cross is claimed here; an opponent's shot is judged by JudgeKeeperShots.
+                    if (IsShotAtKeeper(p)) continue;
                     float kAir = AerialScore(p, b.Pos) + 2.5f;
                     if (kAir > bestAir) { bestAir = kAir; best = p.Index; }
                     continue;
@@ -3622,7 +4001,15 @@ public sealed partial class MatchEngine
                 continue;
             }
             if (p.IsKeeper && GoingWide(p)) continue;    // he lets a wide one go
+            // #354: an opponent's shot is judged by JudgeKeeperShots (reaction, reach),
+            // not collected because it passed within 1.5 m of him.
+            if (p.IsKeeper && IsShotAtKeeper(p)) continue;
             float radius = p.IsKeeper ? 1.5f : 1.0f;
+            // #517/#363: a defender reading an opponent's pass gets a foot to it a little
+            // further out (anticipation) - interceptions end attacks the way offside
+            // whistles used to.
+            if (!p.IsKeeper && b.PassReceiver >= 0 && b.LastTouchSide >= 0 && b.LastTouchSide != p.Team)
+                radius = 1.0f + .45f * p.Spec.Defending;
             if (d < radius * radius && d < bd) { bd = d; best = p.Index; }
         }
         if (high && best >= 0 && State.Players[best].IsKeeper)
@@ -3630,7 +4017,8 @@ public sealed partial class MatchEngine
             var k = State.Players[best];
             // Catch it, or punch it clear when an attacker is challenging him.
             bool challenged = State.Players.Any(q => q.Team != k.Team && !q.SentOff && Mx.FlatDist(q.Pos, b.Pos) < 1.3f);
-            if (challenged && Rng.Next() < .45f)
+            float stretchK = Mx.Clamp(Mx.FlatDist(k.Pos, b.Pos) / 1.6f, 0f, 1f);
+            if (Rng.Next() < KeeperModel.PunchChance(k.Spec.Goalkeeping, challenged, b.Vel.Length(), stretchK))
             {
                 Vector3 away = Mx.Norm(Mx.Flat(b.Pos - OwnGoalPos(k.Team)) + new Vector3(0, 0, Rng.Signed() * .4f));
                 b.Vel = away * Rng.Range(12f, 17f) + new Vector3(0, Rng.Range(4f, 7f), 0);
@@ -3660,7 +4048,15 @@ public sealed partial class MatchEngine
             {
                 // AI winners don't try to cushion a high ball: attackers go for goal,
                 // defenders head it clear, everyone else heads it on.
-                if (Mx.FlatDist(w.Pos, GoalPos(w.Team)) < 18f) { FirstTimeStrike(w, true, Rng.Range(.45f, .9f), Vector2.Zero); return; }
+                // #352: shoot first time only when it is worth it (xG after bodies in the lane),
+                // not from anywhere inside 18 m (~54 headers and volleys a match, real ~6).
+                if (Mx.FlatDist(w.Pos, GoalPos(w.Team)) < 18f)
+                {
+                    Span<Vector3> lane = stackalloc Vector3[State.Players.Length]; int nl = 0;
+                    foreach (var q in State.Players) if (q.Team != w.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
+                    float xgFt = XgFrom(w.Pos, w.Team, false) * ShotModel.LaneOpen(b.Pos, GoalPos(w.Team), lane[..nl]) * (b.Pos.Y > 1.25f ? .55f : .8f);
+                    if (xgFt > .12f || Rng.Next() < .10f) { FirstTimeStrike(w, true, Rng.Range(.45f, .9f), Vector2.Zero); return; }
+                }
                 if (Mx.FlatDist(w.Pos, OwnGoalPos(w.Team)) < Mx.HalfLength) { HeaderClearance(w); if (b.HasPending) return; }
                 FirstTimeStrike(w, false, .5f, Vector2.Zero);
                 return;
@@ -3705,15 +4101,12 @@ public sealed partial class MatchEngine
                 }
             }
             bool needsTouch = !p.IsKeeper && (b.Pos.Y > 0.35f || ballSpeed > 4f);
-            // Pressure: nearest opponent distance (closer = more pressure).
+            // #350: touch quality from technique, surface, pace, orientation, weak foot,
+            // fatigue and pressure (ReceiveModel).
             var nearestOpp = NearestOpponent(p, out float oppDist);
-            float pressure = Mx.Clamp(1f - oppDist / 6f, 0f, 1f);
-            float staminaFactor = Mx.Clamp(p.Stamina * 1.4f, 0f, 1f);
-            float skillFactor = p.Spec.Passing * .5f + p.Spec.Pace * .3f + .2f;
-            float presetFactor = Options.Preset == MatchPreset.Authentic ? .92f : 1f;
-            // Fatigue: tired players (stamina < 0.3) trap significantly worse.
-            float fatiguePenalty = p.Stamina < 0.3f ? (0.3f - p.Stamina) * 1.5f : 0f;
-            float quality = Mx.Clamp((skillFactor * .5f + staminaFactor * .3f + (1f - pressure) * .2f) * presetFactor - fatiguePenalty, .10f, 1f);
+            var rin = ReceiveInputFor(p, b.Vel, Vector3.Zero, false);
+            float skillFactor = ReceiveModel.TechniqueOf(p.Spec);
+            float quality = ReceiveModel.Quality(rin, out _) * (Options.Preset == MatchPreset.Authentic ? .96f : 1f);
             p.FirstTouchQuality = quality;
             if (needsTouch)
             {
@@ -3729,30 +4122,34 @@ public sealed partial class MatchEngine
                     touchAction = FirstTouch.ActionToken(ft); // thigh_control
                 else if (ft == FirstTouchKind.Redirect)
                     touchAction = "trap";
-                contactFrac = FirstTouch.ContactFractionBias(ft);
+                // #350: contact when the ball is at its closest to him - not a fixed 0.2 s
+                // later, by which time a pass had rolled a metre past him (and the ball was
+                // damped before he touched it, then snapped back to his feet).  The clip is
+                // played so its contact frame lands then (ActionContactAt).
+                Vector3 rel = Mx.Flat(b.Pos - p.Pos), hvel = Mx.Flat(b.Vel);
+                float tca = hvel.LengthSquared() > .01f ? -Vector3.Dot(rel, hvel) / hvel.LengthSquared() : 0f;
+                contactFrac = Mx.Clamp(tca, .03f, .25f) / .50f;
                 SetAction(p, touchAction, .50f, contactFrac);
-                p.Target = b.Pos; // plant feet on the spot
-                // A ground ball is cushioned by the receiving foot: it slows into his
-                // stride instead of rolling on at pass speed while the touch plays.
-                if (touchAction == "trap")
-                {
-                    Vector3 hv = Mx.Flat(b.Vel);
-                    float keep = Mx.Lerp(.45f, .20f, quality);
-                    b.Vel = new Vector3(hv.X * keep, b.Vel.Y, hv.Z * keep);
-                    p.Target = b.Pos + Mx.Flat(b.Vel) * .3f;
-                }
+                p.Target = b.Pos + hvel * Mx.Clamp(tca, 0f, .25f);
                 b.HasPending = true; b.PendingKind = 2; b.PendingFrom = best;
                 b.PendingReceiver = b.PassReceiver; b.PendingTarget = b.PassTarget;
+                b.PendingVel = rin.BallVel;            // #350: judged at contact with the pace it arrived at
                 return;
             }
-            // Heavy touch (low quality): ball runs away slightly (knock-on).
-            if (quality < .45f)
+            // #350: a slow ground ball - judged at once.  A heavy touch or a miss gets away
+            // from him; otherwise it is his (no stick on this path: it is killed at his feet).
+            if (!p.IsKeeper && !p.MustPlayBall && State.Phase == Phase.Play)
             {
-                Vector3 knockDir = Mx.FlatDir(p.Pos, b.Pos);
-                b.Vel = knockDir * (1f - quality) * 3.5f;
-                b.NoPickup = .12f;
-                p.PossessionLock = .25f;
-                return;
+                var res = ReceiveModel.Resolve(rin, Rng.Next(), Rng.Next());
+                ReceiveCounts[(int)res.Result]++;
+                if (res.Result is TouchResult.Heavy or TouchResult.Miss)
+                {
+                    b.Vel = res.BallVel;
+                    b.NoPickup = .14f;
+                    b.LastTouch = p.Index; b.LastTouchSide = p.Team; b.LastTouchPos = b.Pos;
+                    p.PossessionLock = .25f;
+                    return;
+                }
             }
             bool intercepted = b.LastTouchSide >= 0 && b.LastTouchSide != p.Team;
             b.Owner = best;
@@ -3938,6 +4335,37 @@ public sealed partial class MatchEngine
     {
         "overlap" => 1, "underlap" => 2, "decoy" => 3, _ => 4,
     };
+
+    /// <summary>The last shot's plan (aim, error spread): diagnostics for tests.</summary>
+    public ShotPlan LastShotPlan;
+    /// <summary>Diagnostics: shots and goals by ShotKind (engine-side, never affects play).</summary>
+    public readonly int[] ShotsByKind = new int[11], GoalsByKind = new int[11];
+    private int _lastShotKind = -1;
+
+    private static ShotKind KindOf(ShotType t) => t switch
+    {
+        ShotType.Placement => ShotKind.Placement,
+        ShotType.Power => ShotKind.Power,
+        ShotType.Finesse => ShotKind.Finesse,
+        ShotType.Trivela => ShotKind.Trivela,
+        ShotType.Chip => ShotKind.Chip,
+        ShotType.Low => ShotKind.Low,
+        ShotType.Volley => ShotKind.Volley,
+        _ => ShotKind.Control,
+    };
+
+    private ShotInput ShotInputFor(PlayerState p, ShotKind kind, float pressDist, float timing, Vector2 aim)
+    {
+        var keeper = State.Players.FirstOrDefault(q => q.IsKeeper && !q.SentOff && q.Team != p.Team);
+        return new ShotInput
+        {
+            Kind = kind, BallPos = State.Ball.Pos, ShooterPos = p.Pos, ShooterVel = p.Vel, ShooterFacing = p.Facing,
+            Goal = GoalPos(p.Team), GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
+            KeeperPos = keeper?.Pos ?? Vector3.Zero, HasKeeper = keeper != null,
+            Finishing = p.Spec.Shooting, Stamina = p.Stamina, PreferredFoot = Options.WeakFoot ? p.PreferredFoot : 2,
+            PressureDist = pressDist, Timing = timing, Aim = aim,
+        };
+    }
 
     private float ShotXg(PlayerState p, Vector3 target)
     {

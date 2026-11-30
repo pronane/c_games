@@ -95,7 +95,10 @@ for (int ts = 2027; ts < 2026 + PressSeeds; ts++)
 // One seed's longest run is one trajectory; any of the minutes will do.
 Check("a carrier can dribble for several seconds", longestHold > 180, $"longest={longestHold} ticks over {PressSeeds} seeds");
 Check("opposition closes down the carrier", nearTotal / (float)PressSeeds > 400, $"avg nearTicks={nearTotal / (float)PressSeeds:0} (seed 2026: {nearTicks})");
-Check("opposition wins the ball back", tackleTotal / (float)PressSeeds >= 3f, $"avg tackles={tackleTotal / (float)PressSeeds:0.0} (seed 2026: {tackles})");
+// #353: one minute of play here is one real minute of football (the 15x clock only
+// speeds the scoreboard). Real football wins ~0.3-0.5 tackles a minute; the old
+// floor of 3 a minute encoded the lunge-every-0.8-s scrum (~1,000 a match).
+Check("opposition wins the ball back", tackleTotal / (float)PressSeeds is >= .12f and <= 2.5f, $"avg tackles={tackleTotal / (float)PressSeeds:0.00} a minute (seed 2026: {tackles})");
 Check("free kicks are not handed out for invisible fouls", fouls <= 3, $"fouls={fouls}");
 // One seed is one trajectory: any gameplay change (e.g. more shots on target, so
 // more goalmouth scrambles) moves it.  Judge the average over six seeds.
@@ -831,7 +834,8 @@ Check("shootout: no open-play passing", so.State.Passes[0] + so.State.Passes[1] 
 // 6.6: the defensive ring doesn't hop between team-mates while you chase the ball.
 {
     int sw = 0, quick = 0; double defT = 0;
-    foreach (int seed in new[] { 1, 2, 3, 4 })
+    // (#350: twelve matches - four gave ~1.6 minutes of defending, ~20 switches)
+    foreach (int seed in Enumerable.Range(1, 12))
     {
         var e = new MatchEngine(new MatchOptions { Seed = seed }); var S = e.State; int last = S.Controlled; double lastT = 0, t = 0;
         while (S.Phase != Phase.FullTime)
@@ -929,6 +933,23 @@ for (int i = 0; i < 60 * 6; i++)
     if (sk.Events.Count(ev => ev.Text.Contains("pulls off")) > before) skills++;
 }
 Check("skills: a player can do more than one skill move (timer counts down)", skills >= 3, $"skills={skills}");
+// v11.42: every skill move has a clip, a duration and a name, and every one can come up from some input.
+{
+    var all = Enum.GetValues<SkillMove>().Where(m => m != SkillMove.None).ToArray();
+    var reachable = new HashSet<SkillMove>();
+    foreach (var taught in SkillMoves.Families.Keys)
+        for (int r = 0; r < 1000; r++) reachable.Add(SkillMoves.Variant(taught, r / 1000f));
+    Check("skills: all " + all.Length + " moves have a skill_ clip, a duration and a name",
+          all.All(m => SkillMoves.ClipName(m).StartsWith("skill_") && SkillMoves.Duration(m) > 0f
+                       && SkillMoves.DisplayName(m) != "skill" && SkillMoves.SuccessChance(m, .5f, 5f) > .1f)
+          && all.Select(SkillMoves.ClipName).Distinct().Count() == all.Length,
+          string.Join(",", all.Where(m => !SkillMoves.ClipName(m).StartsWith("skill_"))));
+    Check("skills: each input plays itself most often and its family only (reviewed moves)",
+          SkillMoves.Families.All(kv => kv.Value.Contains(kv.Key)
+                                        && kv.Value.Where(m => m != kv.Key).All(o => kv.Value.Count(m => m == kv.Key) > kv.Value.Count(m => m == o)))
+          && reachable.Count >= 15 && reachable.All(all.Contains),
+          $"reachable={reachable.Count}");
+}
 
 
 Section("Goals, keeper and AI shooting");
@@ -1024,30 +1045,37 @@ Section("Laws of the game at restarts (full matches)");
     Check("opponents stay outside the penalty area at a goal kick until it is taken", goalKicks > 0 && gkAreaBreach == 0, $"goal kicks={goalKicks} breach ticks={gkAreaBreach}");
 }
 {
-    // A keeper's parry never sends the ball towards his own goal.
-    var k = new MatchEngine(new MatchOptions { Seed = 41 });
-    var K = k.State; var gk = K.Players[0];
-    float line = k.OwnGoalPos(0).X; int sign = k.SideSign(0);
-    gk.Pos = new Vector3(line + sign * 2f, 0, 0); gk.Target = gk.Pos;
-    K.Phase = Phase.Play; K.Controlled = -1;
-    int towardsGoal = 0, parries = 0;
-    for (int trial = 0; trial < 40; trial++)
+    // A keeper's parry never sends the ball towards his own goal.  #354: the save is
+    // judged when the shot reaches his plane, so follow each shot until it is resolved,
+    // then for two more seconds: a parry, tip or spill must never end in his own net.
+    int towardsGoal = 0, parries = 0, shots = 0;
+    for (int trial = 0; trial < 60; trial++)
     {
+        var k = new MatchEngine(new MatchOptions { Seed = 41 + trial });
+        var K = k.State; var gk = K.Players[0];
+        float line = k.OwnGoalPos(0).X; int sign = k.SideSign(0);
+        K.Phase = Phase.Play; K.Controlled = -1;
+        foreach (var q in K.Players) if (q != gk) { q.Pos = new Vector3(-line * .5f, 0, q.Index - 11); q.Target = q.Pos; q.DecisionTimer = 99f; }
+        float z = (trial % 5 - 2) * .9f, y = .3f + (trial % 4) * .6f;
+        gk.Pos = new Vector3(line + sign * 2f, 0, z * .5f); gk.Target = gk.Pos;
         K.Ball.Owner = -1; K.Ball.HasPending = false;
-        K.Ball.Pos = new Vector3(line + sign * 3.2f, 1.0f, 0);
-        K.Ball.Vel = new Vector3(-sign * 25f, 0, 0); K.Ball.FreeTime = .5f;
-        gk.Pos = new Vector3(line + sign * 2f, 0, 0); gk.Action = "dive"; gk.ActionTimer = .5f;
-        string before = K.Commentary;
-        k.Step(MatchEngine.Dt, PlayerCommand.None);
-        if (K.Commentary.Contains("parries"))
+        K.Ball.Pos = new Vector3(line + sign * 9f, y, z);
+        K.Ball.Vel = new Vector3(-sign * 25f, 2f, 0); K.Ball.FreeTime = .3f; K.Ball.PassReceiver = -1;
+        K.Ball.LastTouch = K.Players.Length - 2; K.Ball.LastTouchSide = 1; K.Ball.LastTouchPos = K.Ball.Pos;
+        var sc = (int[])k.SaveCounts.Clone(); bool touched = false; int g0 = K.Score[1];
+        for (int t = 0; t < 180 && K.Phase == Phase.Play; t++)
         {
-            parries++;
-            bool backIntoPlay = K.Ball.Vel.X * sign > 0;
-            bool wide = MathF.Abs(K.Ball.Vel.Z) > MathF.Abs(K.Ball.Vel.X) * .8f || K.Ball.Vel.Y > 5f;
-            if (!backIntoPlay && !wide) towardsGoal++;
+            k.Step(MatchEngine.Dt, PlayerCommand.None);
+            if (!touched && (k.SaveCounts[2] > sc[2] || k.SaveCounts[3] > sc[3] || k.SaveCounts[4] > sc[4]))
+            {
+                touched = true; parries++;
+                if (K.Ball.Vel.X * sign < 0 && MathF.Abs(K.Ball.Vel.Z) < MathF.Abs(K.Ball.Vel.X) * .3f && K.Ball.Vel.Y < 4f) towardsGoal++;
+            }
+            if (K.Score[1] > g0 && touched) { towardsGoal++; break; }
         }
+        shots++;
     }
-    Check("keeper parries go back into play or wide/over, never into his own net", parries > 0 && towardsGoal == 0, $"parries={parries} towardsGoal={towardsGoal}");
+    Check("keeper parries go back into play or wide/over, never into his own net", parries > 5 && towardsGoal == 0, $"parries={parries} of {shots} towardsGoal={towardsGoal}");
 }
 
 
@@ -1503,8 +1531,11 @@ Section("Set pieces and crosses (7.2, 6.5)");
 
     // A throw-in is thrown from above the head with the throw-in action.
     int thrown = 0, kicked = 0, cornerCross = 0, corners = 0;
-    foreach (int seed in new[] { 101, 102, 103 })
+    // (#354: keepers hold more shots now, so a few short matches can have no corner at
+    // all; keep playing seeds until three corners have been seen.)
+    foreach (int seed in Enumerable.Range(101, 10))
     {
+        if (corners >= 3 && seed > 103) break;
         var m = new MatchEngine(new MatchOptions { Seed = seed }); var M = m.State; int evc = 0;
         bool wasThrow = false, wasCorner = false;
         while (M.Phase != Phase.FullTime)
@@ -1512,6 +1543,7 @@ Section("Set pieces and crosses (7.2, 6.5)");
             M.Controlled = -1; m.Step(MatchEngine.Dt, PlayerCommand.None);
             if (M.Phase == Phase.ThrowIn) wasThrow = true;
             if (M.Phase == Phase.Corner) wasCorner = true;
+            if (M.Phase is Phase.HalfTime or Phase.Kickoff) { wasThrow = false; wasCorner = false; }   // the half ended first
             for (; evc < m.Events.Count; evc++)
             {
                 var ev = m.Events[evc];
@@ -1549,7 +1581,7 @@ Section("Human controls: kick-off, restarts, FC slide button");
     // At your restarts the ring is on the taker, and one press plays it.
     int ours = 0, onTaker = 0;
     var e3 = new MatchEngine(new MatchOptions { Seed = 2 }); var S3 = e3.State; var last = S3.Phase;
-    for (int t = 0; t < 60 * 60 * 3 && S3.Phase != Phase.FullTime; t++)
+    for (int t = 0; t < 60 * 60 * 12 && S3.Phase != Phase.FullTime && ours < 4; t++)
     {
         bool restart = last is Phase.ThrowIn or Phase.FreeKick or Phase.Corner or Phase.GoalKick && S3.Phase == Phase.Play;
         last = S3.Phase;
@@ -1627,10 +1659,15 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     }
     double n = seeds.Length;
     Check("gate: shots per match 4-35", gShots / n is >= 4 and <= 35, $"{gShots / n:0.0}");
-    Check("gate: goals per match 0.5-6", gGoals / n is >= .5 and <= 6, $"{gGoals / n:0.0}");
+    // #354: six minutes of play (see the tackle band below); real football is ~0.2 goals
+    // in six minutes. The band catches both a keeper who never saves and one who never loses.
+    Check("gate: goals per 6 min of play 0.1-3", gGoals / n is >= .1 and <= 3, $"{gGoals / n:0.00}");
     Check("gate: passes per match 80-700", gPasses / n is >= 80 and <= 700, $"{gPasses / n:0}");
-    Check("gate: tackles per match 20-130", gTackles / n is >= 20 and <= 130, $"{gTackles / n:0}");
-    Check("gate: fouls per match 1-30", gFouls / n is >= 1 and <= 30, $"{gFouls / n:0.0}");
+    // #353: a default-clock "match" is six real minutes of football. Real rates (25-45
+    // won tackles, 16-26 fouls per 90) are ~2-3 tackles and ~1-2 fouls in six minutes;
+    // the bands catch both the old scrum (~67 tackles here) and nobody tackling.
+    Check("gate: tackles per 6 min of play 0.8-15", gTackles / n is >= .8 and <= 15, $"{gTackles / n:0.0}");
+    Check("gate: fouls per 6 min of play 0.2-8", gFouls / n is >= .2 and <= 8, $"{gFouls / n:0.0}");
     Check("gate: cards per match at most 8", gCards / n <= 8, $"{gCards / n:0.0}");
     // Real: ~11% of shots are goals.  Before the keeper fixes it was ~35% (keepers
     // carried catches back over their own line, and only moved inside 13 m).
@@ -1656,11 +1693,15 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     Check("calibration: team length in possession 27-41 m (real 34)", lin is >= 27 and <= 41, $"{lin:0.0}");
     Check("calibration: team length out of possession 25-36 m (real 30)", lout is >= 25 and <= 36, $"{lout:0.0}");
     Check("calibration: width in possession 37-50 m (real 43)", win is >= 37 and <= 50, $"{win:0.0}");
+    // (#363 widened the block: back to the original 28 m floor.)
     Check("calibration: width out of possession 28-39 m (real 34)", wout is >= 28 and <= 39, $"{wout:0.0}");
     Check("calibration: back line 15-29 m in front of the keeper (real 21)", dl is >= 15 and <= 29, $"{dl:0.0}");
     Check("calibration: carriers are not mobbed (nearest opponent median >= 2 m, real 6.5)", pm >= 2.0, $"{pm:0.00}");
-    Check("calibration: mean running speed <= 3.8 m/s (real 2.1)", sm <= 3.8, $"{sm:0.00}");
-    Check("calibration: sprinting (> 7 m/s) under 7% of the time (real 0.6%)", s7 < .07, $"{s7:P1}");
+    // #348: the target is FC 25's pace (owner), measured from the reference footage over 1-s
+    // spans: mean 3.4 m/s, above 7 m/s 8.3% of the time (real football 2.1 m/s, 0.6%).  These
+    // are instantaneous speeds, so the sprint band allows for bursts inside a second.
+    Check("calibration: mean running speed 2.6-4.2 m/s (FC 25 3.4, real 2.1)", sm is >= 2.6 and <= 4.2, $"{sm:0.00}");
+    Check("calibration: sprinting (> 7 m/s) 3-15% of the time (FC 25 8.3%, real 0.6%)", s7 is >= .03 and <= .15, $"{s7:P1}");
 }
 
 
@@ -2348,7 +2389,9 @@ Section("M4 authoritative action contracts");
     var e = new MatchEngine(new MatchOptions { Seed = 55, TeamSize = 11, AwayHuman = true });
     bool sawCarrier = false, sawAction = false, keyOk = true, fieldsOk = true;
     var seenIntents = new HashSet<string>();
-    for (int t = 0; t < 1800; t++)
+    // #353: challenges are chosen, not rolled twice a second, so the first tackle
+    // can take a couple of minutes to appear; stop as soon as it has.
+    for (int t = 0; t < 60 * 60 * 6 && (t < 1800 || !seenIntents.Contains("tackle")); t++)
     {
         e.Step(1f / 60f, PlayerCommand.None);
         foreach (var kv in e.LastActionContracts)
@@ -2644,6 +2687,549 @@ Section("M6 clip manifest provenance/root velocity");
     else
     {
         Check("M6 manifest present for validation", false, "manifest not found; run from arena-fc");
+    }
+}
+
+// ---- #353: tackles are timed duels (reach, approach, timing, strength, skill) ----
+{
+    DuelPlayer Pl(Vector3 pos, Vector3 facing, float def = .6f, float bulk = 1f) =>
+        new DuelPlayer { Pos = pos, Facing = facing, Defending = def, Pace = .7f, Passing = .7f, Bulk = bulk, Stamina = 1f };
+    var carrierP = Pl(Vector3.Zero, new Vector3(1, 0, 0));
+    // Ball knocked 0.7 m ahead of a carrier running +X; defender goal-side in front of it.
+    var front = new DuelInput { Kind = TackleKind.Standing, Carrier = carrierP, Ball = new Vector3(.7f, 0, 0),
+                                Defender = Pl(new Vector3(1.6f, 0, .2f), new Vector3(-1, 0, 0)) };
+    // Ball under the boot (0.3 m), defender coming through the back of the carrier.
+    var behind = new DuelInput { Kind = TackleKind.Standing, Carrier = carrierP, Ball = new Vector3(.3f, 0, 0),
+                                 Defender = Pl(new Vector3(-.55f, 0, .3f), new Vector3(1, 0, 0)) };
+    var gF = TackleDuel.Contact(front); var oF = TackleDuel.Odds(front, gF);
+    var gB = TackleDuel.Contact(behind); var oB = TackleDuel.Odds(behind, gB);
+    Check("#353 duel: an exposed ball in front is in reach", gF.BallInReach && gF.Front > .8f && gF.Exposure > .9f,
+          $"dist={gF.BallDist:F2} angle={gF.BallAngle:F0} front={gF.Front:F2} exp={gF.Exposure:F2}");
+    Check("#353 duel: front + exposed wins far more often than through the back", oF.PWin > oB.PWin + .25f,
+          $"front {oF.PWin:F2} vs behind {oB.PWin:F2}");
+    Check("#353 duel: through the back is a foul far more often", oB.PFoul > oF.PFoul * 2f && oB.PFoul > .4f,
+          $"behind {oB.PFoul:F2} vs front {oF.PFoul:F2} (screened {gB.Screened:F2})");
+    var far = front; far.Defender.Pos = new Vector3(2.4f, 0, .2f);
+    Check("#353 duel: a ball 1.7 m away is out of a standing tackle's reach", !TackleDuel.Contact(far).BallInReach,
+          $"dist={TackleDuel.Contact(far).BallDist:F2}");
+    var slideFar = far; slideFar.Kind = TackleKind.Slide; slideFar.Defender.Pos = new Vector3(2.05f, 0, .1f);
+    Check("#353 duel: a slide reaches further than a standing tackle",
+          TackleDuel.FootReach(TackleKind.Slide).Reach > TackleDuel.FootReach(TackleKind.Standing).Reach
+          && TackleDuel.Contact(slideFar).BallInReach && !TackleDuel.Contact(new DuelInput { Kind = TackleKind.Standing,
+             Carrier = carrierP, Ball = front.Ball, Defender = slideFar.Defender }).BallInReach);
+    Check("#353 duel: a missed slide costs more recovery than a missed standing tackle",
+          TackleDuel.RecoveryAfter(TackleKind.Slide, DuelOutcome.Whiff) > TackleDuel.RecoveryAfter(TackleKind.Standing, DuelOutcome.Whiff) + .3f
+          && TackleDuel.Window(TackleKind.Slide).Close > TackleDuel.Window(TackleKind.Standing).Close);
+    var shielded = front; shielded.Shield = .5f;
+    Check("#353 duel: a shielding carrier is harder to dispossess", TackleDuel.Odds(shielded, gF).PWin < oF.PWin - .2f,
+          $"{TackleDuel.Odds(shielded, gF).PWin:F2} vs {oF.PWin:F2}");
+    var weak = front; weak.Defender.Defending = .25f; var strong = front; strong.Defender.Defending = .9f;
+    Check("#353 duel: a better defender wins more and fouls less",
+          TackleDuel.Odds(strong, gF).PWin > TackleDuel.Odds(weak, gF).PWin + .15f
+          && TackleDuel.Odds(strong, gF).PFoul < TackleDuel.Odds(weak, gF).PFoul);
+    var sh = new DuelInput { Kind = TackleKind.Shoulder, Carrier = carrierP, Ball = new Vector3(.35f, 0, 0) };
+    var big = sh; big.Defender = Pl(new Vector3(.2f, 0, .8f), new Vector3(1, 0, 0), .6f, 1.3f);
+    var small = sh; small.Defender = Pl(new Vector3(.2f, 0, .8f), new Vector3(1, 0, 0), .6f, .8f);
+    Check("#353 duel: a shoulder charge is a strength contest, side by side",
+          TackleDuel.Contact(big).BallInReach
+          && TackleDuel.Odds(big, TackleDuel.Contact(big)).PWin > TackleDuel.Odds(small, TackleDuel.Contact(small)).PWin + .3f);
+    // Outcome rates over a fixed roll grid (deterministic), front and behind.
+    int[] Rates(DuelInput i) { var c = new int[6]; for (int a = 0; a < 40; a++) for (int b = 0; b < 40; b++)
+        c[(int)TackleDuel.Resolve(i, (a + .5f) / 40f, (b + .5f) / 40f).Outcome]++; return c; }
+    var rF = Rates(front); var rB = Rates(behind);
+    Console.WriteLine($"  #353 measured duel rates (1600 rolls)  front: clean {rF[1]/16f:0}% deflect {rF[2]/16f:0}% foul {rF[3]/16f:0}% miss {rF[4]/16f:0}%"
+                      + $"  | behind: clean {rB[1]/16f:0}% deflect {rB[2]/16f:0}% foul {rB[3]/16f:0}% miss {rB[4]/16f:0}%");
+    Check("#353 duel: all four outcomes occur, each in a sane share", rF[1] > 0 && rF[2] > 0 && rF[3] > 0 && rF[4] > 0
+          && rF[3] < 400 && rB[3] > 600, $"front foul {rF[3]}/1600, behind foul {rB[3]}/1600");
+    Check("#353 duel: the same inputs and rolls give the same outcome",
+          TackleDuel.Resolve(front, .37f, .61f).Outcome == TackleDuel.Resolve(front, .37f, .61f).Outcome);
+
+    // In a match: well-timed challenges beat button spam.  A human defender faces an
+    // AI carrier running at him; "spam" presses tackle whenever he can, "timed" only
+    // when the ball is knocked ahead of the carrier and within reach.
+    (int started, int won, int fouls, int beaten, float minGap) Run(bool timed)
+    {
+        int st = 0, wn = 0, fl = 0, bt = 0; float gap = 9f;
+        for (int trial = 0; trial < 24; trial++)
+        {
+            var e = new MatchEngine(new MatchOptions { Seed = 3530 + trial, TimeSpeed = 15f });
+            var S = e.State; S.Phase = Phase.Play; S.PhaseTimer = 0f; S.ControlLock = 99f;
+            int away = e.Options.TeamSize; var me = S.Players[0]; var c = S.Players[away + 5];
+            me.Pos = new Vector3(0, 0, 0); me.Facing = new Vector3(-1, 0, 0); me.Target = me.Pos;
+            me.TackleLock = 0f; me.DecisionTimer = 99f; S.Controlled = 0;
+            c.Pos = new Vector3(5f + trial % 3, 0, (trial % 5 - 2) * .25f); c.Facing = new Vector3(-1, 0, 0);
+            c.Vel = new Vector3(-4.5f, 0, 0); c.Target = new Vector3(-20f, 0, c.Pos.Z); c.DecisionTimer = 99f; c.Dribbling = false;
+            S.Ball.Owner = c.Index; S.Ball.Pos = c.Pos + new Vector3(-.4f, Mx.BallRadius, 0); S.Ball.HasPending = false;
+            foreach (var q in S.Players) if (q.Index != me.Index && q.Index != c.Index) { q.Pos = new Vector3(30f, 0, q.Index * 1.5f - 16f); q.Target = q.Pos; q.DecisionTimer = 99f; }
+            var before = (int[])e.DuelCounts.Clone(); int fouls0 = S.Fouls[0];
+            for (int t = 0; t < 150 && S.Phase == Phase.Play && S.Ball.Owner == c.Index; t++)
+            {
+                c.Target = new Vector3(-20f, 0, c.Pos.Z); c.DecisionTimer = 99f;
+                float sep = Mx.FlatDist(c.Pos, S.Ball.Pos), reach = Mx.FlatDist(me.Pos, S.Ball.Pos);
+                bool press = me.TackleLock <= 0f && (!timed || (sep > .42f && reach < 1.6f));
+                e.Step(1f / 60f, new PlayerCommand { Tackle = press });
+                if (me.Tackle != TackleKind.None) gap = MathF.Min(gap, Mx.FlatDist(me.Pos, c.Pos));
+            }
+            st += e.DuelCounts[0] - before[0]; wn += e.DuelCounts[1] + e.DuelCounts[2] - before[1] - before[2];
+            fl += S.Fouls[0] - fouls0; bt += e.DuelCounts[4] + e.DuelCounts[5] - before[4] - before[5];
+        }
+        return (st, wn, fl, bt, gap);
+    }
+    var spam = Run(false); var timedR = Run(true);
+    float rate(int a, int b) => b == 0 ? 0 : a / (float)b;
+    Console.WriteLine($"  #353 timed vs spam over 24 run-ins: timed {timedR.won}/{timedR.started} won, {timedR.fouls} fouls, {timedR.beaten} beaten"
+                      + $" | spam {spam.won}/{spam.started} won, {spam.fouls} fouls, {spam.beaten} beaten");
+    Check("#353 scenario: timed challenges win the ball more often per attempt than spam",
+          timedR.started >= 8 && rate(timedR.won, timedR.started) > rate(spam.won, spam.started) + .10f,
+          $"timed {rate(timedR.won, timedR.started):P0} of {timedR.started}, spam {rate(spam.won, spam.started):P0} of {spam.started}");
+    Check("#353 scenario: spamming leaves the defender beaten or fouling more",
+          rate(spam.beaten + spam.fouls, spam.started) > rate(timedR.beaten + timedR.fouls, timedR.started),
+          $"spam {rate(spam.beaten + spam.fouls, spam.started):P0}, timed {rate(timedR.beaten + timedR.fouls, timedR.started):P0}");
+    Check("#353 scenario: challenger and carrier never overlap (centres >= 0.45 m)",
+          MathF.Min(spam.minGap, timedR.minGap) >= .45f, $"min {MathF.Min(spam.minGap, timedR.minGap):F2} m");
+}
+
+// ---- #354: goalkeeper reaction, reach, catch / parry / tip, rush and distribution ----
+{
+    Check("#354 keeper: a set keeper reacts sooner than one caught moving, a good one sooner than a poor one",
+          KeeperModel.ReactionDelay(.8f, true, 0f, false) < KeeperModel.ReactionDelay(.8f, false, 0f, false)
+          && KeeperModel.ReactionDelay(.9f, true, 0f, false) < KeeperModel.ReactionDelay(.3f, true, 0f, false)
+          && KeeperModel.ReactionDelay(.8f, true, 1f, false) > KeeperModel.ReactionDelay(.8f, true, 0f, false) + .1f);
+    Check("#354 keeper: dive reach grows with time to full stretch, then stops",
+          KeeperModel.ReachAfter(.05f, .8f, 1.9f, .5f) < KeeperModel.ReachAfter(.3f, .8f, 1.9f, .5f)
+          && MathF.Abs(KeeperModel.ReachAfter(.5f, .8f, 1.9f, .5f) - KeeperModel.ReachAfter(.9f, .8f, 1.9f, .5f)) < 1e-4f
+          && KeeperModel.ReachAfter(.5f, .8f, 1.9f, .5f) is > 2.0f and < 2.8f);
+    Check("#354 keeper: a top corner needs more reach than the same width at chest height",
+          KeeperModel.RequiredReach(new Vector3(0, 2.3f, 2.5f), Vector3.Zero, 1.9f) > KeeperModel.RequiredReach(new Vector3(0, 1.1f, 2.5f), Vector3.Zero, 1.9f) + .3f);
+    KeeperShot Ks(float z, float y, float spd, float since, float gk = .8f) => new KeeperShot
+    {
+        Cross = new Vector3(50f, y, z), BallVel = new Vector3(spd, 0, 0), KeeperPos = new Vector3(50f, 0, 0),
+        SinceStrike = since, GoalX = 52.5f, GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
+        Goalkeeping = gk, Height = 1.9f, Pace = .5f,
+    };
+    var straight = KeeperModel.Judge(Ks(.2f, 1.0f, 18f, .9f), .5f, .5f, .5f);
+    var corner = KeeperModel.Judge(Ks(3.4f, .3f, 28f, .45f), .5f, .5f, .5f);
+    Check("#354 keeper: a shot at him with time to see it is caught", straight.Outcome == SaveOutcome.Catch,
+          $"{straight.Outcome} pT={straight.PTouch:F2} pC={straight.PCatch:F2}");
+    Check("#354 keeper: a fast low corner from close range beats him", corner.Outcome == SaveOutcome.Beaten && corner.PTouch < .4f,
+          $"{corner.Outcome} req={corner.Required:F2} reach={corner.Reach:F2}");
+    // Rebounds never go towards his own goal line except over the bar or round the post.
+    int badRebound = 0, rebounds = 0;
+    for (int a = 0; a < 12; a++) for (int c = 0; c < 6; c++)
+    {
+        var j = KeeperModel.Judge(Ks(-3.2f + a * .58f, .2f + c * .42f, 24f, .55f, .35f + c * .1f), .01f, .99f, a / 12f);
+        if (j.Outcome is SaveOutcome.Parry or SaveOutcome.Fumble) { rebounds++; if (j.NewVel.X > 0f) badRebound++; }
+        if (j.Outcome == SaveOutcome.Tip)
+        {
+            rebounds++;
+            float t = 2.5f / MathF.Max(.1f, j.NewVel.X);
+            float zl = MathF.Abs(-3.2f + a * .58f + j.NewVel.Z * t), yl = .2f + c * .42f + j.NewVel.Y * t - 4.9f * t * t;
+            if (zl < Mx.GoalHalfWidth && yl < Mx.GoalHeight) badRebound++;
+        }
+    }
+    Check("#354 keeper: parries and spills go away from goal, tips clear the post or bar", rebounds > 20 && badRebound == 0,
+          $"{badRebound} of {rebounds} towards goal");
+    Check("#354 keeper: he punches more often when challenged, a better keeper less often",
+          KeeperModel.PunchChance(.7f, true, 15f, .5f) > KeeperModel.PunchChance(.7f, false, 15f, .5f) + .3f
+          && KeeperModel.PunchChance(.9f, true, 15f, .5f) < KeeperModel.PunchChance(.3f, true, 15f, .5f));
+
+    // Shot matrix in a match: the keeper sets against a shooter, then the ball is struck
+    // at a chosen point on the goal line.  Distances x placement x height x speed.
+    (int onTarget, int goals, int ownGoals, int saved) Matrix(Func<float, float, float, float, bool> pick)
+    {
+        int onT = 0, gl = 0, og = 0, sv = 0, seed = 1;
+        foreach (float dist in new[] { 11f, 16f, 22f, 28f }) foreach (float zA in new[] { 0f, 1.8f, 3.25f })
+        foreach (float yA in new[] { .3f, 1.3f, 2.15f }) foreach (float spd in new[] { 17f, 26f }) for (int sg = -1; sg <= 1; sg += 2)
+        {
+            if (!pick(dist, zA, yA, spd)) { seed++; continue; }
+            var e = new MatchEngine(new MatchOptions { Seed = 3540 + seed++, TimeSpeed = 15f }); var S = e.State;
+            S.Phase = Phase.Play; S.PhaseTimer = 0f; S.Controlled = -1; S.ControlLock = 99f;
+            var k = S.Players.First(q => q.IsKeeper && q.Team == 0);
+            float gx = e.OwnGoalPos(0).X, side = MathF.Sign(gx);
+            var sh = S.Players[e.Options.TeamSize + 8];
+            sh.Pos = new Vector3(gx - side * dist, 0, sg * 2f); sh.DecisionTimer = 99f; sh.Target = sh.Pos;
+            foreach (var q in S.Players) if (q != k && q != sh) { q.Pos = new Vector3(-gx * .5f, 0, q.Index - 11); q.Target = q.Pos; q.DecisionTimer = 99f; }
+            S.Ball.Owner = sh.Index; S.Ball.Pos = sh.Pos + new Vector3(side * .4f, Mx.BallRadius, 0);
+            for (int t = 0; t < 90; t++) { sh.DecisionTimer = 99f; sh.Target = sh.Pos; e.Step(1f / 60f, PlayerCommand.None); }
+            var b = S.Ball; b.Owner = -1; b.HasPending = false;
+            Vector3 p0 = sh.Pos + new Vector3(side * .5f, Mx.BallRadius, 0), tgt = new(gx, yA, zA * sg);
+            float tt = Mx.FlatDist(p0, tgt) / spd;
+            b.Pos = p0; b.Vel = Mx.Norm(Mx.Flat(tgt - p0)) * spd + new Vector3(0, (yA - p0.Y + 4.9f * tt * tt) / tt, 0); b.Spin = Vector3.Zero;
+            b.LastTouch = sh.Index; b.LastTouchSide = sh.Team; b.LastTouchPos = p0; b.FreeTime = 0f; b.PassReceiver = -1;
+            int g0 = S.Score[1], o0 = S.Score[0]; var sc = (int[])e.SaveCounts.Clone(); bool touched = false, onTgt = false;
+            for (int t = 0; t < 240 && S.Phase == Phase.Play; t++)
+            {
+                e.Step(1f / 60f, PlayerCommand.None);
+                if (e.LastSaveJudgement.OnTarget) onTgt = true;
+                for (int i = 1; i < 5; i++) if (e.SaveCounts[i] > sc[i]) touched = true;
+                if (S.Ball.Owner == k.Index) break;
+            }
+            bool goal = S.Score[1] > g0;
+            if (goal || touched || onTgt) { onT++; if (goal) gl++; else sv++; }
+            if (S.Score[0] > o0) og++;
+        }
+        return (onT, gl, og, sv);
+    }
+    var all = Matrix((d, z, y, v) => true);
+    var easy = Matrix((d, z, y, v) => d >= 22f && z == 0f && y == 1.3f);
+    var hard = Matrix((d, z, y, v) => d == 11f && z == 3.25f && v == 26f && y != 1.3f);
+    float pct(int a, int b) => b == 0 ? 0f : 100f * a / b;
+    Console.WriteLine($"  #354 shot matrix: all {all.saved}/{all.onTarget} saved ({pct(all.saved, all.onTarget):0}%), " +
+                      $"central from 22 m+ {pct(easy.saved, easy.onTarget):0}% saved, fast low/high corner from 11 m {pct(hard.goals, hard.onTarget):0}% scored");
+    Check("#354 shot matrix: overall saves are plausible (55-85% of on-target shots; real ~70%)", pct(all.saved, all.onTarget) is >= 55f and <= 85f,
+          $"{pct(all.saved, all.onTarget):0}% of {all.onTarget}");
+    Check("#354 shot matrix: central shots from distance are saved (>= 85%)", easy.onTarget >= 6 && pct(easy.saved, easy.onTarget) >= 85f,
+          $"{easy.saved}/{easy.onTarget}");
+    Check("#354 shot matrix: fast shots into the corner from close range mostly score (>= 60%)", hard.onTarget >= 4 && pct(hard.goals, hard.onTarget) >= 60f,
+          $"{hard.goals}/{hard.onTarget}");
+    Check("#354 shot matrix: never an own goal from a keeper's touch", all.ownGoals == 0, $"own goals={all.ownGoals}");
+
+    // 1v1: an attacker through on goal with nobody back - the keeper comes off his line.
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3541, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1; S.ControlLock = 99f;
+        var k = S.Players.First(q => q.IsKeeper && q.Team == 0); float gx = e.OwnGoalPos(0).X, side = MathF.Sign(gx);
+        var at = S.Players[e.Options.TeamSize + 9];
+        foreach (var q in S.Players) if (q != k && q != at) { q.Pos = new Vector3(-gx * .5f, 0, q.Index - 11); q.Target = q.Pos; q.DecisionTimer = 99f; }
+        k.Pos = new Vector3(gx - side * .8f, 0, 0); at.Pos = new Vector3(gx - side * 17f, 0, 1f);
+        S.Ball.Owner = at.Index; S.Ball.Pos = at.Pos + new Vector3(side * .4f, Mx.BallRadius, 0);
+        float start = MathF.Abs(k.Pos.X - gx), maxOut = start;
+        for (int t = 0; t < 60; t++) { at.Target = at.Pos; at.DecisionTimer = 99f; e.Step(1f / 60f, PlayerCommand.None); maxOut = MathF.Max(maxOut, MathF.Abs(k.Pos.X - gx)); }
+        Check("#354 keeper: comes off his line to narrow the angle in a 1v1", maxOut > start + 2f, $"from {start:F1} m to {maxOut:F1} m");
+    }
+    // Distribution: once he holds it he plays it within a few seconds.
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3542, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1;
+        var k = S.Players.First(q => q.IsKeeper && q.Team == 0);
+        S.Ball.Owner = k.Index; S.Ball.Pos = k.Pos + new Vector3(0, 1f, 0); S.Ball.HasPending = false;
+        int held = 0; for (; held < 600 && S.Ball.Owner == k.Index; held++) e.Step(1f / 60f, PlayerCommand.None);
+        Check("#354 keeper: distributes the ball after holding it (within 10 s)", held < 600, $"{held / 60f:F1} s");
+    }
+}
+
+// ---- #350: receiving - surface, pace, height, pressure, technique, stick ----
+{
+    ReceiveInput Rin(float y, float spd, float press, float tech, Vector3 intent = default, bool knock = false, float facingDeg = 0f, int foot = 2)
+    {
+        float a = facingDeg * MathF.PI / 180f;
+        return new ReceiveInput
+        {
+            BallPos = new Vector3(-.3f, y, .1f), BallVel = new Vector3(spd, y > .45f ? -1f : 0f, 0),
+            ReceiverPos = Vector3.Zero, ReceiverFacing = new Vector3(-MathF.Cos(a), 0, MathF.Sin(a)),
+            Technique = tech, PreferredFoot = foot, Stamina = 1f, PressureDist = press, PressureClosing = press < 3f ? 3f : 0f,
+            Intent = intent, Knock = knock,
+        };
+    }
+    float CleanRate(ReceiveInput i)
+    {
+        int ok = 0; for (int a = 0; a < 20; a++) for (int b = 0; b < 10; b++)
+            if (ReceiveModel.Resolve(i, (a + .5f) / 20f, (b + .5f) / 10f).Clean) ok++;
+        return ok / 200f;
+    }
+    float[] heights = { .1f, .7f, 1.2f, 1.8f }; float[] speeds = { 6f, 12f, 20f }; float[] pressures = { 8f, 2.5f, 1.0f };
+    bool monoSpeed = true, monoPress = true, monoTech = true; var lines = new List<string>();
+    foreach (float y in heights)
+    {
+        var row = new List<string>();
+        foreach (float pr in pressures)
+        {
+            float prev = 2f;
+            foreach (float v in speeds)
+            {
+                float lo = CleanRate(Rin(y, v, pr, .4f)), hi = CleanRate(Rin(y, v, pr, .85f));
+                if (lo > prev + 1e-4f) monoSpeed = false; prev = lo;
+                if (hi + 1e-4f < lo) monoTech = false;
+                row.Add($"{hi * 100:0}/{lo * 100:0}");
+            }
+        }
+        for (int vi = 0; vi < speeds.Length; vi++)
+            for (int pi = 1; pi < pressures.Length; pi++)
+                if (CleanRate(Rin(y, speeds[vi], pressures[pi], .6f)) > CleanRate(Rin(y, speeds[vi], pressures[pi - 1], .6f)) + 1e-4f) monoPress = false;
+        lines.Add($"y {y:0.0}: " + string.Join(" ", row));
+    }
+    Console.WriteLine("  #350 clean-touch % (good/poor technique), columns = pressure 8 / 2.5 / 1 m x speed 6 / 12 / 20 m/s");
+    foreach (var l in lines) Console.WriteLine("    " + l);
+    Check("#350 receive: control gets harder as the ball gets faster", monoSpeed);
+    Check("#350 receive: control gets harder under closer pressure", monoPress);
+    Check("#350 receive: better technique never controls worse", monoTech);
+    Check("#350 receive: a free, slow ground ball is controlled by a good player (>= 95%)", CleanRate(Rin(.1f, 6f, 8f, .85f)) >= .95f,
+          $"{CleanRate(Rin(.1f, 6f, 8f, .85f)):P0}");
+    Check("#350 receive: a hot ball at head height under pressure is hard for a poor player (<= 60%)", CleanRate(Rin(1.8f, 20f, 1f, .4f)) <= .60f,
+          $"{CleanRate(Rin(1.8f, 20f, 1f, .4f)):P0}");
+    Check("#350 receive: surfaces follow the ball's height and pace (ground, driven, thigh, chest, head)",
+          ReceiveModel.SurfaceFor(Rin(.1f, 8f, 8f, .7f)) == ReceiveSurface.Ground && ReceiveModel.SurfaceFor(Rin(.1f, 16f, 8f, .7f)) == ReceiveSurface.Driven
+          && ReceiveModel.SurfaceFor(Rin(.7f, 8f, 8f, .7f)) == ReceiveSurface.Thigh && ReceiveModel.SurfaceFor(Rin(1.2f, 8f, 8f, .7f)) == ReceiveSurface.Chest
+          && ReceiveModel.SurfaceFor(Rin(1.8f, 8f, 8f, .7f)) == ReceiveSurface.Head);
+    Check("#350 receive: the clip matches the surface (header, chest, thigh, trap)",
+          MatchEngine.TouchFor(1.8f, 0f) == "header" && MatchEngine.TouchFor(1.2f, 0f) == "chest_control"
+          && MatchEngine.TouchFor(.7f, 0f) == "thigh_control" && MatchEngine.TouchFor(.1f, 0f) == "trap");
+    Check("#350 receive: back to the ball is an awkward reception and costs quality",
+          ReceiveModel.SurfaceFor(Rin(.1f, 10f, 8f, .7f, facingDeg: 160f)) == ReceiveSurface.Awkward
+          && ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, facingDeg: 160f), out _) < ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f), out _) - .1f);
+    Check("#350 receive: the weaker foot costs quality on a ground ball",
+          ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 0), out _) < ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 1), out _)
+          || ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 1), out _) < ReceiveModel.Quality(Rin(.1f, 10f, 8f, .7f, foot: 0), out _));
+    var stickDir = new Vector3(0, 0, 1);
+    var redirect = ReceiveModel.Resolve(Rin(.1f, 10f, 8f, .85f, stickDir), .6f, .5f);
+    var knockOn = ReceiveModel.Resolve(Rin(.1f, 10f, 8f, .85f, stickDir, true), .6f, .5f);
+    Check("#350 receive: the stick steers the touch, sprint knocks it on further",
+          redirect.Result == TouchResult.Redirect && knockOn.Result == TouchResult.KnockOn
+          && Vector3.Dot(Vector3.Normalize(redirect.BallVel), stickDir) > .8f && knockOn.BallVel.Length() > redirect.BallVel.Length() * 1.5f,
+          $"{redirect.Result} {redirect.BallVel} / {knockOn.Result} {knockOn.BallVel}");
+    var heavy = ReceiveModel.Resolve(Rin(1.8f, 20f, 1f, .3f), .02f, .5f);
+    Check("#350 receive: a heavy touch or miss leaves the ball moving away from him",
+          heavy.Result is TouchResult.Heavy or TouchResult.Miss && heavy.BallVel.Length() > 2f, $"{heavy.Result} {heavy.BallVel.Length():F1} m/s");
+    Check("#350 receive: the same inputs and rolls give the same touch",
+          ReceiveModel.Resolve(Rin(1.2f, 14f, 2f, .6f), .41f, .73f).BallVel == ReceiveModel.Resolve(Rin(1.2f, 14f, 2f, .6f), .41f, .73f).BallVel);
+
+    // In a match: no possession magnet, and measured outcome rates.
+    int snaps = 0, gains = 0; var rc = new int[5];
+    foreach (int seed in new[] { 3501, 3502, 3503, 3504 })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = seed, TimeSpeed = 1f });
+        int owner = e.State.Ball.Owner; Vector3 prevBall = e.State.Ball.Pos; var prevPos = e.State.Players.Select(q => q.Pos).ToArray(); var prevPhase = e.State.Phase;
+        for (int t = 0; t < 3600 * 3; t++)
+        {
+            e.State.Controlled = -1;
+            e.Step(1f / 60f, PlayerCommand.None);
+            var S = e.State; int o = S.Ball.Owner;
+            // (a restart hands the taker the ball as play resumes: not a touch)
+            if (o >= 0 && o != owner && S.Phase == Phase.Play && prevPhase == Phase.Play && !S.Players[o].IsKeeper)
+            {
+                gains++;
+                if (Mx.FlatDist(prevBall, prevPos[o]) > 1.25f) snaps++;
+            }
+            owner = o; prevBall = S.Ball.Pos; prevPhase = S.Phase; for (int i = 0; i < prevPos.Length; i++) prevPos[i] = S.Players[i].Pos;
+        }
+        for (int i = 0; i < 5; i++) rc[i] += e.ReceiveCounts[i];
+    }
+    int rn = rc.Sum();
+    Console.WriteLine($"  #350 AI receptions over 12 minutes: {rn} - cushion {100f * rc[0] / rn:0}%, redirect {100f * rc[1] / rn:0}%, knock-on {100f * rc[2] / rn:0}%, heavy {100f * rc[3] / rn:0}%, miss {100f * rc[4] / rn:0}%");
+    Check("#350 receive: no possession magnet (the ball is never collected from more than 1.25 m)", gains > 20 && snaps == 0, $"{snaps} of {gains} gains");
+    Check("#350 receive: heavy touches and misses happen but are the exception (1-15%)",
+          rn > 50 && (rc[3] + rc[4]) / (float)rn is >= .01f and <= .15f, $"{(rc[3] + rc[4]) * 100f / Math.Max(1, rn):0.0}%");
+}
+
+// ---- #352: finishing - aim, error, shot kinds, selection ----
+{
+    ShotInput Si(ShotKind k, float fin = .75f, float press = 9f, float stam = 1f, float timing = 1f, Vector2 aim = default,
+                 float facingDeg = 0f, int foot = 2, float speed = 0f, float keeperZ = 0f)
+    {
+        float a = facingDeg * MathF.PI / 180f;
+        return new ShotInput
+        {
+            Kind = k, BallPos = new Vector3(36.5f, .11f, 0f), ShooterPos = new Vector3(36.1f, 0, 0),
+            ShooterVel = new Vector3(speed, 0, 0), ShooterFacing = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)),
+            Goal = new Vector3(52.5f, 0, 0), GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
+            KeeperPos = new Vector3(51.5f, 0, keeperZ), HasKeeper = true, Finishing = fin, Stamina = stam,
+            PreferredFoot = foot, PressureDist = press, Timing = timing, Aim = aim,
+        };
+    }
+    float Spread(ShotInput i) => ShotModel.Plan(i, .5f, .5f, .5f, .5f, .5f, .5f).SpreadAngle;
+    Check("#352 shot: placement is tighter than a driven shot, power looser",
+          Spread(Si(ShotKind.Placement)) < Spread(Si(ShotKind.Control)) && Spread(Si(ShotKind.Control)) < Spread(Si(ShotKind.Power)));
+    Check("#352 shot: volleys, headers and aerial volleys are harder than a struck shot",
+          Spread(Si(ShotKind.HalfVolley)) > Spread(Si(ShotKind.Control)) && Spread(Si(ShotKind.Volley)) > Spread(Si(ShotKind.HalfVolley))
+          && Spread(Si(ShotKind.AerialVolley)) > Spread(Si(ShotKind.Volley)) && Spread(Si(ShotKind.Header)) > Spread(Si(ShotKind.Control)));
+    Check("#352 shot: a better finisher is more accurate", Spread(Si(ShotKind.Control, .9f)) < Spread(Si(ShotKind.Control, .4f)) * .6f);
+    Check("#352 shot: pressure, fatigue, poor timing, sprinting and a body turned away all widen the spread",
+          Spread(Si(ShotKind.Control, press: 1f)) > Spread(Si(ShotKind.Control)) * 1.3f
+          && Spread(Si(ShotKind.Control, stam: .1f)) > Spread(Si(ShotKind.Control)) * 1.2f
+          && Spread(Si(ShotKind.Control, timing: .3f)) > Spread(Si(ShotKind.Control)) * 1.5f
+          && Spread(Si(ShotKind.Control, speed: 8f)) > Spread(Si(ShotKind.Control)) * 1.2f
+          && Spread(Si(ShotKind.Control, facingDeg: 140f)) > Spread(Si(ShotKind.Control)) * 1.4f);
+    var rightFooter = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, -1f), foot: 1), .5f, .5f, .5f, .5f, .5f, .5f);
+    var bothFooted = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, -1f), foot: 2), .5f, .5f, .5f, .5f, .5f, .5f);
+    Check("#352 shot: placing it across with the weaker foot costs accuracy",
+          rightFooter.WeakFoot && !bothFooted.WeakFoot && rightFooter.SpreadAngle > bothFooted.SpreadAngle * 1.25f,
+          $"weak={rightFooter.WeakFoot} {rightFooter.SpreadAngle:F3} vs {bothFooted.SpreadAngle:F3}");
+    var aimL = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, 1f)), .5f, .5f, .5f, .5f, .5f, .5f);
+    var aimR = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(0, -1f)), .5f, .5f, .5f, .5f, .5f, .5f);
+    var aimC = ShotModel.Plan(Si(ShotKind.Control, aim: new Vector2(1f, 0)), .5f, .5f, .5f, .5f, .5f, .5f);
+    Check("#352 shot: the stick aims it - across = that post, at goal = central",
+          aimL.Aimed.Z > 2.4f && aimR.Aimed.Z < -2.4f && MathF.Abs(aimC.Aimed.Z) < .4f && aimL.Aimed.Z < Mx.GoalHalfWidth,
+          $"{aimL.Aimed.Z:F2} / {aimR.Aimed.Z:F2} / {aimC.Aimed.Z:F2}");
+    Check("#352 shot: the AI goes for the bigger gap beside the keeper",
+          ShotModel.Plan(Si(ShotKind.Control, .85f, keeperZ: 1.5f), .9f, .5f, .5f, .5f, .5f, .5f).Aimed.Z < -2f
+          && ShotModel.Plan(Si(ShotKind.Control, .85f, keeperZ: -1.5f), .9f, .5f, .5f, .5f, .5f, .5f).Aimed.Z > 2f);
+    Check("#352 shot: kinds aim at their heights (low skims, chip high, header down)",
+          ShotModel.AimHeight(ShotKind.Low, Mx.GoalHeight, .5f) < .3f && ShotModel.AimHeight(ShotKind.Chip, Mx.GoalHeight, .5f) > 1.8f
+          && ShotModel.AimHeight(ShotKind.Header, Mx.GoalHeight, .9f) < .8f);
+    Check("#352 shot: the same inputs and rolls give the same target",
+          ShotModel.Plan(Si(ShotKind.Power), .3f, .6f, .2f, .7f, .4f, .9f).Target == ShotModel.Plan(Si(ShotKind.Power), .3f, .6f, .2f, .7f, .4f, .9f).Target);
+    Check("#352 shot: a defender in the lane closes the shot, one off it does not",
+          ShotModel.LaneOpen(new Vector3(36, 0, 0), new Vector3(52.5f, 0, 0), new[] { new Vector3(44, 0, .1f) }) < .6f
+          && ShotModel.LaneOpen(new Vector3(36, 0, 0), new Vector3(52.5f, 0, 0), new[] { new Vector3(44, 0, 6f) }) > .99f);
+
+    // Golden scenarios in a match: each struck kind from 16 m, both sides, keeper out of the way.
+    (int onT, int n, int sideOk, bool early) Golden(ShotStyle style, float charge, float aimY, int seeds = 12)
+    {
+        int onT = 0, n = 0, sideOk = 0; bool early = false;
+        for (int k = 0; k < seeds; k++)
+        {
+            var m = Playable(0, 8f);
+            var me = m.State.Players[0];
+            float gx = m.GoalPos(0).X, sgn = MathF.Sign(gx);
+            me.Pos = new Vector3(gx - sgn * 16f, 0, (k % 3 - 1) * 2f); me.Facing = new Vector3(sgn, 0, 0); me.Target = me.Pos;
+            m.State.Ball.Pos = me.Pos + new Vector3(sgn * .35f, Mx.BallRadius, 0); m.State.Ball.Owner = 0;
+            var gk = m.State.Players.First(q => q.IsKeeper && q.Team == 1); gk.Pos = new Vector3(gk.Pos.X, 0, 25f);
+            float y = aimY * (k % 2 == 0 ? 1 : -1);
+            m.Step(MatchEngine.Dt, new PlayerCommand { Shoot = true, Charge = charge, ShotStyle = style, Move = new Vector2(0, y) });
+            for (int i = 0; i < 40 && m.State.Ball.HasPending; i++)
+            {
+                if (m.State.Ball.Owner != 0 && m.State.Ball.HasPending) early = true;
+                float elapsed = me.ActionDuration - me.ActionTimer;
+                if (!m.State.Ball.HasPending && elapsed + 1e-3f < me.ActionContactAt) early = true;
+                m.Step(MatchEngine.Dt, PlayerCommand.None);
+            }
+            var b = m.State.Ball; float crossZ = float.NaN, crossY = 0f;
+            for (int i = 0; i < 150 && float.IsNaN(crossZ); i++)
+            {
+                m.Step(MatchEngine.Dt, PlayerCommand.None);
+                if (MathF.Abs(b.Pos.X) >= MathF.Abs(gx) - .05f) { crossZ = b.Pos.Z; crossY = b.Pos.Y; }
+                if (m.State.Phase != Phase.Play && float.IsNaN(crossZ)) { crossZ = b.Pos.Z; crossY = b.Pos.Y; }
+            }
+            n++;
+            if (float.IsNaN(crossZ)) continue;        // collected before the line: neither on target nor on its side
+            if (MathF.Abs(crossZ) < Mx.GoalHalfWidth && crossY < Mx.GoalHeight) onT++;
+            if (MathF.Abs(y) > .2f && MathF.Sign(crossZ) == MathF.Sign(y)) sideOk++;
+        }
+        return (onT, n, sideOk, early);
+    }
+    var gPlace = Golden(ShotStyle.Auto, .25f, 1f); var gPower = Golden(ShotStyle.Auto, .95f, 1f);
+    var gFin = Golden(ShotStyle.Finesse, .6f, 1f); var gChip = Golden(ShotStyle.Chip, .5f, .6f);
+    var gLow = Golden(ShotStyle.Low, .6f, 1f); var gTriv = Golden(ShotStyle.Trivela, .6f, 1f);
+    Console.WriteLine($"  #352 golden shots from 16 m (on target / side as aimed of 12): placement {gPlace.onT}/{gPlace.sideOk}, power {gPower.onT}/{gPower.sideOk}, " +
+                      $"finesse {gFin.onT}/{gFin.sideOk}, chip {gChip.onT}/{gChip.sideOk}, low {gLow.onT}/{gLow.sideOk}, trivela {gTriv.onT}/{gTriv.sideOk}");
+    Check("#352 golden: placement goes where it is aimed far more often than an over-hit power shot",
+          gPlace.sideOk >= 10 && gPlace.onT > gPower.onT, $"placement {gPlace.onT} on target, power {gPower.onT}");
+    Check("#352 golden: every struck kind fires and mostly goes the aimed side",
+          new[] { gPlace, gFin, gLow, gTriv }.All(g => g.sideOk >= 8) && gChip.sideOk >= 6);
+    Check("#352 golden: no shot leaves the foot before the clip's contact frame",
+          !new[] { gPlace, gPower, gFin, gChip, gLow, gTriv }.Any(g => g.early));
+
+    // AI play: measured on-target and conversion rates and the shot mix.
+    int sh = 0, ot = 0, gl = 0; var byKind = new int[11];
+    // (#348: six matches of eight minutes - four of six gave as few as 18 shots)
+    foreach (int seed in new[] { 3521, 3522, 3523, 3524, 3525, 3526 })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = seed, TimeSpeed = 1f });
+        for (int t = 0; t < 60 * 60 * 8; t++) { e.State.Controlled = -1; e.Step(1f / 60f, PlayerCommand.None); }
+        sh += e.State.Shots[0] + e.State.Shots[1]; ot += e.State.ShotsOnTarget[0] + e.State.ShotsOnTarget[1];
+        gl += e.State.Score[0] + e.State.Score[1];
+        for (int i = 0; i < 11; i++) byKind[i] += e.ShotsByKind[i];
+    }
+    Console.WriteLine($"  #352 AI shots over 48 min: {sh} shots, {100f * ot / Math.Max(1, sh):0}% on target, {100f * gl / Math.Max(1, sh):0.0}% scored; mix: " +
+                      string.Join(", ", Enumerable.Range(0, 11).Where(i => byKind[i] > 0).Select(i => $"{(ShotKind)i} {byKind[i]}")));
+    // (#348: FC 25 is the yardstick - its matches commonly put 55-60% of shots on target)
+    Check("#352 AI: on target 25-65% (real ~33%, FC 25 ~55%), conversion 3-20% (real ~11%)",
+          sh > 20 && ot / (float)sh is >= .25f and <= .65f && gl / (float)sh is >= .03f and <= .20f,
+          $"{ot}/{sh} on target, {gl} goals");
+}
+
+// ---- #363 / #517: pressing triggers, cover shadow, box defending, aerial contest ----
+{
+    // Set up: away side (team 1) has the ball at a chosen spot and facing; home defends.
+    MatchEngine Press(Vector3 at, Vector3 facing, int seed)
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = seed, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1; S.ControlLock = 99f;
+        var c = S.Players[e.Options.TeamSize + 6];
+        c.Pos = at; c.Facing = facing; c.Target = at; c.DecisionTimer = 99f; c.Vel = Vector3.Zero;
+        S.Ball.Owner = c.Index; S.Ball.Pos = at + Mx.Norm(facing) * .3f + new Vector3(0, Mx.BallRadius, 0); S.Ball.HasPending = false;
+        return e;
+    }
+    int doubled = 0, shadowed = 0, trials = 0;
+    for (int k = 0; k < 8; k++)
+    {
+        // Trigger: back to our goal by the touchline.
+        var e = Press(new Vector3(-8f + k, 0, -(Mx.HalfWidth - 3f)), Vector3.Zero, 3630 + k);
+        var S = e.State; var c = S.Players[S.Ball.Owner];
+        // the defending side is in its shape nearby, as it would be in play
+        foreach (var (q, i) in S.Players.Where(q => q.Team != c.Team && !q.IsKeeper).Take(4).Select((q, i) => (q, i)))
+            q.Pos = c.Pos + new Vector3((i - 1.5f) * 3f, 0, 5f + i);
+        c.Facing = -Mx.FlatDir(c.Pos, e.GoalPos(c.Team));
+        int close = 0;
+        for (int t = 0; t < 120; t++)
+        {
+            c.Target = c.Pos; c.DecisionTimer = 99f; c.Facing = -Mx.FlatDir(c.Pos, e.GoalPos(c.Team)); S.Ball.Owner = c.Index;
+            e.Step(1f / 60f, PlayerCommand.None);
+            // (two men within 3.5 m: the spacing rules keep the second ~3 m off while the first engages)
+            close = S.Players.Count(q => q.Team != c.Team && !q.IsKeeper && Mx.FlatDist(q.Pos, c.Pos) < 3.5f);
+        }
+        if (close >= 2) doubled++;
+        // No trigger: facing their goal in the middle - the second man shadows the forward option.
+        var f = Press(new Vector3(-5f + k, 0, 0f), Vector3.Zero, 3640 + k);
+        var F = f.State; var fc = F.Players[F.Ball.Owner];
+        float best = 99f;
+        for (int t = 0; t < 120; t++)
+        {
+            fc.Target = fc.Pos; fc.DecisionTimer = 99f; fc.Facing = Mx.FlatDir(fc.Pos, f.GoalPos(fc.Team)); F.Ball.Owner = fc.Index;
+            f.Step(1f / 60f, PlayerCommand.None);
+        }
+        int attack = f.SideSign(fc.Team); PlayerState? opt = null; float ox = fc.Pos.X * attack + 2f;
+        foreach (var q in F.Players) if (q.Team == fc.Team && q != fc && !q.IsKeeper && q.Pos.X * attack > ox && Mx.FlatDist(q.Pos, fc.Pos) < 28f) { ox = q.Pos.X * attack; opt = q; }
+        if (opt != null)
+        {
+            Vector3 u = Mx.FlatDir(fc.Pos, opt.Pos); float len = Mx.FlatDist(fc.Pos, opt.Pos);
+            foreach (var q in F.Players)
+            {
+                if (q.Team == fc.Team || q.IsKeeper) continue;
+                Vector3 d = Mx.Flat(q.Pos - fc.Pos); float along = Vector3.Dot(d, u);
+                if (along > 1f && along < len - 1f) best = MathF.Min(best, (d - u * along).Length());
+            }
+            if (best < 1.6f) shadowed++;
+        }
+        trials++;
+    }
+    Check("#363 press: a back-to-goal carrier by the touchline is closed down by two (double press)", doubled >= 6, $"{doubled}/{trials}");
+    Check("#363 press: otherwise a defender stands in the lane to his forward option (cover shadow)", shadowed >= 5, $"{shadowed}/{trials}");
+
+    // A cross dropping into the box: defenders go with the runners.
+    int marked = 0, runners = 0;
+    for (int k = 0; k < 6; k++)
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3650 + k, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1;
+        float own = e.OwnGoalPos(0).X, sg = MathF.Sign(own);
+        var att = S.Players.Where(q => q.Team == 1 && !q.IsKeeper).Take(3).ToArray();
+        for (int i = 0; i < att.Length; i++) { att[i].Pos = new Vector3(own - sg * (8f + i * 2.5f), 0, -4f + i * 4f); att[i].DecisionTimer = 99f; att[i].Target = att[i].Pos; }
+        // the defence is back in and around its box, as it would be when a cross comes in
+        foreach (var (q, i) in S.Players.Where(q => q.Team == 0 && !q.IsKeeper).Take(5).Select((q, i) => (q, i)))
+            q.Pos = new Vector3(own - sg * (6f + i * 2.5f), 0, -7f + i * 3.5f);
+        var b = S.Ball; b.Owner = -1; b.HasPending = false; b.LastTouchSide = 1; b.LastTouch = att[0].Index; b.PassReceiver = att[0].Index;
+        b.Pos = new Vector3(own - sg * 14f, 1.2f, Mx.HalfWidth - 6f); b.FreeTime = 0f;
+        var land = new Vector3(own - sg * 9f, 0, 0); float T = 1.1f;
+        b.Vel = new Vector3((land.X - b.Pos.X) / T, (2.2f - 1.2f + .5f * 9.81f * T * T) / T, (land.Z - b.Pos.Z) / T);
+        for (int t = 0; t < 55; t++) { foreach (var a in att) { a.Target = a.Pos; a.DecisionTimer = 99f; } e.Step(1f / 60f, PlayerCommand.None); }
+        foreach (var a in att)
+        {
+            runners++;
+            if (S.Players.Any(q => q.Team == 0 && !q.IsKeeper && Mx.FlatDist(q.Pos, a.Pos) < 2.2f)) marked++;
+        }
+    }
+    Check("#517 box: runners in the box are picked up when a cross comes in (>= 2 in 3)", marked * 3 >= runners * 2, $"{marked}/{runners}");
+
+    // Aerial contest: a stronger defender at the ball takes away the free first-time strike.
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3660, TimeSpeed = 15f }); var S = e.State;
+        S.Phase = Phase.Play; S.Controlled = -1;
+        float own = e.OwnGoalPos(0).X, sg = MathF.Sign(own);
+        var a = S.Players.First(q => q.Team == 1 && q.Role == Role.Forward); var d = S.Players.First(q => q.Team == 0 && q.Role == Role.Defender);
+        a.Spec = new CharacterSpec { Height = 1.72f, Bulk = .85f, Shooting = .6f, Defending = .3f, Pace = .7f, Passing = .6f };
+        d.Spec = new CharacterSpec { Height = 1.95f, Bulk = 1.25f, Shooting = .3f, Defending = .9f, Pace = .6f, Passing = .5f };
+        int struck = 0;
+        for (int k = 0; k < 20; k++)
+        {
+            a.Pos = new Vector3(own - sg * 9f, 0, 0); d.Pos = a.Pos + new Vector3(sg * .5f, 0, .4f); a.PossessionLock = 0f; d.PossessionLock = 0f;
+            var b = S.Ball; b.Owner = -1; b.HasPending = false; b.LastTouchSide = 1; b.PassReceiver = a.Index; b.NoPickup = 0f; b.FreeTime = .5f;
+            b.Pos = a.Pos + new Vector3(0, 1.8f, .2f); b.Vel = new Vector3(0, -1f, 0);
+            int shots0 = S.Shots[1];
+            e.Step(1f / 60f, PlayerCommand.None);
+            if (S.Shots[1] > shots0) struck++;
+        }
+        Check("#517 aerial: a stronger defender at the ball stops the attacker's free first-time strike (<= 3 in 20)", struck <= 3, $"{struck}/20");
     }
 }
 

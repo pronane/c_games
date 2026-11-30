@@ -1344,9 +1344,52 @@ static void test_release_cancelled_when_possession_lost(void)
     game_set_action_timing(GAME_ACT_HANDPASS, contact, duration);
 }
 
+/* Deterministic kick-out input/plan baseline. The AI can still intercept later;
+ * this tests the queued restart and launch, not the tactical quality of runs. */
+static void test_kickout_plans_release_at_multiple_rates(void)
+{
+    const int fps[] = {30, 60, 120};
+    float old_contact = game_action_contact(GAME_ACT_KICKOUT);
+    float old_duration = game_action_duration(GAME_ACT_KICKOUT);
+    float launch_x[3] = {0}, launch_z[3] = {0};
+    game_set_action_timing(GAME_ACT_KICKOUT, .20f, .70f);
+    for (int plan = 1; plan <= 3; ++plan) for (int rate = 0; rate < 3; ++rate) {
+        GameState g; GameInput in = {0}; ReleaseProbe probe = {0};
+        float dt = 1.0f / fps[rate];
+        game_init(&g); g.enforce_three_v_three = 0;
+        g.selected_player = 0; g.ball_team = 0; g.ball_player = 0; g.has_ball = 1;
+        g.players[0][0].x = GAME_KICKOUT_LINE;
+        g.players[0][0].z = GAME_PITCH_WIDTH * .5f;
+        g.ball.x = g.players[0][0].x; g.ball.z = g.players[0][0].z;
+        g.restart_pending = 1; g.restart_type = GAME_RESTART_KICKOUT;
+        g.on_release = observe_release; g.user = &probe;
+        in.kickout_plan = plan; in.kick = 1;
+        game_update(&g, in, dt);
+        assert(g.kickout_plan == plan && g.players[0][0].action == GAME_ACT_KICKOUT);
+        assert(probe.count == 0 && g.restart_pending);
+        in = (GameInput){0};
+        for (int frame = 0; frame < fps[rate] && !probe.count; ++frame) game_update(&g, in, dt);
+        assert(probe.count == 1 && probe.action == GAME_ACT_KICKOUT && probe.team == 0 && probe.player == 0);
+        assert(probe.ball.in_flight && isfinite(probe.ball.velocity_x) && isfinite(probe.ball.velocity_z));
+        assert(!g.restart_pending && g.kickout_in_progress);
+        if (rate == 0) { launch_x[plan-1] = probe.ball.velocity_x; launch_z[plan-1] = probe.ball.velocity_z; }
+        else {
+            assert(fabsf(probe.ball.velocity_x - launch_x[plan-1]) < 1e-4f);
+            assert(fabsf(probe.ball.velocity_z - launch_z[plan-1]) < 1e-4f);
+        }
+        for (int frame = 0; frame < fps[rate] / 4; ++frame) game_update(&g, in, dt);
+        assert(probe.count == 1);
+    }
+    assert(launch_z[0] < 0 && launch_z[2] > 0);
+    assert(fabsf(launch_z[1]) < 1e-4f);
+    game_set_action_timing(GAME_ACT_KICKOUT, old_contact, old_duration);
+    puts("kickout plans: one launch each at 30/60/120 Hz, direction stable");
+}
+
 int main(void)
 {
     test_initial_state();
+    test_kickout_plans_release_at_multiple_rates();
     test_release_observer_does_not_drive_physics();
     test_release_cancelled_when_possession_lost();
     test_point_scoring();

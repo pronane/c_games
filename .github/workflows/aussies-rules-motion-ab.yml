@@ -139,9 +139,9 @@ jobs:
         working-directory: aussies_rules_3d
         env: { ELECTRON_DISABLE_SANDBOX: '1' }
         run: |
-          timeout 240 xvfb-run -a -s '-screen 0 1440x810x24' \
+          timeout 480 xvfb-run -a -s '-screen 0 1440x810x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/original \
-            --frames 24 --interval-ms 500 --settle-ms 15000 --query ab=1 \
+            --timeout-ms 420000 --frames 36 --ticks-per-frame 30 --interval-ms 1 --settle-ms 1000 --query "ab=1&drive=manual" \
             > build/motion-ab/original/electron.log 2>&1
           echo "electron exit: $?"
       - name: Capture attract demo — LOD candidate
@@ -151,9 +151,9 @@ jobs:
         run: |
           cp tools/out/gaelic_player.lod.glb public/assets/gaelic_player.glb
           npm run build
-          timeout 240 xvfb-run -a -s '-screen 0 1440x810x24' \
+          timeout 480 xvfb-run -a -s '-screen 0 1440x810x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/lod \
-            --frames 24 --interval-ms 500 --settle-ms 15000 --query ab=1 \
+            --timeout-ms 420000 --frames 36 --ticks-per-frame 30 --interval-ms 1 --settle-ms 1000 --query "ab=1&drive=manual" \
             > build/motion-ab/lod/electron.log 2>&1
           echo "electron exit: $?"
       - name: Capture live match — shipped asset, ball and controlled player
@@ -185,6 +185,9 @@ jobs:
         working-directory: aussies_rules_3d
         run: |
           python tools/frame_ab.py build/motion-ab/original build/motion-ab/lod | tee build/motion-ab/frame-ab.md >> "$GITHUB_STEP_SUMMARY" || echo "frame comparison flagged dead frames (non-blocking)"
+      - name: Verify identical fixed-tick attract passages
+        working-directory: aussies_rules_3d
+        run: node tools/check_attract_pair.mjs build/motion-ab/original build/motion-ab/lod
       - name: Check captured ball framing (experimental)
         if: always()
         working-directory: aussies_rules_3d

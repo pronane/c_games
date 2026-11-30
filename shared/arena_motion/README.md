@@ -106,3 +106,11 @@ or a guarantee of anatomical plausibility.
 poses without changing its relative rigid transform. It normalizes xyzw
 rotations and rejects invalid input; it does not handle scale, solve hand
 articulation, infer contacts, or prevent collisions.
+
+### Sampled action event diagnostics
+
+`am_action_step_events` is a pure, sport-independent diagnostic for detecting
+whether an observed clock interval crosses an event and/or its action end.
+Both flags can occur in one update, which helps expose presentation sampling
+risks. The caller supplies the clocks and event semantics; the helper does not
+change simulation, trigger events, or claim a pose was rendered.

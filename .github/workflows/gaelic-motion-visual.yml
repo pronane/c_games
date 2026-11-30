@@ -34,6 +34,24 @@ jobs:
           timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --no-motion-match --record-motion build/motion-ab/original.mp4 > build/motion-ab/original.log 2>&1
           test -s build/motion-ab/matching.mp4
           test -s build/motion-ab/original.mp4
+      # Surface the recorded contact measurements even without artifact access.
+      - name: Report capture measurements
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          for name in ("matching", "original"):
+              path = Path("build/motion-ab") / (name + ".log")
+              if not path.exists():
+                  continue
+              lines = [line for line in path.read_text(errors="replace").splitlines()
+                       if "MOTION FAIL" in line or "MOTION contact" in line or "MOTION kick-contact" in line]
+              for line in lines[-20:]:
+                  line = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  level = "error" if "MOTION FAIL" in line else "notice"
+                  print("::{} title=Motion capture {}::{}".format(level, name, line))
+          PYCODE
       - name: Capture 30-player bench logs
         working-directory: Gaelic_Football_3d
         run: |
@@ -278,4 +296,213 @@ jobs:
         with:
           name: gaelic-cmu-jog-comparison
           path: build/cmu-jog-report/
+          if-no-files-found: warn
+
+  kick-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: write
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GF_KICK_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build Gaelic football
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Capture real-input kick, Meshy and legacy
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/kick-review
+          for mode in meshy legacy meshy-assist legacy-assist; do
+            flags=()
+            case "$mode" in legacy*) flags+=(--no-meshy);; esac
+            case "$mode" in *-assist) flags+=(--kick-release-assist);; esac
+            timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
+            test -s "build/kick-review/$mode.mp4"
+            grep -q "KICK_REVIEW begin selected=${mode%%-*}" "build/kick-review/$mode.log"
+            test "$(grep -c 'KICK_REVIEW release' "build/kick-review/$mode.log")" -eq 1
+            grep -q 'KICK_REVIEW end started=1 releases=1' "build/kick-review/$mode.log"
+          done
+          for mode in meshy legacy; do
+            diff <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode.log") <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode-assist.log")
+          done
+      - name: Publish kick review previews
+        working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for mode in meshy legacy meshy-assist legacy-assist; do
+            python3 tools/review_video_payload.py "build/kick-review/$mode.mp4" --label "kick-$mode" --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-review/$mode-preview.json"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-review/$mode-preview.json" > /dev/null
+          done
+      - name: Report observations
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for mode in ('meshy', 'legacy', 'meshy-assist', 'legacy-assist'):
+              path = Path('build/kick-review') / (mode + '.log')
+              if not path.exists(): continue
+              lines = [line for line in path.read_text(errors='replace').splitlines()
+                       if 'KICK_REVIEW' in line or 'MOTION FAIL' in line]
+              if lines:
+                  text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  level = 'error' if any('MOTION FAIL' in line for line in lines) else 'notice'
+                  print(f'::{level} title=Real input kick {mode}::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-real-input-kick-review
+          path: Gaelic_Football_3d/build/kick-review/
+          if-no-files-found: warn
+
+  kick-moving-review:
+    name: Moving kick ${{ matrix.fps }} Hz ${{ matrix.camera }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fps: 30
+            camera: side
+          - fps: 60
+            camera: side
+          - fps: 120
+            camera: side
+          - fps: 30
+            camera: broadcast
+          - fps: 60
+            camera: broadcast
+    permissions:
+      contents: read
+      checks: write
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GF_KICK_REVIEW: '1'
+      GF_KICK_REVIEW_MOVING: '1'
+      GF_KICK_REVIEW_FPS: ${{ matrix.fps }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build Gaelic football
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Capture moving Meshy kick with and without assist
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/kick-moving
+          if [ '${{ matrix.camera }}' = broadcast ]; then export GF_KICK_REVIEW_BROADCAST=1; fi
+          for mode in base assist; do
+            flags=()
+            if [ "$mode" = assist ]; then flags+=(--kick-release-assist); fi
+            timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-moving/$mode.mp4" > "build/kick-moving/$mode.log" 2>&1
+            test -s "build/kick-moving/$mode.mp4"
+            grep -q 'KICK_REVIEW approach' "build/kick-moving/$mode.log"
+            test "$(grep -c 'KICK_REVIEW release' "build/kick-moving/$mode.log")" -eq 1
+            grep -q 'KICK_REVIEW end started=1 releases=1' "build/kick-moving/$mode.log"
+          done
+          diff <(grep -E '^KICK_REVIEW (approach|launch|release)' build/kick-moving/base.log) <(grep -E '^KICK_REVIEW (approach|launch|release)' build/kick-moving/assist.log)
+      - name: Publish moving kick previews
+        working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for mode in base assist; do
+            label="kick-moving-${{ matrix.fps }}-${{ matrix.camera }}-$mode"
+            python3 tools/review_video_payload.py "build/kick-moving/$mode.mp4" --label "$label" --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-moving/$mode-preview.json"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-moving/$mode-preview.json" > /dev/null
+          done
+      - name: Report observations
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for mode in ('base', 'assist'):
+              path = Path('build/kick-moving') / (mode + '.log')
+              if not path.exists(): continue
+              lines = [line for line in path.read_text(errors='replace').splitlines() if 'KICK_REVIEW' in line or 'MOTION FAIL' in line]
+              if lines:
+                  text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  level = 'error' if any('MOTION FAIL' in line for line in lines) else 'notice'
+                  print(f'::{level} title=Moving kick ${{ matrix.fps }} Hz ${{ matrix.camera }} {mode}::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-kick-moving-${{ matrix.fps }}-${{ matrix.camera }}
+          path: Gaelic_Football_3d/build/kick-moving/
+          if-no-files-found: warn
+
+  carry-review:
+    name: Real-input carry and handpass
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: write
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GF_CARRY_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build Gaelic football
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Capture real-input carry and handpass
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/carry-review
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/carry-review/carry.mp4 > build/carry-review/carry.log 2>&1
+          test -s build/carry-review/carry.mp4
+          grep -q 'CARRY_REVIEW approach' build/carry-review/carry.log
+          for frame in 30 55 72 75; do grep -q "CARRY_REVIEW sample frame=$frame " build/carry-review/carry.log; done
+          test "$(grep -c 'CARRY_REVIEW launch' build/carry-review/carry.log)" -eq 1
+          grep -q 'CARRY_REVIEW end releases=1' build/carry-review/carry.log
+      - name: Publish short preview
+        working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/review_video_payload.py build/carry-review/carry.mp4 --label carry-real-input --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > build/carry-review/carry-preview.json
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input build/carry-review/carry-preview.json > /dev/null
+      - name: Report observations
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('build/carry-review/carry.log')
+          if path.exists():
+              lines = [line for line in path.read_text(errors='replace').splitlines() if 'CARRY_REVIEW' in line or 'MOTION FAIL' in line]
+              if lines:
+                  text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  level = 'error' if any('MOTION FAIL' in line for line in lines) else 'notice'
+                  print(f'::{level} title=Real-input carry and handpass::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-real-input-carry-review
+          path: Gaelic_Football_3d/build/carry-review/
           if-no-files-found: warn

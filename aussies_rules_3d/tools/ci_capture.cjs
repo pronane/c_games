@@ -13,6 +13,8 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
+const { captureBudget, deadlineReason } = require('./capture_budget.cjs');
 const { createCaptureServer } = require('./capture_server.cjs');
 
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
@@ -31,6 +33,13 @@ for (const pair of QUERY_RAW.split('&').filter(Boolean)) {
   const i = pair.indexOf('=');
   if (i > 0) QUERY[pair.slice(0, i)] = decodeURIComponent(pair.slice(i + 1));
 }
+const TICKS_PER_FRAME = Number(take('--ticks-per-frame', '30'));
+if (!Number.isInteger(TICKS_PER_FRAME) || TICKS_PER_FRAME < 1 || TICKS_PER_FRAME > 600) throw new Error('Invalid ticks-per-frame');
+const budget = captureBudget(Number(take('--timeout-ms', '220000')), Number(take('--stall-ms', '60000')));
+const started = Date.now();
+let lastProgress = started;
+let exitReason = 'capture-error';
+const recording = [];
 const FRAMES = Number(take('--frames', '30'));
 const INTERVAL_MS = Number(take('--interval-ms', '600'));
 const SETTLE_MS = Number(take('--settle-ms', '15000'));
@@ -72,6 +81,7 @@ function main() {
     try {
       const ready = await win.webContents.executeJavaScript('window.__captureReady === true');
       if (ready) {
+        lastProgress = Date.now();
         consoleLog.push('CAPTURE_READY: first game frame rendered');
         return setTimeout(() => capture(win, 0), SETTLE_MS);
       }
@@ -83,14 +93,18 @@ function main() {
     consoleLog.push(`LOAD_FAILED ${code}: ${description}`); finish(1);
   });
   // Also covers a renderer IPC readiness probe that never resolves.
-  setTimeout(() => { consoleLog.push('CAPTURE_TIMEOUT'); finish(1); }, 220000);
+  setInterval(() => {
+    const reason = deadlineReason(Date.now(), started, lastProgress, budget);
+    if (reason) { exitReason = reason; consoleLog.push(`${reason} frames=${recording.length}/${FRAMES}`); finish(1); }
+  }, 1000);
 }
 
 async function capture(win, i) {
-  if (i >= FRAMES) return finish(0);
+  if (finishing) return;
+  if (i >= FRAMES) { exitReason = 'complete'; return finish(0); }
   if (QUERY.drive === 'manual') {
     try {
-      const state = await win.webContents.executeJavaScript('window.__advanceCapture ? window.__advanceCapture(30) : null');
+      const state = await win.webContents.executeJavaScript(`window.__advanceCapture ? window.__advanceCapture(${TICKS_PER_FRAME}) : null`);
       if (!state) throw new Error('Scripted match did not become ready');
       fs.writeFileSync(path.join(OUT, `state-${String(i).padStart(3, '0')}.json`), JSON.stringify(state, null, 2));
     } catch (err) { consoleLog.push('capture scenario failed: ' + err); return finish(1); }
@@ -99,6 +113,13 @@ async function capture(win, i) {
     const file = path.join(OUT, `frame-${String(i).padStart(3, '0')}.png`);
     try {
       fs.writeFileSync(file, img.toPNG());
+      lastProgress = Date.now();
+      if (QUERY.drive === 'manual') {
+        const stateFile = `state-${String(i).padStart(3, '0')}.json`;
+        const digest = name => crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, name))).digest('hex');
+        recording.push({ index: i, image: path.basename(file), state: stateFile,
+          imageSha256: digest(path.basename(file)), stateSha256: digest(stateFile) });
+      }
       // A small set of game-only JPEGs can also travel through check annotations.
       if (QUERY.drive === 'manual' && i % 6 === 0) {
         let preview = img.resize({ width: 480 }).toJPEG(35);
@@ -119,13 +140,15 @@ function finish(code) {
   if (finishing) return;
   finishing = true;
   try {
+    fs.writeFileSync(path.join(OUT, 'recording.json'), JSON.stringify({ simulationHz: 60, ticksPerFrame: TICKS_PER_FRAME,
+      wallSeconds: (Date.now() - started) / 1000, exitReason, budget, expectedFrames: FRAMES, complete: code === 0 && recording.length === FRAMES, frames: recording }, null, 2));
     fs.writeFileSync(path.join(OUT, 'console.log'), consoleLog.join('\n'));
     const frames = fs.readdirSync(OUT).filter((f) => f.endsWith('.png'));
     let bytes = 0;
     for (const f of frames) bytes += fs.statSync(path.join(OUT, f)).size;
     fs.writeFileSync(
       path.join(OUT, 'summary.json'),
-      JSON.stringify({ frames: frames.length, pngBytes: bytes, consoleLines: consoleLog.length }, null, 2)
+      JSON.stringify({ exitReason, budget, expectedFrames: FRAMES, frames: frames.length, pngBytes: bytes, consoleLines: consoleLog.length }, null, 2)
     );
     console.log(`captured ${frames.length} frame(s), ${bytes} bytes, ${consoleLog.length} console lines`);
   } catch (err) {

@@ -85,7 +85,7 @@ check('3D assets are valid glTF binaries', () => {
   return details.join(', ');
 });
 
-check('squad GLB carries the full 52-joint / 32-clip / nine-look contract', () => {
+check('squad GLB carries the full 52-joint / 49-clip / nine-look contract', () => {
   // The runtime tints kit pieces and prunes appearance variants by vN_* node
   // names — a GLB that loses those (e.g. a bad repack) would silently render
   // white kits with every look visible, so gate on it here.
@@ -98,6 +98,9 @@ check('squad GLB carries the full 52-joint / 32-clip / nine-look contract', () =
   const anims = (j.animations ?? []).map((a) => a.name);
   for (const need of ['idle', 'run', 'run_ball', 'kick_run', 'hand_pass', 'tackle_reach', 'knocked_down']) {
     if (!anims.includes(need)) throw new Error(`missing clip ${need}`);
+  }
+  for (const move of ['bounce', 'celebrate', 'drop_punt', 'fall', 'get_up', 'handball', 'mark', 'pick_up', 'ruck_tap', 'set_shot', 'shepherd', 'sidestep', 'smother', 'snap', 'speccy', 'sprint', 'tackle']) {
+    if (!anims.includes(`mz_aussie_${move}`)) throw new Error(`missing owned clip ${move}`);
   }
   const meshNames = (j.nodes ?? []).map((n) => n.name ?? '');
   for (let v = 0; v <= 8; v++) {

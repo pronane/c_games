@@ -46,6 +46,12 @@ int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
  * deadline. After contact the original rate resumes. Returns 0 for invalid input. */
 int am_action_time(float elapsed, float deadline, float entry, float contact,
                    float rate_after, float clip_end, float *clip_time);
+/* Diagnostic for a monotonic sampled action clock. Reports whether this
+ * update crosses an event and/or the action end; both can occur in one step.
+ * Does not trigger events or imply a rendered pose. Outputs unchanged on error. */
+#define AM_STEP_EVENT 1
+#define AM_STEP_END 2
+int am_action_step_events(float before, float after, float event, float end, int *events);
 /* Infer which time direction moves low feet backwards relative to a forward
  * travelling root. Samples are cyclic [height, forward] pairs, in metres.
  * Return -1 for ambiguous/invalid, 0 for forward time, 1 for reverse time.

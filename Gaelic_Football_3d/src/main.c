@@ -12,6 +12,7 @@
 #include "motion_cache.h"
 #include "action_motion.h"
 #include "release_visual.h"
+#include "meshy_clips.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,7 +62,10 @@ enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
        /* v3 clips */
        C_KICK_PLACE, C_HOOK, C_HEAD_HIT, C_HIT_REACT, C_KNOCKED_DOWN, C_TRIP, C_STUMBLE,
        C_PUSHED, C_TACKLE_REACH, C_CELEBRATE, C_JOG, C_SIDESTEP, C_TOE_LIFT, C_SOLO_LEFT,
-       C_KEEPER_HIGH_CATCH, C_KEEPER_SCOOP, C_KEEPER_IDLE, C_COUNT };
+       C_KEEPER_HIGH_CATCH, C_KEEPER_SCOOP, C_KEEPER_IDLE,
+       /* v11.42: optional slots for the Meshy clips in meshy_clips.h (names filled by initClipNames) */
+       C_MZ_0, C_MZ_LAST = C_MZ_0 + 15, C_COUNT };
+#define C_REQUIRED C_MZ_0     /* clips the player must have; the Meshy slots are optional */
 static const char *CLIP_NAMES[C_COUNT] = {
     "run", "drop_kick", "catch", "idle", "kick_run", "hand_pass", "kick_out", "solo",
     "dive_roll", "keeper_ready", "dive_high", "get_up", "run_ball", "dive_save", "pickup",
@@ -112,6 +116,27 @@ static Model model;
 static ModelAnimation *anims;
 static int animCount;
 static int clipIdx[C_COUNT];
+static int useMeshy = 1;      /* --no-meshy: keep the original clips for every action */
+static void initClipNames(void)
+{
+    for (int k = C_MZ_0; k < C_COUNT; k++) {
+        int i = k - C_MZ_0;
+        CLIP_NAMES[k] = (i < MESHY_ACTION_COUNT) ? MESHY_ACTIONS[i].clip : "";
+    }
+}
+/* Point each action in meshy_clips.h at its Meshy clip when the player has it (else keep the original). */
+static int applyMeshyActions(void)
+{
+    int n = 0;
+    if (!useMeshy) return 0;
+    for (int i = 0; i < MESHY_ACTION_COUNT && C_MZ_0 + i < C_COUNT; i++) {
+        const MeshyAction *m = &MESHY_ACTIONS[i];
+        if (clipIdx[C_MZ_0 + i] < 0 || m->action <= GAME_ACT_NONE || m->action >= GAME_ACT_COUNT) continue;
+        ACTION_CLIPS[m->action] = (ActionClip){ C_MZ_0 + i, m->start, m->end, m->rate, m->contactBy };
+        n++;
+    }
+    return n;
+}
 static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1;
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
 static int boneMidL = -1, boneMidR = -1, boneThumbL = -1, boneThumbR = -1;
@@ -151,6 +176,7 @@ typedef struct {
     GAActionState matchedAction;
     double poseTime;
     int poseValid, poseClip;
+    unsigned int poseDrawSerial; /* only current world draw, for release anchors */
     int useBounce;
     Vector3 cradleCenter;           /* model-space ball used to place the hands */
     int cradleValid;
@@ -158,6 +184,11 @@ typedef struct {
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
 static AnimState as[N_CHAR];
+static unsigned int worldDrawSerial;
+static int poseDrawnThisFrame(const AnimState *s)
+{
+    return s && s->poseValid && worldDrawSerial != 0 && s->poseDrawSerial == worldDrawSerial;
+}
 
 static GameState game;
 static int camMode = 0;
@@ -1503,6 +1534,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     uploadPose(s, &lm);
     if ((int)(s - as) == 9) measureCarrierFoot();
     s->poseTime = GetTime(); s->poseValid = 1; s->poseClip = clip;
+    s->poseDrawSerial = worldDrawSerial;
     poseOverride = -1;
     tSkin += GetTime() - t0;
     skinnedThisFrame++;
@@ -1635,8 +1667,12 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
 }
 
 /* ---- ball ---------------------------------------------------------------- */
-static Vector3 ballDrawPos;
+static Vector3 ballDrawPos, lastCarriedBall;
+static int lastCarriedTeam = -1, lastCarriedPlayer = -1, kickReleaseAssist;
+static double lastCarriedTime;
 static GAReleaseVisual releaseVisual;
+/* Active only in the explicitly requested real-input carry review fixture. */
+static int carryReviewActive, carryReviewFrame, carryReviewSamples, carryReviewReleases;
 
 static float poseYaw(const AnimState *s, const GamePlayer *p)
 {
@@ -1729,6 +1765,45 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
      * flight. A stale/off-screen/blended renderer pose must never move it. */
     (void)user;
     ga_visual_reset(&releaseVisual);
+    if (carryReviewActive && action == GAME_ACT_HANDPASS && team == 0 && idx == 9) {
+        ++carryReviewReleases;
+        printf("CARRY_REVIEW launch frame=%d x=%.4f y=%.4f z=%.4f vx=%.4f vy=%.4f vz=%.4f\n",
+               carryReviewFrame, g->ball.x, g->ball.height, g->ball.z,
+               g->ball.velocity_x, g->ball.velocity_y, g->ball.velocity_z);
+    }
+    if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
+        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        const GamePlayer *p = &g->players[team][idx];
+        const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+        int foot = actionFoot[action];
+        printf("KICK_REVIEW launch x=%.4f y=%.4f z=%.4f vx=%.4f vy=%.4f vz=%.4f\n",
+               g->ball.x, g->ball.height, g->ball.z, g->ball.velocity_x, g->ball.velocity_y, g->ball.velocity_z);
+        if (s->poseValid && foot >= 0) {
+            Vector3 at = boneWorld(s, foot, p->x, p->z, poseYaw(s, p));
+            Vector3 launch = { g->ball.x - HL, g->ball.height, g->ball.z - HW };
+            printf("KICK_REVIEW previous_pose clip=%d foot_to_carried_m=%.4f foot_to_launch_m=%.4f (previous_frame_proxy)\n",
+                   s->poseClip, Vector3Distance(at, ballDrawPos), Vector3Distance(at, launch));
+        } else printf("KICK_REVIEW previous_pose unavailable\n");
+        fflush(stdout);
+    }
+    /* Experimental visual-only kick handoff, never enabled by default. Use
+     * only the immediately prior drawn ball of this actor and the same fully
+     * blended kick pose; stale, culled, switched or distant cases fall back. */
+    if (action == GAME_ACT_KICK && kickReleaseAssist && haveModel &&
+        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+        double now = GetTime();
+        float age = (float)(now - lastCarriedTime), poseAge = (float)(now - s->poseTime);
+        float previous[3] = { lastCarriedBall.x, lastCarriedBall.y, lastCarriedBall.z };
+        int valid = lastCarriedTeam == team && lastCarriedPlayer == idx && s->poseValid &&
+                    s->poseClip == ACTION_CLIPS[action].clip && s->blend >= .999f &&
+                    isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
+        int accepted = ga_visual_start_fresh(&releaseVisual, previous, valid, age, .12f, .15f, 1.25f);
+        if (getenv("GF_KICK_REVIEW")) {
+            printf("KICK_REVIEW assist pending=%d valid=%d age=%.4f pose_age=%.4f blend=%.3f\n", accepted, valid, age, poseAge, s->blend);
+            fflush(stdout);
+        }
+    }
     if (action == GAME_ACT_HANDPASS && haveModel && team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const GamePlayer *p = &g->players[team][idx];
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
@@ -2869,6 +2944,7 @@ static int hiddenOff(int team, int i)
 
 static void drawWorld(float dt)
 {
+    if (++worldDrawSerial == 0) ++worldDrawSerial;
     drawSky(cam);
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
@@ -2930,15 +3006,56 @@ static void drawWorld(float dt)
     if (showMarkers && camMotionDetail != 2) drawSelectionMarkers();
 
     /* ball: in the carrier's hands / on the foot, otherwise physics position */
-    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel)
+    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel) {
         ballDrawPos = carriedBall(game.ball_team, game.ball_player);
-    else {
+        if (game.ball_team < 2 && game.ball_player < GAME_TEAM_SIZE &&
+            poseDrawnThisFrame(&as[game.ball_team * GAME_TEAM_SIZE + game.ball_player])) {
+            lastCarriedBall = ballDrawPos; lastCarriedTeam = game.ball_team; lastCarriedPlayer = game.ball_player;
+            lastCarriedTime = GetTime();
+        } else lastCarriedTeam = lastCarriedPlayer = -1;
+    } else {
         float simulated[3] = {game.ball.x - HL, fmaxf(game.ball.height, BALL_R), game.ball.z - HW};
         float visual[3];
+        int pending = releaseVisual.pending;
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
         ballDrawPos = (Vector3){visual[0], fmaxf(visual[1], BALL_R), visual[2]};
+        if (getenv("GF_KICK_REVIEW") && kickReleaseAssist && releaseFlash == 0) {
+            printf("KICK_REVIEW first_draw pending=%d applied=%d visual_to_previous_m=%.4f visual_to_sim_m=%.4f\n",
+                   pending, pending && releaseVisual.remaining > 0,
+                   Vector3Distance(ballDrawPos, lastCarriedBall),
+                   Vector3Distance(ballDrawPos, (Vector3){simulated[0], simulated[1], simulated[2]}));
+            fflush(stdout);
+        }
+        lastCarriedTeam = lastCarriedPlayer = -1;
     }
     if (game.ball_team >= 0) ga_visual_reset(&releaseVisual);
+    /* Current drawn pose and ball, not the previous-frame checkHold proxy.
+     * Finger joint centres are not skinned surfaces or collision detection. */
+    if (carryReviewActive && (carryReviewFrame == 30 || carryReviewFrame == 55 ||
+        carryReviewFrame == 72 || carryReviewFrame == 75 ||
+        (carryReviewFrame >= 80 && carryReviewFrame <= 120 && carryReviewFrame % 10 == 0)) &&
+        game.ball_team == 0 && game.ball_player == 9) {
+        const GamePlayer *p = &game.players[0][9];
+        const AnimState *s = &as[9];
+        if (poseDrawnThisFrame(s) && boneHandL >= 0 && boneHandR >= 0) {
+            float yaw = poseYaw(s, p), fingerGap = 1e9f;
+            const char *names[] = {"index_03_l", "middle_03_l", "ring_03_l", "pinky_03_l", "thumb_03_l",
+                                   "index_03_r", "middle_03_r", "ring_03_r", "pinky_03_r", "thumb_03_r"};
+            int fingerCount = 0;
+            for (int n = 0; n < 10; ++n) {
+                int b = findBone(names[n]);
+                if (b < 0) continue;
+                fingerGap = fminf(fingerGap, Vector3Distance(boneWorld(s, b, p->x, p->z, yaw), ballDrawPos) - BALL_R);
+                ++fingerCount;
+            }
+            printf("CARRY_REVIEW sample frame=%d action=%d time=%.4f speed=%.3f cradle=%d left_wrist_m=%.4f right_wrist_m=%.4f finger_joint_sphere_gap_m=%.4f fingers=%d (joint_proxy_only)\n",
+                   carryReviewFrame, p->action, p->action_time, s->speed, s->cradleValid,
+                   Vector3Distance(boneWorld(s, boneHandL, p->x, p->z, yaw), ballDrawPos),
+                   Vector3Distance(boneWorld(s, boneHandR, p->x, p->z, yaw), ballDrawPos),
+                   fingerCount ? fingerGap : 0.0f, fingerCount);
+            ++carryReviewSamples;
+        }
+    }
     drawBallLit(ballDrawPos);
 }
 
@@ -3037,6 +3154,7 @@ static void scenarioCarry(int team, int idx, float x, float z)
 static void newMatch(void)
 {
     ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
     game_init(&game);
     game.enforce_three_v_three = 1;
     training = 0;
@@ -3544,6 +3662,91 @@ static void motionBad(const char *msg)
     fprintf(stderr, "MOTION FAIL %s\n", msg);
     motionFail = 1;
 }
+/* Real-input review fixture: no action clock scrubbing or forced possession
+ * after setup. The normal game_update drives the kick and release callback. */
+static int kickReviewReleases, kickReviewStarted;
+/* Review-only fixed timestep, also used as the encoder frame rate. */
+static int kickReviewFps(void)
+{
+    const char *value = getenv("GF_KICK_REVIEW_FPS");
+    if (value && strcmp(value, "60") == 0) return 60;
+    if (value && strcmp(value, "120") == 0) return 120;
+    return 30;
+}
+static GameInput kickReviewInput(int frame, int fps, int moving)
+{
+    GameInput in = {0};
+    in.kick = frame == 2 * fps;
+    if (moving && frame >= 3 * fps / 2 && frame <= 3 * fps) in.move_x = 0.55f;
+    return in;
+}
+/* Real movement with a legal short carry, then a genuine handpass input.
+ * This never refreshes possession or clears the step count after setup. */
+static GameInput carryReviewInput(int frame)
+{
+    GameInput in = {0};
+    if (frame >= 31 && frame <= 60) in.move_x = .55f;
+    if (frame >= 61 && frame <= 75) { in.move_x = 1.0f; in.sprint = 1; }
+    in.handpass = frame == 76;
+    return in;
+}
+static void shotScriptCarryReview(int frame, int *state, int *introDemo)
+{
+    if (frame == 1) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        gfxQuality = 1; camMode = 5; camSide = 0; camHands = 1; camGripReview = 1;
+        showPerf = 0; simPad(1); game.enforce_three_v_three = 0;
+        scenarioCarry(0, 9, 70.0f, 42.0f);
+        carryReviewActive = 1; carryReviewSamples = carryReviewReleases = 0;
+        printf("CARRY_REVIEW begin handpass_contact=%.6f duration=%.6f\n",
+               game_action_contact(GAME_ACT_HANDPASS), game_action_duration(GAME_ACT_HANDPASS));
+    }
+    carryReviewFrame = frame;
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if (t == 0 && i == 9) continue;
+        game.players[t][i].x = 4.0f + i; game.players[t][i].z = t ? 4.0f : 80.0f;
+        game.players[t][i].action = GAME_ACT_NONE;
+    }
+    pad.axis[0] = pad.axis[1] = 0;
+    if (frame == 76) {
+        GamePlayer *p = &game.players[0][9];
+        printf("CARRY_REVIEW approach x=%.4f movement=%.3f steps=%d holder=%d/%d\n",
+               p->x, p->movement, game.steps_carried, game.ball_team, game.ball_player);
+        if (p->x < 75.0f || p->movement < .9f || game.ball_team != 0 || game.ball_player != 9)
+            motionBad("carry approach did not retain possession and sprint");
+    }
+    if (frame == 150) {
+        printf("CARRY_REVIEW end releases=%d samples=%d\n", carryReviewReleases, carryReviewSamples);
+        if (carryReviewReleases != 1 || carryReviewSamples < 4) motionBad("carry review missing release or drawn pose samples");
+        fflush(stdout); motionDone = 1;
+    }
+}
+static void shotScriptKickReview(int frame, int *state, int *introDemo)
+{
+    const int me = 9;
+    if (frame == 1) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        gfxQuality = 1; camMode = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 5;
+        camSide = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 1; showPerf = 0; simPad(1);
+        game.enforce_three_v_three = 0;
+        scenarioCarry(0, me, 70.0f, 42.0f);
+        kickReviewReleases = 0; kickReviewStarted = 0;
+        printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f\n",
+               useMeshy ? "meshy" : "legacy", game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK));
+    }
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if (t == 0 && i == me) continue;
+        game.players[t][i].x = 4.0f + i; game.players[t][i].z = t ? 4.0f : 80.0f;
+        game.players[t][i].action = GAME_ACT_NONE;
+    }
+    pad.axis[0] = pad.axis[1] = 0;
+    if (frame == 5 * kickReviewFps()) {
+        if (!kickReviewStarted || kickReviewReleases != 1) motionBad("real-input kick did not start and release exactly once");
+        printf("KICK_REVIEW end started=%d releases=%d\n", kickReviewStarted, kickReviewReleases);
+        fflush(stdout); motionDone = 1;
+    }
+}
+
 static void shotScriptMotion(int frame, int *state, float *stateT, int *introDemo)
 {
     int me = 9, t, i;
@@ -3658,7 +3861,8 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     if (frame >= 670 && frame < 820) {
         float u = (float)(frame - 670) / 150.0f;
         int act = u < 0.25f ? GAME_ACT_SOLO : u < 0.5f ? GAME_ACT_BOUNCE : u < 0.75f ? GAME_ACT_HANDPASS : GAME_ACT_KICK;
-        float dur, lu, q0;
+        float dur, lu, q0, previousTime = p->action_time;
+        int previousAction = p->action;
         if (game.ball_team != 0) scenarioCarry(0, me, p->x, p->z);
         p->action_released = 1;
         p->action = act;
@@ -3666,11 +3870,17 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         q0 = floorf(u * 4.0f) / 4.0f;
         lu = (u - q0) / 0.25f;
         p->action_time = fmaxf(0.0f, lu * dur * 0.92f - 0.04f);
+        /* The selected Meshy kick can contact near the end of its window,
+         * beyond the generic scrub's 92% cap. Force one exact contact sample:
+         * the following fixed 1/30 s simulation update advances to contact. */
+        if (act == GAME_ACT_KICK && frame == 815)
+            p->action_time = fmaxf(0.0f, game_action_contact(act) - 1.0f / 30.0f);
         camHands = 1; camMode = 5; pad.axis[0] = 0.15f;
         if (frame > 671) {
             /* ballDrawPos is the previous frame, which was this same action just before a quarter boundary */
             static int prevAct = -1;
-            static float bestSolo = 99, bestBounce = 99, bestFist = 99, bestKick = 99;
+            static float bestSolo = 99, bestBounce = 99, bestFist = 99, bestKick = 99, contactKick = 99;
+            static int sawKickContact = 0;
             if (prevAct == GAME_ACT_SOLO) bestSolo = fminf(bestSolo, ballDrawPos.y);
             if (prevAct == GAME_ACT_BOUNCE) bestBounce = fminf(bestBounce, ballDrawPos.y);
             if (prevAct == GAME_ACT_HANDPASS && boneHandR >= 0) {
@@ -3680,6 +3890,11 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
             if (prevAct == GAME_ACT_KICK && boneFootR >= 0) {
                 int h = actionFoot[GAME_ACT_KICK] >= 0 ? actionFoot[GAME_ACT_KICK] : boneFootR;
                 bestKick = fminf(bestKick, Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos));
+                if (previousAction == GAME_ACT_KICK && fabsf(previousTime - game_action_contact(GAME_ACT_KICK)) < 0.001f &&
+                    game.ball_team == 0 && game.ball_player == me) {
+                    sawKickContact = 1;
+                    contactKick = Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos);
+                }
             }
             prevAct = act;
             if (frame == 819) {
@@ -3688,7 +3903,11 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
                 if (bestSolo > 0.45f) motionBad("solo ball did not reach the foot");
                 if (bestBounce > 0.28f) motionBad("bounce did not reach the ground");
                 if (bestFist > 0.30f) motionBad("fist pass left the striking hand");
-                if (bestKick > 0.40f) motionBad("kick did not meet the foot");
+                printf("MOTION kick-contact sampled %d distance %.2f time %.3f duration %.3f\n",
+                       sawKickContact, contactKick, game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK));
+                fflush(stdout);
+                if (!sawKickContact) motionBad("kick contact frame was not sampled");
+                if (bestKick > 0.40f || contactKick > 0.40f) motionBad("kick did not meet the foot");
             }
         }
     }
@@ -3796,6 +4015,8 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
+        else if (strcmp(argv[i], "--no-meshy") == 0) useMeshy = 0;
+        else if (strcmp(argv[i], "--kick-release-assist") == 0) kickReleaseAssist = 1;
         else if (strcmp(argv[i], "--jog-arm-assist") == 0) jogArmAssist = 1;
         else if (strcmp(argv[i], "--jog-hand-relax") == 0) jogHandRelax = 1;
         else if (strcmp(argv[i], "--jog-hand-relax-strong") == 0) jogHandRelax = 2;
@@ -3836,6 +4057,7 @@ int main(int argc, char **argv)
     SetRandomSeed(7);
     rlSetClipPlanes(0.3, 2600.0);
 
+    initClipNames();
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
     if (FileExists(playerGlb)) {
         model = LoadModel(playerGlb);
@@ -3843,12 +4065,13 @@ int main(int argc, char **argv)
         for (int i = 0; i < animCount; i++) {
             if (strcmp(anims[i].name, "bounce") == 0 && IsModelAnimationValid(model, anims[i])) clipBounce = i;
             for (int k = 0; k < C_COUNT; k++)
-                if (strcmp(anims[i].name, CLIP_NAMES[k]) == 0 && IsModelAnimationValid(model, anims[i])) clipIdx[k] = i;
+                if (CLIP_NAMES[k][0] && strcmp(anims[i].name, CLIP_NAMES[k]) == 0 && IsModelAnimationValid(model, anims[i])) clipIdx[k] = i;
         }
         haveModel = model.meshCount > 0 && MODEL_BONECOUNT(model) <= MAX_BONES;
         loadParts(playerGlb);
         loadGrip(playerGlb);
-        for (int k = 0; k < C_COUNT; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
+        for (int k = 0; k < C_REQUIRED; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
+        if (haveModel) TraceLog(LOG_INFO, "GAME: %d actions play Meshy clips", applyMeshyActions());
     }
     stadiumInit();
     if (haveModel) {
@@ -3933,6 +4156,7 @@ int main(int argc, char **argv)
     while (!WindowShouldClose() && !quit) {
         double frameStart = GetTime();
         float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : 1.0f / 60.0f) : fminf(GetFrameTime(), 1.0f / 30.0f);
+        if (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) dt = 1.0f / kickReviewFps();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -3941,7 +4165,9 @@ int main(int argc, char **argv)
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
-        if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
+        if (shotsMotion && getenv("GF_CARRY_REVIEW")) shotScriptCarryReview(frame, &state, &introDemo);
+        else if (shotsMotion && getenv("GF_KICK_REVIEW")) shotScriptKickReview(frame, &state, &introDemo);
+        else if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
@@ -4042,10 +4268,34 @@ int main(int argc, char **argv)
             GameInput in;
             int ai = state != ST_PLAY || introDemo || demo;
             in = ai ? demoInput() : readInput(dt);
+            if (shotsMotion && getenv("GF_CARRY_REVIEW")) in = carryReviewInput(frame);
+            else if (shotsMotion && getenv("GF_KICK_REVIEW")) {
+                int fps = kickReviewFps();
+                /* Rules still count steps and may interrupt; no possession reset. */
+                in = kickReviewInput(frame, fps, getenv("GF_KICK_REVIEW_MOVING") != NULL);
+                if (in.kick && getenv("GF_KICK_REVIEW_MOVING")) {
+                    GamePlayer *p = &game.players[0][9];
+                    printf("KICK_REVIEW approach x=%.4f z=%.4f movement=%.3f steps=%d fps=%d camera=%s\n",
+                           p->x, p->z, p->movement, game.steps_carried, fps,
+                           getenv("GF_KICK_REVIEW_BROADCAST") ? "broadcast" : "side");
+                    if (p->x < 70.1f || p->movement < .1f || game.ball_team != 0 || game.ball_player != 9)
+                        motionBad("moving kick approach did not retain possession and move");
+                }
+            }
             if (state == ST_PLAY && !ai && !shots) applyAssist(&in);
             double u0 = GetTime();
             game_update(&game, in, dt);
-            if (state == ST_PLAY && !ai && !training && !shots34) autoSwitch(dt);
+            if (shotsMotion && getenv("GF_KICK_REVIEW")) {
+                GamePlayer *p = &game.players[0][9];
+                if (p->action == GAME_ACT_KICK) kickReviewStarted = 1;
+                if (releaseFlash == 0 && lastReleaseAction == GAME_ACT_KICK) {
+                    ++kickReviewReleases;
+                    printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
+                           frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
+                    fflush(stdout);
+                }
+            }
+            if (state == ST_PLAY && !ai && !training && !shots34 && !(shotsMotion && (getenv("GF_KICK_REVIEW") || getenv("GF_CARRY_REVIEW")))) autoSwitch(dt);
             else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
             if (switchFlash > 0) switchFlash -= dt;
             if (training) trainingTick(dt);
@@ -4159,9 +4409,9 @@ int main(int argc, char **argv)
             if (!motionMp4 && frame == 1) {
                 char cmd[640];
                 snprintf(cmd, sizeof cmd,
-                         "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r 30 -i - "
+                         "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r %d -i - "
                          "-vf scale=960:540 -c:v libx264 -pix_fmt yuv420p -movflags +faststart \"%s\"",
-                         rw, rh, recordMotion);
+                         rw, rh, (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) ? kickReviewFps() : 30, recordMotion);
                 motionMp4 = popen(cmd, "w");
             }
             px = rlReadScreenPixels(rw, rh);

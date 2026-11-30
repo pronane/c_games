@@ -84,29 +84,7 @@ public sealed partial class MatchEngine
         p.TouchKnock = cmd.Sprint;
     }
 
-    /// <summary>Called when a first-touch capture completes: a steered touch sends the
-    /// ball 1-3 m into space in the stick direction (further when sprinting) and the
-    /// player runs onto it; no stick = the ball is killed at his feet.</summary>
-    private bool DirectedTouch(PlayerState p)
-    {
-        var dir2 = p.TouchDir;
-        p.TouchDir = Vector2.Zero;
-        if (dir2.LengthSquared() < .2f) return false;
-        var b = State.Ball;
-        var dir = Vector3.Normalize(new Vector3(dir2.X, 0, dir2.Y));
-        float quality = Mx.Clamp(p.FirstTouchQuality, .1f, 1f);
-        float knock = (p.TouchKnock ? 6.0f : 3.2f) * (1.25f - quality * .35f);
-        p.TouchKnock = false;
-        b.Owner = -1;
-        b.Pos = new Vector3(p.Pos.X, Mx.BallRadius, p.Pos.Z) + dir * .45f;
-        b.Vel = dir * knock;
-        b.FreeTime = 0f; b.NoPickup = .14f;
-        b.LastTouch = p.Index; b.LastTouchSide = p.Team; b.LastTouchPos = b.Pos;
-        p.PossessionLock = .14f;
-        p.Target = p.Pos + dir * (knock * .7f);
-        p.Facing = dir;
-        return true;
-    }
+    // (#350: the first touch at contact is judged by MatchEngine.JudgeReception / ReceiveModel.)
 
     /// <summary>First-time header or volley.  Shot = at goal (aim with the stick for a
     /// side of the goal), pass = to the best team-mate.  The ball is struck where it is.</summary>
@@ -122,13 +100,18 @@ public sealed partial class MatchEngine
         Vector3 target;
         if (atGoal)
         {
-            var goal = GoalPos(p.Team);
-            float side = aim.LengthSquared() > .1f ? MathF.Sign(aim.Y != 0 ? aim.Y : aim.X) : (Rng.Next() < .5f ? -1f : 1f);
-            float accuracy = (header ? MathF.Max(p.Spec.Shooting, p.Spec.Defending) : p.Spec.Shooting) * .6f + .3f;
-            if (bicycle) accuracy *= .7f;
-            float z = side * Mx.Lerp(Mx.GoalHalfWidth * .25f, Mx.GoalHalfWidth * .85f, accuracy * Rng.Next() + (1 - accuracy) * .5f);
-            z += Rng.Signed() * (1.3f - accuracy) * 2.2f;
-            target = new Vector3(goal.X, header ? .35f : Rng.Range(.3f, 1.6f), z);
+            // #352: first-time finishes through ShotModel - a header (down, and less precise),
+            // a half-volley (ball near the ground) or a volley / aerial volley (higher, harder).
+            var kind = header ? ShotKind.Header
+                     : b.Pos.Y < .45f ? ShotKind.HalfVolley
+                     : b.Pos.Y > 1.0f || bicycle ? ShotKind.AerialVolley : ShotKind.Volley;
+            NearestOpponent(p, out float pd);
+            var inp = ShotInputFor(p, kind, pd, 1f, aim);
+            if (header) inp.Finishing = MathF.Max(p.Spec.Shooting, p.Spec.Defending) * .85f;
+            var plan = ShotModel.Plan(inp, Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next());
+            LastShotPlan = plan;
+            ShotsByKind[(int)kind]++; _lastShotKind = (int)kind;
+            target = plan.Target;
             S.Shots[p.Team]++;
         }
         else
@@ -185,6 +168,18 @@ public sealed partial class MatchEngine
         var b = State.Ball;
         if (b.LastTouchSide != p.Team && b.LastTouchSide >= 0 && Mx.FlatDist(p.Pos, GoalPos(p.Team)) > 18f) return false;
         if (Mx.FlatDist(p.Pos, GoalPos(p.Team)) > 18f) return false;
+        // #517: a defender at the ball who is stronger in the air contests it - no clean
+        // first-time strike; the aerial duel (TryPossession) decides who gets it.
+        float mine = AerialScore(p, b.Pos);
+        foreach (var q in State.Players)
+            if (q.Team != p.Team && !q.SentOff && !q.IsKeeper && Mx.FlatDist(q.Pos, b.Pos) < 1.3f
+                && b.Pos.Y < HeaderReach(q) && AerialScore(q, b.Pos) > mine) return false;
+        // #352: only when it is worth a shot - xG after bodies in the lane, less for a ball
+        // at head height; otherwise the normal touch rules bring it down or head it on.
+        Span<Vector3> lane = stackalloc Vector3[State.Players.Length]; int nl = 0;
+        foreach (var q in State.Players) if (q.Team != p.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
+        float xgFt = XgFrom(p.Pos, p.Team, false) * ShotModel.LaneOpen(b.Pos, GoalPos(p.Team), lane[..nl]) * (b.Pos.Y > 1.25f ? .55f : .8f);
+        if (xgFt < .12f && Rng.Next() > .008f) return false;   // (checked every tick)
         FirstTimeStrike(p, true, Rng.Range(.45f, .9f), Vector2.Zero);
         return true;
     }
