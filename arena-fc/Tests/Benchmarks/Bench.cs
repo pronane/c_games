@@ -12,7 +12,8 @@
 //           ranges in Tools/benchmark_targets.json).  The simulation is deterministic, so these
 //           numbers only change when the game changes: goals, shots, xG, passes, tackles, fouls,
 //           possession, restarts, and motion-matching quality (clips used, transitions,
-//           contact timing) per match.
+//           contact timing) per match.  Also the ball-physics checks (#401: ramp roll,
+//           stopping, spin matching speed, skid-to-roll) and the dribble touch cycle (#349).
 //
 // Tools/compare_benchmarks.py compares two runs against Tools/benchmark_targets.json.
 using System.Diagnostics;
@@ -37,6 +38,68 @@ static string RepoFile(string rel)
         if (File.Exists(Path.Combine(cwd, rel))) return Path.Combine(cwd, rel);
     throw new FileNotFoundException(rel);
 }
+
+// #401: a ball rolling on dry grass, using the authoritative integration.  Found by
+// reflection so this file still builds against a base without the roll state (CI builds
+// the same benchmark code for base and head); a base without it reports no ball_physics.
+static Dictionary<string, double>? BallPhysicsChecks()
+{
+    var bt = typeof(MatchEngine).Assembly.GetType("ArenaFC.Core.Football.BallTrajectory");
+    var step = bt?.GetMethods().FirstOrDefault(m => m.Name == "Step" && m.GetParameters().Length == 9
+                                                    && m.GetParameters()[3].ParameterType.IsByRef);
+    if (step == null) return null;
+    const float dt = 1f / 60f, R = ArenaFC.Core.Mx.BallRadius;
+    var V = System.Numerics.Vector3.Zero;
+    System.Numerics.Vector3 RollingSpin(System.Numerics.Vector3 v) => new(v.Z / R, 0f, -v.X / R);
+    float Slip(System.Numerics.Vector3 v, System.Numerics.Vector3 w) => MathF.Sqrt((v.X + R * w.Z) * (v.X + R * w.Z) + (v.Z - R * w.X) * (v.Z - R * w.X));
+    void Step(ref System.Numerics.Vector3 pos, ref System.Numerics.Vector3 vel, ref System.Numerics.Vector3 roll)
+    {
+        object?[] a = { pos, vel, V, roll, dt, false, 0f, 0f, null };
+        step.Invoke(null, a);
+        pos = (System.Numerics.Vector3)a[0]!; vel = (System.Numerics.Vector3)a[1]!; roll = (System.Numerics.Vector3)a[3]!;
+    }
+    var r = new Dictionary<string, double>();
+    (double dist, double time, double lastSpeedBeforeStop, double spinErr) Roll(float v0)
+    {
+        var pos = new System.Numerics.Vector3(0, R, 0);
+        var vel = new System.Numerics.Vector3(v0, 0, 0);
+        var roll = RollingSpin(vel);
+        double t = 0, last = v0, err = 0;
+        while (vel.X > 0f && t < 60)
+        {
+            last = vel.X;
+            Step(ref pos, ref vel, ref roll);
+            t += dt;
+            if (vel.X > .5f) err = Math.Max(err, Math.Abs(-roll.Z * R / vel.X - 1.0));
+        }
+        return (pos.X, t, last, err);
+    }
+    // FIFA Quality ball-roll test: released from a 1 m ramp a ball leaves it at ~3.43 m/s.
+    r["ramp_roll_m"] = Math.Round(Roll(3.43f).dist, 2);
+    foreach (var v in new[] { 5f, 10f, 20f })
+    {
+        var x = Roll(v);
+        r[$"stop_m_from_{v:0}"] = Math.Round(x.dist, 2);
+        r[$"stop_s_from_{v:0}"] = Math.Round(x.time, 2);
+        r["max_spin_error"] = Math.Max(r.GetValueOrDefault("max_spin_error"), Math.Round(x.spinErr, 4));
+        r["max_speed_before_stop"] = Math.Max(r.GetValueOrDefault("max_speed_before_stop"), Math.Round(x.lastSpeedBeforeStop, 4));
+    }
+    // Skid-to-roll: a ball put down at 10 m/s with no spin slides, then rolls at
+    // v / (1 + I/mr^2) = 0.6 v for a shell ball.
+    {
+        var pos = new System.Numerics.Vector3(0, R, 0);
+        var vel = new System.Numerics.Vector3(10f, 0, 0);
+        var roll = System.Numerics.Vector3.Zero;
+        double t = 0;
+        while (t < 5 && Slip(vel, roll) > .05f) { Step(ref pos, ref vel, ref roll); t += dt; }
+        r["skid_s"] = Math.Round(t, 3);
+        r["skid_end_speed_ratio"] = Math.Round(vel.X / 10.0, 3);
+    }
+    return r;
+}
+
+// Telemetry fields that only exist from #349 on (reflection, as above).
+static object? Field(object o, string name) => o.GetType().GetField(name)?.GetValue(o);
 
 static MotionDriver? LoadMotion(int players)
 {
@@ -118,9 +181,12 @@ else if (mode == "gameplay")
     int matches = int.Parse(Arg(argv, "--matches", "64"));
     float timeSpeed = float.Parse(Arg(argv, "--time-speed", "7.5"), System.Globalization.CultureInfo.InvariantCulture);
     var per = new List<Dictionary<string, double>>();
+    if (BallPhysicsChecks() is { } bp) result["ball_physics"] = bp;
+    var sprintCarry = new List<float>();
     foreach (int seed in Enumerable.Range(4100, matches))
     {
         var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = timeSpeed });
+        e.GetType().GetField("RecordDribbleSamples")?.SetValue(e, seed == 4100);
         var s = e.State;
         // Motion matching is driven for the first game minute of the first match only: it
         // costs ~5 ms per frame for 22 players, and the simulation numbers don't depend on it.
@@ -160,7 +226,10 @@ else if (mode == "gameplay")
             ["restarts"] = restarts,
             ["possession_home_pct"] = poss > 0 ? 100.0 * s.PossessionTime[0] / poss : 50,
             ["finished"] = s.Phase == Phase.FullTime ? 1 : 0,
+            ["dribble_touches"] = Field(e, "DribbleTouches") is int dt0 ? dt0 : 0,
+            ["heavy_touch_losses"] = Field(e, "HeavyTouchLosses") is int hl ? hl : 0,
         });
+        if (Field(e, "SprintCarryDistances") is List<float> sc) sprintCarry.AddRange(sc);
         if (mm != null)
             result["motion_first_minute"] = new Dictionary<string, double>
             {
@@ -171,6 +240,17 @@ else if (mode == "gameplay")
             };
     }
     var keys = per[0].Keys.ToList();
+    sprintCarry.Sort();
+    float Pct(double q) => sprintCarry.Count == 0 ? 0f : sprintCarry[(int)Math.Min(sprintCarry.Count - 1, q * sprintCarry.Count)];
+    if (sprintCarry.Count > 0) result["dribble"] = new Dictionary<string, double>
+    {
+        // ball-to-carrier distance (m) while carrying above 5.5 m/s (first match)
+        ["fast_carry_dist_p5"] = Math.Round(Pct(.05), 3),
+        ["fast_carry_dist_p50"] = Math.Round(Pct(.5), 3),
+        ["fast_carry_dist_p95"] = Math.Round(Pct(.95), 3),
+        ["fast_carry_dist_spread"] = Math.Round(Pct(.95) - Pct(.05), 3),
+        ["samples"] = sprintCarry.Count,
+    };
     result["matches"] = matches;
     result["time_speed"] = timeSpeed;
     result["per_match_mean"] = keys.ToDictionary(k => k, k => Math.Round(per.Average(m => m[k]), 3));

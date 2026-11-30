@@ -1933,14 +1933,14 @@ Section("Football intelligence Milestone 1 (trajectory/perception/coordinator)")
     {
         Vector3 pp = new(0, 0.11f, 0), pv = new(12f, 4f, 1f), ps = new(0.2f, 0, -0.3f);
         var pred = ArenaFC.Core.Football.BallTrajectory.Predict(pp, pv, ps, 1.0f, true, 0.8f, -0.4f);
-        Vector3 mp = pp, mv = pv, msSpin = ps;
+        Vector3 mp = pp, mv = pv, msSpin = ps, mr = ArenaFC.Core.Football.BallTrajectory.RollingSpinFor(pv);
         bool parity = true;
         for (int i = 0; i < pred.Samples.Count; i++)
         {
             var s = pred.Samples[i];
             if ((s.Position - mp).LengthSquared() > 1e-8f || (s.Velocity - mv).LengthSquared() > 1e-8f) { parity = false; break; }
             if (i < pred.Samples.Count - 1)
-                ArenaFC.Core.Football.BallTrajectory.Step(ref mp, ref mv, ref msSpin, ArenaFC.Core.Football.BallTrajectory.Dt, true, 0.8f, -0.4f);
+                ArenaFC.Core.Football.BallTrajectory.Step(ref mp, ref mv, ref msSpin, ref mr, ArenaFC.Core.Football.BallTrajectory.Dt, true, 0.8f, -0.4f);
         }
         Check("ball trajectory prediction matches shared Step integration", parity && pred.Samples.Count > 10);
     }
@@ -2046,10 +2046,14 @@ Section("Animation telemetry metrics (contact/transition/plant continuity)");
 Section("PR B/C/D regression: trajectory intercept, coordinator roles, action contract");
 {
     // B: BallTrajectory intercept finds a reachable sample
-    var traj = ArenaFC.Core.Football.BallTrajectory.Predict(new Vector3(0,1f,0), new Vector3(8f,-1f,2f), Vector3.Zero, 2.0f);
+    // The runner (7 m/s) only catches this 8 m/s ball once it has slowed below him: at
+    // t=1.82 s with the old 1.0 m/s^2 rolling resistance, ~2.1 s with the #401 value tuned
+    // to the FIFA ramp-roll test (0.6).  The horizon is 2.5 s so this tests the search,
+    // not the grass.
+    var traj = ArenaFC.Core.Football.BallTrajectory.Predict(new Vector3(0,1f,0), new Vector3(8f,-1f,2f), Vector3.Zero, 2.5f);
     bool hasIntercept = traj.TryInterceptXZ(new Vector3(2f,0,0f), 7f, 12f, out var intercept, 0.05f);
     Check("trajectory intercept search returns reachable sample", hasIntercept, hasIntercept ? $"t={intercept.Time:F2}" : "none");
-    if (hasIntercept) Check("intercept sample is within horizon", intercept.Time >= 0.05f && intercept.Time <= 2.0f);
+    if (hasIntercept) Check("intercept sample is within horizon", intercept.Time >= 0.05f && intercept.Time <= 2.5f);
 
     // C: coordinator gives at most one primary presser per team in ordinary setup
     var eng2 = new MatchEngine(new MatchOptions { Seed = 77, TeamSize = 11 });
@@ -2584,8 +2588,8 @@ Section("M1 BallTrajectory prediction parity scenarios");
     foreach (var sc in scenarios)
     {
         var pred = ArenaFC.Core.Football.BallTrajectory.Predict(sc.pos, sc.vel, sc.spin, 1.0f, sc.rain, 0f, 0f);
-        Vector3 p=sc.pos, v=sc.vel, s=sc.spin;
-        for (int i=0;i<60;i++) ArenaFC.Core.Football.BallTrajectory.Step(ref p, ref v, ref s, 1f/60f, sc.rain, 0f, 0f);
+        Vector3 p=sc.pos, v=sc.vel, s=sc.spin, r=ArenaFC.Core.Football.BallTrajectory.RollingSpinFor(sc.vel);
+        for (int i=0;i<60;i++) ArenaFC.Core.Football.BallTrajectory.Step(ref p, ref v, ref s, ref r, 1f/60f, sc.rain, 0f, 0f);
         var sample = pred.At(1.0f);
         float dpos = (p - sample.Position).Length();
         float dvel = (v - sample.Velocity).Length();
@@ -2594,14 +2598,14 @@ Section("M1 BallTrajectory prediction parity scenarios");
     Check("M1 BallTrajectory.Predict matches Step over scenarios", allOk, detail);
 
     var pred2 = ArenaFC.Core.Football.BallTrajectory.Predict(new Vector3(3,0.11f,-2), new Vector3(-7,3,4), new Vector3(1,0.5f,0), 2.0f, true, 1.2f, -0.8f);
-    Vector3 p2=new Vector3(3,0.11f,-2), v2=new Vector3(-7,3,4), s2=new Vector3(1,0.5f,0);
-    for (int i=0;i<120;i++) ArenaFC.Core.Football.BallTrajectory.Step(ref p2, ref v2, ref s2, 1f/60f, true, 1.2f, -0.8f);
+    Vector3 p2=new Vector3(3,0.11f,-2), v2=new Vector3(-7,3,4), s2=new Vector3(1,0.5f,0), r2=ArenaFC.Core.Football.BallTrajectory.RollingSpinFor(v2);
+    for (int i=0;i<120;i++) ArenaFC.Core.Football.BallTrajectory.Step(ref p2, ref v2, ref s2, ref r2, 1f/60f, true, 1.2f, -0.8f);
     var samp2 = pred2.At(2.0f);
     Check("M1 Predict matches Step with wind/spin/rain", (p2-samp2.Position).Length() < 0.02f && (v2-samp2.Velocity).Length() < 0.08f, $"dpos={(p2-samp2.Position).Length():F4}");
 
     var pred3 = ArenaFC.Core.Football.BallTrajectory.Predict(new Vector3(0,2.0f,0), new Vector3(5,-2,3), new Vector3(0,1f,0), 1.5f, false, 0f, 0f);
-    Vector3 p3=new Vector3(0,2.0f,0), v3=new Vector3(5,-2,3), s3=new Vector3(0,1f,0);
-    for (int i=0;i<90;i++) ArenaFC.Core.Football.BallTrajectory.Step(ref p3, ref v3, ref s3, 1f/60f, false, 0f, 0f);
+    Vector3 p3=new Vector3(0,2.0f,0), v3=new Vector3(5,-2,3), s3=new Vector3(0,1f,0), r3=ArenaFC.Core.Football.BallTrajectory.RollingSpinFor(v3);
+    for (int i=0;i<90;i++) ArenaFC.Core.Football.BallTrajectory.Step(ref p3, ref v3, ref s3, ref r3, 1f/60f, false, 0f, 0f);
     var samp3 = pred3.At(1.5f);
     Check("M1 Predict matches Step on bounce trajectory", (p3-samp3.Position).Length() < 0.03f && (v3-samp3.Velocity).Length() < 0.1f, $"dpos={(p3-samp3.Position).Length():F4}");
 }
@@ -3087,6 +3091,7 @@ Section("M6 clip manifest provenance/root velocity");
                 if (m.State.Phase != Phase.Play && float.IsNaN(crossZ)) { crossZ = b.Pos.Z; crossY = b.Pos.Y; }
             }
             n++;
+            if (float.IsNaN(crossZ)) continue;        // collected before the line: neither on target nor on its side
             if (MathF.Abs(crossZ) < Mx.GoalHalfWidth && crossY < Mx.GoalHeight) onT++;
             if (MathF.Abs(y) > .2f && MathF.Sign(crossZ) == MathF.Sign(y)) sideOk++;
         }

@@ -92,7 +92,7 @@ public sealed partial class MatchEngine
         int sign = SideSign(side);
         var b = S.Ball;
         b.Owner = -1; b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1;
-        b.Vel = Vector3.Zero; b.Spin = Vector3.Zero; b.NoPickup = 0;
+        b.Vel = Vector3.Zero; b.Spin = Vector3.Zero; b.Roll = Vector3.Zero; b.NoPickup = 0;
         b.Pos = new Vector3(sign * (Mx.HalfLength - 11f), Mx.BallRadius, 0);
         int taker = ShootoutTakerFor(side);
         S.ShootoutTaker = taker;
@@ -170,7 +170,7 @@ public sealed partial class MatchEngine
         ResetPositions(true);
         var b = S.Ball;
         b.Owner = -1; b.HasPending = false; b.PendingKind = 0; b.PendingFrom = -1;
-        b.Vel = Vector3.Zero; b.Spin = Vector3.Zero; b.NoPickup = 0;
+        b.Vel = Vector3.Zero; b.Spin = Vector3.Zero; b.Roll = Vector3.Zero; b.NoPickup = 0;
         int attack = SideSign(0);
         int ts = Options.TeamSize;
         // Computer outfielders not in the drill watch from beside the far touchline.
