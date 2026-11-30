@@ -6,16 +6,18 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { createCaptureServer } = require('./capture_server.cjs');
 const { captureBudget, deadlineReason } = require('./capture_budget.cjs');
 const { validateTimingReport } = require('./live_timing_validation.cjs');
-const output = process.argv[2];
+const output = path.resolve(process.env.LIVE_TIMING_OUTPUT || process.argv[2]);
+const statusFile = path.resolve(process.env.LIVE_TIMING_STATUS || path.join(path.dirname(output), 'status.json'));
 const budget = captureBudget(840000, 120000);
 const started = Date.now();
 let lastProgress = started, lastFrames = -1;
 let progress = null;
 const recent = [];
 mkdirSync(path.dirname(output), { recursive: true });
+mkdirSync(path.dirname(statusFile), { recursive: true });
 const persist = (outcome, error = null) => {
   const state = { outcome, error, budget, wallSeconds: (Date.now() - started) / 1000, progress, browser: recent };
-  writeFileSync(path.join(path.dirname(output), 'status.json'), JSON.stringify(state, null, 2));
+  writeFileSync(statusFile, JSON.stringify(state, null, 2));
   return state;
 };
 const annotate = (level, title, text) => {
@@ -52,8 +54,8 @@ app.whenReady().then(async () => {
       progress: window.__liveTimingProgress ?? null,
       error: window.__liveTimingError ?? null,
     })`);
-    if (status.error) throw new Error(`Game boot failed: ${status.error}`);
     progress = status.progress;
+    if (status.error) throw new Error(`Game boot failed: ${status.error}`);
     if (Number.isInteger(progress?.frames) && progress.frames > lastFrames) {
       lastFrames = progress.frames;
       lastProgress = Date.now();
