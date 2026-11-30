@@ -4408,7 +4408,8 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     GamePlayer *p = &game.players[0][me];
     AnimState *s = &as[me];
     float head;
-    static float phaseMark = -1;
+    static float previousPhase, walkProgress;
+    static int previousClip, walkSamples;
     if (frame == 1) {
         newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
         gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
@@ -4487,9 +4488,21 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         if (head < 1.15f) motionBad("head has folded");
         if (boneHead >= 0 && s->pose[boneHead].translation.x != s->pose[boneHead].translation.x) motionBad("pose not finite");
     }
-    if (frame == 80) phaseMark = s->runPhase;
-    if (frame == 150 && phaseMark >= 0 && s->runPhase < phaseMark + 0.20f)
-        motionBad("gait phase did not advance");
+    /* Sample consecutive drawn walk frames, not endpoints across the walk/jog
+     * transition: matchGaitTransition intentionally reseeds runPhase there. */
+    if (frame == 80) { walkProgress = 0.0f; walkSamples = 0; }
+    if (frame >= 80 && frame <= 110) {
+        if (frame > 80 && s->poseValid && motionLocomotion(s->clip) &&
+            s->clip == previousClip && isfinite(s->runPhase) && isfinite(previousPhase)) {
+            float advance = s->runPhase - previousPhase;
+            if (advance > 0.0f) { walkProgress += advance; ++walkSamples; }
+        }
+        previousPhase = s->runPhase; previousClip = s->clip;
+    }
+    if (frame == 110) {
+        printf("MOTION walk phase progress=%.4f samples=%d\n", walkProgress, walkSamples);
+        if (walkSamples < 15 || walkProgress < 0.20f) motionBad("gait phase did not advance");
+    }
     /* ball in the hands, then jog and sprint with it */
     if (frame == 450) { scenarioCarry(0, me, p->x, p->z); camMode = 5; camSide = 0; }
     if (frame > 450 && frame < 670) {
