@@ -7,8 +7,9 @@
 //           matching (MotionDriver.UpdatePlayer for all 22 players every tick), median of
 //           --reps runs after a warm-up run.  CPU time, not wall time, so other load on the
 //           machine matters less; CI still runs base and head alternately on one runner.
-// gameplay  --matches full 90-minute AI-vs-AI matches at real time (TimeSpeed 1: the game's
-//           default 15x clock simulated only 6 minutes of football per "90 minutes").  The simulation is deterministic, so these
+// gameplay  --matches full AI-vs-AI matches at FC 25's clock (#348: --time-speed, default 7.5 =
+//           6-minute halves, 12 real minutes a match; judged as per-match totals against FC 25
+//           ranges in Tools/benchmark_targets.json).  The simulation is deterministic, so these
 //           numbers only change when the game changes: goals, shots, xG, passes, tackles, fouls,
 //           possession, restarts, and motion-matching quality (clips used, transitions,
 //           contact timing) per match.
@@ -115,10 +116,11 @@ if (mode == "perf")
 else if (mode == "gameplay")
 {
     int matches = int.Parse(Arg(argv, "--matches", "64"));
+    float timeSpeed = float.Parse(Arg(argv, "--time-speed", "7.5"), System.Globalization.CultureInfo.InvariantCulture);
     var per = new List<Dictionary<string, double>>();
     foreach (int seed in Enumerable.Range(4100, matches))
     {
-        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = 1f });
+        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = timeSpeed });
         var s = e.State;
         // Motion matching is driven for the first game minute of the first match only: it
         // costs ~5 ms per frame for 22 players, and the simulation numbers don't depend on it.
@@ -170,6 +172,7 @@ else if (mode == "gameplay")
     }
     var keys = per[0].Keys.ToList();
     result["matches"] = matches;
+    result["time_speed"] = timeSpeed;
     result["per_match_mean"] = keys.ToDictionary(k => k, k => Math.Round(per.Average(m => m[k]), 3));
     result["per_match_min"] = keys.ToDictionary(k => k, k => Math.Round(per.Min(m => m[k]), 3));
     result["per_match_max"] = keys.ToDictionary(k => k, k => Math.Round(per.Max(m => m[k]), 3));

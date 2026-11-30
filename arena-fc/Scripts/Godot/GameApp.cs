@@ -633,8 +633,10 @@ public partial class GameApp : Node3D
         v.AddChild(Ui.Combo(new[] { "5-a-side", "7-a-side", "11v11" }, Options.TeamSize == 5 ? 0 : Options.TeamSize == 7 ? 1 : 2,
             i => Options.TeamSize = i == 0 ? 5 : i == 1 ? 7 : 11));
         v.AddChild(Ui.Lbl("MATCH LENGTH (REAL TIME)", 15, Ui.Sub));
-        v.AddChild(Ui.Combo(new[] { "Short · 4 min", "Standard · 6 min", "Long · 10 min" }, 1,
-            i => Options.TimeSpeed = i == 0 ? 22f : i == 1 ? 15f : 9f));
+        // #348: FC 25 plays 6-minute halves (7.5 match seconds a real second) - the default.
+        v.AddChild(Ui.Combo(new[] { "Short · 6 min", "Standard · 12 min (FC 25)", "Long · 20 min" },
+            Options.TimeSpeed >= 12f ? 0 : Options.TimeSpeed >= 6f ? 1 : 2,
+            i => Options.TimeSpeed = i == 0 ? 15f : i == 1 ? 7.5f : 4.5f));
         v.AddChild(Ui.Lbl("AI DIFFICULTY", 15, Ui.Sub));
         v.AddChild(Ui.Combo(new[] { "Amateur", "Professional", "World class", "Legendary" }, Options.Difficulty, i => Options.Difficulty = i));
         v.AddChild(Ui.Lbl("HOME / AWAY CLUB", 15, Ui.Sub));

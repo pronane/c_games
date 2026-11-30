@@ -1697,8 +1697,11 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     Check("calibration: width out of possession 28-39 m (real 34)", wout is >= 28 and <= 39, $"{wout:0.0}");
     Check("calibration: back line 15-29 m in front of the keeper (real 21)", dl is >= 15 and <= 29, $"{dl:0.0}");
     Check("calibration: carriers are not mobbed (nearest opponent median >= 2 m, real 6.5)", pm >= 2.0, $"{pm:0.00}");
-    Check("calibration: mean running speed <= 3.8 m/s (real 2.1)", sm <= 3.8, $"{sm:0.00}");
-    Check("calibration: sprinting (> 7 m/s) under 7% of the time (real 0.6%)", s7 < .07, $"{s7:P1}");
+    // #348: the target is FC 25's pace (owner), measured from the reference footage over 1-s
+    // spans: mean 3.4 m/s, above 7 m/s 8.3% of the time (real football 2.1 m/s, 0.6%).  These
+    // are instantaneous speeds, so the sprint band allows for bursts inside a second.
+    Check("calibration: mean running speed 2.6-4.2 m/s (FC 25 3.4, real 2.1)", sm is >= 2.6 and <= 4.2, $"{sm:0.00}");
+    Check("calibration: sprinting (> 7 m/s) 3-15% of the time (FC 25 8.3%, real 0.6%)", s7 is >= .03 and <= .15, $"{s7:P1}");
 }
 
 
@@ -3103,18 +3106,20 @@ Section("M6 clip manifest provenance/root velocity");
 
     // AI play: measured on-target and conversion rates and the shot mix.
     int sh = 0, ot = 0, gl = 0; var byKind = new int[11];
-    foreach (int seed in new[] { 3521, 3522, 3523, 3524 })
+    // (#348: six matches of eight minutes - four of six gave as few as 18 shots)
+    foreach (int seed in new[] { 3521, 3522, 3523, 3524, 3525, 3526 })
     {
         var e = new MatchEngine(new MatchOptions { Seed = seed, TimeSpeed = 1f });
-        for (int t = 0; t < 60 * 60 * 6; t++) { e.State.Controlled = -1; e.Step(1f / 60f, PlayerCommand.None); }
+        for (int t = 0; t < 60 * 60 * 8; t++) { e.State.Controlled = -1; e.Step(1f / 60f, PlayerCommand.None); }
         sh += e.State.Shots[0] + e.State.Shots[1]; ot += e.State.ShotsOnTarget[0] + e.State.ShotsOnTarget[1];
         gl += e.State.Score[0] + e.State.Score[1];
         for (int i = 0; i < 11; i++) byKind[i] += e.ShotsByKind[i];
     }
-    Console.WriteLine($"  #352 AI shots over 24 min: {sh} shots, {100f * ot / Math.Max(1, sh):0}% on target, {100f * gl / Math.Max(1, sh):0.0}% scored; mix: " +
+    Console.WriteLine($"  #352 AI shots over 48 min: {sh} shots, {100f * ot / Math.Max(1, sh):0}% on target, {100f * gl / Math.Max(1, sh):0.0}% scored; mix: " +
                       string.Join(", ", Enumerable.Range(0, 11).Where(i => byKind[i] > 0).Select(i => $"{(ShotKind)i} {byKind[i]}")));
-    Check("#352 AI: on target 25-60% (real ~33%), conversion 3-20% (real ~11%)",
-          sh > 20 && ot / (float)sh is >= .25f and <= .60f && gl / (float)sh is >= .03f and <= .20f,
+    // (#348: FC 25 is the yardstick - its matches commonly put 55-60% of shots on target)
+    Check("#352 AI: on target 25-65% (real ~33%, FC 25 ~55%), conversion 3-20% (real ~11%)",
+          sh > 20 && ot / (float)sh is >= .25f and <= .65f && gl / (float)sh is >= .03f and <= .20f,
           $"{ot}/{sh} on target, {gl} goals");
 }
 

@@ -14,6 +14,8 @@ public enum EventKind { Info, Pass, Shot, Save, Goal, Tackle, Foul, Offside, Out
 /// <summary>Phase 2.9 gameplay preset (FC 26-style Authentic/Competitive).
 /// Authentic = measured tempo, realistic tackle accuracy, weather on.
 /// Competitive = faster pace, more forgiving tackles, arcade feel.</summary>
+public enum PaceProfile { Fc25 = 0, RealFootball = 1 }
+
 public enum MatchPreset { Authentic, Competitive }
 
 /// <summary>Phase 3.7 quality preset: Low/Med/High + auto-detect.
@@ -25,6 +27,10 @@ public sealed class MatchOptions
     public int TeamSize = 11;                 // 5, 7 or 11 per side
     public float HalfMinutes = 45f;          // *game* minutes
     public float TimeSpeed = 15f;            // game seconds per real second
+    /// <summary>#348: how fast players move per real second.  Fc25 (default) matches the
+    /// FC 25 reference footage (mean 3.4 m/s, sprinting 8% of the time); RealFootball is
+    /// the tracking-data calibration (mean 2.1 m/s, sprinting 0.6%).</summary>
+    public PaceProfile Pace = PaceProfile.Fc25;
     public int Difficulty = 1;               // 0 easy .. 3 legendary
     public int Seed = 2026;
     public bool Offside = true;
@@ -1900,6 +1906,9 @@ public sealed partial class MatchEngine
                                : 0f;
                     else if (tac?.Role == "cover" && exposed && dBall < 2.0f) perSec = .14f;
                     if (front < -.3f) perSec *= .30f;                     // from behind: hold off
+                    // #348: at FC 25 pace defenders reach the carrier more often; the same
+                    // per-second rate then meant ~46 tackles and ~33 fouls a match.
+                    if (Options.Pace == PaceProfile.Fc25) perSec *= .62f;
                     if (Rng.Next() < perSec * .13f)
                         AttemptTackle(p);
                 }
@@ -3382,12 +3391,14 @@ public sealed partial class MatchEngine
             bool pressingSprint = p.Pressing && dist > 7f;
             bool urgent = pressingSprint || (p.RunType == 5 && State.Ball.Owner >= 0)
                           || (State.Ball.Owner < 0 && Mx.FlatDist(p.Target, BallFocus()) < 3f);
-            sprint = !human && (dist > (urgent ? 5f : 24f) || pressingSprint) && p.Stamina > .25f;
+            bool fc25 = Options.Pace == PaceProfile.Fc25;
+            sprint = !human && (dist > (urgent ? (fc25 ? 4f : 5f) : (fc25 ? 14f : 24f)) || pressingSprint) && p.Stamina > .25f;
             if (!urgent && !sprint && wish.LengthSquared() > 0f)
             {
                 // Arrival in real units: walk (<2 m away), jog (~2.5-3.5 m/s up to 10 m),
                 // run (~5 m/s) to 20 m; sprint beyond (above).
                 float want = dist < 2f ? 1.0f + dist * .35f : dist < 10f ? 2.2f + (dist - 2f) * .16f : 3.5f + MathF.Min(1f, (dist - 10f) / 10f) * 1.6f;
+                if (fc25 && !p.IsKeeper) want *= 1.28f;     // #348: FC 25 jogs and runs quicker (keepers still shuffle)
                 float top = p.MaxSpeed * Mx.Lerp(.72f, 1f, p.Stamina);
                 wish *= MathF.Min(1f, want / MathF.Max(1f, top));
             }
