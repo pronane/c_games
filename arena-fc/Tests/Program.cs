@@ -942,7 +942,8 @@ Check("the added time is reported as played", MathF.Abs(stEng.State.Clock - 90f)
 
 // Persistence
 var save = new SaveGame();
-var saveOpts = new MatchOptions { TeamSize = 7, Difficulty = 2, HomeClub = 3, AwayClub = 5, TimeSpeed = 21f };
+var saveOpts = new MatchOptions { TeamSize = 7, Difficulty = 2, HomeClub = 3, AwayClub = 5, TimeSpeed = 21f,
+    Pace = PaceProfile.RealFootball };
 var saveTactics = new Tactics { Mentality = Mentality.VeryAttacking, PressingIntensity = .8f, Width = .3f };
 save.Settings.CopyFrom(saveOpts, saveTactics);
 save.Tournament = new TournamentSystem(5);
@@ -960,6 +961,10 @@ var loadedOpts = new MatchOptions();
 var loadedTactics = new Tactics();
 roundTrip.Settings.ApplyTo(loadedOpts, loadedTactics);
 Check("settings apply back onto match options", loadedOpts.TeamSize == 7 && loadedTactics.Mentality == Mentality.VeryAttacking);
+Check("the game-pace choice survives a save/load", loadedOpts.Pace == PaceProfile.RealFootball, $"{loadedOpts.Pace}");
+var oldPaceOpts = new MatchOptions { Pace = PaceProfile.RealFootball };
+SaveGame.FromJson("{\"Settings\":{\"TeamSize\":11}}").Settings.ApplyTo(oldPaceOpts, new Tactics());
+Check("an older save without a pace plays at FC 25 pace", oldPaceOpts.Pace == PaceProfile.Fc25);
 Check("tactics survive a save/load", MathF.Abs(loadedTactics.PressingIntensity - .8f) < 1e-4f);
 Check("the tournament survives a save/load", roundTrip.Tournament != null && roundTrip.Tournament!.PlayerTeam == "England" &&
       roundTrip.Tournament.PlayedCount == save.Tournament.PlayedCount && roundTrip.Tournament.Groups.Count == 4,
@@ -974,6 +979,10 @@ Check("recent results survive a save/load", roundTrip.RecentResults.Count == 1 &
 Check("a corrupt save degrades to a fresh game",
       SaveGame.FromJson("{ not json").Version == SaveGame.CurrentVersion &&
       SaveGame.FromJson("null").Settings.TeamSize == 11);
+var badPace = SaveGame.FromJson("{\"Settings\":{\"Pace\":7}}");
+var badPaceOpts = new MatchOptions();
+badPace.Settings.ApplyTo(badPaceOpts, new Tactics());
+Check("an unknown pace in a save falls back to FC 25", badPaceOpts.Pace == PaceProfile.Fc25);
 var clampSave = SaveGame.FromJson("{\"Settings\":{\"TeamSize\":4,\"HomeClub\":99,\"AwayClub\":99}}");
 clampSave.Normalize();
 var clampOpts = new MatchOptions();

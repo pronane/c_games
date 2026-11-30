@@ -96,6 +96,92 @@
       ]
     }
   },
+  "gameplay_real": {
+    "goals": {
+      "tolerance": 1.8,
+      "real": [
+        2.0,
+        3.5
+      ]
+    },
+    "shots": {
+      "tolerance": 10.1,
+      "real": [
+        20,
+        30
+      ]
+    },
+    "shots_on_target": {
+      "tolerance": 8.1,
+      "real": [
+        7,
+        11
+      ]
+    },
+    "xg": {
+      "tolerance": 1.9,
+      "real": [
+        2.2,
+        3.4
+      ]
+    },
+    "passes": {
+      "tolerance": 26.5,
+      "real": [
+        700,
+        1100
+      ]
+    },
+    "tackles": {
+      "tolerance": 24.8,
+      "real": [
+        25,
+        45
+      ]
+    },
+    "fouls": {
+      "tolerance": 3.2,
+      "real": [
+        16,
+        26
+      ]
+    },
+    "cards": {
+      "tolerance": 1.5,
+      "real": [
+        2,
+        5
+      ]
+    },
+    "corners": {
+      "tolerance": 2.65,
+      "real": [
+        8,
+        12
+      ]
+    },
+    "offsides": {
+      "tolerance": 2.8,
+      "real": [
+        2,
+        6
+      ]
+    },
+    "possession_home_pct": {
+      "tolerance": 1.0,
+      "real": [
+        40,
+        60
+      ]
+    },
+    "out_of_play": {
+      "tolerance": 8.0,
+      "real": [
+        55,
+        80
+      ]
+    }
+  },
   "must": {
     "finished": {
       "min": 1,
@@ -132,5 +218,6 @@
       "label": "carried ball stays within 3 m at pace (p95)"
     }
   },
-  "_doc_gameplay": "#348 (owner): gameplay is judged as per-match totals at FC 25's clock (TimeSpeed 7.5, 6-minute halves, 12 real minutes a match). 'fc25' bands are PROVISIONAL typical FC 25 match totals (6-min halves vs World Class AI) - not yet measured; replace them from FC 25 Match Facts screenshots. Tolerances = 0.53 x per-match sd over 64 matches at TimeSpeed 7.5 (3 standard errors of a difference); cards floored at 0.3."
+  "_doc_gameplay": "#348 (owner): gameplay is judged as per-match totals at FC 25's clock (TimeSpeed 7.5, 6-minute halves, 12 real minutes a match). 'fc25' bands are PROVISIONAL typical FC 25 match totals (6-min halves vs World Class AI) - not yet measured; replace them from FC 25 Match Facts screenshots. Tolerances = 0.53 x per-match sd over 64 matches at TimeSpeed 7.5 (3 standard errors of a difference); cards floored at 0.3.",
+  "_doc_gameplay_real": "Real-football pace profile (PaceProfile.RealFootball), run side by side with FC 25: Bench gameplay --profile real, 64 full 90-minute matches at real time (TimeSpeed 1). 'real' is roughly what a top-flight match produces (EPL-style averages). Bands and tolerances are the v1 yardstick of 29 Nov 2026 (#410): each tolerance is 3 standard errors of a 64-vs-64 difference. A change fails if it moves a stat further from its band than the base was, by more than the tolerance. An eFootball 25 profile gets its own section when its footage is measured."
 }
