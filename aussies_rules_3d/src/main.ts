@@ -83,6 +83,7 @@ class Game {
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
   private captureTick = 0;
+  private menuHistory: { ticks: number; view: string; position: number[] } | null = null;
   private canopyCapture?: ReturnType<typeof createCanopyCapture>;
   private capturePresentationReady = false;
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
@@ -201,6 +202,18 @@ class Game {
     this.startAttract();
     this.menus.show('title');
     if (AB_MATCH || LIVE_TIMING) {
+      const history = AB_PARAMS?.get('menu_ticks');
+      if (history !== null && history !== undefined) {
+        if (!AB_MANUAL || !AB_MATCH || !['0','600','1200'].includes(history))
+          throw new Error('Invalid manual menu history');
+        const ticks = Number(history);
+        for (let i = 0; i < ticks; i++) {
+          this.captureTick++;
+          this.stepAttract(1 / 60);
+        }
+        if (ticks) this.menuHistory = { ticks, view: this.broadcast.view,
+          position: this.world.camera.position.toArray() };
+      }
       this.startMatch();
       if (AB_MATCH && isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
       if (AB_MATCH && isAerialFixture(AB_FIXTURE)) setupAerialFixture(this.sim!, AB_FIXTURE);
@@ -277,6 +290,7 @@ class Game {
           console.log(captureVisibilityLine(ballNdc.toArray(), playerNdc?.toArray() ?? null));
         }
         const state = { fixture: AB_FIXTURE || 'match', simulationSeconds: this.captureTick / 60,
+          menuHistory: this.menuHistory,
           aerial: isAerialFixture(AB_FIXTURE) ? aerialObservation(this.sim!, this.captureTick) : null,
           events: this.captureEvents.slice(),
           possession: { holderId: b.holderId, mode: b.mode },
