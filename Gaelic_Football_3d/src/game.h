@@ -69,6 +69,8 @@ typedef enum GameEvent {
     GAME_EVENT_KEEPER_SAVE,     /* goalkeeper saved / parried an open-play shot */
     GAME_EVENT_POST_HIT,        /* ball struck upright post or crossbar */
     GAME_EVENT_SHOULDER_BARGE,  /* legal shoulder contact jarred ball loose / stumbled */
+    GAME_EVENT_ADVANTAGE,       /* referee playing advantage after a foul */
+    GAME_EVENT_ADVANTAGE_CALLBACK, /* advantage did not accrue; called back for free */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -194,6 +196,12 @@ typedef struct GaelicRoleProfile {
     float tackle_reach_scale;
 } GaelicRoleProfile;
 
+typedef struct GaelicCountyProfile {
+    float speed_scale;
+    float kick_power_scale;
+    float stamina_drain_scale;
+} GaelicCountyProfile;
+
 typedef enum GameAiIntent {
     GAME_AI_NONE = 0,
     GAME_AI_HOLD_RESTART,
@@ -318,6 +326,13 @@ typedef struct GameState {
     int two_v_two_throw_in;     /* 1 = 2v2 midfield throw-in contest */
     int keeper_sweeper;         /* 1 = keeper sweeps loose balls inside 20 m */
     int shoulder_barge;         /* 1 = legal shoulder barge & stumble physics */
+    /* #585/#586 referee advantage window & penalty keeper rush state (0 off in baseline) */
+    int advantage_enabled;      /* 1 = technical fouls play advantage before whistle */
+    int advantage_team;         /* -1 none, 0/1 team currently playing advantage */
+    float advantage_time;       /* countdown seconds remaining in advantage window */
+    float advantage_x, advantage_z; /* spot of original foul for call-back free */
+    int advantage_foul;         /* GameFoul held during advantage */
+    int penalty_keeper_rush;    /* 1 = penalty keeper is rushing off the line */
     /* Notification only; ball flight is already authoritative in game state. */
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
@@ -330,6 +345,7 @@ void game_apply_canonical_action_timing(void);
 float game_action_duration(int action);
 float game_action_contact(int action);
 GaelicRoleProfile game_role_profile(int player_index);
+GaelicCountyProfile game_county_profile(int county_index);
 int game_carrier_steps(const GameState *game);
 int game_step_ring(const GameState *game);
 int game_solo_rhythm_due(const GameState *game);

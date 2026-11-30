@@ -2036,6 +2036,149 @@ static void test_two_v_two_throw_in_and_keeper_sweeper(void)
     assert(game_role_profile(7).speed_scale > game_role_profile(1).speed_scale);
 }
 
+static void test_county_profile_differences(void)
+{
+    GaelicCountyProfile fast = game_county_profile(2);
+    GaelicCountyProfile durable = game_county_profile(3);
+    GameState a, b;
+    GameInput in = {0};
+
+    assert(fast.speed_scale > durable.speed_scale);
+    assert(fast.stamina_drain_scale > durable.stamina_drain_scale);
+
+    game_init(&a);
+    game_set_teams(&a, 2, 0, 9);
+    a.use_role_profiles = 1;
+    a.restart_pending = 0;
+    a.players[0][9].x = 70.0f; a.players[0][9].z = 42.5f;
+
+    game_init(&b);
+    game_set_teams(&b, 3, 0, 9);
+    b.use_role_profiles = 1;
+    b.restart_pending = 0;
+    b.players[0][9].x = 70.0f; b.players[0][9].z = 42.5f;
+
+    in.move_x = 1.0f; in.sprint = 1;
+    for (int i = 0; i < 60; i++) {
+        game_update(&a, in, 1.0f / 60.0f);
+        game_update(&b, in, 1.0f / 60.0f);
+    }
+    assert(a.players[0][9].x > b.players[0][9].x);
+    assert(b.players[0][9].stamina > a.players[0][9].stamina);
+}
+
+static void test_advantage_play_on_and_callback(void)
+{
+    GameState game;
+    GameInput in = {0};
+
+    game_init(&game);
+    game.advantage_enabled = 1;
+    game.restart_pending = 0;
+    game.selected_player = 9;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 65.0f; game.players[0][9].z = 42.5f;
+    game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
+    assert(game.event == GAME_EVENT_ADVANTAGE);
+    assert(game.advantage_team == 0);
+    assert(!game.restart_pending);
+
+    /* Advancing >= 8 m clears advantage cleanly without stopping play. */
+    in.move_x = 1.0f; in.sprint = 1;
+    for (int i = 0; i < 90 && game.advantage_team >= 0; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.advantage_team == -1);
+    assert(!game.restart_pending);
+
+    /* Stalling without headway calls it back for the free kick. */
+    game_init(&game);
+    game.advantage_enabled = 1;
+    game.restart_pending = 0;
+    game.selected_player = 9;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 65.0f; game.players[0][9].z = 42.5f;
+    game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
+    assert(game.advantage_team == 0);
+    in = (GameInput){0};
+    for (int i = 0; i < 180 && !game.restart_pending; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.restart_pending && game.restart_type == GAME_RESTART_FREE);
+    assert(game.event == GAME_EVENT_ADVANTAGE_CALLBACK);
+}
+
+static void test_penalty_keeper_rush_mindgames(void)
+{
+    GameState game;
+    GameInput home_in = {0}, away_in = {0};
+
+    game_init(&game);
+    game.keeper_sweeper = 1;
+    game.restart_pending = 0;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = GAME_PITCH_LENGTH - 12.0f;
+    game.players[0][9].z = GAME_PITCH_WIDTH * 0.5f;
+    game_force_foul(&game, 1, 2, GAME_FOUL_TECHNICAL);
+    assert(game.restart_pending && game.restart_type == GAME_RESTART_PENALTY);
+
+    away_in.jockey = 1; away_in.move_z = -0.8f;
+    for (int i = 0; i < 90; i++)
+        game_update_two(&game, &home_in, &away_in, 1.0f / 60.0f);
+    assert(game.penalty_keeper_rush == 1);
+    assert(game.keeper_guess == -1);
+    assert(game.players[1][0].x < GAME_PITCH_LENGTH - 1.5f);
+    assert(game.players[1][0].x >= GAME_PITCH_LENGTH - 3.25f);
+}
+
+static void test_short_kickout_corner_back_lanes(void)
+{
+    GameState game;
+    GameInput in = {0};
+
+    game_init(&game);
+    game.keeper_sweeper = 1;
+    game.restart_pending = 1;
+    game.restart_type = GAME_RESTART_KICKOUT;
+    game.ball_team = 0; game.ball_player = 0;
+    game.players[0][1].x = 24.0f; game.players[0][1].z = 35.0f;
+    game.players[0][3].x = 24.0f; game.players[0][3].z = 50.0f;
+    for (int i = 0; i < 120; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.players[0][1].z < 22.0f);
+    assert(game.players[0][3].z > 63.0f);
+    assert(game_distance_to_goal(1, game.players[0][1].x, game.players[0][1].z) >= GAME_SCORING_ARC);
+    assert(game_distance_to_goal(1, game.players[0][3].x, game.players[0][3].z) >= GAME_SCORING_ARC);
+}
+
+static void test_fist_pass_aloft_longer_handpass(void)
+{
+    GameState short_g, long_g;
+    GameInput in = {0};
+
+    game_init(&short_g);
+    short_g.use_role_profiles = 1;
+    short_g.restart_pending = 0;
+    short_g.selected_player = 9;
+    short_g.ball_team = 0; short_g.ball_player = 9;
+    short_g.players[0][9].x = 70.0f; short_g.players[0][9].z = 42.5f;
+    short_g.players[0][9].facing_x = 1.0f; short_g.players[0][9].facing_z = 0.0f;
+    short_g.players[0][11].x = 75.0f; short_g.players[0][11].z = 42.5f;
+
+    long_g = short_g;
+    long_g.players[0][11].x = 87.0f; long_g.players[0][11].z = 42.5f;
+
+    in.handpass = 1; in.move_x = 1.0f;
+    game_update(&short_g, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && short_g.ball_team >= 0; i++)
+        game_update(&short_g, (GameInput){0}, 1.0f / 60.0f);
+
+    game_update(&long_g, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && long_g.ball_team >= 0; i++)
+        game_update(&long_g, (GameInput){0}, 1.0f / 60.0f);
+
+    assert(short_g.ball.in_flight && long_g.ball.in_flight);
+    assert(long_g.ball.velocity_y > short_g.ball.velocity_y + 0.5f);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2104,6 +2247,11 @@ int main(void)
     test_pass_assist_modes_and_kick_types();
     test_shielding_shoulder_barge_and_stumble();
     test_two_v_two_throw_in_and_keeper_sweeper();
+    test_county_profile_differences();
+    test_advantage_play_on_and_callback();
+    test_penalty_keeper_rush_mindgames();
+    test_short_kickout_corner_back_lanes();
+    test_fist_pass_aloft_longer_handpass();
     puts("Core game tests passed.");
     return 0;
 }
