@@ -53,6 +53,8 @@ def _extract_provenance(clip_data: dict[str, Any] | None, starter_lic: dict[str,
             "source_url": str(lic.get("source_url") or "").strip(),
             "notes": str(lic.get("notes") or "").strip(),
         }
+    if is_owned:
+        raise ManifestValidationError(f"Owned clip {clip_name!r} rejected: missing explicit licence object")
     return {
         "origin": "procedural_starter",
         "source": f"sprite_forge/motion_library/{clip_name}",
@@ -245,7 +247,7 @@ def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True) 
                 raise ManifestValidationError(
                     f"Clip {cid!r} rejected: incomplete provenance/licence (spdx={spdx!r}, origin={origin!r})"
                 )
-            if redist in ("no", "forbidden", ""):
+            if redist != "yes":
                 raise ManifestValidationError(f"Clip {cid!r} rejected: redistribution={redist!r}")
 
 

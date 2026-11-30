@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import json
+from tempfile import TemporaryDirectory
 import sys
 from pathlib import Path
 
@@ -62,6 +64,36 @@ def test_rejects_missing_provenance_or_licence() -> None:
         pass
 
 
+def test_owned_clip_cannot_inherit_starter_licence() -> None:
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        sf = root / "sprite_forge"
+        for name in ("game_packs", "motion_library", "motion_library_owned"):
+            (sf / name).mkdir(parents=True)
+        (sf / "game_packs/gaelic.json").write_text(json.dumps({"moves": [{"name": "idle"}]}))
+        (sf / "motion_library/licence.json").write_text(json.dumps({"spdx": "CC0-1.0", "redistribution": "yes"}))
+        owned = sf / "motion_library_owned/mz_gaelic_idle.json"
+        owned.write_text(json.dumps({"duration": 1}))
+        try:
+            M.build_sport_manifest("gaelic", repo_root=root)
+        except M.ManifestValidationError as exc:
+            assert "mz_gaelic_idle" in str(exc) and "explicit licence" in str(exc)
+        else:
+            raise AssertionError("Owned asset inherited unrelated starter licence")
+        owned.write_text(json.dumps({"duration": 1, "licence": {"spdx": "LicenseRef-Example", "redistribution": "unknown"}}))
+        try:
+            M.validate_manifest(M.build_sport_manifest("gaelic", repo_root=root))
+        except M.ManifestValidationError as exc:
+            assert "redistribution='unknown'" in str(exc)
+        else:
+            raise AssertionError("Unknown redistribution was treated as permission")
+        owned.unlink()
+        fallback = M.build_sport_manifest("gaelic", repo_root=root)
+        M.validate_manifest(fallback)
+        assert fallback["clips"][0]["clip_path"] == ""
+        assert fallback["clips"][0]["provenance"]["licence_spdx"] == "CC0-1.0"
+
+
 def test_root_motion_is_never_fabricated() -> None:
     man = M.build_sport_manifest("gaelic", repo_root=REPO_ROOT)
     for clip in man["clips"]:
@@ -74,5 +106,6 @@ def test_root_motion_is_never_fabricated() -> None:
 if __name__ == "__main__":
     test_import_all_four_sports()
     test_rejects_missing_provenance_or_licence()
+    test_owned_clip_cannot_inherit_starter_licence()
     test_root_motion_is_never_fabricated()
     print("Shared arena_motion manifest tests passed.")
