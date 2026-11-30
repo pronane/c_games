@@ -49,7 +49,9 @@ it(`retains near-wing scale and local canopy-edge placement at x=${x}, aspect=${
   const coverage=projectedCoverage(triangles,{left:feet.x-0.04,right:feet.x+0.04,
     bottom:Math.min(feet.y,head.y),top:Math.max(feet.y,head.y)});
   console.log(JSON.stringify({x,aspect,canopyCoverage:coverage}));
-  // Diagnostic only: no invented acceptance threshold for scenery coverage.
+  // Narrow static regression budget, NOT a general visual acceptance threshold.
+  // Baseline was 12.7–23.1%; keep all existing visibility/scale gates too.
+  expect(coverage.screenFraction).toBeLessThan(0.06);
   expect(coverage.coveredSamples).toBeGreaterThan(0);
   expect(coverage.screenFraction).toBeLessThanOrEqual(1);
   expect(canopy.y).toBeLessThan(-0.4);

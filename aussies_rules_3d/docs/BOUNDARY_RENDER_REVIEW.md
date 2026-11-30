@@ -131,3 +131,25 @@ and ignores invalid resize dimensions to retain the last valid drawing buffer
 and projection. Normal resizes remain unchanged. Strict evidence validation is
 retained. The exact cause of the separate tackle capture failure is not yet
 proven; it must not be declared fixed solely from this projection repair.
+
+## Infield-aim candidate (after #579)
+
+Near-wing broadcast look target now blends up to 6m infield, using the existing
+z=40→70 blend and existing temporal easing. No lens, position, stadium visibility,
+simulation or subject-fit safety margin changes. This aims to keep foreground
+benches low without shrinking action. Subject fitting remains authoritative.
+
+Static x=-10/0/10 ×16:9/4:3 canopy footprint changes from **12.7–23.1%** to
+**1.3–4.9%**. These six narrowly defined regressions now require <6% coverage,
+while retaining the >36px reference player height, local edge, outside-boundary
+position, landing and context assertions. Old camera fails all six new coverage
+assertions; candidate passes. This budget is not general visual acceptance.
+
+Eight additional moving boundary tests (two fixtures × two seeds × two aspects)
+check every paired tick through six seconds for landing/context visibility,
+outside-boundary camera and finite projection. Fresh full local verification:
+289 tests pass, three existing skips, all five checks pass.
+
+Rendered CI must still establish actual moving coverage reduction, action/HUD
+readability, and acceptable lens/aim transitions. Do not extrapolate static
+measurements to the boundary source's 19.6%/24.9% peaks or claim contact sign-off.
