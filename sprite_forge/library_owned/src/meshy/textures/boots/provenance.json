@@ -1,0 +1,30 @@
+{
+ "part": "boots",
+ "identity": null,
+ "mesh": "v0_boots",
+ "mesh_sha256": "66a0e213aa31e3bae883b0e8f79a4e4848c3307e4791e47410626e3fd5728dd6",
+ "triangles": 4590,
+ "source_glb": "../arena-fc/Data/models/soccer_player.glb",
+ "task_id": "01a22bdc-96db-72b7-96ed-e0d0e9134ecc",
+ "consumed_credits": 10,
+ "ai_model": "latest",
+ "texture_resolution": "2k",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "prompt": "Football boots, smooth synthetic upper with a light textured grip pattern, stitched toe box, laces, a moulded stud plate underneath, slight creasing over the toes. Plain off-white, a single even colour, no logos, no brand stripes, no text.",
+ "maps": {
+  "base_color": "base_color.png",
+  "metallic": "metallic.png",
+  "roughness": "roughness.png",
+  "normal": "normal.png"
+ },
+ "finished_at": 1796032237042,
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own mesh and UVs; the owner holds the rights and allows it in this project's repo and builds."
+ }
+}

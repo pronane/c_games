@@ -17,7 +17,13 @@ On the Gaelic squad GLB (MakeHuman game skeleton, skin-tight clothes, boots that
     waistband none; it is written as TEXCOORD_1 and reads back
  10 keeper garments (v11.37): a base layer covering the arms from inside the short sleeve to the wrist,
     gloves covering the whole hand and overlapping the sleeve at the cuff
- 11 clips_from (v11.38): replace_parts takes the clips of another GLB of the same skeleton"""
+ 11 clips_from (v11.38): replace_parts takes the clips of another GLB of the same skeleton
+ 12 no torso balloon (#546): away from the cuffs the shirt stays within max_standoff of the skin, and only
+    cuffs and leg hems flare - the collar and the waistband are held
+ 13 FC 25 look maps (#546): decal islands (crest, numbers, name) sit on the shirt's and the shorts' own panels;
+    the decal atlas has its crest slots and glyphs; kit maps cover only their garment's rect (KHR_texture_transform),
+    the detail is grey around 0.5, the normal map is unit length with folds inside the islands and flat gutters,
+    cloth ORM is dielectric; mip chains keep normals unit length and alpha coverage; DDS headers read back"""
 from __future__ import annotations
 
 import json
@@ -26,6 +32,7 @@ import sys
 import tempfile
 
 import numpy as np
+from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -177,6 +184,94 @@ def main():
         img = KD.paint("hoops", "#15803d", "#ffffff", "#111827", number=7, name="O'NEILL", size=512)
         a = np.asarray(img)
         rec("painted kit has the colours and a print", a.shape == (512, 512, 3) and len(np.unique(a.reshape(-1, 3), axis=0)) > 50)
+    # 12 the torso balloon (#546)
+    from scipy.spatial import cKDTree
+    jg = next(g for g in T.soccer_garments() if g.name == "jersey")
+    js = out["jersey"]
+    s, found = T.skin_standoff(js.V, T.vertex_normals(js.V, js.F), parts["body"], J=js.J, W=js.W)
+    loops = [lp for lp in T.boundary_loops(js.F) if len(lp) >= 8]
+    far = np.min(np.stack([cKDTree(js.V[lp]).query(js.V)[0] for lp in loops], 1), 1) > jg.flare_len
+    m = found & far & (s > 0)
+    rec("no torso balloon: shirt within max_standoff of the skin away from the openings",
+        m.sum() > 200 and np.percentile(s[m], 95) < jg.max_standoff + .003,
+        "p95 %.1f mm (cap %.0f mm, %d verts)" % (np.percentile(s[m], 95) * 1e3, jg.max_standoff * 1e3, m.sum()))
+    top = max(loops, key=lambda lp: js.V[lp, 1].mean())
+    near_top = cKDTree(js.V[top]).query(js.V)[0] < .03
+    rec("the collar is held, not flared", np.percentile(s[near_top & found & (s > 0)], 95) < jg.max_standoff + .006,
+        "p95 %.1f mm" % (np.percentile(s[near_top & found & (s > 0)], 95) * 1e3))
+    # 13 look maps (#546)
+    from sforge import lookmaps as LM
+    lay = LM.decal_layout()
+    def inside(r, panels):
+        return any(r[0] >= T.LAYOUT[p][0] - 1e-9 and r[1] >= T.LAYOUT[p][1] - 1e-9 and r[2] <= T.LAYOUT[p][2] + 1e-9
+                   and r[3] <= T.LAYOUT[p][3] + 1e-9 for p in panels)
+    isl = lay["islands"]
+    rec("decal islands sit on their garment's panels", set(isl) == set(T.PRINT) and
+        all(inside(v["uv"], LM.GARMENTS[v["garment"]]) for v in isl.values()) and isl["back_number"]["garment"] == "jersey"
+        and isl["shorts_number"]["garment"] == "shorts", {k: v["garment"] for k, v in isl.items()})
+    cover = {}
+    for k, v in isl.items():
+        gp = out[v["garment"]]
+        x0, y0, x1, y1 = v["uv"]
+        mask, _ = LM.raster(np.c_[gp.UV[:, 0] * 512, gp.UV[:, 1] * 512], gp.F, (512, 512))
+        cover[k] = float(mask[int(y0 * 512):int(np.ceil(y1 * 512)), int(x0 * 512):int(np.ceil(x1 * 512))].mean())
+    rec("every decal island is covered by the tailored garment's own UV triangles", min(cover.values()) > .9, cover)
+    sl = list(lay["slots"].values())
+    rec("decal slots fill the atlas without overlapping", all(0 <= a[0] < a[2] <= 1 and 0 <= a[1] < a[3] <= 1 for a in sl)
+        and not any(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3] for i, a in enumerate(sl) for b in sl[i + 1:]))
+    with tempfile.TemporaryDirectory() as td:
+        LM.DECAL_SIZE, keep = 512, LM.DECAL_SIZE
+        try:
+            LM.decal_atlas(td)
+        finally:
+            LM.DECAL_SIZE = keep
+        da = np.asarray(Image.open(os.path.join(td, "decal_atlas.png")))
+        rec("decal atlas: four crests and the glyph sheet, alpha only where there is ink",
+            da.shape == (512, 512, 4) and all(da[:128, i * 128:(i + 1) * 128, 3].mean() > 40 for i in range(4))
+            and da[128:, :, 3].mean() > 10 and da[128:, :, 3].min() == 0)
+        meshy = os.path.join(td, "meshy")
+        rng = np.random.default_rng(0)
+        for g in LM.GARMENTS:
+            os.makedirs(os.path.join(meshy, g))
+            Image.fromarray((150 + rng.normal(0, 20, (256, 256, 3))).clip(0, 255).astype(np.uint8)).save(os.path.join(meshy, g, "base_color.png"))
+            Image.new("RGB", (256, 256), (128, 128, 255)).save(os.path.join(meshy, g, "normal.png"))
+            Image.new("L", (256, 256), 150).save(os.path.join(meshy, g, "roughness.png"))
+            Image.new("L", (256, 256), 40).save(os.path.join(meshy, g, "metallic.png"))
+        meta = LM.kit_maps(meshy, os.path.join(td, "maps"), {g: out[g] for g in LM.GARMENTS},
+                           sizes={g: 256 for g in LM.GARMENTS}, log=lambda *a: None)
+        gm = meta["garments"]
+        tt = gm["shorts"]["KHR_texture_transform"]; r = gm["shorts"]["rect"]
+        rec("kit maps: one set per garment, each its garment's rect mapped onto the whole map",
+            set(gm) == set(LM.GARMENTS) and np.allclose([r[0] * tt["scale"][0] + tt["offset"][0], r[2] * tt["scale"][0] + tt["offset"][0]], [0, 1])
+            and tuple(gm["jersey"]["size"]) == (256, 192), (r, tt, gm["jersey"]["size"]))
+        jd = np.asarray(Image.open(os.path.join(td, "maps", "jersey_detail.png")), np.float32) / 255
+        jn = np.asarray(Image.open(os.path.join(td, "maps", "jersey_normal.png")), np.float32) / 255 * 2 - 1
+        jo = np.asarray(Image.open(os.path.join(td, "maps", "jersey_orm.png")), np.float32) / 255
+        rect = LM.garment_rect("jersey")
+        uvp = np.c_[(out["jersey"].UV[:, 0] - rect[0]) / (rect[2] - rect[0]) * 256, (out["jersey"].UV[:, 1] - rect[1]) / (rect[3] - rect[1]) * 192]
+        jm, _ = LM.raster(uvp, out["jersey"].F, (256, 192))
+        ln = np.linalg.norm(jn, axis=-1)
+        gut = ~(LM.dilate(jm.astype(np.float32), jm, 8) > .5)
+        rec("jersey maps: grey detail ~0.5, unit normals, folds in the islands, flat gutters, dielectric ORM",
+            jd.ndim == 2 and abs(float(jd[jm].mean()) - .5) < .05 and np.abs(ln - 1).max() < .03
+            and float((1 - jn[..., 2])[jm].max()) > .01 and (not gut.any() or float((1 - jn[..., 2])[gut].max()) < .01)
+            and float(jo[..., 2].max()) <= .05 + 1 / 255 and gm["jersey"]["fold_amplitude_m"] > .001,
+            "detail %.3f fold %.1f mm" % (float(jd[jm].mean()), gm["jersey"]["fold_amplitude_m"] * 1e3))
+        lv = LM.mip_chain(np.dstack([jn * .5 + .5]), "normal")
+        rec("normal mips stay unit length down to 1x1", len(lv) == 9 and lv[-1].shape[:2] == (1, 1)
+            and all(np.abs(np.linalg.norm(l[..., :3] * 2 - 1, axis=-1) - 1).max() < 1e-3 for l in lv[1:]))
+        card = np.zeros((128, 128, 4), np.float32); card[..., :3] = .4
+        xx, yy = np.meshgrid(np.arange(128), np.arange(128))
+        card[..., 3] = (np.abs((xx % 6) - 2.5) < 1.5 * (1 - yy / 160)) * 1.0      # strands thinning to their tips
+        c0 = float((card[..., 3] > .5).mean())
+        cl = LM.mip_chain(card, "coverage")
+        naive = LM.mip_chain(card, "linear")
+        rec("alpha-tested cards keep their coverage in the mips (a plain average loses it)",
+            all(abs(float((l[..., 3] > .5).mean()) - c0) < .1 for l in cl[:6])
+            and float((naive[3][..., 3] > .5).mean()) < c0 - .15,
+            ([round(float((l[..., 3] > .5).mean()), 2) for l in cl[:6]], round(c0, 2)))
+        LM.write_dds(os.path.join(td, "t.dds"), lv)
+        rec("DDS carries the whole mip chain", LM.read_dds_levels(os.path.join(td, "t.dds")) == (256, 192, 9))
     fails = [r for r in R if not r[1]]
     print("\n%d checks, %d failed" % (len(R), len(fails)))
     return 1 if fails else 0

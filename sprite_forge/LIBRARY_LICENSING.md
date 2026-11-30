@@ -77,6 +77,11 @@ have checked those terms.
   * v11.41: `motion_library_owned/` holds Text to Motion clips made on the project owner's paid plan. The owner
     holds the rights and allows them in this repo and its builds (`LicenseRef-Owned-Meshy`, redistribution yes).
     They are not CC0 and are kept apart from the CC0 starter in `motion_library/`.
+  * v11.46: `library_owned/src/meshy/textures/` (Retexture maps on Sprite Forge's own kit and body meshes) and
+    `library_owned/src/meshy/props/` (Text to 3D props: the boot) are the same: paid-plan output the owner holds
+    the rights to, `LicenseRef-Owned-Meshy`, with a `provenance.json` per set (task, credits, prompt, mesh hash).
+    Their prompts (`game_packs/meshy/textures_soccer.json`, `props_soccer.json`) forbid real clubs, brands, crests,
+    sponsors and kit designs, and no reference image or game footage is ever sent.
   * Check the current terms: https://www.meshy.ai/terms-of-use
 * **MakeHuman:**
   * The assets (base mesh, skeleton, weights, targets) are CC0, so characters made from them can be packed

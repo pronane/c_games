@@ -38,7 +38,9 @@ NEW = ("v3", "v4", "v7", "v8")
 
 def main() -> int:
     man = json.load(open(MANIFEST))
-    have = set(p.rstrip("_") for p in man.get("variant_prefixes", []))
+    # what the GLB holds, not what the manifest says: a rebuild from an older five-identity GLB (rebuild_soccer_player)
+    # keeps the manifest's nine prefixes while the GLB has five
+    have = {nd["name"][:-len("_body")] for nd in read_glb(GLB)[0]["nodes"] if nd.get("name", "").endswith("_body")}
     todo = tuple(v for v in NEW if v not in have)
     SS.export(SHADE)
     print("wrote", SHADE)

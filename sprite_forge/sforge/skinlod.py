@@ -30,7 +30,11 @@ LOD_PLAN = {
     # (optional layers - a keeper's base layer and gloves - never hide the skin: outfield players show it)
     "under": {"body": ("jersey", "shorts", "socks", "boots"), "jersey": ("shorts",),
               "socks": ("boots",), "sleeves": ("gloves",)},
-    "drop": {2: ("lashes", "brows", "hairinner", "beardshell1")},
+    "drop": {2: ("lashes", "brows", "beardshell1")},
+    # hair cards (#546) are thinned by whole cards, never decimated: share of cards per level.  At LOD2 a style
+    # with a base shell shows the base alone; a buzz cut (no base) keeps a quarter of its flecks
+    "cards": (0.5, 0.0),
+    "cards_no_base": (0.5, 0.25),
     "keep_full": ("eyes",),
     # the shirt is what the camera sees most: it keeps more of its shape than the ratio says
     "min_ratio": {"jersey": (0.5, 0.35), "shorts": (0.5, 0.35)},
@@ -228,11 +232,38 @@ def cull_covered(inner: Part, outers, margin=.0015, reach=.04, clear=.03) -> Par
                 UV2=getattr(inner, "UV2", None))
 
 
+def is_cards(p):
+    return str(p.material or "").startswith("hair_cards")
+
+
+def thin_cards(p: Part, share, seed=3):
+    """Keep `share` of a card part's cards (connected components), whole: a thinned head of hair, not a shredded one."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    F = np.asarray(p.F)
+    n = len(p.V)
+    g = coo_matrix((np.ones(len(F) * 2), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), shape=(n, n))
+    nc, lab = connected_components(g, directed=False)
+    rng = np.random.default_rng(seed)
+    keep_c = rng.random(nc) < share
+    fk = keep_c[lab[F[:, 0]]]
+    used = np.unique(F[fk])
+    rm = -np.ones(n, int)
+    rm[used] = np.arange(len(used))
+    return Part(p.name, p.V[used], p.N[used], p.UV[used], p.J[used], p.W[used], rm[F[fk]], material=p.material,
+                image=p.image, UV2=None if p.UV2 is None else p.UV2[used])
+
+
 def lod_parts(parts, plan=None, log=lambda *a: None):
     """{name: Part} of one identity -> {name: [lod1, lod2, ...]} (a part dropped from a level has None)."""
     plan = plan or LOD_PLAN
     out = {}
     for name, p in parts.items():
+        if is_cards(p):
+            shares = plan.get("cards_no_base" if "hairinner" not in parts else "cards", (0.5, 0.0))
+            out[name] = [thin_cards(p, r) if r > 0 else None for r in shares[:len(plan["ratios"])]]
+            log("  lod %-10s %6d -> %s (cards)" % (name, len(p.F), " / ".join("-" if q is None else str(len(q.F)) for q in out[name])))
+            continue
         outers = [parts[o] for o in plan.get("under", {}).get(name, ()) if o in parts]
         keep = None
         if outers:

@@ -1,0 +1,30 @@
+{
+ "part": "socks",
+ "identity": null,
+ "mesh": "v0_socks",
+ "mesh_sha256": "1cd243269755f15872fad589dc7528d67ab78145b321b9a3bed1821b83c74cec",
+ "triangles": 1118,
+ "source_glb": "../arena-fc/Data/models/soccer_player.glb",
+ "task_id": "01a22bdc-96f9-75bd-9776-ac935cc3a743",
+ "consumed_credits": 10,
+ "ai_model": "latest",
+ "texture_resolution": "2k",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "prompt": "Long football socks, fine ribbed knit running down the leg, a cushioned turn-down at the top, slight gathering at the ankle. Plain undyed off-white fabric, a single even colour, no logos, no badges, no text, no numbers, no stripes.",
+ "maps": {
+  "base_color": "base_color.png",
+  "metallic": "metallic.png",
+  "roughness": "roughness.png",
+  "normal": "normal.png"
+ },
+ "finished_at": 1796032242227,
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own mesh and UVs; the owner holds the rights and allows it in this project's repo and builds."
+ }
+}

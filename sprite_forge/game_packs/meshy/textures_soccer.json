@@ -1,0 +1,97 @@
+{
+ "version": 1,
+ "issue": "https://github.com/pronane/c_games/issues/546",
+ "ai_model": "latest",
+ "notes": "Meshy Retexture prompts for Sprite Forge's own meshes (enable_original_uv, enable_pbr). Garments are asked for in a plain neutral colour: the base colour becomes a greyscale detail map that the engine tints per team, so one map set serves every team. Normal and roughness are kept as they come.",
+ "rules": {
+  "forbid_terms": [
+   "nike",
+   "adidas",
+   "puma",
+   "umbro",
+   "new balance",
+   "kappa",
+   "hummel",
+   "macron",
+   "joma",
+   "le coq",
+   "emirates",
+   "etihad",
+   "sponsor",
+   "crest",
+   "badge of",
+   "premier league",
+   "la liga",
+   "serie a",
+   "bundesliga",
+   "uefa",
+   "champions league",
+   "fifa",
+   "ea sports",
+   "fc 25",
+   "fc25",
+   "ultimate team",
+   "manchester",
+   "liverpool",
+   "arsenal",
+   "chelsea",
+   "tottenham",
+   "barcelona",
+   "real madrid",
+   "atletico",
+   "juventus",
+   "inter milan",
+   "ac milan",
+   "bayern",
+   "dortmund",
+   "psg",
+   "paris saint",
+   "celtic",
+   "rangers",
+   "ajax",
+   "benfica",
+   "porto",
+   "replica",
+   "official kit"
+  ],
+  "image_style_url": "never - no FC 25 footage, screenshots or real kit photos as a style input"
+ },
+ "parts": {
+  "jersey": {
+   "mesh": "jersey",
+   "resolution": "4k",
+   "target": 2048,
+   "prompt": "A modern polyester football shirt, fine breathable mesh weave, raglan seams, ribbed collar, double-stitched hems, soft fabric folds at the waist and under the arms. Plain undyed off-white fabric, a single even colour, no logos, no badges, no text, no numbers, no stripes."
+  },
+  "shorts": {
+   "mesh": "shorts",
+   "resolution": "2k",
+   "target": 1024,
+   "prompt": "Satin football shorts, side seams, elastic waistband, hem stitching, soft folds at the hips and the crotch. Plain undyed off-white fabric, a single even colour, no logos, no badges, no text, no numbers, no stripes."
+  },
+  "socks": {
+   "mesh": "socks",
+   "resolution": "2k",
+   "target": 1024,
+   "prompt": "Long football socks, fine ribbed knit running down the leg, a cushioned turn-down at the top, slight gathering at the ankle. Plain undyed off-white fabric, a single even colour, no logos, no badges, no text, no numbers, no stripes."
+  },
+  "boots": {
+   "mesh": "boots",
+   "resolution": "2k",
+   "target": 1024,
+   "prompt": "Football boots, smooth synthetic upper with a light textured grip pattern, stitched toe box, laces, a moulded stud plate underneath, slight creasing over the toes. Plain off-white, a single even colour, no logos, no brand stripes, no text."
+  },
+  "skin": {
+   "mesh": "body",
+   "resolution": "2k",
+   "target": 2048,
+   "per_identity": true,
+   "keep": [
+    "normal",
+    "roughness"
+   ],
+   "below_neck_only": true,
+   "prompt": "Realistic athletic human skin: fine pores, subtle creases over the knees, elbows and knuckles, faint veins on the forearms, natural even tone, no tattoos, no hair, no clothing, no makeup."
+  }
+ }
+}

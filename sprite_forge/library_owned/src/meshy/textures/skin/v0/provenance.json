@@ -1,0 +1,30 @@
+{
+ "part": "skin",
+ "identity": "v0",
+ "mesh": "v0_body",
+ "mesh_sha256": "7bb2eba3911ad5fc3fdcf46360bee3fc728dc857f265cb6afd28a15a446d0f2d",
+ "triangles": 18080,
+ "source_glb": "../arena-fc/Data/models/soccer_player.glb",
+ "task_id": "01a22bdc-9780-73cc-b149-36a3fa2e3313",
+ "consumed_credits": 10,
+ "ai_model": "latest",
+ "texture_resolution": "2k",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "prompt": "Realistic athletic human skin: fine pores, subtle creases over the knees, elbows and knuckles, faint veins on the forearms, natural even tone, no tattoos, no hair, no clothing, no makeup.",
+ "maps": {
+  "base_color": "base_color.png",
+  "metallic": "metallic.png",
+  "roughness": "roughness.png",
+  "normal": "normal.png"
+ },
+ "finished_at": 1796032233857,
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own mesh and UVs; the owner holds the rights and allows it in this project's repo and builds."
+ }
+}

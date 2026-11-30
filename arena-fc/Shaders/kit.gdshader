@@ -39,7 +39,7 @@ const float CELL_ASPECT = 96.0 / 144.0;
 const vec4 BACK_NAME = vec4(0.60, 0.075, 0.90, 0.135);
 const vec4 BACK_NUMBER = vec4(0.62, 0.15, 0.88, 0.36);
 const vec4 FRONT_NUMBER = vec4(0.21, 0.17, 0.29, 0.25);
-const vec4 SHORTS_NUMBER = vec4(0.53, 0.53, 0.58, 0.58);
+const vec4 SHORTS_NUMBER = vec4(0.53, 0.60, 0.58, 0.65);   // Sprite Forge tailor.PRINT (v11.46: on the panel, not the gap)
 const vec4 CREST = vec4(0.31, 0.065, 0.37, 0.125);
 
 float hash12(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }

@@ -49,6 +49,9 @@ def tailor_glb(src, dst=GLB, check=False, log=print):
     out, errs = {}, []
     for pre in man.get("variant_prefixes", ["v0_"]):
         parts = T.read_parts(src, pre)
+        if not parts:                                    # an older source without this identity: add_identities adds it
+            log("%s not in %s, skipped" % (pre, os.path.basename(src)))
+            continue
         log(pre)
         # the keeper's base layer and gloves, and staff trousers, ride along hidden; SoccerClipRig shows them per role
         out[pre] = T.tailor(parts, bones, garments=T.soccer_garments() + T.keeper_garments() + T.staff_garments(), log=log)

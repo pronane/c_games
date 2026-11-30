@@ -54,6 +54,52 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.46: the FC 25 player look - Meshy surface maps, hair cards, Meshy boots, budgets and look QA (#546)
+
+Owner review of the close-ups said the players looked blotchy, with frazzled edges. The squad GLB had no normal maps,
+untextured kit, a 1K skin per identity, helmet-like hair shells and a shirt that ballooned off the chest. Sprite
+Forge still owns the shapes, UVs, skeleton and skin weights. Meshy now paints the surface detail on our own meshes.
+
+* **`forge.py meshy retexture`** sends a part of our own mesh, with its UVs, to Meshy Retexture, then saves the colour,
+  normal, roughness and metallic maps to `library_owned/src/meshy/textures/<part>/` with a `LicenseRef-Owned-Meshy`
+  provenance record. It supports `--dry-run` and `--max-credits`. The prompts are in
+  `game_packs/meshy/textures_soccer.json`. They are text only, and the checker refuses real brands, clubs, crests,
+  sponsors and any style image.
+* **`forge.py meshy prop --name boot`** makes a rigid prop with Text to 3D (no pose, remeshed to a triangle budget,
+  PBR), prompted from `props_soccer.json`. `sforge.lookprops` turns the boot to face forward and fits it to each
+  tailored sole. It mirrors it for the left foot and copies the foot and shin weights. It lays Meshy's own UV atlas
+  into each boot's kit-atlas panel and builds seam-safe LODs.
+* **`sforge.lookmaps`**, kit maps for every team: one set per garment. The set has a grey detail map (the team tint
+  goes over it), Meshy's fine relief (its large body shapes are high-passed out) with baked folds (waist gather,
+  sleeve hem roll, underarm creases, shorts hip folds), and cloth ORM. A `KHR_texture_transform` puts each map onto
+  its garment's part of the kit atlas. A 2K decal atlas (original crests and the lettering) maps each print area to
+  its slot. The shorts number moved onto the panel: it used to fall half on a gap.
+* **Skin per identity:** a 2K albedo (its own 1K skin, with the 2K MakeHuman source's fine detail below the neck),
+  its own 2K normal and ORM, and the face left untouched. Pores are band-limited, at least 3 px across. The new skin
+  speckles about a third as much as the shared pore tile (#547).
+* **Torso balloon fixed:** the shirt's flare was measured against the openings' unbounded planes. A sleeve plane,
+  tilted with the A-pose arm, ran through the belly. Flare now follows distance to the hem itself, the collar is
+  held, and `max_standoff` keeps the shirt within 14 mm of the chest. It was 18-38 mm before.
+* **`sforge.haircards`**: strand cards replace the shells in four styles: short, afro, ponytail and a buzz cut for
+  identities with no hair. Each style stays within 3k triangles. Cards root on the identity's own shell where its
+  texture says there is hair, so hairlines stay put, and they never sit inside the head. They use one shared strand
+  atlas (darker at the root, thinning to the tip) with coverage-preserving mips and `alpha_to_coverage`. LODs drop
+  whole cards.
+* **`sforge.lookbuild`**: the map step. It wires everything into the GLB. Each LOD2 node gets a copy of its material
+  without the normal map, under the same name, so the game's tint still finds it. It also splits the web LOD file
+  (LOD1 first, maps up to 512 px, byte weights), shares clip time inputs and prunes the buffers, and checks the
+  budgets.
+* **Look QA** (`soccer_qa.look_shots`, rendered by the software renderer `sforge.lookrender`): close-up, mid and
+  broadcast shots per identity. Each shot reports detail energy, edge sharpness and skin speckle, with aliasing
+  measured against a 3x supersampled shot.
+* **Arena FC squad GLB** (rebuilt in the documented order with `arena-fc/Tools/rebuild_soccer_player.py`, ending in
+  the new `add_look_maps.py`): 73.6 MB desktop (budget 120), 24.2 MB web (budget 25), at most 43.3k triangles at
+  LOD0 (budget 45k). All 515 clips are kept.
+* **Meshy spend for #546: 80 credits.** Retexture: jersey 4k 10, shorts 10, socks 10, boots 10, skin v0 10 (judged
+  poor and not used, so no skin for v1-v8). Boot prop: preview 20 + refine 10. That is under the 200 that needs
+  owner approval.
+* Tests: `test_meshy` 41, `test_tailor` 38, `test_skinshade` 12, the new `test_lookbuild` 21, `test_skinlod` 9.
+
 ## New in v11.43: Meshy prime takes for the moves swift got wrong
 
 * 36 moves redone in Meshy's prime mode (10 credits each, FBX, SMPL-H skeleton): the 23 Arena FC actions and 4
