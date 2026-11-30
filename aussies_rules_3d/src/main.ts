@@ -42,7 +42,7 @@ const AB_MODE = !!AB_PARAMS?.has('ab');
 const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
-const AB_MANUAL = AB_MATCH && AB_PARAMS?.get('drive') === 'manual';
+const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
 type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
@@ -227,6 +227,25 @@ class Game {
     if (AB_MANUAL) {
       // CI owns simulation progress, not SwiftShader's wall-clock frame rate.
       Object.assign(window, { __advanceCapture: (ticks: number) => {
+        if (!Number.isInteger(ticks) || ticks < 1 || ticks > 600) throw new Error('Invalid capture tick count');
+        if (!AB_MATCH) {
+          for (let i = 0; i < ticks; i++) {
+            this.captureTick++;
+            this.stepAttract(1 / 60);
+          }
+          this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
+          this.world.renderer.render(this.world.scene, this.world.camera);
+          const b = this.demoSim!.state.ball;
+          const ballNdc = new THREE.Vector3(b.x, Math.max(b.y, 0.15), b.z).project(this.world.camera);
+          console.log(captureVisibilityLine(ballNdc.toArray(), null));
+          const state = { scenario: 'attract', tick: this.captureTick, simulationSeconds: this.captureTick / 60,
+            seed: 0x5eed5eed, phase: this.demoSim!.state.phase, view: this.broadcast.view,
+            worldBall: [b.x, b.y, b.z], ballNdc: ballNdc.toArray(),
+            cameraPosition: this.world.camera.position.toArray(), fov: this.world.camera.fov,
+            camera: { ...this.broadcast.diagnostics } };
+          console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
+          return state;
+        }
         for (let i = 0; i < Math.min(600, Math.max(0, ticks)); i++) this.stepMatch(1 / 60);
         this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
         this.world.renderer.render(this.world.scene, this.world.camera);
@@ -392,7 +411,7 @@ class Game {
       return;
     }
     // cinematic sweep: broadcast → aerial → wing, 9 s each
-    this.menuCamT += dt;
+    this.menuCamT = AB_MANUAL ? this.captureTick / 60 : this.menuCamT + dt;
     const CYCLE: Array<'broadcast' | 'aerial' | 'wing'> = ['broadcast', 'aerial', 'wing'];
     this.broadcast.view = CYCLE[Math.floor(this.menuCamT / 9) % CYCLE.length];
     const b = sim.state.ball;
@@ -614,7 +633,7 @@ class Game {
       // menu-like phase: controller/keyboard navigation for the visible screen
       this.updateMenuInput(this.input.poll(0));
     }
-    if (this.phase === 'menu') {
+    if (this.phase === 'menu' && !AB_MANUAL) {
       this.stepAttract(dt);
     }
 
