@@ -1,0 +1,33 @@
+name: Aussie live-loop timing
+on:
+  pull_request:
+    paths:
+      - 'aussies_rules_3d/**'
+      - '.github/workflows/aussie-live-timing.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: aussies_rules_3d
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1
+      - run: npm ci && npm run check
+      - run: |
+          mkdir -p build/live-timing
+          { git rev-parse HEAD; uname -a; lscpu; node --version; } > build/live-timing/runner.txt
+          timeout 360 xvfb-run -a -s '-screen 0 1440x810x24' node_modules/.bin/electron \
+            --no-sandbox tools/live_timing.cjs build/live-timing/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aussie-live-timing
+          path: aussies_rules_3d/build/live-timing/
