@@ -67,6 +67,13 @@ jobs:
           export MOTION_AUTHORED_NATIVE="$RUNNER_TEMP/motion-authored"
           cc -std=c99 -O3 -ffp-contract=off -Wall -Wextra -Werror -Ishared/arena_motion \
             docs/architecture/baselines/motion_authored.c shared/arena_motion/arena_motion.c -lm -o "$MOTION_AUTHORED_NATIVE"
+          export MOTION_AUTHORED_WASM="$RUNNER_TEMP/motion-authored.wasm"
+          emcc -O3 -ffp-contract=off -Ishared/arena_motion \
+            docs/architecture/baselines/motion_authored.c shared/arena_motion/arena_motion.c \
+            --no-entry -sMODULARIZE=1 -sENVIRONMENT=node \
+            -sEXPORTED_FUNCTIONS=_authored_input,_authored_reset,_authored_add,_authored_weights,_authored_scales,_authored_query \
+            -o "$RUNNER_TEMP/motion-authored.js"
+          mv "$RUNNER_TEMP/motion-authored.js" "$MOTION_AUTHORED_WASM.cjs"
           cd aussies_rules_3d
           NO_COLOR=1 npm test -- tests/authoredMotionBenchmark.spec.ts | tee "$RUNNER_TEMP/motion-authored.log"
           report=$(sed -n 's/^MOTION_AUTHORED //p' "$RUNNER_TEMP/motion-authored.log")
