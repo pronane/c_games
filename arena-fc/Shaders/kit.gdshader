@@ -8,6 +8,31 @@ uniform sampler2D pattern_tex : hint_default_black, filter_linear_mipmap;   // L
 uniform sampler2D detail_tex : hint_default_white, filter_linear_mipmap;    // R trim, G boot detail, B fabric
 uniform sampler2D glyph_tex : hint_default_black, filter_linear_mipmap;     // R fill, G outline
 
+// #547 / Sprite Forge v11.46 (sforge.lookmaps): per-garment surface maps from Meshy, one set for every team.
+// Each map covers its garment's part of the kit atlas through a texture transform (uv * scale + offset,
+// from the GLB's KHR_texture_transform, which Godot's importer drops).  Grey detail: 0.5 = unchanged, the
+// team colour is multiplied by 2 x detail.  ORM: R occlusion, G roughness, B metal.  use_maps is off on
+// LOD2 (broadcast distance) and when the GLB has no maps.
+uniform bool use_maps = false;
+uniform bool use_normal_maps = true;
+uniform sampler2D jersey_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D jersey_orm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D jersey_grey : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D shorts_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D shorts_orm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D shorts_grey : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D socks_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D socks_orm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D socks_grey : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D boots_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D boots_orm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D boots_grey : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec4 jersey_xf = vec4(1.0, 1.0, 0.0, 0.0);   // scale.xy, offset.xy
+uniform vec4 shorts_xf = vec4(1.0, 1.0, 0.0, 0.0);
+uniform vec4 socks_xf = vec4(1.0, 1.0, 0.0, 0.0);
+uniform vec4 boots_xf = vec4(1.0, 1.0, 0.0, 0.0);
+uniform float normal_strength = 1.0;
+
 uniform vec3 primary : source_color = vec3(0.84, 0.15, 0.24);
 uniform vec3 secondary : source_color = vec3(1.0);
 uniform vec3 trim : source_color = vec3(0.08, 0.13, 0.24);
@@ -83,6 +108,23 @@ void vertex() {
 	}
 }
 
+// (normal, orm, grey) for the garment at uv; gradients taken outside the branch keep mips stable at panel edges
+void garment_maps(vec2 uv, bool shirt, bool is_shorts, bool is_socks, out vec3 nrm, out vec3 orm, out float grey) {
+	vec2 dx = dFdx(uv), dy = dFdy(uv);
+	vec4 xf = shirt ? jersey_xf : (is_shorts ? shorts_xf : (is_socks ? socks_xf : boots_xf));
+	vec2 m = uv * xf.xy + xf.zw;
+	vec2 mdx = dx * xf.xy, mdy = dy * xf.xy;
+	if (shirt) {
+		nrm = textureGrad(jersey_normal, m, mdx, mdy).rgb; orm = textureGrad(jersey_orm, m, mdx, mdy).rgb; grey = textureGrad(jersey_grey, m, mdx, mdy).r;
+	} else if (is_shorts) {
+		nrm = textureGrad(shorts_normal, m, mdx, mdy).rgb; orm = textureGrad(shorts_orm, m, mdx, mdy).rgb; grey = textureGrad(shorts_grey, m, mdx, mdy).r;
+	} else if (is_socks) {
+		nrm = textureGrad(socks_normal, m, mdx, mdy).rgb; orm = textureGrad(socks_orm, m, mdx, mdy).rgb; grey = textureGrad(socks_grey, m, mdx, mdy).r;
+	} else {
+		nrm = textureGrad(boots_normal, m, mdx, mdy).rgb; orm = textureGrad(boots_orm, m, mdx, mdy).rgb; grey = textureGrad(boots_grey, m, mdx, mdy).r;
+	}
+}
+
 void fragment() {
 	vec2 uv = UV;
 	vec3 det = texture(detail_tex, uv).rgb;
@@ -109,7 +151,9 @@ void fragment() {
 	int ndig = number >= 10 ? 2 : (number > 0 ? 1 : 0);   // 0 = no number (officials)
 	vec2 p = print_text(uv, BACK_NUMBER, ndig, 1);
 	p = max(p, print_text(uv, FRONT_NUMBER, ndig, 1));
-	p = max(p, print_text(uv, SHORTS_NUMBER, ndig, 1));
+	// #547: the shorts number is off until Sprite Forge's decal atlas gives it a print area: on the v11.46
+	// shorts island the rect still splits the two digits across both legs (see #546)
+	// p = max(p, print_text(uv, SHORTS_NUMBER, ndig, 1));
 	p = max(p, print_text(uv, BACK_NAME, name_len, 0));
 	col = mix(col, print_edge, p.g * (1.0 - p.r));
 	col = mix(col, print_fill, p.r);
@@ -122,8 +166,18 @@ void fragment() {
 		col = mix(col, secondary, inner * 0.9);
 		rough = mix(rough, 0.45, shield);
 	}
-	// cloth weave + seams; grass stains on the shorts and socks as the match goes on
-	col *= det.b;
+	// cloth weave + seams (the Meshy fabric detail when the GLB has it); grass stains on the shorts and
+	// socks as the match goes on
+	vec3 nrm = vec3(0.5, 0.5, 1.0), orm = vec3(1.0, rough, 0.0);
+	float grey = 0.5;
+	if (use_maps) {
+		garment_maps(uv, shirt, is_shorts, is_socks, nrm, orm, grey);
+		col *= clamp(2.0 * grey, 0.0, 1.6);
+		// the map's roughness carries the weave; the boot keeps its glossier upper
+		rough = is_boot ? mix(rough, orm.g, 0.5) : orm.g;
+	} else {
+		col *= det.b;
+	}
 	if (dirt > 0.0 && (is_shorts || is_socks)) {
 		float n = hash12(floor(uv * 160.0)) * 0.6 + hash12(floor(uv * 23.0)) * 0.4;
 		float s = smoothstep(1.0 - dirt * 0.6, 1.0, n);
@@ -131,6 +185,19 @@ void fragment() {
 	}
 	col *= 1.0 - wet * 0.22;
 	ALBEDO = col;
+	if (use_maps) {
+		AO = orm.r;
+		AO_LIGHT_AFFECT = 0.25;
+		if (use_normal_maps) {
+			NORMAL_MAP = nrm;
+			NORMAL_MAP_DEPTH = normal_strength;
+		}
+	}
+	// specular anti-aliasing: where the surface normal swings within a pixel, raise the roughness so the
+	// highlight can't break up into single bright pixels (the "frazzled" edge at broadcast distance)
+	vec3 dn = fwidth(NORMAL);
+	float variance = clamp(dot(dn, dn), 0.0, 0.18);
+	rough = sqrt(clamp(rough * rough + variance, 0.0, 1.0));
 	ROUGHNESS = mix(rough, rough * 0.55, wet);
 	SPECULAR = is_boot ? 0.6 : 0.35;
 	// a sheen at grazing angles reads as knitted polyester under floodlights
