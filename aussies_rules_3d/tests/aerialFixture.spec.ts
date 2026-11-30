@@ -2,9 +2,10 @@ import { it, expect } from 'vitest';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
 import { AFL_SETTINGS } from '../src/rules/types';
 import { AERIAL_FIXTURES, setupAerialFixture, aerialObservation } from '../src/sim/aerialFixture';
-for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture}`,()=>{
+for(const seed of [42, 0x5eed5eed])
+for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture}, seed=${seed}`,()=>{
   const run=()=>{
-    const sim=new MatchSim({...AFL_SETTINGS,seed:42});sim.start();
+    const sim=new MatchSim({...AFL_SETTINGS,seed});sim.start();
     const setup=setupAerialFixture(sim,fixture);
     const events: {tick:number;type:string;text?:string}[]=[], samples=[];
     for(let tick=1;tick<=720;tick++) {
