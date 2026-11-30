@@ -87,6 +87,16 @@ def test_owned_clip_cannot_inherit_starter_licence() -> None:
             assert "redistribution='unknown'" in str(exc)
         else:
             raise AssertionError("Unknown redistribution was treated as permission")
+        owned.write_text(json.dumps({"duration": 1, "licence": {"spdx": "LicenseRef-Example", "redistribution": "yes"}}))
+        pinned = M.build_sport_manifest("gaelic", repo_root=root)
+        M.validate_manifest(pinned, repo_root=root)
+        owned.write_text(owned.read_text() + "\n")
+        try:
+            M.validate_manifest(pinned, repo_root=root)
+        except M.ManifestValidationError as exc:
+            assert "SHA-256 mismatch" in str(exc)
+        else:
+            raise AssertionError("Modified clip matched the pinned source digest")
         owned.unlink()
         fallback = M.build_sport_manifest("gaelic", repo_root=root)
         M.validate_manifest(fallback)

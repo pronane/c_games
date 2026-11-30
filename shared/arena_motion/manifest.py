@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -188,6 +189,7 @@ def build_sport_manifest(sport: str, repo_root: Path | None = None) -> dict[str,
                 "events": events,
                 "seconds_until_contact": sec_until_contact,
                 "clip_path": clip_rel_path,
+                "clip_sha256": _sha256(repo_root / clip_rel_path) if clip_rel_path else "",
                 "meshy": meshy_meta,
                 "provenance": provenance,
             }
@@ -205,7 +207,16 @@ def build_sport_manifest(sport: str, repo_root: Path | None = None) -> dict[str,
     }
 
 
-def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True) -> None:
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(65536), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True,
+                      repo_root: Path | None = None) -> None:
     if manifest.get("format") != MANIFEST_FORMAT:
         raise ManifestValidationError(f"Invalid manifest format: {manifest.get('format')!r}")
     if manifest.get("version") != MANIFEST_VERSION:
@@ -234,6 +245,19 @@ def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True) 
         suc = float(clip.get("seconds_until_contact", -1.0))
         if suc < 0.0:
             raise ManifestValidationError(f"Clip {cid!r} has negative seconds_until_contact: {suc}")
+
+        if repo_root is not None:
+            relative = clip.get("clip_path", "")
+            digest = clip.get("clip_sha256", "")
+            if relative:
+                root = repo_root.resolve()
+                path = (root / relative).resolve()
+                if Path(relative).is_absolute() or not path.is_relative_to(root) or not path.is_file():
+                    raise ManifestValidationError(f"Clip {cid!r} has invalid source path: {relative!r}")
+                if digest != _sha256(path):
+                    raise ManifestValidationError(f"Clip {cid!r} SHA-256 mismatch or missing hash: {relative}")
+            elif digest:
+                raise ManifestValidationError(f"Clip {cid!r} has a hash without a source file")
 
         prov = clip.get("provenance")
         if strict_provenance:
@@ -281,7 +305,9 @@ def to_arena_motion_rows(manifest: dict[str, Any]) -> list[dict[str, Any]]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build and validate shared Arena Motion manifests.")
     ap.add_argument("--sports", nargs="+", default=list(SUPPORTED_SPORTS))
-    ap.add_argument("--write", action="store_true", help="Write manifests into shared/arena_motion/manifests/")
+    output = ap.add_mutually_exclusive_group()
+    output.add_argument("--check", action="store_true", help="Verify tracked manifests and source hashes")
+    output.add_argument("--write", action="store_true", help="Write manifests into shared/arena_motion/manifests/")
     args = ap.parse_args(argv)
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -291,10 +317,15 @@ def main(argv: list[str] | None = None) -> int:
 
     for sport in args.sports:
         manifest = build_sport_manifest(sport, repo_root=repo_root)
-        validate_manifest(manifest, strict_provenance=True)
+        validate_manifest(manifest, strict_provenance=True, repo_root=repo_root)
         owned_count = sum(1 for c in manifest["clips"] if "motion_library_owned" in c["clip_path"])
+        out_path = out_dir / f"{sport}.manifest.json"
+        if args.check:
+            tracked = _load_json(out_path)
+            validate_manifest(tracked, repo_root=repo_root)
+            if tracked != manifest:
+                raise ManifestValidationError(f"Stale {out_path.name}; regenerate with --write")
         if args.write:
-            out_path = out_dir / f"{sport}.manifest.json"
             with out_path.open("w", encoding="utf-8") as fh:
                 json.dump(manifest, fh, indent=2)
                 fh.write("\n")

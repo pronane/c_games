@@ -24,7 +24,7 @@ jobs:
       - name: Validate shared motion asset provenance
         run: |
           python3 shared/arena_motion/tests/test_manifest.py
-          python3 shared/arena_motion/manifest.py
+          python3 shared/arena_motion/manifest.py --check
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

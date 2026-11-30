@@ -37,6 +37,7 @@ and the C/TypeScript sport clients (`Gaelic_Football_3d`, `Hurling_3d`,
 | `events` | object | Normalized `[0..1]` fractions (`ball_contact_frac`, `hit_start_frac`, `hit_end_frac`, `footsteps_frac`); `-1.0` when absent. |
 | `seconds_until_contact` | number | Contact offset in seconds (`duration_s * ball_contact_frac`) matching `shared/arena_motion/arena_motion.h` feature `[23]`, or `1.5` sentinel when there is no ball/hit contact. |
 | `clip_path` | string | Workspace-relative path to the clip JSON when backed by a library file, or `""` if procedural fallback. |
+| `clip_sha256` | string | SHA-256 of exact resolved clip JSON bytes, or `""` for a procedural fallback. |
 | `meshy` | object \| null | Meshy prompt/mode metadata from `game_packs/meshy/<sport>.json` when applicable. |
 | `provenance` | object | **Required**. Must include `origin`, `source`, `licence_spdx`, `redistribution` (`"yes"` required by strict validation), `author`, `source_url`, `notes`. Entries missing provenance or licence metadata fail validation. |
 
@@ -53,5 +54,10 @@ ownership or authenticity.
 The sports baseline workflow rebuilds and strictly validates all four manifests
 when the generator, motion libraries or pack inputs change. This is scoped to
 resolved library clips; it does not inventory every shipped runtime GLB or catch
-unreferenced files. Hash verification, skeleton mappings, and full runtime
-asset inventory remain open under #296. No runtime assets or fallbacks change.
+unreferenced files. Skeleton mappings and full runtime asset inventory remain open under #296.
+
+`python3 shared/arena_motion/manifest.py --check` verifies the checked-in hashes
+against source files and compares each tracked manifest to a fresh rebuild.
+For intentional source edits, regenerate with `--write` and review the resulting
+diff. A hash detects byte changes; it does not establish licence or authenticity.
+The digest is additive metadata in v1 and does not change runtime row layout. No runtime assets or fallbacks change.

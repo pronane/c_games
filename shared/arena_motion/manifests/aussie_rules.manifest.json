@@ -26,6 +26,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "clip_sha256": "452580978f1bcad5e357b6997d20e6684ddc1149a76dc1e97286d313496ed320",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -59,6 +60,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/walk.json",
+      "clip_sha256": "5b01e43e60147ead027be36df1ba8a4cc05eed1dc04904fa9129f50f1c9bd445",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -92,6 +94,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/run.json",
+      "clip_sha256": "5927296f30c777333b031c9f5ec9405f615a37e679cae5f5c389af89db1e2f0a",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -125,6 +128,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sprint.json",
+      "clip_sha256": "dd63de906f6679c38a41c55c07de8805fd19140fc44b9376194eecdd6f31fd78",
       "meshy": {
         "prompt": "An Australian rules football player sprints flat out in a dead straight line, facing forward, long powerful strides, arms pumping. No turning.",
         "mode": "swift",
@@ -162,6 +166,7 @@
       },
       "seconds_until_contact": 0.3572,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_bounce.json",
+      "clip_sha256": "843260af905a1c95989212a9d23dfbcf42caf91edee53619f500e93e02092e2a",
       "meshy": {
         "prompt": "An Australian rules football player runs on a treadmill, facing straight ahead the whole time, steady fast running stride, bouncing the oval ball into the ground in front with the right hand and catching it again at the chest, the same cycle over and over. No turning.",
         "mode": "swift",
@@ -196,6 +201,7 @@
       },
       "seconds_until_contact": 1.762,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_drop_punt.json",
+      "clip_sha256": "78c0e5579b7b5e0d99860b1437a2c27c4bc23647fe0f0957b5d9928337da7834",
       "meshy": {
         "prompt": "An Australian rules football player kicks a drop punt: running, holds the oval ball upright in both hands, guides it down onto the right foot and kicks through it, leg swinging up to waist height, toes pointed, arms out.",
         "mode": "swift",
@@ -230,6 +236,7 @@
       },
       "seconds_until_contact": 1.6952,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_set_shot.json",
+      "clip_sha256": "0a5b25a59bbe979cd4d5aaab45c0d12f55b9f4662c32e27d799f8da0b02ba3a3",
       "meshy": {
         "prompt": "An Australian rules football player takes a set shot at goal: stands still, takes a slow curved approach of four steps, drops the ball onto the right foot and kicks long and high, big follow-through above the head, then watches it.",
         "mode": "swift",
@@ -264,6 +271,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_snap.json",
+      "clip_sha256": "258234a30ed58e1a2b9f1b172d046222e519ad6a1a69277873696b50bb22d22d",
       "meshy": {
         "prompt": "An Australian rules football player snaps at goal: running across the body, swings the right leg around in an arc and hooks a kick sideways around the body towards goal, body turning with the kick.",
         "mode": "swift",
@@ -298,6 +306,7 @@
       },
       "seconds_until_contact": 1.18,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_handball.json",
+      "clip_sha256": "349478f6897d209633cbf12505dfe3cd2f972814173f97644e226bccc4fdef62",
       "meshy": {
         "prompt": "An Australian rules football player handballs: holds the oval ball flat on the open left palm at waist height, clenches the right fist and punches the ball off the palm to a team-mate, arm following through.",
         "mode": "swift",
@@ -332,6 +341,7 @@
       },
       "seconds_until_contact": 1.1238,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_mark.json",
+      "clip_sha256": "9f609a389c9d53e56d8fc670a5903ce08b850b06196e6cede511d0c887ab35a5",
       "meshy": {
         "prompt": "An Australian rules football player takes a chest mark: steps in, arms forward, catches the ball on the chest with both arms wrapped around it, holds it firmly and stands tall.",
         "mode": "swift",
@@ -366,6 +376,7 @@
       },
       "seconds_until_contact": 1.6952,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_speccy.json",
+      "clip_sha256": "ae3b60d09bd0a2904c4ed55889158bdfef9b9827b230b7d5e271bd27878977ac",
       "meshy": {
         "prompt": "An Australian rules football player takes a spectacular high mark: runs in, leaps very high off one foot, the other knee raised high in front, both arms stretched above the head to catch the ball at the top of the jump, then lands on both feet.",
         "mode": "swift",
@@ -400,6 +411,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_ruck_tap.json",
+      "clip_sha256": "4ff102cf8d69527f2e280c1a9127d3e975e29cad1167a2274ac8b63f97c69f36",
       "meshy": {
         "prompt": "An Australian rules football player is the ruckman at a centre bounce: crouches, runs two steps and jumps high, the right arm reaching up to tap the ball down to a team-mate with an open hand at the top of the jump, then lands.",
         "mode": "swift",
@@ -434,6 +446,7 @@
       },
       "seconds_until_contact": 1.0572,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_tackle.json",
+      "clip_sha256": "1e2f3caabfdbca23ebde79f5fdf3ed83846e1bfd14d85302cc8faa373c530b44",
       "meshy": {
         "prompt": "An Australian rules football player tackles: runs at the ball carrier, wraps both arms tight around the opponent's waist and pins the arms, drives forward and drags the opponent to the ground, falling on top.",
         "mode": "swift",
@@ -468,6 +481,7 @@
       },
       "seconds_until_contact": 0.8429,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_shepherd.json",
+      "clip_sha256": "ab4e20922046b75b586f0a23c439a69b23f1f918d2ba5634f27276c00b480fc7",
       "meshy": {
         "prompt": "An Australian rules football player shepherds for a team-mate: plants the feet wide, arms out sideways at shoulder height, and blocks an opponent with the shoulder and hip, shuffling sideways to keep them away.",
         "mode": "swift",
@@ -502,6 +516,7 @@
       },
       "seconds_until_contact": 0.7867,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_smother.json",
+      "clip_sha256": "32c79cc13dbb13757d6a31d750dcb1b480b8f4c1e2ddf82371be31108cbc12c2",
       "meshy": {
         "prompt": "An Australian rules football player smothers a kick: runs two steps and dives forward, launching the body low through the air with both arms stretched straight out in front, hands spread to block the ball, then lands on the chest and hands on the ground.",
         "mode": "swift",
@@ -536,6 +551,7 @@
       },
       "seconds_until_contact": 1.1238,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_pick_up.json",
+      "clip_sha256": "c53f43ff9dc72d605e06d24f39377a00f8eaec940149ab1f0fe89069868b91a3",
       "meshy": {
         "prompt": "An Australian rules football player picks up the ball at speed: running, bends low and scoops a loose ball off the ground with one hand, brings it into the chest and keeps running.",
         "mode": "swift",
@@ -573,6 +589,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sidestep.json",
+      "clip_sha256": "2a3962b953fcea6a6f615c5d72fded96096592b52e9968f2c83c83ae14c6ed74",
       "meshy": {
         "prompt": "An Australian rules football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right, feet wide.",
         "mode": "swift",
@@ -607,6 +624,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_fall.json",
+      "clip_sha256": "673e467a75bf2995b838771b440561db9b03572d8a39f33606435f80ab020fd6",
       "meshy": {
         "prompt": "An Australian rules football player running, is bumped hard from the side, loses balance, stumbles and falls onto the ground on the side, arms out to break the fall.",
         "mode": "swift",
@@ -641,6 +659,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_get_up.json",
+      "clip_sha256": "65a23a43bef744da9081d3f3f54007ec3c6fb5b55656fa497dc5984c409585e8",
       "meshy": {
         "prompt": "An Australian rules football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
         "mode": "swift",
@@ -675,6 +694,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/hit.json",
+      "clip_sha256": "75453ef97351623d30bbca7ee966f415e8312dcb2792baf1f7b4bfce4034ce7c",
       "meshy": null,
       "provenance": {
         "origin": "builtin",
@@ -705,6 +725,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_aussie_celebrate.json",
+      "clip_sha256": "92fdbc79b27851a7261c725a715b5b19d689b6dac3374e7db2a5a9f8a788ab3f",
       "meshy": {
         "prompt": "An Australian rules football player celebrates kicking a goal: turns, runs a few steps with both arms raised high, fists clenched, then jumps and punches the air.",
         "mode": "swift",
