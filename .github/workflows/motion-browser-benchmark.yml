@@ -35,7 +35,10 @@ jobs:
             -o build/motion-browser/wasm/motion.mjs
           { git rev-parse HEAD; uname -a; lscpu; emcc --version; sha256sum public/assets/afl_motion_features.json; } > build/motion-browser/runner.txt
       - working-directory: aussies_rules_3d
-        run: timeout 150 xvfb-run -a node_modules/.bin/electron --no-sandbox tools/motion-browser/measure.cjs
+        run: |
+          rm -f build/motion-browser/report.json
+          timeout 150 xvfb-run -a node_modules/.bin/electron --no-sandbox tools/motion-browser/measure.cjs
+          node -e 'const r = require("./build/motion-browser/report.json"); if (r.runs?.length !== 5 || !r.runs.every(p => p.ts?.queries === 236 && p.wasm?.queries === 236) || !Number.isFinite(r.delta?.gzip)) throw Error("Incomplete browser benchmark report")'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
