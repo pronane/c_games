@@ -73,3 +73,19 @@ Analytic tests cover duplicated faces, a half-screen triangle, near-plane
 crossings, offscreen/behind-camera geometry, overlap fractions and invalid input.
 Next: apply the diagnostic to actual paired moving camera states before choosing
 a new camera composition; retain rendered review as the acceptance authority.
+
+## Moving capture integration
+
+Manual match captures now cache both `BenchCanopy.*` meshes' world-space
+triangles (including parent transforms), and project them using the camera that
+just rendered each tick. The paired state includes `canopy.tick`, both camera
+matrices, screen coverage, and potential overlap with a projected world-aligned
+2m cube around the ball. This region is not a player silhouette. Near-plane
+crossings are explicitly unavailable, not zero coverage. No depth test is used.
+The helper runs only in manual evidence capture, not live gameplay/timing loops.
+
+`pressure_review.mjs` reports peak screen coverage/tick, potential overlap frame
+count and unavailable frames. Legacy recordings explicitly report unavailable;
+partial, nonfinite or misaligned telemetry is rejected. These are diagnostic
+fields, not new visual acceptance thresholds. A fresh rendered source run is
+required; old paired states lack the matrices and full triangle measurements.

@@ -1,3 +1,4 @@
+import { createCanopyCapture } from './render/canopyCapture';
 import { isAerialFixture, setupAerialFixture, aerialObservation } from './sim/aerialFixture';
 import { summarizeTiming, TIMING_FRAMES, TIMING_WARMUP, type TimingSample } from './render/liveTiming';
 import { captureVisibilityLine } from './render/captureVisibility';
@@ -81,6 +82,7 @@ class Game {
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
   private captureTick = 0;
+  private canopyCapture?: ReturnType<typeof createCanopyCapture>;
   private capturePresentationReady = false;
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
   private motionProbe = new MotionProbe();
@@ -145,6 +147,7 @@ class Game {
     if (AB_MODE) console.log('AB_BOOT world');
     this.menus.setLoading(0.1, 'Building the Melbourne arena…');
     this.world = await createWorld($('game') as HTMLCanvasElement);
+    if (AB_MANUAL) this.canopyCapture = createCanopyCapture(this.world.stadium);
     this.broadcast = new BroadcastCamera(this.world.camera);
 
     this.menus.setLoading(0.45, 'Rigging the players…');
@@ -250,7 +253,10 @@ class Game {
           const state = { scenario: 'attract', tick: this.captureTick, simulationSeconds: this.captureTick / 60,
             seed: 0x5eed5eed, phase: this.demoSim!.state.phase, view: this.broadcast.view,
             worldBall: [b.x, b.y, b.z], ballNdc: ballNdc.toArray(),
-            cameraPosition: this.world.camera.position.toArray(), fov: this.world.camera.fov,
+            cameraPosition: this.world.camera.position.toArray(),
+          cameraProjection: this.world.camera.projectionMatrix.toArray(),
+          cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick), fov: this.world.camera.fov,
             camera: { ...this.broadcast.diagnostics } };
           console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
           return state;
@@ -279,6 +285,9 @@ class Game {
           groundNdc: [groundNdc.x, groundNdc.y, groundNdc.z],
           worldBall: [b.x, b.y, b.z], ballNdc: [ballNdc.x, ballNdc.y, ballNdc.z],
           cameraPosition: this.world.camera.position.toArray(),
+          cameraProjection: this.world.camera.projectionMatrix.toArray(),
+          cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick),
           motion: this.motionProbe.snapshot(), team: this.sim!.teamDiagnostics,
           motionLoaded: cp ? !!this.views.get(cp.id)?.motion : false,
           clip: cp ? this.views.get(cp.id)?.motion?.state.currentClipId ?? null : null,
