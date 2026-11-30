@@ -58,6 +58,7 @@ public static class GraphicsReport
         }
         // players on screen: every CharacterRig in front of the camera
         var heights = new List<double>();
+        long charTris = 0;
         if (cam != null)
             foreach (var rig in FindAll<CharacterRig>(root))
             {
@@ -69,7 +70,10 @@ public static class GraphicsReport
                 var a = cam.UnprojectPosition(feet);
                 var b = cam.UnprojectPosition(head);
                 heights.Add(Math.Abs(a.Y - b.Y));
+                charTris += CharacterTriangles(rig, cam.GlobalPosition);
             }
+        // #557: triangles of the people in shot at the LOD each is drawn with (visibility ranges)
+        r["character_tris_in_frame"] = charTris;
         heights.Sort();
         r["players_in_shot"] = heights.Count;
         if (cam != null)
@@ -88,6 +92,26 @@ public static class GraphicsReport
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         File.WriteAllText(path, JsonSerializer.Serialize(r, new JsonSerializerOptions { WriteIndented = true }));
         GD.Print($"ARENA_FC_GRAPHICS_REPORT {path}");
+    }
+
+    /// <summary>Triangles a character draws from this camera: visible meshes whose visibility range
+    /// (the Sprite Forge LOD switch distances) contains the camera distance.</summary>
+    private static long CharacterTriangles(Node3D rig, Vector3 camPos)
+    {
+        long tris = 0;
+        foreach (var mi in FindAll<MeshInstance3D>(rig))
+        {
+            if (!mi.IsVisibleInTree() || mi.Mesh is not ArrayMesh am) continue;
+            float d = mi.GlobalPosition.DistanceTo(camPos);
+            if (mi.VisibilityRangeBegin > 0 && d < mi.VisibilityRangeBegin) continue;
+            if (mi.VisibilityRangeEnd > 0 && d >= mi.VisibilityRangeEnd) continue;
+            for (int s = 0; s < am.GetSurfaceCount(); s++)
+            {
+                int n = am.SurfaceGetArrayIndexLen(s);
+                tris += (n > 0 ? n : am.SurfaceGetArrayLen(s)) / 3;
+            }
+        }
+        return tris;
     }
 
     private static IEnumerable<T> FindAll<T>(Node n) where T : Node
