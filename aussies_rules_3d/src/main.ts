@@ -641,6 +641,18 @@ class Game {
           const bn = ndcOf(camBall.x, Math.max(camBall.y, 0.15), camBall.z);
           if (bn && Math.abs(bn.x) <= 0.78 && Math.abs(bn.y) <= 0.78) this.abCamBallIn++;
           if (bn) this.abCamBallMax = Math.max(this.abCamBallMax, Math.abs(bn.x), Math.abs(bn.y));
+          else {
+            // A depth-invalid/nonfinite projection must not look like perfect
+            // centring (max=0). Keep the failure and its first pose per window.
+            if (this.abCamBallMax !== 999) console.log(`AB_CAM_INVALID ${JSON.stringify({
+              phase: this.phase, mode: this.broadcast.mode, view: this.broadcast.view,
+              ball: [camBall.x, camBall.y, camBall.z], camera: cam.position.toArray(),
+              rotation: cam.quaternion.toArray(), fov: cam.fov, aspect: cam.aspect,
+              near: cam.near, far: cam.far,
+              ndc: new THREE.Vector3(camBall.x, Math.max(camBall.y, 0.15), camBall.z).project(cam).toArray(),
+            })}`);
+            this.abCamBallMax = 999;
+          }
           if (this.phase === 'playing' && this.sim) {
             const cp = this.sim.controlled();
             if (cp) {

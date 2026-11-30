@@ -1,3 +1,4 @@
+import { framingEvidence } from './framing_evidence.mjs';
 // API-readable results: notices are retrievable via check-run annotations even
 // when the video artifact host cannot be reached by the reviewing agent.
 import fs from 'node:fs';
@@ -9,6 +10,12 @@ const parent = dir ? path.dirname(dir) : '';
 for (const leg of ['original', 'lod', 'match']) {
   const log = path.join(parent, leg, 'console.log');
   if (!fs.existsSync(log)) continue;
+  const evidence = framingEvidence(fs.readFileSync(log, 'utf8'));
+  // GitHub limits notices per step: one bounded payload per leg avoids
+  // silently losing the later source lines/legs to that annotation limit.
+  const source = evidence.lines.join(' | ');
+  console.log(`::notice title=Framing source ${leg}::${JSON.stringify({ totalLines: evidence.totalLines,
+    truncated: evidence.truncated || source.length > 20000, log: source.slice(0, 20000) }).replace(/%/g, '%25')}`);
   const lines = fs.readFileSync(log, 'utf8').split(/\r?\n/)
     .filter(line => /AB_BOOT|CAPTURE_READY|CAPTURE_NOT_READY|CAPTURE_TIMEOUT|LOAD_FAILED|SERVER_FAILED|Error|error|failed|RENDER PROCESS GONE/.test(line)).slice(-8);
   if (lines.length) {
