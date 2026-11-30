@@ -658,6 +658,11 @@ class Game {
       const players = this.sim.state.players.filter(player => !player.onBench).length;
       if (players !== 36) throw new Error(`Live timing requires 36 on-field players, got ${players}`);
       if (++this.timingFrames > TIMING_WARMUP) this.timingSamples.push(timing);
+      if (this.timingFrames === 1 || this.timingFrames % 30 === 0) {
+        Object.assign(window, { __liveTimingProgress: {
+          frames: this.timingFrames, samples: this.timingSamples.length, players, asset: this.timingAsset,
+        } });
+      }
       if (this.timingSamples.length === TIMING_FRAMES) {
         const canvas = this.world.renderer.domElement;
         Object.assign(window, { __liveTiming: {
@@ -1050,6 +1055,7 @@ function toHumanIntent(f: InputFrame): HumanIntent {
 // Kick off
 const game = new Game();
 game.boot().catch((err) => {
+  if (LIVE_TIMING) Object.assign(window, { __liveTimingError: String(err) });
   console.error(err);
   const load = document.getElementById('loadtext');
   if (load) load.textContent = `Failed to start: ${String(err)}`;

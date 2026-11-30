@@ -6,7 +6,19 @@ const { createCaptureServer } = require('./capture_server.cjs');
 
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 app.commandLine.appendSwitch('use-angle', 'swiftshader');
+app.commandLine.appendSwitch('disable-gpu-sandbox');
 app.disableHardwareAcceleration();
+
+const recent = [];
+let progress = null;
+const annotate = (level, title, text) => {
+  const escaped = String(text).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  console.log(`::${level} title=${title}::${escaped}`);
+};
+function fail(error) {
+  annotate('error', 'Aussie live timing failed', `${error}; progress=${JSON.stringify(progress)}; browser=${JSON.stringify(recent)}`);
+  app.exit(1);
+}
 
 app.whenReady().then(async () => {
   const server = createCaptureServer('dist');
@@ -16,14 +28,30 @@ app.whenReady().then(async () => {
   });
   const win = new BrowserWindow({ width: 1440, height: 810, useContentSize: true,
     webPreferences: { sandbox: true, backgroundThrottling: false } });
-  win.webContents.on('render-process-gone', (_event, details) => {
-    console.error('Renderer exited:', details.reason);
-    app.exit(1);
+  win.webContents.on('console-message', (_event, _level, message) => {
+    recent.push(String(message).slice(0, 350));
+    if (recent.length > 8) recent.shift();
   });
-  await win.loadURL(`http://127.0.0.1:${server.address().port}/?liveTiming=1`);
-  const deadline = Date.now() + 300_000;
+  win.webContents.on('render-process-gone', (_event, details) => {
+    fail(`Renderer exited: ${details.reason}`);
+  });
+  await win.loadURL(`http://127.0.0.1:${server.address().port}/index.html?liveTiming=1`);
+  const deadline = Date.now() + 720_000;
+  let lastProgress = Date.now();
   while (Date.now() < deadline) {
-    const report = await win.webContents.executeJavaScript('window.__liveTiming ?? null');
+    const status = await win.webContents.executeJavaScript(`({
+      report: window.__liveTiming ?? null,
+      progress: window.__liveTimingProgress ?? null,
+      error: window.__liveTimingError ?? null,
+    })`);
+    if (status.error) throw new Error(`Game boot failed: ${status.error}`);
+    if (status.progress && status.progress.frames !== progress?.frames) {
+      progress = status.progress;
+      lastProgress = Date.now();
+      console.log('LIVE_TIMING_PROGRESS', JSON.stringify(progress));
+    }
+    if (Date.now() - lastProgress > 120_000) throw new Error('No live timing progress for 120 seconds');
+    const report = status.report;
     if (report) {
       const { samples, ...summary } = report;
       if (samples?.length !== 180 || summary.players !== 36) throw new Error('Incomplete live timing evidence');
@@ -32,7 +60,7 @@ app.whenReady().then(async () => {
       app.exit(0);
       return;
     }
-    await delay(2000);
+    await delay(10_000);
   }
   throw new Error('Timed out waiting for live timing report');
-}).catch(error => { console.error(error); app.exit(1); });
+}).catch(fail);
