@@ -182,4 +182,106 @@ static inline int gaa_render_should_fallback_fps(int auto_mode, GaaRenderTier cu
     return auto_mode && current == GAA_RENDER_TIER_BROADCAST && avg_frame_ms > 24.0;
 }
 
+typedef enum GaaWeatherMode {
+    GAA_WEATHER_DAY = 0,
+    GAA_WEATHER_DUSK = 1,
+    GAA_WEATHER_FLOODLIGHT = 2,
+    GAA_WEATHER_RAIN = 3,
+    GAA_WEATHER_COUNT = 4
+} GaaWeatherMode;
+
+typedef struct GaaWeatherConfig {
+    GaaWeatherMode mode;
+    const char *id;
+    const char *name;
+    float sun_dir[3];
+    float sun_color[3];
+    float sky_color[3];
+    float ground_color[3];
+    float haze_color[3];
+    unsigned char clear_rgb[3];
+    unsigned char sky_tint[3];
+    float wetness;
+    float rain_intensity;
+    int floodlights;
+} GaaWeatherConfig;
+
+static inline GaaWeatherConfig gaa_weather_config_for_mode(GaaWeatherMode mode)
+{
+    switch (mode) {
+    case GAA_WEATHER_DUSK: {
+        GaaWeatherConfig w = {
+            GAA_WEATHER_DUSK, "dusk", "Dusk",
+            { -0.62f, -0.36f, -0.69f },
+            { 1.15f, 0.72f, 0.44f },
+            { 0.46f, 0.42f, 0.58f },
+            { 0.24f, 0.22f, 0.20f },
+            { 0.72f, 0.56f, 0.54f },
+            { 158, 134, 152 },
+            { 238, 178, 148 },
+            0.12f, 0.0f, 1
+        };
+        return w;
+    }
+    case GAA_WEATHER_FLOODLIGHT: {
+        GaaWeatherConfig w = {
+            GAA_WEATHER_FLOODLIGHT, "night", "Floodlit Night",
+            { -0.34f, -0.80f, -0.49f },
+            { 0.94f, 0.96f, 1.04f },
+            { 0.22f, 0.28f, 0.44f },
+            { 0.14f, 0.18f, 0.16f },
+            { 0.14f, 0.18f, 0.28f },
+            { 24, 34, 58 },
+            { 44, 58, 96 },
+            0.32f, 0.0f, 1
+        };
+        return w;
+    }
+    case GAA_WEATHER_RAIN: {
+        GaaWeatherConfig w = {
+            GAA_WEATHER_RAIN, "rain", "Rain",
+            { -0.38f, -0.76f, -0.52f },
+            { 0.62f, 0.66f, 0.72f },
+            { 0.40f, 0.45f, 0.52f },
+            { 0.22f, 0.25f, 0.22f },
+            { 0.52f, 0.56f, 0.60f },
+            { 122, 134, 146 },
+            { 148, 160, 174 },
+            0.85f, 1.0f, 1
+        };
+        return w;
+    }
+    case GAA_WEATHER_DAY:
+    default: {
+        GaaWeatherConfig w = {
+            GAA_WEATHER_DAY, "day", "Day",
+            { -0.42f, -0.74f, -0.52f },
+            { 0.98f, 0.93f, 0.82f },
+            { 0.50f, 0.56f, 0.66f },
+            { 0.30f, 0.32f, 0.26f },
+            { 0.70f, 0.78f, 0.86f },
+            { 150, 185, 220 },
+            { 255, 255, 255 },
+            0.0f, 0.0f, 0
+        };
+        return w;
+    }
+    }
+}
+
+static inline const char *gaa_weather_id(GaaWeatherMode mode)
+{
+    return gaa_weather_config_for_mode(mode).id;
+}
+
+static inline int gaa_weather_parse(const char *str, GaaWeatherMode *out)
+{
+    if (!str || !out) return 0;
+    if (gaa_ci_equals(str, "day") || gaa_ci_equals(str, "0")) { *out = GAA_WEATHER_DAY; return 1; }
+    if (gaa_ci_equals(str, "dusk") || gaa_ci_equals(str, "sunset") || gaa_ci_equals(str, "1")) { *out = GAA_WEATHER_DUSK; return 1; }
+    if (gaa_ci_equals(str, "night") || gaa_ci_equals(str, "floodlight") || gaa_ci_equals(str, "floodlit") || gaa_ci_equals(str, "2")) { *out = GAA_WEATHER_FLOODLIGHT; return 1; }
+    if (gaa_ci_equals(str, "rain") || gaa_ci_equals(str, "wet") || gaa_ci_equals(str, "3")) { *out = GAA_WEATHER_RAIN; return 1; }
+    return 0;
+}
+
 #endif

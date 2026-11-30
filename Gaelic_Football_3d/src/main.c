@@ -167,7 +167,7 @@ static float halfTimeBanner = 0.0f;
 #define REPLAY_CAP 210
 static GameState replayBuf[REPLAY_CAP];
 static int replayHead = 0, replayCount = 0;
-static int replayActive = 0, replayStartIdx = 0, replayPending = 0;
+static int replayActive = 0, replayStartIdx = 0, replayPending = 0, replayAutoAllowed = 1;
 static float replayClock = 0.0f, replayDelay = 0.0f;
 static GameState replaySavedGame;
 static GameState simPrevGame;
@@ -3133,12 +3133,11 @@ static void drawHUD(int sw, int sh)
     drawTacticalRadar(sw, sh);
     {
         static const char *PASS_MODES[3] = { "Assist", "Semi", "Manual" };
-        DrawText(TextFormat("Cam %d: %s   Radar(M): %s   Pass(F5): %s   Auto-solo(T): %s   Gfx: %s (F2)",
+        DrawText(TextFormat("Cam %d: %s   Radar(M): %s   Pass(F5): %s   F7 %s   F2 %s",
                             camMode + 1, CAM_NAMES[camMode],
                             radarMode == GAME_RADAR_FULL ? "full" : radarMode == GAME_RADAR_ATTACKING ? "att" : "off",
-                            PASS_MODES[passAssistMode],
-                            game.solo_rhythm ? "on" : "off", renderCfg.short_name),
-                 sw - 910, sh - 46, 16, RAYWHITE);
+                            PASS_MODES[passAssistMode], weatherCfg.name, renderCfg.short_name),
+                 sw - 860, sh - 46, 16, RAYWHITE);
     }
     if (game.has_ball && game.players[0][game.selected_player].shielding)
         DrawText("SHIELDING", 412, 89, 18, SKYBLUE);
@@ -3526,6 +3525,7 @@ static void drawWorld(float dt)
         }
     }
     drawBallLit(ballDrawPos);
+    drawWeatherFX(cam, (float)GetTime());
 }
 
 /* ---- match events -> sound + commentary --------------------------------------- */
@@ -3554,12 +3554,12 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_TWO_POINT:
         commentarySay(ev, "From outside the arc! Two points for %s - what a strike from #%d!", T, kp + 1);
         sfxPlay(SND_ROAR, 1.0f); crowdSurge(0.8f, 4.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
-        if (!training && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
+        if (!training && replayAutoAllowed && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
         break;
     case GAME_EVENT_GOAL:
         commentarySay(ev, "GOAL! %s have the green flag waving - #%d buries it!", T, kp + 1);
         sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
-        if (!training && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
+        if (!training && replayAutoAllowed && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
         break;
     case GAME_EVENT_WIDE: commentarySay(ev, "Wide. %s will be disappointed with that one.", O); sfxPlay(SND_GROAN, 0.7f); break;
     case GAME_EVENT_FREE: case GAME_EVENT_FOUL_TACKLE:
@@ -3811,7 +3811,7 @@ static void drawTitle(int sw, int sh, float t, const char *shot)
 }
 
 static int menuSel = 0;
-#define MENU_N 7
+#define MENU_N 8
 static void drawMenu(int sw, int sh)
 {
     const char *items[MENU_N] = {
@@ -3821,33 +3821,37 @@ static void drawMenu(int sw, int sh)
         TextFormat("AWAY: %s", game_team_name(awayCounty)),
         "CONTROLLER TEST",
         TextFormat("GRAPHICS: %s", renderCfg.name),
+        TextFormat("WEATHER: %s", weatherCfg.name),
         "QUIT"
     };
     DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
     DrawText("SUNDAY LEAGUE", sw / 2 - MeasureText("SUNDAY LEAGUE", 64) / 2, 52, 64, GOLD);
     DrawText("GAELIC FOOTBALL", sw / 2 - MeasureText("GAELIC FOOTBALL", 36) / 2, 120, 36, RAYWHITE);
     for (int i = 0; i < MENU_N; i++) {
-        int w = MeasureText(items[i], 30), y = 188 + i * 46;
-        if (i == menuSel) DrawRectangle(sw / 2 - 250, y - 6, 500, 40, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        int w = MeasureText(items[i], 28), y = 178 + i * 42;
+        if (i == menuSel) DrawRectangle(sw / 2 - 250, y - 6, 500, 38, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
         if (i == 2 || i == 3) {
             CountyColors cc = COUNTY_COLORS[i == 2 ? homeCounty : awayCounty];
-            DrawRectangle(sw / 2 - 236, y + 3, 22, 22, cc.primary);
-            DrawRectangleLines(sw / 2 - 236, y + 3, 22, 22, cc.trim);
+            DrawRectangle(sw / 2 - 236, y + 3, 20, 20, cc.primary);
+            DrawRectangleLines(sw / 2 - 236, y + 3, 20, 20, cc.trim);
         }
-        DrawText(items[i], sw / 2 - w / 2, y, 30, i == menuSel ? GOLD : RAYWHITE);
+        DrawText(items[i], sw / 2 - w / 2, y, 28, i == menuSel ? GOLD : RAYWHITE);
     }
     const char *st = padStatusText();
-    DrawText(st, sw / 2 - MeasureText(st, 18) / 2, 520, 18, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
+    DrawText(st, sw / 2 - MeasureText(st, 18) / 2, 526, 18, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
     const char *hint = menuSel == 5 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
+                       menuSel == 6 ? "Left/Right, A or F7: Day / Dusk / Floodlit Night / Rain." :
                        (menuSel == 2 || menuSel == 3) ? "Left/Right or A to pick county kit & colours." :
-                       "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass assist";
-    DrawText(hint, sw / 2 - MeasureText(hint, 18) / 2, 548, 18, GRAY);
+                       "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass  F6 replay  F7 weather";
+    DrawText(hint, sw / 2 - MeasureText(hint, 18) / 2, 554, 18, GRAY);
 }
 
 /* ---- settings / dual-tier graphics --------------------------------------------- */
 static void loadSettings(void)
 {
     applyRenderTier(GAA_RENDER_TIER_LAPTOP, 0);
+    weatherMode = GAA_WEATHER_DAY;
+    weatherCfg = gaa_weather_config_for_mode(weatherMode);
     tierAutoMode = 1;
     tierUserLocked = 0;
     char *t = FileExists("settings.txt") ? LoadFileText("settings.txt") : NULL;
@@ -3868,6 +3872,18 @@ static void loadSettings(void)
                 gfxQuality = lq;
             }
         }
+        const char *wm = strstr(t, "weather=");
+        if (wm) {
+            char buf[32] = { 0 };
+            int bi = 0;
+            wm += 8;
+            while (wm[bi] && wm[bi] != '\n' && wm[bi] != '\r' && bi < 30) { buf[bi] = wm[bi]; bi++; }
+            GaaWeatherMode pw = GAA_WEATHER_DAY;
+            if (gaa_weather_parse(buf, &pw)) {
+                weatherMode = pw;
+                weatherCfg = gaa_weather_config_for_mode(pw);
+            }
+        }
         const char *ta = strstr(t, "tier_auto=");
         if (ta && atoi(ta + 10) == 1) { tierAutoMode = 1; tierUserLocked = 0; }
         const char *hc = strstr(t, "home="); if (hc) homeCounty = ((atoi(hc + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
@@ -3880,9 +3896,9 @@ static void loadSettings(void)
 static void saveSettings(void)
 {
     SaveFileText("settings.txt",
-                 (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\n",
+                 (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\n",
                                     gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
-                                    gfxQuality, forceCpuSkin ? "cpu" : "gpu",
+                                    gfxQuality, gaa_weather_id(weatherMode), forceCpuSkin ? "cpu" : "gpu",
                                     homeCounty, awayCounty, passAssistMode));
 }
 /* F4: switch character skinning GPU <-> CPU at runtime (whichever is faster on this PC) */
@@ -3911,6 +3927,13 @@ static void setRenderTier(GaaRenderTier tier, int save)
 static void toggleRenderTier(int save)
 {
     setRenderTier(renderTier == GAA_RENDER_TIER_LAPTOP ? GAA_RENDER_TIER_BROADCAST : GAA_RENDER_TIER_LAPTOP, save);
+}
+static void cycleWeather(int dir, int save)
+{
+    int next = ((int)weatherMode + dir + GAA_WEATHER_COUNT) % GAA_WEATHER_COUNT;
+    applyWeatherMode((GaaWeatherMode)next);
+    if (save) saveSettings();
+    commentarySay(0, "Weather: %s (F7 to change)", weatherCfg.name);
 }
 
 static void renderDynamicPlayerShadows(Vector3 focus)
@@ -3946,7 +3969,7 @@ static void drawPerf(int sw)
     DrawRectangle(x, y, 310, 196, (Color){ 0, 0, 0, 195 });
     int fps = GetFPS();
     DrawText(TextFormat("%d FPS  (%.1f ms)", fps, pFrame), x + 10, y + 8, 24, fps >= 55 ? LIME : fps >= 30 ? YELLOW : RED);
-    DrawText(TextFormat("tier %s (F2)  skin %s (F4)", renderCfg.short_name, gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
+    DrawText(TextFormat("tier %s (F2)  %s (F7)  skin %s (F4)", renderCfg.short_name, weatherCfg.name, gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
     DrawText(TextFormat("scale %.0f%%  %s%s", renderCfg.render_scale * 100.0f, renderCfg.agx_tonemap ? "AgX+FXAA" : "Raw", renderCfg.bloom ? "+Bloom" : ""), x + 10, y + 56, 14, SKYBLUE);
     if (skinBanner) {
         const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
@@ -4642,7 +4665,7 @@ static void checkHold(const char *tag)
 
 int main(int argc, char **argv)
 {
-    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL, *motionCache = NULL, *motionBake = NULL, *bindDump = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
@@ -4671,6 +4694,12 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--tier") == 0 && i + 1 < argc) {
             GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
             if (gaa_render_tier_parse(argv[++i], &parsed)) cliTier = (int)parsed;
+        } else if (strncmp(argv[i], "--weather=", 10) == 0) {
+            GaaWeatherMode pw = GAA_WEATHER_DAY;
+            if (gaa_weather_parse(argv[i] + 10, &pw)) cliWeather = (int)pw;
+        } else if (strcmp(argv[i], "--weather") == 0 && i + 1 < argc) {
+            GaaWeatherMode pw = GAA_WEATHER_DAY;
+            if (gaa_weather_parse(argv[++i], &pw)) cliWeather = (int)pw;
         } else if (strcmp(argv[i], "--auto-tier") == 0) { tierAutoMode = 1; tierUserLocked = 0; }
         else if (strcmp(argv[i], "--no-post") == 0) noPostFx = 1;
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
@@ -4684,6 +4713,10 @@ int main(int argc, char **argv)
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
+    if (cliWeather >= 0) {
+        weatherMode = (GaaWeatherMode)cliWeather;
+        weatherCfg = gaa_weather_config_for_mode(weatherMode);
+    }
     if (cliTier >= 0) applyRenderTier((GaaRenderTier)cliTier, 1);
     if (cliQuality >= 0) {
         int lq = ((cliQuality % 3) + 3) % 3;
@@ -4777,6 +4810,7 @@ int main(int argc, char **argv)
     rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
+    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
 
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
@@ -4832,6 +4866,7 @@ int main(int argc, char **argv)
             if (replayActive) replayStop();
             else replayStart();
         }
+        if (IsKeyPressed(KEY_F7)) cycleWeather(1, 1);
 
         if (state == ST_INTRO && (stateT >= INTRO_SECONDS || (confirm && !rec))) {
             if (rec) break;
@@ -4859,6 +4894,7 @@ int main(int argc, char **argv)
                     rebuildTeamKits(); saveSettings();
                 }
                 if (menuSel == 5 && (leftP || rightP)) toggleRenderTier(1);
+                if (menuSel == 6 && (leftP || rightP)) cycleWeather(rightP ? 1 : -1, 1);
             }
             if (confirm && !showControls) {
                 if (menuSel == 0) { newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
@@ -4875,6 +4911,7 @@ int main(int argc, char **argv)
                 }
                 else if (menuSel == 4) showControls = 1;
                 else if (menuSel == 5) toggleRenderTier(1);
+                else if (menuSel == 6) cycleWeather(1, 1);
                 else quit = 1;
                 confirm = 0;
             }
@@ -5053,6 +5090,7 @@ int main(int argc, char **argv)
         else updateCamera(dt);
 
         int sw = GetScreenWidth(), sh = GetScreenHeight();
+        replayDofActive = replayActive;
         renderDynamicPlayerShadows(cam.target);
         int usedPost = postBegin(sw, sh);
         if (usedPost) {
@@ -5070,7 +5108,7 @@ int main(int argc, char **argv)
             ClearBackground(BLACK);
             postPresent(sw, sh);
         } else {
-            ClearBackground((Color){ 150, 185, 220, 255 });
+            ClearBackground((Color){ weatherCfg.clear_rgb[0], weatherCfg.clear_rgb[1], weatherCfg.clear_rgb[2], 255 });
             glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
             BeginMode3D(cam);
             showMarkers = state == ST_PLAY && !introDemo && !demo;
