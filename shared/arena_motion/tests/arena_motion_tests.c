@@ -234,4 +234,15 @@ static void action_step_events(void)
     assert(!am_action_step_events(0,1,1,.95f,&flags) && flags == 42);
     assert(!am_action_step_events(0,1,.9f,.95f,NULL));
 }
-int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); puts("arena motion tests passed"); return 0; }
+static void gait_counter_twist(void)
+{
+    assert(am_gait_counter_twist(0.0f, 0.3f, 0.14f) == 0.0f);
+    assert(near(am_gait_counter_twist(0.3f, 0.3f, 0.14f), 0.14f));
+    assert(near(am_gait_counter_twist(-0.5f, 0.3f, 0.14f), -0.14f));
+    assert(am_gait_counter_twist(0.15f, 0.3f, 0.14f) > 0.0f &&
+           am_gait_counter_twist(0.15f, 0.3f, 0.14f) < 0.14f);
+    assert(am_gait_counter_twist(NAN, 0.3f, 0.14f) == 0.0f);
+    assert(am_gait_counter_twist(0.2f, 0.0f, 0.14f) == 0.0f);
+    assert(am_gait_counter_twist(0.2f, 0.3f, -0.1f) == 0.0f);
+}
+int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); puts("arena motion tests passed"); return 0; }

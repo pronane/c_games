@@ -94,6 +94,52 @@ def main():
             code, out = run("merge", PLAYER, bad, "--source", "synth_step", "--name", "synth_step",
                             "--out", os.path.join(tmp, "bad-" + fault))
             assert code == 1, (fault, out)
+
+        # #554 end-to-end bridge: Motion JSON (matchcapture / jointtrack / build_gaelic_moves) -> bake -> merge -> check
+        motion_json = os.path.join(tmp, "mc_gaa_kick.json")
+        json.dump({
+            "name": "mc_gaa_kick",
+            "category": "Kick",
+            "loop": False,
+            "duration": 0.82,
+            "keys": [
+                [0.0, {"hips": [8, 0, 0], "spine": [6, 0, 0], "arm_L": [24, 12, 0], "arm_R": [20, 12, 0],
+                       "elbow_L": 70, "elbow_R": 70, "leg_L": [24, 3, 0], "leg_R": [-14, 3, 0], "knee_L": 35, "knee_R": 25}],
+                [0.5, {"hips": [10, 0, 0], "spine": [4, -10, 0], "arm_L": [30, 22, 0], "arm_R": [-18, 16, 0],
+                       "elbow_L": 35, "elbow_R": 45, "leg_L": [10, 3, 0], "leg_R": [62, 0, 0], "knee_L": 22, "knee_R": 12}],
+                [1.0, {"hips": [6, 0, 0], "spine": [5, 0, 0], "arm_L": [20, 12, 0], "arm_R": [20, 12, 0],
+                       "elbow_L": 65, "elbow_R": 65, "leg_L": [12, 3, 0], "leg_R": [12, 3, 0], "knee_L": 20, "knee_R": 20}],
+            ],
+        }, open(motion_json, "w", encoding="utf-8"))
+        baked_glb = os.path.join(tmp, "mc_gaa_kick.glb")
+        code, out = run("bake", motion_json, "--template", TEMPLATE, "--out", baked_glb, "--name", "mc_gaa_kick")
+        assert code == 0, out
+        baked_info = json.loads(out)
+        assert baked_info["ok"] and baked_info["mapped_bones"] >= 14, baked_info
+
+        merged_dir = os.path.join(tmp, "merged_from_motion")
+        code, out = run("merge", PLAYER, baked_glb, "--source", "mc_gaa_kick", "--name", "mc_gaa_kick",
+                        "--parts", PARTS, "--textures", TEX, "--out", merged_dir, "--provenance", "authored")
+        assert code == 0, out
+        merged_player = os.path.join(merged_dir, "gaelic_player.glb")
+        code, out = run("check", merged_player, "--parts", os.path.join(merged_dir, "gaelic_player.parts"),
+                        "--textures", TEX)
+        chk = json.loads(out)
+        assert code == 0 and chk["ok"], out
+        assert "mc_gaa_kick" in chk["clips"] and chk["joints"] == 52 and chk["meshes"] == 95, chk
+        orig_doc, _ = read_glb(PLAYER)
+        assert set(_anim_names(orig_doc)).issubset(set(chk["clips"])), "lost existing player/mz clips"
+        assert sum(1 for c in chk["clips"] if c.startswith("mz_")) >= 65, chk["clips"]
+        # Side-on occlusion guard rejects low leg_visibility takes cleanly
+        occluded = os.path.join(tmp, "occluded.json")
+        json.dump({
+            "name": "mc_occluded", "duration": 0.6,
+            "import": {"leg_visibility": 0.18, "contact": 0.5},
+            "keys": [[0.0, {"hips": [0, 0, 0]}], [1.0, {"hips": [5, 0, 0]}]],
+        }, open(occluded, "w", encoding="utf-8"))
+        code, out = run("bake", occluded, "--template", TEMPLATE, "--out", os.path.join(tmp, "occ.glb"))
+        assert code != 0 and "occlusion" in out.lower(), out
+        assert sha(PLAYER) == before
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("gaelic clip merge: ok")

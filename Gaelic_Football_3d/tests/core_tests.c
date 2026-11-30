@@ -1386,6 +1386,280 @@ static void test_kickout_plans_release_at_multiple_rates(void)
     puts("kickout plans: one launch each at 30/60/120 Hz, direction stable");
 }
 
+static void test_release_subtick_flight_rate_independence(void)
+{
+    const int fps[] = {30, 60, 120};
+    float old_contact = game_action_contact(GAME_ACT_KICK);
+    float old_duration = game_action_duration(GAME_ACT_KICK);
+    float bx[3] = {0}, bh[3] = {0};
+    game_apply_canonical_action_timing();
+    for (int rate = 0; rate < 3; ++rate) {
+        GameState g; GameInput in = {0};
+        float dt = 1.0f / fps[rate];
+        int steps = fps[rate] / 2; /* exactly 0.50s total */
+        game_init(&g); g.enforce_three_v_three = 0;
+        for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+            if (i != g.ball_player) { g.players[0][i].x = 5; g.players[0][i].z = 80; }
+            g.players[1][i].x = 135; g.players[1][i].z = 80;
+        }
+        g.players[0][g.ball_player].x = 70.0f;
+        g.players[0][g.ball_player].z = 42.0f;
+        in.kick = 1;
+        game_update(&g, in, dt);
+        in.kick = 0;
+        for (int s = 0; s < steps; ++s) game_update(&g, in, dt);
+        assert(g.ball.in_flight);
+        bx[rate] = g.ball.x;
+        bh[rate] = g.ball.height;
+    }
+    assert(fabsf(bx[0] - bx[2]) < 0.05f && fabsf(bx[1] - bx[2]) < 0.03f);
+    assert(fabsf(bh[0] - bh[2]) < 0.02f && fabsf(bh[1] - bh[2]) < 0.01f);
+    game_set_action_timing(GAME_ACT_KICK, old_contact, old_duration);
+}
+
+static void test_tactical_ai_shape_and_support(void)
+{
+    GameState g;
+    GameInput in = {0};
+    int i, close_sup = 0, deep_sup = 0, pressers = 0, markers = 0;
+    int own0 = 0, opp0 = 0, own1 = 0, opp1 = 0;
+    game_init(&g);
+    g.ai_support = 1;
+    g.enforce_three_v_three = 1;
+    g.selected_player = -1;
+    g.ball_team = 0;
+    g.ball_player = 8;
+    g.has_ball = 0;
+    g.players[0][8].x = 75.0f;
+    g.players[0][8].z = 36.0f;
+    g.ball.x = 75.0f;
+    g.ball.z = 36.0f;
+    for (i = 0; i < 10; ++i) game_update(&g, in, 0.05f);
+    assert(g.ball_team == 0 && g.ball_player == 8);
+    for (i = 1; i < GAME_TEAM_SIZE; ++i) {
+        if (g.players[0][i].ai_intent == GAME_AI_SUPPORT_CLOSE) {
+            float d = sqrtf((g.players[0][i].x - g.players[0][8].x) * (g.players[0][i].x - g.players[0][8].x) +
+                            (g.players[0][i].z - g.players[0][8].z) * (g.players[0][i].z - g.players[0][8].z));
+            assert(d <= 14.5f);
+            close_sup++;
+        }
+        if (g.players[0][i].ai_intent == GAME_AI_SUPPORT_DEEP) deep_sup++;
+        if (g.players[1][i].ai_intent == GAME_AI_PRESS_CARRIER) pressers++;
+        if (g.players[1][i].ai_intent == GAME_AI_MARK_GOALSIDE) markers++;
+        if (g.players[0][i].x < GAME_PITCH_LENGTH * 0.5f) own0++; else opp0++;
+        if (g.players[1][i].x > GAME_PITCH_LENGTH * 0.5f) own1++; else opp1++;
+    }
+    assert(close_sup == 1 && deep_sup == 1);
+    assert(pressers == 1); /* no swarm on carrier */
+    assert(markers >= 1);
+    assert(own0 >= 3 && opp0 >= 3 && own1 >= 3 && opp1 >= 3);
+}
+
+static void test_tactical_ai_mirror_symmetry(void)
+{
+    GameState a, b;
+    GameInput in = {0};
+    int i, t;
+    game_init(&a);
+    game_init(&b);
+    a.ai_support = b.ai_support = 1;
+    a.enforce_three_v_three = b.enforce_three_v_three = 1;
+    a.selected_player = b.selected_player = -1;
+    a.has_ball = b.has_ball = 0;
+    /* Mirrored loose-ball contest + formation: Team 0 in state A mirrors Team 1 in state B. */
+    a.ball_team = -1; a.ball_player = -1; a.last_touch_team = 0;
+    a.ball.x = 62.0f; a.ball.z = 30.0f;
+    b.ball_team = -1; b.ball_player = -1; b.last_touch_team = 1;
+    b.ball.x = GAME_PITCH_LENGTH - 62.0f; b.ball.z = GAME_PITCH_WIDTH - 30.0f;
+    for (i = 0; i < GAME_TEAM_SIZE; ++i) {
+        b.players[1][i].x = GAME_PITCH_LENGTH - a.players[0][i].x;
+        b.players[1][i].z = GAME_PITCH_WIDTH - a.players[0][i].z;
+        b.players[0][i].x = GAME_PITCH_LENGTH - a.players[1][i].x;
+        b.players[0][i].z = GAME_PITCH_WIDTH - a.players[1][i].z;
+    }
+    for (t = 0; t < 5; ++t) {
+        game_update(&a, in, 0.04f);
+        game_update(&b, in, 0.04f);
+    }
+    for (i = 1; i < GAME_TEAM_SIZE; ++i) {
+        assert(a.players[0][i].ai_intent == b.players[1][i].ai_intent);
+        assert(fabsf((a.players[0][i].x + b.players[1][i].x) - GAME_PITCH_LENGTH) < 1e-3f);
+        assert(fabsf((a.players[0][i].z + b.players[1][i].z) - GAME_PITCH_WIDTH) < 1e-3f);
+    }
+    /* Mirrored possession support: Team 0 carrying in state A vs Team 1 carrying in state B. */
+    game_init(&a); game_init(&b);
+    a.ai_support = b.ai_support = 1; a.enforce_three_v_three = b.enforce_three_v_three = 1;
+    a.selected_player = b.selected_player = -1; a.has_ball = b.has_ball = 0;
+    a.ball_team = 0; a.ball_player = 7; a.players[0][7].x = 62.0f; a.players[0][7].z = 30.0f;
+    a.ball.x = 62.0f; a.ball.z = 30.0f;
+    b.ball_team = 1; b.ball_player = 7;
+    for (i = 0; i < GAME_TEAM_SIZE; ++i) {
+        b.players[1][i].x = GAME_PITCH_LENGTH - a.players[0][i].x;
+        b.players[1][i].z = GAME_PITCH_WIDTH - a.players[0][i].z;
+        b.players[0][i].x = GAME_PITCH_LENGTH - a.players[1][i].x;
+        b.players[0][i].z = GAME_PITCH_WIDTH - a.players[1][i].z;
+    }
+    b.ball.x = b.players[1][7].x; b.ball.z = b.players[1][7].z;
+    a.players[0][7].action = b.players[1][7].action = GAME_ACT_BOUNCE; /* keep both carriers fixed for 1 frame */
+    game_update(&a, in, 0.04f);
+    game_update(&b, in, 0.04f);
+    for (i = 1; i < GAME_TEAM_SIZE; ++i) {
+        if (i == 7) continue;
+        assert(a.players[0][i].ai_intent == b.players[1][i].ai_intent);
+        assert(fabsf((a.players[0][i].x + b.players[1][i].x) - GAME_PITCH_LENGTH) < 1e-3f);
+        assert(fabsf((a.players[0][i].z + b.players[1][i].z) - GAME_PITCH_WIDTH) < 1e-3f);
+    }
+}
+
+static void test_tactical_human_override_preserves_shape(void)
+{
+    GameState g;
+    GameInput in = {0};
+    int i, saw_cover = 0;
+    game_init(&g);
+    g.ai_support = 1;
+    g.enforce_three_v_three = 1;
+    /* Human takes full-back (1) deep into the opposition half while midfielders/half-backs are pushed up. */
+    game_select_player(&g, 1);
+    g.ball_team = 0; g.ball_player = 1; g.has_ball = 1;
+    g.players[0][1].x = 76.0f; g.players[0][1].z = 24.0f;
+    g.ball.x = 76.0f; g.ball.z = 24.0f;
+    for (i = 4; i <= 11; ++i) g.players[0][i].x = 75.0f + (float)(i - 4);
+    for (i = 0; i < 40; ++i) {
+        in.move_x = 1.0f;
+        if (g.steps_carried >= 3) { if (!g.last_was_bounce) in.bounce = 1; else in.solo = 1; }
+        else { in.bounce = 0; in.solo = 0; }
+        game_update(&g, in, 0.05f);
+        for (int j = 1; j < GAME_TEAM_SIZE; ++j)
+            if (g.players[0][j].ai_intent == GAME_AI_CARRY_HOLD_HALF) saw_cover = 1;
+        assert(g.event != GAME_EVENT_THREE_V_THREE);
+    }
+    assert(saw_cover);
+}
+
+static void test_tactical_kickout_clears_arc_and_press(void)
+{
+    GameState g;
+    GameInput in = {0};
+    int i, saw_arc_clear = 0, saw_receiver = 0, saw_press = 0;
+    game_init(&g);
+    g.ai_support = 1;
+    g.enforce_three_v_three = 1;
+    g.press_height = 2;
+    g.kickout_plan = 2;
+    g.restart_pending = 1;
+    g.restart_type = GAME_RESTART_KICKOUT;
+    g.restart_time = 0.2f;
+    g.ball_team = 1; g.ball_player = 0; g.has_ball = 0;
+    g.players[1][0].x = GAME_PITCH_LENGTH - GAME_KICKOUT_LINE;
+    g.players[1][0].z = GAME_PITCH_WIDTH * 0.5f;
+    g.ball.x = g.players[1][0].x; g.ball.z = g.players[1][0].z;
+    /* Put a kicking teammate inside the 40m arc to verify arc-clearance behavior. */
+    g.players[1][2].x = GAME_PITCH_LENGTH - 24.0f;
+    g.players[1][2].z = 38.0f;
+    for (i = 0; i < 12; ++i) {
+        game_update(&g, in, 0.05f);
+        if (g.players[1][2].ai_intent == GAME_AI_KICKOUT_ARC_CLEAR) saw_arc_clear = 1;
+        for (int j = 1; j < GAME_TEAM_SIZE; ++j) {
+            if (g.players[1][j].ai_intent == GAME_AI_KICKOUT_RECEIVER) saw_receiver = 1;
+            if (g.players[0][j].ai_intent == GAME_AI_KICKOUT_PRESS) saw_press = 1;
+        }
+        if (!g.restart_pending) break;
+    }
+    assert(saw_arc_clear && saw_receiver && saw_press);
+    for (i = 0; i < 60; ++i) {
+        game_update(&g, in, 0.05f);
+        assert(g.event != GAME_EVENT_KICKOUT_SHORT);
+        assert(g.event != GAME_EVENT_KICKOUT_TOUCHED);
+    }
+}
+
+static void test_tactical_full_match_trace_and_debug_intents(void)
+{
+    GameState g;
+    int i, kicks = 0, handpasses = 0, restarts = 0, valid_intents = 0;
+    float poss0 = 0.0f, poss1 = 0.0f;
+    float dt = 1.0f / 30.0f;
+    game_init(&g);
+    g.ai_support = 1;
+    g.enforce_three_v_three = 1;
+    game_apply_canonical_action_timing();
+    for (i = 0; i < 180 * 30; ++i) {
+        GameInput in = {0};
+        GamePlayer *p = &g.players[0][g.selected_player];
+        int prev_r = g.restart_pending;
+        GameEvent pev = g.event;
+        if (g.has_ball) {
+            if (g.restart_pending) {
+                if (g.restart_time > 1.0f) { in.kick = 1; in.power = 0.8f; in.move_x = 1.0f; }
+            } else {
+                float d = game_distance_to_goal(0, p->x, p->z);
+                in.move_x = 1.0f;
+                in.move_z = (GAME_PITCH_WIDTH * 0.5f - p->z) * 0.03f;
+                in.sprint = 1;
+                if (d < 34.0f && fabsf(p->z - GAME_PITCH_WIDTH * 0.5f) < 18.0f) {
+                    float gx = GAME_PITCH_LENGTH - p->x, gz = GAME_PITCH_WIDTH * 0.5f - p->z;
+                    float gl = sqrtf(gx * gx + gz * gz);
+                    if (gl > 0.1f) { p->facing_x = gx / gl; p->facing_z = gz / gl; }
+                    in.kick = 1; in.power = d / 46.0f;
+                } else if (g.steps_carried >= 3) {
+                    if (!g.last_was_bounce) in.bounce = 1; else in.solo = 1;
+                }
+            }
+        } else {
+            float dx = g.ball.x - p->x, dz = g.ball.z - p->z, l = sqrtf(dx * dx + dz * dz);
+            if (l > 1.0f) { in.move_x = dx / l; in.move_z = dz / l; in.sprint = l > 6.0f; }
+            in.pickup = 1;
+            if (l > 15.0f && (i % 30 == 0)) game_select_nearest_player(&g);
+        }
+        game_update(&g, in, dt);
+        if (g.ball_team == 0) poss0 += dt;
+        else if (g.ball_team == 1) poss1 += dt;
+        if (!prev_r && g.restart_pending) restarts++;
+        if (g.event != pev) {
+            if (g.event == GAME_EVENT_KICKED) kicks++;
+            if (g.event == GAME_EVENT_HANDPASSED) handpasses++;
+            assert(g.event != GAME_EVENT_KICKOUT_SHORT);
+            assert(g.event != GAME_EVENT_KICKOUT_TOUCHED);
+            assert(g.event != GAME_EVENT_FOUR_STEPS);
+        }
+        if (i == 900) {
+            for (int j = 1; j < GAME_TEAM_SIZE; ++j) {
+                const char *nm = game_ai_intent_name((GameAiIntent)g.players[1][j].ai_intent);
+                if (nm && strcmp(nm, "none") != 0 && g.players[1][j].ai_reason != NULL)
+                    valid_intents++;
+            }
+        }
+    }
+    assert(poss0 > 15.0f && poss1 > 10.0f);
+    assert(kicks + handpasses > 15);
+    assert(restarts >= 4);
+    assert(valid_intents >= 8);
+}
+
+static void test_radar_mapping(void)
+{
+    float u = 0.0f, v = 0.0f;
+    /* Full pitch: own goal at u=0, halfway at u=0.5, attacking goal at u=1.0 */
+    assert(game_radar_point(0.0f, GAME_PITCH_WIDTH * 0.5f, 0, GAME_RADAR_FULL, &u, &v) == 1);
+    assert(fabsf(u - 0.0f) < 1e-5f && fabsf(v - 0.5f) < 1e-5f);
+    assert(game_radar_point(GAME_PITCH_LENGTH * 0.5f, GAME_PITCH_WIDTH * 0.5f, 0, GAME_RADAR_FULL, &u, &v) == 1);
+    assert(fabsf(u - 0.5f) < 1e-5f && fabsf(v - 0.5f) < 1e-5f);
+    assert(game_radar_point(GAME_PITCH_LENGTH, GAME_PITCH_WIDTH * 0.5f, 0, GAME_RADAR_FULL, &u, &v) == 1);
+    assert(fabsf(u - 1.0f) < 1e-5f && fabsf(v - 0.5f) < 1e-5f);
+    /* Attacking half: halfway maps to u=0, 40m arc apex (100m) maps to u=30/70, goal at u=1 */
+    assert(game_radar_point(70.0f, 42.5f, 0, GAME_RADAR_ATTACKING, &u, &v) == 1);
+    assert(fabsf(u - 0.0f) < 1e-5f);
+    assert(game_radar_point(100.0f, 42.5f, 0, GAME_RADAR_ATTACKING, &u, &v) == 1);
+    assert(fabsf(u - (30.0f / 70.0f)) < 1e-4f);
+    /* Defender in own half clamps cleanly to u=0 and reports inside=0 */
+    assert(game_radar_point(35.0f, 42.5f, 0, GAME_RADAR_ATTACKING, &u, &v) == 0);
+    assert(fabsf(u - 0.0f) < 1e-5f);
+    /* Mirrored attacking team (team 1 attacks x=0) also maps attacking goal to u=1 */
+    assert(game_radar_point(0.0f, 42.5f, 1, GAME_RADAR_ATTACKING, &u, &v) == 1);
+    assert(fabsf(u - 1.0f) < 1e-5f);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -1437,6 +1711,13 @@ int main(void)
     test_solo_and_bounce_reset_the_count();
     test_solo_rhythm_helper_is_off();
     test_over_shoulder_tackle_is_a_free();
+    test_release_subtick_flight_rate_independence();
+    test_tactical_ai_shape_and_support();
+    test_tactical_ai_mirror_symmetry();
+    test_tactical_human_override_preserves_shape();
+    test_tactical_kickout_clears_arc_and_press();
+    test_tactical_full_match_trace_and_debug_intents();
+    test_radar_mapping();
     puts("Core game tests passed.");
     return 0;
 }
