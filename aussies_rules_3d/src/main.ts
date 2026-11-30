@@ -1,3 +1,4 @@
+import { resizeViewport } from './render/viewport';
 import { createCanopyCapture } from './render/canopyCapture';
 import { isAerialFixture, setupAerialFixture, aerialObservation } from './sim/aerialFixture';
 import { summarizeTiming, TIMING_FRAMES, TIMING_WARMUP, type TimingSample } from './render/liveTiming';
@@ -1041,11 +1042,7 @@ class Game {
   }
 
   private onResize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    this.world.camera.aspect = w / h;
-    this.world.camera.updateProjectionMatrix();
-    this.world.renderer.setSize(w, h);
+    resizeViewport(this.world.camera, this.world.renderer, window.innerWidth, window.innerHeight);
   }
 }
 

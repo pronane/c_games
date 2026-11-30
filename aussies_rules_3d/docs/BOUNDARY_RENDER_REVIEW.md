@@ -104,3 +104,30 @@ constructed objects). The regression fails against the previous helper and
 passes against the repair. Fresh local verification: 279 tests pass, three
 existing skips, all five checks pass. Rendered recovery must be demonstrated on
 the repaired head; a local loader test is not a successful browser capture.
+
+### First successful moving measurements (partial suite)
+
+Head `660af318`, source run `46487617686`: seven captures succeeded, including
+all four new scenarios. Tackle capture failed at zero frames (`capture-error`);
+visual-ab also failed. The suite is **not green**.
+
+| Scenario | Measured frames | Peak canopy fraction | Peak tick | Potential overlap frames |
+| --- | ---: | ---: | ---: | ---: |
+| Boundary kick | 180 | 0.195833 | 82 | 23 |
+| Boundary throw-in | 180 | 0.249444 | 350 | 9 |
+| Aerial contest | 180 | 0.004028 | 298 | 0 |
+| Aerial ground | 180 | 0.003819 | 116 | 0 |
+
+Each measured scenario has zero unavailable frames, context failures and landing
+failures, and an empty scenario failure list. Values are from each source job's
+`Pressure baseline` annotation, not static replay estimates. They quantify the
+boundary clutter problem; potential overlap is not depth-tested occlusion.
+
+Visual-ab's `original` sample reports nonfinite camera aspect (`null` in JSON),
+nonfinite horizontal projection and `Invalid action rectangle`. Startup and resize
+previously divided raw window dimensions without a zero/nonfinite guard. The
+viewport repair uses a finite 1440×810 startup fallback only when necessary,
+and ignores invalid resize dimensions to retain the last valid drawing buffer
+and projection. Normal resizes remain unchanged. Strict evidence validation is
+retained. The exact cause of the separate tackle capture failure is not yet
+proven; it must not be declared fixed solely from this projection repair.
