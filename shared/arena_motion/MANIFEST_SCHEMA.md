@@ -61,3 +61,16 @@ against source files and compares each tracked manifest to a fresh rebuild.
 For intentional source edits, regenerate with `--write` and review the resulting
 diff. A hash detects byte changes; it does not establish licence or authenticity.
 The digest is additive metadata in v1 and does not change runtime row layout. No runtime assets or fallbacks change.
+
+## Shipped squad skeleton audit (#296)
+
+Run `python3 shared/arena_motion/rig_audit.py`. The two shipped 52-joint squad
+GLBs pass structural checks against selected `findBone` bindings in Gaelic's
+`src/main.c` and the optional plant IK bindings in Aussie's
+`src/render/motionBinding.ts`. The gate checks joint membership, index/name
+uniqueness, direct limb chains, finite joint node transforms, and the inverse
+bind accessor declaration. The separate Aussie `player.glb` has 19 joints and
+is not asserted to implement the 52-joint squad contract. This is not a full
+retargeting or mesh/animation validator: inverse bind binary values, animation
+channel compatibility, optional/downloaded models and full inventory are not
+covered. No loader or fallback changes.

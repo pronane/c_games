@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'Gaelic_Football_3d/src/**'
+      - 'Gaelic_Football_3d/assets/models/gaelic_player.glb'
       - 'Hurling_3d/src/**'
       - 'aussies_rules_3d/**'
       - 'shared/gaa/**'
@@ -25,6 +26,8 @@ jobs:
         run: |
           python3 shared/arena_motion/tests/test_manifest.py
           python3 shared/arena_motion/manifest.py --check
+          python3 shared/arena_motion/tests/test_rig_audit.py
+          python3 shared/arena_motion/rig_audit.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
