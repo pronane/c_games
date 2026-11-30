@@ -1,0 +1,45 @@
+# Gaelic Football 3D — Official GAA Rules Audit & Traceability Matrix
+
+**Applicable Competition & Ruleset:** Gaelic Athletic Association (GAA) *Official Guide — Part 2: Playing Rules of Football* (2025/2026 Football Review Committee [FRC] Playing Rules Amendments, effective 2025 season onward).
+**Authoritative Rules Module:** `Gaelic_Football_3d/src/game.c` (`Gaelic_Football_3d/src/game.h`).
+**Test Suite:** `Gaelic_Football_3d/tests/core_tests.c`.
+
+---
+
+## Discrepancies Identified & Resolved (#304)
+
+1. **Carry step limit (`GAME_CARRY_STEPS`)**:
+   - *Prior mismatch:* `README.md` stated 5 steps (6th step overcarry) in two sections while `README.md` (`T` control) and `GAME_EVENT_FOUR_STEPS` referenced 4 steps.
+   - *Official GAA Rule 4.1:* A player may carry the ball in the hand(s) for a maximum of **4 consecutive steps**; taking a **5th step** without a solo or legal bounce is overcarrying.
+   - *Resolution:* `GAME_CARRY_STEPS` set to `4`; step ring transitions green (1–2), orange (3), red (4), and 5th step awards `GAME_EVENT_FOUR_STEPS`. `README.md`, `main.c`, and `test_step_ring_and_overcarry` updated to match.
+2. **Advanced Mark boundary (FRC 2025 Rule 2.12(ii))**:
+   - *Prior mismatch:* `README.md` line 39 said "inside the 45" while `README.md` line 249 said "inside the 20 m line", and `game.c` checked `<= 45.0f`.
+   - *Official FRC 2025 Rule 2.12(ii):* An Advanced Mark is awarded for a clean catch **inside the opponent's 20 m line** (`<= GAME_KICKOUT_LINE`) from a kick of at least 20 m delivered from on or outside the opponent's 45 m line.
+   - *Resolution:* Updated `update_ball` (`fabsf(c->x - gx) <= GAME_KICKOUT_LINE`), `README.md`, `main.c` commentary, and `test_advanced_mark_requires_inside_20m`.
+3. **Two-point scoring arc & goalpost height (`Rule 3.1`, FRC 2025)**:
+   - *Prior defects:* (a) `update_ball` capped crossing height at `15.0f`, treating high points over the bar as wides; (b) `GAME_EVENT_BREAKING_BALL` did not clear `kick_clean`, allowing mid-flight deflections to remain 2-point eligible; (c) kicks taken directly from a mark did not set `kick_no_two`.
+   - *Resolution:* Removed the 15 m vertical cap (goalposts extend indefinitely upward per Rule 3.1), cleared `kick_clean = 0` on `GAME_EVENT_BREAKING_BALL`, and set `kick_no_two = 1` on `GAME_RESTART_FORTY_FIVE` and mark kicks. Added `test_two_point_arc_boundary_and_deflection` and `test_high_point_above_15m_scores_point_not_wide`.
+4. **Square ball (`Rule 4.18`)**:
+   - *Prior status:* Absent in `game.c`.
+   - *Official GAA Rule 4.18:* Small rectangle is `14.0 m x 4.5 m`. An attacking non-carrier standing inside the opponent's small rectangle when an open-play ball enters may not play the ball (`GAME_EVENT_SQUARE_BALL`, free out from 13 m line).
+   - *Resolution:* Added `GAME_SMALL_RECT_DEPTH` (`4.5f`), `GAME_SMALL_RECT_HALF` (`7.0f`), `game_in_small_rectangle()`, `GAME_EVENT_SQUARE_BALL`, and `test_square_ball_in_small_rectangle`.
+
+---
+
+## Rule Traceability Matrix
+
+| Rule / Topic | Official GAA Source & Article | Status | Code Symbol(s) | Test(s) |
+|---|---|---|---|---|
+| **Pitch dimensions & rectangles** | Rule 1.1 (130–145 m × 80–90 m; 14×4.5 m small, 19×13 m large, 40 m arc) | Implemented | `GAME_PITCH_LENGTH`, `GAME_PITCH_WIDTH`, `GAME_SMALL_RECT_*`, `GAME_LARGE_RECT_*`, `GAME_SCORING_ARC` | `test_goal_chance_zone`, `test_square_ball_in_small_rectangle` |
+| **Scoring: goal, point, 2-pointer** | Rule 3.1 & FRC 2025 (3 pts goal, 1 pt over bar, 2 pts direct clean kick from on/outside 40 m arc; posts extend infinitely up) | Implemented | `update_ball` (`GAME_EVENT_GOAL`, `GAME_EVENT_POINT`, `GAME_EVENT_TWO_POINT`, `kick_clean`, `kick_no_two`) | `test_point_scoring`, `test_goal_scoring`, `test_two_point_arc_boundary_and_deflection`, `test_high_point_above_15m_scores_point_not_wide` |
+| **Carrying, solo, bounce** | Rule 4.1 (max 4 consecutive steps; 5th step overcarry; no consecutive bounces; foot pickup off ground) | Implemented | `GAME_CARRY_STEPS`, `count_steps`, `start_solo`, `start_bounce`, `GAME_EVENT_FOUR_STEPS`, `GAME_EVENT_ILLEGAL_BOUNCE` | `test_four_step_turnover`, `test_step_ring_and_overcarry`, `test_solo_allows_next_bounce`, `test_consecutive_bounce_is_foul`, `test_home_player_must_foot_lift_a_ground_ball` |
+| **Tackle legality** | Rule 4.3 & 5.x (shoulder/side-to-side legal; behind or over-the-shoulder foul free) | Implemented | `game_tackle_call`, `foul_on_carrier`, `GAME_EVENT_TACKLE_BEHIND`, `GAME_EVENT_TACKLE_SHOULDER` | `test_tackle_wins_possession`, `test_cpu_tackle_from_behind_is_a_free`, `test_over_shoulder_tackle_is_a_free` |
+| **Square ball** | Rule 4.18 (attacker in small rectangle before open-play ball enters) | Implemented | `game_in_small_rectangle`, `square_ball_team`, `GAME_EVENT_SQUARE_BALL` | `test_square_ball_in_small_rectangle` |
+| **Advanced mark** | FRC 2025 Rule 2.12(ii) (clean catch inside 20 m line from >= 20 m kick from >= 45 m; 15 s clock, play on allowed) | Implemented | `update_ball`, `award_mark`, `GAME_EVENT_ADVANCED_MARK` | `test_advanced_mark`, `test_advanced_mark_requires_inside_20m` |
+| **Kick-out & kick-out mark** | FRC 2025 Rule 2.7 & 2.12(i) (from 20 m line; must clear 40 m arc; 13 m opponent clearance; mark >= 45 m) | Implemented | `start_kickout`, `update_ball` (`GAME_EVENT_KICKOUT_SHORT`, `GAME_EVENT_KICKOUT_TOUCHED`, `GAME_EVENT_KICKOUT_MARK`) | `test_tactical_kickout_clears_arc_and_press`, `test_kickout_plan_moves_a_teammate` |
+| **3v3 half-field rule** | FRC 2025 (at least 3 outfield players in each half at all times) | Implemented | `game_can_cross_half`, `check_three_v_three`, `GAME_EVENT_THREE_V_THREE` | `test_tactical_ai_shape_and_support` |
+| **Goalkeeper back-pass** | FRC 2025 Rule 1.10 (keeper may not receive teammate pass in own half outside simultaneous large rectangle) | Implemented | `back_pass_foul`, `GAME_EVENT_BACK_PASS` | `test_back_pass_to_keeper_is_a_free` |
+| **Restarts (45, sideline, Solo & Go, 50 m dissent)** | Rules 2.3, 2.4, 6.4 & FRC 2025 (45 scores 1 pt; Solo & Go except inside opp 20 m; dissent +50 m to 13 m line) | Implemented | `place_restart`, `apply_dissent`, `GAME_EVENT_FORTY_FIVE`, `GAME_EVENT_SIDELINE`, `GAME_EVENT_SOLO_AND_GO`, `GAME_EVENT_DISSENT` | `test_dissent_moves_free_fifty_metres` |
+| **Cards, sin bin & penalty** | Rules 5.19, 5.24, 5.41 (yellow caution; black 10 min sin bin; 2nd yellow/black = red; cynical foul in goal-chance zone = black + 11 m penalty) | Implemented | `issue_card`, `commit_foul`, `game_goal_chance_zone`, `update_discipline`, `enforce_penalty_positions` | `test_strike_is_a_straight_red`, `test_black_card_sin_bin`, `test_black_card_denying_goal_chance_gives_penalty`, `test_yellow_then_black_is_red`, `test_goal_chance_zone` |
+| **Throw-in** | FRC 2025 Rule 2.1 (1v1 midfielders at centre, other players outside 45 m lines) | Partially implemented (throw-in geometry enforced; early-entry infringement before ball touches ground is omitted) | `game_start_half` | `test_initial_state` |
+| **Substitutions, timekeeping & extra time** | Rules 1.2, 3.3, 6.1 | Intentionally simplified (continuous match timer; fixed 15-a-side squads without bench substitutions or extra-time periods; documented in `README.md`) | `game_init`, `main.c` match timer | — |

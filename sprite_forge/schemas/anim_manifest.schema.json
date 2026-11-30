@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": "1.0.0",
+  "title": "Sprite Forge Separate Animation Manifest",
+  "type": "object",
+  "required": ["format", "version", "name", "fps", "base", "bones", "bone_count", "moves"],
+  "properties": {
+    "format": { "type": "string", "const": "sforge-anim-split" },
+    "version": { "type": "integer", "minimum": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "fps": { "type": "number", "exclusiveMinimum": 0 },
+    "base": { "type": "string", "minLength": 1 },
+    "bones": { "type": "array" },
+    "bone_count": { "type": "integer", "minimum": 1 },
+    "moves": { "type": "object" }
+  }
+}

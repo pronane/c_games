@@ -1,0 +1,724 @@
+{
+  "format": "arena-motion-manifest",
+  "version": 1,
+  "sport": "aussie_rules",
+  "sport_label": "Aussie rules",
+  "clip_prefix": "mz_aussie_",
+  "pack_source": "sprite_forge/game_packs/aussie_rules.json",
+  "meshy_source": "sprite_forge/game_packs/meshy/aussie_rules.json",
+  "clips": [
+    {
+      "id": "idle",
+      "clip_id": "idle_athletic",
+      "sport_profile": "aussie_rules",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 6,
+      "fps": 8.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:idle_athletic",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "walk",
+      "clip_id": "walk",
+      "sport_profile": "aussie_rules",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/walk.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:walk",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "run",
+      "clip_id": "run",
+      "sport_profile": "aussie_rules",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/run.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:run",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "sprint",
+      "clip_id": "mz_aussie_sprint",
+      "sport_profile": "aussie_rules",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.5667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.8572,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.5714
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sprint.json",
+      "meshy": {
+        "prompt": "An Australian rules football player sprints flat out in a dead straight line, facing forward, long powerful strides, arms pumping. No turning.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sprint.bvh:sprint",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "bounce",
+      "clip_id": "mz_aussie_bounce",
+      "sport_profile": "aussie_rules",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8333,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.4335,
+      "events": {
+        "ball_contact_frac": 0.4286,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 0.3572,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_bounce.json",
+      "meshy": {
+        "prompt": "An Australian rules football player runs on a treadmill, facing straight ahead the whole time, steady fast running stride, bouncing the oval ball into the ground in front with the right hand and catching it again at the chest, the same cycle over and over. No turning.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:bounce.bvh:bounce",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "drop_punt",
+      "clip_id": "mz_aussie_drop_punt",
+      "sport_profile": "aussie_rules",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1101,
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_drop_punt.json",
+      "meshy": {
+        "prompt": "An Australian rules football player kicks a drop punt: running, holds the oval ball upright in both hands, guides it down onto the right foot and kicks through it, leg swinging up to waist height, toes pointed, arms out.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:drop_punt.bvh:drop_punt",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "set_shot",
+      "clip_id": "mz_aussie_set_shot",
+      "sport_profile": "aussie_rules",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0341,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.6952,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_set_shot.json",
+      "meshy": {
+        "prompt": "An Australian rules football player takes a set shot at goal: stands still, takes a slow curved approach of four steps, drops the ball onto the right foot and kicks long and high, big follow-through above the head, then watches it.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:set_shot.bvh:set_shot",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "snap",
+      "clip_id": "mz_aussie_snap",
+      "sport_profile": "aussie_rules",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.3529,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_snap.json",
+      "meshy": {
+        "prompt": "An Australian rules football player snaps at goal: running across the body, swings the right leg around in an arc and hooks a kick sideways around the body towards goal, body turning with the kick.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:snap.bvh:snap",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "handball",
+      "clip_id": "mz_aussie_handball",
+      "sport_profile": "aussie_rules",
+      "category": "Passing",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0466,
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.18,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_handball.json",
+      "meshy": {
+        "prompt": "An Australian rules football player handballs: holds the oval ball flat on the open left palm at waist height, clenches the right fist and punches the ball off the palm to a team-mate, arm following through.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:handball.bvh:handball",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "mark",
+      "clip_id": "mz_aussie_mark",
+      "sport_profile": "aussie_rules",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1072,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_mark.json",
+      "meshy": {
+        "prompt": "An Australian rules football player takes a chest mark: steps in, arms forward, catches the ball on the chest with both arms wrapped around it, holds it firmly and stands tall.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:mark.bvh:mark",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "speccy",
+      "clip_id": "mz_aussie_speccy",
+      "sport_profile": "aussie_rules",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0395,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.6952,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_speccy.json",
+      "meshy": {
+        "prompt": "An Australian rules football player takes a spectacular high mark: runs in, leaps very high off one foot, the other knee raised high in front, both arms stretched above the head to catch the ball at the top of the jump, then lands on both feet.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:speccy.bvh:speccy",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "ruck_tap",
+      "clip_id": "mz_aussie_ruck_tap",
+      "sport_profile": "aussie_rules",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.18,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_ruck_tap.json",
+      "meshy": {
+        "prompt": "An Australian rules football player is the ruckman at a centre bounce: crouches, runs two steps and jumps high, the right arm reaching up to tap the ball down to a team-mate with an open hand at the top of the jump, then lands.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:ruck_tap.bvh:ruck_tap",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "tackle",
+      "clip_id": "mz_aussie_tackle",
+      "sport_profile": "aussie_rules",
+      "category": "Defence",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.9243,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4286,
+        "hit_end_frac": 0.7143,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.0572,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_tackle.json",
+      "meshy": {
+        "prompt": "An Australian rules football player tackles: runs at the ball carrier, wraps both arms tight around the opponent's waist and pins the arms, drives forward and drags the opponent to the ground, falling on top.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:tackle.bvh:tackle",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "shepherd",
+      "clip_id": "mz_aussie_shepherd",
+      "sport_profile": "aussie_rules",
+      "category": "Defence",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0574,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4286,
+        "hit_end_frac": 0.7143,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.8429,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_shepherd.json",
+      "meshy": {
+        "prompt": "An Australian rules football player shepherds for a team-mate: plants the feet wide, arms out sideways at shoulder height, and blocks an opponent with the shoulder and hip, shuffling sideways to keep them away.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:shepherd.bvh:shepherd",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "smother",
+      "clip_id": "mz_aussie_smother",
+      "sport_profile": "aussie_rules",
+      "category": "Defence",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.6116,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4,
+        "hit_end_frac": 0.8,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.7867,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_smother.json",
+      "meshy": {
+        "prompt": "An Australian rules football player smothers a kick: runs two steps and dives forward, launching the body low through the air with both arms stretched straight out in front, hands spread to block the ball, then lands on the chest and hands on the ground.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:smother.bvh:smother",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "pick_up",
+      "clip_id": "mz_aussie_pick_up",
+      "sport_profile": "aussie_rules",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 7.2082,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_pick_up.json",
+      "meshy": {
+        "prompt": "An Australian rules football player picks up the ball at speed: running, bends low and scoops a loose ball off the ground with one hand, brings it into the chest and keeps running.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:pick_up.bvh:pick_up",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "sidestep",
+      "clip_id": "mz_aussie_sidestep",
+      "sport_profile": "aussie_rules",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.6925,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sidestep.json",
+      "meshy": {
+        "prompt": "An Australian rules football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right, feet wide.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sidestep.bvh:sidestep",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fall",
+      "clip_id": "mz_aussie_fall",
+      "sport_profile": "aussie_rules",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.7865,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_fall.json",
+      "meshy": {
+        "prompt": "An Australian rules football player running, is bumped hard from the side, loses balance, stumbles and falls onto the ground on the side, arms out to break the fall.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fall.bvh:fall",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "get_up",
+      "clip_id": "mz_aussie_get_up",
+      "sport_profile": "aussie_rules",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 3.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.3092,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_get_up.json",
+      "meshy": {
+        "prompt": "An Australian rules football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
+        "mode": "swift",
+        "target_duration_s": 4.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:get_up.bvh:get_up",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hit",
+      "clip_id": "hit",
+      "sport_profile": "aussie_rules",
+      "category": "Contact",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.03,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/hit.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:hit",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "celebrate",
+      "clip_id": "mz_aussie_celebrate",
+      "sport_profile": "aussie_rules",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 10,
+      "fps": 10.0,
+      "duration_s": 2.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1597,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_celebrate.json",
+      "meshy": {
+        "prompt": "An Australian rules football player celebrates kicking a goal: turns, runs a few steps with both arms raised high, fists clenched, then jumps and punches the air.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:celebrate.bvh:celebrate",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    }
+  ]
+}

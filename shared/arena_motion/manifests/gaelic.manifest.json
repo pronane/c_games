@@ -1,0 +1,1220 @@
+{
+  "format": "arena-motion-manifest",
+  "version": 1,
+  "sport": "gaelic",
+  "sport_label": "Gaelic football",
+  "clip_prefix": "mz_gaelic_",
+  "pack_source": "sprite_forge/game_packs/gaelic.json",
+  "meshy_source": "sprite_forge/game_packs/meshy/gaelic.json",
+  "clips": [
+    {
+      "id": "idle",
+      "clip_id": "idle_athletic",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 6,
+      "fps": 8.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:idle_athletic",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "walk",
+      "clip_id": "walk",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/walk.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:walk",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "run",
+      "clip_id": "run",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/run.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:run",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "sprint",
+      "clip_id": "mz_aussie_sprint",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.5667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.8572,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.5714
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sprint.json",
+      "meshy": {
+        "prompt": "",
+        "mode": "swift",
+        "target_duration_s": 0.5667
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sprint.bvh:sprint",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "stop",
+      "clip_id": "mz_gaelic_stop",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 6.7244,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_stop.json",
+      "meshy": {
+        "prompt": "A Gaelic football player sprinting, stops suddenly: two short braking steps, knees bent, arms out, and comes to a balanced stop.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:stop.bvh:stop",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "change_direction",
+      "clip_id": "mz_gaelic_change_direction",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 4.9674,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_change_direction.json",
+      "meshy": {
+        "prompt": "A Gaelic football player running forward, plants the right foot hard and cuts sharply to the left at 90 degrees, then accelerates away.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:change_direction.bvh:change_direction",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "pick_up_ground",
+      "clip_id": "mz_gaelic_pick_up_ground",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.0686,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_ground.json",
+      "meshy": {
+        "prompt": "A Gaelic football player does a toe-lift pick-up: jogging forward, slips the toe of the right foot under a ball on the ground and flicks it up into both hands, catching it at waist height, then stands tall.",
+        "mode": "prime",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "fbx:pick_up_ground.fbx:smplh_animation",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "pick_up_aerial",
+      "clip_id": "mz_gaelic_pick_up_aerial",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0064,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_aerial.json",
+      "meshy": {
+        "prompt": "A Gaelic football player gathers a bouncing ball: steps in, bends at the waist and scoops a ball at knee height into both hands, then brings it up to the chest.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:pick_up_aerial.bvh:pick_up_aerial",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hold",
+      "clip_id": "mz_gaelic_hold",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 6,
+      "fps": 8.0,
+      "duration_s": 1.4,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0104,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_hold.json",
+      "meshy": {
+        "prompt": "A Gaelic football player stands holding the ball in both hands at chest height, knees soft, turning the head and shoulders left and right to look for a pass, shifting weight from foot to foot.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hold.bvh:hold",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "carry",
+      "clip_id": "mz_gaelic_carry",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.6667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.0501,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_carry.json",
+      "meshy": {
+        "prompt": "A Gaelic football player runs forward carrying the ball, both hands holding it tight against the chest, elbows in, upright running posture, looking ahead.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:carry.bvh:carry",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "bounce_solo",
+      "clip_id": "mz_gaelic_bounce_solo",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.6,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0491,
+      "events": {
+        "ball_contact_frac": 0.4286,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 0.6858,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_bounce_solo.json",
+      "meshy": {
+        "prompt": "A Gaelic football player runs in a dead straight line at a steady jog, facing forward the whole time, doing the solo over and over: every two strides drops the ball from the hands onto the right foot, toes it back up and catches it at the chest. No turning.",
+        "mode": "swift",
+        "target_duration_s": 4.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:bounce_solo.bvh:bounce_solo",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hand_pass",
+      "clip_id": "mz_gaelic_hand_pass",
+      "sport_profile": "gaelic",
+      "category": "Passing",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0733,
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.48,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_hand_pass.json",
+      "meshy": {
+        "prompt": "A Gaelic football player does a hand pass: ball resting on the open left palm at waist height, the right hand closes into a fist and punches the ball forward off the palm, arm follows through towards the target. Feet planted, weight moves onto the front foot.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hand_pass.bvh:hand_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "low_kick_pass",
+      "clip_id": "mz_gaelic_low_kick_pass",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0746,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_low_kick_pass.json",
+      "meshy": {
+        "prompt": "A Gaelic football player kicks a low pass: holding the ball in front, drops it onto the right foot and kicks it with a short, firm swing so it travels low and flat, short follow-through, arms out for balance.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:low_kick_pass.bvh:low_kick_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "high_kick_pass",
+      "clip_id": "mz_gaelic_high_kick_pass",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.0783,
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_high_kick_pass.json",
+      "meshy": {
+        "prompt": "A Gaelic football player kicks a long high pass: approaches with two steps, drops the ball from the hands onto the right instep and swings the leg through hard and high, big follow-through above the waist, left arm out.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:high_kick_pass.bvh:high_kick_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "shoot_point",
+      "clip_id": "mz_gaelic_shoot_point",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0572,
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_shoot_point.json",
+      "meshy": {
+        "prompt": "A Gaelic football player kicks for a point over the bar: takes two steps, drops the ball onto the right foot and kicks it up high with the leg swinging through to head height, body leaning back slightly, arms wide.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:shoot_point.bvh:shoot_point",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "shoot_goal",
+      "clip_id": "mz_gaelic_shoot_goal",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0943,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_shoot_goal.json",
+      "meshy": {
+        "prompt": "A Gaelic football player shoots for goal: running, drops the ball onto the right foot and strikes it low and hard with the laces, body over the ball, short powerful follow-through.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:shoot_goal.bvh:shoot_goal",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "catch_ground",
+      "clip_id": "mz_gaelic_catch_ground",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0368,
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.18,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_catch_ground.json",
+      "meshy": {
+        "prompt": "A Gaelic football player catches a low ball: bends the knees, reaches forward with both hands at knee height, scoops the ball and brings both hands up to the chest in front of the body, then stands up holding the ball at chest height.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:catch_ground.bvh:catch_ground",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "catch_aerial",
+      "clip_id": "mz_gaelic_catch_aerial",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0124,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_catch_aerial.json",
+      "meshy": {
+        "prompt": "A Gaelic football player catches a ball at head height: hands up with fingers spread in a W shape, takes the ball in both hands and pulls it down into the chest, elbows tucked.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:catch_aerial.bvh:catch_aerial",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "tackle",
+      "clip_id": "mz_gaelic_tackle",
+      "sport_profile": "gaelic",
+      "category": "Defence",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.2758,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4286,
+        "hit_end_frac": 0.7143,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.8429,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_tackle.json",
+      "meshy": {
+        "prompt": "A Gaelic football player makes a legal front tackle: crouched in a defensive stance, steps in and swipes the open right hand down across in front of the body to knock the ball out of an opponent's hands, no grabbing, then recovers.",
+        "mode": "prime",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "fbx:tackle.fbx:smplh_animation",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "block",
+      "clip_id": "block",
+      "sport_profile": "gaelic",
+      "category": "Defence",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/block.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:block",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "juke_feint",
+      "clip_id": "mz_gaelic_juke_feint",
+      "sport_profile": "gaelic",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.4711,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_juke_feint.json",
+      "meshy": {
+        "prompt": "A Gaelic football player holding the ball, dummies: drops the shoulder and steps hard to the left as if to go that way, then pushes off and goes to the right.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:juke_feint.bvh:juke_feint",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "sidestep",
+      "clip_id": "mz_gaelic_sidestep",
+      "sport_profile": "gaelic",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.7325,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_sidestep.json",
+      "meshy": {
+        "prompt": "A Gaelic football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off, moving the whole body one long stride (about a metre) sideways to the right, then a second step to the right, feet wide.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sidestep.bvh:sidestep",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "spin",
+      "clip_id": "mz_gaelic_spin",
+      "sport_profile": "gaelic",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 3.6397,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_spin.json",
+      "meshy": {
+        "prompt": "A Gaelic football player with the ball tucked into the chest, spins a full turn on the left foot to roll away from a defender, then keeps going forward.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:spin.bvh:spin",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "jump",
+      "clip_id": "jump",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/jump.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:jump",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "leap_catch",
+      "clip_id": "mz_gaelic_leap_catch",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0463,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_leap_catch.json",
+      "meshy": {
+        "prompt": "A Gaelic football player fields a high ball: takes one step, jumps high off one foot with the other knee raised, both arms fully stretched above the head to catch the ball, lands on both feet and pulls the ball into the chest.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:leap_catch.bvh:leap_catch",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fist_pass",
+      "clip_id": "mz_gaelic_fist_pass",
+      "sport_profile": "gaelic",
+      "category": "Passing",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0298,
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.18,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fist_pass.json",
+      "meshy": {
+        "prompt": "A Gaelic football player fist passes a ball in the air: the ball drops in front of the face and the right fist punches it away to a team-mate, arm extended, the other arm out for balance.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fist_pass.bvh:fist_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fist_shoot",
+      "clip_id": "mz_gaelic_fist_shoot",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0096,
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.48,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fist_shoot.json",
+      "meshy": {
+        "prompt": "A Gaelic football player fists the ball over the bar: jumps up, the right arm swings up and the fist punches a high ball overhead, lands on both feet.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fist_shoot.bvh:fist_shoot",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "celebrate_point",
+      "clip_id": "mz_gaelic_celebrate_point",
+      "sport_profile": "gaelic",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 2.4667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.038,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_point.json",
+      "meshy": {
+        "prompt": "A Gaelic football player celebrates a point: turns, clenches the right fist and pumps it once up beside the head, then jogs back.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:celebrate_point.bvh:celebrate_point",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "celebrate_goal",
+      "clip_id": "mz_gaelic_celebrate_goal",
+      "sport_profile": "gaelic",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 10,
+      "fps": 10.0,
+      "duration_s": 2.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0175,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_goal.json",
+      "meshy": {
+        "prompt": "A Gaelic football player celebrates a goal: runs forward with both arms spread wide, then leaps and punches both fists into the air, shouting.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:celebrate_goal.bvh:celebrate_goal",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fall",
+      "clip_id": "mz_gaelic_fall",
+      "sport_profile": "gaelic",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.0572,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fall.json",
+      "meshy": {
+        "prompt": "A Gaelic football player running, is knocked off balance by a shoulder charge from the side, stumbles and falls onto the ground on the side, arms out to break the fall.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fall.bvh:fall",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "get_up",
+      "clip_id": "mz_gaelic_get_up",
+      "sport_profile": "gaelic",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 3.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.6498,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_get_up.json",
+      "meshy": {
+        "prompt": "A Gaelic football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, ready to play, and stays standing for the last second.",
+        "mode": "swift",
+        "target_duration_s": 4.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:get_up.bvh:get_up",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "injured_idle",
+      "clip_id": "mz_gaelic_injured_idle",
+      "sport_profile": "gaelic",
+      "category": "Contact",
+      "loop": true,
+      "frames": 6,
+      "fps": 6.0,
+      "duration_s": 0.8667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0265,
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_injured_idle.json",
+      "meshy": {
+        "prompt": "A Gaelic football player stands injured, bent over with the right hand holding the back of the right thigh (hamstring), limping and shifting weight off the right leg.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:injured_idle.bvh:injured_idle",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "goalkeeper_save",
+      "clip_id": "save",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.4571,
+      "clip_path": "sprite_forge/motion_library/save.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:gk_save",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "goalkeeper_dive_left",
+      "clip_id": "dive_left",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.8,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.5,
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.5714,
+      "clip_path": "sprite_forge/motion_library/dive_left.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:gk_dive_left",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "goalkeeper_dive_right",
+      "clip_id": "dive_right",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.8,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.5,
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.5714,
+      "clip_path": "sprite_forge/motion_library/dive_right.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:gk_dive_right",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "goalkeeper_throw_out",
+      "clip_id": "pass",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.5714,
+      "clip_path": "sprite_forge/motion_library/pass.json",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:hand_pass",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    }
+  ]
+}

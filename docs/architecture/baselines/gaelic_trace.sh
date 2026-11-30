@@ -5,8 +5,10 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 export LC_ALL=C
 printf 'commit=%s\n' "$(git rev-parse HEAD)"
-${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src \
-  docs/architecture/baselines/gaelic_trace.c Gaelic_Football_3d/src/game.c -lm -o "$out/trace"
+${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src -Ishared/sports_core \
+  docs/architecture/baselines/gaelic_trace.c Gaelic_Football_3d/src/game.c \
+  shared/sports_core/goal_defence.c shared/sports_core/gaelic_keeper.c \
+  shared/sports_core/sports_sim_adapter.c -lm -o "$out/trace"
 for scenario in kickout open-play high-field tackle goal; do
   "$out/trace" "$scenario" > "$out/reference"
   for run in {2..10}; do

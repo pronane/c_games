@@ -35,7 +35,15 @@
   "kart_victory",
   "kart_hit",
   "gk_throw_out",
-  "idle_athletic"
+  "idle_athletic",
+  "backhand",
+  "volley",
+  "grapple",
+  "slam",
+  "pin",
+  "aim",
+  "pickup",
+  "rugby_scrum"
  ],
  "licence": "licence.json"
 }

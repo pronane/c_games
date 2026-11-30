@@ -1,0 +1,280 @@
+{
+ "name": "volley",
+ "category": "Stroke",
+ "desc": "tennis punch volley at the net",
+ "loop": false,
+ "source": "procedural:volley",
+ "origin": "builtin",
+ "from_motion": "volley",
+ "licence": {
+  "spdx": "CC0-1.0",
+  "custom_text": "",
+  "author": "Sprite Forge Studio",
+  "source_url": "",
+  "redistribution": "yes",
+  "attribution": "",
+  "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips.",
+  "ml_training": "yes"
+ },
+ "duration": 0.8,
+ "keys": [
+  [
+   0.0,
+   {
+    "hips": [
+     12,
+     0,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     22,
+     16,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 55
+   }
+  ],
+  [
+   0.25,
+   {
+    "hips": [
+     14,
+     -14,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     45,
+     22,
+     0
+    ],
+    "arm_R": [
+     68,
+     -12,
+     0
+    ],
+    "elbow_L": 70,
+    "elbow_R": 82
+   }
+  ],
+  [
+   0.45,
+   {
+    "hips": [
+     16,
+     10,
+     0
+    ],
+    "spine": [
+     8,
+     8,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     36,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 45,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     88,
+     12,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 28,
+    "pos": [
+     0.14,
+     0
+    ]
+   }
+  ],
+  [
+   0.75,
+   {
+    "hips": [
+     14,
+     8,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     78,
+     16,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 34,
+    "pos": [
+     0.14,
+     0
+    ]
+   }
+  ],
+  [
+   1.0,
+   {
+    "hips": [
+     12,
+     0,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     22,
+     16,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 55,
+    "pos": [
+     0.14,
+     0
+    ]
+   }
+  ]
+ ],
+ "cleanup": null
+}

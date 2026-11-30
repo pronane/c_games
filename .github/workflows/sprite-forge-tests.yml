@@ -83,3 +83,26 @@ jobs:
           check: sprite-forge-tests
           status: ${{ job.status }}
           evidence: limbs-selftest
+
+  contracts-and-self-contained:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate contracts, schemas, #450, #557, and self-containment
+        run: |
+          python3 sprite_forge/tools/test_contracts_self_contained.py
+          python3 sprite_forge/tools/check_asset_budgets.py --squad-variant \
+            Gaelic_Football_3d/assets/models/gaelic_player.glb \
+            Hurling_3d/assets/hurler_home.glb \
+            Hurling_3d/assets/hurler_away.glb
+      - name: Prove isolated split-out copy of sprite_forge/ passes (#413)
+        run: |
+          cp -r sprite_forge "$RUNNER_TEMP/sf_only"
+          cd "$RUNNER_TEMP/sf_only"
+          python3 tools/validate_schemas.py
+          python3 tools/check_self_contained.py
+          python3 tools/test_contracts_self_contained.py

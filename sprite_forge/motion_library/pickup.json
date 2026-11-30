@@ -1,0 +1,214 @@
+{
+ "name": "pickup",
+ "category": "Attack",
+ "desc": "stoop and pick up item or weapon off ground",
+ "loop": false,
+ "source": "procedural:pickup",
+ "origin": "builtin",
+ "from_motion": "pickup",
+ "licence": {
+  "spdx": "CC0-1.0",
+  "custom_text": "",
+  "author": "Sprite Forge Studio",
+  "source_url": "",
+  "redistribution": "yes",
+  "attribution": "",
+  "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips.",
+  "ml_training": "yes"
+ },
+ "duration": 0.8,
+ "keys": [
+  [
+   0.0,
+   {
+    "hips": [
+     12,
+     0,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     22,
+     16,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 55
+   }
+  ],
+  [
+   0.35,
+   {
+    "hips": [
+     38,
+     0,
+     0
+    ],
+    "spine": [
+     22,
+     0,
+     0
+    ],
+    "neck": [
+     -22,
+     0,
+     0
+    ],
+    "leg_L": [
+     88,
+     8,
+     0
+    ],
+    "leg_R": [
+     72,
+     8,
+     0
+    ],
+    "knee_L": 125,
+    "knee_R": 118,
+    "arm_L": [
+     28,
+     22,
+     0
+    ],
+    "arm_R": [
+     88,
+     6,
+     0
+    ],
+    "elbow_L": 45,
+    "elbow_R": 18,
+    "chest": [
+     14,
+     0,
+     0
+    ]
+   }
+  ],
+  [
+   0.65,
+   {
+    "hips": [
+     34,
+     0,
+     0
+    ],
+    "spine": [
+     10,
+     0,
+     0
+    ],
+    "neck": [
+     -22,
+     0,
+     0
+    ],
+    "leg_L": [
+     88,
+     8,
+     0
+    ],
+    "leg_R": [
+     72,
+     8,
+     0
+    ],
+    "knee_L": 125,
+    "knee_R": 118,
+    "arm_L": [
+     35,
+     14,
+     0
+    ],
+    "arm_R": [
+     76,
+     8,
+     0
+    ],
+    "elbow_L": 60,
+    "elbow_R": 52
+   }
+  ],
+  [
+   1.0,
+   {
+    "hips": [
+     12,
+     0,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     22,
+     16,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 55
+   }
+  ]
+ ],
+ "cleanup": null
+}

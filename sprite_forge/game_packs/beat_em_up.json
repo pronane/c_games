@@ -211,7 +211,10 @@
   },
   {
    "name": "pickup",
-   "library": "crouch",
+   "library": "pickup",
+   "prefer": [
+    "pickup"
+   ],
    "frames": 6,
    "fps": 12,
    "loop": false,

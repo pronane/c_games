@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "issue": "#557",
+  "tiers": {
+    "web": {
+      "models_and_textures_max_mb": 20.0,
+      "animation_library_max_mb": 15.0,
+      "vram_textures_max_mb": 64.0,
+      "compression": "basis"
+    },
+    "desktop": {
+      "models_and_textures_max_mb": 100.0,
+      "animation_library_max_mb": 15.0,
+      "vram_textures_max_mb": 256.0,
+      "compression": "bc7"
+    },
+    "mobile": {
+      "models_and_textures_max_mb": 25.0,
+      "animation_library_max_mb": 15.0,
+      "vram_textures_max_mb": 64.0,
+      "compression": "astc"
+    }
+  },
+  "scene": {
+    "per_player_triangles_max": 45000,
+    "broadcast_25_people_triangles_max": 400000,
+    "closeup_triangles_max": 600000
+  }
+}

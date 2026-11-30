@@ -64,6 +64,10 @@ STARTER = [
     ("kart_hit", "kart_hit"), ("gk_throw_out", "gk_throw_out"),
     # v11.25: a sports player's idle (soft knees, slight lean, loose arms) for soccer, Gaelic, basketball, tennis
     ("idle_athletic", "idle_athletic"),
+    # #450: replace remaining pack stand-ins with dedicated CC0 procedural motions
+    ("backhand", "backhand"), ("volley", "volley"),
+    ("grapple", "grapple"), ("slam", "slam"), ("pin", "pin"),
+    ("aim", "aim"), ("pickup", "pickup"), ("rugby_scrum", "rugby_scrum"),
 ]
 
 _SKIP = {"licence.json", "index.json", "set.json", "session_report.json"}

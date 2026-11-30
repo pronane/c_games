@@ -3,6 +3,7 @@
 #include <math.h>
 #include <float.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static AMDatabase db;
@@ -245,4 +246,31 @@ static void gait_counter_twist(void)
     assert(am_gait_counter_twist(0.2f, 0.0f, 0.14f) == 0.0f);
     assert(am_gait_counter_twist(0.2f, 0.3f, -0.1f) == 0.0f);
 }
-int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); puts("arena motion tests passed"); return 0; }
+static void manifest_contact_metadata_ingestion(void)
+{
+    AMDatabase *db = (AMDatabase *)calloc(1, sizeof(AMDatabase));
+    AMRow pass_row = {0}, idle_row = {0};
+    AMQuery q;
+    float clip_t = 0.0f;
+    assert(db != NULL);
+
+    am_init(db);
+    pass_row.clip = 1; pass_row.category = 2; pass_row.ball = 1; pass_row.action = 10;
+    pass_row.time = 0.42f;
+    pass_row.feature[23] = 0.42f;
+    idle_row.clip = 0; idle_row.category = 0; idle_row.ball = 0; idle_row.action = 0;
+    idle_row.time = 0.0f;
+    idle_row.feature[23] = AM_NO_CONTACT;
+    assert(am_add(db, &pass_row) == 1);
+    assert(am_add(db, &idle_row) == 1);
+    assert(am_finalize(db) == 1);
+
+    am_query_init(&q);
+    q.category = 2; q.ball = 1; q.action = 10;
+    q.feature[23] = 0.42f;
+    assert(am_search(db, &q) == 0);
+    assert(am_action_time(0.21f, 0.42f, 0.0f, 0.42f, 1.0f, 1.40f, &clip_t) == 1);
+    assert(near(clip_t, 0.21f));
+    free(db);
+}
+int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); puts("arena motion tests passed"); return 0; }
