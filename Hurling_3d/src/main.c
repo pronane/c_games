@@ -3594,7 +3594,7 @@ int main(int argc, char **argv)
     }
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
-    replayAutoAllowed = !(shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
+    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
     cam.position = (Vector3){ 0, 15, 30 };

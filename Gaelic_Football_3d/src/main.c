@@ -167,7 +167,7 @@ static float halfTimeBanner = 0.0f;
 #define REPLAY_CAP 210
 static GameState replayBuf[REPLAY_CAP];
 static int replayHead = 0, replayCount = 0;
-static int replayActive = 0, replayStartIdx = 0, replayPending = 0;
+static int replayActive = 0, replayStartIdx = 0, replayPending = 0, replayAutoAllowed = 1;
 static float replayClock = 0.0f, replayDelay = 0.0f;
 static GameState replaySavedGame;
 static GameState simPrevGame;
@@ -3554,12 +3554,12 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_TWO_POINT:
         commentarySay(ev, "From outside the arc! Two points for %s - what a strike from #%d!", T, kp + 1);
         sfxPlay(SND_ROAR, 1.0f); crowdSurge(0.8f, 4.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
-        if (!training && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
+        if (!training && replayAutoAllowed && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
         break;
     case GAME_EVENT_GOAL:
         commentarySay(ev, "GOAL! %s have the green flag waving - #%d buries it!", T, kp + 1);
         sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
-        if (!training && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
+        if (!training && replayAutoAllowed && replayCount >= 30 && !replayActive) { replayPending = 1; replayDelay = 0.9f; }
         break;
     case GAME_EVENT_WIDE: commentarySay(ev, "Wide. %s will be disappointed with that one.", O); sfxPlay(SND_GROAN, 0.7f); break;
     case GAME_EVENT_FREE: case GAME_EVENT_FOUL_TACKLE:
@@ -4810,6 +4810,7 @@ int main(int argc, char **argv)
     rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
+    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
 
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
