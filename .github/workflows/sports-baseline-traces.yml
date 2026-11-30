@@ -5,6 +5,7 @@ on:
       - 'Gaelic_Football_3d/src/**'
       - 'Hurling_3d/src/**'
       - 'aussies_rules_3d/**'
+      - 'shared/gaa/**'
       - 'shared/sports_core/**'
       - 'shared/arena_motion/**'
       - 'docs/architecture/baselines/**'
