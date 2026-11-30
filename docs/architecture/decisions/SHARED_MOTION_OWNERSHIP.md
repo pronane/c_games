@@ -1,6 +1,6 @@
 # Shared motion ownership (#408)
 
-**Status: proposed for owner review.** This decision is limited to a sport-neutral, presentation-only motion engine. It supersedes the proposal to build shared gameplay for this workstream; it does not close or retitle existing issues. See [the motion contract](../MOTION_CONTRACT.md) for the tested C/TS subset.
+**Status: accepted scope and ownership boundary.** This decision is limited to a sport-neutral, presentation-only motion engine. It supersedes the proposal to build shared gameplay for this workstream; it does not close or retitle existing issues. See [the motion contract](../MOTION_CONTRACT.md) for the tested C/TS subset.
 
 ## Ownership boundary
 
@@ -8,7 +8,7 @@
 
 Arena FC remains an independent implementation and a reference or optional future contract consumer. There is no P/Invoke requirement, migration commitment, or change to `arena-fc/`. A gameplay `SportProfile` is out of scope here: motion needs only renderer-independent units, coordinate mapping, capabilities, provenance and opaque caller-defined IDs. Any client profile stays client-side.
 
-## Proposed issue dispositions
+## Issue dispositions
 
 | #408 overlap | Proposed ownership and disposition |
 |---|---|
@@ -29,4 +29,4 @@ Arena FC remains an independent implementation and a reference or optional futur
 
 ## Review and implementation gate
 
-Agree the issue dispositions and maintaining workstreams before updating both epic bodies or labeling individual issues. Do not close purported duplicates until owners confirm that the deliverable is covered by a specific issue. The legacy gameplay scope needs a separate triage decision, not silent deletion. #405 should compare motion workloads only: use the #548 fixture plus a representative database and report query/build cost, transport overhead, binary/bundle cost and browser behavior. This ADR does not select C/WASM or require changing any client.
+The shared workstream owns portable motion contracts and primitives; the respective client workstreams own adoption. The overlap rows split distinct responsibilities, so none is automatically closed as a duplicate. Any duplicate closure requires evidence that a specific surviving issue covers the whole deliverable. The legacy gameplay scope needs a separate triage decision, not silent deletion. #405 should compare motion workloads only: use the #548 fixture plus a representative database and report query/build cost, transport overhead, binary/bundle cost and browser behavior. This ADR does not select C/WASM or require changing any client.
