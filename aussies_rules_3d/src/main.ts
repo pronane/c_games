@@ -386,6 +386,7 @@ class Game {
     this.captureTick = 0;
     this.motionProbe = new MotionProbe();
     this.celebrationTimer = 0;
+    this.broadcast.beginMatch();
     this.redrawScoreboards();
   }
 
