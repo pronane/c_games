@@ -206,6 +206,7 @@ typedef struct {
     int useBounce;
     Vector3 cradleCenter;           /* model-space ball used to place the hands */
     int cradleValid;
+    float grassStain;
 } AnimState;
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
@@ -1822,15 +1823,24 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
     Vector3 wp = W(x, 0, z);
     float dist = Vector3Distance(wp, cam.position);
     int charIdx = (int)(s - as);
+    int isPlayer = charIdx >= 0 && charIdx < 2 * GAME_TEAM_SIZE;
     int isCarrier = game.ball_team >= 0 && game.ball_player >= 0 &&
                     charIdx == game.ball_team * GAME_TEAM_SIZE + game.ball_player;
-    poseFar = dist > (renderCfg.pose_far_dist > 0.0f ? renderCfg.pose_far_dist : 32.0f);
-    poseLodReuse = dist > (renderCfg.pose_lod_reuse_dist > 0.0f ? renderCfg.pose_lod_reuse_dist : 46.0f) &&
+    int forceLod0 = replayActive || camMode == 4 || camMode == 5;
+    int lod = gaa_render_lod_for_dist(&renderCfg, dist, forceLod0);
+    poseFar = (lod >= 1) || dist > (renderCfg.pose_far_dist > 0.0f ? renderCfg.pose_far_dist : 32.0f);
+    poseLodReuse = (lod >= 2 || dist > (renderCfg.pose_lod_reuse_dist > 0.0f ? renderCfg.pose_lod_reuse_dist : 46.0f)) &&
                    s->poseValid && !isCarrier && charIdx != 9 &&
                    ((worldDrawSerial + (unsigned)charIdx) & 1u) != 0;
     poseCharacter(s, clip, t, dt);
     poseLodReuse = 0;
     Model lm = lookModel(lookOf(s));
+    int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
+    CountyColors cc = (kit == KIT_AWAY || kit == KIT_GK_AWAY) ? COUNTY_COLORS[game.away_team] :
+                      (kit == KIT_HOME || kit == KIT_GK_HOME) ? COUNTY_COLORS[game.home_team] :
+                      (CountyColors){ { 42, 46, 54, 255 }, { 220, 224, 232, 255 } };
+    float flutter = (replayAutoAllowed && lod < 2) ? Clamp(0.18f + s->speed / 8.5f, 0.0f, 1.0f) : 0.0f;
+    int pbrTier = lod >= 2 ? 0 : renderCfg.pbr_detail;
     if (nParts) {
         float hairCut = renderCfg.hair_cull_dist > 0.0f ? renderCfg.hair_cull_dist : 36.0f;
         Matrix tr = MatrixMultiply(model.transform, MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(wp.x, wp.y, wp.z)));
@@ -1839,15 +1849,24 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
         for (int i = 0; i < lm.meshCount; i++) {
             int role = partRole[first + i];
             Material mat;
-            if (dist > hairCut && (role == ROLE_HAIR || role == ROLE_BROWS || role == ROLE_LASHES)) continue;
+            if (lod >= 1 && (role == ROLE_BROWS || role == ROLE_LASHES)) continue;
+            if ((lod >= 2 || dist > hairCut) && role == ROLE_HAIR) continue;
+            if (lod >= 2 && role == ROLE_EYES) continue;
+            int shRole = role == ROLE_KIT ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
+            setCharacterShaderUniforms(shRole, pbrTier, role == ROLE_KIT ? shirtNum : 0,
+                                       role == ROLE_KIT ? s->grassStain : 0.0f,
+                                       role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim);
             mat = model.materials[lm.meshMaterial[i]];
             if (role == ROLE_KIT) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
             DrawMesh(lm.meshes[i], mat, tr);
         }
+        resetCharacterShaderUniforms();
     } else {
+        setCharacterShaderUniforms(1, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim);
         model.materials[model.meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
         uploadSkin(skinShader, &model);
         DrawModelEx(model, wp, (Vector3){ 0, 1, 0 }, yaw * RAD2DEG, (Vector3){ 1, 1, 1 }, WHITE);
+        resetCharacterShaderUniforms();
     }
     if (haveLit && dist <= (renderCfg.planar_shadow_dist > 0.0f ? renderCfg.planar_shadow_dist : 40.0f)) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
     else DrawCylinder(W(x, 0.01f, z), 0.42f, 0.42f, 0.005f, 12, (Color){ 0, 0, 0, 70 });
@@ -3453,6 +3472,8 @@ static void drawWorld(float dt)
             if (err > 0.45f) s->bodyYaw = face - 0.45f;
             if (err < -0.45f) s->bodyYaw = face + 0.45f;
             float yaw = s->bodyYaw;
+            if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL || p->stumble_time > 0.0f))
+                s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             syncPairedContact(s, team, i, &px, &pz, &yaw);
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
@@ -3633,19 +3654,28 @@ static void applyCountyKit(int kitSlot, const char *baseFile, CountyColors cc)
         return;
     }
     ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    if (renderCfg.tier == GAA_RENDER_TIER_LAPTOP && img.width > 1024)
+        ImageResize(&img, img.width / 2, img.height / 2);
     unsigned char *px = (unsigned char *)img.data;
-    int total = img.width * img.height;
-    for (int i = 0; i < total; i++) {
-        unsigned char r = px[i * 4 + 0], g = px[i * 4 + 1], b = px[i * 4 + 2];
-        int mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
-        int mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
-        if (mx - mn > 28) {
-            /* Recolour saturated jersey cloth while preserving fabric luminance. */
-            float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 145.0f;
-            float scale = Clamp(lum, 0.35f, 1.35f);
-            px[i * 4 + 0] = (unsigned char)Clamp(cc.primary.r * scale, 0.0f, 255.0f);
-            px[i * 4 + 1] = (unsigned char)Clamp(cc.primary.g * scale, 0.0f, 255.0f);
-            px[i * 4 + 2] = (unsigned char)Clamp(cc.primary.b * scale, 0.0f, 255.0f);
+    int w = img.width, h = img.height;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int i = y * w + x;
+            unsigned char r = px[i * 4 + 0], g = px[i * 4 + 1], b = px[i * 4 + 2];
+            int weave = ((x + y) & 1) ? 3 : -3;
+            if (b > r + 24 && b > g + 10) {
+                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 145.0f;
+                float scale = Clamp(lum, 0.35f, 1.35f);
+                px[i * 4 + 0] = (unsigned char)Clamp(cc.primary.r * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 1] = (unsigned char)Clamp(cc.primary.g * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 2] = (unsigned char)Clamp(cc.primary.b * scale + weave, 0.0f, 255.0f);
+            } else if (r > 170 && g > 130 && b < 110) {
+                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 215.0f;
+                float scale = Clamp(lum, 0.45f, 1.25f);
+                px[i * 4 + 0] = (unsigned char)Clamp(cc.trim.r * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 1] = (unsigned char)Clamp(cc.trim.g * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 2] = (unsigned char)Clamp(cc.trim.b * scale + weave, 0.0f, 255.0f);
+            }
         }
     }
     if (kits[kitSlot].id != 0) UnloadTexture(kits[kitSlot]);
@@ -3717,6 +3747,7 @@ static void newMatch(void)
         as[i].lastActionTime = 0;
         as[i].poseValid = 0;
         as[i].handRelaxEnvelope = 0;
+        as[i].grassStain = 0.0f;
         memset(&as[i].matchedAction, 0, sizeof as[i].matchedAction);
         memset(&as[i].hipInertialY, 0, sizeof as[i].hipInertialY);
         memset(&as[i].pairSync, 0, sizeof as[i].pairSync);
@@ -3919,7 +3950,9 @@ static void setSkinMode(int gpu, int save)
 }
 static void setRenderTier(GaaRenderTier tier, int save)
 {
+    GaaRenderTier prev = renderTier;
     applyRenderTier(tier, save);
+    if (haveModel && prev != tier) rebuildTeamKits();
     if (save) saveSettings();
     commentarySay(0, "Graphics: %s (%s)", renderCfg.name,
                   tier == GAA_RENDER_TIER_BROADCAST ? "HDR Bloom + Soft Shadows" : "60fps iGPU + AgX + FXAA");
@@ -3939,13 +3972,14 @@ static void cycleWeather(int dir, int save)
 static void renderDynamicPlayerShadows(Vector3 focus)
 {
     if (!beginPlayerShadowPass(focus)) return;
+    float halfSpan = (renderCfg.player_shadow_span > 1.0f ? renderCfg.player_shadow_span : 96.0f) * 0.56f;
     for (int team = 0; team < 2; team++) {
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             const GamePlayer *p = &game.players[team][i];
             if (p->off) continue;
             float px, pz;
             interpPlayerPos(team, i, &px, &pz);
-            if (fabsf(px - focus.x) > 68.0f || fabsf(pz - focus.z) > 68.0f) continue;
+            if (fabsf(px - focus.x) > halfSpan || fabsf(pz - focus.z) > halfSpan) continue;
             const AnimState *s = &as[team * GAME_TEAM_SIZE + i];
             float yaw = s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
             float stride = fminf(s->speed / 6.0f, 1.0f) * 0.24f * sinf(s->t * 9.0f);
@@ -3970,7 +4004,8 @@ static void drawPerf(int sw)
     int fps = GetFPS();
     DrawText(TextFormat("%d FPS  (%.1f ms)", fps, pFrame), x + 10, y + 8, 24, fps >= 55 ? LIME : fps >= 30 ? YELLOW : RED);
     DrawText(TextFormat("tier %s (F2)  %s (F7)  skin %s (F4)", renderCfg.short_name, weatherCfg.name, gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
-    DrawText(TextFormat("scale %.0f%%  %s%s", renderCfg.render_scale * 100.0f, renderCfg.agx_tonemap ? "AgX+FXAA" : "Raw", renderCfg.bloom ? "+Bloom" : ""), x + 10, y + 56, 14, SKYBLUE);
+    DrawText(TextFormat("scale %.0f%%  %s%s%s", renderCfg.render_scale * 100.0f, renderCfg.agx_tonemap ? "AgX+FXAA" : "Raw",
+                        renderCfg.bloom ? "+Bloom" : "", (renderCfg.ssao && postDepthTexOk) ? "+SSAO" : ""), x + 10, y + 56, 14, SKYBLUE);
     if (skinBanner) {
         const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
         DrawRectangle(12, 78, 220, 36, (Color){ 0, 0, 0, 180 });

@@ -146,6 +146,8 @@ typedef struct {
     float plantX[2], plantZ[2];
     int plantOn[2];
     int lastAction;
+    float grassStain;
+    int poseValid;
 } AnimState;
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
@@ -885,6 +887,8 @@ static void coordinateTurn(AnimState *s)
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
  * raylib 6 interpolates float frames and blends two clips in UpdateModelAnimationEx.
  * raylib 5.5 has integer frames, so the same blend is done here and uploaded as one pose. */
+static int poseLodReuse = 0;
+static unsigned int worldDrawSerial = 0;
 static void measureCarrierFoot(void);
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
@@ -903,6 +907,11 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     w = s->blend * s->blend * (3.0f - 2.0f * s->blend);
     double t0 = GetTime();
     Model lm = lookModel(lookOf(s));
+    if (poseLodReuse && s->poseValid) {
+        uploadPose(s, &lm);
+        tSkin += GetTime() - t0;
+        return;
+    }
 #if RAYLIB_VERSION_MAJOR >= 6
     /* Raylib 6's UpdateModelAnimation writes CPU-skinned vertices into the
      * mesh VBOs. The GPU shader then skins those vertices again, so any clip
@@ -954,6 +963,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         coordinateTurn(s);
     }
     uploadPose(s, &lm);
+    s->poseValid = 1;
     if ((int)(s - as) == 9) measureCarrierFoot();
     tSkin += GetTime() - t0;
     skinnedThisFrame++;
@@ -1086,26 +1096,51 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
     anims = away && haveAwayModel ? awayAnims : homeAnims;
     Vector3 wp = W(x, 0, z);
     float dist = Vector3Distance(wp, cam.position);
-    poseFar = dist > 32.0f;
+    int charIdx = (int)(s - as);
+    int isPlayer = charIdx >= 0 && charIdx < 2 * GAME_TEAM_SIZE;
+    int isCarrier = game.ball_team >= 0 && game.ball_player >= 0 &&
+                    charIdx == game.ball_team * GAME_TEAM_SIZE + game.ball_player;
+    int forceLod0 = replayActive || camMode == 4 || camMode == 5;
+    int lod = gaa_render_lod_for_dist(&renderCfg, dist, forceLod0);
+    poseFar = (lod >= 1) || dist > (renderCfg.pose_far_dist > 0.0f ? renderCfg.pose_far_dist : 32.0f);
+    poseLodReuse = (lod >= 2) && s->poseValid && !isCarrier && charIdx != 9 &&
+                   ((worldDrawSerial + (unsigned)charIdx) & 1u) != 0;
     poseCharacter(s, clip, t, dt);
+    poseLodReuse = 0;
     Model lm = lookModel(lookOf(s));
+    int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
+    CountyColors cc = (kit == KIT_AWAY || kit == KIT_GK_AWAY) ? COUNTY_COLORS[game.away_team] :
+                      (kit == KIT_HOME || kit == KIT_GK_HOME) ? COUNTY_COLORS[game.home_team] :
+                      (CountyColors){ { 42, 46, 54, 255 }, { 220, 224, 232, 255 } };
+    float flutter = (replayAutoAllowed && lod < 2) ? Clamp(0.18f + s->speed / 8.5f, 0.0f, 1.0f) : 0.0f;
+    int pbrTier = lod >= 2 ? 0 : renderCfg.pbr_detail;
     if (nParts) {
+        float hairCut = renderCfg.hair_cull_dist > 0.0f ? renderCfg.hair_cull_dist : 36.0f;
         Matrix tr = MatrixMultiply(model.transform, MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(wp.x, wp.y, wp.z)));
         int first = lookFirst[((lookOf(s) % nLooks) + nLooks) % nLooks];
         uploadSkin(skinShader, &lm);
         for (int i = 0; i < lm.meshCount; i++) {
             int role = partRole[first + i];
             Material mat;
-            if (dist > 36.0f && (role == ROLE_HAIR || role == ROLE_BROWS || role == ROLE_LASHES)) continue;
+            if (lod >= 1 && (role == ROLE_BROWS || role == ROLE_LASHES)) continue;
+            if ((lod >= 2 || dist > hairCut) && role == ROLE_HAIR) continue;
+            if (lod >= 2 && role == ROLE_EYES) continue;
+            int shRole = role == ROLE_KIT ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
+            setCharacterShaderUniforms(shRole, pbrTier, role == ROLE_KIT ? shirtNum : 0,
+                                       role == ROLE_KIT ? s->grassStain : 0.0f,
+                                       role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim);
             mat = model.materials[lm.meshMaterial[i]];
             DrawMesh(lm.meshes[i], mat, tr);
         }
+        resetCharacterShaderUniforms();
     } else {
+        setCharacterShaderUniforms(5, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim);
         uploadSkin(skinShader, &model);
         DrawModelEx(model, wp, (Vector3){ 0, 1, 0 }, yaw * RAD2DEG,
                     (Vector3){ 1, 1, 1 }, tint);
+        resetCharacterShaderUniforms();
     }
-    if (haveLit) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
+    if (haveLit && dist <= (renderCfg.planar_shadow_dist > 0.0f ? renderCfg.planar_shadow_dist : 40.0f)) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
     else DrawCylinder(W(x, 0.01f, z), 0.42f, 0.42f, 0.005f, 12, (Color){ 0, 0, 0, 70 });
     *activeModel = model;
     model = savedModel;
@@ -2377,6 +2412,7 @@ static void interpBallPos(float *ox, float *oh, float *oz)
 
 static void drawWorld(float dt)
 {
+    worldDrawSerial++;
     drawSky(cam);
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
@@ -2435,6 +2471,8 @@ static void drawWorld(float dt)
             if (err > 0.45f) s->bodyYaw = face - 0.45f;
             if (err < -0.45f) s->bodyYaw = face + 0.45f;
             float yaw = s->bodyYaw;
+            if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL))
+                s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
             int kit = i == 0 ? (team ? KIT_GK_AWAY : KIT_GK_HOME) : (team ? KIT_AWAY : KIT_HOME);
@@ -2658,7 +2696,12 @@ static void newMatch(void)
     game.dissent_chance = 0.05f;
     game_start_half(&game, 1);
     clockT = 0; fullTime = 0; celebT = 0;
-    for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) { as[i].lastX = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].x; as[i].lastZ = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].z; }
+    for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+        as[i].lastX = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].x;
+        as[i].lastZ = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].z;
+        as[i].grassStain = 0.0f;
+        as[i].poseValid = 0;
+    }
 }
 
 /* ---- training: you, two team-mates to pass to, and their keeper ---------- */
@@ -2876,13 +2919,14 @@ static void cycleWeather(int dir, int save)
 static void renderDynamicPlayerShadows(Vector3 focus)
 {
     if (!beginPlayerShadowPass(focus)) return;
+    float halfSpan = (renderCfg.player_shadow_span > 1.0f ? renderCfg.player_shadow_span : 96.0f) * 0.56f;
     for (int team = 0; team < 2; team++) {
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             const GamePlayer *p = &game.players[team][i];
             if (p->off) continue;
             float px, pz;
             interpPlayerPos(team, i, &px, &pz);
-            if (fabsf(px - focus.x) > 68.0f || fabsf(pz - focus.z) > 68.0f) continue;
+            if (fabsf(px - focus.x) > halfSpan || fabsf(pz - focus.z) > halfSpan) continue;
             const AnimState *s = &as[team * GAME_TEAM_SIZE + i];
             float yaw = s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
             float stride = fminf(s->speed / 6.0f, 1.0f) * 0.24f * sinf(s->t * 9.0f);
@@ -2908,7 +2952,8 @@ static void drawPerf(int sw)
     int fps = GetFPS();
     DrawText(TextFormat("%d FPS  (%.1f ms)", fps, pFrame), x + 10, y + 8, 24, fps >= 55 ? LIME : fps >= 30 ? YELLOW : RED);
     DrawText(TextFormat("tier %s (F2)  %s (F7)  skin %s (F4)", renderCfg.short_name, weatherCfg.name, gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
-    DrawText(TextFormat("scale %.0f%%  %s%s", renderCfg.render_scale * 100.0f, renderCfg.agx_tonemap ? "AgX+FXAA" : "Raw", renderCfg.bloom ? "+Bloom" : ""), x + 10, y + 56, 14, SKYBLUE);
+    DrawText(TextFormat("scale %.0f%%  %s%s%s", renderCfg.render_scale * 100.0f, renderCfg.agx_tonemap ? "AgX+FXAA" : "Raw",
+                        renderCfg.bloom ? "+Bloom" : "", (renderCfg.ssao && postDepthTexOk) ? "+SSAO" : ""), x + 10, y + 56, 14, SKYBLUE);
     if (skinBanner) {
         const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
         DrawRectangle(12, 78, 220, 36, (Color){ 0, 0, 0, 180 });
