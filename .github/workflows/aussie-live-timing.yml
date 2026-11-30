@@ -5,12 +5,19 @@ on:
       - 'aussies_rules_3d/**'
       - '.github/workflows/aussie-live-timing.yml'
   workflow_dispatch:
+    inputs:
+      review_run:
+        description: 'Recover failed live-loop timing logs without rerunning measurement'
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: read
 jobs:
   timing:
+    if: github.event_name != 'workflow_dispatch' || inputs.review_run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: aussies_rules_3d
@@ -21,13 +28,44 @@ jobs:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1
       - run: npm ci && npm run check
-      - run: |
+      - name: Measure live loop
+        env:
+          LIVE_TIMING_OUTPUT: ${{ github.workspace }}/aussies_rules_3d/build/live-timing/report.json
+          LIVE_TIMING_STATUS: ${{ github.workspace }}/aussies_rules_3d/build/live-timing/status.json
+        run: |
           mkdir -p build/live-timing
           { git rev-parse HEAD; uname -a; lscpu; node --version; } > build/live-timing/runner.txt
-          timeout 780 xvfb-run -a -s '-screen 0 1440x810x24' node_modules/.bin/electron \
-            --no-sandbox tools/live_timing.cjs build/live-timing/report.json
+          set -o pipefail
+          timeout 900 xvfb-run -a -s '-screen 0 1440x810x24' node_modules/.bin/electron \
+            --no-sandbox tools/live_timing.cjs build/live-timing/report.json 2>&1 | tee build/live-timing/console.log
+      - name: Publish live measurement status even on failure
+        if: always()
+        run: |
+          node -e 'const fs=require("fs"),path=require("path"); const p=path.join(process.env.GITHUB_WORKSPACE,"aussies_rules_3d/build/live-timing/status.json"); const s=JSON.parse(fs.readFileSync(p)); console.log("::notice title=Live timing status::"+JSON.stringify(s).replace(/%/g,"%25")); if(s.outcome!=="complete") process.exitCode=1;'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: aussie-live-timing
           path: aussies_rules_3d/build/live-timing/
+
+  recover:
+    if: github.event_name == 'workflow_dispatch' && inputs.review_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Publish source failure log tail
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.review_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh run view "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --log-failed > source.log
+          python3 - <<'PYCODE'
+          import json
+          from pathlib import Path
+          lines = Path('source.log').read_text().splitlines()
+          text = '\n'.join(lines[-50:])[-14000:]
+          print('::notice title=Source live timing failure::' + json.dumps({'log': text}).replace('%', '%25'))
+          PYCODE
