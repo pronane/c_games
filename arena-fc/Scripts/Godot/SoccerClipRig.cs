@@ -696,8 +696,100 @@ public sealed partial class SoccerClipRig : Node3D
 
     private static float Lum(Color c) => .2126f * c.R + .7152f * c.G + .0722f * c.B;
 
-    private ShaderMaterial? _kit;
+    private ShaderMaterial? _kit, _kitFar;
     private float _flutter, _flutterSent = -1f;
+
+    // ---- #547: Sprite Forge v11.46 surface maps (sforge.lookmaps), learned once from the GLB's own materials
+    private sealed class GarmentMaps { public Texture2D? Normal, Orm, Grey; public Vector4 Xf = new(1, 1, 0, 0); }
+    private static readonly Dictionary<string, GarmentMaps> _garmentMaps = new();
+    private static readonly string[] Garments = { "jersey", "shorts", "socks", "boots" };
+
+    /// <summary>The garment's normal / ORM / grey detail maps and its atlas transform, read from the imported
+    /// material (normal and ORM) and its glTF extras (the grey detail map's KHR_texture_transform, which
+    /// Godot's importer doesn't apply).  The grey map sits next to the extracted ORM map.</summary>
+    private static void LearnGarmentMaps(string layer, StandardMaterial3D std)
+    {
+        _garmentMaps.TryGetValue(layer, out var g);
+        g ??= new GarmentMaps();
+        if (g.Normal == null && std.NormalEnabled && std.NormalTexture != null) g.Normal = std.NormalTexture;
+        if (g.Orm == null && std.RoughnessTexture != null) g.Orm = std.RoughnessTexture;
+        if (std.HasMeta("extras") && std.GetMeta("extras").VariantType == Variant.Type.Dictionary)
+        {
+            var ex = std.GetMeta("extras").AsGodotDictionary();
+            // the grey detail map is only referenced from the extras: resolve its glTF texture index
+            if (g.Grey == null && ex.TryGetValue("kit_detail", out var kd0) && kd0.VariantType == Variant.Type.Dictionary
+                && kd0.AsGodotDictionary().TryGetValue("index", out var ti))
+                g.Grey = GltfTexture2D((int)ti.AsInt64());
+            if (ex.TryGetValue("kit_detail", out var kd) && kd.VariantType == Variant.Type.Dictionary
+                && kd.AsGodotDictionary().TryGetValue("KHR_texture_transform", out var tt)
+                && tt.VariantType == Variant.Type.Dictionary)
+            {
+                var t = tt.AsGodotDictionary();
+                var sc = t.TryGetValue("scale", out var a) ? a.AsGodotArray() : new Godot.Collections.Array { 1, 1 };
+                var of = t.TryGetValue("offset", out var b) ? b.AsGodotArray() : new Godot.Collections.Array { 0, 0 };
+                g.Xf = new Vector4((float)sc[0].AsDouble(), (float)sc[1].AsDouble(), (float)of[0].AsDouble(), (float)of[1].AsDouble());
+            }
+        }
+        _garmentMaps[layer] = g;
+    }
+
+    /// <summary>A glTF texture index of the loaded GLB as a Godot texture (shared, as the state's images are).</summary>
+    private static Texture2D? GltfTexture2D(int texIndex)
+    {
+        if (_gltfState == null) return null;
+        var texs = _gltfState.GetTextures();
+        if (texIndex < 0 || texIndex >= texs.Count) return null;
+        int src = texs[texIndex].SrcImage;
+        var imgs = _gltfState.GetImages();
+        return src >= 0 && src < imgs.Count ? imgs[src] : null;
+    }
+
+    /// <summary>True when every garment has its maps (GLBs before v11.46 have none: the kit stays as it was).</summary>
+    public static bool GarmentMapsReady
+    {
+        get
+        {
+            foreach (var n in Garments)
+                if (!_garmentMaps.TryGetValue(n, out var g) || g.Orm == null || g.Grey == null) return false;
+            return true;
+        }
+    }
+
+    /// <summary>Which maps each garment has (QA).</summary>
+    public static string GarmentMapsReport()
+        => string.Join(" ", Garments.Select(n => _garmentMaps.TryGetValue(n, out var g)
+            ? $"{n}:{(g.Normal != null ? "N" : "-")}{(g.Orm != null ? "O" : "-")}{(g.Grey != null ? "G" : "-")}" : n + ":none"));
+
+    /// <summary>The atlas transform learned for a garment (scale.xy, offset.xy); identity when none.</summary>
+    public static Vector4 GarmentTransform(string garment)
+        => _garmentMaps.TryGetValue(garment, out var g) ? g.Xf : new Vector4(1, 1, 0, 0);
+
+    /// <summary>Hands the learned maps to a kit material.  The far copy (LOD2) keeps the ORM and grey maps but no
+    /// normal maps, as the GLB's own LOD2 materials do.</summary>
+    public static void ApplyGarmentMaps(ShaderMaterial m, bool far)
+    {
+        bool ok = GarmentMapsReady;
+        m.SetShaderParameter("use_maps", ok);
+        if (!ok) return;
+        bool normals = !far;
+        foreach (var n in Garments)
+        {
+            var g = _garmentMaps[n];
+            if (g.Normal == null) normals = false;
+            m.SetShaderParameter(n + "_normal", g.Normal);
+            m.SetShaderParameter(n + "_orm", g.Orm);
+            m.SetShaderParameter(n + "_grey", g.Grey);
+            m.SetShaderParameter(n + "_xf", g.Xf);
+        }
+        m.SetShaderParameter("use_normal_maps", normals);
+    }
+
+    /// <summary>Sets a kit shader parameter on the near and the far (LOD2) kit material.</summary>
+    public void SetKitParam(string name, Variant value)
+    {
+        _kit?.SetShaderParameter(name, value);
+        _kitFar?.SetShaderParameter(name, value);
+    }
 
     /// <summary>Sleeve and shorts hems ripple with the player's speed (kit.gdshader, tailor flutter weights).</summary>
     private void UpdateFlutter(float speed, float dt)
@@ -707,6 +799,7 @@ public sealed partial class SoccerClipRig : Node3D
         if (Math.Abs(_flutter - _flutterSent) < .03f) return;
         _flutterSent = _flutter;
         _kit.SetShaderParameter("flutter_speed", _flutter);
+        _kitFar?.SetShaderParameter("flutter_speed", _flutter);
     }
     /// <summary>The live kit material (weather / dirt are set on it during a match).</summary>
     public ShaderMaterial? KitShader => _kit;
@@ -715,6 +808,21 @@ public sealed partial class SoccerClipRig : Node3D
     public void Tint(CharacterSpec spec)
     {
         _kit = KitMaterial(spec);
+        _kitFar = null;
+        // learn the v11.46 garment maps from the GLB's own materials before handing out the kit
+        foreach (var mi in _meshes)
+        {
+            if (mi.Mesh == null) continue;
+            for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
+                if (mi.Mesh.SurfaceGetMaterial(i) is StandardMaterial3D o && Array.IndexOf(Garments, o.ResourceName) >= 0)
+                    LearnGarmentMaps(o.ResourceName, o);
+        }
+        if (_kit != null)
+        {
+            ApplyGarmentMaps(_kit, far: false);
+            _kitFar = (ShaderMaterial)_kit.Duplicate();
+            ApplyGarmentMaps(_kitFar, far: true);
+        }
         foreach (var mi in _meshes)
         {
             if (mi.Mesh == null) continue;
@@ -726,7 +834,9 @@ public sealed partial class SoccerClipRig : Node3D
                 if (layer == "" && _materialOrder.Count > i) layer = _materialOrder[i];
                 if (_kit != null && layer is "jersey" or "shorts" or "socks" or "boots" && HasAtlasUv(mi, i))
                 {
-                    mi.SetSurfaceOverrideMaterial(i, _kit);
+                    // LOD2 copies carry the same material name without a normal map (extras.lod2_of)
+                    bool far = mi.Mesh.SurfaceGetMaterial(i) is StandardMaterial3D o2 && IsFarCopy(o2);
+                    mi.SetSurfaceOverrideMaterial(i, far && _kitFar != null ? _kitFar : _kit);
                     continue;
                 }
                 if (src is not StandardMaterial3D std) continue;
@@ -775,8 +885,16 @@ public sealed partial class SoccerClipRig : Node3D
                     mat.Roughness = .52f;
                     mat.MetallicSpecular = .35f;
                     mat.RimEnabled = true; mat.Rim = .18f; mat.RimTint = .5f;
+                    // #547: a v11.46 identity carries its own band-limited 2K normal map (pores >= 3 px), so the
+                    // tiling 4 cm pore tile - the per-pixel skin speckle at match distance - is only the fallback
+                    // for older GLBs.  LOD2 copies (no normal map, extras.lod2_of) get no pores at all.
+                    bool ownNormal = std.NormalEnabled && std.NormalTexture != null;
+                    if (ownNormal) mat.NormalScale = .8f;
+                    // Godot multiplies the roughness value by the map: with the v11.46 ORM (~.52 already) a
+                    // value of .52 made the skin read as wet plastic (.27)
+                    if (std.RoughnessTexture != null) mat.Roughness = 1f;
                     _skinDetailN ??= LoadTex("res://Data/textures/skin/skin_detail_normal.png");
-                    if (_skinDetailN != null)
+                    if (_skinDetailN != null && !ownNormal && !IsFarCopy(std))
                     {
                         // pores: a 4 cm tile projected triplanar in the body's own space (UV2), independent
                         // of the 1-2k colour atlas on UV1
@@ -799,6 +917,8 @@ public sealed partial class SoccerClipRig : Node3D
                 case "beard":
                     mat.Roughness = kind == "hair" ? .38f : .55f;
                     mat.MetallicSpecular = .5f;
+                    // alpha-to-coverage strands: smooth with 4 MSAA samples (High, desktop GL - RenderProfile), and
+                    // TAA on Ultra.  (Blending the cards instead lost the strands into a glossy helmet, #547.)
                     mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
                     mat.AlphaScissorThreshold = kind == "hair" ? .45f : .35f;
                     mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage;
@@ -816,6 +936,8 @@ public sealed partial class SoccerClipRig : Node3D
                     mat.Roughness = .6f;
                     mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
                     mat.AlphaScissorThreshold = .4f;
+                    // #547: hard-cut lashes were the jagged black outline round the eyes
+                    mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage;
                     mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
                     break;
             }
@@ -824,6 +946,11 @@ public sealed partial class SoccerClipRig : Node3D
         mi.SetSurfaceOverrideMaterial(surface, mat);
         return true;
     }
+
+    /// <summary>A GLB LOD2 material: extras.lod2_of set, no normal map.</summary>
+    private static bool IsFarCopy(StandardMaterial3D m)
+        => !m.NormalEnabled && m.HasMeta("extras") && m.GetMeta("extras").VariantType == Variant.Type.Dictionary
+           && m.GetMeta("extras").AsGodotDictionary().ContainsKey("lod2_of");
 
     private static Texture2D? LoadTex(string path)
         => ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
