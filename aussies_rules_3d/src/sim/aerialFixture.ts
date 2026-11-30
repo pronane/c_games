@@ -46,7 +46,7 @@ export function setupAerialFixture(sim: MatchSim, fixture: AerialFixture) {
 export function aerialObservation(sim: MatchSim, tick: number) {
   const context = contestContext(sim.state);
   const b = sim.state.ball;
-  return { tick, phase: sim.state.phase, ball: { ...b }, predictedDrop: b.mode === 'loose' ? predictDrop(b) : null,
+  return { tick, phase: sim.state.phase, clock: { ...sim.state.clock }, ball: { ...b }, predictedDrop: b.mode === 'loose' ? predictDrop(b) : null,
     landingPlayers: context.players.map(p => ({ id: p.id, team: p.team, x: p.x, z: p.z,
       vx: p.vx, vz: p.vz, actionTiming: null })),
     freeKick: sim.state.freeKick ? { ...sim.state.freeKick } : null };
