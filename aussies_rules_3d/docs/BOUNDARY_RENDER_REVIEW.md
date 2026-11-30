@@ -52,3 +52,24 @@ or weaken subject-framing gates to manufacture acceptance.
 
 Issues #481, #488 and #491 remain open. PR #573's merge and green CI do not close
 their visual acceptance criteria.
+
+## Full-triangle footprint diagnostic
+
+`projectedCoverage.ts` clips triangles against all six homogeneous frustum
+planes, then samples their screen-space union on a 160×90 grid. Duplicate faces
+are not counted twice. It reports optional action-rectangle overlap separately.
+It runs in tests only; no renderer-frame cost is introduced.
+
+The asset-derived static near-wing cases (x=-10,0,10; 16:9 and 4:3) measure
+**12.7–23.1% canopy screen coverage**, with **21.7% at x=0 / 16:9**.
+No covered samples overlap the small reference-player rectangle in these static
+cases. That does NOT establish absence of occlusion in moving rendered fixtures:
+the rectangle is synthetic, sampling can miss thin geometry, no depth test is
+performed and other stadium meshes are excluded. Coverage is not an acceptance
+threshold. These measurements quantify why a landmark passing below -0.4 NDC
+can coexist with a substantial foreground roof.
+
+Analytic tests cover duplicated faces, a half-screen triangle, near-plane
+crossings, offscreen/behind-camera geometry, overlap fractions and invalid input.
+Next: apply the diagnostic to actual paired moving camera states before choosing
+a new camera composition; retain rendered review as the acceptance authority.

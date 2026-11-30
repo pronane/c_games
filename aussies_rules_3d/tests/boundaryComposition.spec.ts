@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { it, expect } from 'vitest';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Vector3, Vector4 } from 'three';
+import { projectedCoverage } from '../src/render/projectedCoverage';
 import { MatchSim } from '../src/sim/match';
 import { AFL_SETTINGS } from '../src/rules/types';
 import { BroadcastCamera } from '../src/render/camera';
@@ -25,6 +26,32 @@ it(`retains near-wing scale and local canopy-edge placement at x=${x}, aspect=${
   const feet=new Vector3(x,0,70).project(camera),head=new Vector3(x,1.8,70).project(camera);
   // Track the top/front canopy landmark directly in front of the action.
   const canopy=new Vector3(x,roofY,roofZ).project(camera);
+  // Read every indexed triangle from the actual canopy mesh. This node has
+  // translation only; fail explicitly if asset authoring changes that contract.
+  expect(node.rotation).toBeUndefined(); expect(node.scale).toBeUndefined();
+  const binaryStart=20+glb.readUInt32LE(12)+8;
+  const positions=model.accessors[primitive.attributes.POSITION];
+  const indices=model.accessors[primitive.indices];
+  expect(positions.componentType).toBe(5126);
+  expect([5123,5125]).toContain(indices.componentType);
+  const pv=model.bufferViews[positions.bufferView],iv=model.bufferViews[indices.bufferView];
+  const indexSize=indices.componentType===5123?2:4;
+  const vertices: Vector4[]=[];
+  for(let i=0;i<indices.count;i++) {
+    const offset=binaryStart+iv.byteOffset+(indices.byteOffset??0)+i*indexSize;
+    const index=indexSize===2?glb.readUInt16LE(offset):glb.readUInt32LE(offset);
+    const start=binaryStart+pv.byteOffset+(positions.byteOffset??0)+index*(pv.byteStride??12);
+    vertices.push(new Vector4(...[0,1,2].map(axis=>glb.readFloatLE(start+axis*4)+node.translation[axis]),1)
+      .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix));
+  }
+  const triangles: Vector4[][]=[];
+  for(let i=0;i<vertices.length;i+=3)triangles.push(vertices.slice(i,i+3));
+  const coverage=projectedCoverage(triangles,{left:feet.x-0.04,right:feet.x+0.04,
+    bottom:Math.min(feet.y,head.y),top:Math.max(feet.y,head.y)});
+  console.log(JSON.stringify({x,aspect,canopyCoverage:coverage}));
+  // Diagnostic only: no invented acceptance threshold for scenery coverage.
+  expect(coverage.coveredSamples).toBeGreaterThan(0);
+  expect(coverage.screenFraction).toBeLessThanOrEqual(1);
   expect(canopy.y).toBeLessThan(-0.4);
   expect(camera.position.z).toBeGreaterThanOrEqual(81);
   expect(rig.diagnostics.contextVisible).toBe(rig.diagnostics.contextPlayers);
