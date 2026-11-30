@@ -1,6 +1,6 @@
 {
  "name": "aim",
- "category": "Combat",
+ "category": "Fighter",
  "desc": "two-handed sight picture aim stance",
  "loop": true,
  "source": "procedural:aim",
@@ -460,5 +460,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "aim",
+  "capture": "procedural"
+ }
 }

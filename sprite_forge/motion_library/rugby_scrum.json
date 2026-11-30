@@ -1,6 +1,6 @@
 {
  "name": "rugby_scrum",
- "category": "Set piece",
+ "category": "Rugby",
  "desc": "bound forward scrum drive",
  "loop": true,
  "source": "procedural:rugby_scrum",
@@ -460,5 +460,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "scrum",
+  "capture": "procedural"
+ }
 }

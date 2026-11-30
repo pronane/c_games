@@ -1,6 +1,6 @@
 {
  "name": "pin",
- "category": "Attack",
+ "category": "Fighter",
  "desc": "wrestling ground pin press",
  "loop": true,
  "source": "procedural:pin",
@@ -460,5 +460,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "pin",
+  "capture": "procedural"
+ }
 }

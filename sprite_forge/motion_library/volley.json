@@ -1,6 +1,6 @@
 {
  "name": "volley",
- "category": "Stroke",
+ "category": "Skill",
  "desc": "tennis punch volley at the net",
  "loop": false,
  "source": "procedural:volley",
@@ -276,5 +276,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "volley",
+  "capture": "procedural"
+ }
 }

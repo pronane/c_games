@@ -1,6 +1,6 @@
 {
  "name": "grapple",
- "category": "Attack",
+ "category": "Fighter",
  "desc": "wrestling collar-and-elbow tie-up",
  "loop": false,
  "source": "procedural:grapple",
@@ -227,5 +227,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "grapple",
+  "capture": "procedural"
+ }
 }

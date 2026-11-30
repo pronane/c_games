@@ -1,6 +1,6 @@
 {
  "name": "slam",
- "category": "Attack",
+ "category": "Fighter",
  "desc": "wrestling lift and body slam",
  "loop": false,
  "source": "procedural:slam",
@@ -263,5 +263,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "slam",
+  "capture": "procedural"
+ }
 }

@@ -1,6 +1,6 @@
 {
  "name": "pickup",
- "category": "Attack",
+ "category": "Fighter",
  "desc": "stoop and pick up item or weapon off ground",
  "loop": false,
  "source": "procedural:pickup",
@@ -210,5 +210,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "pickup",
+  "capture": "procedural"
+ }
 }

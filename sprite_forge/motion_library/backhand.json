@@ -1,6 +1,6 @@
 {
  "name": "backhand",
- "category": "Stroke",
+ "category": "Skill",
  "desc": "tennis backhand swing across body",
  "loop": false,
  "source": "procedural:backhand",
@@ -264,5 +264,9 @@
    }
   ]
  ],
- "cleanup": null
+ "cleanup": null,
+ "tags": {
+  "action": "backhand",
+  "capture": "procedural"
+ }
 }
