@@ -337,6 +337,11 @@ jobs:
           g="$RUNNER_TEMP/g"
           test -s "$g/arena-fc-graphics-head/graphics.json" || { echo "::error::head shots missing"; exit 1; }
           base=""; [ -s "$g/arena-fc-graphics-base/graphics.json" ] && base="--base $g/arena-fc-graphics-base/graphics.json"
+          # image metrics of both sides re-measured with this change's tool, so a metric change compares like for like
+          python3 -m pip install --user -q numpy pillow
+          for side in head base; do
+            [ -s "$g/arena-fc-graphics-$side/graphics.json" ] && python3 Tools/graphics_benchmark.py restamp --graphics "$g/arena-fc-graphics-$side/graphics.json"
+          done
           python3 Tools/graphics_benchmark.py compare --head "$g/arena-fc-graphics-head/graphics.json" $base \
             --targets Tools/graphics_targets.json --summary "$GITHUB_STEP_SUMMARY" --out "$g/graphics-comparison.json"
       - name: Contact sheet of this change's shots
