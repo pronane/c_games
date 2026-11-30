@@ -4,7 +4,7 @@ const path = require('node:path');
 const http = require('node:http');
 function createCaptureServer(directory) {
   const root = path.resolve(directory);
-  const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
+  const types = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css',
     '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png',
     '.jpg': 'image/jpeg', '.webp': 'image/webp', '.wasm': 'application/wasm' };
   return http.createServer((req, res) => {
