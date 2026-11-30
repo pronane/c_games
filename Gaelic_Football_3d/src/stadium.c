@@ -16,6 +16,9 @@
 /* ---- dual-tier graphics configuration -------------------------------------- */
 static GaaRenderTier renderTier = GAA_RENDER_TIER_LAPTOP;
 static GaaRenderConfig renderCfg;
+static GaaWeatherMode weatherMode = GAA_WEATHER_DAY;
+static GaaWeatherConfig weatherCfg;
+static int replayDofActive = 0;
 static int tierAutoMode = 1;       /* 1 = auto-detected & eligible for FPS fallback */
 static int tierUserLocked = 0;     /* 1 = explicit user settings.txt or --tier */
 static int noPostFx = 0;
@@ -27,10 +30,13 @@ static const char *LIT_VS =
 "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
 "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\n"
 "uniform float uTime; uniform float uExcite; uniform int uCrowdStride;\n"
-"out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal;\n"
+"out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal; out float fragEmissive;\n"
 "void main(){\n"
 "  vec3 p = vertexPosition; vec4 c = vertexColor;\n"
-"  if (abs(c.a - 254.0/255.0) < 0.002) {            /* crowd figure: bob / jump with excitement */\n"
+"  fragEmissive = 0.0;\n"
+"  if (abs(c.a - 253.0/255.0) < 0.002) {            /* floodlight bank */\n"
+"    fragEmissive = 1.0; c.a = 1.0;\n"
+"  } else if (abs(c.a - 254.0/255.0) < 0.002) {     /* crowd figure: bob / jump with excitement */\n"
 "    int cid = int(floor(p.x*2.0 + 512.0)) + int(floor(p.z*2.0 + 512.0));\n"
 "    if (uCrowdStride > 1 && (cid - (cid/uCrowdStride)*uCrowdStride) != 0) {\n"
 "      fragPosition = vec3(0.0); fragTexCoord = vec2(0.0); fragColor = vec4(0.0); fragNormal = vec3(0.0,1.0,0.0);\n"
@@ -49,18 +55,29 @@ static const char *LIT_VS =
 
 static const char *LIT_FS =
 "#version 330\n"
-"in vec3 fragPosition; in vec2 fragTexCoord; in vec4 fragColor; in vec3 fragNormal;\n"
+"in vec3 fragPosition; in vec2 fragTexCoord; in vec4 fragColor; in vec3 fragNormal; in float fragEmissive;\n"
 "uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
 "uniform vec3 lightDir; uniform vec3 sunColor; uniform vec3 skyColor; uniform vec3 groundColor; uniform vec3 hazeColor;\n"
 "uniform vec3 viewPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform int useShadow; uniform float shadowTexel;\n"
 "uniform mat4 playerLightVP; uniform sampler2D playerShadowMap; uniform int usePlayerShadow; uniform float playerShadowTexel;\n"
-"uniform int uSpecWrap; uniform float uHdrBoost;\n"
+"uniform int uSpecWrap; uniform float uHdrBoost; uniform float uWetness; uniform int uFloodlights;\n"
 "out vec4 finalColor;\n"
 "void main(){\n"
 "  vec4 tex = texture(texture0, fragTexCoord)*colDiffuse*fragColor;\n"
 "  if (tex.a < 0.02) discard;\n"
+"  if (fragEmissive > 0.5) {\n"
+"    vec3 glow = uFloodlights >= 1 ? vec3(2.1, 2.25, 2.45) * max(uHdrBoost, 1.0) : vec3(0.55, 0.58, 0.64);\n"
+"    finalColor = vec4(glow, 1.0);\n"
+"    return;\n"
+"  }\n"
 "  vec3 n = normalize(fragNormal);\n"
 "  if (!gl_FrontFacing) n = -n;\n"
+"  bool isTurf = abs(n.y) > 0.92 && abs(fragPosition.y) < 0.08;\n"
+"  if (isTurf && uSpecWrap >= 1) {\n"
+"    float gx = sin(fragPosition.x*19.0 + cos(fragPosition.z*9.0)*0.7);\n"
+"    float gz = cos(fragPosition.z*21.0 + sin(fragPosition.x*8.0)*0.7);\n"
+"    n = normalize(n + vec3(gx*0.045, 0.0, gz*0.045));\n"
+"  }\n"
 "  vec3 l = -lightDir;\n"
 "  float rawNdl = dot(n,l);\n"
 "  float ndl = uSpecWrap >= 1 ? max((rawNdl + 0.16)/1.16, 0.0) : max(rawNdl, 0.0);\n"
@@ -88,11 +105,13 @@ static const char *LIT_FS =
 "  vec3 amb = mix(groundColor, skyColor, n.y*0.5 + 0.5);\n"
 "  vec3 v = normalize(viewPos - fragPosition);\n"
 "  vec3 h = normalize(l + v);\n"
-"  float specPow = uSpecWrap >= 1 ? 42.0 : 24.0;\n"
-"  float specStr = uSpecWrap >= 1 ? 0.22 : 0.08;\n"
+"  float basePow = uSpecWrap >= 1 ? 42.0 : 24.0;\n"
+"  float specPow = mix(basePow, 96.0, uWetness);\n"
+"  float specStr = (uSpecWrap >= 1 ? 0.22 : 0.08) + (isTurf ? uWetness*0.42 : uWetness*0.18);\n"
 "  float spec = pow(max(dot(n, h), 0.0), specPow) * specStr * sh * max(rawNdl, 0.0);\n"
-"  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * (uSpecWrap >= 1 ? 0.18 : 0.11);\n"
-"  vec3 col = tex.rgb*(amb + sunColor*uHdrBoost*ndl*sh) + sunColor*uHdrBoost*spec + rim*skyColor*tex.rgb;\n"
+"  float fres = pow(1.0 - max(dot(n, v), 0.0), isTurf ? 4.0 : 3.0);\n"
+"  float rim = fres * ((uSpecWrap >= 1 ? 0.18 : 0.11) + (isTurf ? uWetness*0.26 : uWetness*0.10));\n"
+"  vec3 col = tex.rgb*(amb + sunColor*uHdrBoost*ndl*sh) + sunColor*uHdrBoost*spec + rim*skyColor*(isTurf ? mix(tex.rgb, vec3(0.85), uWetness*0.55) : tex.rgb);\n"
 "  float d = length(viewPos - fragPosition);\n"
 "  col = mix(col, hazeColor, clamp((d - 220.0)/1400.0, 0.0, 0.65));\n"
 "  finalColor = vec4(col, tex.a);\n"
@@ -113,7 +132,7 @@ static const char *POST_FS =
 "in vec2 fragTexCoord; in vec4 fragColor;\n"
 "uniform sampler2D texture0;\n"
 "uniform vec2 uTexel;\n"
-"uniform int uFxaa; uniform int uAgx; uniform int uBloom; uniform float uSharpen;\n"
+"uniform int uFxaa; uniform int uAgx; uniform int uBloom; uniform float uSharpen; uniform float uReplayDof;\n"
 "out vec4 finalColor;\n"
 "float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
 "vec3 agxCurve(vec3 x){\n"
@@ -156,6 +175,12 @@ static const char *POST_FS =
 "      c = mix(c, a, clamp(rng*2.4, 0.0, 0.72));\n"
 "    }\n"
 "  }\n"
+"  if (uReplayDof > 0.05) {\n"
+"    float edge = smoothstep(0.35, 0.95, length(uv*2.0 - 1.0)) * uReplayDof;\n"
+"    vec3 blur = 0.25*(texture(texture0, uv + vec2(-2.2, -2.2)*uTexel).rgb + texture(texture0, uv + vec2(2.2, -2.2)*uTexel).rgb +\n"
+"                      texture(texture0, uv + vec2(-2.2,  2.2)*uTexel).rgb + texture(texture0, uv + vec2(2.2,  2.2)*uTexel).rgb);\n"
+"    c = mix(c, blur, edge*0.65);\n"
+"  }\n"
 "  if (uSharpen > 0.001) {\n"
 "    vec3 avg4 = 0.25*(n + s + w + e);\n"
 "    c = clamp(c + (c - avg4)*uSharpen, vec3(0.0), vec3(4.0));\n"
@@ -179,7 +204,7 @@ static const char *POST_FS =
 "    float lm = luma(mapped);\n"
 "    mapped = clamp(mix(vec3(lm), mapped, sat), 0.0, 1.0);\n"
 "    vec2 vc = uv*2.0 - 1.0;\n"
-"    mapped *= (1.0 - 0.05*dot(vc, vc));\n"
+"    mapped *= (1.0 - (0.05 + 0.09*uReplayDof)*dot(vc, vc));\n"
 "    c = pow(max(mapped, vec3(0.0)), vec3(1.0/2.2));\n"
 "  }\n"
 "  finalColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
@@ -233,13 +258,14 @@ SKIN_BONE_DECL \
 "       + vertexBoneWeights.z*boneMatrices[int(" SKIN_BONE_Z ")] + vertexBoneWeights.w*boneMatrices[int(" SKIN_BONE_W ")];\n" \
 "}\n"
 static const char *SKIN_VS = SKIN_COMMON
-"out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal;\n"
+"out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal; out float fragEmissive;\n"
 "void main(){\n"
 "  mat4 sk = skinMat();\n"
 "  vec4 p = sk*vec4(vertexPosition,1.0);\n"
 "  vec3 n = normalize(mat3(sk)*vertexNormal);\n"
 "  fragPosition = vec3(matModel*p); fragTexCoord = vertexTexCoord; fragColor = vertexColor;\n"
 "  fragNormal = normalize(vec3(matNormal*vec4(n,0.0)));\n"
+"  fragEmissive = 0.0;\n"
 "  gl_Position = mvp*p;\n"
 "}\n";
 static const char *FLAT_SKIN_VS = SKIN_COMMON
@@ -252,11 +278,12 @@ static int gfxQuality = 0;          /* legacy 0 Low, 1 Medium, 2 High (synced wi
 static const char *QUALITY_NAMES[3] = { "Low", "Medium", "High" };
 typedef struct {
     int view, lightVP, shadowMap, useShadow, time, excite;
-    int crowdStride, specWrap, hdrBoost;
+    int crowdStride, specWrap, hdrBoost, wetness, floodlights;
+    int lightDir, sunColor, skyColor, groundColor, hazeColor;
     int playerLightVP, playerShadowMap, usePlayerShadow, playerShadowTexel;
 } LitLocs;
 static LitLocs litLocs[2];
-typedef struct { int texel, fxaa, agx, bloom, sharpen; } PostLocs;
+typedef struct { int texel, fxaa, agx, bloom, sharpen, replayDof; } PostLocs;
 static PostLocs postLocs;
 static int haveLit;
 static int havePost;
@@ -708,6 +735,19 @@ static void buildPosts(MB *m)
             mbBox(m, (Vector3){ x - 0.02f, 0, z - 0.02f }, (Vector3){ x + 0.02f, 1.5f, z + 0.02f }, (Color){ 230, 230, 230, 255 });
             mbBox(m, (Vector3){ x, 1.15f, z - 0.01f }, (Vector3){ x + 0.4f, 1.48f, z + 0.01f }, fc);
         }
+    /* four corner broadcast floodlight pylons + luminaire banks (alpha 253 = emissive tag) */
+    {
+        static const float px[4] = { -HL - 38.0f, HL + 38.0f, -HL - 38.0f, HL + 38.0f };
+        static const float pz[4] = { -HW - 42.0f, -HW - 42.0f, HW + 30.0f, HW + 30.0f };
+        for (int p = 0; p < 4; p++) {
+            float x = px[p], z = pz[p], sx = x < 0 ? 1.0f : -1.0f, sz = z < 0 ? 1.0f : -1.0f;
+            mbBox(m, (Vector3){ x - 0.85f, 0.0f, z - 0.85f }, (Vector3){ x + 0.85f, 44.0f, z + 0.85f }, (Color){ 72, 78, 86, 255 });
+            mbBox(m, (Vector3){ x - 1.2f, 44.0f, z - 1.2f }, (Vector3){ x + 1.2f, 45.6f, z + 1.2f }, (Color){ 58, 62, 70, 255 });
+            Vector3 c = { x + sx * 1.1f, 46.8f, z + sz * 1.1f };
+            mbBox(m, (Vector3){ c.x - 4.2f, c.y - 2.0f, c.z - 2.2f }, (Vector3){ c.x + 4.2f, c.y + 2.0f, c.z + 2.2f }, (Color){ 48, 52, 58, 255 });
+            mbBox(m, (Vector3){ c.x - 3.6f, c.y - 1.5f, c.z - 1.6f }, (Vector3){ c.x + 3.6f, c.y + 1.5f, c.z + 1.6f }, (Color){ 246, 248, 255, 253 });
+        }
+    }
 }
 
 static void buildPerimeter(MB *m)
@@ -994,7 +1034,7 @@ static int postBegin(int sw, int sh)
         return 0;
     }
     BeginTextureMode(postRT);
-    ClearBackground((Color){ 150, 185, 220, 255 });
+    ClearBackground((Color){ weatherCfg.clear_rgb[0], weatherCfg.clear_rgb[1], weatherCfg.clear_rgb[2], 255 });
     postActive = 1;
     return 1;
 }
@@ -1010,11 +1050,13 @@ static void postPresent(int sw, int sh)
 {
     if (!havePost || postRT.id == 0) return;
     float texel[2] = { 1.0f / (float)postW, 1.0f / (float)postH };
+    float dof = (replayDofActive && renderCfg.tier >= GAA_RENDER_TIER_BROADCAST) ? 0.85f : 0.0f;
     SetShaderValue(postShader, postLocs.texel, texel, SHADER_UNIFORM_VEC2);
     SetShaderValue(postShader, postLocs.fxaa, &renderCfg.fxaa, SHADER_UNIFORM_INT);
     SetShaderValue(postShader, postLocs.agx, &renderCfg.agx_tonemap, SHADER_UNIFORM_INT);
     SetShaderValue(postShader, postLocs.bloom, &renderCfg.bloom, SHADER_UNIFORM_INT);
     SetShaderValue(postShader, postLocs.sharpen, &renderCfg.sharpen, SHADER_UNIFORM_FLOAT);
+    if (postLocs.replayDof >= 0) SetShaderValue(postShader, postLocs.replayDof, &dof, SHADER_UNIFORM_FLOAT);
     BeginShaderMode(postShader);
     DrawTexturePro(postRT.texture,
                    (Rectangle){ 0.0f, 0.0f, (float)postRT.texture.width, -(float)postRT.texture.height },
@@ -1023,10 +1065,37 @@ static void postPresent(int sw, int sh)
     EndShaderMode();
 }
 
+static void applyWeatherMode(GaaWeatherMode mode)
+{
+    weatherMode = mode;
+    weatherCfg = gaa_weather_config_for_mode(mode);
+    sunDir = Vector3Normalize((Vector3){ weatherCfg.sun_dir[0], weatherCfg.sun_dir[1], weatherCfg.sun_dir[2] });
+    if (haveLit) {
+        for (int k = 0; k < (gpuSkinAvailable ? 2 : 1); k++) {
+            Shader sh = k ? skinShader : litShader;
+            LitLocs *L = &litLocs[k];
+            if (L->lightDir >= 0) SetShaderValue(sh, L->lightDir, &sunDir, SHADER_UNIFORM_VEC3);
+            if (L->sunColor >= 0) SetShaderValue(sh, L->sunColor, weatherCfg.sun_color, SHADER_UNIFORM_VEC3);
+            if (L->skyColor >= 0) SetShaderValue(sh, L->skyColor, weatherCfg.sky_color, SHADER_UNIFORM_VEC3);
+            if (L->groundColor >= 0) SetShaderValue(sh, L->groundColor, weatherCfg.ground_color, SHADER_UNIFORM_VEC3);
+            if (L->hazeColor >= 0) SetShaderValue(sh, L->hazeColor, weatherCfg.haze_color, SHADER_UNIFORM_VEC3);
+            if (L->wetness >= 0) SetShaderValue(sh, L->wetness, &weatherCfg.wetness, SHADER_UNIFORM_FLOAT);
+            if (L->floodlights >= 0) SetShaderValue(sh, L->floodlights, &weatherCfg.floodlights, SHADER_UNIFORM_INT);
+        }
+        if (haveStadium && shadowRT.id > 0) renderShadowMap();
+    }
+    if (skyModel.meshCount > 0) {
+        skyModel.materials[0].maps[MATERIAL_MAP_DIFFUSE].color = (Color){
+            weatherCfg.sky_tint[0], weatherCfg.sky_tint[1], weatherCfg.sky_tint[2], 255
+        };
+    }
+}
+
 static void stadiumInit(void)
 {
     probeGpuTier();
-    sunDir = Vector3Normalize((Vector3){ -0.42f, -0.74f, -0.52f });   /* sun behind the broadcast camera */
+    weatherCfg = gaa_weather_config_for_mode(weatherMode);
+    sunDir = Vector3Normalize((Vector3){ weatherCfg.sun_dir[0], weatherCfg.sun_dir[1], weatherCfg.sun_dir[2] });
     litShader = LoadShaderFromMemory(LIT_VS, LIT_FS);
     haveLit = litShader.id > 0 && litShader.id != rlGetShaderIdDefault();
     postShader = LoadShaderFromMemory(POST_VS, POST_FS);
@@ -1037,6 +1106,7 @@ static void stadiumInit(void)
         postLocs.agx = GetShaderLocation(postShader, "uAgx");
         postLocs.bloom = GetShaderLocation(postShader, "uBloom");
         postLocs.sharpen = GetShaderLocation(postShader, "uSharpen");
+        postLocs.replayDof = GetShaderLocation(postShader, "uReplayDof");
     }
     if (haveLit) {
         flatShader = LoadShaderFromMemory(FLAT_VS, FLAT_FS);
@@ -1062,16 +1132,17 @@ static void stadiumInit(void)
             L->crowdStride = GetShaderLocation(*sh, "uCrowdStride");
             L->specWrap = GetShaderLocation(*sh, "uSpecWrap");
             L->hdrBoost = GetShaderLocation(*sh, "uHdrBoost");
+            L->wetness = GetShaderLocation(*sh, "uWetness");
+            L->floodlights = GetShaderLocation(*sh, "uFloodlights");
+            L->lightDir = GetShaderLocation(*sh, "lightDir");
+            L->sunColor = GetShaderLocation(*sh, "sunColor");
+            L->skyColor = GetShaderLocation(*sh, "skyColor");
+            L->groundColor = GetShaderLocation(*sh, "groundColor");
+            L->hazeColor = GetShaderLocation(*sh, "hazeColor");
             L->playerLightVP = GetShaderLocation(*sh, "playerLightVP");
             L->playerShadowMap = GetShaderLocation(*sh, "playerShadowMap");
             L->usePlayerShadow = GetShaderLocation(*sh, "usePlayerShadow");
             L->playerShadowTexel = GetShaderLocation(*sh, "playerShadowTexel");
-            Vector3 sun = { 0.98f, 0.93f, 0.82f }, sky = { 0.50f, 0.56f, 0.66f }, gnd = { 0.30f, 0.32f, 0.26f }, haze = { 0.70f, 0.78f, 0.86f };
-            SetShaderValue(*sh, GetShaderLocation(*sh, "lightDir"), &sunDir, SHADER_UNIFORM_VEC3);
-            SetShaderValue(*sh, GetShaderLocation(*sh, "sunColor"), &sun, SHADER_UNIFORM_VEC3);
-            SetShaderValue(*sh, GetShaderLocation(*sh, "skyColor"), &sky, SHADER_UNIFORM_VEC3);
-            SetShaderValue(*sh, GetShaderLocation(*sh, "groundColor"), &gnd, SHADER_UNIFORM_VEC3);
-            SetShaderValue(*sh, GetShaderLocation(*sh, "hazeColor"), &haze, SHADER_UNIFORM_VEC3);
             float texel = 1.0f / SHADOW_RES;
             float ptexel = 1.0f / PLAYER_SHADOW_RES;
             SetShaderValue(*sh, GetShaderLocation(*sh, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
@@ -1115,11 +1186,12 @@ static void stadiumInit(void)
     }
     buildStadium();
     TraceLog(LOG_INFO, "GAME: stadium %d static meshes, %ld vertices", staticCount, staticVerts);
-    if (haveLit) { loadShadowMap(); renderShadowMap(); loadPlayerShadowMap(); }
+    if (haveLit) { loadShadowMap(); loadPlayerShadowMap(); }
     int verts = 0;
     for (int i = 0; i < staticCount; i++) verts += staticModels[i].meshes[0].vertexCount;
     TraceLog(LOG_INFO, "GAME: stadium built: %d meshes, %d vertices, %.2fs", staticCount, verts, GetTime() - t0);
     haveStadium = 1;
+    applyWeatherMode(weatherMode);
 }
 
 /* per-frame uniforms + bind the shadow map on its own texture slot */
@@ -1139,6 +1211,8 @@ static void lightingBegin(Camera3D c, float time)
         SetShaderValue(sh, L->usePlayerShadow, &usePlayer, SHADER_UNIFORM_INT);
         SetShaderValue(sh, L->specWrap, &renderCfg.specular_wrap, SHADER_UNIFORM_INT);
         SetShaderValue(sh, L->hdrBoost, &hdrBoost, SHADER_UNIFORM_FLOAT);
+        if (L->wetness >= 0) SetShaderValue(sh, L->wetness, &weatherCfg.wetness, SHADER_UNIFORM_FLOAT);
+        if (L->floodlights >= 0) SetShaderValue(sh, L->floodlights, &weatherCfg.floodlights, SHADER_UNIFORM_INT);
         if (L->crowdStride >= 0) SetShaderValue(sh, L->crowdStride, &renderCfg.crowd_stride, SHADER_UNIFORM_INT);
         if (use) {
             SetShaderValueMatrix(sh, L->lightVP, lightVP);
@@ -1255,4 +1329,27 @@ static void drawBallLit(Vector3 p)
     float k = (p.y - 0.02f) / -sunDir.y;
     Vector3 s = { p.x + sunDir.x * k, 0.03f, p.z + sunDir.z * k };
     DrawCylinder(s, BALL_R * 0.9f, BALL_R * 0.9f, 0.004f, 10, (Color){ 0, 0, 0, 80 });
+}
+
+static void drawWeatherFX(Camera3D c, float time)
+{
+    if (weatherCfg.rain_intensity < 0.02f || (benchSkip & 3) == 3) return;
+    int count = (renderCfg.tier >= GAA_RENDER_TIER_BROADCAST) ? 180 : 75;
+    float areaX = 64.0f, areaZ = 48.0f;
+    Color streak = { 205, 222, 240, 110 };
+    Color splash = { 215, 230, 245, 70 };
+    for (int i = 0; i < count; i++) {
+        float rx = rnd01(i, 401) - 0.5f;
+        float rz = rnd01(i, 402) - 0.5f;
+        float phase = rnd01(i, 403);
+        float fall = fmodf(time * 2.4f + phase, 1.0f);
+        float x = c.target.x + rx * areaX - fall * 2.2f;
+        float z = c.target.z + rz * areaZ;
+        float y = 26.0f * (1.0f - fall);
+        DrawLine3D((Vector3){ x, y, z }, (Vector3){ x + 0.28f, y + 1.45f, z + 0.06f }, streak);
+        if (i % 5 == 0 && fall > 0.90f && fabsf(x) < HL && fabsf(z) < HW) {
+            float rad = (fall - 0.90f) * 2.4f;
+            DrawCircle3D((Vector3){ x, 0.03f, z }, rad, (Vector3){ 1, 0, 0 }, 90.0f, splash);
+        }
+    }
 }

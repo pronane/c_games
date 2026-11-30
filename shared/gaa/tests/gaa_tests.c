@@ -85,6 +85,17 @@ static void test_render_tiers(void)
     assert(gaa_render_should_fallback_fps(0, GAA_RENDER_TIER_BROADCAST, 28.0) == 0);
     assert(gaa_render_should_fallback_fps(1, GAA_RENDER_TIER_LAPTOP, 28.0) == 0);
     assert(gaa_render_should_fallback_fps(1, GAA_RENDER_TIER_BROADCAST, 16.5) == 0);
+
+    GaaWeatherMode wm = GAA_WEATHER_DAY;
+    assert(gaa_weather_parse("day", &wm) && wm == GAA_WEATHER_DAY);
+    assert(gaa_weather_parse("Dusk", &wm) && wm == GAA_WEATHER_DUSK);
+    assert(gaa_weather_parse("floodlit", &wm) && wm == GAA_WEATHER_FLOODLIGHT);
+    assert(gaa_weather_parse("rain", &wm) && wm == GAA_WEATHER_RAIN);
+    assert(!gaa_weather_parse("snow", &wm));
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_DAY).floodlights == 0);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_FLOODLIGHT).floodlights == 1);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).rain_intensity > 0.5f);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).wetness > 0.8f);
 }
 
 int main(void)
