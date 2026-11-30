@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'Gaelic_Football_3d/src/**'
+      - 'shared/arena_motion/**'
       - 'aussies_rules_3d/**'
       - 'docs/architecture/baselines/**'
       - '.github/workflows/sports-baseline-traces.yml'
@@ -31,3 +32,9 @@ jobs:
         with:
           name: sports-baseline-traces
           path: ${{ runner.temp }}/sports-traces
+      - name: Check native and TypeScript motion contract subset
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
+            shared/arena_motion/tests/contract_probe.c shared/arena_motion/arena_motion.c -lm -o "$RUNNER_TEMP/motion-contract"
+          cd aussies_rules_3d
+          MOTION_CONTRACT_PROBE="$RUNNER_TEMP/motion-contract" npm test -- tests/motionParity.spec.ts
