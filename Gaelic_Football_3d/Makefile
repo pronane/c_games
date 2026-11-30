@@ -21,7 +21,7 @@ $(TARGET): src/main.c src/meshy_clips.h src/game.c src/shared_adapter.c src/shar
 
 test:
 	$(CC) -std=c99 -Isrc -I../shared/sports_core tests/core_tests.c src/game.c src/shared_adapter.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -lm -o core_tests && ./core_tests
-	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/goal_defence_tests.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/aussie_goal_line.c -lm -o goal_defence_tests && ./goal_defence_tests
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/goal_defence_tests.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/aussie_goal_line.c ../shared/sports_core/sports_sim_adapter.c -lm -o goal_defence_tests && ./goal_defence_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc tests/motion_tests.c src/motion_match.c ../shared/arena_motion/arena_motion.c -lm -o motion_tests && ./motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc tests/motion_cache_tests.c src/motion_cache.c src/motion_match.c src/action_motion.c ../shared/arena_motion/arena_motion.c -lm -o motion_cache_tests
 	python3 tests/run_motion_cache_tests.py ./motion_cache_tests

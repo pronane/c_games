@@ -1394,6 +1394,18 @@ static void test_hurling_shared_contract_adapter_parity(void)
     assert(snap.player_count == 2 * GAME_TEAM_SIZE);
     assert(fabsf(snap.field.length - GAME_PITCH_LENGTH) < 1e-5f);
     assert(fabsf(snap.ball_x - shared_g.ball.x) < 1e-5f);
+    {
+        SportsSimSnapshot leg_snap, roundtrip;
+        SportsValidationReport rep;
+        uint8_t wire[2048];
+        size_t n;
+        hurling_export_shared_snapshot(&legacy_g, &leg_snap);
+        assert(sports_sim_validate_snapshot(&snap, &rep) && rep.code == SPORTS_VALID_OK);
+        assert(sports_sim_snapshot_hash(&snap) == sports_sim_snapshot_hash(&leg_snap));
+        n = sports_sim_snapshot_serialize(&snap, wire, sizeof(wire));
+        assert(n > 0 && sports_sim_snapshot_deserialize(wire, n, &roundtrip));
+        assert(sports_sim_snapshot_hash(&roundtrip) == sports_sim_snapshot_hash(&snap));
+    }
 }
 
 static void test_hurling_motion_bridge(void)

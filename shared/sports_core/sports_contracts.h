@@ -42,6 +42,11 @@ typedef struct SportsFieldContract {
     float clearance_radius; /* 13.0f GAA free/kickout clearance, 5.0f AFL stand */
 } SportsFieldContract;
 
+typedef struct SportsRngState {
+    uint32_t contract_version;
+    uint32_t state;
+} SportsRngState;
+
 static inline unsigned int sports_rng_next(unsigned int *state)
 {
     *state = (*state) * 1664525u + 1013904223u;
@@ -51,6 +56,21 @@ static inline unsigned int sports_rng_next(unsigned int *state)
 static inline float sports_rng_f01(unsigned int *state)
 {
     return (float)((sports_rng_next(state) >> 8) & 0xFFFFu) / 65535.0f;
+}
+
+static inline SportsRngState sports_rng_export(unsigned int state)
+{
+    SportsRngState out;
+    out.contract_version = SPORTS_CONTRACTS_VERSION;
+    out.state = (uint32_t)state;
+    return out;
+}
+
+static inline int sports_rng_import(const SportsRngState *saved, unsigned int *out_state)
+{
+    if (!saved || !out_state || saved->contract_version != SPORTS_CONTRACTS_VERSION) return 0;
+    *out_state = (unsigned int)saved->state;
+    return 1;
 }
 
 static inline SportsFieldContract sports_field_gaelic(void)

@@ -3,6 +3,8 @@
 
 /* Engine- and sport-independent motion matching. Coordinates are supplied by
  * the caller in its own consistent facing-root XZ basis, metres and seconds. */
+#define AM_API_VERSION 2u
+#define AM_FEATURE_SCHEMA_VERSION 1u
 #define AM_DIMENSIONS 24
 #define AM_MAX_ROWS 4096
 #define AM_ANY (-1)
@@ -117,4 +119,83 @@ float am_smooth(float current, float target, float dt, float response);
 /* Smooth, bounded axial counter-rotation in radians from forward leg lead
  * (e.g. left thigh minus right thigh forward offset). Returns 0 on invalid input. */
 float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radians);
+
+/* #297: Versioned database diagnostics (row count, finalized flag, scale bounds, bytes). */
+typedef struct {
+    unsigned int api_version;
+    unsigned int schema_version;
+    int count;
+    int ready;
+    float min_scale;
+    float max_scale;
+    unsigned long memory_bytes;
+} AMDatabaseStats;
+int am_database_stats(const AMDatabase *db, AMDatabaseStats *out);
+
+/* #300: Critically-damped spring inertialisation (C1 velocity-continuous,
+ * frame-rate-independent transitions). Fail-closed on invalid/non-finite inputs. */
+typedef struct {
+    float offset;
+    float velocity;
+    int active;
+} AMInertialState;
+
+typedef struct {
+    float axis[3];
+    float angle;
+    float angular_velocity;
+    int active;
+} AMInertialQuat;
+
+int am_inertial_start(AMInertialState *state, float src_val, float src_vel,
+                      float dst_val, float dst_vel);
+int am_inertial_advance(AMInertialState *state, float dst_val, float dt,
+                        float half_life_s, float *out_val);
+int am_inertial_quat_start(AMInertialQuat *state, const float src_rot[4],
+                           const float dst_rot[4], const float ang_vel[3]);
+int am_inertial_quat_advance(AMInertialQuat *state, const float dst_rot[4],
+                             float dt, float half_life_s, float out_rot[4]);
+
+/* #301: Analytic two-bone limb IK with reach clamp and pole-vector plane.
+ * Coordinates are in a consistent meter space. Returns 0 on invalid/degenerate inputs. */
+int am_solve_two_bone_ik(const float root[3], const float target[3],
+                         const float pole[3], float upper_len, float lower_len,
+                         float max_reach_ratio, float out_mid[3], float out_end[3]);
+
+/* #302: Paired interaction shared-anchor timing & relative-space pose transform. */
+typedef struct {
+    int active;
+    int partner_ready;
+    float anchor[3];
+    float anchor_yaw_rad;
+    float start_s;
+    float contact_s;
+    float duration_s;
+} AMPairedContact;
+
+int am_paired_sync_eval(const AMPairedContact *pair, float elapsed_s,
+                        float *out_phase, int *out_in_contact);
+int am_paired_participant_pose(const AMPairedContact *pair,
+                               const float local_offset[3], float local_yaw_rad,
+                               float out_pos[3], float *out_yaw_rad);
+
+/* #303: Animation LOD & culling re-entry contract with hysteresis. */
+typedef enum {
+    AM_LOD_FULL = 0,
+    AM_LOD_REDUCED = 1,
+    AM_LOD_CULLED = 2
+} AMLodTier;
+
+typedef struct {
+    float full_enter_m;
+    float full_exit_m;
+    float reduced_enter_m;
+    float reduced_exit_m;
+    int max_full_rigs;
+} AMLodConfig;
+
+void am_lod_config_default(AMLodConfig *cfg);
+AMLodTier am_lod_select(const AMLodConfig *cfg, AMLodTier prev,
+                        float dist_m, int visible, int full_used);
+int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next);
 #endif

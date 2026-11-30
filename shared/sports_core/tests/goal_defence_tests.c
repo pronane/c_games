@@ -1,10 +1,12 @@
 #include "../goal_defence.h"
 #include "../gaelic_keeper.h"
 #include "../aussie_goal_line.h"
+#include "../sports_sim_adapter.h"
 
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static void test_goal_target_validation(void)
 {
@@ -144,12 +146,94 @@ static void test_aussie_posts_and_goal_line_no_soccer_keeper(void)
     assert(d.target_x > 60.0f && d.target_x < 69.0f);
 }
 
+static void test_tick_budget_rng_validation_and_snapshot_roundtrip(void)
+{
+    float acc = 0.0f;
+    int dropped = -1;
+    unsigned int r1 = 123456789u, r2 = 0u;
+    SportsRngState rng_saved;
+    SportsSimSnapshot snap, decoded;
+    SportsValidationReport rep;
+    uint8_t buf[2048];
+    size_t written;
+    uint64_t h1, h2;
+
+    /* #283: paused, zero, negative, non-finite, and huge overload catch-up */
+    assert(sports_sim_step_budgeted(&acc, 0.0f, SPORTS_FIXED_DT, 4, 0, &dropped) == 0 && dropped == 0);
+    assert(sports_sim_step_budgeted(&acc, -0.1f, SPORTS_FIXED_DT, 4, 0, &dropped) == 0 && dropped == 0);
+    assert(sports_sim_step_budgeted(&acc, NAN, SPORTS_FIXED_DT, 4, 0, &dropped) == 0 && dropped == 0);
+    assert(sports_sim_step_budgeted(&acc, 0.05f, SPORTS_FIXED_DT, 4, 1, &dropped) == 0 && dropped == 0);
+    assert(sports_sim_step_budgeted(&acc, 0.25f, SPORTS_FIXED_DT, 4, 0, &dropped) == 4 && dropped > 0);
+    assert(acc < SPORTS_FIXED_DT);
+
+    /* #284: RNG export/import round-trip */
+    (void)sports_rng_f01(&r1);
+    rng_saved = sports_rng_export(r1);
+    assert(sports_rng_import(&rng_saved, &r2));
+    assert(fabsf(sports_rng_f01(&r1) - sports_rng_f01(&r2)) < 1e-7f);
+    rng_saved.contract_version = 999u;
+    assert(!sports_rng_import(&rng_saved, &r2));
+
+    /* #284 + #286: Valid snapshot, hash stability, binary round-trip, corruption rejection */
+    memset(&snap, 0, sizeof(snap));
+    snap.contract_version = SPORTS_CONTRACTS_VERSION;
+    snap.field = sports_field_gaelic();
+    snap.sim_time = 42.5f;
+    snap.half = 1;
+    snap.ball_owner_team = 0;
+    snap.ball_owner_slot = 7;
+    snap.ball_x = 70.0f;
+    snap.ball_y = 0.8f;
+    snap.ball_z = 42.5f;
+    snap.team_goals[0] = 1;
+    snap.team_points[0] = 4;
+    snap.player_count = 2;
+    snap.players[0].team = 0; snap.players[0].slot = 7;
+    snap.players[0].x = 70.0f; snap.players[0].z = 42.5f;
+    snap.players[0].facing_x = 1.0f; snap.players[0].stamina = 0.85f;
+    snap.players[1].team = 1; snap.players[1].slot = 0;
+    snap.players[1].x = 138.0f; snap.players[1].z = 42.5f;
+    snap.players[1].facing_x = -1.0f; snap.players[1].stamina = 1.0f;
+
+    assert(sports_sim_validate_snapshot(&snap, &rep) && rep.code == SPORTS_VALID_OK);
+    h1 = sports_sim_snapshot_hash(&snap);
+    written = sports_sim_snapshot_serialize(&snap, buf, sizeof(buf));
+    assert(written == sports_sim_snapshot_serialized_size(snap.player_count));
+    assert(sports_sim_snapshot_deserialize(buf, written, &decoded));
+    h2 = sports_sim_snapshot_hash(&decoded);
+    assert(h1 == h2 && h1 != 0ULL);
+
+    /* Truncated / bad magic / bad version fail safely */
+    assert(!sports_sim_snapshot_deserialize(buf, written - 1, &decoded));
+    buf[0] ^= 0xFFu;
+    assert(!sports_sim_snapshot_deserialize(buf, written, &decoded));
+    buf[0] ^= 0xFFu;
+    buf[4] = 99u;
+    assert(!sports_sim_snapshot_deserialize(buf, written, &decoded));
+
+    /* Dangling possession, duplicate player, NaN, out-of-bounds fail without silent repair */
+    snap.ball_owner_slot = 99;
+    assert(!sports_sim_validate_snapshot(&snap, &rep) && rep.code == SPORTS_VALID_BAD_POSSESSION);
+    assert(snap.ball_owner_slot == 99);
+    snap.ball_owner_slot = 7;
+
+    snap.players[1].team = 0; snap.players[1].slot = 7;
+    assert(!sports_sim_validate_snapshot(&snap, &rep) && rep.code == SPORTS_VALID_DUPLICATE_PLAYER);
+    snap.players[1].team = 1; snap.players[1].slot = 0;
+
+    snap.players[1].x = 500.0f;
+    assert(!sports_sim_validate_snapshot(&snap, &rep) && rep.code == SPORTS_VALID_OUT_OF_BOUNDS);
+    snap.players[1].x = NAN;
+    assert(!sports_sim_validate_snapshot(&snap, &rep) && rep.code == SPORTS_VALID_NON_FINITE);
+}
+
 int main(void)
 {
     test_goal_target_validation();
     test_gaelic_shot_classification_and_posts();
     test_gaelic_keeper_deterministic_attributes();
     test_aussie_posts_and_goal_line_no_soccer_keeper();
+    test_tick_budget_rng_validation_and_snapshot_roundtrip();
     puts("Goal defence shared tests passed.");
     return 0;
 }

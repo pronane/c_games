@@ -353,3 +353,299 @@ float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radian
     mag = am_smoothstep(fabsf(u));
     return (u >= 0.0f ? 1.0f : -1.0f) * max_radians * mag;
 }
+
+int am_database_stats(const AMDatabase *db, AMDatabaseStats *out)
+{
+    int j;
+    if (!db || !out || db->count < 0 || db->count > AM_MAX_ROWS) return 0;
+    memset(out, 0, sizeof(*out));
+    out->api_version = AM_API_VERSION;
+    out->schema_version = AM_FEATURE_SCHEMA_VERSION;
+    out->count = db->count;
+    out->ready = db->ready;
+    out->memory_bytes = (unsigned long)sizeof(*db);
+    if (db->ready && db->count > 0) {
+        out->min_scale = FLT_MAX;
+        out->max_scale = 0.0f;
+        for (j = 0; j < AM_DIMENSIONS; ++j) {
+            if (!isfinite(db->scale[j])) return 0;
+            if (db->scale[j] < out->min_scale) out->min_scale = db->scale[j];
+            if (db->scale[j] > out->max_scale) out->max_scale = db->scale[j];
+        }
+    }
+    return 1;
+}
+
+int am_inertial_start(AMInertialState *state, float src_val, float src_vel,
+                      float dst_val, float dst_vel)
+{
+    if (!state || !isfinite(src_val) || !isfinite(src_vel) ||
+        !isfinite(dst_val) || !isfinite(dst_vel)) return 0;
+    state->offset = src_val - dst_val;
+    state->velocity = src_vel - dst_vel;
+    state->active = 1;
+    return 1;
+}
+
+int am_inertial_advance(AMInertialState *state, float dst_val, float dt,
+                        float half_life_s, float *out_val)
+{
+    double y, j1, eydt, next_x, next_v;
+    if (!state || !out_val || !isfinite(dst_val) || !isfinite(dt) ||
+        !isfinite(half_life_s) || dt < 0.0f || half_life_s <= 1e-5f) return 0;
+    if (!state->active || !isfinite(state->offset) || !isfinite(state->velocity)) {
+        state->offset = 0.0f;
+        state->velocity = 0.0f;
+        state->active = 0;
+        *out_val = dst_val;
+        return 1;
+    }
+    if (dt == 0.0f) {
+        *out_val = dst_val + state->offset;
+        return 1;
+    }
+    /* Critically-damped spring: y = 2 * ln(2) / half_life */
+    y = 1.3862943611198906 / (double)half_life_s;
+    j1 = (double)state->velocity + (double)state->offset * y;
+    eydt = exp(-y * (double)dt);
+    next_x = eydt * ((double)state->offset + j1 * (double)dt);
+    next_v = eydt * ((double)state->velocity - j1 * y * (double)dt);
+    if (fabs(next_x) < 1e-6 && fabs(next_v) < 1e-5) {
+        next_x = 0.0;
+        next_v = 0.0;
+        state->active = 0;
+    }
+    state->offset = (float)next_x;
+    state->velocity = (float)next_v;
+    *out_val = dst_val + state->offset;
+    return isfinite(*out_val);
+}
+
+int am_inertial_quat_start(AMInertialQuat *state, const float src_rot[4],
+                           const float dst_rot[4], const float ang_vel[3])
+{
+    double s[4], d[4], inv_d[4], err[4], ns = 0.0, nd = 0.0, sin_half, angle;
+    double ax[3] = {1.0, 0.0, 0.0};
+    int i;
+    if (!state || !src_rot || !dst_rot) return 0;
+    for (i = 0; i < 4; ++i) {
+        if (!isfinite(src_rot[i]) || !isfinite(dst_rot[i])) return 0;
+        ns += (double)src_rot[i] * src_rot[i];
+        nd += (double)dst_rot[i] * dst_rot[i];
+    }
+    if (ns < 1e-12 || nd < 1e-12) return 0;
+    ns = sqrt(ns); nd = sqrt(nd);
+    for (i = 0; i < 4; ++i) { s[i] = src_rot[i] / ns; d[i] = dst_rot[i] / nd; }
+    inv_d[0] = -d[0]; inv_d[1] = -d[1]; inv_d[2] = -d[2]; inv_d[3] = d[3];
+    am_quat_multiply(s, inv_d, err);
+    if (err[3] < 0.0) { for (i = 0; i < 4; ++i) err[i] = -err[i]; }
+    sin_half = sqrt(err[0]*err[0] + err[1]*err[1] + err[2]*err[2]);
+    angle = 2.0 * atan2(sin_half, err[3]);
+    if (sin_half > 1e-8) {
+        ax[0] = err[0] / sin_half;
+        ax[1] = err[1] / sin_half;
+        ax[2] = err[2] / sin_half;
+    }
+    state->axis[0] = (float)ax[0];
+    state->axis[1] = (float)ax[1];
+    state->axis[2] = (float)ax[2];
+    state->angle = (float)angle;
+    if (ang_vel) {
+        for (i = 0; i < 3; ++i) if (!isfinite(ang_vel[i])) return 0;
+        state->angular_velocity = (float)(ang_vel[0]*ax[0] + ang_vel[1]*ax[1] + ang_vel[2]*ax[2]);
+    } else {
+        state->angular_velocity = 0.0f;
+    }
+    state->active = 1;
+    return 1;
+}
+
+int am_inertial_quat_advance(AMInertialQuat *state, const float dst_rot[4],
+                             float dt, float half_life_s, float out_rot[4])
+{
+    double d[4], q_off[4], res[4], nd = 0.0, y, j1, eydt, next_a, next_v, half, sh;
+    int i;
+    if (!state || !dst_rot || !out_rot || !isfinite(dt) ||
+        !isfinite(half_life_s) || dt < 0.0f || half_life_s <= 1e-5f) return 0;
+    for (i = 0; i < 4; ++i) {
+        if (!isfinite(dst_rot[i])) return 0;
+        nd += (double)dst_rot[i] * dst_rot[i];
+    }
+    if (nd < 1e-12) return 0;
+    nd = sqrt(nd);
+    for (i = 0; i < 4; ++i) d[i] = dst_rot[i] / nd;
+
+    if (!state->active || !isfinite(state->angle) || !isfinite(state->angular_velocity)) {
+        state->angle = 0.0f;
+        state->angular_velocity = 0.0f;
+        state->active = 0;
+        for (i = 0; i < 4; ++i) out_rot[i] = (float)d[i];
+        return 1;
+    }
+    if (dt > 0.0f) {
+        y = 1.3862943611198906 / (double)half_life_s;
+        j1 = (double)state->angular_velocity + (double)state->angle * y;
+        eydt = exp(-y * (double)dt);
+        next_a = eydt * ((double)state->angle + j1 * (double)dt);
+        next_v = eydt * ((double)state->angular_velocity - j1 * y * (double)dt);
+        if (fabs(next_a) < 1e-6 && fabs(next_v) < 1e-5) {
+            next_a = 0.0;
+            next_v = 0.0;
+            state->active = 0;
+        }
+        state->angle = (float)next_a;
+        state->angular_velocity = (float)next_v;
+    }
+    half = 0.5 * (double)state->angle;
+    sh = sin(half);
+    q_off[0] = (double)state->axis[0] * sh;
+    q_off[1] = (double)state->axis[1] * sh;
+    q_off[2] = (double)state->axis[2] * sh;
+    q_off[3] = cos(half);
+    am_quat_multiply(q_off, d, res);
+    nd = sqrt(res[0]*res[0] + res[1]*res[1] + res[2]*res[2] + res[3]*res[3]);
+    if (nd < 1e-12) return 0;
+    for (i = 0; i < 4; ++i) out_rot[i] = (float)(res[i] / nd);
+    return 1;
+}
+
+int am_solve_two_bone_ik(const float root[3], const float target[3],
+                         const float pole[3], float upper_len, float lower_len,
+                         float max_reach_ratio, float out_mid[3], float out_end[3])
+{
+    double r[3], t[3], pv[3], d[3], dir[3], bend[3];
+    double dist, min_r, max_r, u, l, cos_a, sin_a, pdot, bn;
+    int i;
+    if (!root || !target || !pole || !out_mid || !out_end) return 0;
+    if (!isfinite(upper_len) || !isfinite(lower_len) || !isfinite(max_reach_ratio) ||
+        upper_len <= 1e-4f || lower_len <= 1e-4f ||
+        max_reach_ratio <= 0.0f || max_reach_ratio > 1.0f) return 0;
+    for (i = 0; i < 3; ++i) {
+        if (!isfinite(root[i]) || !isfinite(target[i]) || !isfinite(pole[i])) return 0;
+        r[i] = root[i];
+        t[i] = target[i];
+        pv[i] = pole[i] - r[i];
+        d[i] = t[i] - r[i];
+    }
+    u = (double)upper_len;
+    l = (double)lower_len;
+    dist = sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
+    max_r = (u + l) * (double)max_reach_ratio;
+    min_r = fabs(u - l) + 1e-4;
+    if (min_r > max_r) min_r = max_r;
+    if (dist < 1e-7) {
+        dir[0] = 0.0; dir[1] = -1.0; dir[2] = 0.0;
+        dist = min_r;
+    } else {
+        dir[0] = d[0] / dist; dir[1] = d[1] / dist; dir[2] = d[2] / dist;
+        if (dist > max_r) dist = max_r;
+        if (dist < min_r) dist = min_r;
+    }
+    pdot = pv[0]*dir[0] + pv[1]*dir[1] + pv[2]*dir[2];
+    for (i = 0; i < 3; ++i) bend[i] = pv[i] - pdot * dir[i];
+    bn = sqrt(bend[0]*bend[0] + bend[1]*bend[1] + bend[2]*bend[2]);
+    if (bn < 1e-7) {
+        /* Fallback orthogonal axis when pole lies on root-target line */
+        double alt[3] = {0.0, 0.0, 1.0};
+        if (fabs(dir[2]) > 0.9) { alt[0] = 1.0; alt[2] = 0.0; }
+        bend[0] = dir[1]*alt[2] - dir[2]*alt[1];
+        bend[1] = dir[2]*alt[0] - dir[0]*alt[2];
+        bend[2] = dir[0]*alt[1] - dir[1]*alt[0];
+        bn = sqrt(bend[0]*bend[0] + bend[1]*bend[1] + bend[2]*bend[2]);
+        if (bn < 1e-12) return 0;
+    }
+    for (i = 0; i < 3; ++i) bend[i] /= bn;
+    cos_a = (u*u + dist*dist - l*l) / (2.0 * u * dist);
+    if (cos_a > 1.0) cos_a = 1.0;
+    if (cos_a < -1.0) cos_a = -1.0;
+    sin_a = sqrt(fmax(0.0, 1.0 - cos_a * cos_a));
+    for (i = 0; i < 3; ++i) {
+        double mid_p = r[i] + (dir[i] * cos_a + bend[i] * sin_a) * u;
+        double end_p = r[i] + dir[i] * dist;
+        if (!isfinite(mid_p) || !isfinite(end_p)) return 0;
+        out_mid[i] = (float)mid_p;
+        out_end[i] = (float)end_p;
+    }
+    return 1;
+}
+
+int am_paired_sync_eval(const AMPairedContact *pair, float elapsed_s,
+                        float *out_phase, int *out_in_contact)
+{
+    double rel, phase;
+    if (!pair || !out_phase || !out_in_contact) return 0;
+    if (!pair->active || !pair->partner_ready ||
+        !isfinite(elapsed_s) || !isfinite(pair->start_s) ||
+        !isfinite(pair->contact_s) || !isfinite(pair->duration_s) ||
+        pair->duration_s <= 1e-4f || pair->contact_s < 0.0f ||
+        pair->contact_s > pair->duration_s) {
+        *out_phase = 0.0f;
+        *out_in_contact = 0;
+        return 0;
+    }
+    rel = (double)elapsed_s - (double)pair->start_s;
+    if (rel < 0.0) rel = 0.0;
+    if (rel > (double)pair->duration_s) rel = (double)pair->duration_s;
+    phase = rel / (double)pair->duration_s;
+    *out_phase = (float)phase;
+    *out_in_contact = (rel >= (double)pair->contact_s - 1e-4 &&
+                       rel < (double)pair->duration_s - 1e-4) ? 1 : 0;
+    return 1;
+}
+
+int am_paired_participant_pose(const AMPairedContact *pair,
+                               const float local_offset[3], float local_yaw_rad,
+                               float out_pos[3], float *out_yaw_rad)
+{
+    double c, s;
+    int i;
+    if (!pair || !local_offset || !out_pos || !out_yaw_rad) return 0;
+    if (!pair->active || !pair->partner_ready || !isfinite(pair->anchor_yaw_rad) ||
+        !isfinite(local_yaw_rad)) return 0;
+    for (i = 0; i < 3; ++i) {
+        if (!isfinite(pair->anchor[i]) || !isfinite(local_offset[i])) return 0;
+    }
+    c = cos((double)pair->anchor_yaw_rad);
+    s = sin((double)pair->anchor_yaw_rad);
+    out_pos[0] = (float)((double)pair->anchor[0] + c * local_offset[0] + s * local_offset[2]);
+    out_pos[1] = (float)((double)pair->anchor[1] + local_offset[1]);
+    out_pos[2] = (float)((double)pair->anchor[2] - s * local_offset[0] + c * local_offset[2]);
+    *out_yaw_rad = pair->anchor_yaw_rad + local_yaw_rad;
+    return 1;
+}
+
+void am_lod_config_default(AMLodConfig *cfg)
+{
+    if (!cfg) return;
+    cfg->full_enter_m = 22.0f;
+    cfg->full_exit_m = 26.0f;
+    cfg->reduced_enter_m = 68.0f;
+    cfg->reduced_exit_m = 74.0f;
+    cfg->max_full_rigs = 14;
+}
+
+AMLodTier am_lod_select(const AMLodConfig *cfg, AMLodTier prev,
+                        float dist_m, int visible, int full_used)
+{
+    AMLodConfig def;
+    float full_cap, red_cap;
+    if (!visible || !isfinite(dist_m) || dist_m < 0.0f) return AM_LOD_CULLED;
+    if (!cfg) {
+        am_lod_config_default(&def);
+        cfg = &def;
+    }
+    full_cap = (prev == AM_LOD_FULL) ? cfg->full_exit_m : cfg->full_enter_m;
+    red_cap = (prev == AM_LOD_CULLED) ? cfg->reduced_enter_m : cfg->reduced_exit_m;
+    if (dist_m <= full_cap && (cfg->max_full_rigs <= 0 || full_used < cfg->max_full_rigs)) {
+        return AM_LOD_FULL;
+    }
+    if (dist_m <= red_cap) {
+        return AM_LOD_REDUCED;
+    }
+    return AM_LOD_CULLED;
+}
+
+int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next)
+{
+    return (prev == AM_LOD_CULLED && next != AM_LOD_CULLED) ? 1 : 0;
+}
