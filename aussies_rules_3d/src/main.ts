@@ -1,3 +1,4 @@
+import { summarizeTiming, TIMING_FRAMES, TIMING_WARMUP, type TimingSample } from './render/liveTiming';
 import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { BallReadability } from './render/ballReadability';
@@ -43,6 +44,7 @@ const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
+const LIVE_TIMING = !AB_MODE && AB_PARAMS?.get('liveTiming') === '1';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
 type GamePhase = 'menu' | 'playing' | 'paused' | 'ended';
@@ -115,6 +117,9 @@ class Game {
   private hintTimer = 0;
   private fpsEma = 1 / 60;
   private abLastLog = 0;
+  private timingFrames = 0;
+  private timingSamples: TimingSample[] = [];
+  private timingAsset = '';
   private abFrameTimes: number[] = [];
   // camera subject visibility accounting (AB mode — framing regression tripwire)
   private abCamFrames = 0;
@@ -146,9 +151,11 @@ class Game {
     try {
       // Built by tools/build_afl_player.py on a networked machine — preferred when present
       this.playerGltf = await loader.loadAsync('./assets/afl_player.glb');
+      if (LIVE_TIMING) this.timingAsset = 'afl_player.glb';
       console.info('AFL player asset loaded (afl_player.glb)');
     } catch {
       this.playerGltf = await loader.loadAsync('./assets/gaelic_player.glb');
+      if (LIVE_TIMING) this.timingAsset = 'gaelic_player.glb';
       console.info('afl_player.glb not built yet — using gaelic_player.glb');
     }
     if (AB_MODE) console.log('AB_BOOT player loaded');
@@ -188,9 +195,9 @@ class Game {
     this.setupTouch();
     this.startAttract();
     this.menus.show('title');
-    if (AB_MATCH) {
+    if (AB_MATCH || LIVE_TIMING) {
       this.startMatch();
-      if (isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
+      if (AB_MATCH && isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
     }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
@@ -338,7 +345,7 @@ class Game {
     this.teams.away = { ...CLUBS[ai] };
     this.settings.difficulty = (($('sel-difficulty') as HTMLSelectElement).value as MatchSettings['difficulty']) ?? 'afl';
     this.settings.quarterSeconds = Number(( $('sel-quarters') as HTMLSelectElement).value) || 300;
-    this.settings.seed = AB_MODE ? 0x5eed5eed : (Math.random() * 1e9) | 0;
+    this.settings.seed = (AB_MODE || LIVE_TIMING) ? 0x5eed5eed : (Math.random() * 1e9) | 0;
     this.lodQuality = pickLodQuality(($('sel-graphics') as HTMLSelectElement | null)?.value);
     this.audio.setEnabled(($('chk-sound') as HTMLInputElement).checked);
     this.audio.init();
@@ -623,12 +630,15 @@ class Game {
     // loop must not keep rasterising unchanged multi-million-triangle scenes
     // between explicit capture requests on software renderers.
     if (AB_MANUAL && this.capturePresentationReady) return;
+    const timing = LIVE_TIMING && this.phase === 'playing' && this.timingSamples.length < TIMING_FRAMES
+      ? { update: 0, pose: 0, renderSubmit: 0, frameWork: 0, rafInterval: now - this.lastTime } : undefined;
+    const frameStart = timing ? performance.now() : 0;
     const wallDt = Math.max(1e-4, (now - this.lastTime) / 1000);
     const dt = AB_MATCH ? 1 / 30 : Math.min(0.1, wallDt);
     this.lastTime = now;
 
     if (this.phase === 'playing' && this.sim) {
-      if (!AB_MANUAL) this.stepMatch(dt);
+      if (!AB_MANUAL) this.stepMatch(dt, timing);
     } else {
       // menu-like phase: controller/keyboard navigation for the visible screen
       this.updateMenuInput(this.input.poll(0));
@@ -639,7 +649,24 @@ class Game {
 
     this.ballReadability.update(this.ballMesh, this.world.camera,
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
+    const renderStart = timing ? performance.now() : 0;
     this.world.renderer.render(this.world.scene, this.world.camera);
+    if (timing && this.phase === 'playing' && this.sim) {
+      const end = performance.now();
+      timing.renderSubmit = end - renderStart;
+      timing.frameWork = end - frameStart;
+      const players = this.sim.state.players.filter(player => !player.onBench).length;
+      if (players !== 36) throw new Error(`Live timing requires 36 on-field players, got ${players}`);
+      if (++this.timingFrames > TIMING_WARMUP) this.timingSamples.push(timing);
+      if (this.timingSamples.length === TIMING_FRAMES) {
+        const canvas = this.world.renderer.domElement;
+        Object.assign(window, { __liveTiming: {
+          schema: 'afl-live-timing-v1', settings: this.settings, players, asset: this.timingAsset,
+          resolution: [canvas.width, canvas.height], lod: this.lodQuality, warmup: TIMING_WARMUP,
+          gpuMs: null, ms: summarizeTiming(this.timingSamples), samples: this.timingSamples,
+        } });
+      }
+    }
     if (AB_MODE) Object.assign(window, { __captureReady: true });
     if (AB_MANUAL) this.capturePresentationReady = true;
     if (AB_MODE) {
@@ -716,7 +743,7 @@ class Game {
     this.audio.settle(dt);
   }
 
-  private stepMatch(dt: number): void {
+  private stepMatch(dt: number, timing?: TimingSample): void {
     const sim = this.sim!;
     const frame = this.input.poll(0);
 
@@ -743,7 +770,9 @@ class Game {
         handball: first ? intent.handball : false,
         switchPlayer: first ? intent.switchPlayer : false,
       };
+      const updateStart = timing ? performance.now() : 0;
       const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : captureIntent(this.captureTick++)) : sub);
+      if (timing) timing.update += performance.now() - updateStart;
       if (AB_MATCH) {
         for (const e of events) this.captureEvents.push({ tick: this.captureTick, type: e.type, playerId: e.playerId, text: e.text });
         this.captureEvents = this.captureEvents.slice(-128);
@@ -774,6 +803,7 @@ class Game {
         ? 'kick'
         : 'hand'
       : 'none';
+    const poseStart = timing ? performance.now() : 0;
     syncPlayerViews(
       this.views, sim.state, dt, this.celebrationTimer > 0, sim.controlledId, this.showMarkers,
       { mode: targetMode, handId: sim.handTargetId, kickId: sim.kickTargetId },
@@ -781,6 +811,7 @@ class Game {
       this.world.camera,
       LOD_DISTANCES[this.lodQuality]
     );
+    if (timing) timing.pose = performance.now() - poseStart;
     if (AB_MATCH && controlled) {
       const view = this.views.get(controlled.id);
       if (view) {
