@@ -21,3 +21,17 @@ it('reports unavailable action region rather than projecting through near plane'
   expect(measure(camera,{x:0,y:0,z:0},2).status).toBe('action-region-crosses-near-plane');
   expect(()=>createCanopyCapture(new Group())).toThrow('Missing');
 });
+it('initializes from the real stadium through GLTFLoader name sanitization',async()=>{
+  const { readFileSync }=await import('node:fs');
+  const { GLTFLoader }=await import('three/addons/loaders/GLTFLoader.js');
+  const bytes=readFileSync('public/assets/stadium.glb');
+  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  const names: string[]=[];gltf.scene.traverse(obj=>{if(obj.userData.name?.startsWith('BenchCanopy.'))names.push(obj.name);});
+  expect(names).toHaveLength(2);expect(names.every(name=>!name.includes('.'))).toBe(true);
+  const measure=createCanopyCapture(gltf.scene);
+  const camera=new PerspectiveCamera(46,16/9,0.5,1600);camera.position.set(-4,18,82);camera.lookAt(0,1,70);
+  const sample=measure(camera,{x:0,y:1,z:70},2);
+  expect(sample.status).toBe('measured');expect(sample.meshes).toHaveLength(2);
+  if(sample.status!=='measured')throw new Error('expected measurement');
+  expect(sample.screenFraction).toBeGreaterThan(0);
+});

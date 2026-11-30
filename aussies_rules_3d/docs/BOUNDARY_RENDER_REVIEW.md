@@ -89,3 +89,18 @@ count and unavailable frames. Legacy recordings explicitly report unavailable;
 partial, nonfinite or misaligned telemetry is rejected. These are diagnostic
 fields, not new visual acceptance thresholds. A fresh rendered source run is
 required; old paired states lack the matrices and full triangle measurements.
+
+### First integrated run failed — startup repair
+
+Source `cc4b799d`, run `46481237317`, failed all eight captures: zero frames,
+`CAPTURE_STALLED`, console stopped at `AB_BOOT world`. Visual-ab also failed.
+No moving coverage result exists for this revision.
+
+A real-asset GLTFLoader regression reproduces the initialization exception:
+`Missing bench canopy geometry`. GLTFLoader removes periods from runtime
+Object3D names but preserves original asset names in `userData.name`. The
+lookup now uses that original identity (with runtime name fallback for manually
+constructed objects). The regression fails against the previous helper and
+passes against the repair. Fresh local verification: 279 tests pass, three
+existing skips, all five checks pass. Rendered recovery must be demonstrated on
+the repaired head; a local loader test is not a successful browser capture.

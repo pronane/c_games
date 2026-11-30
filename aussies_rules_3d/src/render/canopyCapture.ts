@@ -7,12 +7,16 @@ export function createCanopyCapture(stadium: Object3D) {
   const triangles: Vector4[][]=[];
   const meshes: string[]=[];
   stadium.traverse(object=>{
-    if(!(object instanceof Mesh)||!object.name.startsWith('BenchCanopy.'))return;
+    // GLTFLoader sanitizes periods out of Object3D.name, preserving the
+    // original glTF name in userData.name. Match the asset identity, not the
+    // animation-binding-safe runtime spelling.
+    const sourceName = object.userData.name ?? object.name;
+    if(!(object instanceof Mesh)||!sourceName.startsWith('BenchCanopy.'))return;
     const position=object.geometry.getAttribute('position');
     const indices=object.geometry.getIndex();
     const count=indices?.count??position.count;
     if(count%3)throw new Error('Canopy geometry is not triangles');
-    meshes.push(object.name);
+    meshes.push(sourceName);
     for(let i=0;i<count;i+=3){
       const triangle: Vector4[]=[];
       for(let j=0;j<3;j++){
