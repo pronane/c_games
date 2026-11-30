@@ -19,7 +19,7 @@ public sealed class SettingsDto
 {
     public int TeamSize = 11;
     public float HalfMinutes = 45f;
-    public float TimeSpeed = 15f;
+    public float TimeSpeed = 7.5f;          // #348: FC 25's 6-minute halves
     public int Difficulty = 1;
     public int HomeClub;
     public int AwayClub = 1;

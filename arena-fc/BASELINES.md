@@ -9,7 +9,7 @@ All of these run on every PR in `.github/workflows/arena-fc-quality.yml`. The sa
 | What | Command (from `arena-fc/`) | Fixed configuration |
 |---|---|---|
 | Performance | `dotnet run -c Release --project Tests/Benchmarks -- perf --out perf.json --reps 5` | 11v11, 3 seeds × 3,600 ticks; CPU time, median of runs; base and head alternate on one runner |
-| Gameplay | `dotnet run -c Release --project Tests/Benchmarks -- gameplay --out gameplay.json --matches 64` | 11v11, seeds 4100–4163, 90 minutes at real time (TimeSpeed 1) |
+| Gameplay | `dotnet run -c Release --project Tests/Benchmarks -- gameplay --out gameplay.json --matches 64` | 11v11, seeds 4100–4163, full matches at FC 25's clock (TimeSpeed 7.5: 6-minute halves, 12 real minutes), judged as per-match totals against FC 25 ranges (v2) |
 | Ball physics and dribbling | written into `gameplay.json` (`ball_physics`, `dribble`) | ramp roll from 3.43 m/s; stops from 5, 10 and 20 m/s; skid from 10 m/s; first match's carries above 5.5 m/s |
 | Graphics | `GODOT=... bash Tools/graphics_shots.sh OUT opengl3`, then `python3 Tools/graphics_benchmark.py measure --shots OUT --glb Data/models/soccer_player.glb --out graphics.json` | seed 2026; broadcast and shoulder shots staged at kick-off (`--freeze-sim`); player and face close-ups |
 | Recording | Godot movie maker, 600 frames at 30 fps, 1280×720 | 11v11, seed 2026, AI vs AI |
@@ -79,7 +79,30 @@ Animation (first match): ball-contact timing error 0.02 frames; planted-foot sli
 
 Forward+ on the RTX 3090 (28 Nov): grass brightness 52 against 96 on GL, colourfulness 36 against 62. Exposure and tonemapping need tuning per tier (#368).
 
+## Version 2 numbers (30 Nov 2026, #348)
+The yardstick changed (owner): **FC 25 per match**, not real football per real minute. Matches run at FC 25's clock and the players at FC 25's pace (`PaceProfile.Fc25`), measured from the owner's FC 25 reference footage: mean 3.4 m/s, above 7 m/s 8% of the time. The ranges are **provisional** typical FC 25 totals for 6-minute halves against World Class AI; they get tightened from FC 25 Match Facts screenshots.
+
+| stat | FC 25 range (provisional) | Arena FC v2 | tolerance |
+|---|---|---|---|
+| goals | 2–5 | 1.30 | 0.64 |
+| shots | 16–28 | 12.97 | 2.2 |
+| shots on target | 7–14 | 5.72 | 1.3 |
+| xG | 2.0–4.0 | 1.59 | 0.37 |
+| passes | 200–320 | 242.2 | 6.7 |
+| tackles | 8–24 | 3.84 | 1.1 |
+| fouls | 2–8 | 2.88 | 0.85 |
+| cards | 0–2 | 0.09 | 0.3 |
+| corners | 3–8 | 0.88 | 0.48 |
+| offsides | 0–3 | 5.17 | 0.9 |
+| home possession % | 40–60 | 46.5 | 2.3 |
+| out of play | 18–34 | 17.2 | 2.2 |
+
+Tolerance = 0.53 × the per-match standard deviation over 64 matches at TimeSpeed 7.5 (three standard errors of a difference).
+
+**By this yardstick:** passes, fouls, cards and possession are in range. Arena FC is **short of chances** (goals, shots, corners) and has **too many offsides**, so those are the next targets.
+
 ## History
+- **v2 (30 Nov 2026).** FC 25 per-match yardstick at FC 25's clock and pace (#348). The first PR on v2 reports gameplay without gating it, because its base ran at the old clock.
 - **v1 (29 Nov 2026).** Real-time 64-match gameplay benchmark (#410); staged graphics shots, with camera-aware comparison (#466); ball and dribble checks arrive with #401 and #349.
 - **Before:**
   - #397 fixed #271's simulation (3.4× slower) and rig (6.5× slower) regressions, with bit-identical results.
