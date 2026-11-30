@@ -198,8 +198,11 @@ export class BroadcastCamera {
         13.5 + o * 17 + Math.abs(b.z) * 0.045 - nearWing * 6,
         Math.max(FIELD.boundaryB + 12 - nearWing * 4, b.z + 24 - nearWing * 12)
       );
+      // Aim slightly infield on the near wing: move foreground bench roofs
+      // toward the lower edge, rather than zooming them up with the action.
+      // Subject fitting below retains priority over this composition bias.
       this.lookAt.lerp(
-        new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ),
+        new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ - nearWing * 6),
         Math.min(1, dt * 2.8)
       );
     }
