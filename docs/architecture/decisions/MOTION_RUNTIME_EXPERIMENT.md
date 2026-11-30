@@ -1,0 +1,17 @@
+# Motion runtime experiment (#405)
+
+Status: **measurement checkpoint; no runtime selected**. The scope is portable motion query and matching only. No gameplay tick, rules, asset migration, production binding, or Arena FC change.
+
+## Options
+
+- C compiled natively and to WASM: one primitive implementation, but the browser must load a binary and marshal inputs/results across a versioned boundary. Measure bulk vs scalar calls before designing a production ABI.
+- Existing C and TS implementations: no extra browser binary or memory boundary, but shared semantics must remain covered by conformance. The TS matcher has additional client policies; this experiment does not remove them.
+- Rust with C ABI/WASM bindings: memory-safety and tooling benefits, offset by a new implementation and toolchain. No Rust build measured here; do not rank it numerically from these data.
+
+## Workload and limits
+
+Reproduce with `.github/workflows/motion-runtime-benchmark.yml`. It builds the same C harness natively and as standalone WASM, and runs it against the existing TypeScript query/database via Vitest. There are 1,024 synthetic rows and 2,048 deterministic queries with an exact known winner per query. Each native, WASM scalar, WASM batch and TS result must match the full expected ID sequence. This tests ABI/query plumbing with an unambiguous corpus, not numerical robustness near ties or animation quality. The benchmark-only static C database is not a production instance/memory-ownership design. A future ABI must define instance ownership and query/result buffer lifetimes.
+
+Single local x86-64 run on gameplay base `4e227d5` with this experiment applied: native setup **0.298 ms**, native query batch **65.593 ms**, TS setup **12.649 ms**, TS query batch **728.320 ms**. Native reports process CPU time, TS uses elapsed time, and setup paths do different work (native insertion/finalization versus TS object construction, normalization and validation); treat these as observations, not a speedup claim. `npm run check` passed with the native benchmark enabled (247 passed, one unrelated optional native-probe test skipped). No local Emscripten toolchain was available.
+
+CI publishes WASM raw/gzip bytes, instantiation, setup, scalar and batch costs, and scalar result read time. Scalar-minus-batch is not a pure ABI tax: JS looping/collection and engine warmup can affect it. Gzip payload is not the production bundle delta. Before deciding, use repeated runs, compare a representative authored corpus and near ties, measure actual browser bundle/startup and mobile/PWA behavior, and rerun on ARM/browser targets. Do not enable fast-math; this probe disables FMA contraction but only asserts matching IDs. #548 remains the semantic reference; retain tolerance-based feature and fallback checks even if a single WASM build is adopted. No migration is approved.
