@@ -1,0 +1,54 @@
+# Boundary composition: rendered follow-up to PR #573
+
+## Evidence identity
+
+- Source revision: `86731eb61ea59eb25718bbfeb9dafd0a86b5e5eb`
+- Source run: https://github.com/pronane/c_games/actions/runs/46447606540
+- Recovery: https://github.com/pronane/c_games/actions/runs/46474073151
+- Boundary kick artifact: https://github.com/pronane/c_games/actions/runs/46447606540/artifacts/15393991165
+- Throw-in artifact: https://github.com/pronane/c_games/actions/runs/46447606540/artifacts/15392154267
+
+Recovery succeeded. All four aerial/boundary reports contain 180 frames, six
+simulation seconds, zero context/landing failures and an empty scenario failure
+list. All 24 transported previews decoded without integrity errors.
+This is simulation-time playback, not a GPU or real-time benchmark.
+
+## Sampled observations — not continuous-motion sign-off
+
+Inspected boundary-kick `030`, boundary-throw-in `150`, aerial-contest `090`.
+Compared against the same boundary sample indices from source run
+`46430750933` (PR #567):
+
+- Boundary action occupies more of the image in the new composition.
+- The foreground canopy still occupies a substantial lower-frame region and
+  appears larger too. Reduced canopy prominence is **not established**.
+- The contest sample still shows small participants; this change intentionally
+  targeted the camera-side wing, not the whole aerial camera programme.
+- The out-on-the-full and mark overlays are present in the corresponding samples.
+
+Do not infer frame-perfect possession/contact, arrivals, sliding, lens smoothness,
+or absence of occlusion from these sparse stills.
+
+## Regression-test limitation
+
+`boundaryComposition.spec.ts` checks a local canopy-edge landmark, reference
+player height, camera position and context projection. A lower projected edge
+is not evidence of a smaller projected roof footprint. The test title has been
+corrected to describe its actual assertions; thresholds are unchanged.
+
+Before another composition adjustment, measure the full canopy footprint using
+its transformed geometry, clipped to the camera frustum, and check overlap with
+action silhouettes. A screen-space bounding box can overestimate area; a single
+landmark can miss it entirely. Any metric remains a diagnostic, not a substitute
+for rendered comparison or continuous human review. Do not hide stadium geometry
+or weaken subject-framing gates to manufacture acceptance.
+
+## Still open
+
+- Foreground canopy clutter/possible action occlusion.
+- Continuous motion, arrival and contact review.
+- Wider seed/position coverage and broader action-scale improvements.
+- Spoil gameplay/event implementation (not covered by these fixtures).
+
+Issues #481, #488 and #491 remain open. PR #573's merge and green CI do not close
+their visual acceptance criteria.
