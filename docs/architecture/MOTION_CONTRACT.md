@@ -1,0 +1,19 @@
+# Shared motion contract — conformance subset v1 (#548)
+
+This labels a tested subset of the existing implementations; it is not a new file format or runtime API. The shared layer is presentation-only. A client supplies motion samples, desired motion, opaque selection constraints and optional contact deadlines. The shared layer can return a candidate or no match, or map a caller's clock to clip time. It does not interpret rules, name sport actions, move gameplay state, or trigger an authoritative contact. Arena FC is a reference or optional consumer, not a migration target.
+
+## Inputs and outputs
+
+- The caller maps assets and world coordinates into one consistent facing-root XZ frame (local X lateral, local +Z forward). Use metres, metres/second, radians/second and seconds. The caller owns skeleton mapping, units conversion, and angle sign conversion when its world convention differs.
+- A query has 24 finite features: indices 0–7 are left/right foot XZ positions, then left/right XZ velocities; 8–10 root XZ velocities and yaw rate; 11–16 predicted XZ positions at 0.2/0.4/0.6 seconds; 17–22 corresponding facing sine/cosine; 23 time until contact in seconds. See `shared/arena_motion/arena_motion.h:am_build_features` and `aussies_rules_3d/src/motion/motionFeatureLayout.ts`.
+- `1.5` is the existing no-contact/search-horizon sentinel, not proof of authored contact. Missing root/foot/contact metadata must be tracked by the caller, not converted into believable-looking measurements. If required inputs are unavailable, bypass the incompatible query or use a separately validated reduced-feature path. An eligible-set miss (`-1` in C, `null` in TS) tells the adapter to retain its safe authored/default animation; neither probe asserts a frontend transition occurred.
+- C row IDs are caller-defined non-negative integers (`AM_ANY` is a query wildcard). The TS client maps string IDs and category labels in its own vocabulary. Do not promote those labels into the shared contract. C uses seconds for row time; TS uses normalized phase. Translate with a known clip duration rather than comparing raw values.
+- C `am_action_time` maps elapsed time, entry, contact and deadline to clip time, then resumes the supplied post-contact rate. An invalid mapping is a miss, not a reason to move the authoritative deadline. TS playback policy is client-local; this slice does not assert clock equivalence.
+
+## Compatibility and evidence
+
+C computes database scales and breaks equal costs by insertion order. TS reads baked normalization, supports temporal/switch penalties and applies client eligibility rules. The conformance subset does not require identical costs, ties, policy or baked data. A native/TS/WASM toolchain is not prescribed here. Gaelic cache v3 and Aussie feature schema 2 remain independent; any new format must separately version its layout, units, missing-data representation and asset provenance.
+
+`shared/arena_motion/tests/contract_probe.c` and `aussies_rules_3d/tests/motionParity.spec.ts` compare all 24 query dimensions within absolute `1e-5`, verify a non-tied nearest match and no eligible category, and check native contact mapping and invalid-deadline rejection. CI builds the C probe and passes its path to Vitest via `MOTION_CONTRACT_PROBE`. Run the `Check native and TypeScript motion contract subset` step in `.github/workflows/sports-baseline-traces.yml` to reproduce. This is one renderer-free fixture, not production-corpus or cross-platform parity.
+
+For #408, assign owners only for reusable motion primitives and schemas; preserve client-owned playback and rules. For #405, evaluate native/WASM/TS only on a motion workload (feature/query cost, asset/ABI boundaries and browser footprint), not a gameplay tick or a migration mandate. No sport-specific engine or new gameplay core is proposed.
