@@ -249,6 +249,14 @@ export const FIELD = {
   goalPostHalf: 3.2,
   /** Behind posts sit 6.4 m outside the goal posts. */
   behindPostHalf: 9.6,
+  /** Goal post and behind post heights (metres). */
+  goalPostHeight: 9.6,
+  behindPostHeight: 6.0,
+  /** Padded post radius and collision tolerance (metres). */
+  postRadius: 0.16,
+  postCollisionHalfWidth: 0.45,
+  /** Maximum vertical spoil reach on the goal line (metres). */
+  spoilReachHeight: 2.85,
   /** Goal square depth (9 m) and half width (= goal post half). */
   goalSquareDepth: 9.0,
   /** 50 metre arc radius (from the centre of the goal line). */

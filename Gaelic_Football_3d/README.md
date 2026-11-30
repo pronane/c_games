@@ -31,14 +31,16 @@ like the CPU is glued to your back. It does not change the renderer to another e
   side, at a jog, facing him. The stick only shades you across. A **tap of L2**, or **B**
   with no ball (keyboard **K** or **Space**), is the tackle. A solo or bounce in front of
   you is easier to time. **L2+Y** is still the straight red.
-- **Solo rhythm.** A ring around your feet fills across five steps (HUD pips too).
-  Steps 1–2 stay the normal pale green, step 3 is orange, steps 4 and 5 are red.
-  A sixth step without a solo or a legal bounce is a free against you for overcarrying.
+- **Solo rhythm.** A ring around your feet fills across four steps (HUD pips too).
+  Steps 1–2 stay the normal pale green, step 3 is orange, and step 4 is red.
+  A fifth step without a solo or a legal bounce is a free against you for overcarrying
+  (GAA Official Guide Rule 4.1).
   **T** turns on an assist that toe-taps, or bounces when that is the legal one, on
   step 4. It starts **off**. Holding **B** still does the same touch.
-- **The mark.** A clean catch inside the 45, from a kick of 20 m or more that left from
-  outside the 45, is an advanced mark. Kick-passes count. The catcher puts an arm up,
-  a 15 s clock runs, and everyone else is kept 13 m away. Kick it, or **R** to play on.
+- **The mark.** A clean catch inside the 20 m line, from a kick of 20 m or more that left
+  from on or outside the 45 m line, is an advanced mark (FRC 2025/26 Rule 2.12(ii)).
+  Kick-passes count. The catcher puts an arm up, a 15 s clock runs, and everyone else is
+  kept 13 m away. Kick it, or **R** to play on.
 - **Kick-outs.** While the kick-out is on, the d-pad (or **7 / 8 / 9**) picks **short**,
   **long** or **wing**. Teammates show for it. **U**, or the d-pad when the other keeper
   has it, sets your press: drop, zonal or press. The CPU kick-out answers that press.
@@ -275,8 +277,12 @@ alongside the pad.
 * **Scoring**: goal = 3, point = 1, **two-pointer = 2** for a clean kick or free from on or
   outside the **40 m arc** (a 45 scores only 1). Umpires wave flags: green for a goal, white
   for a point, orange for a two-pointer.
-* **Carrying**: at most 5 steps, then a solo (toe-tap) or bounce. You can't bounce twice in a
-  row. A 6th step (**overcarry**) or a **double bounce** gives a free to the opposition.
+* **Carrying**: at most 4 steps, then a solo (toe-tap) or bounce. You can't bounce twice in a
+  row. A 5th step (**overcarry**) or a **double bounce** gives a free to the opposition
+  (GAA Rule 4.1).
+* **Square ball**: an attacker standing inside the opponent's small rectangle (14 m x 4.5 m)
+  before an open-play ball enters cannot play it; doing so gives a free out from the 13 m
+  line (GAA Rule 4.18).
 * **Tackle**: a tackle from behind, or over the shoulder, is a free to the ball carrier.
 * **Hand pass** uses a fist action; the rules engine releases the ball on the
   contact frame from its authoritative flight origin.

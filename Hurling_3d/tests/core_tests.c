@@ -1,4 +1,6 @@
 #include "game.h"
+#include "shared_adapter.h"
+#include "motion_bridge.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -1292,6 +1294,124 @@ static void test_over_shoulder_tackle_is_a_free(void)
     assert(game.ball_team == 1 && game.restart_pending);
 }
 
+static void test_hurling_keeper_open_play_save_and_rebound(void)
+{
+    GameState game;
+    GameInput input = {0};
+    int step, saw_save = 0;
+    game_init(&game);
+    game.restart_pending = 0;
+    game.restart_type = GAME_RESTART_NONE;
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.pickup_delay = 0.0f;
+    game.rng = 42u;
+    game.players[1][0].x = GAME_PITCH_LENGTH - 1.5f;
+    game.players[1][0].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[1][0].action = GAME_ACT_NONE;
+    /* Place outfielders away from the shot lane. */
+    for (step = 1; step < GAME_TEAM_SIZE; step++) {
+        game.players[0][step].x = 40.0f;
+        game.players[1][step].x = 40.0f;
+    }
+    game.ball.x = GAME_PITCH_LENGTH - 5.0f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f + 0.35f;
+    game.ball.height = 1.25f;
+    game.ball.velocity_x = 24.0f;
+    game.ball.velocity_y = 0.2f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game.last_release_action = GAME_ACT_KICK;
+
+    for (step = 0; step < 25; step++) {
+        game_update(&game, input, 1.0f / 60.0f);
+        if (game.event == GAME_EVENT_KEEPER_SAVE) {
+            saw_save = 1;
+            break;
+        }
+    }
+    assert(saw_save);
+    assert(game.team_goals[0] == 0);
+}
+
+static void test_hurling_goalpost_and_crossbar_rebound(void)
+{
+    GameState game;
+    GameInput input = {0};
+    int i;
+    game_init(&game);
+    game.restart_pending = 0;
+    game.restart_type = GAME_RESTART_NONE;
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.pickup_delay = 0.0f;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) {
+        game.players[0][i].x = 40.0f;
+        game.players[1][i].x = 40.0f;
+    }
+    game.ball.x = GAME_PITCH_LENGTH - 0.15f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f + GAME_GOAL_WIDTH * 0.5f;
+    game.ball.height = 1.6f;
+    game.ball.velocity_x = 18.0f;
+    game.ball.velocity_y = 0.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game.last_release_action = GAME_ACT_KICK;
+
+    game_update(&game, input, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_POST_HIT);
+    assert(game.ball.velocity_x < 0.0f);
+    assert(game.team_goals[0] == 0 && game.team_points[0] == 0);
+}
+
+static void test_hurling_shared_contract_adapter_parity(void)
+{
+    GameState shared_g, legacy_g;
+    SportsSimSnapshot snap;
+    int i;
+    game_init(&shared_g);
+    game_init(&legacy_g);
+    shared_g.use_shared_contracts = 1;
+    legacy_g.use_shared_contracts = 0;
+    game_start_half(&shared_g, 1);
+    game_start_half(&legacy_g, 1);
+
+    for (i = 0; i < 120; i++) {
+        GameInput in = {0};
+        if (i > 10 && i < 30) in.move_x = 1.0f;
+        if (i == 32) in.kick = 1;
+        game_update(&shared_g, in, 1.0f / 60.0f);
+        game_update(&legacy_g, in, 1.0f / 60.0f);
+        assert(fabsf(shared_g.ball.x - legacy_g.ball.x) < 1e-4f);
+        assert(fabsf(shared_g.ball.z - legacy_g.ball.z) < 1e-4f);
+        assert(fabsf(shared_g.ball.height - legacy_g.ball.height) < 1e-4f);
+        assert(shared_g.rng == legacy_g.rng);
+    }
+
+    hurling_export_shared_snapshot(&shared_g, &snap);
+    assert(snap.contract_version == SPORTS_CONTRACTS_VERSION);
+    assert(snap.field.sport == SPORTS_ID_HURLING);
+    assert(snap.player_count == 2 * GAME_TEAM_SIZE);
+    assert(fabsf(snap.field.length - GAME_PITCH_LENGTH) < 1e-5f);
+    assert(fabsf(snap.ball_x - shared_g.ball.x) < 1e-5f);
+}
+
+static void test_hurling_motion_bridge(void)
+{
+    HurlingMotionBridge bridge;
+    float contact_s = 0.0f, clip_t = 0.0f;
+    int events = 0;
+    hurling_motion_init(&bridge);
+    assert(bridge.initialized == 1);
+    assert(hurling_motion_query_action(&bridge, GAME_ACT_KICK, &contact_s) == 1);
+    assert(fabsf(contact_s - 0.600f) < 1e-4f);
+    assert(hurling_motion_query_action(&bridge, GAME_ACT_NONE, &contact_s) == 1);
+    assert(fabsf(contact_s - AM_NO_CONTACT) < 1e-4f);
+    assert(hurling_motion_eval_clock(&bridge, GAME_ACT_KICK, 0.45f, 0.65f, 0.60f,
+                                     &clip_t, &events) == 1);
+    assert((events & AM_STEP_EVENT) != 0);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -1339,6 +1459,10 @@ int main(void)
     test_step_ring_and_overcarry();
     test_solo_resets_the_hand_carry_count();
     test_over_shoulder_tackle_is_a_free();
+    test_hurling_keeper_open_play_save_and_rebound();
+    test_hurling_goalpost_and_crossbar_rebound();
+    test_hurling_shared_contract_adapter_parity();
+    test_hurling_motion_bridge();
     puts("Core game tests passed.");
     return 0;
 }

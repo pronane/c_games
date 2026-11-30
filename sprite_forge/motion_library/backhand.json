@@ -1,0 +1,272 @@
+{
+ "name": "backhand",
+ "category": "Skill",
+ "desc": "tennis backhand swing across body",
+ "loop": false,
+ "source": "procedural:backhand",
+ "origin": "builtin",
+ "from_motion": "backhand",
+ "licence": {
+  "spdx": "CC0-1.0",
+  "custom_text": "",
+  "author": "Sprite Forge Studio",
+  "source_url": "",
+  "redistribution": "yes",
+  "attribution": "",
+  "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips.",
+  "ml_training": "yes"
+ },
+ "duration": 0.8,
+ "keys": [
+  [
+   0.0,
+   {
+    "hips": [
+     12,
+     0,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     22,
+     16,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 55
+   }
+  ],
+  [
+   0.28,
+   {
+    "hips": [
+     14,
+     38,
+     0
+    ],
+    "spine": [
+     8,
+     18,
+     0
+    ],
+    "chest": [
+     6,
+     16,
+     0
+    ],
+    "neck": [
+     -16,
+     -24,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     40,
+     -18,
+     0
+    ],
+    "arm_R": [
+     35,
+     -38,
+     -22
+    ],
+    "elbow_L": 65,
+    "elbow_R": 45
+   }
+  ],
+  [
+   0.55,
+   {
+    "hips": [
+     12,
+     -26,
+     0
+    ],
+    "spine": [
+     6,
+     -10,
+     0
+    ],
+    "chest": [
+     4,
+     -12,
+     0
+    ],
+    "neck": [
+     -14,
+     18,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     32,
+     8,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 38,
+    "arm_L": [
+     25,
+     32,
+     0
+    ],
+    "arm_R": [
+     85,
+     58,
+     12
+    ],
+    "elbow_L": 40,
+    "elbow_R": 15
+   }
+  ],
+  [
+   0.8,
+   {
+    "hips": [
+     12,
+     -32,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     105,
+     68,
+     18
+    ],
+    "elbow_L": 55,
+    "elbow_R": 20
+   }
+  ],
+  [
+   1.0,
+   {
+    "hips": [
+     12,
+     0,
+     0
+    ],
+    "spine": [
+     6,
+     0,
+     0
+    ],
+    "chest": [
+     4,
+     0,
+     0
+    ],
+    "neck": [
+     -16,
+     0,
+     0
+    ],
+    "leg_L": [
+     32,
+     6,
+     0
+    ],
+    "leg_R": [
+     24,
+     6,
+     0
+    ],
+    "knee_L": 48,
+    "knee_R": 42,
+    "arm_L": [
+     22,
+     16,
+     0
+    ],
+    "arm_R": [
+     22,
+     16,
+     0
+    ],
+    "elbow_L": 55,
+    "elbow_R": 55
+   }
+  ]
+ ],
+ "cleanup": null,
+ "tags": {
+  "action": "backhand",
+  "capture": "procedural"
+ }
+}

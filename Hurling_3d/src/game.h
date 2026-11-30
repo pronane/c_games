@@ -55,6 +55,8 @@ typedef enum GameEvent {
     GAME_EVENT_BREAKING_BALL, /* high catch spilled: a scramble */
     GAME_EVENT_TACKLE_BEHIND,   /* free: tackle came from behind */
     GAME_EVENT_TACKLE_SHOULDER, /* free: tackle came over the shoulder */
+    GAME_EVENT_KEEPER_SAVE,     /* goalkeeper open-play save / block */
+    GAME_EVENT_POST_HIT,        /* sliotar struck goalpost or crossbar */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -247,6 +249,8 @@ typedef struct GameState {
     float contest_time;
     /* CPU defender closing from behind: 0 not chosen, 1 dive in, 2 get in front. */
     int cpu_tackle_plan;
+    /* #404/#310 rollback switch: 1 = shared/sports_core contracts, 0 = legacy inline path. */
+    int use_shared_contracts;
     void (*on_release)(struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
@@ -270,6 +274,7 @@ const char *game_event_text(GameEvent event);
 int game_players_on(const GameState *game, int team);
 void game_force_foul(GameState *game, int off_team, int off_idx, int foul);  /* scripted scenes */
 int game_goal_chance_zone(int attacking_team, float x, float z);
+int game_in_small_rectangle(int defending_team, float x, float z);
 const char *game_team_name(int team_index);
 const char *game_player_role(int player_index);
 

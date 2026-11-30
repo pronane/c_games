@@ -3347,10 +3347,13 @@ static void onGameEvent(GameEvent ev)
                       game.card_player + 1, teamName(game.card_team));
         sfxPlay(SND_WHISTLE_DOUBLE, 1.0f); sfxPlay(SND_ROAR, 0.6f); crowdSurge(0.7f, 3.0f); break;
     case GAME_EVENT_SIN_BIN_OVER: commentarySay(ev, "The sin bin is over - %s back to full strength.", T); break;
-    case GAME_EVENT_ADVANCED_MARK: commentarySay(ev, "Clean catch inside the forty-five - advanced mark to %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
+    case GAME_EVENT_ADVANCED_MARK: commentarySay(ev, "Clean catch inside the twenty - advanced mark to %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_KICKOUT_MARK: commentarySay(ev, "Caught clean from the kick-out - that's a mark for %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_BACK_PASS: commentarySay(ev, "Back-pass to the keeper - that's a free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a save by the %s goalkeeper!", T); sfxPlay(SND_ROAR, 0.55f); crowdSurge(0.5f, 2.0f); break;
+    case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Back out into play."); sfxPlay(SND_OOH, 0.65f); break;
     case GAME_EVENT_PENALTY: commentarySay(ev, "Penalty to %s!", T); sfxPlay(SND_WHISTLE_DOUBLE, 0.9f); crowdSurge(0.7f, 4.0f); break;
     case GAME_EVENT_PENALTY_SAVED: commentarySay(ev, "Saved! The keeper guesses right!"); sfxPlay(SND_ROAR, 0.8f); crowdSurge(0.8f, 3.0f); break;
     case GAME_EVENT_HIGH_FIELD: commentarySay(ev, "Great high fielding by %s.", T); sfxPlay(SND_CHEER, 0.4f); break;
@@ -3802,7 +3805,7 @@ static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
         camMode = 5;
     }
     if (frame == 528) TakeScreenshot("/opt/cursor/artifacts/v34_catch.png");
-    /* step ring: green/white on 1-2, orange on 3, red on 4-5, then the overcarry free */
+    /* step ring: green/white on 1-2, orange on 3, red on 4, then the 5th-step overcarry free */
     if (frame == 536) {
         scenarioCarry(0, me, 100.0f, 42.0f);
         for (int t = 0; t < 2; t++) for (int i = 0; i < GAME_TEAM_SIZE; i++) {
@@ -3830,7 +3833,7 @@ static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
     if (frame >= 558 && frame <= 574) {
         game.ball_team = 0; game.ball_player = me; game.solo_rhythm = 0;
         game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
-        game.steps_carried = 5; game.step_time = 0.5f;
+        game.steps_carried = 4; game.step_time = 0.5f;
         game.event = GAME_EVENT_NONE; game.event_time = 0;
         game.players[0][me].action = GAME_ACT_NONE;
         game_select_player(&game, me);
@@ -3858,7 +3861,7 @@ static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
         game.players[0][me].x = 100.0f; game.players[0][me].z = 42.0f;
         game.players[0][me].facing_x = 1.0f; game.players[0][me].facing_z = 0.0f;
         game.players[0][me].action = GAME_ACT_NONE;
-        game.steps_carried = 5; game.step_time = GAME_STEP_LENGTH - 0.12f;
+        game.steps_carried = 4; game.step_time = GAME_STEP_LENGTH - 0.12f;
         game_select_player(&game, me);
         kick.move_x = 1.0f;
         game_update(&game, kick, 0.1f);

@@ -56,7 +56,7 @@
   },
   {
    "name": "aim",
-   "library": "block",
+   "library": "aim",
    "frames": 4,
    "fps": 8,
    "loop": true,
@@ -70,7 +70,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "arms up \u2014 starter block is the closest held pose, not a sight picture"
+   "desc": "two-handed sight picture aim stance",
+   "prefer": [
+    "aim"
+   ]
   },
   {
    "name": "shoot",

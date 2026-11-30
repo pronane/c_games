@@ -3,8 +3,10 @@ on:
   pull_request:
     paths:
       - 'Gaelic_Football_3d/src/**'
-      - 'shared/arena_motion/**'
+      - 'Hurling_3d/src/**'
       - 'aussies_rules_3d/**'
+      - 'shared/sports_core/**'
+      - 'shared/arena_motion/**'
       - 'docs/architecture/baselines/**'
       - '.github/workflows/sports-baseline-traces.yml'
   workflow_dispatch:
@@ -24,6 +26,8 @@ jobs:
           mkdir -p "$TRACE_DIR"
           { git rev-parse HEAD; cc --version; node --version; } > "$TRACE_DIR/build.txt"
           bash docs/architecture/baselines/gaelic_trace.sh
+          make -C Hurling_3d CC=gcc test
+          python3 shared/arena_motion/tests/test_manifest.py
       - working-directory: aussies_rules_3d
         run: |
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci

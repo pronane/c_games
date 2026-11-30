@@ -7,6 +7,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "motion_bridge.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,6 +100,7 @@ static int boneHurley = -1;
 static int actionFoot[GAME_ACT_COUNT];      /* bone index of the kicking foot */
 static float actionContactClip[GAME_ACT_COUNT];
 static Vector3 actionContactPos[GAME_ACT_COUNT];   /* model-space contact bone position */
+static HurlingMotionBridge hurlingMotionBridge;
 static int bonePelvis = -1;
 static int haveModel, haveAwayModel;
 enum { KIT_HOME, KIT_AWAY, KIT_GK_HOME, KIT_GK_AWAY, KIT_REF, KIT_UMP, KIT_COUNT };
@@ -271,6 +273,7 @@ static float clipFrame(int clip, float t)
 static void detectContacts(void)
 {
     const float df = 1.0f / ANIM_FPS;
+    hurling_motion_init(&hurlingMotionBridge);
     for (int a = 1; a < GAME_ACT_COUNT; a++) {
         ActionClip *ac = &ACTION_CLIPS[a];
         float best = -1.0f, bestT = ac->start;
@@ -2353,6 +2356,8 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_PENALTY: commentarySay(ev, "Penalty to %s!", T); sfxPlay(SND_WHISTLE_DOUBLE, 0.9f); crowdSurge(0.7f, 4.0f); break;
     case GAME_EVENT_PENALTY_SAVED: commentarySay(ev, "Saved! The keeper guesses right!"); sfxPlay(SND_ROAR, 0.8f); crowdSurge(0.8f, 3.0f); break;
+    case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a stop with the hurley by the goalkeeper!"); sfxPlay(SND_ROAR, 0.7f); crowdSurge(0.7f, 2.5f); break;
+    case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Inches away!"); sfxPlay(SND_THUD, 0.9f); crowdSurge(0.6f, 2.0f); break;
     case GAME_EVENT_HIGH_FIELD: commentarySay(ev, "Great high fielding by %s.", T); sfxPlay(SND_CHEER, 0.4f); break;
     case GAME_EVENT_BREAKING_BALL: commentarySay(ev, "It broke in the air - scramble!"); sfxPlay(SND_OOH, 0.5f); break;
     case GAME_EVENT_TACKLE: commentarySay(ev, "Turnover! %s win it back with a great tackle.", T); sfxPlay(SND_THUD, 0.6f); sfxPlay(SND_CHEER, 0.3f); break;

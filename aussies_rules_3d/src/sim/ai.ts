@@ -8,6 +8,7 @@
 import type { TeamJob } from './teamPlan';
 import { FIELD, MatchState, PlayerState, TeamId } from '../rules/types';
 import { attackGoalX, defendGoalX, insideAttackArc } from '../rules/field';
+import { decideGoalLineDefence } from './goalLine';
 
 export type Difficulty = 'rookie' | 'club' | 'afl';
 
@@ -205,6 +206,17 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     const d = Math.hypot(tx - p.x, tz - p.z);
     if (d > 1.5) { intent.moveX = tx - p.x; intent.moveZ = tz - p.z; intent.sprint = d > 10; }
     return intent;
+  }
+
+  // ------------------------------------------------ AFL goal-line spoil / guard
+  if (p.role === 'fullback' && b.mode === 'loose') {
+    const gl = decideGoalLineDefence(p, b, { underPressure: isPressured(p, ctx) });
+    if (gl.willIntercept) {
+      intent.moveX = gl.targetX - p.x;
+      intent.moveZ = gl.targetZ - p.z;
+      intent.sprint = true;
+      return intent;
+    }
   }
 
   // ------------------------------------------------------ goal-side marking
