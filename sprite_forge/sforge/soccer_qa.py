@@ -118,3 +118,56 @@ def qa_clips(clips: dict, events: dict) -> QAReport:
             report.add("FAIL", "frames", clip_name, 0, "zero frames")
 
     return report
+
+
+# ---------------------------------------------------------------------------------------------- look shots (#546)
+# Per identity: a close-up, a mid shot and a broadcast-distance shot of the GLB's own materials (sforge.lookrender,
+# a software renderer, so CI gets the same pixels everywhere), with texture detail (high-frequency energy), edge
+# sharpness and skin speckle (single-pixel luminance outliers).  The broadcast shot is also rendered 3x supersampled:
+# the RMS difference is the aliasing a mip-mapped game would not show.  SPECKLE_MAX is the starting threshold; the
+# owner sets the real one from FC 25 close-up frames (#546 acceptance).
+LOOK_SHOTS = {"close": (480, 480), "mid": (360, 480), "broadcast": (480, 270)}
+SPECKLE_MAX = {"close": 0.010, "mid": 0.030}
+
+
+def look_shots(glb, prefixes, out_dir=None, team="#c81e1e", lod=0, reference=True, log=print):
+    """-> {identity: {shot: metrics}}; with out_dir, a PNG sheet per identity and look_qa.json."""
+    import json
+    import os
+
+    import numpy as np
+    from PIL import Image
+
+    from . import lookrender as LR
+    res = {}
+    for pre in prefixes:
+        sc = LR.Scene.from_glb(glb, pre, lod=lod, team=team)
+        row, m = [], {}
+        for k, size in LOOK_SHOTS.items():
+            cam = LR.shot(k, sc)
+            img, mid = sc.render(cam, size)
+            ref = sc.render(cam, size, ss=3)[0] if reference and k == "broadcast" else None
+            m[k] = LR.metrics(img, mid, sc, ref)
+            row.append(img)
+        res[pre.rstrip("_")] = m
+        log("  look %s %s" % (pre, "  ".join("%s detail %.3f edge %.3f speckle %.4f" % (k, v["detail"], v["edge_sharpness"], v["speckle"])
+                                             for k, v in m.items())))
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+            H = max(r.shape[0] for r in row)
+            sheet = np.zeros((H, sum(r.shape[1] for r in row), 3))
+            x = 0
+            for r in row:
+                sheet[:r.shape[0], x:x + r.shape[1]] = r
+                x += r.shape[1]
+            Image.fromarray((sheet * 255).astype(np.uint8)).save(os.path.join(out_dir, "look_%s.png" % pre.rstrip("_")))
+    if out_dir:
+        with open(os.path.join(out_dir, "look_qa.json"), "w") as f:
+            json.dump({"issue": 546, "speckle_max": SPECKLE_MAX, "shots": res}, f, indent=1)
+    return res
+
+
+def look_failures(res):
+    """Shots whose skin speckle is over SPECKLE_MAX."""
+    return ["%s %s speckle %.4f > %.4f" % (i, k, v["speckle"], SPECKLE_MAX[k])
+            for i, shots in res.items() for k, v in shots.items() if k in SPECKLE_MAX and v["speckle"] > SPECKLE_MAX[k]]

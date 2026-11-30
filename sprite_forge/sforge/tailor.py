@@ -50,7 +50,7 @@ PRINT = {
     "back_number": (0.62, 0.15, 0.88, 0.36),
     "front_number": (0.21, 0.17, 0.29, 0.25),
     "crest": (0.31, 0.065, 0.37, 0.125),
-    "shorts_number": (0.53, 0.53, 0.58, 0.58),
+    "shorts_number": (0.53, 0.60, 0.58, 0.65),   # front of the left thigh; (.53,.53) fell on a gap in the panel (#546)
 }
 
 TORSO = ("Hips", "Spine", "Chest", "Neck")
@@ -101,12 +101,14 @@ class Garment:
     region: tuple = ()               # cut from the source by bone instead of taking all of it, e.g. the arms
     region_t: tuple = ()             # ... limited along some of them: ((bone suffix, t0, t1), ...) (0 head, 1 tail)
     panel: str = "atlas"             # "atlas": laid out on the kit atlas; "own": its own material, simple UVs
+    max_standoff: float = 0.0        # cloth no further than this outside the skin, plus the hem flare (0 = off):
+                                     # heavy smoothing spans the hollows and balloons a shirt off the chest (#546)
 
 
 def soccer_garments():
     """Football kit: shirt tucked into the shorts, short sleeves; loose shorts; socks; boots."""
     return [
-        Garment("jersey", "jersey", ease=.008, flare=.010, flare_len=.08, smooth=24, flare_above=1.1,
+        Garment("jersey", "jersey", ease=.008, flare=.010, flare_len=.08, smooth=24, flare_above=1.1, max_standoff=.014,
                 skip_lip_below=1.0, extend=.006, tuck_into="shorts", flutter=.011, flutter_len=.09),
         Garment("shorts", "shorts", ease=.013, flare=.010, flare_len=.10, smooth=12, flutter=.010, flutter_len=.12),
         Garment("socks", "socks", ease=.0065, smooth=5, lip=.004, extend=.018),
@@ -231,7 +233,10 @@ def read_parts(glb_path, prefix):
     def acc(a, k):
         ac = j["accessors"][a]
         dt = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}[ac["componentType"]]
-        return np.frombuffer(_acc_bytes(j, buf, a), dt).reshape(-1, k)
+        v = np.frombuffer(_acc_bytes(j, buf, a), dt).reshape(-1, k)
+        if ac.get("normalized") and dt != np.float32:        # e.g. byte weights in a web split (lookbuild)
+            v = v.astype(np.float64) / np.iinfo(dt).max
+        return v
     for nd in j["nodes"]:
         if "mesh" not in nd or not nd.get("name", "").startswith(prefix):
             continue
@@ -439,9 +444,16 @@ def cut_garment(src, g, tuck_y=None, body=None):
         h = .5 * h + .5 * (A @ h)
     V = V + smooth_normals(N, nb, 8) * h[:, None]
     N = vertex_normals(V, F)
-    fpl = [(o, n) for o, n, y in planes if y > g.flare_above]
+    # the highest opening (collar, waistband) is held, as for the flutter: only cuffs and leg hems flare
+    top_y = max((y for o, n, y in planes), default=None)
+    fpl = [(o, n) for o, n, y in planes if y > g.flare_above and (len(planes) < 2 or y < top_y)]
     if g.flare > 0 and fpl:
-        dist = np.min(np.stack([np.abs((V - o) @ n) for o, n in fpl], 1), 1)
+        # distance to the opening itself (its hem loop), not to the opening's plane: a sleeve's plane is tilted
+        # with the A-pose arm and runs through the belly, which flared the whole front - the torso balloon (#546)
+        from scipy.spatial import cKDTree
+        flp = [lp for lp, (o, n, y) in zip(loops, planes) if y > g.flare_above and (len(planes) < 2 or y < top_y)]
+        dist = np.min(np.stack([np.maximum(np.abs((V - o) @ n), cKDTree(V[lp]).query(V)[0])
+                                for lp, (o, n) in zip(flp, fpl)], 1), 1)
         fl = np.clip(1 - dist / g.flare_len, 0, 1) ** 1.6
         V = V + smooth_normals(N, nb, 8) * (g.ease + g.flare * fl)[:, None]
     else:
@@ -453,6 +465,10 @@ def cut_garment(src, g, tuck_y=None, body=None):
         V = taubin(V, nb, onb | low, 6)
         V[low, 1] = 0.0
     N = vertex_normals(V, F)
+    if body is not None and g.max_standoff > 0:
+        cap = g.max_standoff + (g.flare * fl if g.flare > 0 and fpl else 0.0)
+        V = follow_body(V, N, nb, body, cap, J=J, W=W, floor=g.body_clearance)
+        N = vertex_normals(V, F)
     if body is not None and g.body_clearance > 0:
         V = clear_body(V, N, nb, body, g.body_clearance, J=J, W=W)
         N = vertex_normals(V, F)
@@ -464,6 +480,9 @@ def cut_garment(src, g, tuck_y=None, body=None):
             band = band | (_avg_matrix(nb) @ band.astype(float) > 0)
         V = taubin(V, nb, ~band | onb, 12)
         N = vertex_normals(V, F)
+        if body is not None and g.max_standoff > 0:            # the relax re-inflates a little: cap again
+            V = follow_body(V, N, nb, body, cap, J=J, W=W, floor=g.body_clearance)
+            N = vertex_normals(V, F)
         if body is not None and g.body_clearance > 0:
             V = clear_body(V, N, nb, body, g.body_clearance * .75, J=J, W=W)
             # easing and clearing moved each hem a little unevenly: lay it flat again, the rows behind following
@@ -546,6 +565,39 @@ def clear_body(V, N, nb, body, clearance, reach=.03, J=None, W=None):
         push = .5 * push + .5 * (A @ push)
     push = np.maximum(push, need)
     return V + smooth_normals(N, nb, 8) * push[:, None]
+
+
+def skin_standoff(V, N, body, reach=.06, J=None, W=None):
+    """(signed distance of each cloth vertex outside the skin along the skin's normal, found mask).  Only skin
+    on the garment's own bones and facing the same way counts (see clear_body)."""
+    dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
+    keep = np.isin(dom, np.unique(J[W > .25])) if J is not None else np.ones(len(body.V), bool)
+    BV = body.V[keep]
+    BN = body.N[keep] / np.maximum(np.linalg.norm(body.N[keep], axis=1, keepdims=True), 1e-9)
+    s = np.zeros(len(V))
+    found = np.zeros(len(V), bool)
+    for a in range(0, len(V), 512):
+        P = V[a:a + 512]
+        d2 = ((P[:, None, :] - BV[None, :, :]) ** 2).sum(-1)
+        d2[(N[a:a + 512] @ BN.T) < .5] = np.inf
+        k = d2.argmin(1)
+        found[a:a + 512] = d2[np.arange(len(P)), k] < reach * reach
+        s[a:a + 512] = ((P - BV[k]) * BN[k]).sum(1)
+    return s, found
+
+
+def follow_body(V, N, nb, body, cap, J=None, W=None, floor=.004):
+    """Pull cloth in along its normal wherever it stands more than `cap` (m, scalar or per vertex) outside the
+    skin: the torso balloon of #546.  The pull is smoothed so the cloth eases in rather than dimpling, and never
+    takes it closer than the cap."""
+    s, found = skin_standoff(V, N, body, J=J, W=W)
+    excess = np.where(found, np.maximum(s - cap, 0), 0)
+    A = _avg_matrix(nb)
+    pull = excess.copy()
+    for _ in range(6):
+        pull = .5 * pull + .5 * (A @ pull)
+    pull = np.minimum(np.maximum(pull, excess), np.where(found, np.maximum(s - floor, 0), 0))
+    return V - smooth_normals(N, nb, 8) * pull[:, None]
 
 
 def smooth_weights(J, W, nb, iters):
@@ -749,7 +801,7 @@ def replace_parts(glb_in, glb_out, by_prefix, materials=None, extras=None, image
     """Swap mesh nodes in a skinned GLB.  `by_prefix` = {"v0_": {"jersey": Part, "body": Part, ...}}:
     each named part replaces prefix+name (or is added).  Nodes, skin, animations, images and other
     meshes are kept; buffers are rebuilt so dropped geometry is not carried.  New garment parts get
-    the material named like the part (created plain white if missing).  `image_filter(index, image, bytes)`
+    the material named like the part (created plain white if missing); a part given as None loses its mesh.  `image_filter(index, image, bytes)`
     may return new PNG bytes for any image the GLB already holds (e.g. skinshade.grade_iris on eye maps).
     `clips_from`: another GLB of the same skeleton whose animations replace this one's (matched to nodes by
     name) - how a game keeps its newest clips when the meshes were rebuilt on an older copy (v11.38)."""
@@ -762,7 +814,9 @@ def replace_parts(glb_in, glb_out, by_prefix, materials=None, extras=None, image
             acc_map[i] = out.copy_acc(j, buf, i)
         return acc_map[i]
     mats = [dict(m) for m in j.get("materials", [])]
-    mat_ix = {m["name"]: k for k, m in enumerate(mats)}
+    mat_ix = {}
+    for k, m in enumerate(mats):                   # a name used twice (a LOD2 copy, lookbuild) means the first
+        mat_ix.setdefault(m["name"], k)
     texs = [dict(t) for t in j.get("textures", [])]
     new_imgs = []                 # (image dict, bytes) appended after the GLB's own images
     img_ix = {im.get("name"): k for k, im in enumerate(j.get("images", []))}
@@ -798,11 +852,16 @@ def replace_parts(glb_in, glb_out, by_prefix, materials=None, extras=None, image
         if "mesh" not in nd:
             continue
         nm = nd["name"]
-        hit = None
+        hit, drop = None, False
         for pre, parts in by_prefix.items():
             if nm.startswith(pre) and nm[len(pre):] in parts:
                 hit = parts[nm[len(pre):]]
+                drop = hit is None
                 replaced.add((pre, nm[len(pre):]))
+        if drop:                                   # {name: None}: the node stays (an empty transform), its mesh goes
+            nd.pop("mesh", None)
+            nd.pop("skin", None)
+            continue
         if hit is None:
             m = j["meshes"][nd["mesh"]]
             prs = []
@@ -822,7 +881,7 @@ def replace_parts(glb_in, glb_out, by_prefix, materials=None, extras=None, image
         nd["mesh"] = len(meshes) - 1
     for pre, parts in by_prefix.items():
         for pn, p in parts.items():
-            if (pre, pn) in replaced:
+            if (pre, pn) in replaced or p is None:
                 continue
             if p.material not in mat_ix:
                 mats.append({"name": p.material, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": .7}})

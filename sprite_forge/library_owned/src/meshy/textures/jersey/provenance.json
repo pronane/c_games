@@ -1,0 +1,30 @@
+{
+ "part": "jersey",
+ "identity": null,
+ "mesh": "v0_jersey",
+ "mesh_sha256": "cc29d5a14b9e89898fd7bc4973d3cfb43229cbc2cb4616093645c389174bf82e",
+ "triangles": 3812,
+ "source_glb": "../arena-fc/Data/models/soccer_player.glb",
+ "task_id": "01a22bdb-5f3a-7499-90b1-ab25fabe1655",
+ "consumed_credits": 10,
+ "ai_model": "latest",
+ "texture_resolution": "4k",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "prompt": "A modern polyester football shirt, fine breathable mesh weave, raglan seams, ribbed collar, double-stitched hems, soft fabric folds at the waist and under the arms. Plain undyed off-white fabric, a single even colour, no logos, no badges, no text, no numbers, no stripes.",
+ "maps": {
+  "base_color": "base_color.png",
+  "metallic": "metallic.png",
+  "roughness": "roughness.png",
+  "normal": "normal.png"
+ },
+ "finished_at": 1796032175312,
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own mesh and UVs; the owner holds the rights and allows it in this project's repo and builds."
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "prop": "boot",
+ "replaces": "boots",
+ "task_id": "01a22c02-0d13-76f7-bf8d-156f8076ad94",
+ "preceding_tasks": null,
+ "consumed_credits": 30,
+ "credits_estimate": 30,
+ "prompt": "a single low-cut football boot for the right foot, side view on the ground: smooth synthetic upper, a lace panel with flat laces, a padded heel counter, a thin moulded sole plate with round studs underneath. Clean simple sports shoe, plain, no text, no markings.",
+ "texture_prompt": "plain off-white synthetic leather upper with fine perforations and stitched seams, matte grey sole plate and studs, white laces. A single even colour, no text, no markings, no stripes.",
+ "target_polycount": 2200,
+ "files": {
+  "model": "model.glb",
+  "base_color": "base_color.png",
+  "metallic": "metallic.png",
+  "roughness": "roughness.png",
+  "normal": "normal.png"
+ },
+ "finished_at": 1796034705656,
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Text to 3D on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+ },
+ "credits_note": "preview 20 + refine 10; the account balance went 1472 -> 1442"
+}

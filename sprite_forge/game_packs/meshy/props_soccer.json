@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "issue": "https://github.com/pronane/c_games/issues/546",
+ "notes": "Rigid props from Meshy Text to 3D (#546 deliverable 7). Sprite Forge refits each prop to the tailored garment it replaces, binds it to the foot bones and lays it on the kit atlas. Text prompts only: no real brands, crests or kit designs, no reference images.",
+ "rules": {"forbid_terms": ["adidas", "nike", "puma", "umbro", "kappa", "hummel", "macron", "joma", "new balance", "under armour", "mizuno", "predator", "mercurial", "phantom", "copa", "tiempo", "swoosh", "three stripes", "fifa", "ea sports", "fc 25", "premier league", "uefa", "logo", "brand", "sponsor", "crest"],
+           "image_style_url": "never"},
+ "props": {
+  "boot": {
+   "replaces": "boots",
+   "prompt": "a single low-cut football boot for the right foot, side view on the ground: smooth synthetic upper, a lace panel with flat laces, a padded heel counter, a thin moulded sole plate with round studs underneath. Clean simple sports shoe, plain, no text, no markings.",
+   "texture_prompt": "plain off-white synthetic leather upper with fine perforations and stitched seams, matte grey sole plate and studs, white laces. A single even colour, no text, no markings, no stripes.",
+   "target_polycount": 2200,
+   "texture_resolution": "2k"
+  }
+ }
+}
