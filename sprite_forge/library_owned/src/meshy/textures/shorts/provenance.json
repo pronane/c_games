@@ -1,0 +1,30 @@
+{
+ "part": "shorts",
+ "identity": null,
+ "mesh": "v0_shorts",
+ "mesh_sha256": "9d912765d2a828e0a8a94e44a9713c9fcbfce8f875a1f0bed2ebe751f2e97d00",
+ "triangles": 1386,
+ "source_glb": "../arena-fc/Data/models/soccer_player.glb",
+ "task_id": "01a22bdc-96be-752d-8601-39c431333720",
+ "consumed_credits": 10,
+ "ai_model": "latest",
+ "texture_resolution": "2k",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "prompt": "Satin football shorts, side seams, elastic waistband, hem stitching, soft folds at the hips and the crotch. Plain undyed off-white fabric, a single even colour, no logos, no badges, no text, no numbers, no stripes.",
+ "maps": {
+  "base_color": "base_color.png",
+  "metallic": "metallic.png",
+  "roughness": "roughness.png",
+  "normal": "normal.png"
+ },
+ "finished_at": 1796032239235,
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own mesh and UVs; the owner holds the rights and allows it in this project's repo and builds."
+ }
+}

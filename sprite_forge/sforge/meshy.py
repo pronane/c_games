@@ -22,7 +22,8 @@ import urllib.request
 
 BASE = "https://api.meshy.ai"
 DONE = ("SUCCEEDED", "FAILED", "CANCELED")
-COST = {"motion_swift": 3, "motion_prime": 10, "rig": 5, "animate": 3, "mesh": 20, "textured": 30, "refine": 10}
+COST = {"motion_swift": 3, "motion_prime": 10, "rig": 5, "animate": 3, "mesh": 20, "textured": 30, "refine": 10,
+        "retexture": 10, "retexture_8k": 15}
 KEY_FILE = os.path.join(os.path.expanduser("~"), ".config", "meshy", "key")
 
 
@@ -112,14 +113,18 @@ class Client:
 
     def text_to_3d(self, prompt, texture_prompt=None, pose_mode="t-pose", log=None, **extra):
         p = "/openapi/v2/text-to-3d"
-        pre = dict(mode="preview", prompt=prompt, ai_model="latest", pose_mode=pose_mode, target_formats=["glb", "fbx"], **extra)
+        pre = dict(mode="preview", prompt=prompt, ai_model="latest", target_formats=["glb", "fbx"], **extra)
+        if pose_mode:                                   # a prop (a boot) has no pose: the key is left out
+            pre["pose_mode"] = pose_mode
         pid = self.call("POST", p, pre)["result"]
-        self.wait(p, pid, log)
+        prev = self.wait(p, pid, log)
         ref = dict(mode="refine", preview_task_id=pid, enable_pbr=True, target_formats=["glb", "fbx"])
         if texture_prompt:
             ref["texture_prompt"] = texture_prompt
         rid = self.call("POST", p, ref)["result"]
-        return self.wait(p, rid, log)
+        t = self.wait(p, rid, log)
+        t["preview"] = prev                             # its credits count too (preview 20 + refine 10)
+        return t
 
     def image_to_3d(self, image_url, pose_mode="t-pose", log=None, **extra):
         p = "/openapi/v1/image-to-3d"
@@ -133,6 +138,11 @@ class Client:
         p = "/openapi/v1/rigging"
         return self.wait(p, self.call("POST", p, body)["result"], log)
 
+    def retexture(self, body, log=None):
+        """POST /openapi/v1/retexture with a body from retexture_body(); waits; returns the task (texture_urls)."""
+        p = "/openapi/v1/retexture"
+        return self.wait(p, self.call("POST", p, body)["result"], log)
+
     def animate(self, rig_task_id, action_id=None, motion_task_id=None, fps=30, log=None):
         body = dict(rig_task_id=rig_task_id, post_process=dict(operation_type="change_fps", fps=fps))
         if motion_task_id:
@@ -141,6 +151,70 @@ class Client:
             body["action_id"] = int(action_id)
         p = "/openapi/v1/animations"
         return self.wait(p, self.call("POST", p, body)["result"], log)
+
+
+def retexture_cost(resolution):
+    """Meshy's price for one Retexture request: 10 credits at 2k / 4k, 15 at 8k (pricing page, Nov 2026)."""
+    return COST["retexture_8k"] if str(resolution).lower() == "8k" else COST["retexture"]
+
+
+def retexture_body(model_url, prompt, resolution="2k", ai_model="latest", original_uv=True, pbr=True):
+    """The request #546 specifies: our own mesh and UVs in, PBR maps out (base colour, metallic, roughness, normal)."""
+    if resolution not in ("2k", "4k", "8k"):
+        raise MeshyError("texture resolution must be 2k, 4k or 8k, got %r" % resolution)
+    if not prompt or len(prompt) > 800:
+        raise MeshyError("text_style_prompt must be 1-800 characters, got %d" % len(prompt or ""))
+    body = {"model_url": model_url, "text_style_prompt": prompt, "enable_original_uv": bool(original_uv),
+            "enable_pbr": bool(pbr), "texture_resolution": resolution, "ai_model": ai_model, "target_formats": ["glb"]}
+    if ai_model == "meshy-6":
+        body["remove_lighting"] = True                      # only honoured by meshy-6 at 2k / 4k
+    return body
+
+
+def glb_data_uri(V, F, UV, N=None, name="part"):
+    """A static mesh as a GLB data URI (positions, normals, UV0, triangles; one plain material) - what Retexture
+    needs, at most 100 MB as a data URI."""
+    import base64
+    import struct
+    import numpy as np
+    V = np.asarray(V, np.float32); UV = np.asarray(UV, np.float32); F = np.asarray(F, np.uint32)
+    if N is None:
+        N = np.zeros_like(V)
+        tri = V[F]
+        fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        for k in range(3):
+            np.add.at(N, F[:, k], fn)
+        N /= np.maximum(1e-12, np.linalg.norm(N, axis=1, keepdims=True))
+    N = np.asarray(N, np.float32)
+    blobs = [V.tobytes(), N.tobytes(), UV.tobytes(), F.tobytes()]
+    views, off = [], 0
+    bin_ = b""
+    for b, tgt in zip(blobs, (34962, 34962, 34962, 34963)):
+        pad = (-len(bin_)) % 4
+        bin_ += b"\0" * pad
+        views.append({"buffer": 0, "byteOffset": len(bin_), "byteLength": len(b), "target": tgt})
+        bin_ += b
+    bin_ += b"\0" * ((-len(bin_)) % 4)
+    j = {"asset": {"version": "2.0", "generator": "sprite_forge meshy retexture"},
+         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": name}],
+         "materials": [{"name": name, "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.8, 0.8, 1], "metallicFactor": 0,
+                                                               "roughnessFactor": 0.8}}],
+         "meshes": [{"name": name, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
+                                                   "indices": 3, "material": 0}]}],
+         "buffers": [{"byteLength": len(bin_)}], "bufferViews": views,
+         "accessors": [
+             {"bufferView": 0, "componentType": 5126, "count": len(V), "type": "VEC3",
+              "min": V.min(0).tolist(), "max": V.max(0).tolist()},
+             {"bufferView": 1, "componentType": 5126, "count": len(N), "type": "VEC3"},
+             {"bufferView": 2, "componentType": 5126, "count": len(UV), "type": "VEC2"},
+             {"bufferView": 3, "componentType": 5125, "count": int(F.size), "type": "SCALAR"}]}
+    js = json.dumps(j, separators=(",", ":")).encode()
+    js += b" " * ((-len(js)) % 4)
+    glb = struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(bin_))
+    glb += struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(bin_), 0x004E4942) + bin_
+    if len(glb) > 100 * 1024 * 1024 * 3 // 4:
+        raise MeshyError("part is %.1f MB; a data URI allows 100 MB (base64)" % (len(glb) / 1e6))
+    return "data:application/octet-stream;base64," + base64.b64encode(glb).decode(), glb
 
 
 def _urllib_transport(method, url, body, headers):

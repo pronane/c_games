@@ -166,3 +166,22 @@ describe('misc engine contracts', () => {
     expect(w[TIME_TO_CONTACT]).toBe(12.0);
   });
 });
+
+// Opt-in native probe: npm test remains usable without a C toolchain.
+it.skipIf(!process.env.MOTION_CONTRACT_PROBE)('conforms to the native query and search subset', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const probe = JSON.parse(execFileSync(process.env.MOTION_CONTRACT_PROBE!, { encoding: 'utf8' }));
+  const f = buildFeatures(Float32Array.from([.1, .2, .3, .4, .5, .6, .7, .8]), 1, 4, .2, 2, 0, .5, .3);
+  expect(probe.features).toHaveLength(DIMENSIONS);
+  f.forEach((value, i) => expect(Math.abs(value - probe.features[i])).toBeLessThan(1e-5));
+  const next = Array(DIMENSIONS).fill(0);
+  next[9] = 3;
+  const db = MotionDatabase.parse(makeDb([row('0', 0, 0), row('1', 0, 0, 'Locomotion', 'None', next)]));
+  const features = new Float32Array(DIMENSIONS);
+  features[9] = 2.8;
+  expect(probe.match).toBe(1);
+  expect(db.trySearch({ features, category: 'Locomotion', ball: 'None', intent: 'move' })?.row.clipId).toBe(String(probe.match));
+  expect(probe.miss).toBe(-1);
+  expect(db.trySearch({ features, category: 'Idle', ball: 'None', intent: 'move' })).toBeNull();
+  expect(probe.contact).toBeCloseTo(.5, 6); // Native deadline behavior; not TS clock parity.
+});

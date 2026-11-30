@@ -200,14 +200,18 @@ jobs:
             fi
             (cd head/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll perf --reps 5 --out "$out/head_perf_$i.json" > /dev/null)
           done
-          # Gameplay is deterministic (CPU time doesn't matter), so base and head run side
-          # by side: 64 real-time matches take ~6.5 min each.
-          if [ -d base/arena-fc ]; then
-            (cd base/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/base_gameplay.json" > /dev/null) &
-            base_pid=$!
-          fi
-          (cd head/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/head_gameplay.json" > /dev/null)
-          if [ -n "${base_pid:-}" ]; then wait "$base_pid"; fi   # a failed base run fails the job
+          # Gameplay is deterministic (CPU time doesn't matter), so every run goes side by side:
+          # each pace profile against its own yardstick (FC 25 pace ~3.5 min, real-football
+          # pace at real time ~10 min, for base and head).
+          pids=""
+          for side in base head; do
+            [ -d $side/arena-fc ] || continue
+            (cd $side/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --matches 64 --out "$out/${side}_gameplay.json" > /dev/null) &
+            pids="$pids $!"
+            (cd $side/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --profile real --time-speed 1 --matches 64 --out "$out/${side}_gameplay_real.json" > /dev/null) &
+            pids="$pids $!"
+          done
+          for p in $pids; do wait "$p"; done   # a failed run fails the job
       - name: Compare with the base
         run: |
           out="$RUNNER_TEMP/bench"
@@ -215,6 +219,8 @@ jobs:
             --base-perf $(ls "$out"/base_perf_*.json 2>/dev/null) --head-perf "$out"/head_perf_*.json \
             $( [ -f "$out/base_gameplay.json" ] && echo --base-gameplay "$out/base_gameplay.json" ) \
             --head-gameplay "$out/head_gameplay.json" \
+            $( [ -f "$out/base_gameplay_real.json" ] && echo --base-gameplay-real "$out/base_gameplay_real.json" ) \
+            --head-gameplay-real "$out/head_gameplay_real.json" \
             --targets head/arena-fc/Tools/benchmark_targets.json \
             --summary "$GITHUB_STEP_SUMMARY" --out "$out/comparison.json"
       - name: Upload benchmark results
@@ -231,7 +237,7 @@ jobs:
         with:
           check: arena-fc-benchmarks
           status: ${{ job.status }}
-          metrics: ${{ runner.temp }}/bench/comparison.json ${{ runner.temp }}/bench/head_gameplay.json
+          metrics: ${{ runner.temp }}/bench/comparison.json ${{ runner.temp }}/bench/head_gameplay.json ${{ runner.temp }}/bench/head_gameplay_real.json
           evidence: arena-fc-benchmarks
 
   graphics-shots:

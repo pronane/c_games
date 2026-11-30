@@ -7,6 +7,9 @@
     forge.py meshy import --pack gaelic                 free: re-import the saved BVH / FBX (after an importer change)
     forge.py meshy pack --pack soccer_full              write the full pack from its catalogue (base pack + catalogue)
     forge.py meshy catalogue --pack soccer_full         what the catalogue covers, by category
+    forge.py meshy retexture --part jersey,shorts,socks,boots,skin --identity v0,v1 --dry-run
+    forge.py meshy prop --name boot --dry-run           # a rigid prop from Text to 3D (#546), refit by lookprops
+                                                        Meshy Retexture on our own meshes and UVs (#546)
 
 A catalogue (game_packs/meshy/<sport>_full.json) is a prompt file with "base" (the core pack it extends),
 "also_packs" (core packs that should prefer the same clips) and per-move "category", "library" (fallback) and timing.
@@ -377,12 +380,79 @@ def _report(rows, log):
     log("%d clips, %d with a problem" % (len(rows), sum(s != "ok" for _, _, s in rows)))
 
 
+
+# ---------------------------------------------------------------------------------------------- props (#546)
+PROPS = os.path.join(HERE, "library_owned", "src", "meshy", "props")
+
+
+def run_prop(a, client=None, log=print):
+    """forge.py meshy prop --name boot: Meshy Text to 3D (preview + refine, PBR) into library_owned/src/meshy/props/."""
+    spec = json.load(open(a.prompt_file, encoding="utf-8"))
+    check_texture_prompts({"rules": spec.get("rules", {}),
+                           "parts": {k: {"prompt": v["prompt"] + " " + v.get("texture_prompt", ""),
+                                         "image_style_url": v.get("image_style_url")} for k, v in spec["props"].items()}})
+    names = [n.strip() for n in a.name.split(",") if n.strip()]
+    for n in names:
+        if n not in spec["props"]:
+            raise SystemExit("no prop %r in %s (have: %s)" % (n, a.prompt_file, ", ".join(spec["props"])))
+    root = os.path.abspath(a.out or PROPS)
+    todo = [n for n in names if a.force or not os.path.isfile(os.path.join(root, n, "provenance.json"))]
+    credits = len(todo) * (MZ.COST["mesh"] + MZ.COST["refine"])
+    log("prop: %d props, %d credits (%s)" % (len(todo), credits, ", ".join(todo) or "nothing to do"))
+    if a.dry_run or not todo:
+        return 0
+    if a.max_credits is not None and credits > a.max_credits:
+        raise SystemExit("would use %d credits, over --max-credits %d" % (credits, a.max_credits))
+    client = client or MZ.Client()
+    bal = client.balance().get("balance")
+    if bal is not None and bal < credits:
+        raise SystemExit("needs %d credits, the account has %d" % (credits, bal))
+    for n in todo:
+        sp = spec["props"][n]
+        t = client.text_to_3d(sp["prompt"], sp.get("texture_prompt"), pose_mode=None, log=log, should_remesh=True,
+                              topology="triangle", target_polycount=int(sp.get("target_polycount", 3000)))
+        out = os.path.join(root, n)
+        os.makedirs(out, exist_ok=True)
+        saved = {"model": os.path.basename(client.download(t["model_urls"]["glb"], os.path.join(out, "model.glb")))}
+        for m, url in ((t.get("texture_urls") or [{}])[0]).items():
+            if m in MAPS and url:
+                saved[m] = os.path.basename(client.download(url, os.path.join(out, m + ".png")))
+        prov = {"prop": n, "replaces": sp.get("replaces"), "task_id": t.get("id"), "preceding_tasks": t.get("preceding_tasks"),
+                "consumed_credits": (t.get("consumed_credits") or 0) + ((t.get("preview") or {}).get("consumed_credits") or 0),
+                "credits_estimate": MZ.COST["mesh"] + MZ.COST["refine"],
+                "prompt": sp["prompt"], "texture_prompt": sp.get("texture_prompt"), "target_polycount": sp.get("target_polycount"),
+                "files": saved, "finished_at": t.get("finished_at"),
+                "licence": dict(LICENCE, source_url="https://www.meshy.ai (Text to 3D)",
+                                notes="Generated with Meshy Text to 3D on the owner's paid plan; the owner holds the rights and "
+                                      "allows it in this project's repo and builds.")}
+        with open(os.path.join(out, "provenance.json"), "w", encoding="utf-8") as f:
+            json.dump(prov, f, indent=1)
+        log("%s: %s (%s credits)" % (n, ", ".join(saved), prov["consumed_credits"]))
+    return 0
+
 def main(argv=None, client=None):
     ap = argparse.ArgumentParser(prog="forge.py meshy", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("balance", help="credits left (free)")
+    pp = sub.add_parser("prop", help="a rigid prop (boots) from Meshy Text to 3D (#546)")
+    pp.add_argument("--name", required=True, help="prop name(s) from the prompt file, comma-separated")
+    pp.add_argument("--prompt-file", default=os.path.join(HERE, "game_packs", "meshy", "props_soccer.json"))
+    pp.add_argument("--out", help="default library_owned/src/meshy/props")
+    pp.add_argument("--dry-run", action="store_true")
+    pp.add_argument("--max-credits", type=int)
+    pp.add_argument("--force", action="store_true")
     lb = sub.add_parser("library", help="Meshy's preset animations (free)")
     lb.add_argument("--search")
+    rt = sub.add_parser("retexture", help="Meshy Retexture on Sprite Forge's own meshes (#546): PBR maps, original UVs")
+    rt.add_argument("--part", required=True, help="jersey,shorts,socks,boots,skin (comma list)")
+    rt.add_argument("--identity", default="v0", help="v0..v8 (comma list); kit parts use the first, skin each")
+    rt.add_argument("--prompt-file", default=os.path.join(PROMPTS, "textures_soccer.json"))
+    rt.add_argument("--glb", default=ARENA_PLAYER, help="the player GLB the parts are read from")
+    rt.add_argument("--resolution", choices=["2k", "4k", "8k"], help="override the prompt file's resolution")
+    rt.add_argument("--out", help="default sprite_forge/library_owned/src/meshy/textures/")
+    rt.add_argument("--dry-run", action="store_true")
+    rt.add_argument("--max-credits", type=int)
+    rt.add_argument("--force", action="store_true", help="redo parts that already have maps")
     for nm in ("pack", "catalogue"):
         s = sub.add_parser(nm, help="write game_packs/<pack>.json from its catalogue" if nm == "pack"
                            else "what the catalogue covers, by category")
@@ -414,6 +484,10 @@ def main(argv=None, client=None):
                 print("%5d  %-36s %s / %s" % (i["action_id"], i["name"], i["category"], i["sub_category"]))
             print("%d biped animations" % len(items))
             return 0
+        if a.cmd == "retexture":
+            return run_retexture(a, client)
+        if a.cmd == "prop":
+            return run_prop(a, client)
         if a.cmd == "pack":
             build_full_pack(load_prompts(a.pack, a.prompts or PROMPTS), a.packs_dir)
             return 0
@@ -483,3 +557,100 @@ def clip_events(rec, category, move):
     ev["hit_start"] = round(ev["hit_start"], 3)
     ev["hit_end"] = round(ev["hit_end"], 3)
     return ev
+
+
+# ----------------------------------------------------------------------------------------------- retexture (#546)
+TEXTURES = os.path.join(HERE, "library_owned", "src", "meshy", "textures")
+ARENA_PLAYER = os.path.abspath(os.path.join(HERE, "..", "arena-fc", "Data", "models", "soccer_player.glb"))
+MAPS = ("base_color", "metallic", "roughness", "normal")
+
+
+def load_texture_prompts(path):
+    d = json.load(open(path, encoding="utf-8"))
+    check_texture_prompts(d)
+    return d
+
+
+def check_texture_prompts(d):
+    """#546's rules: no real club or brand crests, sponsors or kit designs; never an image style input."""
+    bad = []
+    terms = [t.lower() for t in d.get("rules", {}).get("forbid_terms", [])]
+    for part, p in d["parts"].items():
+        low = p["prompt"].lower()
+        bad += ["%s: forbidden term %r" % (part, t) for t in terms if re.search(r"\b%s\b" % re.escape(t), low)]
+        if p.get("image_style_url") or p.get("multiview_image_urls"):
+            bad.append("%s: image style inputs are not allowed (no FC 25 footage or kit photos)" % part)
+        if len(p["prompt"]) > 800:
+            bad.append("%s: prompt is %d characters (800 max)" % (part, len(p["prompt"])))
+    if bad:
+        raise SystemExit("prompt file refused:\n  " + "\n  ".join(bad))
+    return True
+
+
+def texture_jobs(spec, parts, identities):
+    """(part, identity) pairs: kit parts once (one map set per garment type, from the first identity), skin per identity."""
+    jobs = []
+    for part in parts:
+        if part not in spec["parts"]:
+            raise SystemExit("no prompt for part %r (have: %s)" % (part, ", ".join(spec["parts"])))
+        ids = identities if spec["parts"][part].get("per_identity") else identities[:1]
+        jobs += [(part, i) for i in ids]
+    return jobs
+
+
+def texture_dir(part, identity, spec_part, root=TEXTURES):
+    return os.path.join(root, part, identity) if spec_part.get("per_identity") else os.path.join(root, part)
+
+
+def run_retexture(a, client=None, log=print):
+    spec = load_texture_prompts(a.prompt_file)
+    parts = [p.strip() for p in a.part.split(",") if p.strip()]
+    ids = [i.strip() for i in (a.identity or "v0").split(",") if i.strip()]
+    jobs = texture_jobs(spec, parts, ids)
+    root = os.path.abspath(a.out or TEXTURES)
+    if not a.force:
+        jobs = [(p, i) for p, i in jobs if not os.path.isfile(os.path.join(texture_dir(p, i, spec["parts"][p], root),
+                                                                         "provenance.json"))]
+    res = lambda p: a.resolution or spec["parts"][p].get("resolution", "2k")
+    credits = sum(MZ.retexture_cost(res(p)) for p, _ in jobs)
+    log("retexture: %d map sets, %d credits (%s)" % (len(jobs), credits, ", ".join("%s/%s@%s" % (p, i, res(p))
+                                                                                    for p, i in jobs) or "nothing to do"))
+    if a.dry_run or not jobs:
+        return 0
+    if a.max_credits is not None and credits > a.max_credits:
+        raise SystemExit("would use %d credits, over --max-credits %d" % (credits, a.max_credits))
+    from . import tailor as T
+    client = client or MZ.Client()
+    bal = client.balance().get("balance")
+    if bal is not None and bal < credits:
+        raise SystemExit("needs %d credits, the account has %d" % (credits, bal))
+    import hashlib
+    for part, ident in jobs:
+        sp = spec["parts"][part]
+        got = T.read_parts(a.glb, ident + "_")
+        if sp["mesh"] not in got:
+            log("%s/%s: no %s%s mesh in %s, skipped" % (part, ident, ident + "_", sp["mesh"], a.glb)); continue
+        P = got[sp["mesh"]]
+        uri, glb = MZ.glb_data_uri(P.V, P.F, P.UV, P.N, name=part)
+        body = MZ.retexture_body(uri, sp["prompt"], res(part), spec.get("ai_model", "latest"))
+        t = client.retexture(body)
+        out = texture_dir(part, ident, sp, root)
+        os.makedirs(out, exist_ok=True)
+        tex = (t.get("texture_urls") or [{}])[0]
+        saved = {}
+        for m in MAPS:
+            if tex.get(m):
+                saved[m] = os.path.basename(client.download(tex[m], os.path.join(out, m + ".png")))
+        prov = {"part": part, "identity": ident if sp.get("per_identity") else None, "mesh": P.name,
+                "mesh_sha256": hashlib.sha256(glb).hexdigest(), "triangles": int(len(P.F)), "source_glb": os.path.relpath(a.glb, HERE),
+                "task_id": t.get("id"), "consumed_credits": t.get("consumed_credits"), "ai_model": body["ai_model"],
+                "texture_resolution": body["texture_resolution"], "enable_original_uv": True, "enable_pbr": True,
+                "prompt": sp["prompt"], "maps": saved, "finished_at": t.get("finished_at"),
+                "licence": dict(LICENCE, source_url="https://www.meshy.ai (Retexture)",
+                                notes="Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own "
+                                      "mesh and UVs; the owner holds the rights and allows it in this project's repo "
+                                      "and builds.")}
+        with open(os.path.join(out, "provenance.json"), "w", encoding="utf-8") as f:
+            json.dump(prov, f, indent=1)
+        log("%s/%s: %s (%s credits)" % (part, ident, ", ".join(saved), t.get("consumed_credits")))
+    return 0

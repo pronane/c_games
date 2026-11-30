@@ -15,6 +15,9 @@
 //           contact timing) per match.  Also the ball-physics checks (#401: ramp roll,
 //           stopping, spin matching speed, skid-to-roll) and the dribble touch cycle (#349).
 //
+//           --profile real runs the real-football pace instead (real-time clock, TimeSpeed 1),
+//           judged against the real-football ranges in the gameplay_real section.
+//
 // Tools/compare_benchmarks.py compares two runs against Tools/benchmark_targets.json.
 using System.Diagnostics;
 using System.Text.Json;
@@ -179,13 +182,19 @@ if (mode == "perf")
 else if (mode == "gameplay")
 {
     int matches = int.Parse(Arg(argv, "--matches", "64"));
-    float timeSpeed = float.Parse(Arg(argv, "--time-speed", "7.5"), System.Globalization.CultureInfo.InvariantCulture);
+    // Pace profiles side by side: fc25 (default, 6-minute halves) and real (real-time clock,
+    // real-football movement), each judged against its own yardstick in benchmark_targets.json.
+    string profile = Arg(argv, "--profile", "fc25");
+    var pace = profile switch { "fc25" => PaceProfile.Fc25, "real" => PaceProfile.RealFootball,
+        _ => throw new ArgumentException("--profile must be fc25 or real") };
+    float timeSpeed = float.Parse(Arg(argv, "--time-speed", pace == PaceProfile.Fc25 ? "7.5" : "1"),
+        System.Globalization.CultureInfo.InvariantCulture);
     var per = new List<Dictionary<string, double>>();
     if (BallPhysicsChecks() is { } bp) result["ball_physics"] = bp;
     var sprintCarry = new List<float>();
     foreach (int seed in Enumerable.Range(4100, matches))
     {
-        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = timeSpeed });
+        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = timeSpeed, Pace = pace });
         e.GetType().GetField("RecordDribbleSamples")?.SetValue(e, seed == 4100);
         var s = e.State;
         // Motion matching is driven for the first game minute of the first match only: it
@@ -253,6 +262,7 @@ else if (mode == "gameplay")
     };
     result["matches"] = matches;
     result["time_speed"] = timeSpeed;
+    result["profile"] = profile;
     result["per_match_mean"] = keys.ToDictionary(k => k, k => Math.Round(per.Average(m => m[k]), 3));
     result["per_match_min"] = keys.ToDictionary(k => k, k => Math.Round(per.Min(m => m[k]), 3));
     result["per_match_max"] = keys.ToDictionary(k => k, k => Math.Round(per.Max(m => m[k]), 3));

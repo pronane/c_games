@@ -269,6 +269,137 @@ try:
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
+# -- 17-22: Retexture (#546) - our mesh and UVs in, PBR maps out, owned and licensed ----------------------------------
+import base64, io
+from PIL import Image as _Img
+
+
+class FakeRetexture(FakeMeshy):
+    def __call__(self, method, url, body, headers):
+        if method == "POST" and url.endswith("/openapi/v1/retexture"):
+            self.calls.append((method, url, json.loads(body), headers.get("Authorization")))
+            self.bal -= 10
+            return 200, json.dumps({"result": "rt-1"}).encode()
+        if method == "GET" and url.endswith("/openapi/v1/retexture/rt-1"):
+            self.calls.append((method, url, None, None))
+            return 200, json.dumps({"id": "rt-1", "status": "SUCCEEDED", "progress": 100, "consumed_credits": 10,
+                                    "texture_urls": [{m: "https://assets.example/%s.png" % m for m in MC.MAPS}]}).encode()
+        if url.startswith("https://assets.example/") and url.endswith(".png"):
+            b = io.BytesIO(); _Img.new("RGB", (64, 64), (128, 128, 255)).save(b, "PNG")
+            return 200, b.getvalue()
+        return super().__call__(method, url, body, headers)
+
+
+V = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
+uri, glb = MZ.glb_data_uri(V, [[0, 1, 2]], [[0, 0], [1, 0], [0, 1]], name="t")
+raw = base64.b64decode(uri.split(",", 1)[1])
+check("glb_data_uri: a data URI holding a valid GLB (magic, version 2, one mesh with TEXCOORD_0)",
+      uri.startswith("data:application/octet-stream;base64,") and raw == glb and raw[:4] == b"glTF"
+      and json.loads(raw[20:20 + int.from_bytes(raw[12:16], "little")])["meshes"][0]["primitives"][0]["attributes"].get("TEXCOORD_0") is not None)
+body = MZ.retexture_body(uri, "plain woven polyester", "2k")
+check("retexture body keeps our UVs, asks for PBR, never sends a style image",
+      body["enable_original_uv"] is True and body["enable_pbr"] is True and body["texture_resolution"] == "2k"
+      and "image_style_url" not in body and body["text_style_prompt"] == "plain woven polyester", body.keys())
+check("retexture cost: 10 credits at 2k/4k, 15 at 8k", MZ.retexture_cost("2k") == 10 and MZ.retexture_cost("4k") == 10
+      and MZ.retexture_cost("8k") == 15)
+spec = MC.load_texture_prompts(MC.TEXTURE_PROMPTS) if hasattr(MC, "TEXTURE_PROMPTS") else \
+    MC.load_texture_prompts(os.path.join(HERE, "game_packs", "meshy", "textures_soccer.json"))
+bad_spec = json.loads(json.dumps(spec)); bad_spec["parts"]["jersey"]["prompt"] += " with the Adidas stripes"
+def _refused(d):
+    try:
+        MC.check_texture_prompts(d)
+        return ""
+    except SystemExit as e:
+        return str(e)
+style_spec = json.loads(json.dumps(spec)); style_spec["parts"]["shorts"]["image_style_url"] = "https://example/fc25.png"
+check("the prompt file passes its own rules; a real brand or a style image is refused",
+      not _refused(spec) and "adidas" in _refused(bad_spec) and "image style" in _refused(style_spec))
+PLAYER = os.path.join(HERE, "..", "arena-fc", "Data", "models", "soccer_player.glb")
+if os.path.isfile(PLAYER):
+    tmp = tempfile.mkdtemp(prefix="meshy_rt_")
+    try:
+        fr = FakeRetexture(balance=100)
+        rc = MZ.Client(key="msy_test", transport=fr, sleep=lambda s: None)
+        base = ["retexture", "--part", "jersey,socks", "--glb", PLAYER, "--out", tmp]
+        logs = []
+        MC.main(base + ["--dry-run"], client=rc, log=logs.append) if "log" in MC.main.__code__.co_varnames else MC.main(base + ["--dry-run"], client=rc)
+        check("retexture --dry-run prices the run and spends nothing", not any(c[0] == "POST" for c in fr.calls))
+        over = False
+        try:
+            MC.main(base + ["--max-credits", "15"], client=rc)
+        except SystemExit as e:
+            over = "max-credits" in str(e)
+        check("retexture --max-credits stops a run that would cost more (2 x 10 > 15)", over and not any(c[0] == "POST" for c in fr.calls))
+        MC.main(base, client=rc)
+        prov = json.load(open(os.path.join(tmp, "jersey", "provenance.json")))
+        sent = [c[2] for c in fr.calls if c[0] == "POST"]
+        check("retexture sends our own jersey mesh with its UVs and saves every map",
+              len(sent) == 2 and sent[0]["enable_original_uv"] and sent[0]["model_url"].startswith("data:")
+              and all(os.path.isfile(os.path.join(tmp, "jersey", m + ".png")) for m in MC.MAPS), [c[1] for c in fr.calls])
+        check("retexture provenance: owned licence, task, credits, prompt and the mesh hash",
+              prov["licence"]["spdx"] == "LicenseRef-Owned-Meshy" and prov["task_id"] == "rt-1" and prov["consumed_credits"] == 10
+              and len(prov["mesh_sha256"]) == 64 and prov["prompt"] == spec["parts"]["jersey"]["prompt"] and prov["triangles"] > 100)
+        n = sum(c[0] == "POST" for c in fr.calls)
+        MC.main(base, client=rc)
+        check("a second retexture run skips parts that already have maps (no credits)", sum(c[0] == "POST" for c in fr.calls) == n)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+shipped = sorted(glob.glob(os.path.join(MC.TEXTURES, "*", "provenance.json")) + glob.glob(os.path.join(MC.TEXTURES, "*", "*", "provenance.json")))
+check("every shipped Meshy texture set is licensed LicenseRef-Owned-Meshy (%d sets)" % len(shipped),
+      all(json.load(open(p))["licence"]["spdx"] == "LicenseRef-Owned-Meshy" for p in shipped))
+
+# -- 23-25: props from Text to 3D (#546) -----------------------------------------------------------------------------
+class FakeProp(FakeMeshy):
+    def __call__(self, method, url, body, headers):
+        if url.endswith("/openapi/v2/text-to-3d") and method == "POST":
+            b = json.loads(body)
+            self.calls.append((method, url, b, headers.get("Authorization")))
+            self.bal -= 20 if b["mode"] == "preview" else 10
+            return 200, json.dumps({"result": "pv-1" if b["mode"] == "preview" else "rf-1"}).encode()
+        if "/openapi/v2/text-to-3d/" in url:
+            tid = url.rsplit("/", 1)[1]
+            done = {"id": tid, "status": "SUCCEEDED", "progress": 100, "consumed_credits": 20 if tid == "pv-1" else 10}
+            if tid == "rf-1":
+                done.update(model_urls={"glb": "https://assets.example/boot.glb"},
+                            texture_urls=[{m: "https://assets.example/%s.png" % m for m in MC.MAPS}])
+            return 200, json.dumps(done).encode()
+        if url == "https://assets.example/boot.glb":
+            return 200, MZ.glb_data_uri([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]], [[0, 0], [1, 0], [0, 1]])[1]
+        if url.startswith("https://assets.example/") and url.endswith(".png"):
+            b = io.BytesIO(); _Img.new("RGB", (8, 8), (200, 200, 200)).save(b, "PNG")
+            return 200, b.getvalue()
+        return super().__call__(method, url, body, headers)
+
+
+tmp = tempfile.mkdtemp(prefix="meshy_prop_")
+try:
+    fp = FakeProp(balance=100)
+    pc = MZ.Client(key="msy_test", transport=fp, sleep=lambda s: None)
+    base = ["prop", "--name", "boot", "--out", tmp]
+    MC.main(base + ["--dry-run"], client=pc)
+    over = False
+    try:
+        MC.main(base + ["--max-credits", "20"], client=pc)
+    except SystemExit as e:
+        over = "max-credits" in str(e)
+    check("prop: --dry-run and --max-credits spend nothing (preview 20 + refine 10 > 20)",
+          over and not any(c[0] == "POST" for c in fp.calls))
+    MC.main(base, client=pc)
+    posts = [c[2] for c in fp.calls if c[0] == "POST"]
+    pv = json.load(open(os.path.join(tmp, "boot", "provenance.json")))
+    check("prop: no pose for a prop, remeshed to the polycount, PBR refine; provenance counts both stages",
+          len(posts) == 2 and "pose_mode" not in posts[0] and posts[0]["should_remesh"] and posts[0]["target_polycount"] == 2200
+          and posts[1]["enable_pbr"] and pv["consumed_credits"] == 30 and pv["licence"]["spdx"] == "LicenseRef-Owned-Meshy"
+          and os.path.isfile(os.path.join(tmp, "boot", "model.glb")), (posts[0].keys(), pv.get("consumed_credits")))
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+pspec = json.load(open(os.path.join(HERE, "game_packs", "meshy", "props_soccer.json")))
+shipped_props = glob.glob(os.path.join(MC.PROPS, "*", "provenance.json"))
+check("the prop prompts pass the rules; every shipped prop is licensed and records its credits (%d)" % len(shipped_props),
+      not _refused({"rules": pspec["rules"], "parts": {k: {"prompt": v["prompt"] + " " + v["texture_prompt"]} for k, v in pspec["props"].items()}})
+      and all(json.load(open(p))["licence"]["spdx"] == "LicenseRef-Owned-Meshy" and json.load(open(p))["consumed_credits"] > 0
+              for p in shipped_props))
+
 # -- 14-16: the shipped clips ----------------------------------------------------------------------------------------
 owned = sorted(glob.glob(os.path.join(motionlib.OWNED, "mz_*.json")))
 lib = motionlib.open_library(tempfile.mkdtemp(prefix="meshy_lib_"))

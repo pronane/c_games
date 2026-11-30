@@ -1,3 +1,4 @@
+const { advancePresentedState } = require('./capture_presentation.cjs');
 /**
  * CI screenshot capture for the Aussies Rules Motion A/B workflow.
  *
@@ -104,8 +105,7 @@ async function capture(win, i) {
   if (i >= FRAMES) { exitReason = 'complete'; return finish(0); }
   if (QUERY.drive === 'manual') {
     try {
-      const state = await win.webContents.executeJavaScript(`window.__advanceCapture ? window.__advanceCapture(${TICKS_PER_FRAME}) : null`);
-      if (!state) throw new Error('Scripted match did not become ready');
+      const state = await advancePresentedState(win.webContents, TICKS_PER_FRAME);
       fs.writeFileSync(path.join(OUT, `state-${String(i).padStart(3, '0')}.json`), JSON.stringify(state, null, 2));
     } catch (err) { consoleLog.push('capture scenario failed: ' + err); return finish(1); }
   }

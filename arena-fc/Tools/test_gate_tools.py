@@ -53,10 +53,16 @@ def main():
     base = write(d, "base.json", gameplay(2.6))
     perf_b = write(d, "pb.json", {"sim_us_per_tick": 100.0})
 
-    # benchmarks: goals collapse far below the real band (2.0-3.5) beyond tolerance 1.8
+    # benchmarks: goals collapse far below the FC 25 band (2-5) beyond tolerance 0.64
     code, out = run([cb, "--base-gameplay", base, "--head-gameplay", write(d, "h1.json", gameplay(0.1))])
     expect("benchmarks: gameplay regression is caught", code, out, True,
-           ["gameplay goals", "value=0.1", "base=2.6", "sha=fixture0sha0"])
+           ["gameplay fc25: goals", "value=0.1", "base=2.6", "sha=fixture0sha0"])
+    # benchmarks: the real-football profile is gated against its own band (2.0-3.5, tolerance 1.8)
+    real_b = write(d, "rb.json", dict(gameplay(2.6), profile="real"))
+    code, out = run([cb, "--base-gameplay", base, "--head-gameplay", base,
+                     "--base-gameplay-real", real_b, "--head-gameplay-real", write(d, "rh.json", dict(gameplay(6.0), profile="real"))])
+    expect("benchmarks: real-pace regression is caught", code, out, True,
+           ["gameplay real: goals", "value=6", "base=2.6"])
     # benchmarks: must-rule (matches never finish)
     code, out = run([cb, "--base-gameplay", base, "--head-gameplay", write(d, "h2.json", gameplay(2.6, finished=0))])
     expect("benchmarks: must-rule failure is caught", code, out, True, ["every match reaches full time"])
