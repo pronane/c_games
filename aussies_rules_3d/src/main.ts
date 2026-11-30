@@ -1,3 +1,4 @@
+import { isAerialFixture, setupAerialFixture, aerialObservation } from './sim/aerialFixture';
 import { summarizeTiming, TIMING_FRAMES, TIMING_WARMUP, type TimingSample } from './render/liveTiming';
 import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
@@ -198,6 +199,7 @@ class Game {
     if (AB_MATCH || LIVE_TIMING) {
       this.startMatch();
       if (AB_MATCH && isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
+      if (AB_MATCH && isAerialFixture(AB_FIXTURE)) setupAerialFixture(this.sim!, AB_FIXTURE);
     }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
@@ -268,6 +270,7 @@ class Game {
           console.log(captureVisibilityLine(ballNdc.toArray(), playerNdc?.toArray() ?? null));
         }
         const state = { fixture: AB_FIXTURE || 'match', simulationSeconds: this.captureTick / 60,
+          aerial: isAerialFixture(AB_FIXTURE) ? aerialObservation(this.sim!, this.captureTick) : null,
           events: this.captureEvents.slice(),
           possession: { holderId: b.holderId, mode: b.mode },
           tackleFunnel: this.sim!.tackleProbe.snapshot(),
@@ -776,7 +779,7 @@ class Game {
         switchPlayer: first ? intent.switchPlayer : false,
       };
       const updateStart = timing ? performance.now() : 0;
-      const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : captureIntent(this.captureTick++)) : sub);
+      const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
       if (timing) timing.update += performance.now() - updateStart;
       if (AB_MATCH) {
         for (const e of events) this.captureEvents.push({ tick: this.captureTick, type: e.type, playerId: e.playerId, text: e.text });

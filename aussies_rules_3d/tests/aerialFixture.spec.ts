@@ -28,6 +28,20 @@ for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture}`
     expect(a.events.some(e=>e.type==='playOn' && e.tick>award!.tick)).toBe(true);
     expect(a.samples.some(s=>s.tick>33 && s.tick<205 && s.phase==='live')).toBe(true);
   }
+  if(fixture==='boundary-throw-in') {
+    const restart=a.events.find(e=>e.type==='throwIn');
+    expect(restart).toBeDefined();
+    expect(a.samples.some(s=>s.phase==='throwIn')).toBe(true);
+    expect(a.samples.some(s=>s.tick>restart!.tick+66 && s.phase==='live')).toBe(true);
+    expect(a.events.some(e=>e.type==='outOnTheFull')).toBe(false);
+    expect(restart!.tick).toBe(3);
+  }
   expect(a.samples).toHaveLength(360);
   expect(a.samples.every(s=>[s.ball.x,s.ball.y,s.ball.z].every(Number.isFinite))).toBe(true);
+});
+
+it('does not accept an attributed ball as a neutral throw-in fixture', () => {
+  const sim=new MatchSim({...AFL_SETTINGS,seed:42});sim.start();
+  setupAerialFixture(sim,'boundary-kick');
+  expect(()=>setupAerialFixture(sim,'boundary-throw-in')).toThrow('fresh match');
 });

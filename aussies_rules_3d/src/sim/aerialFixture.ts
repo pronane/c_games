@@ -3,8 +3,11 @@ import { launchKick, predictDrop } from './ball';
 import { contestContext } from '../render/contestContext';
 
 /** Setup-only probes: never inject a result, touch or possession after launch. */
-export const AERIAL_FIXTURES = ['aerial-contest', 'aerial-ground', 'boundary-kick'] as const;
+export const AERIAL_FIXTURES = ['aerial-contest', 'aerial-ground', 'boundary-kick', 'boundary-throw-in'] as const;
 export type AerialFixture = typeof AERIAL_FIXTURES[number];
+export function isAerialFixture(value: string): value is AerialFixture {
+  return AERIAL_FIXTURES.includes(value as AerialFixture);
+}
 export function setupAerialFixture(sim: MatchSim, fixture: AerialFixture) {
   const s = sim.state;
   s.phase = 'live'; s.freeKick = null;
@@ -15,6 +18,14 @@ export function setupAerialFixture(sim: MatchSim, fixture: AerialFixture) {
   for (const p of s.players) {
     p.x = -60; p.z = p.team === kicker.team ? 35 : -35;
     p.vx = p.vz = 0; p.tackleCooldown = 0;
+  }
+  if (fixture === 'boundary-throw-in') {
+    // Fresh neutral loose ball: no kick/touch/bounce attribution is invented.
+    if (s.ball.kickedById !== null || s.ball.lastDisposal !== 'none') throw new Error('Neutral fixture requires a fresh match');
+    Object.assign(s.ball, { mode: 'loose', holderId: null, x: 0, y: 0.15, z: 72.7,
+      vx: 0, vy: 0, vz: 12, spin: 0 });
+    return { fixture, kicker: null, receiver: receiver.id, defender: defender.id,
+      predictedDrop: predictDrop(s.ball) };
   }
   kicker.x = fixture === 'boundary-kick' ? 0 : -28;
   kicker.z = fixture === 'boundary-kick' ? 60 : 0;

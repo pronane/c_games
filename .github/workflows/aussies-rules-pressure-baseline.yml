@@ -7,6 +7,11 @@ on:
         required: false
         default: ''
         type: string
+      review_aerial:
+        description: 'Recover the four aerial/boundary artifacts (default retains legacy pressure recovery)'
+        required: false
+        default: false
+        type: boolean
   pull_request:
     paths:
       - 'aussies_rules_3d/**'
@@ -23,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [pressure-kick, pressure-handball, pressure-tackle, pressure-escape]
+        fixture: [pressure-kick, pressure-handball, pressure-tackle, pressure-escape, aerial-contest, aerial-ground, boundary-kick, boundary-throw-in]
     defaults:
       run:
         working-directory: aussies_rules_3d
@@ -69,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [pressure-kick, pressure-handball, pressure-tackle, pressure-escape]
+        fixture: ${{ fromJSON(inputs.review_aerial && '["aerial-contest","aerial-ground","boundary-kick","boundary-throw-in"]' || '["pressure-kick","pressure-handball","pressure-tackle","pressure-escape"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
