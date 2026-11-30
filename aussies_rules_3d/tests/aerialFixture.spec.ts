@@ -1,0 +1,33 @@
+import { it, expect } from 'vitest';
+import { MatchSim, emptyHumanIntent } from '../src/sim/match';
+import { AFL_SETTINGS } from '../src/rules/types';
+import { AERIAL_FIXTURES, setupAerialFixture, aerialObservation } from '../src/sim/aerialFixture';
+for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture}`,()=>{
+  const run=()=>{
+    const sim=new MatchSim({...AFL_SETTINGS,seed:42});sim.start();
+    const setup=setupAerialFixture(sim,fixture);
+    const events: {tick:number;type:string;text?:string}[]=[], samples=[];
+    for(let tick=1;tick<=720;tick++) {
+      for(const e of sim.update(1/60,emptyHumanIntent())) events.push({tick,type:e.type,text:e.text});
+      if(tick%2===0)samples.push(aerialObservation(sim,tick));
+    }
+    return {setup,events,samples};
+  };
+  const a=run();expect(a).toEqual(run());
+  if(fixture==='aerial-contest') {
+    expect(a.events.find(e=>e.type==='mark')?.tick).toBe(123);
+    expect(a.samples.filter(s=>s.tick<123).every(s=>s.ball.holderId===null)).toBe(true);
+  }
+  if(fixture==='aerial-ground') {
+    expect(a.samples.some(s=>s.ball.bounced)).toBe(true);
+    expect(a.events.some(e=>e.type==='mark')).toBe(false);
+  }
+  if(fixture==='boundary-kick') {
+    const award=a.events.find(e=>e.type==='freeKick' && e.text==='outOnTheFull');
+    expect(award?.tick).toBe(33);
+    expect(a.events.some(e=>e.type==='playOn' && e.tick>award!.tick)).toBe(true);
+    expect(a.samples.some(s=>s.tick>33 && s.tick<205 && s.phase==='live')).toBe(true);
+  }
+  expect(a.samples).toHaveLength(360);
+  expect(a.samples.every(s=>[s.ball.x,s.ball.y,s.ball.z].every(Number.isFinite))).toBe(true);
+});
