@@ -1,22 +1,24 @@
 #ifndef HURLING_GAME_H
 #define HURLING_GAME_H
 
-#define GAME_PITCH_LENGTH 140.0f
-#define GAME_PITCH_WIDTH 85.0f
+#include "gaa_rules.h"
+
+#define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
+#define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
 #define GAME_GOAL_WIDTH 6.4f
 #define GAME_CROSSBAR_HEIGHT 2.44f
-#define GAME_KICKOUT_LINE 20.0f
-#define GAME_KICKOUT_ARC_RADIUS 13.0f
+#define GAME_KICKOUT_LINE GAA_RESTART_LINE
+#define GAME_KICKOUT_ARC_RADIUS GAA_CLEARANCE_RADIUS
 #define GAME_65M_LINE 65.0f
-#define GAME_LARGE_RECT_DEPTH 13.0f
-#define GAME_LARGE_RECT_HALF 9.5f
+#define GAME_LARGE_RECT_DEPTH GAA_LARGE_RECT_DEPTH
+#define GAME_LARGE_RECT_HALF GAA_LARGE_RECT_HALF
 #define GAME_PENALTY_SPOT 20.0f
 #define GAME_BALL_REST 0.0365f          /* regulation sliotar diameter is about 7.3 cm */
-#define GAME_STEP_LENGTH 1.9f           /* metres per running step */
-#define GAME_CARRY_STEPS 4              /* a player must play the sliotar before taking a fifth step */
-#define GAME_BALL_GRAVITY 9.8f
-#define GAME_TEAM_SIZE 15
-#define GAME_TEAM_COUNT 4
+#define GAME_STEP_LENGTH GAA_STEP_LENGTH           /* metres per running step */
+#define GAME_CARRY_STEPS GAA_CARRY_STEPS              /* a player must play the sliotar before taking a fifth step */
+#define GAME_BALL_GRAVITY GAA_BALL_GRAVITY
+#define GAME_TEAM_SIZE GAA_TEAM_SIZE
+#define GAME_TEAM_COUNT GAA_TEAM_COUNT
 
 typedef enum GameEvent {
     GAME_EVENT_NONE,

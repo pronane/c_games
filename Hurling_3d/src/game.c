@@ -1,4 +1,5 @@
 #include "game.h"
+#include "gaa_common.h"
 #include "gaelic_keeper.h"
 #include "goal_defence.h"
 #include "sports_sim_adapter.h"
@@ -23,20 +24,6 @@
 #define STAMINA_DRAIN 0.048f        /* full bar lasts about 20 s of sprinting */
 #define PICKUP_ANIMATION_TIME 0.45f
 #define FOOT_PICKUP_RADIUS 1.6f
-
-static const char *TEAM_NAMES[GAME_TEAM_COUNT] = {
-    "North Coast", "River County", "Red Valley", "Highland"
-};
-
-static const float FORMATION_X[GAME_TEAM_SIZE] = {
-    5.0f, 18.0f, 18.0f, 18.0f, 37.0f, 37.0f, 37.0f, 65.0f,
-    65.0f, 92.0f, 92.0f, 92.0f, 117.0f, 117.0f, 117.0f
-};
-
-static const float FORMATION_Z[GAME_TEAM_SIZE] = {
-    42.5f, 17.0f, 42.5f, 68.0f, 9.0f, 42.5f, 76.0f, 32.0f,
-    53.0f, 9.0f, 42.5f, 76.0f, 17.0f, 42.5f, 68.0f
-};
 
 static float clampf(float value, float low, float high)
 {
@@ -132,11 +119,12 @@ static void reset_positions(GameState *game)
     int player;
     for (team = 0; team < 2; team++) {
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
+            float fx, fz;
             if (game->players[team][player].off) continue;
             GamePlayer *member = &game->players[team][player];
-            member->x = team == 0 ? FORMATION_X[player] :
-                                    GAME_PITCH_LENGTH - FORMATION_X[player];
-            member->z = FORMATION_Z[player];
+            gaa_formation_position(player, &fx, &fz);
+            member->x = team == 0 ? fx : GAME_PITCH_LENGTH - fx;
+            member->z = fz;
             member->facing_x = team == 0 ? 1.0f : -1.0f;
             member->facing_z = 0.0f;
             member->movement = 0.0f;
@@ -345,11 +333,7 @@ int game_carrier_steps(const GameState *game) { return game->steps_carried; }
 /* Ring colour from the steps taken since the last solo or catch. */
 int game_step_ring(const GameState *game)
 {
-    int s = game->steps_carried;
-    if (s < 1 && game->step_time <= 0.02f) return GAME_RING_NONE;
-    if (s <= 2) return GAME_RING_NORMAL;
-    if (s == 3) return GAME_RING_ORANGE;
-    return GAME_RING_RED;
+    return gaa_step_ring(game->steps_carried, game->step_time);
 }
 
 /* +1 is in front of the carrier, -1 is straight behind.
@@ -359,32 +343,12 @@ int game_step_ring(const GameState *game)
 int game_tackle_call(float cx, float cz, float fx, float fz,
                      float tx, float tz, float tfx, float tfz)
 {
-    float bx = tx - cx, bz = tz - cz, bl, fl, approach, side, into, across, tl;
-    fl = sqrtf(fx * fx + fz * fz);
-    if (fl < 0.05f) { fx = 1.0f; fz = 0.0f; fl = 1.0f; }
-    fx /= fl; fz /= fl;
-    bl = sqrtf(bx * bx + bz * bz);
-    if (bl < 0.05f) return GAME_TACKLE_OK;
-    approach = (bx * fx + bz * fz) / bl;
-    side = (bx * -fz + bz * fx) / bl;
-    if (approach < -0.70f) return GAME_TACKLE_BEHIND;      /* more than about 134 degrees */
-    if (approach < -0.26f) return GAME_TACKLE_SHOULDER;    /* past about 105 degrees */
-    if (approach < 0.30f && bl < 3.2f) {
-        tl = sqrtf(tfx * tfx + tfz * tfz);
-        if (tl > 0.2f) {
-            tfx /= tl; tfz /= tl;
-            into = tfx * fx + tfz * fz;
-            across = tfx * -fz + tfz * fx;
-            if (into < -0.20f && fabsf(side) > 0.45f && across * side < -0.10f)
-                return GAME_TACKLE_SHOULDER;
-        }
-    }
-    return GAME_TACKLE_OK;
+    return gaa_tackle_call(cx, cz, fx, fz, tx, tz, tfx, tfz);
 }
 
 static float goal_x_of(int attacking_team)
 {
-    return attacking_team == 0 ? GAME_PITCH_LENGTH : 0.0f;
+    return gaa_goal_x(attacking_team);
 }
 
 float game_distance_to_goal(int team, float x, float z)
@@ -443,9 +407,7 @@ static void fill_keeper_defence_input(const GameState *game, int def_team,
 /* Is (x,z) inside the large rectangle in front of the goal `defending_team` defends? */
 static int in_large_rectangle(int defending_team, float x, float z)
 {
-    float gx = goal_x_of(1 - defending_team);
-    return fabsf(x - gx) <= GAME_LARGE_RECT_DEPTH &&
-           fabsf(z - GAME_PITCH_WIDTH * 0.5f) <= GAME_LARGE_RECT_HALF;
+    return gaa_in_large_rectangle(defending_team, x, z);
 }
 
 static int is_kick_action(int action)
@@ -770,13 +732,7 @@ static void award_free(GameState *game, int team, float x, float z, GameEvent ev
  * ---------------------------------------------------------------------- */
 int game_goal_chance_zone(int attacking_team, float x, float z)
 {
-    /* Rule 5.41: a goal-scoring opportunity is inside the 20m line but not
-     * within 25m of either sideline, or within the 20m semicircle arc. */
-    float gx = goal_x_of(attacking_team);
-    float ax = gx + (attacking_team == 0 ? -GAME_KICKOUT_LINE : GAME_KICKOUT_LINE);
-    if (fabsf(x - gx) <= GAME_KICKOUT_LINE && z >= 25.0f && z <= GAME_PITCH_WIDTH - 25.0f)
-        return 1;
-    return distance_squared(x, z, ax, GAME_PITCH_WIDTH * 0.5f) <= 13.0f * 13.0f;
+    return gaa_goal_chance_zone(attacking_team, x, z);
 }
 
 int game_players_on(const GameState *game, int team)
@@ -788,8 +744,7 @@ int game_players_on(const GameState *game, int team)
 
 static void bench_spot(int team, int idx, int off, float *x, float *z)
 {
-    *x = GAME_PITCH_LENGTH * 0.5f + (team == 0 ? -1.0f : 1.0f) * (7.0f + (float)idx * 0.9f);
-    *z = off == 2 ? -6.5f : -3.0f;       /* sin bin beside the far sideline; red: dugout/tunnel */
+    gaa_bench_spot(team, idx, off, x, z);
 }
 
 static void issue_card(GameState *game, int team, int idx, int card, int with_penalty)
@@ -797,12 +752,8 @@ static void issue_card(GameState *game, int team, int idx, int card, int with_pe
     GamePlayer *p = &game->players[team][idx];
     int second = 0;
     GameEvent ev;
-    if (card == GAME_CARD_YELLOW || card == GAME_CARD_BLACK) {
-        if (p->yellow || p->black) { second = 1; card = GAME_CARD_RED; }  /* any 2 = red */
-        else if (card == GAME_CARD_YELLOW) p->yellow = 1;
-        else { p->black = 1; p->off = 1; p->sin_bin = game->sin_bin_seconds; }
-    }
-    if (card == GAME_CARD_RED) { p->off = 2; p->sin_bin = 0.0f; }
+    gaa_apply_card_state(&p->yellow, &p->black, &p->off, &p->sin_bin,
+                         game->sin_bin_seconds, card, &card, &second);
     p->action = GAME_ACT_NONE;
     game->card_type = card;
     game->card_team = team;
@@ -838,12 +789,9 @@ static void issue_card(GameState *game, int team, int idx, int card, int with_pe
 static void apply_dissent(GameState *game, int team)
 {
     GamePlayer *k;
-    float dir = team == 0 ? 1.0f : -1.0f, x;
     if (!game->restart_pending || game->ball_team != team || game->ball_player < 0) return;
     k = &game->players[team][game->ball_player];
-    x = game->ball.x + dir * 50.0f;
-    x = team == 0 ? fminf(x, GAME_PITCH_LENGTH - 13.0f) : fmaxf(x, 13.0f);
-    k->x = game->ball.x = x;
+    k->x = game->ball.x = gaa_dissent_advance_x(team, game->ball.x);
     clear_radius(game, team, game->ball_player, game->ball.x, game->ball.z, GAME_KICKOUT_ARC_RADIUS);
     game->event_team = team;
     set_event(game, GAME_EVENT_DISSENT);
@@ -1302,8 +1250,11 @@ static void shape_kickout(GameState *game, float delta_time)
         GamePlayer *m = &game->players[1 - kicking][i];
         if (m->off) continue;
         if ((1 - kicking) == 0 && i == game->selected_player) continue;
-        if (fabsf(m->x - line) > 3.5f)
-            ai_move_to(m, 1 - kicking, i, line, FORMATION_Z[i], delta_time);
+        if (fabsf(m->x - line) > 3.5f) {
+            float fx, fz;
+            gaa_formation_position(i, &fx, &fz);
+            ai_move_to(m, 1 - kicking, i, line, fz, delta_time);
+        }
         else
             m->movement *= 0.4f;
     }
@@ -1664,8 +1615,10 @@ static void update_formation(GameState *game, float delta_time, const int *chase
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
             if (game->players[team][player].off) continue;
             GamePlayer *m = &game->players[team][player];
-            float hx = team == 0 ? FORMATION_X[player] : GAME_PITCH_LENGTH - FORMATION_X[player];
-            float hz = FORMATION_Z[player];
+            float fx, fz;
+            gaa_formation_position(player, &fx, &fz);
+            float hx = team == 0 ? fx : GAME_PITCH_LENGTH - fx;
+            float hz = fz;
             float tx, tz, dx, dz, d, step;
             if (team == 0 && player == game->selected_player) continue;
             if (ai_handled[team][player]) continue;
@@ -1728,13 +1681,7 @@ static float nearest_defender_distance(const GameState *game, int team,
 static int count_steps(GameState *game, float distance)
 {
     if (game->ball_on_hurley) return 0;
-    game->step_time += distance;
-    while (game->step_time >= GAME_STEP_LENGTH) {
-        game->step_time -= GAME_STEP_LENGTH;
-        game->steps_carried++;
-        if (game->steps_carried > GAME_CARRY_STEPS) return 1;
-    }
-    return 0;
+    return gaa_count_steps(&game->steps_carried, &game->step_time, distance, GAME_CARRY_STEPS);
 }
 
 static void start_solo(GameState *game, GamePlayer *carrier)
@@ -2587,18 +2534,12 @@ void game_update(GameState *game, GameInput input, float delta_time)
 
 const char *game_team_name(int team_index)
 {
-    if (team_index < 0 || team_index >= GAME_TEAM_COUNT) return "Unknown";
-    return TEAM_NAMES[team_index];
+    return gaa_team_name(team_index);
 }
 
 const char *game_player_role(int player_index)
 {
-    if (player_index == 0) return "Goalkeeper";
-    if (player_index <= 3) return "Full back";
-    if (player_index <= 6) return "Half back";
-    if (player_index <= 8) return "Midfielder";
-    if (player_index <= 11) return "Half forward";
-    return "Full forward";
+    return gaa_player_role(player_index);
 }
 
 const char *game_event_text(GameEvent event)

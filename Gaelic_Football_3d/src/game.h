@@ -1,24 +1,26 @@
 #ifndef GAELIC_GAME_H
 #define GAELIC_GAME_H
 
-#define GAME_PITCH_LENGTH 140.0f
-#define GAME_PITCH_WIDTH 85.0f
+#include "gaa_rules.h"
+
+#define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
+#define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
 #define GAME_GOAL_WIDTH 6.5f
 #define GAME_CROSSBAR_HEIGHT 2.5f
-#define GAME_KICKOUT_LINE 20.0f
-#define GAME_KICKOUT_ARC_RADIUS 13.0f   /* players must be 13m from a kick-out / free */
+#define GAME_KICKOUT_LINE GAA_RESTART_LINE
+#define GAME_KICKOUT_ARC_RADIUS GAA_CLEARANCE_RADIUS   /* players must be 13m from a kick-out / free */
 #define GAME_SCORING_ARC 40.0f          /* 2025/26 rules: 40m arc (2 points, kick-outs must pass it) */
-#define GAME_LARGE_RECT_DEPTH 13.0f
-#define GAME_LARGE_RECT_HALF 9.5f
-#define GAME_SMALL_RECT_DEPTH 4.5f
-#define GAME_SMALL_RECT_HALF 7.0f
+#define GAME_LARGE_RECT_DEPTH GAA_LARGE_RECT_DEPTH
+#define GAME_LARGE_RECT_HALF GAA_LARGE_RECT_HALF
+#define GAME_SMALL_RECT_DEPTH GAA_SMALL_RECT_DEPTH
+#define GAME_SMALL_RECT_HALF GAA_SMALL_RECT_HALF
 #define GAME_PENALTY_SPOT 11.0f
 #define GAME_BALL_REST 0.11f            /* size-5 ball, ~22cm diameter: centre height when on ground */
-#define GAME_STEP_LENGTH 1.9f           /* metres per running step */
-#define GAME_CARRY_STEPS 4              /* GAA Rule 4.1: steps 1-4 are legal; the 5th is overcarrying */
-#define GAME_BALL_GRAVITY 9.8f
-#define GAME_TEAM_SIZE 15
-#define GAME_TEAM_COUNT 4
+#define GAME_STEP_LENGTH GAA_STEP_LENGTH           /* metres per running step */
+#define GAME_CARRY_STEPS GAA_CARRY_STEPS              /* GAA Rule 4.1: steps 1-4 are legal; the 5th is overcarrying */
+#define GAME_BALL_GRAVITY GAA_BALL_GRAVITY
+#define GAME_TEAM_SIZE GAA_TEAM_SIZE
+#define GAME_TEAM_COUNT GAA_TEAM_COUNT
 
 typedef enum GameEvent {
     GAME_EVENT_NONE,

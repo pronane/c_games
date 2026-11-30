@@ -26,7 +26,7 @@ if not exist "%RAYLIB_DIR%\include\raylib.h" (
 
 echo Using "%GCC%"  with raylib in "%RAYLIB_DIR%"
 "%GCC%" -std=c99 -O2 -DNDEBUG -Wall -Wextra ^
-    -I"%RAYLIB_DIR%\include" -Isrc -I..\shared\sports_core -I..\shared\arena_motion src\main.c src\game.c src\shared_adapter.c src\motion_bridge.c ..\shared\arena_motion\arena_motion.c ..\shared\sports_core\goal_defence.c ..\shared\sports_core\gaelic_keeper.c ..\shared\sports_core\sports_sim_adapter.c ^
+    -I"%RAYLIB_DIR%\include" -Isrc -I..\shared\gaa -I..\shared\sports_core -I..\shared\arena_motion src\main.c src\game.c src\shared_adapter.c src\motion_bridge.c ..\shared\gaa\gaa_common.c ..\shared\arena_motion\arena_motion.c ..\shared\sports_core\goal_defence.c ..\shared\sports_core\gaelic_keeper.c ..\shared\sports_core\sports_sim_adapter.c ^
     -L"%RAYLIB_DIR%\lib" -lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lm ^
     -static-libgcc -o hurling_3d.exe
 if errorlevel 1 (
