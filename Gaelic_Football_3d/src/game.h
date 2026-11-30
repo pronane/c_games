@@ -68,6 +68,9 @@ typedef enum GameEvent {
     GAME_EVENT_SQUARE_BALL,     /* GAA Rule 4.18: attacker inside small rectangle before ball */
     GAME_EVENT_KEEPER_SAVE,     /* goalkeeper saved / parried an open-play shot */
     GAME_EVENT_POST_HIT,        /* ball struck upright post or crossbar */
+    GAME_EVENT_SHOULDER_BARGE,  /* legal shoulder contact jarred ball loose / stumbled */
+    GAME_EVENT_ADVANTAGE,       /* referee playing advantage after a foul */
+    GAME_EVENT_ADVANTAGE_CALLBACK, /* advantage did not accrue; called back for free */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -155,6 +158,9 @@ typedef struct GameInput {
     int jockey;             /* v3.4: hold to shadow the carrier, goal-side, without sprinting in */
     int kickout_plan;       /* 0 keep, 1 short, 2 long middle, 3 wing */
     int press_height;       /* 0 keep, 1 drop off, 2 zonal, 3 press up on a kick-out */
+    int kick_type;          /* 0 default, 1 driven low pass, 2 lobbed chip pass */
+    int one_two;            /* trigger give-and-go overlap run after releasing */
+    int shield;             /* hold while carrying to shield the ball from frontal tackles */
 } GameInput;
 
 typedef struct GamePlayer {
@@ -176,9 +182,25 @@ typedef struct GamePlayer {
     float sin_bin;          /* real seconds left in the sin bin */
     int fouls_committed;
     float stamina;          /* v3.4: 0..1, drained by sprinting */
+    float stumble_time;     /* recovery window after a heavy legal shoulder contact */
+    int shielding;          /* 1 while shielding possession with body */
+    float give_and_go_time; /* >0 while bursting into space on a 1-2 overlap run */
     int ai_intent;          /* GameAiIntent: traceable tactical reason */
     const char *ai_reason;  /* human-readable intent description */
 } GamePlayer;
+
+typedef struct GaelicRoleProfile {
+    float speed_scale;
+    float kick_power_scale;
+    float catch_bonus;
+    float tackle_reach_scale;
+} GaelicRoleProfile;
+
+typedef struct GaelicCountyProfile {
+    float speed_scale;
+    float kick_power_scale;
+    float stamina_drain_scale;
+} GaelicCountyProfile;
 
 typedef enum GameAiIntent {
     GAME_AI_NONE = 0,
@@ -296,6 +318,21 @@ typedef struct GameState {
     int square_ball_set_play;
     /* #310 migration rollback switch: 1 = shared/sports_core contracts, 0 = legacy inline path. */
     int use_shared_contracts;
+    /* #584 / #585 FIFA-25 feel, symmetrical input & tactical modes (0 off in deterministic baseline). */
+    int team_selected[2];
+    int human_team[2];
+    int pass_assist_mode;       /* 0 = Assisted, 1 = Semi, 2 = Manual */
+    int use_role_profiles;      /* 1 = per-role attribute table active */
+    int two_v_two_throw_in;     /* 1 = 2v2 midfield throw-in contest */
+    int keeper_sweeper;         /* 1 = keeper sweeps loose balls inside 20 m */
+    int shoulder_barge;         /* 1 = legal shoulder barge & stumble physics */
+    /* #585/#586 referee advantage window & penalty keeper rush state (0 off in baseline) */
+    int advantage_enabled;      /* 1 = technical fouls play advantage before whistle */
+    int advantage_team;         /* -1 none, 0/1 team currently playing advantage */
+    float advantage_time;       /* countdown seconds remaining in advantage window */
+    float advantage_x, advantage_z; /* spot of original foul for call-back free */
+    int advantage_foul;         /* GameFoul held during advantage */
+    int penalty_keeper_rush;    /* 1 = penalty keeper is rushing off the line */
     /* Notification only; ball flight is already authoritative in game state. */
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
@@ -307,6 +344,8 @@ void game_set_action_timing(int action, float contact, float duration);
 void game_apply_canonical_action_timing(void);
 float game_action_duration(int action);
 float game_action_contact(int action);
+GaelicRoleProfile game_role_profile(int player_index);
+GaelicCountyProfile game_county_profile(int county_index);
 int game_carrier_steps(const GameState *game);
 int game_step_ring(const GameState *game);
 int game_solo_rhythm_due(const GameState *game);
@@ -319,6 +358,10 @@ void game_select_player(GameState *game, int player_index);
 void game_select_next_player(GameState *game, int direction);
 void game_select_nearest_player(GameState *game);
 void game_update(GameState *game, GameInput input, float delta_time);
+void game_update_two(GameState *game, const GameInput *home_in,
+                     const GameInput *away_in, float delta_time);
+int game_step_fixed(GameState *game, const GameInput *home_in,
+                    const GameInput *away_in, float frame_dt, float *accumulator);
 const char *game_event_text(GameEvent event);
 int game_players_on(const GameState *game, int team);
 void game_force_foul(GameState *game, int off_team, int off_idx, int foul);  /* scripted scenes */
