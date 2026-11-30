@@ -114,3 +114,12 @@ whether an observed clock interval crosses an event and/or its action end.
 Both flags can occur in one update, which helps expose presentation sampling
 risks. The caller supplies the clocks and event semantics; the helper does not
 change simulation, trigger events, or claim a pose was rendered.
+
+### Versioned diagnostics, inertialisation, IK math, paired timing & LOD (#297, #300–#303)
+
+- **Versioned database stats (#297):** `AM_API_VERSION`, `AM_FEATURE_SCHEMA_VERSION`, and `am_database_stats` report row count, finalized flag, scale bounds, and database footprint without exposing internal mutators.
+- **Critically-damped inertialisation (#300):** `am_inertial_start` / `am_inertial_advance` (scalar) and `am_inertial_quat_start` / `am_inertial_quat_advance` (shortest-path `xyzw` unit quaternion) provide C1 velocity-continuous, dt-independent transitions and fail closed on invalid/non-finite inputs.
+- **Analytic two-bone limb IK (#301):** `am_solve_two_bone_ik` computes pole-aligned mid/end joint positions with reach-ratio clamping and collinear-pole fallback; callers own skeleton bone mapping and never write results back to gameplay state.
+- **Paired interaction timing & relative alignment (#302):** `am_paired_sync_eval` and `am_paired_participant_pose` evaluate shared-anchor participant offsets and contact windows while rejecting inactive or missing-partner states.
+- **Animation LOD & culling re-entry (#303):** `am_lod_config_default`, `am_lod_select`, and `am_lod_needs_reentry_blend` provide deterministic hysteresis-bounded LOD selection (`AM_LOD_FULL`, `AM_LOD_REDUCED`, `AM_LOD_CULLED`) and re-entry blend signalling.
+
