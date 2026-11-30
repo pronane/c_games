@@ -94,6 +94,9 @@ export class BroadcastCamera {
   ): void {
     const b = state.ball;
     this.target.set(b.x, Math.max(0, b.y), b.z);
+    // Tighten only as play approaches the camera-side wing. Stay outside
+    // the boundary while avoiding a long view across the foreground benches.
+    const nearWing = THREE.MathUtils.clamp((b.z - 40) / 30, 0, 1);
     const ballSpeed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
     if (ballSpeed > 2) {
       this.chaseDir.set(b.vx, b.vz).normalize();
@@ -191,9 +194,9 @@ export class BroadcastCamera {
       const leadZ = (b.vz ?? 0) * 0.55;
       const o = this.openness;
       this.desired.set(
-        b.x * 0.86 + leadX * 0.6 - 4,
-        13.5 + o * 17 + Math.abs(b.z) * 0.045,
-        Math.max(FIELD.boundaryB + 12, b.z + 24)
+        b.x * (0.86 + nearWing * 0.14) + leadX * 0.6 - 4,
+        13.5 + o * 17 + Math.abs(b.z) * 0.045 - nearWing * 6,
+        Math.max(FIELD.boundaryB + 12 - nearWing * 4, b.z + 24 - nearWing * 12)
       );
       this.lookAt.lerp(
         new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ),
@@ -225,7 +228,7 @@ export class BroadcastCamera {
     // Far-wing play needs a narrower lens while remaining outside the near
     // touchline. Subject fitting still opens the shot when context requires it.
     const lens = this.mode === 'broadcast' && this.view === 'broadcast'
-      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((16 + this.openness * 8) / range)), 12, 52)
+      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((16 - nearWing * 8 + this.openness * (8 - nearWing * 4)) / range)), 12, 52)
       : 46;
     if (Math.abs(lens - this.camera.fov) > 0.35) {
       this.camera.fov += (lens - this.camera.fov) * (1 - Math.exp(-dt * 1.6));
