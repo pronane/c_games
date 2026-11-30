@@ -13,9 +13,22 @@ if (last.fixture === 'pressure-kick' && !events.has('stat:kick')) fail.push('mis
 if (last.fixture === 'pressure-handball' && !events.has('stat:handball')) fail.push('missing handball');
 if (last.fixture === 'pressure-tackle' && !(last.tackleFunnel.counts.contact > 0)) fail.push('missing tackle contact');
 if (states.some(s => !s.motionLoaded)) fail.push('motion fallback');
+const aerial = ['aerial-contest', 'aerial-ground', 'boundary-kick', 'boundary-throw-in'].includes(last.fixture);
+if (aerial) {
+  if (states.some(s => !s.aerial || s.aerial.tick !== s.tick ||
+    ![s.aerial.ball?.x, s.aerial.ball?.y, s.aerial.ball?.z].every(Number.isFinite))) fail.push('missing/misaligned aerial telemetry');
+  if (last.fixture === 'aerial-contest' && !events.has('mark:undefined')) fail.push('missing aerial mark');
+  if (last.fixture === 'aerial-ground' && !states.some(s => s.aerial?.ball.bounced)) fail.push('missing ground bounce');
+  if (last.fixture === 'boundary-kick' && (!events.has('outOnTheFull:outOnTheFull') || !events.has('playOn:undefined'))) fail.push('missing boundary award/play-on');
+  if (last.fixture === 'boundary-throw-in') {
+    const first = states.findIndex(s => s.phase === 'throwIn');
+    if (!events.has('throwIn:undefined') || first < 0 || !states.slice(first + 1).some(s => s.phase === 'live')) fail.push('missing throw-in return to live');
+  }
+}
 const contextFailures = states.filter(s => s.camera.contextPlayers > 0 && s.camera.contextVisible < s.camera.contextPlayers).length;
 const report = { fixture: last.fixture, frames: states.length, simulationSeconds: last.simulationSeconds,
   wallSeconds: recording.wallSeconds, playbackFps: recording.simulationHz / recording.ticksPerFrame,
+  aerialTelemetry: aerial ? 'paired; action timing unavailable; spoil not implemented' : null,
   contextFailureGroups: contextDiagnostics(states),
   contextFailures, landingFailures: states.filter(s => !s.camera.landingVisible).length,
   tackleFunnel: last.tackleFunnel, events: [...events], fail, visualAcceptance: 'pending continuous human review' };
