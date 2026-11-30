@@ -1022,21 +1022,11 @@ public sealed partial class SoccerClipRig : Node3D
                 case "beard":
                     mat.Roughness = kind == "hair" ? .38f : .55f;
                     mat.MetallicSpecular = .5f;
-                    if (fp)
-                    {
-                        // Forward+ (MSAA 4x on High, TAA + MSAA 2x on Ultra): alpha-to-coverage strands
-                        mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
-                        mat.AlphaScissorThreshold = kind == "hair" ? .45f : .35f;
-                        mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage;
-                    }
-                    else
-                    {
-                        // #547: on the GL renderer two MSAA samples turn alpha-to-coverage into a dither, which
-                        // is what made the v11.46 hair cards look frazzled.  Blend the strands instead, with a
-                        // depth pre-pass so the cards still sort against the head and each other.
-                        mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
-                        mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.Off;
-                    }
+                    // alpha-to-coverage strands: smooth with 4 MSAA samples (High, desktop GL - RenderProfile), and
+                    // TAA on Ultra.  (Blending the cards instead lost the strands into a glossy helmet, #547.)
+                    mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+                    mat.AlphaScissorThreshold = kind == "hair" ? .45f : .35f;
+                    mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage;
                     mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
                     if (fp) { mat.AnisotropyEnabled = true; mat.Anisotropy = kind == "hair" ? .6f : .3f; }
                     break;
