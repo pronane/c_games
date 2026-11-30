@@ -658,6 +658,10 @@ class Game {
       const players = this.sim.state.players.filter(player => !player.onBench).length;
       if (players !== 36) throw new Error(`Live timing requires 36 on-field players, got ${players}`);
       if (++this.timingFrames > TIMING_WARMUP) this.timingSamples.push(timing);
+      Object.assign(window, { __liveTimingProgress: {
+        frames: this.timingFrames, warmup: TIMING_WARMUP,
+        samples: this.timingSamples.length, expectedSamples: TIMING_FRAMES,
+      } });
       if (this.timingSamples.length === TIMING_FRAMES) {
         const canvas = this.world.renderer.domElement;
         Object.assign(window, { __liveTiming: {

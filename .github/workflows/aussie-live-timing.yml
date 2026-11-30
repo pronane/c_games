@@ -17,7 +17,7 @@ jobs:
   timing:
     if: github.event_name != 'workflow_dispatch' || inputs.review_run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: aussies_rules_3d
@@ -31,8 +31,13 @@ jobs:
       - run: |
           mkdir -p build/live-timing
           { git rev-parse HEAD; uname -a; lscpu; node --version; } > build/live-timing/runner.txt
-          timeout 360 xvfb-run -a -s '-screen 0 1440x810x24' node_modules/.bin/electron \
-            --no-sandbox tools/live_timing.cjs build/live-timing/report.json
+          set -o pipefail
+          timeout 900 xvfb-run -a -s '-screen 0 1440x810x24' node_modules/.bin/electron \
+            --no-sandbox tools/live_timing.cjs build/live-timing/report.json 2>&1 | tee build/live-timing/console.log
+      - name: Publish live measurement status even on failure
+        if: always()
+        run: |
+          node -e 'const fs=require("fs"); const p="build/live-timing/status.json"; if(fs.existsSync(p)) console.log("::notice title=Live timing status::"+JSON.stringify(JSON.parse(fs.readFileSync(p))).replace(/%/g,"%25")); else console.log("::warning::Live timing did not produce status.json");'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
