@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { gzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { buildFeatures, groupWeights, MotionDatabase, NO_CONTACT } from '../src/motion';
@@ -34,10 +35,12 @@ it.skipIf(!native)('compares motion matching across runtime boundaries', async (
   if (wasm) {
     const bytes = readFileSync(wasm);
     const compileStart = performance.now();
-    const { instance } = await WebAssembly.instantiate(Uint8Array.from(bytes));
-    (instance.exports._initialize as (() => void) | undefined)?.();
+    const gluePath = `${wasm}.cjs`;
+    const glue = readFileSync(gluePath);
+    const load = createRequire(import.meta.url)(gluePath);
+    const module = await load({ wasmBinary: Uint8Array.from(bytes) });
     const compileMs = performance.now() - compileStart;
-    const call = (name: string) => instance.exports[name] as (...args: number[]) => number;
+    const call = (name: string) => module[`_${name}`] as (...args: number[]) => number;
     const prepStart = performance.now();
     expect(call('motion_prepare')()).toBe(1);
     const prepEnd = performance.now();
@@ -49,7 +52,7 @@ it.skipIf(!native)('compares motion matching across runtime boundaries', async (
     const readEnd = performance.now();
     expect(wasmMatches).toEqual(matches);
     expect(batchMatches).toEqual(matches);
-    report.wasm = { bytes: bytes.length, gzipBytes: gzipSync(bytes).length, compileMs,
+    report.wasm = { bytes: bytes.length, gzipBytes: gzipSync(bytes).length, glueBytes: glue.length, glueGzipBytes: gzipSync(glue).length, compileMs,
       prepareMs: prepEnd - prepStart, scalarMs: scalarEnd - prepEnd, batchMs: batchEnd - scalarEnd,
       readMs: readEnd - batchEnd };
   }
