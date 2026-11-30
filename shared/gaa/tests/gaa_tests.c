@@ -1,8 +1,10 @@
 #include "../gaa_common.h"
+#include "../gaa_render_tier.h"
 
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static void test_carry_steps_and_ring(void)
 {
@@ -49,11 +51,48 @@ static void test_cards_dissent_and_scoring(void)
     assert(gaa_player_role(7)[0] == 'M');
 }
 
+static void test_render_tiers(void)
+{
+    GaaRenderConfig laptop = gaa_render_config_for_tier(GAA_RENDER_TIER_LAPTOP);
+    GaaRenderConfig broadcast = gaa_render_config_for_tier(GAA_RENDER_TIER_BROADCAST);
+    GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
+
+    assert(laptop.tier == GAA_RENDER_TIER_LAPTOP);
+    assert(laptop.render_scale < 1.0f && laptop.agx_tonemap == 1 && laptop.fxaa == 1);
+    assert(laptop.bloom == 0 && laptop.crowd_stride == 2 && laptop.dynamic_player_shadows == 0);
+
+    assert(broadcast.tier == GAA_RENDER_TIER_BROADCAST);
+    assert(broadcast.render_scale == 1.0f && broadcast.hdr_fbo == 1 && broadcast.bloom == 1);
+    assert(broadcast.shadow_mode == 2 && broadcast.crowd_stride == 1 && broadcast.dynamic_player_shadows == 1);
+
+    assert(strcmp(gaa_render_tier_id(GAA_RENDER_TIER_LAPTOP), "laptop") == 0);
+    assert(strcmp(gaa_render_tier_id(GAA_RENDER_TIER_BROADCAST), "broadcast") == 0);
+    assert(gaa_render_tier_parse("laptop", &parsed) && parsed == GAA_RENDER_TIER_LAPTOP);
+    assert(gaa_render_tier_parse("iGPU", &parsed) && parsed == GAA_RENDER_TIER_LAPTOP);
+    assert(gaa_render_tier_parse("Broadcast", &parsed) && parsed == GAA_RENDER_TIER_BROADCAST);
+    assert(gaa_render_tier_parse("ultra", &parsed) && parsed == GAA_RENDER_TIER_BROADCAST);
+    assert(!gaa_render_tier_parse("unknown", &parsed));
+
+    assert(gaa_render_detect_laptop_gpu("Intel(R) Iris(R) Xe Graphics") == 1);
+    assert(gaa_render_detect_laptop_gpu("Intel(R) Arc(TM) Graphics") == 1);
+    assert(gaa_render_detect_laptop_gpu("AMD Radeon(TM) Graphics") == 1);
+    assert(gaa_render_detect_laptop_gpu("llvmpipe (LLVM 15.0.7, 256 bits)") == 1);
+    assert(gaa_render_detect_laptop_gpu("NVIDIA GeForce RTX 4070 Laptop GPU") == 0);
+    assert(gaa_render_detect_laptop_gpu("AMD Radeon RX 7800 XT") == 0);
+    assert(gaa_render_detect_laptop_gpu("Intel(R) Arc(TM) A770 Graphics") == 0);
+
+    assert(gaa_render_should_fallback_fps(1, GAA_RENDER_TIER_BROADCAST, 28.0) == 1);
+    assert(gaa_render_should_fallback_fps(0, GAA_RENDER_TIER_BROADCAST, 28.0) == 0);
+    assert(gaa_render_should_fallback_fps(1, GAA_RENDER_TIER_LAPTOP, 28.0) == 0);
+    assert(gaa_render_should_fallback_fps(1, GAA_RENDER_TIER_BROADCAST, 16.5) == 0);
+}
+
 int main(void)
 {
     test_carry_steps_and_ring();
     test_rectangles_zones_and_tackle();
     test_cards_dissent_and_scoring();
+    test_render_tiers();
     puts("Shared GAA rules tests passed.");
     return 0;
 }

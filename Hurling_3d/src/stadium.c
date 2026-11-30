@@ -11,17 +11,32 @@
  *  toward the main (far) stand on -z.
  */
 #include "rlgl.h"
+#include "gaa_render_tier.h"
+
+/* ---- dual-tier graphics configuration -------------------------------------- */
+static GaaRenderTier renderTier = GAA_RENDER_TIER_LAPTOP;
+static GaaRenderConfig renderCfg;
+static int tierAutoMode = 1;       /* 1 = auto-detected & eligible for FPS fallback */
+static int tierUserLocked = 0;     /* 1 = explicit user settings.txt or --tier */
+static int noPostFx = 0;
+static char gpuRendererStr[128] = "Unknown";
 
 /* ---- shaders --------------------------------------------------------------- */
 static const char *LIT_VS =
 "#version 330\n"
 "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
 "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\n"
-"uniform float uTime; uniform float uExcite;\n"
+"uniform float uTime; uniform float uExcite; uniform int uCrowdStride;\n"
 "out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal;\n"
 "void main(){\n"
 "  vec3 p = vertexPosition; vec4 c = vertexColor;\n"
 "  if (abs(c.a - 254.0/255.0) < 0.002) {            /* crowd figure: bob / jump with excitement */\n"
+"    int cid = int(floor(p.x*2.0 + 512.0)) + int(floor(p.z*2.0 + 512.0));\n"
+"    if (uCrowdStride > 1 && (cid - (cid/uCrowdStride)*uCrowdStride) != 0) {\n"
+"      fragPosition = vec3(0.0); fragTexCoord = vec2(0.0); fragColor = vec4(0.0); fragNormal = vec3(0.0,1.0,0.0);\n"
+"      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n"
+"      return;\n"
+"    }\n"
 "    float ph = p.x*1.37 + p.z*0.91 + p.y*0.5;\n"
 "    float b = max(0.0, sin(uTime*(2.0 + uExcite*7.0) + ph*3.0));\n"
 "    p.y += b*(0.015 + 0.30*uExcite); c.a = 1.0;\n"
@@ -38,6 +53,8 @@ static const char *LIT_FS =
 "uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
 "uniform vec3 lightDir; uniform vec3 sunColor; uniform vec3 skyColor; uniform vec3 groundColor; uniform vec3 hazeColor;\n"
 "uniform vec3 viewPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform int useShadow; uniform float shadowTexel;\n"
+"uniform mat4 playerLightVP; uniform sampler2D playerShadowMap; uniform int usePlayerShadow; uniform float playerShadowTexel;\n"
+"uniform int uSpecWrap; uniform float uHdrBoost;\n"
 "out vec4 finalColor;\n"
 "void main(){\n"
 "  vec4 tex = texture(texture0, fragTexCoord)*colDiffuse*fragColor;\n"
@@ -45,12 +62,13 @@ static const char *LIT_FS =
 "  vec3 n = normalize(fragNormal);\n"
 "  if (!gl_FrontFacing) n = -n;\n"
 "  vec3 l = -lightDir;\n"
-"  float ndl = max(dot(n,l), 0.0);\n"
+"  float rawNdl = dot(n,l);\n"
+"  float ndl = uSpecWrap >= 1 ? max((rawNdl + 0.16)/1.16, 0.0) : max(rawNdl, 0.0);\n"
 "  float sh = 1.0;\n"
 "  if (useShadow >= 1) {\n"
 "    vec4 lp = lightVP*vec4(fragPosition,1.0); vec3 sc = lp.xyz/lp.w*0.5 + 0.5;\n"
 "    if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0) {\n"
-"      float bias = 0.0006 + 0.0012*(1.0 - ndl); float s = 0.0;\n"
+"      float bias = 0.0006 + 0.0012*(1.0 - max(rawNdl, 0.0)); float s = 0.0;\n"
 "      if (useShadow == 2) {\n"
 "        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)\n"
 "          s += (sc.z - bias > texture(shadowMap, sc.xy + vec2(x,y)*shadowTexel).r) ? 1.0 : 0.0;\n"
@@ -58,13 +76,113 @@ static const char *LIT_FS =
 "      } else sh = (sc.z - bias > texture(shadowMap, sc.xy).r) ? 0.0 : 1.0;\n"
 "    }\n"
 "  }\n"
+"  if (usePlayerShadow >= 1 && fragPosition.y < 4.5) {\n"
+"    vec4 plp = playerLightVP*vec4(fragPosition,1.0); vec3 psc = plp.xyz/plp.w*0.5 + 0.5;\n"
+"    if (psc.x > 0.01 && psc.x < 0.99 && psc.y > 0.01 && psc.y < 0.99 && psc.z < 1.0) {\n"
+"      float pbias = 0.0014 + 0.0018*(1.0 - max(rawNdl, 0.0)); float ps = 0.0;\n"
+"      for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)\n"
+"        ps += (psc.z - pbias > texture(playerShadowMap, psc.xy + vec2(x,y)*playerShadowTexel).r) ? 1.0 : 0.0;\n"
+"      sh = min(sh, 1.0 - (ps/9.0)*0.72);\n"
+"    }\n"
+"  }\n"
 "  vec3 amb = mix(groundColor, skyColor, n.y*0.5 + 0.5);\n"
 "  vec3 v = normalize(viewPos - fragPosition);\n"
-"  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0)*0.12;\n"
-"  vec3 col = tex.rgb*(amb + sunColor*ndl*sh) + rim*skyColor*tex.rgb;\n"
+"  vec3 h = normalize(l + v);\n"
+"  float specPow = uSpecWrap >= 1 ? 42.0 : 24.0;\n"
+"  float specStr = uSpecWrap >= 1 ? 0.22 : 0.08;\n"
+"  float spec = pow(max(dot(n, h), 0.0), specPow) * specStr * sh * max(rawNdl, 0.0);\n"
+"  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * (uSpecWrap >= 1 ? 0.18 : 0.11);\n"
+"  vec3 col = tex.rgb*(amb + sunColor*uHdrBoost*ndl*sh) + sunColor*uHdrBoost*spec + rim*skyColor*tex.rgb;\n"
 "  float d = length(viewPos - fragPosition);\n"
 "  col = mix(col, hazeColor, clamp((d - 220.0)/1400.0, 0.0, 0.65));\n"
 "  finalColor = vec4(col, tex.a);\n"
+"}\n";
+
+static const char *POST_VS =
+"#version 330\n"
+"in vec3 vertexPosition; in vec2 vertexTexCoord; in vec4 vertexColor;\n"
+"uniform mat4 mvp;\n"
+"out vec2 fragTexCoord; out vec4 fragColor;\n"
+"void main(){\n"
+"  fragTexCoord = vertexTexCoord; fragColor = vertexColor;\n"
+"  gl_Position = mvp*vec4(vertexPosition,1.0);\n"
+"}\n";
+
+static const char *POST_FS =
+"#version 330\n"
+"in vec2 fragTexCoord; in vec4 fragColor;\n"
+"uniform sampler2D texture0;\n"
+"uniform vec2 uTexel;\n"
+"uniform int uFxaa; uniform int uAgx; uniform int uBloom; uniform float uSharpen;\n"
+"out vec4 finalColor;\n"
+"float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+"vec3 agxCurve(vec3 x){\n"
+"  vec3 x2 = x*x; vec3 x4 = x2*x2;\n"
+"  return 15.5*x4*x2 - 40.14*x4*x + 31.96*x4 - 6.868*x2*x + 0.4298*x2 + 0.1191*x - 0.00232;\n"
+"}\n"
+"vec3 agxToneMap(vec3 val){\n"
+"  const mat3 mIn = mat3(\n"
+"    0.84247906, 0.04232824, 0.04237565,\n"
+"    0.07843360, 0.87846864, 0.07843360,\n"
+"    0.07922375, 0.07916613, 0.87914297);\n"
+"  const mat3 mOut = mat3(\n"
+"    1.19687901, -0.05289685, -0.05297164,\n"
+"   -0.09802088,  1.15190313, -0.09804345,\n"
+"   -0.09902974, -0.09896118,  1.15107367);\n"
+"  val = max(val, vec3(1e-5));\n"
+"  val = mIn * val;\n"
+"  val = clamp(log2(val), -12.47393, 4.026069);\n"
+"  val = (val + 12.47393) / 16.5;\n"
+"  val = agxCurve(val);\n"
+"  return clamp(mOut * val, 0.0, 1.0);\n"
+"}\n"
+"void main(){\n"
+"  vec2 uv = fragTexCoord;\n"
+"  vec3 c = texture(texture0, uv).rgb;\n"
+"  vec3 n = texture(texture0, uv + vec2(0.0, -uTexel.y)).rgb;\n"
+"  vec3 s = texture(texture0, uv + vec2(0.0,  uTexel.y)).rgb;\n"
+"  vec3 w = texture(texture0, uv + vec2(-uTexel.x, 0.0)).rgb;\n"
+"  vec3 e = texture(texture0, uv + vec2( uTexel.x, 0.0)).rgb;\n"
+"  if (uFxaa >= 1) {\n"
+"    float lc = luma(c), ln = luma(n), ls = luma(s), lw = luma(w), le = luma(e);\n"
+"    float lmin = min(lc, min(min(ln, ls), min(lw, le)));\n"
+"    float lmax = max(lc, max(max(ln, ls), max(lw, le)));\n"
+"    float rng = lmax - lmin;\n"
+"    if (rng > max(0.04, lmax*0.10)) {\n"
+"      vec2 dir = vec2(-((ln + ls) - 2.0*lc), (lw + le) - 2.0*lc);\n"
+"      float dl = max(length(dir), 1e-4);\n"
+"      dir = clamp(dir/dl, vec2(-1.5), vec2(1.5))*uTexel;\n"
+"      vec3 a = 0.5*(texture(texture0, uv - dir*0.5).rgb + texture(texture0, uv + dir*0.5).rgb);\n"
+"      c = mix(c, a, clamp(rng*2.4, 0.0, 0.72));\n"
+"    }\n"
+"  }\n"
+"  if (uSharpen > 0.001) {\n"
+"    vec3 avg4 = 0.25*(n + s + w + e);\n"
+"    c = clamp(c + (c - avg4)*uSharpen, vec3(0.0), vec3(4.0));\n"
+"  }\n"
+"  if (uBloom >= 1) {\n"
+"    vec3 bl = vec3(0.0);\n"
+"    for (int i = 0; i < 4; i++) {\n"
+"      float ang = float(i)*1.5707963 + 0.3927;\n"
+"      vec2 off1 = vec2(cos(ang), sin(ang))*uTexel*2.5;\n"
+"      vec2 off2 = vec2(cos(ang+0.785), sin(ang+0.785))*uTexel*5.5;\n"
+"      vec3 b1 = texture(texture0, uv + off1).rgb;\n"
+"      vec3 b2 = texture(texture0, uv + off2).rgb;\n"
+"      bl += max(b1 - vec3(0.92), vec3(0.0))*0.65 + max(b2 - vec3(0.95), vec3(0.0))*0.45;\n"
+"    }\n"
+"    c += bl * 0.14;\n"
+"  }\n"
+"  if (uAgx >= 1) {\n"
+"    vec3 lin = pow(max(c, vec3(0.0)), vec3(2.2)) * 1.18;\n"
+"    vec3 mapped = agxToneMap(lin);\n"
+"    float sat = uBloom >= 1 ? 1.07 : 1.04;\n"
+"    float lm = luma(mapped);\n"
+"    mapped = clamp(mix(vec3(lm), mapped, sat), 0.0, 1.0);\n"
+"    vec2 vc = uv*2.0 - 1.0;\n"
+"    mapped *= (1.0 - 0.05*dot(vc, vc));\n"
+"    c = pow(max(mapped, vec3(0.0)), vec3(1.0/2.2));\n"
+"  }\n"
+"  finalColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
 "}\n";
 
 static const char *FLAT_VS =
@@ -127,20 +245,51 @@ static const char *SKIN_VS = SKIN_COMMON
 static const char *FLAT_SKIN_VS = SKIN_COMMON
 "void main(){ gl_Position = mvp*(skinMat()*vec4(vertexPosition,1.0)); }\n";
 
-static Shader litShader, flatShader, skinShader, flatSkinShader;
+static Shader litShader, flatShader, skinShader, flatSkinShader, postShader;
 static int gpuSkin;                 /* 1 = characters skinned in the vertex shader */
 static int gpuSkinAvailable;
-static int gfxQuality = 0;          /* 0 Low, 1 Medium, 2 High */
+static int gfxQuality = 0;          /* legacy 0 Low, 1 Medium, 2 High (synced with renderTier) */
 static const char *QUALITY_NAMES[3] = { "Low", "Medium", "High" };
-typedef struct { int view, lightVP, shadowMap, useShadow, time, excite; } LitLocs;
+typedef struct {
+    int view, lightVP, shadowMap, useShadow, time, excite;
+    int crowdStride, specWrap, hdrBoost;
+    int playerLightVP, playerShadowMap, usePlayerShadow, playerShadowTexel;
+} LitLocs;
 static LitLocs litLocs[2];
+typedef struct { int texel, fxaa, agx, bloom, sharpen; } PostLocs;
+static PostLocs postLocs;
 static int haveLit;
+static int havePost;
 static int haveSliotar;
 static Vector3 sunDir;                       /* direction the light travels */
-static RenderTexture2D shadowRT;
-static Matrix lightVP;
+static RenderTexture2D shadowRT, playerShadowRT, postRT;
+static int postW, postH, postHdr, postActive;
+static Matrix lightVP, playerLightVP;
 #define SHADOW_RES 2048
 #define SHADOW_SLOT 12
+#define PLAYER_SHADOW_RES 2048
+#define PLAYER_SHADOW_SLOT 13
+
+static void applyRenderTier(GaaRenderTier tier, int userLocked)
+{
+    renderTier = tier;
+    renderCfg = gaa_render_config_for_tier(tier);
+    gfxQuality = gaa_render_quality_for_tier(tier);
+    if (userLocked) { tierUserLocked = 1; tierAutoMode = 0; }
+}
+
+static void probeGpuTier(void)
+{
+    const char *r = (const char *)glGetString(GL_RENDERER);
+    if (r && *r) snprintf(gpuRendererStr, sizeof gpuRendererStr, "%s", r);
+    TraceLog(LOG_INFO, "GAME: GL_RENDERER = %s", gpuRendererStr);
+    if (!tierUserLocked) {
+        int isLaptop = gaa_render_detect_laptop_gpu(gpuRendererStr);
+        applyRenderTier(isLaptop ? GAA_RENDER_TIER_LAPTOP : GAA_RENDER_TIER_BROADCAST, 0);
+        tierAutoMode = 1;
+        TraceLog(LOG_INFO, "GAME: auto-selected graphics tier: %s", renderCfg.name);
+    }
+}
 
 /* ---- mesh builder -------------------------------------------------------- */
 typedef struct { float *v, *n, *t; unsigned char *c; int count, cap; } MB;
@@ -735,11 +884,157 @@ static void renderShadowMap(void)
     lightVP = MatrixMultiply(v, p);
 }
 
+static void loadPlayerShadowMap(void)
+{
+    playerShadowRT.id = rlLoadFramebuffer();
+    playerShadowRT.texture.width = PLAYER_SHADOW_RES; playerShadowRT.texture.height = PLAYER_SHADOW_RES;
+    if (playerShadowRT.id > 0) {
+        rlEnableFramebuffer(playerShadowRT.id);
+        playerShadowRT.depth.id = rlLoadTextureDepth(PLAYER_SHADOW_RES, PLAYER_SHADOW_RES, false);
+        playerShadowRT.depth.width = PLAYER_SHADOW_RES; playerShadowRT.depth.height = PLAYER_SHADOW_RES;
+        playerShadowRT.depth.format = 19; playerShadowRT.depth.mipmaps = 1;
+        rlFramebufferAttach(playerShadowRT.id, playerShadowRT.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        if (!rlFramebufferComplete(playerShadowRT.id)) {
+            TraceLog(LOG_WARNING, "GAME: dynamic player shadow FBO incomplete");
+            playerShadowRT.id = 0;
+        }
+        rlDisableFramebuffer();
+    }
+}
+
+static int beginPlayerShadowPass(Vector3 focus)
+{
+    if (!haveLit || !renderCfg.dynamic_player_shadows || !playerShadowRT.id) return 0;
+    const float span = 130.0f;
+    float texelWorld = span / (float)PLAYER_SHADOW_RES;
+    float fx = floorf(focus.x / texelWorld) * texelWorld;
+    float fz = floorf(focus.z / texelWorld) * texelWorld;
+    Camera3D lc = { 0 };
+    lc.target = (Vector3){ fx, 0.0f, fz };
+    lc.position = Vector3Add(lc.target, Vector3Scale(sunDir, -220.0f));
+    lc.up = (Vector3){ 0, 1, 0 };
+    lc.projection = CAMERA_ORTHOGRAPHIC;
+    lc.fovy = span;
+    BeginTextureMode(playerShadowRT);
+    ClearBackground(WHITE);
+    rlClearScreenBuffers();
+    BeginMode3D(lc);
+    Matrix v = rlGetMatrixModelview(), p = rlGetMatrixProjection();
+    playerLightVP = MatrixMultiply(v, p);
+    return 1;
+}
+
+static void endPlayerShadowPass(void)
+{
+    EndMode3D();
+    EndTextureMode();
+}
+
+static void unloadPostTarget(void)
+{
+    if (postRT.id > 0) {
+        UnloadRenderTexture(postRT);
+        postRT = (RenderTexture2D){ 0 };
+    }
+    postW = postH = postHdr = 0;
+}
+
+static int ensurePostTarget(int sw, int sh)
+{
+    int tw = (int)((float)sw * renderCfg.render_scale + 0.5f);
+    int th = (int)((float)sh * renderCfg.render_scale + 0.5f);
+    int wantHdr = renderCfg.hdr_fbo ? 1 : 0;
+    if (tw < 320) tw = 320;
+    if (th < 180) th = 180;
+    if (postRT.id > 0 && postW == tw && postH == th && postHdr == wantHdr) return 1;
+    unloadPostTarget();
+    if (wantHdr) {
+        unsigned int fbo = rlLoadFramebuffer();
+        if (fbo > 0) {
+            rlEnableFramebuffer(fbo);
+            unsigned int col = rlLoadTexture(NULL, tw, th, PIXELFORMAT_UNCOMPRESSED_R16G16B16A16, 1);
+            unsigned int dep = rlLoadTextureDepth(tw, th, true);
+            if (col > 0 && dep > 0) {
+                rlFramebufferAttach(fbo, col, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
+                rlFramebufferAttach(fbo, dep, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0);
+                if (rlFramebufferComplete(fbo)) {
+                    postRT.id = fbo;
+                    postRT.texture.id = col; postRT.texture.width = tw; postRT.texture.height = th;
+                    postRT.texture.format = PIXELFORMAT_UNCOMPRESSED_R16G16B16A16; postRT.texture.mipmaps = 1;
+                    postRT.depth.id = dep; postRT.depth.width = tw; postRT.depth.height = th;
+                    postRT.depth.format = 19; postRT.depth.mipmaps = 1;
+                }
+            }
+            rlDisableFramebuffer();
+            if (postRT.id == 0) {
+                if (col > 0) rlUnloadTexture(col);
+                if (dep > 0) rlUnloadTexture(dep);
+                rlUnloadFramebuffer(fbo);
+            }
+        }
+    }
+    if (postRT.id == 0) {
+        postRT = LoadRenderTexture(tw, th);
+        wantHdr = 0;
+    }
+    if (postRT.id == 0) return 0;
+    SetTextureFilter(postRT.texture, TEXTURE_FILTER_BILINEAR);
+    SetTextureWrap(postRT.texture, TEXTURE_WRAP_CLAMP);
+    postW = tw; postH = th; postHdr = wantHdr;
+    return 1;
+}
+
+static int postBegin(int sw, int sh)
+{
+    if (noPostFx || !havePost || !ensurePostTarget(sw, sh)) {
+        postActive = 0;
+        return 0;
+    }
+    BeginTextureMode(postRT);
+    ClearBackground((Color){ 150, 185, 220, 255 });
+    postActive = 1;
+    return 1;
+}
+
+static void postEnd(void)
+{
+    if (!postActive) return;
+    EndTextureMode();
+    postActive = 0;
+}
+
+static void postPresent(int sw, int sh)
+{
+    if (!havePost || postRT.id == 0) return;
+    float texel[2] = { 1.0f / (float)postW, 1.0f / (float)postH };
+    SetShaderValue(postShader, postLocs.texel, texel, SHADER_UNIFORM_VEC2);
+    SetShaderValue(postShader, postLocs.fxaa, &renderCfg.fxaa, SHADER_UNIFORM_INT);
+    SetShaderValue(postShader, postLocs.agx, &renderCfg.agx_tonemap, SHADER_UNIFORM_INT);
+    SetShaderValue(postShader, postLocs.bloom, &renderCfg.bloom, SHADER_UNIFORM_INT);
+    SetShaderValue(postShader, postLocs.sharpen, &renderCfg.sharpen, SHADER_UNIFORM_FLOAT);
+    BeginShaderMode(postShader);
+    DrawTexturePro(postRT.texture,
+                   (Rectangle){ 0.0f, 0.0f, (float)postRT.texture.width, -(float)postRT.texture.height },
+                   (Rectangle){ 0.0f, 0.0f, (float)sw, (float)sh },
+                   (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+    EndShaderMode();
+}
+
 static void stadiumInit(void)
 {
+    probeGpuTier();
     sunDir = Vector3Normalize((Vector3){ -0.42f, -0.74f, -0.52f });   /* sun behind the broadcast camera */
     litShader = LoadShaderFromMemory(LIT_VS, LIT_FS);
     haveLit = litShader.id > 0 && litShader.id != rlGetShaderIdDefault();
+    postShader = LoadShaderFromMemory(POST_VS, POST_FS);
+    havePost = postShader.id > 0 && postShader.id != rlGetShaderIdDefault();
+    if (havePost) {
+        postLocs.texel = GetShaderLocation(postShader, "uTexel");
+        postLocs.fxaa = GetShaderLocation(postShader, "uFxaa");
+        postLocs.agx = GetShaderLocation(postShader, "uAgx");
+        postLocs.bloom = GetShaderLocation(postShader, "uBloom");
+        postLocs.sharpen = GetShaderLocation(postShader, "uSharpen");
+    }
     if (haveLit) {
         flatShader = LoadShaderFromMemory(FLAT_VS, FLAT_FS);
         skinShader = LoadShaderFromMemory(SKIN_VS, LIT_FS);
@@ -761,6 +1056,13 @@ static void stadiumInit(void)
             L->useShadow = GetShaderLocation(*sh, "useShadow");
             L->time = GetShaderLocation(*sh, "uTime");
             L->excite = GetShaderLocation(*sh, "uExcite");
+            L->crowdStride = GetShaderLocation(*sh, "uCrowdStride");
+            L->specWrap = GetShaderLocation(*sh, "uSpecWrap");
+            L->hdrBoost = GetShaderLocation(*sh, "uHdrBoost");
+            L->playerLightVP = GetShaderLocation(*sh, "playerLightVP");
+            L->playerShadowMap = GetShaderLocation(*sh, "playerShadowMap");
+            L->usePlayerShadow = GetShaderLocation(*sh, "usePlayerShadow");
+            L->playerShadowTexel = GetShaderLocation(*sh, "playerShadowTexel");
             Vector3 sun = { 0.98f, 0.93f, 0.82f }, sky = { 0.50f, 0.56f, 0.66f }, gnd = { 0.30f, 0.32f, 0.26f }, haze = { 0.70f, 0.78f, 0.86f };
             SetShaderValue(*sh, GetShaderLocation(*sh, "lightDir"), &sunDir, SHADER_UNIFORM_VEC3);
             SetShaderValue(*sh, GetShaderLocation(*sh, "sunColor"), &sun, SHADER_UNIFORM_VEC3);
@@ -768,7 +1070,9 @@ static void stadiumInit(void)
             SetShaderValue(*sh, GetShaderLocation(*sh, "groundColor"), &gnd, SHADER_UNIFORM_VEC3);
             SetShaderValue(*sh, GetShaderLocation(*sh, "hazeColor"), &haze, SHADER_UNIFORM_VEC3);
             float texel = 1.0f / SHADOW_RES;
+            float ptexel = 1.0f / PLAYER_SHADOW_RES;
             SetShaderValue(*sh, GetShaderLocation(*sh, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
+            SetShaderValue(*sh, L->playerShadowTexel, &ptexel, SHADER_UNIFORM_FLOAT);
         }
     } else TraceLog(LOG_WARNING, "GAME: lit shader failed, using unlit fallback");
 
@@ -797,7 +1101,7 @@ static void stadiumInit(void)
     if (haveLit) for (int m = 0; m < ballModel.materialCount; m++) ballModel.materials[m].shader = litShader;
     buildStadium();
     TraceLog(LOG_INFO, "GAME: stadium %d static meshes, %ld vertices", staticCount, staticVerts);
-    if (haveLit) { loadShadowMap(); renderShadowMap(); }
+    if (haveLit) { loadShadowMap(); renderShadowMap(); loadPlayerShadowMap(); }
     int verts = 0;
     for (int i = 0; i < staticCount; i++) verts += staticModels[i].meshes[0].vertexCount;
     TraceLog(LOG_INFO, "GAME: stadium built: %d meshes, %d vertices, %.2fs", staticCount, verts, GetTime() - t0);
@@ -808,7 +1112,9 @@ static void stadiumInit(void)
 static void lightingBegin(Camera3D c, float time)
 {
     if (!haveLit) return;
-    int use = shadowRT.id > 0 ? gfxQuality : 0;      /* Low: no shadow map, Medium: 1 tap, High: 3x3 PCF */
+    int use = shadowRT.id > 0 ? (gfxQuality > 0 ? gfxQuality : renderCfg.shadow_mode) : 0;
+    int usePlayer = (playerShadowRT.id > 0 && renderCfg.dynamic_player_shadows) ? 1 : 0;
+    float hdrBoost = (postActive && postHdr) ? 1.25f : 1.0f;
     for (int k = 0; k < (gpuSkinAvailable ? 2 : 1); k++) {
         Shader sh = k ? skinShader : litShader;
         LitLocs *L = &litLocs[k];
@@ -816,18 +1122,32 @@ static void lightingBegin(Camera3D c, float time)
         SetShaderValue(sh, L->time, &time, SHADER_UNIFORM_FLOAT);
         SetShaderValue(sh, L->excite, &crowdExcite, SHADER_UNIFORM_FLOAT);
         SetShaderValue(sh, L->useShadow, &use, SHADER_UNIFORM_INT);
+        SetShaderValue(sh, L->usePlayerShadow, &usePlayer, SHADER_UNIFORM_INT);
+        SetShaderValue(sh, L->specWrap, &renderCfg.specular_wrap, SHADER_UNIFORM_INT);
+        SetShaderValue(sh, L->hdrBoost, &hdrBoost, SHADER_UNIFORM_FLOAT);
+        if (L->crowdStride >= 0) SetShaderValue(sh, L->crowdStride, &renderCfg.crowd_stride, SHADER_UNIFORM_INT);
         if (use) {
             SetShaderValueMatrix(sh, L->lightVP, lightVP);
             int slot = SHADOW_SLOT;
             rlEnableShader(sh.id);
             rlSetUniform(L->shadowMap, &slot, SHADER_UNIFORM_INT, 1);
         }
+        if (usePlayer) {
+            SetShaderValueMatrix(sh, L->playerLightVP, playerLightVP);
+            int pslot = PLAYER_SHADOW_SLOT;
+            rlEnableShader(sh.id);
+            rlSetUniform(L->playerShadowMap, &pslot, SHADER_UNIFORM_INT, 1);
+        }
     }
     if (use) {
         rlActiveTextureSlot(SHADOW_SLOT);
         rlEnableTexture(shadowRT.depth.id);
-        rlActiveTextureSlot(0);
     }
+    if (usePlayer) {
+        rlActiveTextureSlot(PLAYER_SHADOW_SLOT);
+        rlEnableTexture(playerShadowRT.depth.id);
+    }
+    rlActiveTextureSlot(0);
 }
 
 static void drawSky(Camera3D c)
@@ -865,9 +1185,9 @@ static void drawStadium(void)
  * Depth-tested at one height so overlapping limbs never double-darken. */
 static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
 {
-    if (!haveLit || gfxQuality == 0 || dist > 24.0f) {      /* Low, or far: soft blob */
-        DrawCylinder((Vector3){ pos.x, 0.02f, pos.z }, 0.45f, 0.45f, 0.004f, 14, (Color){ 0, 0, 0, 95 });
-        DrawCylinder((Vector3){ pos.x, 0.021f, pos.z }, 0.30f, 0.30f, 0.004f, 14, (Color){ 0, 0, 0, 60 });
+    if (!haveLit || gfxQuality == 0 || dist > renderCfg.planar_shadow_dist || postActive) {
+        DrawCylinder((Vector3){ pos.x, 0.02f, pos.z }, 0.48f, 0.48f, 0.004f, 14, (Color){ 0, 0, 0, 82 });
+        DrawCylinder((Vector3){ pos.x, 0.021f, pos.z }, 0.30f, 0.30f, 0.004f, 14, (Color){ 0, 0, 0, 58 });
         return;
     }
     const float h = 0.03f;

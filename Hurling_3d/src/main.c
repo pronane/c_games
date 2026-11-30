@@ -2158,9 +2158,9 @@ static void drawHUD(int sw, int sh)
     drawCommentary(sw, sh);
     {
         static const char *PASS_SHORT[3] = { "Assist", "Semi", "Manual" };
-        DrawText(TextFormat("Cam %d: %s   Pass: %s (F5)   F6 Replay   Gfx: %s",
-                            camMode + 1, CAM_NAMES[camMode], PASS_SHORT[passAssistMode], QUALITY_NAMES[gfxQuality]),
-                 sw - 620, sh - 46, 16, RAYWHITE);
+        DrawText(TextFormat("Cam %d: %s   Pass: %s (F5)   F6 Replay   Gfx: %s (F2)",
+                            camMode + 1, CAM_NAMES[camMode], PASS_SHORT[passAssistMode], renderCfg.short_name),
+                 sw - 680, sh - 46, 16, RAYWHITE);
     }
     if (training) return;
     if (game.contest_time > 0.0f && game.contest_grade > 0) {
@@ -2756,36 +2756,55 @@ static void drawMenu(int sw, int sh)
         TextFormat("AWAY: %s", game_team_name(awayCounty)),
         TextFormat("PASS ASSIST: %s", PASS_NAMES[passAssistMode]),
         "CONTROLLER TEST",
-        TextFormat("GRAPHICS: %s", QUALITY_NAMES[gfxQuality])
+        TextFormat("GRAPHICS: %s", renderCfg.name)
     };
     DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
     DrawText("HURLING 3D", sw / 2 - MeasureText("HURLING 3D", 64) / 2, 54, 64, GOLD);
     DrawText("HURLING", sw / 2 - MeasureText("HURLING", 34) / 2, 122, 34, RAYWHITE);
     for (int i = 0; i < MENU_N; i++) {
         int w = MeasureText(items[i], 28), y = 186 + i * 48;
-        if (i == menuSel) DrawRectangle(sw / 2 - 220, y - 6, 440, 42, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        if (i == menuSel) DrawRectangle(sw / 2 - 250, y - 6, 500, 42, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
         if (i == 2 || i == 3) {
             CountyColors cc = COUNTY_COLORS[i == 2 ? homeCounty : awayCounty];
-            DrawRectangle(sw / 2 - 208, y + 3, 18, 22, cc.primary);
-            DrawRectangleLines(sw / 2 - 208, y + 3, 18, 22, cc.trim);
+            DrawRectangle(sw / 2 - 236, y + 3, 18, 22, cc.primary);
+            DrawRectangleLines(sw / 2 - 236, y + 3, 18, 22, cc.trim);
         }
         DrawText(items[i], sw / 2 - w / 2, y, 28, i == menuSel ? GOLD : RAYWHITE);
     }
     const char *st = padStatusText();
     DrawText(st, sw / 2 - MeasureText(st, 18) / 2, 530, 18, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
     const char *hint = (menuSel >= 2 && menuSel <= 4) ? "Left/Right or A to change county or pass assist." :
-                       menuSel == 6 ? "Left/Right or A to change. Low = fastest. Try Medium/High if F3 shows 60 fps." :
+                       menuSel == 6 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
                        "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass assist  F6 replay";
     DrawText(hint, sw / 2 - MeasureText(hint, 18) / 2, 558, 18, GRAY);
 }
 
-/* ---- settings / quality -------------------------------------------------------- */
+/* ---- settings / dual-tier graphics --------------------------------------------- */
 static void loadSettings(void)
 {
-    gfxQuality = 0;
+    applyRenderTier(GAA_RENDER_TIER_LAPTOP, 0);
+    tierAutoMode = 1;
+    tierUserLocked = 0;
     char *t = FileExists("settings.txt") ? LoadFileText("settings.txt") : NULL;
     if (t) {
-        const char *q = strstr(t, "quality="); if (q) gfxQuality = Clamp(atoi(q + 8), 0, 2);
+        const char *rt = strstr(t, "render_tier=");
+        if (rt) {
+            char buf[32] = { 0 };
+            int bi = 0;
+            rt += 12;
+            while (rt[bi] && rt[bi] != '\n' && rt[bi] != '\r' && bi < 30) { buf[bi] = rt[bi]; bi++; }
+            GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
+            if (gaa_render_tier_parse(buf, &parsed)) applyRenderTier(parsed, 1);
+        } else {
+            const char *q = strstr(t, "quality=");
+            if (q) {
+                int lq = Clamp(atoi(q + 8), 0, 2);
+                applyRenderTier(gaa_render_tier_from_quality(lq), 0);
+                gfxQuality = lq;
+            }
+        }
+        const char *ta = strstr(t, "tier_auto=");
+        if (ta && atoi(ta + 10) == 1) { tierAutoMode = 1; tierUserLocked = 0; }
         if (strstr(t, "skin=cpu")) forceCpuSkin = 1;
         const char *hc = strstr(t, "home="); if (hc) homeCounty = ((atoi(hc + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
         const char *ac = strstr(t, "away="); if (ac) awayCounty = ((atoi(ac + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
@@ -2796,7 +2815,8 @@ static void loadSettings(void)
 }
 static void saveSettings(void)
 {
-    SaveFileText("settings.txt", (char *)TextFormat("quality=%d\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\n",
+    SaveFileText("settings.txt", (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\n",
+                                                   gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
                                                    gfxQuality, forceCpuSkin ? "cpu" : "gpu",
                                                    homeCounty, awayCounty, passAssistMode));
 }
@@ -2816,31 +2836,65 @@ static void setSkinMode(int gpu, int save)
     if (save) saveSettings();
     commentarySay(0, "Character skinning: %s (F4 to switch, F3 to compare FPS)", gpuSkin ? "GPU" : "CPU");
 }
-static void setQuality(int q, int save)
+static void setRenderTier(GaaRenderTier tier, int save)
 {
-    gfxQuality = ((q % 3) + 3) % 3;
+    applyRenderTier(tier, save);
     if (save) saveSettings();
-    commentarySay(0, "Graphics: %s%s", QUALITY_NAMES[gfxQuality], gfxQuality == 2 ? " (MSAA takes effect on restart)" : "");
+    commentarySay(0, "Graphics: %s (%s)", renderCfg.name,
+                  tier == GAA_RENDER_TIER_BROADCAST ? "HDR Bloom + Soft Shadows" : "60fps iGPU + AgX + FXAA");
+}
+static void toggleRenderTier(int save)
+{
+    setRenderTier(renderTier == GAA_RENDER_TIER_LAPTOP ? GAA_RENDER_TIER_BROADCAST : GAA_RENDER_TIER_LAPTOP, save);
+}
+
+static void renderDynamicPlayerShadows(Vector3 focus)
+{
+    if (!beginPlayerShadowPass(focus)) return;
+    for (int team = 0; team < 2; team++) {
+        for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &game.players[team][i];
+            if (p->off) continue;
+            float px, pz;
+            interpPlayerPos(team, i, &px, &pz);
+            if (fabsf(px - focus.x) > 68.0f || fabsf(pz - focus.z) > 68.0f) continue;
+            const AnimState *s = &as[team * GAME_TEAM_SIZE + i];
+            float yaw = s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
+            float stride = fminf(s->speed / 6.0f, 1.0f) * 0.24f * sinf(s->t * 9.0f);
+            float fx = sinf(yaw), fz = cosf(yaw), rx = cosf(yaw), rz = -sinf(yaw);
+            Vector3 wp = W(px, 0.0f, pz);
+            DrawCylinder((Vector3){ wp.x + rx * 0.14f + fx * stride, 0.05f, wp.z + rz * 0.14f + fz * stride }, 0.11f, 0.12f, 0.85f, 6, BLACK);
+            DrawCylinder((Vector3){ wp.x - rx * 0.14f - fx * stride, 0.05f, wp.z - rz * 0.14f - fz * stride }, 0.11f, 0.12f, 0.85f, 6, BLACK);
+            DrawCylinder((Vector3){ wp.x, 0.85f, wp.z }, 0.24f, 0.20f, 0.72f, 8, BLACK);
+            DrawSphere((Vector3){ wp.x, 1.70f, wp.z }, 0.14f, BLACK);
+            DrawCylinder((Vector3){ wp.x + rx * 0.28f + fx * 0.18f, 0.48f, wp.z + rz * 0.28f + fz * 0.18f }, 0.04f, 0.06f, 0.85f, 5, BLACK);
+        }
+    }
+    if (!game.ball.in_flight || game.ball.height < 8.0f) {
+        DrawSphere(W(game.ball.x, BALL_R + game.ball.height, game.ball.z), BALL_R * 1.4f, BLACK);
+    }
+    endPlayerShadowPass();
 }
 
 static void drawPerf(int sw)
 {
-    int x = sw - 300, y = 186;
-    DrawRectangle(x, y, 290, 176, (Color){ 0, 0, 0, 190 });
+    int x = sw - 320, y = 186;
+    DrawRectangle(x, y, 310, 196, (Color){ 0, 0, 0, 195 });
     int fps = GetFPS();
     DrawText(TextFormat("%d FPS  (%.1f ms)", fps, pFrame), x + 10, y + 8, 24, fps >= 55 ? LIME : fps >= 30 ? YELLOW : RED);
-    DrawText(TextFormat("quality %s (F2)  skinning %s (F4)", QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
+    DrawText(TextFormat("tier %s (F2)  skin %s (F4)", renderCfg.short_name, gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
+    DrawText(TextFormat("scale %.0f%%  %s%s", renderCfg.render_scale * 100.0f, renderCfg.agx_tonemap ? "AgX+FXAA" : "Raw", renderCfg.bloom ? "+Bloom" : ""), x + 10, y + 56, 14, SKYBLUE);
     if (skinBanner) {
         const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
         DrawRectangle(12, 78, 220, 36, (Color){ 0, 0, 0, 180 });
         DrawText(lab, 22, 86, 28, gpuSkin ? (Color){ 120, 255, 160, 255 } : (Color){ 255, 210, 80, 255 });
     }
-    DrawText(TextFormat("game update  %5.2f ms", pUpdate), x + 10, y + 60, 15, LIGHTGRAY);
-    DrawText(TextFormat("skin/pose    %5.2f ms  (%d chars)", pSkin, skinnedThisFrame), x + 10, y + 78, 15, LIGHTGRAY);
-    DrawText(TextFormat("3D submit    %5.2f ms", pWorld), x + 10, y + 96, 15, LIGHTGRAY);
-    DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 114, 15, LIGHTGRAY);
-    DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 132, 15, LIGHTGRAY);
-    DrawText(TextFormat("%dx%d   F3 hide", GetRenderWidth(), GetRenderHeight()), x + 10, y + 152, 14, GRAY);
+    DrawText(TextFormat("game update  %5.2f ms", pUpdate), x + 10, y + 78, 15, LIGHTGRAY);
+    DrawText(TextFormat("skin/pose    %5.2f ms  (%d chars)", pSkin, skinnedThisFrame), x + 10, y + 96, 15, LIGHTGRAY);
+    DrawText(TextFormat("3D submit    %5.2f ms", pWorld), x + 10, y + 114, 15, LIGHTGRAY);
+    DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 132, 15, LIGHTGRAY);
+    DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 150, 15, LIGHTGRAY);
+    DrawText(TextFormat("%dx%d (%dx%d 3D)  F3 hide", GetRenderWidth(), GetRenderHeight(), postW > 0 ? postW : GetRenderWidth(), postH > 0 ? postH : GetRenderHeight()), x + 10, y + 170, 13, GRAY);
 }
 
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
@@ -3382,7 +3436,7 @@ static void checkHold(const char *tag)
 
 int main(int argc, char **argv)
 {
-    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
@@ -3394,6 +3448,14 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
+        else if (strncmp(argv[i], "--tier=", 7) == 0) {
+            GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
+            if (gaa_render_tier_parse(argv[i] + 7, &parsed)) cliTier = (int)parsed;
+        } else if (strcmp(argv[i], "--tier") == 0 && i + 1 < argc) {
+            GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
+            if (gaa_render_tier_parse(argv[++i], &parsed)) cliTier = (int)parsed;
+        } else if (strcmp(argv[i], "--auto-tier") == 0) { tierAutoMode = 1; tierUserLocked = 0; }
+        else if (strcmp(argv[i], "--no-post") == 0) noPostFx = 1;
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
@@ -3404,10 +3466,15 @@ int main(int argc, char **argv)
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
-    if (cliQuality >= 0) gfxQuality = cliQuality % 3;
+    if (cliTier >= 0) applyRenderTier((GaaRenderTier)cliTier, 1);
+    if (cliQuality >= 0) {
+        int lq = ((cliQuality % 3) + 3) % 3;
+        applyRenderTier(gaa_render_tier_from_quality(lq), 1);
+        gfxQuality = lq;
+    }
     unsigned int flags = FLAG_WINDOW_RESIZABLE;
     if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath) flags |= FLAG_VSYNC_HINT;
-    if (gfxQuality == 2) flags |= FLAG_MSAA_4X_HINT;
+    if (renderCfg.msaa_hint || gfxQuality == 2) flags |= FLAG_MSAA_4X_HINT;
     SetConfigFlags(flags);
     InitWindow(1280, 720, "Hurling 3D");
     SetExitKey(KEY_NULL);
@@ -3529,7 +3596,7 @@ int main(int argc, char **argv)
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
-        if (IsKeyPressed(KEY_F2)) setQuality(gfxQuality + 1, 1);
+        if (IsKeyPressed(KEY_F2)) toggleRenderTier(1);
         if (IsKeyPressed(KEY_F3)) showPerf = !showPerf;
         if (IsKeyPressed(KEY_F4)) setSkinMode(!gpuSkin, 1);
         if (IsKeyPressed(KEY_F5)) {
@@ -3574,8 +3641,7 @@ int main(int argc, char **argv)
                     game.pass_assist_mode = passAssistMode;
                     saveSettings();
                 }
-                if (menuSel == 6 && leftP) setQuality(gfxQuality - 1, 1);
-                if (menuSel == 6 && rightP) setQuality(gfxQuality + 1, 1);
+                if (menuSel == 6 && (leftP || rightP)) toggleRenderTier(1);
             }
             if (confirm && !showControls) {
                 if (menuSel == 0) { newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
@@ -3592,7 +3658,7 @@ int main(int argc, char **argv)
                 }
                 else if (menuSel == 4) { passAssistMode = (passAssistMode + 1) % 3; game.pass_assist_mode = passAssistMode; saveSettings(); }
                 else if (menuSel == 5) showControls = 1;
-                else if (menuSel == 6) setQuality(gfxQuality + 1, 1);
+                else if (menuSel == 6) toggleRenderTier(1);
                 confirm = 0;
             }
         }
@@ -3741,17 +3807,34 @@ int main(int argc, char **argv)
         else if (state == ST_MENU) { float a = stateT * 0.05f; cam.position = (Vector3){ sinf(a) * 120.0f, 45.0f, cosf(a) * 95.0f }; cam.target = (Vector3){ 0, 3, 0 }; cam.fovy = 50; }
         else updateCamera(dt);
 
-        BeginDrawing();
-        ClearBackground((Color){ 150, 185, 220, 255 });
-        glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
-        BeginMode3D(cam);
-        showMarkers = state == ST_PLAY && !introDemo && !demo;
-        double w0 = GetTime();
-        drawWorld(paused || frozen ? 0.0f : (replayActive ? dt * 0.55f : dt));
-        EndMode3D();
-        tWorld = GetTime() - w0 - tSkin;
-        double h0 = GetTime();
         int sw = GetScreenWidth(), sh = GetScreenHeight();
+        renderDynamicPlayerShadows(cam.target);
+        int usedPost = postBegin(sw, sh);
+        if (usedPost) {
+            BeginMode3D(cam);
+            showMarkers = state == ST_PLAY && !introDemo && !demo;
+            double w0 = GetTime();
+            drawWorld(paused || frozen ? 0.0f : (replayActive ? dt * 0.55f : dt));
+            EndMode3D();
+            tWorld = GetTime() - w0 - tSkin;
+            postEnd();
+        }
+
+        BeginDrawing();
+        if (usedPost) {
+            ClearBackground(BLACK);
+            postPresent(sw, sh);
+        } else {
+            ClearBackground((Color){ 150, 185, 220, 255 });
+            glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
+            BeginMode3D(cam);
+            showMarkers = state == ST_PLAY && !introDemo && !demo;
+            double w0 = GetTime();
+            drawWorld(paused || frozen ? 0.0f : (replayActive ? dt * 0.55f : dt));
+            EndMode3D();
+            tWorld = GetTime() - w0 - tSkin;
+        }
+        double h0 = GetTime();
         if (state == ST_INTRO) drawTitle(sw, sh, stateT, shot);
         else if (state == ST_MENU) drawMenu(sw, sh);
         else { drawHUD(sw, sh); if (training) drawTrainingHUD(sw, sh); }
@@ -3769,6 +3852,23 @@ int main(int argc, char **argv)
         tSwap = GetTime() - s0;
         tFrame = GetTime() - frameStart;
         {
+            static double autoWatchSumMs = 0.0;
+            static int autoWatchN = 0;
+            if (tierAutoMode && !tierUserLocked && renderTier == GAA_RENDER_TIER_BROADCAST &&
+                !bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath && frame > 90) {
+                autoWatchSumMs += tFrame * 1000.0;
+                if (++autoWatchN >= 90) {
+                    if (gaa_render_should_fallback_fps(1, renderTier, autoWatchSumMs / (double)autoWatchN)) {
+                        applyRenderTier(GAA_RENDER_TIER_LAPTOP, 0);
+                        tierAutoMode = 0;
+                        commentarySay(0, "Auto-switched to Laptop (iGPU) mode for smoother FPS");
+                    }
+                    autoWatchSumMs = 0.0;
+                    autoWatchN = 0;
+                }
+            }
+        }
+        {
             float k = 0.08f;
             pSkin += (tSkin * 1000 - pSkin) * k; pUpdate += (tUpdate * 1000 - pUpdate) * k; pWorld += (tWorld * 1000 - pWorld) * k;
             pHud += (tHud * 1000 - pHud) * k; pSwap += (tSwap * 1000 - pSwap) * k; pFrame += (tFrame * 1000 - pFrame) * k;
@@ -3780,8 +3880,8 @@ int main(int argc, char **argv)
             }
             if (frame >= 60 + bench) {
                 double el = GetTime() - benchT0;
-                printf("BENCH quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f\n",
-                       QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
+                printf("BENCH tier=%s quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f\n",
+                       gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
                        benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN);
                 fflush(stdout);
                 break;
@@ -3844,6 +3944,7 @@ int main(int argc, char **argv)
     if (homeModel.meshCount > 0) UnloadModel(homeModel);
     free(homeOrigColors); homeOrigColors = NULL;
     free(awayOrigColors); awayOrigColors = NULL;
+    unloadPostTarget();
     CloseWindow();
     return 0;
 }
