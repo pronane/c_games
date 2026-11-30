@@ -5,10 +5,17 @@ on:
       - 'aussies_rules_3d/**'
       - '.github/workflows/aussie-live-timing.yml'
   workflow_dispatch:
+    inputs:
+      review_run:
+        description: 'Recover failed live-loop timing logs without rerunning measurement'
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: read
 jobs:
   timing:
+    if: github.event_name != 'workflow_dispatch' || inputs.review_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -31,3 +38,25 @@ jobs:
         with:
           name: aussie-live-timing
           path: aussies_rules_3d/build/live-timing/
+
+  recover:
+    if: github.event_name == 'workflow_dispatch' && inputs.review_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Publish source failure log tail
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.review_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh run view "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --log-failed > source.log
+          python3 - <<'PYCODE'
+          import json
+          from pathlib import Path
+          lines = Path('source.log').read_text().splitlines()
+          text = '\n'.join(lines[-50:])[-14000:]
+          print('::notice title=Source live timing failure::' + json.dumps({'log': text}).replace('%', '%25'))
+          PYCODE
