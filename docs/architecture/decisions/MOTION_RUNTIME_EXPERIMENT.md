@@ -45,3 +45,20 @@ The follow-up WASM lane runs the same authored vectors, scales and weights throu
 The authored Node run [46433851417](https://github.com/pronane/c_games/actions/runs/46433851417) passed all 236 queries, including 118 near ties and zero equivalent winner differences. Native query CPU time was 0.336 ms, TS elapsed 16.801 ms, and WASM elapsed including the input copy 1.715 ms (3,462-byte Node-experiment WASM binary). Keep this reference separate.
 
 The `Motion browser benchmark` workflow builds two **isolated production-mode benchmark pages**, not game releases. It runs both in five fresh, cache-disabled Chromium sessions per variant, alternating order. Each page checks the same authored matches against the cost tolerance and measures 20 repeated batches after one initial batch. Startup is navigation-relative time to a ready matcher, including workload preparation; `initMs` separately covers matcher setup (plus loader/WASM fetch and instantiation for WASM). The report records raw and per-file gzip JS/loader/WASM totals and delta, excluding identical corpus data and HTML. This is the benchmark delivery delta, not the size delta of a hypothetical gameplay integration. No timing gates, mobile runs, PWA offline coverage, or production runtime decision are implied. Local production-mode page builds and normal Aussie verification passed; desktop Chromium execution requires configured CI.
+
+### Retained reference: authored Chromium benchmark v1
+
+[CI run 46471290639](https://github.com/pronane/c_games/actions/runs/46471290639), Chromium 130.0.6723.191: five complete fresh-session trial pairs passed the authored cost and unique-winner checks (118 rows, 236 queries per batch). This is a desktop Linux CI reference, not a threshold or a device target.
+
+| Measurement | TypeScript | WASM |
+|---|---:|---:|
+| Median startup across five sessions | 63.2 ms | 70.9 ms |
+| Startup range | 60.9–806.9 ms | 68.0–73.5 ms |
+| Median matcher initialization across sessions | 1.1 ms | 8.6 ms |
+| Per-session median batch time | 1.6 ms | 0.8 ms |
+| Range of per-session p95 batch times | 1.8–2.7 ms | 0.9–1.1 ms |
+| Benchmark code payload, raw / gzip | 8,632 / 3,483 bytes | 13,858 / 5,272 bytes |
+
+The payload delta was **+5,226 raw / +1,789 gzipped bytes** (benchmark modules and loader, not a game release). The 806.9 ms startup was the first TS trial, which was also the first navigation in the Electron process; retain it and do not infer a runtime-specific cold-start regression from it. Preserve all three reference workloads separately.
+
+**Recommendation:** retain the existing TypeScript client path for now. The isolated WASM matcher merits further evaluation, but its lower batch time does not establish meaningful game-loop benefit. Any adoption proposal needs a production integration footprint, repeated representative workload timings, ARM/mobile startup and offline/PWA verification; this benchmark did not exercise those. Do not migrate gameplay or Arena FC.
