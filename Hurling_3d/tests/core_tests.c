@@ -1424,6 +1424,98 @@ static void test_hurling_motion_bridge(void)
     assert((events & AM_STEP_EVENT) != 0);
 }
 
+static void test_square_ball_in_small_rectangle(void)
+{
+    GameState game;
+    GameInput input = { 0 };
+    GamePlayer *me;
+    int i;
+    game_init(&game);
+    for (i = 0; i < GAME_TEAM_SIZE; i++) {
+        game.players[0][i].x = 40.0f;
+        game.players[1][i].x = 60.0f;
+    }
+    /* Attacker (team 0) standing inside team 1's small rectangle before ball enters. */
+    me = &game.players[0][game.selected_player];
+    me->x = GAME_PITCH_LENGTH - 2.0f;
+    me->z = GAME_PITCH_WIDTH * 0.5f;
+    me->jump_time = 0.4f;
+    assert(game_in_small_rectangle(1, me->x, me->z));
+
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.square_ball_set_play = 0;
+    game.ball.x = GAME_PITCH_LENGTH - 5.2f; /* just outside 4.5 m small rectangle */
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 2.0f;
+    game.ball.velocity_x = 30.0f;          /* enters small rectangle in this step */
+    game.ball.velocity_y = 0.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game.last_release_team = 0;
+    game.last_release_player = 4;
+    input.high_field = 1;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_SQUARE_BALL);
+    assert(game.restart_pending == 1);
+    assert(game.ball_team == 1);
+    assert(fabsf(game.ball.x - (GAME_PITCH_LENGTH - 13.0f)) < 0.01f);
+}
+
+static void test_hurling_advantage_play_on_and_callback(void)
+{
+    GameState game;
+    GameInput input = { 0 };
+    int i;
+    game_init(&game);
+    game.advantage_enabled = 1;
+    game.players[0][9].x = 70.0f;
+    game.players[0][9].z = 42.0f;
+    game.ball_team = 0;
+    game.ball_player = 9;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) game.players[1][i].x = 20.0f;
+    /* Technical foul on carrier -> referee plays advantage first. */
+    game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
+    assert(game.event == GAME_EVENT_ADVANTAGE);
+    assert(game.advantage_team == 0);
+    assert(game.restart_pending == 0);
+    /* No progress for 2.6 s -> referee blows the whistle and brings it back for the free. */
+    for (i = 0; i < 160; i++) game_update(&game, input, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_ADVANTAGE_CALLBACK);
+    assert(game.restart_pending == 1);
+    assert(game.ball_team == 0);
+}
+
+static void test_hurling_fixed_60hz_step_and_two_human_teams(void)
+{
+    GameState game;
+    GameInput h = { 0 }, a = { 0 };
+    float accum = 0.0f;
+    int steps;
+    game_init(&game);
+    game.players[0][9].x = 50.0f;
+    game.players[1][9].x = 90.0f;
+    game.team_selected[1] = 9;
+    h.move_x = 1.0f;
+    a.move_x = -1.0f;
+    steps = game_step_fixed(&game, &h, &a, 0.05f, &accum);
+    assert(steps == 3);
+    assert(accum >= 0.0f && accum < 1.0f / 60.0f);
+    assert(game.human_team[0] == 1 && game.human_team[1] == 1);
+    assert(game.players[0][9].x > 50.0f);
+    assert(game.players[1][9].x < 90.0f);
+}
+
+static void test_hurling_county_and_role_profiles(void)
+{
+    HurlingRoleProfile gk = game_role_profile(0);
+    HurlingRoleProfile mf = game_role_profile(7);
+    HurlingCountyProfile c0 = game_county_profile(0);
+    HurlingCountyProfile c2 = game_county_profile(2);
+    assert(mf.speed_scale > gk.speed_scale);
+    assert(c2.speed_scale > c0.speed_scale);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -1475,6 +1567,10 @@ int main(void)
     test_hurling_goalpost_and_crossbar_rebound();
     test_hurling_shared_contract_adapter_parity();
     test_hurling_motion_bridge();
+    test_square_ball_in_small_rectangle();
+    test_hurling_advantage_play_on_and_callback();
+    test_hurling_fixed_60hz_step_and_two_human_teams();
+    test_hurling_county_and_role_profiles();
     puts("Core game tests passed.");
     return 0;
 }

@@ -59,6 +59,9 @@ typedef enum GameEvent {
     GAME_EVENT_TACKLE_SHOULDER, /* free: tackle came over the shoulder */
     GAME_EVENT_KEEPER_SAVE,     /* goalkeeper open-play save / block */
     GAME_EVENT_POST_HIT,        /* sliotar struck goalpost or crossbar */
+    GAME_EVENT_SQUARE_BALL,     /* attacking player in small rectangle before ball in open play */
+    GAME_EVENT_ADVANTAGE,       /* referee playing advantage after technical foul */
+    GAME_EVENT_ADVANTAGE_CALLBACK, /* advantage yielded no gain: free brought back */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -185,9 +188,24 @@ typedef struct GameBall {
     int in_flight;
 } GameBall;
 
+typedef struct HurlingRoleProfile {
+    float speed_scale;
+    float strike_power_scale;
+    float catch_reach_bonus;
+    float tackle_reach_scale;
+} HurlingRoleProfile;
+
+typedef struct HurlingCountyProfile {
+    float speed_scale;
+    float strike_power_scale;
+    float stamina_drain_scale;
+} HurlingCountyProfile;
+
 typedef struct GameState {
     GamePlayer players[2][GAME_TEAM_SIZE];
     int selected_player;
+    int team_selected[2];   /* selected player per team for 2-human local play */
+    int human_team[2];      /* 1 when team is human-controlled in game_update_two */
     int home_team;
     int away_team;
     int ball_team;
@@ -253,10 +271,26 @@ typedef struct GameState {
     int cpu_tackle_plan;
     /* #404/#310 rollback switch: 1 = shared/sports_core contracts, 0 = legacy inline path. */
     int use_shared_contracts;
+    /* County/role attribute scaling (off in default unit tests, on in match mode). */
+    int use_role_profiles;
+    /* 0 = Assisted, 1 = Semi, 2 = Manual (synced with frontend). */
+    int pass_assist_mode;
+    /* Referee advantage rule (Rule 6.2/6.3): off by default in legacy tests, on in match mode. */
+    int advantage_enabled;
+    int advantage_team;
+    float advantage_time;
+    float advantage_x;
+    float advantage_z;
+    int advantage_foul;
+    /* Rule 4.18 square ball: attacking team already inside small rectangle when ball entered. */
+    int square_ball_team;
+    int square_ball_set_play;
     void (*on_release)(struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
 
+HurlingRoleProfile game_role_profile(int player_index);
+HurlingCountyProfile game_county_profile(int county_index);
 void game_init(GameState *game);
 void game_start_half(GameState *game, int half);
 void game_set_action_timing(int action, float contact, float duration);
@@ -272,6 +306,10 @@ void game_select_player(GameState *game, int player_index);
 void game_select_next_player(GameState *game, int direction);
 void game_select_nearest_player(GameState *game);
 void game_update(GameState *game, GameInput input, float delta_time);
+void game_update_two(GameState *game, const GameInput *home_in,
+                     const GameInput *away_in, float delta_time);
+int game_step_fixed(GameState *game, const GameInput *home_in,
+                    const GameInput *away_in, float frame_dt, float *accumulator);
 const char *game_event_text(GameEvent event);
 int game_players_on(const GameState *game, int team);
 void game_force_foul(GameState *game, int off_team, int off_idx, int foul);  /* scripted scenes */
