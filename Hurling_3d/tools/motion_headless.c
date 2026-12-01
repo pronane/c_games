@@ -330,9 +330,297 @@ static int validate_paired_contact(void)
     return maxContact > 0.5f && maxBank > 0.03f;
 }
 
+typedef struct {
+    GameState g;
+    AnimState s;
+    AMSyncTraceWriter trace;
+    int is_strike;
+    int prev_action;
+    int action_samples;
+    int pose_samples;
+    int release_count;
+    int contact_logged;
+    int cur_frame;
+} HurCaptureAdapter;
+
+static void hur_adapter_on_release(GameState *g, int team, int player, int action, void *user)
+{
+    HurCaptureAdapter *ad = (HurCaptureAdapter *)user;
+    char meta[192];
+    if (!ad || team != 0 || player != 9) return;
+    ad->release_count++;
+    snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+             g->ball_team, g->ball_player, g->ball.in_flight);
+    am_sync_trace_add_event(&ad->trace, ad->cur_frame, (double)ad->cur_frame / 30.0,
+                            "release", action == GAME_ACT_HANDPASS ? "handpass" : "strike",
+                            team, player, meta);
+}
+
+static int hur_adapter_init(void *ctx, const AMCaptureConfig *cfg)
+{
+    HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
+    const char *exp_json;
+    memset(ad, 0, sizeof *ad);
+    ad->is_strike = (cfg->scenario_id && strcmp(cfg->scenario_id, "strike") == 0);
+    ad->prev_action = GAME_ACT_NONE;
+    haveModel = 1;
+    detectContacts();
+
+    game_init(&ad->g);
+    ad->g.ai_support = 1;
+    game_start_half(&ad->g, 1);
+    ad->g.restart_pending = 0;
+    ad->g.restart_type = GAME_RESTART_NONE;
+    ad->g.players[0][9].x = 70.0f;
+    ad->g.players[0][9].z = 42.0f;
+    ad->g.players[0][9].facing_x = 1.0f;
+    ad->g.players[0][9].facing_z = 0.0f;
+    ad->g.ball_team = 0;
+    ad->g.ball_player = 9;
+    ad->g.ball.in_flight = 0;
+    ad->g.on_release = hur_adapter_on_release;
+    ad->g.user = ad;
+    game_select_player(&ad->g, 9);
+
+    memset(&ad->s, 0, sizeof ad->s);
+    ad->s.clip = C_IDLE;
+    ad->s.prevClip = -1;
+    ad->s.blend = 1.0f;
+    ad->s.lastX = ad->g.players[0][9].x;
+    ad->s.lastZ = ad->g.players[0][9].z;
+
+    if (ad->is_strike) {
+        exp_json =
+            "{\"max_tick_gap\": 1, \"max_time_skew_s\": 0.0025, "
+            "\"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true, "
+            "\"min_pose_drawn_ratio\": 1.0, "
+            "\"required_events\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"strike\", \"min_count\": 1, \"max_count\": 1}, "
+            "{\"event_type\": \"release\", \"action\": \"strike\", \"min_count\": 1, \"max_count\": 1}"
+            "], "
+            "\"contact_windows\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"strike\", \"joint\": \"hurley_bas\", "
+            "\"min_offset_s\": 0.0, \"max_offset_s\": 0.04, \"max_dist_m\": 0.20, \"require_sample_in_window\": true}"
+            "]}";
+    } else {
+        exp_json =
+            "{\"max_tick_gap\": 1, \"max_time_skew_s\": 0.0025, "
+            "\"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true, "
+            "\"min_pose_drawn_ratio\": 1.0, "
+            "\"required_events\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"solo\", \"min_count\": 1, \"max_count\": 1}, "
+            "{\"event_type\": \"contact\", \"action\": \"solo\", \"min_count\": 1, \"max_count\": 1}, "
+            "{\"event_type\": \"action_end\", \"action\": \"solo\", \"min_count\": 1, \"max_count\": 1}"
+            "], "
+            "\"contact_windows\": ["
+            "{\"event_type\": \"contact\", \"action\": \"solo\", \"joint\": \"hurley_bas\", "
+            "\"min_offset_s\": -0.04, \"max_offset_s\": 0.04, \"max_dist_m\": 0.15, \"require_sample_in_window\": true}"
+            "]}";
+    }
+
+    if (cfg->trace_path && *cfg->trace_path) {
+        if (am_sync_trace_open(&ad->trace, cfg->trace_path, cfg->client_id, cfg->scenario_id,
+                               cfg->mode_id, cfg->fps, cfg->fps, exp_json) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static void hur_adapter_input(void *ctx, int frame, AMCaptureInputFrame *out)
+{
+    HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
+    if (frame <= 30) {
+        return;
+    } else if (frame <= 60) {
+        out->move_x = 0.55f;
+    } else if (frame <= 75) {
+        out->move_x = 1.0f;
+        out->sprint = 1;
+    } else if (frame == 76) {
+        out->move_x = 0.55f;
+        if (ad->is_strike) out->shoot_btn = 1;
+        else out->secondary_btn = 1;
+    } else if (frame <= 105) {
+        out->move_x = 0.55f;
+    }
+}
+
+static int hur_adapter_step(void *ctx, int frame, const AMCaptureInputFrame *in, float dt)
+{
+    HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
+    GameInput gi = {0};
+    int ev_logged = 0;
+    const GamePlayer *p;
+    gi.move_x = in->move_x;
+    gi.move_z = in->move_z;
+    gi.sprint = in->sprint;
+    gi.kick = in->shoot_btn;
+    gi.solo = in->secondary_btn;
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if (t == 0 && i == 9) continue;
+        ad->g.players[t][i].x = 4.0f + (float)i;
+        ad->g.players[t][i].z = t ? 4.0f : 80.0f;
+        ad->g.players[t][i].action = GAME_ACT_NONE;
+    }
+    ad->cur_frame = frame;
+    game_update(&ad->g, gi, dt);
+    p = &ad->g.players[0][9];
+    if (ad->trace.active) {
+        const char *aname = p->action == GAME_ACT_SOLO ? "solo" :
+                            p->action == GAME_ACT_KICK ? "strike" : "none";
+        char meta[192];
+        snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+                 ad->g.ball_team, ad->g.ball_player, ad->g.ball.in_flight);
+        if (ad->prev_action == GAME_ACT_NONE && p->action != GAME_ACT_NONE) {
+            am_sync_trace_add_event(&ad->trace, frame, (double)frame / 30.0,
+                                    "action_start", aname, 0, 9, meta);
+            ad->contact_logged = 0;
+            ev_logged++;
+        }
+        if (p->action == GAME_ACT_SOLO && !ad->contact_logged &&
+            p->action_time >= game_action_contact(GAME_ACT_SOLO)) {
+            am_sync_trace_add_event(&ad->trace, frame, (double)frame / 30.0,
+                                    "contact", "solo", 0, 9, meta);
+            ad->contact_logged = 1;
+            ev_logged++;
+        }
+        if (ad->prev_action != GAME_ACT_NONE && p->action == GAME_ACT_NONE) {
+            const char *pname = ad->prev_action == GAME_ACT_SOLO ? "solo" :
+                                ad->prev_action == GAME_ACT_KICK ? "strike" : "none";
+            am_sync_trace_add_event(&ad->trace, frame, (double)frame / 30.0,
+                                    "action_end", pname, 0, 9, meta);
+            ev_logged++;
+        }
+    }
+    if (!ad->is_strike && p->action == GAME_ACT_SOLO) {
+        ad->action_samples++;
+        if (ad->g.ball_team != 0 || ad->g.ball_player != 9 || ad->g.ball.in_flight) return -1;
+    }
+    ad->prev_action = p->action;
+    return ev_logged;
+}
+
+static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
+{
+    HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
+    const GamePlayer *p = &ad->g.players[0][9];
+    AnimState *s = &ad->s;
+    GameState savedGame = game;
+    int clip = C_IDLE;
+    float t = 0.0f;
+    float dt = 1.0f / 30.0f;
+    float yaw;
+    Vector3 bas, rw, ball;
+    char jbuf[320];
+    float ap[3], pp[3];
+
+    game = ad->g;
+    {
+        float face = yawOf(p->facing_x, p->facing_z);
+        if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
+        s->bodyYaw = face;
+        s->faceYaw = face;
+    }
+    s->prevSpeed = s->speed;
+    s->speed = hypotf(p->x - s->lastX, p->z - s->lastZ) / dt;
+    s->lastX = p->x;
+    s->lastZ = p->z;
+
+    desiredClip(0, 9, p, s, dt, &clip, &t);
+    headlessClock += dt;
+    poseCharacter(s, clip, t, dt);
+
+    yaw = poseYaw(s, p);
+    bas = hurleyBasWorld(s, p, yaw);
+    rw = boneWorld(s, boneHandR, p->x, p->z, yaw);
+    if (game.ball_team == 0 && game.ball_player == 9) {
+        as[9] = *s;
+        ball = carriedBall(0, 9);
+    } else {
+        ball = (Vector3){ game.ball.x, game.ball.height, game.ball.z };
+    }
+    game = savedGame;
+
+    if (!ad->is_strike && p->action == GAME_ACT_SOLO) ad->pose_samples++;
+    ap[0] = p->x; ap[1] = 0.0f; ap[2] = p->z;
+    pp[0] = ball.x; pp[1] = ball.y; pp[2] = ball.z;
+    snprintf(jbuf, sizeof jbuf,
+             "{\"hurley_bas\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",
+             bas.x, bas.y, bas.z, rw.x, rw.y, rw.z);
+    if (ad->trace.active) {
+        am_sync_trace_add_sample(&ad->trace, sim_tick, sim_time, 1, s->clip, s->t, ap, pp, jbuf);
+    }
+    (void)frame;
+    return 1;
+}
+
+static int hur_adapter_eval(void *ctx, int frames_executed)
+{
+    HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
+    int ok = 1;
+    if (frames_executed != 150) ok = 0;
+    if (!ad->is_strike) {
+        if (ad->action_samples < 2 || ad->pose_samples != ad->action_samples ||
+            ad->g.players[0][9].action == GAME_ACT_SOLO)
+            ok = 0;
+    } else {
+        if (ad->release_count != 1) ok = 0;
+    }
+    if (ad->trace.active) am_sync_trace_close(&ad->trace);
+    return ok ? 0 : 1;
+}
+
+static int run_capture_harness_cli(int argc, char **argv)
+{
+    const char *asset = NULL;
+    const char *scenario = "solo_carry";
+    const char *mode = "default";
+    const char *trace_path = NULL;
+    const char *artifact_dir = NULL;
+    AMCaptureConfig cfg;
+    AMCaptureHooks hooks;
+    AMCaptureStats stats;
+    HurCaptureAdapter ad;
+    int rc;
+
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--model") == 0 && i + 1 < argc) asset = argv[++i];
+        else if (strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) scenario = argv[++i];
+        else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) mode = argv[++i];
+        else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) trace_path = argv[++i];
+        else if (strcmp(argv[i], "--artifacts") == 0 && i + 1 < argc) artifact_dir = argv[++i];
+    }
+    if (!asset) {
+        asset = (strcmp(mode, "fallback") == 0) ? "assets/hurler_home.glb" : "assets/hurler_squad.glb";
+    }
+    if (!load_hurler_model(asset)) {
+        fprintf(stderr, "Capture harness: failed to load hurler model %s\n", asset);
+        return 1;
+    }
+    am_capture_config_init(&cfg, "hurling", scenario, mode, 30, 150);
+    cfg.trace_path = trace_path;
+    cfg.artifact_dir = artifact_dir;
+    memset(&hooks, 0, sizeof hooks);
+    hooks.init_scenario = hur_adapter_init;
+    hooks.input_for_frame = hur_adapter_input;
+    hooks.step_sim = hur_adapter_step;
+    hooks.capture_pose = hur_adapter_pose;
+    hooks.evaluate_acceptance = hur_adapter_eval;
+    hooks.user_ctx = &ad;
+    rc = am_capture_run(&cfg, &hooks, &stats);
+    printf("capture_harness client=hurling scenario=%s mode=%s frames=%d samples=%d passed=%d\n",
+           scenario, mode, stats.frames_executed, stats.pose_samples, stats.acceptance_passed);
+    UnloadModelAnimations(anims, animCount);
+    return rc;
+}
+
 int main(int argc, char **argv)
 {
-    const char *asset = argc >= 2 ? argv[1] : "assets/hurler_home.glb";
+    const char *asset;
+    if (argc >= 2 && !strcmp(argv[1], "--capture-harness")) {
+        return run_capture_harness_cli(argc, argv);
+    }
+    asset = argc >= 2 ? argv[1] : "assets/hurler_home.glb";
     if (!load_hurler_model(asset)) {
         fprintf(stderr, "Failed to load hurler model: %s\n", asset);
         return 1;

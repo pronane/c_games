@@ -12,6 +12,7 @@
 #include "motion_cache.h"
 #include "action_motion.h"
 #include "release_visual.h"
+#include "capture_harness.h"
 #include "meshy_clips.h"
 #include "netplay.h"
 #include "gaa_netplay.h"
@@ -1980,6 +1981,8 @@ static GAReleaseVisual releaseVisual;
 static void motionBad(const char *msg);
 static int bounceReview, bouncePoseSamples, bounceActionSamples;
 static int carryReviewActive, carryReviewFrame, carryReviewSamples, carryReviewReleases;
+static AMSyncTraceWriter captureTrace;
+static int capturePrevAction = GAME_ACT_NONE;
 
 static float poseYaw(const AnimState *s, const GamePlayer *p)
 {
@@ -2106,6 +2109,13 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
         printf("CARRY_REVIEW launch frame=%d x=%.4f y=%.4f z=%.4f vx=%.4f vy=%.4f vz=%.4f\n",
                carryReviewFrame, g->ball.x, g->ball.height, g->ball.z,
                g->ball.velocity_x, g->ball.velocity_y, g->ball.velocity_z);
+    }
+    if (captureTrace.active && team == 0 && idx == 9) {
+        char meta[192];
+        snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+                 g->ball_team, g->ball_player, g->ball.in_flight);
+        am_sync_trace_add_event(&captureTrace, carryReviewFrame, (double)carryReviewFrame / 30.0,
+                                "release", action == GAME_ACT_HANDPASS ? "handpass" : "kick", team, idx, meta);
     }
     if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
         team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
@@ -3910,6 +3920,24 @@ static void drawWorld(float dt)
             if (p->action == GAME_ACT_BOUNCE) ++bouncePoseSamples;
         }
     }
+    if (captureTrace.active && carryReviewFrame >= 1) {
+        const GamePlayer *p = &game.players[0][9];
+        const AnimState *s = &as[9];
+        int drawn = poseDrawnThisFrame(s) && boneHandL >= 0 && boneHandR >= 0;
+        float yaw = poseYaw(s, p);
+        float ap[3] = { p->x, 0.0f, p->z };
+        float pp[3] = { ballDrawPos.x, ballDrawPos.y, ballDrawPos.z };
+        char jbuf[320] = "{}";
+        if (drawn) {
+            Vector3 l = boneWorld(s, boneHandL, p->x, p->z, yaw);
+            Vector3 r = boneWorld(s, boneHandR, p->x, p->z, yaw);
+            snprintf(jbuf, sizeof jbuf,
+                     "{\"left_wrist\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",
+                     l.x, l.y, l.z, r.x, r.y, r.z);
+        }
+        am_sync_trace_add_sample(&captureTrace, carryReviewFrame, (double)carryReviewFrame / 30.0,
+                                 drawn, s->poseClip, s->t, ap, pp, jbuf);
+    }
     drawBallLit(ballDrawPos);
     drawWeatherFX(cam, (float)GetTime());
 }
@@ -4982,6 +5010,16 @@ static void shotScriptCarryReview(int frame, int *state, int *introDemo)
         bounceReview = getenv("GF_BOUNCE_REVIEW") != NULL;
         bouncePoseSamples = bounceActionSamples = 0;
         carryReviewActive = !bounceReview; carryReviewSamples = carryReviewReleases = 0;
+        capturePrevAction = GAME_ACT_NONE;
+        {
+            const char *tracePath = getenv("GF_CAPTURE_TRACE");
+            if (tracePath && *tracePath) {
+                am_sync_trace_open(&captureTrace, tracePath, "gaelic_football",
+                                   bounceReview ? "moving_bounce" : "carry_handpass",
+                                   useMeshy ? "default" : "fallback", 30, 30,
+                                   "{\"max_tick_gap\": 1, \"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true}");
+            }
+        }
         if (bounceReview) printf("BOUNCE_REVIEW begin clip=%d duration=%.6f\n",
                                  ACTION_CLIPS[GAME_ACT_BOUNCE].clip, game_action_duration(GAME_ACT_BOUNCE));
         printf("CARRY_REVIEW begin handpass_contact=%.6f duration=%.6f\n",
@@ -5005,10 +5043,12 @@ static void shotScriptCarryReview(int frame, int *state, int *introDemo)
         printf("BOUNCE_REVIEW end action_samples=%d pose_samples=%d\n", bounceActionSamples, bouncePoseSamples);
         if (bounceActionSamples < 2 || bouncePoseSamples != bounceActionSamples || game.players[0][9].action == GAME_ACT_BOUNCE)
             motionBad("bounce review missing complete action or drawn pose samples");
+        am_sync_trace_close(&captureTrace);
         fflush(stdout); motionDone = 1;
     } else if (frame == 150) {
         printf("CARRY_REVIEW end releases=%d samples=%d\n", carryReviewReleases, carryReviewSamples);
         if (carryReviewReleases != 1 || carryReviewSamples < 4) motionBad("carry review missing release or drawn pose samples");
+        am_sync_trace_close(&captureTrace);
         fflush(stdout); motionDone = 1;
     }
 }
@@ -5909,6 +5949,24 @@ int main(int argc, char **argv)
                     simPrevValid = 0;
                     simRenderAlpha = 1.0f;
                     game_update(&game, in, dt);
+                    if (captureTrace.active) {
+                        const GamePlayer *cp = &game.players[0][9];
+                        const char *aname = cp->action == GAME_ACT_BOUNCE ? "bounce" :
+                                            cp->action == GAME_ACT_HANDPASS ? "handpass" : "other";
+                        char meta[192];
+                        snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+                                 game.ball_team, game.ball_player, game.ball.in_flight);
+                        if (capturePrevAction == GAME_ACT_NONE && cp->action != GAME_ACT_NONE) {
+                            am_sync_trace_add_event(&captureTrace, frame, (double)frame / 30.0,
+                                                    "action_start", aname, 0, 9, meta);
+                        } else if (capturePrevAction != GAME_ACT_NONE && cp->action == GAME_ACT_NONE) {
+                            const char *pname = capturePrevAction == GAME_ACT_BOUNCE ? "bounce" :
+                                                capturePrevAction == GAME_ACT_HANDPASS ? "handpass" : "other";
+                            am_sync_trace_add_event(&captureTrace, frame, (double)frame / 30.0,
+                                                    "action_end", pname, 0, 9, meta);
+                        }
+                        capturePrevAction = cp->action;
+                    }
                 } else {
                     GameState pre = game;
                     int steps = game_step_fixed(&game, &in, (local2P && !ai) ? &in2 : NULL, dt, &simAccum);
@@ -6115,18 +6173,14 @@ int main(int argc, char **argv)
             int rw = GetRenderWidth(), rh = GetRenderHeight();
             unsigned char *px;
             if (!motionMp4 && frame == 1) {
-                char cmd[640];
-                snprintf(cmd, sizeof cmd,
-                         "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r %d -i - "
-                         "-vf scale=960:540 -c:v libx264 -pix_fmt yuv420p -movflags +faststart \"%s\"",
-                         rw, rh, (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) ? kickReviewFps() : 30, recordMotion);
-                motionMp4 = popen(cmd, "w");
+                int rfps = (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) ? kickReviewFps() : 30;
+                motionMp4 = am_capture_open_video_pipe(recordMotion, rw, rh, rfps);
             }
             px = rlReadScreenPixels(rw, rh);
-            if (motionMp4 && px) fwrite(px, 1, (size_t)rw * rh * 4, motionMp4);
+            if (motionMp4 && px) am_capture_write_rgba(motionMp4, px, rw, rh);
             RL_FREE(px);
         }
-        if (motionDone && motionMp4) { pclose(motionMp4); motionMp4 = NULL; }
+        if (motionDone && motionMp4) { am_capture_close_video_pipe(motionMp4); motionMp4 = NULL; }
 #endif
         if (motionDone) { CloseWindow(); exit(motionFail ? 2 : 0); }
     }

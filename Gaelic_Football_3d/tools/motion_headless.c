@@ -1426,10 +1426,317 @@ static int validate_bounce_lean_and_contact(void)
     return 1;
 }
 
+typedef struct {
+    GameState g;
+    AnimState s;
+    AMSyncTraceWriter trace;
+    int is_bounce;
+    int prev_action;
+    int action_samples;
+    int pose_samples;
+    int release_count;
+    int cur_frame;
+} GFCaptureAdapter;
+
+static void gf_adapter_on_release(const GameState *g, int team, int player, int action, void *user)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)user;
+    char meta[192];
+    if (!ad || team != 0 || player != 9) return;
+    ad->release_count++;
+    snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+             g->ball_team, g->ball_player, g->ball.in_flight);
+    am_sync_trace_add_event(&ad->trace, ad->cur_frame, (double)ad->cur_frame / 30.0,
+                            "release", action == GAME_ACT_HANDPASS ? "handpass" : "kick",
+                            team, player, meta);
+}
+
+static int gf_adapter_init(void *ctx, const AMCaptureConfig *cfg)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    const char *exp_json;
+    memset(ad, 0, sizeof *ad);
+    ad->is_bounce = (cfg->scenario_id && strcmp(cfg->scenario_id, "moving_bounce") == 0);
+    ad->prev_action = GAME_ACT_NONE;
+    useMeshy = (cfg->mode_id && strcmp(cfg->mode_id, "fallback") == 0) ? 0 : 1;
+    bounceReview = ad->is_bounce;
+    haveModel = 1;
+    detectContacts();
+    detectJogDirection();
+    initActionMetadata();
+    buildMotionDatabase(NULL);
+    buildActionDatabase();
+
+    game_init(&ad->g);
+    ad->g.enforce_three_v_three = 0;
+    ad->g.ai_support = 1;
+    game_start_half(&ad->g, 1);
+    ad->g.restart_pending = 0;
+    ad->g.restart_type = GAME_RESTART_NONE;
+    ad->g.players[0][9].x = 70.0f;
+    ad->g.players[0][9].z = 42.0f;
+    ad->g.players[0][9].facing_x = 1.0f;
+    ad->g.players[0][9].facing_z = 0.0f;
+    ad->g.ball_team = 0;
+    ad->g.ball_player = 9;
+    ad->g.ball.in_flight = 0;
+    ad->g.on_release = gf_adapter_on_release;
+    ad->g.user = ad;
+    game_select_player(&ad->g, 9);
+
+    memset(&ad->s, 0, sizeof ad->s);
+    ad->s.clip = C_IDLE;
+    ad->s.prevClip = -1;
+    ad->s.blend = 1.0f;
+    ad->s.lastX = ad->g.players[0][9].x;
+    ad->s.lastZ = ad->g.players[0][9].z;
+
+    if (ad->is_bounce) {
+        exp_json =
+            "{\"max_tick_gap\": 1, \"max_time_skew_s\": 0.0025, "
+            "\"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true, "
+            "\"min_pose_drawn_ratio\": 1.0, "
+            "\"required_events\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"bounce\", \"min_count\": 1, \"max_count\": 1}, "
+            "{\"event_type\": \"action_end\", \"action\": \"bounce\", \"min_count\": 1, \"max_count\": 1}"
+            "], "
+            "\"contact_windows\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"bounce\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": 0.0, \"max_offset_s\": 0.04, \"max_dist_m\": 0.28, \"require_sample_in_window\": true}, "
+            "{\"event_type\": \"action_end\", \"action\": \"bounce\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": -0.04, \"max_offset_s\": 0.04, \"max_dist_m\": 0.35, \"require_sample_in_window\": true}"
+            "]}";
+    } else {
+        exp_json =
+            "{\"max_tick_gap\": 1, \"max_time_skew_s\": 0.0025, "
+            "\"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true, "
+            "\"min_pose_drawn_ratio\": 1.0, "
+            "\"required_events\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"handpass\", \"min_count\": 1, \"max_count\": 1}, "
+            "{\"event_type\": \"release\", \"action\": \"handpass\", \"min_count\": 1, \"max_count\": 1}"
+            "], "
+            "\"contact_windows\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"handpass\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": 0.0, \"max_offset_s\": 0.04, \"max_dist_m\": 0.32, \"require_sample_in_window\": true}, "
+            "{\"event_type\": \"release\", \"action\": \"handpass\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": -0.04, \"max_offset_s\": 0.04, \"max_dist_m\": 0.45, \"require_sample_in_window\": true}"
+            "]}";
+    }
+
+    if (cfg->trace_path && *cfg->trace_path) {
+        if (am_sync_trace_open(&ad->trace, cfg->trace_path, cfg->client_id, cfg->scenario_id,
+                               cfg->mode_id, cfg->fps, cfg->fps, exp_json) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static void gf_adapter_input(void *ctx, int frame, AMCaptureInputFrame *out)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    GameInput gi;
+    bounceReview = ad->is_bounce;
+    gi = carryReviewInput(frame);
+    out->move_x = gi.move_x;
+    out->move_z = gi.move_z;
+    out->sprint = gi.sprint;
+    out->pass_btn = gi.handpass;
+    out->shoot_btn = gi.kick;
+    out->secondary_btn = gi.bounce;
+}
+
+static int gf_adapter_step(void *ctx, int frame, const AMCaptureInputFrame *in, float dt)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    GameInput gi = {0};
+    int ev_logged = 0;
+    const GamePlayer *p;
+    gi.move_x = in->move_x;
+    gi.move_z = in->move_z;
+    gi.sprint = in->sprint;
+    gi.handpass = in->pass_btn;
+    gi.kick = in->shoot_btn;
+    gi.bounce = in->secondary_btn;
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if (t == 0 && i == 9) continue;
+        ad->g.players[t][i].x = 4.0f + (float)i;
+        ad->g.players[t][i].z = t ? 4.0f : 80.0f;
+        ad->g.players[t][i].action = GAME_ACT_NONE;
+    }
+    ad->cur_frame = frame;
+    game_update(&ad->g, gi, dt);
+    p = &ad->g.players[0][9];
+    if (ad->trace.active) {
+        const char *aname = p->action == GAME_ACT_BOUNCE ? "bounce" :
+                            p->action == GAME_ACT_HANDPASS ? "handpass" : "none";
+        char meta[192];
+        snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+                 ad->g.ball_team, ad->g.ball_player, ad->g.ball.in_flight);
+        if (ad->prev_action == GAME_ACT_NONE && p->action != GAME_ACT_NONE) {
+            am_sync_trace_add_event(&ad->trace, frame, (double)frame / 30.0,
+                                    "action_start", aname, 0, 9, meta);
+            ev_logged++;
+        } else if (ad->prev_action != GAME_ACT_NONE && p->action == GAME_ACT_NONE) {
+            const char *pname = ad->prev_action == GAME_ACT_BOUNCE ? "bounce" :
+                                ad->prev_action == GAME_ACT_HANDPASS ? "handpass" : "none";
+            am_sync_trace_add_event(&ad->trace, frame, (double)frame / 30.0,
+                                    "action_end", pname, 0, 9, meta);
+            ev_logged++;
+        }
+    }
+    if (ad->is_bounce && p->action == GAME_ACT_BOUNCE) {
+        ad->action_samples++;
+        if (ad->g.ball_team != 0 || ad->g.ball_player != 9 || ad->g.ball.in_flight) return -1;
+    }
+    ad->prev_action = p->action;
+    return ev_logged;
+}
+
+static int gf_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    const GamePlayer *p = &ad->g.players[0][9];
+    AnimState *s = &ad->s;
+    GameState savedGame = game;
+    int clip = C_IDLE;
+    float t = 0.0f;
+    float dt = 1.0f / 30.0f;
+    float yaw;
+    Vector3 lw, rw, ball;
+    char jbuf[320];
+    float ap[3], pp[3];
+
+    game = ad->g;
+    {
+        float face = yawOf(p->facing_x, p->facing_z);
+        if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
+        s->bodyYaw = face;
+        s->faceYaw = face;
+    }
+    s->prevSpeed = s->speed;
+    s->speed = hypotf(p->x - s->lastX, p->z - s->lastZ) / dt;
+    s->lastX = p->x;
+    s->lastZ = p->z;
+
+    desiredClip(0, 9, p, s, dt, &clip, &t);
+    {
+        float w = updatePoseBlend(s, clip, t, dt);
+        sampleBlendedPose(s, clip, t, w);
+        balanceTorso(s, clip);
+        if (bonePelvis >= 0) {
+            float targetY = s->pose[bonePelvis].translation.y;
+            float smoothY = targetY;
+            if (dt > 0.0f && s->hipInertialY.active &&
+                am_inertial_advance(&s->hipInertialY, targetY, dt, 0.08f, &smoothY)) {
+                float dy = Clamp(smoothY - targetY, -0.05f, 0.05f);
+                for (int b = 0; b < MODEL_BONECOUNT(model); b++)
+                    s->pose[b].translation.y += dy;
+            }
+            s->lastPelvisY = s->pose[bonePelvis].translation.y;
+        }
+        shapeRunningTorso(s, clip, dt);
+        applyContactAndShieldPose(s, dt);
+        assistJogArms(s, clip);
+        relaxJogHands(s, clip, dt);
+        cradleBall(s, clip);
+        clearHandpassFingers(s);
+        lengthenStride(s);
+        plantFeet(s, dt);
+        coordinateTurn(s);
+        s->poseValid = 1;
+        s->poseClip = clip;
+    }
+    worldDrawSerial++;
+    s->poseDrawSerial = worldDrawSerial;
+
+    yaw = poseYaw(s, p);
+    lw = boneWorld(s, boneHandL, p->x, p->z, yaw);
+    rw = boneWorld(s, boneHandR, p->x, p->z, yaw);
+    if (game.ball_team == 0 && game.ball_player == 9) {
+        as[9] = *s;
+        ball = carriedBall(0, 9);
+    } else {
+        ball = (Vector3){ game.ball.x, game.ball.height, game.ball.z };
+    }
+    game = savedGame;
+
+    if (ad->is_bounce && p->action == GAME_ACT_BOUNCE) ad->pose_samples++;
+    ap[0] = p->x; ap[1] = 0.0f; ap[2] = p->z;
+    pp[0] = ball.x; pp[1] = ball.y; pp[2] = ball.z;
+    snprintf(jbuf, sizeof jbuf,
+             "{\"left_wrist\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",
+             lw.x, lw.y, lw.z, rw.x, rw.y, rw.z);
+    if (ad->trace.active) {
+        am_sync_trace_add_sample(&ad->trace, sim_tick, sim_time, 1, s->poseClip, s->t, ap, pp, jbuf);
+    }
+    (void)frame;
+    return 1;
+}
+
+static int gf_adapter_eval(void *ctx, int frames_executed)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    int ok = 1;
+    if (frames_executed != 150) ok = 0;
+    if (ad->is_bounce) {
+        if (ad->action_samples < 2 || ad->pose_samples != ad->action_samples ||
+            ad->g.players[0][9].action == GAME_ACT_BOUNCE)
+            ok = 0;
+    } else {
+        if (ad->release_count != 1) ok = 0;
+    }
+    if (ad->trace.active) am_sync_trace_close(&ad->trace);
+    return ok ? 0 : 1;
+}
+
+static int run_capture_harness_cli(int argc, char **argv)
+{
+    const char *asset = "assets/models/gaelic_player.glb";
+    const char *scenario = "moving_bounce";
+    const char *mode = "default";
+    const char *trace_path = NULL;
+    const char *artifact_dir = NULL;
+    AMCaptureConfig cfg;
+    AMCaptureHooks hooks;
+    AMCaptureStats stats;
+    GFCaptureAdapter ad;
+    int rc;
+
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--model") == 0 && i + 1 < argc) asset = argv[++i];
+        else if (strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) scenario = argv[++i];
+        else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) mode = argv[++i];
+        else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) trace_path = argv[++i];
+        else if (strcmp(argv[i], "--artifacts") == 0 && i + 1 < argc) artifact_dir = argv[++i];
+    }
+    if (!load_model_animation(asset)) {
+        fprintf(stderr, "Capture harness: failed to load model %s\n", asset);
+        return 1;
+    }
+    am_capture_config_init(&cfg, "gaelic_football", scenario, mode, 30, 150);
+    cfg.trace_path = trace_path;
+    cfg.artifact_dir = artifact_dir;
+    memset(&hooks, 0, sizeof hooks);
+    hooks.init_scenario = gf_adapter_init;
+    hooks.input_for_frame = gf_adapter_input;
+    hooks.step_sim = gf_adapter_step;
+    hooks.capture_pose = gf_adapter_pose;
+    hooks.evaluate_acceptance = gf_adapter_eval;
+    hooks.user_ctx = &ad;
+    rc = am_capture_run(&cfg, &hooks, &stats);
+    printf("capture_harness client=gaelic_football scenario=%s mode=%s frames=%d samples=%d passed=%d\n",
+           scenario, mode, stats.frames_executed, stats.pose_samples, stats.acceptance_passed);
+    UnloadModelAnimations(anims, animCount);
+    return rc;
+}
+
 int main(int argc, char **argv)
 {
     const char *asset, *cache;
     ActionClip legacyKick = ACTION_CLIPS[GAME_ACT_KICK];
+    if (argc >= 2 && !strcmp(argv[1], "--capture-harness")) {
+        return run_capture_harness_cli(argc, argv);
+    }
     if ((argc==5 || argc==6 || argc==9 || argc==10 || argc==11 || argc==12 || argc==13) && !strcmp(argv[1],"--export-grip-poses")) {
         float clearance=0, follow=0, curl=0; Vector3 offset={0}; char *end=NULL; int replant=0, coherent=0;
         if (argc>=6) { clearance=strtof(argv[5],&end); if (end==argv[5] || *end || !isfinite(clearance) || clearance<.012f || clearance>.06f) { fprintf(stderr,"Invalid grip clearance\n"); return 1; } }
