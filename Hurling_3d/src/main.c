@@ -187,6 +187,7 @@ static double tSkin, tUpdate, tWorld, tHud, tSwap, tFrame;
 static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
+static int benchMode = 0;        /* --bench active: preserve fixed 2-half benchmark timing */
 static int skinnedThisFrame = 0;
 static Camera3D cam;
 
@@ -2714,9 +2715,9 @@ static void newMatch(void)
     game.ai_support = 1;                  /* v3.2 support runs + marking */
     game.use_role_profiles = 1;
     game.advantage_enabled = 1;
-    game.throw_in_enforce = 1;
-    game.extra_time_enabled = 1;
-    game.auto_subs_enabled = 1;
+    game.throw_in_enforce = !benchMode;
+    game.extra_time_enabled = !benchMode;
+    game.auto_subs_enabled = !benchMode;
     game.pass_assist_mode = passAssistMode;
     simAccum = 0.0f;
     simPrevValid = 0;
@@ -3637,7 +3638,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, skipIntro = 1;
+        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
             GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;

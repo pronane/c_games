@@ -252,6 +252,7 @@ static double tSkin, tUpdate, tWorld, tHud, tSwap, tFrame;
 static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
+static int benchMode = 0;        /* --bench active: preserve fixed 2-half benchmark timing */
 static int skinnedThisFrame = 0;
 static Camera3D cam;
 
@@ -3758,9 +3759,9 @@ static void newMatch(void)
     game.keeper_sweeper = 1;              /* #585 sweeper keeper inside 20m */
     game.shoulder_barge = 1;              /* #585 shoulder barge & stumble physics */
     game.advantage_enabled = 1;           /* #586 referee advantage window + call-back */
-    game.throw_in_enforce = 1;            /* #602 throw-in early-entry infringement */
-    game.extra_time_enabled = 1;          /* #602 2x10 min extra time + 11m shootout */
-    game.auto_subs_enabled = 1;           /* #602 fresh-legs tactical bench subs */
+    game.throw_in_enforce = !benchMode;   /* #602 throw-in early-entry infringement */
+    game.extra_time_enabled = !benchMode; /* #602 2x10 min extra time + 11m shootout */
+    game.auto_subs_enabled = !benchMode;  /* #602 fresh-legs tactical bench subs */
     game.pass_assist_mode = passAssistMode;
     simAccum = 0.0f;
     simPrevValid = 0;
@@ -4855,7 +4856,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, skipIntro = 1;
+        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
             GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
