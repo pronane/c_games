@@ -148,7 +148,7 @@ static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneH
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
 static int boneMidL = -1, boneMidR = -1, boneThumbL = -1, boneThumbR = -1;
 static int boneThighL = -1, boneThighR = -1, boneCalfL = -1, boneCalfR = -1, boneToeL = -1, boneToeR = -1;
-static int clipBounce = -1;       /* optional; the shipped GLB has no bounce take */
+static int clipBounce = -1;       /* dedicated bounce clip ("bounce" or "mz_bounce") */
 static int actionFoot[GAME_ACT_COUNT];      /* bone index of the kicking foot */
 static float actionContactClip[GAME_ACT_COUNT];
 static Vector3 actionContactPos[GAME_ACT_COUNT];   /* model-space contact bone position */
@@ -214,6 +214,10 @@ typedef struct {
     float faceYaw, bodyYaw;        /* facing, and the hips which trail it through a turn */
     int yawInit;
     float turnRate;                /* |delta facing| / dt, rad/s */
+    float signedTurnRate;          /* signed delta facing / dt, rad/s (for turn banking) */
+    float turnBank;                /* smoothed lateral torso/pelvis bank angle, rad */
+    float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
+    float shieldWeight;            /* smoothed ball-shielding stance blend */
     float runPhase;
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
@@ -674,14 +678,21 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     int carrying = game.ball_team == team && game.ball_player == idx;
     int keeper = idx == 0;
     s->useBounce = 0;
-    if (p->action == GAME_ACT_BOUNCE && clipBounce >= 0 && s->speed < 1.15f) {
-        /* The Gaelic bounce take is a near-stand with a hand dip, not a running bounce.
-         * Use it only when he has almost stopped. A running bounce stays on the carry cycle. */
+    if (p->action == GAME_ACT_BOUNCE && clipBounce >= 0 && (useMeshy || s->speed < 1.15f)) {
+        /* Dedicated GAA bounce clip (running mz_bounce or stationary bounce take). */
         float n = (float)(ANIM_FRAMES(anims[clipBounce]) - 1) / ANIM_FPS;
         float dur = game_action_duration(GAME_ACT_BOUNCE);
-        float u = dur > 0.05f ? p->action_time / dur : 0.0f;
-        *clip = C_IDLE;
-        *t = fminf(fmaxf(u, 0.0f) * n, n > 0.02f ? n - 0.02f : 0.0f);
+        float u = dur > 0.05f ? Clamp(p->action_time / dur, 0.0f, 1.0f) : 0.0f;
+        float s0 = 0.0f, s1 = n > 0.02f ? n - 0.02f : 0.0f;
+        if (useMeshy && ACTION_CLIPS[GAME_ACT_BOUNCE].clip >= C_MZ_0 && clipIdx[ACTION_CLIPS[GAME_ACT_BOUNCE].clip] == clipBounce) {
+            s0 = ACTION_CLIPS[GAME_ACT_BOUNCE].start;
+            s1 = fminf(n > 0.02f ? n - 0.02f : 0.0f,
+                       fmaxf(ACTION_CLIPS[GAME_ACT_BOUNCE].end * 1.35f, s0 + 0.55f));
+            *clip = ACTION_CLIPS[GAME_ACT_BOUNCE].clip;
+        } else {
+            *clip = C_IDLE;
+        }
+        *t = fminf(s0 + u * fmaxf(0.05f, s1 - s0), n > 0.02f ? n - 0.02f : 0.0f);
         s->useBounce = 1;
         return;
     }
@@ -721,8 +732,10 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         return;
     }
     if (p->stumble_time > 0.0f && !carrying) {
-        *clip = C_SIDESTEP;
-        *t = fmodf(0.35f + p->stumble_time * 1.6f, clipLen(C_SIDESTEP));
+        int stClip = (C_STUMBLE < C_COUNT && clipIdx[C_STUMBLE] >= 0) ? C_STUMBLE : C_SIDESTEP;
+        float sl = clipLen(stClip);
+        *clip = stClip;
+        *t = fmodf(0.25f + p->stumble_time * 1.4f, sl > 0.05f ? sl : 0.5f);
         return;
     }
     if (celebT > 0 && team == celebTeam && idx == celebIdx && !carrying) {
@@ -1577,22 +1590,43 @@ static void rotateSubtreeAboutBone(Transform *pose, int root, Quaternion q)
         pose[b].rotation = QuaternionNormalize(QuaternionMultiply(q, pose[b].rotation));
     }
 }
-static void shapeRunningTorso(AnimState *s, int clip)
+static void shapeRunningTorso(AnimState *s, int clip, float dt)
 {
     int idx = (int)(s - as), team, pi, carrying;
     const GamePlayer *p;
-    float speedW, lead, twist;
+    float speedW, lead, twist, targetBank, accelPitch;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || s->useBounce ||
-        (clip != C_JOG && clip != C_RUN && clip != C_RUN_BALL) ||
+        (clip != C_JOG && clip != C_RUN && clip != C_RUN_BALL && clip != C_SIDESTEP) ||
         boneSpine1 < 0 || boneSpine < 0 || boneHead < 0 || bonePelvis < 0 ||
-        boneCalfL < 0 || boneCalfR < 0) return;
+        boneCalfL < 0 || boneCalfR < 0) {
+        if (s) s->turnBank = am_smooth(s->turnBank, 0.0f, dt, 0.10f);
+        return;
+    }
     team = idx / GAME_TEAM_SIZE;
     pi = idx % GAME_TEAM_SIZE;
     p = &game.players[team][pi];
-    if (p->action != GAME_ACT_NONE || p->jump_time > 0.0f) return;
+    if (p->action != GAME_ACT_NONE || p->jump_time > 0.0f) {
+        s->turnBank = am_smooth(s->turnBank, 0.0f, dt, 0.08f);
+        return;
+    }
     carrying = game.ball_team == team && game.ball_player == pi;
     speedW = am_smoothstep((s->speed - 0.8f) / 1.4f);
-    if (speedW <= 0.0f) return;
+    if (speedW <= 0.0f) {
+        s->turnBank = am_smooth(s->turnBank, 0.0f, dt, 0.10f);
+        return;
+    }
+    /* Dynamic turn lean & sprint acceleration pitch. */
+    targetBank = Clamp(-s->signedTurnRate * speedW * 0.048f, -0.22f, 0.22f);
+    s->turnBank = am_smooth(s->turnBank, targetBank, dt, 0.08f);
+    if (fabsf(s->turnBank) > 1e-4f) {
+        rotateSubtreeAboutBone(s->pose, bonePelvis, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, s->turnBank * 0.30f));
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, s->turnBank * 0.70f));
+        rotateSubtreeAboutBone(s->pose, boneHead, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -s->turnBank * 0.45f));
+    }
+    accelPitch = Clamp(s->accel * 0.014f, -0.06f, 0.08f) * speedW;
+    if (fabsf(accelPitch) > 1e-4f)
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, accelPitch));
+    if (clip == C_SIDESTEP) return;
     if (clip == C_JOG) {
         float currentLean = s->pose[boneHead].translation.z - s->pose[bonePelvis].translation.z;
         if (currentLean < 0.22f) {
@@ -1614,6 +1648,41 @@ static void shapeRunningTorso(AnimState *s, int clip)
             rotateSubtreeAboutBone(s->pose, boneArmUL, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, armAng));
             rotateSubtreeAboutBone(s->pose, boneArmUR, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, -armAng));
         }
+    }
+}
+static void applyContactAndShieldPose(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), team, pi;
+    const GamePlayer *p;
+    float stumbleTarget;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneSpine1 < 0 || boneSpine < 0 || boneHead < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    p = &game.players[team][pi];
+    stumbleTarget = (p->stumble_time > 0.0f) ? Clamp(p->stumble_time / 0.30f, 0.25f, 1.0f) : 0.0f;
+    s->contactWeight = am_smooth(s->contactWeight, stumbleTarget, dt, 0.055f);
+    s->shieldWeight = am_smooth(s->shieldWeight, p->shielding ? 1.0f : 0.0f, dt, 0.065f);
+    if (s->contactWeight > 0.01f) {
+        float sideSign = (s->pairSync.active && wrapAngle(s->pairSync.anchor_yaw_rad - s->bodyYaw) >= 0.0f) ? -1.0f : 1.0f;
+        float roll = sideSign * 0.24f * s->contactWeight;
+        float pitch = -0.14f * s->contactWeight;
+        float yaw = sideSign * 0.18f * s->contactWeight;
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, roll));
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, pitch));
+        rotateSubtreeAboutBone(s->pose, boneSpine, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, yaw));
+        rotateSubtreeAboutBone(s->pose, boneHead, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -roll * 0.55f));
+    }
+    if (s->shieldWeight > 0.01f) {
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, 0.28f * s->shieldWeight));
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, 0.14f * s->shieldWeight));
+        rotateSubtreeAboutBone(s->pose, boneSpine, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -0.14f * s->shieldWeight));
+        rotateSubtreeAboutBone(s->pose, boneHead, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, -0.22f * s->shieldWeight));
+    }
+    if ((p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_TRIP) && s->pairSync.active) {
+        float relYaw = Clamp(wrapAngle(s->pairSync.anchor_yaw_rad - s->bodyYaw), -0.35f, 0.35f);
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, 0.16f));
+        if (fabsf(relYaw) > 0.02f)
+            rotateSubtreeAboutBone(s->pose, boneSpine, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, relYaw * 0.45f));
     }
 }
 static void coordinateTurn(AnimState *s)
@@ -1682,7 +1751,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         tSkin += GetTime() - t0;
         return;
     }
-    poseOverride = (s->useBounce && clipBounce >= 0) ? clipBounce : -1;
+    poseOverride = (s->useBounce && clipBounce >= 0 && clip == C_IDLE) ? clipBounce : -1;
     float w = updatePoseBlend(s, clip, t, dt);
 #if RAYLIB_VERSION_MAJOR >= 6
     /* Raylib 6's UpdateModelAnimation writes CPU-skinned vertices into the
@@ -1728,7 +1797,8 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         }
         s->lastPelvisY = s->pose[bonePelvis].translation.y;
     }
-    shapeRunningTorso(s, clip);
+    shapeRunningTorso(s, clip, dt);
+    applyContactAndShieldPose(s, dt);
     assistJogArms(s, clip);
     relaxJogHands(s, clip, dt);
     cradleBall(s, clip);
@@ -1957,11 +2027,17 @@ static Vector3 carriedBall(int team, int idx)
         if (u < 0.68f) return at;
         return Vector3Lerp(at, hands, (u - 0.68f) / 0.32f);
     }
-    case GAME_ACT_BOUNCE: {        /* thrown down just ahead, returns to the chest */
+    case GAME_ACT_BOUNCE: {        /* driven down under the bouncing hand, returns cleanly to the chest */
         float d = game_action_duration(GAME_ACT_BOUNCE);
-        Vector3 ground = Vector3Add(W(p->x, BALL_R, p->z), Vector3Scale(f, 0.9f));
-        u = p->action_time / d;
-        if (u < 0.4f) return Vector3Lerp(hold, ground, (u / 0.4f) * (u / 0.4f));
+        Vector3 bounceHand = boneHandR >= 0 ? boneWorld(s, boneHandR, p->x, p->z, yaw) : hold;
+        Vector3 right = { f.z, 0.0f, -f.x };
+        Vector3 ground = Vector3Add(W(p->x, BALL_R, p->z), Vector3Add(Vector3Scale(f, 0.55f), Vector3Scale(right, -0.14f)));
+        if (s->poseValid && boneHandR >= 0) {
+            ground.x = Lerp(ground.x, bounceHand.x + f.x * 0.22f, 0.65f);
+            ground.z = Lerp(ground.z, bounceHand.z + f.z * 0.22f, 0.65f);
+        }
+        u = d > 0.05f ? Clamp(p->action_time / d, 0.0f, 1.0f) : 0.0f;
+        if (u < 0.4f) return Vector3Lerp(bounceHand, ground, (u / 0.4f) * (u / 0.4f));
         return Vector3Lerp(ground, hands, sqrtf((u - 0.4f) / 0.6f));
     }
     case GAME_ACT_KICKOUT: case GAME_ACT_GROUND_KICK: {
@@ -3727,7 +3803,8 @@ static void drawWorld(float dt)
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (p->action == GAME_ACT_DIVE) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
-            s->turnRate = dt > 0 ? fabsf(wrapAngle(face - s->faceYaw)) / dt : 0;
+            s->signedTurnRate = dt > 0 ? wrapAngle(face - s->faceYaw) / dt : 0;
+            s->turnRate = fabsf(s->signedTurnRate);
             s->faceYaw = face;
             err = wrapAngle(face - s->bodyYaw);
             maxw = (s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
@@ -4175,10 +4252,10 @@ static void onlineBeginSession(int mode)
     }
     if (mode == 1) {
         Np_Create(npClient);
-        snprintf(onlineStatus, sizeof onlineStatus, "Creating room on %s...", onlineServerUrl);
+        snprintf(onlineStatus, sizeof onlineStatus, "Creating room on %.120s...", onlineServerUrl);
     } else if (mode == 2) {
         Np_Quick(npClient);
-        snprintf(onlineStatus, sizeof onlineStatus, "Searching quick match on %s...", onlineServerUrl);
+        snprintf(onlineStatus, sizeof onlineStatus, "Searching quick match on %.120s...", onlineServerUrl);
     } else {
         Np_Join(npClient, onlineRoomCode);
         snprintf(onlineStatus, sizeof onlineStatus, "Joining room %s...", onlineRoomCode);
@@ -5403,7 +5480,9 @@ int main(int argc, char **argv)
         model = LoadModel(playerGlb);
         anims = LoadModelAnimations(playerGlb, &animCount);
         for (int i = 0; i < animCount; i++) {
-            if (strcmp(anims[i].name, "bounce") == 0 && IsModelAnimationValid(model, anims[i])) clipBounce = i;
+            if ((strcmp(anims[i].name, "bounce") == 0 ||
+                 (clipBounce < 0 && strcmp(anims[i].name, "mz_bounce") == 0)) &&
+                IsModelAnimationValid(model, anims[i])) clipBounce = i;
             for (int k = 0; k < C_COUNT; k++)
                 if (CLIP_NAMES[k][0] && strcmp(anims[i].name, CLIP_NAMES[k]) == 0 && IsModelAnimationValid(model, anims[i])) clipIdx[k] = i;
         }

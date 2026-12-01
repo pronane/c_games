@@ -8,6 +8,7 @@
 #include "raymath.h"
 #include "game.h"
 #include "motion_bridge.h"
+#include "release_visual.h"
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
@@ -50,6 +51,8 @@ static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define BALL_R GAME_BALL_REST
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
+#define GA_LEG_MAX_REACH 0.97f
+#define GA_LEG_MAX_STRIDE_SCALE 1.75f
 #define SIN_BIN_REAL (600.0f * HALF_SECONDS / 2100.0f)   /* 10 match minutes in real seconds */
 
 /* ---- clips ------------------------------------------------------------- */
@@ -170,17 +173,38 @@ typedef struct {
     float faceYaw, bodyYaw;        /* facing, and the hips which trail it through a turn */
     int yawInit;
     float turnRate;                /* |delta facing| / dt, rad/s */
+    float signedTurnRate;          /* signed turn rate, rad/s */
+    float turnBank;                /* smoothed torso/pelvis turn banking */
+    float contactWeight;           /* smoothed shoulder/hook/block/stumble blend */
     float runPhase;
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
+    float plantWeight[2];
+    AMInertialState hipInertialY;  /* C1 vertical pelvis transition smoothing */
+    float lastPelvisY;
+    AMPairedContact pairSync;      /* paired shoulder/hook/block/tackle timing anchor */
+    int pairRole;
     int lastAction;
+    double poseTime;
+    unsigned int poseDrawSerial;
+    Vector3 cradleCenter;
+    int cradleValid;
     float grassStain;
     int poseValid;
 } AnimState;
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
 static AnimState as[N_CHAR];
+static GAReleaseVisual releaseVisual;
+static Vector3 lastCarriedBall;
+static int lastCarriedTeam = -1, lastCarriedPlayer = -1;
+static double lastCarriedTime = -99.0;
+static unsigned int worldDrawSerial = 0;
+static int poseDrawnThisFrame(const AnimState *s)
+{
+    return s && s->poseValid && worldDrawSerial != 0 && s->poseDrawSerial == worldDrawSerial;
+}
 
 static GameState game;
 static int camMode = 0;
@@ -235,31 +259,14 @@ static int findBone(const char *name)
 
 static Vector3 poseBonePosition(const Transform *pose, int bone)
 {
-    Vector3 position;
-    int parent;
-    if (bone < 0 || bone >= MODEL_BONECOUNT(model)) return (Vector3){ 0, 0, 0 };
-    position = pose[bone].translation;
-    parent = MODEL_BONES(model)[bone].parent;
-    while (parent >= 0) {
-        position = Vector3Add(pose[parent].translation,
-                              Vector3RotateByQuaternion(position, pose[parent].rotation));
-        parent = MODEL_BONES(model)[parent].parent;
-    }
-    return position;
+    if (!pose || bone < 0 || bone >= MODEL_BONECOUNT(model)) return (Vector3){ 0, 0, 0 };
+    return pose[bone].translation;
 }
 
 static Quaternion poseBoneRotation(const Transform *pose, int bone)
 {
-    Quaternion rotation;
-    int parent;
-    if (bone < 0 || bone >= MODEL_BONECOUNT(model)) return QuaternionIdentity();
-    rotation = pose[bone].rotation;
-    parent = MODEL_BONES(model)[bone].parent;
-    while (parent >= 0) {
-        rotation = QuaternionMultiply(pose[parent].rotation, rotation);
-        parent = MODEL_BONES(model)[parent].parent;
-    }
-    return rotation;
+    if (!pose || bone < 0 || bone >= MODEL_BONECOUNT(model)) return QuaternionIdentity();
+    return pose[bone].rotation;
 }
 
 static ModelAnimation *animFor(int clip)
@@ -375,6 +382,35 @@ static void detectContacts(void)
     }
 }
 
+static int motionLocomotion(int clip)
+{
+    return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL;
+}
+
+static float strideLimit(float speed)
+{
+    return 1.0f + (GA_LEG_MAX_STRIDE_SCALE - 1.0f) * Clamp((speed - 1.0f) / 6.0f, 0.0f, 1.0f);
+}
+
+static float locomotionRate(const AnimState *s, int clip)
+{
+    float prefer;
+    int turning;
+    if (clip == C_IDLE || clip == C_KEEPER_IDLE || clip == C_KEEPER_READY) return 0.35f;
+    turning = s->turnRate > 2.0f && s->speed > 0.9f && s->speed < 6.2f;
+    prefer = Clamp(0.90f + 0.13f * s->speed, 0.90f, 2.15f);
+    if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);
+    if (s->accel < -2.2f) prefer *= 0.84f;
+    if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
+    return Clamp(prefer * clipLen(clip), 0.70f, 1.70f);
+}
+
+static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
+{
+    if (s->blend < 1.0f && motionLocomotion(s->prevClip) && motionLocomotion(clip))
+        s->prevT = am_loop_advance(s->prevT, dt, locomotionRate(s, s->prevClip), clipLen(s->prevClip));
+}
+
 /* ---- choose clip for a player from the game state ---------------------- */
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
@@ -385,6 +421,23 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         *clip = ac->clip;
         if (p->action == GAME_ACT_PICKUP && keeper) { *clip = C_KEEPER_SCOOP; *t = fminf(0.20f + p->action_time * 1.3f, 1.6f); return; }
         if (p->action == GAME_ACT_CATCH && keeper) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
+        if (ac->contactBy != 0 && p->action >= 0 && p->action < GAME_ACT_COUNT) {
+            float simContact = game_action_contact(p->action);
+            float clipContact = actionContactClip[p->action];
+            if (simContact > 0.01f && clipContact > ac->start + 0.001f && clipContact < ac->end - 0.001f) {
+                float u = p->action_time;
+                float simDur = game_action_duration(p->action);
+                if (u <= simContact) {
+                    *t = ac->start + (clipContact - ac->start) * (u / simContact);
+                } else {
+                    float rem = simDur - simContact;
+                    float frac = rem > 0.01f ? fminf((u - simContact) / rem, 1.0f) : 1.0f;
+                    *t = clipContact + (ac->end - clipContact) * frac;
+                }
+                *t = Clamp(*t, ac->start, ac->end);
+                return;
+            }
+        }
         *t = fminf(ac->start + p->action_time * ac->rate, ac->end);
         return;
     }
@@ -424,9 +477,9 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
         stride = s->speed / prefer;
         if (stride > 2.25f) stride = 2.25f;
-        s->strideScale = Clamp(stride / authored, 1.0f, 2.35f);
-        rate = Clamp(prefer * clipLen(*clip), 0.70f, 1.70f);
-        s->runPhase += dt * rate;
+        s->strideScale = Clamp(stride / authored, 1.0f, strideLimit(s->speed));
+        rate = locomotionRate(s, *clip);
+        s->runPhase = am_loop_advance(s->runPhase, dt, rate, clipLen(*clip));
         *t = fmodf(s->runPhase, clipLen(*clip));
         return;
     }
@@ -668,24 +721,13 @@ static float cradleWeight(const AnimState *s)
     int idx = (int)(s - as), team, pi;
     const GamePlayer *p;
     float dur, u;
-    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || MODEL_BONECOUNT(model) < 52) return 0.0f;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) return 0.0f;
     team = idx / GAME_TEAM_SIZE;
     pi = idx % GAME_TEAM_SIZE;
     if (game.ball_team != team || game.ball_player != pi) return 0.0f;
+    if (game.ball_on_hurley) return 0.0f;
     p = &game.players[team][pi];
-    if (p->action == GAME_ACT_SOLO) {
-        /* Hands let go while the ball is on the foot or the ground, then close again. */
-        float dur = game_action_duration(p->action);
-        float u = dur > 0.05f ? p->action_time / dur : 0.0f;
-        if (p->action == GAME_ACT_SOLO) {
-            if (u < 0.28f) return 1.0f;
-            if (u < 0.62f) return 0.0f;
-            return Clamp((u - 0.62f) / 0.25f, 0.0f, 1.0f);
-        }
-        if (u < 0.12f) return 1.0f;
-        if (u < 0.72f) return 0.0f;
-        return Clamp((u - 0.72f) / 0.28f, 0.0f, 1.0f);
-    }
+    if (p->action == GAME_ACT_SOLO) return 0.0f;
     if (p->action == GAME_ACT_NONE) return 1.0f;
     if (p->action != GAME_ACT_CATCH && p->action != GAME_ACT_PICKUP) return 0.0f;
     dur = game_action_duration(p->action);
@@ -701,11 +743,35 @@ static void cradleBall(AnimState *s, int clip)
     float tuck;
     int nb, i;
     (void)clip;
-    if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) return;
+    if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) {
+        s->cradleValid = 0;
+        return;
+    }
     nb = MODEL_BONECOUNT(model);
     memcpy(saved, s->pose, sizeof(Transform) * (size_t)nb);
-    tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);   /* walk: out front, sprint: into the chest */
+    tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);
     chest = s->pose[boneSpine].translation;
+    if (nb < 52) {
+        /* Hurler 18-joint rig: right hand holds the hurley, left hand carries/protects the sliotar near the chest. */
+        ball = (Vector3){
+            chest.x + Lerp(0.10f, 0.07f, tuck),
+            chest.y + Lerp(0.02f, 0.05f, tuck),
+            chest.z + Lerp(0.24f, 0.18f, tuck)
+        };
+        curl = (Vector3){ ball.x, ball.y + 0.04f, ball.z + 0.03f };
+        solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, ball,
+                 (Vector3){ 0.85f, -0.35f, -0.15f }, curl);
+        if (w < 0.999f) {
+            for (i = 0; i < nb; i++) {
+                if (!boneUnder(i, boneArmUL)) continue;
+                s->pose[i].translation = Vector3Lerp(saved[i].translation, s->pose[i].translation, w);
+                s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
+            }
+        }
+        s->cradleCenter = Vector3Lerp(saved[boneHandL].translation, ball, w);
+        s->cradleValid = 1;
+        return;
+    }
     /* Standing and jogging: both hands. Sprinting: one hand, so the other arm keeps the clip's swing. */
     if (tuck < 0.55f) {
         ball = (Vector3){
@@ -747,6 +813,8 @@ static void cradleBall(AnimState *s, int clip)
             s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
         }
     }
+    s->cradleCenter = ball;
+    s->cradleValid = 1;
 }
 #if RAYLIB_VERSION_MAJOR >= 6
 static Matrix invBind[MAX_BONES];
@@ -769,6 +837,10 @@ static void cacheInvBind(void)
 #endif
 static void uploadPose(AnimState *s, Model *lm)
 {
+#ifdef HURLING_HEADLESS
+    (void)s; (void)lm;
+    return;
+#else
     int nb = MODEL_BONECOUNT(model);
 #if RAYLIB_VERSION_MAJOR >= 6
     int i;
@@ -791,6 +863,7 @@ static void uploadPose(AnimState *s, Model *lm)
     if (gpuSkin) UpdateModelAnimationBones(*lm, scratch, 0);
     else ANIM_UPDATE(*lm, scratch, 0);
 #endif
+#endif
 }
 
 static float wrapAngle(float a);
@@ -811,38 +884,77 @@ static int finite3(Vector3 v)
 {
     return v.x == v.x && v.y == v.y && v.z == v.z && fabsf(v.x) < 80.0f && fabsf(v.y) < 80.0f && fabsf(v.z) < 80.0f;
 }
-static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int toe)
+static Vector3 legPole(Vector3 hip, Vector3 knee, Vector3 target)
 {
-    Vector3 hip, oldFoot, model, pole, worldFoot, wp, rel;
-    float L1, L2, yaw, lift;
+    Vector3 d = Vector3Subtract(target, hip), pole = Vector3Subtract(knee, hip);
+    float length = Vector3Length(d);
+    if (length < 1e-4f) return (Vector3){ 0.0f, 0.0f, 1.0f };
+    d = Vector3Scale(d, 1.0f / length);
+    pole = Vector3Subtract(pole, Vector3Scale(d, Vector3DotProduct(pole, d)));
+    if (pole.z < 0.0f || Vector3Length(pole) < 1e-4f) {
+        Vector3 forward = { 0.0f, 0.0f, 1.0f };
+        Vector3 projected = Vector3Subtract(forward, Vector3Scale(d, d.z));
+        if (Vector3Length(projected) >= 1e-4f) pole = projected;
+        else pole = forward;
+    }
+    return pole;
+}
+static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int toe, float dt)
+{
+    Vector3 hip, oldFoot, modelPos, pole, worldFoot, wp, rel;
+    float L1, L2, yaw, lift, w, root3[3], tgt3[3], pole3[3], mid3[3], end3[3];
     Transform keepT, keepC, keepF, keepToe;
     if (thigh < 0 || calf < 0 || foot < 0) return;
     lift = s->pose[foot].translation.y;
     yaw = s->bodyYaw;
     worldFoot = Vector3Add(W(s->lastX, 0, s->lastZ),
                            Vector3RotateByAxisAngle(s->pose[foot].translation, (Vector3){ 0, 1, 0 }, yaw));
-    if (lift > 0.20f) { s->plantOn[side] = 0; return; }
-    if (!s->plantOn[side]) {
-        if (lift > 0.11f) return;
-        s->plantX[side] = worldFoot.x;
-        s->plantZ[side] = worldFoot.z;
-        s->plantOn[side] = 1;
+    if (lift > 0.20f) { s->plantOn[side] = 0; }
+    else if (!s->plantOn[side]) {
+        if (lift <= 0.11f) {
+            s->plantX[side] = worldFoot.x;
+            s->plantZ[side] = worldFoot.z;
+            s->plantOn[side] = 1;
+        }
     }
+    w = am_smooth(s->plantWeight[side], s->plantOn[side] ? 1.0f : 0.0f, dt,
+                  s->plantOn[side] ? 0.025f : 0.040f);
+    s->plantWeight[side] = w;
+    if (w < 0.01f) return;
     wp = W(s->lastX, 0, s->lastZ);
     rel = (Vector3){ s->plantX[side] - wp.x, 0.08f, s->plantZ[side] - wp.z };
-    model = Vector3RotateByAxisAngle(rel, (Vector3){ 0, 1, 0 }, -yaw);
-    model.y = 0.08f;
+    modelPos = Vector3RotateByAxisAngle(rel, (Vector3){ 0, 1, 0 }, -yaw);
+    modelPos.y = 0.08f;
     hip = s->pose[thigh].translation;
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, s->pose[foot].translation);
     if (L1 < 0.05f || L2 < 0.05f) return;
-    if (Vector3Distance(hip, model) > (L1 + L2) * 0.97f) { s->plantOn[side] = 0; return; }
+    if (Vector3Distance(hip, modelPos) > (L1 + L2) * GA_LEG_MAX_REACH) { s->plantOn[side] = 0; return; }
     keepT = s->pose[thigh]; keepC = s->pose[calf]; keepF = s->pose[foot];
     keepToe = toe >= 0 ? s->pose[toe] : keepF;
-    pole = Vector3Subtract(s->pose[calf].translation, hip);
-    if (Vector3Length(pole) < 1e-3f) pole = (Vector3){ side ? -1.0f : 1.0f, 0.2f, 1.0f };
     oldFoot = s->pose[foot].translation;
-    solveArm(s->pose, thigh, calf, foot, -1, model, pole, model);
+    modelPos = Vector3Lerp(oldFoot, modelPos, w);
+    {
+        float dist = Vector3Distance(hip, modelPos), reach = (L1 + L2) * GA_LEG_MAX_REACH;
+        if (dist > reach && dist > 1e-4f)
+            modelPos = Vector3Add(hip, Vector3Scale(Vector3Subtract(modelPos, hip), reach / dist));
+    }
+    pole = legPole(hip, s->pose[calf].translation, modelPos);
+    root3[0] = hip.x; root3[1] = hip.y; root3[2] = hip.z;
+    tgt3[0] = modelPos.x; tgt3[1] = modelPos.y; tgt3[2] = modelPos.z;
+    pole3[0] = hip.x + pole.x; pole3[1] = hip.y + pole.y; pole3[2] = hip.z + pole.z;
+    if (!am_solve_two_bone_ik(root3, tgt3, pole3, L1, L2, GA_LEG_MAX_REACH, mid3, end3)) {
+        s->plantOn[side] = 0;
+        return;
+    }
+    {
+        Vector3 elbow = { mid3[0], mid3[1], mid3[2] };
+        Vector3 endPos = { end3[0], end3[1], end3[2] };
+        aimBone(&s->pose[thigh], Vector3Subtract(keepC.translation, hip), Vector3Subtract(elbow, hip));
+        aimBone(&s->pose[calf], Vector3Subtract(oldFoot, keepC.translation), Vector3Subtract(endPos, elbow));
+        s->pose[calf].translation = elbow;
+        s->pose[foot].translation = endPos;
+    }
     if (!finite3(s->pose[foot].translation) || !finite3(s->pose[calf].translation) ||
         Vector3Distance(hip, s->pose[foot].translation) > L1 + L2 + 0.02f) {
         s->pose[thigh] = keepT; s->pose[calf] = keepC; s->pose[foot] = keepF;
@@ -853,10 +965,11 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     if (toe >= 0)
         s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, oldFoot));
 }
-static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, float scale)
+static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, float scale, int side)
 {
-    Vector3 hip, footP, delta, target, old;
-    float L1, L2, reach, dist;
+    Vector3 hip, footP, delta, target, old, pole;
+    float L1, L2, reach, dist, root3[3], tgt3[3], pole3[3], mid3[3], end3[3];
+    (void)side;
     if (thigh < 0 || calf < 0 || foot < 0 || scale < 1.04f) return;
     hip = s->pose[thigh].translation;
     footP = s->pose[foot].translation;
@@ -865,30 +978,42 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
     target = Vector3Add(hip, delta);
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, footP);
-    reach = (L1 + L2) * 0.97f;
+    reach = (L1 + L2) * GA_LEG_MAX_REACH;
     dist = Vector3Distance(hip, target);
     if (L1 < 0.05f || L2 < 0.05f || reach < 0.1f) return;
     if (dist > reach) target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / dist));
     old = footP;
-    solveArm(s->pose, thigh, calf, foot, -1, target,
-             Vector3Subtract(s->pose[calf].translation, hip), target);
+    pole = legPole(hip, s->pose[calf].translation, target);
+    root3[0] = hip.x; root3[1] = hip.y; root3[2] = hip.z;
+    tgt3[0] = target.x; tgt3[1] = target.y; tgt3[2] = target.z;
+    pole3[0] = hip.x + pole.x; pole3[1] = hip.y + pole.y; pole3[2] = hip.z + pole.z;
+    if (am_solve_two_bone_ik(root3, tgt3, pole3, L1, L2, GA_LEG_MAX_REACH, mid3, end3)) {
+        Vector3 elbow = { mid3[0], mid3[1], mid3[2] };
+        Vector3 endPos = { end3[0], end3[1], end3[2] };
+        aimBone(&s->pose[thigh], Vector3Subtract(s->pose[calf].translation, hip), Vector3Subtract(elbow, hip));
+        aimBone(&s->pose[calf], Vector3Subtract(old, s->pose[calf].translation), Vector3Subtract(endPos, elbow));
+        s->pose[calf].translation = elbow;
+        s->pose[foot].translation = endPos;
+    }
     if (toe >= 0)
         s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, old));
 }
 static void lengthenStride(AnimState *s)
 {
     if (s->strideScale < 1.04f || s->speed < 0.7f || legBusy(s)) return;
-    stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale);
-    stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale);
+    stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale, 0);
+    stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale, 1);
 }
-static void plantFeet(AnimState *s)
+static void plantFeet(AnimState *s, float dt)
 {
     if (s->speed < 0.45f || legBusy(s) || boneThighL < 0) {
         s->plantOn[0] = s->plantOn[1] = 0;
+        s->plantWeight[0] = am_smooth(s->plantWeight[0], 0.0f, dt, 0.040f);
+        s->plantWeight[1] = am_smooth(s->plantWeight[1], 0.0f, dt, 0.040f);
         return;
     }
-    plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL);
-    plantOne(s, 1, boneThighR, boneCalfR, boneFootR, boneToeR);
+    plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL, dt);
+    plantOne(s, 1, boneThighR, boneCalfR, boneFootR, boneToeR, dt);
 }
 /* A few centimetres of the pelvis toward the foot that is down. Not a whole-body tilt. */
 static void weightOntoStance(AnimState *s)
@@ -904,6 +1029,16 @@ static void twistBone(Transform *bone, float ang)
     Quaternion q = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, ang);
     bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
 }
+static void rollBone(Transform *bone, float ang)
+{
+    Quaternion q = QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, ang);
+    bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
+}
+static void pitchBone(Transform *bone, float ang)
+{
+    Quaternion q = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, ang);
+    bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
+}
 static void coordinateTurn(AnimState *s)
 {
     float lead;
@@ -914,27 +1049,200 @@ static void coordinateTurn(AnimState *s)
     if (boneSpine >= 0) twistBone(&s->pose[boneSpine], lead * 0.25f);
     if (boneHead >= 0) twistBone(&s->pose[boneHead], -lead * 0.35f);
 }
+static void balanceTorso(AnimState *s, int clip)
+{
+    float w;
+    if (!motionLocomotion(clip)) return;
+    w = 1.0f - Clamp((s->speed - 0.5f) / 3.0f, 0.0f, 1.0f);
+    if (w <= 0.01f) return;
+    if (boneSpine1 >= 0) pitchBone(&s->pose[boneSpine1], -0.05f * w);
+    if (boneHead >= 0) pitchBone(&s->pose[boneHead], 0.03f * w);
+}
+static void shapeRunningTorso(AnimState *s, int clip, float dt)
+{
+    float speedBank = Clamp(s->speed / 5.5f, 0.0f, 1.0f);
+    float targetBank = Clamp(s->signedTurnRate * 0.050f * speedBank, -0.20f, 0.20f);
+    float bankAlpha = 1.0f - expf(-fmaxf(dt, 0.001f) / 0.10f);
+    float accelPitch;
+    if (clip == C_IDLE || clip == C_KEEPER_IDLE || clip == C_KEEPER_READY ||
+        clip == C_DIVE_SAVE || clip == C_KNOCKED_DOWN || clip == C_GET_UP) {
+        targetBank = 0.0f;
+    }
+    s->turnBank += (targetBank - s->turnBank) * bankAlpha;
+    if (fabsf(s->turnBank) > 0.005f) {
+        if (bonePelvis >= 0) rollBone(&s->pose[bonePelvis], s->turnBank * 0.42f);
+        if (boneSpine1 >= 0) rollBone(&s->pose[boneSpine1], s->turnBank * 0.52f);
+        if (boneHead >= 0) rollBone(&s->pose[boneHead], -s->turnBank * 0.35f);
+    }
+    if (!motionLocomotion(clip)) return;
+    accelPitch = Clamp(s->accel * 0.016f, -0.09f, 0.11f) * speedBank;
+    if (fabsf(accelPitch) > 0.005f) {
+        if (boneSpine1 >= 0) pitchBone(&s->pose[boneSpine1], accelPitch);
+        if (boneHead >= 0) pitchBone(&s->pose[boneHead], -accelPitch * 0.40f);
+    }
+    if (s->speed > 1.2f && boneFootL >= 0 && boneFootR >= 0) {
+        float footDiff = s->pose[boneFootL].translation.z - s->pose[boneFootR].translation.z;
+        float twist = am_gait_counter_twist(footDiff, 0.55f, 0.24f);
+        if (fabsf(twist) > 0.005f) {
+            if (boneSpine1 >= 0) twistBone(&s->pose[boneSpine1], twist * 0.70f);
+            if (boneHead >= 0) twistBone(&s->pose[boneHead], -twist * 0.50f);
+        }
+    }
+}
+static Vector3 hurleyBasLocal(const AnimState *s)
+{
+    Vector3 origin, dir;
+    if (boneHurley < 0) return boneHandR >= 0 ? s->pose[boneHandR].translation : (Vector3){ 0.0f, 0.9f, 0.3f };
+    origin = s->pose[boneHurley].translation;
+    dir = Vector3RotateByQuaternion((Vector3){ -0.309017f, -0.951057f, 0.0f }, s->pose[boneHurley].rotation);
+    return Vector3Add(origin, Vector3Scale(dir, 0.74f));
+}
+static void alignHurleyContact(AnimState *s, int clip, float dt)
+{
+    int idx = (int)(s - as), team, pi;
+    const GamePlayer *p;
+    float wContact, targetContact = 0.0f;
+    (void)clip;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    p = &game.players[team][pi];
+
+    /* 1. Paired hurley-bas-to-sliotar contact alignment for pickup, solo, and strikes. */
+    if (boneArmUR >= 0 && boneArmLR >= 0 && boneHandR >= 0 && boneHurley >= 0) {
+        int alignActive = 0;
+        Vector3 basTarget = { 0 };
+        float alignW = 0.0f;
+        if (p->action == GAME_ACT_PICKUP) {
+            float d = game_action_duration(GAME_ACT_PICKUP);
+            float u = d > 0.05f ? Clamp(p->action_time / d, 0.0f, 1.0f) : 0.5f;
+            /* Scoop dips smoothly to ground sliotar height (BALL_R + 0.03m, +0.42m ahead) around u=0.40 */
+            float scoop = sinf(Clamp((u - 0.10f) / 0.75f, 0.0f, 1.0f) * PI);
+            if (scoop > 0.05f) {
+                alignActive = 1;
+                alignW = 0.72f * scoop;
+                basTarget = (Vector3){ 0.02f, BALL_R + 0.035f, 0.42f };
+            }
+        } else if (p->action == GAME_ACT_GROUND_KICK || p->action == GAME_ACT_FREE_KICK) {
+            float d = game_action_duration(p->action);
+            float ct = game_action_contact(p->action);
+            float win = d > 0.05f ? 1.0f - Clamp(fabsf(p->action_time - ct) / 0.18f, 0.0f, 1.0f) : 0.0f;
+            if (win > 0.02f) {
+                alignActive = 1;
+                alignW = 0.65f * win;
+                basTarget = (Vector3){ 0.03f, BALL_R + 0.05f, 0.46f };
+            }
+        } else if (p->action == GAME_ACT_KICK || p->action == GAME_ACT_KICKOUT) {
+            float d = game_action_duration(p->action);
+            float ct = game_action_contact(p->action);
+            float win = d > 0.05f ? 1.0f - Clamp(fabsf(p->action_time - ct) / 0.16f, 0.0f, 1.0f) : 0.0f;
+            if (win > 0.02f) {
+                Vector3 curBas = hurleyBasLocal(s);
+                alignActive = 1;
+                alignW = 0.45f * win;
+                basTarget = (Vector3){ Clamp(curBas.x, -0.18f, 0.22f), Clamp(curBas.y, 0.85f, 1.25f), fmaxf(curBas.z, 0.36f) };
+            }
+        } else if (p->action == GAME_ACT_SOLO ||
+                   (game.ball_team == team && game.ball_player == pi && game.ball_on_hurley && p->action == GAME_ACT_NONE)) {
+            Vector3 curBas = hurleyBasLocal(s);
+            alignActive = 1;
+            alignW = p->action == GAME_ACT_SOLO ? 0.55f : 0.38f;
+            basTarget = (Vector3){ Clamp(curBas.x, -0.16f, 0.16f), Clamp(curBas.y, 0.78f, 1.08f), Clamp(curBas.z, 0.32f, 0.52f) };
+        }
+
+        if (alignActive && alignW > 0.01f) {
+            Vector3 sh = s->pose[boneArmUR].translation;
+            Vector3 el = s->pose[boneArmLR].translation;
+            Vector3 wr = s->pose[boneHandR].translation;
+            Vector3 curBas = hurleyBasLocal(s);
+            Vector3 delta = Vector3Scale(Vector3Subtract(basTarget, curBas), alignW);
+            Vector3 targetW = Vector3Add(wr, delta);
+            float L1 = Vector3Distance(sh, el);
+            float L2 = Vector3Distance(el, wr);
+            float root3[3] = { sh.x, sh.y, sh.z };
+            float tgt3[3] = { targetW.x, targetW.y, targetW.z };
+            Vector3 pole = Vector3Subtract(el, sh);
+            float pole3[3], mid3[3], end3[3];
+            pole = Vector3Add(pole, (Vector3){ -0.20f, -0.35f, -0.10f });
+            if (Vector3Length(pole) < 1e-4f) pole = (Vector3){ -0.4f, -0.8f, -0.2f };
+            pole3[0] = sh.x + pole.x; pole3[1] = sh.y + pole.y; pole3[2] = sh.z + pole.z;
+            if (L1 > 0.05f && L2 > 0.05f && am_solve_two_bone_ik(root3, tgt3, pole3, L1, L2, 0.96f, mid3, end3)) {
+                Vector3 newEl = { mid3[0], mid3[1], mid3[2] };
+                Vector3 newWr = { end3[0], end3[1], end3[2] };
+                Vector3 wristShift = Vector3Subtract(newWr, wr);
+                Vector3 oldStickDir = Vector3Subtract(curBas, wr);
+                Vector3 newStickDir = Vector3Subtract(Vector3Lerp(curBas, basTarget, alignW), newWr);
+                aimBone(&s->pose[boneArmUR], Vector3Subtract(el, sh), Vector3Subtract(newEl, sh));
+                aimBone(&s->pose[boneArmLR], Vector3Subtract(wr, el), Vector3Subtract(newWr, newEl));
+                s->pose[boneArmLR].translation = newEl;
+                s->pose[boneHandR].translation = newWr;
+                s->pose[boneHurley].translation = Vector3Add(s->pose[boneHurley].translation, wristShift);
+                if (Vector3Length(oldStickDir) > 0.1f && Vector3Length(newStickDir) > 0.1f)
+                    aimBone(&s->pose[boneHurley], oldStickDir, newStickDir);
+            }
+        }
+    }
+
+    /* 2. Upper-body brace / hook / block / shoulder-charge contact poses. */
+    if (p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+        p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
+        p->action == GAME_ACT_HEAD_HIT || s->pairSync.active)
+        targetContact = 1.0f;
+    wContact = am_smooth(s->contactWeight, targetContact, dt, targetContact > s->contactWeight ? 0.055f : 0.095f);
+    s->contactWeight = wContact;
+    if (wContact > 0.01f) {
+        if (p->action == GAME_ACT_HEAD_HIT) {
+            if (boneSpine1 >= 0) {
+                pitchBone(&s->pose[boneSpine1], -0.20f * wContact);
+                twistBone(&s->pose[boneSpine1], 0.16f * wContact);
+            }
+            if (boneSpine >= 0) rollBone(&s->pose[boneSpine], 0.10f * wContact);
+            if (boneHead >= 0) pitchBone(&s->pose[boneHead], 0.12f * wContact);
+        } else if (p->action == GAME_ACT_HOOK || p->action == GAME_ACT_BLOCK) {
+            if (boneSpine1 >= 0) {
+                pitchBone(&s->pose[boneSpine1], 0.18f * wContact);
+                twistBone(&s->pose[boneSpine1], -0.14f * wContact);
+            }
+            if (boneHead >= 0) pitchBone(&s->pose[boneHead], -0.10f * wContact);
+        } else {
+            float sign = (s->pairSync.active && s->pairRole == 1) ? -1.0f : 1.0f;
+            if (boneSpine1 >= 0) {
+                pitchBone(&s->pose[boneSpine1], 0.16f * wContact);
+                rollBone(&s->pose[boneSpine1], 0.18f * sign * wContact);
+            }
+            if (boneSpine >= 0) rollBone(&s->pose[boneSpine], 0.08f * sign * wContact);
+            if (boneHead >= 0) rollBone(&s->pose[boneHead], -0.12f * sign * wContact);
+        }
+    }
+}
 
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
  * raylib 6 interpolates float frames and blends two clips in UpdateModelAnimationEx.
  * raylib 5.5 has integer frames, so the same blend is done here and uploaded as one pose. */
 static int poseLodReuse = 0;
-static unsigned int worldDrawSerial = 0;
 static void measureCarrierFoot(void);
-static void poseCharacter(AnimState *s, int clip, float t, float dt)
+static void updatePoseBlend(AnimState *s, int clip, float t, float dt)
 {
-    int nb = MODEL_BONECOUNT(model);
-    int loco = (clip == C_RUN || clip == C_JOG || clip == C_IDLE || clip == C_RUN_BALL ||
-                clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP);
+    int loco = motionLocomotion(clip) || clip == C_KEEPER_IDLE || clip == C_KEEPER_READY;
     float blendTime = loco ? ((s->prevClip == C_IDLE || clip == C_IDLE) ? 0.40f : 0.24f) : 0.12f;
-    float w;
     if (clip != s->clip) {
+        if (s->poseValid && bonePelvis >= 0 && clipIdx[clip] >= 0) {
+            Transform *dstPose = clipPose(clip, t);
+            float dstY = dstPose ? dstPose[bonePelvis].translation.y : s->lastPelvisY;
+            am_inertial_start(&s->hipInertialY, s->lastPelvisY, 0.0f, dstY, 0.0f);
+        }
         s->prevClip = s->clip; s->prevT = s->t; s->blend = 0.0f;
         s->clip = clip;
     }
     s->t = t;
     if (poseFar) s->blend = 1.0f;
     else if (s->blend < 1.0f) s->blend = fminf(1.0f, s->blend + dt / blendTime);
+}
+static void poseCharacter(AnimState *s, int clip, float t, float dt)
+{
+    int nb = MODEL_BONECOUNT(model);
+    float w;
+    updatePoseBlend(s, clip, t, dt);
     w = s->blend * s->blend * (3.0f - 2.0f * s->blend);
     double t0 = GetTime();
     Model lm = lookModel(lookOf(s));
@@ -961,10 +1269,11 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
             lm.meshes[i].animNormals = NULL;
         }
     }
-    if (s->blend < 0.999f && s->prevClip >= 0 && !poseFar)
+    if (s->blend < 0.999f && s->prevClip >= 0 && !poseFar) {
+        advancePreviousLocomotion(s, clip, dt);
         UpdateModelAnimationEx(lm, *animFor(s->prevClip), clipFrame(s->prevClip, s->prevT),
                                *animFor(clip), clipFrame(clip, t), w);
-    else
+    } else
         UpdateModelAnimation(lm, *animFor(clip), clipFrame(clip, t));
     if (gpuSkin)
         for (int i = 0; i < held; i++) {
@@ -975,6 +1284,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
 #else
     sampleClip(clip, t, sampleA);
     if (s->blend < 1.0f && s->prevClip >= 0) {
+        advancePreviousLocomotion(s, clip, dt);
         sampleClip(s->prevClip, s->prevT, sampleB);
         for (int b = 0; b < nb; b++) {
             scratchPose[b].translation = Vector3Lerp(sampleB[b].translation, sampleA[b].translation, w);
@@ -986,15 +1296,29 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     }
     memcpy(s->pose, scratchPose, sizeof(Transform) * (size_t)nb);
 #endif
-    if (MODEL_BONECOUNT(model) >= 52) {
-        cradleBall(s, clip);
-        lengthenStride(s);
-        plantFeet(s);
-        weightOntoStance(s);
-        coordinateTurn(s);
+    balanceTorso(s, clip);
+    if (bonePelvis >= 0) {
+        float targetY = s->pose[bonePelvis].translation.y;
+        float smoothY = targetY;
+        am_inertial_advance(&s->hipInertialY, targetY, dt, 0.08f, &smoothY);
+        {
+            float dy = Clamp(smoothY - targetY, -0.05f, 0.05f);
+            if (fabsf(dy) > 1e-4f)
+                for (int b = 0; b < nb; b++) s->pose[b].translation.y += dy;
+        }
+        s->lastPelvisY = s->pose[bonePelvis].translation.y;
     }
+    shapeRunningTorso(s, clip, dt);
+    alignHurleyContact(s, clip, dt);
+    cradleBall(s, clip);
+    lengthenStride(s);
+    plantFeet(s, dt);
+    weightOntoStance(s);
+    coordinateTurn(s);
     uploadPose(s, &lm);
     s->poseValid = 1;
+    s->poseTime = GetTime();
+    s->poseDrawSerial = worldDrawSerial;
     if ((int)(s - as) == 9) measureCarrierFoot();
     tSkin += GetTime() - t0;
     skinnedThisFrame++;
@@ -1201,24 +1525,31 @@ static Vector3 carriedBall(int team, int idx)
     float yaw = poseYaw(s, p);
     Vector3 f = { sinf(yaw), 0, cosf(yaw) };
     Vector3 hands = handsMid(s, p);
-    Vector3 hold = hands;   /* both hands: the cradle pose puts a wrist on each side of this point */
+    Vector3 hold = hands;
     float u;
+    if (s->cradleValid && !game.ball_on_hurley &&
+        (p->action == GAME_ACT_NONE || p->action == GAME_ACT_CATCH)) {
+        hold = Vector3Add(W(p->x, 0.0f, p->z),
+                          Vector3RotateByAxisAngle(s->cradleCenter, (Vector3){ 0, 1, 0 }, yaw));
+    } else if (!game.ball_on_hurley && boneHandL >= 0 && p->action == GAME_ACT_NONE) {
+        hold = boneWorld(s, boneHandL, p->x, p->z, yaw);
+    }
     if (game.ball_on_hurley && p->action != GAME_ACT_KICK &&
         p->action != GAME_ACT_FREE_KICK && p->action != GAME_ACT_KICKOUT &&
         p->action != GAME_ACT_GROUND_KICK && p->action != GAME_ACT_HANDPASS &&
         p->action != GAME_ACT_PICKUP)
-        return hurleyBasWorld(s, p, yaw);
+        return Vector3Add(hurleyBasWorld(s, p, yaw), (Vector3){ 0, BALL_R * 0.65f, 0 });
     switch (p->action) {
     case GAME_ACT_SOLO:
+        return Vector3Add(hurleyBasWorld(s, p, yaw), (Vector3){ 0, BALL_R * 0.65f, 0 });
     case GAME_ACT_KICK:
-        return hurleyBasWorld(s, p, yaw);
     case GAME_ACT_FREE_KICK: case GAME_ACT_KICKOUT: case GAME_ACT_GROUND_KICK: {
         return hurleyBasWorld(s, p, yaw);
     }
     case GAME_ACT_PICKUP: {
         float d = game_action_duration(GAME_ACT_PICKUP);
         Vector3 ground = Vector3Add(W(p->x, BALL_R, p->z), Vector3Scale(f, 0.42f));
-        Vector3 lift = hurleyBasWorld(s, p, yaw);
+        Vector3 lift = Vector3Add(hurleyBasWorld(s, p, yaw), (Vector3){ 0, BALL_R * 0.55f, 0 });
         u = d > 0.05f ? p->action_time / d : 1.0f;
         return Vector3Lerp(ground, lift, Clamp(u, 0.0f, 1.0f));
     }
@@ -1246,9 +1577,18 @@ static void onRelease(GameState *g, int team, int idx, int action, void *user)
         at = boneWorld(s, h >= 0 ? h : boneHandR, p->x, p->z, yaw);
     }
     else at = hurleyBasWorld(s, p, yaw);
-    g->ball.x = at.x + HL;
-    g->ball.z = at.z + HW;
-    g->ball.height = fmaxf(at.y, BALL_R);
+    {
+        float launch[3] = { g->ball.x - HL, fmaxf(g->ball.height, BALL_R), g->ball.z - HW };
+        float contact[3] = { at.x, fmaxf(at.y, BALL_R), at.z };
+        float prev[3] = { lastCarriedBall.x, lastCarriedBall.y, lastCarriedBall.z };
+        double age = GetTime() - lastCarriedTime;
+        if (!ga_visual_start_fresh(&releaseVisual, prev,
+                                   lastCarriedTeam == team && lastCarriedPlayer == idx &&
+                                   poseDrawnThisFrame(s), (float)age, 0.10f, 0.16f, 0.65f)) {
+            if (poseDrawnThisFrame(s)) ga_visual_start(&releaseVisual, launch, contact, 0.16f, 0.65f);
+            else ga_visual_reset(&releaseVisual);
+        }
+    }
     releaseFlash = 0;
     lastReleaseAction = action;
     if (action == GAME_ACT_HANDPASS) sfxPlay(SND_HANDPASS, 0.5f);
@@ -2662,6 +3002,59 @@ static void interpBallPos(float *ox, float *oh, float *oz)
     *oz = game.ball.z;
 }
 
+static void syncPairedContact(AnimState *s, int team, int idx, float *px, float *pz, float *yaw)
+{
+    const GamePlayer *p = &game.players[team][idx];
+    int active = p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+                 p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
+                 p->action == GAME_ACT_HEAD_HIT;
+    int otherTeam = 1 - team;
+    int best = -1;
+    float bestD2 = 3.24f; /* 1.8m engagement radius */
+    if (!active) { s->pairSync.active = 0; return; }
+    for (int j = 0; j < GAME_TEAM_SIZE; j++) {
+        const GamePlayer *o = &game.players[otherTeam][j];
+        float dx, dz, d2;
+        if (o->off) continue;
+        dx = o->x - *px; dz = o->z - *pz; d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) { bestD2 = d2; best = j; }
+    }
+    if (best < 0) { s->pairSync.active = 0; return; }
+    {
+        const GamePlayer *o = &game.players[otherTeam][best];
+        float dur = game_action_duration(p->action);
+        float ct = game_action_contact(p->action);
+        float phase = 0.0f;
+        int inContact = 0;
+        float pos[3] = { 0 };
+        float outYaw = *yaw;
+        float localOff[3];
+        int role = (p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK || p->action == GAME_ACT_BLOCK) ? 0 : 1;
+        float dx = o->x - *px, dz = o->z - *pz;
+        float sep = sqrtf(dx * dx + dz * dz);
+        s->pairSync.active = 1;
+        s->pairSync.partner_ready = 1;
+        s->pairSync.anchor[0] = 0.5f * (*px + o->x);
+        s->pairSync.anchor[1] = 0.0f;
+        s->pairSync.anchor[2] = 0.5f * (*pz + o->z);
+        s->pairSync.anchor_yaw_rad = sep > 1e-4f ? yawOf(dx, dz) : *yaw;
+        s->pairSync.start_s = 0.0f;
+        s->pairSync.contact_s = ct > 0.01f ? ct : 0.4f * dur;
+        s->pairSync.duration_s = dur > 0.05f ? dur : 0.8f;
+        s->pairRole = role;
+        am_paired_sync_eval(&s->pairSync, p->action_time, &phase, &inContact);
+        localOff[0] = 0.0f;
+        localOff[1] = 0.0f;
+        localOff[2] = role == 0 ? -0.34f : 0.34f;
+        am_paired_participant_pose(&s->pairSync, localOff, role == 0 ? 0.0f : PI, pos, &outYaw);
+        if (inContact) {
+            *px = Lerp(*px, pos[0], 0.35f);
+            *pz = Lerp(*pz, pos[2], 0.35f);
+            if (role == 0) *yaw += Clamp(wrapAngle(outYaw - *yaw), -0.22f, 0.22f);
+        }
+    }
+}
+
 static void drawWorld(float dt)
 {
     worldDrawSerial++;
@@ -2714,7 +3107,11 @@ static void drawWorld(float dt)
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (p->action == GAME_ACT_DIVE) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
-            s->turnRate = dt > 0 ? fabsf(wrapAngle(face - s->faceYaw)) / dt : 0;
+            {
+                float dface = wrapAngle(face - s->faceYaw);
+                s->signedTurnRate = dt > 0 ? dface / dt : 0;
+                s->turnRate = fabsf(s->signedTurnRate);
+            }
             s->faceYaw = face;
             err = wrapAngle(face - s->bodyYaw);
             maxw = (s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
@@ -2723,6 +3120,7 @@ static void drawWorld(float dt)
             if (err > 0.45f) s->bodyYaw = face - 0.45f;
             if (err < -0.45f) s->bodyYaw = face + 0.45f;
             float yaw = s->bodyYaw;
+            syncPairedContact(s, team, i, &px, &pz, &yaw);
             if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL))
                 s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
@@ -2737,12 +3135,22 @@ static void drawWorld(float dt)
     if (showMarkers) drawSelectionMarkers();
 
     /* sliotar: in the carrier's hands / balanced on hurley, otherwise physics position */
-    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel)
+    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel) {
+        ga_visual_reset(&releaseVisual);
         ballDrawPos = carriedBall(game.ball_team, game.ball_player);
-    else {
+        lastCarriedBall = ballDrawPos;
+        lastCarriedTeam = game.ball_team;
+        lastCarriedPlayer = game.ball_player;
+        lastCarriedTime = GetTime();
+    } else {
         float bx, bh, bz;
+        Vector3 simPos;
+        float simulated[3], visual[3];
         interpBallPos(&bx, &bh, &bz);
-        ballDrawPos = W(bx, fmaxf(bh, BALL_R), bz);
+        simPos = W(bx, fmaxf(bh, BALL_R), bz);
+        simulated[0] = simPos.x; simulated[1] = simPos.y; simulated[2] = simPos.z;
+        ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
+        ballDrawPos = (Vector3){ visual[0], visual[1], visual[2] };
     }
     drawBallLit(ballDrawPos);
     drawWeatherFX(cam, (float)GetTime());
@@ -2926,6 +3334,8 @@ static void replayPush(void)
 static void replayStart(void)
 {
     if (replayCount < 15 || replayActive) return;
+    ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
     replaySavedGame = game;
     replayActive = 1;
     replayPending = 0;
@@ -2936,12 +3346,16 @@ static void replayStart(void)
 static void replayStop(void)
 {
     if (!replayActive) return;
+    ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
     game = replaySavedGame;
     replayActive = 0;
 }
 
 static void newMatch(void)
 {
+    ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
     game_init(&game);
     game_set_teams(&game, homeCounty, awayCounty, 9);
     rebuildTeamKits();
@@ -3083,10 +3497,10 @@ static void onlineBeginSession(int mode) /* 0=join, 1=host, 2=quick */
     }
     if (mode == 1) {
         Np_Create(npClient);
-        snprintf(onlineStatus, sizeof onlineStatus, "Creating room on %s...", onlineServerUrl);
+        snprintf(onlineStatus, sizeof onlineStatus, "Creating room on %.120s...", onlineServerUrl);
     } else if (mode == 2) {
         Np_Quick(npClient);
-        snprintf(onlineStatus, sizeof onlineStatus, "Searching quick match on %s...", onlineServerUrl);
+        snprintf(onlineStatus, sizeof onlineStatus, "Searching quick match on %.120s...", onlineServerUrl);
     } else {
         Np_Join(npClient, onlineRoomCode);
         snprintf(onlineStatus, sizeof onlineStatus, "Joining room %s...", onlineRoomCode);
