@@ -479,6 +479,22 @@ jobs:
           for frame in 30 55 72 75; do grep -q "CARRY_REVIEW sample frame=$frame " build/carry-review/carry.log; done
           test "$(grep -c 'CARRY_REVIEW launch' build/carry-review/carry.log)" -eq 1
           grep -q 'CARRY_REVIEW end releases=1' build/carry-review/carry.log
+      - name: Capture real-input moving bounce with default and legacy animation
+        working-directory: Gaelic_Football_3d
+        env:
+          GF_BOUNCE_REVIEW: '1'
+        run: |
+          for mode in default legacy; do
+            flags=()
+            if [[ "$mode" == legacy ]]; then flags=(--no-meshy); fi
+            timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/carry-review/bounce-$mode.mp4" > "build/carry-review/bounce-$mode.log" 2>&1 || {
+              grep -E 'MOTION FAIL|BOUNCE_REVIEW (begin|end)' "build/carry-review/bounce-$mode.log" || true
+              exit 1
+            }
+            test -s "build/carry-review/bounce-$mode.mp4"
+            grep -q 'BOUNCE_REVIEW end' "build/carry-review/bounce-$mode.log"
+            printf '::notice title=Bounce review %s::%s\n' "$mode" "$(grep 'BOUNCE_REVIEW end' "build/carry-review/bounce-$mode.log")"
+          done
       - name: Publish short preview
         working-directory: Gaelic_Football_3d
         env:
