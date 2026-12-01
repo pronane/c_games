@@ -1633,6 +1633,92 @@ static void test_hurling_throw_in_early_entry_infringement(void)
     assert(game.ball_team == 1);
 }
 
+static void test_hurling_sweeper_and_press_formations(void)
+{
+    GameState game;
+    int i;
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_SWEEPER);
+    game_set_tactical_shape(&game, 1, GAME_TACTIC_PRESS);
+    assert(strcmp(game_tactical_shape_name(game.tactical_shape[0]), "SWEEPER") == 0);
+    assert(strcmp(game_tactical_shape_name(game.tactical_shape[1]), "PRESS") == 0);
+
+    /* Away carries near halfway: Home #6 (index 5) holds sweeper pocket in front of FB line */
+    game.ball_team = 1;
+    game.ball_player = 8;
+    game.players[1][8].x = 76.0f;
+    game.players[1][8].z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.x = 76.0f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    for (i = 0; i < 180; i++)
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+    assert(game.players[0][5].x < 35.0f);
+}
+
+static void test_hurling_smart_puckout_reads_open_wing(void)
+{
+    GameState game;
+    int i;
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.press_height = 1;
+    game.restart_pending = 1;
+    game.restart_type = GAME_RESTART_KICKOUT;
+    game.ball_team = 0;
+    game.ball_player = 0;
+    game.players[0][0].x = GAME_KICKOUT_LINE;
+    game.players[0][0].z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.x = GAME_KICKOUT_LINE;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+
+    /* Pack both short pockets and left wing (low z) so only right wing (high z) is open */
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        if (i <= 4) {
+            game.players[1][i].x = GAME_KICKOUT_LINE + 22.0f;
+            game.players[1][i].z = 14.0f;
+        } else if (i <= 8) {
+            game.players[1][i].x = GAME_KICKOUT_LINE + 22.0f;
+            game.players[1][i].z = GAME_PITCH_WIDTH - 14.0f;
+        } else {
+            game.players[1][i].x = GAME_KICKOUT_LINE + 38.0f;
+            game.players[1][i].z = 13.5f;
+        }
+    }
+    for (i = 0; i < 65 && game.restart_pending; i++)
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+    assert(game.kickout_plan == 3);
+    assert(game.ball.velocity_z > 0.5f);
+}
+
+static void test_hurling_seeded_ai_match_pacing(void)
+{
+    GameState game;
+    int tick, total_scores, total_wides;
+    game_init(&game);
+    game_set_teams(&game, 0, 2, 9);
+    game.rng = 777u;
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.use_role_profiles = 1;
+    game.advantage_enabled = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_TRADITIONAL);
+    game_set_tactical_shape(&game, 1, GAME_TACTIC_SWEEPER);
+    game_start_half(&game, 1);
+
+    /* Simulate 8 real minutes (28,800 ticks at 60Hz) AI-vs-AI */
+    for (tick = 0; tick < 28800; tick++)
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+
+    total_scores = game_total_score(&game, 0) + game_total_score(&game, 1);
+    total_wides = game.cpu_wides[0] + game.cpu_wides[1];
+    assert(total_scores >= 4);
+    assert(total_wides >= 1);
+    assert(game.players[0][0].x < 25.0f && game.players[1][0].x > 115.0f);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -1691,6 +1777,9 @@ int main(void)
     test_hurling_substitutions_bench_blood_and_black_card();
     test_hurling_extra_time_and_65m_shootout();
     test_hurling_throw_in_early_entry_infringement();
+    test_hurling_sweeper_and_press_formations();
+    test_hurling_smart_puckout_reads_open_wing();
+    test_hurling_seeded_ai_match_pacing();
     {
         GameState game;
         GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_BROADCAST);
