@@ -81,7 +81,9 @@ motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/mai
 	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DHURLING_HEADLESS -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/netplay/c -I../shared/arena_motion -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/shared_adapter.c src/motion_bridge.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -Wl,--gc-sections -lm -o $@
 
 test-motion-model: motion_headless
+	./motion_headless assets/hurler_squad.glb
 	./motion_headless assets/hurler_home.glb
+	python3 tests/squad_model_tests.py
 
 run: $(TARGET)
 	./$(TARGET)

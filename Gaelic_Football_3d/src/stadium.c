@@ -69,6 +69,8 @@ static const char *LIT_FS =
 "uniform int uSpecWrap; uniform float uHdrBoost; uniform float uWetness; uniform int uFloodlights;\n"
 "uniform int uMaterialRole; uniform int uPbrTier; uniform int uShirtNum; uniform float uGrassStain;\n"
 "uniform vec3 uKitPrimary; uniform vec3 uKitTrim; uniform float uTime;\n"
+"uniform sampler2D uNormalMap; uniform sampler2D uRoughAoMap;\n"
+"uniform int uHasNormalMap; uniform int uHasRoughAoMap; uniform int uCountyId;\n"
 "out vec4 finalColor;\n"
 "int digitBits(int d){\n"
 "  if (d == 0) return 31599;\n"
@@ -129,7 +131,13 @@ static const char *LIT_FS =
 "    float gx = sin(fragPosition.x*19.0 + cos(fragPosition.z*9.0)*0.7);\n"
 "    float gz = cos(fragPosition.z*21.0 + sin(fragPosition.x*8.0)*0.7);\n"
 "    float blade = uSpecWrap >= 1 ? 0.055 : 0.024;\n"
-"    n = normalize(n + vec3(gx*blade, 0.0, gz*blade));\n"
+"    vec3 tOff = vec3(gx*blade, 0.0, gz*blade);\n"
+"    if (uHasNormalMap >= 1) {\n"
+"      vec3 tn = texture(uNormalMap, fragPosition.xz * 0.42).xyz * 2.0 - 1.0;\n"
+"      float tAmp = uPbrTier >= 1 ? 0.14 : 0.07;\n"
+"      tOff += vec3(tn.x * tAmp, 0.0, tn.y * tAmp);\n"
+"    }\n"
+"    n = normalize(n + tOff);\n"
 "  }\n"
 "  int effRole = uMaterialRole;\n"
 "  if (effRole == 5) {\n"
@@ -143,12 +151,26 @@ static const char *LIT_FS =
 "    }\n"
 "  }\n"
 "  float matAo = 1.0;\n"
+"  float kitRough = 0.78;\n"
 "  if (effRole == 1) {\n"
+"    if (uHasNormalMap >= 1) {\n"
+"      vec3 kn = texture(uNormalMap, fragTexCoord).xyz * 2.0 - 1.0;\n"
+"      vec3 tUp = abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);\n"
+"      vec3 tX = normalize(cross(tUp, n));\n"
+"      vec3 tY = cross(n, tX);\n"
+"      float nAmp = uPbrTier >= 1 ? 0.22 : 0.11;\n"
+"      n = normalize(n + (tX * kn.x + tY * kn.y) * nAmp);\n"
+"    }\n"
 "    float wx = sin(fragLocalPos.x*220.0 + fragLocalPos.y*40.0);\n"
 "    float wy = cos(fragLocalPos.y*220.0 - fragLocalPos.z*40.0);\n"
-"    float wAmp = uPbrTier >= 1 ? 0.040 : 0.022;\n"
+"    float wAmp = uPbrTier >= 1 ? 0.036 : 0.018;\n"
 "    n = normalize(n + vec3(wx*wAmp, wy*wAmp, 0.0));\n"
 "    matAo = 0.88 + 0.12*clamp((fragLocalPos.y - 0.62)/0.85, 0.0, 1.0);\n"
+"    if (uHasRoughAoMap >= 1) {\n"
+"      vec3 ra = texture(uRoughAoMap, fragTexCoord).rgb;\n"
+"      kitRough = ra.r;\n"
+"      matAo *= mix(0.62, 1.0, ra.g);\n"
+"    }\n"
 "    if (uShirtNum > 0 && fragLocalPos.z < -0.015 && fragLocalNormal.z < -0.32 && abs(fragLocalPos.x) < 0.135 && fragLocalPos.y > 1.06 && fragLocalPos.y < 1.38) {\n"
 "      vec2 buv = vec2(-fragLocalPos.x / 0.11, (fragLocalPos.y - 1.22) / 0.14);\n"
 "      float nOut = 0.0;\n"
@@ -158,12 +180,37 @@ static const char *LIT_FS =
 "      tex.rgb = mix(tex.rgb, edgeCol, nOut * 0.85);\n"
 "      tex.rgb = mix(tex.rgb, numCol, nFill * 0.96);\n"
 "    }\n"
+"    if (uShirtNum > 0 && fragLocalPos.z > 0.04 && fragLocalNormal.z > 0.30 && fragLocalPos.x < -0.045 && fragLocalPos.x > -0.145 && fragLocalPos.y > 0.72 && fragLocalPos.y < 0.88) {\n"
+"      vec2 suv = vec2((fragLocalPos.x + 0.095) / 0.044, (fragLocalPos.y - 0.80) / 0.068);\n"
+"      float sOut = 0.0;\n"
+"      float sFill = jerseyNumFill(uShirtNum, suv, sOut);\n"
+"      vec3 sNumCol = length(tex.rgb - uKitPrimary) < 0.28 ? uKitTrim : uKitPrimary;\n"
+"      vec3 sEdgeCol = vec3(0.06, 0.07, 0.09);\n"
+"      tex.rgb = mix(tex.rgb, sEdgeCol, sOut * 0.75);\n"
+"      tex.rgb = mix(tex.rgb, sNumCol, sFill * 0.94);\n"
+"    }\n"
 "    if (uShirtNum > 0 && fragLocalPos.z > 0.03 && fragLocalNormal.z > 0.35 && fragLocalPos.x > 0.042 && fragLocalPos.x < 0.118 && fragLocalPos.y > 1.21 && fragLocalPos.y < 1.31) {\n"
 "      vec2 cuv = vec2((fragLocalPos.x - 0.080)/0.034, (fragLocalPos.y - 1.26)/0.046);\n"
 "      float shDist = max(abs(cuv.x), abs(cuv.y) + max(0.0, -cuv.y)*0.35);\n"
 "      if (shDist < 0.95) {\n"
-"        vec3 crestCol = shDist > 0.76 ? mix(uKitTrim, vec3(0.92, 0.80, 0.24), 0.5) : mix(uKitPrimary*0.65, uKitTrim, step(0.0, cuv.x*cuv.y));\n"
-"        tex.rgb = mix(tex.rgb, crestCol, 0.92);\n"
+"        vec3 crestCol = mix(uKitPrimary*0.65, uKitTrim, step(0.0, cuv.x*cuv.y));\n"
+"        if (uCountyId == 0) {\n"
+"          float castle = (abs(cuv.x + 0.38) < 0.14 || abs(cuv.x) < 0.14 || abs(cuv.x - 0.38) < 0.14) && cuv.y > -0.35 && cuv.y < 0.40 ? 1.0 : 0.0;\n"
+"          crestCol = mix(vec3(0.10, 0.26, 0.62), vec3(0.95, 0.84, 0.24), castle);\n"
+"        } else if (uCountyId == 1) {\n"
+"          float crown = (abs(cuv.y - 0.22) < 0.16 && abs(cuv.x) < 0.55) || (abs(cuv.x) + abs(cuv.y + 0.25) < 0.42) ? 1.0 : 0.0;\n"
+"          crestCol = mix(vec3(0.08, 0.42, 0.18), vec3(0.96, 0.82, 0.20), crown);\n"
+"        } else if (uCountyId == 2) {\n"
+"          float sail = (cuv.y > -0.10 && cuv.x > -0.40 && (cuv.x + 0.40)*0.9 + (cuv.y + 0.10) < 0.72) ? 1.0 : 0.0;\n"
+"          float hull = (cuv.y < -0.15 && cuv.y > -0.45 && abs(cuv.x) < 0.55) ? 1.0 : 0.0;\n"
+"          crestCol = mix(vec3(0.44, 0.08, 0.16), vec3(0.96, 0.96, 0.98), max(sail, hull * 0.7));\n"
+"        } else if (uCountyId == 3) {\n"
+"          float band = abs(cuv.y) < 0.24 ? 1.0 : 0.0;\n"
+"          crestCol = mix(vec3(0.10, 0.46, 0.20), vec3(0.84, 0.14, 0.18), band);\n"
+"          if (cuv.y > 0.26 && abs(cuv.x) < 0.42) crestCol = vec3(0.94, 0.80, 0.20);\n"
+"        }\n"
+"        if (shDist > 0.76) crestCol = mix(uKitTrim, vec3(0.92, 0.80, 0.24), 0.5);\n"
+"        tex.rgb = mix(tex.rgb, crestCol, 0.94);\n"
 "      }\n"
 "    }\n"
 "    if (uGrassStain > 0.01 && fragLocalPos.y < 1.15) {\n"
@@ -223,7 +270,7 @@ static const char *LIT_FS =
 "  vec3 v = normalize(viewPos - fragPosition);\n"
 "  vec3 h = normalize(l + v);\n"
 "  float basePow = uSpecWrap >= 1 ? 42.0 : 24.0;\n"
-"  if (effRole == 1) basePow = uPbrTier >= 1 ? 18.0 : 14.0;\n"
+"  if (effRole == 1) basePow = mix(92.0, 10.0, kitRough);\n"
 "  else if (effRole == 2) basePow = uPbrTier >= 1 ? 26.0 : 18.0;\n"
 "  else if (effRole == 3) basePow = 44.0;\n"
 "  else if (effRole == 4) basePow = 128.0;\n"
@@ -233,7 +280,7 @@ static const char *LIT_FS =
 "    specPow = mix(specPow, 10.0, clamp(nVar * 2.2, 0.0, 0.85));\n"
 "  }\n"
 "  float specStr = (uSpecWrap >= 1 ? 0.22 : 0.08) + (isTurf ? uWetness*0.42 : uWetness*0.18);\n"
-"  if (effRole == 1) specStr = 0.09 + uWetness*0.24;\n"
+"  if (effRole == 1) specStr = mix(0.32, 0.07, kitRough) + uWetness*0.24;\n"
 "  else if (effRole == 2) specStr = (uPbrTier >= 1 ? 0.24 : 0.14) + uWetness*0.22;\n"
 "  else if (effRole == 3) specStr = 0.36;\n"
 "  else if (effRole == 4) specStr = uPbrTier >= 1 ? 1.15 : 0.55;\n"
@@ -487,6 +534,7 @@ typedef struct {
     int lightDir, sunColor, skyColor, groundColor, hazeColor;
     int playerLightVP, playerShadowMap, usePlayerShadow, playerShadowTexel;
     int materialRole, pbrTier, shirtNum, grassStain, kitPrimary, kitTrim, clothFlutter;
+    int normalMap, roughAoMap, hasNormalMap, hasRoughAoMap, countyId;
 } LitLocs;
 static LitLocs litLocs[2];
 typedef struct { int texel, fxaa, agx, bloom, sharpen, replayDof, depthTex, ssao; } PostLocs;
@@ -502,6 +550,8 @@ static Matrix lightVP, playerLightVP;
 #define SHADOW_SLOT 12
 #define PLAYER_SHADOW_RES 4096
 #define PLAYER_SHADOW_SLOT 13
+#define PBR_NORMAL_SLOT 14
+#define PBR_ROUGH_AO_SLOT 15
 #define POST_DEPTH_SLOT 1
 
 static void applyRenderTier(GaaRenderTier tier, int userLocked)
@@ -765,6 +815,8 @@ static Model staticModels[MAX_STATIC];
 static int staticCount;
 static Model pitchModel, apronModel, groundModel, skyModel, ballModel;
 static Texture2D pitchTex, apronTex, skyTex;
+static Texture2D kitNormalTex, kitRoughAoTex, turfNormalTex;
+static int haveKitNormal, haveKitRoughAo, haveTurfNormal;
 static int haveStadium;
 static __attribute__((unused)) Model postModel;
 static float crowdExcite = 0.15f;
@@ -1357,7 +1409,7 @@ static void applyWeatherMode(GaaWeatherMode mode)
     }
 }
 
-static void setCharacterShaderUniforms(int role, int pbrTier, int shirtNum, float grassStain, float clothFlutter, Color prim, Color trim)
+static void setCharacterShaderUniforms(int role, int pbrTier, int shirtNum, float grassStain, float clothFlutter, Color prim, Color trim, int countyId)
 {
     if (!haveLit) return;
     int k = gpuSkin ? 1 : 0;
@@ -1365,6 +1417,8 @@ static void setCharacterShaderUniforms(int role, int pbrTier, int shirtNum, floa
     LitLocs *L = &litLocs[k];
     float pCol[3] = { prim.r / 255.0f, prim.g / 255.0f, prim.b / 255.0f };
     float tCol[3] = { trim.r / 255.0f, trim.g / 255.0f, trim.b / 255.0f };
+    int hasNorm = (role == 1 || role == 5) && haveKitNormal ? 1 : 0;
+    int hasRough = (role == 1 || role == 5) && haveKitRoughAo ? 1 : 0;
     if (L->materialRole >= 0) SetShaderValue(sh, L->materialRole, &role, SHADER_UNIFORM_INT);
     if (L->pbrTier >= 0) SetShaderValue(sh, L->pbrTier, &pbrTier, SHADER_UNIFORM_INT);
     if (L->shirtNum >= 0) SetShaderValue(sh, L->shirtNum, &shirtNum, SHADER_UNIFORM_INT);
@@ -1372,13 +1426,32 @@ static void setCharacterShaderUniforms(int role, int pbrTier, int shirtNum, floa
     if (L->kitPrimary >= 0) SetShaderValue(sh, L->kitPrimary, pCol, SHADER_UNIFORM_VEC3);
     if (L->kitTrim >= 0) SetShaderValue(sh, L->kitTrim, tCol, SHADER_UNIFORM_VEC3);
     if (L->clothFlutter >= 0) SetShaderValue(sh, L->clothFlutter, &clothFlutter, SHADER_UNIFORM_FLOAT);
+    if (L->hasNormalMap >= 0) SetShaderValue(sh, L->hasNormalMap, &hasNorm, SHADER_UNIFORM_INT);
+    if (L->hasRoughAoMap >= 0) SetShaderValue(sh, L->hasRoughAoMap, &hasRough, SHADER_UNIFORM_INT);
+    if (L->countyId >= 0) SetShaderValue(sh, L->countyId, &countyId, SHADER_UNIFORM_INT);
+    if (hasNorm) {
+        int nslot = PBR_NORMAL_SLOT;
+        rlEnableShader(sh.id);
+        rlSetUniform(L->normalMap, &nslot, SHADER_UNIFORM_INT, 1);
+        rlActiveTextureSlot(PBR_NORMAL_SLOT);
+        rlEnableTexture(kitNormalTex.id);
+    }
+    if (hasRough) {
+        int rslot = PBR_ROUGH_AO_SLOT;
+        rlEnableShader(sh.id);
+        rlSetUniform(L->roughAoMap, &rslot, SHADER_UNIFORM_INT, 1);
+        rlActiveTextureSlot(PBR_ROUGH_AO_SLOT);
+        rlEnableTexture(kitRoughAoTex.id);
+    }
+    if (hasNorm || hasRough) rlActiveTextureSlot(0);
 }
 
 static void resetCharacterShaderUniforms(void)
 {
     if (!haveLit) return;
-    int zero = 0;
+    int zero = 0, neg1 = -1;
     float fzero = 0.0f;
+    int hasTurf = haveTurfNormal ? 1 : 0;
     for (int k = 0; k < (gpuSkinAvailable ? 2 : 1); k++) {
         Shader sh = k ? skinShader : litShader;
         LitLocs *L = &litLocs[k];
@@ -1387,6 +1460,19 @@ static void resetCharacterShaderUniforms(void)
         if (L->shirtNum >= 0) SetShaderValue(sh, L->shirtNum, &zero, SHADER_UNIFORM_INT);
         if (L->grassStain >= 0) SetShaderValue(sh, L->grassStain, &fzero, SHADER_UNIFORM_FLOAT);
         if (L->clothFlutter >= 0) SetShaderValue(sh, L->clothFlutter, &fzero, SHADER_UNIFORM_FLOAT);
+        if (L->hasNormalMap >= 0) SetShaderValue(sh, L->hasNormalMap, &hasTurf, SHADER_UNIFORM_INT);
+        if (L->hasRoughAoMap >= 0) SetShaderValue(sh, L->hasRoughAoMap, &zero, SHADER_UNIFORM_INT);
+        if (L->countyId >= 0) SetShaderValue(sh, L->countyId, &neg1, SHADER_UNIFORM_INT);
+        if (hasTurf && L->normalMap >= 0) {
+            int nslot = PBR_NORMAL_SLOT;
+            rlEnableShader(sh.id);
+            rlSetUniform(L->normalMap, &nslot, SHADER_UNIFORM_INT, 1);
+        }
+    }
+    if (hasTurf) {
+        rlActiveTextureSlot(PBR_NORMAL_SLOT);
+        rlEnableTexture(turfNormalTex.id);
+        rlActiveTextureSlot(0);
     }
 }
 
@@ -1451,6 +1537,11 @@ static void stadiumInit(void)
             L->kitPrimary = GetShaderLocation(*sh, "uKitPrimary");
             L->kitTrim = GetShaderLocation(*sh, "uKitTrim");
             L->clothFlutter = GetShaderLocation(*sh, "uClothFlutter");
+            L->normalMap = GetShaderLocation(*sh, "uNormalMap");
+            L->roughAoMap = GetShaderLocation(*sh, "uRoughAoMap");
+            L->hasNormalMap = GetShaderLocation(*sh, "uHasNormalMap");
+            L->hasRoughAoMap = GetShaderLocation(*sh, "uHasRoughAoMap");
+            L->countyId = GetShaderLocation(*sh, "uCountyId");
             float texel = 1.0f / SHADOW_RES;
             float ptexel = 1.0f / (renderCfg.player_shadow_res > 0 ? (float)renderCfg.player_shadow_res : 2048.0f);
             SetShaderValue(*sh, GetShaderLocation(*sh, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
@@ -1463,6 +1554,22 @@ static void stadiumInit(void)
     pitchTex = makePitchTexture();
     apronTex = makeNoiseGrass(256, 256, (Color){ 52, 110, 44, 255 }, 0.92f);
     skyTex = makeSkyTexture();
+    if (FileExists("assets/textures/kit_normal.png")) {
+        kitNormalTex = LoadTexture("assets/textures/kit_normal.png");
+        GenTextureMipmaps(&kitNormalTex); SetTextureFilter(kitNormalTex, TEXTURE_FILTER_TRILINEAR);
+        haveKitNormal = kitNormalTex.id > 0;
+    }
+    if (FileExists("assets/textures/kit_rough_ao.png")) {
+        kitRoughAoTex = LoadTexture("assets/textures/kit_rough_ao.png");
+        GenTextureMipmaps(&kitRoughAoTex); SetTextureFilter(kitRoughAoTex, TEXTURE_FILTER_TRILINEAR);
+        haveKitRoughAo = kitRoughAoTex.id > 0;
+    }
+    if (FileExists("assets/textures/turf_normal.png")) {
+        turfNormalTex = LoadTexture("assets/textures/turf_normal.png");
+        GenTextureMipmaps(&turfNormalTex); SetTextureFilter(turfNormalTex, TEXTURE_FILTER_TRILINEAR);
+        SetTextureWrap(turfNormalTex, TEXTURE_WRAP_REPEAT);
+        haveTurfNormal = turfNormalTex.id > 0;
+    }
     pitchModel = planeModel(GAME_PITCH_LENGTH + 2 * PITCH_TEX_MARGIN, GAME_PITCH_WIDTH + 2 * PITCH_TEX_MARGIN, 0.0f, 1.0f, pitchTex);
     apronModel = planeModel(2 * HL + 60, 2 * HW + 60, -0.02f, 24.0f, apronTex);
     {
@@ -1609,6 +1716,19 @@ static void drawStadium(void)
         }
     }
     rlEnableBackfaceCulling();
+    /* atmospheric floodlight glow beams during dusk / floodlit night */
+    if (weatherCfg.floodlights >= 1 && (benchSkip & 3) != 3) {
+        static const float px[4] = { -HL - 38.0f, HL + 38.0f, -HL - 38.0f, HL + 38.0f };
+        static const float pz[4] = { -HW - 42.0f, -HW - 42.0f, HW + 30.0f, HW + 30.0f };
+        Color beam = weatherMode == GAA_WEATHER_DUSK ? (Color){ 255, 224, 175, 18 } : (Color){ 220, 236, 255, 22 };
+        rlDisableDepthMask();
+        for (int p = 0; p < 4; p++) {
+            Vector3 top = { px[p] + (px[p] < 0 ? 1.1f : -1.1f), 46.8f, pz[p] + (pz[p] < 0 ? 1.1f : -1.1f) };
+            Vector3 tgt = { px[p] * 0.30f, 0.2f, pz[p] * 0.25f };
+            DrawCylinderEx(top, tgt, 1.8f, 22.0f, 8, beam);
+        }
+        rlEnableDepthMask();
+    }
     /* nets (thin lines, unlit) */
     Color net = { 255, 255, 255, 90 };
     for (int e = 0; e < 2; e++) {
