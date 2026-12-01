@@ -14,6 +14,8 @@ REVIEWED = Path(__file__).with_name("reviewed.csv")
 PROJECTS = {
     "proj:arena-fc": "Arena FC", "proj:shared-engine": "Shared Sports Engine",
     "proj:sprite-forge": "Sprite Forge", "proj:aussie-rules": "Aussie Rules 3D",
+    "proj:gaelic-football": "Gaelic Football 3D", "proj:hurling": "Hurling 3D",
+    "proj:shared-gaa": "Shared GAA (Gaelic & Hurling)",
 }
 INVENTORY = "number project area kind parent_for_report state state_reason project_labels title url".split()
 METRICS = "issues open_issues epics done left duplicates other_closed".split()
@@ -266,9 +268,9 @@ def changes(previous, current):
             change = "New"
         elif not b:
             change = "No longer listed"
-        elif status(a) != status(b):
+        elif a['state'] != b['state'] or (a['state'] == 'closed' and a['state_reason'] != b['state_reason']):
             change = "Reopened" if a["state"] == "closed" and b["state"] == "open" else "Status changed"
-        elif any(a[k] != b[k] for k in ("project", "area", "parent_for_report")):
+        elif any(a[k] != b[k] for k in ("project", "kind", "area", "parent_for_report")):
             change = "Reclassified"
         else:
             continue
@@ -278,10 +280,52 @@ def changes(previous, current):
                 return "—"
             if change == "Reclassified":
                 parent = item['parent_for_report'] or 'none'
-                return f"{item['project']} / {item['area']} (parent {parent})"
+                return f"{item['project']} / {item['area']} ({item['kind']}; parent {parent})"
             return status(item)
         yield {**{k: r[k] for k in ("number", "project", "area", "title", "url")},
                "change": change, "before": description(a), "after": description(b)}
+
+
+def classification_bridge(previous, current):
+    """Restate only the old project and kind, never the old issue population or states."""
+    latest = {r['number']: r for r in current}
+    comparable, affected = [], set()
+    for old in previous:
+        new = latest.get(old['number'], old)
+        if (old['project'], old['kind']) != (new['project'], new['kind']):
+            affected.update((old['project'], new['project']))
+        comparable.append(dict(old, project=new['project'], kind=new['kind']))
+    if not affected:
+        return []
+    def grouped(rows):
+        result = defaultdict(list)
+        for r in rows:
+            result[r['project']].append(r)
+        result[None] = rows  # pooled repository total, including unaffected projects
+        return result
+    stages = [grouped(rows) for rows in (previous, comparable, current)]
+    return [(name, *(counts(stage[name]) for stage in stages)) for name in [*sorted(affected), None]]
+
+
+def correction_table(previous, current):
+    bridge = classification_bridge(previous, current)
+    if not bridge:
+        return []
+    lines = ['', '## Classification correction', '',
+             'The middle column keeps the previous issues and states, but uses today’s owners and task/epic classification. '
+             'The last change column therefore measures issue activity, not relabelling. Recorded history is unchanged.', '',
+             '| Project | Previous (done/tracked) | Previous on current labels | Now | Labels/kind (pp) | Issue activity (pp) |',
+             '|---|---:|---:|---:|---:|---:|']
+    for name, *stages in bridge:
+        rates, values = [], []
+        for c in stages:
+            n = c['done'] + c['left']
+            rates.append(100 * c['done'] / n if n else None)
+            values.append(f"{c['done']}/{n} · {pct(rates[-1])}" if n else '—')
+        cells = [md(name) if name is not None else 'Total', *values,
+                 signed(point_change(rates[1], rates[0])), signed(point_change(rates[2], rates[1]))]
+        lines.append('| ' + ' | '.join(cells if name is not None else [f'**{v}**' for v in cells]) + ' |')
+    return lines
 
 
 def md(text):
@@ -299,7 +343,7 @@ def report(repo, branch, sha, now, since, note, previous, current, history, prog
     lines = [f"# Daily issue progress · {now[:10]}", "", f"{now} · [{md(repo)} @ {sha[:7]}](https://github.com/{repo}/commit/{sha})",
              "", f"**{after['done']} completed · {after['left']} open tasks · {pct(total['completion_pct'])} complete.** "
              f"{after['issues']} issues in all ({after['open_issues']} open, {after['issues']-after['open_issues']} closed).",
-             f"Since {since}: completed **{after['done']-before['done']:+d}**, open tasks **{after['left']-before['left']:+d}**. {note}",
+             f"Net change in counts since {since}: completed tasks **{after['done']-before['done']:+d}**, open tasks **{after['left']-before['left']:+d}**. {note}",
              "", "## By project", "", "| Project | Issues | Epics | Done | Open tasks | Δ open tasks | Duplicates | Other closed tasks | Complete | Δ vs previous (pp) | Relative change (%) | Δ since first (pp) |",
              "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     old_open = Counter(r['project'] for r in previous if status(r) == 'open')
@@ -312,8 +356,9 @@ def report(repo, branch, sha, now, since, note, previous, current, history, prog
                  c['other_closed'], pct(r['completion_pct']), signed(r['change_pp']), signed(r['relative_change_pct']), signed(r['since_first_pp'])]
         lines.append('| ' + ' | '.join(f'**{v}**' if is_total else str(v) for v in cells) + ' |')
     lines += ["", "Completion uses all completed and open tasks at that analysis. The point change (pp) is the difference in rates; relative change (%) divides that difference by the previous rate (undefined if zero). "
-              "New tasks and project reassignments can change a rate without a closure. The total uses pooled task counts, not an average of project rates.",
-              "", "## Running completion · latest five analyses (UTC)", "", trend_table(progress), "",
+              "New tasks and project reassignments can change a rate without a closure. The total uses pooled task counts, not an average of project rates."]
+    lines += correction_table(previous, current)
+    lines += ["", "## Running completion · latest five analyses (UTC)", "", trend_table(progress), "",
               f"Repository baseline: {totals[0]['captured_at']}. Δ since first compares each project to its own first defined rate. "
               "`progress.csv` includes every available observation, even multiple analyses on one day. A dash means no comparable rate."]
     lines += ["", "## Recent daily history", "", "| UTC day | Issues | Done tasks | Open tasks |", "|---|---:|---:|---:|"]
