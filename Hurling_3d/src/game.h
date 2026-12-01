@@ -332,6 +332,8 @@ typedef struct GameState {
     int team_tackle_plan[2];
     int cpu_wides[2];
     int last_lift_type;     /* #595: 0 none, 1 roll lift, 2 jab lift */
+    int player_goals[2][GAME_TEAM_SIZE];
+    int player_points[2][GAME_TEAM_SIZE];
     void (*on_release)(struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
@@ -378,5 +380,6 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
                                 GaaWeatherMode weather,
                                 float match_clock, float crowd_excite,
                                 GaaRenderSnapshot *out);
+uint32_t game_state_hash(const GameState *game);
 
 #endif

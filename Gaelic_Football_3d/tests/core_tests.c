@@ -2514,6 +2514,54 @@ int main(void)
         assert(snap.weather == GAA_WEATHER_DUSK);
         assert(snap.tier == GAA_RENDER_TIER_LAPTOP);
     }
+    {
+        /* #603: deterministic state hash, wind physics & 2-pointer scorer attribution */
+        GameState a, b, nw, w;
+        GameInput inA = {0}, inB = {0};
+        float accA = 0.0f, accB = 0.0f;
+        game_init(&a);
+        game_init(&b);
+        game_set_wind(&a, 4.5f, -3.0f);
+        game_set_wind(&b, 4.5f, -3.0f);
+        inA.move_x = 1.0f; inA.sprint = 1;
+        inB.move_x = -1.0f;
+        for (int s = 0; s < 60; s++) {
+            game_step_fixed(&a, &inA, &inB, 1.0f / 60.0f, &accA);
+            game_step_fixed(&b, &inA, &inB, 1.0f / 60.0f, &accB);
+        }
+        assert(game_state_hash(&a) == game_state_hash(&b));
+
+        /* Wind drifts a high ball in flight; baseline (wind_enabled=0) unaffected. */
+        game_init(&nw);
+        game_init(&w);
+        assert(w.wind_enabled == 0);
+        game_set_wind(&w, 0.0f, 12.0f);
+        nw.has_ball = w.has_ball = 0;
+        nw.ball_team = w.ball_team = -1;
+        nw.ball.in_flight = w.ball.in_flight = 1;
+        nw.ball.x = w.ball.x = 70.0f;
+        nw.ball.z = w.ball.z = GAME_PITCH_WIDTH * 0.5f;
+        nw.ball.height = w.ball.height = 5.0f;
+        nw.ball.velocity_x = w.ball.velocity_x = 20.0f;
+        nw.ball.velocity_y = w.ball.velocity_y = 6.0f;
+        for (int s = 0; s < 30; s++) {
+            game_update(&nw, (GameInput){0}, 1.0f / 60.0f);
+            game_update(&w, (GameInput){0}, 1.0f / 60.0f);
+        }
+        assert(w.ball.z > nw.ball.z + 0.05f);
+
+        /* 2-pointer scorer attribution */
+        game_init(&a);
+        a.has_ball = 0; a.ball_team = a.ball_player = -1;
+        a.last_release_team = 0; a.last_release_player = 10;
+        a.kick_clean = 1; a.kick_no_two = 0;
+        a.kick_origin_x = GAME_PITCH_LENGTH - 45.0f; a.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+        a.ball.in_flight = 1; a.ball.x = GAME_PITCH_LENGTH - 0.1f; a.ball.z = GAME_PITCH_WIDTH * 0.5f;
+        a.ball.height = 4.5f; a.ball.velocity_x = 22.0f; a.ball.velocity_y = 1.0f;
+        game_update(&a, (GameInput){0}, 1.0f / 60.0f);
+        assert(a.team_points[0] == 2 && a.team_two_pointers[0] == 1);
+        assert(a.player_points[0][10] == 2 && a.player_two_pointers[0][10] == 1);
+    }
     puts("Core game tests passed.");
     return 0;
 }

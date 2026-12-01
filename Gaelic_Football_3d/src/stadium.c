@@ -45,9 +45,10 @@ static const char *LIT_VS =
 "      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n"
 "      return;\n"
 "    }\n"
-"    float ph = p.x*1.37 + p.z*0.91 + p.y*0.5;\n"
-"    float b = max(0.0, sin(uTime*(2.0 + uExcite*7.0) + ph*3.0));\n"
-"    p.y += b*(0.015 + 0.30*uExcite); c.a = 1.0;\n"
+    "    float ph = p.x*1.37 + p.z*0.91 + p.y*0.5;\n"
+"    float wave = max(0.0, sin(uTime*2.8 - p.x*0.055 + p.z*0.03));\n"
+"    float b = max(0.0, sin(uTime*(2.0 + uExcite*7.0) + ph*3.0)) + wave*(0.35 + 0.85*uExcite);\n"
+"    p.y += b*(0.015 + 0.28*uExcite); c.a = 1.0;\n"
 "  }\n"
 "  fragLocalPos = p;\n"
 "  fragLocalNormal = normalize(vertexNormal);\n"
@@ -1502,9 +1503,13 @@ static void stadiumInit(void)
     applyWeatherMode(weatherMode);
 }
 
+static float stadiumTime = 0.0f;
+static float stadiumWindX = 1.8f, stadiumWindZ = 0.7f;
+
 /* per-frame uniforms + bind the shadow map on its own texture slot */
 static void lightingBegin(Camera3D c, float time)
 {
+    stadiumTime = time;
     if (!haveLit) return;
     resetCharacterShaderUniforms();
     int use = shadowRT.id > 0 ? (gfxQuality > 0 ? gfxQuality : renderCfg.shadow_mode) : 0;
@@ -1556,6 +1561,32 @@ static void drawSky(Camera3D c)
     rlEnableBackfaceCulling();
 }
 
+static void drawFlutterFlag(Vector3 base, float height, float len, float hFrac, Color c1, Color c2, float phase)
+{
+    float wx = stadiumWindX, wz = stadiumWindZ;
+    float wlen = sqrtf(wx * wx + wz * wz);
+    float dx = wlen > 0.1f ? wx / wlen : 1.0f;
+    float dz = wlen > 0.1f ? wz / wlen : 0.25f;
+    float px = -dz, pz = dx;
+    float spd = 4.5f + fminf(wlen, 12.0f) * 0.55f;
+    float amp = 0.08f + fminf(wlen, 12.0f) * 0.015f;
+    float y0 = base.y + height * (1.0f - hFrac), y1 = base.y + height;
+    int segs = 4;
+    Vector3 prevB = { base.x, y0, base.z }, prevT = { base.x, y1, base.z };
+    for (int s = 1; s <= segs; s++) {
+        float u = (float)s / (float)segs;
+        float flut = sinf(stadiumTime * spd - u * 3.8f + phase) * amp * u;
+        float droop = (1.0f - fminf(wlen / 10.0f, 1.0f)) * 0.14f * u * u;
+        Vector3 curB = { base.x + dx * len * u + px * flut, y0 - droop, base.z + dz * len * u + pz * flut };
+        Vector3 curT = { curB.x, y1 - droop * 0.8f, curB.z };
+        Color col = (s % 2 == 1) ? c1 : c2;
+        DrawTriangle3D(prevB, curB, curT, col);
+        DrawTriangle3D(prevB, curT, prevT, col);
+        prevB = curB;
+        prevT = curT;
+    }
+}
+
 static void drawStadium(void)
 {
     DrawModel(groundModel, (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
@@ -1563,6 +1594,20 @@ static void drawStadium(void)
     DrawModel(pitchModel, (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
     rlDisableBackfaceCulling();      /* thin roofs/boards are seen from both sides */
     for (int i = 0; i < staticCount; i++) DrawModel(staticModels[i], (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
+    /* wind-driven fluttering county corner flags & Hill-16 terrace flags */
+    {
+        CountyColors hc = COUNTY_COLORS[game.home_team];
+        CountyColors ac = COUNTY_COLORS[game.away_team];
+        drawFlutterFlag((Vector3){ -HL, 0.0f, -HW - 1.2f }, 1.85f, 0.90f, 0.36f, hc.primary, hc.trim, 0.2f);
+        drawFlutterFlag((Vector3){ -HL, 0.0f,  HW + 1.2f }, 1.85f, 0.90f, 0.36f, hc.primary, hc.trim, 1.3f);
+        drawFlutterFlag((Vector3){  HL, 0.0f, -HW - 1.2f }, 1.85f, 0.90f, 0.36f, ac.primary, ac.trim, 2.4f);
+        drawFlutterFlag((Vector3){  HL, 0.0f,  HW + 1.2f }, 1.85f, 0.90f, 0.36f, ac.primary, ac.trim, 3.5f);
+        for (int f = 0; f < 4; f++) {
+            float fz = -24.0f + f * 16.0f;
+            drawFlutterFlag((Vector3){ HL + 11.5f, 1.8f, fz }, 2.6f, 1.25f, 0.42f, hc.primary, hc.trim, f * 0.9f);
+            drawFlutterFlag((Vector3){ -HL - 11.5f, 1.8f, fz }, 2.6f, 1.25f, 0.42f, ac.primary, ac.trim, f * 1.1f + 0.7f);
+        }
+    }
     rlEnableBackfaceCulling();
     /* nets (thin lines, unlit) */
     Color net = { 255, 255, 255, 90 };

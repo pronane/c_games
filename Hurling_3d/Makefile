@@ -6,11 +6,12 @@ AR ?= ar
 RAYLIB_DIR ?=
 CFLAGS := -std=c99 -O2 -Wall -Wextra
 SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
-SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion
+SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libhurling_sim.a
-SIM_SRCS := src/game.c src/shared_adapter.c src/motion_bridge.c ../shared/gaa/gaa_common.c ../shared/arena_motion/arena_motion.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c
-SIM_HDRS := src/game.h src/shared_adapter.h src/motion_bridge.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/arena_motion/arena_motion.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
-SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_bridge.o build/sim/gaa_common.o build/sim/arena_motion.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o
+SIM_SRCS := src/game.c src/shared_adapter.c src/motion_bridge.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c ../shared/arena_motion/arena_motion.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c
+SIM_HDRS := src/game.h src/shared_adapter.h src/motion_bridge.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
+SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_bridge.o build/sim/gaa_common.o build/sim/gaa_season.o build/sim/arena_motion.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o
+NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
 
 ifneq ($(RAYLIB_DIR),)
 CFLAGS += -I$(RAYLIB_DIR)/include -I$(RAYLIB_DIR)
@@ -18,14 +19,14 @@ LDFLAGS += -L$(RAYLIB_DIR)/lib -L$(RAYLIB_DIR)
 endif
 ifeq ($(OS),Windows_NT)
 TARGET := hurling_3d.exe
-LIBS := -lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc
+LIBS := -lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc
 else
 TARGET := hurling_3d
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c $(SIM_LIB) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
-	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
+$(TARGET): src/main.c $(SIM_LIB) $(NET_OBJS) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
+	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 build/sim:
 	mkdir -p build/sim
@@ -41,6 +42,15 @@ build/sim/motion_bridge.o: src/motion_bridge.c $(SIM_HDRS) | build/sim
 
 build/sim/gaa_common.o: ../shared/gaa/gaa_common.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/gaa/gaa_common.c -o $@
+
+build/sim/gaa_season.o: ../shared/gaa/gaa_season.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/gaa/gaa_season.c -o $@
+
+build/sim/netplay.o: ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay.h ../shared/netplay/c/netplay_ws.h | build/sim
+	$(CC) $(SIM_CFLAGS) -D_DEFAULT_SOURCE -I../shared/netplay/c -c ../shared/netplay/c/netplay.c -o $@
+
+build/sim/netplay_ws.o: ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay_ws.h | build/sim
+	$(CC) $(SIM_CFLAGS) -D_DEFAULT_SOURCE -I../shared/netplay/c -c ../shared/netplay/c/netplay_ws.c -o $@
 
 build/sim/arena_motion.o: ../shared/arena_motion/arena_motion.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/arena_motion/arena_motion.c -o $@
@@ -61,7 +71,7 @@ sim-lib: $(SIM_LIB)
 
 test: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
-	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c -lm -o gaa_tests && ./gaa_tests
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c -lm -o gaa_tests && ./gaa_tests
 
 run: $(TARGET)
 	./$(TARGET)

@@ -1,5 +1,6 @@
 #include "game.h"
 #include "gaa_common.h"
+#include "gaa_netplay.h"
 #include "gaelic_keeper.h"
 #include "sports_sim_adapter.h"
 
@@ -296,6 +297,12 @@ void game_init(GameState *game)
     game->team_tackle_plan[1] = 0;
     game->cpu_wides[0] = 0;
     game->cpu_wides[1] = 0;
+    game->wind_enabled = 0;
+    game->wind_x = 0.0f;
+    game->wind_z = 0.0f;
+    memset(game->player_goals, 0, sizeof game->player_goals);
+    memset(game->player_points, 0, sizeof game->player_points);
+    memset(game->player_two_pointers, 0, sizeof game->player_two_pointers);
     game->referee.x = GAME_PITCH_LENGTH * 0.5f;
     game->referee.z = GAME_PITCH_WIDTH * 0.5f + 12.0f;
     game->referee.facing_x = 0.0f;
@@ -2742,6 +2749,11 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
     }
 
     if (flight_dt > 1e-6f) {
+        if (game->wind_enabled && was_in_flight && game->ball.height > 1.2f) {
+            float alt = clampf((game->ball.height - 1.2f) / 6.0f, 0.25f, 1.4f);
+            game->ball.velocity_x += game->wind_x * 0.22f * alt * flight_dt;
+            game->ball.velocity_z += game->wind_z * 0.22f * alt * flight_dt;
+        }
         if (game->use_shared_contracts) {
             sports_sim_step_ball_flight(flight_dt, GAME_BALL_GRAVITY, GAME_BALL_REST,
                                         &game->ball.x, &game->ball.height, &game->ball.z,
@@ -2979,6 +2991,15 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                     game_shootout_advance(game, scoring_team == game->shootout_turn);
                     return;
                 }
+                {
+                    int scorer = (game->last_release_team == scoring_team &&
+                                  game->last_release_player >= 0 &&
+                                  game->last_release_player < GAME_TEAM_SIZE)
+                                     ? game->last_release_player
+                                     : game->team_selected[scoring_team];
+                    if (scorer >= 0 && scorer < GAME_TEAM_SIZE)
+                        game->player_goals[scoring_team][scorer]++;
+                }
                 game->team_goals[scoring_team]++;
                 set_event(game, GAME_EVENT_GOAL);
             } else if (game->shootout_active) {
@@ -2989,10 +3010,30 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             } else if (game->kick_clean && !game->kick_no_two &&
                        game_distance_to_goal(scoring_team, game->kick_origin_x,
                                              game->kick_origin_z) >= GAME_SCORING_ARC) {
+                {
+                    int scorer = (game->last_release_team == scoring_team &&
+                                  game->last_release_player >= 0 &&
+                                  game->last_release_player < GAME_TEAM_SIZE)
+                                     ? game->last_release_player
+                                     : game->team_selected[scoring_team];
+                    if (scorer >= 0 && scorer < GAME_TEAM_SIZE) {
+                        game->player_points[scoring_team][scorer] += 2;
+                        game->player_two_pointers[scoring_team][scorer]++;
+                    }
+                }
                 game->team_points[scoring_team] += 2;   /* clean kick from outside the 40m arc */
                 game->team_two_pointers[scoring_team]++;
                 set_event(game, GAME_EVENT_TWO_POINT);
             } else {
+                {
+                    int scorer = (game->last_release_team == scoring_team &&
+                                  game->last_release_player >= 0 &&
+                                  game->last_release_player < GAME_TEAM_SIZE)
+                                     ? game->last_release_player
+                                     : game->team_selected[scoring_team];
+                    if (scorer >= 0 && scorer < GAME_TEAM_SIZE)
+                        game->player_points[scoring_team][scorer]++;
+                }
                 game->team_points[scoring_team]++;
                 set_event(game, GAME_EVENT_POINT);
             }
@@ -3956,4 +3997,64 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
     out->referee.signal = sim->referee.signal;
     out->referee.signal_time = sim->referee.signal_time;
     out->referee.signal_dir = sim->referee.signal_dir;
+}
+
+void game_set_wind(GameState *game, float wind_x, float wind_z)
+{
+    if (!game) return;
+    game->wind_x = wind_x;
+    game->wind_z = wind_z;
+    game->wind_enabled = (fabsf(wind_x) > 0.01f || fabsf(wind_z) > 0.01f) ? 1 : 0;
+}
+
+uint32_t game_state_hash(const GameState *game)
+{
+    uint32_t h = 2166136261u;
+    int t, i;
+    if (!game) return h;
+    h = gaa_fnv_i32(h, game->selected_player);
+    h = gaa_fnv_i32(h, game->team_selected[0]);
+    h = gaa_fnv_i32(h, game->team_selected[1]);
+    h = gaa_fnv_i32(h, game->home_team);
+    h = gaa_fnv_i32(h, game->away_team);
+    h = gaa_fnv_i32(h, game->ball_team);
+    h = gaa_fnv_i32(h, game->ball_player);
+    h = gaa_fnv_i32(h, game->team_goals[0]);
+    h = gaa_fnv_i32(h, game->team_goals[1]);
+    h = gaa_fnv_i32(h, game->team_points[0]);
+    h = gaa_fnv_i32(h, game->team_points[1]);
+    h = gaa_fnv_i32(h, game->team_two_pointers[0]);
+    h = gaa_fnv_i32(h, game->team_two_pointers[1]);
+    h = gaa_fnv_i32(h, game->fouls);
+    h = gaa_fnv_i32(h, game->half);
+    h = gaa_fnv_i32(h, (int)game->event);
+    h = gaa_fnv_i32(h, game->event_team);
+    h = gaa_fnv_i32(h, game->restart_pending);
+    h = gaa_fnv_i32(h, game->restart_type);
+    h = gaa_fnv_i32(h, game->steps_carried);
+    h = gaa_fnv_i32(h, game->last_was_bounce);
+    h = gaa_fnv_u32(h, game->rng);
+    h = gaa_fnv_f32(h, game->wind_x);
+    h = gaa_fnv_f32(h, game->wind_z);
+    h = gaa_fnv_f32(h, game->ball.x);
+    h = gaa_fnv_f32(h, game->ball.z);
+    h = gaa_fnv_f32(h, game->ball.height);
+    h = gaa_fnv_f32(h, game->ball.velocity_x);
+    h = gaa_fnv_f32(h, game->ball.velocity_z);
+    h = gaa_fnv_f32(h, game->ball.velocity_y);
+    h = gaa_fnv_i32(h, game->ball.in_flight);
+    for (t = 0; t < 2; t++) {
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &game->players[t][i];
+            h = gaa_fnv_f32(h, p->x);
+            h = gaa_fnv_f32(h, p->z);
+            h = gaa_fnv_f32(h, p->facing_x);
+            h = gaa_fnv_f32(h, p->facing_z);
+            h = gaa_fnv_f32(h, p->stamina);
+            h = gaa_fnv_i32(h, p->action);
+            h = gaa_fnv_f32(h, p->action_time);
+            h = gaa_fnv_i32(h, p->off);
+        }
+    }
+    return h;
 }

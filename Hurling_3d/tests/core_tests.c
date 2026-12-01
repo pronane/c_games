@@ -1989,6 +1989,30 @@ int main(void)
         assert(snap.weather == GAA_WEATHER_RAIN);
         assert(snap.tier == GAA_RENDER_TIER_BROADCAST);
     }
+    {
+        /* #598: deterministic state hash & scorer attribution */
+        GameState a, b;
+        GameInput inA = {0}, inB = {0};
+        float accA = 0.0f, accB = 0.0f;
+        game_init(&a);
+        game_init(&b);
+        inA.move_x = 1.0f; inA.sprint = 1;
+        inB.move_x = -1.0f;
+        for (int s = 0; s < 60; s++) {
+            game_step_fixed(&a, &inA, &inB, 1.0f / 60.0f, &accA);
+            game_step_fixed(&b, &inA, &inB, 1.0f / 60.0f, &accB);
+        }
+        assert(game_state_hash(&a) == game_state_hash(&b));
+
+        /* Scorer attribution on goal/point */
+        game_init(&a);
+        a.has_ball = 0; a.ball_team = a.ball_player = -1;
+        a.last_release_team = 0; a.last_release_player = 13; a.last_release_action = GAME_ACT_KICK;
+        a.ball.in_flight = 1; a.ball.x = GAME_PITCH_LENGTH - 0.1f; a.ball.z = GAME_PITCH_WIDTH * 0.5f;
+        a.ball.height = 1.2f; a.ball.velocity_x = 18.0f; a.ball.velocity_y = 0.5f;
+        game_update(&a, (GameInput){0}, 1.0f / 60.0f);
+        assert(a.team_goals[0] == 1 && a.player_goals[0][13] == 1);
+    }
     puts("Core game tests passed.");
     return 0;
 }

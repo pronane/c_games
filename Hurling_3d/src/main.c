@@ -8,6 +8,9 @@
 #include "raymath.h"
 #include "game.h"
 #include "motion_bridge.h"
+#include "netplay.h"
+#include "gaa_netplay.h"
+#include "gaa_season.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,6 +120,30 @@ static int homeCounty = 0, awayCounty = 2;
 static int passAssistMode = 0;   /* 0 = Assisted, 1 = Semi, 2 = Manual */
 static float simAccum = 0.0f;
 static float halfTimeBanner = 0.0f;
+static int local2P = 0;
+static float scorebugAnim = 0.0f;
+static float scoreFlashT[2] = { 0.0f, 0.0f };
+static int seasonActive = 0, seasonRecorded = 0;
+static GaaSeasonState seasonState;
+static int seasonViewTab = 0;    /* 0 = fixtures/bracket, 1 = table, 2 = scorers */
+static int seasonNoticeT = 0;
+static char seasonNotice[96] = "";
+static Netplay *npClient = NULL;
+static int onlineActive = 0;
+static int onlineRole = -1;      /* 0 = Home (P1), 1 = Away (P2) */
+static int onlineStarted = 0;
+static char onlineServerUrl[256] = "ws://localhost:3000/hurling";
+static char onlineRoomCode[16] = "1234";
+static char onlineUserId[32] = "hurler-1";
+static int onlineEditingCode = 0;
+static char onlineStatus[160] = "Press H to host, Q for quick match, or J to join code";
+static float p2Charge = -1.0f;
+static int p2ChargeLow = 0;
+static float p2L2Hold = 0.0f;
+static int p2MvSel = -1;
+static Vector2 p2MvSmooth = { 0, 0 };
+static float p2SprintRamp = 0.0f;
+static float p2SwitchFlash = 0.0f;
 #define REPLAY_CAP 210
 static GameState replayBuf[REPLAY_CAP];
 static int replayHead = 0, replayCount = 0;
@@ -1224,7 +1251,8 @@ static void onRelease(GameState *g, int team, int idx, int action, void *user)
     g->ball.height = fmaxf(at.y, BALL_R);
     releaseFlash = 0;
     lastReleaseAction = action;
-    sfxPlay(action == GAME_ACT_HANDPASS ? SND_HANDPASS : SND_KICK, action == GAME_ACT_HANDPASS ? 0.5f : 0.8f);
+    if (action == GAME_ACT_HANDPASS) sfxPlay(SND_HANDPASS, 0.5f);
+    else { sfxPlay(SND_ASH_CRACK, 0.85f); sfxPlay(SND_KICK, 0.7f); }
     if (getenv("GF_DEBUG")) fprintf(stderr, "release t%d p%d act %d restart %d\n", team, idx, action, g->restart_type);
 }
 
@@ -1515,23 +1543,24 @@ static GameInput readInput(float dt)
 {
     GameInput in = { 0 };
     float fwd = 0, right = 0;
-    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) fwd += 1;
-    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) fwd -= 1;
-    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) right -= 1;
-    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) right += 1;
+    int splitKeys = local2P;
+    if (IsKeyDown(KEY_W) || (!splitKeys && IsKeyDown(KEY_UP))) fwd += 1;
+    if (IsKeyDown(KEY_S) || (!splitKeys && IsKeyDown(KEY_DOWN))) fwd -= 1;
+    if (IsKeyDown(KEY_A) || (!splitKeys && IsKeyDown(KEY_LEFT))) right -= 1;
+    if (IsKeyDown(KEY_D) || (!splitKeys && IsKeyDown(KEY_RIGHT))) right += 1;
     fwd -= padAxis(GAMEPAD_AXIS_LEFT_Y);
     right += padAxis(GAMEPAD_AXIS_LEFT_X);
     float len = sqrtf(fwd * fwd + right * right);
     if (len > 1.0f) { fwd /= len; right /= len; }
     Vector2 m = camRelative(fwd, right);
     Vector2 raw = m;                                   /* the stick as pushed (aim) */
-    in.sprint = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+    in.sprint = IsKeyDown(KEY_LEFT_SHIFT) || (!splitKeys && IsKeyDown(KEY_RIGHT_SHIFT)) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
     /* right stick orbits the camera, unless a kick is charging: then it bends the kick */
     {
         static float camIdle = 0;
         float rx = padAxis(GAMEPAD_AXIS_RIGHT_X), ry = padAxis(GAMEPAD_AXIS_RIGHT_Y);
-        if (IsKeyDown(KEY_COMMA)) rx -= 1.0f;
-        if (IsKeyDown(KEY_PERIOD)) rx += 1.0f;
+        if (!splitKeys && IsKeyDown(KEY_COMMA)) rx -= 1.0f;
+        if (!splitKeys && IsKeyDown(KEY_PERIOD)) rx += 1.0f;
         if (charge >= 0) {
             shotCurve = Clamp(shotCurve + rx * dt * 1.8f, -1.0f, 1.0f);
         } else {
@@ -1690,6 +1719,135 @@ static GameInput readInput(float dt)
     return in;
 }
 
+static void manualSwitchTeam(int team)
+{
+    int cur = game.team_selected[team];
+    int best = -1; float bd = 1e9f;
+    for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+        GamePlayer *p = &game.players[team][i];
+        float d;
+        if (i == cur || p->off) continue;
+        d = (p->x - game.ball.x) * (p->x - game.ball.x) + (p->z - game.ball.z) * (p->z - game.ball.z);
+        if (d < bd) { bd = d; best = i; }
+    }
+    if (best >= 0) {
+        game.team_selected[team] = best;
+        if (team == 0) game.selected_player = best;
+        if (team == 1) p2SwitchFlash = 0.7f;
+    }
+}
+
+static GameInput readInputP2(float dt)
+{
+    GameInput in = { 0 };
+    float fwd = 0, right = 0;
+    if (IsKeyDown(KEY_UP)) fwd += 1.0f;
+    if (IsKeyDown(KEY_DOWN)) fwd -= 1.0f;
+    if (IsKeyDown(KEY_LEFT)) right -= 1.0f;
+    if (IsKeyDown(KEY_RIGHT)) right += 1.0f;
+    fwd -= padSlotAxis(1, GAMEPAD_AXIS_LEFT_Y);
+    right += padSlotAxis(1, GAMEPAD_AXIS_LEFT_X);
+    float len = sqrtf(fwd * fwd + right * right);
+    if (len > 1.0f) { fwd /= len; right /= len; }
+    Vector2 m = camRelative(fwd, right);
+    in.sprint = IsKeyDown(KEY_RIGHT_SHIFT) || padSlotDown(1, GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+    int sp = game.team_selected[1];
+    GamePlayer *me = &game.players[1][sp];
+    if (p2MvSel != sp) {
+        p2MvSel = sp;
+        p2MvSmooth = (Vector2){ me->facing_x * me->movement, me->facing_z * me->movement };
+        p2SprintRamp = me->movement > 0.8f ? 1.0f : 0.0f;
+    }
+    p2MvSmooth = smoothMove(p2MvSmooth, m, dt);
+    in.move_x = p2MvSmooth.x;
+    in.move_z = p2MvSmooth.y;
+    {
+        float ml = Vector2Length(p2MvSmooth);
+        p2SprintRamp = Clamp(p2SprintRamp + ((in.sprint && ml > 0.3f) ? dt * 1.35f : -dt * 2.4f), 0, 1);
+        if (in.sprint) { float k = (7.0f + 2.0f * p2SprintRamp) / 9.0f; in.move_x *= k; in.move_z *= k; }
+    }
+    int hasBall = (game.ball_team == 1 && game.ball_player == sp);
+    int l2 = padSlotDown(1, GAMEPAD_BUTTON_LEFT_TRIGGER_2);
+    if (hasBall) {
+        if (IsKeyPressed(KEY_SLASH) || IsKeyPressed(KEY_KP_0) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_LEFT)) { p2Charge = 0; p2ChargeLow = 0; }
+        if (p2Charge >= 0) p2Charge = fminf(1.0f, p2Charge + dt * 1.5f);
+        if (p2Charge >= 0 && (IsKeyReleased(KEY_SLASH) || IsKeyReleased(KEY_KP_0) || padSlotReleased(1, GAMEPAD_BUTTON_RIGHT_FACE_LEFT))) {
+            if (p2ChargeLow) in.kick_low = 1; else in.kick = 1;
+            in.power = fmaxf(p2Charge, 0.05f);
+            p2Charge = -1.0f;
+        }
+        if (IsKeyPressed(KEY_PERIOD) || (padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_UP) && !l2)) {
+            float gx = 0.0f - me->x, gz = HW - me->z;
+            float d = sqrtf(gx * gx + gz * gz);
+            float gl = fmaxf(d, 0.01f);
+            in.move_x = gx / gl; in.move_z = gz / gl;
+            if (d < 21.0f && fabsf(me->z - HW) < 12.0f && !game.restart_pending) in.kick_low = 1; else in.kick = 1;
+            in.power = Clamp(d / 46.0f, 0.45f, 1.0f);
+            p2Charge = -1.0f;
+        }
+        if (padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_TRIGGER_2) && !in.kick && !in.kick_low) {
+            in.kick = 1; in.power = 1.0f; p2Charge = -1.0f;
+        }
+        in.handpass = IsKeyPressed(KEY_COMMA) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+        in.solo = IsKeyPressed(KEY_APOSTROPHE) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+    } else {
+        p2Charge = -1.0f;
+        if (l2) p2L2Hold += dt;
+        else { if (p2L2Hold > 0.0f && p2L2Hold < 0.18f) in.tackle = 1; p2L2Hold = 0.0f; }
+        in.jockey = (l2 && p2L2Hold >= 0.16f) || IsKeyDown(KEY_RIGHT_CONTROL);
+        if (in.jockey) in.sprint = 0;
+        in.tackle = in.tackle || IsKeyPressed(KEY_SLASH) || IsKeyPressed(KEY_APOSTROPHE) ||
+                    padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+        in.pickup = IsKeyDown(KEY_COMMA) || IsKeyDown(KEY_SLASH) || padSlotDown(1, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+        in.high_field = IsKeyPressed(KEY_SEMICOLON) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+    }
+    if (p2Charge < 0 && (IsKeyPressed(KEY_O) || IsKeyPressed(KEY_BACKSLASH) || padSlotPressed(1, GAMEPAD_BUTTON_LEFT_TRIGGER_1)))
+        manualSwitchTeam(1);
+    return in;
+}
+
+static uint16_t readOnlineLocalInputMask(int *outSwitch)
+{
+    GameInput in = { 0 };
+    float fwd = 0.0f, right = 0.0f;
+    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) fwd += 1.0f;
+    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) fwd -= 1.0f;
+    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) right -= 1.0f;
+    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) right += 1.0f;
+    fwd -= padAxis(GAMEPAD_AXIS_LEFT_Y);
+    right += padAxis(GAMEPAD_AXIS_LEFT_X);
+    /* Fixed broadcast orientation (+X = right on screen, +Z = down on screen) so lockstep hashes never diverge from camera angle */
+    in.move_x = Clamp(right, -1.0f, 1.0f);
+    in.move_z = Clamp(-fwd, -1.0f, 1.0f);
+    in.sprint = IsKeyDown(KEY_LEFT_SHIFT) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+    in.jockey = IsKeyDown(KEY_LEFT_CONTROL) || padDown(GAMEPAD_BUTTON_LEFT_TRIGGER_2);
+    in.kick = IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_G) ||
+              padDown(GAMEPAD_BUTTON_RIGHT_FACE_LEFT) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_UP);
+    in.kick_low = IsKeyDown(KEY_F);
+    int kickLong = IsKeyDown(KEY_L) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_2);
+    in.handpass = IsKeyDown(KEY_E) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+    in.solo = IsKeyDown(KEY_R) || IsKeyDown(KEY_B) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+    in.tackle = in.solo || IsKeyDown(KEY_K);
+    in.pickup = in.handpass || IsKeyDown(KEY_SPACE);
+    in.high_field = IsKeyDown(KEY_J) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+    int swBtn = IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_TAB) || padPressed(GAMEPAD_BUTTON_LEFT_TRIGGER_1);
+    if (outSwitch) *outSwitch = swBtn;
+    return gaa_net_pack_fields(in.move_x, in.move_z, in.sprint, in.handpass, in.kick || kickLong,
+                               in.kick_low, kickLong, in.solo, in.pickup, in.tackle,
+                               in.jockey, swBtn, in.high_field, 0);
+}
+
+static void unpackOnlineMask(uint16_t bits, GameInput *outIn, int *outSwitch)
+{
+    memset(outIn, 0, sizeof *outIn);
+    int kickLong = 0;
+    gaa_net_unpack_fields(bits, &outIn->move_x, &outIn->move_z, &outIn->power,
+                          &outIn->sprint, &outIn->handpass, &outIn->kick, &outIn->kick_low,
+                          &kickLong, &outIn->solo, &outIn->pickup, &outIn->tackle,
+                          &outIn->jockey, outSwitch, &outIn->high_field, &outIn->special);
+    if (kickLong) outIn->kick = 1;
+}
+
 /* Demo / attract-mode brain for the home player (also used for screenshots). */
 static GameInput demoInput(void)
 {
@@ -1800,12 +1958,25 @@ static void updateCamera(float dt)
         return;
     }
     if (replayActive) {
-        float ang = 0.45f + replayClock * 0.25f;
         Vector3 bt = W(game.ball.x, fmaxf(0.8f, game.ball.height * 0.55f), game.ball.z);
-        Vector3 rp = { bt.x + sinf(ang) * 18.0f, 7.2f, bt.z + cosf(ang) * 18.0f };
-        cam.position = Vector3Lerp(cam.position, rp, fminf(1.0f, dt * 6.0f));
-        cam.target = Vector3Lerp(cam.target, bt, fminf(1.0f, dt * 8.0f));
-        cam.fovy = 34;
+        int cut = (int)(replayClock / 1.8f) % 3;
+        Vector3 rp;
+        float fovy = 34.0f;
+        if (cut == 0) {
+            float sx = bt.x >= 0.0f ? 1.0f : -1.0f;
+            rp = (Vector3){ sx * (HL + 7.5f), 2.8f, bt.z * 0.35f + 5.5f };
+            fovy = 38.0f;
+        } else if (cut == 1) {
+            float ang = 0.45f + replayClock * 0.45f;
+            rp = (Vector3){ bt.x + sinf(ang) * 10.5f, 4.4f, bt.z + cosf(ang) * 10.5f };
+            fovy = 30.0f;
+        } else {
+            rp = (Vector3){ bt.x * 0.85f, 16.0f, bt.z - 22.0f };
+            fovy = 36.0f;
+        }
+        cam.position = Vector3Lerp(cam.position, rp, fminf(1.0f, dt * 8.0f));
+        cam.target = Vector3Lerp(cam.target, bt, fminf(1.0f, dt * 10.0f));
+        cam.fovy = fovy;
         return;
     }
     GamePlayer *h = &game.players[0][game.selected_player];
@@ -2053,14 +2224,20 @@ static void drawHUD(int sw, int sh)
     char a[32], b[32];
     snprintf(a, sizeof a, "%d-%02d (%d)", game.team_goals[0], game.team_points[0], game.team_goals[0] * 3 + game.team_points[0]);
     snprintf(b, sizeof b, "%d-%02d (%d)", game.team_goals[1], game.team_points[1], game.team_goals[1] * 3 + game.team_points[1]);
-    DrawRectangle(10, 10, 640, 66, (Color){ 0, 0, 0, 170 });
-    DrawRectangle(18, 20, 14, 20, COUNTY_COLORS[game.home_team].primary);
-    DrawRectangleLines(18, 20, 14, 20, COUNTY_COLORS[game.home_team].trim);
-    DrawText(TextFormat("%-12s %s", game_team_name(game.home_team), a), 40, 20, 22, RAYWHITE);
-    DrawRectangle(18, 46, 14, 20, COUNTY_COLORS[game.away_team].primary);
-    DrawRectangleLines(18, 46, 14, 20, COUNTY_COLORS[game.away_team].trim);
-    DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), 40, 46, 22, RAYWHITE);
-    if (!training) { drawTeamDiscipline(0, 330, 23); drawTeamDiscipline(1, 330, 49); }
+    float slide = 1.0f - (1.0f - Clamp(scorebugAnim, 0.0f, 1.0f)) * (1.0f - Clamp(scorebugAnim, 0.0f, 1.0f));
+    int sx = (int)Lerp(-260.0f, 10.0f, slide);
+    DrawRectangle(sx, 10, 646, 66, (Color){ 10, 14, 24, 215 });
+    DrawRectangle(sx, 10, 5, 66, GOLD);
+    DrawRectangleLines(sx, 10, 646, 66, (Color){ 80, 110, 160, 180 });
+    if (scoreFlashT[0] > 0.0f) DrawRectangle(sx + 5, 11, 315, 31, Fade(GOLD, 0.35f * Clamp(scoreFlashT[0], 0.0f, 1.0f)));
+    if (scoreFlashT[1] > 0.0f) DrawRectangle(sx + 5, 42, 315, 31, Fade(GOLD, 0.35f * Clamp(scoreFlashT[1], 0.0f, 1.0f)));
+    DrawRectangle(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].primary);
+    DrawRectangleLines(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].trim);
+    DrawText(TextFormat("%-12s %s", game_team_name(game.home_team), a), sx + 34, 17, 22, RAYWHITE);
+    DrawRectangle(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].primary);
+    DrawRectangleLines(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].trim);
+    DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), sx + 34, 44, 22, RAYWHITE);
+    if (!training) { drawTeamDiscipline(0, sx + 324, 21); drawTeamDiscipline(1, sx + 324, 48); }
     {
         int mins = game.half <= 2
             ? (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0)
@@ -2068,13 +2245,38 @@ static void drawHUD(int sw, int sh)
         const char *halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" :
                               game.half == 3 ? "ET1" : "ET2";
         if (game.shootout_active)
-            DrawText(TextFormat("SO %d-%d", game.shootout_score[0], game.shootout_score[1]), 552, 22, 20, GOLD);
+            DrawText(TextFormat("SO %d-%d", game.shootout_score[0], game.shootout_score[1]), sx + 546, 19, 20, GOLD);
         else
-            DrawText(TextFormat("%s %02d'", halfLbl, mins), 556, 22, 20, YELLOW);
+            DrawText(TextFormat("%s %02d'", halfLbl, mins), sx + 550, 19, 20, YELLOW);
         if (!training)
             DrawText(TextFormat("Subs %d/%d  %s(Y)", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS,
                                 game_tactical_shape_name(game.tactical_shape[0])),
-                     534, 49, 14, (Color){ 190, 225, 195, 255 });
+                     sx + 528, 46, 14, (Color){ 190, 225, 195, 255 });
+    }
+    if (onlineActive && npClient) {
+        const NpState *nst = Np_State(npClient);
+        int rtt = (int)nst->rttMs;
+        DrawRectangle(sw - 196, 10, 186, 28, (Color){ 12, 36, 62, 220 });
+        DrawRectangleLines(sw - 196, 10, 186, 28, SKYBLUE);
+        DrawText(TextFormat("ONLINE P%d  %dms", onlineRole + 1, rtt >= 0 ? rtt : 0), sw - 186, 16, 17, SKYBLUE);
+    } else if (local2P) {
+        DrawRectangle(sw - 156, 10, 146, 28, (Color){ 36, 24, 62, 220 });
+        DrawRectangleLines(sw - 156, 10, 146, 28, GOLD);
+        DrawText("2P LOCAL VS", sw - 144, 16, 17, GOLD);
+    } else if (seasonActive) {
+        const char *mLbl = seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "CHAMPIONSHIP" : "NAT. LEAGUE";
+        DrawRectangle(sw - 186, 10, 176, 28, (Color){ 16, 56, 28, 220 });
+        DrawRectangleLines(sw - 186, 10, 176, 28, LIME);
+        DrawText(mLbl, sw - 174, 16, 17, LIME);
+    }
+    if ((local2P || onlineActive) && !demo) {
+        int p2s = game.team_selected[1];
+        const char *nm2 = TextFormat("P2 #%d %s", p2s + 1, COUNTY_SURNAMES[game.away_team][p2s]);
+        int w2 = MeasureText(nm2, 18);
+        int x2 = sw - w2 - 48;
+        DrawRectangle(x2, 44, w2 + 38, 26, (Color){ 0, 0, 0, 175 });
+        DrawCircle(x2 + 14, 57, 7, (Color){ 80, 210, 255, 255 });
+        DrawText(nm2, x2 + 28, 48, 18, (Color){ 150, 235, 255, 255 });
     }
     if (game.shootout_active) {
         const char *soMsg = TextFormat("65m SHOOTOUT  %s %d - %d %s  (Kicks %d/%d)",
@@ -2405,6 +2607,16 @@ static void drawSelectionMarkers(void)
         groundRing(W(o->x, 0.05f, o->z), 0.6f, 0.85f + 0.06f * pulse, (Color){ 255, 150, 30, 230 });
     }
     drawAimCone();
+    if (local2P || onlineActive) {
+        int p2i = game.team_selected[1];
+        GamePlayer *p2 = &game.players[1][p2i];
+        if (!p2->off) {
+            Vector3 c2 = W(p2->x, 0.05f, p2->z);
+            groundRing(c2, 0.62f, 0.86f, (Color){ 80, 210, 255, 235 });
+            Vector3 hd2 = W(p2->x, 2.35f + 0.08f * pulse, p2->z);
+            DrawCylinderEx(Vector3Add(hd2, (Vector3){ 0, 0.42f, 0 }), hd2, 0.17f, 0.0f, 4, (Color){ 80, 210, 255, 255 });
+        }
+    }
     rlEnableBackfaceCulling();
 }
 
@@ -2555,13 +2767,15 @@ static void onGameEvent(GameEvent ev)
         const char *o[] = { "%s split the posts - a lovely point from #%d.", "Over the bar! #%d with the point for %s.", "Point for %s, and the Hill is on its feet." };
         int k = GetRandomValue(0, 2);
         if (k == 0) commentarySay(ev, o[0], T, kp + 1); else if (k == 1) commentarySay(ev, o[1], kp + 1, T); else commentarySay(ev, o[2], T);
-        sfxPlay(SND_CHEER, 0.9f); crowdSurge(0.6f, 3.0f);
+        scoreFlashT[t & 1] = 1.6f;
+        sfxPlay(SND_ASH_CRACK, 0.65f); sfxPlay(SND_CHEER, 0.9f); crowdSurge(0.6f, 3.0f);
         celebTeam = kt; celebIdx = kp; celebT = 2.6f;
         break; }
     case GAME_EVENT_GOAL:
         commentarySay(ev, "GOAL! %s have the green flag waving - #%d buries it!", T, kp + 1);
-        sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
-        if (!training && replayAutoAllowed && !replayActive && replayCount >= 30) {
+        scoreFlashT[t & 1] = 2.4f;
+        sfxPlay(SND_NET_RATTLE, 1.0f); sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
+        if (!training && replayAutoAllowed && !replayActive && replayCount >= 30 && !onlineActive) {
             replayPending = 1;
             replayDelay = 0.9f;
         }
@@ -2748,6 +2962,9 @@ static void newMatch(void)
     simPrevValid = 0;
     simRenderAlpha = 1.0f;
     halfTimeBanner = 0.0f;
+    scorebugAnim = 0.0f;
+    scoreFlashT[0] = scoreFlashT[1] = 0.0f;
+    seasonRecorded = 0;
     replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
     game.sin_bin_seconds = SIN_BIN_REAL;
@@ -2831,7 +3048,7 @@ static void drawTrainingHUD(int sw, int sh)
     }
 }
 
-enum { ST_INTRO, ST_MENU, ST_PLAY };
+enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY };
 #define INTRO_SECONDS 20.0f
 
 static void drawTitle(int sw, int sh, float t, const char *shot)
@@ -2847,13 +3064,201 @@ static void drawTitle(int sw, int sh, float t, const char *shot)
     DrawText(TextFormat("LIVE  %s", shot), sw - 142, 21, 16, RAYWHITE);
 }
 
+static void onlineDisconnect(void)
+{
+    if (npClient) { Np_Leave(npClient); Np_Free(npClient); npClient = NULL; }
+    onlineActive = 0;
+    onlineStarted = 0;
+    onlineRole = -1;
+}
+
+static void onlineBeginSession(int mode) /* 0=join, 1=host, 2=quick */
+{
+    onlineDisconnect();
+    snprintf(onlineUserId, sizeof onlineUserId, "hurler-%d-%d", (int)GetRandomValue(100, 999), homeCounty);
+    npClient = Np_New(onlineServerUrl, onlineUserId);
+    if (!npClient) {
+        snprintf(onlineStatus, sizeof onlineStatus, "Failed to initialise netplay client");
+        return;
+    }
+    if (mode == 1) {
+        Np_Create(npClient);
+        snprintf(onlineStatus, sizeof onlineStatus, "Creating room on %s...", onlineServerUrl);
+    } else if (mode == 2) {
+        Np_Quick(npClient);
+        snprintf(onlineStatus, sizeof onlineStatus, "Searching quick match on %s...", onlineServerUrl);
+    } else {
+        Np_Join(npClient, onlineRoomCode);
+        snprintf(onlineStatus, sizeof onlineStatus, "Joining room %s...", onlineRoomCode);
+    }
+}
+
+static void seasonSaveNow(void)
+{
+    gaa_season_save_file(&seasonState, "hurling_season.sav");
+}
+
+static void seasonOpenMode(GaaSeasonMode mode)
+{
+    if (!gaa_season_load_file(&seasonState, "hurling_season.sav") || seasonState.sport != 0) {
+        gaa_season_init(&seasonState, 0, homeCounty, 2026u);
+    }
+    seasonState.active_mode = mode;
+    seasonSaveNow();
+    seasonViewTab = 0;
+    seasonNotice[0] = '\0';
+}
+
+static void seasonRecordCompletedMatch(void)
+{
+    int nh = 0, na = 0;
+    if (!seasonActive || seasonRecorded) return;
+    if (!gaa_season_next_fixture(&seasonState, &nh, &na, NULL, 0)) return;
+    int pg[2][GAA_TEAM_SIZE], pp[2][GAA_TEAM_SIZE], p2[2][GAA_TEAM_SIZE];
+    int userIsHome = (nh == seasonState.user_county);
+    for (int i = 0; i < GAA_TEAM_SIZE; i++) {
+        int hs = userIsHome ? 0 : 1, as = userIsHome ? 1 : 0;
+        pg[0][i] = game.player_goals[hs][i];
+        pp[0][i] = game.player_points[hs][i];
+        p2[0][i] = 0;
+        pg[1][i] = game.player_goals[as][i];
+        pp[1][i] = game.player_points[as][i];
+        p2[1][i] = 0;
+    }
+    int gh = userIsHome ? game.team_goals[0] : game.team_goals[1];
+    int ph = userIsHome ? game.team_points[0] : game.team_points[1];
+    int ga = userIsHome ? game.team_goals[1] : game.team_goals[0];
+    int pa = userIsHome ? game.team_points[1] : game.team_points[0];
+    gaa_season_record_match(&seasonState, nh, na, gh, ph, 0, ga, pa, 0, pg, pp, p2);
+    seasonSaveNow();
+    seasonRecorded = 1;
+}
+
+static void drawOnlineLobby(int sw, int sh)
+{
+    int cw = 720, ch = 420, cx = sw / 2 - cw / 2, cy = sh / 2 - ch / 2;
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.55f));
+    DrawRectangle(cx, cy, cw, ch, (Color){ 12, 18, 32, 235 });
+    DrawRectangleLines(cx, cy, cw, ch, GOLD);
+    DrawText("ONLINE LOCKSTEP VS (HURLING)", cx + 24, cy + 20, 28, GOLD);
+    DrawText(TextFormat("Relay server: %s", onlineServerUrl), cx + 24, cy + 60, 16, LIGHTGRAY);
+    DrawText(TextFormat("Your County: %s   (Left/Right to cycle)", game_team_name(homeCounty)), cx + 24, cy + 88, 19, RAYWHITE);
+    DrawText(TextFormat("Room Code: [%s]  %s", onlineRoomCode, onlineEditingCode ? "(typing...)" : "(type code or C to edit)"),
+             cx + 24, cy + 124, 22, onlineEditingCode ? GOLD : SKYBLUE);
+
+    const NpState *nst = npClient ? Np_State(npClient) : NULL;
+    NpPhase ph = nst ? nst->phase : NP_OFFLINE;
+    const char *stName = ph == NP_OFFLINE ? "OFFLINE" : ph == NP_CONNECTING ? "CONNECTING" :
+                         ph == NP_IDLE ? "IDLE" : ph == NP_QUEUED ? "QUEUED" :
+                         ph == NP_LOBBY ? "IN LOBBY" : ph == NP_COUNTDOWN ? "STARTING" : "IN MATCH";
+    DrawText(TextFormat("Status: %s", stName), cx + 24, cy + 172, 20, ph == NP_OFFLINE ? LIGHTGRAY : LIME);
+    DrawText(nst && nst->status[0] ? nst->status : onlineStatus, cx + 24, cy + 204, 18, RAYWHITE);
+    if (nst && nst->room[0]) {
+        DrawText(TextFormat("SHARE ROOM CODE: %s   (Slot %d)", nst->room, nst->slot + 1), cx + 24, cy + 240, 28, GOLD);
+    }
+    DrawText("[H] Host Room   [Q] Quick Match   [J] Join Code   [Esc] Back", cx + 24, cy + 328, 19, YELLOW);
+    DrawText("Tip: pass --server ws://host:3000/hurling to connect to a LAN/remote relay.", cx + 24, cy + 364, 15, GRAY);
+}
+
+static void drawSeasonHub(int sw, int sh)
+{
+    int cw = 840, ch = 530, cx = sw / 2 - cw / 2, cy = sh / 2 - ch / 2;
+    const char *title = seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "ALL-IRELAND CHAMPIONSHIP" : "NATIONAL HURLING LEAGUE - DIV 1";
+    int nextH = -1, nextA = -1;
+    char nextLbl[64] = "";
+    int hasNext = gaa_season_next_fixture(&seasonState, &nextH, &nextA, nextLbl, sizeof nextLbl);
+
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.55f));
+    DrawRectangle(cx, cy, cw, ch, (Color){ 10, 18, 28, 240 });
+    DrawRectangleLines(cx, cy, cw, ch, GOLD);
+    DrawText(title, cx + 24, cy + 18, 28, GOLD);
+    DrawText(TextFormat("Managing: %s   |   W:%d D:%d L:%d   |   [1] Fixtures  [2] Table  [3] Top Scorers",
+                        game_team_name(seasonState.user_county), seasonState.wins, seasonState.draws, seasonState.losses),
+             cx + 24, cy + 54, 18, SKYBLUE);
+
+    int champ = seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? seasonState.champ_champion : seasonState.league_champion;
+    if (champ >= 0) {
+        DrawRectangle(cx + 24, cy + 88, cw - 48, 48, (Color){ 28, 72, 34, 230 });
+        DrawRectangleLines(cx + 24, cy + 88, cw - 48, 48, GOLD);
+        DrawText(TextFormat("CHAMPIONS CROWNED: %s!   (Press N for new season)",
+                            game_team_name(champ)),
+                 cx + 40, cy + 101, 22, GOLD);
+    }
+
+    int y0 = cy + 150;
+    if (seasonViewTab == 0) {
+        if (seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP) {
+            DrawText(TextFormat("CHAMPIONSHIP BRACKET - %s", gaa_season_champ_round_name(seasonState.champ_round)), cx + 24, y0, 20, GOLD);
+            int row = 0;
+            for (int r = 0; r < GAA_CHAMP_ROUNDS && row < 8; r++) {
+                for (int k = 0; k < 2 && row < 8; k++) {
+                    const GaaBracketTie *t = &seasonState.champ_ties[r][k];
+                    if (t->home < 0 || t->away < 0) continue;
+                    char score[32] = "vs";
+                    if (t->played) snprintf(score, sizeof score, "%d-%02d - %d-%02d", t->home_goals, t->home_points, t->away_goals, t->away_points);
+                    int isUser = (t->home == seasonState.user_county || t->away == seasonState.user_county);
+                    DrawText(TextFormat("%-18s %-13s %-14s %s", gaa_season_champ_round_name(r), game_team_name(t->home), score, game_team_name(t->away)),
+                             cx + 24, y0 + 28 + row * 30, 18, isUser ? YELLOW : RAYWHITE);
+                    row++;
+                }
+            }
+        } else {
+            DrawText(TextFormat("NATIONAL LEAGUE - ROUND %d / %d", seasonState.league_round + 1, GAA_SEASON_LEAGUE_ROUNDS + 1), cx + 24, y0, 20, GOLD);
+            if (hasNext) DrawText(TextFormat("Next Fixture: %s  (%s v %s)", nextLbl, game_team_name(nextH), game_team_name(nextA)), cx + 24, y0 + 36, 22, YELLOW);
+            if (seasonState.league_final.home >= 0 && seasonState.league_final.away >= 0) {
+                const GaaBracketTie *lf = &seasonState.league_final;
+                DrawText(TextFormat("League Final: %s v %s%s", game_team_name(lf->home), game_team_name(lf->away),
+                                    lf->played ? TextFormat("  (%d-%02d - %d-%02d)", lf->home_goals, lf->home_points, lf->away_goals, lf->away_points) : ""),
+                         cx + 24, y0 + 76, 20, GOLD);
+            }
+        }
+    } else if (seasonViewTab == 1) {
+        GaaLeagueRow st[GAA_TEAM_COUNT];
+        gaa_season_league_table(&seasonState, st);
+        DrawText("COUNTY          P   W   D   L    SD   PTS", cx + 24, y0, 20, GOLD);
+        for (int i = 0; i < GAA_TEAM_COUNT; i++) {
+            DrawText(TextFormat("%-13s  %2d  %2d  %2d  %2d  %+4d   %2d",
+                                game_team_name(st[i].county), st[i].played, st[i].won, st[i].drawn, st[i].lost,
+                                st[i].score_diff, st[i].league_points),
+                     cx + 24, y0 + 30 + i * 34, 20, st[i].county == seasonState.user_county ? GOLD : RAYWHITE);
+        }
+    } else {
+        GaaScorerStat top[8];
+        int n = gaa_season_top_scorers(&seasonState, top, 8);
+        DrawText("TOP SCORERS", cx + 24, y0, 20, GOLD);
+        for (int i = 0; i < n; i++) {
+            int tot = top[i].goals * 3 + top[i].points;
+            int pi = top[i].jersey - 1;
+            if (pi < 0 || pi >= GAME_TEAM_SIZE) pi = 0;
+            DrawText(TextFormat("%d. %-12s #%-2d %-12s   %d-%02d (%d pts)",
+                                i + 1, game_team_name(top[i].county), top[i].jersey,
+                                COUNTY_SURNAMES[top[i].county][pi],
+                                top[i].goals, top[i].points, tot),
+                     cx + 24, y0 + 30 + i * 30, 19, RAYWHITE);
+        }
+        if (n == 0) DrawText("No scores recorded yet - play a match!", cx + 24, y0 + 34, 19, GRAY);
+    }
+
+    if (hasNext) {
+        DrawText(TextFormat("[Enter/Space] Play: %s v %s    [S] Sim AI Round    [N] Reset    [Esc] Menu",
+                            game_team_name(nextH), game_team_name(nextA)),
+                 cx + 24, cy + ch - 42, 17, LIME);
+    } else {
+        DrawText("[S] Sim AI Round    [N] New Season    [Esc] Menu", cx + 24, cy + ch - 42, 18, LIME);
+    }
+}
+
 static int menuSel = 0;
-#define MENU_N 8
+#define MENU_N 12
 static void drawMenu(int sw, int sh)
 {
     static const char *PASS_NAMES[3] = { "ASSISTED", "SEMI", "MANUAL" };
     const char *items[MENU_N] = {
-        "PLAY MATCH",
+        "PLAY MATCH (1P VS AI)",
+        "2P LOCAL MATCH",
+        "ONLINE VS (NETPLAY)",
+        "ALL-IRELAND CHAMPIONSHIP",
+        "NATIONAL LEAGUE",
         "TRAINING",
         TextFormat("HOME: %s", game_team_name(homeCounty)),
         TextFormat("AWAY: %s", game_team_name(awayCounty)),
@@ -2863,25 +3268,25 @@ static void drawMenu(int sw, int sh)
         TextFormat("WEATHER: %s", weatherCfg.name)
     };
     DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
-    DrawText("HURLING 3D", sw / 2 - MeasureText("HURLING 3D", 64) / 2, 54, 64, GOLD);
-    DrawText("HURLING", sw / 2 - MeasureText("HURLING", 34) / 2, 122, 34, RAYWHITE);
+    DrawText("HURLING 3D", sw / 2 - MeasureText("HURLING 3D", 60) / 2, 34, 60, GOLD);
+    DrawText("HURLING", sw / 2 - MeasureText("HURLING", 28) / 2, 98, 28, RAYWHITE);
     for (int i = 0; i < MENU_N; i++) {
-        int w = MeasureText(items[i], 28), y = 178 + i * 44;
-        if (i == menuSel) DrawRectangle(sw / 2 - 250, y - 6, 500, 40, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
-        if (i == 2 || i == 3) {
-            CountyColors cc = COUNTY_COLORS[i == 2 ? homeCounty : awayCounty];
-            DrawRectangle(sw / 2 - 236, y + 3, 18, 22, cc.primary);
-            DrawRectangleLines(sw / 2 - 236, y + 3, 18, 22, cc.trim);
+        int w = MeasureText(items[i], 24), y = 140 + i * 38;
+        if (i == menuSel) DrawRectangle(sw / 2 - 260, y - 5, 520, 34, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        if (i == 6 || i == 7) {
+            CountyColors cc = COUNTY_COLORS[i == 6 ? homeCounty : awayCounty];
+            DrawRectangle(sw / 2 - 246, y + 2, 16, 20, cc.primary);
+            DrawRectangleLines(sw / 2 - 246, y + 2, 16, 20, cc.trim);
         }
-        DrawText(items[i], sw / 2 - w / 2, y, 28, i == menuSel ? GOLD : RAYWHITE);
+        DrawText(items[i], sw / 2 - w / 2, y, 24, i == menuSel ? GOLD : RAYWHITE);
     }
     const char *st = padStatusText();
-    DrawText(st, sw / 2 - MeasureText(st, 18) / 2, 534, 18, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
-    const char *hint = (menuSel >= 2 && menuSel <= 4) ? "Left/Right or A to change county or pass assist." :
-                       menuSel == 6 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
-                       menuSel == 7 ? "Left/Right, A or F7: Day / Dusk / Floodlit Night / Rain." :
+    DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 608, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
+    const char *hint = (menuSel >= 6 && menuSel <= 8) ? "Left/Right or A to change county or pass assist." :
+                       menuSel == 10 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
+                       menuSel == 11 ? "Left/Right, A or F7: Day / Dusk / Floodlit Night / Rain." :
                        "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass  F6 replay  F7 weather";
-    DrawText(hint, sw / 2 - MeasureText(hint, 18) / 2, 562, 18, GRAY);
+    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 634, 17, GRAY);
 }
 
 /* ---- settings / dual-tier graphics --------------------------------------------- */
@@ -2970,6 +3375,9 @@ static void cycleWeather(int dir, int save)
 {
     int next = ((int)weatherMode + dir + GAA_WEATHER_COUNT) % GAA_WEATHER_COUNT;
     applyWeatherMode((GaaWeatherMode)next);
+    stadiumWindX = weatherMode == GAA_WEATHER_RAIN ? 5.2f : weatherMode == GAA_WEATHER_FLOODLIGHT ? 3.2f :
+                   weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
+    stadiumWindZ = weatherMode == GAA_WEATHER_RAIN ? 2.8f : 1.1f;
     if (save) saveSettings();
     commentarySay(0, "Weather: %s (F7 to change)", weatherCfg.name);
 }
@@ -3611,6 +4019,8 @@ static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const Gaa
     double h0 = GetTime();
     if (fc->screen_state == ST_INTRO) drawTitle(fc->sw, fc->sh, fc->state_time, fc->shot_title);
     else if (fc->screen_state == ST_MENU) drawMenu(fc->sw, fc->sh);
+    else if (fc->screen_state == ST_ONLINE) drawOnlineLobby(fc->sw, fc->sh);
+    else if (fc->screen_state == ST_SEASON) drawSeasonHub(fc->sw, fc->sh);
     else { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
     if (showControls) drawControls(fc->sw, fc->sh);
     if (fc->paused && fc->screen_state == ST_PLAY) DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
@@ -3683,6 +4093,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--training") == 0) startTraining = 1, skipIntro = 1;
+        else if (strcmp(argv[i], "--server") == 0 && i + 1 < argc) snprintf(onlineServerUrl, sizeof onlineServerUrl, "%s", argv[++i]);
         else if (strcmp(argv[i], "--no-intro") == 0) skipIntro = 1;
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
     }
@@ -3854,43 +4265,133 @@ int main(int argc, char **argv)
                 if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || stickDown) menuSel = (menuSel + 1) % MENU_N;
                 int leftP = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || stickL;
                 int rightP = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || stickR;
-                if (menuSel == 2 && (leftP || rightP)) {
+                if (menuSel == 6 && (leftP || rightP)) {
                     homeCounty = (homeCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
                     if (homeCounty == awayCounty) homeCounty = (homeCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
                     newMatch(); saveSettings();
                 }
-                if (menuSel == 3 && (leftP || rightP)) {
+                if (menuSel == 7 && (leftP || rightP)) {
                     awayCounty = (awayCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
                     if (awayCounty == homeCounty) awayCounty = (awayCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
                     newMatch(); saveSettings();
                 }
-                if (menuSel == 4 && (leftP || rightP)) {
+                if (menuSel == 8 && (leftP || rightP)) {
                     passAssistMode = (passAssistMode + (rightP ? 1 : 2)) % 3;
                     game.pass_assist_mode = passAssistMode;
                     saveSettings();
                 }
-                if (menuSel == 6 && (leftP || rightP)) toggleRenderTier(1);
-                if (menuSel == 7 && (leftP || rightP)) cycleWeather(rightP ? 1 : -1, 1);
+                if (menuSel == 10 && (leftP || rightP)) toggleRenderTier(1);
+                if (menuSel == 11 && (leftP || rightP)) cycleWeather(rightP ? 1 : -1, 1);
             }
             if (confirm && !showControls) {
-                if (menuSel == 0) { newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
-                else if (menuSel == 1) { newTraining(); demo = 0; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "Training: balance, hand-pass and strike at will. The sliotar comes back to you."); }
-                else if (menuSel == 2) {
+                if (menuSel == 0) { local2P = 0; onlineActive = 0; seasonActive = 0; newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
+                else if (menuSel == 1) { local2P = 1; onlineActive = 0; seasonActive = 0; newMatch(); demo = 0; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "2P Local Match: %s v %s!", teamName(0), teamName(1)); }
+                else if (menuSel == 2) { local2P = 0; seasonActive = 0; onlineDisconnect(); state = ST_ONLINE; stateT = 0; snprintf(onlineStatus, sizeof onlineStatus, "Ready. Press H to host or J to join."); }
+                else if (menuSel == 3) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_CHAMPIONSHIP); state = ST_SEASON; stateT = 0; }
+                else if (menuSel == 4) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_LEAGUE); state = ST_SEASON; stateT = 0; }
+                else if (menuSel == 5) { local2P = 0; onlineActive = 0; seasonActive = 0; newTraining(); demo = 0; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "Training: balance, hand-pass and strike at will. The sliotar comes back to you."); }
+                else if (menuSel == 6) {
                     homeCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
                     if (homeCounty == awayCounty) homeCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
                     newMatch(); saveSettings();
                 }
-                else if (menuSel == 3) {
+                else if (menuSel == 7) {
                     awayCounty = (awayCounty + 1) % GAME_TEAM_COUNT;
                     if (awayCounty == homeCounty) awayCounty = (awayCounty + 1) % GAME_TEAM_COUNT;
                     newMatch(); saveSettings();
                 }
-                else if (menuSel == 4) { passAssistMode = (passAssistMode + 1) % 3; game.pass_assist_mode = passAssistMode; saveSettings(); }
-                else if (menuSel == 5) showControls = 1;
-                else if (menuSel == 6) toggleRenderTier(1);
-                else if (menuSel == 7) cycleWeather(1, 1);
+                else if (menuSel == 8) { passAssistMode = (passAssistMode + 1) % 3; game.pass_assist_mode = passAssistMode; saveSettings(); }
+                else if (menuSel == 9) showControls = 1;
+                else if (menuSel == 10) toggleRenderTier(1);
+                else if (menuSel == 11) cycleWeather(1, 1);
                 confirm = 0;
             }
+        }
+        if (state == ST_ONLINE) {
+            if (IsKeyPressed(KEY_LEFT)) { homeCounty = (homeCounty + GAME_TEAM_COUNT - 1) % GAME_TEAM_COUNT; saveSettings(); }
+            if (IsKeyPressed(KEY_RIGHT)) { homeCounty = (homeCounty + 1) % GAME_TEAM_COUNT; saveSettings(); }
+            if (IsKeyPressed(KEY_C)) onlineEditingCode = !onlineEditingCode;
+            {
+                int ch = GetCharPressed();
+                while (ch > 0) {
+                    if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+                        if (ch >= 'a' && ch <= 'z') ch -= 32;
+                        int n = (int)strlen(onlineRoomCode);
+                        if (n >= 5) { memmove(onlineRoomCode, onlineRoomCode + 1, 4); onlineRoomCode[4] = (char)ch; onlineRoomCode[5] = '\0'; }
+                        else { onlineRoomCode[n] = (char)ch; onlineRoomCode[n + 1] = '\0'; }
+                    }
+                    ch = GetCharPressed();
+                }
+            }
+            if (IsKeyPressed(KEY_BACKSPACE)) {
+                int n = (int)strlen(onlineRoomCode);
+                if (n > 0) onlineRoomCode[n - 1] = '\0';
+            }
+            if (IsKeyPressed(KEY_H)) onlineBeginSession(1);
+            if (IsKeyPressed(KEY_Q)) onlineBeginSession(2);
+            if (IsKeyPressed(KEY_J)) onlineBeginSession(0);
+            if (IsKeyPressed(KEY_ESCAPE) && !showControls) { onlineDisconnect(); state = ST_MENU; stateT = 0; }
+            if (npClient) {
+                NpEvent ev;
+                Np_Poll(npClient);
+                while (Np_NextEvent(npClient, &ev)) {
+                    if (ev.type == NP_EV_ROOM) {
+                        char pk[8];
+                        snprintf(onlineRoomCode, sizeof onlineRoomCode, "%s", ev.room);
+                        snprintf(pk, sizeof pk, "%d", homeCounty);
+                        Np_Pick(npClient, pk);
+                        Np_Ready(npClient, true);
+                        snprintf(onlineStatus, sizeof onlineStatus, "Room %s joined (slot %d) - ready!", ev.room, ev.slot + 1);
+                    } else if (ev.type == NP_EV_COUNTDOWN) {
+                        Np_Loaded(npClient);
+                        snprintf(onlineStatus, sizeof onlineStatus, "Opponent ready - starting match...");
+                    } else if (ev.type == NP_EV_START) {
+                        onlineStarted = 1;
+                        onlineActive = 1;
+                        onlineRole = ev.slot;
+                        homeCounty = atoi(ev.picks[0]) % GAME_TEAM_COUNT;
+                        awayCounty = atoi(ev.picks[1]) % GAME_TEAM_COUNT;
+                        if (homeCounty == awayCounty) awayCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
+                        SetRandomSeed(ev.seed ? ev.seed : 7);
+                        newMatch();
+                        game_set_teams(&game, homeCounty, awayCounty, 9);
+                        rebuildTeamKits();
+                        demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                        commentarySay(0, "Online lockstep match live: %s v %s!", teamName(0), teamName(1));
+                    } else if (ev.type == NP_EV_ERROR || ev.type == NP_EV_MATCH_END || ev.type == NP_EV_PEER_LEFT) {
+                        snprintf(onlineStatus, sizeof onlineStatus, "%s", ev.text[0] ? ev.text : "Disconnected");
+                    }
+                }
+            }
+        }
+        if (state == ST_SEASON) {
+            if (IsKeyPressed(KEY_ONE)) seasonViewTab = 0;
+            if (IsKeyPressed(KEY_TWO)) seasonViewTab = 1;
+            if (IsKeyPressed(KEY_THREE)) seasonViewTab = 2;
+            if (IsKeyPressed(KEY_S)) {
+                gaa_season_sim_round(&seasonState);
+                seasonSaveNow();
+            }
+            if (IsKeyPressed(KEY_N)) {
+                GaaSeasonMode m = seasonState.active_mode;
+                gaa_season_init(&seasonState, 0, homeCounty, (unsigned int)(GetTime() * 1000.0) + 1u);
+                seasonState.active_mode = m;
+                seasonSaveNow();
+            }
+            if ((IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || confirm) && !showControls) {
+                int nxH = -1, nxA = -1;
+                if (gaa_season_next_fixture(&seasonState, &nxH, &nxA, NULL, 0)) {
+                    homeCounty = nxH;
+                    awayCounty = nxA;
+                    seasonActive = 1;
+                    local2P = 0; onlineActive = 0;
+                    newMatch();
+                    demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                    commentarySay(0, "%s: %s v %s!", seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "Championship" : "League", teamName(0), teamName(1));
+                }
+                confirm = 0;
+            }
+            if (IsKeyPressed(KEY_ESCAPE) && !showControls) { state = ST_MENU; stateT = 0; }
         }
         if (state == ST_PLAY) {
             if (replayActive && IsKeyPressed(KEY_SPACE)) replayStop();
@@ -3900,11 +4401,25 @@ int main(int argc, char **argv)
                 if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) camMode = (camMode + CAM_COUNT - 1) % CAM_COUNT;
             }
             for (int k = 0; k < CAM_COUNT; k++) if (IsKeyPressed(KEY_ONE + k)) camMode = k;
-            if (IsKeyPressed(KEY_P) || (padPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) && !fullTime)) paused = !paused;
-            if (confirm && fullTime) newMatch();
+            if (!onlineActive && (IsKeyPressed(KEY_P) || (padPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) && !fullTime))) paused = !paused;
+            if (confirm && fullTime) {
+                if (seasonActive) {
+                    seasonRecordCompletedMatch();
+                    state = ST_SEASON; stateT = 0;
+                } else if (onlineActive) {
+                    onlineDisconnect();
+                    state = ST_MENU; stateT = 0;
+                } else {
+                    newMatch();
+                }
+                confirm = 0;
+            }
             if (IsKeyPressed(KEY_ESCAPE) && !showControls) {
                 if (replayActive) replayStop();
-                state = ST_MENU; introDemo = 1; stateT = 0; paused = 0; if (training) newMatch();
+                if (onlineActive) onlineDisconnect();
+                if (seasonActive && fullTime) seasonRecordCompletedMatch();
+                state = seasonActive ? ST_SEASON : ST_MENU;
+                introDemo = !seasonActive; local2P = 0; stateT = 0; paused = 0; if (training) newMatch();
             }
         }
 
@@ -3964,28 +4479,71 @@ int main(int argc, char **argv)
             int idx = (int)(replayClock * 60.0f);
             if (idx >= replayCount) replayStop();
             else game = replayBuf[(replayStartIdx + idx) % REPLAY_CAP];
-        } else if (!paused && !fullTime && !frozen) {
+        } else if (!paused && !fullTime && !frozen && state != ST_ONLINE && state != ST_SEASON) {
             if (replayPending) {
                 replayDelay -= dt;
                 if (replayDelay <= 0.0f) replayStart();
             }
-            GameInput in;
-            int ai = state != ST_PLAY || introDemo || demo;
-            in = ai ? demoInput() : readInput(dt);
+            if (state == ST_PLAY) scorebugAnim = fminf(1.0f, scorebugAnim + dt * 2.4f);
+            if (scoreFlashT[0] > 0.0f) scoreFlashT[0] -= dt;
+            if (scoreFlashT[1] > 0.0f) scoreFlashT[1] -= dt;
+            if (p2SwitchFlash > 0.0f) p2SwitchFlash -= dt;
+
             double u0 = GetTime();
-            if (shots || shots31 || shots34 || shotsMotion || rec) {
-                simPrevValid = 0;
-                simRenderAlpha = 1.0f;
-                game_update(&game, in, dt);
+            if (onlineActive && npClient && state == ST_PLAY) {
+                NpEvent ev;
+                Np_Poll(npClient);
+                while (Np_NextEvent(npClient, &ev)) {
+                    if (ev.type == NP_EV_MATCH_END || ev.type == NP_EV_PEER_LEFT || ev.type == NP_EV_ERROR) {
+                        commentarySay(0, "Online match ended: %s", ev.text[0] ? ev.text : "Disconnected");
+                        onlineDisconnect();
+                        state = ST_MENU; stateT = 0;
+                        break;
+                    }
+                }
+                if (onlineActive && npClient && Np_InMatch(npClient)) {
+                    int swLocal = 0;
+                    Np_SetLocalInput(npClient, readOnlineLocalInputMask(&swLocal));
+                    int due = Np_StepsDue(npClient);
+                    int steps = 0;
+                    while (due-- > 0) {
+                        uint16_t bits[2] = { 0, 0 };
+                        if (!Np_FrameInputs(npClient, bits)) break;
+                        GameInput i0, i1;
+                        int sw0 = 0, sw1 = 0;
+                        unpackOnlineMask(bits[0], &i0, &sw0);
+                        unpackOnlineMask(bits[1], &i1, &sw1);
+                        if (sw0) manualSwitchTeam(0);
+                        if (sw1) manualSwitchTeam(1);
+                        simPrevGame = game;
+                        simPrevValid = 1;
+                        game_update_two(&game, &i0, &i1, 1.0f / 60.0f);
+                        uint32_t h = game_state_hash(&game);
+                        Np_FrameDone(npClient, h);
+                        steps++;
+                    }
+                    simRenderAlpha = 1.0f;
+                    if (steps > 0) clockT += steps * (1.0f / 60.0f);
+                }
             } else {
-                GameState pre = game;
-                int steps = game_step_fixed(&game, &in, NULL, dt, &simAccum);
-                if (steps > 0) { simPrevGame = pre; simPrevValid = 1; }
-                simRenderAlpha = simPrevValid ? Clamp(simAccum / (1.0f / 60.0f), 0.0f, 1.0f) : 1.0f;
-                if (!training && state == ST_PLAY && steps > 0) replayPush();
+                GameInput in, in2;
+                int ai = state != ST_PLAY || introDemo || demo;
+                in = ai ? demoInput() : readInput(dt);
+                if (local2P && !ai) in2 = readInputP2(dt);
+                if (shots || shots31 || shots34 || shotsMotion || rec) {
+                    simPrevValid = 0;
+                    simRenderAlpha = 1.0f;
+                    game_update(&game, in, dt);
+                } else {
+                    GameState pre = game;
+                    int steps = game_step_fixed(&game, &in, (local2P && !ai) ? &in2 : NULL, dt, &simAccum);
+                    if (steps > 0) { simPrevGame = pre; simPrevValid = 1; }
+                    simRenderAlpha = simPrevValid ? Clamp(simAccum / (1.0f / 60.0f), 0.0f, 1.0f) : 1.0f;
+                    if (!training && state == ST_PLAY && steps > 0) replayPush();
+                }
+                if (state == ST_PLAY && !ai && !training && !shots34) autoSwitch(dt);
+                else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
             }
-            if (state == ST_PLAY && !ai && !training && !shots34) autoSwitch(dt);
-            else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
             if (switchFlash > 0) switchFlash -= dt;
             if (halfTimeBanner > 0.0f) halfTimeBanner -= dt;
             if (training) trainingTick(dt);
@@ -4011,7 +4569,7 @@ int main(int argc, char **argv)
                 }
                 if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
             }
-            if (!training && !game.shootout_active) clockT += dt;
+            if (!training && !game.shootout_active && !onlineActive) clockT += dt;
             float periodSecs = game.half <= 2 ? HALF_SECONDS : ET_HALF_SECONDS;
             if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
@@ -4028,6 +4586,7 @@ int main(int argc, char **argv)
                         commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
                     } else {
                         fullTime = 1;
+                        if (seasonActive) seasonRecordCompletedMatch();
                         sfxPlay(SND_WHISTLE_LONG, 1.0f);
                         commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
                     }
@@ -4044,6 +4603,7 @@ int main(int argc, char **argv)
                         commentarySay(0, "Still level after extra time! 65-metre shootout!");
                     } else {
                         fullTime = 1;
+                        if (seasonActive) seasonRecordCompletedMatch();
                         sfxPlay(SND_WHISTLE_LONG, 1.0f);
                         commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
                     }
@@ -4051,6 +4611,7 @@ int main(int argc, char **argv)
             }
             if (game.shootout_winner >= 0 && !fullTime) {
                 fullTime = 1;
+                if (seasonActive) seasonRecordCompletedMatch();
                 sfxPlay(SND_WHISTLE_LONG, 1.0f);
                 commentarySay(0, "%s win the 65m shootout %d-%d!", teamName(game.shootout_winner),
                               game.shootout_score[0], game.shootout_score[1]);
@@ -4182,6 +4743,7 @@ int main(int argc, char **argv)
         fwrite("data", 1, 4, recWav); fwrite(&dataBytes, 4, 1, recWav);
         fclose(recWav);
     }
+    onlineDisconnect();
     sfxShutdown();
     if (haveAwayModel) {
         UnloadModelAnimations(awayAnims, animCount);
