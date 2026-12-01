@@ -1933,6 +1933,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
     poseLodReuse = 0;
     Model lm = lookModel(lookOf(s));
     int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
+    int countyId = isPlayer ? ((kit == KIT_AWAY || kit == KIT_GK_AWAY) ? game.away_team : game.home_team) : -1;
     CountyColors cc = (kit == KIT_AWAY || kit == KIT_GK_AWAY) ? COUNTY_COLORS[game.away_team] :
                       (kit == KIT_HOME || kit == KIT_GK_HOME) ? COUNTY_COLORS[game.home_team] :
                       (CountyColors){ { 42, 46, 54, 255 }, { 220, 224, 232, 255 } };
@@ -1952,14 +1953,15 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
             int shRole = role == ROLE_KIT ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
             setCharacterShaderUniforms(shRole, pbrTier, role == ROLE_KIT ? shirtNum : 0,
                                        role == ROLE_KIT ? s->grassStain : 0.0f,
-                                       role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim);
+                                       role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
+                                       role == ROLE_KIT ? countyId : -1);
             mat = model.materials[lm.meshMaterial[i]];
             if (role == ROLE_KIT) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
             DrawMesh(lm.meshes[i], mat, tr);
         }
         resetCharacterShaderUniforms();
     } else {
-        setCharacterShaderUniforms(1, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim);
+        setCharacterShaderUniforms(1, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim, countyId);
         model.materials[model.meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
         uploadSkin(skinShader, &model);
         DrawModelEx(model, wp, (Vector3){ 0, 1, 0 }, yaw * RAD2DEG, (Vector3){ 1, 1, 1 }, WHITE);

@@ -41,7 +41,7 @@ extern int pclose(FILE *stream);
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (int)(f))
 #endif
 
-static const char *playerGlb = "assets/hurler_home.glb";
+static const char *playerGlb = "assets/hurler_squad.glb";
 static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
@@ -112,6 +112,8 @@ static HurlingMotionBridge hurlingMotionBridge;
 static int bonePelvis = -1;
 static int haveModel, haveAwayModel;
 enum { KIT_HOME, KIT_AWAY, KIT_GK_HOME, KIT_GK_AWAY, KIT_REF, KIT_UMP, KIT_COUNT };
+static const char *KIT_FILES[KIT_COUNT] = { "home", "away", "gk_home", "gk_away", "referee", "umpire" };
+static Texture2D kits[KIT_COUNT];
 typedef struct { Color primary, trim; } CountyColors;
 static const CountyColors COUNTY_COLORS[GAME_TEAM_COUNT] = {
     { { 24, 58, 152, 255 },  { 238, 198, 38, 255 } },   /* North Coast: navy & gold */
@@ -129,7 +131,6 @@ static float scoreFlashT[2] = { 0.0f, 0.0f };
 static int seasonActive = 0, seasonRecorded = 0;
 static GaaSeasonState seasonState;
 static int seasonViewTab = 0;    /* 0 = fixtures/bracket, 1 = table, 2 = scorers */
-static int seasonNoticeT = 0;
 static char seasonNotice[96] = "";
 static Netplay *npClient = NULL;
 static int onlineActive = 0;
@@ -540,10 +541,16 @@ static Model lookModel(int look)
     return m;
 }
 
-/* Players get looks in a fixed shuffle so team-mates differ; officials take their own. */
+/* Players get looks in a fixed shuffle so team-mates differ; keepers & officials take their own. */
 static int lookOf(const AnimState *s)
 {
     int i = (int)(s - as);
+    if (nLooks >= 12) {
+        if (i == 2 * GAME_TEAM_SIZE) return 10;          /* referee: no helmet/hurley */
+        if (i > 2 * GAME_TEAM_SIZE) return 11;           /* umpires: white coat & cap, no helmet/hurley */
+        if (i == 0 || i == GAME_TEAM_SIZE) return 9;     /* goalkeepers: padded GK helmet & gloves */
+        return (i + (i >= GAME_TEAM_SIZE ? 4 : 0)) % 9;  /* 9 distinct outfield squad looks */
+    }
     return (i * 7 + 3) % (nLooks > 0 ? nLooks : 1);
 }
 
@@ -1464,6 +1471,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
     poseLodReuse = 0;
     Model lm = lookModel(lookOf(s));
     int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
+    int countyId = isPlayer ? ((kit == KIT_AWAY || kit == KIT_GK_AWAY) ? game.away_team : game.home_team) : -1;
     CountyColors cc = (kit == KIT_AWAY || kit == KIT_GK_AWAY) ? COUNTY_COLORS[game.away_team] :
                       (kit == KIT_HOME || kit == KIT_GK_HOME) ? COUNTY_COLORS[game.home_team] :
                       (CountyColors){ { 42, 46, 54, 255 }, { 220, 224, 232, 255 } };
@@ -1483,13 +1491,15 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
             int shRole = role == ROLE_KIT ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
             setCharacterShaderUniforms(shRole, pbrTier, role == ROLE_KIT ? shirtNum : 0,
                                        role == ROLE_KIT ? s->grassStain : 0.0f,
-                                       role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim);
+                                       role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
+                                       role == ROLE_KIT ? countyId : -1);
             mat = model.materials[lm.meshMaterial[i]];
+            if (role == ROLE_KIT && kits[kit].id > 0) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
             DrawMesh(lm.meshes[i], mat, tr);
         }
         resetCharacterShaderUniforms();
     } else {
-        setCharacterShaderUniforms(5, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim);
+        setCharacterShaderUniforms(5, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim, countyId);
         uploadSkin(skinShader, &model);
         DrawModelEx(model, wp, (Vector3){ 0, 1, 0 }, yaw * RAD2DEG,
                     (Vector3){ 1, 1, 1 }, tint);
@@ -3316,12 +3326,55 @@ static void applyCountyKitColors(Model *m, const unsigned char *orig, int isAway
         rlUpdateVertexBuffer(me->vboId[3], me->colors, me->vertexCount * 4, 0);
 }
 
+static void applyCountyKit(int kitSlot, const char *baseFile, CountyColors cc)
+{
+    if (!FileExists(baseFile)) return;
+    Image img = LoadImage(baseFile);
+    if (!img.data) {
+        kits[kitSlot] = LoadTexture(baseFile);
+        return;
+    }
+    ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    unsigned char *px = (unsigned char *)img.data;
+    int w = img.width, h = img.height;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int i = y * w + x;
+            unsigned char r = px[i * 4 + 0], g = px[i * 4 + 1], b = px[i * 4 + 2];
+            int weave = ((x + y) & 1) ? 3 : -3;
+            if (b > r + 24 && b > g + 10) {
+                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 145.0f;
+                float scale = Clamp(lum, 0.35f, 1.35f);
+                px[i * 4 + 0] = (unsigned char)Clamp(cc.primary.r * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 1] = (unsigned char)Clamp(cc.primary.g * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 2] = (unsigned char)Clamp(cc.primary.b * scale + weave, 0.0f, 255.0f);
+            } else if (r > 170 && g > 130 && b < 110) {
+                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 215.0f;
+                float scale = Clamp(lum, 0.45f, 1.25f);
+                px[i * 4 + 0] = (unsigned char)Clamp(cc.trim.r * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 1] = (unsigned char)Clamp(cc.trim.g * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 2] = (unsigned char)Clamp(cc.trim.b * scale + weave, 0.0f, 255.0f);
+            }
+        }
+    }
+    if (kits[kitSlot].id != 0) UnloadTexture(kits[kitSlot]);
+    kits[kitSlot] = LoadTextureFromImage(img);
+    UnloadImage(img);
+    GenTextureMipmaps(&kits[kitSlot]);
+    SetTextureFilter(kits[kitSlot], TEXTURE_FILTER_TRILINEAR);
+}
+
 static void rebuildTeamKits(void)
 {
     if (!haveModel) return;
-    applyCountyKitColors(&homeModel, homeOrigColors, 0, COUNTY_COLORS[homeCounty]);
-    if (haveAwayModel)
-        applyCountyKitColors(&awayModel, awayOrigColors, 1, COUNTY_COLORS[awayCounty]);
+    if (nParts > 0 && FileExists("assets/textures/kit_home.png")) {
+        applyCountyKit(KIT_HOME, "assets/textures/kit_home.png", COUNTY_COLORS[homeCounty]);
+        applyCountyKit(KIT_AWAY, "assets/textures/kit_home.png", COUNTY_COLORS[awayCounty]);
+    } else {
+        applyCountyKitColors(&homeModel, homeOrigColors, 0, COUNTY_COLORS[homeCounty]);
+        if (haveAwayModel)
+            applyCountyKitColors(&awayModel, awayOrigColors, 1, COUNTY_COLORS[awayCounty]);
+    }
 }
 
 static void replayPush(void)
@@ -4537,6 +4590,7 @@ int main(int argc, char **argv)
     rlSetClipPlanes(0.3, 2600.0);
 
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
+    if (!FileExists(playerGlb) && FileExists("assets/hurler_home.glb")) playerGlb = "assets/hurler_home.glb";
     if (FileExists(playerGlb)) {
         model = LoadModel(playerGlb);
         anims = LoadModelAnimations(playerGlb, &animCount);
@@ -4549,7 +4603,7 @@ int main(int argc, char **argv)
         for (int k = 0; k < C_COUNT; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
         homeModel = model;
         homeAnims = anims;
-        if (haveModel && FileExists(awayPlayerGlb)) {
+        if (haveModel && !nParts && FileExists(awayPlayerGlb)) {
             int awayCount = 0;
             awayModel = LoadModel(awayPlayerGlb);
             awayAnims = LoadModelAnimations(awayPlayerGlb, &awayCount);
@@ -4609,6 +4663,15 @@ int main(int argc, char **argv)
         snapshotKitColors();
         TraceLog(LOG_INFO, "GAME: %d clips loaded, %d bones", C_COUNT, MODEL_BONECOUNT(model));
     }
+    for (int k = 0; k < KIT_COUNT; k++) {
+        const char *tp = TextFormat("assets/textures/kit_%s.png", KIT_FILES[k]);
+        if (FileExists(tp)) {
+            kits[k] = LoadTexture(tp);
+            GenTextureMipmaps(&kits[k]);
+            SetTextureFilter(kits[k], TEXTURE_FILTER_TRILINEAR);
+        }
+    }
+    rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
     replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
@@ -5165,6 +5228,7 @@ int main(int argc, char **argv)
     }
     if (anims) UnloadModelAnimations(anims, animCount);
     if (homeModel.meshCount > 0) UnloadModel(homeModel);
+    for (int k = 0; k < KIT_COUNT; k++) if (kits[k].id != 0) UnloadTexture(kits[k]);
     free(homeOrigColors); homeOrigColors = NULL;
     free(awayOrigColors); awayOrigColors = NULL;
     unloadPostTarget();
