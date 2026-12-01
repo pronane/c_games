@@ -81,7 +81,8 @@ static ActionClip ACTION_CLIPS[GAME_ACT_COUNT] = {
     [GAME_ACT_TACKLE]      = { C_TACKLE_REACH, 0.00f, 0.80f, 1.0f, 0 },
     [GAME_ACT_DIVE]        = { C_DIVE_SAVE, 0.00f, 1.60f, 1.0f, 0 },
     [GAME_ACT_CATCH]       = { C_CATCH, 0.00f, 1.10f, 1.0f, 0 },
-    [GAME_ACT_HOOK]        = { C_HOOK, 0.00f, 0.80f, 1.0f, 3 },
+    [GAME_ACT_HOOK]        = { C_HOOK, 0.00f, 0.80f, 1.0f, 0 },
+    [GAME_ACT_BLOCK]       = { C_HOOK, 0.00f, 0.80f, 1.0f, 0 },
     [GAME_ACT_HEAD_HIT]    = { C_HEAD_HIT, 0.00f, 0.70f, 1.0f, 4 },
     [GAME_ACT_TRIP]        = { C_TRIP, 0.00f, 0.90f, 1.0f, 0 },
     [GAME_ACT_FALL]        = { C_KNOCKED_DOWN, 0.00f, 1.60f, 1.0f, 0 },
@@ -776,7 +777,8 @@ static int legBusy(const AnimState *s)
     act = game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action;
     return act == GAME_ACT_KICK || act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT ||
            act == GAME_ACT_GROUND_KICK || act == GAME_ACT_SOLO || act == GAME_ACT_PICKUP ||
-           act == GAME_ACT_DIVE || act == GAME_ACT_FALL || act == GAME_ACT_TRIP || act == GAME_ACT_HOOK;
+           act == GAME_ACT_DIVE || act == GAME_ACT_FALL || act == GAME_ACT_TRIP ||
+           act == GAME_ACT_HOOK || act == GAME_ACT_BLOCK;
 }
 static int finite3(Vector3 v)
 {
@@ -1650,8 +1652,20 @@ static GameInput readInput(float dt)
         if (in.jockey) in.sprint = 0;
         in.tackle = in.tackle || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_K) ||
                     IsKeyPressed(KEY_B) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
-        in.pickup = in.pickup || IsKeyDown(KEY_E) || IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_F) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+        in.pickup = in.pickup || IsKeyDown(KEY_E) || IsKeyDown(KEY_SPACE) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
         in.high_field = in.high_field || IsKeyPressed(KEY_J) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+        if (game.ball_team < 0 && !game.restart_pending) {
+            if (IsKeyPressed(KEY_G) || IsKeyPressed(KEY_L) || padPressed(GAMEPAD_BUTTON_RIGHT_TRIGGER_2) ||
+                ((IsKeyPressed(KEY_SPACE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_LEFT)) &&
+                 game.ball.in_flight && game.ball.height >= 0.55f)) {
+                in.kick = 1;
+                in.power = 0.85f;
+            } else if (IsKeyPressed(KEY_F)) {
+                in.kick_low = 1;
+                in.power = 0.90f;
+            }
+            if (in.kick || in.kick_low) in.pickup = 0;
+        }
         in.special = 0;
     }
     /* kick-out: d-pad (and 7/8/9) picks short, long or wing; U cycles how high the other team presses */
@@ -2591,6 +2605,10 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Inches away!"); sfxPlay(SND_THUD, 0.9f); crowdSurge(0.6f, 2.0f); break;
     case GAME_EVENT_HIGH_FIELD: commentarySay(ev, "Great high fielding by %s.", T); sfxPlay(SND_CHEER, 0.4f); break;
     case GAME_EVENT_BREAKING_BALL: commentarySay(ev, "It broke in the air - scramble!"); sfxPlay(SND_OOH, 0.5f); break;
+    case GAME_EVENT_HOOK: commentarySay(ev, "Hooked! Brilliant defensive stick work by %s!", T); sfxPlay(SND_HURLEY_CLASH, 0.9f); crowdSurge(0.45f, 1.5f); break;
+    case GAME_EVENT_BLOCK_DOWN: commentarySay(ev, "Blocked down on the hurley by %s!", T); sfxPlay(SND_HURLEY_CLASH, 1.0f); crowdSurge(0.55f, 2.0f); break;
+    case GAME_EVENT_AIR_BAT: commentarySay(ev, "Doubled on in mid-air by %s!", T); sfxPlay(SND_HURLEY_CLASH, 0.85f); sfxPlay(SND_CHEER, 0.35f); break;
+    case GAME_EVENT_GROUND_PULL: commentarySay(ev, "First-time pull off the turf by %s!", T); sfxPlay(SND_KICK, 0.95f); break;
     case GAME_EVENT_TACKLE: commentarySay(ev, "Turnover! %s win it back with a great tackle.", T); sfxPlay(SND_THUD, 0.6f); sfxPlay(SND_CHEER, 0.3f); break;
     case GAME_EVENT_KICKOUT: commentarySay(ev, "Puck-out for %s.", T); break;
     case GAME_EVENT_65M_FREE: commentarySay(ev, "65-metre free for %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;

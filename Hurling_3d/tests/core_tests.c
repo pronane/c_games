@@ -1719,6 +1719,193 @@ static void test_hurling_seeded_ai_match_pacing(void)
     assert(game.players[0][0].x < 25.0f && game.players[1][0].x > 115.0f);
 }
 
+static void test_hurling_legal_hook_and_block_down(void)
+{
+    GameState game;
+    GameInput home_in = { 0 }, away_in = { 0 };
+    float old_contact = game_action_contact(GAME_ACT_KICK);
+    float old_duration = game_action_duration(GAME_ACT_KICK);
+
+    game_set_action_timing(GAME_ACT_KICK, 0.35f, 0.75f);
+
+    /* 1. Legal hurley hook from behind during striker's wind-up */
+    game_init(&game);
+    game.rng = 999u;
+    game.ball_team = 1;
+    game.ball_player = 9;
+    game.players[1][9].x = 70.0f;
+    game.players[1][9].z = 44.0f;
+    game.players[1][9].facing_x = -1.0f;
+    game.players[1][9].facing_z = 0.0f;
+    game.ball.x = 70.0f;
+    game.ball.z = 44.0f;
+    away_in.kick = 1;
+    game_update_two(&game, &home_in, &away_in, 1.0f / 60.0f);
+    assert(game.players[1][9].action == GAME_ACT_KICK);
+    assert(!game.players[1][9].action_released);
+
+    away_in.kick = 0;
+    game.players[0][6].x = 71.2f; /* behind striker (facing -x) */
+    game.players[0][6].z = 44.0f;
+    game.selected_player = 6;
+    home_in.tackle = 1;
+    game_update_two(&game, &home_in, &away_in, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_HOOK);
+    assert(game.players[0][6].action == GAME_ACT_HOOK);
+    assert(game.players[1][9].action_released == 1);
+    assert(game.ball_team < 0 && game.ball.in_flight);
+    assert(game.fouls == 0);
+
+    /* 2. Legal block-down in front of striker during wind-up */
+    game_init(&game);
+    game.rng = 999u;
+    game.ball_team = 1;
+    game.ball_player = 9;
+    game.players[1][9].x = 70.0f;
+    game.players[1][9].z = 44.0f;
+    game.players[1][9].facing_x = -1.0f;
+    game.players[1][9].facing_z = 0.0f;
+    game.ball.x = 70.0f;
+    game.ball.z = 44.0f;
+    away_in.kick = 1;
+    home_in.tackle = 0;
+    game_update_two(&game, &home_in, &away_in, 1.0f / 60.0f);
+    away_in.kick = 0;
+    game.players[0][6].x = 68.7f; /* directly in front of striker */
+    game.players[0][6].z = 44.0f;
+    game.selected_player = 6;
+    home_in.tackle = 1;
+    game_update_two(&game, &home_in, &away_in, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_BLOCK_DOWN);
+    assert(game.players[0][6].action == GAME_ACT_BLOCK);
+    assert(game.ball_team < 0 && game.ball.in_flight);
+    assert(game.fouls == 0);
+
+    /* 3. Live block-down on an incoming low sliotar in flight */
+    game_init(&game);
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.last_release_team = 1;
+    game.ball.x = 50.0f;
+    game.ball.z = 44.0f;
+    game.ball.height = 1.1f;
+    game.ball.velocity_x = -22.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game.players[0][4].x = 48.8f;
+    game.players[0][4].z = 44.0f;
+    game.selected_player = 4;
+    home_in.tackle = 1;
+    game_update_two(&game, &home_in, NULL, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_BLOCK_DOWN);
+    assert(game.ball.velocity_x > 0.0f);
+
+    game_set_action_timing(GAME_ACT_KICK, old_contact, old_duration);
+}
+
+static void test_hurling_air_bat_doubling(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+    int i;
+    game_init(&game);
+    park_defence(&game);
+    game.players[1][0].x = GAME_PITCH_LENGTH - 1.0f;
+    game.players[1][0].z = 8.0f; /* move keeper clear of goal test */
+
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.last_release_team = 0;
+    game.last_release_player = 8;
+    game.ball.x = GAME_PITCH_LENGTH - 12.0f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 2.0f;
+    game.ball.velocity_x = 4.0f;
+    game.ball.velocity_y = -2.0f;
+    game.ball.in_flight = 1;
+
+    game.selected_player = 13;
+    game.players[0][13].x = GAME_PITCH_LENGTH - 13.0f;
+    game.players[0][13].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][13].facing_x = 1.0f;
+    game.players[0][13].facing_z = 0.0f;
+    in.move_x = 1.0f;
+    in.high_field = 1;
+    in.kick_low = 1;
+    game_update(&game, in, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_AIR_BAT);
+    assert(game.ball.in_flight);
+    assert(game.ball.velocity_x > 25.0f);
+
+    in = (GameInput){ 0 };
+    for (i = 0; i < 40 && game.team_goals[0] == 0; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.team_goals[0] == 1);
+}
+
+static void test_hurling_jab_vs_roll_lift_and_ground_pull(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+
+    /* 1. Stationary roll lift */
+    game_init(&game);
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.ball.x = 60.5f;
+    game.ball.z = 44.0f;
+    game.ball.height = GAME_BALL_REST;
+    game.ball.in_flight = 0;
+    game.selected_player = 8;
+    game.players[0][8].x = 60.0f;
+    game.players[0][8].z = 44.0f;
+    game.players[0][8].movement = 0.0f;
+    in.pickup = 1;
+    game_update(&game, in, 1.0f / 60.0f);
+    assert(game.pickup_team == 0 && game.pickup_player == 8);
+    assert(game.last_lift_type == 1);
+    assert(game.pickup_time > 0.30f);
+
+    /* 2. Running jab lift */
+    game_init(&game);
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.ball.x = 60.5f;
+    game.ball.z = 44.0f;
+    game.ball.height = GAME_BALL_REST;
+    game.ball.in_flight = 0;
+    game.selected_player = 8;
+    game.players[0][8].x = 60.0f;
+    game.players[0][8].z = 44.0f;
+    in = (GameInput){ 0 };
+    in.move_x = 1.0f;
+    in.pickup = 1;
+    game_update(&game, in, 1.0f / 60.0f);
+    assert(game.pickup_team == 0 && game.pickup_player == 8);
+    assert(game.last_lift_type == 2);
+    assert(game.pickup_time <= 0.23f);
+
+    /* 3. First-time ground pull without pickup */
+    game_init(&game);
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.ball.x = 80.5f;
+    game.ball.z = 44.0f;
+    game.ball.height = GAME_BALL_REST;
+    game.ball.in_flight = 0;
+    game.selected_player = 13;
+    game.players[0][13].x = 80.0f;
+    game.players[0][13].z = 44.0f;
+    in = (GameInput){ 0 };
+    in.move_x = 1.0f;
+    in.kick_low = 1;
+    game_update(&game, in, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_GROUND_PULL);
+    assert(game.players[0][13].action == GAME_ACT_GROUND_KICK);
+    assert(game.ball.in_flight);
+    assert(game.ball.velocity_x > 25.0f);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -1780,6 +1967,9 @@ int main(void)
     test_hurling_sweeper_and_press_formations();
     test_hurling_smart_puckout_reads_open_wing();
     test_hurling_seeded_ai_match_pacing();
+    test_hurling_legal_hook_and_block_down();
+    test_hurling_air_bat_doubling();
+    test_hurling_jab_vs_roll_lift_and_ground_pull();
     {
         GameState game;
         GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_BROADCAST);

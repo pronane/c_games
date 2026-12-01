@@ -394,7 +394,8 @@ static const float DEFAULT_DURATION[GAME_ACT_COUNT] = {
     [GAME_ACT_TACKLE] = 0.4f,
     [GAME_ACT_DIVE] = 1.2f,
     [GAME_ACT_CATCH] = 0.7f,
-    [GAME_ACT_HOOK] = 0.9f,
+    [GAME_ACT_HOOK] = 0.8f,
+    [GAME_ACT_BLOCK] = 0.8f,
     [GAME_ACT_HEAD_HIT] = 0.8f,
     [GAME_ACT_TRIP] = 0.9f,
     [GAME_ACT_FALL] = 1.3f
@@ -640,8 +641,7 @@ static void update_actions(GameState *game, float delta_time)
             if (player->tackle_cooldown > 0.0f) player->tackle_cooldown -= delta_time;
             if (player->action == GAME_ACT_NONE) continue;
             player->action_time += delta_time;
-            if ((player->action == GAME_ACT_HOOK || player->action == GAME_ACT_HEAD_HIT) &&
-                !player->action_released) {
+            if (player->action == GAME_ACT_HEAD_HIT && !player->action_released) {
                 float c = game_action_contact(player->action);
                 if (player->action_time >= (c > 0.0f ? c : 0.35f)) {
                     player->action_released = 1;
@@ -1816,6 +1816,182 @@ static void update_stamina(GameState *game, const GameInput *home_in,
     }
 }
 
+/* #595 Legal hurley hook (behind/beside) or block-down (in front) during a
+ * striker's wind-up, or live shot block-down against a low incoming sliotar. */
+static int attempt_hook_or_block(GameState *game, int def_team, int def_idx)
+{
+    GamePlayer *def;
+    if (def_team < 0 || def_team > 1 || def_idx < 0 || def_idx >= GAME_TEAM_SIZE)
+        return 0;
+    def = &game->players[def_team][def_idx];
+    if (def->off || player_busy(def) || def->tackle_cooldown > 0.0f || game->restart_pending)
+        return 0;
+
+    /* 1. Duel during opponent's strike wind-up */
+    if (game->ball_team == (1 - def_team) && game->ball_player >= 0) {
+        GamePlayer *carrier = &game->players[1 - def_team][game->ball_player];
+        int winding_up = (carrier->action == GAME_ACT_KICK ||
+                          carrier->action == GAME_ACT_FREE_KICK ||
+                          carrier->action == GAME_ACT_GROUND_KICK) &&
+                         !carrier->action_released;
+        float dx = def->x - carrier->x, dz = def->z - carrier->z;
+        float dist = sqrtf(dx * dx + dz * dz);
+        if (winding_up && dist <= 1.85f) {
+            float fdot = dx * carrier->facing_x + dz * carrier->facing_z;
+            int is_block = fdot > 0.25f * fmaxf(dist, 0.01f);
+            float roll = frand01(game);
+            if (dist > 0.01f) {
+                def->facing_x = -dx / dist;
+                def->facing_z = -dz / dist;
+            }
+            begin_action(def, is_block ? GAME_ACT_BLOCK : GAME_ACT_HOOK);
+            def->tackle_cooldown = 0.7f;
+            if (roll < 0.12f) {
+                commit_foul(game, def_team, def_idx, game->ball_player, GAME_FOUL_TECHNICAL,
+                            carrier->x, carrier->z, GAME_EVENT_FOUL_TACKLE);
+                return 1;
+            }
+            /* Clean hook or block-down: interrupt strike and spill the sliotar */
+            carrier->action_released = 1;
+            carrier->action = GAME_ACT_NONE;
+            game->ball_team = -1;
+            game->ball_player = -1;
+            game->ball.in_flight = 1;
+            game->ball.height = fmaxf(game->ball.height, 0.85f);
+            game->pickup_delay = 0.24f;
+            game->last_touch_team = def_team;
+            game->event_team = def_team;
+            if (is_block) {
+                float dirx = carrier->facing_x, dirz = carrier->facing_z;
+                float side = (frand01(game) < 0.5f ? -1.0f : 1.0f);
+                game->ball.velocity_x = -dirx * 6.5f - dirz * 4.5f * side;
+                game->ball.velocity_z = -dirz * 6.5f + dirx * 4.5f * side;
+                game->ball.velocity_y = 3.2f;
+                set_event(game, GAME_EVENT_BLOCK_DOWN);
+            } else {
+                float side = (frand01(game) < 0.5f ? -1.0f : 1.0f);
+                game->ball.velocity_x = -carrier->facing_x * 3.8f - carrier->facing_z * 2.5f * side;
+                game->ball.velocity_z = -carrier->facing_z * 3.8f + carrier->facing_x * 2.5f * side;
+                game->ball.velocity_y = 2.4f;
+                set_event(game, GAME_EVENT_HOOK);
+            }
+            game->ball.curve = 0.0f;
+            return 1;
+        }
+    }
+
+    /* 2. Live block-down on an incoming low sliotar in flight */
+    if (game->ball_team < 0 && game->ball.in_flight &&
+        game->last_release_team == (1 - def_team) &&
+        game->ball.height <= 1.85f &&
+        distance_squared(def->x, def->z, game->ball.x, game->ball.z) <= 1.75f * 1.75f) {
+        float vx = game->ball.velocity_x, vz = game->ball.velocity_z;
+        float bx = def->x - game->ball.x, bz = def->z - game->ball.z;
+        if (vx * bx + vz * bz > 0.0f) {
+            float sp = sqrtf(vx * vx + vz * vz);
+            float nx = sp > 0.1f ? vx / sp : 1.0f, nz = sp > 0.1f ? vz / sp : 0.0f;
+            float side = (frand01(game) < 0.5f ? -1.0f : 1.0f);
+            def->facing_x = -nx;
+            def->facing_z = -nz;
+            begin_action(def, GAME_ACT_BLOCK);
+            def->tackle_cooldown = 0.7f;
+            game->ball.velocity_x = -vx * 0.42f - nz * 3.8f * side;
+            game->ball.velocity_z = -vz * 0.42f + nx * 3.8f * side;
+            game->ball.velocity_y = 3.0f;
+            game->ball.curve = 0.0f;
+            game->pickup_delay = 0.22f;
+            game->last_touch_team = def_team;
+            game->event_team = def_team;
+            set_event(game, GAME_EVENT_BLOCK_DOWN);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* #595 Mid-air doubling / batting or first-time turf pull without a pickup first. */
+static int attempt_air_or_ground_strike(GameState *game, int team, int player_idx,
+                                        GameInput input, int is_air)
+{
+    GamePlayer *p;
+    float aim_x, aim_z, al;
+    int fe = input.power > 0.0f;
+    float power = clampf(input.power, 0.0f, 1.0f);
+    float speed, lift, dist;
+    if (team < 0 || team > 1 || player_idx < 0 || player_idx >= GAME_TEAM_SIZE)
+        return 0;
+    p = &game->players[team][player_idx];
+    if (p->off || player_busy(p) || game->restart_pending || game->ball_team >= 0)
+        return 0;
+    if (is_air) {
+        if (!game->ball.in_flight || game->ball.height < 0.55f || game->ball.height > 3.65f)
+            return 0;
+        if (game->last_release_team == team && game->last_release_player == player_idx &&
+            game->pickup_delay > 0.0f)
+            return 0;
+    } else {
+        if (game->ball.in_flight || game->ball.height > 0.45f)
+            return 0;
+    }
+    dist = sqrtf(distance_squared(p->x, p->z, game->ball.x, game->ball.z));
+    if (dist > (is_air ? 2.45f : 2.35f)) return 0;
+
+    aim_x = fabsf(input.move_x) + fabsf(input.move_z) > 0.05f ? input.move_x : p->facing_x;
+    aim_z = fabsf(input.move_x) + fabsf(input.move_z) > 0.05f ? input.move_z : p->facing_z;
+    al = sqrtf(aim_x * aim_x + aim_z * aim_z);
+    if (al < 0.01f) { aim_x = team == 0 ? 1.0f : -1.0f; aim_z = 0.0f; }
+    else { aim_x /= al; aim_z /= al; }
+    p->facing_x = aim_x;
+    p->facing_z = aim_z;
+
+    if (team == 0 && game->pass_assist_mode < 2 && fe) {
+        float gx = goal_x_of(team), gz = GAME_PITCH_WIDTH * 0.5f;
+        float dx = gx - p->x, dz = gz - p->z;
+        float gd = sqrtf(dx * dx + dz * dz);
+        if (gd < 58.0f && (dx * aim_x + dz * aim_z) / fmaxf(gd, 0.1f) > 0.65f) {
+            float w = game->pass_assist_mode == 1 ? 0.35f : 0.60f;
+            float k = 1.0f - w;
+            aim_x = aim_x * k + (dx / gd) * w;
+            aim_z = aim_z * k + (dz / gd) * w;
+            al = sqrtf(aim_x * aim_x + aim_z * aim_z);
+            if (al > 0.01f) { aim_x /= al; aim_z /= al; }
+        }
+    }
+
+    if (is_air) {
+        speed = input.kick_low ? 32.0f : input.kick_long ? 35.0f :
+                (fe ? 24.0f + 11.0f * power : 30.0f);
+        lift = input.kick_low ? 1.1f : (fe ? 3.5f + 3.0f * power : 4.6f);
+    } else {
+        speed = input.kick_low ? 33.0f : input.kick_long ? 35.0f :
+                (fe ? 23.0f + 12.0f * power : 30.0f);
+        lift = input.kick_low ? 0.9f : (fe ? 2.4f + 3.6f * power : 3.2f);
+    }
+    speed *= role_strike_scale(game, team, player_idx);
+
+    game->pickup_team = -1;
+    game->pickup_player = -1;
+    game->pickup_time = 0.0f;
+    game->from_kickout = 0;
+    game->kickout_in_progress = 0;
+    game->kickout_team = -1;
+    game->ball.velocity_x = aim_x * speed;
+    game->ball.velocity_z = aim_z * speed;
+    game->ball.velocity_y = lift;
+    game->ball.curve = input.curve;
+    game->ball.in_flight = 1;
+    game->pickup_delay = 0.18f;
+    game->last_release_team = team;
+    game->last_release_player = player_idx;
+    game->last_release_action = is_air ? GAME_ACT_KICK : GAME_ACT_GROUND_KICK;
+    game->last_touch_team = team;
+    begin_action(p, is_air ? GAME_ACT_KICK : GAME_ACT_GROUND_KICK);
+    p->action_released = 1;
+    game->event_team = team;
+    set_event(game, is_air ? GAME_EVENT_AIR_BAT : GAME_EVENT_GROUND_PULL);
+    return 1;
+}
+
 static void update_cpu_players(GameState *game, float delta_time)
 {
     int team;
@@ -1950,6 +2126,34 @@ static void update_cpu_players(GameState *game, float delta_time)
                                           0.0f, 1.0f);
             }
         }
+        /* #595 Tactical AI: block incoming low shot, double mid-air or pull off the turf near goal */
+        if (game->tactical_ai && closest >= 0 && game->ball_team < 0 &&
+            !game->restart_pending && !game->human_team[team]) {
+            const GamePlayer *c = &game->players[team][closest];
+            float gd = game_distance_to_goal(team, c->x, c->z);
+            if (game->ball.in_flight && game->last_release_team == (1 - team) &&
+                game->ball.height <= 1.85f &&
+                distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 1.75f * 1.75f &&
+                frand01(game) < 0.30f) {
+                attempt_hook_or_block(game, team, closest);
+            } else if (gd < 26.0f && fabsf(c->z - GAME_PITCH_WIDTH * 0.5f) < 12.0f &&
+                       distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 2.2f * 2.2f) {
+                GameInput ai = { 0 };
+                ai.move_x = goal_x_of(team) - c->x;
+                ai.move_z = GAME_PITCH_WIDTH * 0.5f - c->z;
+                if (game->ball.in_flight && game->ball.velocity_y < 0.0f &&
+                    game->ball.height >= 0.8f && game->ball.height <= 2.9f &&
+                    frand01(game) < 0.25f) {
+                    ai.kick = 1;
+                    attempt_air_or_ground_strike(game, team, closest, ai, 1);
+                } else if (!game->ball.in_flight && game->ball.height <= 0.4f &&
+                           nearest_defender_distance(game, team, c->x, c->z) < 3.0f &&
+                           frand01(game) < 0.20f) {
+                    ai.kick_low = 1;
+                    attempt_air_or_ground_strike(game, team, closest, ai, 0);
+                }
+            }
+        }
     }
 
     if (game->ball_team >= 0 && game->ball_player >= 0 &&
@@ -1961,12 +2165,23 @@ static void update_cpu_players(GameState *game, float delta_time)
         float *t_time = game->tactical_ai ? &game->team_tackle_time[def] : &game->cpu_tackle_time;
         int *t_plan = game->tactical_ai ? &game->team_tackle_plan[def] : &game->cpu_tackle_plan;
         float nearest_distance = 1000000.0f;
+        int nearest_def = -1;
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
             if (game->players[def][player].off) continue;
             float distance = distance_squared(
                 game->players[def][player].x, game->players[def][player].z,
                 carrier->x, carrier->z);
-            if (distance < nearest_distance) nearest_distance = distance;
+            if (distance < nearest_distance) {
+                nearest_distance = distance;
+                nearest_def = player;
+            }
+        }
+        /* #595 Timed hook or block-down if carrier is winding up a strike */
+        if (nearest_def >= 0 && nearest_distance <= 1.85f * 1.85f &&
+            (carrier->action == GAME_ACT_KICK || carrier->action == GAME_ACT_FREE_KICK ||
+             carrier->action == GAME_ACT_GROUND_KICK) &&
+            !carrier->action_released && frand01(game) < 0.35f) {
+            if (attempt_hook_or_block(game, def, nearest_def)) return;
         }
         if (nearest_distance <= CPU_TACKLE_RANGE * CPU_TACKLE_RANGE) {
             *t_time += delta_time;
@@ -2887,7 +3102,11 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
             game->ball.z = contact_z;
             game->pickup_team = nearest_team;
             game->pickup_player = nearest_player;
-            game->pickup_time = PICKUP_ANIMATION_TIME;
+            {
+                int jab = picker->movement > 0.35f;
+                game->pickup_time = jab ? 0.22f : PICKUP_ANIMATION_TIME;
+                game->last_lift_type = jab ? 2 : 1;
+            }
             begin_action(picker, GAME_ACT_PICKUP);
             game->ball.x = picker->x + picker->facing_x * 0.45f;
             game->ball.z = picker->z + picker->facing_z * 0.45f;
@@ -2933,7 +3152,7 @@ static int step_human_move(GameState *game, int team, int player_idx,
         move_length = 1.0f;
     }
     if (game->pickup_team == team && game->pickup_player == player_idx)
-        move_length = 0.0f;
+        move_length *= (game->last_lift_type == 2) ? 0.55f : 0.0f;
 
     if (input.jockey && !team_has_ball && game->ball_team == (1 - team) && game->ball_player >= 0 &&
         !game->restart_pending && !busy) {
@@ -3051,51 +3270,61 @@ static int step_human_actions(GameState *game, int team, int player_idx,
         } else if (input.solo && controlled->action == GAME_ACT_NONE) {
             start_solo(game, controlled);
         }
-    } else if (input.tackle && game->ball_team == (1 - team) && !busy &&
-               controlled->tackle_cooldown <= 0.0f && game->protect_time <= 0.0f &&
-               !game->restart_pending &&
-               distance_squared(controlled->x, controlled->z,
-                                game->ball.x, game->ball.z) <= 2.5f * 2.5f) {
-        float roll;
-        GamePlayer *carrier = &game->players[1 - team][game->ball_player];
-        float bx = controlled->x - carrier->x, bz = controlled->z - carrier->z;
-        float bl = sqrtf(bx * bx + bz * bz);
-        int call = game_tackle_call(carrier->x, carrier->z, carrier->facing_x, carrier->facing_z,
-                                    controlled->x, controlled->z, controlled->facing_x, controlled->facing_z);
-        int heavy = carrier->action == GAME_ACT_SOLO;
-        begin_action(controlled, GAME_ACT_TACKLE);
-        controlled->tackle_cooldown = 0.6f;
-        if (bl < 3.2f && call != GAME_TACKLE_OK) {
-            commit_foul(game, team, player_idx, game->ball_player, GAME_FOUL_TECHNICAL,
-                        carrier->x, carrier->z,
-                        call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
-                                                  : GAME_EVENT_TACKLE_SHOULDER);
-            return 1;
+    } else if (!team_has_ball && !busy && !game->restart_pending) {
+        int acted = 0;
+        if (game->ball_team < 0 && (input.kick || input.kick_low || input.kick_long)) {
+            if (game->ball.in_flight)
+                acted = attempt_air_or_ground_strike(game, team, player_idx, input, 1);
+            else if (game->ball.height <= 0.45f)
+                acted = attempt_air_or_ground_strike(game, team, player_idx, input, 0);
         }
-        roll = frand01(game);
-        if (roll < 0.20f) {          /* mistimed: foul (sometimes a cynical pull-down / trip) */
-            int foul = pick_cynical_foul(game);
-            if (foul != GAME_FOUL_TECHNICAL) begin_action(controlled, GAME_ACT_TRIP);
-            commit_foul(game, team, player_idx, game->ball_player, foul,
-                        game->ball.x, game->ball.z, GAME_EVENT_FOUL_TACKLE);
-            return 1;
-        }
-        if (roll < (heavy ? 0.90f : 0.75f)) {         /* clean flick; bonus on a heavy touch */
-            game->ball_team = team;
-            game->ball_player = player_idx;
-            game->steps_carried = 0;
-            game->ball.velocity_x = 0.0f;
-            game->ball.velocity_z = 0.0f;
-            game->ball.velocity_y = 0.0f;
-            game->last_touch_team = team;
-            set_event(game, GAME_EVENT_TACKLE);
+        if (!acted && input.tackle && controlled->tackle_cooldown <= 0.0f) {
+            if (attempt_hook_or_block(game, team, player_idx)) return 1;
+            if (game->ball_team == (1 - team) && game->protect_time <= 0.0f &&
+                distance_squared(controlled->x, controlled->z,
+                                 game->ball.x, game->ball.z) <= 2.5f * 2.5f) {
+                float roll;
+                GamePlayer *carrier = &game->players[1 - team][game->ball_player];
+                float bx = controlled->x - carrier->x, bz = controlled->z - carrier->z;
+                float bl = sqrtf(bx * bx + bz * bz);
+                int call = game_tackle_call(carrier->x, carrier->z, carrier->facing_x, carrier->facing_z,
+                                            controlled->x, controlled->z, controlled->facing_x, controlled->facing_z);
+                int heavy = carrier->action == GAME_ACT_SOLO;
+                begin_action(controlled, GAME_ACT_TACKLE);
+                controlled->tackle_cooldown = 0.6f;
+                if (bl < 3.2f && call != GAME_TACKLE_OK) {
+                    commit_foul(game, team, player_idx, game->ball_player, GAME_FOUL_TECHNICAL,
+                                carrier->x, carrier->z,
+                                call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
+                                                          : GAME_EVENT_TACKLE_SHOULDER);
+                    return 1;
+                }
+                roll = frand01(game);
+                if (roll < 0.20f) {          /* mistimed: foul (sometimes a cynical pull-down / trip) */
+                    int foul = pick_cynical_foul(game);
+                    if (foul != GAME_FOUL_TECHNICAL) begin_action(controlled, GAME_ACT_TRIP);
+                    commit_foul(game, team, player_idx, game->ball_player, foul,
+                                game->ball.x, game->ball.z, GAME_EVENT_FOUL_TACKLE);
+                    return 1;
+                }
+                if (roll < (heavy ? 0.90f : 0.75f)) {         /* clean flick; bonus on a heavy touch */
+                    game->ball_team = team;
+                    game->ball_player = player_idx;
+                    game->steps_carried = 0;
+                    game->ball.velocity_x = 0.0f;
+                    game->ball.velocity_z = 0.0f;
+                    game->ball.velocity_y = 0.0f;
+                    game->last_touch_team = team;
+                    set_event(game, GAME_EVENT_TACKLE);
+                }
+            }
         }
     }
 
     if (input.special && !team_has_ball && !busy && player_idx != 0 &&
         !game->restart_pending && controlled->action == GAME_ACT_NONE) {
-        /* special move: hook or head hit - lands on the contact frame, straight red */
-        begin_action(controlled, frand01(game) < 0.5f ? GAME_ACT_HOOK : GAME_ACT_HEAD_HIT);
+        /* special move: reckless strike/head hit - lands on the contact frame, straight red */
+        begin_action(controlled, GAME_ACT_HEAD_HIT);
         controlled->action_released = 0;
     }
     return 0;
@@ -3321,6 +3550,10 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_SHOOTOUT: return "Still level - 65m shootout!";
         case GAME_EVENT_SHOOTOUT_WIN: return "Shootout winner decided!";
         case GAME_EVENT_THROW_IN_FOUL: return "Free - early entry at throw-in";
+        case GAME_EVENT_HOOK: return "Hooked! Great hurley work";
+        case GAME_EVENT_BLOCK_DOWN: return "Blocked down on the hurley!";
+        case GAME_EVENT_AIR_BAT: return "Doubled on in mid-air!";
+        case GAME_EVENT_GROUND_PULL: return "First-time ground pull!";
         default: return "";
     }
 }

@@ -15,7 +15,7 @@ typedef void (*CommentaryHook)(const char *line, int event, void *user);
 static CommentaryHook gf_commentary_hook = NULL;
 static void *gf_commentary_user = NULL;
 
-enum { SND_WHISTLE, SND_WHISTLE_LONG, SND_WHISTLE_DOUBLE, SND_ROAR, SND_CHEER, SND_GROAN, SND_KICK, SND_HANDPASS, SND_THUD, SND_OOH, SND_COUNT };
+enum { SND_WHISTLE, SND_WHISTLE_LONG, SND_WHISTLE_DOUBLE, SND_ROAR, SND_CHEER, SND_GROAN, SND_KICK, SND_HANDPASS, SND_THUD, SND_OOH, SND_HURLEY_CLASH, SND_COUNT };
 typedef struct { float *data; int len; } SfxBuf;
 static SfxBuf sfxBuf[SND_COUNT];
 typedef struct { int snd, pos; float gain; } Voice;
@@ -78,6 +78,22 @@ static SfxBuf synthThump(float f0, float dur, float noise)
     return b;
 }
 
+/* Sharp ash-on-ash crack + ringing wood resonance for hooks, blocks & air-bats. */
+static SfxBuf synthHurleyClash(void)
+{
+    SfxBuf b = sfxAlloc(0.16f);
+    float p1 = 0, p2 = 0;
+    for (int i = 0; i < b.len; i++) {
+        float t = (float)i / SFX_RATE;
+        p1 += 2 * PI * 420.0f / SFX_RATE;
+        p2 += 2 * PI * 1180.0f / SFX_RATE;
+        float crack = expf(-t * 140.0f) * frand() * 0.95f;
+        float ring = expf(-t * 34.0f) * (0.55f * sinf(p1) + 0.35f * sinf(p2));
+        b.data[i] = crack + ring;
+    }
+    return b;
+}
+
 static void sfxPlay(int snd, float gain)
 {
     if (!sfxBuf[snd].data) return;
@@ -126,6 +142,7 @@ static void sfxInit(int openDevice)
     sfxBuf[SND_KICK] = synthThump(95.0f, 0.18f, 0.6f);
     sfxBuf[SND_HANDPASS] = synthThump(180.0f, 0.09f, 0.9f);
     sfxBuf[SND_THUD] = synthThump(70.0f, 0.25f, 0.3f);
+    sfxBuf[SND_HURLEY_CLASH] = synthHurleyClash();
     if (!openDevice) return;
     InitAudioDevice();
     if (!IsAudioDeviceReady()) { TraceLog(LOG_WARNING, "GAME: no audio device - running silent"); return; }
