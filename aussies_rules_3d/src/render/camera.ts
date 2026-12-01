@@ -50,6 +50,7 @@ export class BroadcastCamera {
   readonly diagnostics = { emergencyCorrections: 0, playerExcluded: false, contextPlayers: 0, contextVisible: 0, landingVisible: false };
   private zoomOffset = 0;
   private zoomIdleT = 0;
+  private entryBiasSeconds = 0;
 
   constructor(camera: THREE.PerspectiveCamera) {
     this.camera = camera;
@@ -59,6 +60,8 @@ export class BroadcastCamera {
 
   /** Restore gameplay controls after the automatic menu director. */
   beginMatch(): void {
+    // Temporary look-target bias only; no pose/lens snap or simulation warmup.
+    this.entryBiasSeconds = 2;
     this.view = 'broadcast';
     this.setMode('broadcast');
     this.zoomOffset = 0;
@@ -105,6 +108,7 @@ export class BroadcastCamera {
     controlled: { x: number; y: number; z: number } | null = null
   ): void {
     const b = state.ball;
+    this.entryBiasSeconds = Math.max(0, this.entryBiasSeconds - dt);
     this.target.set(b.x, Math.max(0, b.y), b.z);
     // Tighten only as play approaches the camera-side wing. Stay outside
     // the boundary while avoiding a long view across the foreground benches.
@@ -214,7 +218,7 @@ export class BroadcastCamera {
       // toward the lower edge, rather than zooming them up with the action.
       // Subject fitting below retains priority over this composition bias.
       this.lookAt.lerp(
-        new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ - nearWing * 6),
+        new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ - nearWing * (6 + 8 * this.entryBiasSeconds / 2)),
         Math.min(1, dt * 2.8)
       );
     }
