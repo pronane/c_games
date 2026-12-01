@@ -292,6 +292,9 @@ jobs:
           path: aussies_rules_3d/build/review-source
           run-id: ${{ inputs.review_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Diagnose original source attract passage equality
+        working-directory: aussies_rules_3d
+        run: node tools/check_attract_pair.mjs build/review-source/original build/review-source/lod
       - name: Repack existing frames (does not rerun gameplay)
         working-directory: aussies_rules_3d
         run: |

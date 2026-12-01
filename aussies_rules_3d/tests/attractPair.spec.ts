@@ -34,3 +34,11 @@ it('rejects changed camera/seed, invalid projection and wrong view timing', () =
   for (const [key, value] of [['cameraPosition',[0,21,80]],['seed',42],['ballNdc',[null,0,0]],['view','wing']] as const)
     expect(check(dir => changeState(dir,key,value)).status).not.toBe(0);
 });
+
+it('reports exact first differing field and source values without relaxing equality', () => {
+  const r=check(dir=>changeState(dir,'fov',46.00000000001));
+  expect(r.status).not.toBe(0);
+  expect(r.stdout).toContain('Attract pair first difference');
+  expect(r.stdout).toContain('"key":"fov"');
+  expect(r.stdout).toContain('46.00000000001');
+});

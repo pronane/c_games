@@ -17,5 +17,11 @@ const load = dir => {
   });
 };
 const a = load(dirs[0]), b = load(dirs[1]);
-if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error('Original/LOD simulation or camera passage differs');
+for (let i = 0; i < a.length; i++) for (const key of keys) {
+  if (JSON.stringify(a[i][key]) !== JSON.stringify(b[i][key])) {
+    const difference = { frame: i, tick: a[i].tick, key, original: a[i][key], lod: b[i][key] };
+    console.log(`::notice title=Attract pair first difference::${JSON.stringify(difference)}`);
+    throw new Error(`Original/LOD simulation or camera passage differs: ${JSON.stringify(difference)}`);
+  }
+}
 console.log(`::notice title=Fixed-tick attract pair::${JSON.stringify({ frames: a.length, firstTick: a[0].tick, lastTick: a.at(-1).tick, simulationSeconds: 18, seed: a[0].seed, views: [...new Set(a.map(s => s.view))], matched: true, gpuBenchmark: false })}`);
