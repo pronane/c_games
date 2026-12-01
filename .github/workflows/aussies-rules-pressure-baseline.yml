@@ -62,7 +62,7 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: '1'
         run: |
           mkdir -p build/pressure
-          timeout 900 xvfb-run -a -s '-screen 0 1440x810x24' \
+          timeout 900 xvfb-run -a -s '-screen 0 1920x1080x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs \
             --timeout-ms 840000 --stall-ms 60000 --out build/pressure --frames 180 --ticks-per-frame 2 --interval-ms 1 --settle-ms 1000 \
             --query "ab=1&scenario=match&drive=manual&fixture=${QUERY_FIXTURE:-$FIXTURE}&menu_ticks=${MENU_TICKS:-0}"

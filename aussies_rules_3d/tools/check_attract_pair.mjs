@@ -17,6 +17,22 @@ const load = dir => {
   });
 };
 const a = load(dirs[0]), b = load(dirs[1]);
+// Older sources may lack expanded telemetry. Never silently compare only one leg.
+const expanded = ['cameraProjection','cameraWorldInverse','cameraQuaternion','cameraLens','viewport'];
+for (const key of expanded) {
+  const raw = dirs.map(dir => {
+    const recording=JSON.parse(fs.readFileSync(path.join(dir,'recording.json')));
+    return recording.frames.map(f=>JSON.parse(fs.readFileSync(path.join(dir,f.state)))[key]);
+  });
+  if(raw.every(leg=>leg.every(v=>v===undefined))) continue;
+  if(raw.some(leg=>leg.some(v=>v===undefined))) throw new Error(`Partial camera identity: ${key}`);
+  const size = {cameraProjection:16,cameraWorldInverse:16,cameraQuaternion:4,cameraLens:4,viewport:7}[key];
+  if(raw.some(leg=>leg.some(v=>!Array.isArray(v)||v.length!==size||!v.every(Number.isFinite))))
+    throw new Error(`Invalid camera identity: ${key}`);
+  for(let i=0;i<a.length;i++){a[i][key]=raw[0][i];b[i][key]=raw[1][i];}
+  keys.push(key);
+}
+
 const differences = [];
 const maxima = {};
 for (let i = 0; i < a.length; i++) for (const key of keys) {

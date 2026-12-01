@@ -1,3 +1,4 @@
+const { captureWindowOptions, assertCaptureViewport } = require('./capture_viewport.cjs');
 const { advancePresentedState } = require('./capture_presentation.cjs');
 /**
  * CI screenshot capture for the Aussies Rules Motion A/B workflow.
@@ -51,8 +52,7 @@ let finishing = false;
 
 function main() {
   const win = new BrowserWindow({
-    width: 1440,
-    height: 810,
+    ...captureWindowOptions(),
     show: false,
     backgroundColor: '#0b1420',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
@@ -82,11 +82,12 @@ function main() {
     try {
       const ready = await win.webContents.executeJavaScript('window.__captureReady === true');
       if (ready) {
+        await assertCaptureViewport(win.webContents);
         lastProgress = Date.now();
         consoleLog.push('CAPTURE_READY: first game frame rendered');
         return setTimeout(() => capture(win, 0), SETTLE_MS);
       }
-    } catch (err) { consoleLog.push('readiness probe: ' + err); }
+    } catch (err) { consoleLog.push('readiness probe: ' + err); return finish(1); }
     setTimeout(waitForGame, 250);
   };
   win.webContents.once('did-finish-load', waitForGame);
@@ -105,6 +106,7 @@ async function capture(win, i) {
   if (i >= FRAMES) { exitReason = 'complete'; return finish(0); }
   if (QUERY.drive === 'manual') {
     try {
+      await assertCaptureViewport(win.webContents);
       const state = await advancePresentedState(win.webContents, TICKS_PER_FRAME);
       fs.writeFileSync(path.join(OUT, `state-${String(i).padStart(3, '0')}.json`), JSON.stringify(state, null, 2));
     } catch (err) { consoleLog.push('capture scenario failed: ' + err); return finish(1); }
