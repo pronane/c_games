@@ -1516,6 +1516,123 @@ static void test_hurling_county_and_role_profiles(void)
     assert(c2.speed_scale > c0.speed_scale);
 }
 
+static void test_hurling_substitutions_bench_blood_and_black_card(void)
+{
+    GameState game;
+    int i;
+    game_init(&game);
+    /* 5 tactical subs permitted; 6th rejected; stamina & fouls reset */
+    for (i = 1; i <= 5; i++) {
+        game.players[0][i].stamina = 0.25f;
+        game.players[0][i].fouls_committed = 2;
+        assert(game_substitute(&game, 0, i, GAME_SUB_NORMAL) == 1);
+        assert(fabsf(game.players[0][i].stamina - 1.0f) < 1e-5f);
+        assert(game.players[0][i].fouls_committed == 0);
+        assert(game.event == GAME_EVENT_SUBSTITUTION);
+    }
+    assert(game.subs_used[0] == GAME_MAX_SUBS);
+    assert(game_substitute(&game, 0, 6, GAME_SUB_NORMAL) == 0);
+
+    /* Blood sub is temporary and does not consume tactical bench subs */
+    game.players[0][6].stamina = 0.4f;
+    assert(game_substitute(&game, 0, 6, GAME_SUB_BLOOD) == 1);
+    assert(game.blood_sub_active[0][6] == 1);
+    assert(game.blood_subs_used[0] == 1);
+    assert(game.subs_used[0] == GAME_MAX_SUBS);
+    assert(game.event == GAME_EVENT_BLOOD_SUB);
+    assert(game_substitute(&game, 0, 6, GAME_SUB_BLOOD) == 1);
+    assert(game.blood_sub_active[0][6] == 0);
+
+    /* Red-carded player cannot be replaced; black-carded player can if subs remain */
+    game.players[1][3].off = 2;
+    assert(game_substitute(&game, 1, 3, GAME_SUB_NORMAL) == 0);
+    assert(game_substitute(&game, 1, 3, GAME_SUB_BLACK_CARD) == 0);
+
+    game.players[1][4].off = 1;
+    game.players[1][4].sin_bin = 400.0f;
+    game.players[1][4].stamina = 0.3f;
+    assert(game_substitute(&game, 1, 4, GAME_SUB_BLACK_CARD) == 1);
+    assert(game.players[1][4].off == 0);
+    assert(game.players[1][4].sin_bin == 0.0f);
+    assert(game.subs_used[1] == 1);
+
+    /* Auto-sub swaps the tiredest outfielder below threshold */
+    game.players[1][10].stamina = 0.30f;
+    game.players[1][11].stamina = 0.42f;
+    assert(game_auto_substitute_tired(&game, 1, 0.45f) == 10);
+    assert(fabsf(game.players[1][10].stamina - 1.0f) < 1e-5f);
+    assert(game.subs_used[1] == 2);
+}
+
+static void test_hurling_extra_time_and_65m_shootout(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+    int i;
+    game_init(&game);
+    game.team_goals[0] = 1; game.team_points[0] = 12; /* 15 */
+    game.team_goals[1] = 2; game.team_points[1] = 9;  /* 15 */
+    assert(game_is_level(&game));
+    game.players[0][5].stamina = 0.35f;
+    game_start_extra_time(&game, 1);
+    assert(game.half == 3);
+    assert(game.event == GAME_EVENT_EXTRA_TIME);
+    assert(game.players[0][5].stamina >= 0.72f);
+
+    /* Still level -> 65m shootout */
+    game_start_shootout(&game);
+    assert(game.shootout_active == 1);
+    assert(game.shootout_turn == 0);
+    assert(game.restart_type == GAME_RESTART_65M);
+    assert(fabsf(game.ball.x - (GAME_PITCH_LENGTH - GAME_65M_LINE)) < 0.1f);
+
+    /* Live 65m shootout shot over the bar scores 1 in shootout without mutating match score */
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.restart_pending = 0;
+    game.ball.x = GAME_PITCH_LENGTH - 0.5f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = 18.0f;
+    game.ball.velocity_y = 1.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game_update(&game, in, 0.05f);
+    assert(game.shootout_score[0] == 1);
+    assert(game.shootout_kicks[0] == 1);
+    assert(game.shootout_turn == 1);
+    assert(game.team_goals[0] == 1 && game.team_points[0] == 12);
+
+    /* Clinch best-of-5 (Home 3-0 after 3 rounds -> mathematically clinched) */
+    assert(game_shootout_advance(&game, 0) == 0); /* Away kick 1 miss (1-0) */
+    assert(game_shootout_advance(&game, 1) == 0); /* Home kick 2 hit  (2-0) */
+    assert(game_shootout_advance(&game, 0) == 0); /* Away kick 2 miss (2-0) */
+    assert(game_shootout_advance(&game, 1) == 0); /* Home kick 3 hit  (3-0) */
+    assert(game_shootout_advance(&game, 0) == 1); /* Away kick 3 miss -> 3-0 clinch! */
+    assert(game.shootout_active == 0);
+    assert(game.shootout_winner == 0);
+    assert(game.event == GAME_EVENT_SHOOTOUT_WIN);
+    (void)i;
+}
+
+static void test_hurling_throw_in_early_entry_infringement(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+    game_init(&game);
+    game.throw_in_enforce = 1;
+    game_start_half(&game, 1);
+    assert(game.throw_in_active == 1);
+
+    /* Player 9 crosses the 45m line early while the throw-in ball is still in flight */
+    game.players[0][9].x = 50.0f;
+    game_update(&game, in, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_THROW_IN_FOUL);
+    assert(game.throw_in_active == 0);
+    assert(game.restart_pending == 1);
+    assert(game.ball_team == 1);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -1571,6 +1688,9 @@ int main(void)
     test_hurling_advantage_play_on_and_callback();
     test_hurling_fixed_60hz_step_and_two_human_teams();
     test_hurling_county_and_role_profiles();
+    test_hurling_substitutions_bench_blood_and_black_card();
+    test_hurling_extra_time_and_65m_shootout();
+    test_hurling_throw_in_early_entry_infringement();
     {
         GameState game;
         GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_BROADCAST);

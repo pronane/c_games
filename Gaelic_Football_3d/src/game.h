@@ -22,6 +22,11 @@
 #define GAME_BALL_GRAVITY GAA_BALL_GRAVITY
 #define GAME_TEAM_SIZE GAA_TEAM_SIZE
 #define GAME_TEAM_COUNT GAA_TEAM_COUNT
+#define GAME_MAX_SUBS GAA_MAX_SUBS
+#define GAME_SUB_NORMAL 0
+#define GAME_SUB_BLOOD 1
+#define GAME_SUB_BLACK_CARD 2
+#define GAME_SHOOTOUT_KICKS 5
 
 typedef enum GameEvent {
     GAME_EVENT_NONE,
@@ -72,6 +77,12 @@ typedef enum GameEvent {
     GAME_EVENT_SHOULDER_BARGE,  /* legal shoulder contact jarred ball loose / stumbled */
     GAME_EVENT_ADVANTAGE,       /* referee playing advantage after a foul */
     GAME_EVENT_ADVANTAGE_CALLBACK, /* advantage did not accrue; called back for free */
+    GAME_EVENT_SUBSTITUTION,    /* tactical or black-card bench substitution */
+    GAME_EVENT_BLOOD_SUB,       /* temporary blood/concussion replacement */
+    GAME_EVENT_EXTRA_TIME,      /* level after 70 min: 2x10 min extra time */
+    GAME_EVENT_SHOOTOUT,        /* still level after extra time: 11m penalty shootout */
+    GAME_EVENT_SHOOTOUT_WIN,    /* shootout winner decided */
+    GAME_EVENT_THROW_IN_FOUL,   /* early entry across 45m throw-in zone */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -334,6 +345,21 @@ typedef struct GameState {
     float advantage_x, advantage_z; /* spot of original foul for call-back free */
     int advantage_foul;         /* GameFoul held during advantage */
     int penalty_keeper_rush;    /* 1 = penalty keeper is rushing off the line */
+    /* #602 substitutions, extra time (2x10 min), 11m shootout & throw-in early entry */
+    int subs_used[2];
+    int blood_subs_used[2];
+    int blood_sub_active[2][GAME_TEAM_SIZE];
+    int sub_generation[2][GAME_TEAM_SIZE];
+    int auto_subs_enabled;
+    int throw_in_enforce;
+    int throw_in_active;
+    int extra_time_enabled;
+    int shootout_active;
+    int shootout_round;
+    int shootout_turn;
+    int shootout_score[2];
+    int shootout_kicks[2];
+    int shootout_winner;
     /* Notification only; ball flight is already authoritative in game state. */
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
@@ -341,6 +367,13 @@ typedef struct GameState {
 
 void game_init(GameState *game);
 void game_start_half(GameState *game, int half);
+void game_start_extra_time(GameState *game, int et_period);
+void game_start_shootout(GameState *game);
+int game_shootout_advance(GameState *game, int scored);
+int game_substitute(GameState *game, int team, int player_idx, int sub_type);
+int game_auto_substitute_tired(GameState *game, int team, float stamina_threshold);
+int game_total_score(const GameState *game, int team);
+int game_is_level(const GameState *game);
 void game_set_action_timing(int action, float contact, float duration);
 void game_apply_canonical_action_timing(void);
 float game_action_duration(int action);

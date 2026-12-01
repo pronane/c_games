@@ -2179,6 +2179,134 @@ static void test_fist_pass_aloft_longer_handpass(void)
     assert(long_g.ball.velocity_y > short_g.ball.velocity_y + 0.5f);
 }
 
+static void test_gaelic_substitutions_bench_blood_and_black_card(void)
+{
+    GameState game;
+    int i;
+    game_init(&game);
+    for (i = 1; i <= 5; i++) {
+        game.players[0][i].stamina = 0.25f;
+        game.players[0][i].fouls_committed = 2;
+        assert(game_substitute(&game, 0, i, GAME_SUB_NORMAL) == 1);
+        assert(fabsf(game.players[0][i].stamina - 1.0f) < 1e-5f);
+        assert(game.players[0][i].fouls_committed == 0);
+        assert(game.event == GAME_EVENT_SUBSTITUTION);
+    }
+    assert(game.subs_used[0] == GAME_MAX_SUBS);
+    assert(game_substitute(&game, 0, 6, GAME_SUB_NORMAL) == 0);
+
+    /* Temporary blood sub does not consume tactical bench allowance */
+    assert(game_substitute(&game, 0, 6, GAME_SUB_BLOOD) == 1);
+    assert(game.blood_sub_active[0][6] == 1);
+    assert(game.blood_subs_used[0] == 1);
+    assert(game.subs_used[0] == GAME_MAX_SUBS);
+    assert(game_substitute(&game, 0, 6, GAME_SUB_BLOOD) == 1);
+    assert(game.blood_sub_active[0][6] == 0);
+
+    /* Red card cannot be replaced; sin-binned black card can permanently swap */
+    game.players[1][3].off = 2;
+    assert(game_substitute(&game, 1, 3, GAME_SUB_BLACK_CARD) == 0);
+    game.players[1][4].off = 1;
+    game.players[1][4].sin_bin = 300.0f;
+    assert(game_substitute(&game, 1, 4, GAME_SUB_BLACK_CARD) == 1);
+    assert(game.players[1][4].off == 0);
+    assert(game.players[1][4].sin_bin == 0.0f);
+    assert(game.subs_used[1] == 1);
+
+    game.players[1][9].stamina = 0.28f;
+    assert(game_auto_substitute_tired(&game, 1, 0.45f) == 9);
+    assert(fabsf(game.players[1][9].stamina - 1.0f) < 1e-5f);
+}
+
+static void test_gaelic_extra_time_and_11m_shootout(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+    game_init(&game);
+    game.team_goals[0] = 1; game.team_points[0] = 11; /* 14 */
+    game.team_goals[1] = 2; game.team_points[1] = 8;  /* 14 */
+    assert(game_is_level(&game));
+    game.players[0][7].stamina = 0.30f;
+    game_start_extra_time(&game, 1);
+    assert(game.half == 3);
+    assert(game.event == GAME_EVENT_EXTRA_TIME);
+    assert(game.players[0][7].stamina >= 0.72f);
+
+    /* 11m penalty shootout */
+    game_start_shootout(&game);
+    assert(game.shootout_active == 1);
+    assert(game.shootout_turn == 0);
+    assert(game.restart_type == GAME_RESTART_PENALTY);
+    assert(fabsf(game.ball.x - (GAME_PITCH_LENGTH - GAME_PENALTY_SPOT)) < 0.1f);
+
+    /* Live penalty goal into the corner scores 1 in shootout without mutating match score */
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.restart_pending = 0;
+    game.ball.x = GAME_PITCH_LENGTH - 0.5f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f + 2.7f;
+    game.ball.height = 1.1f;
+    game.ball.velocity_x = 22.0f;
+    game.ball.velocity_y = 0.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game_update(&game, in, 0.05f);
+    assert(game.shootout_score[0] == 1);
+    assert(game.shootout_kicks[0] == 1);
+    assert(game.shootout_turn == 1);
+    assert(game.team_goals[0] == 1 && game.team_points[0] == 11);
+
+    /* Over the bar on an 11m penalty shootout kick counts as a miss for Away */
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.restart_pending = 0;
+    game.ball.x = 0.5f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = -20.0f;
+    game.ball.velocity_y = 0.5f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game_update(&game, in, 0.05f);
+    assert(game.shootout_score[1] == 0);
+    assert(game.shootout_kicks[1] == 1);
+    assert(game.shootout_turn == 0);
+
+    /* Reach sudden death (4-4 after 5 rounds) then Home wins round 6 */
+    assert(game_shootout_advance(&game, 0) == 0); /* Home misses kick 2 (1-0) */
+    assert(game_shootout_advance(&game, 1) == 0); /* Away hits kick 2   (1-1) */
+    for (int r = 2; r < 5; r++) {
+        assert(game_shootout_advance(&game, 1) == 0);
+        assert(game_shootout_advance(&game, 1) == 0);
+    }
+    assert(game.shootout_kicks[0] == 5 && game.shootout_kicks[1] == 5);
+    assert(game.shootout_active == 1);
+    assert(game_shootout_advance(&game, 1) == 0); /* Home hits 6th */
+    assert(game_shootout_advance(&game, 0) == 1); /* Away misses 6th -> Home wins! */
+    assert(game.shootout_active == 0);
+    assert(game.shootout_winner == 0);
+    assert(game.event == GAME_EVENT_SHOOTOUT_WIN);
+}
+
+static void test_gaelic_throw_in_early_entry_infringement(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+    game_init(&game);
+    game.throw_in_enforce = 1;
+    game.two_v_two_throw_in = 1;
+    game_start_half(&game, 1);
+    assert(game.throw_in_active == 1);
+
+    /* Non-midfielder enters the 45m zone early before throw-in lands */
+    game.players[1][12].x = 88.0f;
+    game_update(&game, in, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_THROW_IN_FOUL);
+    assert(game.throw_in_active == 0);
+    assert(game.restart_pending == 1);
+    assert(game.ball_team == 0);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2252,6 +2380,9 @@ int main(void)
     test_penalty_keeper_rush_mindgames();
     test_short_kickout_corner_back_lanes();
     test_fist_pass_aloft_longer_handpass();
+    test_gaelic_substitutions_bench_blood_and_black_card();
+    test_gaelic_extra_time_and_11m_shootout();
+    test_gaelic_throw_in_early_entry_infringement();
     {
         GameState game;
         GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_LAPTOP);
