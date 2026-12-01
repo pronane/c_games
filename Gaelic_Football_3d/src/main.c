@@ -111,7 +111,7 @@ static const int motionActions[] = {
     GAME_ACT_HANDPASS, GAME_ACT_SOLO,
     GAME_ACT_KICK, GAME_ACT_FREE_KICK, GAME_ACT_KICKOUT, GAME_ACT_GROUND_KICK
 };
-static int motionMatching = 1, motionReady = 0;
+static int motionMatching = 1, trajectoryMatch = 1, motionReady = 0;
 static int reverseJog = 0;
 static int jogArmAssist = 0;    /* experimental opt-in, never simulation authority */
 static int jogHandRelax = 0;
@@ -216,6 +216,8 @@ typedef struct {
     int yawInit;
     float turnRate;                /* |delta facing| / dt, rad/s */
     float signedTurnRate;          /* signed delta facing / dt, rad/s (for turn banking) */
+    float localVx, localVz;        /* facing-space planar velocity, m/s */
+    float desiredVx, desiredVz;    /* facing-space desired planar velocity, m/s */
     float turnBank;                /* smoothed lateral torso/pelvis bank angle, rad */
     float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
     float shieldWeight;            /* smoothed ball-shielding stance blend */
@@ -501,12 +503,15 @@ static void buildMotionDatabase(const char *cachePath)
     mm_init(&motionDb); ga_action_db_init(&actionDb); motionReady = 0; actionReady = 0; actionCacheLoaded = 0;
     if (!motionMatching || boneFootL < 0 || boneFootR < 0) return;
     if (cachePath && mm_cache_load(cachePath, playerGlb, MOTION_RAYLIB_VERSION, &motionDb, &actionDb) && motionCacheMatchesModel()) {
+        mm_set_trajectory_matching(&motionDb, trajectoryMatch);
         motionReady = 1; actionReady = actionDb.ready; actionCacheLoaded = 1;
-        TraceLog(LOG_INFO, "GAME: loaded motion cache (%d frames)", motionDb.count);
+        TraceLog(LOG_INFO, "GAME: loaded motion cache (%d frames, trajectory=%s)",
+                 motionDb.count, trajectoryMatch ? "on" : "off");
         return;
     }
     if (cachePath) TraceLog(LOG_WARNING, "GAME: motion cache missing or incompatible; sampling model");
     mm_init(&motionDb);
+    mm_set_trajectory_matching(&motionDb, trajectoryMatch);
     for (unsigned i = 0; i < sizeof(motionClips)/sizeof(motionClips[0]); ++i) {
         int clip = motionClips[i], n = ANIM_FRAMES(*animFor(clip)) - 1;
         if (n < 3) { TraceLog(LOG_WARNING, "GAME: short motion clip; using original selector"); return; }
@@ -518,16 +523,27 @@ static void buildMotionDatabase(const char *cachePath)
         }
     }
     motionReady = mm_finalize(&motionDb);
-    if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames)", motionDb.count);
+    if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, trajectory=%s)",
+                              motionDb.count, trajectoryMatch ? "on" : "off");
 }
 
 /* Choose an entry frame of the already-legal gait on transition. */
 static void matchGaitTransition(AnimState *s, int clip, float *time)
 {
-    float f[MM_DIMS]; int row;
+    float f[MM_DIMS], full[AM_DIMENSIONS]; int row;
     if (!motionReady || clip == s->clip || !motionLocomotion(clip) || !motionLocomotion(s->clip)) return;
     if (!motionFeatures(s->clip, (int)(s->t * ANIM_FPS), f)) return;
-    row = mm_search(&motionDb, clip, f);
+    if (trajectoryMatch) {
+        float vx = isfinite(s->localVx) ? s->localVx : 0.0f;
+        float vz = isfinite(s->localVz) ? s->localVz : 0.0f;
+        float dvx = isfinite(s->desiredVx) ? s->desiredVx : 0.0f;
+        float dvz = isfinite(s->desiredVz) ? s->desiredVz : 0.0f;
+        float yr = isfinite(s->signedTurnRate) ? s->signedTurnRate : 0.0f;
+        if (!am_build_features(full, f, vx, vz, yr, dvx, dvz, yr, AM_NO_CONTACT)) return;
+        row = mm_search_trajectory(&motionDb, clip, full);
+    } else {
+        row = mm_search(&motionDb, clip, f);
+    }
     if (row < 0) return;
     *time = motionDb.rows[row].time;
     s->runPhase = *time;
@@ -3825,6 +3841,17 @@ static void drawWorld(float dt)
             if (err > 0.45f) s->bodyYaw = face - 0.45f;
             if (err < -0.45f) s->bodyYaw = face + 0.45f;
             float yaw = s->bodyYaw;
+            {
+                float vxw = (dt > 0.0f && sp > 0.0f) ? dx / dt : 0.0f;
+                float vzw = (dt > 0.0f && sp > 0.0f) ? dz / dt : 0.0f;
+                float desiredSpeed = Clamp(p->movement, 0.0f, 1.5f) * 7.0f;
+                float dwx = p->facing_x * desiredSpeed, dwz = p->facing_z * desiredSpeed;
+                float cy = cosf(yaw), sy = sinf(yaw);
+                s->localVx = vxw * cy - vzw * sy;
+                s->localVz = vxw * sy + vzw * cy;
+                s->desiredVx = dwx * cy - dwz * sy;
+                s->desiredVz = dwx * sy + dwz * cy;
+            }
             if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL || p->stumble_time > 0.0f))
                 s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             syncPairedContact(s, team, i, &px, &pz, &yaw);
@@ -5450,6 +5477,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
+        else if (strcmp(argv[i], "--no-trajectory-match") == 0) trajectoryMatch = 0;
         else if (strcmp(argv[i], "--no-meshy") == 0) useMeshy = 0;
         else if (strcmp(argv[i], "--kick-release-assist") == 0) kickReleaseAssist = 1;
         else if (strcmp(argv[i], "--jog-arm-assist") == 0) jogArmAssist = 1;

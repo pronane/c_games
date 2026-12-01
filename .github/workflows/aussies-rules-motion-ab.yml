@@ -50,6 +50,11 @@ jobs:
           python-version: '3.12'
       - name: Install bake dependencies
         run: pip install numpy pillow
+      - name: Motion corpus quality and provenance gates
+        run: |
+          python3 shared/arena_motion/tests/test_manifest.py
+          python3 shared/arena_motion/tests/test_corpus_audit.py
+          python3 shared/arena_motion/corpus_audit.py
       - name: Install JS dependencies
         working-directory: aussies_rules_3d
         env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }

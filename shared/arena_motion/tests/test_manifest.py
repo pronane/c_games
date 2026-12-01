@@ -73,21 +73,21 @@ def test_owned_clip_cannot_inherit_starter_licence() -> None:
         (sf / "game_packs/gaelic.json").write_text(json.dumps({"moves": [{"name": "idle"}]}))
         (sf / "motion_library/licence.json").write_text(json.dumps({"spdx": "CC0-1.0", "redistribution": "yes"}))
         owned = sf / "motion_library_owned/mz_gaelic_idle.json"
-        owned.write_text(json.dumps({"duration": 1}))
+        owned.write_text(json.dumps({"duration": 1, "keys": [[0.0, {"hips": [0.0, 0.0, 0.0]}]]}))
         try:
             M.build_sport_manifest("gaelic", repo_root=root)
         except M.ManifestValidationError as exc:
             assert "mz_gaelic_idle" in str(exc) and "explicit licence" in str(exc)
         else:
             raise AssertionError("Owned asset inherited unrelated starter licence")
-        owned.write_text(json.dumps({"duration": 1, "licence": {"spdx": "LicenseRef-Example", "redistribution": "unknown"}}))
+        owned.write_text(json.dumps({"duration": 1, "keys": [[0.0, {"hips": [0.0, 0.0, 0.0]}]], "licence": {"spdx": "LicenseRef-Example", "redistribution": "unknown"}}))
         try:
             M.validate_manifest(M.build_sport_manifest("gaelic", repo_root=root))
         except M.ManifestValidationError as exc:
             assert "redistribution='unknown'" in str(exc)
         else:
             raise AssertionError("Unknown redistribution was treated as permission")
-        owned.write_text(json.dumps({"duration": 1, "licence": {"spdx": "LicenseRef-Example", "redistribution": "yes"}}))
+        owned.write_text(json.dumps({"duration": 1, "keys": [[0.0, {"hips": [0.0, 0.0, 0.0]}]], "licence": {"spdx": "LicenseRef-Example", "redistribution": "yes"}}))
         pinned = M.build_sport_manifest("gaelic", repo_root=root)
         M.validate_manifest(pinned, repo_root=root)
         owned.write_text(owned.read_text() + "\n")
@@ -104,6 +104,68 @@ def test_owned_clip_cannot_inherit_starter_licence() -> None:
         assert fallback["clips"][0]["provenance"]["licence_spdx"] == "CC0-1.0"
 
 
+def test_quality_gates_reject_corrupt_clips_and_timing() -> None:
+    man = M.build_sport_manifest("gaelic", repo_root=REPO_ROOT)
+
+    bad_contact = copy.deepcopy(man)
+    bad_contact["clips"][0]["events"]["ball_contact_frac"] = 1.25
+    try:
+        M.validate_manifest(bad_contact)
+        raise AssertionError("Expected out-of-bounds ball_contact_frac to fail")
+    except M.ManifestValidationError:
+        pass
+
+    bad_hit = copy.deepcopy(man)
+    bad_hit["clips"][0]["events"]["hit_start_frac"] = 0.7
+    bad_hit["clips"][0]["events"]["hit_end_frac"] = 0.4
+    try:
+        M.validate_manifest(bad_hit)
+        raise AssertionError("Expected inverted hit window to fail")
+    except M.ManifestValidationError:
+        pass
+
+    bad_inplace = copy.deepcopy(man)
+    bad_inplace["clips"][0]["root_motion"] = "in_place"
+    bad_inplace["clips"][0]["root_displacement_m"] = 0.08
+    try:
+        M.validate_manifest(bad_inplace)
+        raise AssertionError("Expected fabricated in_place displacement to fail")
+    except M.ManifestValidationError:
+        pass
+
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        sf = root / "sprite_forge"
+        for name in ("game_packs", "motion_library", "motion_library_owned"):
+            (sf / name).mkdir(parents=True)
+        (sf / "game_packs/gaelic.json").write_text(json.dumps({"moves": [{"name": "idle"}]}))
+        (sf / "motion_library/licence.json").write_text(json.dumps({"spdx": "CC0-1.0", "redistribution": "yes"}))
+        owned = sf / "motion_library_owned/mz_gaelic_idle.json"
+        owned.write_text(json.dumps({
+            "duration": 1.0,
+            "keys": [],
+            "licence": {"spdx": "LicenseRef-Example", "redistribution": "yes"},
+        }))
+        built = M.build_sport_manifest("gaelic", repo_root=root)
+        try:
+            M.validate_manifest(built, repo_root=root)
+            raise AssertionError("Expected empty keys clip to fail")
+        except M.ManifestValidationError as exc:
+            assert "empty or missing 'keys'" in str(exc)
+
+        owned.write_text(json.dumps({
+            "duration": 1.0,
+            "keys": [[0.0, {"hips": [0.0, float("nan"), 0.0]}]],
+            "licence": {"spdx": "LicenseRef-Example", "redistribution": "yes"},
+        }, allow_nan=True))
+        built_nan = M.build_sport_manifest("gaelic", repo_root=root)
+        try:
+            M.validate_manifest(built_nan, repo_root=root)
+            raise AssertionError("Expected NaN bone transform to fail")
+        except M.ManifestValidationError as exc:
+            assert "non-finite bone transform" in str(exc)
+
+
 def test_root_motion_is_never_fabricated() -> None:
     man = M.build_sport_manifest("gaelic", repo_root=REPO_ROOT)
     for clip in man["clips"]:
@@ -117,5 +179,6 @@ if __name__ == "__main__":
     test_import_all_four_sports()
     test_rejects_missing_provenance_or_licence()
     test_owned_clip_cannot_inherit_starter_licence()
+    test_quality_gates_reject_corrupt_clips_and_timing()
     test_root_motion_is_never_fabricated()
     print("Shared arena_motion manifest tests passed.")

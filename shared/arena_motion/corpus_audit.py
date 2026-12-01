@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Comprehensive corpus quality and provenance gates for Arena Motion."""
+from __future__ import annotations
+
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import manifest as M  # noqa: E402
+import rig_audit as R  # noqa: E402
+import runtime_inventory as I  # noqa: E402
+
+IN_PLACE_LOCOMOTION_CLIPS = ("idle", "jog", "run", "sidestep", "run_ball", "keeper_idle")
+COMPONENT_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+COMPONENT_UNPACK = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
+
+
+class CorpusAuditError(ValueError):
+    """Raised when a runtime motion corpus fails quality or provenance gates."""
+
+
+def _is_finite(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
+def _load_glb_with_bin(path: Path) -> tuple[dict[str, Any], bytes]:
+    raw = path.read_bytes()
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        raise CorpusAuditError(f"{path}: invalid GLB header")
+    off = 12
+    gltf: dict[str, Any] | None = None
+    bin_chunk = b""
+    while off + 8 <= len(raw):
+        clen, ctype = struct.unpack_from("<II", raw, off)
+        off += 8
+        payload = raw[off:off + clen]
+        off += clen
+        if ctype == 0x4E4F534A:
+            gltf = json.loads(payload.decode("utf-8"))
+        elif ctype == 0x004E4942:
+            bin_chunk = payload
+    if gltf is None:
+        raise CorpusAuditError(f"{path}: missing JSON chunk")
+    return gltf, bin_chunk
+
+
+def _read_accessor(gltf: dict[str, Any], bin_chunk: bytes, accessor_idx: int) -> list[tuple[float, ...]]:
+    accessors = gltf.get("accessors", [])
+    views = gltf.get("bufferViews", [])
+    if not (0 <= accessor_idx < len(accessors)):
+        raise CorpusAuditError(f"Invalid accessor index {accessor_idx}")
+    acc = accessors[accessor_idx]
+    bv = views[acc["bufferView"]]
+    count = int(acc["count"])
+    if count <= 0:
+        raise CorpusAuditError(f"Empty accessor {accessor_idx}")
+    comp_type = int(acc["componentType"])
+    if comp_type not in COMPONENT_UNPACK:
+        raise CorpusAuditError(f"Unsupported accessor componentType {comp_type}")
+    k = COMPONENT_COUNT[acc["type"]]
+    fmt_char = COMPONENT_UNPACK[comp_type]
+    elem_size = struct.calcsize(f"<{fmt_char}") * k
+    stride = int(bv.get("byteStride") or elem_size)
+    base = int(bv.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
+    if base + (count - 1) * stride + elem_size > len(bin_chunk):
+        raise CorpusAuditError(f"Accessor {accessor_idx} exceeds binary buffer bounds")
+    fmt = f"<{k}{fmt_char}"
+    out: list[tuple[float, ...]] = []
+    for i in range(count):
+        vals = struct.unpack_from(fmt, bin_chunk, base + i * stride)
+        out.append(tuple(float(v) for v in vals))
+    return out
+
+
+def audit_glb_animations(path: Path, bindings: tuple[Any, ...] = R.LEGS) -> dict[str, Any]:
+    """Validate GLB rig, animation keyframe finiteness, contact/timing sanity, and in-place locomotion."""
+    gltf, bin_chunk = _load_glb_with_bin(path)
+    R.verify_rig(gltf, bindings, expected_count=52)
+    nodes = gltf.get("nodes", [])
+    pelvis_idx = next((i for i, n in enumerate(nodes) if n.get("name") == "pelvis"), -1)
+    if pelvis_idx < 0:
+        raise CorpusAuditError(f"{path}: missing 'pelvis' node")
+
+    animations = gltf.get("animations")
+    if not isinstance(animations, list) or not animations:
+        raise CorpusAuditError(f"{path}: empty or missing animations list")
+
+    pelvis_planar_disp: dict[str, float] = {}
+    for idx, anim in enumerate(animations):
+        name = str(anim.get("name") or "").strip()
+        if not name:
+            raise CorpusAuditError(f"{path}: animation index {idx} has empty name")
+        channels = anim.get("channels")
+        samplers = anim.get("samplers")
+        if not isinstance(channels, list) or not channels or not isinstance(samplers, list) or not samplers:
+            raise CorpusAuditError(f"{path}: animation {name!r} has empty channels or samplers")
+
+        for s_idx, sampler in enumerate(samplers):
+            times = _read_accessor(gltf, bin_chunk, int(sampler["input"]))
+            prev_t = -1.0
+            for t_tuple in times:
+                t = t_tuple[0]
+                if not math.isfinite(t) or t < 0.0 or t < prev_t:
+                    raise CorpusAuditError(f"{path}: animation {name!r} sampler {s_idx} invalid time {t}")
+                prev_t = t
+
+        for ch in channels:
+            s_idx = int(ch["sampler"])
+            if not (0 <= s_idx < len(samplers)):
+                raise CorpusAuditError(f"{path}: animation {name!r} invalid sampler {s_idx}")
+            target = ch.get("target", {})
+            tpath = target.get("path")
+            outputs = _read_accessor(gltf, bin_chunk, int(samplers[s_idx]["output"]))
+            for vec in outputs:
+                if any(not math.isfinite(v) for v in vec):
+                    raise CorpusAuditError(
+                        f"{path}: animation {name!r} non-finite {tpath} transform value {vec}"
+                    )
+                if tpath == "rotation" and len(vec) == 4:
+                    norm = math.sqrt(sum(v * v for v in vec))
+                    if not math.isfinite(norm) or norm < 1e-6:
+                        raise CorpusAuditError(
+                            f"{path}: animation {name!r} degenerate rotation quaternion {vec}"
+                        )
+            if target.get("node") == pelvis_idx and tpath == "translation" and len(outputs) >= 2:
+                dx = outputs[-1][0] - outputs[0][0]
+                dz = outputs[-1][2] - outputs[0][2]
+                pelvis_planar_disp[name] = math.hypot(dx, dz)
+
+    for clip_name in IN_PLACE_LOCOMOTION_CLIPS:
+        if clip_name in pelvis_planar_disp and pelvis_planar_disp[clip_name] >= 0.05:
+            raise CorpusAuditError(
+                f"{path}: in-place locomotion clip {clip_name!r} fabricated planar displacement "
+                f"{pelvis_planar_disp[clip_name]:.4f}m >= 0.05m"
+            )
+
+    return {"clips": len(animations), "in_place_checked": sum(1 for c in IN_PLACE_LOCOMOTION_CLIPS if any(a.get("name") == c for a in animations))}
+
+
+def audit_afl_corpus(assets_dir: Path) -> dict[str, Any]:
+    """Validate afl_motion.json, afl_motion_features.json, and afl_owned_motion_sources.json."""
+    motion_path = assets_dir / "afl_motion.json"
+    feat_path = assets_dir / "afl_motion_features.json"
+    owned_path = assets_dir / "afl_owned_motion_sources.json"
+    motion = json.loads(motion_path.read_text(encoding="utf-8"))
+    feat = json.loads(feat_path.read_text(encoding="utf-8"))
+    owned = json.loads(owned_path.read_text(encoding="utf-8"))
+
+    clips = motion.get("clips")
+    if not isinstance(clips, list) or not clips:
+        raise CorpusAuditError("afl_motion.json has empty or missing clips")
+    clip_ids: set[str] = set()
+    for c in clips:
+        cid = str(c.get("id") or "").strip()
+        if not cid or cid in clip_ids:
+            raise CorpusAuditError(f"afl_motion.json duplicate or empty clip id {cid!r}")
+        clip_ids.add(cid)
+        dur = c.get("duration")
+        if not _is_finite(dur) or float(dur) <= 0.0:
+            raise CorpusAuditError(f"afl_motion.json clip {cid!r} invalid duration {dur!r}")
+        cf = c.get("contactFraction", -1)
+        if not _is_finite(cf) or (float(cf) != -1.0 and not (0.0 <= float(cf) <= 1.0)):
+            raise CorpusAuditError(f"afl_motion.json clip {cid!r} out-of-bounds contactFraction {cf!r}")
+        if cid.startswith("mz_aussie_"):
+            meta = owned.get(cid)
+            src_val = str(meta.get("source") or "").strip() if isinstance(meta, dict) else ""
+            if not isinstance(meta, dict) or not src_val or src_val.lower() == "unknown":
+                raise CorpusAuditError(f"afl_owned_motion_sources.json missing or unknown owned clip {cid!r}")
+            lic = meta.get("licence")
+            spdx_val = str(lic.get("spdx") or "").strip() if isinstance(lic, dict) else ""
+            if not isinstance(lic, dict) or not spdx_val or spdx_val.lower() == "unknown":
+                raise CorpusAuditError(f"afl_owned_motion_sources.json clip {cid!r} missing or unknown licence.spdx")
+            if str(lic.get("redistribution") or "").strip().lower() != "yes":
+                raise CorpusAuditError(f"afl_owned_motion_sources.json clip {cid!r} redistribution != 'yes'")
+
+    if feat.get("version") != 2 or feat.get("featureSchemaVersion") != 2 or feat.get("dimensions") != 24:
+        raise CorpusAuditError("afl_motion_features.json invalid schema v2 header")
+    if feat.get("trajectoryTimes") != [0.2, 0.4, 0.6] or feat.get("space") != "facing_root_xz":
+        raise CorpusAuditError("afl_motion_features.json trajectoryTimes or space mismatch")
+    norm = feat.get("normalization", {})
+    mean = norm.get("mean", [])
+    std = norm.get("stdDev", [])
+    weights = feat.get("weights", [])
+    if len(mean) != 24 or len(std) != 24 or len(weights) != 24:
+        raise CorpusAuditError("afl_motion_features.json normalization/weights length != 24")
+    if any(not _is_finite(x) for x in mean):
+        raise CorpusAuditError("afl_motion_features.json non-finite normalization mean")
+    if any(not _is_finite(x) or float(x) <= 0.0 for x in std):
+        raise CorpusAuditError("afl_motion_features.json invalid normalization stdDev")
+    if any(not _is_finite(x) or float(x) < 0.0 for x in weights):
+        raise CorpusAuditError("afl_motion_features.json invalid weights")
+
+    rows = feat.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise CorpusAuditError("afl_motion_features.json empty rows")
+    seen_row_keys: set[tuple[Any, ...]] = set()
+    for idx, r in enumerate(rows):
+        rcid = r.get("clipId")
+        if rcid not in clip_ids:
+            raise CorpusAuditError(f"afl_motion_features.json row {idx} unknown clipId {rcid!r}")
+        row_key = (rcid, r.get("frameIndex"), r.get("category"), r.get("ballState"), r.get("styleTag", ""))
+        if row_key in seen_row_keys:
+            raise CorpusAuditError(f"afl_motion_features.json duplicate row key under same filter set: {row_key!r}")
+        seen_row_keys.add(row_key)
+        phase = r.get("phase")
+        if not _is_finite(phase) or not (0.0 <= float(phase) <= 1.0):
+            raise CorpusAuditError(f"afl_motion_features.json row {idx} invalid phase {phase!r}")
+        fvec = r.get("features")
+        if not isinstance(fvec, list) or len(fvec) != 24 or any(not _is_finite(v) for v in fvec):
+            raise CorpusAuditError(f"afl_motion_features.json row {idx} non-finite or wrong-length features")
+        if not (0.0 <= float(fvec[23]) <= 1.5):
+            raise CorpusAuditError(f"afl_motion_features.json row {idx} invalid time_to_contact {fvec[23]}")
+        for d in (17, 19, 21):
+            norm_dir = math.hypot(float(fvec[d]), float(fvec[d + 1]))
+            if abs(norm_dir - 1.0) > 1e-3:
+                raise CorpusAuditError(
+                    f"afl_motion_features.json row {idx} non-unit trajectory direction at dim {d}: {norm_dir}"
+                )
+    return {"clips": len(clips), "feature_rows": len(rows)}
+
+
+def audit_gaelic_meshy_metadata(path: Path) -> int:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not str(data.get("licence") or "").strip() or not str(data.get("owner") or "").strip():
+        raise CorpusAuditError(f"{path}: missing licence or owner")
+    clips = data.get("clips")
+    if not isinstance(clips, dict) or not clips:
+        raise CorpusAuditError(f"{path}: empty clips dictionary")
+    for name, entry in clips.items():
+        if not str(entry.get("source") or "").strip() or not str(entry.get("sha256") or "").strip():
+            raise CorpusAuditError(f"{path}: clip {name!r} missing source or sha256")
+        secs = entry.get("seconds")
+        if not _is_finite(secs) or float(secs) <= 0.0:
+            raise CorpusAuditError(f"{path}: clip {name!r} invalid seconds {secs!r}")
+        cf = entry.get("contact_frac", -1.0)
+        if not _is_finite(cf) or (float(cf) != -1.0 and not (0.0 <= float(cf) <= 1.0)):
+            raise CorpusAuditError(f"{path}: clip {name!r} out-of-bounds contact_frac {cf!r}")
+    return len(clips)
+
+
+def audit_all(repo_root: Path) -> dict[str, Any]:
+    M.main(["--check"])
+    inv_data = json.loads((HERE / "runtime_inventory.json").read_text(encoding="utf-8"))
+    if inv_data.get("version") != 1:
+        raise CorpusAuditError("Unsupported runtime inventory version")
+    I.verify(repo_root, inv_data["assets"])
+    gaelic_glb = audit_glb_animations(
+        repo_root / "Gaelic_Football_3d" / "assets" / "models" / "gaelic_player.glb",
+        bindings=R.RIGS["Gaelic_Football_3d/assets/models/gaelic_player.glb"],
+    )
+    afl_glb = audit_glb_animations(
+        repo_root / "aussies_rules_3d" / "public" / "assets" / "gaelic_player.glb",
+        bindings=R.RIGS["aussies_rules_3d/public/assets/gaelic_player.glb"],
+    )
+    afl = audit_afl_corpus(repo_root / "aussies_rules_3d" / "public" / "assets")
+    meshy_count = audit_gaelic_meshy_metadata(repo_root / "Gaelic_Football_3d" / "assets" / "models" / "meshy_clips.json")
+    return {
+        "gaelic_glb": gaelic_glb,
+        "afl_glb": afl_glb,
+        "afl_corpus": afl,
+        "gaelic_meshy_clips": meshy_count,
+    }
+
+
+def main() -> int:
+    repo_root = Path(__file__).resolve().parents[2]
+    summary = audit_all(repo_root)
+    print(
+        f"Corpus audit passed: gaelic_glb={summary['gaelic_glb']['clips']} clips, "
+        f"afl_glb={summary['afl_glb']['clips']} clips, "
+        f"afl_rows={summary['afl_corpus']['feature_rows']}, "
+        f"gaelic_meshy={summary['gaelic_meshy_clips']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

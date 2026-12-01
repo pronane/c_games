@@ -850,20 +850,61 @@ static int validate_handpass_grip(void)
     return samples > 0;
 }
 
+static int validate_trajectory_match_ab(void)
+{
+    AnimState s = {0};
+    float tOn = -1.0f, tOff = -1.0f;
+    float zeroFoot[MM_DIMS] = {0}, slow[AM_DIMENSIONS], fast[AM_DIMENSIONS], q[AM_DIMENSIONS];
+    MMDatabase abDb;
+    int savedMode = trajectoryMatch;
+    if (!motionReady || !motionDb.ready) return 0;
+    s.clip = C_RUN_BALL;
+    s.t = 0.2f;
+    s.localVx = 0.3f; s.localVz = 4.8f;
+    s.desiredVx = 0.5f; s.desiredVz = 6.5f;
+    s.signedTurnRate = 0.4f;
+
+    trajectoryMatch = 1;
+    mm_set_trajectory_matching(&motionDb, 1);
+    matchGaitTransition(&s, C_JOG, &tOn);
+
+    trajectoryMatch = 0;
+    mm_set_trajectory_matching(&motionDb, 0);
+    matchGaitTransition(&s, C_JOG, &tOff);
+
+    trajectoryMatch = savedMode;
+    mm_set_trajectory_matching(&motionDb, trajectoryMatch);
+    if (tOn < 0.0f || fabsf(tOn - tOff) > 1e-6f) return 0;
+
+    mm_init(&abDb);
+    if (!am_build_features(slow, zeroFoot, 0.0f, 1.5f, 0.0f, 0.0f, 1.5f, 0.0f, AM_NO_CONTACT) ||
+        !am_build_features(fast, zeroFoot, 0.0f, 6.8f, 0.0f, 0.0f, 6.8f, 0.0f, AM_NO_CONTACT) ||
+        !am_build_features(q, zeroFoot, 0.0f, 6.4f, 0.0f, 0.0f, 6.8f, 0.0f, AM_NO_CONTACT)) return 0;
+    if (!mm_add_trajectory(&abDb, C_RUN, 0.1f, slow) ||
+        !mm_add_trajectory(&abDb, C_RUN, 0.4f, fast) ||
+        !mm_finalize(&abDb)) return 0;
+    if (mm_search_trajectory(&abDb, C_RUN, q) != 1) return 0;
+    mm_set_trajectory_matching(&abDb, 0);
+    if (mm_search_trajectory(&abDb, C_RUN, q) != 0) return 0;
+    printf("trajectory_match_ab glb_inplace_parity=ok authored_traj_pick=1 opt_out_pick=0\n");
+    return 1;
+}
+
 /* Worst-case microbenchmark: all 30 players perform an action-entry search AND
  * a gait-entry search each iteration. It does not include game/renderer work. */
 static int benchmark_search(void)
 {
-    enum { PLAYERS = 30, ITERATIONS = 1200 }; float feet[8], fallback[2][8]; int gaitHits = 0, selected = 0;
+    enum { PLAYERS = 30, ITERATIONS = 1200 }; float feet[8], fallback[2][8], full[AM_DIMENSIONS]; int gaitHits = 0, selected = 0;
     clock_t start; double ms;
     if (!motionFeatures(C_RUN_BALL, 5, feet) ||
+        !am_build_features(full, feet, 0.0f, 5.5f, 0.1f, 0.0f, 6.5f, 0.0f, AM_NO_CONTACT) ||
         !motionFeatures(actionMeta[GAME_ACT_SOLO].clip, (int)(actionMeta[GAME_ACT_SOLO].start*ANIM_FPS), fallback[0]) ||
         !motionFeatures(actionMeta[GAME_ACT_HANDPASS].clip, (int)(actionMeta[GAME_ACT_HANDPASS].start*ANIM_FPS), fallback[1])) return 0;
     start = clock();
     for (int step = 0; step < ITERATIONS; ++step) for (int i = 0; i < PLAYERS; ++i) {
         int kind = i & 1, action = kind ? GAME_ACT_HANDPASS : GAME_ACT_SOLO; GAActionState state;
         selected += ga_action_begin(&state, &actionDb, &actionMeta[action], 0, game_action_contact(action), feet, fallback[kind]);
-        gaitHits += mm_search(&motionDb, C_JOG, feet) >= 0;
+        gaitHits += mm_search_trajectory(&motionDb, C_JOG, full) >= 0;
     }
     ms = (double)(clock() - start) * 1000.0 / CLOCKS_PER_SEC;
     printf("synthetic_search=30_gait_plus_30_guarded_action iterations=%d ms_per_iteration=%.4f gait_hits=%d action_selected=%d\n",
@@ -1831,7 +1872,7 @@ int main(int argc, char **argv)
         !same_rows(&actionDb, &referenceActions)) { fprintf(stderr, "Cache round trip failed\n"); return 1; }
     printf("model=%s bones=%d clips=%d gait_rows=%d action_rows=%d cache_roundtrip=ok\n",
            asset, model.boneCount, animCount, motionDb.count, actionDb.count);
-    if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
+    if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !validate_trajectory_match_ab() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
         !validate_offscreen_release(1.f/60.f, 0) || !validate_offscreen_release(1.f/30.f, 0) ||
         !validate_offscreen_release(1.f/60.f, 1) || !validate_offscreen_release(1.f/30.f, 1) ||
         !validate_action(GAME_ACT_HANDPASS, 1.f/60.f) || !validate_action(GAME_ACT_HANDPASS, 1.f/30.f) ||

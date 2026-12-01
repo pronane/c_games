@@ -92,6 +92,7 @@ test: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra ../shared/arena_motion/tests/arena_motion_tests.c ../shared/arena_motion/arena_motion.c -lm -o arena_motion_tests && ./arena_motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/capture_harness_tests.c ../shared/arena_motion/capture_harness.c -o capture_harness_tests && ./capture_harness_tests
 	python3 ../shared/arena_motion/tests/test_manifest.py
+	python3 ../shared/arena_motion/tests/test_corpus_audit.py
 	python3 ../shared/arena_motion/tests/test_capture_harness.py
 	python3 ../shared/arena_motion/tests/test_trace_validator.py
 	python3 tests/shorts_skin_tests.py
