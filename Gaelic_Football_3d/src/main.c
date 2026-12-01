@@ -47,6 +47,7 @@ static const char *playerGlb = "assets/models/gaelic_player.glb";
 #define HW (GAME_PITCH_WIDTH * 0.5f)
 #define ANIM_FPS 60.0f
 #define HALF_SECONDS 300.0f          /* real seconds per half, shown as 35 min */
+#define ET_HALF_SECONDS (HALF_SECONDS * (10.0f / 35.0f)) /* 10-min extra-time period */
 #define BALL_R GAME_BALL_REST        /* 0.11 m radius: size-5 ball, ~70 cm round */
 /* Presentation-only procedural leg extension limits. */
 #define GA_LEG_MAX_REACH 0.95f
@@ -251,6 +252,7 @@ static double tSkin, tUpdate, tWorld, tHud, tSwap, tFrame;
 static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
+static int benchMode = 0;        /* --bench active: preserve fixed 2-half benchmark timing */
 static int skinnedThisFrame = 0;
 static Camera3D cam;
 
@@ -3025,8 +3027,30 @@ static void drawHUD(int sw, int sh)
         DrawText("INSTANT REPLAY  0.55x  (Space: skip)", 20, 89, 17, RAYWHITE);
     }
     if (!training) { drawTeamDiscipline(0, 330, 23); drawTeamDiscipline(1, 330, 49); }
-    int mins = (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0);
-    DrawText(TextFormat("%s %02d'", game.half == 1 ? "1st" : "2nd", mins), 560, 32, 20, YELLOW);
+    {
+        int mins = game.half <= 2
+            ? (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0)
+            : 70 + (game.half == 4 ? 10 : 0) + (int)(clockT / ET_HALF_SECONDS * 10.0f);
+        const char *halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" :
+                              game.half == 3 ? "ET1" : "ET2";
+        if (game.shootout_active)
+            DrawText(TextFormat("SO %d-%d", game.shootout_score[0], game.shootout_score[1]), 552, 22, 20, GOLD);
+        else
+            DrawText(TextFormat("%s %02d'", halfLbl, mins), 556, 22, 20, YELLOW);
+        if (!training)
+            DrawText(TextFormat("Subs %d/%d", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS),
+                     552, 49, 15, (Color){ 190, 225, 195, 255 });
+    }
+    if (game.shootout_active) {
+        const char *soMsg = TextFormat("11m PENALTY SHOOTOUT  %s %d - %d %s  (Kicks %d/%d)",
+                                       game_team_name(game.home_team), game.shootout_score[0],
+                                       game.shootout_score[1], game_team_name(game.away_team),
+                                       game.shootout_kicks[0], game.shootout_kicks[1]);
+        int sw2 = MeasureText(soMsg, 19);
+        DrawRectangle(10, 82, sw2 + 24, 28, (Color){ 16, 48, 96, 215 });
+        DrawRectangleLines(10, 82, sw2 + 24, 28, GOLD);
+        DrawText(soMsg, 22, 87, 19, GOLD);
+    }
     if (!training) drawSinBins(sw);
     if (!demo) {   /* controlled player */
         int sp = game.selected_player;
@@ -3625,6 +3649,12 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_THROW_IN: commentarySay(ev, "The referee throws it in and we're under way!"); sfxPlay(SND_WHISTLE, 0.9f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_SOLO_AND_GO: commentarySay(ev, "Quick free taken - solo and go by %s.", T); break;
     case GAME_EVENT_THREE_V_THREE: commentarySay(ev, "Three-versus-three breached - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
+    case GAME_EVENT_THROW_IN_FOUL: commentarySay(ev, "Early entry at the throw-in - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
+    case GAME_EVENT_SUBSTITUTION: commentarySay(ev, "Fresh legs on for %s!", T); break;
+    case GAME_EVENT_BLOOD_SUB: commentarySay(ev, "Temporary blood replacement for %s.", T); break;
+    case GAME_EVENT_EXTRA_TIME: commentarySay(ev, "Extra time underway - two ten-minute periods!"); sfxPlay(SND_WHISTLE_LONG, 0.9f); break;
+    case GAME_EVENT_SHOOTOUT: commentarySay(ev, "Still level! 11-metre penalty shootout!"); sfxPlay(SND_WHISTLE_LONG, 1.0f); crowdSurge(0.75f, 3.0f); break;
+    case GAME_EVENT_SHOOTOUT_WIN: commentarySay(ev, "%s win the penalty shootout!", T); sfxPlay(SND_ROAR, 0.9f); crowdSurge(0.95f, 4.0f); break;
     default: break;
     }
 }
@@ -3729,6 +3759,9 @@ static void newMatch(void)
     game.keeper_sweeper = 1;              /* #585 sweeper keeper inside 20m */
     game.shoulder_barge = 1;              /* #585 shoulder barge & stumble physics */
     game.advantage_enabled = 1;           /* #586 referee advantage window + call-back */
+    game.throw_in_enforce = !benchMode;   /* #602 throw-in early-entry infringement */
+    game.extra_time_enabled = !benchMode; /* #602 2x10 min extra time + 11m shootout */
+    game.auto_subs_enabled = !benchMode;  /* #602 fresh-legs tactical bench subs */
     game.pass_assist_mode = passAssistMode;
     simAccum = 0.0f;
     simPrevValid = 0;
@@ -4823,7 +4856,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, skipIntro = 1;
+        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
             GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
@@ -5178,8 +5211,30 @@ int main(int argc, char **argv)
             if (halfTimeBanner > 0.0f) halfTimeBanner -= dt;
             if (training) trainingTick(dt);
             tUpdate = GetTime() - u0;
-            if (!training) clockT += dt;
-            if (clockT >= HALF_SECONDS) {
+            if (!paused && !fullTime && !training && state == ST_PLAY && !game.shootout_active &&
+                IsKeyPressed(KEY_N)) {
+                int subIdx = -1;
+                if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
+                    for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+                        if (game.players[0][i].off == 1 &&
+                            game_substitute(&game, 0, i, GAME_SUB_BLACK_CARD)) {
+                            subIdx = i;
+                            break;
+                        }
+                    }
+                    if (subIdx < 0 && game_substitute(&game, 0, game.selected_player, GAME_SUB_BLOOD))
+                        subIdx = game.selected_player;
+                } else {
+                    subIdx = game_auto_substitute_tired(&game, 0, 0.99f);
+                    if (subIdx < 0 && game.selected_player != 0 &&
+                        game_substitute(&game, 0, game.selected_player, GAME_SUB_NORMAL))
+                        subIdx = game.selected_player;
+                }
+                if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
+            }
+            if (!training && !game.shootout_active) clockT += dt;
+            float periodSecs = game.half <= 2 ? HALF_SECONDS : ET_HALF_SECONDS;
+            if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
                 if (game.half == 1) {
                     game_start_half(&game, 2);
@@ -5187,11 +5242,43 @@ int main(int argc, char **argv)
                     simPrevValid = 0;
                     sfxPlay(SND_WHISTLE_LONG, 1.0f);
                     commentarySay(0, "Half-time whistle... and we're back for the second half.");
-                } else {
-                    fullTime = 1;
+                } else if (game.half == 2) {
+                    if (game.extra_time_enabled && game_is_level(&game)) {
+                        game_start_extra_time(&game, 1);
+                        halfTimeBanner = 3.5f;
+                        simPrevValid = 0;
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
+                    } else {
+                        fullTime = 1;
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
+                } else if (game.half == 3) {
+                    game_start_extra_time(&game, 2);
+                    halfTimeBanner = 3.5f;
+                    simPrevValid = 0;
                     sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                    commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    commentarySay(0, "Second period of extra time underway!");
+                } else {
+                    if (game_is_level(&game)) {
+                        game_start_shootout(&game);
+                        halfTimeBanner = 3.5f;
+                        simPrevValid = 0;
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Still level after extra time! 11-metre penalty shootout!");
+                    } else {
+                        fullTime = 1;
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
                 }
+            }
+            if (game.shootout_winner >= 0 && !fullTime) {
+                fullTime = 1;
+                sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                commentarySay(0, "%s win the penalty shootout %d-%d!", teamName(game.shootout_winner),
+                              game.shootout_score[0], game.shootout_score[1]);
             }
             if (state == ST_MENU && !shots && stateT > 60.0f) { newMatch(); stateT = 0; }   /* keep the attract loop fresh */
         }

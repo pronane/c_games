@@ -19,6 +19,8 @@
 #define GAA_BALL_GRAVITY 9.8f
 #define GAA_TEAM_SIZE 15
 #define GAA_TEAM_COUNT 4
+#define GAA_MAX_SUBS 5
+#define GAA_ET_HALF_SECONDS 600.0f
 #define GAA_SIN_BIN_SECONDS 600.0f
 
 typedef enum GaaStepRing {
