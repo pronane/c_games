@@ -72,6 +72,8 @@ jobs:
         run: |
           python3 ../shared/sports_capture/validate.py build/pressure | tee build/pressure/integrity.json
           node tools/pressure_review.mjs build/pressure "${MENU_TICKS:-0}"
+          node tools/export_sync_trace.mjs build/pressure build/pressure/sync-trace-default.json
+          python3 ../shared/arena_motion/trace_validator.py build/pressure/sync-trace-default.json
           ffmpeg -hide_banner -loglevel error -y -framerate 30 -i build/pressure/frame-%03d.png \
             -vf 'scale=1280:-2' -pix_fmt yuv420p build/pressure/review.mp4
       - name: Publish bounded capture diagnostics even after failure
