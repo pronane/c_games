@@ -87,7 +87,7 @@ function main() {
         consoleLog.push('CAPTURE_READY: first game frame rendered');
         return setTimeout(() => capture(win, 0), SETTLE_MS);
       }
-    } catch (err) { consoleLog.push('readiness probe: ' + err); }
+    } catch (err) { consoleLog.push('readiness probe: ' + err); return finish(1); }
     setTimeout(waitForGame, 250);
   };
   win.webContents.once('did-finish-load', waitForGame);
