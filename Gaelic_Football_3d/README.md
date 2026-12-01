@@ -371,3 +371,6 @@ so kicks release on the true contact frame.
 `src/game.c`.
 `./gaelic_football --screenshots` runs scripted scenes and writes `v3_*.png`.
 `--demo` lets the computer play your team.
+
+Performance budgets (`shared/arena_motion/budget_targets.json`), quality tiers (`shared/gaa/gaa_render_tier.h`), real-device GPU rules, and the PR CI evidence contract are documented in `docs/architecture/CI_EVIDENCE_CONTRACT.md`.
+

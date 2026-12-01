@@ -21,11 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate motion corpus quality and provenance gates
+      - name: Validate motion corpus quality, provenance, and budget gates
         run: |
           python3 shared/arena_motion/tests/test_manifest.py
           python3 shared/arena_motion/tests/test_corpus_audit.py
           python3 shared/arena_motion/corpus_audit.py
+          python3 shared/arena_motion/tests/test_budget_audit.py
+          python3 shared/arena_motion/budget_audit.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

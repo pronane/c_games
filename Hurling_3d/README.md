@@ -29,5 +29,7 @@ Move with WASD or the left stick. Sprint with Shift/right trigger. Aim and strik
 The generated hurler models and animation clips are in `assets/` (`hurler_home.glb`, `hurler_away.glb`, `sliotar.glb`, `clips.json`); regenerate them with `python tools/gen_hurling_assets.py assets --sheet` (requires NumPy and Pillow).
 Sprite Forge also maintains the hurling game pack (`sprite_forge/game_packs/hurling.json`), Meshy prompts, and owned clips (`sprite_forge/motion_library_owned/mz_hurling_*.json`), exported into `shared/arena_motion/manifests/hurling.manifest.json`.
 The simulation and frontend link against `shared/sports_core/` (`SPORTS_ID_HURLING` field contract, ball flight, H-post/crossbar rebound, goalkeeper positioning/saves) via `src/shared_adapter.{h,c}` and `shared/arena_motion/` via `src/motion_bridge.{h,c}`.
+Headless two-bone IK, inertial hip smoothing, and paired hurley-sliotar contact checks run via `make test-motion-model`; shared performance budgets and the CI/real-device evidence contract live in `shared/arena_motion/budget_targets.json` and `docs/architecture/CI_EVIDENCE_CONTRACT.md`.
+
 
 Rules reference: [GAA Official Guide Part 2 — Playing Rules](https://www.gaa.ie/the-gaa/rules-regulations) and the [GAA Coaching & Games Development rules resources](https://learning.gaa.ie/CoachingResources).

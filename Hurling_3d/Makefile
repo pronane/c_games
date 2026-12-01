@@ -78,6 +78,8 @@ sim-lib: $(SIM_LIB)
 test: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c -lm -o gaa_tests && ./gaa_tests
+	python3 ../shared/arena_motion/tests/test_budget_audit.py
+	python3 ../shared/arena_motion/budget_audit.py
 
 RAYLIB55_SRC := ../TurboTumble64/deps/raylib-5.5/src
 motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/game.c src/shared_adapter.c src/motion_bridge.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c
