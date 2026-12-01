@@ -313,6 +313,12 @@ class Game {
           cameraProjection: this.world.camera.projectionMatrix.toArray(),
           cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
           canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick),
+          tracePose: cp && this.views.get(cp.id) ? {
+            pose_drawn: this.views.get(cp.id)!.root.visible,
+            actor_pos: this.views.get(cp.id)!.root.getWorldPosition(new THREE.Vector3()).toArray(),
+            prop_pos: this.ballMesh.getWorldPosition(new THREE.Vector3()).toArray(),
+            joints: {}, // No sampled bone/contact observations in this slice.
+          } : null,
           motion: this.motionProbe.snapshot(), team: this.sim!.teamDiagnostics,
           motionLoaded: cp ? !!this.views.get(cp.id)?.motion : false,
           clip: cp ? this.views.get(cp.id)?.motion?.state.currentClipId ?? null : null,
