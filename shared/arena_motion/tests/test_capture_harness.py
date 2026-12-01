@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+from contextlib import nullcontext
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -46,6 +48,8 @@ def test_end_to_end_gaelic_and_hurling_smoke() -> None:
     gf_bin = REPO_ROOT / "Gaelic_Football_3d" / "motion_headless"
     hur_bin = REPO_ROOT / "Hurling_3d" / "motion_headless"
     if not gf_bin.is_file() or not hur_bin.is_file():
+        if os.environ.get("AM_CAPTURE_REQUIRE_LIVE") == "1":
+            raise AssertionError("Live capture smoke requires both motion_headless binaries")
         print("Skipping live C smoke (motion_headless binaries not built yet)")
         return
 
@@ -64,7 +68,12 @@ def test_end_to_end_gaelic_and_hurling_smoke() -> None:
           "--scenario", "solo_carry", "--mode", "fallback"]),
     ]
 
-    with TemporaryDirectory() as tmp:
+    output = os.environ.get("AM_CAPTURE_TEST_OUTPUT")
+    if output:
+        Path(output).mkdir(parents=True, exist_ok=True)
+        if any(Path(output).iterdir()):
+            raise AssertionError("Capture smoke output directory must be fresh")
+    with (nullcontext(output) if output else TemporaryDirectory()) as tmp:
         runs = []
         for client, scenario, mode, cwd, base_cmd in jobs:
             art = Path(tmp) / f"{client}_{scenario}_{mode}"

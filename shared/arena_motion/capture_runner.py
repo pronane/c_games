@@ -20,32 +20,55 @@ def run_capture_job(client, scenario, mode, cmd, artifact_dir, trace_path=None, 
     if env_overrides:
         env.update(env_overrides)
     t0 = time.monotonic()
-    proc = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    errors = []
+    timed_out = False
+    try:
+        proc = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        returncode, stdout, stderr = proc.returncode, proc.stdout, proc.stderr
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        returncode = 124
+        def text(value):
+            return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else (value or "")
+        stdout, stderr = text(exc.stdout), text(exc.stderr)
+        errors.append(f"capture timed out after {timeout}s")
+    except OSError as exc:
+        returncode, stdout, stderr = 127, "", str(exc)
+        errors.append(f"capture could not start: {exc}")
     elapsed_s = round(time.monotonic() - t0, 4)
     with open(log_path, "w") as lf:
-        lf.write(proc.stdout)
-        if proc.stderr:
+        lf.write(stdout)
+        if stderr:
             lf.write("\n--- STDERR ---\n")
-            lf.write(proc.stderr)
+            lf.write(stderr)
 
     manifest_path = os.path.join(artifact_dir, "capture_manifest.json")
     manifest = None
     if os.path.isfile(manifest_path):
-        with open(manifest_path) as mf:
-            manifest = json.load(mf)
+        try:
+            with open(manifest_path) as mf:
+                manifest = json.load(mf)
+            if not isinstance(manifest, dict) or manifest.get("acceptance_passed") is not True:
+                errors.append("capture manifest did not explicitly pass acceptance")
+        except (OSError, ValueError) as exc:
+            errors.append(f"invalid capture manifest: {exc}")
 
     trace_exists = bool(trace_path and os.path.isfile(trace_path) and os.path.getsize(trace_path) > 0)
+    if trace_path and not trace_exists:
+        errors.append("requested trace missing or empty")
     return {
         "client": client,
         "scenario": scenario,
         "mode": mode,
-        "returncode": proc.returncode,
+        "returncode": returncode,
+        "timed_out": timed_out,
+        "errors": errors,
         "elapsed_s": elapsed_s,
         "log_path": log_path,
         "manifest_path": manifest_path if manifest is not None else "",
         "manifest": manifest,
         "trace_path": trace_path if trace_exists else "",
-        "passed": proc.returncode == 0 and (manifest is None or bool(manifest.get("acceptance_passed", False))),
+        "passed": returncode == 0 and not errors,
     }
 
 
