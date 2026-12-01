@@ -173,12 +173,12 @@ static int padAnyConfirm(void)
 
 static const char *padStatusText(void)
 {
-    static char buf[200];
+    static char buf[256];
     if (padId < 0) return "No controller detected - plug in a pad (XInput or DirectInput)";
     if (pads[1].id >= 0) {
-        snprintf(buf, sizeof buf, "2 Pads ready: P1 %s | P2 %s", pad.name, pads[1].name);
+        snprintf(buf, sizeof buf, "2 Pads ready: P1 %.80s | P2 %.80s", pad.name, pads[1].name);
         return buf;
     }
-    snprintf(buf, sizeof buf, "Controller: %s%s", pad.name, pad.simulated ? " (simulated)" : pad.mapped ? "" : "  [no mapping - generic layout]");
+    snprintf(buf, sizeof buf, "Controller: %.96s%s", pad.name, pad.simulated ? " (simulated)" : pad.mapped ? "" : "  [no mapping - generic layout]");
     return buf;
 }

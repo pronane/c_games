@@ -39,11 +39,15 @@ static int load_model_animation(const char *path)
     if (!anims || animCount <= 0 || !anims[0].bones || anims[0].boneCount <= 0 || anims[0].boneCount > MAX_BONES) return 0;
     model.bones = anims[0].bones; model.boneCount = anims[0].boneCount;
     initClipNames();
+    clipBounce = -1;
     for (int k = 0; k < C_COUNT; ++k) clipIdx[k] = -1;
     for (int i = 0; i < animCount; ++i) {
         if (anims[i].boneCount != model.boneCount || !anims[i].bones || !anims[i].framePoses || anims[i].frameCount < 2) return 0;
         for (int b = 0; b < model.boneCount; ++b)
             if (strcmp(anims[i].bones[b].name, model.bones[b].name) || anims[i].bones[b].parent != model.bones[b].parent) return 0;
+        if ((strcmp(anims[i].name, "bounce") == 0 || (clipBounce < 0 && strcmp(anims[i].name, "mz_bounce") == 0)) &&
+            IsModelAnimationValid(model, anims[i]))
+            clipBounce = i;
         for (int k = 0; k < C_COUNT; ++k) if (CLIP_NAMES[k][0] && !strcmp(anims[i].name, CLIP_NAMES[k])) {
             if (clipIdx[k] >= 0) return 0;
             clipIdx[k] = i;
@@ -1295,7 +1299,8 @@ static int export_turn_poses(const char *asset, const char *out, int fps, int ap
         p->x += sinf(face)*targetSpeed*dt; p->z += cosf(face)*targetSpeed*dt;
         s->prevSpeed = s->speed; s->speed = Lerp(s->speed, targetSpeed, .35f);
         s->accel = (s->speed - s->prevSpeed)/dt; s->lastX = p->x; s->lastZ = p->z;
-        s->turnRate = fabsf(wrapAngle(face - s->faceYaw))/dt; s->faceYaw = face;
+        s->signedTurnRate = wrapAngle(face - s->faceYaw)/dt;
+        s->turnRate = fabsf(s->signedTurnRate); s->faceYaw = face;
         err = wrapAngle(face - s->bodyYaw); maxw = (s->turnRate > 2 ? 4.f : 7.5f)*dt;
         s->bodyYaw += Clamp(err, -maxw, maxw); err = wrapAngle(face - s->bodyYaw);
         if (err > .45f) s->bodyYaw = face-.45f;
@@ -1326,6 +1331,99 @@ static int export_turn_poses(const char *asset, const char *out, int fps, int ap
     }
     fputs("]}\n", f); if (fclose(f)) return 0;
     UnloadModelAnimations(anims, animCount); return 1;
+}
+
+/* Validate dedicated bounce clip (clipBounce >= 0), banked sprint/turn lean,
+ * and blended shielding / tackle / shoulder-barge stumble reactions. */
+static int validate_bounce_lean_and_contact(void)
+{
+    AnimState *s = &as[9];
+    GamePlayer *p;
+    float dur = game_action_duration(GAME_ACT_BOUNCE), minBallY = 99.0f;
+    float maxBank = 0.0f, maxShield = 0.0f, maxContact = 0.0f;
+    if (clipBounce < 0) return 0;
+    boneThighL = findBone("thigh_l"); boneThighR = findBone("thigh_r");
+    boneCalfL = findBone("calf_l"); boneCalfR = findBone("calf_r");
+    boneSpine = findBone("spine_03"); boneSpine1 = findBone("spine_01");
+    if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || boneSpine < 0 || boneSpine1 < 0) return 0;
+    model.bindPose = ANIM_POSES(anims[0])[0];
+    game_init(&game); game.ball_team = 0; game.ball_player = 9;
+    p = &game.players[0][9];
+
+    /* 1. Bounce clip at standing and running speeds, verifying no knee flips and ground ball drop. */
+    for (int spdIdx = 0; spdIdx < 2; ++spdIdx) {
+        float spd = spdIdx ? 4.5f : 0.4f;
+        memset(s, 0, sizeof *s);
+        s->speed = spd; s->yawInit = 1;
+        p->action = GAME_ACT_BOUNCE;
+        for (int step = 0; step <= 20; ++step) {
+            int clip; float t, w;
+            Vector3 cb, hipL, kneeL, hipR, kneeR;
+            p->action_time = dur * ((float)step / 20.0f);
+            desiredClip(0, 9, p, s, 1.0f / 30.0f, &clip, &t);
+            if (!s->useBounce || clip != ACTION_CLIPS[GAME_ACT_BOUNCE].clip) {
+                fprintf(stderr, "bounce_check fail: useBounce=%d clip=%d expected=%d\n", s->useBounce, clip, ACTION_CLIPS[GAME_ACT_BOUNCE].clip);
+                return 0;
+            }
+            poseOverride = (s->useBounce && clipBounce >= 0 && clip == C_IDLE) ? clipBounce : -1;
+            w = updatePoseBlend(s, clip, t, 1.0f / 30.0f);
+            sampleBlendedPose(s, clip, t, w);
+            poseOverride = -1;
+            if (!finite3(s->pose[boneHead].translation) || !finite3(s->pose[bonePelvis].translation)) return 0;
+            hipL = s->pose[boneThighL].translation; kneeL = s->pose[boneCalfL].translation;
+            hipR = s->pose[boneThighR].translation; kneeR = s->pose[boneCalfR].translation;
+            if (kneeL.z - hipL.z < -0.25f || kneeR.z - hipR.z < -0.25f) {
+                fprintf(stderr, "bounce_check knee flip step=%d dL=%.3f dR=%.3f\n", step, kneeL.z - hipL.z, kneeR.z - hipR.z);
+                return 0;
+            }
+            cb = carriedBall(0, 9);
+            if (cb.y < minBallY) minBallY = cb.y;
+        }
+    }
+    if (minBallY > BALL_R + 0.04f) {
+        fprintf(stderr, "bounce_check minBallY=%.4f\n", minBallY);
+        return 0;
+    }
+
+    /* 2. Dynamic turn banking & sprint acceleration lean. */
+    p->action = GAME_ACT_NONE; p->jump_time = 0.0f; p->stumble_time = 0.0f; p->shielding = 0;
+    memset(s, 0, sizeof *s);
+    s->speed = 5.5f; s->accel = 2.6f; s->signedTurnRate = 2.8f; s->turnRate = 2.8f;
+    s->clip = C_RUN_BALL; s->prevClip = C_RUN_BALL; s->blend = 1.0f; s->yawInit = 1;
+    for (int step = 0; step < 10; ++step) {
+        Vector3 pel;
+        sampleClip(C_RUN_BALL, (float)step * 0.03f, s->pose);
+        pel = s->pose[bonePelvis].translation;
+        shapeRunningTorso(s, C_RUN_BALL, 1.0f / 30.0f);
+        if (!finite3(s->pose[boneHead].translation) ||
+            Vector3Distance(pel, s->pose[bonePelvis].translation) > 1e-6f) return 0;
+        if (fabsf(s->turnBank) > maxBank) maxBank = fabsf(s->turnBank);
+    }
+    if (maxBank < 0.05f || maxBank > 0.25f) return 0;
+
+    /* 3. Blended shielding, tackle & shoulder-barge stumble reactions. */
+    memset(s, 0, sizeof *s);
+    s->speed = 3.2f; s->clip = C_RUN_BALL; s->prevClip = C_RUN_BALL; s->blend = 1.0f; s->yawInit = 1;
+    for (int step = 0; step < 12; ++step) {
+        p->shielding = (step < 6);
+        p->stumble_time = (step >= 6) ? 0.35f - (float)(step - 6) * 0.04f : 0.0f;
+        p->action = (step >= 9) ? GAME_ACT_TACKLE : GAME_ACT_NONE;
+        p->action_time = (step >= 9) ? 0.18f : 0.0f;
+        if (p->action == GAME_ACT_TACKLE || p->stumble_time > 0.0f) {
+            float px = p->x, pz = p->z, yaw = s->bodyYaw;
+            game.players[1][9].x = px + 0.8f; game.players[1][9].z = pz + 0.2f;
+            syncPairedContact(s, 0, 9, &px, &pz, &yaw);
+        }
+        sampleClip(C_RUN_BALL, 0.15f, s->pose);
+        applyContactAndShieldPose(s, 1.0f / 30.0f);
+        if (!finite3(s->pose[boneHead].translation) || !finite3(s->pose[boneSpine].translation)) return 0;
+        if (s->shieldWeight > maxShield) maxShield = s->shieldWeight;
+        if (s->contactWeight > maxContact) maxContact = s->contactWeight;
+    }
+    if (maxShield < 0.5f || maxContact < 0.5f) return 0;
+    printf("bounce_lean_contact clipBounce=%d min_ball_y=%.4f max_bank=%.4f max_shield=%.3f max_contact=%.3f\n",
+           clipBounce, minBallY, maxBank, maxShield, maxContact);
+    return 1;
 }
 
 int main(int argc, char **argv)
@@ -1435,7 +1533,8 @@ int main(int argc, char **argv)
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
-    if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick)) { fprintf(stderr, "Kick lifecycle check failed\n"); return 1; }
+    if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
+        !validate_bounce_lean_and_contact()) { fprintf(stderr, "Kick/bounce lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
     return 0;
