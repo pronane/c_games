@@ -37,3 +37,17 @@ exporter; missing observations are not synthesized from simulation coordinates.
 The adapter-only PR changes Aussie source/tools/tests/workflow, not shared core
 or Arena FC. Unit tests invoke the actual shared validator on a synthetic adapter
 fixture; exact-head browser traces must still be produced and reviewed.
+
+## Archived report
+
+The workflow invokes `tools/validate_sync_trace.py`, an Aussie-only wrapper of
+`validate_trace` from the unchanged shared validator. It archives
+`sync-trace-default-report.json` next to the trace, including valid/errors/metrics,
+exact CI SHA/run/job and explicit limitations. A bounded job annotation exposes
+metrics when artifact download is unavailable. Invalid input still exits nonzero;
+tests verify both valid evidence and an overwritten failure report.
+
+Initial d58f2364 CI pressure jobs passed for six scenarios including both menu
+histories. Direct artifact retrieval in this environment failed at the GitHub
+blob redirect (EOF); no claim of locally inspected browser traces is made.
+Follow-up reports/annotations allow proactive inspection without that download.

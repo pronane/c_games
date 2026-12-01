@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { mkdtempSync,writeFileSync,rmSync } from 'node:fs';
+import { mkdtempSync,writeFileSync,readFileSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 const load=()=>import(/* @vite-ignore */pathToFileURL(path.resolve('tools/export_sync_trace.mjs')).href);
@@ -17,6 +17,13 @@ it('exports separate events/observations and passes existing shared validator',a
   try{const file=path.join(dir,'trace.json');writeFileSync(file,JSON.stringify(trace));
     const result=spawnSync('python3',['../shared/arena_motion/trace_validator.py',file],{encoding:'utf8'});
     expect(result.status,result.stdout+result.stderr).toBe(0);
+    const wrapper=spawnSync('python3',['tools/validate_sync_trace.py',file],{encoding:'utf8',env:{...process.env,GITHUB_SHA:'test-sha'}});
+    expect(wrapper.status,wrapper.stdout+wrapper.stderr).toBe(0);
+    const report=JSON.parse(readFileSync(path.join(dir,'sync-trace-default-report.json'),'utf8'));
+    expect(report.valid).toBe(true);expect(report.evidence.sha).toBe('test-sha');
+    writeFileSync(file,'{}');
+    expect(spawnSync('python3',['tools/validate_sync_trace.py',file]).status).toBe(1);
+    expect(JSON.parse(readFileSync(path.join(dir,'sync-trace-default-report.json'),'utf8')).valid).toBe(false);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 it('rejects incomplete,missing,truncated or shifted evidence without inventing pose data',async()=>{
