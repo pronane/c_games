@@ -17,11 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Motion corpus quality and provenance gates
+      - name: Motion corpus quality, provenance, and budget gates
         run: |
           python3 shared/arena_motion/tests/test_manifest.py
           python3 shared/arena_motion/tests/test_corpus_audit.py
           python3 shared/arena_motion/corpus_audit.py
+          python3 shared/arena_motion/tests/test_budget_audit.py
+          python3 shared/arena_motion/budget_audit.py
       - name: Unit tests
         run: make -C Gaelic_Football_3d test
       - name: Actual model bake, reload, actions and search-cost probe

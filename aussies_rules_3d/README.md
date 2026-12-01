@@ -133,4 +133,7 @@ aussie_rules_3d/
 three.js · TypeScript · Vite · Vitest · Blender (bpy) · WebAudio · Gamepad API ·
 PWA. No server required — the game is a static build that runs anywhere.
 
+Shared web/GLB/animation budgets and the real-device vs CI-proxy evidence contract are defined in `../shared/arena_motion/budget_targets.json` and `../docs/architecture/CI_EVIDENCE_CONTRACT.md`.
+
 MIT licensed. Independent fan project — not affiliated with the AFL or any club.
+

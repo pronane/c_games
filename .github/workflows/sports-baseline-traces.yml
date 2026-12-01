@@ -5,6 +5,7 @@ on:
       - 'Gaelic_Football_3d/src/**'
       - 'Gaelic_Football_3d/assets/models/**'
       - 'Hurling_3d/src/**'
+      - 'Hurling_3d/assets/**'
       - 'aussies_rules_3d/**'
       - 'shared/gaa/**'
       - 'shared/sports_core/**'
@@ -12,6 +13,7 @@ on:
       - 'sprite_forge/game_packs/**'
       - 'sprite_forge/motion_library/**'
       - 'sprite_forge/motion_library_owned/**'
+      - 'docs/architecture/CI_EVIDENCE_CONTRACT.md'
       - 'docs/architecture/baselines/**'
       - '.github/workflows/sports-baseline-traces.yml'
   workflow_dispatch:
@@ -22,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate shared motion asset provenance
+      - name: Validate shared motion asset provenance and budgets
         run: |
           python3 shared/arena_motion/tests/test_manifest.py
           python3 shared/arena_motion/manifest.py --check
@@ -32,6 +34,8 @@ jobs:
           python3 shared/arena_motion/runtime_inventory.py
           python3 shared/arena_motion/tests/test_corpus_audit.py
           python3 shared/arena_motion/corpus_audit.py
+          python3 shared/arena_motion/tests/test_budget_audit.py
+          python3 shared/arena_motion/budget_audit.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -40,8 +44,10 @@ jobs:
           echo "TRACE_DIR=$TRACE_DIR" >> "$GITHUB_ENV"
           mkdir -p "$TRACE_DIR"
           { git rev-parse HEAD; cc --version; node --version; } > "$TRACE_DIR/build.txt"
+          python3 shared/arena_motion/budget_audit.py --json > "$TRACE_DIR/budget_audit.json"
           bash docs/architecture/baselines/gaelic_trace.sh
           make -C Hurling_3d CC=gcc test
+          make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
       - working-directory: aussies_rules_3d
         run: |
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
