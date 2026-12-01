@@ -2252,6 +2252,25 @@ int main(void)
     test_penalty_keeper_rush_mindgames();
     test_short_kickout_corner_back_lanes();
     test_fist_pass_aloft_longer_handpass();
+    {
+        GameState game;
+        GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_LAPTOP);
+        GaaRenderSnapshot snap;
+        game_init(&game);
+        game.team_goals[1] = 1;
+        game.team_points[1] = 18;
+        game.team_two_pointers[1] = 3;
+        game.ball_team = 1;
+        game.ball_player = 14;
+        game_build_render_snapshot(&game, 0.25f, &cfg, GAA_WEATHER_DUSK, 45.0f, 0.6f, &snap);
+        assert(gaa_render_snapshot_valid(&snap));
+        assert(snap.sport == GAA_SPORT_GAELIC_FOOTBALL);
+        assert(snap.team_goals[1] == 1 && snap.team_points[1] == 18 && snap.team_two_pointers[1] == 3);
+        assert(snap.ball.on_hurley == 0);
+        assert(snap.players[1][14].has_ball == 1);
+        assert(snap.weather == GAA_WEATHER_DUSK);
+        assert(snap.tier == GAA_RENDER_TIER_LAPTOP);
+    }
     puts("Core game tests passed.");
     return 0;
 }

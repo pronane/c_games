@@ -2,6 +2,7 @@
 #define HURLING_GAME_H
 
 #include "gaa_rules.h"
+#include "gaa_presentation.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
 #define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
@@ -317,5 +318,10 @@ int game_goal_chance_zone(int attacking_team, float x, float z);
 int game_in_small_rectangle(int defending_team, float x, float z);
 const char *game_team_name(int team_index);
 const char *game_player_role(int player_index);
+void game_build_render_snapshot(const GameState *sim, float alpha,
+                                const GaaRenderConfig *cfg,
+                                GaaWeatherMode weather,
+                                float match_clock, float crowd_excite,
+                                GaaRenderSnapshot *out);
 
 #endif

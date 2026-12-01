@@ -4711,6 +4711,95 @@ static void checkHold(const char *tag)
     }
 }
 
+typedef struct RaylibPresentationFrameCtx {
+    int sw;
+    int sh;
+    float world_dt;
+    int paused;
+    int screen_state;
+    int intro_demo;
+    float state_time;
+    const char *shot_title;
+} RaylibPresentationFrameCtx;
+
+static GaaRenderSnapshot frameSnapshot;
+static RaylibPresentationFrameCtx frameRenderCtx;
+
+static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const GaaRenderConfig *cfg)
+{
+    const RaylibPresentationFrameCtx *fc = (const RaylibPresentationFrameCtx *)ctx;
+    (void)cfg;
+    if (!fc || !snap) return 0;
+    replayDofActive = snap->camera.replay_dof;
+    renderDynamicPlayerShadows((Vector3){ snap->camera.target[0], snap->camera.target[1], snap->camera.target[2] });
+    int usedPost = postBegin(fc->sw, fc->sh);
+    if (usedPost) {
+        BeginMode3D(cam);
+        showMarkers = fc->screen_state == ST_PLAY && !fc->intro_demo && !demo;
+        double w0 = GetTime();
+        drawWorld(fc->world_dt);
+        EndMode3D();
+        tWorld = GetTime() - w0 - tSkin;
+        postEnd();
+    }
+
+    BeginDrawing();
+    if (usedPost) {
+        ClearBackground(BLACK);
+        postPresent(fc->sw, fc->sh);
+    } else {
+        ClearBackground((Color){ weatherCfg.clear_rgb[0], weatherCfg.clear_rgb[1], weatherCfg.clear_rgb[2], 255 });
+        glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
+        BeginMode3D(cam);
+        showMarkers = fc->screen_state == ST_PLAY && !fc->intro_demo && !demo;
+        double w0 = GetTime();
+        drawWorld(fc->world_dt);
+        EndMode3D();
+        tWorld = GetTime() - w0 - tSkin;
+    }
+    double h0 = GetTime();
+    if (fc->screen_state == ST_INTRO) drawTitle(fc->sw, fc->sh, fc->state_time, fc->shot_title);
+    else if (fc->screen_state == ST_MENU) drawMenu(fc->sw, fc->sh);
+    else { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
+    if (showControls) drawControls(fc->sw, fc->sh);
+    if (fc->paused && fc->screen_state == ST_PLAY) DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
+    if (skinBanner) {
+        const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
+        DrawRectangle(12, 78, 240, 40, (Color){ 0, 0, 0, 210 });
+        DrawText(lab, 22, 86, 30, gpuSkin ? (Color){ 120, 255, 160, 255 } : (Color){ 255, 210, 80, 255 });
+    }
+    if (showPerf) drawPerf(fc->sw);
+    tHud = GetTime() - h0;
+    double s0 = GetTime();
+    EndDrawing();
+    tSwap = GetTime() - s0;
+    return 1;
+}
+
+static const GaaPresentationBackend raylibBackend = {
+    GAA_PRESENTATION_ABI_VERSION,
+    "raylib-opengl33",
+    &frameRenderCtx,
+    raylibRenderFrame
+};
+
+static void render_frame(const GameState *sim, float alpha, const GaaRenderConfig *cfg)
+{
+    game_build_render_snapshot(sim, alpha, cfg, weatherMode, clockT, crowdExcite, &frameSnapshot);
+    for (int t = 0; t < 2; t++)
+        for (int i = 0; i < GAME_TEAM_SIZE; i++)
+            frameSnapshot.players[t][i].grass_stain = as[t * GAME_TEAM_SIZE + i].grassStain;
+    frameSnapshot.camera.eye[0] = cam.position.x;
+    frameSnapshot.camera.eye[1] = cam.position.y;
+    frameSnapshot.camera.eye[2] = cam.position.z;
+    frameSnapshot.camera.target[0] = cam.target.x;
+    frameSnapshot.camera.target[1] = cam.target.y;
+    frameSnapshot.camera.target[2] = cam.target.z;
+    frameSnapshot.camera.fovy = cam.fovy;
+    frameSnapshot.camera.replay_dof = replayActive;
+    gaa_presentation_submit(&raylibBackend, &frameSnapshot, cfg);
+}
+
 int main(int argc, char **argv)
 {
     int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
@@ -5137,50 +5226,15 @@ int main(int argc, char **argv)
         else if (state == ST_MENU) { float a = stateT * 0.05f; cam.position = (Vector3){ sinf(a) * 120.0f, 45.0f, cosf(a) * 95.0f }; cam.target = (Vector3){ 0, 3, 0 }; cam.fovy = 50; }
         else updateCamera(dt);
 
-        int sw = GetScreenWidth(), sh = GetScreenHeight();
-        replayDofActive = replayActive;
-        renderDynamicPlayerShadows(cam.target);
-        int usedPost = postBegin(sw, sh);
-        if (usedPost) {
-            BeginMode3D(cam);
-            showMarkers = state == ST_PLAY && !introDemo && !demo;
-            double w0 = GetTime();
-            drawWorld(paused || frozen ? 0.0f : dt);
-            EndMode3D();
-            tWorld = GetTime() - w0 - tSkin;
-            postEnd();
-        }
-
-        BeginDrawing();
-        if (usedPost) {
-            ClearBackground(BLACK);
-            postPresent(sw, sh);
-        } else {
-            ClearBackground((Color){ weatherCfg.clear_rgb[0], weatherCfg.clear_rgb[1], weatherCfg.clear_rgb[2], 255 });
-            glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
-            BeginMode3D(cam);
-            showMarkers = state == ST_PLAY && !introDemo && !demo;
-            double w0 = GetTime();
-            drawWorld(paused || frozen ? 0.0f : dt);
-            EndMode3D();
-            tWorld = GetTime() - w0 - tSkin;
-        }
-        double h0 = GetTime();
-        if (state == ST_INTRO) drawTitle(sw, sh, stateT, shot);
-        else if (state == ST_MENU) drawMenu(sw, sh);
-        else { drawHUD(sw, sh); if (training) drawTrainingHUD(sw, sh); }
-        if (showControls) drawControls(sw, sh);
-        if (paused && state == ST_PLAY) DrawText("PAUSED", sw / 2 - MeasureText("PAUSED", 48) / 2, sh / 2 - 24, 48, GOLD);
-        if (skinBanner) {
-            const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
-            DrawRectangle(12, 78, 240, 40, (Color){ 0, 0, 0, 210 });
-            DrawText(lab, 22, 86, 30, gpuSkin ? (Color){ 120, 255, 160, 255 } : (Color){ 255, 210, 80, 255 });
-        }
-        if (showPerf) drawPerf(sw);
-        tHud = GetTime() - h0;
-        double s0 = GetTime();
-        EndDrawing();
-        tSwap = GetTime() - s0;
+        frameRenderCtx.sw = GetScreenWidth();
+        frameRenderCtx.sh = GetScreenHeight();
+        frameRenderCtx.world_dt = paused || frozen ? 0.0f : dt;
+        frameRenderCtx.paused = paused;
+        frameRenderCtx.screen_state = state;
+        frameRenderCtx.intro_demo = introDemo;
+        frameRenderCtx.state_time = stateT;
+        frameRenderCtx.shot_title = shot;
+        render_frame(&game, simRenderAlpha, &renderCfg);
         tFrame = GetTime() - frameStart;
         {
             static double autoWatchSumMs = 0.0;

@@ -2,6 +2,7 @@
 #define GAELIC_GAME_H
 
 #include "gaa_rules.h"
+#include "gaa_presentation.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
 #define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
@@ -376,5 +377,10 @@ const char *game_team_name(int team_index);
 const char *game_player_role(int player_index);
 const char *game_ai_intent_name(GameAiIntent intent);
 int game_radar_point(float x, float z, int attacking_team, int mode, float *u, float *v);
+void game_build_render_snapshot(const GameState *sim, float alpha,
+                                const GaaRenderConfig *cfg,
+                                GaaWeatherMode weather,
+                                float match_clock, float crowd_excite,
+                                GaaRenderSnapshot *out);
 
 #endif
