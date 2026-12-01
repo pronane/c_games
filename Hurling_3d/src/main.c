@@ -9,6 +9,7 @@
 #include "game.h"
 #include "motion_bridge.h"
 #include "release_visual.h"
+#include "capture_harness.h"
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
@@ -5194,18 +5195,13 @@ int main(int argc, char **argv)
             int rw = GetRenderWidth(), rh = GetRenderHeight();
             unsigned char *px;
             if (!motionMp4 && frame == 1) {
-                char cmd[640];
-                snprintf(cmd, sizeof cmd,
-                         "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r 30 -i - "
-                         "-vf scale=960:540 -c:v libx264 -pix_fmt yuv420p -movflags +faststart \"%s\"",
-                         rw, rh, recordMotion);
-                motionMp4 = popen(cmd, "w");
+                motionMp4 = am_capture_open_video_pipe(recordMotion, rw, rh, 30);
             }
             px = rlReadScreenPixels(rw, rh);
-            if (motionMp4 && px) fwrite(px, 1, (size_t)rw * rh * 4, motionMp4);
+            if (motionMp4 && px) am_capture_write_rgba(motionMp4, px, rw, rh);
             RL_FREE(px);
         }
-        if (motionDone && motionMp4) { pclose(motionMp4); motionMp4 = NULL; }
+        if (motionDone && motionMp4) { am_capture_close_video_pipe(motionMp4); motionMp4 = NULL; }
 #endif
         if (motionDone) { CloseWindow(); exit(motionFail ? 2 : 0); }
     }

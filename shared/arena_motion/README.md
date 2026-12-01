@@ -123,3 +123,8 @@ change simulation, trigger events, or claim a pose was rendered.
 - **Paired interaction timing & relative alignment (#302):** `am_paired_sync_eval` and `am_paired_participant_pose` evaluate shared-anchor participant offsets and contact windows while rejecting inactive or missing-partner states.
 - **Animation LOD & culling re-entry (#303):** `am_lod_config_default`, `am_lod_select`, and `am_lod_needs_reentry_blend` provide deterministic hysteresis-bounded LOD selection (`AM_LOD_FULL`, `AM_LOD_REDUCED`, `AM_LOD_CULLED`) and re-entry blend signalling.
 
+### Opt-in real-input capture harness & synchronized trace validator (#622, #623)
+
+- **Capture harness (`capture_harness.h`, `capture_harness.c`, `capture_runner.py`):** Provides deterministic input-replay orchestration (`AMCaptureConfig`, `AMCaptureHooks`, `am_capture_run`), `capture_manifest.json` (`am-capture-manifest-v1`) and `capture_summary.json` (`am-capture-summary-v1`) artifact output, plus reusable POSIX RGBA video pipe helpers (`am_capture_open_video_pipe`, `am_capture_write_rgba`, `am_capture_close_video_pipe`). Scenario inputs, acceptance checks, ball behavior, possession, legality, and animation fallbacks stay strictly client-owned.
+- **Synchronized trace format & validator (`TRACE_SCHEMA.md`, `trace_validator.py`):** Defines `am-sync-trace-v1` keyed by simulation tick (`sim_tick`) and render sample (`sample_id`), keeping authoritative `client_events` separate from rendered `render_samples` pose/prop observations. Validates boundary separation, tick/time alignment, dropped/duplicate sample detection, and event-relative contact timing against client-supplied `expectations`, emitting separate per-mode (`default` vs `fallback`) JSON reports.
+

@@ -6,10 +6,10 @@ AR ?= ar
 RAYLIB_DIR ?=
 CFLAGS := -std=c99 -O2 -Wall -Wextra
 SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
-SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/netplay/c
+SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libgaelic_sim.a
-SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
-SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_season.o build/sim/arena_motion.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o
+SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
+SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_season.o build/sim/arena_motion.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o
 NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
 
 ifneq ($(RAYLIB_DIR),)
@@ -63,6 +63,9 @@ build/sim/netplay_ws.o: ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/net
 build/sim/arena_motion.o: ../shared/arena_motion/arena_motion.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/arena_motion/arena_motion.c -o $@
 
+build/sim/capture_harness.o: ../shared/arena_motion/capture_harness.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/arena_motion/capture_harness.c -o $@
+
 build/sim/goal_defence.o: ../shared/sports_core/goal_defence.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/goal_defence.c -o $@
 
@@ -87,7 +90,10 @@ test: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/action_motion_tests.c src/action_motion.c ../shared/arena_motion/arena_motion.c -lm -o action_motion_tests && ./action_motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/release_visual_tests.c src/release_visual.c -lm -o release_visual_tests && ./release_visual_tests
 	$(CC) -std=c99 -Wall -Wextra ../shared/arena_motion/tests/arena_motion_tests.c ../shared/arena_motion/arena_motion.c -lm -o arena_motion_tests && ./arena_motion_tests
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/capture_harness_tests.c ../shared/arena_motion/capture_harness.c -o capture_harness_tests && ./capture_harness_tests
 	python3 ../shared/arena_motion/tests/test_manifest.py
+	python3 ../shared/arena_motion/tests/test_capture_harness.py
+	python3 ../shared/arena_motion/tests/test_trace_validator.py
 	python3 tests/shorts_skin_tests.py
 	python3 tests/shorts_motion_tests.py
 	python3 tests/review_frames_tests.py
@@ -99,8 +105,8 @@ test: $(SIM_LIB)
 # Headless raylib 5.5 animation-only tool: GNU ld discards all draw code.
 # Uses the vendored raylib source, not an installed renderer; no display needed.
 RAYLIB55_SRC := ../TurboTumble64/deps/raylib-5.5/src
-motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c
-	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/netplay/c -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -Wl,--gc-sections -lm -o $@
+motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c
+	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/arena_motion -I../shared/netplay/c -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -Wl,--gc-sections -lm -o $@
 
 test-motion-model: motion_headless
 	python3 tests/run_motion_model_tests.py ./motion_headless assets/models/gaelic_player.glb
@@ -108,6 +114,7 @@ test-motion-model: motion_headless
 	python3 tests/hand_mesh_tests.py ./motion_headless assets/models/gaelic_player.glb
 	python3 tests/hand_transition_tests.py ./motion_headless assets/models/gaelic_player.glb
 	python3 tests/hand_grip_tests.py ./motion_headless assets/models/gaelic_player.glb
+	python3 ../shared/arena_motion/tests/test_capture_harness.py
 
 run: $(TARGET)
 	./$(TARGET)
