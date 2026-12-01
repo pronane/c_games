@@ -2307,6 +2307,115 @@ static void test_gaelic_throw_in_early_entry_infringement(void)
     assert(game.ball_team == 0);
 }
 
+static void test_gaelic_zonal_screen_and_keeper_overload(void)
+{
+    GameState game;
+    GameInput hold = { 0 };
+    int i;
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.keeper_sweeper = 1;
+    game.enforce_three_v_three = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_TRADITIONAL);
+    game_set_tactical_shape(&game, 1, GAME_TACTIC_ZONAL_12);
+    assert(strcmp(game_tactical_shape_name(game.tactical_shape[1]), "ZONAL12") == 0);
+
+    /* Home holds possession past 82m: Home keeper advances for 12v11 overload,
+     * while Away half-backs/half-forwards drop into their 24-45m zonal screen. */
+    game.selected_player = 8;
+    game.ball_team = 0;
+    game.ball_player = 8;
+    game.players[0][8].x = 90.0f;
+    game.players[0][8].z = 12.0f;
+    game.ball.x = 90.0f;
+    game.ball.z = 12.0f;
+    for (i = 0; i < 420; i++) {
+        game.protect_time = 0.5f;
+        game_update_two(&game, &hold, NULL, 1.0f / 60.0f);
+        game.ball_team = 0;
+        game.ball_player = 8;
+        game.players[0][8].x = 90.0f;
+        game.players[0][8].z = 12.0f;
+        game.ball.x = 90.0f;
+        game.ball.z = 12.0f;
+    }
+    assert(game.players[0][0].x > 40.0f);
+    assert(game.players[1][10].x > 90.0f);
+}
+
+static void test_gaelic_two_point_arc_shot_and_fisted_point(void)
+{
+    GameState game;
+    int i, seen_shoot = 0;
+
+    /* 1. Carrier outside 40m arc against packed zonal screen attempts 2-pointer */
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_ZONAL_12);
+    game.ball_team = 1;
+    game.ball_player = 10;
+    game.players[1][10].x = 45.5f;
+    game.players[1][10].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][2].x = 24.0f;
+    game.players[0][2].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][5].x = 28.0f;
+    game.players[0][5].z = GAME_PITCH_WIDTH * 0.5f;
+    for (i = 0; i < 60 && !game.ball.in_flight; i++) {
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+        if (game.players[1][10].ai_intent == GAME_AI_SHOOT) seen_shoot = 1;
+    }
+    assert(seen_shoot == 1);
+    assert(game.ball.in_flight);
+    assert(game.kick_origin_x >= GAME_SCORING_ARC);
+
+    /* 2. Angled carrier inside 13m line fists a quick 1-pointer */
+    seen_shoot = 0;
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.ball_team = 0;
+    game.ball_player = 14;
+    game.players[0][14].x = GAME_PITCH_LENGTH - 11.0f;
+    game.players[0][14].z = GAME_PITCH_WIDTH * 0.5f + 7.5f;
+    game.players[1][3].x = GAME_PITCH_LENGTH - 4.0f;
+    game.players[1][3].z = 12.0f;
+    for (i = 0; i < 40 && !game.ball.in_flight; i++) {
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+        if (game.players[0][14].ai_intent == GAME_AI_SHOOT) seen_shoot = 1;
+    }
+    assert(seen_shoot == 1);
+    assert(game.players[0][14].action == GAME_ACT_HANDPASS || game.event == GAME_EVENT_HANDPASSED);
+}
+
+static void test_gaelic_seeded_ai_match_pacing(void)
+{
+    GameState game;
+    int tick, total_scores, total_wides;
+    game_init(&game);
+    game_set_teams(&game, 0, 2, 9);
+    game.rng = 4242u;
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.enforce_three_v_three = 1;
+    game.keeper_sweeper = 1;
+    game.use_role_profiles = 1;
+    game.advantage_enabled = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_ZONAL_12);
+    game_set_tactical_shape(&game, 1, GAME_TACTIC_HIGH_PRESS);
+    game_start_half(&game, 1);
+
+    /* Simulate 8 real minutes (28,800 ticks at 60Hz) AI-vs-AI */
+    for (tick = 0; tick < 28800; tick++)
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+
+    total_scores = game_total_score(&game, 0) + game_total_score(&game, 1);
+    total_wides = game.cpu_wides[0] + game.cpu_wides[1];
+    assert(total_scores >= 3);
+    assert(total_wides >= 1);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2383,6 +2492,9 @@ int main(void)
     test_gaelic_substitutions_bench_blood_and_black_card();
     test_gaelic_extra_time_and_11m_shootout();
     test_gaelic_throw_in_early_entry_infringement();
+    test_gaelic_zonal_screen_and_keeper_overload();
+    test_gaelic_two_point_arc_shot_and_fisted_point();
+    test_gaelic_seeded_ai_match_pacing();
     {
         GameState game;
         GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_LAPTOP);

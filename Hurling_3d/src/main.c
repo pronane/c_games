@@ -1667,6 +1667,7 @@ static GameInput readInput(float dt)
         }
     }
     if (IsKeyPressed(KEY_U)) in.press_height = (game.press_height + 1) % 3 + 1;
+    if (IsKeyPressed(KEY_Y)) in.tactical_shape = (game.tactical_shape[0] + 1) % 3 + 1;
     /* late lock: keep sending the receiver until the ball leaves the hand or foot */
     if (me->action == GAME_ACT_HANDPASS || me->action == GAME_ACT_KICK) {
         if (lockReceiver >= 0) in.pass_target = lockReceiver + 1;
@@ -2057,8 +2058,9 @@ static void drawHUD(int sw, int sh)
         else
             DrawText(TextFormat("%s %02d'", halfLbl, mins), 556, 22, 20, YELLOW);
         if (!training)
-            DrawText(TextFormat("Subs %d/%d", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS),
-                     552, 49, 15, (Color){ 190, 225, 195, 255 });
+            DrawText(TextFormat("Subs %d/%d  %s(Y)", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS,
+                                game_tactical_shape_name(game.tactical_shape[0])),
+                     534, 49, 14, (Color){ 190, 225, 195, 255 });
     }
     if (game.shootout_active) {
         const char *soMsg = TextFormat("65m SHOOTOUT  %s %d - %d %s  (Kicks %d/%d)",
@@ -2713,6 +2715,11 @@ static void newMatch(void)
     rebuildTeamKits();
     training = 0;
     game.ai_support = 1;                  /* v3.2 support runs + marking */
+    game.tactical_ai = 1;                 /* #596 sweeper, puck-out reads & long-range points */
+    game_set_tactical_shape(&game, 0, (homeCounty == 2 || homeCounty == 3) ? GAME_TACTIC_SWEEPER :
+                            homeCounty == 1 ? GAME_TACTIC_PRESS : GAME_TACTIC_TRADITIONAL);
+    game_set_tactical_shape(&game, 1, (awayCounty == 2 || awayCounty == 3) ? GAME_TACTIC_SWEEPER :
+                            awayCounty == 1 ? GAME_TACTIC_PRESS : GAME_TACTIC_TRADITIONAL);
     game.use_role_profiles = 1;
     game.advantage_enabled = 1;
     game.throw_in_enforce = !benchMode;

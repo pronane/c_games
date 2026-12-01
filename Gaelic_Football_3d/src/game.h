@@ -173,7 +173,14 @@ typedef struct GameInput {
     int kick_type;          /* 0 default, 1 driven low pass, 2 lobbed chip pass */
     int one_two;            /* trigger give-and-go overlap run after releasing */
     int shield;             /* hold while carrying to shield the ball from frontal tackles */
+    int tactical_shape;     /* #601: 0 keep, 1 balanced, 2 zonal_12, 3 high_press */
 } GameInput;
+
+typedef enum GameTacticalShape {
+    GAME_TACTIC_TRADITIONAL = 0,
+    GAME_TACTIC_ZONAL_12 = 1,
+    GAME_TACTIC_HIGH_PRESS = 2
+} GameTacticalShape;
 
 typedef struct GamePlayer {
     float x;
@@ -360,12 +367,21 @@ typedef struct GameState {
     int shootout_score[2];
     int shootout_kicks[2];
     int shootout_winner;
+    /* #601 FRC 2025 tactical AI: off (0) by default in deterministic baseline traces */
+    int tactical_ai;
+    int tactical_shape[2];  /* GameTacticalShape per team */
+    float team_possession_time[2];
+    float team_tackle_time[2];
+    int team_tackle_plan[2];
+    int cpu_wides[2];
     /* Notification only; ball flight is already authoritative in game state. */
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
 
 void game_init(GameState *game);
+void game_set_tactical_shape(GameState *game, int team, int shape);
+const char *game_tactical_shape_name(int shape);
 void game_start_half(GameState *game, int half);
 void game_start_extra_time(GameState *game, int et_period);
 void game_start_shootout(GameState *game);

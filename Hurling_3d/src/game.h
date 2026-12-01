@@ -159,7 +159,14 @@ typedef struct GameInput {
     int jockey;             /* v3.4: hold to shadow the carrier, goal-side, without sprinting in */
     int kickout_plan;       /* 0 keep, 1 short, 2 long middle, 3 wing */
     int press_height;       /* 0 keep, 1 drop off, 2 zonal, 3 press up on a kick-out */
+    int tactical_shape;     /* #596: 0 keep, 1 traditional, 2 sweeper, 3 press */
 } GameInput;
+
+typedef enum GameTacticalShape {
+    GAME_TACTIC_TRADITIONAL = 0,
+    GAME_TACTIC_SWEEPER = 1,
+    GAME_TACTIC_PRESS = 2
+} GameTacticalShape;
 
 typedef struct GamePlayer {
     float x;
@@ -312,6 +319,13 @@ typedef struct GameState {
     int shootout_score[2];
     int shootout_kicks[2];
     int shootout_winner;
+    /* #596 inter-county tactical AI: off (0) by default in unit tests */
+    int tactical_ai;
+    int tactical_shape[2];  /* GameTacticalShape per team */
+    float team_possession_time[2];
+    float team_tackle_time[2];
+    int team_tackle_plan[2];
+    int cpu_wides[2];
     void (*on_release)(struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
@@ -319,6 +333,8 @@ typedef struct GameState {
 HurlingRoleProfile game_role_profile(int player_index);
 HurlingCountyProfile game_county_profile(int county_index);
 void game_init(GameState *game);
+void game_set_tactical_shape(GameState *game, int team, int shape);
+const char *game_tactical_shape_name(int shape);
 void game_start_half(GameState *game, int half);
 void game_start_extra_time(GameState *game, int et_period);
 void game_start_shootout(GameState *game);
