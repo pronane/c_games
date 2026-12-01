@@ -54,3 +54,7 @@ it('summarizes all frames and fields while retaining strict rejection', () => {
   expect(r.stdout).toContain('"maxAbsoluteDelta":5');
   expect(r.stdout).toContain('"tick":1080');
 });
+
+it('rejects partial expanded camera evidence instead of dropping it',()=>{
+  expect(check(dir=>changeState(dir,'cameraProjection',Array(16).fill(0))).status).not.toBe(0);
+});
