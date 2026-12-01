@@ -74,6 +74,10 @@ typedef enum GameEvent {
     GAME_EVENT_SHOOTOUT,        /* still level after extra time: 65m shootout */
     GAME_EVENT_SHOOTOUT_WIN,    /* shootout winner decided */
     GAME_EVENT_THROW_IN_FOUL,   /* early entry across 45m throw-in zone */
+    GAME_EVENT_HOOK,            /* #595 legal hurley-on-hurley hook */
+    GAME_EVENT_BLOCK_DOWN,      /* #595 legal hurley block-down on strike/shot */
+    GAME_EVENT_AIR_BAT,         /* #595 mid-air bat / double on airborne sliotar */
+    GAME_EVENT_GROUND_PULL,     /* #595 first-time pull along the turf */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -106,7 +110,8 @@ typedef enum GameAction {
     GAME_ACT_TACKLE,
     GAME_ACT_DIVE,
     GAME_ACT_CATCH,
-    GAME_ACT_HOOK,          /* special move: swinging punch - straight red   */
+    GAME_ACT_HOOK,          /* legal hurley hook (or special punch foul)    */
+    GAME_ACT_BLOCK,         /* #595 legal hurley block-down                 */
     GAME_ACT_HEAD_HIT,      /* special move: head butt - straight red        */
     GAME_ACT_TRIP,          /* cynical trip / pull-down (black card)         */
     GAME_ACT_FALL,          /* fouled player knocked to the ground           */
@@ -326,6 +331,7 @@ typedef struct GameState {
     float team_tackle_time[2];
     int team_tackle_plan[2];
     int cpu_wides[2];
+    int last_lift_type;     /* #595: 0 none, 1 roll lift, 2 jab lift */
     void (*on_release)(struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
