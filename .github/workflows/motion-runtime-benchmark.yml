@@ -5,9 +5,13 @@ on:
       - 'docs/architecture/baselines/motion_runtime.c'
       - 'docs/architecture/baselines/motion_authored.c'
       - 'aussies_rules_3d/tests/authoredMotionBenchmark.spec.ts'
-      - 'aussies_rules_3d/public/assets/afl_motion_features.json'
+      - 'aussies_rules_3d/public/assets/**'
+      - 'Gaelic_Football_3d/assets/models/**'
       - 'aussies_rules_3d/tests/motionRuntimeBenchmark.spec.ts'
       - 'shared/arena_motion/**'
+      - 'sprite_forge/game_packs/**'
+      - 'sprite_forge/motion_library/**'
+      - 'sprite_forge/motion_library_owned/**'
       - '.github/workflows/motion-runtime-benchmark.yml'
   workflow_dispatch:
 permissions:
@@ -17,6 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate motion corpus quality and provenance gates
+        run: |
+          python3 shared/arena_motion/tests/test_manifest.py
+          python3 shared/arena_motion/tests/test_corpus_audit.py
+          python3 shared/arena_motion/corpus_audit.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

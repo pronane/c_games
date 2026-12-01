@@ -87,6 +87,32 @@ clean checkout so locally generated caches are not mistaken for shipped files.
 
 `evidence-recorded` only means a source ledger or producer documentation was
 located; it does not grant permission. All scoped entries remain blocked for
-new derived use in this inventory. Current loading and fallback behavior is
+new derived use in this inventory. Current loading and fallback behavior is unchanged.
+
+## Unified corpus audit (`corpus_audit.py`)
+
+Run `python3 shared/arena_motion/corpus_audit.py` (and `python3 shared/arena_motion/tests/test_corpus_audit.py`) to enforce all quality and provenance gates together:
+- Manifest SHA-256 verification, strict provenance (`licence_spdx`, `origin`, `source` non-empty and not `"unknown"`, `redistribution == "yes"`), keyframe timestamp monotonicity, finite bone transforms, and `[0, 1]` contact bounds.
+- 52-joint squad GLB rig verification (`rig_audit.py`), finite animation keyframe times/transforms, non-degenerate quaternions, and `in_place` locomotion pelvis displacement `< 0.05` m (no fabricated root motion).
+- Baked AFL feature table (`afl_motion_features.json` schema v2, 24-dim finite features, unit-norm trajectory directions, unique `(clipId, frameIndex, category, ballState, styleTag)` row keys, `contactFraction` bounds, and `afl_owned_motion_sources.json` completeness).
+- Runtime inventory SHA-256 verification (`runtime_inventory.py`).
+
+## Corpus growth readiness (#384, #634)
+
+- **Minimum viable clip set**:
+  - *Locomotion*: `idle`, `walk`, `jog`, `sprint`/`run`, `sidestep`, `carry` (`run_ball`), plus authored turn/cut variants (`turn_l`, `turn_r`, `stop`).
+  - *Core sport actions*:
+    - Gaelic: `hand_pass`, `solo`, `bounce`, `kick_run`, `kick_place`, `kick_out`, `pickup`, `catch`, `tackle_reach`, `dive_save`.
+    - Hurling: `strike`, `hand_pass`, `solo_run`, `pickup`, `hook`, `block`, `catch`, `dive_save`.
+    - Aussie Rules: `drop_punt`, `handball`, `bounce`, `mark`/`speccy`, `pick_up`, `ruck_tap`, `snap`, `shepherd`, `smother`, `tackle`.
+- **New owned clip inclusion checklist**:
+  1. Verified contact frame / window in `[0, 1]` (`ball_contact_frac`, `hit_start_frac..hit_end_frac`) or explicit `-1.0` (`AM_NO_CONTACT`).
+  2. Leg/knee sanity verified (`newly_overextended == 0` and no backward knee pole in `motion_headless` / `legIk`).
+  3. Foot plant phase / non-sliding check (`am_contact_drift_sample`).
+  4. Root trajectory explicitly marked `"authored_planar"` (when `>= 0.05` m measured displacement) or `"in_place"` (never fabricated).
+  5. Explicit non-`"unknown"` `licence` (`spdx`, `origin`, `source`, `redistribution == "yes"`), pinned in `manifests/*.manifest.json` + `runtime_inventory.json`.
+- **Scaling & ABI extension point**:
+  - `AMDatabase` (`AM_DIMENSIONS = 24`) fixes the 24-dim row layout and hard filters (`clip`, `category`, `ball`, `action`). New owned clips or Arena FC packs (#384) add rows via `am_add` / `mm_add_trajectory` or append rows to schema-v2 JSON tables without breaking the C ABI or v3 `.gfmotion` cache for `in_place` clips.
+  - Current brute-force `am_search` is O(N) over candidate rows (`~0.028 ms` for 30 players x 138 rows in `motion_headless`, `1707` rows in AFL). Beyond a few thousand rows per hard-filter bucket, introduce a cluster/IVF index behind `am_search_if` without changing the caller contract.
 unchanged. This byte-level inventory is not a complete per-animation legal or
 retargeting audit. New derivation requires separate provenance review.

@@ -215,6 +215,47 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _is_finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _validate_clip_source_json(path: Path, cid: str) -> None:
+    try:
+        clip_data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManifestValidationError(f"Clip {cid!r} unreadable JSON {path}: {exc}") from exc
+    if not isinstance(clip_data, dict):
+        raise ManifestValidationError(f"Clip {cid!r} source JSON must be an object")
+    keys = clip_data.get("keys")
+    if not isinstance(keys, list) or not keys:
+        raise ManifestValidationError(f"Clip {cid!r} has empty or missing 'keys'")
+    prev_t = -1.0
+    for k_idx, entry in enumerate(keys):
+        if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+            raise ManifestValidationError(f"Clip {cid!r} malformed keyframe at index {k_idx}")
+        t, pose = entry[0], entry[1]
+        if not _is_finite_number(t) or float(t) < 0.0 or float(t) < prev_t:
+            raise ManifestValidationError(f"Clip {cid!r} non-monotonic or invalid keyframe time at {k_idx}: {t!r}")
+        prev_t = float(t)
+        if not isinstance(pose, dict) or not pose:
+            raise ManifestValidationError(f"Clip {cid!r} empty pose dict at keyframe {k_idx}")
+        for bone, val in pose.items():
+            if isinstance(val, bool) or isinstance(val, str):
+                continue
+            if isinstance(val, (list, tuple)):
+                for elem_idx, elem in enumerate(val):
+                    if bone == "ball" and elem_idx == 0 and isinstance(elem, str) and elem.strip():
+                        continue
+                    if not _is_finite_number(elem):
+                        raise ManifestValidationError(
+                            f"Clip {cid!r} non-finite bone transform {bone!r} at keyframe {k_idx}: {val!r}"
+                        )
+            elif not _is_finite_number(val):
+                raise ManifestValidationError(
+                    f"Clip {cid!r} non-finite pose value {bone!r} at keyframe {k_idx}: {val!r}"
+                )
+
+
 def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True,
                       repo_root: Path | None = None) -> None:
     if manifest.get("format") != MANIFEST_FORMAT:
@@ -238,13 +279,40 @@ def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True,
             raise ManifestValidationError(f"Clip {cid!r} sport_profile mismatch: {clip.get('sport_profile')!r}")
         if clip.get("root_motion") not in ("in_place", "authored_planar"):
             raise ManifestValidationError(f"Clip {cid!r} invalid root_motion: {clip.get('root_motion')!r}")
-        if clip.get("root_motion") == "in_place" and float(clip.get("root_displacement_m", 0.0)) >= 0.05:
+        disp = clip.get("root_displacement_m", 0.0)
+        if not _is_finite_number(disp) or float(disp) < 0.0:
+            raise ManifestValidationError(f"Clip {cid!r} invalid root_displacement_m: {disp!r}")
+        if clip.get("root_motion") == "in_place" and float(disp) >= 0.05:
             raise ManifestValidationError(f"Clip {cid!r} claims in_place with >=0.05m displacement")
-        if float(clip.get("duration_s", 0.0)) <= 0.0:
-            raise ManifestValidationError(f"Clip {cid!r} must have positive duration_s")
-        suc = float(clip.get("seconds_until_contact", -1.0))
-        if suc < 0.0:
-            raise ManifestValidationError(f"Clip {cid!r} has negative seconds_until_contact: {suc}")
+        frames = clip.get("frames", 0)
+        fps = clip.get("fps", 0.0)
+        dur = clip.get("duration_s", 0.0)
+        if not isinstance(frames, int) or isinstance(frames, bool) or frames <= 0:
+            raise ManifestValidationError(f"Clip {cid!r} must have positive integer frames: {frames!r}")
+        if not _is_finite_number(fps) or float(fps) <= 0.0:
+            raise ManifestValidationError(f"Clip {cid!r} must have positive finite fps: {fps!r}")
+        if not _is_finite_number(dur) or float(dur) <= 0.0:
+            raise ManifestValidationError(f"Clip {cid!r} must have positive finite duration_s: {dur!r}")
+        suc = clip.get("seconds_until_contact", -1.0)
+        if not _is_finite_number(suc) or float(suc) < 0.0 or float(suc) > max(float(dur), NO_CONTACT_SENTINEL_S) + 1e-3:
+            raise ManifestValidationError(f"Clip {cid!r} out-of-bounds seconds_until_contact: {suc!r}")
+        ev = clip.get("events")
+        if not isinstance(ev, dict):
+            raise ManifestValidationError(f"Clip {cid!r} missing events dict")
+        bc = ev.get("ball_contact_frac", -1.0)
+        hs = ev.get("hit_start_frac", -1.0)
+        he = ev.get("hit_end_frac", -1.0)
+        if not _is_finite_number(bc) or (float(bc) != -1.0 and not (0.0 <= float(bc) <= 1.0)):
+            raise ManifestValidationError(f"Clip {cid!r} out-of-bounds ball_contact_frac: {bc!r}")
+        if not _is_finite_number(hs) or (float(hs) != -1.0 and not (0.0 <= float(hs) <= 1.0)):
+            raise ManifestValidationError(f"Clip {cid!r} out-of-bounds hit_start_frac: {hs!r}")
+        if not _is_finite_number(he) or (float(he) != -1.0 and not (0.0 <= float(he) <= 1.0)):
+            raise ManifestValidationError(f"Clip {cid!r} out-of-bounds hit_end_frac: {he!r}")
+        if float(hs) >= 0.0 and float(he) >= 0.0 and float(he) < float(hs):
+            raise ManifestValidationError(f"Clip {cid!r} hit_end_frac < hit_start_frac: {hs}..{he}")
+        steps = ev.get("footsteps_frac", [])
+        if not isinstance(steps, list) or any(not _is_finite_number(s) or not (0.0 <= float(s) <= 1.0) for s in steps):
+            raise ManifestValidationError(f"Clip {cid!r} invalid footsteps_frac: {steps!r}")
 
         if repo_root is not None:
             relative = clip.get("clip_path", "")
@@ -256,6 +324,7 @@ def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True,
                     raise ManifestValidationError(f"Clip {cid!r} has invalid source path: {relative!r}")
                 if digest != _sha256(path):
                     raise ManifestValidationError(f"Clip {cid!r} SHA-256 mismatch or missing hash: {relative}")
+                _validate_clip_source_json(path, str(cid))
             elif digest:
                 raise ManifestValidationError(f"Clip {cid!r} has a hash without a source file")
 
@@ -267,7 +336,8 @@ def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True,
             origin = str(prov.get("origin") or "").strip()
             source = str(prov.get("source") or "").strip()
             redist = str(prov.get("redistribution") or "").strip().lower()
-            if not spdx or not origin or not source:
+            if (not spdx or not origin or not source or
+                    spdx.lower() == "unknown" or origin.lower() == "unknown" or source.lower() == "unknown"):
                 raise ManifestValidationError(
                     f"Clip {cid!r} rejected: incomplete provenance/licence (spdx={spdx!r}, origin={origin!r})"
                 )

@@ -30,6 +30,8 @@ jobs:
           python3 shared/arena_motion/rig_audit.py
           python3 shared/arena_motion/tests/test_runtime_inventory.py
           python3 shared/arena_motion/runtime_inventory.py
+          python3 shared/arena_motion/tests/test_corpus_audit.py
+          python3 shared/arena_motion/corpus_audit.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

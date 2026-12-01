@@ -35,14 +35,14 @@ Run the portable and Gaelic adapter tests with `make -C Gaelic_Football_3d test`
 
 ## Current integration limits
 
-The Gaelic adapter uses foot features to hard-filter the selected gait. For
-handpass and solo it also uses the contact-time feature and action/ball/limb
-filters, with a predicate to reject entries that cannot reach the deadline. Its
-in-place GLB does not contain real root trajectories; no fabricated trajectory
-is passed off as captured motion. The 24-dimensional trajectory query has unit
-tests but is **not live in Gaelic**. The optional v2 cache includes handpass
-and solo entry metadata. More action and trajectory metadata, additional licensed
-clips, and visual/performance validation remain future work. See
+The Gaelic adapter now enables full 24-dimensional `am_init` weights and
+queries 0.2/0.4/0.6 s damped-pursuit trajectories via `am_build_features` and
+`mm_search_trajectory` by default (`--no-trajectory-match` opts out to 8-dim
+foot-only matching for A/B comparison). Its in-place GLB still contains zero
+root trajectories so no fabricated trajectory is passed off as captured motion.
+The optional v3 cache includes handpass and solo entry metadata. Corpus quality
+and provenance gates live in `manifest.py`, `rig_audit.py`,
+`runtime_inventory.py`, and `corpus_audit.py`. See
 `Gaelic_Football_3d/MOTION_MATCHING.md`.
 
 `am_smooth` is a frame-rate-independent exponential scalar approach suitable
