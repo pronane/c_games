@@ -24,6 +24,9 @@ TARGET := hurling_3d
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
+$(TARGET): src/main.c $(SIM_LIB) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
+	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
+
 build/sim:
 	mkdir -p build/sim
 
@@ -55,9 +58,6 @@ $(SIM_LIB): $(SIM_OBJS)
 	$(AR) rcs $@ $^
 
 sim-lib: $(SIM_LIB)
-
-$(TARGET): src/main.c $(SIM_LIB) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
-	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 test: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
