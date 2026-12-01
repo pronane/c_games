@@ -374,6 +374,12 @@ typedef struct GameState {
     float team_tackle_time[2];
     int team_tackle_plan[2];
     int cpu_wides[2];
+    /* #603 wind simulation (0 off in deterministic baseline traces) & scorer stats */
+    int wind_enabled;
+    float wind_x, wind_z;
+    int player_goals[2][GAME_TEAM_SIZE];
+    int player_points[2][GAME_TEAM_SIZE];
+    int player_two_pointers[2][GAME_TEAM_SIZE];
     /* Notification only; ball flight is already authoritative in game state. */
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
@@ -431,5 +437,7 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
                                 GaaWeatherMode weather,
                                 float match_clock, float crowd_excite,
                                 GaaRenderSnapshot *out);
+void game_set_wind(GameState *game, float wind_x, float wind_z);
+uint32_t game_state_hash(const GameState *game);
 
 #endif

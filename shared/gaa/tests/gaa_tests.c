@@ -1,6 +1,8 @@
 #include "../gaa_common.h"
 #include "../gaa_render_tier.h"
 #include "../gaa_presentation.h"
+#include "../gaa_season.h"
+#include "../gaa_netplay.h"
 
 #include <assert.h>
 #include <math.h>
@@ -144,6 +146,77 @@ static void test_presentation_abi(void)
     assert(calls == 1);
 }
 
+static void test_season_and_netplay(void)
+{
+    GaaSeasonState s, loaded;
+    int h = -1, a = -1;
+    char lbl[64] = { 0 };
+    int pg[2][GAA_TEAM_SIZE] = {{0}}, pp[2][GAA_TEAM_SIZE] = {{0}}, pt[2][GAA_TEAM_SIZE] = {{0}};
+    char buf[16384];
+    GaaLeagueRow table[GAA_TEAM_COUNT];
+    GaaScorerStat top[8];
+
+    /* 1. League mode: play 6 rounds + final and verify standings + 2-pointer tallies + save/load. */
+    gaa_season_init(&s, 1, 2, 12345u);
+    s.active_mode = GAA_SEASON_LEAGUE;
+    for (int r = 0; r < GAA_SEASON_LEAGUE_ROUNDS; r++) {
+        assert(gaa_season_next_fixture(&s, &h, &a, lbl, sizeof lbl) == 1);
+        int user_side = (h == s.user_county) ? 0 : 1;
+        memset(pg, 0, sizeof pg); memset(pp, 0, sizeof pp); memset(pt, 0, sizeof pt);
+        pg[user_side][13] = 1;
+        pp[user_side][10] = 6;
+        pt[user_side][10] = 2; /* two 2-pointers */
+        gaa_season_record_match(&s, h, a,
+                                user_side == 0 ? 1 : 0, user_side == 0 ? 12 : 8, user_side == 0 ? 2 : 0,
+                                user_side == 1 ? 1 : 0, user_side == 1 ? 12 : 8, user_side == 1 ? 2 : 0,
+                                pg, pp, pt);
+    }
+    assert(s.league_round == GAA_SEASON_LEAGUE_ROUNDS);
+    gaa_season_league_table(&s, table);
+    assert(table[0].county == 2);
+    assert(table[0].league_points == 12);
+    assert(table[0].two_pointers_for == 12);
+    assert(gaa_season_next_fixture(&s, &h, &a, lbl, sizeof lbl) == 1);
+    assert(strstr(lbl, "Final") != NULL);
+    gaa_season_record_match(&s, h, a, h == 2 ? 2 : 0, h == 2 ? 14 : 9, h == 2 ? 1 : 0,
+                            a == 2 ? 2 : 0, a == 2 ? 14 : 9, a == 2 ? 1 : 0, pg, pp, pt);
+    assert(s.league_champion == 2 && s.league_titles == 1);
+
+    /* 2. Championship bracket progression through All-Ireland Final. */
+    s.active_mode = GAA_SEASON_CHAMPIONSHIP;
+    for (int step = 0; step < GAA_CHAMP_ROUNDS; step++) {
+        if (gaa_season_next_fixture(&s, &h, &a, lbl, sizeof lbl)) {
+            int us = (h == s.user_county) ? 0 : 1;
+            gaa_season_record_match(&s, h, a, us == 0 ? 2 : 0, us == 0 ? 15 : 10, 0,
+                                    us == 1 ? 2 : 0, us == 1 ? 15 : 10, 0, pg, pp, pt);
+        } else {
+            assert(gaa_season_sim_round(&s) == 1);
+        }
+    }
+    assert(s.champ_round == GAA_CHAMP_ROUNDS);
+    assert(s.champ_champion == 2 && s.all_ireland_titles == 1);
+
+    /* 3. Top scorers & save/load round-trip. */
+    int nt = gaa_season_top_scorers(&s, top, 8);
+    assert(nt >= 2 && top[0].county == 2);
+    assert(gaa_season_save_text(&s, buf, sizeof buf) == 1);
+    assert(gaa_season_load_text(&loaded, buf) == 1);
+    assert(loaded.league_champion == s.league_champion);
+    assert(loaded.champ_champion == s.champ_champion);
+    assert(loaded.total_two_pointers == s.total_two_pointers);
+    assert(loaded.scorers[2 * GAA_TEAM_SIZE + 10].two_pointers == s.scorers[2 * GAA_TEAM_SIZE + 10].two_pointers);
+
+    /* 4. Netplay input packing/unpacking & deterministic hash helper. */
+    uint16_t bits = gaa_net_pack_fields(0.8f, -0.8f, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0);
+    float mx = 0, mz = 0, pw = 0;
+    int sp = 0, hp = 0, kk = 0, kl = 0, kln = 0, so = 0, pk = 0, tk = 0, jk = 0, sw = 0, hf = 0, sx = 0;
+    gaa_net_unpack_fields(bits, &mx, &mz, &pw, &sp, &hp, &kk, &kl, &kln, &so, &pk, &tk, &jk, &sw, &hf, &sx);
+    assert(mx > 0.6f && mz < -0.6f && sp == 1 && kk == 1 && so == 1 && jk == 1 && hf == 1 && hp == 0 && pw > 0.5f);
+    uint32_t h1 = gaa_fnv_f32(gaa_fnv_i32(2166136261u, 42), 12.3456f);
+    uint32_t h2 = gaa_fnv_f32(gaa_fnv_i32(2166136261u, 42), 12.34561f);
+    assert(h1 == h2);
+}
+
 int main(void)
 {
     test_carry_steps_and_ring();
@@ -151,6 +224,7 @@ int main(void)
     test_cards_dissent_and_scoring();
     test_render_tiers();
     test_presentation_abi();
+    test_season_and_netplay();
     puts("Shared GAA rules tests passed.");
     return 0;
 }

@@ -66,6 +66,8 @@ static void pump(Client *c, int target)
 int main(int argc, char **argv)
 {
     const char *url = argc > 1 ? argv[1] : "ws://127.0.0.1:3000/egyptian";
+    const char *pickA = argc > 2 ? argv[2] : "2";
+    const char *pickB = argc > 3 ? argv[3] : "5";
     const int target = 600, dropAt = 200;
     Client a = { Np_New(url, "test-a"), {0}, 11, false, false, "A" };
     Client b = { Np_New(url, "test-b"), {0}, 22, false, false, "B" };
@@ -75,8 +77,8 @@ int main(int argc, char **argv)
     CHECK(Np_State(a.np)->room[0], "A got no room");
     printf("room %s\n", Np_State(a.np)->room);
     Np_Join(b.np, Np_State(a.np)->room);
-    Np_Pick(a.np, "2");
-    Np_Pick(b.np, "5");
+    Np_Pick(a.np, pickA);
+    Np_Pick(b.np, pickB);
     Np_Ready(a.np, true);
     Np_Ready(b.np, true);
 
