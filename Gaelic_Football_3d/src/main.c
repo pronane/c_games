@@ -1878,6 +1878,8 @@ static int lastCarriedTeam = -1, lastCarriedPlayer = -1, kickReleaseAssist;
 static double lastCarriedTime;
 static GAReleaseVisual releaseVisual;
 /* Active only in the explicitly requested real-input carry review fixture. */
+static void motionBad(const char *msg);
+static int bounceReview, bouncePoseSamples, bounceActionSamples;
 static int carryReviewActive, carryReviewFrame, carryReviewSamples, carryReviewReleases;
 
 static float poseYaw(const AnimState *s, const GamePlayer *p)
@@ -3545,6 +3547,28 @@ static void drawWorld(float dt)
             ++carryReviewSamples;
         }
     }
+    if (bounceReview && carryReviewFrame >= 74 && carryReviewFrame <= 125) {
+        const GamePlayer *p = &game.players[0][9];
+        const AnimState *s = &as[9];
+        int drawn = poseDrawnThisFrame(s) && boneHandL >= 0 && boneHandR >= 0;
+        printf("BOUNCE_REVIEW state frame=%d action=%d time=%.4f holder=%d/%d flight=%d steps=%d\n",
+               carryReviewFrame, p->action, p->action_time, game.ball_team, game.ball_player,
+               game.ball.in_flight, game.steps_carried);
+        if (p->action == GAME_ACT_BOUNCE) {
+            ++bounceActionSamples;
+            if (game.ball_team != 0 || game.ball_player != 9 || game.ball.in_flight)
+                motionBad("bounce fixture did not retain authoritative possession");
+        }
+        if (drawn) {
+            float yaw = poseYaw(s, p);
+            Vector3 l = boneWorld(s, boneHandL, p->x, p->z, yaw);
+            Vector3 r = boneWorld(s, boneHandR, p->x, p->z, yaw);
+            printf("BOUNCE_REVIEW pose frame=%d clip=%d ball=%.4f,%.4f,%.4f left_wrist=%.4f,%.4f,%.4f right_wrist=%.4f,%.4f,%.4f (render_only)\n",
+                   carryReviewFrame, s->poseClip, ballDrawPos.x, ballDrawPos.y, ballDrawPos.z,
+                   l.x, l.y, l.z, r.x, r.y, r.z);
+            if (p->action == GAME_ACT_BOUNCE) ++bouncePoseSamples;
+        }
+    }
     drawBallLit(ballDrawPos);
     drawWeatherFX(cam, (float)GetTime());
 }
@@ -4377,7 +4401,10 @@ static GameInput carryReviewInput(int frame)
     GameInput in = {0};
     if (frame >= 31 && frame <= 60) in.move_x = .55f;
     if (frame >= 61 && frame <= 75) { in.move_x = 1.0f; in.sprint = 1; }
-    in.handpass = frame == 76;
+    if (bounceReview) {
+        in.bounce = frame == 76;
+        if (frame >= 76 && frame <= 90) in.move_x = .55f;
+    } else in.handpass = frame == 76;
     return in;
 }
 static void shotScriptCarryReview(int frame, int *state, int *introDemo)
@@ -4387,7 +4414,11 @@ static void shotScriptCarryReview(int frame, int *state, int *introDemo)
         gfxQuality = 1; camMode = 5; camSide = 0; camHands = 1; camGripReview = 1;
         showPerf = 0; simPad(1); game.enforce_three_v_three = 0;
         scenarioCarry(0, 9, 70.0f, 42.0f);
-        carryReviewActive = 1; carryReviewSamples = carryReviewReleases = 0;
+        bounceReview = getenv("GF_BOUNCE_REVIEW") != NULL;
+        bouncePoseSamples = bounceActionSamples = 0;
+        carryReviewActive = !bounceReview; carryReviewSamples = carryReviewReleases = 0;
+        if (bounceReview) printf("BOUNCE_REVIEW begin clip=%d duration=%.6f\n",
+                                 ACTION_CLIPS[GAME_ACT_BOUNCE].clip, game_action_duration(GAME_ACT_BOUNCE));
         printf("CARRY_REVIEW begin handpass_contact=%.6f duration=%.6f\n",
                game_action_contact(GAME_ACT_HANDPASS), game_action_duration(GAME_ACT_HANDPASS));
     }
@@ -4405,7 +4436,12 @@ static void shotScriptCarryReview(int frame, int *state, int *introDemo)
         if (p->x < 75.0f || p->movement < .9f || game.ball_team != 0 || game.ball_player != 9)
             motionBad("carry approach did not retain possession and sprint");
     }
-    if (frame == 150) {
+    if (frame == 150 && bounceReview) {
+        printf("BOUNCE_REVIEW end action_samples=%d pose_samples=%d\n", bounceActionSamples, bouncePoseSamples);
+        if (bounceActionSamples < 2 || bouncePoseSamples != bounceActionSamples || game.players[0][9].action == GAME_ACT_BOUNCE)
+            motionBad("bounce review missing complete action or drawn pose samples");
+        fflush(stdout); motionDone = 1;
+    } else if (frame == 150) {
         printf("CARRY_REVIEW end releases=%d samples=%d\n", carryReviewReleases, carryReviewSamples);
         if (carryReviewReleases != 1 || carryReviewSamples < 4) motionBad("carry review missing release or drawn pose samples");
         fflush(stdout); motionDone = 1;
