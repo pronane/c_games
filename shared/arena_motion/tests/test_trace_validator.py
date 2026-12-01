@@ -172,7 +172,32 @@ def test_separate_default_and_fallback_reports() -> None:
         assert json.loads(r_fb.read_text())["mode"] == "fallback"
 
 
+def test_nonfinite_values_fail_closed() -> None:
+    for value in (float('nan'), float('inf'), float('-inf')):
+        for stream in ('client_events', 'render_samples'):
+            trace = _make_valid_trace()
+            trace[stream][0]['sim_time'] = value
+            report = TV.validate_trace(trace)
+            assert not report['valid']
+            assert any('non-finite' in error for error in report['errors'])
+            json.dumps(report, allow_nan=False)
+        for key in ('actor_pos', 'prop_pos'):
+            trace = _make_valid_trace()
+            trace['render_samples'][0][key][0] = value
+            assert not TV.validate_trace(trace)['valid']
+        trace = _make_valid_trace()
+        trace['render_samples'][0]['joints']['right_wrist'][0] = value
+        assert not TV.validate_trace(trace)['valid']
+        trace = _make_valid_trace()
+        trace['expectations']['max_time_skew_s'] = value
+        assert not TV.validate_trace(trace)['valid']
+        trace = _make_valid_trace()
+        trace['expectations']['contact_windows'][0]['max_dist_m'] = value
+        assert not TV.validate_trace(trace)['valid']
+
+
 if __name__ == "__main__":
+    test_nonfinite_values_fail_closed()
     test_valid_trace_passes()
     test_boundary_separation_enforced()
     test_alignment_dropped_and_duplicate_samples()

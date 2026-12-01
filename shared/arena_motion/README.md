@@ -160,3 +160,19 @@ that variable the existing temporary-directory behaviour is preserved. Gaelic
 motion CI builds both clients, requires this smoke, and archives
 `shared-capture-default-fallback` with exact-head provenance and metric notices.
 This remains headless `ci_proxy_verified` evidence, not GPU/human sign-off.
+
+### Current programme routing
+
+Live issue resync: #635 is the programme; #634, #636 and #641 are now closed.
+#645 is the open trajectory/corpus/Meshy–Sprite Forge export workstream, feeding
+#637/#638 and #639. Do not treat the closed #634 scope as the whole of #645:
+authentic source trajectories, contact coverage, a validated in-game re-export
+and referenced visual comparisons still need their own evidence. Do not reopen
+or close issues merely because this routing note changed. #647 is the focused
+capture-failure hardening follow-up, not an asset-generation/trajectory PR.
+
+Trace validation rejects non-finite numeric values anywhere in the input,
+including joint positions, times and client thresholds. Python accepts NaN and
+Infinity when decoding JSON; they must not bypass timing/distance comparisons.
+Failure reports remain serializable as strict JSON. No schema version change,
+threshold relaxation, fabricated observations or production fallback changes.

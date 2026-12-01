@@ -26,6 +26,26 @@ def validate_trace(trace):
     if trace.get("schema_version") != SCHEMA_VERSION:
         errors.append(f"unexpected schema_version: {trace.get('schema_version')!r} != {SCHEMA_VERSION!r}")
 
+    # Python's JSON parser accepts NaN/Infinity. They must never bypass skew or
+    # contact thresholds, including inside client expectations and joint arrays.
+    def nonfinite_paths(value, path="trace"):
+        if isinstance(value, float) and not math.isfinite(value):
+            yield path
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                yield from nonfinite_paths(item, f"{path}.{key}")
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                yield from nonfinite_paths(item, f"{path}[{index}]")
+
+    invalid_numbers = list(nonfinite_paths(trace))
+    if invalid_numbers:
+        return {"schema_version": SCHEMA_VERSION,
+                "client": trace.get("client", ""), "scenario": trace.get("scenario", ""),
+                "mode": trace.get("mode", ""), "valid": False,
+                "errors": [f"non-finite number at {path}" for path in invalid_numbers],
+                "warnings": [], "metrics": {"client_event_count": 0, "render_sample_count": 0}}
+
     client = trace.get("client", "")
     scenario = trace.get("scenario", "")
     mode = trace.get("mode", "")
