@@ -1,5 +1,6 @@
 #include "../gaa_common.h"
 #include "../gaa_render_tier.h"
+#include "../gaa_presentation.h"
 
 #include <assert.h>
 #include <math.h>
@@ -107,12 +108,49 @@ static void test_render_tiers(void)
     assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).wetness > 0.8f);
 }
 
+static int mock_render_frame(void *ctx, const GaaRenderSnapshot *snap, const GaaRenderConfig *cfg)
+{
+    int *calls = (int *)ctx;
+    if (!snap || !cfg) return 0;
+    (*calls)++;
+    return snap->sport == GAA_SPORT_HURLING ? 11 : 22;
+}
+
+static void test_presentation_abi(void)
+{
+    GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_BROADCAST);
+    GaaRenderSnapshot snap;
+    int calls = 0;
+    GaaPresentationBackend backend = {
+        GAA_PRESENTATION_ABI_VERSION,
+        "mock-nextgen",
+        &calls,
+        mock_render_frame
+    };
+
+    gaa_render_snapshot_init(&snap, GAA_SPORT_HURLING, 1.5f, GAA_WEATHER_FLOODLIGHT, &cfg);
+    assert(snap.abi_version == GAA_PRESENTATION_ABI_VERSION);
+    assert(snap.struct_size == sizeof(GaaRenderSnapshot));
+    assert(snap.alpha == 1.0f);
+    assert(snap.weather == GAA_WEATHER_FLOODLIGHT);
+    assert(snap.tier == GAA_RENDER_TIER_BROADCAST);
+    assert(gaa_render_snapshot_valid(&snap) == 1);
+    assert(gaa_presentation_submit(&backend, &snap, &cfg) == 11);
+    assert(calls == 1);
+
+    snap.abi_version = 999u;
+    assert(gaa_render_snapshot_valid(&snap) == 0);
+    assert(gaa_presentation_submit(&backend, &snap, &cfg) == 0);
+    assert(calls == 1);
+}
+
 int main(void)
 {
     test_carry_steps_and_ring();
     test_rectangles_zones_and_tackle();
     test_cards_dissent_and_scoring();
     test_render_tiers();
+    test_presentation_abi();
     puts("Shared GAA rules tests passed.");
     return 0;
 }

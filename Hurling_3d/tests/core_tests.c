@@ -1571,6 +1571,25 @@ int main(void)
     test_hurling_advantage_play_on_and_callback();
     test_hurling_fixed_60hz_step_and_two_human_teams();
     test_hurling_county_and_role_profiles();
+    {
+        GameState game;
+        GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_BROADCAST);
+        GaaRenderSnapshot snap;
+        game_init(&game);
+        game.team_goals[0] = 2;
+        game.team_points[0] = 14;
+        game.ball_team = 0;
+        game.ball_player = 9;
+        game.ball_on_hurley = 1;
+        game_build_render_snapshot(&game, 0.5f, &cfg, GAA_WEATHER_RAIN, 123.5f, 0.75f, &snap);
+        assert(gaa_render_snapshot_valid(&snap));
+        assert(snap.sport == GAA_SPORT_HURLING);
+        assert(snap.team_goals[0] == 2 && snap.team_points[0] == 14);
+        assert(snap.ball.on_hurley == 1);
+        assert(snap.players[0][9].has_ball == 1);
+        assert(snap.weather == GAA_WEATHER_RAIN);
+        assert(snap.tier == GAA_RENDER_TIER_BROADCAST);
+    }
     puts("Core game tests passed.");
     return 0;
 }

@@ -2,8 +2,15 @@
 # make RAYLIB_DIR=/path/to/raylib   (dir containing include/ and lib/, or raylib/src)
 # make test (rules-engine unit tests) / make run / make shots (headless screenshot run; needs a display or Xvfb)
 CC ?= gcc
+AR ?= ar
 RAYLIB_DIR ?=
 CFLAGS := -std=c99 -O2 -Wall -Wextra
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
+SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core
+SIM_LIB := build/libgaelic_sim.a
+SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/arena_motion/arena_motion.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
+SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/arena_motion.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o
+
 ifneq ($(RAYLIB_DIR),)
 CFLAGS += -I$(RAYLIB_DIR)/include -I$(RAYLIB_DIR)
 LDFLAGS += -L$(RAYLIB_DIR)/lib -L$(RAYLIB_DIR)
@@ -16,11 +23,52 @@ TARGET := gaelic_football
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c src/meshy_clips.h src/game.c src/shared_adapter.c src/shared_adapter.h src/motion_match.c src/motion_match.h src/motion_cache.c src/motion_cache.h src/action_motion.c src/action_motion.h src/release_visual.c src/release_visual.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_common.h ../shared/gaa/gaa_rules.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/sports_core/goal_defence.c ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/sports_sim_adapter.h src/game.h src/stadium.c src/sfx.c src/pad.c
-	$(CC) $(CFLAGS) -Isrc -I../shared/gaa -I../shared/sports_core src/main.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/arena_motion/arena_motion.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -o $@ $(LDFLAGS) $(LIBS)
+build/sim:
+	mkdir -p build/sim
 
-test:
-	$(CC) -std=c99 -Isrc -I../shared/gaa -I../shared/sports_core tests/core_tests.c src/game.c src/shared_adapter.c ../shared/gaa/gaa_common.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -lm -o core_tests && ./core_tests
+build/sim/game.o: src/game.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/game.c -o $@
+
+build/sim/shared_adapter.o: src/shared_adapter.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/shared_adapter.c -o $@
+
+build/sim/motion_match.o: src/motion_match.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/motion_match.c -o $@
+
+build/sim/motion_cache.o: src/motion_cache.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/motion_cache.c -o $@
+
+build/sim/action_motion.o: src/action_motion.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/action_motion.c -o $@
+
+build/sim/release_visual.o: src/release_visual.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/release_visual.c -o $@
+
+build/sim/gaa_common.o: ../shared/gaa/gaa_common.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/gaa/gaa_common.c -o $@
+
+build/sim/arena_motion.o: ../shared/arena_motion/arena_motion.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/arena_motion/arena_motion.c -o $@
+
+build/sim/goal_defence.o: ../shared/sports_core/goal_defence.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/goal_defence.c -o $@
+
+build/sim/gaelic_keeper.o: ../shared/sports_core/gaelic_keeper.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/gaelic_keeper.c -o $@
+
+build/sim/sports_sim_adapter.o: ../shared/sports_core/sports_sim_adapter.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/sports_sim_adapter.c -o $@
+
+$(SIM_LIB): $(SIM_OBJS)
+	$(AR) rcs $@ $^
+
+sim-lib: $(SIM_LIB)
+
+$(TARGET): src/main.c src/meshy_clips.h $(SIM_LIB) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c
+	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
+
+test: $(SIM_LIB)
+	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c -lm -o gaa_tests && ./gaa_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/goal_defence_tests.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/aussie_goal_line.c ../shared/sports_core/sports_sim_adapter.c -lm -o goal_defence_tests && ./goal_defence_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/motion_tests.c src/motion_match.c ../shared/arena_motion/arena_motion.c -lm -o motion_tests && ./motion_tests
@@ -57,6 +105,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -f gaelic_football gaelic_football.exe core_tests core_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe motion_headless motion_headless.exe v2_*.png
+	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe motion_headless motion_headless.exe v2_*.png
 
-.PHONY: run shots test test-motion-model clean
+.PHONY: sim-lib run shots test test-motion-model clean

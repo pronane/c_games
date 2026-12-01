@@ -3384,3 +3384,67 @@ int game_radar_point(float x, float z, int attacking_team, int mode, float *u, f
     if (v) *v = clampf(nz, 0.0f, 1.0f);
     return inside;
 }
+
+void game_build_render_snapshot(const GameState *sim, float alpha,
+                                const GaaRenderConfig *cfg,
+                                GaaWeatherMode weather,
+                                float match_clock, float crowd_excite,
+                                GaaRenderSnapshot *out)
+{
+    int t, i;
+    if (!sim || !out) return;
+    gaa_render_snapshot_init(out, GAA_SPORT_GAELIC_FOOTBALL, alpha, weather, cfg);
+    out->match_clock = match_clock;
+    out->half = sim->half;
+    out->home_team = sim->home_team;
+    out->away_team = sim->away_team;
+    for (t = 0; t < 2; t++) {
+        out->team_goals[t] = sim->team_goals[t];
+        out->team_points[t] = sim->team_points[t];
+        out->team_two_pointers[t] = sim->team_two_pointers[t];
+        out->selected_player[t] = sim->team_selected[t];
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &sim->players[t][i];
+            GaaRenderPlayerSnapshot *dst = &out->players[t][i];
+            dst->x = p->x;
+            dst->z = p->z;
+            dst->facing_x = p->facing_x;
+            dst->facing_z = p->facing_z;
+            dst->movement = p->movement;
+            dst->jump_time = p->jump_time;
+            dst->action = p->action;
+            dst->action_time = p->action_time;
+            dst->stamina = p->stamina;
+            dst->grass_stain = 0.0f;
+            dst->yellow = p->yellow;
+            dst->black = p->black;
+            dst->off = p->off;
+            dst->selected = (t == 0 && i == sim->selected_player) ||
+                            (sim->human_team[t] && i == sim->team_selected[t]);
+            dst->has_ball = (sim->ball_team == t && sim->ball_player == i);
+        }
+    }
+    out->ball_team = sim->ball_team;
+    out->ball_player = sim->ball_player;
+    out->steps_carried = sim->steps_carried;
+    out->step_ring = game_step_ring(sim);
+    out->restart_pending = sim->restart_pending;
+    out->restart_type = sim->restart_type;
+    out->crowd_excitement = crowd_excite < 0.0f ? 0.0f : (crowd_excite > 1.0f ? 1.0f : crowd_excite);
+    out->ball.x = sim->ball.x;
+    out->ball.z = sim->ball.z;
+    out->ball.height = sim->ball.height;
+    out->ball.vx = sim->ball.velocity_x;
+    out->ball.vz = sim->ball.velocity_z;
+    out->ball.vy = sim->ball.velocity_y;
+    out->ball.in_flight = sim->ball.in_flight;
+    out->ball.on_hurley = 0;
+    out->referee.x = sim->referee.x;
+    out->referee.z = sim->referee.z;
+    out->referee.facing_x = sim->referee.facing_x;
+    out->referee.facing_z = sim->referee.facing_z;
+    out->referee.movement = sim->referee.movement;
+    out->referee.signal = sim->referee.signal;
+    out->referee.signal_time = sim->referee.signal_time;
+    out->referee.signal_dir = sim->referee.signal_dir;
+}
