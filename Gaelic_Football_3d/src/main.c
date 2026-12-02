@@ -125,7 +125,7 @@ static ModelAnimation *anims;
 static int animCount;
 static int clipIdx[C_COUNT];
 static int useMeshy = 1;      /* --no-meshy: keep the original clips for every action */
-static int lowKickReview;
+static int lowKickReview, kickShiftReview;
 static void initClipNames(void)
 {
     for (int k = C_MZ_0; k < C_COUNT; k++) {
@@ -147,6 +147,13 @@ static int applyMeshyActions(void)
         n++;
     }
     /* Review window around the provenance contact at 1.70 clip seconds. */
+    /* Review-only: play the same clip from 0.334 s earlier so the ground strike, not the follow-through,
+     * lands on the canonical release at 0.367 s. Span and rate are unchanged. */
+    if (kickShiftReview && ACTION_CLIPS[GAME_ACT_KICK].clip >= C_MZ_0) {
+        ACTION_CLIPS[GAME_ACT_KICK].start -= 0.334f;
+        if (ACTION_CLIPS[GAME_ACT_KICK].start < 0.0f) ACTION_CLIPS[GAME_ACT_KICK].start = 0.0f;
+        ACTION_CLIPS[GAME_ACT_KICK].end -= 0.334f;
+    }
     if (lowKickReview && C_MZ_LAST - C_MZ_0 >= MESHY_ACTION_COUNT && clipIdx[C_MZ_LAST] >= 0)
         ACTION_CLIPS[GAME_ACT_KICK] = (ActionClip){ C_MZ_LAST, 1.20f, 2.20f, 1.0f, 1 };
     return n;
@@ -5218,7 +5225,8 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         scenarioCarry(0, me, 70.0f, 42.0f);
         kickReviewReleases = 0; kickReviewStarted = 0;
         printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f\n",
-               ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" : (useMeshy ? "meshy" : "legacy"),
+               ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" :
+               (kickShiftReview ? "shift" : (useMeshy ? "meshy" : "legacy")),
                game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK));
     }
     for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
@@ -5720,6 +5728,8 @@ int main(int argc, char **argv)
 
     const char *lowReview = getenv("GF_KICK_REVIEW_LOW");
     lowKickReview = shotsMotion && getenv("GF_KICK_REVIEW") && lowReview && strcmp(lowReview, "1") == 0;
+    const char *shiftReview = getenv("GF_KICK_REVIEW_SHIFT");
+    kickShiftReview = shotsMotion && getenv("GF_KICK_REVIEW") && shiftReview && strcmp(shiftReview, "1") == 0;
     initClipNames();
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
     if (FileExists(playerGlb)) {
