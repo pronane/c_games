@@ -271,17 +271,17 @@ static const char *LIT_FS =
 "  vec3 h = normalize(l + v);\n"
 "  float basePow = uSpecWrap >= 1 ? 42.0 : 24.0;\n"
 "  if (effRole == 1) basePow = mix(92.0, 10.0, kitRough);\n"
-"  else if (effRole == 2) basePow = uPbrTier >= 1 ? 26.0 : 18.0;\n"
+"  else if (effRole == 2) basePow = uPbrTier >= 1 ? 14.0 : 12.0;\n"
 "  else if (effRole == 3) basePow = 44.0;\n"
 "  else if (effRole == 4) basePow = 128.0;\n"
-"  float specPow = mix(basePow, 96.0, uWetness * (effRole == 4 ? 0.0 : 1.0));\n"
+"  float specPow = (effRole == 2) ? mix(basePow, 22.0, uWetness) : mix(basePow, 96.0, uWetness * (effRole == 4 ? 0.0 : 1.0));\n"
 "  if (uPbrTier >= 1) {\n"
 "    float nVar = length(fwidth(n));\n"
 "    specPow = mix(specPow, 10.0, clamp(nVar * 2.2, 0.0, 0.85));\n"
 "  }\n"
 "  float specStr = (uSpecWrap >= 1 ? 0.22 : 0.08) + (isTurf ? uWetness*0.42 : uWetness*0.18);\n"
 "  if (effRole == 1) specStr = mix(0.32, 0.07, kitRough) + uWetness*0.24;\n"
-"  else if (effRole == 2) specStr = (uPbrTier >= 1 ? 0.24 : 0.14) + uWetness*0.22;\n"
+"  else if (effRole == 2) specStr = (uPbrTier >= 1 ? 0.08 : 0.05) + uWetness*0.06;\n"
 "  else if (effRole == 3) specStr = 0.36;\n"
 "  else if (effRole == 4) specStr = uPbrTier >= 1 ? 1.15 : 0.55;\n"
 "  float spec = pow(max(dot(n, h), 0.0), specPow) * specStr * sh * max(rawNdl, 0.0);\n"
@@ -291,11 +291,11 @@ static const char *LIT_FS =
 "    spec += pow(sqrt(max(1.0 - td*td, 0.0)), 42.0) * 0.22 * max(rawNdl + 0.2, 0.0);\n"
 "  }\n"
 "  float fres = pow(1.0 - max(dot(n, v), 0.0), isTurf ? 4.0 : 3.0);\n"
-"  float rim = fres * ((uSpecWrap >= 1 ? 0.18 : 0.11) + (isTurf ? uWetness*0.26 : uWetness*0.10));\n"
+"  float rim = fres * ((effRole == 2 ? 0.06 : (uSpecWrap >= 1 ? 0.18 : 0.11)) + (isTurf ? uWetness*0.26 : (effRole == 2 ? uWetness*0.04 : uWetness*0.10)));\n"
 "  vec3 sss = vec3(0.0);\n"
 "  if (effRole == 2 && uPbrTier >= 1) {\n"
 "    float sssWrap = pow(clamp(0.45 - rawNdl*0.45, 0.0, 1.0), 2.0);\n"
-"    sss = tex.rgb * vec3(0.95, 0.44, 0.32) * (0.24 * sssWrap + 0.12 * fres);\n"
+"    sss = tex.rgb * vec3(0.95, 0.44, 0.32) * (0.16 * sssWrap + 0.06 * fres);\n"
 "  }\n"
 "  vec3 floodCol = vec3(0.0);\n"
 "  if (uFloodlights >= 1) {\n"
@@ -305,6 +305,8 @@ static const char *LIT_FS =
 "    );\n"
 "    vec3 rDir = reflect(-v, n);\n"
 "    float puddle = isTurf ? smoothstep(0.25, 0.85, 0.5 + 0.5*sin(fragPosition.x*0.19)*cos(fragPosition.z*0.23)) : 0.0;\n"
+"    float nightBoost = clamp(1.15 - dot(sunColor, vec3(0.333)), 0.0, 0.85);\n"
+"    float pitchPool = smoothstep(105.0, 52.0, length(fragPosition.xz * vec2(0.75, 1.15)));\n"
 "    for (int ti = 0; ti < 4; ti++) {\n"
 "      vec3 toT = towers[ti] - fragPosition;\n"
 "      float distT = max(length(toT), 8.0);\n"
@@ -312,9 +314,10 @@ static const char *LIT_FS =
 "      float atten = clamp(120.0 / (distT + 45.0), 0.12, 0.95);\n"
 "      float tNdl = max(dot(n, tl), 0.0);\n"
 "      float tRim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * max(dot(tl, -v) + 0.35, 0.0);\n"
-"      vec3 tTint = vec3(0.92, 0.96, 1.06) * atten;\n"
-"      floodCol += tex.rgb * tTint * tNdl * (effRole > 0 ? 0.28 : 0.14);\n"
-"      floodCol += tTint * tRim * (effRole > 0 ? 0.34 : 0.10);\n"
+"      vec3 tTint = vec3(0.94, 0.97, 1.06) * atten;\n"
+"      float fGain = effRole > 0 ? (0.24 + 0.22*nightBoost) : (isTurf ? (0.18 + 0.34*nightBoost)*(0.35 + 0.65*pitchPool) : 0.10);\n"
+"      floodCol += tex.rgb * tTint * tNdl * fGain;\n"
+"      floodCol += tTint * tRim * (effRole == 2 ? 0.14 : (effRole > 0 ? 0.28 : 0.08));\n"
 "      if (isTurf && uWetness > 0.04) {\n"
 "        float ssr = pow(max(dot(rDir, tl), 0.0), mix(18.0, 54.0, puddle)) * uWetness * (0.28 + 0.55*puddle);\n"
 "        floodCol += tTint * ssr;\n"
@@ -495,15 +498,24 @@ SKIN_BONE_DECL \
 "       + vertexBoneWeights.z*boneMatrices[int(" SKIN_BONE_Z ")] + vertexBoneWeights.w*boneMatrices[int(" SKIN_BONE_W ")];\n" \
 "}\n"
 static const char *SKIN_VS = SKIN_COMMON
-"uniform float uTime; uniform float uClothFlutter;\n"
+"uniform float uTime; uniform float uClothFlutter; uniform int uKitPart;\n"
 "out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal; out float fragEmissive;\n"
 "out vec3 fragLocalPos; out vec3 fragLocalNormal;\n"
 "void main(){\n"
 "  vec3 lp = vertexPosition;\n"
 "  vec3 ln = normalize(vertexNormal);\n"
-"  if (uClothFlutter > 0.001) {\n"
+"  if (uKitPart == 1 && lp.y < 1.005) {\n"
+"    float tuck = smoothstep(1.005, 0.90, lp.y);\n"
+"    float xzLen = length(ln.xz);\n"
+"    if (xzLen > 0.04) lp.xz -= (ln.xz / xzLen) * (0.0085 * tuck);\n"
+"  } else if (uKitPart == 2 && lp.y > 0.88) {\n"
+"    float band = smoothstep(0.88, 0.99, lp.y);\n"
+"    float xzLen = length(ln.xz);\n"
+"    if (xzLen > 0.04) lp.xz += (ln.xz / xzLen) * (0.0050 * band);\n"
+"  }\n"
+"  if (uClothFlutter > 0.001 && uKitPart == 1) {\n"
 "    float slv = smoothstep(0.18, 0.42, abs(lp.x)) * smoothstep(0.92, 1.38, lp.y);\n"
-"    float hem = smoothstep(1.22, 0.86, lp.y) * smoothstep(0.62, 0.80, lp.y);\n"
+"    float hem = smoothstep(1.22, 1.04, lp.y) * smoothstep(0.99, 1.03, lp.y);\n"
 "    float w = max(slv, hem);\n"
 "    if (w > 0.01) {\n"
 "      float wave = sin(uTime*10.5 + lp.y*16.0 + lp.x*11.0);\n"
@@ -533,7 +545,7 @@ typedef struct {
     int crowdStride, specWrap, hdrBoost, wetness, floodlights;
     int lightDir, sunColor, skyColor, groundColor, hazeColor;
     int playerLightVP, playerShadowMap, usePlayerShadow, playerShadowTexel;
-    int materialRole, pbrTier, shirtNum, grassStain, kitPrimary, kitTrim, clothFlutter;
+    int materialRole, pbrTier, shirtNum, grassStain, kitPrimary, kitTrim, clothFlutter, kitPart;
     int normalMap, roughAoMap, hasNormalMap, hasRoughAoMap, countyId;
 } LitLocs;
 static LitLocs litLocs[2];
@@ -1446,6 +1458,15 @@ static void setCharacterShaderUniforms(int role, int pbrTier, int shirtNum, floa
     if (hasNorm || hasRough) rlActiveTextureSlot(0);
 }
 
+static void setCharacterKitPart(int kitPart)
+{
+    if (!haveLit) return;
+    int k = gpuSkin ? 1 : 0;
+    Shader sh = k ? skinShader : litShader;
+    LitLocs *L = &litLocs[k];
+    if (L->kitPart >= 0) SetShaderValue(sh, L->kitPart, &kitPart, SHADER_UNIFORM_INT);
+}
+
 static void resetCharacterShaderUniforms(void)
 {
     if (!haveLit) return;
@@ -1460,6 +1481,7 @@ static void resetCharacterShaderUniforms(void)
         if (L->shirtNum >= 0) SetShaderValue(sh, L->shirtNum, &zero, SHADER_UNIFORM_INT);
         if (L->grassStain >= 0) SetShaderValue(sh, L->grassStain, &fzero, SHADER_UNIFORM_FLOAT);
         if (L->clothFlutter >= 0) SetShaderValue(sh, L->clothFlutter, &fzero, SHADER_UNIFORM_FLOAT);
+        if (L->kitPart >= 0) SetShaderValue(sh, L->kitPart, &zero, SHADER_UNIFORM_INT);
         if (L->hasNormalMap >= 0) SetShaderValue(sh, L->hasNormalMap, &hasTurf, SHADER_UNIFORM_INT);
         if (L->hasRoughAoMap >= 0) SetShaderValue(sh, L->hasRoughAoMap, &zero, SHADER_UNIFORM_INT);
         if (L->countyId >= 0) SetShaderValue(sh, L->countyId, &neg1, SHADER_UNIFORM_INT);
@@ -1537,6 +1559,7 @@ static void stadiumInit(void)
             L->kitPrimary = GetShaderLocation(*sh, "uKitPrimary");
             L->kitTrim = GetShaderLocation(*sh, "uKitTrim");
             L->clothFlutter = GetShaderLocation(*sh, "uClothFlutter");
+            L->kitPart = GetShaderLocation(*sh, "uKitPart");
             L->normalMap = GetShaderLocation(*sh, "uNormalMap");
             L->roughAoMap = GetShaderLocation(*sh, "uRoughAoMap");
             L->hasNormalMap = GetShaderLocation(*sh, "uHasNormalMap");
@@ -1720,7 +1743,9 @@ static void drawStadium(void)
     if (weatherCfg.floodlights >= 1 && (benchSkip & 3) != 3) {
         static const float px[4] = { -HL - 38.0f, HL + 38.0f, -HL - 38.0f, HL + 38.0f };
         static const float pz[4] = { -HW - 42.0f, -HW - 42.0f, HW + 30.0f, HW + 30.0f };
-        Color beam = weatherMode == GAA_WEATHER_DUSK ? (Color){ 255, 224, 175, 18 } : (Color){ 220, 236, 255, 22 };
+        Color beam = weatherMode == GAA_WEATHER_DUSK ? (Color){ 255, 224, 175, 16 } :
+                     weatherMode == GAA_WEATHER_FLOODLIGHT ? (Color){ 215, 234, 255, 28 } :
+                     (Color){ 210, 226, 245, 14 };
         rlDisableDepthMask();
         for (int p = 0; p < 4; p++) {
             Vector3 top = { px[p] + (px[p] < 0 ? 1.1f : -1.1f), 46.8f, pz[p] + (pz[p] < 0 ? 1.1f : -1.1f) };

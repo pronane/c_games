@@ -819,7 +819,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
 enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES };
 #define MAX_PARTS 512
 #define MAX_LOOKS 32
-static int partRole[MAX_PARTS], nParts = 0, nLooks = 1;
+static int partRole[MAX_PARTS], partKitType[MAX_PARTS], nParts = 0, nLooks = 1;
 static int lookFirst[MAX_LOOKS], lookCount[MAX_LOOKS];
 
 static void loadParts(const char *glb)
@@ -829,6 +829,7 @@ static void loadParts(const char *glb)
     if (!f) return;
     char line[256], role[32]; int i, v, maxv = -1;
     for (int k = 0; k < MAX_LOOKS; k++) { lookFirst[k] = -1; lookCount[k] = 0; }
+    memset(partKitType, 0, sizeof partKitType);
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || sscanf(line, "%d %d %31s", &i, &v, role) != 3) continue;
         if (i < 0 || i >= MAX_PARTS || v < 0 || v >= MAX_LOOKS) continue;
@@ -842,6 +843,16 @@ static void loadParts(const char *glb)
     fclose(f);
     if (nParts > model.meshCount || maxv < 0) { nParts = 0; nLooks = 1; return; }
     nLooks = maxv + 1;
+    for (i = 0; i < nParts; i++) {
+        if (partRole[i] != ROLE_KIT || !model.meshes[i].vertices || model.meshes[i].vertexCount <= 0) continue;
+        float minY = model.meshes[i].vertices[1], maxY = minY;
+        for (int k = 1; k < model.meshes[i].vertexCount; k++) {
+            float y = model.meshes[i].vertices[k * 3 + 1];
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        partKitType[i] = maxY > 1.15f ? 1 : (minY > 0.55f ? 2 : 0);
+    }
     TraceLog(LOG_INFO, "GAME: %d squad looks in %d meshes", nLooks, nParts);
 }
 
@@ -2076,6 +2087,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                                        role == ROLE_KIT ? s->grassStain : 0.0f,
                                        role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
                                        role == ROLE_KIT ? countyId : -1);
+            setCharacterKitPart(role == ROLE_KIT ? partKitType[first + i] : 0);
             mat = model.materials[lm.meshMaterial[i]];
             if (role == ROLE_KIT) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
             DrawMesh(lm.meshes[i], mat, tr);
@@ -3013,9 +3025,9 @@ static void updateCamera(float dt)
     Vector3 b = W(game.ball.x, 0, game.ball.z);
     if (camJogCloseup) {
         GamePlayer *p = &game.players[0][game.selected_player];
-        Vector3 target = W(p->x, 1.15f, p->z);
-        cam.position = Vector3Add(target, (Vector3){.35f, .25f, 3.0f});
-        cam.target = target; cam.fovy = 25;
+        Vector3 target = W(p->x, 1.05f, p->z);
+        cam.position = Vector3Add(target, (Vector3){.35f, .22f, 3.65f});
+        cam.target = target; cam.fovy = 29;
         return;
     }
     if (camHands && game.ball_team >= 0 && game.ball_player >= 0) {
