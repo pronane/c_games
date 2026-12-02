@@ -597,7 +597,7 @@ jobs:
           grep -q 'CONTACT_REVIEW end' build/contact-pbr-review/contact.log
           GF_PBR_WEATHER_REVIEW=1 timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/contact-pbr-review/pbr-weather-broadcast.mp4 > build/contact-pbr-review/pbr.log 2>&1
           grep -q 'PBR_REVIEW end weathers=5' build/contact-pbr-review/pbr.log
-          GF_BOUNCE_REVIEW=1 timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/contact-pbr-review/bounce-default.mp4 > build/contact-pbr-review/bounce.log 2>&1
+          GF_CARRY_REVIEW=1 GF_BOUNCE_REVIEW=1 timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/contact-pbr-review/bounce-default.mp4 > build/contact-pbr-review/bounce.log 2>&1
           grep -q 'BOUNCE_REVIEW end' build/contact-pbr-review/bounce.log
       - name: Report Gaelic contact and PBR review observations
         if: always()
