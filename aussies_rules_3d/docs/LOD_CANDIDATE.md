@@ -34,7 +34,7 @@ at both levels, all nine looks); with the bump the worst sock is ≈36 mm.
 
 ## What the candidate contains
 
-- Full 32-clip animation set, single skin, **52 joints** (contract unchanged).
+- Full 49-clip animation set (32 base + 17 owned `mz_aussie_*` clips; dynamic per `afl_motion.json`), single skin, **52 joints** (contract unchanged).
 - Every appearance variant keeps its `vN_…` node names; LOD meshes add
   `<part>_lod1` / `<part>_lod2` nodes on the same skin + material (runtime kit
   tinting and variant pruning match by suffix-tolerant name — see
