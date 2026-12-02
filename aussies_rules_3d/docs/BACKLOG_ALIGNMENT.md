@@ -5,8 +5,11 @@
 Read full live GitHub issue bodies before implementing; this is a routing map,
 not a replacement acceptance checklist. For current runtime contracts (52 joints,
 49 clips, 1,707 feature rows) and npm audit status, see
-[`docs/CURRENT_STATUS.md`](./CURRENT_STATUS.md). Programme #278 remains
-architectural; #635 coordinates Gaelic/Hurling/Aussie product outcomes.
+[`docs/CURRENT_STATUS.md`](./CURRENT_STATUS.md). For the cross-language
+TS/C/Python motion & diagnostics contract (#499), see
+[`../../docs/architecture/CROSS_LANGUAGE_MOTION_CONTRACT.md`](../../docs/architecture/CROSS_LANGUAGE_MOTION_CONTRACT.md).
+Programme #278 remains architectural; #635 coordinates Gaelic/Hurling/Aussie
+product outcomes.
 
 | Issue | Ownership / next dependency |
 |---|---|

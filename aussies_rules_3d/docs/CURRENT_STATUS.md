@@ -47,7 +47,8 @@ node scripts/check.mjs
 
 - **No real-GPU / real-device FPS or visual sign-off**: desktop/mobile frame times, draw calls, and visual clip fidelity remain unverified on physical hardware; CI visual captures use SwiftShader software WebGL (proxy only).
 - **MakeHuman `afl_player.glb` rebuild**: `tools/build_afl_player.py` remains unexecuted in CI/sandbox because MakeHuman CC0 packs download from `files.makehumancommunity.org`; `gaelic_player.glb` remains the shipped squad asset.
-- **Gameplay & motion follow-ups**: tackle/possession correlation (#486), aerial/boundary/spoil coverage (#488), camera/contest visual acceptance (#491), cross-language motion contracts (#499), reproducible owned-motion/LOD builds (#500), and real-device perf budgets (#503) remain tracked separately under programme #479 / #635.
+- **Cross-language motion & diagnostics contract (#499)**: canonical TS/C/Python interface inventory, schema/API version table, unknown-metadata rules, shared parity fixtures (`../shared/arena_motion/contracts/parity_vectors.json`), and explicit C-helper-vs-browser non-integration boundary live in [`../docs/architecture/CROSS_LANGUAGE_MOTION_CONTRACT.md`](../../docs/architecture/CROSS_LANGUAGE_MOTION_CONTRACT.md).
+- **Gameplay & motion follow-ups**: tackle/possession correlation (#486), aerial/boundary/spoil coverage (#488), camera/contest visual acceptance (#491), reproducible owned-motion/LOD builds (#500), and real-device perf budgets (#503) remain tracked separately under programme #479 / #635.
 
 ## 5. Historical Snapshots (Archived / Superseded Baseline Statements)
 
