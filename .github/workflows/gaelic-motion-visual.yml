@@ -546,14 +546,26 @@ jobs:
         working-directory: Hurling_3d
         run: |
           mkdir -p build/hurling-motion
-          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --cpu-skin --record-motion build/hurling-motion/hurling-motion.mp4 > build/hurling-motion/hurling-motion.log 2>&1 || {
-            cat build/hurling-motion/hurling-motion.log
-            exit 1
-          }
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --cpu-skin --record-motion build/hurling-motion/hurling-motion.mp4 > build/hurling-motion/hurling-motion.log 2>&1
           test -s build/hurling-motion/hurling-motion.mp4
           grep -q 'MOTION contact solo-bas' build/hurling-motion/hurling-motion.log
           grep -q 'MOTION OK' build/hurling-motion/hurling-motion.log
-          printf '::notice title=Hurling contact review::%s\n' "$(grep 'MOTION contact' build/hurling-motion/hurling-motion.log | tail -n 1)"
+      - name: Report Hurling motion observations
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('build/hurling-motion/hurling-motion.log')
+          if path.exists():
+              all_lines = path.read_text(errors='replace').splitlines()
+              lines = [l for l in all_lines if any(k in l for k in ('MOTION', 'HOLD', 'MESH', 'ERROR', 'WARNING'))]
+              if not lines:
+                  lines = all_lines[-15:]
+              text = ' | '.join(lines[-25:]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              level = 'error' if any('FAIL' in l or 'ERROR' in l for l in lines) else 'notice'
+              print(f'::{level} title=Hurling motion review::{text}')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
