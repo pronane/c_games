@@ -5225,8 +5225,9 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         scenarioCarry(0, me, 70.0f, 42.0f);
         kickReviewReleases = 0; kickReviewStarted = 0;
         printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f\n",
-               ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" :
-               (kickShiftReview ? "shift" : (useMeshy ? "meshy" : "legacy")),
+               ACTION_CLIPS[GAME_ACT_KICK].clip < C_MZ_0 ? "legacy" :
+               (ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" :
+                (kickShiftReview ? "shift" : "meshy")),
                game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK));
     }
     for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
@@ -5746,7 +5747,15 @@ int main(int argc, char **argv)
         loadParts(playerGlb);
         loadGrip(playerGlb);
         for (int k = 0; k < C_REQUIRED; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
-        if (haveModel) TraceLog(LOG_INFO, "GAME: %d actions play Meshy clips", applyMeshyActions());
+        if (haveModel) {
+            ActionClip kickFallback = ACTION_CLIPS[GAME_ACT_KICK];
+            TraceLog(LOG_INFO, "GAME: %d actions play Meshy clips", applyMeshyActions());
+            /* #646: mz_high_kick_pass is a standing high kick: it releases the ball during the
+             * follow-through (kicking foot about 0.5 m up at the canonical release) and reads as
+             * kicking out, not kicking through. Keep the running kick until a running take exists;
+             * GF_KICK_REVIEW_MESHY_KICK=1 restores the Meshy clip for comparison captures. */
+            if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = kickFallback;
+        }
     }
     stadiumInit();
     if (haveModel) {

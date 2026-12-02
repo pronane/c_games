@@ -346,7 +346,9 @@ jobs:
             case "$mode" in low*) low=1;; esac
             shift=0
             case "$mode" in shift*) shift=1;; esac
-            GF_KICK_REVIEW_LOW="$low" GF_KICK_REVIEW_SHIFT="$shift" timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
+            meshy=0
+            case "$mode" in meshy*|low*|shift*) meshy=1;; esac
+            GF_KICK_REVIEW_MESHY_KICK="$meshy" GF_KICK_REVIEW_LOW="$low" GF_KICK_REVIEW_SHIFT="$shift" timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
             test -s "build/kick-review/$mode.mp4"
             grep -q "KICK_REVIEW begin selected=${mode%%-*}" "build/kick-review/$mode.log"
             for phase in setup plant contact recovery; do
