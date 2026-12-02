@@ -1899,6 +1899,7 @@ static Matrix *skinMatrices(void)
 #endif
 }
 static float probeSkinnedY, probeBufferY;   /* last value measured inside the carrier's own pose */
+static int probeSamples;                    /* poses the probe sampled; 0 means it never read a posed mesh */
 static void measureCarrierFoot(void)
 {
     Mesh mesh;
@@ -1916,6 +1917,7 @@ static void measureCarrierFoot(void)
         if (w <= 0.0f || !mats || b < 0 || b >= MODEL_BONECOUNT(model)) continue;
         out = Vector3Add(out, Vector3Scale(Vector3Transform(p, mats[b]), w));
     }
+    probeSamples++;
     probeSkinnedY = out.y;
     probeBufferY = mesh.animVertices ? mesh.animVertices[probeVert * 3 + 1] : -1.0f;
 }
@@ -5341,10 +5343,22 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
             if (probeBufferY > bufHi) bufHi = probeBufferY;
         }
         if (frame == 340) {
+            char why[192];
             printf("MESH foot-vert range skinned %.3f m cpu-buffer %.3f m\n", footHi - footLo, gpuSkin ? -1.0f : bufHi - bufLo);
+            /* A probe that never sampled a posed mesh reads 0 forever, which must not be reported as a still leg. */
+            printf("MESH probe mesh %d vert %d boneFootL %d matrices %s samples %d carrier-posed %d\n",
+                   probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none", probeSamples, as[9].poseValid);
             fflush(stdout);
-            if (footHi - footLo < 0.08f) motionBad("skinned foot vertex did not move through the gait");
-            if (!gpuSkin && bufHi - bufLo < 0.08f) motionBad("CPU vertex buffer did not move through the gait");
+            if (probeSamples == 0) {
+                snprintf(why, sizeof why, "foot probe never sampled a posed mesh (mesh %d vert %d boneFootL %d matrices %s)",
+                         probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none");
+                motionBad(why);
+            } else if (footHi - footLo < 0.08f) {
+                snprintf(why, sizeof why, "skinned foot vertex did not move through the gait (mesh %d vert %d samples %d)",
+                         probeMeshI, probeVert, probeSamples);
+                motionBad(why);
+            }
+            if (probeSamples > 0 && !gpuSkin && bufHi - bufLo < 0.08f) motionBad("CPU vertex buffer did not move through the gait");
             if (getenv("GF_QUICK") && !getenv("GF_GRIP_REVIEW")) motionDone = 1;
         }
         fflush(stdout);
