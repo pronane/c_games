@@ -3337,8 +3337,11 @@ static void drawHUD(int sw, int sh)
     if (game.team_two_pointers[1] > 0) DrawText(TextFormat("2pt:%d", game.team_two_pointers[1]), sx + 286, 48, 14, GOLD);
     if (game.wind_enabled) drawWindCompass(sx + 676, 36, game.wind_x, game.wind_z);
     if (replayActive) {
-        DrawRectangle(10, 82, 340, 32, (Color){ 170, 24, 24, 225 });
-        DrawText("INSTANT REPLAY  0.55x  (Space: skip)", 20, 89, 17, RAYWHITE);
+        static const char *REPLAY_CUT_NAMES[3] = { "BEHIND GOAL", "TIGHT FOLLOW", "REVERSE" };
+        int cut = ((int)(replayClock / 1.8f)) % 3;
+        if (cut < 0 || cut > 2) cut = 0;
+        DrawRectangle(10, 82, 430, 32, (Color){ 170, 24, 24, 225 });
+        DrawText(TextFormat("INSTANT REPLAY 0.55x [%s] (Space: skip)", REPLAY_CUT_NAMES[cut]), 20, 89, 17, RAYWHITE);
     }
     if (!training) { drawTeamDiscipline(0, sx + 342, 23); drawTeamDiscipline(1, sx + 342, 49); }
     {
@@ -3359,9 +3362,11 @@ static void drawHUD(int sw, int sh)
     if (onlineActive && npClient) {
         const NpState *nst = Np_State(npClient);
         int rtt = (int)nst->rttMs;
-        DrawRectangle(sw - 196, 10, 186, 28, (Color){ 12, 36, 62, 220 });
-        DrawRectangleLines(sw - 196, 10, 186, 28, SKYBLUE);
-        DrawText(TextFormat("ONLINE P%d  %dms", onlineRole + 1, rtt >= 0 ? rtt : 0), sw - 186, 16, 17, SKYBLUE);
+        const char *flag = nst->peerHeld ? " HOLD" : nst->slow ? " SLOW" : nst->waiting ? " WAIT" : "";
+        DrawRectangle(sw - 228, 10, 218, 28, (Color){ 12, 36, 62, 220 });
+        DrawRectangleLines(sw - 228, 10, 218, 28, (nst->slow || nst->peerHeld) ? ORANGE : SKYBLUE);
+        DrawText(TextFormat("ONLINE P%d %dms d%d%s", onlineRole + 1, rtt >= 0 ? rtt : 0, nst->delay, flag),
+                 sw - 218, 16, 16, (nst->slow || nst->peerHeld) ? ORANGE : SKYBLUE);
     } else if (local2P) {
         DrawRectangle(sw - 156, 10, 146, 28, (Color){ 36, 24, 62, 220 });
         DrawRectangleLines(sw - 156, 10, 146, 28, GOLD);
@@ -4650,7 +4655,8 @@ static void renderDynamicPlayerShadows(Vector3 focus)
 static void drawPerf(int sw)
 {
     int x = sw - 320, y = 186;
-    DrawRectangle(x, y, 310, 196, (Color){ 0, 0, 0, 195 });
+    int h = (onlineActive && npClient) ? 236 : 196;
+    DrawRectangle(x, y, 310, h, (Color){ 0, 0, 0, 195 });
     int fps = GetFPS();
     DrawText(TextFormat("%d FPS  (%.1f ms)", fps, pFrame), x + 10, y + 8, 24, fps >= 55 ? LIME : fps >= 30 ? YELLOW : RED);
     DrawText(TextFormat("tier %s (F2)  %s (F7)  skin %s (F4)", renderCfg.short_name, weatherCfg.name, gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
@@ -4667,6 +4673,14 @@ static void drawPerf(int sw)
     DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 132, 15, LIGHTGRAY);
     DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 150, 15, LIGHTGRAY);
     DrawText(TextFormat("%dx%d (%dx%d 3D)  F3 hide", GetRenderWidth(), GetRenderHeight(), postW > 0 ? postW : GetRenderWidth(), postH > 0 ? postH : GetRenderHeight()), x + 10, y + 170, 13, GRAY);
+    if (onlineActive && npClient) {
+        const NpState *nst = Np_State(npClient);
+        DrawText(TextFormat("net: rtt %.0fms jit %.0fms delay %df", nst->rttMs, nst->jitterMs, nst->delay),
+                 x + 10, y + 190, 14, SKYBLUE);
+        DrawText(TextFormat("sim frame %d  %s", nst->frame,
+                            nst->peerHeld ? "PEER HOLD" : nst->slow ? "SLOW PEER" : nst->waiting ? "WAIT INPUT" : "LOCKED 60Hz"),
+                 x + 10, y + 208, 14, (nst->slow || nst->peerHeld) ? ORANGE : LIME);
+    }
 }
 
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
