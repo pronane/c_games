@@ -31,14 +31,22 @@ describe('pressure baseline fixtures', () => {
     const s = create(); setupPressureFixture(s, 'pressure-tackle');
     s.update(1 / 60, emptyHumanIntent());
     expect(s.tackleProbe.counts.buttonNotPressed).toBeGreaterThan(0);
+    const carrierId = s.state.ball.holderId;
+    const button = s.tackleProbe.snapshot().decisions.filter(d => d.stage === 'buttonNotPressed');
+    expect(button.length).toBeGreaterThan(0);
+    expect(button.every(d => d.tackler === s.controlledId && d.carrier === carrierId && Number.isFinite(d.distance))).toBe(true);
     const human = s.controlled()!;
     human.tackleCooldown = 1;
     s.update(1 / 60, emptyHumanIntent());
     expect(s.tackleProbe.counts.cooldown).toBeGreaterThan(0);
+    expect(s.tackleProbe.snapshot().decisions.some(d => d.stage === 'cooldown' && d.tackler === human.id && d.carrier === carrierId)).toBe(true);
+    expect(s.tackleProbe.snapshot().decisions.filter(d => d.stage === 'outOfRange').every(d => d.distance !== null && d.distance > 0 && d.tackler !== d.carrier)).toBe(true);
     expect(s.tackleProbe.counts.outOfRange).toBeGreaterThan(0);
+    const decisionCount = s.tackleProbe.snapshot().decisions.length;
     s.state.phase = 'freeKick';
     s.update(1 / 60, emptyHumanIntent());
     expect(s.tackleProbe.counts.protected).toBeGreaterThan(0);
+    expect(s.tackleProbe.snapshot().decisions).toHaveLength(decisionCount);
   });
   it('keeps bounded diagnostic copies', () => {
     const p = new TackleProbe();

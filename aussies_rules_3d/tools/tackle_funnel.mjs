@@ -12,3 +12,21 @@ export function summariseTackleFunnel(p) {
     units: 'held/pressure/protected: ticks; eligibility/rejections: defender-pair observations; attempts/misses/contacts: events. Not unique opportunities.',
     cautions: ['5m proximity does not imply eligibility.', 'Rejections can coexist within one tick.', 'Aggregate counts do not establish a causal closing or AI defect.'] };
 }
+
+/** Preserve per-seed evidence; never pool unlike observation denominators. */
+export function summariseTackleSeeds(rows) {
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Expected nonempty seeded audit');
+  const seen = new Set();
+  const seeds = rows.map(row => {
+    if (!Number.isInteger(row.seed) || seen.has(row.seed)) throw new Error('Invalid or duplicate audit seed');
+    seen.add(row.seed);
+    return { seed: row.seed, ...summariseTackleFunnel(row.tackleFunnel) };
+  });
+  const observations = {};
+  for (const row of seeds) observations[row.observation] = (observations[row.observation] ?? 0) + 1;
+  return { schemaVersion: 'aussie-tackle-seeds-v1', seedCount: seeds.length,
+    availableSeeds: seeds.filter(row => row.available).length, observations, seeds,
+    limitations: ['Seed classifications are diagnostic, not proof of a causal AI defect.',
+      'Tick, defender-pair and event counters are not interchangeable denominators.',
+      'No tackle-count acceptance target; no visual/contact or lawful-result sign-off.'] };
+}
