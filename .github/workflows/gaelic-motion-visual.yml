@@ -525,3 +525,50 @@ jobs:
           name: gaelic-real-input-carry-review
           path: Gaelic_Football_3d/build/carry-review/
           if-no-files-found: warn
+
+  hurling-motion-visual:
+    name: Hurling solo, jab-lift, ground and swing strike capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build bundled raylib and Hurling 3D
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Hurling_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Record Hurling motion review clip and verify contact metrics
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/hurling-motion
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --cpu-skin --record-motion build/hurling-motion/hurling-motion.mp4 > build/hurling-motion/hurling-motion.log 2>&1
+          test -s build/hurling-motion/hurling-motion.mp4
+          grep -q 'MOTION contact solo-bas' build/hurling-motion/hurling-motion.log
+          grep -q 'MOTION OK' build/hurling-motion/hurling-motion.log
+      - name: Report Hurling motion observations
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('build/hurling-motion/hurling-motion.log')
+          if path.exists():
+              all_lines = path.read_text(errors='replace').splitlines()
+              lines = [l for l in all_lines if any(k in l for k in ('MOTION', 'HOLD', 'MESH', 'ERROR', 'WARNING'))]
+              if not lines:
+                  lines = all_lines[-15:]
+              text = ' | '.join(lines[-25:]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              level = 'error' if any('FAIL' in l or 'ERROR' in l for l in lines) else 'notice'
+              print(f'::{level} title=Hurling motion review::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hurling-motion-review
+          path: Hurling_3d/build/hurling-motion/
+          if-no-files-found: warn
