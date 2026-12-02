@@ -3844,8 +3844,8 @@ static void cycleWeather(int dir, int save)
     int next = ((int)weatherMode + dir + GAA_WEATHER_COUNT) % GAA_WEATHER_COUNT;
     applyWeatherMode((GaaWeatherMode)next);
     stadiumWindX = weatherMode == GAA_WEATHER_RAIN ? 5.2f : weatherMode == GAA_WEATHER_FLOODLIGHT ? 3.2f :
-                   weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
-    stadiumWindZ = weatherMode == GAA_WEATHER_RAIN ? 2.8f : 1.1f;
+                   weatherMode == GAA_WEATHER_OVERCAST ? 2.6f : weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
+    stadiumWindZ = weatherMode == GAA_WEATHER_RAIN ? 2.8f : weatherMode == GAA_WEATHER_OVERCAST ? 1.4f : 1.1f;
     if (save) saveSettings();
     commentarySay(0, "Weather: %s (F7 to change)", weatherCfg.name);
 }

@@ -4180,8 +4180,8 @@ static void newMatch(void)
     game.pass_assist_mode = passAssistMode;
     {
         float wx = weatherMode == GAA_WEATHER_RAIN ? 5.2f : weatherMode == GAA_WEATHER_FLOODLIGHT ? 3.2f :
-                   weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
-        float wz = weatherMode == GAA_WEATHER_RAIN ? 2.8f : 1.1f;
+                   weatherMode == GAA_WEATHER_OVERCAST ? 2.6f : weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
+        float wz = weatherMode == GAA_WEATHER_RAIN ? 2.8f : weatherMode == GAA_WEATHER_OVERCAST ? 1.4f : 1.1f;
         if (!benchMode) game_set_wind(&game, wx, wz);
         else { game.wind_enabled = 0; game.wind_x = 0.0f; game.wind_z = 0.0f; }
         stadiumWindX = game.wind_enabled ? game.wind_x : 1.6f;
@@ -4615,8 +4615,8 @@ static void cycleWeather(int dir, int save)
     int next = ((int)weatherMode + dir + GAA_WEATHER_COUNT) % GAA_WEATHER_COUNT;
     applyWeatherMode((GaaWeatherMode)next);
     float wx = weatherMode == GAA_WEATHER_RAIN ? 5.2f : weatherMode == GAA_WEATHER_FLOODLIGHT ? 3.2f :
-               weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
-    float wz = weatherMode == GAA_WEATHER_RAIN ? 2.8f : 1.1f;
+               weatherMode == GAA_WEATHER_OVERCAST ? 2.6f : weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
+    float wz = weatherMode == GAA_WEATHER_RAIN ? 2.8f : weatherMode == GAA_WEATHER_OVERCAST ? 1.4f : 1.1f;
     if (!onlineActive && !benchMode) game_set_wind(&game, wx, wz);
     stadiumWindX = game.wind_enabled ? game.wind_x : wx;
     stadiumWindZ = game.wind_enabled ? game.wind_z : wz;
@@ -5019,6 +5019,7 @@ static void motionBad(const char *msg)
 /* Real-input review fixture: no action clock scrubbing or forced possession
  * after setup. The normal game_update drives the kick and release callback. */
 static int kickReviewReleases, kickReviewStarted;
+static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxContact;
 /* Review-only fixed timestep, also used as the encoder frame rate. */
 static int kickReviewFps(void)
 {
@@ -5026,6 +5027,111 @@ static int kickReviewFps(void)
     if (value && strcmp(value, "60") == 0) return 60;
     if (value && strcmp(value, "120") == 0) return 120;
     return 30;
+}
+static GameInput contactReviewInput(int frame)
+{
+    GameInput in = {0};
+    if (frame >= 1 && frame <= 45) { in.move_x = 1.0f; in.sprint = 1; }
+    else if (frame >= 46 && frame <= 95) { in.move_x = -1.0f; in.move_z = 0.30f; in.sprint = 1; }
+    else if (frame >= 96 && frame <= 135) { in.move_x = -0.8f; in.shield = 1; }
+    else if (frame >= 136 && frame <= 175) { in.move_x = -0.4f; }
+    return in;
+}
+static void shotScriptContactReview(int frame, int *state, int *introDemo)
+{
+    const int me = 9;
+    GamePlayer *p = &game.players[0][me];
+    if (frame == 1) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        gfxQuality = 1; camMode = 5; camSide = 0; camHands = 0;
+        showPerf = 0; simPad(1); game.enforce_three_v_three = 0;
+        scenarioCarry(0, me, 60.0f, 42.0f);
+        contactReviewMaxBank = contactReviewMaxShield = contactReviewMaxContact = 0.0f;
+        printf("CONTACT_REVIEW begin\n");
+    }
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if ((t == 0 || t == 1) && i == me) continue;
+        game.players[t][i].x = 4.0f + i; game.players[t][i].z = t ? 4.0f : 80.0f;
+        game.players[t][i].action = GAME_ACT_NONE;
+    }
+    if (frame < 96) {
+        game.steps_carried = 0; game.step_time = 0.0f;
+        game.players[1][me].x = 4.0f; game.players[1][me].z = 4.0f;
+    } else if (frame == 96) {
+        scenarioCarry(0, me, p->x, p->z);
+        game.players[1][me].x = p->x - 1.35f; game.players[1][me].z = p->z;
+        game.players[1][me].facing_x = 1.0f; game.players[1][me].facing_z = 0.0f;
+        game.players[1][me].action = GAME_ACT_NONE;
+    } else if (frame == 136) {
+        p->stumble_time = 0.45f;
+        game.event = GAME_EVENT_SHOULDER_BARGE;
+        game.event_time = 0.65f;
+        game.players[1][me].x = p->x - 0.65f; game.players[1][me].z = p->z;
+        game.players[1][me].facing_x = 1.0f; game.players[1][me].facing_z = 0.0f;
+        game.players[1][me].action = GAME_ACT_TACKLE;
+        game.players[1][me].action_time = 0.12f;
+    }
+    if (frame >= 96 && frame <= 135) {
+        /* Keep possession and clear restart/step counters during shielding showcase. */
+        game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+        game.has_ball = 1; game.ball_team = 0; game.ball_player = me; game.steps_carried = 0; game.step_time = 0.0f;
+        game.players[1][me].x = p->x - 1.10f; game.players[1][me].z = p->z;
+    }
+    {
+        float b = fabsf(as[me].turnBank);
+        if (b > contactReviewMaxBank) contactReviewMaxBank = b;
+        if (as[me].shieldWeight > contactReviewMaxShield) contactReviewMaxShield = as[me].shieldWeight;
+        if (as[me].contactWeight > contactReviewMaxContact) contactReviewMaxContact = as[me].contactWeight;
+    }
+    if (frame == 175) {
+        printf("CONTACT_REVIEW end max_bank=%.4f max_shield=%.4f max_contact=%.4f\n",
+               contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxContact);
+        if (contactReviewMaxBank < 0.05f || contactReviewMaxShield < 0.50f || contactReviewMaxContact < 0.50f)
+            motionBad("contact/turn/shield review missed banked turn, shield, or stumble blend");
+        fflush(stdout); motionDone = 1;
+    }
+}
+static GameInput pbrReviewInput(int frame)
+{
+    GameInput in = {0};
+    if (frame >= 1 && frame <= 120) { in.move_x = 0.65f; }
+    if (frame == 125) in.kick = 1;
+    return in;
+}
+static void shotScriptPbrReview(int frame, int *state, int *introDemo)
+{
+    const int me = 9;
+    static const GaaWeatherMode MODES[5] = {
+        GAA_WEATHER_DAY, GAA_WEATHER_DUSK, GAA_WEATHER_FLOODLIGHT, GAA_WEATHER_RAIN, GAA_WEATHER_OVERCAST
+    };
+    if (frame == 1) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        gfxQuality = 1; camMode = 5; camSide = 0; camHands = 1;
+        local2P = 1; showPerf = 0; simPad(1); game.enforce_three_v_three = 0;
+        setRenderTier(GAA_RENDER_TIER_BROADCAST, 0);
+        scenarioCarry(0, me, 72.0f, 42.0f);
+        printf("PBR_REVIEW begin tier=%s pbr=%d\n", renderCfg.name, renderCfg.pbr_detail);
+    }
+    if (frame <= 120) {
+        game.steps_carried = 0; game.step_time = 0.0f;
+    }
+    if (frame >= 1 && frame <= 150 && ((frame - 1) % 30) == 0) {
+        int idx = (frame - 1) / 30;
+        applyWeatherMode(MODES[idx]);
+        as[me].grassStain = 0.45f;
+        printf("PBR_REVIEW weather=%s wetness=%.2f floodlights=%d\n",
+               weatherCfg.id, weatherCfg.wetness, weatherCfg.floodlights);
+    }
+    if (frame == 151) {
+        replayStart();
+        printf("PBR_REVIEW replay_start active=%d count=%d\n", replayActive, replayCount);
+    }
+    if (frame == 365) {
+        printf("PBR_REVIEW end weathers=5 local2p=%d\n", local2P);
+        if (renderCfg.pbr_detail != 1 || weatherMode != GAA_WEATHER_OVERCAST)
+            motionBad("PBR review did not hold broadcast PBR tier or cycle through overcast");
+        fflush(stdout); motionDone = 1;
+    }
 }
 static GameInput kickReviewInput(int frame, int fps, int moving)
 {
@@ -5682,6 +5788,8 @@ int main(int argc, char **argv)
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
         if (shotsMotion && getenv("GF_CARRY_REVIEW")) shotScriptCarryReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_KICK_REVIEW")) shotScriptKickReview(frame, &state, &introDemo);
+        else if (shotsMotion && getenv("GF_CONTACT_REVIEW")) shotScriptContactReview(frame, &state, &introDemo);
+        else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) shotScriptPbrReview(frame, &state, &introDemo);
         else if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
@@ -5982,6 +6090,8 @@ int main(int argc, char **argv)
                 in = ai ? demoInput() : readInput(dt);
                 if (local2P && !ai) in2 = readInputP2(dt);
                 if (shotsMotion && getenv("GF_CARRY_REVIEW")) in = carryReviewInput(frame);
+                else if (shotsMotion && getenv("GF_CONTACT_REVIEW")) in = contactReviewInput(frame);
+                else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) in = pbrReviewInput(frame);
                 else if (shotsMotion && getenv("GF_KICK_REVIEW")) {
                     int fps = kickReviewFps();
                     /* Rules still count steps and may interrupt; no possession reset. */
@@ -6000,6 +6110,10 @@ int main(int argc, char **argv)
                     simPrevValid = 0;
                     simRenderAlpha = 1.0f;
                     game_update(&game, in, dt);
+                    if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW") && !replayActive) {
+                        replayPush();
+                        replayPush();
+                    }
                     if (captureTrace.active) {
                         const GamePlayer *cp = &game.players[0][9];
                         const char *aname = cp->action == GAME_ACT_BOUNCE ? "bounce" :
@@ -6035,7 +6149,7 @@ int main(int argc, char **argv)
                         fflush(stdout);
                     }
                 }
-                if (state == ST_PLAY && !ai && !training && !shots34 && !(shotsMotion && (getenv("GF_KICK_REVIEW") || getenv("GF_CARRY_REVIEW")))) autoSwitch(dt);
+                if (state == ST_PLAY && !ai && !training && !shots34 && !(shotsMotion && (getenv("GF_KICK_REVIEW") || getenv("GF_CARRY_REVIEW") || getenv("GF_CONTACT_REVIEW") || getenv("GF_PBR_WEATHER_REVIEW")))) autoSwitch(dt);
                 else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
             }
             if (switchFlash > 0) switchFlash -= dt;

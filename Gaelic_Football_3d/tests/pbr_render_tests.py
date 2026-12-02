@@ -35,7 +35,7 @@ def main():
     with open(MAIN_C) as f:
         mc = f.read()
     assert "countyId" in mc and "setCharacterShaderUniforms" in mc
-    assert "GAA_WEATHER_DAY" in mc and "GAA_WEATHER_FLOODLIGHT" in mc and "GAA_WEATHER_RAIN" in mc
+    assert "GAA_WEATHER_DAY" in mc and "GAA_WEATHER_FLOODLIGHT" in mc and "GAA_WEATHER_RAIN" in mc and "GAA_WEATHER_OVERCAST" in mc
     print("Gaelic Football PBR render & crest/number shader checks passed.")
 
 
