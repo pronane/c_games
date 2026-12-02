@@ -10,7 +10,7 @@
   "mz_hand_pass": {
    "move": "hand_pass",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_hand_pass.json",
-   "sha256": "399a238ebbc1b7d6da37d2d78e11d375f487a7c74f3bff14738041e4da009e37",
+   "sha256": "a18f8cb25f087737ee880b00b9631d3f79858e579c78d7f962d72a82ed06adb6",
    "seconds": 2.467,
    "loop": false,
    "category": "Kicking",
@@ -20,7 +20,7 @@
   "mz_bounce_solo": {
    "move": "bounce_solo",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_bounce_solo.json",
-   "sha256": "268cb589090a2567388cd40d9a3319a9dcfdcda3e7f10f22b29037b8d2963ddd",
+   "sha256": "77c52b4d296a924d3c04162133d87ef75735e640a52ca0834e7647ea52a9ee86",
    "seconds": 1.6,
    "loop": true,
    "category": "Locomotion",
@@ -30,7 +30,7 @@
   "mz_carry": {
    "move": "carry",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_carry.json",
-   "sha256": "9dce8644f3fe50896fb09df87ad7797d2f550fa8a58bce78d7d57bba84baf6fc",
+   "sha256": "7c076230b282d7267d4ff2c83d68bcff6d2d367431f394651731436816ebb206",
    "seconds": 0.667,
    "loop": true,
    "category": "Ball handling",
@@ -40,8 +40,8 @@
   "mz_hold": {
    "move": "hold",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_hold.json",
-   "sha256": "a8a8c94da1041f032307a8085451b89bb23440d36afb419dcaba9d654b1f50a2",
-   "seconds": 1.4,
+   "sha256": "b7121f3a8c12aa9c26715854aaca2f97d5f1b1246c0c17907f986419b9994ddf",
+   "seconds": 1.433,
    "loop": true,
    "category": "Locomotion",
    "contact_frac": -1.0,
@@ -50,7 +50,7 @@
   "mz_pick_up_ground": {
    "move": "pick_up_ground",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_ground.json",
-   "sha256": "8686069a9fdb5475338fd482d971fd4d408a67819c75c172a21320f33318d126",
+   "sha256": "56031450ad72f19440fdcc91a74e625199469d8e6777dd4aa8a500684bc25c92",
    "seconds": 2.467,
    "loop": false,
    "category": "Imported",
@@ -63,7 +63,7 @@
   "mz_pick_up_aerial": {
    "move": "pick_up_aerial",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_aerial.json",
-   "sha256": "9a9e7a9992e8e209aceda501dda48516823bd5b66dbdf08e9b91b8e0d47dd5c9",
+   "sha256": "90244489427846b519c6250260882b84178e2a713f31519bef3822273016a3ec",
    "seconds": 1.967,
    "loop": false,
    "category": "Imported",
@@ -73,7 +73,7 @@
   "mz_low_kick_pass": {
    "move": "low_kick_pass",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_low_kick_pass.json",
-   "sha256": "81d3da70a4cd23491d930909b0ee6413aea2ec569e452ca610e6215f62c96fcf",
+   "sha256": "05696c23ba685a22ea0f2539cd40cc6887863750d2e9b0679a96a06116758b06",
    "seconds": 2.467,
    "loop": false,
    "category": "Kicking",
@@ -96,7 +96,7 @@
   "mz_shoot_point": {
    "move": "shoot_point",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_shoot_point.json",
-   "sha256": "eebaedcab20f7f27ba627667f75903a40866ed75a60dfb06cefa8deb26100358",
+   "sha256": "974667485e73c985583b2e8450056e047b9f1e64779609fcdf40ea65cc2fc53a",
    "seconds": 2.467,
    "loop": false,
    "category": "Kicking",
@@ -106,7 +106,7 @@
   "mz_shoot_goal": {
    "move": "shoot_goal",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_shoot_goal.json",
-   "sha256": "7c0fd6f668b812df52f8a0dafd6c4847cc89d4cc6187396397996cbafe745ee5",
+   "sha256": "c6e9a4fede70989b2cef0bf62c678b03a466dd793da94bab056d35e2365f23d0",
    "seconds": 2.467,
    "loop": false,
    "category": "Kicking",
@@ -116,7 +116,7 @@
   "mz_catch_ground": {
    "move": "catch_ground",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_catch_ground.json",
-   "sha256": "e41984bfef158b1e96ebb8bc31ceda7462c1de05b8b4524434a2b8b742710565",
+   "sha256": "7a8f38256c42d64c93eac76720be3302d92e4eccf61f61d1b355a615506b2710",
    "seconds": 1.967,
    "loop": false,
    "category": "Imported",
@@ -126,7 +126,7 @@
   "mz_catch_aerial": {
    "move": "catch_aerial",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_catch_aerial.json",
-   "sha256": "d22f0773a7f62ca772c8162f5492731edb246ce1a110c94548a6a6a9533e61c5",
+   "sha256": "e589d05ff9e61634fba85ee41ed27a3b1a8e38a38f00494fc25e666b96e13d64",
    "seconds": 1.967,
    "loop": false,
    "category": "Imported",
@@ -139,7 +139,7 @@
   "mz_leap_catch": {
    "move": "leap_catch",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_leap_catch.json",
-   "sha256": "f1c80bf1e8853b0dd578cdb87b8177aeacc325e8c5acadaeacd430019627a3f7",
+   "sha256": "cd1fc8d774ec28f2143cfe3f24346830ae6c50051d6f0fc54bfe7762a13d9d36",
    "seconds": 2.467,
    "loop": false,
    "category": "Locomotion",
@@ -149,7 +149,7 @@
   "mz_tackle": {
    "move": "tackle",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_tackle.json",
-   "sha256": "4f0494dcbced90ab9f40734d1420d6e09b8d7e8fa79f4f08bf63b931132c14ba",
+   "sha256": "dac1dcf549d1aa22f2d3c814fed146ef63dac0c567d5a4ceb545e378f8a3533f",
    "seconds": 1.967,
    "loop": false,
    "category": "Defence",
@@ -162,7 +162,7 @@
   "mz_juke_feint": {
    "move": "juke_feint",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_juke_feint.json",
-   "sha256": "42ad1120cc03a9054025d87a73a9aa772c0ecf6c113a2af2c5d882d63bbd780c",
+   "sha256": "09a07306f86869135efc77485a2cfef8742c55da1bc7c39221d99d9aa45d2871",
    "seconds": 0.467,
    "loop": false,
    "category": "Imported",
@@ -172,7 +172,7 @@
   "mz_sidestep": {
    "move": "sidestep",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_sidestep.json",
-   "sha256": "a8cca617aa478a3b91eff36e28a1de7e372e71d7d57be5e531785828e8924bda",
+   "sha256": "448497b4a03d385b58d927116807a7dc39a27061745a6467a8c69cb2a3a27ed6",
    "seconds": 1.967,
    "loop": false,
    "category": "Locomotion",
@@ -182,7 +182,7 @@
   "mz_spin": {
    "move": "spin",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_spin.json",
-   "sha256": "e82065e2beac2e4d7e11d3e1b1886974fd8ba4ade5158b77cdd1f05337de3dcd",
+   "sha256": "aa4e58a1947fd5ba5807bfdc26cc1996d22a854f881a8e66536795afdbee51d7",
    "seconds": 1.967,
    "loop": false,
    "category": "Imported",
@@ -192,7 +192,7 @@
   "mz_fist_pass": {
    "move": "fist_pass",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_fist_pass.json",
-   "sha256": "569f776fade6b7e279cd0a40e28b5ea954fae03b52fa0d1eec228e85261fe878",
+   "sha256": "d548fe1e39167bfda166dbac9eb75aa71a57f4b43c640435e7aad8c7d3408bda",
    "seconds": 1.967,
    "loop": false,
    "category": "Kicking",
@@ -202,7 +202,7 @@
   "mz_fist_shoot": {
    "move": "fist_shoot",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_fist_shoot.json",
-   "sha256": "0d6f9aa8e19e368a348aee01d5c7aa18e15256bb57b90965e72609da27f43786",
+   "sha256": "1d3c705422fae93b16df5187caaa7f046d165f42491ac44c469b3e2ac6f87ba9",
    "seconds": 2.467,
    "loop": false,
    "category": "Kicking",
@@ -212,7 +212,7 @@
   "mz_celebrate_point": {
    "move": "celebrate_point",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_point.json",
-   "sha256": "6c0f965f8533373da7e642b68323b0c4f60cdb8be52909f9798a2566e1f3387f",
+   "sha256": "1f36f8cbeb68bc915582c1b30ecc9cfb441b23418c915770435c53e1e1c27a71",
    "seconds": 2.467,
    "loop": false,
    "category": "Celebration",
@@ -222,7 +222,7 @@
   "mz_celebrate_goal": {
    "move": "celebrate_goal",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_goal.json",
-   "sha256": "ef75453f8df93976a35bcd58948a294b6f49df38bfa7fc8ae3f4116c484814cf",
+   "sha256": "1212fbb5f848186e78d6b68ef7ffdfbdc8e72ffb39868a1ec6e03c5070dd1245",
    "seconds": 2.967,
    "loop": false,
    "category": "Celebration",
@@ -232,7 +232,7 @@
   "mz_fall": {
    "move": "fall",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_fall.json",
-   "sha256": "a886f345919cc23170fcf816618eec93f2cbad8ee780631224955ea29ed13a75",
+   "sha256": "f5b179c4d15a9775d4823631b7075f206ca74294ed9e24cf5fdf28f59b577a8f",
    "seconds": 1.967,
    "loop": false,
    "category": "Contact",
@@ -245,7 +245,7 @@
   "mz_get_up": {
    "move": "get_up",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_get_up.json",
-   "sha256": "fa165dd15ae6a1519ca830af25470c6080cc5914a3a321eea89b1ee910b4f9af",
+   "sha256": "684d0f5970776679186af657ce45e523722f978d1de6166c1f3ac0fc43945266",
    "seconds": 3.967,
    "loop": false,
    "category": "Contact",
@@ -255,7 +255,7 @@
   "mz_injured_idle": {
    "move": "injured_idle",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_injured_idle.json",
-   "sha256": "f045b60ef35bdb55b98a8903173f205acc949b4bfcc10afd1441e2853ee93d39",
+   "sha256": "c12d9c5745ed4f212630f87d0183953ef55dc3e3c362648ab8ab26519b83ce6a",
    "seconds": 0.867,
    "loop": true,
    "category": "Locomotion",
@@ -265,7 +265,7 @@
   "mz_change_direction": {
    "move": "change_direction",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_change_direction.json",
-   "sha256": "3eb9c68df79c2823f10bf7cc9811c6b6c66e4271accb8bda0b1d6127638c28d9",
+   "sha256": "9a3837234b6c5c2908ffe4d5dd0dad245aecfa5c50757f3aaa35af373318071f",
    "seconds": 1.967,
    "loop": false,
    "category": "Locomotion",
@@ -275,7 +275,7 @@
   "mz_stop": {
    "move": "stop",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_stop.json",
-   "sha256": "40b9c512a8eaf76baac638f9b6e1d56975b37f53f8ee809c47ee105bcba83e5d",
+   "sha256": "a7caac5bfef04f4f6b901022a373300086582fa858d8e1ca997e017e3b278f77",
    "seconds": 1.967,
    "loop": false,
    "category": "Locomotion",
@@ -305,7 +305,7 @@
   "mz_backpedal": {
    "move": "backpedal",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_backpedal.json",
-   "sha256": "9de1a9a93da07f4f2ca9adf641282fed385fc00fdfabd7288b73e6f5a05179f6",
+   "sha256": "24d262fbeb51f5d578789353e97332e30b3b4690fc2a8ab3c301ca159c2a46d0",
    "seconds": 0.633,
    "loop": true,
    "category": "Locomotion",
@@ -315,8 +315,8 @@
   "mz_idle_tired": {
    "move": "idle_tired",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_idle_tired.json",
-   "sha256": "373a7ac8f9edf522f3be1d364d8971b9ab3d682f22d3febc7651b046c3cfde14",
-   "seconds": 1.367,
+   "sha256": "2dca732f7052fcec23944335fcc7749289610c02a9ae866d7366bdae7e6c3ab7",
+   "seconds": 1.433,
    "loop": true,
    "category": "Locomotion",
    "contact_frac": -1.0,
@@ -325,7 +325,7 @@
   "mz_bounce": {
    "move": "bounce",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_bounce.json",
-   "sha256": "22aac5c1717d48ab40cfef60a4e4dcfa2456bde5b49013b63ff394dd8a89ea2e",
+   "sha256": "bb310644637073f828f2cc8dbace2eb99b24e1a0d8be80e75ad24706edc10030",
    "seconds": 1.167,
    "loop": true,
    "category": "Ball",
@@ -338,7 +338,7 @@
   "mz_dummy_hand_pass": {
    "move": "dummy_hand_pass",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_dummy_hand_pass.json",
-   "sha256": "9c7d060381ef5aef4eb325c6c7a665513bb6e771f9d6e05913135097c3b5ad53",
+   "sha256": "4274ab02a7c007a0fe949d3c30df750fd7e0835c077065e0154fdd28b10fe52d",
    "seconds": 1.967,
    "loop": false,
    "category": "Ball",
@@ -348,7 +348,7 @@
   "mz_dummy_solo": {
    "move": "dummy_solo",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_dummy_solo.json",
-   "sha256": "3394d7d7c98ada1197869ece8b857cd6c3cfb198484c6303df199866805ebf3c",
+   "sha256": "f23e78afd68e593cc2f7195d218a605acfdf24551115d6ec8bad21e54a5115cb",
    "seconds": 1.967,
    "loop": false,
    "category": "Ball",
@@ -358,7 +358,7 @@
   "mz_kick_from_hand_long": {
    "move": "kick_from_hand_long",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_kick_from_hand_long.json",
-   "sha256": "37016f101e8a1a6e2e9c0e97006334400184515369feb73d057cf9240001e2d0",
+   "sha256": "fe96c2b63b067d510aa93e7ec0e422b1ee50464959bd275c79e36bdc05cce8ef",
    "seconds": 2.967,
    "loop": false,
    "category": "Ball",
@@ -368,7 +368,7 @@
   "mz_outside_boot_kick": {
    "move": "outside_boot_kick",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_outside_boot_kick.json",
-   "sha256": "6407e141b93c40d24ad81facb93eacaf5c6113895683612224ff223b0edd1a30",
+   "sha256": "00a27326a4e8fc8379e977c2b4db7cc0607b591e7c9cc19369cf1e231ac735dd",
    "seconds": 2.467,
    "loop": false,
    "category": "Ball",
@@ -378,7 +378,7 @@
   "mz_hook_kick": {
    "move": "hook_kick",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_hook_kick.json",
-   "sha256": "46bd83d3ea0d4bd1dfc8c1c871608722140edc07528a37c0d5eecf4aa9a98121",
+   "sha256": "9ed5f3684279a072b81864d2cba9350a28a754080f461ae5f8d386c887313ab3",
    "seconds": 2.467,
    "loop": false,
    "category": "Ball",
@@ -388,7 +388,7 @@
   "mz_ground_kick": {
    "move": "ground_kick",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_ground_kick.json",
-   "sha256": "11852f7e498bc269d9735655126490d79bd58a40d671ba715588141c90f0a277",
+   "sha256": "816f5b163683d199e3401b0166f6fee2af2de94220672fb7ffb996b3e3db733d",
    "seconds": 2.467,
    "loop": false,
    "category": "Ball",
@@ -398,7 +398,7 @@
   "mz_fisted_clearance": {
    "move": "fisted_clearance",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_fisted_clearance.json",
-   "sha256": "a706dda7efbc3b513cf900e3ae0abb045cd46e32960a17d34161e16ff7c651eb",
+   "sha256": "d7f365959a1dc967baab051e39d13be8a6c081b7e4706871635e507ae5d96f57",
    "seconds": 1.967,
    "loop": false,
    "category": "Ball",
@@ -408,7 +408,7 @@
   "mz_catch_and_turn": {
    "move": "catch_and_turn",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_catch_and_turn.json",
-   "sha256": "3b099ddcfe6212e490e0ea6966a7cf8615f9051e06ae094a34dd72a89b546c26",
+   "sha256": "fd10ea84bdef1b486b4562dbad823351f2c52ffe2608749fa3fda5ccda64b615",
    "seconds": 1.0,
    "loop": false,
    "category": "Ball",
@@ -418,7 +418,7 @@
   "mz_contest_high_ball": {
    "move": "contest_high_ball",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_contest_high_ball.json",
-   "sha256": "f5471c0d9ac379aa3c46c14b8bb4c289f1572b100b801bf5bfe32f8bf43071eb",
+   "sha256": "9e55ec680ea659fb71122e92ec1281fa61d88c2221fe983b21eec3ff86358d84",
    "seconds": 2.467,
    "loop": false,
    "category": "Ball",
@@ -428,7 +428,7 @@
   "mz_mark_call": {
    "move": "mark_call",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_mark_call.json",
-   "sha256": "3c36565e5188b8fda09539864886904bb7c41cb7389abd7404f8f7f2786f5042",
+   "sha256": "c6d497b822f303ac5b24b8032c258d23396eb86602c2516ba379f1ae7782795f",
    "seconds": 2.967,
    "loop": false,
    "category": "Ball",
@@ -438,7 +438,7 @@
   "mz_free_from_hand": {
    "move": "free_from_hand",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_free_from_hand.json",
-   "sha256": "6230cf2ec85e9502dbbd1f98414db0f8569f898c0b17f48722556ccc13d43b42",
+   "sha256": "650d89be27006a9c8278c1eee0b9211f13162fecea836a6e8cff6f92c22fc3ad",
    "seconds": 2.967,
    "loop": false,
    "category": "Set piece",
@@ -451,7 +451,7 @@
   "mz_free_from_ground": {
    "move": "free_from_ground",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_free_from_ground.json",
-   "sha256": "ab244e8bba4b92f6022d9e9f533dec4dbe921bc9ae6fd3c6533c7651b036551a",
+   "sha256": "d0f0624b99ee65081b034a80448395247d9397f239ccf130da6e2e09219bd5c3",
    "seconds": 3.467,
    "loop": false,
    "category": "Set piece",
@@ -461,7 +461,7 @@
   "mz_sideline_kick": {
    "move": "sideline_kick",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_sideline_kick.json",
-   "sha256": "18836f9e12778ccdcb6c060311cc67e655b5e91bacc94bde8f926cb99d056dc4",
+   "sha256": "17c5d3cbcdde950be36fd78f7e4e0c2d7302fb626f3393d2456abe3ceec9cb6b",
    "seconds": 3.467,
    "loop": false,
    "category": "Set piece",
@@ -471,7 +471,7 @@
   "mz_penalty_kick": {
    "move": "penalty_kick",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_penalty_kick.json",
-   "sha256": "4c85e1e2b5740a73839d62a43f6254a78a8e6489ac855e9278aed741acb21143",
+   "sha256": "bf4790a155f38c5f58b17855c3d68288c0ff4c438e9bdb691e492436758cb423",
    "seconds": 3.467,
    "loop": false,
    "category": "Set piece",
@@ -484,7 +484,7 @@
   "mz_kickout_long": {
    "move": "kickout_long",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_kickout_long.json",
-   "sha256": "7676a780b593f1f5bbae839933ea46d79244f0d306e6f88ab86922023fe50ef4",
+   "sha256": "c35c6c29724ed9fa3bf98d3d4d6a4f9c187444aab2f7fdfb5568b37e1e969012",
    "seconds": 3.467,
    "loop": false,
    "category": "Goalkeeper",
@@ -497,7 +497,7 @@
   "mz_kickout_short": {
    "move": "kickout_short",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_kickout_short.json",
-   "sha256": "786f4bc7864893490ed7e9edd0e4a3ff7f672ca8a38d4de8a6f56a9984c58cb7",
+   "sha256": "95431be635a76a20d025971817f2ace1f5d780efc6ff7e3306ed00061ff24b13",
    "seconds": 2.467,
    "loop": false,
    "category": "Goalkeeper",
@@ -507,8 +507,8 @@
   "mz_gk_ready": {
    "move": "gk_ready",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_gk_ready.json",
-   "sha256": "1ab739e625f09197fe963bf20817f8e99dd1b5a10089d8baf4d494ca68b46962",
-   "seconds": 1.167,
+   "sha256": "31c9adfe4996d5f72101203c4efac4aa61392c0be63df7aae781abe6ba1fca33",
+   "seconds": 1.2,
    "loop": true,
    "category": "Goalkeeper",
    "contact_frac": -1.0,
@@ -517,7 +517,7 @@
   "mz_gk_tip_over": {
    "move": "gk_tip_over",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_gk_tip_over.json",
-   "sha256": "b9748066e022cd86095d7e280972cad230197a05ecd8ab12917fa068bbd6cb87",
+   "sha256": "cfd4db362aed5d3039ca5ca44f52cc05b18cd49eda5de059dc7d443f308ea739",
    "seconds": 1.967,
    "loop": false,
    "category": "Goalkeeper",
@@ -527,7 +527,7 @@
   "mz_gk_catch_high": {
    "move": "gk_catch_high",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_gk_catch_high.json",
-   "sha256": "fd967c6c9e76dfb586a1e5803de336babcfd763ffff7b562dfb42d034323380f",
+   "sha256": "1a4fa5a8b9f5c8dbf89fb19bcbcdc9c219e4075cfe1c559632f2bb25736dc1d6",
    "seconds": 1.967,
    "loop": false,
    "category": "Goalkeeper",
@@ -537,7 +537,7 @@
   "mz_gk_low_save": {
    "move": "gk_low_save",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_gk_low_save.json",
-   "sha256": "b920e64aa86f2eccb56369af33cee4ef30a61b5379fb221542edcc2434aa4f63",
+   "sha256": "79392c8c47be0f2cc3d53d771870bdd8695bf5a723973f11808c8701b6137d67",
    "seconds": 1.967,
    "loop": false,
    "category": "Goalkeeper",
@@ -547,7 +547,7 @@
   "mz_gk_spread": {
    "move": "gk_spread",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_gk_spread.json",
-   "sha256": "966d5dd9ba12e4efe29a37dbfef72de43e996e0fcfa3ce044b4ac0a43d4f473d",
+   "sha256": "cc744bdac82e6872f5097a334dbdf8b8a51604eb2dd0bb71a6340fd67b7808db",
    "seconds": 1.967,
    "loop": false,
    "category": "Goalkeeper",
@@ -557,7 +557,7 @@
   "mz_shoulder_charge": {
    "move": "shoulder_charge",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_shoulder_charge.json",
-   "sha256": "40df3b5eaa869bd6bf76260798e40aabb812fe972f4dff5b37bafbdaeb20dad4",
+   "sha256": "9fb14dcfeb35c301ffc4a96d4923bdf037063e297ff885258f8d417a739e65e2",
    "seconds": 1.967,
    "loop": false,
    "category": "Contact",
@@ -567,7 +567,7 @@
   "mz_block_down": {
    "move": "block_down",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_block_down.json",
-   "sha256": "bed1e007ab26e02dced7d07cbaadf38063e079a6b97e653467535ac7e7338eca",
+   "sha256": "0268153da2621967daf11dbcd89092bd7952b611be257e02dfbe08786defa95a",
    "seconds": 1.967,
    "loop": false,
    "category": "Contact",
@@ -577,7 +577,7 @@
   "mz_hand_block": {
    "move": "hand_block",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_hand_block.json",
-   "sha256": "db3bb78fec1ff4277adcfbdb4893bbdc9bfcc0bd980af9185b1638af174b6047",
+   "sha256": "09d6ed9b4be0bc4a554b82192ec7344e8d399e51208d869c89ae9800784af2ab",
    "seconds": 1.967,
    "loop": false,
    "category": "Contact",
@@ -587,7 +587,7 @@
   "mz_frontal_block": {
    "move": "frontal_block",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_frontal_block.json",
-   "sha256": "6c9f95f1b4e13d1810e9ac80fdbbe8e92dfa9604cbf579719ecc83e0f7de28c8",
+   "sha256": "46d50f7eb5407e4ae506e4a7aee08348e964456066c9ea0fa7e4778fd64dfb8f",
    "seconds": 1.967,
    "loop": false,
    "category": "Contact",
@@ -597,7 +597,7 @@
   "mz_strip_ball": {
    "move": "strip_ball",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_strip_ball.json",
-   "sha256": "5e226533386b4be34efd5f572a973c3d0f6b65eb9024c9f5bacbaaf8268e98e8",
+   "sha256": "4e082b18eeee8eedd5f8169db3d2ec88cb4bf4198fcf2b9f7aa6a8617122606c",
    "seconds": 1.967,
    "loop": false,
    "category": "Contact",
@@ -607,7 +607,7 @@
   "mz_dispossessed": {
    "move": "dispossessed",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_dispossessed.json",
-   "sha256": "01b909b811ac2c25db413dbf294728d205571dff4df844fa972ca3a60899f717",
+   "sha256": "d0c6c4e782b3a8279bbce6fc0a6b201b05916091c3df011efe43892b49e353f9",
    "seconds": 1.967,
    "loop": false,
    "category": "Contact",
@@ -617,7 +617,7 @@
   "mz_stumble": {
    "move": "stumble",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_stumble.json",
-   "sha256": "ef4b139e754e077cfac292efe3ef586d1ea84019990828203b0490b8692891de",
+   "sha256": "16bb10b918a549810cee518061fbad03510b71253f90cee2adf3b52ca21f6aaa",
    "seconds": 1.967,
    "loop": false,
    "category": "Reaction",
@@ -627,7 +627,7 @@
   "mz_hands_on_head": {
    "move": "hands_on_head",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_hands_on_head.json",
-   "sha256": "52429b4d894d8594ef198ac6547bc537eeca4cf385d1c0d49754d77b18ba8489",
+   "sha256": "98a607e3ba6e105ff875ef4677d37d87e8e6142b511769dc14ccbfeafb78ebdd",
    "seconds": 2.467,
    "loop": false,
    "category": "Reaction",
@@ -637,7 +637,7 @@
   "mz_appeal": {
    "move": "appeal",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_appeal.json",
-   "sha256": "9e97a2c51e3f5a22d9ec4459366b5c54c19566e7ce734f66badf1846da3c4ce4",
+   "sha256": "728c66745732f6ee3ec3724bb0f3abf21631dcc7dec993646a4fee9a2ecae2c6",
    "seconds": 1.967,
    "loop": false,
    "category": "Reaction",
@@ -647,7 +647,7 @@
   "mz_call_for_ball": {
    "move": "call_for_ball",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_call_for_ball.json",
-   "sha256": "7e3e506834a1e68a0fb8b6725f0b0432627287d5cb471eb57b42f8299e922542",
+   "sha256": "3522bcf28af82e9d30807054b2a4cef1f8331f096feb33701e92b98b7632ad58",
    "seconds": 1.967,
    "loop": false,
    "category": "Reaction",
@@ -657,7 +657,7 @@
   "mz_knee_slide": {
    "move": "knee_slide",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_knee_slide.json",
-   "sha256": "74e261e1961683f22388826396ae3f51da667ceb72b83245ce5c402016840c40",
+   "sha256": "3780d3e3099fc0c83800946fa31aed96cde374c7dc4f91c1ef93643d246fd59e",
    "seconds": 2.967,
    "loop": false,
    "category": "Celebration",
@@ -667,7 +667,7 @@
   "mz_point_to_crowd": {
    "move": "point_to_crowd",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_point_to_crowd.json",
-   "sha256": "0249808f19b07ac3c48aa08ac83d301b97ed641f21b7aea9ce08387e74567503",
+   "sha256": "c1a7c4ee6f7e8dcb1d650c9bae70916ce937ac19524d41bfb40247be486fdb0c",
    "seconds": 2.467,
    "loop": false,
    "category": "Celebration",
@@ -677,7 +677,7 @@
   "mz_applaud": {
    "move": "applaud",
    "source": "sprite_forge/motion_library_owned/mz_gaelic_applaud.json",
-   "sha256": "a1bbfe1372a4288308bd7ff04f7ebb589634264c83f78c621078286dfd2c03ab",
+   "sha256": "14b783636e5444171657b640593068f1029b0c25af7c1dad85d9b477ae2e30b2",
    "seconds": 2.967,
    "loop": false,
    "category": "Celebration",

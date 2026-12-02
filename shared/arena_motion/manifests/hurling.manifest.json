@@ -1796,7 +1796,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_get_up.json",
-      "clip_sha256": "fa165dd15ae6a1519ca830af25470c6080cc5914a3a321eea89b1ee910b4f9af",
+      "clip_sha256": "684d0f5970776679186af657ce45e523722f978d1de6166c1f3ac0fc43945266",
       "meshy": {
         "prompt": "",
         "mode": "swift",

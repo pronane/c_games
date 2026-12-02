@@ -461,7 +461,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_stop.json",
-      "clip_sha256": "40b9c512a8eaf76baac638f9b6e1d56975b37f53f8ee809c47ee105bcba83e5d",
+      "clip_sha256": "a7caac5bfef04f4f6b901022a373300086582fa858d8e1ca997e017e3b278f77",
       "meshy": {
         "prompt": "A Gaelic football player sprinting, stops suddenly: two short braking steps, knees bent, arms out, and comes to a balanced stop.",
         "mode": "swift",
@@ -571,7 +571,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_change_direction.json",
-      "clip_sha256": "3eb9c68df79c2823f10bf7cc9811c6b6c66e4271accb8bda0b1d6127638c28d9",
+      "clip_sha256": "9a3837234b6c5c2908ffe4d5dd0dad245aecfa5c50757f3aaa35af373318071f",
       "meshy": {
         "prompt": "A Gaelic football player running forward, plants the right foot hard and cuts sharply to the left at 90 degrees, then accelerates away.",
         "mode": "swift",
@@ -678,7 +678,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_ground.json",
-      "clip_sha256": "8686069a9fdb5475338fd482d971fd4d408a67819c75c172a21320f33318d126",
+      "clip_sha256": "56031450ad72f19440fdcc91a74e625199469d8e6777dd4aa8a500684bc25c92",
       "meshy": {
         "prompt": "A Gaelic football player does a toe-lift pick-up: jogging forward, slips the toe of the right foot under a ball on the ground and flicks it up into both hands, catching it at waist height, then stands tall.",
         "mode": "prime",
@@ -785,7 +785,7 @@
       },
       "seconds_until_contact": 1.1238,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_aerial.json",
-      "clip_sha256": "9a9e7a9992e8e209aceda501dda48516823bd5b66dbdf08e9b91b8e0d47dd5c9",
+      "clip_sha256": "90244489427846b519c6250260882b84178e2a713f31519bef3822273016a3ec",
       "meshy": {
         "prompt": "A Gaelic football player gathers a bouncing ball: steps in, bends at the waist and scoops a ball at knee height into both hands, then brings it up to the chest.",
         "mode": "swift",
@@ -809,9 +809,9 @@
       "loop": true,
       "frames": 6,
       "fps": 8.0,
-      "duration_s": 1.4,
+      "duration_s": 1.4333,
       "root_motion": "in_place",
-      "root_displacement_m": 0.0104,
+      "root_displacement_m": 0.0097,
       "root_trajectory": {
         "space": "facing_root_xz",
         "times_s": [
@@ -861,7 +861,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_hold.json",
-      "clip_sha256": "a8a8c94da1041f032307a8085451b89bb23440d36afb419dcaba9d654b1f50a2",
+      "clip_sha256": "b7121f3a8c12aa9c26715854aaca2f97d5f1b1246c0c17907f986419b9994ddf",
       "meshy": {
         "prompt": "A Gaelic football player stands holding the ball in both hands at chest height, knees soft, turning the head and shoulders left and right to look for a pass, shifting weight from foot to foot.",
         "mode": "swift",
@@ -1002,7 +1002,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_carry.json",
-      "clip_sha256": "9dce8644f3fe50896fb09df87ad7797d2f550fa8a58bce78d7d57bba84baf6fc",
+      "clip_sha256": "7c076230b282d7267d4ff2c83d68bcff6d2d367431f394651731436816ebb206",
       "meshy": {
         "prompt": "A Gaelic football player runs forward carrying the ball, both hands holding it tight against the chest, elbows in, upright running posture, looking ahead.",
         "mode": "swift",
@@ -1027,8 +1027,8 @@
       "frames": 8,
       "fps": 12.0,
       "duration_s": 1.6,
-      "root_motion": "in_place",
-      "root_displacement_m": 0.0491,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.057,
       "root_trajectory": {
         "space": "facing_root_xz",
         "times_s": [
@@ -1041,30 +1041,92 @@
             "sample_u": 0.0,
             "offsets_xz": [
               [
-                0.0,
-                0.0
+                -0.0492,
+                -0.0152
               ],
               [
-                0.0,
-                0.0
+                -0.0928,
+                -0.0259
               ],
               [
-                0.0,
-                0.0
+                -0.1209,
+                -0.0044
               ]
             ],
             "facings_xz": [
               [
-                0.0,
-                1.0
+                0.049525,
+                0.998773
               ],
               [
-                0.0,
-                1.0
+                0.097985,
+                0.995188
               ],
               [
-                0.0,
-                1.0
+                0.095914,
+                0.99539
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.25,
+            "offsets_xz": [
+              [
+                -0.03,
+                0.0187
+              ],
+              [
+                -0.0347,
+                0.0296
+              ],
+              [
+                -0.0296,
+                0.0196
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.002081,
+                0.999998
+              ],
+              [
+                0.041479,
+                0.999139
+              ],
+              [
+                0.077018,
+                0.99703
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0055,
+                -0.0098
+              ],
+              [
+                0.0196,
+                -0.0158
+              ],
+              [
+                0.0402,
+                0.0068
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.035596,
+                0.999366
+              ],
+              [
+                0.056667,
+                0.998393
+              ],
+              [
+                0.014061,
+                0.999901
               ]
             ]
           }
@@ -1081,7 +1143,7 @@
       },
       "seconds_until_contact": 0.6858,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_bounce_solo.json",
-      "clip_sha256": "268cb589090a2567388cd40d9a3319a9dcfdcda3e7f10f22b29037b8d2963ddd",
+      "clip_sha256": "77c52b4d296a924d3c04162133d87ef75735e640a52ca0834e7647ea52a9ee86",
       "meshy": {
         "prompt": "A Gaelic football player runs in a dead straight line at a steady jog, facing forward the whole time, doing the solo over and over: every two strides drops the ball from the hands onto the right foot, toes it back up and catches it at the chest. No turning.",
         "mode": "swift",
@@ -1188,7 +1250,7 @@
       },
       "seconds_until_contact": 1.48,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_hand_pass.json",
-      "clip_sha256": "399a238ebbc1b7d6da37d2d78e11d375f487a7c74f3bff14738041e4da009e37",
+      "clip_sha256": "a18f8cb25f087737ee880b00b9631d3f79858e579c78d7f962d72a82ed06adb6",
       "meshy": {
         "prompt": "A Gaelic football player does a hand pass: ball resting on the open left palm at waist height, the right hand closes into a fist and punches the ball forward off the palm, arm follows through towards the target. Feet planted, weight moves onto the front foot.",
         "mode": "swift",
@@ -1295,7 +1357,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_low_kick_pass.json",
-      "clip_sha256": "81d3da70a4cd23491d930909b0ee6413aea2ec569e452ca610e6215f62c96fcf",
+      "clip_sha256": "05696c23ba685a22ea0f2539cd40cc6887863750d2e9b0679a96a06116758b06",
       "meshy": {
         "prompt": "A Gaelic football player kicks a low pass: holding the ball in front, drops it onto the right foot and kicks it with a short, firm swing so it travels low and flat, short follow-through, arms out for balance.",
         "mode": "swift",
@@ -1509,7 +1571,7 @@
       },
       "seconds_until_contact": 1.762,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_shoot_point.json",
-      "clip_sha256": "eebaedcab20f7f27ba627667f75903a40866ed75a60dfb06cefa8deb26100358",
+      "clip_sha256": "974667485e73c985583b2e8450056e047b9f1e64779609fcdf40ea65cc2fc53a",
       "meshy": {
         "prompt": "A Gaelic football player kicks for a point over the bar: takes two steps, drops the ball onto the right foot and kicks it up high with the leg swinging through to head height, body leaning back slightly, arms wide.",
         "mode": "swift",
@@ -1616,7 +1678,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_shoot_goal.json",
-      "clip_sha256": "7c0fd6f668b812df52f8a0dafd6c4847cc89d4cc6187396397996cbafe745ee5",
+      "clip_sha256": "c6e9a4fede70989b2cef0bf62c678b03a466dd793da94bab056d35e2365f23d0",
       "meshy": {
         "prompt": "A Gaelic football player shoots for goal: running, drops the ball onto the right foot and strikes it low and hard with the laces, body over the ball, short powerful follow-through.",
         "mode": "swift",
@@ -1723,7 +1785,7 @@
       },
       "seconds_until_contact": 1.18,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_catch_ground.json",
-      "clip_sha256": "e41984bfef158b1e96ebb8bc31ceda7462c1de05b8b4524434a2b8b742710565",
+      "clip_sha256": "7a8f38256c42d64c93eac76720be3302d92e4eccf61f61d1b355a615506b2710",
       "meshy": {
         "prompt": "A Gaelic football player catches a low ball: bends the knees, reaches forward with both hands at knee height, scoops the ball and brings both hands up to the chest in front of the body, then stands up holding the ball at chest height.",
         "mode": "swift",
@@ -1799,7 +1861,7 @@
       },
       "seconds_until_contact": 1.1238,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_catch_aerial.json",
-      "clip_sha256": "d22f0773a7f62ca772c8162f5492731edb246ce1a110c94548a6a6a9533e61c5",
+      "clip_sha256": "e589d05ff9e61634fba85ee41ed27a3b1a8e38a38f00494fc25e666b96e13d64",
       "meshy": {
         "prompt": "A Gaelic football player catches a ball at head height: hands up with fingers spread in a W shape, takes the ball in both hands and pulls it down into the chest, elbows tucked.",
         "mode": "swift",
@@ -1906,7 +1968,7 @@
       },
       "seconds_until_contact": 0.8429,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_tackle.json",
-      "clip_sha256": "4f0494dcbced90ab9f40734d1420d6e09b8d7e8fa79f4f08bf63b931132c14ba",
+      "clip_sha256": "dac1dcf549d1aa22f2d3c814fed146ef63dac0c567d5a4ceb545e378f8a3533f",
       "meshy": {
         "prompt": "A Gaelic football player makes a legal front tackle: crouched in a defensive stance, steps in and swipes the open right hand down across in front of the body to knock the ball out of an opponent's hands, no grabbing, then recovers.",
         "mode": "prime",
@@ -2085,7 +2147,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_juke_feint.json",
-      "clip_sha256": "42ad1120cc03a9054025d87a73a9aa772c0ecf6c113a2af2c5d882d63bbd780c",
+      "clip_sha256": "09a07306f86869135efc77485a2cfef8742c55da1bc7c39221d99d9aa45d2871",
       "meshy": {
         "prompt": "A Gaelic football player holding the ball, dummies: drops the shoulder and steps hard to the left as if to go that way, then pushes off and goes to the right.",
         "mode": "swift",
@@ -2195,7 +2257,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_sidestep.json",
-      "clip_sha256": "a8cca617aa478a3b91eff36e28a1de7e372e71d7d57be5e531785828e8924bda",
+      "clip_sha256": "448497b4a03d385b58d927116807a7dc39a27061745a6467a8c69cb2a3a27ed6",
       "meshy": {
         "prompt": "A Gaelic football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off, moving the whole body one long stride (about a metre) sideways to the right, then a second step to the right, feet wide.",
         "mode": "swift",
@@ -2302,7 +2364,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_spin.json",
-      "clip_sha256": "e82065e2beac2e4d7e11d3e1b1886974fd8ba4ade5158b77cdd1f05337de3dcd",
+      "clip_sha256": "aa4e58a1947fd5ba5807bfdc26cc1996d22a854f881a8e66536795afdbee51d7",
       "meshy": {
         "prompt": "A Gaelic football player with the ball tucked into the chest, spins a full turn on the left foot to roll away from a defender, then keeps going forward.",
         "mode": "swift",
@@ -2481,7 +2543,7 @@
       },
       "seconds_until_contact": 1.4095,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_leap_catch.json",
-      "clip_sha256": "f1c80bf1e8853b0dd578cdb87b8177aeacc325e8c5acadaeacd430019627a3f7",
+      "clip_sha256": "cd1fc8d774ec28f2143cfe3f24346830ae6c50051d6f0fc54bfe7762a13d9d36",
       "meshy": {
         "prompt": "A Gaelic football player fields a high ball: takes one step, jumps high off one foot with the other knee raised, both arms fully stretched above the head to catch the ball, lands on both feet and pulls the ball into the chest.",
         "mode": "swift",
@@ -2588,7 +2650,7 @@
       },
       "seconds_until_contact": 1.18,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fist_pass.json",
-      "clip_sha256": "569f776fade6b7e279cd0a40e28b5ea954fae03b52fa0d1eec228e85261fe878",
+      "clip_sha256": "d548fe1e39167bfda166dbac9eb75aa71a57f4b43c640435e7aad8c7d3408bda",
       "meshy": {
         "prompt": "A Gaelic football player fist passes a ball in the air: the ball drops in front of the face and the right fist punches it away to a team-mate, arm extended, the other arm out for balance.",
         "mode": "swift",
@@ -2695,7 +2757,7 @@
       },
       "seconds_until_contact": 1.48,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fist_shoot.json",
-      "clip_sha256": "0d6f9aa8e19e368a348aee01d5c7aa18e15256bb57b90965e72609da27f43786",
+      "clip_sha256": "1d3c705422fae93b16df5187caaa7f046d165f42491ac44c469b3e2ac6f87ba9",
       "meshy": {
         "prompt": "A Gaelic football player fists the ball over the bar: jumps up, the right arm swings up and the fist punches a high ball overhead, lands on both feet.",
         "mode": "swift",
@@ -2802,7 +2864,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_point.json",
-      "clip_sha256": "6c0f965f8533373da7e642b68323b0c4f60cdb8be52909f9798a2566e1f3387f",
+      "clip_sha256": "1f36f8cbeb68bc915582c1b30ecc9cfb441b23418c915770435c53e1e1c27a71",
       "meshy": {
         "prompt": "A Gaelic football player celebrates a point: turns, clenches the right fist and pumps it once up beside the head, then jogs back.",
         "mode": "swift",
@@ -2909,7 +2971,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_goal.json",
-      "clip_sha256": "ef75453f8df93976a35bcd58948a294b6f49df38bfa7fc8ae3f4116c484814cf",
+      "clip_sha256": "1212fbb5f848186e78d6b68ef7ffdfbdc8e72ffb39868a1ec6e03c5070dd1245",
       "meshy": {
         "prompt": "A Gaelic football player celebrates a goal: runs forward with both arms spread wide, then leaps and punches both fists into the air, shouting.",
         "mode": "swift",
@@ -3016,7 +3078,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fall.json",
-      "clip_sha256": "a886f345919cc23170fcf816618eec93f2cbad8ee780631224955ea29ed13a75",
+      "clip_sha256": "f5b179c4d15a9775d4823631b7075f206ca74294ed9e24cf5fdf28f59b577a8f",
       "meshy": {
         "prompt": "A Gaelic football player running, is knocked off balance by a shoulder charge from the side, stumbles and falls onto the ground on the side, arms out to break the fall.",
         "mode": "swift",
@@ -3123,7 +3185,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_get_up.json",
-      "clip_sha256": "fa165dd15ae6a1519ca830af25470c6080cc5914a3a321eea89b1ee910b4f9af",
+      "clip_sha256": "684d0f5970776679186af657ce45e523722f978d1de6166c1f3ac0fc43945266",
       "meshy": {
         "prompt": "A Gaelic football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, ready to play, and stays standing for the last second.",
         "mode": "swift",
@@ -3199,7 +3261,7 @@
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_injured_idle.json",
-      "clip_sha256": "f045b60ef35bdb55b98a8903173f205acc949b4bfcc10afd1441e2853ee93d39",
+      "clip_sha256": "c12d9c5745ed4f212630f87d0183953ef55dc3e3c362648ab8ab26519b83ce6a",
       "meshy": {
         "prompt": "A Gaelic football player stands injured, bent over with the right hand holding the back of the right thigh (hamstring), limping and shifting weight off the right leg.",
         "mode": "swift",
