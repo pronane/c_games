@@ -4255,7 +4255,7 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     }
     for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) {
         if (t == 0 && (i == me || i == 0)) continue;
-        if (frame >= 990 && t == 0 && i >= 1 && i <= 4) continue;
+        if (frame >= 1090 && t == 0 && i >= 1 && i <= 4) continue;
         game.players[t][i].x = 4.0f + (float)i;
         game.players[t][i].z = t ? 4.0f : 80.0f;
         game.players[t][i].action = GAME_ACT_NONE;
@@ -4310,53 +4310,60 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     else if (frame >= 500 && frame < 580) { pad.axis[0] = 0.55f; camHands = 1; }
     else if (frame >= 580 && frame < 660) { pad.axis[0] = 1.0f; pad.btn[GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = 1; camHands = 1; }
     if (frame == 480 || frame == 640) checkHold(frame == 480 ? "motion-stand" : "motion-sprint");
-    /* scrub the contact actions so the ball is seen on the toe, the ground, the fist and the foot */
-    if (frame >= 670 && frame < 820) {
-        float u = (float)(frame - 670) / 150.0f;
-        int act = u < 1.0f / 3.0f ? GAME_ACT_SOLO : u < 2.0f / 3.0f ? GAME_ACT_HANDPASS : GAME_ACT_KICK;
-        float dur, lu, q0;
+    /* scrub the contact actions so the sliotar meets the hurley bas across solo, jab lift, ground strike, fist and swing strike */
+    if (frame >= 670 && frame < 920) {
+        static const int scrubActs[5] = {
+            GAME_ACT_SOLO, GAME_ACT_PICKUP, GAME_ACT_GROUND_KICK, GAME_ACT_HANDPASS, GAME_ACT_KICK
+        };
+        int slice = (frame - 670) / 50;
+        int act = scrubActs[slice < 0 ? 0 : (slice > 4 ? 4 : slice)];
+        float lu = (float)((frame - 670) % 50) / 50.0f;
+        float dur;
         if (game.ball_team != 0) scenarioCarry(0, me, p->x, p->z);
+        game.ball_on_hurley = (act == GAME_ACT_SOLO);
         p->action_released = 1;
         p->action = act;
         dur = game_action_duration(act);
-        q0 = floorf(u * 3.0f) / 3.0f;
-        lu = (u - q0) * 3.0f;
         p->action_time = fmaxf(0.0f, lu * dur * 0.92f - 0.04f);
-        camHands = 1; camMode = 5; pad.axis[0] = 0.15f;
+        camHands = 1; camMode = 5; pad.axis[0] = (act == GAME_ACT_SOLO) ? 0.35f : 0.15f;
         if (frame > 671) {
-            /* ballDrawPos is the previous frame, which was this same action just before a quarter boundary */
+            /* ballDrawPos is the previous frame, which was this same action just before a slice boundary */
             static int prevAct = -1;
-            static float bestSolo = 99, bestFist = 99, bestKick = 99;
-            if (prevAct == GAME_ACT_SOLO) bestSolo = fminf(bestSolo, ballDrawPos.y);
+            static float bestSoloBas = 99, bestPickupBas = 99, bestGroundBas = 99, bestFist = 99, bestStrikeBas = 99;
+            Vector3 bas = hurleyBasWorld(s, p, poseYaw(s, p));
+            float basDist = Vector3Distance(bas, ballDrawPos);
+            if (prevAct == GAME_ACT_SOLO) bestSoloBas = fminf(bestSoloBas, basDist);
+            if (prevAct == GAME_ACT_PICKUP) bestPickupBas = fminf(bestPickupBas, basDist);
+            if (prevAct == GAME_ACT_GROUND_KICK) bestGroundBas = fminf(bestGroundBas, basDist);
             if (prevAct == GAME_ACT_HANDPASS && boneHandR >= 0) {
                 int h = actionFoot[GAME_ACT_HANDPASS] >= 0 ? actionFoot[GAME_ACT_HANDPASS] : boneHandR;
                 bestFist = fminf(bestFist, Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos));
             }
-            if (prevAct == GAME_ACT_KICK && boneFootR >= 0) {
-                int h = actionFoot[GAME_ACT_KICK] >= 0 ? actionFoot[GAME_ACT_KICK] : boneFootR;
-                bestKick = fminf(bestKick, Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos));
-            }
+            if (prevAct == GAME_ACT_KICK) bestStrikeBas = fminf(bestStrikeBas, basDist);
             prevAct = act;
-            if (frame == 819) {
-                printf("MOTION contact solo-low %.2f fist %.2f kick %.2f\n", bestSolo, bestFist, bestKick);
+            if (frame == 919) {
+                printf("MOTION contact solo-bas %.2f pickup-bas %.2f ground-bas %.2f fist %.2f strike-bas %.2f\n",
+                       bestSoloBas, bestPickupBas, bestGroundBas, bestFist, bestStrikeBas);
                 fflush(stdout);
-                if (bestSolo > 0.45f) motionBad("solo ball did not reach the foot");
-                if (bestFist > 0.30f) motionBad("fist pass left the striking hand");
-                if (bestKick > 0.40f) motionBad("kick did not meet the foot");
+                if (bestSoloBas > 0.25f) motionBad("solo sliotar did not meet the hurley bas");
+                if (bestPickupBas > 0.25f) motionBad("jab lift sliotar did not meet the hurley bas");
+                if (bestGroundBas > 0.25f) motionBad("ground strike sliotar did not meet the hurley bas");
+                if (bestFist > 0.30f) motionBad("handpass left the striking hand");
+                if (bestStrikeBas > 0.25f) motionBad("swing strike sliotar did not meet the hurley bas");
             }
         }
     }
-    if (frame >= 830 && frame < 900) {
-        float u = (float)(frame - 830) / 70.0f;
+    if (frame >= 930 && frame < 1000) {
+        float u = (float)(frame - 930) / 70.0f;
         float dur = game_action_duration(GAME_ACT_CATCH);
         if (game.ball_team != 0) scenarioCarry(0, me, p->x, p->z);
         p->action = GAME_ACT_CATCH; p->action_released = 1;
         p->action_time = u * dur * 0.9f;
         camHands = 1; camMode = 5;
     }
-    if (frame >= 910 && frame < 980) {
+    if (frame >= 1010 && frame < 1080) {
         GamePlayer *k = &game.players[0][0];
-        float u = (float)(frame - 910) / 70.0f;
+        float u = (float)(frame - 1010) / 70.0f;
         float dur = game_action_duration(GAME_ACT_CATCH);
         k->x = p->x; k->z = p->z + 2.0f; k->facing_x = 1; k->facing_z = 0;
         scenarioCarry(0, 0, k->x, k->z);
@@ -4364,12 +4371,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         game_select_player(&game, 0);
         camMode = 5; camHands = 1;
     }
-    if (frame == 905) {
+    if (frame == 1005) {
         head = s->pose[boneHead].translation.y;
         if (head < 1.15f) motionBad("catch folded the carrier");
         printf("MOTION catch head %.2f\n", head); fflush(stdout);
     }
-    if (frame == 990) {
+    if (frame == 1090) {
         float hy = as[0].pose[boneHead].translation.y;
         printf("MOTION keeper head %.2f\n", hy); fflush(stdout);
         if (hy < 0.7f) motionBad("keeper folded");
@@ -4377,9 +4384,9 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         camMode = 1; camHands = 0;
     }
     /* a few outfield players running together, so this is not only one isolated body */
-    if (frame >= 990 && frame < 1110) {
+    if (frame >= 1090 && frame < 1210) {
         int k;
-        float march = (float)(frame - 990) * 0.12f;
+        float march = (float)(frame - 1090) * 0.12f;
         camMode = 1;
         camHardSnap = 1;
         camFocus = W(70.0f + march, 1.0f, 42.0f);
@@ -4398,7 +4405,7 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         game.players[1][4].x = 88.0f + march; game.players[1][4].z = 46.0f;
         game.players[1][4].facing_x = -1; game.players[1][4].facing_z = 0;
     }
-    if (frame == 1110) {
+    if (frame == 1210) {
         probeFoot("match");
         printf("MOTION %s\n", motionFail ? "FAILED" : "OK");
         fflush(stdout);
