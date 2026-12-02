@@ -5055,8 +5055,10 @@ static void shotScriptContactReview(int frame, int *state, int *introDemo)
         game.players[t][i].action = GAME_ACT_NONE;
     }
     if (frame < 96) {
+        game.steps_carried = 0; game.step_time = 0.0f;
         game.players[1][me].x = 4.0f; game.players[1][me].z = 4.0f;
     } else if (frame == 96) {
+        scenarioCarry(0, me, p->x, p->z);
         game.players[1][me].x = p->x - 1.35f; game.players[1][me].z = p->z;
         game.players[1][me].facing_x = 1.0f; game.players[1][me].facing_z = 0.0f;
         game.players[1][me].action = GAME_ACT_NONE;
@@ -5070,8 +5072,9 @@ static void shotScriptContactReview(int frame, int *state, int *introDemo)
         game.players[1][me].action_time = 0.12f;
     }
     if (frame >= 96 && frame <= 135) {
-        /* Keep possession during the shielding showcase without clamping physics. */
-        game.ball_team = 0; game.ball_player = me; game.steps_carried = 1;
+        /* Keep possession and clear restart/step counters during shielding showcase. */
+        game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+        game.has_ball = 1; game.ball_team = 0; game.ball_player = me; game.steps_carried = 0; game.step_time = 0.0f;
         game.players[1][me].x = p->x - 1.10f; game.players[1][me].z = p->z;
     }
     {
@@ -5108,6 +5111,9 @@ static void shotScriptPbrReview(int frame, int *state, int *introDemo)
         setRenderTier(GAA_RENDER_TIER_BROADCAST, 0);
         scenarioCarry(0, me, 72.0f, 42.0f);
         printf("PBR_REVIEW begin tier=%s pbr=%d\n", renderCfg.name, renderCfg.pbr_detail);
+    }
+    if (frame <= 120) {
+        game.steps_carried = 0; game.step_time = 0.0f;
     }
     if (frame >= 1 && frame <= 150 && ((frame - 1) % 30) == 0) {
         int idx = (frame - 1) / 30;
