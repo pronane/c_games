@@ -133,3 +133,46 @@ change simulation, trigger events, or claim a pose was rendered.
 - **Shared budgets (`budget_targets.json`, `budget_audit.py`):** Gates per-player LOD0 triangle counts, GLB sizes, embedded animation/image payload budgets, runtime texture ceilings, and `shared/gaa/gaa_render_tier.h` tier parameters across `Gaelic_Football_3d`, `Hurling_3d`, and `aussies_rules_3d`.
 - **Real-device acceptance & PR evidence (`docs/architecture/CI_EVIDENCE_CONTRACT.md`):** Distinguishes `ci_proxy_verified` (headless/SwiftShader/deterministic checks) from `gpu_real_device_verified` (requiring real hardware sign-off) and validates PR evidence JSON via `python3 shared/arena_motion/budget_audit.py --validate-evidence <file>`.
 
+
+### Capture failure evidence (#636 follow-up)
+
+`capture_runner.run_capture_job` treats a supplied `trace_path` as required:
+missing or empty files fail even if the client exits zero. Omitting the argument
+still supports log-only commands. An existing manifest must be a JSON object with
+boolean `acceptance_passed: true`; malformed manifests fail rather than throwing
+away the job result. A timeout returns code124 with `timed_out: true`, partial
+stdout/stderr and structured errors; launch errors return127. The CLI writes a
+requested summary for these failures and exits nonzero.
+
+```
+python3 shared/arena_motion/tests/test_capture_failures.py
+```
+
+This checks artifact existence, not trace validity or freshness. Call the shared
+trace validator separately and use a fresh artifact directory per client/mode/run.
+Scenario rules, contacts, animation fallback and normal gameplay remain unchanged.
+
+Live smoke can be required with `AM_CAPTURE_REQUIRE_LIVE=1` (missing binaries then
+fail, rather than skip). `AM_CAPTURE_TEST_OUTPUT=/fresh/empty/path` retains the four
+Gaelic/Hurling default/fallback trace, manifest, log and validation report sets.
+The directory must be empty to avoid accepting previous-run artifacts. Without
+that variable the existing temporary-directory behaviour is preserved. Gaelic
+motion CI builds both clients, requires this smoke, and archives
+`shared-capture-default-fallback` with exact-head provenance and metric notices.
+This remains headless `ci_proxy_verified` evidence, not GPU/human sign-off.
+
+### Current programme routing
+
+Live issue resync: #635 is the programme; #634, #636 and #641 are now closed.
+#645 is the open trajectory/corpus/Meshy–Sprite Forge export workstream, feeding
+#637/#638 and #639. Do not treat the closed #634 scope as the whole of #645:
+authentic source trajectories, contact coverage, a validated in-game re-export
+and referenced visual comparisons still need their own evidence. Do not reopen
+or close issues merely because this routing note changed. #647 is the focused
+capture-failure hardening follow-up, not an asset-generation/trajectory PR.
+
+Trace validation rejects non-finite numeric values anywhere in the input,
+including joint positions, times and client thresholds. Python accepts NaN and
+Infinity when decoding JSON; they must not bypass timing/distance comparisons.
+Failure reports remain serializable as strict JSON. No schema version change,
+threshold relaxation, fabricated observations or production fallback changes.

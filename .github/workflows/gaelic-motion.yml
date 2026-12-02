@@ -32,3 +32,33 @@ jobs:
           while IFS= read -r line; do
             echo "::notice title=Kick lifecycle::$line"
           done < <(grep '^kick_lifecycle ' "$RUNNER_TEMP/gaelic-model.log")
+      - name: Shared capture failure paths and live two-client traces
+        env:
+          AM_CAPTURE_REQUIRE_LIVE: '1'
+          AM_CAPTURE_TEST_OUTPUT: ${{ runner.temp }}/shared-capture-evidence
+        run: |
+          python3 shared/arena_motion/tests/test_capture_failures.py
+          python3 shared/arena_motion/tests/test_trace_validator.py
+          make -C Hurling_3d motion_headless
+          python3 shared/arena_motion/tests/test_capture_harness.py
+          python3 - <<'PYTHON'
+          import json, os, pathlib
+          root = pathlib.Path(os.environ['AM_CAPTURE_TEST_OUTPUT'])
+          (root / 'provenance.json').write_text(json.dumps({
+              'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
+              'job': os.environ['GITHUB_JOB'], 'classification': 'ci_proxy_verified',
+              'command': 'AM_CAPTURE_REQUIRE_LIVE=1 python3 shared/arena_motion/tests/test_capture_harness.py',
+              'limitations': ['headless mechanical observations, not real-GPU or human visual acceptance']
+          }, indent=2))
+          for path in sorted(root.glob('report_*.json')):
+              report = json.loads(path.read_text())
+              message = json.dumps({k: report[k] for k in ['valid', 'client', 'scenario', 'mode', 'metrics']})
+              message = message.replace('%','%25').replace('\r','%0D').replace('\n','%0A')
+              print(f'::notice title=Shared capture report::{message}')
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-capture-default-fallback
+          path: ${{ runner.temp }}/shared-capture-evidence/
+          retention-days: 14
