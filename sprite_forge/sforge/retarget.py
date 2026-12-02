@@ -28,12 +28,18 @@ def retarget(src, src_rec, clip, tgt, tgt_rec, root_motion="keep", name=None, gr
     cset = set(common)
     Bs, Bt = src.bind, tgt.bind
     A = {}
+    ch_map = {}
+    chain_mid = {}
     for k in common:
         ch = next((x for x in BM.child_candidates(k) if x in cset), None)
+        ch_map[k] = ch
         if ch:
             ds = Bs[ims[ch], :3, 3] - Bs[ims[k], :3, 3]
             dt = Bt[imt[ch], :3, 3] - Bt[imt[k], :3, 3]
             A[k] = rot_between(dt, ds)
+            mid = BM.canon_parent(ch, ims)
+            if mid and mid != k:
+                chain_mid[k] = mid
         else:
             p = BM.canon_parent(k, A)
             A[k] = A[p] if p else np.eye(3)
@@ -57,7 +63,7 @@ def retarget(src, src_rec, clip, tgt, tgt_rec, root_motion="keep", name=None, gr
                 d0 = (Ws[0, hs, :3, 3] - Bs[hs, :3, 3]) * kscale
                 d[0] = d0[0]; d[2] = d0[2]
             hip_pos = Bt[ht, :3, 3] + d
-        W = _pose(tgt, order, L0, inv_t, A, Ws[f], Bs, Bt, ims, hip_pos, root_t, root_motion, f, Ws, kscale)
+        W = _pose(tgt, order, L0, inv_t, A, Ws[f], Bs, Bt, ims, hip_pos, root_t, root_motion, f, Ws, kscale, ch_map, chain_mid)
         if ground_fix and feet_s and feet_t and ht is not None:
             ys = min(Ws[f, i, 1, 3] for i in feet_s); ys0 = min(Bs[i, 1, 3] for i in feet_s)
             yt0 = min(Bt[i, 1, 3] for i in feet_t)
@@ -65,7 +71,7 @@ def retarget(src, src_rec, clip, tgt, tgt_rec, root_motion="keep", name=None, gr
             got = min(W[i, 1, 3] for i in feet_t)
             if abs(want - got) > 1e-5:
                 hip_pos = hip_pos + np.array([0, want - got, 0])
-                W = _pose(tgt, order, L0, inv_t, A, Ws[f], Bs, Bt, ims, hip_pos, root_t, root_motion, f, Ws, kscale)
+                W = _pose(tgt, order, L0, inv_t, A, Ws[f], Bs, Bt, ims, hip_pos, root_t, root_motion, f, Ws, kscale, ch_map, chain_mid)
         Wf[f] = W
     nm = name or (c.name if isinstance(clip, Clip) else clip)
     out = tgt.clip_from_worlds(nm, Wf, c.fps, c.loop, "retargeted from %s:%s" % (src.name, c.name))
@@ -89,14 +95,25 @@ def retarget(src, src_rec, clip, tgt, tgt_rec, root_motion="keep", name=None, gr
     return out, rep
 
 
-def _pose(tgt, order, L0, inv_t, A, Wsf, Bs, Bt, ims, hip_pos, root_t, root_motion, f, Ws, kscale):
+def _pose(tgt, order, L0, inv_t, A, Wsf, Bs, Bt, ims, hip_pos, root_t, root_motion, f, Ws, kscale, ch_map=None, chain_mid=None):
     W = np.zeros((tgt.nb, 4, 4))
     for i in order:
         p = tgt.parent[i]
         k = inv_t.get(i)
         if k is not None:
             s = ims[k]
-            R = Wsf[s, :3, :3] @ Bs[s, :3, :3].T @ A[k] @ Bt[i, :3, :3]
+            mid = chain_mid.get(k) if chain_mid else None
+            if mid is not None and ch_map and ch_map.get(k):
+                ch = ch_map[k]
+                sm = ims[mid] if k != "hips" else s
+                R_base = Wsf[sm, :3, :3] @ Bs[sm, :3, :3].T
+                ds0 = Bs[ims[ch], :3, 3] - Bs[s, :3, 3]
+                dsf = Wsf[ims[ch], :3, 3] - Wsf[s, :3, 3]
+                if np.linalg.norm(ds0) > 1e-6 and np.linalg.norm(dsf) > 1e-6:
+                    R_base = rot_between(R_base @ ds0, dsf) @ R_base
+            else:
+                R_base = Wsf[s, :3, :3] @ Bs[s, :3, :3].T
+            R = R_base @ A[k] @ Bt[i, :3, :3]
         else:
             R = (W[p, :3, :3] @ L0[i, :3, :3]) if p >= 0 else L0[i, :3, :3]
         pos = (W[p] @ np.r_[L0[i, :3, 3], 1.0])[:3] if p >= 0 else L0[i, :3, 3].copy()

@@ -11,21 +11,24 @@ from kick_lean_audit import run_audit  # noqa: E402
 
 
 class KickLeanAuditTests(unittest.TestCase):
-    def test_stage_amplification_localized_to_bvh_to_json(self):
+    def test_reexported_high_kick_eliminates_backward_amplification(self):
         rep = run_audit(ROOT)
         hi = {row["t"]: row for row in rep["clips"]["high_kick_pass"]}
         # Raw BVH starts nearly upright; Chest (+17.7 deg) compensates Hips/Spine/Spine2.
         self.assertLess(hi[0.0]["bvh_tilt_deg"], 5.0)
         self.assertGreater(hi[0.0]["bvh_chest_xrot_deg"], 15.0)
-        # Stage 1 -> 2 introduces most of the backward amplification; Stage 2 -> 3 is minor.
-        self.assertGreater(hi[1.45]["stage1_to_2_delta_deg"], 8.0)
-        self.assertLess(abs(hi[1.45]["stage2_to_3_delta_deg"]), 3.0)
-        self.assertGreater(hi[1.65]["stage1_to_2_delta_deg"], 10.0)
-        self.assertLess(abs(hi[1.65]["stage2_to_3_delta_deg"]), 3.0)
+        # With upperchest chain accumulation in retarget.py, re-exported high_kick_pass
+        # keeps Stage 1 -> 2 bounded and Stage 3 (GLB) within 3 deg of raw BVH.
+        for t in (0.0, 1.067, 1.2, 1.45, 1.65, 1.9):
+            self.assertLessEqual(abs(hi[t]["stage1_to_2_delta_deg"]), 5.5)
+            self.assertLessEqual(abs(hi[t]["glb_tilt_deg"] - hi[t]["bvh_tilt_deg"]), 3.2)
 
-    def test_low_kick_and_legacy_present(self):
+    def test_unexported_low_kick_retains_baseline_amplification_for_ab(self):
         rep = run_audit(ROOT)
-        self.assertGreaterEqual(len(rep["clips"]["low_kick_pass"]), 6)
+        lo = {row["t"]: row for row in rep["clips"]["low_kick_pass"]}
+        self.assertGreaterEqual(len(lo), 6)
+        self.assertGreater(lo[1.45]["stage1_to_2_delta_deg"], 8.0)
+        self.assertGreater(lo[1.65]["stage1_to_2_delta_deg"], 8.0)
         self.assertGreaterEqual(len(rep["clips"]["legacy_kick_run"]), 5)
 
 

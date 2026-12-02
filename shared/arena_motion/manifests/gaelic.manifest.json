@@ -1402,7 +1402,7 @@
       },
       "seconds_until_contact": 1.762,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_high_kick_pass.json",
-      "clip_sha256": "5555e7081d29647f3ef069e8a9c86e8d426e39d740298013a620739e0fff7c4e",
+      "clip_sha256": "63419c0b389dc9b60934c14b5f6fa89652e285ef50572758633aae398409916d",
       "meshy": {
         "prompt": "A Gaelic football player kicks a long high pass: approaches with two steps, drops the ball from the hands onto the right instep and swings the leg through hard and high, big follow-through above the waist, left arm out.",
         "mode": "swift",
