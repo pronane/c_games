@@ -151,7 +151,7 @@ static int applyMeshyActions(void)
         ACTION_CLIPS[GAME_ACT_KICK] = (ActionClip){ C_MZ_LAST, 1.20f, 2.20f, 1.0f, 1 };
     return n;
 }
-static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1;
+static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1, boneNeck = -1;
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
 static int boneMidL = -1, boneMidR = -1, boneThumbL = -1, boneThumbR = -1;
 static int boneThighL = -1, boneThighR = -1, boneCalfL = -1, boneCalfR = -1, boneToeL = -1, boneToeR = -1;
@@ -5231,6 +5231,36 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         fflush(stdout); motionDone = 1;
     }
 }
+static void logKickReviewTorso(int frame)
+{
+    int fps = kickReviewFps();
+    int fSetup = 2 * fps;
+    int fPlant = fSetup + (int)roundf(0.20f * fps);
+    int fContact = fSetup + (int)roundf(game_action_contact(GAME_ACT_KICK) * fps);
+    int fRecovery = fSetup + (int)roundf(1.10f * fps);
+    const char *phase = NULL;
+    if (frame == fSetup) phase = "setup";
+    else if (frame == fPlant) phase = "plant";
+    else if (frame == fContact) phase = "contact";
+    else if (frame == fRecovery) phase = "recovery";
+    if (!phase || !haveModel) return;
+    const GamePlayer *p = &game.players[0][9];
+    const AnimState *s = &as[9];
+    if (!s->poseValid || bonePelvis < 0 || boneHead < 0) return;
+    int topBone = boneNeck >= 0 ? boneNeck : boneHead;
+    Vector3 pel = s->pose[bonePelvis].translation;
+    Vector3 top = s->pose[topBone].translation;
+    Vector3 hd = s->pose[boneHead].translation;
+    Vector3 d = { top.x - pel.x, top.y - pel.y, top.z - pel.z };
+    Vector3 dh = { hd.x - pel.x, hd.y - pel.y, hd.z - pel.z };
+    float len = Vector3Length(d);
+    float tiltDeg = len > 1e-4f ? acosf(Clamp(d.y / len, -1.0f, 1.0f)) * RAD2DEG : 0.0f;
+    float sagDeg = atan2f(d.z, d.y) * RAD2DEG;
+    float headSagDeg = atan2f(dh.z, dh.y) * RAD2DEG;
+    printf("KICK_REVIEW torso phase=%s frame=%d clip=%d action=%d time=%.4f tilt_deg=%.2f sag_deg=%.2f head_sag_deg=%.2f\n",
+           phase, frame, s->poseClip, p->action, p->action_time, tiltDeg, sagDeg, headSagDeg);
+    fflush(stdout);
+}
 
 static void shotScriptMotion(int frame, int *state, float *stateT, int *introDemo)
 {
@@ -5698,6 +5728,7 @@ int main(int argc, char **argv)
     if (haveModel) {
         boneFootL = findBone("foot_l"); boneFootR = findBone("foot_r");
         boneHandL = findBone("hand_l"); boneHandR = findBone("hand_r"); boneHead = findBone("head");
+        boneNeck = findBone("neck_01");
         bonePelvis = findBone("pelvis"); if (bonePelvis < 0) bonePelvis = 0;
         boneSpine = findBone("spine_03");
         boneSpine1 = findBone("spine_01");
@@ -6329,6 +6360,7 @@ int main(int argc, char **argv)
             RL_FREE(px);
             if (frame == 175 && clip) { fclose(clip); clip = NULL; }
         }
+        if (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) logKickReviewTorso(frame);
         if (rec) {
             int rw = GetRenderWidth(), rh = GetRenderHeight();
             if (frame == 1) TraceLog(LOG_WARNING, "GAME: recording %dx%d", rw, rh);
