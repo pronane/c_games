@@ -33,6 +33,8 @@ load or serialize data, choose animations, blend poses or provide IK.
 
 Run the portable and Gaelic adapter tests with `make -C Gaelic_Football_3d test`.
 
+For the full cross-language C99/raylib vs TypeScript/Three.js vs Python contract inventory, schema/API versions, shared parity vectors (`contracts/parity_vectors.json`), and explicit non-integration boundary (updating a C helper here is not automatic browser integration), see `docs/architecture/CROSS_LANGUAGE_MOTION_CONTRACT.md` (#499).
+
 ## Current integration limits
 
 The Gaelic adapter now enables full 24-dimensional `am_init` weights and
