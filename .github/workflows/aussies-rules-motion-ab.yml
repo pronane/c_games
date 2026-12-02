@@ -65,6 +65,11 @@ jobs:
       - name: Publish API-readable seeded gameplay audit
         working-directory: aussies_rules_3d
         run: node tools/gameplay_audit_report.mjs
+      - name: Owned motion provenance and LOD asset pipeline tests
+        working-directory: aussies_rules_3d
+        run: |
+          python tools/install_owned_motions.py --check
+          python tools/test_asset_pipeline.py
       - name: Bake the LOD candidate from the shipped asset
         working-directory: aussies_rules_3d
         run: python tools/build_afl_lods.py

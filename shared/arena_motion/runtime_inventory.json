@@ -80,7 +80,7 @@
     },
     "aussies_rules_3d/public/assets/afl_owned_motion_sources.json": {
       "role": "Owned motion source ledger",
-      "sha256": "0d88cb3ae950c13dc44a43671110e1de91b88b3ec6c75d6a44aacf496ae406f7",
+      "sha256": "85ed973bcb6add857c249e60fde553d06447c72415e908b8f4b6c98198f90cd8",
       "status": "evidence-recorded",
       "licence_status": "Records declarations; does not grant permission",
       "new_derived_use": "blocked",
