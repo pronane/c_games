@@ -1,5 +1,7 @@
 #include "game.h"
 #include "shared_adapter.h"
+#include "gaa_season.h"
+#include "gaa_netplay.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -2561,6 +2563,68 @@ int main(void)
         game_update(&a, (GameInput){0}, 1.0f / 60.0f);
         assert(a.team_points[0] == 2 && a.team_two_pointers[0] == 1);
         assert(a.player_points[0][10] == 2 && a.player_two_pointers[0][10] == 1);
+    }
+    {
+        /* #640: 2P fixed-step 60 Hz lockstep, packed netplay input, and season file persistence */
+        GameState a, b, netA, netB;
+        GameInput p1 = {0}, p2 = {0};
+        float acc30 = 0.0f, acc60 = 0.0f;
+        int p1StartX, p2StartX;
+        game_init(&a);
+        game_init(&b);
+        game_set_teams(&a, 0, 2, 9);
+        game_set_teams(&b, 0, 2, 9);
+        a.team_selected[0] = b.team_selected[0] = 9;
+        a.team_selected[1] = b.team_selected[1] = 10;
+        p1StartX = (int)roundf(a.players[0][9].x * 100.0f);
+        p2StartX = (int)roundf(a.players[1][10].x * 100.0f);
+        p1.move_x = 1.0f; p1.sprint = 1;
+        p2.move_x = -1.0f; p2.sprint = 1;
+        for (int s = 0; s < 30; s++)
+            game_step_fixed(&a, &p1, &p2, 1.0f / 30.0f, &acc30);
+        for (int s = 0; s < 60; s++)
+            game_step_fixed(&b, &p1, &p2, 1.0f / 60.0f, &acc60);
+        assert(game_state_hash(&a) == game_state_hash(&b));
+        assert((int)roundf(a.players[0][9].x * 100.0f) > p1StartX + 100);
+        assert((int)roundf(a.players[1][10].x * 100.0f) < p2StartX - 100);
+
+        /* Packed netplay inputs drive game_update_two deterministically. */
+        uint16_t m0 = gaa_net_pack_fields(0.9f, 0.0f, 0.8f, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        uint16_t m1 = gaa_net_pack_fields(-0.9f, 0.0f, 0.0f, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0);
+        GameInput u0 = {0}, u1 = {0};
+        int kickLong = 0, sw = 0;
+        gaa_net_unpack_fields(m0, &u0.move_x, &u0.move_z, &u0.power, &u0.sprint, &u0.handpass, &u0.kick,
+                              &u0.kick_low, &kickLong, &u0.solo, &u0.pickup, &u0.tackle, &u0.jockey,
+                              &sw, &u0.high_field, &u0.special);
+        gaa_net_unpack_fields(m1, &u1.move_x, &u1.move_z, &u1.power, &u1.sprint, &u1.handpass, &u1.kick,
+                              &u1.kick_low, &kickLong, &u1.solo, &u1.pickup, &u1.tackle, &u1.jockey,
+                              &sw, &u1.high_field, &u1.special);
+        game_init(&netA);
+        game_init(&netB);
+        for (int s = 0; s < 45; s++) {
+            game_update_two(&netA, &u0, &u1, 1.0f / 60.0f);
+            game_update_two(&netB, &u0, &u1, 1.0f / 60.0f);
+        }
+        assert(game_state_hash(&netA) == game_state_hash(&netB));
+
+        /* Season & Championship disk persistence round-trip. */
+        const char *savPath = "/tmp/test_gaelic_season_640.sav";
+        GaaSeasonState s1, s2;
+        int nh = -1, na = -1;
+        int pg[2][GAME_TEAM_SIZE] = {{0}}, pp[2][GAME_TEAM_SIZE] = {{0}}, p2s[2][GAME_TEAM_SIZE] = {{0}};
+        gaa_season_init(&s1, 1, 0, 2026u);
+        s1.active_mode = GAA_SEASON_CHAMPIONSHIP;
+        assert(gaa_season_next_fixture(&s1, &nh, &na, NULL, 0) == 1);
+        pg[0][13] = 2; pp[0][10] = 5; p2s[0][10] = 2;
+        gaa_season_record_match(&s1, nh, na, 2, 11, 2, 1, 8, 0, pg, pp, p2s);
+        assert(gaa_season_save_file(&s1, savPath) == 1);
+        memset(&s2, 0, sizeof s2);
+        assert(gaa_season_load_file(&s2, savPath) == 1);
+        remove(savPath);
+        assert(s2.sport == 1 && s2.user_county == 0);
+        assert(s2.champ_round == s1.champ_round && s2.total_two_pointers == s1.total_two_pointers);
+        assert(s2.wins == s1.wins && s2.losses == s1.losses);
+        assert(s2.scorers[nh * GAME_TEAM_SIZE + 10].two_pointers == 2);
     }
     puts("Core game tests passed.");
     return 0;
