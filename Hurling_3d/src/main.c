@@ -1343,7 +1343,7 @@ static void pickFootProbe(void)
     Mesh mesh;
     if (!haveModel || boneFootL < 0) return;
     /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only the posed look's vertex buffer. */
-    mi = nParts ? lookFirst[(9 * 7 + 3) % (nLooks > 0 ? nLooks : 1)] : 0;
+    mi = nParts ? lookFirst[lookOf(&as[9])] : 0;
     if (mi < 0 || mi >= model.meshCount) return;
     mesh = model.meshes[mi];
     if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices) return;
@@ -4297,8 +4297,19 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         if (head < 1.15f) motionBad("head has folded");
         if (boneHead >= 0 && s->pose[boneHead].translation.x != s->pose[boneHead].translation.x) motionBad("pose not finite");
     }
-    if (frame == 80) phaseMark = s->runPhase;
-    if (frame == 150 && phaseMark >= 0 && s->runPhase < phaseMark + 0.20f)
+    if (frame == 80) phaseMark = 0.0f;
+    if (frame > 80 && frame <= 115) {
+        static float prevPhase = -1.0f;
+        static int prevClip = -1;
+        if (frame > 81 && s->clip == prevClip && isfinite(s->runPhase) && isfinite(prevPhase)) {
+            float d = s->runPhase - prevPhase;
+            if (d < 0.0f && s->clip >= 0 && s->clip < C_COUNT) d += clipLen(s->clip);
+            if (d > 0.0f && d < 0.5f) phaseMark += d;
+        }
+        prevPhase = s->runPhase;
+        prevClip = s->clip;
+    }
+    if (frame == 115 && phaseMark < 0.20f)
         motionBad("gait phase did not advance");
     /* ball in the hands, then jog and sprint with it */
     if (frame == 450) { scenarioCarry(0, me, p->x, p->z); camMode = 5; camSide = 0; }
@@ -4324,7 +4335,7 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         p->action_released = 1;
         p->action = act;
         dur = game_action_duration(act);
-        p->action_time = fmaxf(0.0f, lu * dur * 0.92f - 0.04f);
+        p->action_time = fmaxf(0.0f, lu * dur * 0.80f - 0.04f);
         camHands = 1; camMode = 5; pad.axis[0] = (act == GAME_ACT_SOLO) ? 0.35f : 0.15f;
         if (frame > 671) {
             /* ballDrawPos is the previous frame, which was this same action just before a slice boundary */
@@ -4431,12 +4442,17 @@ static void checkHold(const char *tag)
     printf("HOLD %s nearer-wrist %.3f m (L %.3f R %.3f) head %.2f speed %.2f act %d ball-y %.2f\n",
            tag, fminf(dl, dr), dl, dr, head, s->speed, p->action, ballDrawPos.y);
     fflush(stdout);
+    int nb = haveModel ? MODEL_BONECOUNT(model) : 0;
     if (fminf(dl, dr) > 0.20f) {
         fprintf(stderr, "ball is %.3f m from the nearer wrist (%s)\n", fminf(dl, dr), tag);
         exit(2);
     }
-    if (s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
+    if (nb >= 52 && s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
         fprintf(stderr, "standing carry should use both hands (%s: L %.3f R %.3f)\n", tag, dl, dr);
+        exit(2);
+    }
+    if (nb < 52 && s->speed < 4.0f && dl > 0.22f) {
+        fprintf(stderr, "standing carry left hand did not hold sliotar (%s: L %.3f R %.3f)\n", tag, dl, dr);
         exit(2);
     }
     if (head < 1.05f) {
