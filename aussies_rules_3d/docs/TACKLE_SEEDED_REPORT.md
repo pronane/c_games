@@ -79,3 +79,15 @@ and at3555 emits kick. The test asserts the3544 event/state/reset combination.
 No simulation,RNG,threshold,law or production telemetry changes in this follow-up.
 Actual foot/ball timing and whether short possession reads well remain visual
 questions;never infer contact accuracy from the kick stat event alone.
+
+## Dedicated reset fixtures
+
+`tackleCommitment.spec.ts` now tests real public `MatchSim.update` calls after
+an isolated carrier/defender setup. It covers range loss (then re-entry with a
+fresh1/60s interval),defender replacement (old-pair reset then new-pair accumulation
+on the same update),protected restart,and cooldown rejection clearing CPU
+commitment. Tests inspect actual generated diagnostic records and zero attempts;
+they do not inject diagnostic samples or call private methods. Source simulation
+and telemetry code are unchanged. Carrier replacement is not separately isolated
+by these fixtures;seed42 covers disposal/noCarrier only. Visual plausibility and
+lawful tackle outcomes still require separate acceptance.
