@@ -69,7 +69,8 @@ enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
        C_PUSHED, C_TACKLE_REACH, C_CELEBRATE, C_JOG, C_SIDESTEP, C_TOE_LIFT, C_SOLO_LEFT,
        C_KEEPER_HIGH_CATCH, C_KEEPER_SCOOP, C_KEEPER_IDLE,
        /* v11.42: optional slots for the Meshy clips in meshy_clips.h (names filled by initClipNames) */
-       C_MZ_0, C_MZ_LAST = C_MZ_0 + 15, C_COUNT };
+       C_MZ_0, C_MZ_SHOOT_POINT = C_MZ_0 + 9, C_MZ_LOW_KICK = C_MZ_0 + 10, C_MZ_LEAP_CATCH = C_MZ_0 + 11,
+       C_MZ_LAST = C_MZ_0 + 15, C_COUNT };
 #define C_REQUIRED C_MZ_0     /* clips the player must have; the Meshy slots are optional */
 static const char *CLIP_NAMES[C_COUNT] = {
     "run", "drop_kick", "catch", "idle", "kick_run", "hand_pass", "kick_out", "solo",
@@ -131,6 +132,9 @@ static void initClipNames(void)
     for (int k = C_MZ_0; k < C_COUNT; k++) {
         int i = k - C_MZ_0;
         CLIP_NAMES[k] = (i < MESHY_ACTION_COUNT) ? MESHY_ACTIONS[i].clip : "";
+        if (k == C_MZ_SHOOT_POINT && i >= MESHY_ACTION_COUNT) CLIP_NAMES[k] = "mz_shoot_point";
+        else if (k == C_MZ_LOW_KICK && i >= MESHY_ACTION_COUNT) CLIP_NAMES[k] = "mz_low_kick_pass";
+        else if (k == C_MZ_LEAP_CATCH && i >= MESHY_ACTION_COUNT) CLIP_NAMES[k] = "mz_leap_catch";
         if (k == C_MZ_LAST && i >= MESHY_ACTION_COUNT && lowKickReview)
             CLIP_NAMES[k] = "mz_low_kick_pass";
     }
@@ -726,19 +730,29 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         float simContact = game_action_contact(p->action);
         float simDur = game_action_duration(p->action);
         float clipContact = actionContactClip[p->action];
+        float segStart = ac->start, segEnd = ac->end;
         *clip = ac->clip;
         if (p->action == GAME_ACT_PICKUP && keeper) { *clip = C_KEEPER_SCOOP; *t = fminf(0.20f + p->action_time * 1.3f, 1.6f); return; }
         if (p->action == GAME_ACT_CATCH && keeper) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
-        if (ac->contactBy != 0 && simContact > 0.01f && clipContact > ac->start && clipContact < ac->end) {
+        if (p->action == GAME_ACT_KICK && useMeshy && !lowKickReview) {
+            if (p->release_speed > 1.0f && p->release_lift > 9.5f && clipIdx[C_MZ_SHOOT_POINT] >= 0) {
+                *clip = C_MZ_SHOOT_POINT;
+                segStart = 0.320f; segEnd = 1.900f; clipContact = 0.799f;
+            } else if (p->release_speed > 1.0f && p->release_lift < 5.2f && clipIdx[C_MZ_LOW_KICK] >= 0) {
+                *clip = C_MZ_LOW_KICK;
+                segStart = 1.150f; segEnd = 2.250f; clipContact = 1.700f;
+            }
+        }
+        if (ac->contactBy != 0 && simContact > 0.01f && clipContact > segStart && clipContact < segEnd) {
             if (p->action_time <= simContact)
-                *t = ac->start + (p->action_time / simContact) * (clipContact - ac->start);
+                *t = segStart + (p->action_time / simContact) * (clipContact - segStart);
             else {
                 float followDur = fmaxf(0.05f, simDur - simContact);
-                *t = fminf(clipContact + ((p->action_time - simContact) / followDur) * (ac->end - clipContact), ac->end);
+                *t = fminf(clipContact + ((p->action_time - simContact) / followDur) * (segEnd - clipContact), segEnd);
             }
             return;
         }
-        *t = fminf(ac->start + p->action_time * ac->rate, ac->end);
+        *t = fminf(segStart + p->action_time * ac->rate, segEnd);
         return;
     }
     if (game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == idx) {
@@ -751,6 +765,11 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         float u = 1.0f - p->jump_time / 0.75f;
         if (u < 0.0f) u = 0.0f;
         if (u > 1.0f) u = 1.0f;
+        if (!keeper && useMeshy && clipIdx[C_MZ_LEAP_CATCH] >= 0) {
+            *clip = C_MZ_LEAP_CATCH;
+            *t = u < 0.5f ? 0.25f + (1.05f - 0.25f) * (u / 0.5f) : 1.05f + (1.95f - 1.05f) * ((u - 0.5f) / 0.5f);
+            return;
+        }
         *clip = keeper ? C_KEEPER_HIGH_CATCH : C_CATCH;
         if (keeper) *t = u < 0.5f ? 0.15f + (0.79f - 0.15f) * (u / 0.5f) : 0.79f + (1.35f - 0.79f) * ((u - 0.5f) / 0.5f);
         else        *t = u < 0.5f ? 0.15f + (0.88f - 0.15f) * (u / 0.5f) : 0.88f + (1.45f - 0.88f) * ((u - 0.5f) / 0.5f);
@@ -851,7 +870,7 @@ static void loadParts(const char *glb)
             if (y < minY) minY = y;
             if (y > maxY) maxY = y;
         }
-        partKitType[i] = maxY > 1.15f ? 1 : (minY > 0.55f ? 2 : 0);
+        partKitType[i] = maxY > 1.15f ? 1 : (minY > 0.55f ? 2 : (maxY > 0.20f ? 3 : 4));
     }
     TraceLog(LOG_INFO, "GAME: %d squad looks in %d meshes", nLooks, nParts);
 }
@@ -1243,6 +1262,20 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
         chest.y - Lerp(0.10f, 0.03f, tuck),
         chest.z + Lerp(0.20f, 0.17f, tuck)
     };
+    {
+        int sIdx = (int)(s - as);
+        if (sIdx >= 0 && sIdx < 2 * GAME_TEAM_SIZE) {
+            const GamePlayer *sp = &game.players[sIdx / GAME_TEAM_SIZE][sIdx % GAME_TEAM_SIZE];
+            if (sp->action == GAME_ACT_SOLO) {
+                float sd = game_action_duration(GAME_ACT_SOLO);
+                float soloU = sd > 0.05f ? Clamp(sp->action_time / sd, 0.0f, 1.0f) : 0.0f;
+                float dropPhase = soloU < 0.28f ? Clamp(soloU / 0.28f, 0.0f, 1.0f)
+                                                : 1.0f - Clamp((soloU - 0.62f) / 0.25f, 0.0f, 1.0f);
+                ball.y -= 0.22f * dropPhase;
+                ball.z += 0.14f * dropPhase;
+            }
+        }
+    }
     curl = (Vector3){ ball.x, ball.y + 0.05f, ball.z + 0.03f };
     {
         Vector3 wL = outsideBall(ball, (Vector3){ ball.x + 0.165f, ball.y - 0.015f, ball.z - 0.015f });
@@ -1381,8 +1414,18 @@ static void clearHandpassFingers(AnimState *s)
             Vector3 p2 = s->pose[b + 10].translation;
             Vector3 p3 = s->pose[b + 20].translation;
             float d = fminf(gripSegmentDistance(ball, p1, p2), gripSegmentDistance(ball, p2, p3));
-            if (d < BALL_R + ballClear + 0.012f)
-                plantFingerClear(s->pose, b, b + 10, b + 20, ball, p1, p2, p3);
+            float minR = BALL_R + ballClear + 0.012f;
+            if (d < minR) {
+                if (d < minR / 1.45f) {
+                    float scale = fminf((minR + 0.008f) / fmaxf(d, 0.025f), 2.4f);
+                    p1 = Vector3Add(ball, Vector3Scale(Vector3Subtract(p1, ball), scale));
+                    p2 = Vector3Add(ball, Vector3Scale(Vector3Subtract(p2, ball), scale));
+                    p3 = Vector3Add(ball, Vector3Scale(Vector3Subtract(p3, ball), scale));
+                    plantFinger(s->pose, b, b + 10, b + 20, p1, p2, p3);
+                } else {
+                    plantFingerClear(s->pose, b, b + 10, b + 20, ball, p1, p2, p3);
+                }
+            }
         }
     }
 }
@@ -2071,6 +2114,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                       (CountyColors){ { 42, 46, 54, 255 }, { 220, 224, 232, 255 } };
     float flutter = (replayAutoAllowed && lod < 2) ? Clamp(0.18f + s->speed / 8.5f, 0.0f, 1.0f) : 0.0f;
     int pbrTier = lod >= 2 ? 0 : renderCfg.pbr_detail;
+    int gloveMode = isPlayer ? ((charIdx % GAME_TEAM_SIZE == 0) ? 2 : 1) : 0;
     if (nParts) {
         float hairCut = renderCfg.hair_cull_dist > 0.0f ? renderCfg.hair_cull_dist : 36.0f;
         Matrix tr = MatrixMultiply(model.transform, MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(wp.x, wp.y, wp.z)));
@@ -2088,6 +2132,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                                        role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
                                        role == ROLE_KIT ? countyId : -1);
             setCharacterKitPart(role == ROLE_KIT ? partKitType[first + i] : 0);
+            setCharacterGloveMode(role == ROLE_BODY ? gloveMode : 0);
             mat = model.materials[lm.meshMaterial[i]];
             if (role == ROLE_KIT) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
             DrawMesh(lm.meshes[i], mat, tr);
@@ -2095,6 +2140,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
         resetCharacterShaderUniforms();
     } else {
         setCharacterShaderUniforms(1, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim, countyId);
+        setCharacterGloveMode(gloveMode);
         model.materials[model.meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
         uploadSkin(skinShader, &model);
         DrawModelEx(model, wp, (Vector3){ 0, 1, 0 }, yaw * RAD2DEG, (Vector3){ 1, 1, 1 }, WHITE);
@@ -2106,7 +2152,8 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
 
 /* ---- ball ---------------------------------------------------------------- */
 static Vector3 ballDrawPos, lastCarriedBall;
-static int lastCarriedTeam = -1, lastCarriedPlayer = -1, kickReleaseAssist;
+static Matrix ballSpinRot = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+static int lastCarriedTeam = -1, lastCarriedPlayer = -1, kickReleaseAssist = 1;
 static double lastCarriedTime;
 static GAReleaseVisual releaseVisual;
 /* Active only in the explicitly requested real-input carry review fixture. */
@@ -2115,6 +2162,25 @@ static int bounceReview, bouncePoseSamples, bounceActionSamples;
 static int carryReviewActive, carryReviewFrame, carryReviewSamples, carryReviewReleases;
 static AMSyncTraceWriter captureTrace;
 static int capturePrevAction = GAME_ACT_NONE;
+
+static int kickingFootForState(const GamePlayer *p, const AnimState *s)
+{
+    int fallback = (p && p->action > GAME_ACT_NONE && p->action < GAME_ACT_COUNT && actionFoot[p->action] >= 0)
+                   ? actionFoot[p->action] : (boneFootR >= 0 ? boneFootR : boneFootL);
+    if (!s || !s->poseValid || boneFootL < 0 || boneFootR < 0) return fallback;
+    if (s->poseClip == C_SOLO_LEFT) return boneFootL;
+    if (s->poseClip == C_SOLO) return boneFootR;
+    {
+        float pelZ = bonePelvis >= 0 ? s->pose[bonePelvis].translation.z : 0.0f;
+        Vector3 fL = s->pose[boneFootL].translation;
+        Vector3 fR = s->pose[boneFootR].translation;
+        float scoreL = fL.y + fmaxf(0.0f, fL.z - pelZ) * 0.65f;
+        float scoreR = fR.y + fmaxf(0.0f, fR.z - pelZ) * 0.65f;
+        if (scoreL > scoreR + 0.045f) return boneFootL;
+        if (scoreR > scoreL + 0.045f) return boneFootR;
+    }
+    return fallback;
+}
 
 static float poseYaw(const AnimState *s, const GamePlayer *p)
 {
@@ -2145,7 +2211,7 @@ static Vector3 carriedBall(int team, int idx)
     switch (p->action) {
     case GAME_ACT_SOLO: {          /* onto the toe, not the ankle or the thigh */
         float d = game_action_duration(GAME_ACT_SOLO);
-        int fb = actionFoot[GAME_ACT_SOLO];
+        int fb = kickingFootForState(p, s);
         int toe = fb == boneFootL ? boneToeL : boneToeR;
         Vector3 at = boneWorld(s, toe >= 0 ? toe : fb, p->x, p->z, yaw);
         at = Vector3Add(at, Vector3Scale(f, 0.04f));
@@ -2154,15 +2220,15 @@ static Vector3 carriedBall(int team, int idx)
         if (contact > .01f && contact < d - .01f) {
             if (p->action_time <= contact) {
                 float k = Clamp(p->action_time / contact, 0.0f, 1.0f);
-                return Vector3Lerp(hands, at, k * k);
+                return Vector3Lerp(hold, at, k * k);
             }
             float k = Clamp((p->action_time - contact) / (d - contact), 0.0f, 1.0f);
-            return Vector3Lerp(at, hands, 1.0f - (1.0f - k) * (1.0f - k));
+            return Vector3Lerp(at, hold, 1.0f - (1.0f - k) * (1.0f - k));
         }
         u = p->action_time / d;
-        if (u < 0.30f) return Vector3Lerp(hands, at, u / 0.30f);
+        if (u < 0.30f) return Vector3Lerp(hold, at, u / 0.30f);
         if (u < 0.68f) return at;
-        return Vector3Lerp(at, hands, (u - 0.68f) / 0.32f);
+        return Vector3Lerp(at, hold, (u - 0.68f) / 0.32f);
     }
     case GAME_ACT_BOUNCE: {        /* driven down under the bouncing hand, returns cleanly to the chest */
         float d = game_action_duration(GAME_ACT_BOUNCE);
@@ -2188,24 +2254,28 @@ static Vector3 carriedBall(int team, int idx)
             Vector3 c = Vector3RotateByAxisAngle(actionContactPos[p->action], (Vector3){ 0, 1, 0 }, yaw);
             return Vector3Add(W(p->x, BALL_R, p->z), (Vector3){ c.x + f.x * 0.08f, 0, c.z + f.z * 0.08f });
         }
-        /* drop punt: held in the forward guiding hand, then dropped cleanly onto the toe/instep */
+        /* drop punt: held in the forward guiding hand opposite the kicking foot, then dropped cleanly onto the toe/instep */
         float contact = game_action_contact(p->action);
         float dropT = 0.15f;
-        int fb = actionFoot[p->action];
+        int fb = kickingFootForState(p, s);
         int toe = fb == boneFootL ? boneToeL : boneToeR;
         Vector3 hl = boneWorld(s, boneHandL >= 0 ? boneHandL : bonePelvis, p->x, p->z, yaw);
         Vector3 hr = boneWorld(s, boneHandR >= 0 ? boneHandR : bonePelvis, p->x, p->z, yaw);
         Vector3 base = W(p->x, 0, p->z);
-        float dl = Vector3DotProduct(Vector3Subtract(hl, base), f);
-        float dr = Vector3DotProduct(Vector3Subtract(hr, base), f);
-        Vector3 dropHand = (dl >= dr) ? hl : hr;
-        float fwd = fmaxf(dl, dr);
-        dropHand = Vector3Add(dropHand, Vector3Scale(f, fwd < 0.22f ? (0.28f - fwd) : 0.08f));
-        dropHand.y = Clamp(dropHand.y - 0.04f, 0.95f, 1.32f);
+        Vector3 guideRaw = (boneHandL >= 0 && boneHandR >= 0) ? (fb == boneFootL ? hr : hl)
+                                                             : ((Vector3DotProduct(Vector3Subtract(hl, base), f) >= Vector3DotProduct(Vector3Subtract(hr, base), f)) ? hl : hr);
         Vector3 foot = boneWorld(s, toe >= 0 ? toe : fb, p->x, p->z, yaw);
         foot = Vector3Add(foot, Vector3Add(Vector3Scale(f, 0.08f), (Vector3){ 0, 0.06f, 0 }));
         foot.y = fmaxf(foot.y, BALL_R + 0.02f);
-        if (p->action_time < contact - dropT) return dropHand;
+        float fwd = Vector3DotProduct(Vector3Subtract(guideRaw, base), f);
+        Vector3 dropHand = Vector3Add(guideRaw, Vector3Scale(f, fwd < 0.22f ? (0.28f - fwd) : 0.08f));
+        dropHand.x = Lerp(dropHand.x, foot.x, 0.35f);
+        dropHand.z = Lerp(dropHand.z, foot.z, 0.35f);
+        dropHand.y = Clamp(dropHand.y - 0.04f, 0.95f, 1.32f);
+        if (p->action_time < contact - dropT) {
+            float prep = Clamp(p->action_time / fmaxf(contact - dropT, 0.05f), 0.0f, 1.0f);
+            return Vector3Lerp(hold, dropHand, prep);
+        }
         u = Clamp((p->action_time - (contact - dropT)) / dropT, 0.0f, 1.0f);
         return Vector3Lerp(dropHand, foot, u * u);
     }
@@ -2264,17 +2334,21 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
         } else printf("KICK_REVIEW previous_pose unavailable\n");
         fflush(stdout);
     }
-    /* Experimental visual-only kick handoff, never enabled by default. Use
-     * only the immediately prior drawn ball of this actor and the same fully
-     * blended kick pose; stale, culled, switched or distant cases fall back. */
-    if (action == GAME_ACT_KICK && kickReleaseAssist && haveModel &&
+    /* Visual-only kick handoff across kick types. Use only the immediately prior
+     * drawn ball of this actor and a matching kick pose; stale/culled cases fall back. */
+    if ((action == GAME_ACT_KICK || action == GAME_ACT_FREE_KICK ||
+         action == GAME_ACT_KICKOUT || action == GAME_ACT_GROUND_KICK) &&
+        kickReleaseAssist && haveModel &&
         team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
         double now = GetTime();
         float age = (float)(now - lastCarriedTime), poseAge = (float)(now - s->poseTime);
         float previous[3] = { lastCarriedBall.x, lastCarriedBall.y, lastCarriedBall.z };
+        int clipMatches = (s->poseClip == ACTION_CLIPS[action].clip ||
+                           s->poseClip == C_MZ_SHOOT_POINT || s->poseClip == C_MZ_LOW_KICK ||
+                           (s->matchedAction.active && s->matchedAction.action == action));
         int valid = lastCarriedTeam == team && lastCarriedPlayer == idx && s->poseValid &&
-                    s->poseClip == ACTION_CLIPS[action].clip && s->blend >= .999f &&
+                    clipMatches && s->blend >= .999f &&
                     isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
         int accepted = ga_visual_start_fresh(&releaseVisual, previous, valid, age, .12f, .15f, 1.25f);
         if (getenv("GF_KICK_REVIEW")) {
@@ -3913,7 +3987,6 @@ static void drawWorld(float dt)
         float lx, lz;
         landingPoint(&lx, &lz, NULL);
         groundRing(W(lx, 0.05f, lz), 0.35f, 1.15f + 0.25f * (0.5f + 0.5f * sinf((float)GetTime() * 6.0f)), (Color){ 255, 220, 50, 200 });
-        DrawLine3D(W(lx, 0.1f, lz), W(lx, fminf(game.ball.height, 6.0f), lz), (Color){ 255, 220, 50, 160 });
         if (showMarkers) {
             for (int ct = 0; ct < 2; ct++) {
                 int best = -1; float bd = 16.0f * 16.0f;
@@ -4086,7 +4159,20 @@ static void drawWorld(float dt)
         am_sync_trace_add_sample(&captureTrace, carryReviewFrame, (double)carryReviewFrame / 30.0,
                                  drawn, s->poseClip, s->t, ap, pp, jbuf);
     }
-    drawBallLit(ballDrawPos);
+    if (game.ball_team < 0 && dt > 0.0f) {
+        float vx = game.ball.velocity_x, vz = game.ball.velocity_z;
+        float hspd = hypotf(vx, vz);
+        if (hspd > 0.08f) {
+            Vector3 axis = Vector3Normalize((Vector3){ vz, 0.0f, -vx });
+            float ang = (hspd / BALL_R) * (game.ball.in_flight ? 0.55f : 1.0f) * dt;
+            if (fabsf(game.ball.curve) > 0.05f && game.ball.in_flight) {
+                Matrix sideSpin = MatrixRotateY(game.ball.curve * 11.0f * dt);
+                ballSpinRot = MatrixMultiply(ballSpinRot, sideSpin);
+            }
+            ballSpinRot = MatrixMultiply(ballSpinRot, MatrixRotate(axis, ang));
+        }
+    }
+    drawBallLit(ballDrawPos, ballSpinRot);
     drawWeatherFX(cam, (float)GetTime());
 }
 

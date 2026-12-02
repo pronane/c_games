@@ -2683,6 +2683,29 @@ int main(void)
         assert(s2.wins == s1.wins && s2.losses == s1.losses);
         assert(s2.scorers[nh * GAME_TEAM_SIZE + 10].two_pointers == 2);
     }
+    {
+        /* Phase 1: canonical action timings and curve-kick spin propagation. */
+        GameState g;
+        game_init(&g);
+        game_apply_canonical_action_timing();
+        assert(game_action_contact(GAME_ACT_KICK) > 0.25f &&
+               game_action_duration(GAME_ACT_KICK) > game_action_contact(GAME_ACT_KICK) + 0.30f);
+        assert(game_action_contact(GAME_ACT_FREE_KICK) > 0.30f &&
+               game_action_duration(GAME_ACT_FREE_KICK) > game_action_contact(GAME_ACT_FREE_KICK) + 0.30f);
+        assert(game_action_contact(GAME_ACT_SOLO) > 0.20f &&
+               game_action_duration(GAME_ACT_SOLO) > game_action_contact(GAME_ACT_SOLO));
+        g.restart_pending = 0;
+        g.ball_team = 0; g.ball_player = 9; g.has_ball = 1;
+        g.players[0][9].x = 80.0f; g.players[0][9].z = 42.0f;
+        g.players[0][9].facing_x = 1.0f; g.players[0][9].facing_z = 0.0f;
+        GameInput in = {0};
+        in.kick = 1; in.power = 0.8f; in.curve = 0.75f;
+        for (int t = 0; t < 40; t++) {
+            game_update(&g, in, 1.0f / 60.0f);
+            in.kick = 0;
+        }
+        assert(g.ball.in_flight && fabsf(g.ball.curve) > 0.1f);
+    }
     puts("Core game tests passed.");
     return 0;
 }

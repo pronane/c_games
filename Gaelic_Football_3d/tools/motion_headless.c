@@ -870,6 +870,77 @@ static int validate_fend_off_carry(void)
     return 1;
 }
 
+static int validate_phase1_kick_solo_handpass(void)
+{
+    AnimState *s = &as[9];
+    GamePlayer *p = &game.players[0][9];
+    ModelAnimation *a = animFor(C_RUN_BALL);
+    Vector3 chest, baseBall, soloBall;
+    if (!a || boneHandL < 0 || boneHandR < 0 || boneFootL < 0 || boneFootR < 0 || boneSpine < 0) return 0;
+
+    /* 1. Kick & free-kick windows must keep pre-contact windup and follow-through. */
+    if (useMeshy && clipIdx[C_MZ_0] >= 0) {
+        if (ACTION_CLIPS[GAME_ACT_KICK].start >= actionContactClip[GAME_ACT_KICK] - 0.10f) return 0;
+        if (ACTION_CLIPS[GAME_ACT_KICK].end <= actionContactClip[GAME_ACT_KICK] + 0.15f) return 0;
+        if (ACTION_CLIPS[GAME_ACT_FREE_KICK].start >= actionContactClip[GAME_ACT_FREE_KICK] - 0.10f) return 0;
+    }
+    if (!kickReleaseAssist) return 0;
+
+    /* 2. kickingFootForState switches dynamically on C_SOLO_LEFT vs C_SOLO. */
+    memset(s, 0, sizeof *s);
+    s->poseValid = 1;
+    s->poseClip = C_SOLO_LEFT;
+    if (kickingFootForState(p, s) != boneFootL) return 0;
+    s->poseClip = C_SOLO;
+    if (kickingFootForState(p, s) != boneFootR) return 0;
+
+    /* 3. GAME_ACT_SOLO drop in cradleBallWithSprintOffset lowers ball even with sprint offset. */
+    game_init(&game);
+    game.ball_team = 0; game.ball_player = 9;
+    p->x = 60.0f; p->z = 42.0f; p->facing_x = 0.0f; p->facing_z = 1.0f;
+    p->action = GAME_ACT_NONE;
+    memset(s, 0, sizeof *s);
+    s->speed = 6.2f; s->yawInit = 1; s->poseValid = 1;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBallWithSprintOffset(s, C_RUN_BALL, (Vector3){-0.05f, 0.0f, -0.05f});
+    if (!s->cradleValid) return 0;
+    baseBall = s->cradleCenter;
+    p->action = GAME_ACT_SOLO;
+    p->action_time = game_action_duration(GAME_ACT_SOLO) * 0.25f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBallWithSprintOffset(s, C_RUN_BALL, (Vector3){-0.05f, 0.0f, -0.05f});
+    if (!s->cradleValid) return 0;
+    soloBall = s->cradleCenter;
+    if (soloBall.y >= baseBall.y - 0.10f) return 0;
+
+    /* 4. Drop-punt ball moves downward from guiding hand to kicking foot before contact. */
+    p->action = GAME_ACT_KICK;
+    p->action_time = 0.05f;
+    s->poseClip = ACTION_CLIPS[GAME_ACT_KICK].clip;
+    memcpy(s->pose, ANIM_POSES(*animFor(ACTION_CLIPS[GAME_ACT_KICK].clip))[0], model.boneCount * sizeof(Transform));
+    Vector3 earlyKick = carriedBall(0, 9);
+    p->action_time = game_action_contact(GAME_ACT_KICK) - 0.01f;
+    Vector3 lateKick = carriedBall(0, 9);
+    if (lateKick.y >= earlyKick.y - 0.20f) return 0;
+
+    /* 5. Handpass finger clearance guard prevents deep ball penetration. */
+    p->action = GAME_ACT_HANDPASS;
+    p->action_released = 0;
+    p->action_time = game_action_contact(GAME_ACT_HANDPASS) * 0.5f;
+    memcpy(s->pose, ANIM_POSES(*animFor(C_HAND_PASS))[0], model.boneCount * sizeof(Transform));
+    chest = handpassBallLocal(s);
+    s->pose[22].translation = Vector3Add(chest, (Vector3){ 0.145f, 0.0f, 0.0f });
+    s->pose[32].translation = Vector3Add(chest, (Vector3){ 0.045f, 0.02f, 0.02f });
+    s->pose[42].translation = Vector3Add(chest, (Vector3){ 0.015f, 0.03f, 0.04f });
+    clearHandpassFingers(s);
+    float clearedDist = fminf(gripSegmentDistance(chest, s->pose[22].translation, s->pose[32].translation),
+                              gripSegmentDistance(chest, s->pose[32].translation, s->pose[42].translation));
+    if (clearedDist < BALL_R) return 0;
+
+    printf("phase1_kick_solo_handpass windup=1 solo_drop=1 drop_punt=1 handpass_clear=%.3f\n", clearedDist);
+    return 1;
+}
+
 static int validate_handpass_grip(void)
 {
     AnimState *s = &as[9];
@@ -1958,7 +2029,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
     if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
-        !validate_bounce_lean_and_contact() || !validate_fend_off_carry()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
+        !validate_bounce_lean_and_contact() || !validate_fend_off_carry() || !validate_phase1_kick_solo_handpass()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
     return 0;
