@@ -598,6 +598,77 @@ static void perform_release(GameState *game, int team, int index)
     sync_selected_player(game);
 }
 
+#define GAME_PLAYER_BODY_RADIUS 0.34f
+#define GAME_PLAYER_MIN_SEP     (GAME_PLAYER_BODY_RADIUS * 2.0f)
+
+static void separate_contact_pair(GamePlayer *a, GamePlayer *b, float min_dist, float bias_a)
+{
+    float dx = b->x - a->x;
+    float dz = b->z - a->z;
+    float d2 = dx * dx + dz * dz;
+    float d, nx, nz, push, tx, tz, side;
+    if (d2 >= min_dist * min_dist) return;
+    if (d2 < 1e-6f) {
+        float fl = sqrtf(a->facing_x * a->facing_x + a->facing_z * a->facing_z);
+        if (fl > 0.01f) { nx = a->facing_x / fl; nz = a->facing_z / fl; }
+        else { nx = 1.0f; nz = 0.0f; }
+        d = 0.0f;
+    } else {
+        d = sqrtf(d2);
+        nx = dx / d;
+        nz = dz / d;
+    }
+    push = min_dist - d;
+    /* Add a slight shoulder-brush lateral slide when moving into contact so
+     * runners glance past stationary/closing bodies instead of deadlocking. */
+    side = (a->facing_x * nz - a->facing_z * nx) >= 0.0f ? 1.0f : -1.0f;
+    tx = -nz * side * 0.25f;
+    tz =  nx * side * 0.25f;
+    a->x = clampf(a->x - (nx + tx) * push * bias_a, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+    a->z = clampf(a->z - (nz + tz) * push * bias_a, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+    b->x = clampf(b->x + (nx + tx) * push * (1.0f - bias_a), 1.0f, GAME_PITCH_LENGTH - 1.0f);
+    b->z = clampf(b->z + (nz + tz) * push * (1.0f - bias_a), 1.0f, GAME_PITCH_WIDTH - 1.0f);
+}
+
+static void resolve_player_collisions(GameState *game)
+{
+    int iter, i, j;
+    for (iter = 0; iter < 2; iter++) {
+        for (i = 0; i < GAME_TEAM_SIZE * 2; i++) {
+            int ti = i / GAME_TEAM_SIZE, pi = i % GAME_TEAM_SIZE;
+            GamePlayer *a = &game->players[ti][pi];
+            int a_active;
+            if (a->off) continue;
+            a_active = (game->ball_team == ti && game->ball_player == pi) ||
+                       a->action == GAME_ACT_TACKLE || a->action == GAME_ACT_TRIP ||
+                       a->shielding || a->stumble_time > 0.0f;
+            for (j = i + 1; j < GAME_TEAM_SIZE * 2; j++) {
+                int tj = j / GAME_TEAM_SIZE, pj = j % GAME_TEAM_SIZE;
+                GamePlayer *b = &game->players[tj][pj];
+                int b_active;
+                float dx, dz, bias;
+                int a_carrier, b_carrier;
+                if (b->off) continue;
+                b_active = (game->ball_team == tj && game->ball_player == pj) ||
+                           b->action == GAME_ACT_TACKLE || b->action == GAME_ACT_TRIP ||
+                           b->shielding || b->stumble_time > 0.0f;
+                if (!a_active && !b_active) continue;
+                dx = b->x - a->x;
+                dz = b->z - a->z;
+                if (dx * dx + dz * dz >= GAME_PLAYER_MIN_SEP * GAME_PLAYER_MIN_SEP) continue;
+                a_carrier = (game->ball_team == ti && game->ball_player == pi);
+                b_carrier = (game->ball_team == tj && game->ball_player == pj);
+                bias = 0.5f;
+                if (a->stumble_time > 0.0f && b->stumble_time <= 0.0f) bias = 0.75f;
+                else if (b->stumble_time > 0.0f && a->stumble_time <= 0.0f) bias = 0.25f;
+                else if (a_carrier && !b_carrier) bias = 0.30f;
+                else if (b_carrier && !a_carrier) bias = 0.70f;
+                separate_contact_pair(a, b, GAME_PLAYER_MIN_SEP, bias);
+            }
+        }
+    }
+}
+
 /* Start a kick/hand-pass action; the ball leaves on the contact frame. */
 static void queue_release(GameState *game, int team, int index, float dir_x,
                           float dir_z, float speed, float lift, float curve,
@@ -2207,6 +2278,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                     /* from behind or over the shoulder is a free; a frontal
                      * tackle is less certain, and a solo or bounce is easier */
                     GamePlayer *who = &game->players[def][tackler];
+                    GamePlayer *carrier_mut = &game->players[att][game->ball_player];
                     float bx = who->x - carrier->x, bz = who->z - carrier->z;
                     float bl = sqrtf(bx * bx + bz * bz);
                     int call = game_tackle_call(carrier->x, carrier->z, carrier->facing_x, carrier->facing_z,
@@ -2222,6 +2294,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                         begin_action(who, GAME_ACT_TACKLE);
                         who->tackle_cooldown = 1.15f;
                         if (bl < 3.2f && call != GAME_TACKLE_OK) {
+                            separate_contact_pair(carrier_mut, who, 0.90f, 0.50f);
                             commit_foul(game, def, tackler, game->ball_player, GAME_FOUL_TECHNICAL,
                                         carrier->x, carrier->z,
                                         call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
@@ -2235,11 +2308,15 @@ static void update_cpu_players(GameState *game, float delta_time)
                             int foul = pick_cynical_foul(game);
                             if (foul != GAME_FOUL_TECHNICAL)
                                 begin_action(&game->players[def][tackler], GAME_ACT_TRIP);
+                            separate_contact_pair(carrier_mut, who, 0.90f, 0.50f);
                             commit_foul(game, def, tackler, game->ball_player, foul, carrier->x, carrier->z,
                                         GAME_EVENT_FOUL_TACKLE);
                             return;
                         }
-                        if (roll > miss_at) return;    /* tackle missed */
+                        if (roll > miss_at) {
+                            separate_contact_pair(carrier_mut, who, GAME_PLAYER_MIN_SEP, 0.45f);
+                            return;    /* tackle missed */
+                        }
                         swung = 1;
                     }
                     if (swung) {
@@ -2247,6 +2324,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                         if (game->shoulder_barge && !carrier->shielding && !heavy &&
                             game->players[att][game->ball_player].movement > 0.5f &&
                             frand01(game) < 0.25f) {
+                            separate_contact_pair(carrier_mut, who, 1.02f, 0.72f);
                             game->players[att][game->ball_player].stumble_time = 0.42f;
                             game->ball_team = -1;
                             game->ball_player = -1;
@@ -2258,6 +2336,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                             set_event(game, GAME_EVENT_SHOULDER_BARGE);
                             return;
                         }
+                        separate_contact_pair(carrier_mut, who, 0.92f, 0.55f);
                         game->ball_team = def;
                         game->ball_player = tackler;
                         game->steps_carried = 0;
@@ -3582,6 +3661,7 @@ static int step_human_actions(GameState *game, int team, int player_idx,
         begin_action(controlled, GAME_ACT_TACKLE);
         controlled->tackle_cooldown = 0.6f;
         if (bl < 3.2f && call != GAME_TACKLE_OK) {
+            separate_contact_pair(carrier, controlled, 0.90f, 0.50f);
             commit_foul(game, team, player_idx, game->ball_player, GAME_FOUL_TECHNICAL,
                         carrier->x, carrier->z,
                         call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
@@ -3592,15 +3672,18 @@ static int step_human_actions(GameState *game, int team, int player_idx,
         if (roll < 0.20f) {
             int foul = pick_cynical_foul(game);
             if (foul != GAME_FOUL_TECHNICAL) begin_action(controlled, GAME_ACT_TRIP);
+            separate_contact_pair(carrier, controlled, 0.90f, 0.50f);
             commit_foul(game, team, player_idx, game->ball_player, foul,
                         game->ball.x, game->ball.z, GAME_EVENT_FOUL_TACKLE);
             return 1;
         }
         if (carrier->shielding && !heavy && roll > 0.35f) {
+            separate_contact_pair(carrier, controlled, 0.96f, 0.35f);
             return 0;   /* shielded carrier holds off frontal barge */
         }
         if (game->shoulder_barge && !carrier->shielding && !heavy &&
             controlled->movement > 0.65f && roll > 0.55f && roll < 0.78f) {
+            separate_contact_pair(carrier, controlled, 1.02f, 0.72f);
             carrier->stumble_time = 0.42f;
             game->ball_team = -1;
             game->ball_player = -1;
@@ -3613,6 +3696,7 @@ static int step_human_actions(GameState *game, int team, int player_idx,
             return 1;
         }
         if (roll < (heavy ? 0.90f : 0.75f)) {
+            separate_contact_pair(carrier, controlled, 0.92f, 0.55f);
             game->ball_team = team;
             game->ball_player = player_idx;
             game->steps_carried = 0;
@@ -3786,6 +3870,8 @@ void game_update_two(GameState *game, const GameInput *home_in,
         game->team_possession_time[0] = 0.0f;
         game->team_possession_time[1] = 0.0f;
     }
+
+    if (!game->restart_pending) resolve_player_collisions(game);
 
     any_pickup = home.pickup || (away_in && away.pickup);
     update_ball(game, delta_time, release_flight_dt, any_pickup);

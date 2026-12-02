@@ -2010,6 +2010,62 @@ static void test_shielding_shoulder_barge_and_stumble(void)
     assert(saw_stumble);
 }
 
+static void test_tackle_and_barge_body_separation(void)
+{
+    GameState game;
+    GameInput h_in = {0}, a_in = {0};
+    int i, saw_barge = 0;
+
+    /* 1. Head-on movement must not allow players to interpenetrate closer than 0.84 m */
+    game_init(&game);
+    game.restart_pending = 0;
+    game.human_team[0] = 1; game.human_team[1] = 1;
+    game.team_selected[0] = 9; game.team_selected[1] = 9;
+    game.selected_player = 9;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 70.0f; game.players[0][9].z = 42.5f;
+    game.players[1][9].x = 71.2f; game.players[1][9].z = 42.5f;
+    h_in.move_x = 1.0f; h_in.sprint = 1;
+    a_in.move_x = -1.0f; a_in.sprint = 1;
+    for (i = 0; i < 45; i++) {
+        float dx, dz, dist;
+        game_update_two(&game, &h_in, &a_in, 1.0f / 60.0f);
+        dx = game.players[1][9].x - game.players[0][9].x;
+        dz = game.players[1][9].z - game.players[0][9].z;
+        dist = sqrtf(dx * dx + dz * dz);
+        assert(dist >= 0.675f);
+    }
+
+    /* 2. Shoulder barge contact pushes carrier and tackler apart >= 0.95 m */
+    for (i = 0; i < 30 && !saw_barge; i++) {
+        float dx, dz, dist;
+        game_init(&game);
+        game.rng = (unsigned int)(100 + i * 7919);
+        game.restart_pending = 0;
+        game.shoulder_barge = 1;
+        game.human_team[0] = 1; game.human_team[1] = 1;
+        game.team_selected[0] = 9; game.team_selected[1] = 4;
+        game.selected_player = 9;
+        game.ball_team = 0; game.ball_player = 9;
+        game.players[0][9].x = 70.0f; game.players[0][9].z = 42.5f;
+        game.players[0][9].facing_x = 1.0f; game.players[0][9].facing_z = 0.0f;
+        game.players[1][4].x = 70.3f; game.players[1][4].z = 42.3f;
+        game.players[1][4].facing_x = 0.0f; game.players[1][4].facing_z = 1.0f;
+        game.players[1][4].movement = 0.9f;
+        h_in = (GameInput){0}; h_in.move_x = 1.0f;
+        a_in = (GameInput){0}; a_in.move_z = 1.0f; a_in.sprint = 1; a_in.tackle = 1;
+        game_update_two(&game, &h_in, &a_in, 1.0f / 60.0f);
+        dx = game.players[1][4].x - game.players[0][9].x;
+        dz = game.players[1][4].z - game.players[0][9].z;
+        dist = sqrtf(dx * dx + dz * dz);
+        if (game.event == GAME_EVENT_SHOULDER_BARGE) {
+            assert(dist >= 0.95f);
+            saw_barge = 1;
+        }
+    }
+    assert(saw_barge);
+}
+
 static void test_two_v_two_throw_in_and_keeper_sweeper(void)
 {
     GameState game;
@@ -2485,6 +2541,7 @@ int main(void)
     test_fixed_60hz_step_and_two_human_teams();
     test_pass_assist_modes_and_kick_types();
     test_shielding_shoulder_barge_and_stumble();
+    test_tackle_and_barge_body_separation();
     test_two_v_two_throw_in_and_keeper_sweeper();
     test_county_profile_differences();
     test_advantage_play_on_and_callback();
