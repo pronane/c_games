@@ -143,6 +143,11 @@ static int applyMeshyActions(void)
     for (int i = 0; i < MESHY_ACTION_COUNT && C_MZ_0 + i < C_COUNT; i++) {
         const MeshyAction *m = &MESHY_ACTIONS[i];
         if (clipIdx[C_MZ_0 + i] < 0 || m->action <= GAME_ACT_NONE || m->action >= GAME_ACT_COUNT) continue;
+        /* #646: mz_high_kick_pass is a standing high kick; it releases the ball during the
+         * follow-through and reads as kicking out rather than through. Keep the original running
+         * kick until a running take exists. Decided here, not at one call site, so the headless
+         * motion cache bakes exactly what the renderer plays. */
+
         ACTION_CLIPS[m->action] = (ActionClip){ C_MZ_0 + i, m->start, m->end, m->rate, m->contactBy };
         n++;
     }
@@ -157,6 +162,18 @@ static int applyMeshyActions(void)
     if (lowKickReview && C_MZ_LAST - C_MZ_0 >= MESHY_ACTION_COUNT && clipIdx[C_MZ_LAST] >= 0)
         ACTION_CLIPS[GAME_ACT_KICK] = (ActionClip){ C_MZ_LAST, 1.20f, 2.20f, 1.0f, 1 };
     return n;
+}
+/* #646: mz_high_kick_pass is a standing high kick: the body never gets over the plant foot and
+ * it releases the ball during the follow-through, so it reads as kicking out rather than through.
+ * Keep the original running kick until a running take exists; GF_KICK_REVIEW_MESHY_KICK=1 restores
+ * the Meshy clip for comparison captures. Both the renderer and the headless cache call this, so
+ * the baked motion cache and the played motion stay identical. */
+static ActionClip runningKickDefault;
+static int runningKickSaved;
+static void applyKickTakePolicy(void)
+{
+    if (!runningKickSaved) { runningKickDefault = ACTION_CLIPS[GAME_ACT_KICK]; runningKickSaved = 1; }
+    if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
 }
 static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1, boneNeck = -1;
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
@@ -5748,13 +5765,8 @@ int main(int argc, char **argv)
         loadGrip(playerGlb);
         for (int k = 0; k < C_REQUIRED; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
         if (haveModel) {
-            ActionClip kickFallback = ACTION_CLIPS[GAME_ACT_KICK];
             TraceLog(LOG_INFO, "GAME: %d actions play Meshy clips", applyMeshyActions());
-            /* #646: mz_high_kick_pass is a standing high kick: it releases the ball during the
-             * follow-through (kicking foot about 0.5 m up at the canonical release) and reads as
-             * kicking out, not kicking through. Keep the running kick until a running take exists;
-             * GF_KICK_REVIEW_MESHY_KICK=1 restores the Meshy clip for comparison captures. */
-            if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = kickFallback;
+            applyKickTakePolicy();
         }
     }
     stadiumInit();
