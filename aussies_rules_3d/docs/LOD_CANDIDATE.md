@@ -1,5 +1,7 @@
 # Squad GLB LOD candidate — `tools/out/gaelic_player.lod.glb`
 
+> **Historical note:** The shipped squad GLB contract is now **49 clips** (32 base + 17 owned `mz_aussie_*` clips); see [`CURRENT_STATUS.md`](./CURRENT_STATUS.md). `tools/out/gaelic_player.lod.glb` remains an unshipped CI-built candidate.
+
 **Status: candidate only. NOT shipped, NOT approved for the shipped asset path.**
 `public/assets/gaelic_player.glb` is unchanged. This document is the record of
 how to rebuild the candidate, what it contains and what still needs verifying

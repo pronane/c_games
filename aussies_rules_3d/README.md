@@ -7,9 +7,9 @@ tablet, TV, or installed as an app.
 
 | Play anywhere | Real 3D | Real footy |
 |---|---|---|
-| Keyboard · gamepad · touch · PWA install | Skinned Sprite Forge squad rig (52 joints, 32 clips, +11 authored pending swap) driven by the Arena Motion Engine, PBR arena, broadcast cam | 18-a-side, marks, handballs, tackles, holding the ball, 50 m penalties, last-disposal OOB |
+| Keyboard · gamepad · touch · PWA install | Skinned Sprite Forge squad rig (52 joints, 49 clips: 32 base + 17 owned `mz_aussie_*` clips) driven by the Arena Motion Engine, PBR arena, broadcast cam | 18-a-side, marks, handballs, tackles, holding the ball, 50 m penalties, last-disposal OOB |
 
-**[▶ Play it](#quick-start)** · [Install](INSTALL.md) · [Controls](CONTROLS.md) ·
+**[▶ Play it](#quick-start)** · [Current status](docs/CURRENT_STATUS.md) · [Install](INSTALL.md) · [Controls](CONTROLS.md) ·
 [Rules](RULES.md) · [Deploy](DEPLOY.md) · [3D pipeline](tools/blender/README.md) ·
 [Design review](docs/DESIGN_REVIEW.md) · [Gameplay video](docs/gameplay.mp4)
 
@@ -41,15 +41,16 @@ For development with hot reload: `npm run dev`.
   benches on the wing, ~10,000-strong crowd, mown grass with painted lines,
   50 m arcs and goal squares.
 - **Real 3D players** — the Sprite Forge Gaelic_Football_3d squad (all nine
-  appearance variants) as glTF: a 52-joint skinned rig with 32 shipped
-  animation clips, plus an 11-clip AFL library (mark-contest leap, pack-mark
-  spoil, fend-off, ruck ball-up tap, running snap, throw-in, bounce-to-pickup,
-  Siren and set-shot celebrations, the bounce-in-stride and the 50 m walk)
-  built by `tools/build_afl_motion_clips.py` (candidate — see the motion
-  review). Every player is driven by the Arena Motion Engine (schema-v2
-  feature matching: pose, trajectory and wind-up timing) with a deterministic
-  legacy fallback when the baked assets are missing. Kit colours and squad
-  numbers are applied per team.
+  appearance variants) as glTF: a 52-joint skinned rig with **49 shipped
+  animation clips** (32 base clips plus 17 installed owned `mz_aussie_*` clips
+  recorded in `public/assets/afl_owned_motion_sources.json`). Every player is
+  driven by the Arena Motion Engine (`public/assets/afl_motion.json` +
+  `1,707 × 24` feature table in `public/assets/afl_motion_features.json`: pose,
+  trajectory and wind-up timing) with a deterministic legacy fallback when the
+  baked assets are missing. Procedural AFL club guernseys and squad numbers
+  are applied per team (`src/render/guernsey.ts`). See
+  [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) for current contracts and
+  acceptance limits.
 - **Broadcast presentation** — elevated wing camera that follows the play,
   behind-the-kick set-shot cam, goal celebration orbit, ACES tone mapping,
   soft shadows, sky and crowd, synthesized crowd noise, whistles, kick thuds
@@ -83,13 +84,17 @@ contextual control hints, the desktop version — is in
 
 ## Tests
 
-`npm test` runs the full suite (**86 tests**): every scoring law, marks,
-tackling/holding-the-ball, the 15 m bounce law, the 2026 out-of-bounds laws,
-kick-ins, 50 m penalties, the stand rule, 6-6-6, the clock, full match
-simulation smoke tests (including determinism), and the complete input matrix
-(keyboard, gamepad standard mapping, touch layout, dead zones, edge
-detection). `npm run verify` additionally checks TypeScript, the production
-build and the glTF assets.
+`npm test` runs the Vitest suite (**337 tests**: **334** run by default plus
+**3** optional native/WASM motion probe tests run in CI): every scoring law,
+marks, tackling/holding-the-ball, the 15 m bounce law, the 2026 out-of-bounds
+laws, kick-ins, 50 m penalties, the stand rule, 6-6-6, the clock, motion
+matching & owned-clip contracts, full match simulation smoke tests (including
+determinism), and the complete input matrix (keyboard, gamepad standard mapping,
+touch layout, dead zones, edge detection). `npm run verify` (`node scripts/check.mjs`)
+additionally checks TypeScript (`tsc --noEmit`), the production Vite build and
+the 52-joint / 49-clip / 9-look glTF asset contract. See
+[docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) for current audit and
+acceptance status.
 
 ## How the 3D pipeline works
 
@@ -97,9 +102,11 @@ All models are authored programmatically with **Blender** (`bpy`, Blender as a
 Python module) in [`tools/blender/`](tools/blender/README.md):
 
 1. Sprite Forge squad from Gaelic_Football_3d (all nine appearance variants,
-   flat AFL club tints at runtime) → `public/assets/gaelic_player.glb`
-   (52 joints, 32 clips). The Blender `gen_player.py` 19-bone rig is the
-   legacy fallback and is not used by the current build.
+   plus 17 owned `mz_aussie_*` clips installed via
+   `tools/install_owned_motions.py`, procedural AFL guernseys at runtime) →
+   `public/assets/gaelic_player.glb` (52 joints, **49 clips**, 9 looks). The
+   Blender `gen_player.py` 19-bone rig is the legacy fallback and is not used
+   by the current build.
 2. `gen_ball.py` — the Sherrin-style oval ball with laces → `public/assets/ball.glb`
 3. `gen_stadium.py` — the Melbourne arena bowl, roof, towers, screens and
    posts → `public/assets/stadium.glb`
@@ -122,9 +129,9 @@ aussie_rules_3d/
 │   ├── input/     keyboard · gamepad · touch (one action layer)
 │   ├── audio/     synthesized crowd, whistles, kicks, siren
 │   └── ui/        HUD, radar, menus, touch buttons
-├── tests/         86 vitest tests (laws, engine, input, sim)
+├── tests/         Vitest suite (337 tests: laws, engine, motion, input, sim)
 ├── tools/blender/ the Blender asset pipeline (rigs + animation)
-├── public/assets/ generated GLB models (committed)
+├── public/assets/ generated GLB models & 49-clip motion database (committed)
 └── scripts/       install.mjs · start.mjs · build-assets.mjs · check.mjs
 ```
 

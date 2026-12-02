@@ -1,5 +1,7 @@
 # Gap analysis — Aussies Rules 3D vs the PS5-generation AFL / GAA standard
 
+> **Historical snapshot (2026-11-06):** Superseded for clip/feature counts (`49` clips / `1,707` rows), test counts, and dependency audit status by [`CURRENT_STATUS.md`](./CURRENT_STATUS.md).
+
 **Date:** 2026-11-06 · **Base:** `main` @ `b279879` (post-#256…#260) · **Author:** session engineering notes
 **Scope:** what stands between this game and the latest PS5-era Australian rules / Gaelic football titles, what can close it, and what cannot.
 

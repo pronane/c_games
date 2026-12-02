@@ -57,8 +57,8 @@ function main() {
     backgroundColor: '#0b1420',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
-  win.webContents.on('console-message', (_e, _level, message) => {
-    consoleLog.push(message);
+  win.webContents.on('console-message', (event, _level, message) => {
+    consoleLog.push(String(event?.message ?? message ?? ''));
   });
   win.webContents.on('render-process-gone', (_e, details) => {
     consoleLog.push('RENDER PROCESS GONE: ' + JSON.stringify(details));

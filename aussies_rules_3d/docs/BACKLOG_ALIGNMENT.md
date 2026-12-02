@@ -3,8 +3,10 @@
 ## Sources of truth
 
 Read full live GitHub issue bodies before implementing; this is a routing map,
-not a replacement acceptance checklist. Programme #278 remains architectural;
-#635 coordinates Gaelic/Hurling/Aussie product outcomes.
+not a replacement acceptance checklist. For current runtime contracts (52 joints,
+49 clips, 1,707 feature rows) and npm audit status, see
+[`docs/CURRENT_STATUS.md`](./CURRENT_STATUS.md). Programme #278 remains
+architectural; #635 coordinates Gaelic/Hurling/Aussie product outcomes.
 
 | Issue | Ownership / next dependency |
 |---|---|

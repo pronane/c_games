@@ -1,5 +1,7 @@
 # Sprite Forge / shared motion rebuild
 
+> **Historical snapshot:** Superseded for current test counts (`337` Vitest tests) and `npm audit` findings by [`CURRENT_STATUS.md`](./CURRENT_STATUS.md) (the 5 baseline `npm audit` findings are now resolved to `0` vulnerabilities via `vitest@^5.1.2` and `electron@^45.6.0`).
+
 Dependency snapshot: `origin/main` at `9495eb3` (fetched for this rebuild).
 Sprite Forge and `shared/arena_motion` files were refreshed from that snapshot;
 existing Aussie Rules gameplay changes were preserved. No commit/push performed.
