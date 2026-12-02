@@ -55,6 +55,7 @@ static int load_model_animation(const char *path)
     }
     for (int k = 0; k < C_REQUIRED; ++k) if (clipIdx[k] < 0) return 0;
     applyMeshyActions();
+    applyKickTakePolicy();
     boneFootL = findBone("foot_l"); boneFootR = findBone("foot_r");
     boneHandL = findBone("hand_l"); boneHandR = findBone("hand_r"); boneHead = findBone("head");
     bonePelvis = findBone("pelvis");
