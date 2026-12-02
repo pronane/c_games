@@ -511,9 +511,9 @@ export class MatchSim {
       const d = Math.hypot(p.x - carrier.x, p.z - carrier.z);
       // AI opponents get considered out to their commit range; the separation
       // force holds bodies at ~1.7 m, so the old 1.55 m cutoff was unreachable.
-      if (d > (p.id === this.controlledId ? HUMAN_TACKLE_RADIUS : CPU_TACKLE_RANGE)) { this.tackleProbe.record('outOfRange'); continue; }
-      if (p.tackleCooldown > 0) { this.tackleProbe.record('cooldown'); continue; }
-      this.tackleProbe.record('eligible');
+      if (d > (p.id === this.controlledId ? HUMAN_TACKLE_RADIUS : CPU_TACKLE_RANGE)) { this.tackleProbe.record('outOfRange', p.id, carrier.id, d); continue; }
+      if (p.tackleCooldown > 0) { this.tackleProbe.record('cooldown', p.id, carrier.id, d); continue; }
+      this.tackleProbe.record('eligible', p.id, carrier.id, d);
 
       if (p.id === this.controlledId) {
         // human tackle: only on the button — walking into a man isn't one
@@ -523,7 +523,7 @@ export class MatchSim {
           this.commitTackle(p, carrier);
           return;
         }
-        this.tackleProbe.record('buttonNotPressed');
+        this.tackleProbe.record('buttonNotPressed', p.id, carrier.id, d);
         continue;
       }
       if (d < nearestAiDist) {
@@ -539,7 +539,7 @@ export class MatchSim {
       this.cpuTacklerId = nearestAi.id;
       this.cpuCarrierId = carrier.id;
       this.cpuTackleTimer += dt;
-      this.tackleProbe.record('commitWait');
+      this.tackleProbe.record('commitWait', nearestAi.id, carrier.id, nearestAiDist, this.cpuTackleTimer);
       if (this.cpuTackleTimer >= CPU_TACKLE_COMMIT_TIME) {
         this.cpuTackleTimer = 0;
         nearestAi.tackleCooldown = CPU_TACKLE_COOLDOWN;

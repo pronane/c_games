@@ -44,3 +44,16 @@ it('groups cross-seed observations without hiding absent telemetry or pooling co
   expect(() => summariseTackleSeeds([])).toThrow('nonempty');
   expect(() => summariseTackleSeeds([rows[0], rows[0]])).toThrow('duplicate');
 });
+
+it('retains bounded decision history independently from protected/outcome tail', () => {
+  const probe = new TackleProbe();
+  for (let i = 0; i < 70; i++) probe.record('commitWait', 1, 2, 1.5, i / 60);
+  for (let i = 0; i < 40; i++) probe.record('protected');
+  const snapshot = probe.snapshot();
+  expect(snapshot.decisions).toHaveLength(64);
+  expect(snapshot.decisions[0].commitSeconds).toBe(6 / 60);
+  expect(snapshot.decisions[63]).toMatchObject({tackler: 1, carrier: 2, distance: 1.5});
+  snapshot.decisions[0].tackler = 99;
+  expect(probe.snapshot().decisions[0].tackler).toBe(1);
+  expect(probe.counts.commitWait).toBe(70);
+});

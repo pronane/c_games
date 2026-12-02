@@ -25,3 +25,18 @@ of commit-wait histories, plus lawful results. #481/#488/#491 still require thei
 continuous human visual review; this simulation report is not contact sign-off.
 Initial check failed because dependencies were absent; after npm ci all five
 checks passed (330tests PASS,3existing skips). Browser CI still required.
+
+## Decision-tail follow-up
+
+The probe now retains a separate64-observation `decisions` tail for range,
+cooldown, button, eligibility and commit-wait stages. Actual pair IDs/distance
+are recorded; commit-wait also records the existing accumulated timer in seconds.
+The32-observation attempt/outcome/protected tail remains unchanged. Snapshots
+copy both tails; tests verify bounds, separation and nonmutation. No extra RNG
+or eligibility/timing changes. The existing raw per-seed tackleFunnel includes
+this additive data; the compact assessment still reports counts only.
+
+These are observation tails, NOT a complete chronological tick log or unique
+opportunity history. They have no tick IDs yet; later pair observations can evict
+commit waits. Do not infer commitment resets or causality from absence. Full
+per-rejection fixtures and tick-keyed commitment/reset histories remain open.

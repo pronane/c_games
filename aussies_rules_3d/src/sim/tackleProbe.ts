@@ -8,8 +8,13 @@ export class TackleProbe {
   nearestDistance: number | null = null;
   /** Bounded decision tail; never consumes RNG or changes eligibility. */
   recent: { stage: TackleStage; tackler: number; carrier: number; distance: number | null }[] = [];
-  record(stage: TackleStage, tackler = -1, carrier = -1, distance: number | null = null): void {
+  decisions: { stage: TackleStage; tackler: number; carrier: number; distance: number | null; commitSeconds: number | null }[] = [];
+  record(stage: TackleStage, tackler = -1, carrier = -1, distance: number | null = null, commitSeconds: number | null = null): void {
     this.counts[stage]++;
+    if (['outOfRange', 'cooldown', 'buttonNotPressed', 'eligible', 'commitWait'].includes(stage)) {
+      this.decisions.push({ stage, tackler, carrier, distance, commitSeconds });
+      if (this.decisions.length > 64) this.decisions.shift();
+    }
     if (['attempt', 'miss', 'contact', 'protected'].includes(stage)) {
       this.recent.push({ stage, tackler, carrier, distance });
       if (this.recent.length > 32) this.recent.shift();
@@ -17,5 +22,5 @@ export class TackleProbe {
   }
   snapshot() { return { units: 'tick observations and attempt events, not unique opportunities',
     heldTicks: this.heldTicks, pressureTicks: this.pressureTicks, nearestDistance: this.nearestDistance,
-    counts: { ...this.counts }, recent: this.recent.map(r => ({ ...r })) }; }
+    counts: { ...this.counts }, decisions: this.decisions.map(r => ({ ...r })), recent: this.recent.map(r => ({ ...r })) }; }
 }
