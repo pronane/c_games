@@ -4243,7 +4243,8 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
         gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
         game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
-        game.ball.in_flight = 0;
+        game.ball_team = -1; game.ball_player = -1;
+        game.ball.x = 4.0f; game.ball.z = 4.0f; game.ball.height = BALL_R; game.ball.in_flight = 0;
         game_select_player(&game, me);
         printf("MOTION skin %s clips %d bones %d attrib-id %d attrib-wt %d\n",
                gpuSkin ? "GPU" : "CPU", animCount, haveModel ? MODEL_BONECOUNT(model) : 0,
@@ -5042,7 +5043,7 @@ int main(int argc, char **argv)
                     simRenderAlpha = simPrevValid ? Clamp(simAccum / (1.0f / 60.0f), 0.0f, 1.0f) : 1.0f;
                     if (!training && state == ST_PLAY && steps > 0) replayPush();
                 }
-                if (state == ST_PLAY && !ai && !training && !shots34) autoSwitch(dt);
+                if (state == ST_PLAY && !ai && !training && !shots34 && !shotsMotion) autoSwitch(dt);
                 else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
             }
             if (switchFlash > 0) switchFlash -= dt;
