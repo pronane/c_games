@@ -28,6 +28,14 @@ it('audits seeded gameplay flow without treating aggregate numbers as visual acc
         }
       }
     }
+    expect(sim.tackleProbe.updateTick).toBe(3600);
+    const commitments = sim.tackleProbe.snapshot().commitments;
+    expect(commitments.every((row, i) => row.tick > 0 && (i === 0 || row.tick >= commitments[i - 1].tick))).toBe(true);
+    if (seed === 42) {
+      expect(commitments.map(row => row.reason)).toEqual(['accumulate', 'accumulate', 'noCarrier']);
+      expect(commitments.at(-1)?.seconds).toBeCloseTo(2 / 60);
+      expect(sim.tackleProbe.counts.attempt).toBe(0);
+    }
     expect(Object.keys(reasons).length).toBeGreaterThan(0);
     expect(sim.diagnostics.liveSeconds).toBeGreaterThan(0);
     reports.push({ seed, simulatedSeconds: 60, diagnostics: sim.diagnostics, tackleFunnel: sim.tackleProbe.snapshot(),
