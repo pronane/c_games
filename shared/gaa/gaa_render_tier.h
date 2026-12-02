@@ -213,7 +213,8 @@ typedef enum GaaWeatherMode {
     GAA_WEATHER_DUSK = 1,
     GAA_WEATHER_FLOODLIGHT = 2,
     GAA_WEATHER_RAIN = 3,
-    GAA_WEATHER_COUNT = 4
+    GAA_WEATHER_OVERCAST = 4,
+    GAA_WEATHER_COUNT = 5
 } GaaWeatherMode;
 
 typedef struct GaaWeatherConfig {
@@ -277,6 +278,20 @@ static inline GaaWeatherConfig gaa_weather_config_for_mode(GaaWeatherMode mode)
         };
         return w;
     }
+    case GAA_WEATHER_OVERCAST: {
+        GaaWeatherConfig w = {
+            GAA_WEATHER_OVERCAST, "overcast", "Overcast",
+            { -0.32f, -0.82f, -0.47f },
+            { 0.76f, 0.79f, 0.84f },
+            { 0.54f, 0.58f, 0.64f },
+            { 0.27f, 0.30f, 0.26f },
+            { 0.64f, 0.68f, 0.72f },
+            { 158, 168, 178 },
+            { 196, 206, 216 },
+            0.18f, 0.0f, 0
+        };
+        return w;
+    }
     case GAA_WEATHER_DAY:
     default: {
         GaaWeatherConfig w = {
@@ -307,6 +322,7 @@ static inline int gaa_weather_parse(const char *str, GaaWeatherMode *out)
     if (gaa_ci_equals(str, "dusk") || gaa_ci_equals(str, "sunset") || gaa_ci_equals(str, "1")) { *out = GAA_WEATHER_DUSK; return 1; }
     if (gaa_ci_equals(str, "night") || gaa_ci_equals(str, "floodlight") || gaa_ci_equals(str, "floodlit") || gaa_ci_equals(str, "2")) { *out = GAA_WEATHER_FLOODLIGHT; return 1; }
     if (gaa_ci_equals(str, "rain") || gaa_ci_equals(str, "wet") || gaa_ci_equals(str, "3")) { *out = GAA_WEATHER_RAIN; return 1; }
+    if (gaa_ci_equals(str, "overcast") || gaa_ci_equals(str, "cloudy") || gaa_ci_equals(str, "4")) { *out = GAA_WEATHER_OVERCAST; return 1; }
     return 0;
 }
 

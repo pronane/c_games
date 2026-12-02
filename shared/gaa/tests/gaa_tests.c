@@ -103,8 +103,13 @@ static void test_render_tiers(void)
     assert(gaa_weather_parse("Dusk", &wm) && wm == GAA_WEATHER_DUSK);
     assert(gaa_weather_parse("floodlit", &wm) && wm == GAA_WEATHER_FLOODLIGHT);
     assert(gaa_weather_parse("rain", &wm) && wm == GAA_WEATHER_RAIN);
+    assert(gaa_weather_parse("overcast", &wm) && wm == GAA_WEATHER_OVERCAST);
+    assert(gaa_weather_parse("cloudy", &wm) && wm == GAA_WEATHER_OVERCAST);
     assert(!gaa_weather_parse("snow", &wm));
     assert(gaa_weather_config_for_mode(GAA_WEATHER_DAY).floodlights == 0);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_OVERCAST).floodlights == 0);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_OVERCAST).wetness > 0.1f &&
+           gaa_weather_config_for_mode(GAA_WEATHER_OVERCAST).rain_intensity == 0.0f);
     assert(gaa_weather_config_for_mode(GAA_WEATHER_FLOODLIGHT).floodlights == 1);
     assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).rain_intensity > 0.5f);
     assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).wetness > 0.8f);
