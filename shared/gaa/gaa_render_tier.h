@@ -240,12 +240,12 @@ static inline GaaWeatherConfig gaa_weather_config_for_mode(GaaWeatherMode mode)
         GaaWeatherConfig w = {
             GAA_WEATHER_DUSK, "dusk", "Dusk",
             { -0.62f, -0.36f, -0.69f },
-            { 1.15f, 0.72f, 0.44f },
-            { 0.46f, 0.42f, 0.58f },
-            { 0.24f, 0.22f, 0.20f },
-            { 0.72f, 0.56f, 0.54f },
-            { 158, 134, 152 },
-            { 238, 178, 148 },
+            { 1.04f, 0.56f, 0.28f },
+            { 0.32f, 0.30f, 0.48f },
+            { 0.15f, 0.13f, 0.14f },
+            { 0.56f, 0.38f, 0.42f },
+            { 108, 84, 114 },
+            { 212, 134, 104 },
             0.12f, 0.0f, 1
         };
         return w;
@@ -254,12 +254,12 @@ static inline GaaWeatherConfig gaa_weather_config_for_mode(GaaWeatherMode mode)
         GaaWeatherConfig w = {
             GAA_WEATHER_FLOODLIGHT, "night", "Floodlit Night",
             { -0.34f, -0.80f, -0.49f },
-            { 0.94f, 0.96f, 1.04f },
-            { 0.22f, 0.28f, 0.44f },
-            { 0.14f, 0.18f, 0.16f },
-            { 0.14f, 0.18f, 0.28f },
-            { 24, 34, 58 },
-            { 44, 58, 96 },
+            { 0.30f, 0.35f, 0.48f },
+            { 0.11f, 0.15f, 0.27f },
+            { 0.06f, 0.09f, 0.08f },
+            { 0.07f, 0.10f, 0.17f },
+            { 10, 15, 30 },
+            { 20, 28, 52 },
             0.32f, 0.0f, 1
         };
         return w;
@@ -268,12 +268,12 @@ static inline GaaWeatherConfig gaa_weather_config_for_mode(GaaWeatherMode mode)
         GaaWeatherConfig w = {
             GAA_WEATHER_RAIN, "rain", "Rain",
             { -0.38f, -0.76f, -0.52f },
-            { 0.62f, 0.66f, 0.72f },
-            { 0.40f, 0.45f, 0.52f },
-            { 0.22f, 0.25f, 0.22f },
-            { 0.52f, 0.56f, 0.60f },
-            { 122, 134, 146 },
-            { 148, 160, 174 },
+            { 0.46f, 0.52f, 0.60f },
+            { 0.34f, 0.40f, 0.48f },
+            { 0.16f, 0.20f, 0.18f },
+            { 0.40f, 0.46f, 0.52f },
+            { 90, 104, 118 },
+            { 116, 130, 146 },
             0.85f, 1.0f, 1
         };
         return w;
@@ -282,12 +282,12 @@ static inline GaaWeatherConfig gaa_weather_config_for_mode(GaaWeatherMode mode)
         GaaWeatherConfig w = {
             GAA_WEATHER_OVERCAST, "overcast", "Overcast",
             { -0.32f, -0.82f, -0.47f },
-            { 0.76f, 0.79f, 0.84f },
-            { 0.54f, 0.58f, 0.64f },
-            { 0.27f, 0.30f, 0.26f },
-            { 0.64f, 0.68f, 0.72f },
-            { 158, 168, 178 },
-            { 196, 206, 216 },
+            { 0.62f, 0.66f, 0.72f },
+            { 0.52f, 0.56f, 0.62f },
+            { 0.25f, 0.28f, 0.24f },
+            { 0.58f, 0.63f, 0.68f },
+            { 142, 152, 164 },
+            { 182, 192, 204 },
             0.18f, 0.0f, 0
         };
         return w;

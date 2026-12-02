@@ -111,6 +111,11 @@ static void test_render_tiers(void)
     assert(gaa_weather_config_for_mode(GAA_WEATHER_OVERCAST).wetness > 0.1f &&
            gaa_weather_config_for_mode(GAA_WEATHER_OVERCAST).rain_intensity == 0.0f);
     assert(gaa_weather_config_for_mode(GAA_WEATHER_FLOODLIGHT).floodlights == 1);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_FLOODLIGHT).sun_color[0] < 0.45f);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_DUSK).sun_color[0] >
+           gaa_weather_config_for_mode(GAA_WEATHER_DUSK).sun_color[2] * 2.0f);
+    assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).sun_color[0] <
+           gaa_weather_config_for_mode(GAA_WEATHER_OVERCAST).sun_color[0]);
     assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).rain_intensity > 0.5f);
     assert(gaa_weather_config_for_mode(GAA_WEATHER_RAIN).wetness > 0.8f);
 }
