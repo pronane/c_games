@@ -397,4 +397,42 @@ static void paired_interaction_and_lod(void)
     assert(am_lod_needs_reentry_blend(AM_LOD_REDUCED, AM_LOD_FULL) == 0);
 }
 
-int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); puts("arena motion tests passed"); return 0; }
+static void clip_trajectory_extraction(void)
+{
+    /* 1) In-place clip (< 0.05m planar displacement): never fabricates trajectory. */
+    float ip_x[4] = {0.0f, 0.01f, -0.01f, 0.0f};
+    float ip_z[4] = {0.0f, 0.02f, 0.01f, 0.0f};
+    float traj[15], full[AM_DIMENSIONS];
+    float foot[8] = {0.1f, 0.2f, -0.1f, -0.2f, 0.0f, 1.0f, 0.0f, -1.0f};
+    int authored = -1, i;
+
+    assert(am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 4, 1, 30.0f, 1, &authored));
+    assert(authored == 0);
+    for (i = 0; i < 9; ++i) assert(near(traj[i], 0.0f));
+    for (i = 0; i < 3; ++i) assert(near(traj[9 + i * 2], 0.0f) && near(traj[10 + i * 2], 1.0f));
+
+    /* 2) Authored-planar loop moving at 4.0 m/s along +X (yaw = pi/2 -> facing +X). */
+    float ap_x[31], ap_z[31], ap_yaw[31];
+    for (i = 0; i <= 30; ++i) {
+        ap_x[i] = 4.0f * ((float)i / 30.0f);
+        ap_z[i] = 0.0f;
+        ap_yaw[i] = 1.57079632679f; /* +X world = local +Z */
+    }
+    assert(am_build_clip_features(full, foot, ap_x, ap_z, ap_yaw, 31, 10, 30.0f, 1, 0.45f, &authored));
+    assert(authored == 1);
+    assert(near(full[8], 0.0f) && near(full[9], 4.0f) && near(full[10], 0.0f));
+    assert(near(full[11], 0.0f) && near(full[12], 0.8f));  /* 0.2s * 4 m/s */
+    assert(near(full[13], 0.0f) && near(full[14], 1.6f));  /* 0.4s * 4 m/s */
+    assert(near(full[15], 0.0f) && near(full[16], 2.4f));  /* 0.6s * 4 m/s */
+    assert(near(full[17], 0.0f) && near(full[18], 1.0f));
+    assert(near(full[23], 0.45f));
+
+    /* 3) Non-finite / invalid inputs fail closed without mutating output. */
+    ap_x[5] = NAN;
+    assert(!am_extract_root_trajectory(traj, ap_x, ap_z, ap_yaw, 31, 0, 30.0f, 1, &authored));
+    assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 1, 0, 30.0f, 0, &authored));
+    assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 4, 0, 0.0f, 0, &authored));
+    assert(!am_build_clip_features(full, foot, ip_x, ip_z, NULL, 4, 0, 30.0f, 0, -0.1f, &authored));
+}
+
+int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }

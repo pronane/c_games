@@ -33,7 +33,8 @@ jobs:
           python3 shared/arena_motion/tests/test_runtime_inventory.py
           python3 shared/arena_motion/runtime_inventory.py
           python3 shared/arena_motion/tests/test_corpus_audit.py
-          python3 shared/arena_motion/corpus_audit.py
+          python3 shared/arena_motion/tests/test_sprite_forge_export_alignment.py
+          python3 shared/arena_motion/corpus_audit.py --json
           python3 shared/arena_motion/tests/test_budget_audit.py
           python3 shared/arena_motion/budget_audit.py
       - uses: actions/setup-node@v4

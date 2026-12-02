@@ -649,3 +649,158 @@ int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next)
 {
     return (prev == AM_LOD_CULLED && next != AM_LOD_CULLED) ? 1 : 0;
 }
+
+static float wrap_angle_pi(float a)
+{
+    const float two_pi = 6.2831853071795864769f;
+    const float pi = 3.14159265358979323846f;
+    a = fmodf(a + pi, two_pi);
+    if (a < 0.0f) a += two_pi;
+    return a - pi;
+}
+
+static void sample_root_at(const float *pos_x, const float *pos_z, const float *yaw_rad,
+                           int frame_count, float fpos, int loop,
+                           float *ox, float *oz, float *oyaw)
+{
+    int n = frame_count - 1;
+    if (loop && n > 0) {
+        float cycles = floorf(fpos / (float)n);
+        float rem = fpos - cycles * (float)n;
+        int i0 = (int)floorf(rem);
+        int i1 = (i0 + 1 < frame_count) ? i0 + 1 : 0;
+        float t = rem - (float)i0;
+        float dx_cycle = pos_x[n] - pos_x[0];
+        float dz_cycle = pos_z[n] - pos_z[0];
+        float dy_cycle = yaw_rad ? wrap_angle_pi(yaw_rad[n] - yaw_rad[0]) : 0.0f;
+        float y0 = yaw_rad ? yaw_rad[i0] : 0.0f;
+        float y1 = yaw_rad ? yaw_rad[i1] : 0.0f;
+        *ox = pos_x[i0] + (pos_x[i1] - pos_x[i0]) * t + cycles * dx_cycle;
+        *oz = pos_z[i0] + (pos_z[i1] - pos_z[i0]) * t + cycles * dz_cycle;
+        *oyaw = y0 + wrap_angle_pi(y1 - y0) * t + cycles * dy_cycle;
+        return;
+    }
+    if (fpos <= 0.0f || n <= 0) {
+        *ox = pos_x[0]; *oz = pos_z[0]; *oyaw = yaw_rad ? yaw_rad[0] : 0.0f;
+        return;
+    }
+    if (fpos >= (float)n) {
+        *ox = pos_x[n]; *oz = pos_z[n]; *oyaw = yaw_rad ? yaw_rad[n] : 0.0f;
+        return;
+    }
+    {
+        int i0 = (int)floorf(fpos);
+        int i1 = i0 + 1;
+        float t = fpos - (float)i0;
+        float y0 = yaw_rad ? yaw_rad[i0] : 0.0f;
+        float y1 = yaw_rad ? yaw_rad[i1] : 0.0f;
+        *ox = pos_x[i0] + (pos_x[i1] - pos_x[i0]) * t;
+        *oz = pos_z[i0] + (pos_z[i1] - pos_z[i0]) * t;
+        *oyaw = y0 + wrap_angle_pi(y1 - y0) * t;
+    }
+}
+
+int am_extract_root_trajectory(float out_traj[15],
+                               const float *pos_x, const float *pos_z,
+                               const float *yaw_rad, int frame_count,
+                               int frame_idx, float fps, int loop,
+                               int *out_is_authored_planar)
+{
+    const float times[3] = {0.2f, 0.4f, 0.6f};
+    float tmp[15];
+    float max_disp = 0.0f, total_disp = 0.0f;
+    int i;
+    if (!out_traj || !pos_x || !pos_z || frame_count < 2 ||
+        frame_idx < 0 || frame_idx >= frame_count || !isfinite(fps) || fps <= 0.0f) {
+        return 0;
+    }
+    for (i = 0; i < frame_count; ++i) {
+        if (!isfinite(pos_x[i]) || !isfinite(pos_z[i]) ||
+            (yaw_rad && !isfinite(yaw_rad[i]))) {
+            return 0;
+        }
+        {
+            float d = hypotf(pos_x[i] - pos_x[0], pos_z[i] - pos_z[0]);
+            if (d > max_disp) max_disp = d;
+        }
+    }
+    total_disp = hypotf(pos_x[frame_count - 1] - pos_x[0],
+                        pos_z[frame_count - 1] - pos_z[0]);
+    if (!loop && total_disp < max_disp) total_disp = max_disp;
+
+    if (total_disp < 0.05f) {
+        for (i = 0; i < 9; ++i) tmp[i] = 0.0f;
+        for (i = 0; i < 3; ++i) {
+            tmp[9 + i * 2] = 0.0f;
+            tmp[10 + i * 2] = 1.0f;
+        }
+        memcpy(out_traj, tmp, sizeof tmp);
+        if (out_is_authored_planar) *out_is_authored_planar = 0;
+        return 1;
+    }
+
+    {
+        float x0 = pos_x[frame_idx], z0 = pos_z[frame_idx];
+        float y0 = yaw_rad ? yaw_rad[frame_idx] : 0.0f;
+        float sy = sinf(y0), cy = cosf(y0);
+        float xb, zb, yb, xa, za, ya, span_s;
+        if (loop) {
+            sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx - 1.0f, 1, &xb, &zb, &yb);
+            sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx + 1.0f, 1, &xa, &za, &ya);
+            span_s = 2.0f / fps;
+        } else {
+            int ib = frame_idx > 0 ? frame_idx - 1 : 0;
+            int ia = frame_idx + 1 < frame_count ? frame_idx + 1 : frame_count - 1;
+            xb = pos_x[ib]; zb = pos_z[ib]; yb = yaw_rad ? yaw_rad[ib] : 0.0f;
+            xa = pos_x[ia]; za = pos_z[ia]; ya = yaw_rad ? yaw_rad[ia] : 0.0f;
+            span_s = (float)(ia - ib) / fps;
+            if (span_s <= 0.0f) return 0;
+        }
+        {
+            float wx = (xa - xb) / span_s, wz = (za - zb) / span_s;
+            tmp[0] = wx * cy - wz * sy;
+            tmp[1] = wx * sy + wz * cy;
+            tmp[2] = wrap_angle_pi(ya - yb) / span_s;
+        }
+        for (i = 0; i < 3; ++i) {
+            float xt, zt, yt, dx, dz, dy;
+            sample_root_at(pos_x, pos_z, yaw_rad, frame_count,
+                           (float)frame_idx + times[i] * fps, loop, &xt, &zt, &yt);
+            dx = xt - x0;
+            dz = zt - z0;
+            dy = wrap_angle_pi(yt - y0);
+            tmp[3 + i * 2] = dx * cy - dz * sy;
+            tmp[4 + i * 2] = dx * sy + dz * cy;
+            tmp[9 + i * 2] = sinf(dy);
+            tmp[10 + i * 2] = cosf(dy);
+        }
+    }
+    for (i = 0; i < 15; ++i) if (!isfinite(tmp[i])) return 0;
+    memcpy(out_traj, tmp, sizeof tmp);
+    if (out_is_authored_planar) *out_is_authored_planar = 1;
+    return 1;
+}
+
+int am_build_clip_features(float out[AM_DIMENSIONS], const float foot[8],
+                           const float *pos_x, const float *pos_z,
+                           const float *yaw_rad, int frame_count,
+                           int frame_idx, float fps, int loop,
+                           float time_to_contact, int *out_is_authored_planar)
+{
+    float tmp[AM_DIMENSIONS];
+    int i;
+    if (!out || !foot || !isfinite(time_to_contact) || time_to_contact < 0.0f) return 0;
+    for (i = 0; i < 8; ++i) {
+        if (!isfinite(foot[i])) return 0;
+        tmp[i] = foot[i];
+    }
+    if (!am_extract_root_trajectory(tmp + 8, pos_x, pos_z, yaw_rad,
+                                    frame_count, frame_idx, fps, loop,
+                                    out_is_authored_planar)) {
+        return 0;
+    }
+    tmp[23] = fminf(time_to_contact, AM_NO_CONTACT);
+    for (i = 0; i < AM_DIMENSIONS; ++i) if (!isfinite(tmp[i])) return 0;
+    memcpy(out, tmp, sizeof tmp);
+    return 1;
+}

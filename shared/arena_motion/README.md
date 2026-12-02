@@ -164,12 +164,20 @@ This remains headless `ci_proxy_verified` evidence, not GPU/human sign-off.
 ### Current programme routing
 
 Live issue resync: #635 is the programme; #634, #636 and #641 are now closed.
-#645 is the open trajectory/corpus/Meshy–Sprite Forge export workstream, feeding
-#637/#638 and #639. Do not treat the closed #634 scope as the whole of #645:
-authentic source trajectories, contact coverage, a validated in-game re-export
-and referenced visual comparisons still need their own evidence. Do not reopen
-or close issues merely because this routing note changed. #647 is the focused
-capture-failure hardening follow-up, not an asset-generation/trajectory PR.
+#645 is the trajectory/corpus/Meshy–Sprite Forge export workstream, feeding
+#637/#638 and #639:
+- `am_extract_root_trajectory` / `am_build_clip_features` (`arena_motion.h`) extract
+  24-dim `facing_root_xz` root trajectories for `authored_planar` clips while
+  keeping `in_place` clips strictly zeroed (never fabricated); `Gaelic_Football_3d`
+  uses this path in `buildMotionDatabase()`.
+- `manifest.py` extracts and validates `root_trajectory` across all 101 clips in
+  `manifests/*.manifest.json`, and `corpus_audit.py --json` enforces trajectory,
+  contact, `LicenseRef-Owned-Meshy` provenance, GLB, and LOD/budget gates across
+  Gaelic, Hurling, Aussie Rules, and Rugby.
+- `docs/architecture/MOTION_EXPORT_PIPELINE.md` and
+  `tests/test_sprite_forge_export_alignment.py` document and verify the offline
+  Sprite Forge / Meshy -> GLB + manifest export alignment path.
+#647 is the focused capture-failure hardening follow-up, not an asset-generation/trajectory PR.
 
 Trace validation rejects non-finite numeric values anywhere in the input,
 including joint positions, times and client thresholds. Python accepts NaN and
