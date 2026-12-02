@@ -14,6 +14,8 @@ MANIFEST_FORMAT = "arena-motion-manifest"
 MANIFEST_VERSION = 1
 NO_CONTACT_SENTINEL_S = 1.5
 SUPPORTED_SPORTS = ("gaelic", "hurling", "aussie_rules", "rugby")
+TRAJECTORY_TIMES_S = [0.2, 0.4, 0.6]
+TRAJECTORY_SPACE = "facing_root_xz"
 
 
 class ManifestValidationError(ValueError):
@@ -25,21 +27,106 @@ def _load_json(path: Path) -> dict[str, Any]:
         return json.load(fh)
 
 
-def _measure_root_displacement_m(clip_data: dict[str, Any]) -> float:
+def _extract_root_samples(clip_data: dict[str, Any] | None, duration_s: float) -> list[tuple[float, float, float, float]]:
+    if not clip_data:
+        return []
     keys = clip_data.get("keys") or []
-    if len(keys) < 2:
+    samples: list[tuple[float, float, float, float]] = []
+    for entry in keys:
+        if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+            continue
+        u, pose = entry
+        if not isinstance(pose, dict):
+            continue
+        t_s = float(u) * duration_s if float(u) <= 1.0 + 1e-6 else float(u)
+        pos = pose.get("pos")
+        px, pz = (float(pos[0]), float(pos[1])) if isinstance(pos, (list, tuple)) and len(pos) >= 2 else (0.0, 0.0)
+        hips = pose.get("hips")
+        yaw_deg = float(hips[1]) if isinstance(hips, (list, tuple)) and len(hips) >= 2 else 0.0
+        samples.append((t_s, px, pz, math.radians(yaw_deg)))
+    return samples
+
+
+def _measure_root_displacement_m(clip_data: dict[str, Any], loop: bool = False) -> float:
+    samples = _extract_root_samples(clip_data, float(clip_data.get("duration") or 1.0))
+    if len(samples) < 2:
         return 0.0
-    first_pos = None
-    last_pos = None
-    for _, pose in keys:
-        if isinstance(pose, dict) and isinstance(pose.get("pos"), (list, tuple)) and len(pose["pos"]) >= 2:
-            p = (float(pose["pos"][0]), float(pose["pos"][1]))
-            if first_pos is None:
-                first_pos = p
-            last_pos = p
-    if first_pos is None or last_pos is None:
-        return 0.0
-    return round(math.hypot(last_pos[0] - first_pos[0], last_pos[1] - first_pos[1]), 4)
+    _, x0, z0, _ = samples[0]
+    end_d = math.hypot(samples[-1][1] - x0, samples[-1][2] - z0)
+    if loop:
+        return round(end_d, 4)
+    max_d = max(math.hypot(x - x0, z - z0) for _, x, z, _ in samples)
+    return round(max(end_d, max_d), 4)
+
+
+def _sample_root_at(samples: list[tuple[float, float, float, float]], duration_s: float,
+                    t_s: float, loop: bool) -> tuple[float, float, float]:
+    if not samples:
+        return (0.0, 0.0, 0.0)
+    if len(samples) == 1 or duration_s <= 0.0:
+        return (samples[0][1], samples[0][2], samples[0][3])
+    if loop:
+        cycles = math.floor(t_s / duration_s)
+        rem = t_s - cycles * duration_s
+        dx_c = samples[-1][1] - samples[0][1]
+        dz_c = samples[-1][2] - samples[0][2]
+        dy_c = math.atan2(math.sin(samples[-1][3] - samples[0][3]), math.cos(samples[-1][3] - samples[0][3]))
+    else:
+        cycles = 0.0
+        rem = max(samples[0][0], min(samples[-1][0], t_s))
+        dx_c = dz_c = dy_c = 0.0
+    for i in range(len(samples) - 1):
+        t0, x0, z0, y0 = samples[i]
+        t1, x1, z1, y1 = samples[i + 1]
+        if rem <= t1 or i == len(samples) - 2:
+            span = max(1e-6, t1 - t0)
+            a = max(0.0, min(1.0, (rem - t0) / span))
+            dy = math.atan2(math.sin(y1 - y0), math.cos(y1 - y0))
+            return (
+                x0 + (x1 - x0) * a + cycles * dx_c,
+                z0 + (z1 - z0) * a + cycles * dz_c,
+                y0 + dy * a + cycles * dy_c,
+            )
+    return (samples[-1][1], samples[-1][2], samples[-1][3])
+
+
+def _extract_root_trajectory(clip_data: dict[str, Any] | None, duration_s: float,
+                             loop: bool, root_motion: str) -> dict[str, Any]:
+    if root_motion == "in_place" or not clip_data:
+        return {
+            "space": TRAJECTORY_SPACE,
+            "times_s": list(TRAJECTORY_TIMES_S),
+            "samples": [
+                {
+                    "sample_u": 0.0,
+                    "offsets_xz": [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+                    "facings_xz": [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]],
+                }
+            ],
+        }
+    samples = _extract_root_samples(clip_data, duration_s)
+    anchor_us = [0.0, 0.25, 0.5] if loop else [0.0, 0.5]
+    out_samples = []
+    for u in anchor_us:
+        t0 = u * duration_s
+        x0, z0, y0 = _sample_root_at(samples, duration_s, t0, loop)
+        sy, cy = math.sin(y0), math.cos(y0)
+        offsets = []
+        facings = []
+        for dt in TRAJECTORY_TIMES_S:
+            xt, zt, yt = _sample_root_at(samples, duration_s, t0 + dt, loop)
+            dx, dz = xt - x0, zt - z0
+            lx = round(dx * cy - dz * sy, 4)
+            lz = round(dx * sy + dz * cy, 4)
+            dy = math.atan2(math.sin(yt - y0), math.cos(yt - y0))
+            offsets.append([lx, lz])
+            facings.append([round(math.sin(dy), 6), round(math.cos(dy), 6)])
+        out_samples.append({"sample_u": u, "offsets_xz": offsets, "facings_xz": facings})
+    return {
+        "space": TRAJECTORY_SPACE,
+        "times_s": list(TRAJECTORY_TIMES_S),
+        "samples": out_samples,
+    }
 
 
 def _extract_provenance(clip_data: dict[str, Any] | None, starter_lic: dict[str, Any], clip_name: str, is_owned: bool) -> dict[str, Any]:
@@ -160,8 +247,9 @@ def build_sport_manifest(sport: str, repo_root: Path | None = None) -> dict[str,
             float(clip_data.get("duration")) if (clip_data and clip_data.get("duration")) else (frames / max(1.0, fps)),
             4,
         )
-        disp_m = _measure_root_displacement_m(clip_data) if clip_data else 0.0
+        disp_m = _measure_root_displacement_m(clip_data, loop=bool(move.get("loop", False))) if clip_data else 0.0
         root_motion = "authored_planar" if disp_m >= 0.05 else "in_place"
+        root_traj = _extract_root_trajectory(clip_data, duration_s, bool(move.get("loop", False)), root_motion)
         events, sec_until_contact = _normalize_events(move, frames, duration_s)
         provenance = _extract_provenance(clip_data, starter_lic, clip_id, is_owned)
 
@@ -186,6 +274,7 @@ def build_sport_manifest(sport: str, repo_root: Path | None = None) -> dict[str,
                 "duration_s": duration_s,
                 "root_motion": root_motion,
                 "root_displacement_m": disp_m,
+                "root_trajectory": root_traj,
                 "events": events,
                 "seconds_until_contact": sec_until_contact,
                 "clip_path": clip_rel_path,
@@ -284,6 +373,34 @@ def validate_manifest(manifest: dict[str, Any], strict_provenance: bool = True,
             raise ManifestValidationError(f"Clip {cid!r} invalid root_displacement_m: {disp!r}")
         if clip.get("root_motion") == "in_place" and float(disp) >= 0.05:
             raise ManifestValidationError(f"Clip {cid!r} claims in_place with >=0.05m displacement")
+        rt = clip.get("root_trajectory")
+        if not isinstance(rt, dict):
+            raise ManifestValidationError(f"Clip {cid!r} missing root_trajectory object")
+        if rt.get("space") != TRAJECTORY_SPACE or rt.get("times_s") != TRAJECTORY_TIMES_S:
+            raise ManifestValidationError(f"Clip {cid!r} invalid root_trajectory space or times_s")
+        rt_samples = rt.get("samples")
+        if not isinstance(rt_samples, list) or not rt_samples:
+            raise ManifestValidationError(f"Clip {cid!r} empty root_trajectory samples")
+        for s_idx, smp in enumerate(rt_samples):
+            if not isinstance(smp, dict):
+                raise ManifestValidationError(f"Clip {cid!r} malformed root_trajectory sample {s_idx}")
+            offs = smp.get("offsets_xz")
+            facs = smp.get("facings_xz")
+            if not isinstance(offs, list) or len(offs) != 3 or not isinstance(facs, list) or len(facs) != 3:
+                raise ManifestValidationError(f"Clip {cid!r} root_trajectory sample {s_idx} length != 3")
+            for k in range(3):
+                o = offs[k]
+                f = facs[k]
+                if (not isinstance(o, list) or len(o) != 2 or
+                        not _is_finite_number(o[0]) or not _is_finite_number(o[1])):
+                    raise ManifestValidationError(f"Clip {cid!r} non-finite trajectory offset at {s_idx}/{k}")
+                if clip.get("root_motion") == "in_place" and (abs(float(o[0])) > 1e-6 or abs(float(o[1])) > 1e-6):
+                    raise ManifestValidationError(f"Clip {cid!r} fabricated planar offset on in_place clip")
+                if (not isinstance(f, list) or len(f) != 2 or
+                        not _is_finite_number(f[0]) or not _is_finite_number(f[1])):
+                    raise ManifestValidationError(f"Clip {cid!r} non-finite trajectory facing at {s_idx}/{k}")
+                if abs(math.hypot(float(f[0]), float(f[1])) - 1.0) > 1e-3:
+                    raise ManifestValidationError(f"Clip {cid!r} non-unit trajectory facing at {s_idx}/{k}")
         frames = clip.get("frames", 0)
         fps = clip.get("fps", 0.0)
         dur = clip.get("duration_s", 0.0)

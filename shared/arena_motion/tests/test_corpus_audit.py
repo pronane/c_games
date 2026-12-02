@@ -34,9 +34,13 @@ def _write_glb(path: Path, gltf: dict, bin_chunk: bytes) -> None:
 def test_real_repo_corpus_passes() -> None:
     summary = C.audit_all(REPO_ROOT)
     assert summary["gaelic_glb"]["clips"] >= 97
+    assert summary["hurling_glb"]["clips"] >= 16
     assert summary["afl_glb"]["clips"] >= 49
     assert summary["afl_corpus"]["feature_rows"] > 1000
     assert summary["gaelic_meshy_clips"] >= 65
+    assert summary["manifests"]["gaelic"]["owned_meshy"] >= 27
+    assert "gaelic" in summary["budgets"]["clients"]
+    assert C.main(["--json"]) == 0
 
 
 def test_glb_mutation_gates() -> None:

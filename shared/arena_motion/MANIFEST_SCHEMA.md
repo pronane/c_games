@@ -91,11 +91,12 @@ new derived use in this inventory. Current loading and fallback behavior is unch
 
 ## Unified corpus audit (`corpus_audit.py`)
 
-Run `python3 shared/arena_motion/corpus_audit.py` (and `python3 shared/arena_motion/tests/test_corpus_audit.py`) to enforce all quality and provenance gates together:
-- Manifest SHA-256 verification, strict provenance (`licence_spdx`, `origin`, `source` non-empty and not `"unknown"`, `redistribution == "yes"`), keyframe timestamp monotonicity, finite bone transforms, and `[0, 1]` contact bounds.
-- 52-joint squad GLB rig verification (`rig_audit.py`), finite animation keyframe times/transforms, non-degenerate quaternions, and `in_place` locomotion pelvis displacement `< 0.05` m (no fabricated root motion).
+Run `python3 shared/arena_motion/corpus_audit.py` (or `--json` for machine-readable CI output) and `python3 shared/arena_motion/tests/test_corpus_audit.py` to enforce all quality and provenance gates together:
+- Manifest SHA-256 verification, strict provenance (`licence_spdx`, `origin`, `source` non-empty and not `"unknown"`, `LicenseRef-Owned-Meshy` for `mz_*` owned clips, `redistribution == "yes"`), `root_trajectory` (`facing_root_xz` at `t = [0.2, 0.4, 0.6]` s with unit facing directions and strictly zeroed offsets on `in_place` clips), keyframe timestamp monotonicity, finite bone transforms, and `[0, 1]` contact bounds.
+- 52-joint squad GLB rig verification (`rig_audit.py`) on `gaelic_player.glb` and `aussies_rules_3d/public/assets/gaelic_player.glb` plus 18-joint Hurling GLB (`hurler_squad.glb`) animation audit: finite animation keyframe times/transforms, non-degenerate quaternions, and `in_place` locomotion displacement `< 0.05` m (no fabricated root motion).
 - Baked AFL feature table (`afl_motion_features.json` schema v2, 24-dim finite features, unit-norm trajectory directions, unique `(clipId, frameIndex, category, ballState, styleTag)` row keys, `contactFraction` bounds, and `afl_owned_motion_sources.json` completeness).
-- Runtime inventory SHA-256 verification (`runtime_inventory.py`).
+- Runtime inventory SHA-256 verification (`runtime_inventory.py`) and per-client triangle/file-size/VRAM budget gates (`budget_audit.py`).
+- Offline Sprite Forge / Meshy export alignment (`tests/test_sprite_forge_export_alignment.py`) and `docs/architecture/MOTION_EXPORT_PIPELINE.md`.
 
 ## Corpus growth readiness (#384, #634)
 

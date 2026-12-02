@@ -2,6 +2,7 @@
 """Comprehensive corpus quality and provenance gates for Arena Motion."""
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import struct
@@ -13,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import budget_audit as B  # noqa: E402
 import manifest as M  # noqa: E402
 import rig_audit as R  # noqa: E402
 import runtime_inventory as I  # noqa: E402
@@ -79,14 +81,25 @@ def _read_accessor(gltf: dict[str, Any], bin_chunk: bytes, accessor_idx: int) ->
     return out
 
 
-def audit_glb_animations(path: Path, bindings: tuple[Any, ...] = R.LEGS) -> dict[str, Any]:
+def audit_glb_animations(
+    path: Path,
+    bindings: tuple[Any, ...] = R.LEGS,
+    verify_rig: bool = True,
+    root_bone: str = "pelvis",
+    expected_joints: int = 52,
+) -> dict[str, Any]:
     """Validate GLB rig, animation keyframe finiteness, contact/timing sanity, and in-place locomotion."""
     gltf, bin_chunk = _load_glb_with_bin(path)
-    R.verify_rig(gltf, bindings, expected_count=52)
+    if verify_rig:
+        R.verify_rig(gltf, bindings, expected_count=expected_joints)
+    else:
+        skins = gltf.get("skins") or []
+        if not skins or len(skins[0].get("joints") or []) != expected_joints:
+            raise CorpusAuditError(f"{path}: expected {expected_joints} joints")
     nodes = gltf.get("nodes", [])
-    pelvis_idx = next((i for i, n in enumerate(nodes) if n.get("name") == "pelvis"), -1)
+    pelvis_idx = next((i for i, n in enumerate(nodes) if n.get("name") == root_bone), -1)
     if pelvis_idx < 0:
-        raise CorpusAuditError(f"{path}: missing 'pelvis' node")
+        raise CorpusAuditError(f"{path}: missing {root_bone!r} node")
 
     animations = gltf.get("animations")
     if not isinstance(animations, list) or not animations:
@@ -245,8 +258,37 @@ def audit_gaelic_meshy_metadata(path: Path) -> int:
     return len(clips)
 
 
+def audit_manifests(repo_root: Path) -> dict[str, Any]:
+    summary: dict[str, Any] = {}
+    for sport in M.SUPPORTED_SPORTS:
+        path = repo_root / "shared" / "arena_motion" / "manifests" / f"{sport}.manifest.json"
+        if not path.is_file():
+            raise CorpusAuditError(f"Missing manifest: {path}")
+        man = json.loads(path.read_text(encoding="utf-8"))
+        M.validate_manifest(man, strict_provenance=True, repo_root=repo_root)
+        rebuilt = M.build_sport_manifest(sport, repo_root=repo_root)
+        if man != rebuilt:
+            raise CorpusAuditError(f"Stale manifest {path.name}; regenerate with manifest.py --write")
+        owned_count = 0
+        for clip in man["clips"]:
+            cid = str(clip.get("clip_id") or "")
+            if cid.startswith("mz_"):
+                owned_count += 1
+                prov = clip.get("provenance") or {}
+                if prov.get("licence_spdx") != "LicenseRef-Owned-Meshy":
+                    raise CorpusAuditError(
+                        f"{path.name}: owned clip {cid!r} has unexpected licence_spdx {prov.get('licence_spdx')!r}"
+                    )
+        summary[sport] = {
+            "clips": len(man["clips"]),
+            "owned_meshy": owned_count,
+            "authored_planar": sum(1 for c in man["clips"] if c["root_motion"] == "authored_planar"),
+        }
+    return summary
+
+
 def audit_all(repo_root: Path) -> dict[str, Any]:
-    M.main(["--check"])
+    manifests = audit_manifests(repo_root)
     inv_data = json.loads((HERE / "runtime_inventory.json").read_text(encoding="utf-8"))
     if inv_data.get("version") != 1:
         raise CorpusAuditError("Unsupported runtime inventory version")
@@ -255,29 +297,47 @@ def audit_all(repo_root: Path) -> dict[str, Any]:
         repo_root / "Gaelic_Football_3d" / "assets" / "models" / "gaelic_player.glb",
         bindings=R.RIGS["Gaelic_Football_3d/assets/models/gaelic_player.glb"],
     )
+    hurling_glb = audit_glb_animations(
+        repo_root / "Hurling_3d" / "assets" / "hurler_squad.glb",
+        verify_rig=False,
+        root_bone="hips",
+        expected_joints=18,
+    )
     afl_glb = audit_glb_animations(
         repo_root / "aussies_rules_3d" / "public" / "assets" / "gaelic_player.glb",
         bindings=R.RIGS["aussies_rules_3d/public/assets/gaelic_player.glb"],
     )
     afl = audit_afl_corpus(repo_root / "aussies_rules_3d" / "public" / "assets")
     meshy_count = audit_gaelic_meshy_metadata(repo_root / "Gaelic_Football_3d" / "assets" / "models" / "meshy_clips.json")
+    budgets = B.verify_all(repo_root=repo_root)
     return {
+        "manifests": manifests,
         "gaelic_glb": gaelic_glb,
+        "hurling_glb": hurling_glb,
         "afl_glb": afl_glb,
         "afl_corpus": afl,
         "gaelic_meshy_clips": meshy_count,
+        "budgets": budgets,
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Corpus quality, trajectory, contact, provenance, and LOD gates.")
+    ap.add_argument("--json", action="store_true", help="Emit machine-readable JSON gate report")
+    args = ap.parse_args(argv)
     repo_root = Path(__file__).resolve().parents[2]
     summary = audit_all(repo_root)
-    print(
-        f"Corpus audit passed: gaelic_glb={summary['gaelic_glb']['clips']} clips, "
-        f"afl_glb={summary['afl_glb']['clips']} clips, "
-        f"afl_rows={summary['afl_corpus']['feature_rows']}, "
-        f"gaelic_meshy={summary['gaelic_meshy_clips']}"
-    )
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(
+            f"Corpus audit passed: gaelic_glb={summary['gaelic_glb']['clips']} clips, "
+            f"hurling_glb={summary['hurling_glb']['clips']} clips, "
+            f"afl_glb={summary['afl_glb']['clips']} clips, "
+            f"afl_rows={summary['afl_corpus']['feature_rows']}, "
+            f"gaelic_meshy={summary['gaelic_meshy_clips']}, "
+            f"manifests={len(summary['manifests'])}"
+        )
     return 0
 
 

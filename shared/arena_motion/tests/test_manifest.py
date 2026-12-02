@@ -169,10 +169,33 @@ def test_quality_gates_reject_corrupt_clips_and_timing() -> None:
 def test_root_motion_is_never_fabricated() -> None:
     man = M.build_sport_manifest("gaelic", repo_root=REPO_ROOT)
     for clip in man["clips"]:
+        rt = clip["root_trajectory"]
+        assert rt["space"] == "facing_root_xz"
+        assert rt["times_s"] == [0.2, 0.4, 0.6]
         if clip["root_displacement_m"] < 0.05:
             assert clip["root_motion"] == "in_place"
+            for smp in rt["samples"]:
+                assert smp["offsets_xz"] == [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
         else:
             assert clip["root_motion"] == "authored_planar"
+            assert any(abs(o[0]) > 1e-4 or abs(o[1]) > 1e-4 for smp in rt["samples"] for o in smp["offsets_xz"])
+
+    bad_in_place = json.loads(json.dumps(man))
+    ip = next(c for c in bad_in_place["clips"] if c["root_motion"] == "in_place")
+    ip["root_trajectory"]["samples"][0]["offsets_xz"][0] = [0.2, 0.0]
+    try:
+        M.validate_manifest(bad_in_place, repo_root=REPO_ROOT)
+        raise AssertionError("Expected fabricated in_place trajectory offset to fail")
+    except M.ManifestValidationError as exc:
+        assert "fabricated planar offset" in str(exc)
+
+    bad_facing = json.loads(json.dumps(man))
+    bad_facing["clips"][0]["root_trajectory"]["samples"][0]["facings_xz"][0] = [0.0, 0.0]
+    try:
+        M.validate_manifest(bad_facing, repo_root=REPO_ROOT)
+        raise AssertionError("Expected non-unit trajectory facing to fail")
+    except M.ManifestValidationError as exc:
+        assert "non-unit trajectory facing" in str(exc)
 
 
 if __name__ == "__main__":

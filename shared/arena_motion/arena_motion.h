@@ -198,4 +198,23 @@ void am_lod_config_default(AMLodConfig *cfg);
 AMLodTier am_lod_select(const AMLodConfig *cfg, AMLodTier prev,
                         float dist_m, int visible, int full_used);
 int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next);
+
+/* #645: Production root-trajectory extraction in facing_root_xz basis.
+ * Given per-frame root (pos_x, pos_z, yaw_rad) samples, classifies the clip
+ * as authored_planar (>= 0.05 m total excursion/displacement) or in_place
+ * (< 0.05 m; never fabricated). Populates out_traj[15] matching dims 8..22:
+ *   [0..2]  local root velocity (vx, vz, yaw_rate)
+ *   [3..8]  facing-root (dx, dz) at t = +0.2s, +0.4s, +0.6s
+ *   [9..14] unit facing (sin(dyaw), cos(dyaw)) at t = +0.2s, +0.4s, +0.6s
+ * Returns 0 on invalid/non-finite inputs without mutating outputs. */
+int am_extract_root_trajectory(float out_traj[15],
+                               const float *pos_x, const float *pos_z,
+                               const float *yaw_rad, int frame_count,
+                               int frame_idx, float fps, int loop,
+                               int *out_is_authored_planar);
+int am_build_clip_features(float out[AM_DIMENSIONS], const float foot[8],
+                           const float *pos_x, const float *pos_z,
+                           const float *yaw_rad, int frame_count,
+                           int frame_idx, float fps, int loop,
+                           float time_to_contact, int *out_is_authored_planar);
 #endif

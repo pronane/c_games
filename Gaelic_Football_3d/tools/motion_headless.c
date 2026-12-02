@@ -886,6 +886,23 @@ static int validate_trajectory_match_ab(void)
     if (mm_search_trajectory(&abDb, C_RUN, q) != 1) return 0;
     mm_set_trajectory_matching(&abDb, 0);
     if (mm_search_trajectory(&abDb, C_RUN, q) != 0) return 0;
+
+    {
+        float rx[31], rz[31], ryaw[31], sx[31], sz[31], f1[AM_DIMENSIONS], f2[AM_DIMENSIONS];
+        int authored = -1, k;
+        MMDatabase clipDb;
+        for (k = 0; k <= 30; ++k) {
+            rx[k] = 0.0f; rz[k] = 1.5f * ((float)k / 30.0f); ryaw[k] = 0.0f;
+            sx[k] = 0.0f; sz[k] = 6.8f * ((float)k / 30.0f);
+        }
+        if (!am_build_clip_features(f1, zeroFoot, rx, rz, ryaw, 31, 5, 30.0f, 1, AM_NO_CONTACT, &authored) || !authored) return 0;
+        if (!am_build_clip_features(f2, zeroFoot, sx, sz, ryaw, 31, 10, 30.0f, 1, AM_NO_CONTACT, &authored) || !authored) return 0;
+        mm_init(&clipDb);
+        if (!mm_add_trajectory(&clipDb, C_RUN, 0.1f, f1) ||
+            !mm_add_trajectory(&clipDb, C_RUN, 0.4f, f2) ||
+            !mm_finalize(&clipDb)) return 0;
+        if (mm_search_trajectory(&clipDb, C_RUN, q) != 1) return 0;
+    }
     printf("trajectory_match_ab glb_inplace_parity=ok authored_traj_pick=1 opt_out_pick=0\n");
     return 1;
 }
