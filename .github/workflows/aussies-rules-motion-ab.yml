@@ -4,7 +4,7 @@ name: Aussies Rules Motion A/B
 # modified, not even in CI). Two legs:
 #
 #   ab-metrics  — deterministic, locally reproducible: rebuild the candidate,
-#                 gate the squad contract (52 joints / 32 clips / nine looks /
+#                 gate the squad contract (52 joints / 49 clips / nine looks /
 #                 materials) and print the GLB comparison table to the job
 #                 summary. This leg must be green.
 #   visual-ab   — software-WebGL screenshots of the attract demo, original vs

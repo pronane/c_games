@@ -51,7 +51,8 @@ check('TypeScript compiles', () => {
 
 check('test suite', () => {
   const res = run('npx', ['vitest', 'run']);
-  const m = (res.stdout ?? '').match(/Tests\s+(.+)\n/);
+  const cleanOut = (res.stdout ?? '').replace(/\x1b\[[0-9;]*m/g, '');
+  const m = cleanOut.match(/Tests\s+(.+)\n/);
   if (res.status !== 0) throw new Error(`vitest failed:\n${res.stdout}\n${res.stderr}`);
   return m ? m[1].trim() : 'all passed';
 });

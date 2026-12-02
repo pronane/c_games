@@ -1,5 +1,7 @@
 # Design Review — gameplay quality overhaul
 
+> **Historical snapshot (2026-11-07):** Superseded for current test counts, asset clip counts (`49` clips), and dependency audit status by [`CURRENT_STATUS.md`](./CURRENT_STATUS.md).
+
 **Branch:** `arena/51b8508e-c-games` · **Scope:** `aussie_rules_3d/`
 **Date:** 2026-11-07
 
