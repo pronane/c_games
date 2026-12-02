@@ -255,6 +255,7 @@ export class MatchSim {
   // -------------------------------------------------------------- update
 
   update(dt: number, human: HumanIntent): MatchEvent[] {
+    this.tackleProbe.updateTick++;
     dt = Math.min(dt, 1 / 20); // clamp long frames
     const s = this.engine.state;
     const b = s.ball;
@@ -366,6 +367,7 @@ export class MatchSim {
       this.tryTackles(carrier, dt, human);
     } else {
       this.tackleProbe.record('noCarrier');
+      this.observeCommitReset('noCarrier');
       this.cpuTackleTimer = 0; this.cpuTacklerId = -1; this.cpuCarrierId = -1;
     }
 
@@ -502,7 +504,7 @@ export class MatchSim {
     const nearest = Math.min(...opponents.map(p => Math.hypot(p.x - carrier.x, p.z - carrier.z)));
     this.tackleProbe.nearestDistance = Number.isFinite(nearest) ? nearest : null;
     if (nearest <= 5) this.tackleProbe.pressureTicks++;
-    if (RESTART_PHASES.has(s.phase)) { this.tackleProbe.record('protected', -1, carrier.id); this.cpuTackleTimer = 0; this.cpuTacklerId = -1; return; }
+    if (RESTART_PHASES.has(s.phase)) { this.tackleProbe.record('protected', -1, carrier.id); this.observeCommitReset('protected'); this.cpuTackleTimer = 0; this.cpuTacklerId = -1; return; }
     let nearestAi: PlayerState | null = null;
     let nearestAiDist = Infinity;
 
@@ -535,12 +537,17 @@ export class MatchSim {
     // CPU tackle: must stay inside the range for a short commit window before
     // the pounce, like Gaelic_Football_3d — not a per-frame dice roll.
     if (nearestAi && nearestAiDist <= CPU_TACKLE_RANGE && !RESTART_PHASES.has(s.phase)) {
-      if (this.cpuTacklerId !== nearestAi.id || this.cpuCarrierId !== carrier.id) this.cpuTackleTimer = 0;
+      if (this.cpuTacklerId !== nearestAi.id || this.cpuCarrierId !== carrier.id) {
+        this.observeCommitReset('pairChanged');
+        this.cpuTackleTimer = 0;
+      }
       this.cpuTacklerId = nearestAi.id;
       this.cpuCarrierId = carrier.id;
       this.cpuTackleTimer += dt;
+      this.tackleProbe.commitment('accumulate', nearestAi.id, carrier.id, this.cpuTackleTimer);
       this.tackleProbe.record('commitWait', nearestAi.id, carrier.id, nearestAiDist, this.cpuTackleTimer);
       if (this.cpuTackleTimer >= CPU_TACKLE_COMMIT_TIME) {
+        this.observeCommitReset('attempt');
         this.cpuTackleTimer = 0;
         nearestAi.tackleCooldown = CPU_TACKLE_COOLDOWN;
         // difficulty tunes how clean the attempt is once committed
@@ -551,8 +558,14 @@ export class MatchSim {
         this.commitTackle(nearestAi, carrier);
       }
     } else {
+      this.observeCommitReset('noEligibleCpu');
       this.cpuTackleTimer = 0;
     }
+  }
+
+  private observeCommitReset(reason: string): void {
+    if (this.cpuTackleTimer > 0)
+      this.tackleProbe.commitment(reason, this.cpuTacklerId, this.cpuCarrierId, this.cpuTackleTimer);
   }
 
   private commitTackle(tackler: PlayerState, carrier: PlayerState): void {

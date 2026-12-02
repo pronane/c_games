@@ -40,3 +40,26 @@ These are observation tails, NOT a complete chronological tick log or unique
 opportunity history. They have no tick IDs yet; later pair observations can evict
 commit waits. Do not infer commitment resets or causality from absence. Full
 per-rejection fixtures and tick-keyed commitment/reset histories remain open.
+
+## Tick-keyed commitment history
+
+A separate128-entry `commitments` tail now records `tick` (1-based MatchSim.update
+invocation, not wall/render time),reason,pair IDs and accumulated seconds. Records
+observe existing accumulation/reset sites only. Reset reasons: pairChanged,
+protected,noCarrier,noEligibleCpu,attempt; resets with zero accumulated time are
+omitted. Existing gameplay assignments and RNG calls remain unchanged. The tail
+is bounded and not a complete session log; absent rows cannot prove no earlier
+commitments. Ordinary decision traffic cannot evict these records.
+
+Local three60second fixture results:
+- Seed42: ticks3542/3543 accumulate1/60 and2/60seconds;tick3544 noCarrier clears
+  2/60seconds. No attempt;the0.3second threshold was never reached.
+- Seed11: ticks1369–1386 reach0.3seconds and attempt;later3291–3299 build0.15s,
+  cleared by noCarrier at3300.
+- Seed123: no commitment observations.
+
+The noCarrier reason describes the actual guard (ball no longer held by the
+previous carrier),not why possession ended. No inference of a law/AI defect or
+visual/contact acceptance. Tests assert ordering/update count,seed42's observed
+sequence and independent bounds/snapshot copies. Other reset branches still need
+explicit dedicated fixtures. Browser CI on the new PR remains required.

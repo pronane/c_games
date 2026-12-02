@@ -57,3 +57,15 @@ it('retains bounded decision history independently from protected/outcome tail',
   expect(probe.snapshot().decisions[0].tackler).toBe(1);
   expect(probe.counts.commitWait).toBe(70);
 });
+it('bounds and copies tick-keyed commitment history independently of pair observations', () => {
+  const p = new TackleProbe();
+  for (let tick = 1; tick <= 140; tick++) {
+    p.updateTick = tick; p.commitment('accumulate', 1, 2, tick / 60);
+    p.record('outOfRange', 3, 2, 20);
+  }
+  const snapshot = p.snapshot();
+  expect(snapshot.commitments).toHaveLength(128);
+  expect(snapshot.commitments[0].tick).toBe(13);
+  snapshot.commitments[0].seconds = 999;
+  expect(p.snapshot().commitments[0].seconds).toBe(13 / 60);
+});
