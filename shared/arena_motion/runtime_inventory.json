@@ -3,7 +3,7 @@
   "assets": {
     "Gaelic_Football_3d/assets/models/gaelic_player.glb": {
       "role": "Shipped squad model with embedded motion",
-      "sha256": "89222569c0549ac6208c7212371fa33ec97e0a70e7ca8f1f5778ffbf8c1e2c83",
+      "sha256": "0d33384b9935f422f7a65c72f7dd824ce23b8d9f2ddb65f75545489f92012d15",
       "status": "evidence-recorded",
       "licence_status": "Producer records per-clip ownership; no new combined-asset clearance asserted",
       "new_derived_use": "blocked",
@@ -26,7 +26,7 @@
     },
     "Gaelic_Football_3d/assets/models/meshy_clips.json": {
       "role": "Per-clip producer/source ledger",
-      "sha256": "2cd019d0cdcc5633c27fe5e538e083fe2e868a5bba3ce4c4037c939c4d271de2",
+      "sha256": "6ee8d014949d8ba589f8c263f1f1eb2d99eaa22b476cf7e446f4553122b4c7c9",
       "status": "evidence-recorded",
       "licence_status": "Records declarations; does not grant permission",
       "new_derived_use": "blocked",

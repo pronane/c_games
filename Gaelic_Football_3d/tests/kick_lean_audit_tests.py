@@ -23,12 +23,13 @@ class KickLeanAuditTests(unittest.TestCase):
             self.assertLessEqual(abs(hi[t]["stage1_to_2_delta_deg"]), 5.5)
             self.assertLessEqual(abs(hi[t]["glb_tilt_deg"] - hi[t]["bvh_tilt_deg"]), 3.2)
 
-    def test_unexported_low_kick_retains_baseline_amplification_for_ab(self):
+    def test_reexported_low_kick_eliminates_backward_amplification(self):
         rep = run_audit(ROOT)
         lo = {row["t"]: row for row in rep["clips"]["low_kick_pass"]}
         self.assertGreaterEqual(len(lo), 6)
-        self.assertGreater(lo[1.45]["stage1_to_2_delta_deg"], 8.0)
-        self.assertGreater(lo[1.65]["stage1_to_2_delta_deg"], 8.0)
+        for t in (0.0, 1.067, 1.2, 1.45, 1.65, 1.9):
+            self.assertLessEqual(abs(lo[t]["stage1_to_2_delta_deg"]), 5.5)
+            self.assertLessEqual(abs(lo[t]["glb_tilt_deg"] - lo[t]["bvh_tilt_deg"]), 3.2)
         self.assertGreaterEqual(len(rep["clips"]["legacy_kick_run"]), 5)
 
 
