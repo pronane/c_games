@@ -5245,6 +5245,9 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
         game.enforce_three_v_three = 0;
         game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+        game.has_ball = 0; game.ball_team = -1; game.ball_player = -1;
+        game.ball.x = 4.0f; game.ball.z = 4.0f; game.ball.height = 0.0f;
+        game.ball.velocity_x = game.ball.velocity_y = game.ball.velocity_z = 0.0f;
         game.ball.in_flight = 0; game.solo_rhythm = 0;
         game_select_player(&game, me);
         printf("MOTION skin %s clips %d bones %d bounce-clip %s attrib-id %d attrib-wt %d\n",
@@ -6149,7 +6152,7 @@ int main(int argc, char **argv)
                         fflush(stdout);
                     }
                 }
-                if (state == ST_PLAY && !ai && !training && !shots34 && !(shotsMotion && (getenv("GF_KICK_REVIEW") || getenv("GF_CARRY_REVIEW") || getenv("GF_CONTACT_REVIEW") || getenv("GF_PBR_WEATHER_REVIEW")))) autoSwitch(dt);
+                if (state == ST_PLAY && !ai && !training && !shots34 && !shotsMotion) autoSwitch(dt);
                 else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
             }
             if (switchFlash > 0) switchFlash -= dt;
