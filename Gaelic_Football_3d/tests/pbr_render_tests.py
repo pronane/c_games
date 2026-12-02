@@ -27,14 +27,14 @@ def main():
     with open(STADIUM_C) as f:
         st = f.read()
     for sym in ("uNormalMap", "uRoughAoMap", "uHasNormalMap", "uHasRoughAoMap",
-                "uCountyId", "uShirtNum", "jerseyNumFill", "kitRough",
+                "uCountyId", "uShirtNum", "jerseyNumFill", "kitRough", "uKitPart",
                 "uCountyId == 0", "uCountyId == 1", "uCountyId == 2", "uCountyId == 3",
                 "fragLocalPos.y < 0.88"):
         assert sym in st, f"Missing {sym} in Gaelic_Football_3d/src/stadium.c"
 
     with open(MAIN_C) as f:
         mc = f.read()
-    assert "countyId" in mc and "setCharacterShaderUniforms" in mc
+    assert "countyId" in mc and "setCharacterShaderUniforms" in mc and "setCharacterKitPart" in mc
     assert "GAA_WEATHER_DAY" in mc and "GAA_WEATHER_FLOODLIGHT" in mc and "GAA_WEATHER_RAIN" in mc and "GAA_WEATHER_OVERCAST" in mc
     print("Gaelic Football PBR render & crest/number shader checks passed.")
 

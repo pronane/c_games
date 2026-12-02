@@ -251,6 +251,8 @@ typedef struct {
     float turnBank;                /* smoothed lateral torso/pelvis bank angle, rad */
     float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
     float shieldWeight;            /* smoothed ball-shielding stance blend */
+    float fendWeight;              /* smoothed single-hand hold + fend-off arm blend */
+    float fendSide;                /* +1 left arm fends, -1 right arm fends */
     float runPhase;
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
@@ -841,7 +843,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
 enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES };
 #define MAX_PARTS 512
 #define MAX_LOOKS 32
-static int partRole[MAX_PARTS], nParts = 0, nLooks = 1;
+static int partRole[MAX_PARTS], partKitType[MAX_PARTS], nParts = 0, nLooks = 1;
 static int lookFirst[MAX_LOOKS], lookCount[MAX_LOOKS];
 
 static void loadParts(const char *glb)
@@ -851,6 +853,7 @@ static void loadParts(const char *glb)
     if (!f) return;
     char line[256], role[32]; int i, v, maxv = -1;
     for (int k = 0; k < MAX_LOOKS; k++) { lookFirst[k] = -1; lookCount[k] = 0; }
+    memset(partKitType, 0, sizeof partKitType);
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || sscanf(line, "%d %d %31s", &i, &v, role) != 3) continue;
         if (i < 0 || i >= MAX_PARTS || v < 0 || v >= MAX_LOOKS) continue;
@@ -864,6 +867,16 @@ static void loadParts(const char *glb)
     fclose(f);
     if (nParts > model.meshCount || maxv < 0) { nParts = 0; nLooks = 1; return; }
     nLooks = maxv + 1;
+    for (i = 0; i < nParts; i++) {
+        if (partRole[i] != ROLE_KIT || !model.meshes[i].vertices || model.meshes[i].vertexCount <= 0) continue;
+        float minY = model.meshes[i].vertices[1], maxY = minY;
+        for (int k = 1; k < model.meshes[i].vertexCount; k++) {
+            float y = model.meshes[i].vertices[k * 3 + 1];
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        partKitType[i] = maxY > 1.15f ? 1 : (minY > 0.55f ? 2 : 0);
+    }
     TraceLog(LOG_INFO, "GAME: %d squad looks in %d meshes", nLooks, nParts);
 }
 
@@ -1146,17 +1159,53 @@ static void wrapHand(Transform *pose, int side, Vector3 ball)
     const int *base = side > 0 ? left : right;
     int i;
     for (i = 0; i < 4; i++) {
-        float y = 0.055f - (float)i * 0.030f;
+        float y = 0.048f - (float)i * 0.026f;
         float x = (float)side;
         plantFingerClear(pose, base[i], base[i] + 10, base[i] + 20, ball,
-                    outsideBall(ball, (Vector3){ ball.x + x * 0.132f, ball.y + y, ball.z + 0.02f }),
-                    outsideBall(ball, (Vector3){ ball.x + x * 0.080f, ball.y + y + 0.04f, ball.z + 0.09f }),
-                    outsideBall(ball, (Vector3){ ball.x + x * 0.030f, ball.y + y * 0.3f, ball.z + 0.122f }));
+                    outsideBall(ball, (Vector3){ ball.x + x * 0.124f, ball.y + y, ball.z + 0.022f }),
+                    outsideBall(ball, (Vector3){ ball.x + x * 0.076f, ball.y + y + 0.036f, ball.z + 0.088f }),
+                    outsideBall(ball, (Vector3){ ball.x + x * 0.028f, ball.y + y * 0.28f, ball.z + 0.120f }));
     }
     plantFingerClear(pose, base[4], base[4] + 10, base[4] + 20, ball,
-                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.122f, ball.y + 0.08f, ball.z - 0.02f }),
-                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.070f, ball.y + 0.120f, ball.z + 0.04f }),
-                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.030f, ball.y + 0.110f, ball.z + 0.100f }));
+                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.114f, ball.y + 0.072f, ball.z - 0.015f }),
+                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.068f, ball.y + 0.108f, ball.z + 0.042f }),
+                outsideBall(ball, (Vector3){ ball.x + (float)side * 0.028f, ball.y + 0.095f, ball.z + 0.096f }));
+}
+static float carrierFendTarget(const AnimState *s, float *outSide)
+{
+    int idx = (int)(s - as), team, pi, oppTeam;
+    const GamePlayer *p;
+    float target, bestThreat = 0.0f, side = 1.0f, yaw, c, sn;
+    if (outSide) *outSide = 1.0f;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return 0.0f;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    if (game.ball_team != team || game.ball_player != pi) return 0.0f;
+    p = &game.players[team][pi];
+    target = fmaxf(s->shieldWeight, s->contactWeight);
+    if (p->shielding) target = fmaxf(target, 1.0f);
+    yaw = s->yawInit ? s->bodyYaw : ((p->facing_x * p->facing_x + p->facing_z * p->facing_z > 1e-4f)
+                                     ? atan2f(p->facing_x, p->facing_z) : 0.0f);
+    c = cosf(yaw);
+    sn = sinf(yaw);
+    oppTeam = 1 - team;
+    for (int j = 0; j < GAME_TEAM_SIZE; ++j) {
+        const GamePlayer *opp = &game.players[oppTeam][j];
+        float dx = opp->x - p->x, dz = opp->z - p->z;
+        float dist = hypotf(dx, dz), threat = 0.0f;
+        if (opp->action == GAME_ACT_TACKLE || opp->action == GAME_ACT_TRIP) {
+            if (dist < 2.15f) threat = Clamp((2.15f - dist) / 0.65f, 0.0f, 1.0f);
+        } else if (dist < 1.55f) {
+            threat = Clamp((1.55f - dist) / 0.45f, 0.0f, 1.0f);
+        }
+        if (threat > bestThreat) {
+            float localX = dx * c - dz * sn;
+            bestThreat = threat;
+            if (fabsf(localX) > 0.08f) side = (localX >= 0.0f) ? 1.0f : -1.0f;
+        }
+    }
+    if (outSide) *outSide = side;
+    return fmaxf(target, bestThreat);
 }
 static float cradleWeight(const AnimState *s)
 {
@@ -1194,51 +1243,102 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
     float w = cradleWeight(s);
     Transform saved[MAX_BONES];
     Vector3 chest, ball, curl;
-    float tuck;
+    float tuck, fend, fendSide = 1.0f, fendBlend = 0.0f;
+    int hasSprintOffset = (sprintOffset.x != 0 || sprintOffset.y != 0 || sprintOffset.z != 0);
     int nb, i;
     (void)clip;
     s->cradleValid = 0;
     if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) return;
     nb = MODEL_BONECOUNT(model);
     memcpy(saved, s->pose, sizeof(Transform) * (size_t)nb);
-    tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);   /* walk: out front, sprint: into the chest */
+    tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);   /* walk: out front, run: slightly tighter in front */
     chest = s->pose[boneSpine].translation;
-    /* Standing and jogging: both hands. Sprinting: one hand, so the other arm keeps the clip's swing. */
-    if (tuck < 0.55f) {
-        ball = (Vector3){
-            chest.x + Lerp(0.0f, -0.04f, tuck),
-            chest.y - Lerp(0.10f, 0.02f, tuck),
-            chest.z + Lerp(0.20f, 0.14f, tuck)
+
+    /* Uncontested running holds the ball in both hands in front; when a tackler
+     * closes in or the carrier shields, secure in one hand and fend with the other. */
+    fend = hasSprintOffset ? 0.0f : fmaxf(s->fendWeight, carrierFendTarget(s, &fendSide));
+    if (!hasSprintOffset && s->fendWeight > 0.05f && fabsf(s->fendSide) > 0.5f)
+        fendSide = s->fendSide >= 0.0f ? 1.0f : -1.0f;
+    fendBlend = hasSprintOffset ? 0.0f : Clamp((fend - 0.15f) / 0.50f, 0.0f, 1.0f);
+
+    /* Two-handed front carry (used at all speeds when uncontested). */
+    ball = (Vector3){
+        chest.x + Lerp(0.0f, -0.02f, tuck),
+        chest.y - Lerp(0.10f, 0.03f, tuck),
+        chest.z + Lerp(0.20f, 0.17f, tuck)
+    };
+    curl = (Vector3){ ball.x, ball.y + 0.05f, ball.z + 0.03f };
+    {
+        Vector3 wL = outsideBall(ball, (Vector3){ ball.x + 0.165f, ball.y - 0.015f, ball.z - 0.015f });
+        Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.165f, ball.y - 0.015f, ball.z - 0.015f });
+        if (hasSprintOffset && tuck >= 0.55f)
+            wR = Vector3Add(wR, sprintOffset);
+        solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, wL,
+                 (Vector3){ 1.0f, -0.45f, -0.15f }, curl);
+        solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, wR,
+                 (Vector3){ -1.0f, -0.45f, -0.15f }, curl);
+        orientHand(s->pose, boneHandL, 1.0f, s->pose[boneHandL].translation,
+                   (Vector3){ -0.25f, 0.45f, 0.86f }, (Vector3){ 1.0f, 0.15f, -0.1f });
+        orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation,
+                   (Vector3){ 0.25f, 0.45f, 0.86f }, (Vector3){ -1.0f, 0.15f, -0.1f });
+    }
+    wrapHand(s->pose, 1, ball);
+    wrapHand(s->pose, -1, ball);
+
+    if (fendBlend > 0.01f) {
+        Transform twoHandPose[MAX_BONES];
+        Vector3 twoBall = ball;
+        float ballSide = -fendSide;
+        Vector3 fendBall = {
+            chest.x + ballSide * 0.12f,
+            chest.y - 0.03f,
+            chest.z + 0.16f
         };
-        curl = (Vector3){ ball.x, ball.y + 0.05f, ball.z + 0.03f };
-        {
-            Vector3 wL = outsideBall(ball, (Vector3){ ball.x + 0.165f, ball.y - 0.015f, ball.z - 0.015f });
-            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.165f, ball.y - 0.015f, ball.z - 0.015f });
-            solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, wL,
-                     (Vector3){ 1.0f, -0.45f, -0.15f }, curl);
-            solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, wR,
-                     (Vector3){ -1.0f, -0.45f, -0.15f }, curl);
+        Vector3 fendCurl = { fendBall.x, fendBall.y + 0.04f, fendBall.z + 0.02f };
+        Vector3 holdWrist = outsideBall(fendBall, (Vector3){ fendBall.x + ballSide * 0.165f, fendBall.y - 0.02f, fendBall.z - 0.01f });
+        Vector3 fendWrist = {
+            chest.x + fendSide * 0.42f,
+            chest.y + 0.04f,
+            chest.z + 0.35f
+        };
+        Vector3 fendOut = { -fendSide * 0.65f, -0.25f, -0.70f };
+        Vector3 fendFinger = { fendSide * 0.25f, 0.85f, 0.45f };
+
+        memcpy(twoHandPose, s->pose, sizeof(Transform) * (size_t)nb);
+        memcpy(s->pose, saved, sizeof(Transform) * (size_t)nb);
+
+        if (ballSide > 0.0f) {
+            solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, holdWrist,
+                     (Vector3){ 0.7f, -0.35f, 0.15f }, fendCurl);
             orientHand(s->pose, boneHandL, 1.0f, s->pose[boneHandL].translation,
-                       (Vector3){ -0.25f, 0.45f, 0.86f }, (Vector3){ 1.0f, 0.15f, -0.1f });
-            orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation,
-                       (Vector3){ 0.25f, 0.45f, 0.86f }, (Vector3){ -1.0f, 0.15f, -0.1f });
-        }
-        wrapHand(s->pose, 1, ball);
-        wrapHand(s->pose, -1, ball);
-    } else {
-        ball = (Vector3){ chest.x - 0.10f, chest.y - 0.02f, chest.z + 0.16f };
-        curl = (Vector3){ ball.x, ball.y + 0.04f, ball.z + 0.02f };
-        {
-            Vector3 wR = outsideBall(ball, (Vector3){ ball.x - 0.165f, ball.y - 0.02f, ball.z - 0.01f });
-            if (sprintOffset.x != 0 || sprintOffset.y != 0 || sprintOffset.z != 0)
-                wR = Vector3Add(wR, sprintOffset);
-            solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, wR,
-                     (Vector3){ -0.7f, -0.35f, 0.15f }, curl);
+                       (Vector3){ -0.20f, 0.40f, 0.90f }, (Vector3){ 1.0f, 0.15f, -0.1f });
+            wrapHand(s->pose, 1, fendBall);
+
+            solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, fendWrist,
+                     (Vector3){ -0.75f, -0.25f, -0.35f }, fendWrist);
+            orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation, fendFinger, fendOut);
+        } else {
+            solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, holdWrist,
+                     (Vector3){ -0.7f, -0.35f, 0.15f }, fendCurl);
             orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation,
                        (Vector3){ 0.20f, 0.40f, 0.90f }, (Vector3){ -1.0f, 0.15f, -0.1f });
+            wrapHand(s->pose, -1, fendBall);
+
+            solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, fendWrist,
+                     (Vector3){ 0.75f, -0.25f, -0.35f }, fendWrist);
+            orientHand(s->pose, boneHandL, 1.0f, s->pose[boneHandL].translation, fendFinger, fendOut);
         }
-        wrapHand(s->pose, -1, ball);
+
+        if (fendBlend < 0.999f) {
+            for (i = 0; i < nb; i++) {
+                if (!boneUnder(i, boneArmUL) && !boneUnder(i, boneArmUR)) continue;
+                s->pose[i].translation = Vector3Lerp(twoHandPose[i].translation, s->pose[i].translation, fendBlend);
+                s->pose[i].rotation = QuaternionSlerp(twoHandPose[i].rotation, s->pose[i].rotation, fendBlend);
+            }
+        }
+        ball = Vector3Lerp(twoBall, fendBall, fendBlend);
     }
+
     if (w >= 0.999f) { s->cradleCenter = ball; s->cradleValid = 1; }
     if (w < 0.999f) {
         for (i = 0; i < nb; i++) {
@@ -1709,6 +1809,13 @@ static void applyContactAndShieldPose(AnimState *s, float dt)
     stumbleTarget = (p->stumble_time > 0.0f) ? Clamp(p->stumble_time / 0.30f, 0.25f, 1.0f) : 0.0f;
     s->contactWeight = am_smooth(s->contactWeight, stumbleTarget, dt, 0.055f);
     s->shieldWeight = am_smooth(s->shieldWeight, p->shielding ? 1.0f : 0.0f, dt, 0.065f);
+    {
+        float targetFendSide = 1.0f;
+        float targetFend = carrierFendTarget(s, &targetFendSide);
+        s->fendWeight = am_smooth(s->fendWeight, targetFend, dt, 0.060f);
+        if (targetFend > 0.05f) s->fendSide = targetFendSide;
+        else if (s->fendWeight <= 0.01f) s->fendSide = 1.0f;
+    }
     if (s->contactWeight > 0.01f) {
         float sideSign = (s->pairSync.active && wrapAngle(s->pairSync.anchor_yaw_rad - s->bodyYaw) >= 0.0f) ? -1.0f : 1.0f;
         float roll = sideSign * 0.24f * s->contactWeight;
@@ -2004,6 +2111,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                                        role == ROLE_KIT ? s->grassStain : 0.0f,
                                        role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
                                        role == ROLE_KIT ? countyId : -1);
+            setCharacterKitPart(role == ROLE_KIT ? partKitType[first + i] : 0);
             mat = model.materials[lm.meshMaterial[i]];
             if (role == ROLE_KIT) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
             DrawMesh(lm.meshes[i], mat, tr);
@@ -2941,9 +3049,9 @@ static void updateCamera(float dt)
     Vector3 b = W(game.ball.x, 0, game.ball.z);
     if (camJogCloseup) {
         GamePlayer *p = &game.players[0][game.selected_player];
-        Vector3 target = W(p->x, 1.15f, p->z);
-        cam.position = Vector3Add(target, (Vector3){.35f, .25f, 3.0f});
-        cam.target = target; cam.fovy = 25;
+        Vector3 target = W(p->x, 1.05f, p->z);
+        cam.position = Vector3Add(target, (Vector3){.35f, .22f, 3.65f});
+        cam.target = target; cam.fovy = 29;
         return;
     }
     if (camHands && game.ball_team >= 0 && game.ball_player >= 0) {

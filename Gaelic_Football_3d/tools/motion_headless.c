@@ -796,20 +796,79 @@ static int validate_torso_and_grip(void)
                 const int left[] = {22, 23, 25, 24, 26}, right[] = {27, 28, 30, 29, 31};
                 const int *fingers = side ? right : left;
                 int wrist = side ? boneHandR : boneHandL;
-                if (s->speed < 5.9f || side) {
-                    if (!finite3(s->pose[wrist].translation) || Vector3Distance(s->pose[wrist].translation, ball) < BALL_R - .001f) return 0;
-                    for (int finger = 0; finger < 5; ++finger) {
-                        int b = fingers[finger];
-                        float d1 = gripSegmentDistance(ball, s->pose[b].translation, s->pose[b+10].translation);
-                        float d2 = gripSegmentDistance(ball, s->pose[b+10].translation, s->pose[b+20].translation);
-                        if (fminf(d1, d2) < BALL_R + ballClear + .011f) return 0;
-                    }
+                if (!finite3(s->pose[wrist].translation) || Vector3Distance(s->pose[wrist].translation, ball) < BALL_R - .001f) return 0;
+                for (int finger = 0; finger < 5; ++finger) {
+                    int b = fingers[finger];
+                    float d1 = gripSegmentDistance(ball, s->pose[b].translation, s->pose[b+10].translation);
+                    float d2 = gripSegmentDistance(ball, s->pose[b+10].translation, s->pose[b+20].translation);
+                    if (fminf(d1, d2) < BALL_R + ballClear + .011f) return 0;
                 }
             }
         }
     }
     printf("torso_and_grip corrected=%d centre_consistent=1 (bone_proxy_only)\n", changed);
     return changed > 0;
+}
+
+static int validate_fend_off_carry(void)
+{
+    AnimState *s = &as[9];
+    ModelAnimation *a = animFor(C_RUN_BALL);
+    Vector3 chest, hl, hr;
+    if (!a || boneHandL < 0 || boneHandR < 0 || boneSpine < 0) return 0;
+
+    /* 1. Uncontested sprint: ball held in both hands in front (never rugby tuck). */
+    game_init(&game);
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 60.0f; game.players[0][9].z = 42.0f;
+    game.players[0][9].facing_x = 0.0f; game.players[0][9].facing_z = 1.0f;
+    game.players[0][9].action = GAME_ACT_NONE;
+    game.players[0][9].shielding = 0;
+    for (int j = 0; j < GAME_TEAM_SIZE; ++j) {
+        game.players[1][j].x = 10.0f; game.players[1][j].z = 10.0f;
+        game.players[1][j].action = GAME_ACT_NONE;
+    }
+    memset(s, 0, sizeof *s);
+    s->speed = 7.0f; s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBall(s, C_RUN_BALL);
+    if (!s->cradleValid) return 0;
+    chest = s->pose[boneSpine].translation;
+    hl = s->pose[boneHandL].translation;
+    hr = s->pose[boneHandR].translation;
+    if (s->cradleCenter.z <= chest.z + 0.12f) return 0;
+    if (Vector3Distance(hl, s->cradleCenter) > 0.21f || Vector3Distance(hr, s->cradleCenter) > 0.21f) return 0;
+
+    /* 2. Shielding / tackler on carrier's left (+X): right hand holds ball, left arm fends. */
+    game.players[0][9].shielding = 1;
+    memset(s, 0, sizeof *s);
+    s->speed = 6.2f; s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+    s->shieldWeight = 1.0f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBall(s, C_RUN_BALL);
+    if (!s->cradleValid) return 0;
+    hl = s->pose[boneHandL].translation;
+    hr = s->pose[boneHandR].translation;
+    if (Vector3Distance(hr, s->cradleCenter) > 0.21f) return 0;
+    if (Vector3Distance(hl, s->cradleCenter) < 0.30f || hl.x <= chest.x + 0.24f) return 0;
+
+    /* 3. Unshielded sprint with opponent tackling on carrier's right (-X): left hand holds ball, right arm fends. */
+    game.players[0][9].shielding = 0;
+    game.players[1][9].x = game.players[0][9].x - 0.90f;
+    game.players[1][9].z = game.players[0][9].z + 0.15f;
+    game.players[1][9].action = GAME_ACT_TACKLE;
+    memset(s, 0, sizeof *s);
+    s->speed = 6.5f; s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBall(s, C_RUN_BALL);
+    if (!s->cradleValid) return 0;
+    hl = s->pose[boneHandL].translation;
+    hr = s->pose[boneHandR].translation;
+    if (Vector3Distance(hl, s->cradleCenter) > 0.21f) return 0;
+    if (Vector3Distance(hr, s->cradleCenter) < 0.30f || hr.x >= chest.x - 0.24f) return 0;
+
+    printf("fend_off_carry sprint_two_hand=1 shield_fend_left=1 tackle_fend_right=1\n");
+    return 1;
 }
 
 static int validate_handpass_grip(void)
@@ -1900,7 +1959,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
     if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
-        !validate_bounce_lean_and_contact()) { fprintf(stderr, "Kick/bounce lifecycle check failed\n"); return 1; }
+        !validate_bounce_lean_and_contact() || !validate_fend_off_carry()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
     return 0;
