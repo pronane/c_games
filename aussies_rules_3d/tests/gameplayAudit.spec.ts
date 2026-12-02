@@ -9,9 +9,17 @@ it('audits seeded gameplay flow without treating aggregate numbers as visual acc
   for (const seed of [11, 42, 123]) {
     const sim = new MatchSim({ ...AFL_SETTINGS, seed, quarterSeconds: 300 }); sim.start();
     const reasons: Record<string, number> = {};
+    const possessionTimeline: { tick: number; before: unknown; after: unknown; events: unknown; commitments: unknown }[] = [];
+    const ballState = () => ({mode: sim.state.ball.mode, holderId: sim.state.ball.holderId, phase: sim.state.phase});
     let crowd = 0, crowdSamples = 0, backwards = 0, runningSamples = 0;
     for (let tick = 0; tick < 3600; tick++) {
-      for (const event of sim.update(1 / 60, captureIntent(tick))) {
+      const before = ballState();
+      const events = sim.update(1 / 60, captureIntent(tick));
+      const after = ballState();
+      const commitmentsNow = sim.tackleProbe.snapshot().commitments.filter(row => row.tick === tick + 1);
+      if (JSON.stringify(before) !== JSON.stringify(after) || commitmentsNow.length)
+        possessionTimeline.push({tick: tick + 1, before, after, events: events.map(e => ({...e})), commitments: commitmentsNow});
+      for (const event of events) {
         const key = `${event.type}:${event.text ?? ''}`;
         reasons[key] = (reasons[key] ?? 0) + 1;
       }
@@ -35,10 +43,16 @@ it('audits seeded gameplay flow without treating aggregate numbers as visual acc
       expect(commitments.map(row => row.reason)).toEqual(['accumulate', 'accumulate', 'noCarrier']);
       expect(commitments.at(-1)?.seconds).toBeCloseTo(2 / 60);
       expect(sim.tackleProbe.counts.attempt).toBe(0);
+      expect(possessionTimeline.find(row => row.tick === 3544)).toMatchObject({
+        before: {mode: 'held', holderId: 11, phase: 'live'},
+        after: {mode: 'loose', holderId: null, phase: 'live'},
+        events: [{type: 'stat', playerId: 11, text: 'kick'}],
+        commitments: [{reason: 'noCarrier', tackler: 117, carrier: 11}],
+      });
     }
     expect(Object.keys(reasons).length).toBeGreaterThan(0);
     expect(sim.diagnostics.liveSeconds).toBeGreaterThan(0);
-    reports.push({ seed, simulatedSeconds: 60, diagnostics: sim.diagnostics, tackleFunnel: sim.tackleProbe.snapshot(),
+    reports.push({ seed, simulatedSeconds: 60, diagnostics: sim.diagnostics, tackleFunnel: sim.tackleProbe.snapshot(), possessionTimeline,
       meanLiveCrowd5: crowd / Math.max(1, crowdSamples), backwards, runningSamples, events: reasons });
   }
   mkdirSync('build/gameplay-audit', { recursive: true });

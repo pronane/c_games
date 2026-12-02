@@ -63,3 +63,19 @@ previous carrier),not why possession ended. No inference of a law/AI defect or
 visual/contact acceptance. Tests assert ordering/update count,seed42's observed
 sequence and independent bounds/snapshot copies. Other reset branches still need
 explicit dedicated fixtures. Browser CI on the new PR remains required.
+
+## Possession/event correlation (test-only follow-up)
+
+The seeded audit now archives `possessionTimeline`: 1-based update tick,before/
+after ball mode/holder/phase,all simulation events from that update,and commitment
+rows from that update. Rows are retained on state transitions or commitment
+observations; this is not full per-tick capture or rendered contact evidence.
+
+Seed42:update3541 loose→held by11;3542/3543 defender117 accumulates2/60seconds.
+At3544 player11 emits stat/kick,held→loose,phase stays live;the same update records
+noCarrier reset. Thus this case correlates with disposal before the0.3second
+commitment threshold,not evidence by itself of broken AI. At3548 player0 holds
+and at3555 emits kick. The test asserts the3544 event/state/reset combination.
+No simulation,RNG,threshold,law or production telemetry changes in this follow-up.
+Actual foot/ball timing and whether short possession reads well remain visual
+questions;never infer contact accuracy from the kick stat event alone.
