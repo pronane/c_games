@@ -304,8 +304,16 @@ jobs:
               exit 1
             fi
           done
-          python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip.mp4 --label sprint-grip --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-preview.json
-          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-preview.json > /dev/null
+          if ! python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip.mp4 --label sprint-grip --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-preview.json 2> ../build/cmu-jog-report/sprint-grip-payload.err; then
+            echo "::error title=sprint-grip::preview payload generation failed"
+            tail -n 20 ../build/cmu-jog-report/sprint-grip-payload.err || true
+            exit 1
+          fi
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-preview.json > ../build/cmu-jog-report/sprint-grip-post.json 2>&1; then
+            echo "::error title=sprint-grip::publishing the preview check run failed"
+            tail -n 10 ../build/cmu-jog-report/sprint-grip-post.json || true
+            exit 1
+          fi
           timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' env GF_GRIP_PROBE=1 ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip-probe.mp4 > ../build/cmu-jog-report/sprint-grip-probe.log 2>&1
           test -s ../build/cmu-jog-report/sprint-grip-probe.mp4
           grep -q 'MOTION grip-camera begin frame 580 probe 1' ../build/cmu-jog-report/sprint-grip-probe.log
@@ -335,6 +343,10 @@ jobs:
               for name in ("sprint-grip.mp4",):
                   if not (rep / name).exists():
                       out.append("MISSING " + name)
+              for err in sorted(rep.glob("*.err")):
+                  lines = err.read_text(errors="replace").splitlines()
+                  out.append("stderr %-27s %d lines" % (err.name, len(lines)))
+                  out.extend("  " + l[:240] for l in lines[-3:])
               for log in sorted(rep.glob("*.log")):
                   lines = log.read_text(errors="replace").splitlines()
                   keep = [l for l in lines
