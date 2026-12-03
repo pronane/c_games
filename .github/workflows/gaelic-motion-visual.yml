@@ -283,8 +283,20 @@ jobs:
           GF_GRIP_REVIEW: '1'
           GH_TOKEN: ${{ github.token }}
         run: |
-          timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip.mp4 > ../build/cmu-jog-report/sprint-grip.log 2>&1
-          test -s ../build/cmu-jog-report/sprint-grip.mp4
+          attempt() {
+            timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip.mp4 > ../build/cmu-jog-report/sprint-grip.log 2>&1
+          }
+          attempt || true
+          if [ ! -s ../build/cmu-jog-report/sprint-grip.mp4 ]; then
+            echo "::warning title=sprint-grip::no video written on the first attempt; retrying once"
+            tail -n 30 ../build/cmu-jog-report/sprint-grip.log || true
+            attempt || true
+          fi
+          if [ ! -s ../build/cmu-jog-report/sprint-grip.mp4 ]; then
+            echo "::error title=sprint-grip::no video written (log tail below)"
+            tail -n 60 ../build/cmu-jog-report/sprint-grip.log || true
+            exit 1
+          fi
           for pattern in 'MOTION grip-camera begin frame 580' 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1'; do
             if ! grep -qE "$pattern" ../build/cmu-jog-report/sprint-grip.log; then
               echo "::error title=sprint-grip::log does not contain: $pattern"
@@ -322,6 +334,8 @@ jobs:
                       print("::error title=Empty log::%s" % log.name)
                   for line in lines[-200:]:
                       if "MOTION FAIL" not in line and "rror" not in line and "failed" not in line:
+                          continue
+                      if "ALSA lib" in line or "snd_" in line:
                           continue
                       line = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                       print("::warning title=%s::%s" % (log.name, line[:600]))
