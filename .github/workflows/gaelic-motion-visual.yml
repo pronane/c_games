@@ -342,6 +342,8 @@ jobs:
                           and "ALSA lib" not in l and "snd_" not in l]
                   out.append("log %-30s %d lines, %d notable" % (log.name, len(lines), len(keep)))
                   out.extend("  " + l[:240] for l in keep[-2:])
+                  motion = [l for l in lines if l.startswith("MOTION ")]
+                  out.extend("  motion: " + l[:240] for l in motion[-3:])
                   out.extend("  last: " + l[:240] for l in lines[-2:])
           text = "\n".join(out)[:60000]
           Path("../build/cmu-jog-local/jog-diagnostics.txt").write_text(text)
