@@ -338,13 +338,17 @@ jobs:
         working-directory: Gaelic_Football_3d
         run: |
           mkdir -p build/kick-review
-          for mode in meshy legacy low meshy-assist legacy-assist low-assist; do
+          for mode in meshy legacy low shift meshy-assist legacy-assist low-assist; do
             flags=()
             case "$mode" in legacy*) flags+=(--no-meshy);; esac
             case "$mode" in *-assist) flags+=(--kick-release-assist);; esac
             low=0
             case "$mode" in low*) low=1;; esac
-            GF_KICK_REVIEW_LOW="$low" timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
+            shift=0
+            case "$mode" in shift*) shift=1;; esac
+            meshy=0
+            case "$mode" in meshy*|low*|shift*) meshy=1;; esac
+            GF_KICK_REVIEW_MESHY_KICK="$meshy" GF_KICK_REVIEW_LOW="$low" GF_KICK_REVIEW_SHIFT="$shift" timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
             test -s "build/kick-review/$mode.mp4"
             grep -q "KICK_REVIEW begin selected=${mode%%-*}" "build/kick-review/$mode.log"
             for phase in setup plant contact recovery; do
@@ -357,12 +361,13 @@ jobs:
             diff <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode.log") <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode-assist.log")
           done
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/low.log)
+          diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/shift.log)
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for mode in meshy legacy low meshy-assist legacy-assist low-assist; do
+          for mode in meshy legacy low shift meshy-assist legacy-assist low-assist; do
             python3 tools/review_video_payload.py "build/kick-review/$mode.mp4" --label "kick-$mode" --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-review/$mode-preview.json"
             gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-review/$mode-preview.json" > /dev/null
           done
@@ -372,7 +377,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          for mode in ('meshy', 'legacy', 'low', 'meshy-assist', 'legacy-assist', 'low-assist'):
+          for mode in ('meshy', 'legacy', 'low', 'shift', 'meshy-assist', 'legacy-assist', 'low-assist'):
               path = Path('build/kick-review') / (mode + '.log')
               if not path.exists(): continue
               lines = [line for line in path.read_text(errors='replace').splitlines()
