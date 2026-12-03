@@ -314,32 +314,47 @@ jobs:
           diff <(grep 'MOTION grip-review frame 620' ../build/cmu-jog-report/sprint-grip.log) <(grep 'MOTION grip-review frame 620' ../build/cmu-jog-report/sprint-grip-probe.log)
           python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip-probe.mp4 --label sprint-grip-probe --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-probe-preview.json
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-probe-preview.json > /dev/null
-      # jog-ab has failed at different late steps without saying why; surface empty captures and errors.
+      # jog-ab fails late without explanation, and job logs are not retrievable from the agent
+      # environment: publish the diagnosis as a check-run so it can be read through the API.
       - name: Surface jog capture failures
         if: always()
         working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PYCODE'
+          import json, os
           from pathlib import Path
           rep = Path("../build/cmu-jog-report")
+          out = []
           if not rep.is_dir():
-              print("::error title=Missing output::build/cmu-jog-report was never created")
+              out.append("build/cmu-jog-report was never created")
           else:
               for mp4 in sorted(rep.glob("*.mp4")):
-                  if mp4.stat().st_size == 0:
-                      print("::error title=Empty capture::%s has no data" % mp4.name)
+                  out.append("video %-28s %d bytes" % (mp4.name, mp4.stat().st_size))
+              for name in ("sprint-grip.mp4",):
+                  if not (rep / name).exists():
+                      out.append("MISSING " + name)
               for log in sorted(rep.glob("*.log")):
                   lines = log.read_text(errors="replace").splitlines()
-                  if not lines:
-                      print("::error title=Empty log::%s" % log.name)
-                  for line in lines[-200:]:
-                      if "MOTION FAIL" not in line and "rror" not in line and "failed" not in line:
-                          continue
-                      if "ALSA lib" in line or "snd_" in line:
-                          continue
-                      line = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                      print("::warning title=%s::%s" % (log.name, line[:600]))
+                  keep = [l for l in lines
+                          if ("MOTION FAIL" in l or "rror" in l or "failed" in l)
+                          and "ALSA lib" not in l and "snd_" not in l]
+                  out.append("log %-30s %d lines, %d notable" % (log.name, len(lines), len(keep)))
+                  out.extend("  " + l[:240] for l in keep[-2:])
+                  out.extend("  last: " + l[:240] for l in lines[-2:])
+          text = "\n".join(out)[:60000]
+          Path("../build/cmu-jog-local/jog-diagnostics.txt").write_text(text)
+          print(text)
+          doc = {"name": "Jog diagnostics", "head_sha": os.environ["GITHUB_SHA"],
+                 "external_id": os.environ["GITHUB_RUN_ID"], "status": "completed",
+                 "conclusion": "neutral",
+                 "output": {"title": "jog-ab capture diagnostics",
+                            "summary": "Not a motion or visual validation. Empty or missing captures and error lines.",
+                            "text": text}}
+          Path("../build/cmu-jog-local/jog-diagnostics.json").write_text(json.dumps(doc))
           PYCODE
+          gh api --method POST "repos/${{ github.repository }}/check-runs" --input ../build/cmu-jog-local/jog-diagnostics.json > /dev/null
       - name: Publish short motion previews to GitHub checks
         working-directory: Gaelic_Football_3d
         env:
