@@ -283,6 +283,9 @@ jobs:
           GF_GRIP_REVIEW: '1'
           GH_TOKEN: ${{ github.token }}
         run: |
+          progress=../build/cmu-jog-report/sprint-grip-progress.txt
+          mark() { echo "$1" >> "$progress"; }
+          : > "$progress"
           attempt() {
             timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip.mp4 > ../build/cmu-jog-report/sprint-grip.log 2>&1
           }
@@ -297,6 +300,7 @@ jobs:
             tail -n 60 ../build/cmu-jog-report/sprint-grip.log || true
             exit 1
           fi
+          mark recorded
           for pattern in 'MOTION grip-camera begin frame 580' 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1'; do
             if ! grep -qE "$pattern" ../build/cmu-jog-report/sprint-grip.log; then
               echo "::error title=sprint-grip::log does not contain: $pattern"
@@ -304,11 +308,13 @@ jobs:
               exit 1
             fi
           done
+          mark greps-passed
           if ! python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip.mp4 --label sprint-grip --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-preview.json 2> ../build/cmu-jog-report/sprint-grip-payload.err; then
             echo "::error title=sprint-grip::preview payload generation failed"
             tail -n 20 ../build/cmu-jog-report/sprint-grip-payload.err || true
             exit 1
           fi
+          mark payload-built
           if ! gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-preview.json > ../build/cmu-jog-report/sprint-grip-post.json 2>&1; then
             echo "::error title=sprint-grip::publishing the preview check run failed"
             tail -n 10 ../build/cmu-jog-report/sprint-grip-post.json || true
@@ -343,6 +349,8 @@ jobs:
               for name in ("sprint-grip.mp4",):
                   if not (rep / name).exists():
                       out.append("MISSING " + name)
+              for note in sorted(rep.glob("*-progress.txt")):
+                  out.append("progress %-24s %s" % (note.name, " -> ".join(note.read_text().split()) or "empty"))
               for err in sorted(rep.glob("*.err")):
                   lines = err.read_text(errors="replace").splitlines()
                   out.append("stderr %-27s %d lines" % (err.name, len(lines)))
