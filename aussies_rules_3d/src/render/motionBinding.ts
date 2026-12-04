@@ -209,8 +209,15 @@ export class MotionBinding {
   }
 
   /** Force a one-shot (kick, tackle, ...). Released automatically when it ends.
-   * Kicks route by last-frame speed (set shot when standing, on-the-run punt otherwise). */
+   * Kicks route by last-frame speed (set shot when standing, on-the-run punt otherwise).
+   * If a pre-release wind-up already advanced this clip past entry, preserve it for follow-through. */
   forceOneShot(anim: string): void {
+    const curMeta = this.assets.meta.get(this.state.renderClipId);
+    const wantCategory = anim === 'kick' ? 'Kick' : anim === 'handball' ? 'Pass' : null;
+    if (wantCategory && curMeta && curMeta.category === wantCategory && !curMeta.loop && this.state.renderPhase >= 0.15) {
+      this.forcedClip = curMeta.id;
+      return;
+    }
     const clip = ownedClip(routeOneShot(anim, this.lastSpeed) || anim, this.actions);
     if (clip && this.actions.has(clip) && !this.assets.meta.get(clip)?.loop) this.forcedClip = clip;
   }

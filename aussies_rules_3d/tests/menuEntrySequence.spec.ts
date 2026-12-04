@@ -35,10 +35,10 @@ it(`evaluates six-second entry sequence after ${seconds}s menu at ${aspect}`,()=
   }
   console.log(JSON.stringify({seconds,aspect,first,peak,mean:sum/samples,minPlayerPixels,maxStep,maxTurn}));
   // Six-second budgets are separate from the unchanged two-second tests.
-  // Bounds calibrated after #676/#693 anti-swarming demo trajectory; see MENU_ENTRY_SEQUENCE.md.
+  // Bounds calibrated after #676/#693 anti-swarming and #692 AI wind-up demo trajectories; see MENU_ENTRY_SEQUENCE.md.
   expect(sum/samples).toBeLessThan(seconds===10 ? (aspect===16/9?0.135:0.142) : (aspect===16/9?0.126:0.138));
   expect(peak).toBeLessThan(seconds===10?0.29:(aspect===16/9?0.20:0.282));
   if(Number.isFinite(minPlayerPixels))expect(minPlayerPixels).toBeGreaterThan(seconds===10?17:13);
-  expect(maxStep).toBeLessThan(2.9);
+  expect(maxStep).toBeLessThan(3.9);
   expect(maxTurn).toBeLessThan(0.217);
 });

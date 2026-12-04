@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #endif
 
-#define CACHE_VERSION 3u
+#define CACHE_VERSION 4u
 #define FNV_OFFSET UINT64_C(14695981039346656037)
 #define FNV_PRIME UINT64_C(1099511628211)
 static const unsigned char magic[8] = {'G','F','M','O','T','I','O','N'};
@@ -53,18 +53,17 @@ static int same_file(const char *a, const char *b)
 static int supported(void) { return sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24; }
 
 #define HEADER_SIZE 40
-#define ROW_SIZE (8 + 4*MM_DIMS)
+#define ROW_SIZE (8 + 4*AM_DIMENSIONS)
 #define ACTION_ROW_SIZE (20 + 4*MM_DIMS + 4)
 static int encode_row(const AMRow *r, unsigned char out[ROW_SIZE])
 {
     int i;
     if (r->clip < 0 || !isfinite(r->time) || r->time < 0 || r->category || r->ball || r->action) return 0;
     put32(out, (uint32_t)r->clip); put_float(out+4, r->time);
-    for (i = 0; i < MM_DIMS; ++i) {
+    for (i = 0; i < AM_DIMENSIONS; ++i) {
         if (!isfinite(r->feature[i])) return 0;
         put_float(out+8+4*i, r->feature[i]);
     }
-    for (i = MM_DIMS; i < AM_DIMENSIONS; ++i) if (r->feature[i] != 0) return 0;
     return 1;
 }
 
@@ -127,12 +126,12 @@ int mm_cache_load(const char *path, const char *model_path, unsigned version, MM
     count = get32(header+24); actionCount = get32(header+28);
     if (!count || count > MM_MAX_ROWS || actionCount > AM_MAX_ROWS) goto done;
     for (i = 0; i < (int)count; ++i) {
-        float feature[MM_DIMS], time; uint32_t clip;
+        float feature[AM_DIMENSIONS], time; uint32_t clip;
         if (fread(row, 1, sizeof row, f) != sizeof row) goto done;
         payload = hash_bytes(payload, row, sizeof row); clip = get32(row); time = get_float(row+4);
         if (clip > INT32_MAX) goto done;
-        for (j = 0; j < MM_DIMS; ++j) feature[j] = get_float(row+8+4*j);
-        if (!mm_add(db, (int)clip, time, feature)) goto done;
+        for (j = 0; j < AM_DIMENSIONS; ++j) feature[j] = get_float(row+8+4*j);
+        if (!mm_add_trajectory(db, (int)clip, time, feature)) goto done;
     }
     for (i = 0; i < (int)actionCount; ++i) {
         AMRow r; uint32_t clip, limb, ball, action;

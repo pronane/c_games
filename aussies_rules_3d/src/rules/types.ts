@@ -27,6 +27,20 @@ export interface PlayerStats {
   endurance: number;
 }
 
+export interface DisposalWindup {
+  kind: 'kick' | 'handball';
+  remaining: number;
+  duration: number;
+  aimX: number;
+  aimZ: number;
+  power: number;
+}
+
+export const AI_DISPOSAL_WINDUP_S = {
+  kick: 0.28,
+  handball: 0.22,
+} as const;
+
 export interface PlayerState {
   id: number;
   team: TeamId;
@@ -41,6 +55,8 @@ export interface PlayerState {
   sprintRamp: number;
   /** Seconds until this player may legally attempt another tackle. */
   tackleCooldown: number;
+  /** Active AI disposal wind-up countdown until contact/release (#692). */
+  disposalWindup?: DisposalWindup | null;
   /** Position on the field (x = goal-to-goal axis, z = wing axis), metres. */
   x: number;
   z: number;

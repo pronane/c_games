@@ -1050,6 +1050,42 @@ static int validate_trajectory_match_ab(void)
     return 1;
 }
 
+static int validate_authored_trajectory_rows(void)
+{
+    int i, authoredRows = 0, inPlaceZeroOk = 1, nonzeroAuthored = 0;
+    int sprintIdx = -1, cutIdx = -1;
+    float sprintEarly[AM_DIMENSIONS] = {0}, cutLate[AM_DIMENSIONS] = {0};
+    for (i = 0; i < motionDb.count; ++i) {
+        const AMRow *r = &motionDb.rows[i];
+        int isExtra = (r->clip == C_MZ_SPRINT || r->clip == C_MZ_CARRY ||
+                       r->clip == C_MZ_SIDESTEP || r->clip == C_MZ_STOP ||
+                       r->clip == C_MZ_CHANGE_DIR);
+        int anyTraj = 0;
+        for (int d = MM_DIMS; d < 23; ++d) {
+            if (fabsf(r->feature[d]) > 1e-5f) { anyTraj = 1; break; }
+        }
+        if (isExtra) {
+            ++authoredRows;
+            if (anyTraj) ++nonzeroAuthored;
+            if (r->clip == C_MZ_SPRINT && sprintIdx < 0) {
+                sprintIdx = i;
+                memcpy(sprintEarly, r->feature, sizeof sprintEarly);
+            }
+            if (r->clip == C_MZ_CHANGE_DIR && cutIdx < 0 && anyTraj) {
+                cutIdx = i;
+                memcpy(cutLate, r->feature, sizeof cutLate);
+            }
+        } else {
+            if (anyTraj) inPlaceZeroOk = 0;
+        }
+    }
+    if (!inPlaceZeroOk || authoredRows <= 0 || nonzeroAuthored <= 0 || sprintIdx < 0 || cutIdx < 0) return 0;
+    if (mm_search_trajectory(&motionDb, C_MZ_SPRINT, sprintEarly) != sprintIdx) return 0;
+    if (mm_search_trajectory(&motionDb, C_MZ_CHANGE_DIR, cutLate) < 0) return 0;
+    printf("authored_traj_rows=%d nonzero=%d in_place_zero=ok\n", authoredRows, nonzeroAuthored);
+    return 1;
+}
+
 /* Worst-case microbenchmark: all 30 players perform an action-entry search AND
  * a gait-entry search each iteration. It does not include game/renderer work. */
 static int benchmark_search(void)
@@ -2033,7 +2069,7 @@ int main(int argc, char **argv)
         !same_rows(&actionDb, &referenceActions)) { fprintf(stderr, "Cache round trip failed\n"); return 1; }
     printf("model=%s bones=%d clips=%d gait_rows=%d action_rows=%d cache_roundtrip=ok\n",
            asset, model.boneCount, animCount, motionDb.count, actionDb.count);
-    if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !validate_trajectory_match_ab() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
+    if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !validate_trajectory_match_ab() || !validate_authored_trajectory_rows() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
         !validate_offscreen_release(1.f/60.f, 0) || !validate_offscreen_release(1.f/30.f, 0) ||
         !validate_offscreen_release(1.f/60.f, 1) || !validate_offscreen_release(1.f/30.f, 1) ||
         !validate_action(GAME_ACT_HANDPASS, 1.f/60.f) || !validate_action(GAME_ACT_HANDPASS, 1.f/30.f) ||
