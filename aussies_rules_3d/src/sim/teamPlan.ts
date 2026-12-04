@@ -1,100 +1,447 @@
 import { predictDrop } from './ball';
-import { clampInside, defendGoalX } from '../rules/field';
+import { attackGoalX, clampInside, defendGoalX } from '../rules/field';
 import type { MatchState } from '../rules/types';
-export interface TeamJob { kind: 'contest' | 'short' | 'outlet' | 'mark' | 'stage' | 'shape'; x: number; z: number }
-/** Persistent assignments: no re-ranking every player tick and no RNG consumption. */
-export class TeamPlan {
-  private remaining = 0;
-  private holder: number | null = null;
-  private phase = '';
-  private roster = '';
-  readonly diagnostics = { replans: 0, roleChanges: 0 };
-  jobs = new Map<number, TeamJob>();
-  update(state: MatchState, dt: number): Map<number, TeamJob> {
-    this.remaining -= dt;
-    const roster = state.players.filter(p => !p.onBench).map(p => p.id).join(',');
-    if (this.remaining > 0 && this.holder === state.ball.holderId && this.phase === state.phase && this.roster === roster) return this.jobs;
-    this.phase = state.phase; this.roster = roster;
-    this.diagnostics.replans++;
-    const previous = this.jobs;
-    this.remaining = 0.8;
-    this.holder = state.ball.holderId;
-    this.jobs = new Map();
-    const b = state.ball;
-    const landing = b.mode === 'loose' && b.y > 2 ? predictDrop(b) : b;
-    const anchor = clampInside(landing.x, landing.z, 4);
-    const carrier = state.players.find(p => p.id === b.holderId && b.mode === 'held');
-    for (const team of [0, 1] as const) {
-      const players = state.players.filter(p => !p.onBench && p.team === team && p.id !== carrier?.id)
-        .sort((a, c) => Math.hypot(a.x - anchor.x, a.z - anchor.z) - Math.hypot(c.x - anchor.x, c.z - anchor.z) || a.id - c.id);
-      for (const p of players) this.jobs.set(p.id, { kind: 'shape', x: p.x, z: p.z });
-      // Restarts retain role homes, not inherited contest/receiving pressure.
-      if (state.phase !== 'live') {
-        // Around-ground restarts need nearby participants, not everyone at home.
-        // These are reserved positions, not chase/tackle permissions.
-        if (state.phase === 'ballUp' || state.phase === 'throwIn') {
-          const length = Math.hypot(anchor.x, anchor.z) || 1;
-          const ix = length > 1 ? -anchor.x / length : 1, iz = length > 1 ? -anchor.z / length : 0;
-          const side = team === 0 ? 1 : -1;
-          players.slice(0, 2).forEach((p, rank) => {
-            const lateral = side * (rank === 0 ? 2.5 : 4);
-            const spot = clampInside(anchor.x + ix * (4 + rank * 5) - iz * lateral,
-              anchor.z + iz * (4 + rank * 5) + ix * lateral, 3);
-            this.jobs.set(p.id, { kind: 'stage', x: spot.x, z: spot.z });
-          });
-        }
-        continue;
-      }
-      const attack = carrier?.team === team;
-      const count = attack ? 0 : 2;
-      players.slice(0, count).forEach(p => this.jobs.set(p.id, { kind: 'contest', x: anchor.x, z: anchor.z }));
-      const dir = team === 0 ? 1 : -1;
-      // Only the possessing team (or loose-ball team) reserves receiving lanes.
-      if (!carrier || attack) players.slice(count, count + 2).forEach((p, rank) => {
-        const side = anchor.z > 0 ? -1 : 1;
-        this.jobs.set(p.id, { kind: rank === 0 ? 'short' : 'outlet',
-          x: anchor.x + dir * (rank === 0 ? 4 : 16),
-          z: anchor.z + side * (rank === 0 ? 10 : -16) });
-      });
-      if (carrier && !attack) {
-        const goalX = defendGoalX(team);
-        const available = state.players.filter(p => !p.onBench && p.team !== team && p.id !== carrier.id && Math.abs(p.x - goalX) < 55);
-        const taken = new Set<number>();
-        for (const defender of players.filter(p => ['fullback', 'keyDefender', 'halfBack'].includes(p.role) && this.jobs.get(p.id)?.kind === 'shape')) {
-          const target = available.filter(p => !taken.has(p.id)).sort((a, b) =>
-            Math.hypot(a.x - defender.x, a.z - defender.z) - Math.hypot(b.x - defender.x, b.z - defender.z) || a.id - b.id)[0];
-          if (!target) continue;
-          taken.add(target.id);
-          const gx = goalX - target.x, gz = -target.z, length = Math.hypot(gx, gz) || 1;
-          this.jobs.set(defender.id, { kind: 'mark', x: target.x + gx / length * 2, z: target.z + gz / length * 2 });
-        }
-      }
-    }
-    for (const [id, job] of this.jobs) if (previous.get(id)?.kind !== job.kind) this.diagnostics.roleChanges++;
-    return this.jobs;
-  }
+
+export type Difficulty = 'rookie' | 'club' | 'afl';
+
+export type TeamJobKind =
+  | 'contest'
+  | 'short'
+  | 'outlet'
+  | 'lead'
+  | 'mark'
+  | 'cover'
+  | 'stage'
+  | 'shape';
+
+export interface JobUtility {
+  space: number;
+  pressure: number;
+  role: number;
+  fatigue: number;
+  total: number;
+}
+
+export interface TeamJob {
+  kind: TeamJobKind;
+  x: number;
+  z: number;
+  utility?: JobUtility;
+  targetId?: number;
 }
 
 export interface SpacingTelemetry {
   playersWithin5mOfBall: number;
+  playersWithin10mOfBall: number;
   meanNearestNeighbourMetres: number;
   teamLongitudinalSpreadMetres: [number, number];
+  teamLateralSpreadMetres: [number, number];
+}
+
+export interface TeamPlanDiagnostics {
+  replans: number;
+  roleChanges: number;
+  turnovers: number;
+  meanUtility: number;
+  intentCounts: Record<TeamJobKind, number>;
+  lastSpacing: SpacingTelemetry | null;
+}
+
+function emptyIntentCounts(): Record<TeamJobKind, number> {
+  return {
+    contest: 0,
+    short: 0,
+    outlet: 0,
+    lead: 0,
+    mark: 0,
+    cover: 0,
+    stage: 0,
+    shape: 0,
+  };
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Persistent, utility-scored Perception -> Intent -> Execution assignments (no RNG consumption). */
+export class TeamPlan {
+  private remaining = 0;
+  private holder: number | null = null;
+  private lastPossessingTeam: number | null = null;
+  private phase = '';
+  private roster = '';
+  private difficulty: Difficulty = 'afl';
+  readonly diagnostics: TeamPlanDiagnostics = {
+    replans: 0,
+    roleChanges: 0,
+    turnovers: 0,
+    meanUtility: 0,
+    intentCounts: emptyIntentCounts(),
+    lastSpacing: null,
+  };
+  jobs = new Map<number, TeamJob>();
+
+  update(state: MatchState, dt: number, difficulty: Difficulty = 'afl'): Map<number, TeamJob> {
+    this.remaining -= dt;
+    const roster = state.players.filter((p) => !p.onBench).map((p) => p.id).join(',');
+    if (
+      this.remaining > 0 &&
+      this.holder === state.ball.holderId &&
+      this.phase === state.phase &&
+      this.roster === roster &&
+      this.difficulty === difficulty
+    ) {
+      return this.jobs;
+    }
+
+    const b = state.ball;
+    const carrier = state.players.find((p) => p.id === b.holderId && b.mode === 'held') ?? null;
+    const possessingTeam = carrier ? carrier.team : null;
+    if (
+      this.lastPossessingTeam !== null &&
+      possessingTeam !== null &&
+      this.lastPossessingTeam !== possessingTeam
+    ) {
+      this.diagnostics.turnovers++;
+    }
+    if (possessingTeam !== null) this.lastPossessingTeam = possessingTeam;
+
+    this.phase = state.phase;
+    this.roster = roster;
+    this.difficulty = difficulty;
+    this.diagnostics.replans++;
+    const previous = this.jobs;
+    this.remaining = difficulty === 'afl' ? 0.55 : difficulty === 'club' ? 0.8 : 1.05;
+    this.holder = state.ball.holderId;
+    this.jobs = new Map();
+
+    // --------------------------------------------------------- 1. Perception
+    const landing = b.mode === 'loose' && (b.y > 2 || b.vy > 2) ? predictDrop(b) : b;
+    const anchor = clampInside(landing.x, landing.z, 4);
+    const activePlayers = state.players.filter((p) => !p.onBench);
+
+    const spaceAt = (x: number, z: number, team: 0 | 1): number => {
+      let best = 30;
+      for (const o of activePlayers) {
+        if (o.team === team) continue;
+        const d = Math.hypot(o.x - x, o.z - z);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    // --------------------------------------------- 2. Intent & Utility Score
+    for (const team of [0, 1] as const) {
+      const dir = team === 0 ? 1 : -1;
+      const defendGoal = defendGoalX(team);
+      const attackGoal = attackGoalX(team);
+      const players = activePlayers
+        .filter((p) => p.team === team && p.id !== carrier?.id)
+        .sort(
+          (a, c) =>
+            Math.hypot(a.x - anchor.x, a.z - anchor.z) -
+              Math.hypot(c.x - anchor.x, c.z - anchor.z) || a.id - c.id
+        );
+
+      for (const p of players) {
+        this.jobs.set(p.id, {
+          kind: 'shape',
+          x: p.x,
+          z: p.z,
+          utility: {
+            space: round2(spaceAt(p.x, p.z, team) / 30),
+            pressure: 0,
+            role: 0.5,
+            fatigue: round2(p.stamina),
+            total: round2(0.5 * p.stamina),
+          },
+        });
+      }
+
+      // Restarts retain role homes, not inherited contest/receiving pressure.
+      if (state.phase !== 'live') {
+        if (state.phase === 'ballUp' || state.phase === 'throwIn') {
+          const length = Math.hypot(anchor.x, anchor.z) || 1;
+          const ix = length > 1 ? -anchor.x / length : 1;
+          const iz = length > 1 ? -anchor.z / length : 0;
+          const side = team === 0 ? 1 : -1;
+          players.slice(0, 2).forEach((p, rank) => {
+            const lateral = side * (rank === 0 ? 2.5 : 4);
+            const spot = clampInside(
+              anchor.x + ix * (4 + rank * 5) - iz * lateral,
+              anchor.z + iz * (4 + rank * 5) + ix * lateral,
+              3
+            );
+            this.jobs.set(p.id, {
+              kind: 'stage',
+              x: spot.x,
+              z: spot.z,
+              utility: { space: 0.5, pressure: 0.9, role: 0.9, fatigue: round2(p.stamina), total: 0.85 },
+            });
+          });
+        }
+        continue;
+      }
+
+      const attack = carrier?.team === team;
+      const assigned = new Set<number>();
+
+      // --- 2a. Contest assignment (capped pack: <= 2 chasers per team) ---
+      if (!attack) {
+        const contestQuota = !carrier ? 2 : difficulty === 'rookie' ? 1 : 2;
+        const ballDistFromOwnGoal = Math.abs(anchor.x - defendGoal);
+        const scoredContest = players
+          .map((p) => {
+            const dBall = Math.hypot(p.x - anchor.x, p.z - anchor.z);
+            const pressureScore = Math.max(0, 1 - dBall / 80);
+            const roleFit =
+              dBall < 15
+                ? 0.25
+                : p.role === 'midfielder' || p.role === 'ruck'
+                  ? 0.25
+                  : p.role === 'fullback' && ballDistFromOwnGoal > 48
+                    ? -0.85
+                    : p.role === 'keyDefender' && ballDistFromOwnGoal > 60
+                      ? -0.45
+                      : 0.08;
+            const fatigue = p.stamina * 0.12;
+            const total = pressureScore * 1.4 + roleFit + fatigue;
+            return { p, total, utility: { space: 0, pressure: round2(pressureScore), role: round2(roleFit), fatigue: round2(p.stamina), total: round2(total) } };
+          })
+          .sort((a, c) => c.total - a.total || a.p.id - c.p.id);
+
+        for (const item of scoredContest.slice(0, contestQuota)) {
+          assigned.add(item.p.id);
+          this.jobs.set(item.p.id, {
+            kind: 'contest',
+            x: anchor.x,
+            z: anchor.z,
+            utility: item.utility,
+          });
+        }
+      }
+
+      // --- 2b. Attacking / loose-ball receiving lanes (short + wide switch outlet + leads) ---
+      if (!carrier || attack) {
+        const side = anchor.z > 0 ? -1 : 1;
+        const shortSpot = clampInside(
+          anchor.x + dir * (attack ? 11 : 6),
+          anchor.z + side * (attack ? 13 : 10),
+          8
+        );
+        const outletSpot = clampInside(
+          anchor.x + dir * (attack ? 22 : 16),
+          anchor.z - side * (attack ? 24 : 18),
+          8
+        );
+        const pickReceiver = (spot: { x: number; z: number }, kind: 'short' | 'outlet') => {
+          const candidates = players.filter((p) => !assigned.has(p.id));
+          if (candidates.length === 0) return;
+          const ranked = candidates
+            .map((p) => {
+              const dSpot = Math.hypot(p.x - spot.x, p.z - spot.z);
+              const space = spaceAt(spot.x, spot.z, team) / 30;
+              const roleFit =
+                p.role === 'midfielder' || p.role === 'halfForward' || p.role === 'halfBack'
+                  ? 0.35
+                  : p.role === 'fullback'
+                    ? -0.55
+                    : 0.1;
+              const distScore = Math.max(0, 1 - dSpot / 70);
+              const total = distScore * 0.9 + space * 0.45 + roleFit + p.stamina * 0.15;
+              return {
+                p,
+                utility: {
+                  space: round2(space),
+                  pressure: round2(distScore),
+                  role: round2(roleFit),
+                  fatigue: round2(p.stamina),
+                  total: round2(total),
+                },
+              };
+            })
+            .sort((a, c) => c.utility.total - a.utility.total || a.p.id - c.p.id);
+          const pick = ranked[0];
+          assigned.add(pick.p.id);
+          this.jobs.set(pick.p.id, {
+            kind,
+            x: spot.x,
+            z: spot.z,
+            utility: pick.utility,
+          });
+        };
+        pickReceiver(shortSpot, 'short');
+        pickReceiver(outletSpot, 'outlet');
+
+        // Staggered forward leads when actually in possession (never collapse to z = 0).
+        if (attack && difficulty !== 'rookie') {
+          const leadQuota = difficulty === 'afl' ? 2 : 1;
+          const forwards = players.filter(
+            (p) =>
+              !assigned.has(p.id) &&
+              (p.role === 'keyForward' || p.role === 'fullForward' || p.role === 'halfForward')
+          );
+          const pocketSpots = [
+            clampInside(Math.min(attackGoal - dir * 16, Math.max(anchor.x + dir * 24, dir * 42)) * (dir === 1 ? 1 : 1), side * 18, 9),
+            clampInside(Math.min(attackGoal - dir * 18, Math.max(anchor.x + dir * 28, dir * 52)) * (dir === 1 ? 1 : 1), -side * 22, 9),
+          ];
+          // Correct clamping toward attacking goal regardless of team direction:
+          const clampForwardX = (rawX: number, minGoalDist: number) =>
+            dir === 1
+              ? Math.min(attackGoal - minGoalDist, rawX)
+              : Math.max(attackGoal + minGoalDist, rawX);
+          const leadTargets = [
+            clampInside(clampForwardX(Math.max(anchor.x * dir, 16) * dir + dir * 24, 16), side * 18, 9),
+            clampInside(clampForwardX(Math.max(anchor.x * dir, 22) * dir + dir * 30, 14), -side * 22, 9),
+          ];
+          void pocketSpots;
+          leadTargets.slice(0, leadQuota).forEach((spot, idx) => {
+            const avail = forwards.filter((p) => !assigned.has(p.id));
+            if (avail.length === 0) return;
+            const ranked = avail
+              .map((p) => {
+                const d = Math.hypot(p.x - spot.x, p.z - spot.z);
+                const sp = spaceAt(spot.x, spot.z, team) / 30;
+                const total = Math.max(0, 1 - d / 65) + sp * 0.6 + p.stamina * 0.2;
+                return { p, sp, total };
+              })
+              .sort((a, c) => c.total - a.total || a.p.id - c.p.id);
+            const chosen = ranked[0];
+            assigned.add(chosen.p.id);
+            this.jobs.set(chosen.p.id, {
+              kind: 'lead',
+              x: spot.x,
+              z: spot.z,
+              utility: {
+                space: round2(chosen.sp),
+                pressure: 0.25,
+                role: 0.8,
+                fatigue: round2(chosen.p.stamina),
+                total: round2(chosen.total),
+              },
+            });
+            void idx;
+          });
+        }
+      }
+
+      // --- 2c. Defensive structure: goal-side 1-on-1 marking + corridor cover ---
+      if (carrier && !attack) {
+        const markRange = difficulty === 'afl' ? 68 : difficulty === 'club' ? 58 : 45;
+        const markCushion = difficulty === 'afl' ? 1.7 : difficulty === 'club' ? 2.1 : 3.0;
+        const available = activePlayers.filter(
+          (p) =>
+            p.team !== team &&
+            p.id !== carrier.id &&
+            Math.abs(p.x - defendGoal) < markRange
+        );
+        const taken = new Set<number>();
+        const defenders = players.filter(
+          (p) =>
+            !assigned.has(p.id) &&
+            ['fullback', 'keyDefender', 'halfBack'].includes(p.role)
+        );
+        for (const defender of defenders) {
+          const target = available
+            .filter((p) => !taken.has(p.id))
+            .sort(
+              (a, b2) =>
+                Math.hypot(a.x - defender.x, a.z - defender.z) -
+                  Math.hypot(b2.x - defender.x, b2.z - defender.z) || a.id - b2.id
+            )[0];
+          if (!target) continue;
+          taken.add(target.id);
+          assigned.add(defender.id);
+          const gx = defendGoal - target.x;
+          const gz = -target.z;
+          const length = Math.hypot(gx, gz) || 1;
+          const mx = target.x + (gx / length) * markCushion;
+          const mz = target.z + (gz / length) * markCushion;
+          const spot = clampInside(mx, mz, 4);
+          this.jobs.set(defender.id, {
+            kind: 'mark',
+            x: spot.x,
+            z: spot.z,
+            targetId: target.id,
+            utility: {
+              space: round2(spaceAt(spot.x, spot.z, team) / 30),
+              pressure: 0.75,
+              role: 0.9,
+              fatigue: round2(defender.stamina),
+              total: round2(0.85 + defender.stamina * 0.15),
+            },
+          });
+        }
+      }
+
+      // Any unassigned deep defender holds staggered defensive-50 cover instead of drifting forward.
+      for (const p of players) {
+        if (assigned.has(p.id)) continue;
+        if (p.role === 'fullback' || p.role === 'keyDefender') {
+          const slot = p.id % 100;
+          const coverX =
+            p.role === 'fullback'
+              ? defendGoal + dir * (attack ? 24 : 15)
+              : defendGoal + dir * (attack ? 38 : 26);
+          const coverZ = p.role === 'fullback' ? 0 : slot === 1 ? -15 : 15;
+          const spot = clampInside(coverX, coverZ, 5);
+          assigned.add(p.id);
+          this.jobs.set(p.id, {
+            kind: 'cover',
+            x: spot.x,
+            z: spot.z,
+            utility: {
+              space: round2(spaceAt(spot.x, spot.z, team) / 30),
+              pressure: 0.15,
+              role: 0.85,
+              fatigue: round2(p.stamina),
+              total: round2(0.65 + p.stamina * 0.2),
+            },
+          });
+        }
+      }
+    }
+
+    const counts = emptyIntentCounts();
+    let utilSum = 0;
+    let utilN = 0;
+    for (const [id, job] of this.jobs) {
+      counts[job.kind]++;
+      if (job.utility) {
+        utilSum += job.utility.total;
+        utilN++;
+      }
+      if (previous.get(id)?.kind !== job.kind) this.diagnostics.roleChanges++;
+    }
+    this.diagnostics.intentCounts = counts;
+    this.diagnostics.meanUtility = utilN > 0 ? round2(utilSum / utilN) : 0;
+    this.diagnostics.lastSpacing = measureSpacing(state);
+    return this.jobs;
+  }
 }
 
 /** Read-only spacing & anti-swarming telemetry for acceptance harnesses (#693 / #698). */
 export function measureSpacing(state: MatchState): SpacingTelemetry {
-  const active = state.players.filter(p => !p.onBench);
+  const active = state.players.filter((p) => !p.onBench);
   const bx = state.ball.x;
   const bz = state.ball.z;
   let within5 = 0;
+  let within10 = 0;
   let nnSum = 0;
   const minX: [number, number] = [Infinity, Infinity];
   const maxX: [number, number] = [-Infinity, -Infinity];
+  const minZ: [number, number] = [Infinity, Infinity];
+  const maxZ: [number, number] = [-Infinity, -Infinity];
 
   for (const p of active) {
-    if (Math.hypot(p.x - bx, p.z - bz) <= 5.0) within5++;
+    const db = Math.hypot(p.x - bx, p.z - bz);
+    if (db <= 5.0) within5++;
+    if (db <= 10.0) within10++;
     if (p.x < minX[p.team]) minX[p.team] = p.x;
     if (p.x > maxX[p.team]) maxX[p.team] = p.x;
+    if (p.z < minZ[p.team]) minZ[p.team] = p.z;
+    if (p.z > maxZ[p.team]) maxZ[p.team] = p.z;
     let best = Infinity;
     for (const q of active) {
       if (q.id === p.id) continue;
@@ -106,10 +453,15 @@ export function measureSpacing(state: MatchState): SpacingTelemetry {
 
   return {
     playersWithin5mOfBall: within5,
-    meanNearestNeighbourMetres: active.length > 0 ? +(nnSum / active.length).toFixed(2) : 0,
+    playersWithin10mOfBall: within10,
+    meanNearestNeighbourMetres: active.length > 0 ? round2(nnSum / active.length) : 0,
     teamLongitudinalSpreadMetres: [
-      Number.isFinite(minX[0]) ? +(maxX[0] - minX[0]).toFixed(2) : 0,
-      Number.isFinite(minX[1]) ? +(maxX[1] - minX[1]).toFixed(2) : 0,
+      Number.isFinite(minX[0]) ? round2(maxX[0] - minX[0]) : 0,
+      Number.isFinite(minX[1]) ? round2(maxX[1] - minX[1]) : 0,
+    ],
+    teamLateralSpreadMetres: [
+      Number.isFinite(minZ[0]) ? round2(maxZ[0] - minZ[0]) : 0,
+      Number.isFinite(minZ[1]) ? round2(maxZ[1] - minZ[1]) : 0,
     ],
   };
 }

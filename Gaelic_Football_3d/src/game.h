@@ -437,7 +437,16 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
                                 GaaWeatherMode weather,
                                 float match_clock, float crowd_excite,
                                 GaaRenderSnapshot *out);
+typedef struct GameSpacingTelemetry {
+    int players_within_5m_of_ball;
+    int players_within_10m_of_ball;
+    float mean_nearest_neighbour_m;
+    float team_longitudinal_spread_m[2];
+    float team_lateral_spread_m[2];
+} GameSpacingTelemetry;
+
 void game_set_wind(GameState *game, float wind_x, float wind_z);
+void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out);
 uint32_t game_state_hash(const GameState *game);
 
 #endif

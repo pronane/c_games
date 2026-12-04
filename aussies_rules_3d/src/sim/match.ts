@@ -294,7 +294,7 @@ export class MatchSim {
       carrierId: carrier ? carrier.id : null,
       liveTime: this.liveTime,
       rng: this.rng,
-      jobs: this.teamPlan.update(s, dt),
+      jobs: this.teamPlan.update(s, dt, this.difficulty),
     };
 
     // assisted pass options for the human carrier (drives the rings)

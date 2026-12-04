@@ -225,40 +225,69 @@ export class RulesEngine {
     this.setupSixSixSix();
   }
 
-  /** Place players in the 6-6-6 formation for a centre ball-up. */
+  /** Place players in the 6-6-6 formation for a centre ball-up, matched to roles. */
   setupSixSixSix(): void {
-    for (const team of [0, 1] as TeamId[]) {
+    for (const team of [0, 1] as const) {
       const dir = team === 0 ? 1 : -1;
       const on = this.state.players.filter((p) => p.team === team && !p.onBench);
-      // 6 inside each 50 arc, 6 in the middle (6-6-6; 2026: no goal-square player)
-      const slots: { x: number; z: number }[] = [];
-      for (let i = 0; i < 6; i++) {
-        const ang = -0.9 + (i / 5) * 1.8;
-        slots.push({ x: dir * (FIELD.goalLineX - 32 + Math.cos(ang) * 12), z: Math.sin(ang) * 34 });
-      }
-      for (let i = 0; i < 6; i++) {
-        const ang = -0.9 + (i / 5) * 1.8;
-        slots.push({ x: -dir * (FIELD.goalLineX - 32 + Math.cos(ang) * 12), z: Math.sin(ang) * 34 });
-      }
-      // Middle corridor: every slot ≥ 50 m from BOTH goals with slack for the
-      // ±1 m placement jitter (the 50 m arc is the binding constraint —
-      // (20,0) sat 49 m out and illegally counted in the attack arc; the old
-      // (±24,±22) pair sat ~50.1 m out and flipped with jitter, so the old
-      // mid could yield 7–9 in an arc and 3–5 in the middle).
-      const mid = [
-        { x: dir * 2, z: -6 }, { x: dir * 2, z: 6 },
-        { x: dir * 10, z: -12 }, { x: dir * 10, z: 12 },
-        { x: -dir * 8, z: 0 }, { x: dir * 16, z: 0 },
+      // 6 defenders inside defensive 50, 6 mids/ruck in middle, 6 forwards inside attacking 50.
+      const defendSlots: { x: number; z: number }[] = [
+        { x: -dir * 72, z: 0 },    // fullback
+        { x: -dir * 63, z: -13 },  // keyDefender
+        { x: -dir * 63, z: 13 },   // keyDefender
+        { x: -dir * 48, z: -26 },  // halfBack
+        { x: -dir * 48, z: 0 },    // halfBack
+        { x: -dir * 48, z: 26 },   // halfBack
       ];
-      slots.push(...mid);
-      on.forEach((p, i) => {
-        const s = slots[i % slots.length];
-        p.x = s.x + (this.rng() - 0.5) * 2;
-        p.z = s.z + (this.rng() - 0.5) * 2;
-        p.vx = 0;
-        p.vz = 0;
-        p.y = 0;
-      });
+      // Middle corridor: every slot >= 50 m from BOTH goals with slack for +/-1 m jitter.
+      const midSlots: { x: number; z: number }[] = [
+        { x: 0, z: -28 },          // wing
+        { x: 0, z: 28 },           // wing
+        { x: -dir * 10, z: -8 },   // midfielder
+        { x: -dir * 10, z: 8 },    // midfielder
+        { x: -dir * 3, z: 0 },     // ruck near centre circle
+        { x: dir * 12, z: 0 },     // midfielder
+      ];
+      const forwardSlots: { x: number; z: number }[] = [
+        { x: dir * 48, z: -26 },   // halfForward
+        { x: dir * 48, z: 0 },     // halfForward
+        { x: dir * 48, z: 26 },    // halfForward
+        { x: dir * 63, z: -13 },   // keyForward
+        { x: dir * 63, z: 13 },    // keyForward
+        { x: dir * 72, z: 0 },     // fullForward
+      ];
+      const buckets: Record<'def' | 'mid' | 'fwd', PlayerState[]> = { def: [], mid: [], fwd: [] };
+      for (const p of on) {
+        if (p.role === 'fullback' || p.role === 'keyDefender' || p.role === 'halfBack') buckets.def.push(p);
+        else if (p.role === 'halfForward' || p.role === 'keyForward' || p.role === 'fullForward') buckets.fwd.push(p);
+        else buckets.mid.push(p);
+      }
+      const assign = (group: PlayerState[], slots: { x: number; z: number }[]) => {
+        group.forEach((p, i) => {
+          const s = slots[i % slots.length];
+          p.x = s.x + (this.rng() - 0.5) * 2;
+          p.z = s.z + (this.rng() - 0.5) * 2;
+          p.vx = 0;
+          p.vz = 0;
+          p.y = 0;
+        });
+      };
+      // Handle custom/unbalanced rosters cleanly by filling standard 6-6-6 buckets if needed.
+      if (buckets.def.length === 6 && buckets.mid.length === 6 && buckets.fwd.length === 6) {
+        // Put ruck specifically on the centre-circle slot (index 4).
+        const ruckIdx = buckets.mid.findIndex((p) => p.role === 'ruck');
+        if (ruckIdx >= 0 && ruckIdx !== 4) {
+          const tmp = buckets.mid[4];
+          buckets.mid[4] = buckets.mid[ruckIdx];
+          buckets.mid[ruckIdx] = tmp;
+        }
+        assign(buckets.def, defendSlots);
+        assign(buckets.mid, midSlots);
+        assign(buckets.fwd, forwardSlots);
+      } else {
+        const allSlots = [...defendSlots, ...midSlots, ...forwardSlots];
+        assign(on, allSlots);
+      }
     }
     // Audit self-check: the placement must satisfy the 6-6-6 law it implements.
     for (const team of [0, 1] as TeamId[]) {
