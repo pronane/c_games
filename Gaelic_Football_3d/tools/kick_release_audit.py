@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import struct
 import sys
@@ -34,6 +35,24 @@ CANONICAL_RELEASE = {
 # Foot above this at release, in metres, means the ball left while the leg was
 # still rising rather than at the strike.
 GROUND_TOLERANCE_M = 0.35
+
+# #646 weight-shift brief: a Gaelic kick-pass is played through the ball, so the
+# body travels over the plant foot and the hips rotate through the strike. A take
+# whose hips stay parked (and only the leg swings) is unacceptable however
+# upright the torso reads, so these are measured, not inferred from prompt text.
+BRIEF = {
+    "pelvis_travel_m": 0.20,
+    "yaw_sweep_deg": 30.0,
+    "support_foot_m": 0.20,
+}
+
+# The gameplay default, from ACTION_CLIPS[GAME_ACT_KICK] in src/main.c.
+DEFAULT_KICK = {"clip": "kick_run", "start": 0.10, "end": 1.15, "rate": 1.12, "release_sim_s": 0.360}
+
+# The strike-aligned review window: the same playback shifted earlier by the gap
+# between kick_run's strike and the canonical release. Keep in step with the
+# GF_KICK_REVIEW_STRIKE shift in applyKickTakePolicy() (src/main.c).
+STRIKE_SHIFT_S = 0.083
 
 
 def read_header(path: Path):
@@ -121,8 +140,36 @@ def pose_at(gltf, read_acc, clip_name: str, times):
 
         names = ("pelvis", "foot_l", "foot_r", "neck_01")
         pos = {n: [get_w(nmap[n])[r][3] for r in range(3)] for n in names if n in nmap}
-        out.append({"t": t, **pos})
+        yaw = None
+        if "pelvis" in nmap:
+            M = get_w(nmap["pelvis"])
+            # Yaw of the pelvis X axis in the horizontal plane; only the sweep matters.
+            yaw = math.degrees(math.atan2(M[0][2], M[0][0]))
+        out.append({"t": t, "pelvis_yaw_deg": yaw, **pos})
     return out
+
+
+def _yaw_sweep(poses):
+    """Total hip rotation across the window, unwrapped so a wrap at +/-180 cannot hide it."""
+    vals = [p["pelvis_yaw_deg"] for p in poses if p["pelvis_yaw_deg"] is not None]
+    if len(vals) < 2:
+        return 0.0
+    unrolled = [vals[0]]
+    for v in vals[1:]:
+        prev = unrolled[-1]
+        d = (v - prev + 180.0) % 360.0 - 180.0
+        unrolled.append(prev + d)
+    return round(max(unrolled) - min(unrolled), 1)
+
+
+def _pelvis_travel(poses):
+    """Furthest the pelvis moves horizontally anywhere in the window, in metres."""
+    pts = [(p["pelvis"][0], p["pelvis"][2]) for p in poses if "pelvis" in p]
+    if len(pts) < 2:
+        return 0.0
+    xs = [x for x, _ in pts]
+    zs = [z for _, z in pts]
+    return round(math.hypot(max(xs) - min(xs), max(zs) - min(zs)), 3)
 
 
 def _tilt(pos):
@@ -166,20 +213,114 @@ def run_audit(repo_root: Path):
                 "kick_foot_peak_m": round(peak, 3),
                 "tilt_deg_at_release": _tilt(at_release),
                 "on_ground_at_release": at_release[kick_leg][1] <= GROUND_TOLERANCE_M,
+                "pelvis_travel_m": _pelvis_travel(window),
+                "yaw_sweep_deg": _yaw_sweep(window),
+                "support_foot_min_m": round(min(p[support_leg][1] for p in window), 3),
             }
         )
     return {"ground_tolerance_m": GROUND_TOLERANCE_M, "actions": rows}
 
 
+def window_metrics(gltf, read_acc, clip, start, end, rate, release_sim_s):
+    """Measure one playback window against the #646 kick brief.
+
+    ``start``/``end`` are clip seconds and ``rate`` the playback rate, i.e. the
+    same three numbers the shipped ActionClip uses.
+    """
+    release_clip_t = round(start + release_sim_s * rate, 3)
+    step = max(0.02, (end - start) / 24.0)
+    sweep = []
+    t = start
+    while t <= end + 1e-6:
+        sweep.append(t)
+        t += step
+    poses = pose_at(gltf, read_acc, clip, [release_clip_t] + sweep)
+    at_release, window = poses[0], poses[1:]
+    kick_leg = max(("foot_l", "foot_r"), key=lambda k: max(p[k][1] for p in window))
+    support_leg = "foot_r" if kick_leg == "foot_l" else "foot_l"
+    return {
+        "clip": clip,
+        "window": [start, end, rate],
+        "release_sim_s": release_sim_s,
+        "release_clip_s": release_clip_t,
+        "kick_leg": kick_leg,
+        "kick_foot_m_at_release": round(at_release[kick_leg][1], 3),
+        "support_foot_m_at_release": round(at_release[support_leg][1], 3),
+        "support_foot_min_m": round(min(p[support_leg][1] for p in window), 3),
+        "kick_foot_peak_m": round(max(p[kick_leg][1] for p in window), 3),
+        "tilt_deg_at_release": _tilt(at_release),
+        "pelvis_travel_m": _pelvis_travel(window),
+        "yaw_sweep_deg": _yaw_sweep(window),
+        "on_ground_at_release": at_release[kick_leg][1] <= GROUND_TOLERANCE_M,
+    }
+
+
+def strike_window(spec=None):
+    """The default kick window shifted so its strike lands on the canonical release."""
+    spec = dict(spec or DEFAULT_KICK)
+    shift = STRIKE_SHIFT_S
+    spec["start"] = round(max(0.0, spec["start"] - shift), 3)
+    spec["end"] = round(spec["end"] - shift, 3)
+    return spec
+
+
+def run_brief(repo_root: Path, clip=None, start=None, end=None, rate=None):
+    """Score one take against the #646 brief. Report only; it promotes nothing."""
+    root = Path(repo_root)
+    spec = dict(DEFAULT_KICK)
+    if clip:
+        spec["clip"] = clip
+    for key, val in (("start", start), ("end", end), ("rate", rate)):
+        if val is not None:
+            spec[key] = val
+    gltf, read_acc = _load_glb(root / "Gaelic_Football_3d/assets/models/gaelic_player.glb")
+    names = {a.get("name") for a in gltf.get("animations", [])}
+    if spec["clip"] not in names:
+        raise SystemExit(f"clip {spec['clip']!r} is not in gaelic_player.glb")
+    m = window_metrics(gltf, read_acc, spec["clip"], spec["start"], spec["end"], spec["rate"], spec["release_sim_s"])
+    checks = {
+        "kick_foot_on_ground_at_release": m["kick_foot_m_at_release"] <= GROUND_TOLERANCE_M,
+        "support_foot_planted": m["support_foot_min_m"] <= BRIEF["support_foot_m"],
+        "body_travels_over_the_plant_foot": m["pelvis_travel_m"] >= BRIEF["pelvis_travel_m"],
+        "hips_rotate_through_the_strike": m["yaw_sweep_deg"] >= BRIEF["yaw_sweep_deg"],
+    }
+    return {"clip": m["clip"], "metrics": m, "brief": BRIEF, "checks": checks, "pass": all(checks.values())}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo-root", default=Path(__file__).resolve().parents[2])
+    ap.add_argument("--brief", nargs="?", const=True, default=False,
+                    help="score a take against the #646 weight-shift brief (default: the shipped kick_run)")
+    ap.add_argument("--clip", default=None, help="clip to brief; defaults to the gameplay kick_run window")
+    ap.add_argument("--strike", action="store_true",
+                    help="use the strike-aligned review window (GF_KICK_REVIEW_STRIKE) instead")
+    ap.add_argument("--start", type=float, default=None)
+    ap.add_argument("--end", type=float, default=None)
+    ap.add_argument("--rate", type=float, default=None)
     a = ap.parse_args(argv)
+    if a.brief is not False:
+        start, end = a.start, a.end
+        if a.strike:
+            start, end = (start if start is not None else strike_window()["start"],
+                          end if end is not None else strike_window()["end"])
+        rep = run_brief(Path(a.repo_root), a.clip, start, end, a.rate)
+        m = rep["metrics"]
+        print(f"kick brief clip={rep['clip']} window={m['window']} release={m['release_sim_s']}s")
+        print(f"  kick_foot_at_release={m['kick_foot_m_at_release']}m (<= {GROUND_TOLERANCE_M}) "
+              f"support_min={m['support_foot_min_m']}m (<= {BRIEF['support_foot_m']})")
+        print(f"  pelvis_travel={m['pelvis_travel_m']}m (>= {BRIEF['pelvis_travel_m']}) "
+              f"yaw_sweep={m['yaw_sweep_deg']}deg (>= {BRIEF['yaw_sweep_deg']}) "
+              f"tilt_at_release={m['tilt_deg_at_release']}deg")
+        for name, ok in rep["checks"].items():
+            print(f"  {'PASS' if ok else 'FAIL'} {name}")
+        print("kick brief", "passed" if rep["pass"] else "failed")
+        return 0 if rep["pass"] else 1
     rep = run_audit(Path(a.repo_root))
-    print("action                 clip                   release  kick-foot  support  peak   tilt  ok")
+    print("action                 clip                   release  kick-foot  support  peak   tilt  pelvis  yaw   ok")
     for r in rep["actions"]:
         print(
-            "%-22s %-22s %6.3fs %8.3fm %7.3fm %6.3fm %5.1f  %s"
+            "%-22s %-22s %6.3fs %8.3fm %7.3fm %6.3fm %5.1f %6.3fm %5.1f  %s"
             % (
                 r["action"],
                 r["clip"],
@@ -188,6 +329,8 @@ def main(argv=None):
                 r["support_foot_m_at_release"],
                 r["kick_foot_peak_m"],
                 r["tilt_deg_at_release"],
+                r["pelvis_travel_m"],
+                r["yaw_sweep_deg"],
                 "yes" if r["on_ground_at_release"] else "NO",
             )
         )
