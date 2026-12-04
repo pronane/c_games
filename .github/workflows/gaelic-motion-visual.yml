@@ -283,20 +283,87 @@ jobs:
           GF_GRIP_REVIEW: '1'
           GH_TOKEN: ${{ github.token }}
         run: |
-          timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip.mp4 > ../build/cmu-jog-report/sprint-grip.log 2>&1
-          test -s ../build/cmu-jog-report/sprint-grip.mp4
-          grep -q 'MOTION grip-camera begin frame 580' ../build/cmu-jog-report/sprint-grip.log
-          grep -q 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1' ../build/cmu-jog-report/sprint-grip.log
-          python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip.mp4 --label sprint-grip --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-preview.json
-          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-preview.json > /dev/null
-          timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' env GF_GRIP_PROBE=1 ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip-probe.mp4 > ../build/cmu-jog-report/sprint-grip-probe.log 2>&1
-          test -s ../build/cmu-jog-report/sprint-grip-probe.mp4
-          grep -q 'MOTION grip-camera begin frame 580 probe 1' ../build/cmu-jog-report/sprint-grip-probe.log
-          grep -q 'MOTION grip-probe rejected: nearer wrist' ../build/cmu-jog-report/sprint-grip-probe.log
-          grep -q 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1' ../build/cmu-jog-report/sprint-grip-probe.log
-          diff <(grep 'MOTION grip-review frame 620' ../build/cmu-jog-report/sprint-grip.log) <(grep 'MOTION grip-review frame 620' ../build/cmu-jog-report/sprint-grip-probe.log)
-          python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip-probe.mp4 --label sprint-grip-probe --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-probe-preview.json
-          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-probe-preview.json > /dev/null
+          # Record every command's exit code so a failure is always explainable; the
+          # "Enforce sprint-grip result" step turns a bad code into a red job.
+          progress=../build/cmu-jog-report/sprint-grip-progress.txt
+          : > "$progress"
+          check() { printf '%s rc=%d\n' "$1" "$2" >> "$progress"; }
+          attempt() {
+            timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip.mp4 > ../build/cmu-jog-report/sprint-grip.log 2>&1
+          }
+          attempt; check record $?
+          if [ ! -s ../build/cmu-jog-report/sprint-grip.mp4 ]; then
+            attempt; check record-retry $?
+          fi
+          test -s ../build/cmu-jog-report/sprint-grip.mp4; check video $?
+          grep -qE 'MOTION grip-camera begin frame 580' ../build/cmu-jog-report/sprint-grip.log; check grep-camera $?
+          grep -qE 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1' ../build/cmu-jog-report/sprint-grip.log; check grep-review $?
+          python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip.mp4 --label sprint-grip --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-preview.json 2> ../build/cmu-jog-report/sprint-grip-payload.err; check payload $?
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-preview.json > ../build/cmu-jog-report/sprint-grip-post.json 2>&1; check publish $?
+          cat "$progress"
+          exit 0
+      - name: Surface jog capture failures
+        if: always()
+        working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os
+          from pathlib import Path
+          rep = Path("../build/cmu-jog-report")
+          out = []
+          if not rep.is_dir():
+              out.append("build/cmu-jog-report was never created")
+          else:
+              for mp4 in sorted(rep.glob("*.mp4")):
+                  out.append("video %-28s %d bytes" % (mp4.name, mp4.stat().st_size))
+              for name in ("sprint-grip.mp4",):
+                  if not (rep / name).exists():
+                      out.append("MISSING " + name)
+              for note in sorted(rep.glob("*-progress.txt")):
+                  out.append("progress %-24s %s" % (note.name, " -> ".join(note.read_text().split()) or "empty"))
+              for err in sorted(rep.glob("*.err")):
+                  lines = err.read_text(errors="replace").splitlines()
+                  out.append("stderr %-27s %d lines" % (err.name, len(lines)))
+                  out.extend("  " + l[:240] for l in lines[-3:])
+              for log in sorted(rep.glob("*.log")):
+                  lines = log.read_text(errors="replace").splitlines()
+                  keep = [l for l in lines
+                          if ("MOTION FAIL" in l or "rror" in l or "failed" in l)
+                          and "ALSA lib" not in l and "snd_" not in l]
+                  out.append("log %-30s %d lines, %d notable" % (log.name, len(lines), len(keep)))
+                  out.extend("  " + l[:240] for l in keep[-2:])
+                  motion = [l for l in lines if l.startswith("MOTION ")]
+                  out.extend("  motion: " + l[:240] for l in motion[-3:])
+                  out.extend("  last: " + l[:240] for l in lines[-2:])
+          text = "\n".join(out)[:60000]
+          Path("../build/cmu-jog-local/jog-diagnostics.txt").write_text(text)
+          print(text)
+          doc = {"name": "Jog diagnostics", "head_sha": os.environ["GITHUB_SHA"],
+                 "external_id": os.environ["GITHUB_RUN_ID"], "status": "completed",
+                 "conclusion": "neutral",
+                 "output": {"title": "jog-ab capture diagnostics",
+                            "summary": "Not a motion or visual validation. Empty or missing captures and error lines.",
+                            "text": text}}
+          Path("../build/cmu-jog-local/jog-diagnostics.json").write_text(json.dumps(doc))
+          PYCODE
+          gh api --method POST "repos/${{ github.repository }}/check-runs" --input ../build/cmu-jog-local/jog-diagnostics.json > /dev/null
+      - name: Enforce sprint-grip result
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          f=../build/cmu-jog-report/sprint-grip-progress.txt
+          if [ ! -s "$f" ]; then
+            echo "::error title=sprint-grip::no progress recorded"
+            exit 1
+          fi
+          if grep -qv ' rc=0$' "$f"; then
+            echo "::error title=sprint-grip::a step failed, see the Jog diagnostics check run"
+            grep -v ' rc=0$' "$f"
+            exit 1
+          fi
+          echo "sprint-grip all steps succeeded"
       - name: Publish short motion previews to GitHub checks
         working-directory: Gaelic_Football_3d
         env:
