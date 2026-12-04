@@ -55,7 +55,6 @@ static int load_model_animation(const char *path)
     }
     for (int k = 0; k < C_REQUIRED; ++k) if (clipIdx[k] < 0) return 0;
     applyMeshyActions();
-    applyKickTakePolicy();
     boneFootL = findBone("foot_l"); boneFootR = findBone("foot_r");
     boneHandL = findBone("hand_l"); boneHandR = findBone("hand_r"); boneHead = findBone("head");
     bonePelvis = findBone("pelvis");
@@ -66,6 +65,19 @@ static int load_model_animation(const char *path)
 
 /* Check the actual frontend mappings, including missing-clip fallback. This is
  * structural validation, not evidence that the motion or contact looks right. */
+/* #646: the shipped kick is the running kick; the Meshy standing high kick is review-only. */
+static int validate_kick_take_policy(void)
+{
+    const char *review = getenv("GF_KICK_REVIEW_MESHY_KICK");
+    const int clip = ACTION_CLIPS[GAME_ACT_KICK].clip;
+    if (!review || !*review) {
+        printf("kick_take policy=running clip=%s\n", CLIP_NAMES[clip]);
+        return clip == C_KICK_RUN;
+    }
+    printf("kick_take policy=review clip=%s\n", CLIP_NAMES[clip]);
+    return clip >= C_MZ_0;
+}
+
 static int validate_meshy_mappings(void)
 {
     ActionClip saved[GAME_ACT_COUNT];
@@ -1999,6 +2011,7 @@ int main(int argc, char **argv)
     } }
     if (!load_model_animation(asset)) { fprintf(stderr, "Invalid or unsupported model animations: %s\n", asset); return 1; }
     if (!validate_meshy_mappings()) { fprintf(stderr, "Meshy mapping validation failed\n"); return 1; }
+    applyKickTakePolicy();
     detectContacts(); detectJogDirection();
     for (int i = 0; i < MESHY_ACTION_COUNT; ++i) {
         const MeshyAction *m = &MESHY_ACTIONS[i];
@@ -2028,6 +2041,10 @@ int main(int argc, char **argv)
         !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
+    }
+    if (!validate_kick_take_policy()) {
+        fprintf(stderr, "Kick take policy wrong: default must be kick_run (GF_KICK_REVIEW_MESHY_KICK=1 is review-only)\n");
+        return 1;
     }
     if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
         !validate_bounce_lean_and_contact() || !validate_fend_off_carry() || !validate_phase1_kick_solo_handpass()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
