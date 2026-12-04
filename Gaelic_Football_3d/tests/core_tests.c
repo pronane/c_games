@@ -2521,6 +2521,79 @@ static void test_gaelic_seeded_ai_match_pacing(void)
     assert(total_wides >= 1);
 }
 
+static void test_gaelic_rules_boundary_edge_cases(void)
+{
+    GameState game;
+    GameInput input = {0};
+    GamePlayer *me;
+    int i;
+
+    /* 1. Fisted / handpassed point from outside 40m arc scores 1 pt (kick_clean == 0) */
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = 20.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 0;
+    game.kick_no_two = 0;
+    game.kick_origin_x = GAME_PITCH_LENGTH - 45.0f;
+    game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_POINT);
+    assert(game.team_points[0] == 1 && game.team_two_pointers[0] == 0);
+
+    /* 2. A '45' restart (kick_no_two == 1) from outside 40m arc scores 1 pt, not 2 */
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = 20.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 1;
+    game.kick_no_two = 1;
+    game.kick_origin_x = GAME_PITCH_LENGTH - 45.0f;
+    game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_POINT);
+    assert(game.team_points[0] == 1 && game.team_two_pointers[0] == 0);
+
+    /* 3. Advanced mark inside 20m requires kick >= 20m: 19.5m flight -> NO mark */
+    game_init(&game);
+    me = &game.players[0][game.selected_player];
+    me->x = 122.0f; me->z = 40.0f;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) {
+        game.players[1][i].x = 20.0f;
+        game.players[1][i].z = 10.0f;
+    }
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = 121.5f; game.ball.z = 40.0f; game.ball.height = 2.0f;
+    game.ball.velocity_x = 8.0f; game.ball.velocity_y = 0.0f; game.ball.in_flight = 1;
+    game.kick_clean = 1; game.kick_origin_x = 102.5f; game.kick_origin_z = 40.0f;
+    game.last_release_team = 0; game.last_release_player = 4; game.last_touch_team = 0;
+    input.high_field = 1;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_HIGH_FIELD);
+    assert(!game.mark_play_on);
+
+    /* 4. 3v3 half-field breach: <3 outfielders in own half for >0.75s awards free */
+    game_init(&game);
+    game.enforce_three_v_three = 1;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        game.players[0][i].x = GAME_PITCH_LENGTH * 0.5f + 15.0f;
+    }
+    game.players[0][1].x = GAME_PITCH_LENGTH * 0.5f - 15.0f;
+    game.players[0][2].x = GAME_PITCH_LENGTH * 0.5f - 15.0f; /* only 2 outfielders in own half */
+    for (i = 0; i < 20; i++) {
+        game_update(&game, (GameInput){0}, 0.05f);
+        if (game.event == GAME_EVENT_THREE_V_THREE) break;
+    }
+    assert(game.event == GAME_EVENT_THREE_V_THREE);
+    assert(game.restart_pending && game.ball_team == 1);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2602,6 +2675,7 @@ int main(void)
     test_gaelic_zonal_screen_and_keeper_overload();
     test_gaelic_two_point_arc_shot_and_fisted_point();
     test_gaelic_seeded_ai_match_pacing();
+    test_gaelic_rules_boundary_edge_cases();
     {
         GameState game;
         GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_LAPTOP);
