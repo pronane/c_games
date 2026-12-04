@@ -457,7 +457,7 @@ export function syncPlayerViews(
     view.shadow.position.y = 0.02 - p.y;
     view.shadow.material.opacity = Math.max(0.09, 0.42 - jump * 0.24);
     view.shadow.scale.setScalar(1 + jump * 0.35);
-    // the model faces -Z in glTF; sim facing is radians where 0 = +x
+    // the shipped squad glTF (gaelic_player.glb) faces +Z; sim facing is radians where 0 = +x
     view.root.rotation.y = playerModelYaw(p.facing);
     view.mixer.update(dt);
     // Planted-foot IK (experimental, ?plantik=1) — re-solve legs post-pose.
