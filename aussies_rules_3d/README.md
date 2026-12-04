@@ -10,13 +10,13 @@ tablet, TV, or installed as an app.
 | Keyboard · gamepad · touch · PWA install | Skinned Sprite Forge squad rig (52 joints, 49 clips: 32 base + 17 owned `mz_aussie_*` clips) driven by the Arena Motion Engine, PBR arena, broadcast cam | 18-a-side, marks, handballs, tackles, holding the ball, 50 m penalties, last-disposal OOB |
 
 **[▶ Play it](#quick-start)** · [Current status](docs/CURRENT_STATUS.md) · [Install](INSTALL.md) · [Controls](CONTROLS.md) ·
-[Rules](RULES.md) · [Deploy](DEPLOY.md) · [3D pipeline](tools/blender/README.md) ·
+[Rules](RULES.md) · [Rules audit](RULES_AUDIT.md) · [Deploy](DEPLOY.md) · [3D pipeline](tools/blender/README.md) ·
 [Design review](docs/DESIGN_REVIEW.md) · [Gameplay video](docs/gameplay.mp4)
 
 ## Quick start
 
 ```bash
-cd aussie_rules_3d
+cd aussies_rules_3d
 ./install.sh        # Windows: install.cmd  (or .\install.ps1)
 ./start.sh          # Windows: start.cmd    → http://localhost:8080
 ```
@@ -84,17 +84,18 @@ contextual control hints, the desktop version — is in
 
 ## Tests
 
-`npm test` runs the Vitest suite (**337 tests**: **334** run by default plus
-**3** optional native/WASM motion probe tests run in CI): every scoring law,
-marks, tackling/holding-the-ball, the 15 m bounce law, the 2026 out-of-bounds
-laws, kick-ins, 50 m penalties, the stand rule, 6-6-6, the clock, motion
-matching & owned-clip contracts, full match simulation smoke tests (including
-determinism), and the complete input matrix (keyboard, gamepad standard mapping,
-touch layout, dead zones, edge detection). `npm run verify` (`node scripts/check.mjs`)
-additionally checks TypeScript (`tsc --noEmit`), the production Vite build and
-the 52-joint / 49-clip / 9-look glTF asset contract. See
-[docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) for current audit and
-acceptance status.
+`npm test` runs the Vitest suite (including **3** optional native/WASM motion
+probe tests run in CI): every scoring law, marks, tackling/holding-the-ball,
+the 15 m bounce law, the 2026 out-of-bounds laws, kick-ins, 50 m penalties,
+the stand rule, 6-6-6, boundary/edge-case rules (`tests/lawsBoundary.spec.ts`),
+the clock, motion matching & owned-clip contracts, full match simulation smoke
+tests (including determinism), and the complete input matrix (keyboard, gamepad
+standard mapping, touch layout, dead zones, edge detection). `npm run verify`
+(`node scripts/check.mjs`) additionally checks TypeScript (`tsc --noEmit`),
+the production Vite build and the 52-joint / 49-clip / 9-look glTF asset
+contract. See [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) for current
+counts and audit status, and [RULES_AUDIT.md](RULES_AUDIT.md) for the official
+AFL 2026 rule traceability matrix.
 
 ## How the 3D pipeline works
 

@@ -74,3 +74,42 @@ export class TeamPlan {
     return this.jobs;
   }
 }
+
+export interface SpacingTelemetry {
+  playersWithin5mOfBall: number;
+  meanNearestNeighbourMetres: number;
+  teamLongitudinalSpreadMetres: [number, number];
+}
+
+/** Read-only spacing & anti-swarming telemetry for acceptance harnesses (#693 / #698). */
+export function measureSpacing(state: MatchState): SpacingTelemetry {
+  const active = state.players.filter(p => !p.onBench);
+  const bx = state.ball.x;
+  const bz = state.ball.z;
+  let within5 = 0;
+  let nnSum = 0;
+  const minX: [number, number] = [Infinity, Infinity];
+  const maxX: [number, number] = [-Infinity, -Infinity];
+
+  for (const p of active) {
+    if (Math.hypot(p.x - bx, p.z - bz) <= 5.0) within5++;
+    if (p.x < minX[p.team]) minX[p.team] = p.x;
+    if (p.x > maxX[p.team]) maxX[p.team] = p.x;
+    let best = Infinity;
+    for (const q of active) {
+      if (q.id === p.id) continue;
+      const d = Math.hypot(p.x - q.x, p.z - q.z);
+      if (d < best) best = d;
+    }
+    if (Number.isFinite(best)) nnSum += best;
+  }
+
+  return {
+    playersWithin5mOfBall: within5,
+    meanNearestNeighbourMetres: active.length > 0 ? +(nnSum / active.length).toFixed(2) : 0,
+    teamLongitudinalSpreadMetres: [
+      Number.isFinite(minX[0]) ? +(maxX[0] - minX[0]).toFixed(2) : 0,
+      Number.isFinite(minX[1]) ? +(maxX[1] - minX[1]).toFixed(2) : 0,
+    ],
+  };
+}

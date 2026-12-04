@@ -881,4 +881,31 @@ export class RulesEngine {
   targetGoalPoint(team: TeamId): { x: number; z: number } {
     return { x: attackGoalX(team), z: 0 };
   }
+
+  /**
+   * Perform an interchange rotation for `team` (2026: 5-player bench, 75-rotation cap).
+   * Returns false if the cap is reached, either player is ineligible, or `offPlayerId` holds the ball.
+   */
+  interchange(team: TeamId, offPlayerId: number, onPlayerId: number): boolean {
+    const s = this.state;
+    if (s.rotations[team] >= s.settings.rotationCap) return false;
+    if (s.ball.mode === 'held' && s.ball.holderId === offPlayerId) return false;
+    const off = s.players.find((p) => p.id === offPlayerId && p.team === team && !p.onBench);
+    const on = s.players.find((p) => p.id === onPlayerId && p.team === team && p.onBench);
+    if (!off || !on) return false;
+    on.x = off.x;
+    on.z = off.z;
+    on.y = 0;
+    on.vx = 0;
+    on.vy = 0;
+    on.vz = 0;
+    on.facing = off.facing;
+    off.onBench = true;
+    off.vx = 0;
+    off.vy = 0;
+    off.vz = 0;
+    on.onBench = false;
+    s.rotations[team] += 1;
+    return true;
+  }
 }

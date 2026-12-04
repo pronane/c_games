@@ -882,15 +882,24 @@ class Game {
 
     // ball mesh
     const b = sim.state.ball;
-    this.ballMesh.position.set(b.x, b.y, b.z);
-    this.ballShadow.position.set(b.x, 0.022, b.z);
+    const holder = b.mode === 'held' && b.holderId !== null
+      ? sim.state.players.find(p => p.id === b.holderId) ?? null
+      : null;
+    let handWorldPos: { x: number; y: number; z: number } | null = null;
+    if (holder) {
+      const holderView = this.views.get(holder.id);
+      const handBone = holderView?.root.getObjectByName('hand_r');
+      if (handBone) {
+        holderView!.root.updateMatrixWorld(true);
+        const wp = handBone.getWorldPosition(new THREE.Vector3());
+        handWorldPos = { x: wp.x, y: wp.y, z: wp.z };
+      }
+    }
+    this.ballReadability.updateTransform(this.ballMesh, b, dt, holder, handWorldPos);
+    this.ballShadow.position.set(this.ballMesh.position.x, 0.022, this.ballMesh.position.z);
     const air = Math.max(0, b.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
     this.ballShadow.scale.setScalar(1 + air * 0.08);
-    if (b.mode === 'loose') {
-      this.ballMesh.rotation.x += b.vy * dt * 1.2;
-      this.ballMesh.rotation.z += b.vx * dt * 0.8;
-    }
 
     this.broadcast.update(
       dt,

@@ -299,8 +299,11 @@ alongside the pad.
 * **3v3**: each team keeps at least 3 outfield players in each half. A breach gives a free.
 * Referee runs with play and signals frees and scores. Restarts and fouls show event text.
 
-The advanced mark, kick-out mark, back-pass, dissent and cards are in the engine. Not in
-this build: early-movement offences at the throw-in, and extra time.
+The advanced mark, kick-out mark, back-pass, dissent, advantage, cards,
+early-movement offences at the throw-in (`GAME_EVENT_THROW_IN_FOUL`), extra
+time (2 × 10 min), and 11 m penalty shootouts are implemented in `src/game.c`
+and verified in `tests/core_tests.c`. See [RULES_AUDIT.md](RULES_AUDIT.md) for
+the official GAA rule traceability matrix and accepted simplifications.
 
 ## Animation
 `assets/models/gaelic_player.glb` holds the skinned player (52 bones) plus 97 clips: the original 32 and 65 additional Sprite Forge Meshy clips. The ball
