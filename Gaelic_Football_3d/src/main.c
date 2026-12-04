@@ -135,10 +135,15 @@ static void initClipNames(void)
             CLIP_NAMES[k] = "mz_low_kick_pass";
     }
 }
+/* The shipped kick selection, snapshotted before Meshy mappings can replace it. */
+static ActionClip runningKickDefault;
+static int runningKickSaved;
 /* Point each action in meshy_clips.h at its Meshy clip when the player has it (else keep the original). */
 static int applyMeshyActions(void)
 {
     int n = 0;
+    /* Snapshot the shipped selection before any Meshy mapping overwrites it. */
+    if (!runningKickSaved) { runningKickDefault = ACTION_CLIPS[GAME_ACT_KICK]; runningKickSaved = 1; }
     if (!useMeshy) return 0;
     for (int i = 0; i < MESHY_ACTION_COUNT && C_MZ_0 + i < C_COUNT; i++) {
         const MeshyAction *m = &MESHY_ACTIONS[i];
@@ -168,11 +173,9 @@ static int applyMeshyActions(void)
  * Keep the original running kick until a running take exists; GF_KICK_REVIEW_MESHY_KICK=1 restores
  * the Meshy clip for comparison captures. Both the renderer and the headless cache call this, so
  * the baked motion cache and the played motion stay identical. */
-static ActionClip runningKickDefault;
-static int runningKickSaved;
 static void applyKickTakePolicy(void)
 {
-    if (!runningKickSaved) { runningKickDefault = ACTION_CLIPS[GAME_ACT_KICK]; runningKickSaved = 1; }
+    if (!runningKickSaved) return;
     if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
 }
 static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1, boneNeck = -1;
