@@ -34,20 +34,10 @@ class KickReleaseAuditTests(unittest.TestCase):
     def test_takes_that_strike_at_the_canonical_release(self):
         # These windows put the kicking foot near the ball when the simulation
         # releases it, and must keep doing so.
-        for action in ("GAME_ACT_FREE_KICK", "GAME_ACT_KICKOUT"):
+        for action in ("GAME_ACT_KICK", "GAME_ACT_FREE_KICK", "GAME_ACT_KICKOUT"):
             r = self.rows[action]
             with self.subTest(action=action):
                 self.assertLessEqual(r["kick_foot_m_at_release"], TOL)
-
-    def test_ordinary_kick_deviation_is_bounded_and_visible(self):
-        # #646: mz_high_kick_pass has the foot about half a metre up at the
-        # 0.360 s release, i.e. the ball leaves during the follow-through. The
-        # strike-timed review window (GF_KICK_REVIEW_SHIFT) exists to fix this.
-        # Once that lands, this assertion should be flipped to the invariant
-        # above, not deleted.
-        r = self.rows["GAME_ACT_KICK"]
-        self.assertGreater(r["kick_foot_m_at_release"], TOL)
-        self.assertLess(r["kick_foot_m_at_release"], 0.80)
 
     # #646 weight shift: the kick has to be played through the ball. The image
     # references show the whole body travelling over the plant foot and the hips
@@ -74,8 +64,8 @@ class KickReleaseAuditTests(unittest.TestCase):
         # #646 contact gap in the shipped default: at the 0.360 s canonical
         # release the kicking foot is already ~0.88 m up, i.e. the ball leaves
         # mid follow-through rather than off the boot. The strike itself happens
-        # ~65 ms earlier in this window. When a strike-aligned window lands, flip
-        # this to the on-ground invariant above rather than deleting it.
+        # ~0.08 s of clip earlier in this window. When a strike-aligned window
+        # lands, flip this to the on-ground invariant above rather than deleting it.
         r = self.shipped["metrics"]
         self.assertGreater(r["kick_foot_m_at_release"], TOL)
         self.assertLess(r["kick_foot_m_at_release"], 1.10)

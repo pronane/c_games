@@ -35,6 +35,17 @@
       ],
       "rig": null
     },
+    "Gaelic_Football_3d/assets/models/gaelic_ball.glb": {
+      "role": "Procedural 18-panel Gaelic football prop",
+      "sha256": "f99fdfa38a4142f56bd77a187ea67ffda18cb208d474a3ef9dfa8ea92bf3ec4e",
+      "status": "non-motion",
+      "licence_status": "Repository-authored procedural geometry and textures",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "Gaelic_Football_3d/tools/build_gaelic_ball.py"
+      ],
+      "rig": null
+    },
     "aussies_rules_3d/public/assets/gaelic_player.glb": {
       "role": "Shipped Aussie fallback squad with embedded motion",
       "sha256": "d6f40ef347962550fd74618b4715eb82ddfaf46a8a4a3046e66610100e31f3db",
