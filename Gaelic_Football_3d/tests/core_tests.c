@@ -2139,6 +2139,7 @@ static void test_advantage_play_on_and_callback(void)
     game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
     assert(game.event == GAME_EVENT_ADVANTAGE);
     assert(game.advantage_team == 0);
+    assert(game.referee.signal == GAME_SIGNAL_FREE);
     assert(!game.restart_pending);
 
     /* Advancing >= 8 m clears advantage cleanly without stopping play. */
@@ -2162,6 +2163,52 @@ static void test_advantage_play_on_and_callback(void)
         game_update(&game, in, 1.0f / 60.0f);
     assert(game.restart_pending && game.restart_type == GAME_RESTART_FREE);
     assert(game.event == GAME_EVENT_ADVANTAGE_CALLBACK);
+    assert(game.referee.signal == GAME_SIGNAL_FREE);
+}
+
+static void test_human_fisted_point_and_defender_recovery(void)
+{
+    GameState game, base, tact;
+    GameInput in = {0};
+
+    /* 1. Human inside 15m facing the goal posts scores a fisted point via handpass. */
+    game_init(&game);
+    game.use_role_profiles = 1;
+    game.restart_pending = 0;
+    game.selected_player = 13;
+    game.ball_team = 0; game.ball_player = 13;
+    game.players[0][13].x = GAME_PITCH_LENGTH - 10.0f;
+    game.players[0][13].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][13].facing_x = 1.0f;
+    game.players[0][13].facing_z = 0.0f;
+    game.players[1][0].x = GAME_PITCH_LENGTH - 2.0f;
+    game.players[1][0].z = GAME_PITCH_WIDTH * 0.5f + 6.0f;
+    in.handpass = 1; in.move_x = 1.0f;
+    game_update(&game, in, 1.0f / 60.0f);
+    in = (GameInput){0};
+    for (int i = 0; i < 90 && game.team_points[0] == 0; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.team_points[0] == 1);
+    assert(game.event == GAME_EVENT_POINT);
+
+    /* 2. Midfielder caught upfield behind the ball sprints back to recover when tactical_ai is on. */
+    game_init(&base);
+    base.restart_pending = 0;
+    base.human_team[1] = 1; base.team_selected[1] = 10;
+    base.ball_team = 1; base.ball_player = 10;
+    base.ball.x = 52.0f; base.ball.z = 42.5f;
+    base.players[1][10].x = 52.0f; base.players[1][10].z = 42.5f;
+    base.players[0][5].x = 53.0f; base.players[0][5].z = 42.5f;
+    base.players[0][7].x = 61.5f; base.players[0][7].z = 32.0f;
+    tact = base;
+    tact.tactical_ai = 1;
+    for (int i = 0; i < 30; i++) {
+        base.protect_time = 0.5f;
+        tact.protect_time = 0.5f;
+        game_update_two(&base, &in, &in, 1.0f / 60.0f);
+        game_update_two(&tact, &in, &in, 1.0f / 60.0f);
+    }
+    assert(tact.players[0][7].x < base.players[0][7].x - 1.0f);
 }
 
 static void test_penalty_keeper_rush_mindgames(void)
@@ -2545,6 +2592,7 @@ int main(void)
     test_two_v_two_throw_in_and_keeper_sweeper();
     test_county_profile_differences();
     test_advantage_play_on_and_callback();
+    test_human_fisted_point_and_defender_recovery();
     test_penalty_keeper_rush_mindgames();
     test_short_kickout_corner_back_lanes();
     test_fist_pass_aloft_longer_handpass();
