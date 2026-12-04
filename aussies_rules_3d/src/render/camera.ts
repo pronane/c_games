@@ -301,4 +301,16 @@ export class BroadcastCamera {
     void team;
     this.setMode('setShot');
   }
+
+  /** Apply an instant-replay camera pose directly without touching live sim state. */
+  applyReplayPose(pos: [number, number, number], target: [number, number, number], fovy: number): void {
+    if (Math.abs(fovy - this.camera.fov) > 0.25) {
+      this.camera.fov = fovy;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.set(pos[0], pos[1], pos[2]);
+    this.renderedAim.set(target[0], target[1], target[2]);
+    this.camera.lookAt(this.renderedAim);
+    this.camera.updateMatrixWorld(true);
+  }
 }

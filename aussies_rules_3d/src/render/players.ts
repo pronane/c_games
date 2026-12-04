@@ -493,3 +493,56 @@ export function triggerOneShot(view: PlayerView, anim: PlayerAnim): void {
   }
   playAnim(view, anim, 0.08);
 }
+
+/** Sync player meshes to an immutable ReplayFrame during slow-mo instant replay (#695). */
+export function syncReplayPlayerViews(
+  views: Map<number, PlayerView>,
+  frame: import('./replayBuffer').ReplayFrame,
+  dt: number,
+  camera?: THREE.Camera,
+  lodDistances: [number, number] = LOD_DISTANCES.high
+): void {
+  for (const p of frame.players) {
+    const view = views.get(p.id);
+    if (!view) continue;
+    if (p.onBench) {
+      view.root.visible = false;
+      continue;
+    }
+    view.root.visible = true;
+    view.ring.visible = false;
+    view.targetRing.visible = false;
+    view.flashRing.visible = false;
+    view.chevron.visible = false;
+
+    const speed = Math.hypot(p.vx, p.vz);
+    if (view.motion) {
+      const ballState = frame.ball.holderId === p.id ? 'Possessed' : 'None';
+      const intent = speed > 6.2 ? 'sprint' : 'move';
+      view.motion.update(dt, p, ballState, intent, -1);
+    } else {
+      const anim: PlayerAnim =
+        frame.ball.holderId === p.id && speed > 1.2 ? 'run_ball' :
+        speed > 6.2 ? 'sprint' :
+        speed > 3.2 ? 'run' :
+        speed > 0.8 ? 'walk' : 'idle';
+      playAnim(view, anim);
+    }
+
+    view.root.position.set(p.x, p.y, p.z);
+    if (camera && view.lodKits.length) {
+      const dist = camera.position.distanceTo(view.root.position);
+      const level = pickLodLevel(dist, lodDistances);
+      if (level !== view.lodLevel) {
+        setLodLevel(view.lodKits, level);
+        view.lodLevel = level;
+      }
+    }
+    const jump = Math.max(0, p.y);
+    view.shadow.position.y = 0.02 - p.y;
+    view.shadow.material.opacity = Math.max(0.09, 0.42 - jump * 0.24);
+    view.shadow.scale.setScalar(1 + jump * 0.35);
+    view.root.rotation.y = playerModelYaw(p.facing);
+    view.mixer.update(dt);
+  }
+}

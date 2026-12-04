@@ -146,6 +146,92 @@ body {
   opacity: 0.92;
 }
 
+#replayBanner {
+  position: absolute;
+  top: calc(74px + env(safe-area-inset-top, 0px));
+  left: 16px;
+  background: rgba(180, 24, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+#lowerThird {
+  position: absolute;
+  left: 50%;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(8, 14, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 5px solid #ffd23f;
+  border-radius: 10px;
+  padding: 8px 16px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
+  min-width: min(76vw, 320px);
+}
+
+#ltBadge {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.8px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #ffd23f;
+  color: #0b1420;
+  white-space: nowrap;
+}
+
+#ltTitle {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+#ltSub {
+  font-size: 12px;
+  opacity: 0.82;
+  font-weight: 600;
+}
+
+#quarterSummary {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(8, 14, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 16px 28px;
+  text-align: center;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  min-width: 280px;
+}
+
+#qsTitle {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: #ffd23f;
+  margin-bottom: 8px;
+}
+
+#qsHome,
+#qsAway {
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
 #playerTag {
   position: absolute;
   left: calc(14px + env(safe-area-inset-left, 0px));
@@ -530,4 +616,92 @@ select {
 #screen-title {
   background: radial-gradient(ellipse at 50% 30%, rgba(12, 26, 46, 0.30), rgba(6, 12, 22, 0.68));
   backdrop-filter: blur(1px);
+}
+
+/* Season & Fictional Club Creator */
+.season-sub {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  color: #cfe3ff;
+}
+
+.season-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 16px;
+  text-align: left;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 720px) {
+  .season-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+#season-ladder {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+#season-ladder th,
+#season-ladder td {
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: right;
+}
+
+#season-ladder th:nth-child(2),
+#season-ladder td:nth-child(2) {
+  text-align: left;
+}
+
+#season-ladder tr.user-club {
+  color: #ffd23f;
+  font-weight: 700;
+}
+
+.season-next {
+  margin: 10px 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  letter-spacing: 0.4px;
+}
+
+.color-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.color-row input[type="color"] {
+  width: 42px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: transparent;
+  padding: 0;
+}
+
+#club-name {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #14202f;
+  color: #eaf2fb;
+  font: inherit;
+  font-size: 14px;
+}
+
+.menu-buttons.compact {
+  margin-top: 10px;
+  gap: 8px;
 }
