@@ -2828,6 +2828,48 @@ int main(void)
         }
         assert(g.ball.in_flight && fabsf(g.ball.curve) > 0.1f);
     }
+    {
+        /* #693: Multi-seed AI spacing, 3v3 structure, and tactical shape differentiation in Gaelic 3D */
+        static const uint32_t seeds[3] = { 11u, 42u, 123u };
+        static const int shapes[3] = { GAME_TACTIC_TRADITIONAL, GAME_TACTIC_ZONAL_12, GAME_TACTIC_HIGH_PRESS };
+        for (int s = 0; s < 3; s++) {
+            GameState g;
+            GameInput dummy = {0};
+            int samples = 0, sum_w5 = 0, max_w5 = 0;
+            float sum_nn = 0.0f, min_long = 1e9f, min_lat = 1e9f;
+            game_init(&g);
+            g.rng = seeds[s];
+            g.ai_support = 1;
+            g.tactical_ai = 1;
+            g.enforce_three_v_three = 1;
+            g.human_team[0] = 0;
+            g.human_team[1] = 0;
+            game_set_tactical_shape(&g, 0, shapes[s]);
+            game_set_tactical_shape(&g, 1, shapes[(s + 1) % 3]);
+            game_apply_canonical_action_timing();
+            for (int t = 0; t < 45 * 30; t++) {
+                game_update_two(&g, &dummy, &dummy, 1.0f / 30.0f);
+                if (t % 15 == 0 && !g.restart_pending) {
+                    GameSpacingTelemetry sp;
+                    game_measure_spacing(&g, &sp);
+                    sum_w5 += sp.players_within_5m_of_ball;
+                    if (sp.players_within_5m_of_ball > max_w5) max_w5 = sp.players_within_5m_of_ball;
+                    sum_nn += sp.mean_nearest_neighbour_m;
+                    if (sp.team_longitudinal_spread_m[0] < min_long) min_long = sp.team_longitudinal_spread_m[0];
+                    if (sp.team_longitudinal_spread_m[1] < min_long) min_long = sp.team_longitudinal_spread_m[1];
+                    if (sp.team_lateral_spread_m[0] < min_lat) min_lat = sp.team_lateral_spread_m[0];
+                    if (sp.team_lateral_spread_m[1] < min_lat) min_lat = sp.team_lateral_spread_m[1];
+                    samples++;
+                }
+            }
+            assert(samples > 30);
+            assert((float)sum_w5 / (float)samples < 4.0f);
+            assert(max_w5 <= 7);
+            assert(sum_nn / (float)samples > 4.5f);
+            assert(min_long > 60.0f);
+            assert(min_lat > 35.0f);
+        }
+    }
     puts("Core game tests passed.");
     return 0;
 }

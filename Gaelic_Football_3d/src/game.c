@@ -4123,6 +4123,48 @@ void game_set_wind(GameState *game, float wind_x, float wind_z)
     game->wind_enabled = (fabsf(wind_x) > 0.01f || fabsf(wind_z) > 0.01f) ? 1 : 0;
 }
 
+void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out)
+{
+    int t, i, t2, j, count = 0;
+    float nn_sum = 0.0f;
+    if (!out) return;
+    memset(out, 0, sizeof *out);
+    if (!game) return;
+    for (t = 0; t < 2; t++) {
+        float min_x = 1e9f, max_x = -1e9f, min_z = 1e9f, max_z = -1e9f;
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &game->players[t][i];
+            float dx, dz, db, best = 1e9f;
+            if (p->off) continue;
+            dx = p->x - game->ball.x;
+            dz = p->z - game->ball.z;
+            db = sqrtf(dx * dx + dz * dz);
+            if (db <= 5.0f) out->players_within_5m_of_ball++;
+            if (db <= 10.0f) out->players_within_10m_of_ball++;
+            if (p->x < min_x) min_x = p->x;
+            if (p->x > max_x) max_x = p->x;
+            if (p->z < min_z) min_z = p->z;
+            if (p->z > max_z) max_z = p->z;
+            for (t2 = 0; t2 < 2; t2++) {
+                for (j = 0; j < GAME_TEAM_SIZE; j++) {
+                    const GamePlayer *q = &game->players[t2][j];
+                    float d;
+                    if ((t2 == t && j == i) || q->off) continue;
+                    d = sqrtf((p->x - q->x) * (p->x - q->x) + (p->z - q->z) * (p->z - q->z));
+                    if (d < best) best = d;
+                }
+            }
+            if (best < 1e8f) {
+                nn_sum += best;
+                count++;
+            }
+        }
+        out->team_longitudinal_spread_m[t] = max_x > min_x ? max_x - min_x : 0.0f;
+        out->team_lateral_spread_m[t] = max_z > min_z ? max_z - min_z : 0.0f;
+    }
+    out->mean_nearest_neighbour_m = count > 0 ? nn_sum / (float)count : 0.0f;
+}
+
 uint32_t game_state_hash(const GameState *game)
 {
     uint32_t h = 2166136261u;

@@ -1,16 +1,13 @@
 /**
- * Team AI — positioning shapes, leads, pressure and ball use.
- *
- * The AI plays proper footy: team shape slides with the ball, forwards lead
- * to space, defenders man up, the carrier kicks to the best option and shoots
- * on goal inside 50. Difficulty scales reaction speed, pressure and accuracy.
+ * Team AI — Perception -> Intent -> Execution with role-aware full-oval shape,
+ * utility-scored support leads, goal-side marking and difficulty-scaled tactics.
  */
-import type { TeamJob } from './teamPlan';
-import { FIELD, MatchState, PlayerState, TeamId } from '../rules/types';
-import { attackGoalX, defendGoalX, insideAttackArc } from '../rules/field';
+import type { Difficulty, TeamJob } from './teamPlan';
+import { MatchState, PlayerState, TeamId } from '../rules/types';
+import { attackGoalX, clampInside, defendGoalX, insideAttackArc } from '../rules/field';
 import { decideGoalLineDefence } from './goalLine';
 
-export type Difficulty = 'rookie' | 'club' | 'afl';
+export type { Difficulty };
 
 export interface AiIntent {
   moveX: number;
@@ -41,18 +38,7 @@ const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: n
   afl: { reaction: 0.95, accuracy: 0.92, pressure: 1.0, speed: 1.0 },
 };
 
-/** Role home positions as fractions of (goal-to-goal, wing) space, per team. */
-const ROLE_SHAPE: Record<string, { fx: number; fz: number }> = {
-  fullback: { fx: -0.38, fz: 0.0 },
-  keyDefender: { fx: -0.30, fz: 0.18 },
-  halfBack: { fx: -0.16, fz: 0.30 },
-  midfielder: { fx: 0.0, fz: 0.22 },
-  ruck: { fx: 0.02, fz: 0.0 },
-  halfForward: { fx: 0.16, fz: 0.30 },
-  keyForward: { fx: 0.30, fz: 0.18 },
-  fullForward: { fx: 0.38, fz: 0.0 },
-};
-
+/** Full-oval, line-structured home slot for each player (team-mirrored). */
 export function homePosition(
   p: PlayerState,
   ballX: number,
@@ -60,35 +46,83 @@ export function homePosition(
   phase: string
 ): { x: number; z: number } {
   const dir = p.team === 0 ? 1 : -1; // team 0 attacks +x
-  const shape = ROLE_SHAPE[p.role] ?? ROLE_SHAPE.midfielder;
+  const slot = p.id % 100;
 
-  // formation anchored on the ball, sliding toward the defended goal
-  const anchorX = ballX * 0.55;
-  const anchorZ = ballZ * 0.45;
-  let x = anchorX + dir * shape.fx * 72;
-  let z = anchorZ + shape.fz * 52 * (p.id % 2 === 0 ? 1 : -1);
-  // Distinct slots even when multiple players share a role/parity.
-  x += ((p.number % 3) - 1) * 6;
-  z += ((Math.floor(p.number / 3) % 3) - 1) * 5;
-
-  // hold the 6-6-6 shape at centre ball-ups
   if (phase === 'centreBallUp') {
-  const gx = attackGoalX(p.team);
-  const dg = defendGoalX(p.team);
-  if (shape.fx > 0.1) {
-    x = gx - dir * (28 + shape.fx * 20);
-  } else if (shape.fx < -0.1) {
-    x = dg + dir * (28 + -shape.fx * 20);
-  } else {
-    x = dir * 14;
-  }
-    z = shape.fz * 60 * (p.number % 2 === 0 ? 1 : -1) + (p.number % 5) * 4 - 8;
+    const centreSlot = (() => {
+      switch (slot) {
+        case 0: return { x: -dir * 72, z: 0 };
+        case 1: return { x: -dir * 63, z: -13 };
+        case 2: return { x: -dir * 63, z: 13 };
+        case 3: return { x: -dir * 48, z: -26 };
+        case 4: return { x: -dir * 48, z: 0 };
+        case 5: return { x: -dir * 48, z: 26 };
+        case 6: return { x: 0, z: -28 };
+        case 7: return { x: 0, z: 28 };
+        case 8: return { x: -dir * 10, z: -8 };
+        case 9: return { x: -dir * 10, z: 8 };
+        case 10: return { x: -dir * 3, z: 0 };
+        case 11: return { x: dir * 12, z: 0 };
+        case 12: return { x: dir * 48, z: -26 };
+        case 13: return { x: dir * 48, z: 0 };
+        case 14: return { x: dir * 48, z: 26 };
+        case 15: return { x: dir * 63, z: -13 };
+        case 16: return { x: dir * 63, z: 13 };
+        case 17: return { x: dir * 72, z: 0 };
+        default: return { x: ((slot % 3) - 1) * 14, z: ((slot % 2) * 2 - 1) * 20 };
+      }
+    })();
+    return clampInside(centreSlot.x, centreSlot.z, 6);
   }
 
-  return {
-    x: Math.max(-FIELD.boundaryA + 6, Math.min(FIELD.boundaryA - 6, x)),
-    z: Math.max(-FIELD.boundaryB + 6, Math.min(FIELD.boundaryB - 6, z)),
-  };
+  let x = 0;
+  let z = 0;
+  if (p.role === 'fullback') {
+    x = -dir * 68 + ballX * 0.16;
+    if (dir * x > -26) x = -dir * 26;
+    z = Math.max(-12, Math.min(12, ballZ * 0.14));
+  } else if (p.role === 'keyDefender') {
+    const side = slot % 2 === 1 ? -1 : 1;
+    x = -dir * 52 + ballX * 0.26;
+    if (dir * x > -10) x = -dir * 10;
+    z = side * 16 + ballZ * 0.22;
+  } else if (p.role === 'halfBack') {
+    const lane = slot === 3 ? -32 : slot === 4 ? 0 : 32;
+    x = -dir * 28 + ballX * 0.36;
+    z = lane + ballZ * 0.24;
+  } else if (p.role === 'ruck') {
+    x = ballX * 0.62 - dir * 4;
+    z = ballZ * 0.42;
+  } else if (p.role === 'midfielder') {
+    if (slot === 6 || slot === 7) {
+      x = ballX * 0.52;
+      z = (slot === 6 ? -36 : 36) + ballZ * 0.22;
+    } else if (slot === 8 || slot === 9 || slot === 11) {
+      const xOff = slot === 8 ? -10 : slot === 9 ? 10 : 0;
+      const zOff = slot === 8 ? -14 : slot === 9 ? 14 : 0;
+      x = ballX * 0.62 + dir * xOff;
+      z = zOff + ballZ * 0.32;
+    } else {
+      x = ballX * 0.55 + ((slot % 3) - 1) * 12;
+      z = ((slot % 2) * 2 - 1) * 18 + ballZ * 0.25;
+    }
+  } else if (p.role === 'halfForward') {
+    const lane = slot === 12 ? -32 : slot === 13 ? 0 : 32;
+    x = dir * 28 + ballX * 0.36;
+    z = lane + ballZ * 0.24;
+  } else if (p.role === 'keyForward') {
+    const side = slot % 2 === 1 ? -1 : 1;
+    x = dir * 52 + ballX * 0.26;
+    if (dir * x < 10) x = dir * 10;
+    z = side * 16 + ballZ * 0.22;
+  } else {
+    // fullForward
+    x = dir * 68 + ballX * 0.16;
+    if (dir * x < 26) x = dir * 26;
+    z = Math.max(-12, Math.min(12, ballZ * 0.14));
+  }
+
+  return clampInside(x, z, 6);
 }
 
 export interface AiContext {
@@ -125,7 +159,6 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     const pressured = isPressured(p, ctx);
 
     if (s.phase === 'kickIn') {
-      // kick-in: clear the square, preferably long to a flank
       intent.wantKick = true;
       intent.power = 0.75;
       const target = bestKickTarget(p, ctx) ?? { x: dir * 30, z: (p.number % 2 ? 1 : -1) * 40 };
@@ -134,7 +167,6 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     }
 
     if (insideAttackArc(p.x, p.z, p.team) && distGoal < 52) {
-      // shot for goal
       intent.wantKick = true;
       intent.power = Math.min(1, 0.55 + distGoal / 70);
       const spread = (1 - diff.accuracy) * (distGoal / 60);
@@ -143,8 +175,8 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       return intent;
     }
 
-    if (pressured && ctx.rng() < 0.035 * diff.reaction * 60 * 0.02) {
-      // under pressure: handball out or hack it forward
+    const handballRate = ctx.difficulty === 'afl' ? 0.05 : ctx.difficulty === 'club' ? 0.038 : 0.025;
+    if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
         intent.wantHandball = true;
@@ -162,7 +194,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       return intent;
     }
 
-    // run with it (auto-bounce handled by the sim)
+    // run into open space (auto-bounce handled by the sim)
     const gap = bestRunGap(p, ctx);
     intent.moveX = gap.x;
     intent.moveZ = gap.z;
@@ -173,21 +205,17 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   // --------------------------------------------------------- ball contest
   const loose = b.mode === 'loose';
   const ballSpeed = Math.hypot(b.vx, b.vz);
-  // a resting loose ball gets fetched by the two nearest per team no matter
-  // the distance — otherwise a settled ball just lies there forever
   const restingLoose = loose && ballSpeed < 1.4;
-  // limit the pack: only the two nearest players per team may chase the ball
   const job = ctx.jobs?.get(p.id);
   const mayChase = job ? job.kind === 'contest' : teammatesCloserToBall(p, ctx) < 2;
   const chaseThis =
     mayChase &&
     ((loose && (distBall < 9 || b.y > 2)) ||
-      (restingLoose) ||
+      restingLoose ||
       (ctx.possessingTeam !== null && ctx.possessingTeam !== p.team && distBall < 6.5) ||
       (ctx.carrierId !== null && isNearestChaser(p, ctx)));
 
   if (chaseThis) {
-    // lead the intercept slightly
     const lead = 0.28 * diff.reaction;
     const aerial = loose && b.y > 2 && job?.kind === 'contest';
     intent.moveX = normalize(aerial ? job.x - p.x : toBallX + b.vx * lead);
@@ -199,12 +227,23 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     return intent;
   }
 
-  // Persistent receivers hold distinct lanes instead of re-ranking every tick.
-  if (job && (job.kind === 'short' || job.kind === 'outlet' || job.kind === 'mark' || job.kind === 'stage')) {
-    const tx = Math.max(-FIELD.boundaryA + 8, Math.min(FIELD.boundaryA - 8, job.x));
-    const tz = Math.max(-FIELD.boundaryB + 8, Math.min(FIELD.boundaryB - 8, job.z));
-    const d = Math.hypot(tx - p.x, tz - p.z);
-    if (d > 1.5) { intent.moveX = tx - p.x; intent.moveZ = tz - p.z; intent.sprint = d > 10; }
+  // -------------------------------------- TeamPlan tactical assignments
+  if (
+    job &&
+    (job.kind === 'short' ||
+      job.kind === 'outlet' ||
+      job.kind === 'lead' ||
+      job.kind === 'mark' ||
+      job.kind === 'cover' ||
+      job.kind === 'stage')
+  ) {
+    const spot = clampInside(job.x, job.z, 6);
+    const d = Math.hypot(spot.x - p.x, spot.z - p.z);
+    if (d > 1.5) {
+      intent.moveX = normalize(spot.x - p.x);
+      intent.moveZ = normalize(spot.z - p.z);
+      intent.sprint = d > (job.kind === 'lead' || job.kind === 'outlet' ? 8 : 11);
+    }
     return intent;
   }
 
@@ -212,16 +251,14 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   if (p.role === 'fullback' && b.mode === 'loose') {
     const gl = decideGoalLineDefence(p, b, { underPressure: isPressured(p, ctx) });
     if (gl.willIntercept) {
-      intent.moveX = gl.targetX - p.x;
-      intent.moveZ = gl.targetZ - p.z;
+      intent.moveX = normalize(gl.targetX - p.x);
+      intent.moveZ = normalize(gl.targetZ - p.z);
       intent.sprint = true;
       return intent;
     }
   }
 
-  // ------------------------------------------------------ goal-side marking
-  // Defending: backs pick up attackers goal-side, nearest first, one attacker
-  // each — the ball-relative zone alone let forwards drift free between lines.
+  // ---------------------------------- goal-side marking fallback (no TeamPlan)
   if (
     !ctx.jobs &&
     ctx.possessingTeam !== null &&
@@ -236,7 +273,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
           !q.onBench &&
           (q.role === 'fullback' || q.role === 'keyDefender' || q.role === 'halfBack')
       )
-      .sort((a, b) => a.id - b.id);
+      .sort((a, b2) => a.id - b2.id);
     const attackers = s.players.filter(
       (q) => q.team !== p.team && !q.onBench && q.id !== ctx.carrierId
     );
@@ -267,8 +304,8 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       const tx = mark.x + (gx / gl) * 1.8;
       const tz = mark.z + (gz / gl) * 1.8;
       const dd = Math.hypot(tx - p.x, tz - p.z);
-      intent.moveX = tx - p.x;
-      intent.moveZ = tz - p.z;
+      intent.moveX = normalize(tx - p.x);
+      intent.moveZ = normalize(tz - p.z);
       intent.sprint = dd > 6;
       return intent;
     }
@@ -279,27 +316,10 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   const hx = home.x - p.x;
   const hz = home.z - p.z;
   const d = Math.hypot(hx, hz);
-  if (d > 2.5) {
+  if (d > 2.2) {
     intent.moveX = normalize(hx);
     intent.moveZ = normalize(hz);
-    intent.sprint = d > 18;
-  }
-
-  // forwards lead toward goal when their team has the ball
-  if (ctx.possessingTeam === p.team && (p.role === 'keyForward' || p.role === 'fullForward' || p.role === 'halfForward')) {
-    const goalX = attackGoalX(p.team);
-    intent.moveX = normalize((goalX - p.x) * 0.5 + hx);
-    intent.moveZ = normalize(-p.z * 0.6 + hz * 0.4);
-    intent.sprint = true;
-  }
-
-  // defenders guard the space in front of goal when defending
-  if (ctx.possessingTeam !== null && ctx.possessingTeam !== p.team &&
-    (p.role === 'fullback' || p.role === 'keyDefender')) {
-    const ownGoal = defendGoalX(p.team);
-    const dangerX = ownGoal + dir * 18;
-    intent.moveX = normalize(dangerX - p.x);
-    intent.moveZ = normalize(-p.z * 0.5);
+    intent.sprint = d > 16;
   }
 
   return intent;
@@ -338,48 +358,74 @@ function isNearestChaser(p: PlayerState, ctx: AiContext): boolean {
   return mine <= best * 1.05;
 }
 
-/** Best forward target to kick to: leads, space and scoring value. */
+/** Best forward/switch target to kick to: leads, space, support-lane bonus, and scoring value. */
 export function bestKickTarget(
   p: PlayerState,
   ctx: AiContext
 ): { x: number; z: number; player: PlayerState } | null {
   const dir = p.team === 0 ? 1 : -1;
   const goalX = attackGoalX(p.team);
+  const allowSwitch = ctx.difficulty === 'afl';
+  const minForward = allowSwitch ? -12 : -4;
   let best: { x: number; z: number; player: PlayerState; score: number } | null = null;
   for (const q of ctx.state.players) {
     if (q.team !== p.team || q.id === p.id || q.onBench) continue;
     const dx = q.x - p.x;
-    if (dx * dir < -6) continue; // behind the carrier: not an option
+    if (dx * dir < minForward) continue;
     const dist = Math.hypot(dx, q.z - p.z);
-    if (dist < 8 || dist > 62) continue;
-    // score: closer to goal is better, well spaced from opponents
+    if (dist < 8 || dist > 64) continue;
     const dGoal = Math.hypot(goalX - q.x, q.z * 0.7);
+    let minOpp = 20;
     let pressure = 0;
     for (const o of ctx.state.players) {
       if (o.team === p.team || o.onBench) continue;
-      pressure += Math.max(0, 8 - Math.hypot(o.x - q.x, o.z - q.z));
+      const od = Math.hypot(o.x - q.x, o.z - q.z);
+      if (od < minOpp) minOpp = od;
+      pressure += Math.max(0, 8 - od);
     }
-    const score = -dGoal * 0.12 - pressure * 0.55 + ctx.rng() * 2.2;
+    const qJob = ctx.jobs?.get(q.id)?.kind;
+    const laneBonus =
+      ctx.difficulty === 'rookie'
+        ? 0
+        : qJob === 'lead' || qJob === 'outlet'
+          ? 3.8
+          : qJob === 'short'
+            ? 2.2
+            : 0;
+    // Rookie ignores wide switch options and space bonuses.
+    const switchPenalty = dx * dir < 0 && minOpp < 12 ? -8 : 0;
+    const pressureWeight = ctx.difficulty === 'afl' ? 0.75 : ctx.difficulty === 'club' ? 0.55 : 0.3;
+    const score =
+      -dGoal * 0.12 -
+      pressure * pressureWeight +
+      laneBonus +
+      switchPenalty +
+      ctx.rng() * (ctx.difficulty === 'rookie' ? 4.0 : 1.8);
     if (!best || score > best.score) {
-      best = { x: q.x + dir * 3, z: q.z, player: q, score };
+      const leadX = q.x + q.vx * 0.25 + dir * 2.5;
+      const leadZ = q.z + q.vz * 0.25;
+      best = { x: leadX, z: leadZ, player: q, score };
     }
   }
   return best ? { x: best.x, z: best.z, player: best.player } : null;
 }
 
 function bestHandballTarget(p: PlayerState, ctx: AiContext): { x: number; z: number } | null {
-  let best: { x: number; z: number; d: number } | null = null;
+  let best: { x: number; z: number; score: number } | null = null;
   for (const q of ctx.state.players) {
     if (q.team !== p.team || q.id === p.id || q.onBench) continue;
     const d = Math.hypot(q.x - p.x, q.z - p.z);
-    if (d > 22) continue;
-    let pressure = 0;
+    if (d < 2.5 || d > 24) continue;
+    let minOpp = 15;
     for (const o of ctx.state.players) {
       if (o.team === p.team || o.onBench) continue;
-      pressure += Math.max(0, 5 - Math.hypot(o.x - q.x, o.z - q.z));
+      const od = Math.hypot(o.x - q.x, o.z - q.z);
+      if (od < minOpp) minOpp = od;
     }
-    const value = d - pressure * 3;
-    if (!best || value < best.d) best = { x: q.x, z: q.z, d: value };
+    const qJob = ctx.jobs?.get(q.id)?.kind;
+    const jobBonus = qJob === 'short' || qJob === 'outlet' ? 5 : 0;
+    const score = minOpp * 1.8 + jobBonus - d * 0.35;
+    if (!best || score > best.score) best = { x: q.x + q.vx * 0.2, z: q.z + q.vz * 0.2, score };
   }
   return best ? { x: best.x, z: best.z } : null;
 }
