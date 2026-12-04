@@ -4,6 +4,7 @@ import { isAerialFixture, setupAerialFixture, aerialObservation } from './sim/ae
 import { summarizeTiming, TIMING_FRAMES, TIMING_WARMUP, type TimingSample } from './render/liveTiming';
 import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
+import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
 import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
@@ -865,7 +866,7 @@ class Game {
       const view = this.views.get(controlled.id);
       if (view) {
         view.root.updateMatrixWorld(true);
-        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
+        const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
         const feet = ['foot_l', 'foot_r'].map((name, i) => {
           const bone = view.root.getObjectByName(name);
           if (!bone) return null;
