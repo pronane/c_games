@@ -1,11 +1,11 @@
 # Gaelic Football roadmap
 
-The rules stay in `src/game.c`. This list is the order of work. Only the first item is in progress.
+The rules stay in `src/game.c` (see `RULES_AUDIT.md` for official GAA 2025/2026 rule traceability). All seven items below are implemented in `src/game.c`, `src/main.c`, and `tests/core_tests.c`:
 
 1. **Movement and the ball.** Upright walk, jog and sprint, with the cycle sped to the ground speed and the stance foot planted. Turns ease off and the chest leads the hips. The ball stays in both hands when he is standing or jogging, in one hand when he sprints (the other arm keeps swinging), on the toe for a solo, on the ground for a bounce, and it leaves on the kick and the fist. The shipped GLB is unchanged. Sprite Forge can merge one clip into a local copy (`sprite_forge/tools/GAELIC_CLIP_MERGE.md`). A vendor clip is not committed until its redistribution rights are known.
-2. **Support play.** Support runs, overlaps, defenders recovering, and players offering for the kick-out.
-3. **Contact.** A legal shoulder and a shield, stumbles when contact is fair, and the frees already given for a tackle from behind or over the shoulder.
-4. **Kicking and the fist.** A lob and a driven kick pass, a fist pass that stays up, and a one-two.
-5. **Scores.** The two-point arc, a fisted point, and the keeper rushing or standing on a penalty. Check what the engine already scores before adding a second copy of it.
-6. **The referee.** Advantage and calling play back, and dissent. Check the current GAA rules, and keep the five-step count in this game separate from the official four-step rule where they differ.
-7. **A match around the play.** County and team kits, half time and full time, the GAA scoreline, and a replay of a score.
+2. **Support play.** Symmetric close/deep support runs (`update_support_and_marking()`), 1-2 give-and-go overlaps (`give_and_go_time`), goal-side marking and upfield defender recovery (`update_formation()`), and short/long/wing kick-out receivers (`shape_kickout()`).
+3. **Contact.** Legal shoulder-to-shoulder barges (`shoulder_barge` / `GAME_EVENT_SHOULDER_BARGE`) and possession shielding (`shielding`), stumble recovery (`stumble_time` / `C_STUMBLE`), and frees for tackles from behind (`GAME_EVENT_TACKLE_BEHIND`) or over the shoulder (`GAME_EVENT_TACKLE_SHOULDER`).
+4. **Kicking and the fist.** Driven (`kick_type == 1`) and lobbed (`kick_type == 2`) kick passes, lofted longer handpasses that stay aloft (`peak_y` scaling), and 1-2 give-and-go overlap runs (`input.one_two`).
+5. **Scores.** Direct two-pointers from on/outside the 40 m arc (`GAME_EVENT_TWO_POINT`), fisted points over the bar for both CPU and human carriers (`GAME_EVENT_POINT`), and penalty keeper rush/stand mind-games (`penalty_keeper_rush`).
+6. **The referee.** Advantage window with arm signal and call-back free (`advantage_enabled`, `GAME_EVENT_ADVANTAGE`, `GAME_EVENT_ADVANTAGE_CALLBACK`), 50 m dissent advancement (`apply_dissent`), and official GAA Rule 4.1 4-step carry / 5th-step overcarry (`GAME_CARRY_STEPS = 4`, reconciled in `RULES_AUDIT.md`).
+7. **A match around the play.** County kits and profiles (`applyCountyKit()`, `game_county_profile()`), half time, full time, 2x10 extra time and 11 m shootout, GAA `G-PP (total)` scoreline HUD, and multi-angle instant score replays (`replayStart()` / `F6`).

@@ -79,8 +79,13 @@ static void set_event(GameState *game, GameEvent event)
     case GAME_EVENT_KICKOUT_TOUCHED: case GAME_EVENT_THREE_V_THREE:
     case GAME_EVENT_PENALTY: case GAME_EVENT_TACKLE_BEHIND:
     case GAME_EVENT_TACKLE_SHOULDER: case GAME_EVENT_SQUARE_BALL:
-    case GAME_EVENT_THROW_IN_FOUL:
+    case GAME_EVENT_THROW_IN_FOUL: case GAME_EVENT_ADVANTAGE_CALLBACK:
         ref->signal = GAME_SIGNAL_FREE; break;
+    case GAME_EVENT_ADVANTAGE:
+        ref->signal = GAME_SIGNAL_FREE;
+        ref->signal_time = 1.2f;
+        ref->signal_dir = game->event_team == 0 ? 1.0f : -1.0f;
+        return;
     case GAME_EVENT_POINT: ref->signal = GAME_SIGNAL_POINT; break;
     case GAME_EVENT_TWO_POINT: ref->signal = GAME_SIGNAL_TWO_POINT; break;
     case GAME_EVENT_GOAL: ref->signal = GAME_SIGNAL_GOAL; break;
@@ -1574,6 +1579,23 @@ static void release_ball_team(GameState *game, int team, int player_idx,
                     peak_y = 1.3f + fminf((d - 8.0f) * 0.08f, 1.1f);
                 lift = lift_for(d, speed, 1.1f, peak_y);
             }
+        } else if ((game->use_role_profiles || game->pass_assist_mode > 0) &&
+                   (team != 0 || game->assist_target < 0)) {
+            float gx = goal_x_of(team), gz = GAME_PITCH_WIDTH * 0.5f;
+            float gdx = gx - player->x, gdz = gz - player->z;
+            float dg = sqrtf(gdx * gdx + gdz * gdz);
+            float dot_goal = dg > 0.1f ? (gdx * aim_x + gdz * aim_z) / dg : 0.0f;
+            if (dg <= 16.0f && fabsf(player->z - gz) <= 13.0f && dot_goal >= 0.72f) {
+                float dir_x = gdx / fmaxf(dg, 0.1f), dir_z = gdz / fmaxf(dg, 0.1f);
+                aim_x = aim_x * 0.35f + dir_x * 0.65f;
+                aim_z = aim_z * 0.35f + dir_z * 0.65f;
+                {
+                    float al = sqrtf(aim_x * aim_x + aim_z * aim_z);
+                    if (al > 0.01f) { aim_x /= al; aim_z /= al; }
+                }
+                speed = 13.0f + dg * 0.35f;
+                lift = lift_for(dg, speed, 1.1f, 3.8f);
+            }
         }
     } else if (is_kick_action(action) && action != GAME_ACT_GROUND_KICK &&
                team == 0 && game->pass_assist_mode < 2 &&
@@ -2333,6 +2355,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                             game->ball.velocity_y = 2.4f;
                             game->ball.in_flight = 1;
                             game->pickup_delay = 0.25f;
+                            game->event_team = def;
                             set_event(game, GAME_EVENT_SHOULDER_BARGE);
                             return;
                         }
@@ -2552,7 +2575,13 @@ static void update_formation(GameState *game, float delta_time, const int *chase
             dx = tx - m->x; dz = tz - m->z;
             d = sqrtf(dx * dx + dz * dz);
             if (d < 1.0f) { m->movement = 0.0f; continue; }
-            step = fminf((d > 10.0f ? AI_SPEED : AI_JOG_SPEED) * delta_time, d);
+            {
+                int recovering = game->tactical_ai && possession != team &&
+                                 player >= 4 && player <= 11 &&
+                                 (team == 0 ? (m->x > game->ball.x + 2.0f && tx < m->x - 1.5f)
+                                            : (m->x < game->ball.x - 2.0f && tx > m->x + 1.5f));
+                step = fminf(((d > 10.0f || recovering) ? AI_SPEED : AI_JOG_SPEED) * delta_time, d);
+            }
             m->facing_x = dx / d; m->facing_z = dz / d;
             m->x += m->facing_x * step;
             m->z += m->facing_z * step;
@@ -3692,6 +3721,7 @@ static int step_human_actions(GameState *game, int team, int player_idx,
             game->ball.velocity_y = 2.4f;
             game->ball.in_flight = 1;
             game->pickup_delay = 0.25f;
+            game->event_team = team;
             set_event(game, GAME_EVENT_SHOULDER_BARGE);
             return 1;
         }

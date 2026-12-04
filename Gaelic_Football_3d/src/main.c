@@ -2788,6 +2788,15 @@ static GameInput readInput(float dt)
         float cg = (gx * aimX + gz * aimZ) / (gd * al), co = ((o->x - me->x) * aimX + (o->z - me->z) * aimZ) / (al * sqrtf((o->x - me->x) * (o->x - me->x) + (o->z - me->z) * (o->z - me->z)));
         if (gd < 45.0f && cg > co) assistKick = -1;
     }
+    if (assistHand >= 0) {      /* inside 15.5m pointing squarely at the posts -> fisted point over the bar */
+        float gx = GAME_PITCH_LENGTH - me->x, gz = HW - me->z, gd = sqrtf(gx * gx + gz * gz);
+        GamePlayer *o = &game.players[0][assistHand];
+        float al = fmaxf(1e-3f, sqrtf(aimX * aimX + aimZ * aimZ));
+        float cg = (gx * aimX + gz * aimZ) / (fmaxf(gd, 0.1f) * al);
+        float od = sqrtf((o->x - me->x) * (o->x - me->x) + (o->z - me->z) * (o->z - me->z));
+        float co = od > 0.1f ? ((o->x - me->x) * aimX + (o->z - me->z) * aimZ) / (al * od) : -1.0f;
+        if (gd < 15.5f && fabsf(me->z - HW) < 12.5f && cg > 0.88f && cg > co) assistHand = -1;
+    }
     if (game.restart_type == GAME_RESTART_PENALTY && game.restart_pending) assistHand = assistKick = -1;
     if (game.has_ball) {
         int altHeld = IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT);
@@ -3550,12 +3559,12 @@ static void drawHUD(int sw, int sh)
     if (scoreFlashT[1] > 0.0f) DrawRectangle(sx + 5, 42, 315, 31, Fade(GOLD, 0.35f * Clamp(scoreFlashT[1], 0.0f, 1.0f)));
     DrawRectangle(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].primary);
     DrawRectangleLines(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].trim);
-    DrawText(TextFormat("%-12s %s", game_team_name(game.home_team), a), sx + 34, 17, 22, RAYWHITE);
+    DrawText(TextFormat("%-10s %s", game_team_name(game.home_team), a), sx + 34, 17, 22, RAYWHITE);
     DrawRectangle(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].primary);
     DrawRectangleLines(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].trim);
-    DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), sx + 34, 44, 22, RAYWHITE);
-    if (game.team_two_pointers[0] > 0) DrawText(TextFormat("2pt:%d", game.team_two_pointers[0]), sx + 286, 21, 14, GOLD);
-    if (game.team_two_pointers[1] > 0) DrawText(TextFormat("2pt:%d", game.team_two_pointers[1]), sx + 286, 48, 14, GOLD);
+    DrawText(TextFormat("%-10s %s", game_team_name(game.away_team), b), sx + 34, 44, 22, RAYWHITE);
+    if (game.team_two_pointers[0] > 0) DrawText(TextFormat("2pt:%d", game.team_two_pointers[0]), sx + 306, 21, 14, GOLD);
+    if (game.team_two_pointers[1] > 0) DrawText(TextFormat("2pt:%d", game.team_two_pointers[1]), sx + 306, 48, 14, GOLD);
     if (game.wind_enabled) drawWindCompass(sx + 676, 36, game.wind_x, game.wind_z);
     if (replayActive) {
         static const char *REPLAY_CUT_NAMES[3] = { "BEHIND GOAL", "TIGHT FOLLOW", "REVERSE" };
@@ -3564,7 +3573,7 @@ static void drawHUD(int sw, int sh)
         DrawRectangle(10, 82, 430, 32, (Color){ 170, 24, 24, 225 });
         DrawText(TextFormat("INSTANT REPLAY 0.55x [%s] (Space: skip)", REPLAY_CUT_NAMES[cut]), 20, 89, 17, RAYWHITE);
     }
-    if (!training) { drawTeamDiscipline(0, sx + 342, 23); drawTeamDiscipline(1, sx + 342, 49); }
+    if (!training) { drawTeamDiscipline(0, sx + 354, 23); drawTeamDiscipline(1, sx + 354, 49); }
     {
         int mins = game.half <= 2
             ? (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0)
@@ -4286,6 +4295,9 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_HIGH_FIELD: commentarySay(ev, "Great high fielding by %s.", T); sfxPlay(SND_CHEER, 0.4f); break;
     case GAME_EVENT_BREAKING_BALL: commentarySay(ev, "It broke in the air - scramble!"); sfxPlay(SND_OOH, 0.5f); break;
     case GAME_EVENT_TACKLE: commentarySay(ev, "Turnover! %s win it back with a great tackle.", T); sfxPlay(SND_THUD, 0.6f); sfxPlay(SND_CHEER, 0.3f); break;
+    case GAME_EVENT_SHOULDER_BARGE: commentarySay(ev, "Fair shoulder from %s - the ball spills loose!", T); sfxPlay(SND_THUD, 0.85f); sfxPlay(SND_OOH, 0.45f); break;
+    case GAME_EVENT_ADVANTAGE: commentarySay(ev, "Advantage %s - play on!", T); break;
+    case GAME_EVENT_ADVANTAGE_CALLBACK: commentarySay(ev, "No advantage - called back for the free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_KICKOUT: commentarySay(ev, "Kick-out for %s.", T); break;
     case GAME_EVENT_FORTY_FIVE: commentarySay(ev, "Off a defender - 45 to %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_SIDELINE: commentarySay(ev, "Out over the sideline, %s ball.", T); break;
