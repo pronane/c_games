@@ -287,6 +287,160 @@ def audit_manifests(repo_root: Path) -> dict[str, Any]:
     return summary
 
 
+_ACTION_CONTACT_CATEGORIES = {"Ball handling", "Passing", "Kicking", "Goalkeeper"}
+_HIT_WINDOW_CATEGORIES = {"Defence"}
+_FOOTSTEP_CATEGORIES = {"Locomotion", "Evasion"}
+
+
+def _glb_animation_names(path: Path) -> set[str]:
+    gltf, _ = _load_glb_with_bin(path)
+    return {str(a.get("name") or "") for a in (gltf.get("animations") or [])}
+
+
+def build_coverage_report(repo_root: Path) -> dict[str, Any]:
+    """Report per-clip root trajectory, contact, and foot-plant metadata across all sports, explicitly listing missing items."""
+    gaelic_anims = _glb_animation_names(repo_root / "Gaelic_Football_3d" / "assets" / "models" / "gaelic_player.glb")
+    afl_anims = _glb_animation_names(repo_root / "aussies_rules_3d" / "public" / "assets" / "gaelic_player.glb")
+    hurling_anims = _glb_animation_names(repo_root / "Hurling_3d" / "assets" / "hurler_squad.glb")
+    meshy_clips = json.loads(
+        (repo_root / "Gaelic_Football_3d" / "assets" / "models" / "meshy_clips.json").read_text(encoding="utf-8")
+    ).get("clips", {})
+    afl_motion = json.loads(
+        (repo_root / "aussies_rules_3d" / "public" / "assets" / "afl_motion.json").read_text(encoding="utf-8")
+    ).get("clips", [])
+    afl_by_id = {str(c["id"]): c for c in afl_motion}
+    afl_feat_rows = json.loads(
+        (repo_root / "aussies_rules_3d" / "public" / "assets" / "afl_motion_features.json").read_text(encoding="utf-8")
+    ).get("rows", [])
+    afl_rows_by_clip: dict[str, int] = {}
+    for r in afl_feat_rows:
+        cid = str(r.get("clipId") or "")
+        afl_rows_by_clip[cid] = afl_rows_by_clip.get(cid, 0) + 1
+
+    sports_out: dict[str, Any] = {}
+    sport_glbs = {
+        "gaelic": gaelic_anims,
+        "aussie_rules": afl_anims,
+        "hurling": hurling_anims,
+    }
+    for sport in ("gaelic", "aussie_rules", "hurling"):
+        man_path = repo_root / "shared" / "arena_motion" / "manifests" / f"{sport}.manifest.json"
+        man = json.loads(man_path.read_text(encoding="utf-8"))
+        glb_set = sport_glbs[sport]
+        clip_rows: list[dict[str, Any]] = []
+        missing_totals: dict[str, int] = {}
+        for c in man["clips"]:
+            cid = str(c["id"])
+            clip_id = str(c["clip_id"])
+            cat = str(c["category"])
+            ev = c.get("events") or {}
+            traj = c.get("root_trajectory") or {}
+            traj_samples = len(traj.get("samples") or [])
+            ball_contact = float(ev.get("ball_contact_frac", -1.0))
+            hit_start = float(ev.get("hit_start_frac", -1.0))
+            hit_end = float(ev.get("hit_end_frac", -1.0))
+            footsteps = list(ev.get("footsteps_frac") or [])
+            short_mz = clip_id.replace("mz_gaelic_", "mz_").replace("mz_aussie_", "mz_")
+            in_glb = (clip_id in glb_set) or (short_mz in glb_set) or (cid in glb_set)
+            missing: list[str] = []
+            if not in_glb:
+                missing.append("missing_in_glb")
+            if c["root_motion"] != "authored_planar" and cid != "idle":
+                missing.append("in_place_no_planar_trajectory")
+            if cat in _ACTION_CONTACT_CATEGORIES and ball_contact < 0.0:
+                missing.append("missing_contact_frac")
+            if cat in _HIT_WINDOW_CATEGORIES and (hit_start < 0.0 or hit_end < 0.0):
+                missing.append("missing_hit_window")
+            if cat in _FOOTSTEP_CATEGORIES and cid != "idle" and not footsteps:
+                missing.append("missing_footsteps_frac")
+            if sport == "gaelic" and short_mz in meshy_clips:
+                mc_contact = float(meshy_clips[short_mz].get("contact_frac", -1.0))
+                if cat in _ACTION_CONTACT_CATEGORIES and mc_contact < 0.0:
+                    missing.append("meshy_clips_contact_unmeasured")
+            for m_item in missing:
+                missing_totals[m_item] = missing_totals.get(m_item, 0) + 1
+            clip_rows.append({
+                "id": cid,
+                "clip_id": clip_id,
+                "category": cat,
+                "in_glb": in_glb,
+                "root_motion": c["root_motion"],
+                "root_displacement_m": c["root_displacement_m"],
+                "trajectory_samples": traj_samples,
+                "contact_frac": ball_contact,
+                "hit_window": [hit_start, hit_end],
+                "footsteps_frac": footsteps,
+                "missing": missing,
+            })
+        sports_out[sport] = {
+            "total_clips": len(clip_rows),
+            "in_glb": sum(1 for r in clip_rows if r["in_glb"]),
+            "authored_planar": sum(1 for r in clip_rows if r["root_motion"] == "authored_planar"),
+            "with_contact_frac": sum(1 for r in clip_rows if r["contact_frac"] >= 0.0),
+            "with_footsteps": sum(1 for r in clip_rows if r["footsteps_frac"]),
+            "missing_counts": missing_totals,
+            "clips": clip_rows,
+        }
+
+    # Include runtime-specific clip tables (AFL afl_motion.json + Gaelic meshy_clips.json)
+    afl_runtime_rows: list[dict[str, Any]] = []
+    afl_missing_counts: dict[str, int] = {}
+    for cid in sorted(afl_by_id):
+        c = afl_by_id[cid]
+        missing: list[str] = []
+        if cid not in afl_anims:
+            missing.append("missing_in_glb")
+        if c.get("category") in ("Kick", "Pass", "Approach", "KeeperDive", "Skill") and float(c.get("contactFraction", -1.0)) < 0.0:
+            missing.append("runtime_contact_unverified")
+        if c.get("category") in ("Locomotion", "Cut") and not (c.get("footPlantFrames") or []):
+            missing.append("runtime_foot_plants_empty")
+        for m_item in missing:
+            afl_missing_counts[m_item] = afl_missing_counts.get(m_item, 0) + 1
+        afl_runtime_rows.append({
+            "id": cid,
+            "category": c["category"],
+            "in_glb": cid in afl_anims,
+            "feature_rows": afl_rows_by_clip.get(cid, 0),
+            "contactFraction": c.get("contactFraction", -1),
+            "footPlantFrames": c.get("footPlantFrames", []),
+            "missing": missing,
+        })
+
+    gaelic_meshy_rows: list[dict[str, Any]] = []
+    gaelic_meshy_missing: dict[str, int] = {}
+    for cid in sorted(meshy_clips):
+        e = meshy_clips[cid]
+        cf = float(e.get("contact_frac", -1.0))
+        missing = ["no_contact_frac"] if cf < 0.0 else []
+        for m_item in missing:
+            gaelic_meshy_missing[m_item] = gaelic_meshy_missing.get(m_item, 0) + 1
+        gaelic_meshy_rows.append({
+            "id": cid,
+            "in_glb": cid in gaelic_anims,
+            "seconds": e.get("seconds"),
+            "contact_frac": cf,
+            "missing": missing,
+        })
+
+    return {
+        "manifests": sports_out,
+        "aussie_runtime_clips": {
+            "total_clips": len(afl_runtime_rows),
+            "with_contact": sum(1 for r in afl_runtime_rows if float(r["contactFraction"]) >= 0.0),
+            "with_foot_plants": sum(1 for r in afl_runtime_rows if r["footPlantFrames"]),
+            "missing_counts": afl_missing_counts,
+            "clips": afl_runtime_rows,
+        },
+        "gaelic_meshy_clips": {
+            "total_clips": len(gaelic_meshy_rows),
+            "in_glb": sum(1 for r in gaelic_meshy_rows if r["in_glb"]),
+            "with_contact": sum(1 for r in gaelic_meshy_rows if r["contact_frac"] >= 0.0),
+            "missing_counts": gaelic_meshy_missing,
+            "clips": gaelic_meshy_rows,
+        },
+    }
+
+
 def audit_all(repo_root: Path) -> dict[str, Any]:
     manifests = audit_manifests(repo_root)
     inv_data = json.loads((HERE / "runtime_inventory.json").read_text(encoding="utf-8"))
@@ -310,6 +464,7 @@ def audit_all(repo_root: Path) -> dict[str, Any]:
     afl = audit_afl_corpus(repo_root / "aussies_rules_3d" / "public" / "assets")
     meshy_count = audit_gaelic_meshy_metadata(repo_root / "Gaelic_Football_3d" / "assets" / "models" / "meshy_clips.json")
     budgets = B.verify_all(repo_root=repo_root)
+    coverage = build_coverage_report(repo_root)
     return {
         "manifests": manifests,
         "gaelic_glb": gaelic_glb,
@@ -318,16 +473,25 @@ def audit_all(repo_root: Path) -> dict[str, Any]:
         "afl_corpus": afl,
         "gaelic_meshy_clips": meshy_count,
         "budgets": budgets,
+        "coverage_summary": {
+            "gaelic_manifest_authored_planar": coverage["manifests"]["gaelic"]["authored_planar"],
+            "aussie_manifest_authored_planar": coverage["manifests"]["aussie_rules"]["authored_planar"],
+            "gaelic_meshy_with_contact": coverage["gaelic_meshy_clips"]["with_contact"],
+            "aussie_runtime_with_contact": coverage["aussie_runtime_clips"]["with_contact"],
+        },
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Corpus quality, trajectory, contact, provenance, and LOD gates.")
     ap.add_argument("--json", action="store_true", help="Emit machine-readable JSON gate report")
+    ap.add_argument("--coverage", action="store_true", help="Emit per-clip root-trajectory and contact coverage report")
     args = ap.parse_args(argv)
     repo_root = Path(__file__).resolve().parents[2]
     summary = audit_all(repo_root)
-    if args.json:
+    if args.coverage:
+        print(json.dumps(build_coverage_report(repo_root), indent=2))
+    elif args.json:
         print(json.dumps(summary, indent=2))
     else:
         print(

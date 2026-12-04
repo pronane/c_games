@@ -40,7 +40,19 @@ def test_real_repo_corpus_passes() -> None:
     assert summary["gaelic_meshy_clips"] >= 65
     assert summary["manifests"]["gaelic"]["owned_meshy"] >= 27
     assert "gaelic" in summary["budgets"]["clients"]
+    assert "coverage_summary" in summary
     assert C.main(["--json"]) == 0
+    assert C.main(["--coverage"]) == 0
+    cov = C.build_coverage_report(REPO_ROOT)
+    assert cov["manifests"]["gaelic"]["total_clips"] == 36
+    assert cov["manifests"]["aussie_rules"]["total_clips"] == 21
+    assert cov["aussie_runtime_clips"]["total_clips"] == 49
+    assert cov["gaelic_meshy_clips"]["total_clips"] >= 65
+    # Verify missing items are explicitly listed rather than silently omitted or fabricated.
+    mz_drop = next(r for r in cov["aussie_runtime_clips"]["clips"] if r["id"] == "mz_aussie_drop_punt")
+    assert "runtime_contact_unverified" in mz_drop["missing"]
+    idle_ga = next(r for r in cov["manifests"]["gaelic"]["clips"] if r["id"] == "idle")
+    assert idle_ga["missing"] == []
 
 
 def test_glb_mutation_gates() -> None:

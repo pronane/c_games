@@ -300,12 +300,32 @@ export function playAnim(view: PlayerView, anim: PlayerAnim, fade = 0.18): void 
   view.current = anim;
 }
 
-/** Gait intent for the motion engine (one-shot actions force their clip instead). */
-function pickIntent(p: PlayerState, celebrating: boolean, controlled: boolean): import('../motion').PlayerIntent {
-  void controlled;
-  if (celebrating) return 'celebrate';
+/** Gait / disposal intent + contact countdown for the motion engine (#692). */
+export function pickDisposalTiming(
+  p: PlayerState,
+  ball: { holderId: number | null },
+  celebrating: boolean,
+): { intent: import('../motion').PlayerIntent; secondsUntilContact: number } {
+  if (celebrating) return { intent: 'celebrate', secondsUntilContact: -1 };
+  if (p.disposalWindup && ball.holderId === p.id && p.disposalWindup.remaining > 0) {
+    return {
+      intent: p.disposalWindup.kind === 'kick' ? 'shoot' : 'pass',
+      secondsUntilContact: Math.max(0.01, p.disposalWindup.remaining),
+    };
+  }
   const speed = Math.hypot(p.vx, p.vz);
-  return speed > 6.2 ? 'sprint' : 'move';
+  return { intent: speed > 6.2 ? 'sprint' : 'move', secondsUntilContact: -1 };
+}
+
+/** Gait intent for the motion engine (one-shot actions force their clip instead). */
+function pickIntent(
+  p: PlayerState,
+  ball: { holderId: number | null },
+  celebrating: boolean,
+  controlled: boolean,
+): import('../motion').PlayerIntent {
+  void controlled;
+  return pickDisposalTiming(p, ball, celebrating).intent;
 }
 
 /** Ball context for clip matching. Loose balls read as 'None': the Approach rows are
@@ -426,8 +446,9 @@ export function syncPlayerViews(
     if (view.motion) {
       // Arena Motion Engine path: engine selects clip + phase every frame.
       const celebratingThis = celebrating && b.holderId === p.id;
-      const intent = pickIntent(p, celebratingThis, false);
-      view.motion.update(dt, p, pickBallState(p, b), intent, -1);
+      const { intent, secondsUntilContact } = pickDisposalTiming(p, b, celebratingThis);
+      void pickIntent;
+      view.motion.update(dt, p, pickBallState(p, b), intent, secondsUntilContact);
     } else {
       // Legacy path: hand-written anim names + crossfade.
       const anim = chooseAnim(p, view, b, false, celebrating);

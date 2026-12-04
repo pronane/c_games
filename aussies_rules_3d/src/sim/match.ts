@@ -4,6 +4,7 @@
  * every outcome follows the laws of the game.
  */
 import {
+  AI_DISPOSAL_WINDUP_S,
   BallState,
   FIELD,
   MatchEvent,
@@ -306,19 +307,47 @@ export class MatchSim {
 
     // ---------------------------------------------------------- players
     for (const p of s.players) {
-      if (p.onBench) continue;
+      if (p.onBench) {
+        p.disposalWindup = null;
+        continue;
+      }
+      if (p.disposalWindup) {
+        const stillCarrier = b.mode === 'held' && b.holderId === p.id && p.id !== this.controlledId;
+        if (!stillCarrier) p.disposalWindup = null;
+      }
       let intent: AiIntent | HumanIntent;
       if (p.id === this.controlledId) {
+        p.disposalWindup = null;
         const assisted = { ...human };
         this.applyMagnetism(p, assisted, b);
         intent = humanToIntents(assisted, this.kickCharge);
+      } else if (p.disposalWindup) {
+        intent = {
+          moveX: p.disposalWindup.aimX * 0.25,
+          moveZ: p.disposalWindup.aimZ * 0.25,
+          sprint: false,
+          wantKick: false,
+          wantHandball: false,
+          wantTackle: false,
+          wantBounce: false,
+          aimX: p.disposalWindup.aimX,
+          aimZ: p.disposalWindup.aimZ,
+          power: p.disposalWindup.power,
+        };
       } else {
         intent = aiIntentFor(p, ctx);
       }
       this.movePlayer(p, intent, dt);
 
       if (p.id !== this.controlledId) {
-        this.tryAiActions(p, intent, ctx);
+        if (p.disposalWindup) {
+          p.disposalWindup.remaining -= dt;
+          if (p.disposalWindup.remaining <= 0) {
+            this.executeAiWindup(p);
+          }
+        } else {
+          this.tryAiActions(p, intent, ctx);
+        }
       }
     }
 
@@ -365,7 +394,13 @@ export class MatchSim {
     // ---------------------------------------------------------- tackles
     if (b.mode === 'held' && carrier && b.holderId === carrier.id) {
       this.tryTackles(carrier, dt, human);
+      if (b.mode !== 'held' || b.holderId !== carrier.id) {
+        carrier.disposalWindup = null;
+      }
     } else {
+      for (const p of s.players) {
+        if (p.disposalWindup) p.disposalWindup = null;
+      }
       this.tackleProbe.record('noCarrier');
       this.observeCommitReset('noCarrier');
       this.cpuTackleTimer = 0; this.cpuTacklerId = -1; this.cpuCarrierId = -1;
@@ -808,31 +843,57 @@ export class MatchSim {
     }
   }
 
+  private executeAiWindup(p: PlayerState): void {
+    const w = p.disposalWindup;
+    p.disposalWindup = null;
+    if (!w) return;
+    const s = this.engine.state;
+    const b = s.ball;
+    if (b.mode !== 'held' || b.holderId !== p.id) return;
+    this.kickGraceId = p.id;
+    this.kickGraceT = 0.85;
+    if (w.kind === 'handball') {
+      this.engine.onKick(p.id, { handball: true });
+      launchHandball(b, p.x, 1.1, p.z, w.aimX, w.aimZ, w.power, this.rng);
+      this.runSinceBounce = 0;
+      return;
+    }
+    const setShot = s.phase === 'freeKick' && s.freeKick?.isSetShot;
+    const goalX = attackGoalX(p.team);
+    const dist = setShot ? Math.hypot(goalX - p.x, p.z) : 40;
+    const acc = p.stats.kicking * (this.difficulty === 'afl' ? 0.9 : this.difficulty === 'club' ? 0.8 : 0.68);
+    const power = setShot ? Math.min(1, 0.55 + dist / 95) : w.power;
+    this.engine.onKick(p.id);
+    launchKick(b, p.x, 1.15, p.z, w.aimX, w.aimZ, power, acc, this.rng);
+    this.runSinceBounce = 0;
+  }
+
   private tryAiActions(p: PlayerState, intent: AiIntent, ctx: AiContext): void {
     const s = this.engine.state;
     const b = s.ball;
     const isCarrier = b.mode === 'held' && b.holderId === p.id;
     if (!isCarrier) return;
-    if (intent.wantHandball || intent.wantKick) {
-      this.kickGraceId = p.id;
-      this.kickGraceT = 0.85;
-    }
 
     if (intent.wantHandball) {
-      this.engine.onKick(p.id, { handball: true });
-      launchHandball(b, p.x, 1.1, p.z, intent.aimX, intent.aimZ, 0.6, this.rng);
-      this.runSinceBounce = 0;
+      p.disposalWindup = {
+        kind: 'handball',
+        remaining: AI_DISPOSAL_WINDUP_S.handball,
+        duration: AI_DISPOSAL_WINDUP_S.handball,
+        aimX: intent.aimX,
+        aimZ: intent.aimZ,
+        power: 0.6,
+      };
       return;
     }
     if (intent.wantKick && (this.liveTime > 0.45 || s.phase === 'kickIn' || (s.phase === 'freeKick' && s.freeKick?.isSetShot))) {
-      const setShot = s.phase === 'freeKick' && s.freeKick?.isSetShot;
-      const goalX = attackGoalX(p.team);
-      const dist = setShot ? Math.hypot(goalX - p.x, p.z) : 40;
-      const acc = p.stats.kicking * (this.difficulty === 'afl' ? 0.9 : this.difficulty === 'club' ? 0.8 : 0.68);
-      const power = setShot ? Math.min(1, 0.55 + dist / 95) : intent.power;
-      this.engine.onKick(p.id);
-      launchKick(b, p.x, 1.15, p.z, intent.aimX, intent.aimZ, power, acc, this.rng);
-      this.runSinceBounce = 0;
+      p.disposalWindup = {
+        kind: 'kick',
+        remaining: AI_DISPOSAL_WINDUP_S.kick,
+        duration: AI_DISPOSAL_WINDUP_S.kick,
+        aimX: intent.aimX,
+        aimZ: intent.aimZ,
+        power: intent.power,
+      };
     }
     void ctx;
   }

@@ -14,6 +14,7 @@
 #include "release_visual.h"
 #include "capture_harness.h"
 #include "meshy_clips.h"
+#include "gaelic_motion_traj.h"
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
@@ -70,7 +71,9 @@ enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
        C_KEEPER_HIGH_CATCH, C_KEEPER_SCOOP, C_KEEPER_IDLE,
        /* v11.42: optional slots for the Meshy clips in meshy_clips.h (names filled by initClipNames) */
        C_MZ_0, C_MZ_SHOOT_POINT = C_MZ_0 + 9, C_MZ_LOW_KICK = C_MZ_0 + 10, C_MZ_LEAP_CATCH = C_MZ_0 + 11,
-       C_MZ_LAST = C_MZ_0 + 15, C_COUNT };
+       C_MZ_LAST = C_MZ_0 + 15,
+       C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR,
+       C_COUNT };
 #define C_REQUIRED C_MZ_0     /* clips the player must have; the Meshy slots are optional */
 static const char *CLIP_NAMES[C_COUNT] = {
     "run", "drop_kick", "catch", "idle", "kick_run", "hand_pass", "kick_out", "solo",
@@ -135,6 +138,11 @@ static void initClipNames(void)
         if (k == C_MZ_SHOOT_POINT && i >= MESHY_ACTION_COUNT) CLIP_NAMES[k] = "mz_shoot_point";
         else if (k == C_MZ_LOW_KICK && i >= MESHY_ACTION_COUNT) CLIP_NAMES[k] = "mz_low_kick_pass";
         else if (k == C_MZ_LEAP_CATCH && i >= MESHY_ACTION_COUNT) CLIP_NAMES[k] = "mz_leap_catch";
+        else if (k == C_MZ_SPRINT) CLIP_NAMES[k] = "mz_sprint";
+        else if (k == C_MZ_CARRY) CLIP_NAMES[k] = "mz_carry";
+        else if (k == C_MZ_SIDESTEP) CLIP_NAMES[k] = "mz_sidestep";
+        else if (k == C_MZ_STOP) CLIP_NAMES[k] = "mz_stop";
+        else if (k == C_MZ_CHANGE_DIR) CLIP_NAMES[k] = "mz_change_direction";
         if (k == C_MZ_LAST && i >= MESHY_ACTION_COUNT && lowKickReview)
             CLIP_NAMES[k] = "mz_low_kick_pass";
     }
@@ -515,7 +523,22 @@ static int motionFeatures(int clip, int frame, float out[MM_DIMS])
 }
 
 static const int motionClips[] = { C_IDLE, C_JOG, C_RUN, C_SIDESTEP, C_RUN_BALL };
+static const int extraMotionClips[] = { C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR };
 #define MOTION_RAYLIB_VERSION ((RAYLIB_VERSION_MAJOR << 16) | (RAYLIB_VERSION_MINOR << 8) | RAYLIB_VERSION_PATCH)
+
+static int motionFeaturesFull(int clip, int frame, float out[AM_DIMENSIONS])
+{
+    ModelAnimation *a;
+    int n;
+    float u;
+    if (!motionFeatures(clip, frame, out)) return 0;
+    a = animFor(clip);
+    n = ANIM_FRAMES(*a) - 1;
+    u = n > 0 ? (float)frame / (float)n : 0.0f;
+    gaelic_fill_authored_trajectory(CLIP_NAMES[clip], u, out + MM_DIMS);
+    return 1;
+}
+
 /* Reject structurally valid but incompatible row layouts before they can be used. */
 static int motionCacheMatchesModel(void)
 {
@@ -527,6 +550,19 @@ static int motionCacheMatchesModel(void)
             if (row >= motionDb.count || motionDb.rows[row].clip != clip ||
                 fabsf(motionDb.rows[row].time - frame / ANIM_FPS) > 1e-5f) return 0;
             ++row;
+        }
+    }
+    if (useMeshy) {
+        for (unsigned i = 0; i < sizeof(extraMotionClips)/sizeof(extraMotionClips[0]); ++i) {
+            int clip = extraMotionClips[i];
+            if (clipIdx[clip] < 0) continue;
+            int n = ANIM_FRAMES(*animFor(clip)) - 1;
+            if (n < 3) continue;
+            for (int frame = 0; frame < n; frame += 3) {
+                if (row >= motionDb.count || motionDb.rows[row].clip != clip ||
+                    fabsf(motionDb.rows[row].time - frame / ANIM_FPS) > 1e-5f) return 0;
+                ++row;
+            }
         }
     }
     if (row != motionDb.count) return 0;
@@ -549,6 +585,7 @@ static int motionCacheMatchesModel(void)
 
 static void buildMotionDatabase(const char *cachePath)
 {
+    int authoredTrajRows = 0;
     mm_init(&motionDb); ga_action_db_init(&actionDb); motionReady = 0; actionReady = 0; actionCacheLoaded = 0;
     if (!motionMatching || boneFootL < 0 || boneFootR < 0) return;
     if (cachePath && mm_cache_load(cachePath, playerGlb, MOTION_RAYLIB_VERSION, &motionDb, &actionDb) && motionCacheMatchesModel()) {
@@ -565,15 +602,31 @@ static void buildMotionDatabase(const char *cachePath)
         int clip = motionClips[i], n = ANIM_FRAMES(*animFor(clip)) - 1;
         if (n < 3) { TraceLog(LOG_WARNING, "GAME: short motion clip; using original selector"); return; }
         for (int frame = 0; frame < n; frame += 3) {
-            float f[MM_DIMS];
-            if (!motionFeatures(clip, frame, f) || !mm_add(&motionDb, clip, frame / ANIM_FPS, f)) {
+            float full[AM_DIMENSIONS];
+            if (!motionFeaturesFull(clip, frame, full) || !mm_add_trajectory(&motionDb, clip, frame / ANIM_FPS, full)) {
                 TraceLog(LOG_WARNING, "GAME: invalid motion poses; using original selector"); return;
             }
         }
     }
+    if (useMeshy) {
+        for (unsigned i = 0; i < sizeof(extraMotionClips)/sizeof(extraMotionClips[0]); ++i) {
+            int clip = extraMotionClips[i];
+            if (clipIdx[clip] < 0) continue;
+            int n = ANIM_FRAMES(*animFor(clip)) - 1;
+            if (n < 3) continue;
+            for (int frame = 0; frame < n; frame += 3) {
+                float full[AM_DIMENSIONS];
+                if (!motionFeaturesFull(clip, frame, full) || !mm_add_trajectory(&motionDb, clip, frame / ANIM_FPS, full)) {
+                    TraceLog(LOG_WARNING, "GAME: invalid authored-trajectory motion poses; skipping %s", CLIP_NAMES[clip]);
+                    break;
+                }
+                ++authoredTrajRows;
+            }
+        }
+    }
     motionReady = mm_finalize(&motionDb);
-    if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, trajectory=%s)",
-                              motionDb.count, trajectoryMatch ? "on" : "off");
+    if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, authored_traj=%d, trajectory=%s)",
+                              motionDb.count, authoredTrajRows, trajectoryMatch ? "on" : "off");
 }
 
 /* Choose an entry frame of the already-legal gait on transition. */
