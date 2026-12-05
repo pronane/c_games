@@ -50,7 +50,7 @@ export interface Teams {
 
 export type PlayerAnim =
   | 'idle' | 'walk' | 'run' | 'sprint' | 'run_ball' | 'kick' | 'handball'
-  | 'tackle' | 'mark_jump' | 'celebrate' | 'hit_deck';
+  | 'tackle' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck';
 
 /** All nine Sprite Forge appearances (v0..v8) — squad variety over download size. */
 const VARIANT_PREFIXES = ['v0_', 'v1_', 'v2_', 'v3_', 'v4_', 'v5_', 'v6_', 'v7_', 'v8_'];
@@ -66,6 +66,8 @@ const CLIP_ALIASES: Record<string, string> = {
   handball: 'hand_pass',
   tackle: 'tackle_reach',
   mark_jump: 'catch',
+  mark_speccy: 'catch',
+  pickup: 'pickup',
   celebrate: 'celebrate_jump',
   hit_deck: 'knocked_down',
 };
@@ -300,11 +302,12 @@ export function playAnim(view: PlayerView, anim: PlayerAnim, fade = 0.18): void 
   view.current = anim;
 }
 
-/** Gait / disposal intent + contact countdown for the motion engine (#692). */
+/** Gait / disposal intent + contact countdown for the motion engine (#675 / #692). */
 export function pickDisposalTiming(
   p: PlayerState,
   ball: { holderId: number | null },
   celebrating: boolean,
+  humanKickCharge = 0,
 ): { intent: import('../motion').PlayerIntent; secondsUntilContact: number } {
   if (celebrating) return { intent: 'celebrate', secondsUntilContact: -1 };
   if (p.disposalWindup && ball.holderId === p.id && p.disposalWindup.remaining > 0) {
@@ -313,8 +316,88 @@ export function pickDisposalTiming(
       secondsUntilContact: Math.max(0.01, p.disposalWindup.remaining),
     };
   }
+  if (humanKickCharge > 0 && ball.holderId === p.id) {
+    const t = Math.min(1, Math.max(0, humanKickCharge));
+    return {
+      intent: 'shoot',
+      secondsUntilContact: Math.max(0.06, 0.28 * (1 - t * 0.72)),
+    };
+  }
   const speed = Math.hypot(p.vx, p.vz);
   return { intent: speed > 6.2 ? 'sprint' : 'move', secondsUntilContact: -1 };
+}
+
+/** Pre-contact approach timing for airborne marks and ground scoops (#675 / #692). */
+export function pickApproachTiming(
+  p: PlayerState,
+  state: Pick<MatchState, 'ball' | 'players'>,
+): { ballState: import('../motion/clipMeta').BallState; intent: import('../motion').PlayerIntent; secondsUntilContact: number } | null {
+  const b = state.ball;
+  if (b.mode !== 'loose' || p.onBench) return null;
+  const dist = Math.hypot(b.x - p.x, b.z - p.z);
+  const aerialCandidate = b.y >= 1.25 && b.y <= 3.8 && b.vy <= 6.5 && dist <= 3.2;
+  const groundCandidate = b.y < 1.15 && dist <= 2.4 && Math.hypot(b.vx, b.vz) < 12;
+  if (!aerialCandidate && !groundCandidate) return null;
+
+  let minDist = dist;
+  for (const other of state.players) {
+    if (other.onBench || other.id === p.id) continue;
+    const d = Math.hypot(b.x - other.x, b.z - other.z);
+    if (d < minDist) minDist = d;
+  }
+  if (dist > minDist + 0.45) return null;
+
+  const closing = Math.max(aerialCandidate ? 3.5 : 3.0, Math.hypot(p.vx - b.vx, p.vz - b.vz));
+  const eta = dist / closing;
+  if (aerialCandidate && eta <= 0.45) {
+    return {
+      ballState: 'Aerial',
+      intent: b.y > 2.05 ? 'dive' : 'trap',
+      secondsUntilContact: Math.max(0.05, eta),
+    };
+  }
+  if (groundCandidate && eta <= 0.35) {
+    return {
+      ballState: 'Approaching',
+      intent: 'none',
+      secondsUntilContact: Math.max(0.05, eta),
+    };
+  }
+  return null;
+}
+
+/** Sample rendered contact bone (`hand_r` / `foot_r`, with optional drop blend) in world space. */
+export function getPlayerContactBoneWorldPos(
+  view: PlayerView | undefined,
+  kind: 'carry' | 'handball' | 'kick',
+  kickDropBlend = 0,
+): { x: number; y: number; z: number } | null {
+  if (!view) return null;
+  view.root.updateMatrixWorld(true);
+  const hand = view.root.getObjectByName('hand_r');
+  const foot = view.root.getObjectByName('foot_r');
+  if (kind === 'kick') {
+    if (foot && kickDropBlend >= 0.999) {
+      const wp = foot.getWorldPosition(new THREE.Vector3());
+      return { x: wp.x, y: wp.y + 0.10, z: wp.z };
+    }
+    if (hand && foot && kickDropBlend > 0) {
+      const h = hand.getWorldPosition(new THREE.Vector3());
+      const f = foot.getWorldPosition(new THREE.Vector3());
+      f.y += 0.10;
+      h.lerp(f, Math.min(1, Math.max(0, kickDropBlend)));
+      return { x: h.x, y: h.y, z: h.z };
+    }
+    if (foot) {
+      const wp = foot.getWorldPosition(new THREE.Vector3());
+      return { x: wp.x, y: wp.y + 0.10, z: wp.z };
+    }
+  }
+  if (hand) {
+    const wp = hand.getWorldPosition(new THREE.Vector3());
+    return { x: wp.x, y: wp.y, z: wp.z };
+  }
+  return null;
 }
 
 /** Gait intent for the motion engine (one-shot actions force their clip instead). */
@@ -382,7 +465,8 @@ export function syncPlayerViews(
   targets: TargetRings = { mode: 'none', handId: -1, kickId: -1 },
   flash: SwitchFlash = { id: -1, remaining: 0 },
   camera?: THREE.Camera,
-  lodDistances: [number, number] = LOD_DISTANCES.high
+  lodDistances: [number, number] = LOD_DISTANCES.high,
+  humanKickCharge = 0,
 ): void {
   const now = performance.now() / 1000;
   for (const p of state.players) {
@@ -446,9 +530,20 @@ export function syncPlayerViews(
     if (view.motion) {
       // Arena Motion Engine path: engine selects clip + phase every frame.
       const celebratingThis = celebrating && b.holderId === p.id;
-      const { intent, secondsUntilContact } = pickDisposalTiming(p, b, celebratingThis);
+      const disposal = pickDisposalTiming(p, b, celebratingThis, p.id === controlledId ? humanKickCharge : 0);
+      let ballState = pickBallState(p, b);
+      let intent = disposal.intent;
+      let secondsUntilContact = disposal.secondsUntilContact;
+      if (secondsUntilContact <= 0 && !celebratingThis && b.mode === 'loose') {
+        const approach = pickApproachTiming(p, state);
+        if (approach) {
+          ballState = approach.ballState;
+          intent = approach.intent;
+          secondsUntilContact = approach.secondsUntilContact;
+        }
+      }
       void pickIntent;
-      view.motion.update(dt, p, pickBallState(p, b), intent, secondsUntilContact);
+      view.motion.update(dt, p, ballState, intent, secondsUntilContact);
     } else {
       // Legacy path: hand-written anim names + crossfade.
       const anim = chooseAnim(p, view, b, false, celebrating);
