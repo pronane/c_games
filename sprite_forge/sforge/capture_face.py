@@ -385,7 +385,7 @@ def fit_face_photo(fitter, photo, log=print, lam=PHOTO_LAM, iters=4):
 
 
 # ------------------------------------------------------------------ 5 a close-up photo of the face (optional)
-def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2, hull_grow=0.0):
+def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2, hull_grow=0.0, flat_base=False):
     """paint a close-up photo of the face (phone, front-on, even light) onto the face of the texture `tex`
     (the atlas from capture_texture.bake, mesh = (Mesh, skinning) or None for the bare body). The photo's head pose
     comes from its landmarks against the fitted face; its colours are matched to the video's texture where they
@@ -463,6 +463,12 @@ def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2, hull_grow=0.0)
     gain = np.clip(np.median(old[sel] + 1, 0) / (np.median(col[sel] + 1, 0)), 0.6, 1.6)   # the video's colour
     new = np.clip(col * gain, 0, 255)
     out = tex.copy()
+    if flat_base:
+        # (v11.50, portraits) the face under the paint came from a different, low-resolution photo whose features
+        # never line up with the portrait's: blending the two drew double eyes and mouths. Under the feathered edge
+        # the base is the face's own median skin instead, so only one set of features exists
+        skin = np.median(new[sel], 0)
+        old = np.where((w > 0.02)[:, None], skin[None, :], old)
     out[rr, cc] = np.clip(old * (1 - w[:, None]) + new * w[:, None], 0, 255).astype(np.uint8)
     px = np.ptp(x[:, 0])
     log("face photo: %s, face %d px wide (the video's best: ~%d px), landmark error %.1f%%, %d face texels painted" % (

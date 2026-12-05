@@ -265,7 +265,7 @@ def build(body_photo, portrait, out_root, name, height_m=1.80, tex_res=2048, fac
     tex = CP.fill_unseen(f, tex, cov, tex_res, log=log)
     painted = None
     if face is not None:
-        tex, painted = CFA.paint_photo(f, tex, None, portrait, log=log, hull_grow=PAINT_HULL_GROW)
+        tex, painted = CFA.paint_photo(f, tex, None, portrait, log=log, hull_grow=PAINT_HULL_GROW, flat_base=True)
     sh = f.bm.shape(f.mac, f.sl, height_m)
     Pst, _, _ = sh.pose(f.dirs)
     outd = os.path.join(d, "out")

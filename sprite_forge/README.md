@@ -69,9 +69,20 @@ portrait its own camera (a portrait lens), its own head pose by PnP, and runs th
    so the cheeks and jaw sides come from the portrait, not the low-resolution body photo.
 5. GLB / FBX / OBJ, a turntable, and `NAME_face.jpg` (front and three-quarter head renders for look QA).
 
-First person, sp004 (5 Dec 2026): landmark error 1.6% → 0.6% of the face width, silhouette IoU 0.86, and 15,852
-face texels painted from a 357 px-wide face. The head reads as the person in the portrait. Still open: the jaw
-sides keep the beard and hair's dark colour, and the nostrils paint too dark.
+Under the paint, the face baked from the body photo is replaced by the portrait's own median skin (`flat_base`).
+Blending the two faces drew doubled eyes and mouths, because the low-resolution body-photo face never lines up with
+the portrait.
+
+First batch (5 Dec 2026): all 10 people whose photos passed QA were built, at 1024 px textures on 2 CPUs, about
+4 minutes each.
+- Landmark error after the fit: 0.7-1.1% of the face width.
+- Silhouette IoU: 0.86-0.90.
+- About 15,000 face texels painted per head.
+
+Each head reads as its portrait. Still open:
+- Scalps take the backdrop or hair colour as flat blocks; Arena's hair cards cover them.
+- Some colour banding on the jaw sides in three-quarter views.
+- The nostrils paint too dark.
 
 **Setup note:** the face sliders need MakeHuman's modifier targets (`modifier_targets.npz`, from the MakeHuman
 wheel: `mhlib.setup_full`). `human --setup --from-git` fetches only the macro targets, and with it every face
