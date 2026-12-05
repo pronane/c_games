@@ -54,6 +54,28 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.48: Arena FC's broadcast lens and lighting headroom in look QA (fed back from Arena FC)
+
+Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
+
+* **`arena_broadcast` look shot.** Arena's main camera is now a telephoto: 24 m up, 34 m back, a 28 degree lens.
+  `sforge.lookrender` has the lens as `ARENA_BROADCAST`, and `soccer_qa.look_shots` renders an extra
+  `arena_broadcast` shot. This is the 480x270 centre crop of the 1080p game frame, so an identity is judged at the
+  pixels it really gets in a match: a 1.82 m player is 8.9% of the frame height, about 96 px
+  (`lookrender.arena_screen_fraction`). Detail that doesn't survive this shot won't be seen in gameplay.
+* **Lighting headroom for kit and skin albedo.** Arena's day grade exposes at 2.2, and glow starts at an exposed
+  luminance of 3.0. Fabric is safe at Sprite Forge's usual albedo (a white sock at ~0.8 albedo, square to the sun,
+  is ~2.4). Base colours brighter than ~0.9 albedo will bloom in sunlight, so keep whites at or below 0.85.
+* **In-stadium close-ups.** Arena's `--player-shot K [--player-shot-face]` frames match player K inside the stadium,
+  under the match's sun, sky and grade. Use it, not `--rigshot`'s bare plane, when judging a look against FC 25
+  close-ups.
+* **Foot plants: what the runtime does with them.** In Arena, a planted foot stays pinned until the body is 22 cm
+  away from it. It then takes a re-planting step onto the clip's foot and locks again inside the same plant window:
+  a lifted 0.2 s step when standing, a 0.09 s catch-up when running. Clips with long plant windows while the root
+  drifts (idle and settle clips, strafes played on a diagonal) will step rather than skate. Their plant windows
+  should still cover only frames where the foot is really still. `--gameplay-report` lists the clips whose plants
+  the lock misses most (`plant_missed_by_clip`); that list is the queue for clip clean-up here.
+
 ## New in v11.47: stock football footage to moves, kept out of ML training (Mixkit)
 
 * `sforge.matchcapture` passes the footage licence's `ml_training` into every move's licence record (it was dropped,
