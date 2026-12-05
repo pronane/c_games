@@ -129,7 +129,7 @@ static ModelAnimation *anims;
 static int animCount;
 static int clipIdx[C_COUNT];
 static int useMeshy = 1;      /* --no-meshy: keep the original clips for every action */
-static int lowKickReview, kickShiftReview, kickStrikeReview;
+static int lowKickReview, kickShiftReview;
 static void initClipNames(void)
 {
     for (int k = C_MZ_0; k < C_COUNT; k++) {
@@ -189,16 +189,6 @@ static void applyKickTakePolicy(void)
 {
     if (!runningKickSaved) return;
     if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
-    /* #646 contact review: in kick_run the strike (lowest kicking foot in the forward
-     * swing) is 0.083 s of clip before the canonical 0.360 s release, so the ball
-     * currently leaves while that foot is ~0.88 m up. Playing the same window 0.083 s
-     * earlier puts the strike on the release. Review-only until the capture is signed
-     * off; tools/kick_release_audit.py --brief measures both windows. */
-    if (kickStrikeReview && ACTION_CLIPS[GAME_ACT_KICK].clip == C_KICK_RUN) {
-        ACTION_CLIPS[GAME_ACT_KICK].start -= 0.083f;
-        if (ACTION_CLIPS[GAME_ACT_KICK].start < 0.0f) ACTION_CLIPS[GAME_ACT_KICK].start = 0.0f;
-        ACTION_CLIPS[GAME_ACT_KICK].end -= 0.083f;
-    }
 }
 static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1, boneNeck = -1;
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
@@ -5514,7 +5504,7 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         scenarioCarry(0, me, 70.0f, 42.0f);
         kickReviewReleases = 0; kickReviewStarted = 0;
         printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f window=%.4f-%.4f rate=%.3f\n",
-               ACTION_CLIPS[GAME_ACT_KICK].clip < C_MZ_0 ? (kickStrikeReview ? "strike" : "legacy") :
+               ACTION_CLIPS[GAME_ACT_KICK].clip < C_MZ_0 ? "legacy" :
                (ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" :
                 (kickShiftReview ? "shift" : "meshy")),
                game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK),
@@ -6022,8 +6012,6 @@ int main(int argc, char **argv)
     lowKickReview = shotsMotion && getenv("GF_KICK_REVIEW") && lowReview && strcmp(lowReview, "1") == 0;
     const char *shiftReview = getenv("GF_KICK_REVIEW_SHIFT");
     kickShiftReview = shotsMotion && getenv("GF_KICK_REVIEW") && shiftReview && strcmp(shiftReview, "1") == 0;
-    const char *strikeReview = getenv("GF_KICK_REVIEW_STRIKE");
-    kickStrikeReview = shotsMotion && getenv("GF_KICK_REVIEW") && strikeReview && strcmp(strikeReview, "1") == 0;
     initClipNames();
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
     if (FileExists(playerGlb)) {
@@ -6501,6 +6489,18 @@ int main(int argc, char **argv)
                         ++kickReviewReleases;
                         printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
                                frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
+                        /* #646: where the boot actually is when the ball leaves. The pose is the
+                         * one drawn on the previous frame (poses are built at draw time), so label
+                         * it as a proxy; the sim never reads these numbers. */
+                        const AnimState *ks = &as[9];
+                        int kfoot = actionFoot[GAME_ACT_KICK];
+                        if (ks->poseValid && kfoot >= 0) {
+                            Vector3 at = boneWorld(ks, kfoot, p->x, p->z, poseYaw(ks, p));
+                            printf("KICK_REVIEW strike clip=%d foot_y=%.3f foot_to_ball_m=%.3f (previous_frame_proxy)\n",
+                                   ks->poseClip, at.y, Vector3Distance(at, ballDrawPos));
+                        } else {
+                            printf("KICK_REVIEW strike pose unavailable\n");
+                        }
                         fflush(stdout);
                     }
                 }

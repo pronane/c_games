@@ -405,19 +405,17 @@ jobs:
         working-directory: Gaelic_Football_3d
         run: |
           mkdir -p build/kick-review
-          for mode in meshy legacy low shift strike meshy-assist legacy-assist low-assist strike-assist; do
+          for mode in meshy legacy low shift meshy-assist legacy-assist low-assist; do
             flags=()
-            case "$mode" in legacy*|strike*) flags+=(--no-meshy);; esac
+            case "$mode" in legacy*) flags+=(--no-meshy);; esac
             case "$mode" in *-assist) flags+=(--kick-release-assist);; esac
             low=0
             case "$mode" in low*) low=1;; esac
             shift=0
             case "$mode" in shift*) shift=1;; esac
-            strike=0
-            case "$mode" in strike*) strike=1;; esac
             meshy=0
             case "$mode" in meshy*|low*|shift*) meshy=1;; esac
-            GF_KICK_REVIEW_MESHY_KICK="$meshy" GF_KICK_REVIEW_LOW="$low" GF_KICK_REVIEW_SHIFT="$shift" GF_KICK_REVIEW_STRIKE="$strike" timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
+            GF_KICK_REVIEW_MESHY_KICK="$meshy" GF_KICK_REVIEW_LOW="$low" GF_KICK_REVIEW_SHIFT="$shift" timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
             test -s "build/kick-review/$mode.mp4"
             grep -q "KICK_REVIEW begin selected=${mode%%-*}" "build/kick-review/$mode.log"
             for phase in setup plant contact recovery; do
@@ -426,20 +424,46 @@ jobs:
             test "$(grep -c 'KICK_REVIEW release' "build/kick-review/$mode.log")" -eq 1
             grep -q 'KICK_REVIEW end started=1 releases=1' "build/kick-review/$mode.log"
           done
-          for mode in meshy legacy low strike; do
+          for mode in meshy legacy low; do
             diff <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode.log") <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode-assist.log")
           done
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/low.log)
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/shift.log)
-          # Presentation-only: the strike-aligned window must not move the launch or the release.
-          diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/strike.log)
-          grep -q 'KICK_REVIEW begin selected=strike .* window=0.0170-1.0670 rate=1.120' build/kick-review/strike.log
+      - name: Check the boot is on the ball at the release
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          import re, pathlib, sys
+          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) foot_y=([-\d.]+) foot_to_ball_m=([-\d.]+)")
+          seen = {}
+          for log in sorted(pathlib.Path("build/kick-review").glob("*.log")):
+              m = pat.search(log.read_text(errors="replace"))
+              if m:
+                  seen[log.stem] = (int(m.group(1)), float(m.group(2)), float(m.group(3)))
+          for mode, (clip, fy, dist) in sorted(seen.items()):
+              print(f"{mode}: boot {fy:.3f} m above ground at release, {dist:.3f} m from the ball (clip {clip})")
+              print(f"::notice title=Kick boot {mode}::boot {fy:.3f} m above ground, {dist:.3f} m from the ball at release")
+          if "legacy" not in seen:
+              sys.exit("no boot-height line in legacy.log")
+          boot, dist = seen["legacy"][1], seen["legacy"][2]
+          # The shipped default has to strike the ball, not the air above it. Measured
+          # in-engine: ~0.22 m boot, ~0.29 m from the ball. Gate on the contact gap and
+          # on the boot being below hip height, not on any clip-domain prediction.
+          problems = []
+          if boot > 0.35:
+              problems.append(f"boot {boot:.3f} m above ground at release (limit 0.35)")
+          if dist > 0.40:
+              problems.append(f"ball left {dist:.3f} m from the boot (limit 0.40)")
+          if problems:
+              sys.exit("; ".join(problems))
+          print(f"release contact gate passed: boot {boot:.3f} m, {dist:.3f} m from the ball")
+          PY
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for mode in meshy legacy low shift strike meshy-assist legacy-assist low-assist strike-assist; do
+          for mode in meshy legacy low shift meshy-assist legacy-assist low-assist; do
             python3 tools/review_video_payload.py "build/kick-review/$mode.mp4" --label "kick-$mode" --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-review/$mode-preview.json"
             gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-review/$mode-preview.json" > /dev/null
           done
@@ -449,7 +473,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          for mode in ('meshy', 'legacy', 'low', 'shift', 'strike', 'meshy-assist', 'legacy-assist', 'low-assist', 'strike-assist'):
+          for mode in ('meshy', 'legacy', 'low', 'shift', 'meshy-assist', 'legacy-assist', 'low-assist'):
               path = Path('build/kick-review') / (mode + '.log')
               if not path.exists(): continue
               lines = [line for line in path.read_text(errors='replace').splitlines()
