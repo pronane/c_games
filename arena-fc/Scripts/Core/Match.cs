@@ -1621,6 +1621,8 @@ public sealed partial class MatchEngine
                     Shoot(p, power);
                     return;
                 }
+                // #517: a runner on the last defender's shoulder: slip it in behind, into the box
+                if (Options.Pace == PaceProfile.Fc25 && distGoal < 36f && TrySlipThrough(p, goal)) return;
                 // Carriers with open grass ahead run with it; closed down at 2-9 m they move
                 // it on after a couple of touches (real median ~2 s on the ball).
                 float passRate = press == null || pd > 9f ? .012f : pd < 2.1f ? .20f : pd < 5f ? .07f : .03f;
@@ -1701,6 +1703,30 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                     };
                     p.RunType = 5;          // attacking the box
                     p.Target = spot;
+                    if (p.ActionTimer <= 0f) p.Action = "run";
+                    return;
+                }
+            }
+            // #517: ball in the last 40 m - the most advanced forward / midfielder goes and plays
+            // on the last defender's shoulder, level with the line (onside), split across the width of the
+            // box, ready for the ball in behind.  Before, with the carrier 22-32 m out there was ~0.6 of a
+            // team-mate in the box, so the only options were a shot from range or a pass back.
+            if (Options.Pace == PaceProfile.Fc25 && (p.Role == Role.Forward || p.Role == Role.Midfielder) && p.Index != ball.Owner
+                && Mx.FlatDist(cpl.Pos, aGoal) < 40f)
+            {
+                float myD = Mx.FlatDist(p.Pos, aGoal); int rank = 0;
+                foreach (var q in S.Players)
+                    if (q.Team == p.Team && q.Index != p.Index && q.Index != ball.Owner && !q.SentOff
+                        && (q.Role == Role.Forward || q.Role == Role.Midfielder) && Mx.FlatDist(q.Pos, aGoal) < myD) rank++;
+                if (rank < 1)
+                {
+                    float line = SecondLastDefenderX(p.Team);      // along the attack axis
+                    float ballX = ball.Pos.X * attack;
+                    float onside = MathF.Max(line, ballX) - 1.5f;  // a stride inside the line, ready to spin in behind
+                    float lane = (rank == 0 ? 1f : -1f) * (MathF.Abs(cpl.Pos.Z) > 4f ? -MathF.Sign(cpl.Pos.Z) : 1f) * Rng.Range(3f, 7f);
+                    float x = MathF.Min(onside, aGoal.X * attack - 6f);
+                    p.RunType = 5;
+                    p.Target = new Vector3(x * attack, 0, lane);
                     if (p.ActionTimer <= 0f) p.Action = "run";
                     return;
                 }
@@ -2387,6 +2413,20 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             worst = MathF.Max(worst, reach - perp);
         }
         return worst;
+    }
+
+    /// <summary>The second-last opponent of <paramref name="team"/>, as a coordinate along that team's attack.</summary>
+    private float SecondLastDefenderX(int team)
+    {
+        int attack = SideSign(team);
+        float a = float.MinValue, b = float.MinValue;
+        foreach (var q in State.Players)
+        {
+            if (q.Team == team || q.SentOff) continue;
+            float x = q.Pos.X * attack;
+            if (x > a) { b = a; a = x; } else if (x > b) b = x;
+        }
+        return b == float.MinValue ? 0f : b;
     }
 
     private bool IsOffside(PlayerState receiver, PlayerState passer)
@@ -3832,6 +3872,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                 GoalX = gx, GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
                 Goalkeeping = k.Spec.Goalkeeping, Height = k.Spec.Height, Pace = k.Spec.Pace,
                 Screen = screen, Deflected = ownTouch, CommittedSide = committed, OnTargetKnown = onTargetKnown,
+                ProfileReaction = Options.Pace == PaceProfile.Fc25 && !IsShootout ? FcKeeperReaction : 0f,
             };
             var j = KeeperModel.Judge(shot, Rng.Next(), Rng.Next(), Rng.Next());
             LastSaveJudgement = j;
@@ -3959,6 +4000,43 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             BlockedCrosses++;
             return;
         }
+    }
+
+    /// <summary>#517: the through ball into the box.  A team-mate attacking the box (RunType 5), onside, within
+    /// 25 m, with a clean lane to a spot 4-8 m beyond him - played now and then (per decision), more readily
+    /// when the carrier is being closed down.</summary>
+    private bool TrySlipThrough(PlayerState p, Vector3 goal)
+    {
+        int attack = SideSign(p.Team);
+        PlayerState? best = null; Vector3 bestSpot = default; float bestScore = 0f;
+        foreach (var q in State.Players)
+        {
+            if (q.Team != p.Team || q.Index == p.Index || q.IsKeeper || q.SentOff || q.RunType != 5) continue;
+            if (Options.Offside && IsOffside(q, p)) continue;
+            float d = Mx.FlatDist(p.Pos, q.Pos);
+            if (d < 6f || d > 25f) continue;
+            var spot = q.Pos + new Vector3(attack * Rng.Range(4f, 8f), 0, -q.Pos.Z * .15f);
+            spot.X = attack * MathF.Min(spot.X * attack, goal.X * attack - 4f);
+            if (Mx.FlatDist(spot, goal) > 18f) continue;
+            // the lane from the ball to the spot: no defender within reach of it
+            float risk = 0f; var a = p.Pos; var ab = Mx.Flat(spot - a); float len2 = Vector3.Dot(ab, ab);
+            foreach (var r in State.Players)
+            {
+                if (r.Team == p.Team || r.SentOff) continue;
+                float t = Mx.Clamp(Vector3.Dot(Mx.Flat(r.Pos - a), ab) / MathF.Max(1e-3f, len2), 0f, 1f);
+                float off = Mx.FlatDist(r.Pos, a + ab * t);
+                if (off < 2.2f + 1.2f * t) { risk = 1f; break; }
+            }
+            if (risk > 0f) continue;
+            float score = 1f / (1f + Mx.FlatDist(spot, goal) * .05f);
+            if (score > bestScore) { bestScore = score; best = q; bestSpot = spot; }
+        }
+        if (best == null) return false;
+        var press = NearestOpponent(p, out float pd);
+        float rate = press != null && pd < 3f ? .15f : .05f;
+        if (Rng.Next() > rate) return false;
+        PassTo(p, best, 17f, true, false, bestSpot);
+        return true;
     }
 
     private bool IsShotAtKeeper(PlayerState k)
@@ -4467,6 +4545,8 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
     public readonly int[] ShotsByKind = new int[11], GoalsByKind = new int[11];
     /// <summary>Diagnostics: shots blocked by outfield players this match (#517).</summary>
     public int BlockedShots, BlockedCrosses;
+    /// <summary>#517: FC 25 pace - keepers react this much later (s) than at real pace.</summary>
+    public const float FcKeeperReaction = .045f;
     private int _lastShotKind = -1;
 
     private static ShotKind KindOf(ShotType t) => t switch

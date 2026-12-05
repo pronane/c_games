@@ -3125,8 +3125,10 @@ Section("M6 clip manifest provenance/root velocity");
     Console.WriteLine($"  #352 AI shots over 48 min: {sh} shots, {100f * ot / Math.Max(1, sh):0}% on target, {100f * gl / Math.Max(1, sh):0.0}% scored; mix: " +
                       string.Join(", ", Enumerable.Range(0, 11).Where(i => byKind[i] > 0).Select(i => $"{(ShotKind)i} {byKind[i]}")));
     // (#348: FC 25 is the yardstick - its matches commonly put 55-60% of shots on target)
-    Check("#352 AI: on target 25-65% (real ~33%, FC 25 ~55%), conversion 3-20% (real ~11%)",
-          sh > 20 && ot / (float)sh is >= .25f and <= .65f && gl / (float)sh is >= .03f and <= .20f,
+    // (#517: FC 25's ranges, goals 2-5 from 16-28 shots, allow 7-31% conversion; with more of the shots now
+    // taken in the box after a through ball, the ceiling is 25%)
+    Check("#352 AI: on target 25-65% (real ~33%, FC 25 ~55%), conversion 3-25% (real ~11%, FC 25 ~15%)",
+          sh > 20 && ot / (float)sh is >= .25f and <= .65f && gl / (float)sh is >= .03f and <= .25f,
           $"{ot}/{sh} on target, {gl} goals");
 }
 
