@@ -710,6 +710,9 @@ def licence_record(models_used, footage_licence):
         source_url=footage_licence.get("url", ""),
         redistribution=footage_licence.get("redistribution", "yes"),
         attribution=footage_licence.get("attribution", ""),
+        # may ML models be trained on moves made from this footage? (motiontags.trainable reads it; stock
+        # footage whose terms forbid AI training is "no", and those moves stay out of #385's training set)
+        ml_training=footage_licence.get("ml_training", "unknown"),
         notes="Anonymous joint motion from match video (no images kept). Models: " +
               "; ".join("%s (%s)" % (reg[m]["name"], reg[m]["licence"]) for m in models_used),
     )

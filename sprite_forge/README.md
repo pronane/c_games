@@ -54,6 +54,19 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.47: stock football footage to moves, kept out of ML training (Mixkit)
+
+* `sforge.matchcapture` passes the footage licence's `ml_training` into every move's licence record (it was dropped,
+  so every match-video move read `unknown`). A move whose footage forbids AI training reads `ml_training = no`, and
+  `motiontags.training_set` leaves it out.
+* `game_packs/footage/mixkit_football.json`: the licence record for Mixkit's Stock Video Free License football clips
+  (`--footage-licence`). See LIBRARY_LICENSING.md for what that licence allows.
+* First run, 70 Free License football clips (720p, the minors / ball-only / Restricted clips left out), CPU, RTMDet-nano
+  + RTMPose-m + lifter_v1: 390 moves (46 strikes, 153 solo / juggling, 189 hand-pass detections, 2 run loops);
+  389 pass `tools/check_motion.py`, most with a foot-slide warning (`forge.py motion clean`). The moves are not
+  committed: their redistribution is the owner's call (public repo).
+* Test: `test_matchcapture` 26 (the `ml_training` passthrough, and `unknown` when the footage says nothing).
+
 ## New in v11.46: the FC 25 player look - Meshy surface maps, hair cards, Meshy boots, budgets and look QA (#546)
 
 Owner review of the close-ups said the players looked blotchy, with frazzled edges. The squad GLB had no normal maps,

@@ -129,6 +129,11 @@ with tempfile.TemporaryDirectory() as d:
 
 print("5 registry")
 reg = M.registry()["models"]
+lic = M.licence_record(["lifter_v1"], {"spdx": "LicenseRef-Mixkit-Stock-Video-Free", "ml_training": "no"})
+from sforge import motiontags as MT
+check("footage licence's ml_training reaches every move, and 'no' keeps it out of training",
+      lic["ml_training"] == "no" and MT.training_allowed(lic) == "no", str(lic.get("ml_training")))
+check("footage with no ml_training says 'unknown'", M.licence_record(["lifter_v1"], {})["ml_training"] == "unknown")
 check("every model has a licence and a file", all(m.get("licence") and m.get("file") for m in reg.values()))
 check("our own lifter is committed and registered", os.path.isfile(os.path.join(models, reg["lifter_v1"]["file"])))
 
