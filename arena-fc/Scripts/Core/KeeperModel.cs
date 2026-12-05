@@ -22,6 +22,9 @@ public struct KeeperShot
     public float Goalkeeping, Height, Pace;
     /// <summary>0..1: bodies between the ball and him when it was struck (a screened shot is seen late).</summary>
     public float Screen;
+    /// <summary>Extra reaction time (s) from the pace profile: FC 25's strikes are quicker off the boot and
+    /// its keepers beaten more often than real ones (#517).  0 at real-football pace.</summary>
+    public float ProfileReaction;
     /// <summary>The shot was deflected on the way (he set himself for another line).</summary>
     public bool Deflected;
     /// <summary>Penalty dive already committed: -1 / +1 = towards -Z / +Z, 0 = none.</summary>
@@ -98,7 +101,7 @@ public static class KeeperModel
         j.OnTarget = s.OnTargetKnown != 0 ? s.OnTargetKnown > 0
                    : OnTarget(s.Cross, s.GoalHalfWidth, s.GoalHeight, s.BallVel, planeToLine);
         bool set = Mx.Flat(s.KeeperVel).Length() < 2.2f;
-        j.Reaction = ReactionDelay(s.Goalkeeping, set, s.Screen, s.Deflected);
+        j.Reaction = ReactionDelay(s.Goalkeeping, set, s.Screen, s.Deflected) + s.ProfileReaction;
         float te = s.SinceStrike - j.Reaction;
         j.Required = RequiredReach(s.Cross, s.KeeperPos, s.Height);
         j.Reach = ReachAfter(te, s.Goalkeeping, s.Height, s.Pace);
