@@ -225,6 +225,8 @@ public static class RenderProfile
     public static float? MowOverride;
     /// <summary>--qa-turf-noise X, --qa-soft-noise X, --qa-line-soft X: turf.gdshader noise_amount / soft_noise / line_soft</summary>
     public static float? TurfNoise, TurfSoftNoise, TurfLineSoft;
+    /// <summary>--qa-fog X: scales the day/night fog density (0 = off); the blue fog over a 100 m pitch is a teal veil</summary>
+    public static float? FogScale;
 
     /// <summary>Lighting effects and the broadcast colour grade (D3) for the match environment.</summary>
     public static void ApplyEnvironment(Godot.Environment env, string lighting, DirectionalLight3D? sun)
@@ -256,6 +258,7 @@ public static class RenderProfile
         env.FogDensity = night ? .0003f : .00035f;
         env.FogAerialPerspective = .15f;
         env.FogSkyAffect = .2f;
+        if (FogScale is float fs) { env.FogDensity *= fs; env.FogEnabled = env.FogEnabled && fs > 0f; }
         env.SsaoEnabled = true;
         env.SsaoRadius = 1.2f;
         env.SsaoIntensity = Tier == RenderTier.Ultra ? 1.6f : 1.2f;
