@@ -56,7 +56,8 @@ def main(argv=None):
         swap = {}
         for m in j.get("materials", []):
             if m["name"] in images and "baseColorTexture" in m.get("pbrMetallicRoughness", {}):
-                swap[j["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]] = images[m["name"]]
+                raw = images[m["name"]]
+                swap[j["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]] = raw[0] if isinstance(raw, tuple) else raw
         image_filter = lambda k, im, raw: swap.get(k)
         print("skins swapped in place:", len(swap))
     n = T.replace_parts(args.squad, args.out, by_prefix, materials=materials, images=images, image_filter=image_filter)

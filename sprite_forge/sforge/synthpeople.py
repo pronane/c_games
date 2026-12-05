@@ -410,8 +410,9 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
         base = base * (1 - ms) + np.clip(col * (0.85 + 0.3 * (lum - 1)), 0, 255) * ms
     sel = m[..., 0] > .8
     out = np.clip(base * (1 - m) + b * m, 0, 255).astype(np.uint8)
-    buf = io.BytesIO(); Image.fromarray(out).save(buf, "PNG")
-    return buf.getvalue(), dict(gain=gain.round(3).tolist(), face_texels=int(sel.sum()))
+    # JPEG q97, 4:4:4: an opaque skin atlas at a fifth of the PNG's size (games re-encode skins as JPEG anyway)
+    buf = io.BytesIO(); Image.fromarray(out).save(buf, "JPEG", quality=97, subsampling=0)
+    return (buf.getvalue(), "image/jpeg"), dict(gain=gain.round(3).tolist(), face_texels=int(sel.sum()))
 
 
 def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, person=None):
