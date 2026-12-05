@@ -279,3 +279,195 @@ def build(body_photo, portrait, out_root, name, height_m=1.80, tex_res=2048, fac
                                         for k, v in files.items() if k != "rig"})
     json.dump(rep, open(os.path.join(outd, "report.json"), "w"), indent=1, default=float)
     return rep
+
+
+# ------------------------------------------------------------------------------------------------ squad (v11.51)
+# A built synthetic person -> a squad identity of a game's squad GLB (Arena FC / Gaelic Football 3D take their players
+# from one). The squad's MakeHuman bodies share MakeHuman's mesh: the template's body vertices are MakeHuman's own
+# (plus UV-seam copies) with glTF UVs = (u, 1 - v), so each one is matched to its MakeHuman vertex by UV and moved to
+# the person's fitted shape. Eyes, lashes and the hair shells follow the displacement of their nearest skin vertex.
+# The template's brow strips are dropped: the portrait painted the person's own brows.
+# Skin: the template's clean atlas (hands, torso, no clothes) colour-matched to the person, with the photographed face
+# blended in over the front of the head; the body photo's atlas carries the T-shirt and the backdrop round the scalp.
+HAIR_TEMPLATE = {"short": "v0", "textured": "v1", "fade": "v1", "slicked": "v0", "curly": "v6", "afro": "v6",
+                 "buzz": "v4", "shaved": "v4", "cornrows": "v4", "tied": "v3"}
+SKIN_BASE = "v0"            # the fairest squad skin: every tone is reached by darkening it (brightening a dark one clips)
+FACE_BLEND_BAND = .03
+EYE_MATERIAL = {"brown": "eyes_brown", "dark brown": "eyes_brown", "hazel": "eyes_brownlight", "green": "eyes_green",
+                "blue": "eyes_blue", "grey": "eyes_grey"}
+HAIR_RGB = {"black": (22, 18, 16), "dark brown": (45, 32, 24), "brown": (70, 48, 32), "light brown": (100, 72, 48),
+            "dark blond": (125, 98, 66), "blond": (170, 140, 95), "auburn": (110, 55, 32), "red": (140, 60, 30)}
+DROP_PARTS = ("brows", "beard", "facialhair")      # painted from the portrait instead (prefixes)
+
+
+def template_for(person):
+    """the squad identity whose hair is closest to the person's (the shell the hair cards grow from)"""
+    h = person["hair"]
+    for k, v in HAIR_TEMPLATE.items():
+        if k in h:
+            return v
+    return "v0"
+
+
+def _shape_of(glb):
+    """the fitted MakeHuman shape a build wrote (macros, sliders, height in the GLB's asset extras) -> Shape"""
+    from .capture_body import BodyModel
+    from .glbpack import read_glb
+    cap = read_glb(glb)[0]["asset"]["extras"]["capture"]
+    bm = BodyModel()
+    return bm, bm.shape(cap["macros"], cap["sliders"], cap["height_m"])
+
+
+def _uv_match(UV_tpl, bm):
+    """template body vertex -> MakeHuman vertex, by UV (glTF v = 1 - OBJ v); -> (index, max UV distance)"""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    q = UV_tpl.astype(float).copy(); q[:, 1] = 1.0 - q[:, 1]
+    d, i = cKDTree(bm.fuv.reshape(-1, 2)).query(q)
+    return bm.F.reshape(-1)[i], float(d.max())
+
+
+def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
+    """the template's skin atlas tinted to the person, the built atlas's face blended in -> PNG bytes"""
+    import io
+    import numpy as np
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter
+    from .capture_texture import texel_map
+    a = np.asarray(Image.open(io.BytesIO(tpl_png)).convert("RGB")).astype(float)
+    res = res or a.shape[0]
+    b = np.asarray(Image.open(built_png).convert("RGB").resize((res, res), Image.LANCZOS)).astype(float)
+    if a.shape[0] != res:
+        a = np.asarray(Image.fromarray(a.astype(np.uint8)).resize((res, res), Image.LANCZOS)).astype(float)
+    V = shape.V
+    head = np.isin(bm.J[:, 0], [bm.bi[k] for k in ("head",) if k in bm.bi]) & (bm.W[:, 0] > .5)
+    hv = V[head] if head.any() else V
+    # the face: the front of the head, below the brows (eye height + 4 cm), weight per vertex, feathered
+    eye_y = np.percentile(hv[:, 1], 60)
+    zc = np.median(hv[:, 2])
+    w = np.zeros(len(V))
+    # the whole face: up to the hairline (eyes + 6 cm), round to the ears (from 1 cm behind the head's middle)
+    up = np.clip((eye_y + .06 + FACE_BLEND_BAND - V[:, 1]) / FACE_BLEND_BAND, 0, 1)
+    front = np.clip((V[:, 2] - zc + .01) / FACE_BLEND_BAND, 0, 1)
+    w[head] = (up * front)[head]
+    scalp = np.zeros(len(V))
+    scalp[head] = (np.clip((V[:, 1] - (eye_y - .01)) / .02, 0, 1) * (1 - w))[head]      # down the sides to the ears
+    tid, bc = texel_map(bm.F, bm.fuv, res)
+    m = np.zeros((res, res))
+    ok = tid >= 0
+    m[ok] = (bc[ok] * w[bm.F[tid[ok]]]).sum(1)
+    m = gaussian_filter(m, res / 512.0)[..., None]
+    # tint: the template's skin to the person's, matched on the forehead and cheekbones (between 3 cm under the eyes
+    # and 4 cm over them, the front of the head): beards and stubble made the lower face too dark a reference
+    band = np.zeros(len(V))
+    band[head] = (((V[:, 1] > eye_y - .03) & (V[:, 1] < eye_y + .04)) * front)[head]
+    mb = np.zeros((res, res))
+    mb[ok] = (bc[ok] * band[bm.F[tid[ok]]]).sum(1)
+    sel = mb > .8
+    gain = np.clip(np.median(b[sel], 0) / (np.median(a[sel], 0) + 1e-6), .2, 3.0) if sel.sum() > 100 else np.ones(3)
+    base = a * gain
+    # the scalp: the base skin's painted hair is one person's; a shaved head is skin, any other the person's hair colour
+    if person is not None:
+        ms = np.zeros((res, res)); ms[ok] = (bc[ok] * scalp[bm.F[tid[ok]]]).sum(1)
+        ms = gaussian_filter(ms, res / 512.0)[..., None]
+        hair = person.get("hair", "")
+        if "shaved" in hair or "buzz" in hair:
+            col = np.median(b[mb > .8], 0) if (mb > .8).sum() > 100 else np.median(base[sel], 0)
+            if "buzz" in hair:                                     # stubble: the skin a little darker and cooler
+                col = col * np.array([.82, .8, .8])
+        else:
+            col = next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair),
+                       np.array(HAIR_RGB["dark brown"], float))
+        lum = base.mean(-1, keepdims=True) / (np.median(base.mean(-1)) + 1e-6)       # keep the base's own shading
+        base = base * (1 - ms) + np.clip(col * (0.85 + 0.3 * (lum - 1)), 0, 255) * ms
+    sel = m[..., 0] > .8
+    out = np.clip(base * (1 - m) + b * m, 0, 255).astype(np.uint8)
+    buf = io.BytesIO(); Image.fromarray(out).save(buf, "PNG")
+    return buf.getvalue(), dict(gain=gain.round(3).tolist(), face_texels=int(sel.sum()))
+
+
+def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, person=None):
+    """-> ({part: tailor.Part} for new_prefix, {material: dict}, {image key: png}) for tailor.replace_parts"""
+    import io
+    import numpy as np
+    from scipy.spatial import cKDTree
+    from . import tailor as T
+    from .glbpack import read_glb, _acc_bytes
+    bm, sh = _shape_of(build_glb)
+    tpl = T.read_parts(squad_glb, template + "_")
+    body = tpl["body"]
+    idx, dmax = _uv_match(body.UV, bm)
+    if dmax > 1e-3:
+        raise ValueError("synthpeople: %s_body is not MakeHuman's mesh (UV off by %.4f)" % (template, dmax))
+    newV = sh.V[idx].astype(np.float32)
+    disp = newV - body.V
+    tree = cKDTree(body.V)
+    parts = {}
+    for name, p in tpl.items():
+        if name.startswith(DROP_PARTS):
+            parts[name] = None                                      # painted from the portrait instead
+            continue
+        if name == "body":
+            V = newV
+        else:
+            _, k = tree.query(p.V)
+            V = (p.V + disp[k]).astype(np.float32)
+        N = _normals(V, p.F, p.N)
+        mat = "skin_" + new_prefix if name == "body" else (p.material.replace(template, new_prefix, 1)
+                                                            if p.material.endswith(template) else p.material)
+        if name == "eyes" and person is not None:
+            mat = EYE_MATERIAL.get(person.get("eyes", ""), mat)
+        parts[name] = T.Part(new_prefix + "_" + name, V, N, p.UV, p.J, p.W, p.F, mat)
+    # skin image: the template's, tinted, the face from the build
+    j, buf = read_glb(squad_glb)
+    mats = {m["name"]: m for m in j["materials"]}
+
+    def png_of(mname):
+        m = mats[mname]; ti = m["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+        im = j["images"][j["textures"][ti]["source"]]
+        bv = j["bufferViews"][im["bufferView"]]
+        return bytes(buf[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]])
+    skin_png, info = face_skin(png_of("skin_" + SKIN_BASE), built_texture, bm, sh, person=person)
+    materials = {"skin_" + new_prefix: dict(image="skin_" + new_prefix, roughness=.6)}
+    images = {"skin_" + new_prefix: skin_png}
+    # hair shells: the template's map tinted to the person's hair colour, as this identity's own material
+    hair = (person or {}).get("hair", "")
+    target = next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair), None)
+    if target is not None:
+        from PIL import Image
+        for name, p in parts.items():
+            if p is None or not name.startswith("hair") or p.material not in mats:
+                continue
+            src = p.material
+            new = "%s_%s" % (src, new_prefix)
+            if new not in materials:
+                im = Image.open(io.BytesIO(png_of(src))).convert("RGBA")
+                arr = np.asarray(im).astype(float)
+                opaque = arr[..., 3] > 128
+                med = np.median(arr[opaque][:, :3], 0) if opaque.any() else np.array([100., 80., 60.])
+                arr[..., :3] = np.clip(arr[..., :3] * (target / (med + 1e-6)), 0, 255)
+                b2 = io.BytesIO(); Image.fromarray(arr.astype(np.uint8), "RGBA").save(b2, "PNG")
+                rough = float(mats[src]["pbrMetallicRoughness"].get("roughnessFactor", .8))
+                materials[new] = dict(image=new, roughness=rough, alpha=mats[src].get("alphaMode", "MASK"),
+                                      cutoff=mats[src].get("alphaCutoff", .5), double=mats[src].get("doubleSided", False))
+                images[new] = b2.getvalue()
+            p.material = new
+    for name, p in parts.items():                                   # eyes / hair keep the template's own maps
+        if p is not None and p.material not in mats and p.material not in materials:
+            src = p.material.replace(new_prefix, template, 1)
+            materials[p.material] = dict(image=p.material, roughness=float(mats[src]["pbrMetallicRoughness"].get("roughnessFactor", .8)))
+            images[p.material] = png_of(src)
+    return parts, materials, images, info
+
+
+def _normals(V, F, fallback):
+    import numpy as np
+    if F is None or not len(F):
+        return fallback
+    n = np.zeros_like(V, dtype=np.float64)
+    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    for c in range(3):
+        np.add.at(n, F[:, c], fn)
+    L = np.linalg.norm(n, axis=1, keepdims=True)
+    n = np.where(L > 1e-12, n / np.maximum(L, 1e-12), fallback)
+    return n.astype(np.float32)
