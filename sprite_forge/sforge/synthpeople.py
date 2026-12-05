@@ -300,6 +300,32 @@ HAIR_RGB = {"black": (22, 18, 16), "dark brown": (45, 32, 24), "brown": (70, 48,
 DROP_PARTS = ("brows", "beard", "facialhair")      # painted from the portrait instead (prefixes)
 
 
+def hair_rgb_from_portrait(portrait):
+    """the hair colour the portrait actually shows (the prompt's words are a request the model may not follow):
+    the median of a band above the forehead landmark, the middle 60% of the face's width; None for a bald head
+    (the band is then the skin's colour)"""
+    import numpy as np
+    from PIL import Image
+    from .capture_face import portrait_landmarks
+    lm = portrait_landmarks(portrait)
+    if lm is None:
+        return None
+    P = lm[0]
+    img = np.asarray(Image.open(portrait).convert("RGB")).astype(float)
+    fw = np.ptp(P[:468, 0]); fh = P[152, 1] - P[10, 1]
+    cx = P[:468, 0].mean(); top = P[10, 1]
+    y0, y1 = int(max(0, top - .22 * fh)), int(max(1, top - .06 * fh))
+    x0, x1 = int(cx - .3 * fw), int(cx + .3 * fw)
+    band = img[y0:y1, x0:x1].reshape(-1, 3)
+    cheek = img[int(P[50, 1]) - 4:int(P[50, 1]) + 4, int(P[50, 0]) - 4:int(P[50, 0]) + 4].reshape(-1, 3)
+    if not len(band) or not len(cheek):
+        return None
+    hair, skin = np.median(band, 0), np.median(cheek, 0)
+    if np.linalg.norm(hair - skin) < 40:                  # the band is skin: shaved / bald
+        return None
+    return tuple(int(v) for v in hair)
+
+
 def template_for(person):
     """the squad identity whose hair is closest to the person's (the shell the hair cards grow from)"""
     h = person["hair"]
@@ -375,6 +401,8 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
             col = np.median(b[mb > .8], 0) if (mb > .8).sum() > 100 else np.median(base[sel], 0)
             if "buzz" in hair:                                     # stubble: the skin a little darker and cooler
                 col = col * np.array([.82, .8, .8])
+        elif person.get("hair_rgb"):
+            col = np.array(person["hair_rgb"], float)
         else:
             col = next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair),
                        np.array(HAIR_RGB["dark brown"], float))
@@ -432,7 +460,8 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     images = {"skin_" + new_prefix: skin_png}
     # hair shells: the template's map tinted to the person's hair colour, as this identity's own material
     hair = (person or {}).get("hair", "")
-    target = next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair), None)
+    target = (np.array((person or {})["hair_rgb"], float) if (person or {}).get("hair_rgb") else
+              next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair), None))
     if target is not None:
         from PIL import Image
         for name, p in parts.items():

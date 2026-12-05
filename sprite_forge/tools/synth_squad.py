@@ -20,6 +20,8 @@ def main(argv=None):
     a.add_argument("squad"); a.add_argument("out"); a.add_argument("builds")
     a.add_argument("--people", required=True); a.add_argument("--ids", required=True)
     a.add_argument("--first", type=int, default=9)
+    a.add_argument("--portraits", help="folder of <id>_portrait.jpg: the hair colour is read off the portrait")
+    a.add_argument("--replace", action="store_true", help="the slots already exist: their old parts not rebuilt are dropped")
     args = a.parse_args(argv)
     people = {p["id"]: p for p in json.load(open(args.people))}
     by_prefix, materials, images, report = {}, {}, {}, {}
@@ -27,13 +29,37 @@ def main(argv=None):
         pre = "v%d" % (args.first + k)
         tpl = SP.template_for(people[pid])
         out = os.path.join(args.builds, pid, "out")
+        portrait = os.path.join(args.builds, pid, "portrait.jpg")
+        if args.portraits:
+            portrait = os.path.join(args.portraits, pid + "_portrait.jpg")
+        if os.path.isfile(portrait):
+            people[pid]["hair_rgb"] = SP.hair_rgb_from_portrait(portrait)
         parts, mats, imgs, info = SP.squad_parts(os.path.join(out, pid + ".glb"), os.path.join(out, pid + "_texture.png"),
                                                  args.squad, tpl, pre, person=people[pid])
-        by_prefix[pre + "_"] = {n: p for n, p in parts.items()}
+        slot = {n: p for n, p in parts.items()}
+        if args.replace:
+            from sforge.glbpack import read_glb
+            for nd in read_glb(args.squad)[0]["nodes"]:
+                nm = nd.get("name", "")
+                if "mesh" in nd and nm.startswith(pre + "_") and nm[len(pre) + 1:] not in slot:
+                    slot[nm[len(pre) + 1:]] = None
+        by_prefix[pre + "_"] = slot
         materials.update(mats); images.update(imgs)
         report[pre] = dict(person=pid, template=tpl, **info)
-        print("%s <- %s (template %s, tint %s)" % (pre, pid, tpl, info["gain"]))
-    n = T.replace_parts(args.squad, args.out, by_prefix, materials=materials, images=images)
+        print("%s <- %s (template %s, tint %s, hair %s)" % (pre, pid, tpl, info["gain"], people[pid].get("hair_rgb")))
+    image_filter = None
+    if args.replace:
+        # the slots' skin materials exist already (skin_v0 ...; the look step finds them by that name): replace_parts
+        # keeps an existing material and image, so their image bytes are swapped in place instead
+        from sforge.glbpack import read_glb
+        j = read_glb(args.squad)[0]
+        swap = {}
+        for m in j.get("materials", []):
+            if m["name"] in images and "baseColorTexture" in m.get("pbrMetallicRoughness", {}):
+                swap[j["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]] = images[m["name"]]
+        image_filter = lambda k, im, raw: swap.get(k)
+        print("skins swapped in place:", len(swap))
+    n = T.replace_parts(args.squad, args.out, by_prefix, materials=materials, images=images, image_filter=image_filter)
     json.dump(report, open(os.path.splitext(args.out)[0] + ".json", "w"), indent=1)
     print("wrote %s (%.1f MB)" % (args.out, n / 1e6))
 
