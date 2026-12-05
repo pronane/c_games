@@ -662,6 +662,14 @@ public sealed partial class MatchEngine
         b.PendingFrom = -1;
     }
 
+    // #570: at real-football pace the AI builds up patiently (a pass is chosen less for how far forward
+    // it goes) - the ball reached the final third, and the box, ~4x as often per real minute as real football.
+    private bool RealPace => Options.Pace == PaceProfile.RealFootball;
+    /// <summary>#570: real-football pace - scale on the AI's per-second tackle rate.</summary>
+    public const float RealTackleRate = 1.35f;
+    /// <summary>#570: real-football pace - the shooting bar outside the box is this many times higher.</summary>
+    public const float RealRangeBar = 1.5f;
+
     public int SideSign(int side) => (side == 0 ? 1 : -1) * (State.Half == 1 ? 1 : -1);
     public Vector3 GoalPos(int side) => new(SideSign(side) * Mx.HalfLength, 0, 0); // goal being attacked by side
     public Vector3 OwnGoalPos(int side) => new(-SideSign(side) * Mx.HalfLength, 0, 0);
@@ -1607,6 +1615,9 @@ public sealed partial class MatchEngine
                 foreach (var q in S.Players) if (q.Team != p.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
                 float open = ShotModel.LaneOpen(ball.Pos, goal, lane[..nl]);
                 float xgEff = xgHere * open;
+                // #570: at real pace a player outside the box needs a proper sight of goal - real teams take
+                // ~0.27 shots per final-third entry, ours took ~0.8, mostly from 22-32 m
+                if (RealPace && distGoal > 17f) bar *= RealRangeBar;
                 float perSec = xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f;
                 // #517: in and around the box a forward still pulls the trigger through bodies - FC 25 has
                 // about a quarter of its shots blocked, and blocked shots are where most corners come from.
@@ -1614,7 +1625,7 @@ public sealed partial class MatchEngine
                 // (FC 25 pace only: the real-football profile already shoots ~4x too often, #351)
                 if (Options.Pace == PaceProfile.Fc25 && xgHere > .07f && open < .6f && distGoal < 22f) perSec += .45f * (1f - open);
                 bool chance = distGoal < 32f && Rng.Next() < perSec * .13f;
-                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < .006f;
+                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < (RealPace ? .0015f : .006f);
                 if (chance || speculative)
                 {
                     float power = distGoal < 12f ? Rng.Range(.42f, .72f) : Rng.Range(.58f, .92f);
@@ -1917,6 +1928,10 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                     // #348: at FC 25 pace defenders reach the carrier more often; the same
                     // per-second rate then meant ~46 tackles and ~33 fouls a match.
                     if (Options.Pace == PaceProfile.Fc25) perSec *= .62f;
+                    // #570: at real pace defenders go to ground more readily - with the slower #348
+                    // locomotion they arrived less often (~18 tackles, ~14 fouls a match against 25-45
+                    // and 16-26), and attacks reached the box ~4x as often as real football's
+                    else perSec *= RealTackleRate;
                     if (Rng.Next() < perSec * .13f)
                         AttemptTackle(p);
                 }
@@ -2270,7 +2285,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             // An opponent who can step into the lane before the ball passes him
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
-            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
+            float score = aimAlign * 8.0f + forward * (RealPace && !hasAim ? .08f : .22f) + openness * .55f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
             score += (laneSafety - 0.55f) * 3.5f;
             if (laneSafety < 0.20f) score -= 5f;
             score -= recvReachPenalty;
