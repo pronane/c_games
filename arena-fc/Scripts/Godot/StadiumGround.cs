@@ -305,6 +305,8 @@ public partial class Stadium
         _turfMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/turf.gdshader") };
         _turfMat.SetShaderParameter("turf", LoadPng(path));
         _turfMat.SetShaderParameter("extent", ext);
+        if (RenderProfile.GrassOverride is Color gc) _turfMat.SetShaderParameter("grass", gc);
+        if (RenderProfile.MowOverride is float mc) _turfMat.SetShaderParameter("mow_contrast", mc);
         return new MeshInstance3D
         {
             Name = "Pitch", Mesh = new PlaneMesh { Size = ext * 2f }, MaterialOverride = _turfMat,
