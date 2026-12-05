@@ -76,6 +76,29 @@ Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
   should still cover only frames where the foot is really still. `--gameplay-report` lists the clips whose plants
   the lock misses most (`plant_missed_by_clip`); that list is the queue for clip clean-up here.
 
+## New in v11.50: a face from ONE portrait - synthetic people become rigged, textured characters
+
+`capture_face` fitted MakeHuman's face sliders to a turnaround video (two or more views). For AI-generated people
+(v11.49) there is one front portrait, so `capture_face.fit_face_photo(fitter, portrait)` uses it alone. It gives the
+portrait its own camera (a portrait lens), its own head pose by PnP, and runs the same bounded least squares on the
+468 landmarks, alternating with the pose.
+
+`synthpeople.build(body_photo, portrait, out_root, name)` chains it with the existing steps:
+1. `capture PHOTO`'s body fit on the full-body photo.
+2. The portrait face fit.
+3. The texture baked from the body photo.
+4. `paint_photo` paints the portrait onto the face. Its paint may now reach 14% past the landmark hull (`hull_grow`),
+   so the cheeks and jaw sides come from the portrait, not the low-resolution body photo.
+5. GLB / FBX / OBJ, a turntable, and `NAME_face.jpg` (front and three-quarter head renders for look QA).
+
+First person, sp004 (5 Dec 2026): landmark error 1.6% → 0.6% of the face width, silhouette IoU 0.86, and 15,852
+face texels painted from a 357 px-wide face. The head reads as the person in the portrait. Still open: the jaw
+sides keep the beard and hair's dark colour, and the nostrils paint too dark.
+
+**Setup note:** the face sliders need MakeHuman's modifier targets (`modifier_targets.npz`, from the MakeHuman
+wheel: `mhlib.setup_full`). `human --setup --from-git` fetches only the macro targets, and with it every face
+slider silently did nothing.
+
 ## New in v11.47: stock football footage to moves, kept out of ML training (Mixkit)
 
 * `sforge.matchcapture` passes the footage licence's `ml_training` into every move's licence record (it was dropped,
