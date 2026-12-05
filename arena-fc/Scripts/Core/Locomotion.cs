@@ -45,7 +45,7 @@ public static class Locomotion
         // a sprint is all-out from the first step; a run builds up more gently
         if (sprint) { l.AccelPeak *= 1.2f; l.TaperSpeed *= 1.15f; }
         else l.AccelPeak *= .85f;
-        if (pressing) { l.AccelPeak *= 1.06f; l.Brake *= 1.06f; }
+        if (pressing) { l.AccelPeak *= 1.2f; l.Brake *= 1.15f; l.Grip *= 1.15f; }   // a presser is set, on his toes, mirroring the carrier
         if (dribbling) { l.Grip *= .9f; l.Brake *= .9f; }                           // the ball has to come too
         float build = archetype switch { Archetype.Explosive => 1.12f, Archetype.Lengthy => .9f, _ => 1f };
         l.AccelPeak *= build; l.Grip *= build;
