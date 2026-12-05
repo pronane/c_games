@@ -777,7 +777,13 @@ public sealed partial class SoccerClipRig : Node3D
             if (!ResourceLoader.Exists(paths[i])) return null;
         }
         var tex = new Texture2D?[images.Count];
-        for (int i = 0; i < paths.Length; i++) tex[i] = GD.Load<Texture2D>(paths[i]);
+        for (int i = 0; i < paths.Length; i++)
+        {
+            // an import file without its imported data (a fresh checkout mid-import) loads as null:
+            // then use the GLB's own copies for everything rather than leave a material bare
+            tex[i] = ResourceLoader.Load<Texture2D>(paths[i], null, ResourceLoader.CacheMode.Reuse);
+            if (tex[i] == null) return null;
+        }
         _importedJson = j;
         return tex;
     }

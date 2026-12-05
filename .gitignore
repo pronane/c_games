@@ -32,10 +32,8 @@ guitar-lab/benchmarks/regression/data/private/
 arena-fc/Data/models/soccer_player_*.png
 arena-fc/Data/models/soccer_player_*.jpg
 arena-fc/Data/models/soccer_player_*.import
-# #557: ...except their import settings, which make Godot store them VRAM-compressed (compress/mode=2) -
-# the game loads these instead of the GLB's uncompressed embedded copies (SoccerClipRig.ImportedImages)
-!arena-fc/Data/models/soccer_player_*.png.import
-!arena-fc/Data/models/soccer_player_*.jpg.import
+# (#557: their import settings are not committed either - Godot then skips extracting the images.
+#  Tools/compress_player_textures.py switches them to VRAM compression after the first import.)
 arena-fc/Data/models/soccer_player.src.glb
 
 # local Sprite Forge python env used by aussies_rules_3d/tools (not committed)

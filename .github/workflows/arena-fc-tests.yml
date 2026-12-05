@@ -163,6 +163,8 @@ jobs:
         working-directory: arena-fc
         run: |
           "$GODOT" --headless --editor --path . --import --quit
+          # #557: the player textures VRAM-compressed (needs the images the first pass extracted)
+          if [ -f Tools/compress_player_textures.py ]; then python3 Tools/compress_player_textures.py && "$GODOT" --headless --editor --path . --import --quit; fi
       - name: In-engine selftest (real nodes, real match)
         working-directory: arena-fc
         run: |
