@@ -69,6 +69,12 @@ Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
 * **In-stadium close-ups.** Arena's `--player-shot K [--player-shot-face]` frames match player K inside the stadium,
   under the match's sun, sky and grade. Use it, not `--rigshot`'s bare plane, when judging a look against FC 25
   close-ups.
+* **Foot plants: what the runtime does with them.** In Arena, a planted foot stays pinned until the body is 22 cm
+  away from it. It then takes a re-planting step onto the clip's foot and locks again inside the same plant window:
+  a lifted 0.2 s step when standing, a 0.09 s catch-up when running. Clips with long plant windows while the root
+  drifts (idle and settle clips, strafes played on a diagonal) will step rather than skate. Their plant windows
+  should still cover only frames where the foot is really still. `--gameplay-report` lists the clips whose plants
+  the lock misses most (`plant_missed_by_clip`); that list is the queue for clip clean-up here.
 
 ## New in v11.47: stock football footage to moves, kept out of ML training (Mixkit)
 
