@@ -70,6 +70,18 @@ have checked those terms.
   commercial use and changes.
 * **If you are unsure,** set `redistribution = unknown`. The asset stays usable locally and stays out of packs.
 
+* **Mixkit stock video (v11.47):**
+  * Mixkit clips carry the Stock Video Free License or the Restricted License (non-commercial only). Check each
+    clip's page and use only Free License clips.
+  * Mixkit's User Terms include Envato's Acceptable Use Policy, which forbids using its assets to train, develop or
+    enhance AI or machine-learning models, directly or indirectly. Moves captured from Mixkit therefore carry
+    `ml_training = no` and stay out of every training set (`motiontags.training_set`, #385's learned motion matching).
+  * Only anonymous joint angles are kept (`sforge.matchcapture`); no video, frames or faces. The clips themselves are
+    never committed or redistributed.
+  * `redistribution = unknown` until the owner decides whether moves derived from stock footage may be committed to
+    this public repo or shipped in builds. Until then they stay local and out of packs.
+  * The footage licence record is `game_packs/footage/mixkit_football.json` (`--footage-licence`).
+
 * **Meshy:**
   * Free-plan output is owned by Meshy and licensed CC BY 4.0. Use it with the credit line (`--preset meshy-free`).
   * Paid-plan output belongs to you (`--preset meshy-paid` sets redistribution no; change it if you want to share).
