@@ -276,6 +276,7 @@ public static class SelfTest
         var soccer = view.Rigs.Select(r => r.Soccer).FirstOrDefault(sr => sr?.KitShader != null);
         if (soccer != null && Godot.FileAccess.FileExists("res://Data/models/soccer_player_kit_jersey_orm.png"))
         {
+            Check("player textures are the imported, VRAM-compressed ones (#557)", SoccerClipRig.UsingImportedTextures);
             // (the headless dummy renderer keeps no shader parameters, so check what the rig learned)
             Check("kit shader gets the GLB's garment maps", SoccerClipRig.GarmentMapsReady, SoccerClipRig.GarmentMapsReport());
             var xf = SoccerClipRig.GarmentTransform("shorts");

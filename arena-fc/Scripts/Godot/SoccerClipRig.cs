@@ -212,6 +212,12 @@ public sealed partial class SoccerClipRig : Node3D
         {
             _gltfDoc = new GltfDocument();
             var st = new GltfState();
+            // #557: at runtime GltfDocument turns every embedded image into an uncompressed texture (about
+            // 22 MB of GPU memory per 2K map with mips: 644 MB for one v11.46 player).  Godot's import of the
+            // same GLB extracts each image next to it, VRAM-compressed (the committed .import files).  When
+            // all of them are there, skip the GLB's own copies and put the imported ones on the materials.
+            _imported = ImportedImages(GlbPath);
+            if (_imported != null) st.HandleBinaryImageMode = GltfState.HandleBinaryImageModeEnum.DiscardTextures;
             var err = _gltfDoc.AppendFromFile(GlbPath, st);
             if (err != Error.Ok)
             {
@@ -219,6 +225,7 @@ public sealed partial class SoccerClipRig : Node3D
                 return false;
             }
             _gltfState = st;
+            if (_imported != null) UseImportedTextures(st);
         }
         var scene = _gltfDoc!.GenerateScene(_gltfState) as Node3D;
         if (scene == null)
@@ -772,9 +779,113 @@ public sealed partial class SoccerClipRig : Node3D
         _garmentMaps[layer] = g;
     }
 
+    // ---- #557: VRAM-compressed textures for the runtime-loaded GLB -------------------------------------
+    /// <summary>Imported texture per glTF image index, or null when any is missing (then the GLB's own,
+    /// uncompressed copies are used, as before).</summary>
+    private static Texture2D?[]? _imported;
+
+    /// <summary>The GLB's JSON chunk (the glTF header), read without loading any of its binary data.</summary>
+    public static Godot.Collections.Dictionary? GlbJson(string glbPath)
+    {
+        using var f = Godot.FileAccess.Open(glbPath, Godot.FileAccess.ModeFlags.Read);
+        if (f == null || f.GetLength() < 20) return null;
+        f.Seek(12);
+        uint len = f.Get32();
+        if (f.Get32() != 0x4E4F534A) return null;   // "JSON"
+        var text = System.Text.Encoding.UTF8.GetString(f.GetBuffer(len));
+        var v = Json.ParseString(text);
+        return v.VariantType == Variant.Type.Dictionary ? v.AsGodotDictionary() : null;
+    }
+
+    /// <summary>res://Data/models/soccer_player_&lt;image name&gt;.&lt;ext&gt; - where Godot's scene importer extracts a
+    /// GLB's images - for every image, or null if one is missing or unnamed.</summary>
+    public static Texture2D?[]? ImportedImages(string glbPath)
+    {
+        var j = GlbJson(glbPath);
+        if (j == null || !j.TryGetValue("images", out var imv)) return null;
+        string stem = glbPath.Substring(0, glbPath.Length - ".glb".Length) + "_";
+        var images = imv.AsGodotArray();
+        var paths = new string[images.Count];
+        for (int i = 0; i < images.Count; i++)
+        {
+            var im = images[i].AsGodotDictionary();
+            string name = im.TryGetValue("name", out var n) ? n.AsString() : "";
+            string mime = im.TryGetValue("mimeType", out var m) ? m.AsString() : "image/png";
+            if (name == "") return null;
+            paths[i] = stem + name + (mime == "image/jpeg" ? ".jpg" : ".png");
+            if (!ResourceLoader.Exists(paths[i])) return null;
+        }
+        var tex = new Texture2D?[images.Count];
+        for (int i = 0; i < paths.Length; i++)
+        {
+            // an import file without its imported data (a fresh checkout mid-import) loads as null:
+            // then use the GLB's own copies for everything rather than leave a material bare
+            tex[i] = ResourceLoader.Load<Texture2D>(paths[i], null, ResourceLoader.CacheMode.Reuse);
+            if (tex[i] == null) return null;
+        }
+        _importedJson = j;
+        return tex;
+    }
+    private static Godot.Collections.Dictionary? _importedJson;
+
+    private static Texture2D? ImportedTexture(Godot.Collections.Dictionary texRef)
+    {
+        if (_imported == null || _importedJson == null || !texRef.TryGetValue("index", out var ti)) return null;
+        var texs = _importedJson["textures"].AsGodotArray();
+        int t = (int)ti.AsInt64();
+        if (t < 0 || t >= texs.Count) return null;
+        var td = texs[t].AsGodotDictionary();
+        int src = td.TryGetValue("source", out var sv) ? (int)sv.AsInt64() : -1;
+        return src >= 0 && src < _imported.Length ? _imported[src] : null;
+    }
+
+    /// <summary>Puts the imported (VRAM-compressed) textures on the GLB's materials the way Godot's glTF
+    /// importer would: base colour, normal, and the metallic-roughness / occlusion (ORM) channels.</summary>
+    private static void UseImportedTextures(GltfState st)
+    {
+        var mats = st.GetMaterials();
+        var jm = _importedJson!.TryGetValue("materials", out var mv) ? mv.AsGodotArray() : new Godot.Collections.Array();
+        for (int i = 0; i < mats.Count && i < jm.Count; i++)
+        {
+            if (mats[i] is not BaseMaterial3D mat) continue;
+            var m = jm[i].AsGodotDictionary();
+            if (m.TryGetValue("pbrMetallicRoughness", out var pv))
+            {
+                var pbr = pv.AsGodotDictionary();
+                if (pbr.TryGetValue("baseColorTexture", out var bc) && ImportedTexture(bc.AsGodotDictionary()) is { } alb)
+                    mat.AlbedoTexture = alb;
+                if (pbr.TryGetValue("metallicRoughnessTexture", out var mr) && ImportedTexture(mr.AsGodotDictionary()) is { } orm)
+                {
+                    mat.RoughnessTexture = orm;
+                    mat.RoughnessTextureChannel = BaseMaterial3D.TextureChannel.Green;
+                    mat.MetallicTexture = orm;
+                    mat.MetallicTextureChannel = BaseMaterial3D.TextureChannel.Blue;
+                }
+            }
+            if (m.TryGetValue("normalTexture", out var nv) && ImportedTexture(nv.AsGodotDictionary()) is { } nrm)
+            {
+                mat.NormalEnabled = true;
+                mat.NormalTexture = nrm;
+                var nd = nv.AsGodotDictionary();
+                if (nd.TryGetValue("scale", out var sc)) mat.NormalScale = (float)sc.AsDouble();
+            }
+            if (m.TryGetValue("occlusionTexture", out var ov) && ImportedTexture(ov.AsGodotDictionary()) is { } ao)
+            {
+                mat.AOEnabled = true;
+                mat.AOTexture = ao;
+                mat.AOTextureChannel = BaseMaterial3D.TextureChannel.Red;
+            }
+        }
+    }
+
+    /// <summary>True when the player textures are the imported, VRAM-compressed ones (QA).</summary>
+    public static bool UsingImportedTextures => _imported != null;
+
     /// <summary>A glTF texture index of the loaded GLB as a Godot texture (shared, as the state's images are).</summary>
     private static Texture2D? GltfTexture2D(int texIndex)
     {
+        if (_imported != null)
+            return ImportedTexture(new Godot.Collections.Dictionary { ["index"] = texIndex });
         if (_gltfState == null) return null;
         var texs = _gltfState.GetTextures();
         if (texIndex < 0 || texIndex >= texs.Count) return null;

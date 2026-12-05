@@ -1,0 +1,48 @@
+name: Binary size
+# #557: every asset rebuild adds a full copy of its binaries to git history (#551 added ~159 MB).
+# This warns, it does not fail: a PR that adds more than WARN_MB of binary files gets an annotation
+# and a summary table, so the size is a decision rather than a surprise.
+on:
+  pull_request:
+
+jobs:
+  binary-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      WARN_MB: "50"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Binary files this PR adds or changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'EOF'
+          import os, subprocess
+          base, head, warn = os.environ["BASE"], os.environ["HEAD"], float(os.environ["WARN_MB"])
+          mb = subprocess.check_output(["git", "merge-base", base, head], text=True).strip()
+          rows = []
+          for line in subprocess.check_output(["git", "diff", "--numstat", mb, head], text=True).splitlines():
+              a, d, path = line.split("\t", 2)
+              if a != "-":            # text file
+                  continue
+              try:
+                  size = int(subprocess.check_output(["git", "cat-file", "-s", "%s:%s" % (head, path)], text=True))
+              except subprocess.CalledProcessError:
+                  continue            # deleted
+              rows.append((size, path))
+          rows.sort(reverse=True)
+          total = sum(s for s, _ in rows) / 1e6
+          out = ["## Binary files added or changed: %.1f MB in %d files" % (total, len(rows)), "",
+                 "| MB | file |", "|---|---|"] + ["| %.1f | %s |" % (s / 1e6, p) for s, p in rows[:20]]
+          if total > warn:
+              out += ["", "⚠ More than %g MB. Consider Git LFS or a release asset for sources that the build "
+                      "doesn't need (#557)." % warn]
+              print("::warning title=binary size::This PR adds %.1f MB of binary files (warning above %g MB, #557)" % (total, warn))
+          text = "\n".join(out) + "\n"
+          print(text)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(text)
+          EOF
