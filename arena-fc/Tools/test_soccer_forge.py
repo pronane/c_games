@@ -124,12 +124,20 @@ def main():
         arena = json.load(open(os.path.join(ROOT, "Data", "rig_default.json")))
         arena_bones = [b["n"] for b in arena["bones"]]
         check("GLB skeleton is Arena's 18 bones", joints == arena_bones, str(joints))
-        anims = [a["name"] for a in j.get("animations", [])]
-        check("GLB carries 354 clips (333 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
+        # The clips live in their own file (#557), shared by the desktop and web models.
+        clips = os.path.join(ROOT, "Data", "models", "soccer_clips.glb")
+        check("soccer_clips.glb exists and the model carries no clips of its own",
+              os.path.isfile(clips) and not j.get("animations"))
+        jc = read_glb(clips)[0] if os.path.isfile(clips) else {"animations": [], "nodes": [], "skins": [{"joints": []}]}
+        cnames = [n.get("name", "?") for n in jc["nodes"]]
+        check("the clips file has the model's skeleton (same joint names, no meshes)",
+              [cnames[i] for i in jc["skins"][0]["joints"]] == joints and not jc.get("meshes"))
+        anims = [a["name"] for a in jc.get("animations", [])]
+        check("the clips file carries 354 clips (333 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
               len(anims) in (354, 354 + 161), str(len(anims)))
         check("every clip animates every bone",
-              all(len(a["channels"]) >= 18 for a in j["animations"]),
-              str(min(len(a["channels"]) for a in j["animations"])))
+              bool(anims) and all(len(a["channels"]) >= 18 for a in jc["animations"]),
+              str(min((len(a["channels"]) for a in jc["animations"]), default=0)))
         # Realistic look (ported from #133): the MakeHuman squad's identities, one mesh node per
         # part ("v0_body", "v0_jersey" ...), on Arena's 18 bones; kit slots flat (tinted per club),
         # skin / eye / hair atlases embedded.

@@ -9974,9 +9974,20 @@
   "web_glb": "models/soccer_player_web.glb",
   "boot_prop": "meshy",
   "budgets": {
-   "desktop_mb": 73.6,
-   "web_mb": 24.2,
+   "desktop_mb": 64.0,
+   "web_mb": 14.6,
    "lod0_tris_max": 43343
+  }
+ },
+ "clips_glb": {
+  "path": "models/soccer_clips.glb",
+  "issue": 557,
+  "clips": 515,
+  "mb": 6.3,
+  "keys": {
+   "rotation_tol_deg": 0.1,
+   "position_tol_m": 0.0005,
+   "rotation": "SHORT normalised"
   }
  }
 }

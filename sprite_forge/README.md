@@ -54,6 +54,37 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.47: clips as their own file (#557)
+
+The 515 clips no longer sit inside each player model. They took 7.4 of the web file's 24.2 MB, so every new move
+pushed the web budget.
+
+* **`sforge.clipsplit`**: `split` turns a full squad GLB into two files. The model keeps meshes, skins and
+  materials. The clips file keeps the skeleton only (joints and their ancestors, the skin, no meshes) and every
+  clip, with the same node names as the model, so one shared animation library drives every player model.
+  * Keys are thinned so linear playback stays within 0.1° of every original rotation key and 0.5 mm of every
+    position key; 61% of keys remain.
+  * Rotations are stored as normalised 16-bit values, which core glTF allows.
+  * A clip that is already thinned passes through byte for byte, so repeated edits never compound the error.
+  * `join` and `editing()` put the two files back together for tools that want one file.
+* **Arena FC:**
+  * `Data/models/soccer_clips.glb` is 6.3 MB.
+  * `SoccerClipRig` loads it once and attaches the shared library to every player.
+  * The clip tools (Meshy, officials, pitch-side) append to the clips file.
+  * The clip manifest, the asset contracts, `clip_sheet.gd` and the CI check read the clips file.
+  * A rebuild no longer carries clips into the model.
+* **Sizes now:**
+  * Desktop model 64.0 MB (budget 100 for models and textures).
+  * Web model 14.6 MB (budget 20); it was 24.2 MB.
+  * Clips 6.3 MB (budget 15).
+* **Checks:**
+  * In Godot 4.7.2, the clips' track paths match the model on every track of all 515 clips. The worst
+    difference from the old clips is 0.36°, sampled at 12 points per clip.
+  * The re-baked clip manifest moved by at most 0.025 on its 0–1 foot-plant curves, with no change to foot
+    plants or contacts.
+  * `check_asset_budgets.py --per-identity` gates the model, web file and clips in CI. A squad file caps LOD0
+    triangles per identity; the whole-scene caps are for the rendered frames.
+
 ## New in v11.46: the FC 25 player look - Meshy surface maps, hair cards, Meshy boots, budgets and look QA (#546)
 
 Owner review of the close-ups said the players looked blotchy, with frazzled edges. The squad GLB had no normal maps,

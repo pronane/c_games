@@ -3,7 +3,7 @@
 
   * every Meshy Text to Motion soccer clip in sprite_forge/motion_library_owned (catalogue:
     sprite_forge/game_packs/meshy/soccer_full.json), retargeted from the Sprite Forge mannequin onto
-    Arena's 18-bone skeleton and appended to Data/models/soccer_player.glb as soccer_mz_<move> -
+    Arena's 18-bone skeleton and appended to Data/models/soccer_clips.glb as soccer_mz_<move> -
     every clip already in the GLB (procedural, CMU, SkillCorner, Veo, officials) is kept;
   * their entries in Data/soccer_player_manifest.json, with events measured from each clip
     (ball contact at the fastest foot / hand or the head's peak, a tackle's hit window);
@@ -35,6 +35,7 @@ import build_soccer_player as BSP  # noqa: E402
 import soccer_motions as SM  # noqa: E402
 
 GLB = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
+CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")       # the squad's clips (#557): appended here
 MANIFEST = os.path.join(ARENA, "Data", "soccer_player_manifest.json")
 RIG = os.path.join(ARENA, "Data", "rig_default.json")
 
@@ -78,8 +79,10 @@ def main(argv=None) -> int:
         if e > 8.0:
             errs.append("%s %.1f deg" % (name, e))
     print("retargeted %d Meshy clips (worst bone-direction errors: %s)" % (len(clips), ", ".join(errs) or "none over 8 deg"))
-    n = O.append_clips(GLB, GLB, tgt, clips)
-    print("wrote %s (%.1f MB)" % (GLB, n / 1e6))
+    from sforge import clipsplit as CS
+    O.append_clips(CLIPS, CLIPS, tgt, clips)
+    n = CS.clips_glb(CLIPS, CLIPS)["bytes"]                   # thin + 16-bit the new clips; the rest pass through
+    print("wrote %s (%.1f MB)" % (CLIPS, n / 1e6))
     man["clips"] = [c for c in man["clips"] if c["name"] not in clips] + [manifest_entry(nm, cl) for nm, cl in clips.items()]
     changed = {k: v for k, v in SM.ACTION_ALIASES.items() if man["action_aliases"].get(k) != v}
     man["action_aliases"].update(SM.ACTION_ALIASES)

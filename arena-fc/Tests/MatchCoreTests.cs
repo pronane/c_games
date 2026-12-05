@@ -1678,7 +1678,9 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     // fails a change that makes out-of-play worse than main (out_of_play, tolerance 1.5).
     // Real football is ~60-70 a match, so this stays an open gap (#351).
     Check("gate: ball out of play at least 7 times a match", gOut / n >= 7, $"{gOut / n:0.0}");
-    Check("gate: offsides happen (at least 0.5 a match)", gOffside / n >= .5, $"{gOffside / n:0.0}");
+    // #517: with Law 11's "ahead of the ball" test the AI is rarely caught (FC 25: 0-3 a match); the law
+    // itself is unit-tested below, so this only guards against offside whistles returning in bulk.
+    Check("gate: offsides at most 3 a match (FC 25 0-3; was ~5 when cut-backs were flagged)", gOffside / n <= 3, $"{gOffside / n:0.0}");
     Check("gate: headers happen (at least 1.5 a match)", gHeaders / n >= 1.5, $"{gHeaders / n:0.0}");
     double conv = gShots > 0 ? gGoals / gShots : 0;
     Check("gate: shot conversion 5-25% (real ~11%)", conv is >= .05 and <= .25, $"{conv:P0}");
@@ -3231,6 +3233,68 @@ Section("M6 clip manifest provenance/root velocity");
         }
         Check("#517 aerial: a stronger defender at the ball stops the attacker's free first-time strike (<= 3 in 20)", struck <= 3, $"{struck}/20");
     }
+}
+
+
+// #348: locomotion - a sprint builds up, a sharp turn at pace is a plant and go
+{
+    float LocoTime(PaceProfile pace, Vector3 v0, Vector3 target, Func<Vector3, bool> done, out float minSpeed)
+    {
+        var l = Locomotion.For(pace, false, true, false, false, Archetype.Controlled);
+        var v = v0; float t = 0f; minSpeed = v.Length();
+        while (!done(v) && t < 5f) { v = Locomotion.Step(v, target, 1f / 60f, l); t += 1f / 60f; minSpeed = MathF.Min(minSpeed, v.Length()); }
+        return t;
+    }
+    float fcUp = LocoTime(PaceProfile.Fc25, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
+    float realUp = LocoTime(PaceProfile.RealFootball, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
+    Check("#348 FC 25 pace: 0-7 m/s in 0.5-0.9 s (was 0.47 s at a constant 15 m/s^2)", fcUp is >= .5f and <= .9f, $"{fcUp:F2}s");
+    Check("#348 real pace: 0-7 m/s in 0.9-1.5 s (elite 0-10 m in ~1.8 s)", realUp is >= .9f and <= 1.5f, $"{realUp:F2}s");
+    LocoTime(PaceProfile.Fc25, new Vector3(7, 0, 0), new Vector3(0, 0, 8), v => v.Z >= 5f && MathF.Abs(v.X) < 1f, out float cutMin);
+    Check("#348 a 90-degree cut at 7 m/s plants: speed dips below 4.5 m/s (the old rule held 5.3)", cutMin < 4.5f, $"min {cutMin:F1} m/s");
+    var lim = Locomotion.For(PaceProfile.Fc25, false, false, false, false, Archetype.Controlled);
+    var stop = Locomotion.Step(new Vector3(6, 0, 0), Vector3.Zero, .1f, lim);
+    var go = Locomotion.Step(new Vector3(.7f, 0, 0), new Vector3(6.7f, 0, 0), .1f, lim);
+    Check("#348 players brake harder than they accelerate", 6f - stop.X > go.X - .7f, $"brake {6f - stop.X:F2} vs go {go.X - .7f:F2} m/s in 0.1 s");
+}
+
+// #517: Law 11 and blocks
+{
+    var e = new MatchEngine(new MatchOptions { Seed = 5170, TimeSpeed = 7.5f }); var S = e.State;
+    S.Phase = Phase.Play; S.Controlled = -1;
+    var lawIsOff = typeof(MatchEngine).GetMethod("IsOffside", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    float gx = e.GoalPos(0).X, sg = MathF.Sign(gx);
+    var lawPasser = S.Players.First(q => q.Team == 0 && q.Role == Role.Midfielder);
+    var lawRunner = S.Players.First(q => q.Team == 0 && q.Role == Role.Forward);
+    // the defending line: every opponent at 20 m from goal except the keeper on his line
+    foreach (var q in S.Players.Where(q => q.Team == 1)) q.Pos = new Vector3(q.IsKeeper ? gx - sg * 1f : gx - sg * 20f, 0, q.Pos.Z);
+    lawRunner.Pos = new Vector3(gx - sg * 15f, 0, 3f);                  // 5 m beyond the line
+    lawPasser.Pos = new Vector3(gx - sg * 30f, 0, 0); S.Ball.Pos = lawPasser.Pos;
+    Check("#517 offside: beyond the line and ahead of the ball is offside", (bool)lawIsOff.Invoke(e, new object[] { lawRunner, lawPasser })!);
+    lawPasser.Pos = new Vector3(gx - sg * 8f, 0, 25f); S.Ball.Pos = lawPasser.Pos;   // cut-back from the byline
+    Check("#517 offside: level with or behind the ball is not (a cut-back from the byline)", !(bool)lawIsOff.Invoke(e, new object[] { lawRunner, lawPasser })!);
+
+    // a shot struck straight at a defender's legs is usually blocked; one 5 m wide of him is not
+    var lawShooter = lawRunner; var lawBlocker = S.Players.First(q => q.Team == 1 && q.Role == Role.Defender);
+    lawBlocker.Spec = new CharacterSpec { Defending = .8f, Height = 1.85f, Bulk = 1f, Pace = .6f, Passing = .5f, Shooting = .3f };
+    int lawBlocked = 0, lawBlockedWide = 0;
+    for (int k = 0; k < 20; k++)
+    {
+        foreach (float off in new[] { 0f, 5f })
+        {
+            foreach (var q in S.Players.Where(q => q != lawShooter && q != lawBlocker && !q.IsKeeper)) q.Pos = new Vector3(q.Pos.X, 0, 30f);
+            lawShooter.Pos = new Vector3(gx - sg * 20f, 0, 0);
+            lawBlocker.Pos = new Vector3(gx - sg * 14f, 0, off); lawBlocker.Facing = new Vector3(-sg, 0, 0);
+            lawBlocker.Vel = Vector3.Zero; lawBlocker.Target = lawBlocker.Pos; lawBlocker.Action = "idle"; lawBlocker.ActionTimer = 0f;
+            var b = S.Ball; b.Owner = -1; b.HasPending = false; b.PassReceiver = -1; b.LastTouch = lawShooter.Index; b.LastTouchSide = 0;
+            b.Pos = lawShooter.Pos + new Vector3(sg * .5f, .3f, 0); b.Vel = new Vector3(sg * 24f, 1.5f, 0); b.FreeTime = .05f; b.NoPickup = 1f;
+            int before = e.BlockedShots;
+            for (int t = 0; t < 30 && S.Ball.LastTouchSide == 0; t++) e.Step(1f / 60f, PlayerCommand.None);
+            if (e.BlockedShots > before) { if (off == 0f) lawBlocked++; else lawBlockedWide++; }
+            S.Phase = Phase.Play;
+        }
+    }
+    Check("#517 block: a shot straight at a defender is usually blocked (>= 10 in 20)", lawBlocked >= 10, $"{lawBlocked}/20");
+    Check("#517 block: a shot 5 m wide of him never is", lawBlockedWide == 0, $"{lawBlockedWide}/20");
 }
 
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");
