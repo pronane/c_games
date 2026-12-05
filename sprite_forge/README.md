@@ -54,6 +54,32 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.49: synthetic people - AI-generated faces and bodies with no real likeness (`sforge.synthpeople`)
+
+Real scans need real people. A text-to-image model can make as many believable adults as a squad needs, none of
+whom exist.
+* `synthpeople.sample(n, seed)` invents a squad's spread of adults: ages 20-35, every skin tone, builds, hair,
+  facial hair, eyes and heights 1.70-1.95 m.
+* `prompts()` gives two prompts per person:
+  - a front head-and-shoulders portrait, for the face fit and texture;
+  - a front full-body photo on a plain backdrop, for `forge.py capture PHOTO`.
+
+  `check_prompt` refuses any prompt that names a person, team or brand, or asks for a "look like".
+* `tools/gen_synthpeople.py` runs **SDXL base 1.0** on a CUDA GPU (a RunPod pod). The licence is CreativeML Open
+  RAIL++-M: royalty-free use and distribution, and Stability AI claims no rights in the outputs. The model isn't
+  gated, so no token is needed. FLUX.1-schnell (Apache-2.0) is gated behind a login, so it isn't the default.
+* Each image carries its provenance JSON: generator, licence, seed, prompt, sha256, `likeness: none`, and
+  `commercial` / `redistribution` / `ml_training: yes`.
+* `qa_portrait` (MediaPipe Face Landmarker) and `qa_body` (Pose Landmarker) keep only images fit for fitting:
+  - portraits: square to the camera, not tilted, mouth closed, face at least 22% of the frame, centred;
+  - bodies: whole body in frame, arms clear of the body, nothing crossed.
+
+  First batch (24 people, A40, 5 Dec 2026, about 7 s an image): 23/24 portraits and 10/24 body photos passed.
+  Regenerating is cheap, so the gate is strict.
+
+Next: fit MakeHuman's face sliders to each portrait's landmarks (`capture_face`, one frame instead of a video),
+project the portrait into the head's UV atlas, then tailor and shade the result into squad identities for Arena FC.
+
 ## New in v11.47: stock football footage to moves, kept out of ML training (Mixkit)
 
 * `sforge.matchcapture` passes the footage licence's `ml_training` into every move's licence record (it was dropped,
