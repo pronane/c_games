@@ -54,28 +54,6 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
-## New in v11.48: Arena FC's broadcast lens and lighting headroom in look QA (fed back from Arena FC)
-
-Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
-
-* **`arena_broadcast` look shot.** Arena's main camera is now a telephoto: 24 m up, 34 m back, a 28 degree lens.
-  `sforge.lookrender` has the lens as `ARENA_BROADCAST`, and `soccer_qa.look_shots` renders an extra
-  `arena_broadcast` shot. This is the 480x270 centre crop of the 1080p game frame, so an identity is judged at the
-  pixels it really gets in a match: a 1.82 m player is 8.9% of the frame height, about 96 px
-  (`lookrender.arena_screen_fraction`). Detail that doesn't survive this shot won't be seen in gameplay.
-* **Lighting headroom for kit and skin albedo.** Arena's day grade exposes at 2.2, and glow starts at an exposed
-  luminance of 3.0. Fabric is safe at Sprite Forge's usual albedo (a white sock at ~0.8 albedo, square to the sun,
-  is ~2.4). Base colours brighter than ~0.9 albedo will bloom in sunlight, so keep whites at or below 0.85.
-* **In-stadium close-ups.** Arena's `--player-shot K [--player-shot-face]` frames match player K inside the stadium,
-  under the match's sun, sky and grade. Use it, not `--rigshot`'s bare plane, when judging a look against FC 25
-  close-ups.
-* **Foot plants: what the runtime does with them.** In Arena, a planted foot stays pinned until the body is 22 cm
-  away from it. It then takes a re-planting step onto the clip's foot and locks again inside the same plant window:
-  a lifted 0.2 s step when standing, a 0.09 s catch-up when running. Clips with long plant windows while the root
-  drifts (idle and settle clips, strafes played on a diagonal) will step rather than skate. Their plant windows
-  should still cover only frames where the foot is really still. `--gameplay-report` lists the clips whose plants
-  the lock misses most (`plant_missed_by_clip`); that list is the queue for clip clean-up here.
-
 ## New in v11.50: a face from ONE portrait - synthetic people become rigged, textured characters
 
 `capture_face` fitted MakeHuman's face sliders to a turnaround video (two or more views). For AI-generated people
@@ -98,6 +76,54 @@ sides keep the beard and hair's dark colour, and the nostrils paint too dark.
 **Setup note:** the face sliders need MakeHuman's modifier targets (`modifier_targets.npz`, from the MakeHuman
 wheel: `mhlib.setup_full`). `human --setup --from-git` fetches only the macro targets, and with it every face
 slider silently did nothing.
+
+## New in v11.49: synthetic people - AI-generated faces and bodies with no real likeness (`sforge.synthpeople`)
+
+Real scans need real people. A text-to-image model can make as many believable adults as a squad needs, none of
+whom exist.
+* `synthpeople.sample(n, seed)` invents a squad's spread of adults: ages 20-35, every skin tone, builds, hair,
+  facial hair, eyes and heights 1.70-1.95 m.
+* `prompts()` gives two prompts per person:
+  - a front head-and-shoulders portrait, for the face fit and texture;
+  - a front full-body photo on a plain backdrop, for `forge.py capture PHOTO`.
+
+  `check_prompt` refuses any prompt that names a person, team or brand, or asks for a "look like".
+* `tools/gen_synthpeople.py` runs **SDXL base 1.0** on a CUDA GPU (a RunPod pod). The licence is CreativeML Open
+  RAIL++-M: royalty-free use and distribution, and Stability AI claims no rights in the outputs. The model isn't
+  gated, so no token is needed. FLUX.1-schnell (Apache-2.0) is gated behind a login, so it isn't the default.
+* Each image carries its provenance JSON: generator, licence, seed, prompt, sha256, `likeness: none`, and
+  `commercial` / `redistribution` / `ml_training: yes`.
+* `qa_portrait` (MediaPipe Face Landmarker) and `qa_body` (Pose Landmarker) keep only images fit for fitting:
+  - portraits: square to the camera, not tilted, mouth closed, face at least 22% of the frame, centred;
+  - bodies: whole body in frame, arms clear of the body, nothing crossed.
+
+  First batch (24 people, A40, 5 Dec 2026, about 7 s an image): 23/24 portraits and 10/24 body photos passed.
+  Regenerating is cheap, so the gate is strict.
+
+Next: fit MakeHuman's face sliders to each portrait's landmarks (`capture_face`, one frame instead of a video),
+project the portrait into the head's UV atlas, then tailor and shade the result into squad identities for Arena FC.
+
+## New in v11.48: Arena FC's broadcast lens and lighting headroom in look QA (fed back from Arena FC)
+
+Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
+
+* **`arena_broadcast` look shot.** Arena's main camera is now a telephoto: 24 m up, 34 m back, a 28 degree lens.
+  `sforge.lookrender` has the lens as `ARENA_BROADCAST`, and `soccer_qa.look_shots` renders an extra
+  `arena_broadcast` shot. This is the 480x270 centre crop of the 1080p game frame, so an identity is judged at the
+  pixels it really gets in a match: a 1.82 m player is 8.9% of the frame height, about 96 px
+  (`lookrender.arena_screen_fraction`). Detail that doesn't survive this shot won't be seen in gameplay.
+* **Lighting headroom for kit and skin albedo.** Arena's day grade exposes at 2.2, and glow starts at an exposed
+  luminance of 3.0. Fabric is safe at Sprite Forge's usual albedo (a white sock at ~0.8 albedo, square to the sun,
+  is ~2.4). Base colours brighter than ~0.9 albedo will bloom in sunlight, so keep whites at or below 0.85.
+* **In-stadium close-ups.** Arena's `--player-shot K [--player-shot-face]` frames match player K inside the stadium,
+  under the match's sun, sky and grade. Use it, not `--rigshot`'s bare plane, when judging a look against FC 25
+  close-ups.
+* **Foot plants: what the runtime does with them.** In Arena, a planted foot stays pinned until the body is 22 cm
+  away from it. It then takes a re-planting step onto the clip's foot and locks again inside the same plant window:
+  a lifted 0.2 s step when standing, a 0.09 s catch-up when running. Clips with long plant windows while the root
+  drifts (idle and settle clips, strafes played on a diagonal) will step rather than skate. Their plant windows
+  should still cover only frames where the foot is really still. `--gameplay-report` lists the clips whose plants
+  the lock misses most (`plant_missed_by_clip`); that list is the queue for clip clean-up here.
 
 ## New in v11.47: stock football footage to moves, kept out of ML training (Mixkit)
 
