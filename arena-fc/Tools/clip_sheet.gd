@@ -37,6 +37,14 @@ func _run() -> void:
 
 	var doc := GLTFDocument.new()
 	var players: Array = []
+	var clip_lib: AnimationLibrary = null
+	if FileAccess.file_exists("res://Data/models/soccer_clips.glb"):
+		var cst := GLTFState.new()
+		if doc.append_from_file("res://Data/models/soccer_clips.glb", cst) == OK:
+			var cscene: Node = doc.generate_scene(cst)
+			var cap: Array = cscene.find_children("*", "AnimationPlayer", true, false)
+			if cap.size() > 0: clip_lib = cap[0].get_animation_library("")
+			cscene.free()
 	for k in range(3):
 		var st := GLTFState.new()
 		if doc.append_from_file("res://Data/models/soccer_player.glb", st) != OK:
@@ -68,7 +76,14 @@ func _run() -> void:
 					col = [Color("#3b2a1a"), Color("#1a1410"), Color("#0e0c0a")][k]
 				if col != null:
 					var d: StandardMaterial3D = m.duplicate(); d.albedo_color = col; mi.set_surface_override_material(si, d)
-		var ap: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0]
+		# the clips live in their own file (#557): one shared library on a player added to the model
+		var found := scene.find_children("*", "AnimationPlayer", true, false)
+		var ap: AnimationPlayer = found[0] if found.size() > 0 else null
+		if clip_lib != null:
+			if ap == null:
+				ap = AnimationPlayer.new(); ap.name = "AnimationPlayer"; scene.add_child(ap)
+			if ap.has_animation_library(""): ap.remove_animation_library("")
+			ap.add_animation_library("", clip_lib)
 		players.append(ap)
 	var names: PackedStringArray = players[0].get_animation_list()
 	var listing := FileAccess.open(out + "/clips.txt", FileAccess.WRITE)
