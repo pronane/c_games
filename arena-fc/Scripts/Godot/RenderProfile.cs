@@ -36,6 +36,8 @@ public static class RenderProfile
     // GPU ms per frame the benchmark allows (11v11, full crowd, broadcast camera).  60 fps is 16.7 ms; keep
     // headroom for busier moments (goalmouth scrambles, replays, night games).
     public const float UltraBudgetMs = 11.5f, HighBudgetMs = 16f;
+    /// <summary>Ultra's 3D render scale (supersampling, filtered down): crisp player and kit edges.</summary>
+    public const float UltraSupersample = 1.5f;
 
     public static bool ForwardPlus => RenderingServer.GetCurrentRenderingMethod() is "forward_plus" or "mobile";
     public static bool Headless => DisplayServer.GetName() == "headless";
@@ -174,10 +176,16 @@ public static class RenderProfile
         if (!ForwardPlus) return;
         if (Tier == RenderTier.Ultra)
         {
-            // TAA plus MSAA 2x: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547)
+            // TAA plus MSAA: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547).
+            // 5 Dec, FC 25 720p footage against our GPU frames at the same size: smooth-edge share 0.87 against
+            // 0.51 - stepped silhouettes and kit edges are the "fuzz".  Ultra now supersamples: the 3D scene at
+            // 1.5x, resolved with MSAA 4x and TAA, filtered down to the screen (2.25x the pixels; the first-launch
+            // benchmark moves a GPU that can't hold it to High).
             vp.UseTaa = true;
-            vp.Msaa3D = Viewport.Msaa.Msaa2X;
+            vp.Msaa3D = Viewport.Msaa.Msaa4X;
             vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
+            vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+            vp.Scaling3DScale = UltraSupersample;
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh);
@@ -212,11 +220,13 @@ public static class RenderProfile
         env.TonemapMode = Godot.Environment.ToneMapper.Agx;
         // #368: tuned on an RTX 3090 (29 Nov, staged kick-off shot): at 1.15 the pitch came out at
         // brightness 34 against 65 on the GL path (half as bright, and dull); 2.2 gives ~57.
-        env.TonemapExposure = ExposureOverride ?? (night ? 2.4f : 2.2f);
+        // 5 Dec: FC 25's pitch is brighter and more colourful than ours at the same frame size (grass brightness
+        // 106 vs 79, colourfulness 55 vs 34): day exposure 2.2 -> 2.8, saturation below 1.22 -> 1.32
+        env.TonemapExposure = ExposureOverride ?? (night ? 2.4f : 2.8f);
         // AgX is flatter than ACES: give back the TV feed's punch (its colourfulness was ~46
         // against ~65 on GL at the same brightness)
         env.AdjustmentContrast = 1.14f;
-        env.AdjustmentSaturation = 1.22f;
+        env.AdjustmentSaturation = 1.32f;
         // Forward+ fog is physically based and far heavier than the GL path at the same density: keep only
         // a whisper of aerial perspective across the bowl
         env.FogDensity = night ? .0003f : .00035f;
@@ -236,8 +246,8 @@ public static class RenderProfile
         env.GlowIntensity = night ? .55f : .25f;
         env.GlowBloom = night ? .1f : 0f;
         // (the threshold is tested after exposure: a white sock, albedo ~.8, square to the 1.35
-        // sun is ~1.1 linear, ~2.4 exposed; 3.0 keeps all lit fabric and skin out of the glow)
-        env.GlowHdrThreshold = night ? 1.1f : 3.0f;
+        // sun is ~1.1 linear, ~3.1 at the day exposure of 2.8; 3.6 keeps all lit fabric and skin out of the glow)
+        env.GlowHdrThreshold = night ? 1.1f : 3.6f;
         if (Tier == RenderTier.Ultra)
         {
             env.SsilEnabled = true;            // grass-green bounce on legs, kit colour on the turf
