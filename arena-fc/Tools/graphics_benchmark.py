@@ -100,7 +100,7 @@ def audit_model(glb):
         if re.match(r"skin", im.get("name", ""), re.I):
             skin_px.append(max(w, h))
     tris = sorted(ident_tris.values())
-    return {
+    return dict(budget_audit(glb, j), **{
         "player_tris_lod0_median": tris[len(tris) // 2] if tris else 0,
         "skeleton_joints": joints,
         "facial_blend_shapes": morph,
@@ -109,6 +109,61 @@ def audit_model(glb):
         "kit_textured_materials_pct": round(100.0 * kit_tex / max(1, len(kit)), 1),
         "skin_texture_px_median": sorted(skin_px)[len(skin_px) // 2] if skin_px else 0,
         "distinct_faces": len(ident_tris),
+    })
+
+
+def import_mode(glb, name, mime):
+    """Godot's compress/mode for an image the scene importer extracted next to the GLB (None if not imported)."""
+    stem = os.path.splitext(glb)[0] + "_" + name + (".jpg" if mime == "image/jpeg" else ".png")
+    imp = stem + ".import"
+    if not os.path.exists(imp):
+        return None
+    m = re.search(r"^compress/mode=(\d)", open(imp).read(), re.M)
+    return int(m.group(1)) if m else None
+
+
+def budget_audit(glb, j=None):
+    """#557: what the player file costs - bytes by kind and estimated GPU texture memory.
+
+    GPU memory: VRAM-compressed (Godot compress/mode 2: BC7/BC5/DXT, ASTC/ETC2) ~1 byte per pixel, otherwise
+    4 bytes per pixel (RGBA8); +1/3 for mipmaps.  The game uses the imported textures only when every image has
+    an import (SoccerClipRig.ImportedImages); otherwise all of them are the GLB's own, uncompressed copies."""
+    if j is None:
+        j, _ = read_glb(glb)
+    _, binary = read_glb(glb)
+    bv, acc = j.get("bufferViews", []), j.get("accessors", [])
+    anim_views = set()
+    for a in j.get("animations", []):
+        for smp in a.get("samplers", []):
+            for k in ("input", "output"):
+                v = acc[smp[k]].get("bufferView")
+                if v is not None:
+                    anim_views.add(v)
+    img_views = {im["bufferView"] for im in j.get("images", []) if "bufferView" in im}
+    nbytes = lambda views: sum(bv[v]["byteLength"] for v in views)
+    total = os.path.getsize(glb)
+    anim_b, img_b = nbytes(anim_views), nbytes(img_views)
+    modes = []
+    px_total = 0
+    for im in j.get("images", []):
+        if "bufferView" not in im:
+            continue
+        v = bv[im["bufferView"]]
+        w, h = image_size(binary[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]])
+        px_total += w * h
+        modes.append(import_mode(glb, im.get("name", ""), im.get("mimeType", "")))
+    compressed = bool(modes) and all(m == 2 for m in modes)
+    per_px = 1.0 if compressed else 4.0
+    mb = lambda x: round(x / 1e6, 1)
+    return {
+        "glb_mb": mb(total),
+        "animation_mb": mb(anim_b),
+        "texture_file_mb": mb(img_b),
+        "mesh_and_other_mb": mb(total - anim_b - img_b),
+        "models_and_textures_mb": mb(total - anim_b),
+        "clips": len(j.get("animations", [])),
+        "texture_gpu_mb": mb(px_total * per_px * 4 / 3),
+        "textures_vram_compressed": 1.0 if compressed else 0.0,
     }
 
 
@@ -172,6 +227,9 @@ def restamp(a):
 
 def measure(a):
     res = {"model": audit_model(a.glb), "shots": {}}
+    web = os.path.splitext(a.glb)[0] + "_web.glb"
+    if os.path.exists(web):
+        res["model_web"] = budget_audit(web)
     for png in sorted(glob.glob(os.path.join(a.shots, "*.png"))):
         name = os.path.splitext(os.path.basename(png))[0]
         rep = os.path.join(a.shots, name + ".json")
@@ -238,11 +296,20 @@ def compare(a):
             if b is not None and not framing_dependent:
                 allow = max(tol, abs(b) * tolr)
                 worse = (h < b - allow) if higher else (h > b + allow)
-            if worse:
+            over = ("max" in rule and h > rule["max"]) or ("min" in rule and h < rule["min"])
+            if over:
+                fails.append(rule.get("label", key) + " (budget)")
+                gate_annotate.error("graphics benchmark", rule.get("label", key) + " budget", h, b,
+                                    "budget %s" % ("<= %g" % rule["max"] if "max" in rule else ">= %g" % rule["min"]), key)
+                worse = True
+            if worse and not over:
                 fails.append(rule.get("label", key))
                 gate_annotate.error("graphics benchmark", rule.get("label", key), h, b,
                                     "%s by at most %g" % ("drop" if higher else "rise", allow), key)
             fc = rule.get("fc")
+            if fc is None and ("max" in rule or "min" in rule):
+                fc = rule.get("max", rule.get("min"))
+                higher = "min" in rule
             if fc is None:
                 gap, status = "", ("❌" if worse else "✅")
             else:

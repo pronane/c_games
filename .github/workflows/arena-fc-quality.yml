@@ -290,6 +290,8 @@ jobs:
         run: |
           dotnet build ArenaFC.sln -c Release -v:q
           "$GODOT" --headless --editor --path . --import --quit
+          # #557: the player textures VRAM-compressed (needs the images the first pass extracted)
+          if [ -f Tools/compress_player_textures.py ]; then python3 Tools/compress_player_textures.py && "$GODOT" --headless --editor --path . --import --quit; fi
       - name: Render the shots and measure them
         if: steps.ref.outputs.sha != ''
         working-directory: arena-fc
@@ -408,7 +410,10 @@ jobs:
         run: dotnet build ArenaFC.sln -c Release -v:q
       - name: Import Godot resources (textures, materials and scene assets)
         working-directory: arena-fc
-        run: '"$GODOT" --headless --editor --path . --import --quit'
+        run: |
+          "$GODOT" --headless --editor --path . --import --quit
+          # #557: the player textures VRAM-compressed (needs the images the first pass extracted)
+          if [ -f Tools/compress_player_textures.py ]; then python3 Tools/compress_player_textures.py && "$GODOT" --headless --editor --path . --import --quit; fi
       - name: Record an 11v11 AI-vs-AI match (Godot movie maker, fixed 30 fps)
         working-directory: arena-fc
         env:
@@ -521,7 +526,10 @@ jobs:
         run: dotnet build ArenaFC.sln -c Release -v:q
       - name: Import Godot resources (textures, materials and scene assets)
         working-directory: arena-fc
-        run: '"$GODOT" --headless --editor --path . --import --quit'
+        run: |
+          "$GODOT" --headless --editor --path . --import --quit
+          # #557: the player textures VRAM-compressed (needs the images the first pass extracted)
+          if [ -f Tools/compress_player_textures.py ]; then python3 Tools/compress_player_textures.py && "$GODOT" --headless --editor --path . --import --quit; fi
       - name: Run production rig grounding and animation evidence
         working-directory: arena-fc
         env:

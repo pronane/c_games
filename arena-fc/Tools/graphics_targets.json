@@ -123,6 +123,63 @@
         "higher_is_better": false,
         "tolerance": 0.08
       }
+    },
+    "Budgets (#557, owner-approved numbers pending)": {
+      "model.textures_vram_compressed": {
+        "label": "player textures VRAM-compressed (1 = yes)",
+        "min": 1
+      },
+      "model.texture_gpu_mb": {
+        "label": "player texture GPU memory, desktop (MB)",
+        "max": 256,
+        "higher_is_better": false
+      },
+      "model_web.texture_gpu_mb": {
+        "label": "player texture GPU memory, web (MB)",
+        "max": 64,
+        "higher_is_better": false
+      },
+      "model.models_and_textures_mb": {
+        "label": "desktop player file without animation (MB)",
+        "max": 100,
+        "higher_is_better": false
+      },
+      "model_web.models_and_textures_mb": {
+        "label": "web player file without animation (MB)",
+        "max": 20,
+        "higher_is_better": false
+      },
+      "model.animation_mb": {
+        "label": "animation data (MB)",
+        "max": 15,
+        "higher_is_better": false
+      },
+      "model.player_tris_lod0_median": {
+        "label": "triangles per player, LOD0 (budget)",
+        "max": 45000,
+        "higher_is_better": false
+      },
+      "shots.broadcast.render.character_tris_in_frame": {
+        "label": "character triangles in shot, broadcast",
+        "max": 400000,
+        "higher_is_better": false
+      },
+      "shots.close.render.character_tris_in_frame": {
+        "label": "character triangles in shot, close",
+        "max": 600000,
+        "higher_is_better": false
+      },
+      "shots.broadcast.render.video_mem_mb": {
+        "label": "GPU memory in use, broadcast shot (MB)",
+        "higher_is_better": false,
+        "tolerance_pct": 10
+      },
+      "shots.player.render.video_mem_mb": {
+        "label": "GPU memory in use, player close-up (MB)",
+        "higher_is_better": false,
+        "tolerance_pct": 10
+      }
     }
-  }
+  },
+  "_doc_budgets": "#557 budgets fail the job whenever they are exceeded ('max'/'min'), whatever the base. GPU texture memory is estimated from the GLB's images: ~1 byte/px when every extracted image is imported VRAM-compressed (compress/mode=2, the committed .import files), else 4 bytes/px; +1/3 for mips. video_mem_mb is what the renderer reports in the shot (whole scene) and may not grow by more than 10%."
 }

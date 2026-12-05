@@ -82,6 +82,11 @@ def main():
     expect("graphics: model regression is caught", code, out, True, ["triangles per player", "value=22000", "base=44000"])
     code, out = run([gb, "compare", "--base", gbase, "--head", gbase])
     expect("graphics: unchanged head passes", code, out, False)
+    # graphics budgets (#557) fail whatever the base: uncompressed textures blow the GPU memory budget
+    over = {"model": {"player_tris_lod0_median": 44000, "texture_gpu_mb": 727.5, "textures_vram_compressed": 0.0}}
+    code, out = run([gb, "compare", "--base", write(d, "gbo.json", over), "--head", write(d, "gho.json", over)])
+    expect("graphics: an exceeded budget is caught even when the base exceeds it too", code, out, True,
+           ["player texture GPU memory, desktop (MB) budget", "value=727.5"])
 
     # asset contracts: an empty project root has no manifest
     empty = os.path.join(d, "emptyroot")
