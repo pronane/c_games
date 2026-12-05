@@ -3236,6 +3236,27 @@ Section("M6 clip manifest provenance/root velocity");
 }
 
 
+// #348: locomotion - a sprint builds up, a sharp turn at pace is a plant and go
+{
+    float LocoTime(PaceProfile pace, Vector3 v0, Vector3 target, Func<Vector3, bool> done, out float minSpeed)
+    {
+        var l = Locomotion.For(pace, false, true, false, false, Archetype.Controlled);
+        var v = v0; float t = 0f; minSpeed = v.Length();
+        while (!done(v) && t < 5f) { v = Locomotion.Step(v, target, 1f / 60f, l); t += 1f / 60f; minSpeed = MathF.Min(minSpeed, v.Length()); }
+        return t;
+    }
+    float fcUp = LocoTime(PaceProfile.Fc25, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
+    float realUp = LocoTime(PaceProfile.RealFootball, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
+    Check("#348 FC 25 pace: 0-7 m/s in 0.5-0.9 s (was 0.47 s at a constant 15 m/s^2)", fcUp is >= .5f and <= .9f, $"{fcUp:F2}s");
+    Check("#348 real pace: 0-7 m/s in 0.9-1.5 s (elite 0-10 m in ~1.8 s)", realUp is >= .9f and <= 1.5f, $"{realUp:F2}s");
+    LocoTime(PaceProfile.Fc25, new Vector3(7, 0, 0), new Vector3(0, 0, 8), v => v.Z >= 5f && MathF.Abs(v.X) < 1f, out float cutMin);
+    Check("#348 a 90-degree cut at 7 m/s plants: speed dips below 4.5 m/s (the old rule held 5.3)", cutMin < 4.5f, $"min {cutMin:F1} m/s");
+    var lim = Locomotion.For(PaceProfile.Fc25, false, false, false, false, Archetype.Controlled);
+    var stop = Locomotion.Step(new Vector3(6, 0, 0), Vector3.Zero, .1f, lim);
+    var go = Locomotion.Step(new Vector3(.7f, 0, 0), new Vector3(6.7f, 0, 0), .1f, lim);
+    Check("#348 players brake harder than they accelerate", 6f - stop.X > go.X - .7f, $"brake {6f - stop.X:F2} vs go {go.X - .7f:F2} m/s in 0.1 s");
+}
+
 // #517: Law 11 and blocks
 {
     var e = new MatchEngine(new MatchOptions { Seed = 5170, TimeSpeed = 7.5f }); var S = e.State;

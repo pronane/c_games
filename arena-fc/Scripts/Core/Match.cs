@@ -3507,10 +3507,19 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             turnCost = Mx.Clamp(1f - (1f - dot) * .25f * archetypeTurn, .6f, 1f);
             p.DribbleMomentum = Mx.Lerp(p.DribbleMomentum, dot, dt * 4f);
         }
-        float accel = (human ? 18f : p.Pressing ? 16f : 12f) * dt;
-        if (sprint) accel *= 1.25f;
-        if (p.Dribbling) accel *= 1.35f * turnCost;
-        p.Vel = Mx.MoveTowards(p.Vel, targetVel, accel);
+        // #348: tapering acceleration, harder braking, limited grip across - a sharp turn at pace is a
+        // plant and go (Locomotion).  The dribble turn cost above still takes pace off the carrier.
+        var lim = Locomotion.For(Options.Pace, human, sprint, p.Pressing, p.Dribbling, p.Spec.Archetype);
+        if (p.Action == "tackle") { lim.AccelPeak *= 1.3f; lim.Grip *= 1.2f; }
+        if (p.Dribbling) lim.AccelPeak *= turnCost;
+        if (p.IsKeeper)
+        {
+            // keepers shuffle, set and spring within a few metres: the keeper model (#354) was tuned on the
+            // old responsive rule, which is kept for them
+            float ka = (human ? 18f : p.Pressing ? 16f : 12f) * dt * (sprint ? 1.25f : 1f);
+            p.Vel = Mx.MoveTowards(p.Vel, targetVel, ka);
+        }
+        else p.Vel = Locomotion.Step(p.Vel, targetVel, dt, lim);
         p.Pos += p.Vel * dt;
         p.Pos.Y = 0;
         // Engine badge: a bigger tank, so the same sprints cost less.
