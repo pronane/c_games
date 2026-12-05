@@ -1618,14 +1618,19 @@ public sealed partial class MatchEngine
                 // #570: at real pace a player outside the box needs a proper sight of goal - real teams take
                 // ~0.27 shots per final-third entry, ours took ~0.8, mostly from 22-32 m
                 if (RealPace && distGoal > 17f) bar *= RealRangeBar;
-                float perSec = xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f;
+                // #517: FC 25 players pull the trigger more readily than real ones (16-28 shots in a match)
+                if (Options.Pace == PaceProfile.Fc25) bar *= .8f;
+                float perSec = (xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f) * (Options.Pace == PaceProfile.Fc25 ? 1.5f : 1f);
                 // #517: in and around the box a forward still pulls the trigger through bodies - FC 25 has
                 // about a quarter of its shots blocked, and blocked shots are where most corners come from.
                 // Ours only shot at an open goal, so nothing was ever blocked.
                 // (FC 25 pace only: the real-football profile already shoots ~4x too often, #351)
                 if (Options.Pace == PaceProfile.Fc25 && xgHere > .07f && open < .6f && distGoal < 22f) perSec += .45f * (1f - open);
                 bool chance = distGoal < 32f && Rng.Next() < perSec * .13f;
-                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < (RealPace ? .0015f : .006f);
+                // #517: FC 25 players have a go from 18-28 m when they can see the goal; the blocks and keeper
+                // saves those bring are where corners come from
+                bool longSight = Options.Pace == PaceProfile.Fc25 && distGoal > 18f && distGoal < 28f && open > .5f && !pressed;
+                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < (RealPace ? .0015f : longSight ? .014f : .006f);
                 if (chance || speculative)
                 {
                     float power = distGoal < 12f ? Rng.Range(.42f, .72f) : Rng.Range(.58f, .92f);
@@ -4563,6 +4568,8 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
     public int BlockedShots, BlockedCrosses;
     /// <summary>#517: FC 25 pace - keepers react this much later (s) than at real pace.</summary>
     public const float FcKeeperReaction = .045f;
+    /// <summary>#517: FC 25 pace - scale on the shot error spread (cleaner strikes, more on target).</summary>
+    public const float FcShotSpread = .6f;
     private int _lastShotKind = -1;
 
     private static ShotKind KindOf(ShotType t) => t switch
@@ -4587,6 +4594,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             KeeperPos = keeper?.Pos ?? Vector3.Zero, HasKeeper = keeper != null,
             Finishing = p.Spec.Shooting, Stamina = p.Stamina, PreferredFoot = Options.WeakFoot ? p.PreferredFoot : 2,
             PressureDist = pressDist, Timing = timing, Aim = aim,
+            ProfileSpread = Options.Pace == PaceProfile.Fc25 ? FcShotSpread : 1f,
         };
     }
 
