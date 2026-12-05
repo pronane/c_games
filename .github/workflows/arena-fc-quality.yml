@@ -381,7 +381,7 @@ jobs:
   gameplay-recording:
     name: Gameplay recording (video + targets)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55   # #557: VRAM-compressed player textures are decoded in software on the CI renderer (~38 min, was ~33)
     permissions:
       contents: read
       actions: write     # to delete this branch's older recordings
