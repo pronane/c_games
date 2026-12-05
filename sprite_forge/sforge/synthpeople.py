@@ -87,9 +87,10 @@ def prompts(person):
     """{'portrait': ..., 'body': ...} for one invented person."""
     who = ("a %d year old man, %s skin, %s, %s, %s eyes, %s build" %
            (person["age"], person["skin"], person["hair"], person["facial_hair"], person["eyes"], person["build"]))
-    portrait = ("studio photograph, front view head and shoulders of %s, looking straight at the camera, neutral "
-                "expression, mouth closed, even soft diffuse lighting, plain light grey background, plain dark "
-                "t-shirt, sharp focus, natural skin texture with pores, 85mm lens, high detail" % who)
+    # SDXL's text encoders read 77 tokens: the face-critical words come first, the styling last (the first batch
+    # lost "85mm lens, high detail" off the end)
+    portrait = ("front view head and shoulders photo of %s, looking straight at the camera, neutral expression, "
+                "mouth closed, natural skin texture, soft even studio light, plain grey background" % who)
     body = ("full body studio photograph of %s, standing upright facing the camera, arms slightly away from the body, "
             "feet shoulder width apart, plain fitted dark t-shirt and shorts, barefoot, plain light grey background, "
             "even soft lighting, whole body in frame from head to feet, sharp focus" % who)
@@ -132,3 +133,91 @@ def generate(people, out_dir, steps=40, guidance=6.0, kinds=("portrait", "body")
     with open(os.path.join(out_dir, "people.json"), "w") as f:
         json.dump(people, f, indent=1)
     return out_dir
+
+
+# ------------------------------------------------------------------------------------------------ QA
+# A generated image is used only if it is fit for the fitting step.  Portrait: one face, square to the camera
+# (the landmark fit and the texture projection both assume a front view), mouth closed, big enough.  Body: the
+# whole person in frame and the arms away from the body (crossed arms, hands in pockets and cropped feet were a
+# quarter of the first batch, 5 Dec 2026).
+PORTRAIT_MAX_YAW = .12       # nose-tip offset from the eye midline, in inter-ocular distances (~7 degrees)
+PORTRAIT_MIN_FACE = .22      # face height (forehead to chin) as a share of the image height
+MOUTH_OPEN_MAX = .06         # inner-lip gap / face height
+
+
+def qa_portrait(path):
+    """-> (ok, reasons, numbers) for a generated portrait (MediaPipe Face Landmarker)."""
+    import mediapipe as mp
+    import numpy as np
+    from PIL import Image
+    from .capture_face import _landmarker
+    img = np.ascontiguousarray(np.asarray(Image.open(path).convert("RGB")))
+    h, w = img.shape[:2]
+    res = _landmarker().detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=img))
+    if not res.face_landmarks:
+        return False, ["no face found"], {}
+    P = np.array([[q.x * w, q.y * h] for q in res.face_landmarks[0]])
+    eye_l, eye_r = P[[33, 133]].mean(0), P[[362, 263]].mean(0)
+    io = float(np.linalg.norm(eye_r - eye_l))
+    mid = (eye_l + eye_r) / 2
+    yaw = float((P[1][0] - mid[0]) / max(io, 1e-6))                      # landmark 1: nose tip
+    face_h = float(P[152][1] - P[10][1])                                  # chin - forehead
+    mouth = float(abs(P[14][1] - P[13][1]) / max(face_h, 1e-6))           # inner lips
+    roll = float(np.degrees(np.arctan2(eye_r[1] - eye_l[1], eye_r[0] - eye_l[0])))
+    n = {"yaw": round(yaw, 3), "roll_deg": round(roll, 1), "face_frac": round(face_h / h, 3), "mouth": round(mouth, 3),
+         "centre_x": round(float(mid[0] / w), 3)}
+    why = []
+    if abs(yaw) > PORTRAIT_MAX_YAW:
+        why.append("head turned (yaw %.2f)" % yaw)
+    if abs(roll) > 6:
+        why.append("head tilted (%.0f deg)" % roll)
+    if face_h / h < PORTRAIT_MIN_FACE:
+        why.append("face too small (%.2f of the image)" % (face_h / h))
+    if mouth > MOUTH_OPEN_MAX:
+        why.append("mouth open")
+    if not .3 < mid[0] / w < .7:
+        why.append("face off centre")
+    return not why, why, n
+
+
+def qa_body(path):
+    """-> (ok, reasons, numbers) for a generated full-body photo (MediaPipe Pose Landmarker)."""
+    import mediapipe as mp
+    import numpy as np
+    from PIL import Image
+    from mediapipe.tasks import python as mpt
+    from mediapipe.tasks.python import vision
+    from .capture_track import model, L_SH, R_SH, L_WR, R_WR, L_HIP, R_HIP, L_AN, R_AN, NOSE, L_EL, R_EL
+    img = np.ascontiguousarray(np.asarray(Image.open(path).convert("RGB")))
+    h, w = img.shape[:2]
+    o = vision.PoseLandmarkerOptions(base_options=mpt.BaseOptions(model_asset_path=model("pose_landmarker_heavy.task")),
+                                     running_mode=vision.RunningMode.IMAGE, num_poses=1)
+    res = vision.PoseLandmarker.create_from_options(o).detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=img))
+    if not res.pose_landmarks:
+        return False, ["no person found"], {}
+    L = res.pose_landmarks[0]
+    P = np.array([[q.x * w, q.y * h] for q in L])
+    vis = np.array([getattr(q, "visibility", 1.0) or 0.0 for q in L])
+    inside = np.array([(q.x > .01) and (q.x < .99) and (q.y > .005) and (q.y < .995) for q in L])
+    key = [NOSE, L_SH, R_SH, L_EL, R_EL, L_WR, R_WR, L_HIP, R_HIP, L_AN, R_AN]
+    sh_w = float(abs(P[L_SH][0] - P[R_SH][0]))
+    torso_l, torso_r = min(P[L_SH][0], P[R_SH][0], P[L_HIP][0], P[R_HIP][0]), max(P[L_SH][0], P[R_SH][0], P[L_HIP][0], P[R_HIP][0])
+    # a wrist on its own side, clear of the torso; crossed arms put a wrist across the midline
+    mid_x = (P[L_SH][0] + P[R_SH][0]) / 2
+    side_l, side_r = np.sign(P[L_SH][0] - mid_x), np.sign(P[R_SH][0] - mid_x)
+    crossed = np.sign(P[L_WR][0] - mid_x) != side_l or np.sign(P[R_WR][0] - mid_x) != side_r
+    clear = min(abs(P[L_WR][0] - (torso_r if side_l > 0 else torso_l)) * (1 if (P[L_WR][0] - mid_x) * side_l > abs(torso_r - mid_x) * .95 else 0),
+                abs(P[R_WR][0] - (torso_r if side_r > 0 else torso_l)) * (1 if (P[R_WR][0] - mid_x) * side_r > abs(torso_r - mid_x) * .95 else 0))
+    height = float(max(P[L_AN][1], P[R_AN][1]) - P[NOSE][1])
+    n = {"height_frac": round(height / h, 3), "min_visibility": round(float(vis[key].min()), 2),
+         "wrist_clearance_sh": round(float(clear / max(sh_w, 1e-6)), 3), "crossed": bool(crossed)}
+    why = []
+    if not inside[key].all() or vis[[L_AN, R_AN]].min() < .5:
+        why.append("body cut off by the frame")
+    if crossed:
+        why.append("arms crossed")
+    elif clear <= 0:
+        why.append("hands on or against the body (pockets, hips)")
+    if height / h < .55:
+        why.append("person too small in the frame")
+    return not why, why, n
