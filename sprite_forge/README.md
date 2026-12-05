@@ -54,6 +54,66 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.50: a face from ONE portrait - synthetic people become rigged, textured characters
+
+`capture_face` fitted MakeHuman's face sliders to a turnaround video (two or more views). For AI-generated people
+(v11.49) there is one front portrait, so `capture_face.fit_face_photo(fitter, portrait)` uses it alone. It gives the
+portrait its own camera (a portrait lens), its own head pose by PnP, and runs the same bounded least squares on the
+468 landmarks, alternating with the pose.
+
+`synthpeople.build(body_photo, portrait, out_root, name)` chains it with the existing steps:
+1. `capture PHOTO`'s body fit on the full-body photo.
+2. The portrait face fit.
+3. The texture baked from the body photo.
+4. `paint_photo` paints the portrait onto the face. Its paint may now reach 14% past the landmark hull (`hull_grow`),
+   so the cheeks and jaw sides come from the portrait, not the low-resolution body photo.
+5. GLB / FBX / OBJ, a turntable, and `NAME_face.jpg` (front and three-quarter head renders for look QA).
+
+Under the paint, the face baked from the body photo is replaced by the portrait's own median skin (`flat_base`).
+Blending the two faces drew doubled eyes and mouths, because the low-resolution body-photo face never lines up with
+the portrait.
+
+First batch (5 Dec 2026): all 10 people whose photos passed QA were built, at 1024 px textures on 2 CPUs, about
+4 minutes each.
+- Landmark error after the fit: 0.7-1.1% of the face width.
+- Silhouette IoU: 0.86-0.90.
+- About 15,000 face texels painted per head.
+
+Each head reads as its portrait. Still open:
+- Scalps take the backdrop or hair colour as flat blocks; Arena's hair cards cover them.
+- Some colour banding on the jaw sides in three-quarter views.
+- The nostrils paint too dark.
+
+**Setup note:** the face sliders need MakeHuman's modifier targets (`modifier_targets.npz`, from the MakeHuman
+wheel: `mhlib.setup_full`). `human --setup --from-git` fetches only the macro targets, and with it every face
+slider silently did nothing.
+
+## New in v11.49: synthetic people - AI-generated faces and bodies with no real likeness (`sforge.synthpeople`)
+
+Real scans need real people. A text-to-image model can make as many believable adults as a squad needs, none of
+whom exist.
+* `synthpeople.sample(n, seed)` invents a squad's spread of adults: ages 20-35, every skin tone, builds, hair,
+  facial hair, eyes and heights 1.70-1.95 m.
+* `prompts()` gives two prompts per person:
+  - a front head-and-shoulders portrait, for the face fit and texture;
+  - a front full-body photo on a plain backdrop, for `forge.py capture PHOTO`.
+
+  `check_prompt` refuses any prompt that names a person, team or brand, or asks for a "look like".
+* `tools/gen_synthpeople.py` runs **SDXL base 1.0** on a CUDA GPU (a RunPod pod). The licence is CreativeML Open
+  RAIL++-M: royalty-free use and distribution, and Stability AI claims no rights in the outputs. The model isn't
+  gated, so no token is needed. FLUX.1-schnell (Apache-2.0) is gated behind a login, so it isn't the default.
+* Each image carries its provenance JSON: generator, licence, seed, prompt, sha256, `likeness: none`, and
+  `commercial` / `redistribution` / `ml_training: yes`.
+* `qa_portrait` (MediaPipe Face Landmarker) and `qa_body` (Pose Landmarker) keep only images fit for fitting:
+  - portraits: square to the camera, not tilted, mouth closed, face at least 22% of the frame, centred;
+  - bodies: whole body in frame, arms clear of the body, nothing crossed.
+
+  First batch (24 people, A40, 5 Dec 2026, about 7 s an image): 23/24 portraits and 10/24 body photos passed.
+  Regenerating is cheap, so the gate is strict.
+
+Next: fit MakeHuman's face sliders to each portrait's landmarks (`capture_face`, one frame instead of a video),
+project the portrait into the head's UV atlas, then tailor and shade the result into squad identities for Arena FC.
+
 ## New in v11.48: Arena FC's broadcast lens and lighting headroom in look QA (fed back from Arena FC)
 
 Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
