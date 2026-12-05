@@ -124,7 +124,7 @@
         "tolerance": 0.08
       }
     },
-    "Budgets (#557, owner-approved numbers pending)": {
+    "Budgets (#557, owner-approved 5 Dec 2026)": {
       "model.textures_vram_compressed": {
         "label": "player textures VRAM-compressed (1 = yes)",
         "min": 1
