@@ -1,5 +1,7 @@
 # Graphics & Hypermotion Engine — engineering review
 
+> **Historical snapshot (2026-11-07):** Superseded for current clip/feature/test counts (`49` clips / `1,707` rows / `337` tests) and dependency audit status by [`CURRENT_STATUS.md`](./CURRENT_STATUS.md).
+
 **Branch:** `arena/b13a2d7a-c-games` · **Base:** `959541a` (`main`) · **Date:** 2026-11-07
 **Scope:** aussies_rules_3d Phases 0–4 (compression, arena presentation, AFL motion assets, TS motion engine)
 

@@ -9,9 +9,17 @@ it('audits seeded gameplay flow without treating aggregate numbers as visual acc
   for (const seed of [11, 42, 123]) {
     const sim = new MatchSim({ ...AFL_SETTINGS, seed, quarterSeconds: 300 }); sim.start();
     const reasons: Record<string, number> = {};
+    const possessionTimeline: { tick: number; before: unknown; after: unknown; events: unknown; commitments: unknown }[] = [];
+    const ballState = () => ({mode: sim.state.ball.mode, holderId: sim.state.ball.holderId, phase: sim.state.phase});
     let crowd = 0, crowdSamples = 0, backwards = 0, runningSamples = 0;
     for (let tick = 0; tick < 3600; tick++) {
-      for (const event of sim.update(1 / 60, captureIntent(tick))) {
+      const before = ballState();
+      const events = sim.update(1 / 60, captureIntent(tick));
+      const after = ballState();
+      const commitmentsNow = sim.tackleProbe.snapshot().commitments.filter(row => row.tick === tick + 1);
+      if (JSON.stringify(before) !== JSON.stringify(after) || commitmentsNow.length)
+        possessionTimeline.push({tick: tick + 1, before, after, events: events.map(e => ({...e})), commitments: commitmentsNow});
+      for (const event of events) {
         const key = `${event.type}:${event.text ?? ''}`;
         reasons[key] = (reasons[key] ?? 0) + 1;
       }
@@ -28,9 +36,23 @@ it('audits seeded gameplay flow without treating aggregate numbers as visual acc
         }
       }
     }
+    expect(sim.tackleProbe.updateTick).toBe(3600);
+    const commitments = sim.tackleProbe.snapshot().commitments;
+    expect(commitments.every((row, i) => row.tick > 0 && (i === 0 || row.tick >= commitments[i - 1].tick))).toBe(true);
+    // Every reset row in commitments must correspond to a matching state/event transition at that tick.
+    const resets = commitments.filter(row => row.reason !== 'accumulate');
+    for (const row of resets) {
+      const timelineRow = possessionTimeline.find(t => t.tick === row.tick);
+      expect(timelineRow).toBeDefined();
+      expect(timelineRow!.commitments).toContainEqual(row);
+    }
+    if (seed === 42) {
+      expect(commitments.length).toBeGreaterThan(0);
+      expect(resets.some(row => row.reason === 'noCarrier' || row.reason === 'attempt')).toBe(true);
+    }
     expect(Object.keys(reasons).length).toBeGreaterThan(0);
     expect(sim.diagnostics.liveSeconds).toBeGreaterThan(0);
-    reports.push({ seed, simulatedSeconds: 60, diagnostics: sim.diagnostics, tackleFunnel: sim.tackleProbe.snapshot(),
+    reports.push({ seed, simulatedSeconds: 60, diagnostics: sim.diagnostics, tackleFunnel: sim.tackleProbe.snapshot(), possessionTimeline,
       meanLiveCrowd5: crowd / Math.max(1, crowdSamples), backwards, runningSamples, events: reasons });
   }
   mkdirSync('build/gameplay-audit', { recursive: true });

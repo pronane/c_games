@@ -3,6 +3,7 @@
 #include <math.h>
 #include <float.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static AMDatabase db;
@@ -234,4 +235,204 @@ static void action_step_events(void)
     assert(!am_action_step_events(0,1,1,.95f,&flags) && flags == 42);
     assert(!am_action_step_events(0,1,.9f,.95f,NULL));
 }
-int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); puts("arena motion tests passed"); return 0; }
+static void gait_counter_twist(void)
+{
+    assert(am_gait_counter_twist(0.0f, 0.3f, 0.14f) == 0.0f);
+    assert(near(am_gait_counter_twist(0.3f, 0.3f, 0.14f), 0.14f));
+    assert(near(am_gait_counter_twist(-0.5f, 0.3f, 0.14f), -0.14f));
+    assert(am_gait_counter_twist(0.15f, 0.3f, 0.14f) > 0.0f &&
+           am_gait_counter_twist(0.15f, 0.3f, 0.14f) < 0.14f);
+    assert(am_gait_counter_twist(NAN, 0.3f, 0.14f) == 0.0f);
+    assert(am_gait_counter_twist(0.2f, 0.0f, 0.14f) == 0.0f);
+    assert(am_gait_counter_twist(0.2f, 0.3f, -0.1f) == 0.0f);
+}
+static void manifest_contact_metadata_ingestion(void)
+{
+    AMDatabase *db = (AMDatabase *)calloc(1, sizeof(AMDatabase));
+    AMRow pass_row = {0}, idle_row = {0};
+    AMQuery q;
+    float clip_t = 0.0f;
+    assert(db != NULL);
+
+    am_init(db);
+    pass_row.clip = 1; pass_row.category = 2; pass_row.ball = 1; pass_row.action = 10;
+    pass_row.time = 0.42f;
+    pass_row.feature[23] = 0.42f;
+    idle_row.clip = 0; idle_row.category = 0; idle_row.ball = 0; idle_row.action = 0;
+    idle_row.time = 0.0f;
+    idle_row.feature[23] = AM_NO_CONTACT;
+    assert(am_add(db, &pass_row) == 1);
+    assert(am_add(db, &idle_row) == 1);
+    assert(am_finalize(db) == 1);
+
+    am_query_init(&q);
+    q.category = 2; q.ball = 1; q.action = 10;
+    q.feature[23] = 0.42f;
+    assert(am_search(db, &q) == 0);
+    assert(am_action_time(0.21f, 0.42f, 0.0f, 0.42f, 1.0f, 1.40f, &clip_t) == 1);
+    assert(near(clip_t, 0.21f));
+    free(db);
+}
+static void database_stats_and_versioning(void)
+{
+    AMDatabase *d = (AMDatabase *)calloc(1, sizeof(AMDatabase));
+    AMDatabaseStats st;
+    AMRow r = {0};
+    assert(d != NULL);
+    am_init(d);
+    assert(am_database_stats(d, &st) && st.api_version == AM_API_VERSION &&
+           st.schema_version == AM_FEATURE_SCHEMA_VERSION && st.count == 0 && !st.ready);
+    assert(am_add(d, &r) && am_finalize(d));
+    assert(am_database_stats(d, &st) && st.ready && st.count == 1 &&
+           st.min_scale > 0.0f && st.max_scale >= st.min_scale &&
+           st.memory_bytes == sizeof(*d));
+    assert(!am_database_stats(NULL, &st) && !am_database_stats(d, NULL));
+    free(d);
+}
+
+static void inertialisation_transitions(void)
+{
+    AMInertialState s30 = {0}, s60 = {0}, s120 = {0};
+    AMInertialQuat q = {0};
+    float v30 = 0.0f, v60 = 0.0f, v120 = 0.0f;
+    float q_src[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    /* Opposite-hemisphere equivalent sign to verify shortest-path handling */
+    float q_dst[4] = {0.0f, -sinf(0.4f), 0.0f, -cosf(0.4f)};
+    float q_out[4] = {0};
+    float ang_vel[3] = {0.0f, 0.5f, 0.0f};
+    float dist = 99.0f;
+    int i;
+
+    assert(am_inertial_start(&s30, 0.0f, 2.0f, 1.0f, 0.0f));
+    assert(am_inertial_start(&s60, 0.0f, 2.0f, 1.0f, 0.0f));
+    assert(am_inertial_start(&s120, 0.0f, 2.0f, 1.0f, 0.0f));
+    for (i = 0; i < 6; ++i) assert(am_inertial_advance(&s30, 1.0f, 1.0f / 30.0f, 0.10f, &v30));
+    for (i = 0; i < 12; ++i) assert(am_inertial_advance(&s60, 1.0f, 1.0f / 60.0f, 0.10f, &v60));
+    for (i = 0; i < 24; ++i) assert(am_inertial_advance(&s120, 1.0f, 1.0f / 120.0f, 0.10f, &v120));
+    assert(fabsf(v30 - v60) < 1e-4f && fabsf(v60 - v120) < 1e-4f);
+    assert(fabsf(v60 - 1.0f) < 0.35f);
+
+    /* Interruption mid-blend stays continuous and converges to new target */
+    assert(am_inertial_start(&s60, v60, s60.velocity, 2.5f, 0.0f));
+    for (i = 0; i < 75; ++i) assert(am_inertial_advance(&s60, 2.5f, 1.0f / 60.0f, 0.08f, &v60));
+    assert(fabsf(v60 - 2.5f) < 1e-3f && !s60.active);
+
+    /* Quaternion shortest-path inertialisation converges cleanly */
+    assert(am_inertial_quat_start(&q, q_src, q_dst, ang_vel));
+    for (i = 0; i < 60; ++i) assert(am_inertial_quat_advance(&q, q_dst, 1.0f / 60.0f, 0.07f, q_out));
+    assert(am_rotation_distance(q_out, q_dst, &dist) && dist < 1e-2f);
+
+    /* Invalid / NaN inputs fail closed */
+    assert(!am_inertial_start(&s30, NAN, 0, 1, 0));
+    assert(!am_inertial_advance(&s30, 1, -0.01f, 0.1f, &v30));
+    assert(!am_inertial_advance(&s30, 1, 0.01f, 0.0f, &v30));
+    assert(!am_inertial_quat_advance(&q, q_dst, NAN, 0.1f, q_out));
+}
+
+static void two_bone_ik_math(void)
+{
+    float root_l[3] = {-0.12f, 0.90f, 0.0f};
+    float target_l[3] = {-0.12f, 0.15f, 0.25f};
+    float pole_l[3] = {-0.12f, 0.55f, 1.0f};
+    float root_r[3] = {0.12f, 0.90f, 0.0f};
+    float target_r[3] = {0.12f, 0.15f, 0.25f};
+    float pole_r[3] = {0.12f, 0.55f, 1.0f};
+    float far_target[3] = {-0.12f, -2.0f, 0.0f};
+    float mid_l[3], end_l[3], mid_r[3], end_r[3];
+    double d_upper, d_lower, reach;
+
+    assert(am_solve_two_bone_ik(root_l, target_l, pole_l, 0.44f, 0.42f, 0.995f, mid_l, end_l));
+    d_upper = sqrt((mid_l[0]-root_l[0])*(mid_l[0]-root_l[0]) +
+                   (mid_l[1]-root_l[1])*(mid_l[1]-root_l[1]) +
+                   (mid_l[2]-root_l[2])*(mid_l[2]-root_l[2]));
+    d_lower = sqrt((end_l[0]-mid_l[0])*(end_l[0]-mid_l[0]) +
+                   (end_l[1]-mid_l[1])*(end_l[1]-mid_l[1]) +
+                   (end_l[2]-mid_l[2])*(end_l[2]-mid_l[2]));
+    assert(fabs(d_upper - 0.44) < 1e-4 && fabs(d_lower - 0.42) < 1e-4);
+    assert(mid_l[2] > root_l[2]); /* bends toward forward pole */
+
+    /* Mirrored symmetry across X */
+    assert(am_solve_two_bone_ik(root_r, target_r, pole_r, 0.44f, 0.42f, 0.995f, mid_r, end_r));
+    assert(near(mid_l[0], -mid_r[0]) && near(mid_l[1], mid_r[1]) && near(mid_l[2], mid_r[2]));
+    assert(near(end_l[0], -end_r[0]) && near(end_l[1], end_r[1]) && near(end_l[2], end_r[2]));
+
+    /* Reach clamp prevents overextension */
+    assert(am_solve_two_bone_ik(root_l, far_target, pole_l, 0.44f, 0.42f, 0.98f, mid_l, end_l));
+    reach = sqrt((end_l[0]-root_l[0])*(end_l[0]-root_l[0]) +
+                 (end_l[1]-root_l[1])*(end_l[1]-root_l[1]) +
+                 (end_l[2]-root_l[2])*(end_l[2]-root_l[2]));
+    assert(reach <= (0.44 + 0.42) * 0.98 + 1e-4);
+
+    /* Invalid / degenerate inputs rejected */
+    assert(!am_solve_two_bone_ik(root_l, target_l, pole_l, 0.0f, 0.42f, 0.99f, mid_l, end_l));
+    assert(!am_solve_two_bone_ik(root_l, target_l, pole_l, 0.44f, 0.42f, 1.2f, mid_l, end_l));
+    far_target[0] = NAN;
+    assert(!am_solve_two_bone_ik(root_l, far_target, pole_l, 0.44f, 0.42f, 0.99f, mid_l, end_l));
+}
+
+static void paired_interaction_and_lod(void)
+{
+    AMPairedContact pair = {1, 1, {10.0f, 0.0f, 20.0f}, 0.0f, 1.0f, 0.35f, 0.80f};
+    float offset[3] = {0.0f, 0.0f, -0.55f}, pos[3] = {0}, yaw = 0.0f, phase = 0.0f;
+    int in_contact = -1;
+    AMLodConfig cfg;
+    AMLodTier t;
+
+    assert(am_paired_sync_eval(&pair, 1.40f, &phase, &in_contact));
+    assert(near(phase, 0.50f) && in_contact == 1);
+    assert(am_paired_participant_pose(&pair, offset, 3.1415926f, pos, &yaw));
+    assert(near(pos[0], 10.0f) && near(pos[2], 19.45f) && near(yaw, 3.1415926f));
+
+    pair.partner_ready = 0;
+    assert(!am_paired_sync_eval(&pair, 1.40f, &phase, &in_contact) && in_contact == 0);
+
+    am_lod_config_default(&cfg);
+    t = am_lod_select(&cfg, AM_LOD_FULL, 24.0f, 1, 2);
+    assert(t == AM_LOD_FULL); /* hysteresis keeps FULL until 26m */
+    t = am_lod_select(&cfg, AM_LOD_REDUCED, 24.0f, 1, 2);
+    assert(t == AM_LOD_REDUCED); /* hysteresis holds REDUCED until <= 22m */
+    assert(am_lod_select(&cfg, AM_LOD_FULL, 10.0f, 0, 0) == AM_LOD_CULLED);
+    assert(am_lod_select(&cfg, AM_LOD_FULL, 10.0f, 1, cfg.max_full_rigs) == AM_LOD_REDUCED);
+    assert(am_lod_needs_reentry_blend(AM_LOD_CULLED, AM_LOD_FULL) == 1);
+    assert(am_lod_needs_reentry_blend(AM_LOD_REDUCED, AM_LOD_FULL) == 0);
+}
+
+static void clip_trajectory_extraction(void)
+{
+    /* 1) In-place clip (< 0.05m planar displacement): never fabricates trajectory. */
+    float ip_x[4] = {0.0f, 0.01f, -0.01f, 0.0f};
+    float ip_z[4] = {0.0f, 0.02f, 0.01f, 0.0f};
+    float traj[15], full[AM_DIMENSIONS];
+    float foot[8] = {0.1f, 0.2f, -0.1f, -0.2f, 0.0f, 1.0f, 0.0f, -1.0f};
+    int authored = -1, i;
+
+    assert(am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 4, 1, 30.0f, 1, &authored));
+    assert(authored == 0);
+    for (i = 0; i < 9; ++i) assert(near(traj[i], 0.0f));
+    for (i = 0; i < 3; ++i) assert(near(traj[9 + i * 2], 0.0f) && near(traj[10 + i * 2], 1.0f));
+
+    /* 2) Authored-planar loop moving at 4.0 m/s along +X (yaw = pi/2 -> facing +X). */
+    float ap_x[31], ap_z[31], ap_yaw[31];
+    for (i = 0; i <= 30; ++i) {
+        ap_x[i] = 4.0f * ((float)i / 30.0f);
+        ap_z[i] = 0.0f;
+        ap_yaw[i] = 1.57079632679f; /* +X world = local +Z */
+    }
+    assert(am_build_clip_features(full, foot, ap_x, ap_z, ap_yaw, 31, 10, 30.0f, 1, 0.45f, &authored));
+    assert(authored == 1);
+    assert(near(full[8], 0.0f) && near(full[9], 4.0f) && near(full[10], 0.0f));
+    assert(near(full[11], 0.0f) && near(full[12], 0.8f));  /* 0.2s * 4 m/s */
+    assert(near(full[13], 0.0f) && near(full[14], 1.6f));  /* 0.4s * 4 m/s */
+    assert(near(full[15], 0.0f) && near(full[16], 2.4f));  /* 0.6s * 4 m/s */
+    assert(near(full[17], 0.0f) && near(full[18], 1.0f));
+    assert(near(full[23], 0.45f));
+
+    /* 3) Non-finite / invalid inputs fail closed without mutating output. */
+    ap_x[5] = NAN;
+    assert(!am_extract_root_trajectory(traj, ap_x, ap_z, ap_yaw, 31, 0, 30.0f, 1, &authored));
+    assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 1, 0, 30.0f, 0, &authored));
+    assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 4, 0, 0.0f, 0, &authored));
+    assert(!am_build_clip_features(full, foot, ip_x, ip_z, NULL, 4, 0, 30.0f, 0, -0.1f, &authored));
+}
+
+int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }

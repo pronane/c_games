@@ -9,7 +9,7 @@
 export type GameAction =
   | 'moveUp' | 'moveDown' | 'moveLeft' | 'moveRight'
   | 'kick' | 'handball' | 'tackle' | 'switchPlayer' | 'sprint' | 'bounce'
-  | 'pause' | 'confirm' | 'back' | 'camera' | 'toggleMarkers';
+  | 'pause' | 'confirm' | 'back' | 'camera' | 'toggleMarkers' | 'replay';
 
 /** Keyboard: code → action (KeyboardEvent.code values). */
 export const KEYBOARD_MAP: Record<string, GameAction> = {
@@ -34,6 +34,7 @@ export const KEYBOARD_MAP: Record<string, GameAction> = {
   Backspace: 'back',
   KeyC: 'camera',
   KeyV: 'toggleMarkers',
+  KeyR: 'replay',
 };
 
 /** Gamepad standard mapping: button index → action. */
@@ -148,6 +149,7 @@ export interface InputFrame {
   back: boolean;
   camera: boolean;
   toggleMarkers: boolean;
+  replay: boolean;
   aimZ: number;
 }
 
@@ -157,7 +159,7 @@ export function emptyInputFrame(): InputFrame {
     kickHeld: false, kickReleased: false,
     handball: false, tackle: false, switchPlayer: false, bounce: false,
     pause: false, confirm: false, back: false,
-    camera: false, toggleMarkers: false,
+    camera: false, toggleMarkers: false, replay: false,
     aimZ: 0,
   };
 }

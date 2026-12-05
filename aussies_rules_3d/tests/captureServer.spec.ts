@@ -13,6 +13,8 @@ it('serves the production page and fetchable model/JSON over a real HTTP origin'
   writeFileSync(join(root, 'index.html'), '<html>game</html>');
   writeFileSync(join(root, 'motion.json'), '{"clips":32}');
   writeFileSync(join(root, 'player.glb'), 'glTF');
+  writeFileSync(join(root, 'motion.mjs'), 'export default 42;');
+  writeFileSync(join(root, 'motion.wasm'), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
   const server = createCaptureServer(root);
   try {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -21,6 +23,12 @@ it('serves the production page and fetchable model/JSON over a real HTTP origin'
     expect(await (await fetch(`${url}/motion.json`)).json()).toEqual({ clips: 32 });
     const model = await fetch(`${url}/player.glb`);
     expect(model.headers.get('content-type')).toBe('model/gltf-binary');
+    const loader = await fetch(`${url}/motion.mjs`);
+    expect(loader.headers.get('content-type')).toBe('application/javascript');
+    expect(await loader.text()).toBe('export default 42;');
+    const wasm = await fetch(`${url}/motion.wasm`);
+    expect(wasm.headers.get('content-type')).toBe('application/wasm');
+    expect(await WebAssembly.instantiateStreaming(wasm)).toHaveProperty('instance');
     expect(await model.text()).toBe('glTF');
     expect((await fetch(`${url}/missing.glb`)).status).toBe(404);
     expect((await fetch(`${url}/%ZZ`)).status).toBe(400);

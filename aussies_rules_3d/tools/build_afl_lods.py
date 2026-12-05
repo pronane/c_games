@@ -11,10 +11,12 @@ Two stages:
     ../sfvenv/bin/python tools/build_afl_lods.py
 """
 from __future__ import annotations
+import argparse
 import json
 import os
 import struct
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -25,9 +27,11 @@ sys.path.insert(0, os.path.join(REPO, "sprite_forge"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 GLB = os.path.join(ROOT, "public", "assets", "gaelic_player.glb")
+MANIFEST = os.path.join(ROOT, "public", "assets", "afl_motion.json")
 OUT_DIR = os.path.join(ROOT, "tools", "out")
 UVFIX = os.path.join(OUT_DIR, "gaelic_player.uvfix.glb")
 OUT = os.path.join(OUT_DIR, "gaelic_player.lod.glb")
+REPORT = os.path.join(OUT_DIR, "lod_report.json")
 PREFIXES = ["v%d_" % i for i in range(9)]
 
 
@@ -85,7 +89,7 @@ def inject_uv(src: str, dst: str) -> int:
                "buffers": [{"byteLength": 0}]})
     if imgs:
         gl["images"] = imgs
-    os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
     officials._write(gl, out.b, dst)
     return n_injected
 
@@ -158,9 +162,6 @@ def strip_untextured_uvs(path: str) -> int:
         if "bufferView" in a:
             a["bufferView"] = view_remap[a["bufferView"]]
         new_acc.append(a)
-
-    def remap_acc(ai):
-        return acc_remap[ai]
 
     for m in j.get("meshes", []):
         for pr in m.get("primitives", []):
@@ -235,11 +236,68 @@ def add_bufferview_targets(path: str) -> int:
     return n
 
 
-def main() -> int:
-    n = inject_uv(GLB, UVFIX)
-    print("uv-injected %d primitive(s) -> %s (%.1f MB)" % (n, UVFIX, os.path.getsize(UVFIX) / 1e6))
+def verify_lod_clips(shipped_glb: str, lod_glb: str, manifest_path: str | None = MANIFEST) -> dict:
+    """Verify the LOD GLB preserves the dynamic current clip set and every required runtime clip."""
+    from sforge import gltfread
+    import afl_clip_meta
 
-    from sforge import skinlod as SL, tailor as T
+    shipped_rig = gltfread.load(shipped_glb)
+    lod_rig = gltfread.load(lod_glb)
+    if lod_rig.nb != 52:
+        raise AssertionError("joint count changed: %d" % lod_rig.nb)
+    shipped_clips = set(shipped_rig.clips)
+    lod_clips = set(lod_rig.clips)
+    if lod_clips != shipped_clips:
+        missing = sorted(shipped_clips - lod_clips)
+        extra = sorted(lod_clips - shipped_clips)
+        raise AssertionError("clip set changed (missing=%s, extra=%s)" % (missing, extra))
+
+    required = set(afl_clip_meta.CLIP_META)
+    if manifest_path and os.path.isfile(manifest_path):
+        manifest = json.load(open(manifest_path, encoding="utf-8"))
+        required |= {c["id"] for c in manifest.get("clips", [])}
+    missing_req = sorted(required - lod_clips)
+    if missing_req:
+        raise AssertionError("LOD missing required runtime clips: %s" % missing_req)
+
+    for name in sorted(shipped_clips):
+        if lod_rig.clips[name].frames != shipped_rig.clips[name].frames:
+            raise AssertionError(
+                "clip frame count changed for %s: %d -> %d"
+                % (name, shipped_rig.clips[name].frames, lod_rig.clips[name].frames)
+            )
+    for name in sorted(required):
+        worlds = lod_rig.clip_worlds(name)
+        if not np.all(np.isfinite(worlds)):
+            raise AssertionError("non-finite clip_worlds after LOD for %s" % name)
+
+    return {
+        "clips_count": len(lod_clips),
+        "required_runtime_clips": len(required),
+        "all_clips_finite": True,
+    }
+
+
+def bake_lods(
+    glb_path: str = GLB,
+    out_path: str = OUT,
+    manifest_path: str | None = MANIFEST,
+    prefixes: list[str] | None = None,
+    report_path: str | None = REPORT,
+    uvfix_path: str | None = None,
+) -> dict:
+    if os.path.abspath(out_path) == os.path.abspath(glb_path) or os.path.abspath(out_path) == os.path.abspath(GLB):
+        raise ValueError("refusing to overwrite source/shipped GLB with LOD candidate")
+
+    prefixes = list(prefixes or PREFIXES)
+    out_dir = os.path.dirname(os.path.abspath(out_path))
+    os.makedirs(out_dir, exist_ok=True)
+    uvfix = uvfix_path or os.path.join(out_dir, "gaelic_player.uvfix.glb")
+
+    n = inject_uv(glb_path, uvfix)
+    print("uv-injected %d primitive(s) -> %s (%.1f MB)" % (n, uvfix, os.path.getsize(uvfix) / 1e6))
+
+    from sforge import glbpack, skinlod as SL, tailor as T
     # The stock plan collapses the shin tube to a chord (nearest-vertex 95th-pct dev ~50 mm at L1,
     # ~25 mm even at 0.75 ratio). Bump socks the way the stock plan already bumps jersey/shorts.
     plan = dict(SL.LOD_PLAN)
@@ -247,8 +305,8 @@ def main() -> int:
     t0 = time.time()
     by_prefix, table = {}, {}
     report = {}
-    for pre in PREFIXES:
-        parts = {k: v for k, v in T.read_parts(UVFIX, pre).items() if "_lod" not in k}
+    for pre in prefixes:
+        parts = {k: v for k, v in T.read_parts(uvfix, pre).items() if "_lod" not in k}
         lods = SL.lod_parts(parts, plan=plan)
         add = {}
         tri0 = sum(len(p.F) for p in parts.values())
@@ -276,31 +334,59 @@ def main() -> int:
         report[pre] = {"tris_full": int(tri0), "tris_per_level": level_tris, "deviation_m": dev}
         print("  %s %d -> %s tris (%.0fs)" % (pre, tri0, " / ".join(map(str, level_tris)), time.time() - t0))
 
-    size = T.replace_parts(UVFIX, OUT, by_prefix)
-    print("wrote %s (%.1f MB)" % (OUT, size / 1e6))
+    fd, tmp_out = tempfile.mkstemp(prefix="lod_cand_", suffix=".glb", dir=out_dir)
+    os.close(fd)
+    try:
+        T.replace_parts(uvfix, tmp_out, by_prefix)
+        u = strip_untextured_uvs(tmp_out)
+        print("stripped %d placeholder UV accessor(s) from untextured primitives" % u)
+        t = add_bufferview_targets(tmp_out)
+        print("bufferView.target restored on %d view(s)" % t)
+        clip_summary = verify_lod_clips(glb_path, tmp_out, manifest_path=manifest_path)
+        j, _ = glbpack.read_glb(tmp_out)
+        doc_names = [nd.get("name") for nd in j["nodes"]]
+        lod_nodes = sum(1 for nm in doc_names if nm and ("_lod1" in nm or "_lod2" in nm))
+        os.replace(tmp_out, out_path)
+    finally:
+        if os.path.exists(tmp_out):
+            os.remove(tmp_out)
 
-    # verify the candidate round-trips through the game's own loader path
-    from sforge import gltfread
-    rig = gltfread.load(OUT)
-    names = rig.bones
-    clips = list(rig.clips)
-    assert rig.nb == 52, "joint count changed: %d" % rig.nb
-    # every clip of the shipped asset must survive the bake (its count grows as Sprite Forge adds moves)
-    want = len(list(gltfread.load(GLB).clips))
-    assert len(clips) == want, "clip count changed: %d (shipped asset has %d)" % (len(clips), want)
-    doc_names = []
-    from sforge import glbpack
-    j, _ = glbpack.read_glb(OUT)
-    doc_names = [nd.get("name") for nd in j["nodes"]]
-    lod_nodes = sum(1 for nm in doc_names if nm and ("_lod1" in nm or "_lod2" in nm))
-    print("candidate OK: 52 joints, %d clips, %d LOD nodes" % (len(clips), lod_nodes))
-    with open(os.path.join(OUT_DIR, "lod_report.json"), "w") as fh:
-        json.dump({"parts": table, "variants": report, "lod_nodes": lod_nodes}, fh, indent=1)
-    u = strip_untextured_uvs(OUT)
-    print("stripped %d placeholder UV accessor(s) from untextured primitives" % u)
-    t = add_bufferview_targets(OUT)
-    print("bufferView.target restored on %d view(s)" % t)
-    print("report -> %s" % os.path.join(OUT_DIR, "lod_report.json"))
+    print(
+        "candidate OK: %s (%.1f MB), 52 joints, %d clips (%d runtime required), %d LOD nodes"
+        % (out_path, os.path.getsize(out_path) / 1e6, clip_summary["clips_count"],
+           clip_summary["required_runtime_clips"], lod_nodes)
+    )
+    out_report = {
+        "parts": table,
+        "variants": report,
+        "lod_nodes": lod_nodes,
+        "prefixes": prefixes,
+        **clip_summary,
+    }
+    if report_path:
+        os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
+        with open(report_path, "w") as fh:
+            json.dump(out_report, fh, indent=1)
+        print("report -> %s" % report_path)
+    return out_report
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--glb", default=GLB)
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--manifest", default=MANIFEST)
+    ap.add_argument("--report", default=REPORT)
+    ap.add_argument("--prefixes", default=",".join(PREFIXES))
+    args = ap.parse_args(argv)
+    prefixes = [p.strip() for p in args.prefixes.split(",") if p.strip()]
+    bake_lods(
+        glb_path=args.glb,
+        out_path=args.out,
+        manifest_path=args.manifest,
+        prefixes=prefixes,
+        report_path=args.report,
+    )
     return 0
 
 

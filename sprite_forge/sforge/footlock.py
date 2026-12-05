@@ -24,14 +24,19 @@ def _rel(st, p):
     return p - np.array([r[0], 0.0, r[2]])
 
 
-def contacts(states, foot, loop, h_tol=0.025, v_tol=0.06):
-    """list of contact segments (frame index lists) for one foot"""
+def contacts(states, foot, loop, h_tol=0.025, v_tol=0.06, max_floor_y=0.22):
+    """list of contact segments (frame index lists) for one foot, preserving airborne flight phases"""
     n = len(states)
     if n < 2:
         return []
     P = np.array([_rel(s, _p(s, foot)) for s in states])
-    y0 = P[:, 1].min()
-    low = P[:, 1] < y0 + h_tol
+    grounded = np.array([bool(getattr(s, "ground", True)) for s in states], dtype=bool)
+    if not grounded.any():
+        return []
+    y0 = P[grounded, 1].min()
+    if y0 > max_floor_y:
+        return []
+    low = grounded & (P[:, 1] < y0 + h_tol)
     sp = np.zeros(n)
     for i in range(n):
         j = (i + 1) % n if loop else min(n - 1, i + 1)

@@ -1,7 +1,10 @@
-import { summariseTackleFunnel } from './tackle_funnel.mjs';
+import { summariseTackleFunnel, summariseTackleSeeds } from './tackle_funnel.mjs';
 import fs from 'node:fs';
 const file = process.argv[2] ?? 'build/gameplay-audit/simulation.json';
 const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+const tackleSeeds = summariseTackleSeeds(rows);
+fs.writeFileSync(file.replace(/\.json$/, '') + '-tackle-seeds.json', JSON.stringify(tackleSeeds, null, 2));
+console.log(`::notice title=Multi-seed tackle assessment::${JSON.stringify(tackleSeeds)}`);
 const summary = rows.map(r => ({ seed: r.seed, seconds: r.simulatedSeconds,
   liveSeconds: +r.diagnostics.liveSeconds.toFixed(2), freeEvents: r.diagnostics.frees,
   freesByReason: r.diagnostics.freesByReason, restartEvents: r.diagnostics.ballUps,

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": "1.0.0",
+  "title": "Sprite Forge Game Pack",
+  "type": "object",
+  "required": ["name", "label", "camera", "frame", "moves"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "label": { "type": "string", "minLength": 1 },
+    "camera": { "type": "string", "minLength": 1 },
+    "frame": { "type": "array", "minItems": 2, "maxItems": 2 },
+    "moves": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "frames", "fps", "loop", "category", "events"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "library": { "type": "string" },
+          "frames": { "type": "integer", "minimum": 1 },
+          "fps": { "type": "number", "exclusiveMinimum": 0 },
+          "loop": { "type": "boolean" },
+          "category": { "type": "string", "minLength": 1 },
+          "events": {
+            "type": "object",
+            "required": ["hit_start", "hit_end", "ball_contact", "throw_release", "shoot", "reload", "footsteps"]
+          }
+        }
+      }
+    }
+  }
+}

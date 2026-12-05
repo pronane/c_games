@@ -1,22 +1,30 @@
 #ifndef HURLING_GAME_H
 #define HURLING_GAME_H
 
-#define GAME_PITCH_LENGTH 140.0f
-#define GAME_PITCH_WIDTH 85.0f
+#include "gaa_rules.h"
+#include "gaa_presentation.h"
+
+#define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
+#define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
 #define GAME_GOAL_WIDTH 6.4f
 #define GAME_CROSSBAR_HEIGHT 2.44f
-#define GAME_KICKOUT_LINE 20.0f
-#define GAME_KICKOUT_ARC_RADIUS 13.0f
+#define GAME_KICKOUT_LINE GAA_RESTART_LINE
+#define GAME_KICKOUT_ARC_RADIUS GAA_CLEARANCE_RADIUS
 #define GAME_65M_LINE 65.0f
-#define GAME_LARGE_RECT_DEPTH 13.0f
-#define GAME_LARGE_RECT_HALF 9.5f
+#define GAME_LARGE_RECT_DEPTH GAA_LARGE_RECT_DEPTH
+#define GAME_LARGE_RECT_HALF GAA_LARGE_RECT_HALF
 #define GAME_PENALTY_SPOT 20.0f
 #define GAME_BALL_REST 0.0365f          /* regulation sliotar diameter is about 7.3 cm */
-#define GAME_STEP_LENGTH 1.9f           /* metres per running step */
-#define GAME_CARRY_STEPS 4              /* a player must play the sliotar before taking a fifth step */
-#define GAME_BALL_GRAVITY 9.8f
-#define GAME_TEAM_SIZE 15
-#define GAME_TEAM_COUNT 4
+#define GAME_STEP_LENGTH GAA_STEP_LENGTH           /* metres per running step */
+#define GAME_CARRY_STEPS GAA_CARRY_STEPS              /* a player must play the sliotar before taking a fifth step */
+#define GAME_BALL_GRAVITY GAA_BALL_GRAVITY
+#define GAME_TEAM_SIZE GAA_TEAM_SIZE
+#define GAME_TEAM_COUNT GAA_TEAM_COUNT
+#define GAME_MAX_SUBS GAA_MAX_SUBS
+#define GAME_SUB_NORMAL 0
+#define GAME_SUB_BLOOD 1
+#define GAME_SUB_BLACK_CARD 2
+#define GAME_SHOOTOUT_KICKS 5
 
 typedef enum GameEvent {
     GAME_EVENT_NONE,
@@ -55,6 +63,21 @@ typedef enum GameEvent {
     GAME_EVENT_BREAKING_BALL, /* high catch spilled: a scramble */
     GAME_EVENT_TACKLE_BEHIND,   /* free: tackle came from behind */
     GAME_EVENT_TACKLE_SHOULDER, /* free: tackle came over the shoulder */
+    GAME_EVENT_KEEPER_SAVE,     /* goalkeeper open-play save / block */
+    GAME_EVENT_POST_HIT,        /* sliotar struck goalpost or crossbar */
+    GAME_EVENT_SQUARE_BALL,     /* attacking player in small rectangle before ball in open play */
+    GAME_EVENT_ADVANTAGE,       /* referee playing advantage after technical foul */
+    GAME_EVENT_ADVANTAGE_CALLBACK, /* advantage yielded no gain: free brought back */
+    GAME_EVENT_SUBSTITUTION,    /* tactical or black-card bench substitution */
+    GAME_EVENT_BLOOD_SUB,       /* temporary blood/concussion replacement */
+    GAME_EVENT_EXTRA_TIME,      /* level after 70 min: 2x10 min extra time */
+    GAME_EVENT_SHOOTOUT,        /* still level after extra time: 65m shootout */
+    GAME_EVENT_SHOOTOUT_WIN,    /* shootout winner decided */
+    GAME_EVENT_THROW_IN_FOUL,   /* early entry across 45m throw-in zone */
+    GAME_EVENT_HOOK,            /* #595 legal hurley-on-hurley hook */
+    GAME_EVENT_BLOCK_DOWN,      /* #595 legal hurley block-down on strike/shot */
+    GAME_EVENT_AIR_BAT,         /* #595 mid-air bat / double on airborne sliotar */
+    GAME_EVENT_GROUND_PULL,     /* #595 first-time pull along the turf */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -87,7 +110,8 @@ typedef enum GameAction {
     GAME_ACT_TACKLE,
     GAME_ACT_DIVE,
     GAME_ACT_CATCH,
-    GAME_ACT_HOOK,          /* special move: swinging punch - straight red   */
+    GAME_ACT_HOOK,          /* legal hurley hook (or special punch foul)    */
+    GAME_ACT_BLOCK,         /* #595 legal hurley block-down                 */
     GAME_ACT_HEAD_HIT,      /* special move: head butt - straight red        */
     GAME_ACT_TRIP,          /* cynical trip / pull-down (black card)         */
     GAME_ACT_FALL,          /* fouled player knocked to the ground           */
@@ -140,7 +164,14 @@ typedef struct GameInput {
     int jockey;             /* v3.4: hold to shadow the carrier, goal-side, without sprinting in */
     int kickout_plan;       /* 0 keep, 1 short, 2 long middle, 3 wing */
     int press_height;       /* 0 keep, 1 drop off, 2 zonal, 3 press up on a kick-out */
+    int tactical_shape;     /* #596: 0 keep, 1 traditional, 2 sweeper, 3 press */
 } GameInput;
+
+typedef enum GameTacticalShape {
+    GAME_TACTIC_TRADITIONAL = 0,
+    GAME_TACTIC_SWEEPER = 1,
+    GAME_TACTIC_PRESS = 2
+} GameTacticalShape;
 
 typedef struct GamePlayer {
     float x;
@@ -181,9 +212,24 @@ typedef struct GameBall {
     int in_flight;
 } GameBall;
 
+typedef struct HurlingRoleProfile {
+    float speed_scale;
+    float strike_power_scale;
+    float catch_reach_bonus;
+    float tackle_reach_scale;
+} HurlingRoleProfile;
+
+typedef struct HurlingCountyProfile {
+    float speed_scale;
+    float strike_power_scale;
+    float stamina_drain_scale;
+} HurlingCountyProfile;
+
 typedef struct GameState {
     GamePlayer players[2][GAME_TEAM_SIZE];
     int selected_player;
+    int team_selected[2];   /* selected player per team for 2-human local play */
+    int human_team[2];      /* 1 when team is human-controlled in game_update_two */
     int home_team;
     int away_team;
     int ball_team;
@@ -247,12 +293,64 @@ typedef struct GameState {
     float contest_time;
     /* CPU defender closing from behind: 0 not chosen, 1 dive in, 2 get in front. */
     int cpu_tackle_plan;
+    /* #404/#310 rollback switch: 1 = shared/sports_core contracts, 0 = legacy inline path. */
+    int use_shared_contracts;
+    /* County/role attribute scaling (off in default unit tests, on in match mode). */
+    int use_role_profiles;
+    /* 0 = Assisted, 1 = Semi, 2 = Manual (synced with frontend). */
+    int pass_assist_mode;
+    /* Referee advantage rule (Rule 6.2/6.3): off by default in legacy tests, on in match mode. */
+    int advantage_enabled;
+    int advantage_team;
+    float advantage_time;
+    float advantage_x;
+    float advantage_z;
+    int advantage_foul;
+    /* Rule 4.18 square ball: attacking team already inside small rectangle when ball entered. */
+    int square_ball_team;
+    int square_ball_set_play;
+    /* #597 substitutions, extra time (2x10 min), 65m shootout & throw-in early entry */
+    int subs_used[2];
+    int blood_subs_used[2];
+    int blood_sub_active[2][GAME_TEAM_SIZE];
+    int sub_generation[2][GAME_TEAM_SIZE];
+    int auto_subs_enabled;
+    int throw_in_enforce;
+    int throw_in_active;
+    int extra_time_enabled;
+    int shootout_active;
+    int shootout_round;
+    int shootout_turn;
+    int shootout_score[2];
+    int shootout_kicks[2];
+    int shootout_winner;
+    /* #596 inter-county tactical AI: off (0) by default in unit tests */
+    int tactical_ai;
+    int tactical_shape[2];  /* GameTacticalShape per team */
+    float team_possession_time[2];
+    float team_tackle_time[2];
+    int team_tackle_plan[2];
+    int cpu_wides[2];
+    int last_lift_type;     /* #595: 0 none, 1 roll lift, 2 jab lift */
+    int player_goals[2][GAME_TEAM_SIZE];
+    int player_points[2][GAME_TEAM_SIZE];
     void (*on_release)(struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
 
+HurlingRoleProfile game_role_profile(int player_index);
+HurlingCountyProfile game_county_profile(int county_index);
 void game_init(GameState *game);
+void game_set_tactical_shape(GameState *game, int team, int shape);
+const char *game_tactical_shape_name(int shape);
 void game_start_half(GameState *game, int half);
+void game_start_extra_time(GameState *game, int et_period);
+void game_start_shootout(GameState *game);
+int game_shootout_advance(GameState *game, int scored);
+int game_substitute(GameState *game, int team, int player_idx, int sub_type);
+int game_auto_substitute_tired(GameState *game, int team, float stamina_threshold);
+int game_total_score(const GameState *game, int team);
+int game_is_level(const GameState *game);
 void game_set_action_timing(int action, float contact, float duration);
 float game_action_duration(int action);
 float game_action_contact(int action);
@@ -266,11 +364,22 @@ void game_select_player(GameState *game, int player_index);
 void game_select_next_player(GameState *game, int direction);
 void game_select_nearest_player(GameState *game);
 void game_update(GameState *game, GameInput input, float delta_time);
+void game_update_two(GameState *game, const GameInput *home_in,
+                     const GameInput *away_in, float delta_time);
+int game_step_fixed(GameState *game, const GameInput *home_in,
+                    const GameInput *away_in, float frame_dt, float *accumulator);
 const char *game_event_text(GameEvent event);
 int game_players_on(const GameState *game, int team);
 void game_force_foul(GameState *game, int off_team, int off_idx, int foul);  /* scripted scenes */
 int game_goal_chance_zone(int attacking_team, float x, float z);
+int game_in_small_rectangle(int defending_team, float x, float z);
 const char *game_team_name(int team_index);
 const char *game_player_role(int player_index);
+void game_build_render_snapshot(const GameState *sim, float alpha,
+                                const GaaRenderConfig *cfg,
+                                GaaWeatherMode weather,
+                                float match_clock, float crowd_excite,
+                                GaaRenderSnapshot *out);
+uint32_t game_state_hash(const GameState *game);
 
 #endif

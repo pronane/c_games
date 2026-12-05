@@ -1,0 +1,3631 @@
+{
+  "format": "arena-motion-manifest",
+  "version": 1,
+  "sport": "gaelic",
+  "sport_label": "Gaelic football",
+  "clip_prefix": "mz_gaelic_",
+  "pack_source": "sprite_forge/game_packs/gaelic.json",
+  "meshy_source": "sprite_forge/game_packs/meshy/gaelic.json",
+  "clips": [
+    {
+      "id": "idle",
+      "clip_id": "idle_athletic",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 6,
+      "fps": 8.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "clip_sha256": "452580978f1bcad5e357b6997d20e6684ddc1149a76dc1e97286d313496ed320",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:idle_athletic",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "walk",
+      "clip_id": "walk",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/walk.json",
+      "clip_sha256": "5b01e43e60147ead027be36df1ba8a4cc05eed1dc04904fa9129f50f1c9bd445",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:walk",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "run",
+      "clip_id": "run",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/run.json",
+      "clip_sha256": "5927296f30c777333b031c9f5ec9405f615a37e679cae5f5c389af89db1e2f0a",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:run",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "sprint",
+      "clip_id": "mz_aussie_sprint",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.5667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.8572,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0017,
+                0.5752
+              ],
+              [
+                0.0435,
+                1.2394
+              ],
+              [
+                0.0839,
+                1.9352
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.063733,
+                0.997967
+              ],
+              [
+                0.042968,
+                0.999076
+              ],
+              [
+                -0.203998,
+                0.978971
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.25,
+            "offsets_xz": [
+              [
+                0.1019,
+                0.6508
+              ],
+              [
+                0.2487,
+                1.3646
+              ],
+              [
+                0.3224,
+                1.9381
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.203353,
+                0.979105
+              ],
+              [
+                -0.030246,
+                0.999542
+              ],
+              [
+                -0.120199,
+                0.99275
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0481,
+                0.6929
+              ],
+              [
+                0.0493,
+                1.3083
+              ],
+              [
+                0.0532,
+                1.9622
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.135489,
+                0.990779
+              ],
+              [
+                -0.286782,
+                0.957996
+              ],
+              [
+                -0.105618,
+                0.994407
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.5714
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sprint.json",
+      "clip_sha256": "dd63de906f6679c38a41c55c07de8805fd19140fc44b9376194eecdd6f31fd78",
+      "meshy": {
+        "prompt": "",
+        "mode": "swift",
+        "target_duration_s": 0.5667
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sprint.bvh:sprint",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "stop",
+      "clip_id": "mz_gaelic_stop",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 6.7244,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0913,
+                0.7978
+              ],
+              [
+                0.2298,
+                1.6316
+              ],
+              [
+                0.3587,
+                2.4783
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.138007,
+                0.990431
+              ],
+              [
+                0.071081,
+                0.997471
+              ],
+              [
+                0.013744,
+                0.999906
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.1087,
+                0.8129
+              ],
+              [
+                0.2194,
+                1.5094
+              ],
+              [
+                0.2884,
+                2.0158
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.1326,
+                0.99117
+              ],
+              [
+                0.008517,
+                0.999964
+              ],
+              [
+                0.098793,
+                0.995108
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_stop.json",
+      "clip_sha256": "a7caac5bfef04f4f6b901022a373300086582fa858d8e1ca997e017e3b278f77",
+      "meshy": {
+        "prompt": "A Gaelic football player sprinting, stops suddenly: two short braking steps, knees bent, arms out, and comes to a balanced stop.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:stop.bvh:stop",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "change_direction",
+      "clip_id": "mz_gaelic_change_direction",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 4.9674,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0108,
+                0.0058
+              ],
+              [
+                -0.0278,
+                0.0231
+              ],
+              [
+                -0.1056,
+                0.0669
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.012098,
+                0.999927
+              ],
+              [
+                0.009942,
+                0.999951
+              ],
+              [
+                -0.137668,
+                0.990478
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0604,
+                0.6639
+              ],
+              [
+                -0.1154,
+                1.3642
+              ],
+              [
+                -0.2214,
+                2.2012
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.03193,
+                0.99949
+              ],
+              [
+                0.187824,
+                0.982203
+              ],
+              [
+                -0.226856,
+                0.973928
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_change_direction.json",
+      "clip_sha256": "9a3837234b6c5c2908ffe4d5dd0dad245aecfa5c50757f3aaa35af373318071f",
+      "meshy": {
+        "prompt": "A Gaelic football player running forward, plants the right foot hard and cuts sharply to the left at 90 degrees, then accelerates away.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:change_direction.bvh:change_direction",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "pick_up_ground",
+      "clip_id": "mz_gaelic_pick_up_ground",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.3495,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0013,
+                0.1281
+              ],
+              [
+                0.0515,
+                0.3793
+              ],
+              [
+                0.0272,
+                0.8582
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.011287,
+                0.999936
+              ],
+              [
+                -0.080875,
+                0.996724
+              ],
+              [
+                -0.100934,
+                0.994893
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0357,
+                0.0019
+              ],
+              [
+                -0.0367,
+                -0.1168
+              ],
+              [
+                -0.0609,
+                -0.2187
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.314052,
+                0.949406
+              ],
+              [
+                0.09945,
+                0.995043
+              ],
+              [
+                -0.491714,
+                0.870757
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_ground.json",
+      "clip_sha256": "56031450ad72f19440fdcc91a74e625199469d8e6777dd4aa8a500684bc25c92",
+      "meshy": {
+        "prompt": "A Gaelic football player does a toe-lift pick-up: jogging forward, slips the toe of the right foot under a ball on the ground and flicks it up into both hands, catching it at waist height, then stands tall.",
+        "mode": "prime",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "fbx:pick_up_ground.fbx:smplh_animation",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "pick_up_aerial",
+      "clip_id": "mz_gaelic_pick_up_aerial",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0903,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0041,
+                -0.0259
+              ],
+              [
+                0.0034,
+                -0.0456
+              ],
+              [
+                0.0002,
+                -0.0843
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.050574,
+                0.99872
+              ],
+              [
+                -0.084749,
+                0.996402
+              ],
+              [
+                -0.051734,
+                0.998661
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0059,
+                0.0034
+              ],
+              [
+                -0.0072,
+                0.0321
+              ],
+              [
+                -0.0037,
+                0.0692
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.016771,
+                0.999859
+              ],
+              [
+                0.021239,
+                0.999774
+              ],
+              [
+                0.024276,
+                0.999705
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_pick_up_aerial.json",
+      "clip_sha256": "90244489427846b519c6250260882b84178e2a713f31519bef3822273016a3ec",
+      "meshy": {
+        "prompt": "A Gaelic football player gathers a bouncing ball: steps in, bends at the waist and scoops a ball at knee height into both hands, then brings it up to the chest.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:pick_up_aerial.bvh:pick_up_aerial",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hold",
+      "clip_id": "mz_gaelic_hold",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 6,
+      "fps": 8.0,
+      "duration_s": 1.4333,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0097,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_hold.json",
+      "clip_sha256": "b7121f3a8c12aa9c26715854aaca2f97d5f1b1246c0c17907f986419b9994ddf",
+      "meshy": {
+        "prompt": "A Gaelic football player stands holding the ball in both hands at chest height, knees soft, turning the head and shoulders left and right to look for a pass, shifting weight from foot to foot.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hold.bvh:hold",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "carry",
+      "clip_id": "mz_gaelic_carry",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.6667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.0501,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0797,
+                0.6068
+              ],
+              [
+                0.1248,
+                1.2027
+              ],
+              [
+                0.2031,
+                1.8298
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.032695,
+                0.999465
+              ],
+              [
+                0.09888,
+                0.995099
+              ],
+              [
+                0.044456,
+                0.999011
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.25,
+            "offsets_xz": [
+              [
+                0.0852,
+                0.606
+              ],
+              [
+                0.1858,
+                1.2217
+              ],
+              [
+                0.3156,
+                1.8134
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.127895,
+                0.991788
+              ],
+              [
+                0.102331,
+                0.99475
+              ],
+              [
+                0.01071,
+                0.999943
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0329,
+                0.6122
+              ],
+              [
+                0.1112,
+                1.2205
+              ],
+              [
+                0.1602,
+                1.8426
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.031451,
+                0.999505
+              ],
+              [
+                -0.072215,
+                0.997389
+              ],
+              [
+                -0.011083,
+                0.999939
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_carry.json",
+      "clip_sha256": "7c076230b282d7267d4ff2c83d68bcff6d2d367431f394651731436816ebb206",
+      "meshy": {
+        "prompt": "A Gaelic football player runs forward carrying the ball, both hands holding it tight against the chest, elbows in, upright running posture, looking ahead.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:carry.bvh:carry",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "bounce_solo",
+      "clip_id": "mz_gaelic_bounce_solo",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.6,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.057,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0492,
+                -0.0152
+              ],
+              [
+                -0.0928,
+                -0.0259
+              ],
+              [
+                -0.1209,
+                -0.0044
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.049525,
+                0.998773
+              ],
+              [
+                0.097985,
+                0.995188
+              ],
+              [
+                0.095914,
+                0.99539
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.25,
+            "offsets_xz": [
+              [
+                -0.03,
+                0.0187
+              ],
+              [
+                -0.0347,
+                0.0296
+              ],
+              [
+                -0.0296,
+                0.0196
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.002081,
+                0.999998
+              ],
+              [
+                0.041479,
+                0.999139
+              ],
+              [
+                0.077018,
+                0.99703
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0055,
+                -0.0098
+              ],
+              [
+                0.0196,
+                -0.0158
+              ],
+              [
+                0.0402,
+                0.0068
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.035596,
+                0.999366
+              ],
+              [
+                0.056667,
+                0.998393
+              ],
+              [
+                0.014061,
+                0.999901
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.4286,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 0.6858,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_bounce_solo.json",
+      "clip_sha256": "77c52b4d296a924d3c04162133d87ef75735e640a52ca0834e7647ea52a9ee86",
+      "meshy": {
+        "prompt": "A Gaelic football player runs in a dead straight line at a steady jog, facing forward the whole time, doing the solo over and over: every two strides drops the ball from the hands onto the right foot, toes it back up and catches it at the chest. No turning.",
+        "mode": "swift",
+        "target_duration_s": 4.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:bounce_solo.bvh:bounce_solo",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hand_pass",
+      "clip_id": "mz_gaelic_hand_pass",
+      "sport_profile": "gaelic",
+      "category": "Passing",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.076,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0179,
+                -0.0068
+              ],
+              [
+                -0.0361,
+                0.0027
+              ],
+              [
+                -0.0335,
+                0.0285
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.172437,
+                0.985021
+              ],
+              [
+                0.355222,
+                0.934782
+              ],
+              [
+                0.413866,
+                0.910338
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0148,
+                -0.021
+              ],
+              [
+                0.028,
+                -0.0326
+              ],
+              [
+                0.0389,
+                -0.0343
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.29472,
+                0.955584
+              ],
+              [
+                -0.49735,
+                0.86755
+              ],
+              [
+                -0.58988,
+                0.807491
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.48,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_hand_pass.json",
+      "clip_sha256": "a18f8cb25f087737ee880b00b9631d3f79858e579c78d7f962d72a82ed06adb6",
+      "meshy": {
+        "prompt": "A Gaelic football player does a hand pass: ball resting on the open left palm at waist height, the right hand closes into a fist and punches the ball forward off the palm, arm follows through towards the target. Feet planted, weight moves onto the front foot.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hand_pass.bvh:hand_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "low_kick_pass",
+      "clip_id": "mz_gaelic_low_kick_pass",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.3168,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0076,
+                -0.0039
+              ],
+              [
+                0.0111,
+                -0.0086
+              ],
+              [
+                0.0058,
+                -0.0043
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.000325,
+                1.0
+              ],
+              [
+                0.011831,
+                0.99993
+              ],
+              [
+                0.053793,
+                0.998552
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0261,
+                0.1086
+              ],
+              [
+                0.034,
+                0.0608
+              ],
+              [
+                -0.0051,
+                -0.0004
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.14786,
+                0.989008
+              ],
+              [
+                -0.21574,
+                0.976451
+              ],
+              [
+                0.101509,
+                0.994835
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_low_kick_pass.json",
+      "clip_sha256": "05696c23ba685a22ea0f2539cd40cc6887863750d2e9b0679a96a06116758b06",
+      "meshy": {
+        "prompt": "A Gaelic football player kicks a low pass: holding the ball in front, drops it onto the right foot and kicks it with a short, firm swing so it travels low and flat, short follow-through, arms out for balance.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:low_kick_pass.bvh:low_kick_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "high_kick_pass",
+      "clip_id": "mz_gaelic_high_kick_pass",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.3781,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0144,
+                -0.0023
+              ],
+              [
+                -0.0423,
+                0.0306
+              ],
+              [
+                -0.1935,
+                0.1253
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.068391,
+                0.997659
+              ],
+              [
+                -0.066707,
+                0.997773
+              ],
+              [
+                -0.164842,
+                0.98632
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0689,
+                0.1461
+              ],
+              [
+                -0.1569,
+                0.2416
+              ],
+              [
+                -0.1485,
+                0.2418
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.447181,
+                0.894444
+              ],
+              [
+                -0.45064,
+                0.892706
+              ],
+              [
+                -0.423951,
+                0.905685
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_high_kick_pass.json",
+      "clip_sha256": "63419c0b389dc9b60934c14b5f6fa89652e285ef50572758633aae398409916d",
+      "meshy": {
+        "prompt": "A Gaelic football player kicks a long high pass: approaches with two steps, drops the ball from the hands onto the right instep and swings the leg through hard and high, big follow-through above the waist, left arm out.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:high_kick_pass.bvh:high_kick_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "shoot_point",
+      "clip_id": "mz_gaelic_shoot_point",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0837,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.011,
+                -0.0043
+              ],
+              [
+                0.0022,
+                0.0354
+              ],
+              [
+                0.0384,
+                0.0682
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.052614,
+                0.998615
+              ],
+              [
+                -0.056293,
+                0.998414
+              ],
+              [
+                0.202871,
+                0.979205
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0112,
+                0.0161
+              ],
+              [
+                -0.054,
+                -0.0064
+              ],
+              [
+                -0.0879,
+                -0.0177
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.251065,
+                0.96797
+              ],
+              [
+                -0.361073,
+                0.932538
+              ],
+              [
+                -0.17281,
+                0.984955
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_shoot_point.json",
+      "clip_sha256": "974667485e73c985583b2e8450056e047b9f1e64779609fcdf40ea65cc2fc53a",
+      "meshy": {
+        "prompt": "A Gaelic football player kicks for a point over the bar: takes two steps, drops the ball onto the right foot and kicks it up high with the leg swinging through to head height, body leaning back slightly, arms wide.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:shoot_point.bvh:shoot_point",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "shoot_goal",
+      "clip_id": "mz_gaelic_shoot_goal",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.2986,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0006,
+                0.0035
+              ],
+              [
+                -0.0014,
+                0.001
+              ],
+              [
+                -0.0033,
+                -0.0023
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.003541,
+                0.999994
+              ],
+              [
+                0.007122,
+                0.999975
+              ],
+              [
+                0.030836,
+                0.999524
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0204,
+                0.0908
+              ],
+              [
+                -0.0053,
+                0.0338
+              ],
+              [
+                0.0157,
+                -0.0461
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.373562,
+                0.927605
+              ],
+              [
+                -0.21364,
+                0.976912
+              ],
+              [
+                0.042329,
+                0.999104
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_shoot_goal.json",
+      "clip_sha256": "c6e9a4fede70989b2cef0bf62c678b03a466dd793da94bab056d35e2365f23d0",
+      "meshy": {
+        "prompt": "A Gaelic football player shoots for goal: running, drops the ball onto the right foot and strikes it low and hard with the laces, body over the ball, short powerful follow-through.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:shoot_goal.bvh:shoot_goal",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "catch_ground",
+      "clip_id": "mz_gaelic_catch_ground",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.2046,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0022,
+                -0.0078
+              ],
+              [
+                -0.0029,
+                -0.0464
+              ],
+              [
+                0.0125,
+                -0.0987
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.028017,
+                0.999607
+              ],
+              [
+                -0.057868,
+                0.998324
+              ],
+              [
+                -0.139219,
+                0.990262
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0034,
+                -0.0213
+              ],
+              [
+                0.0184,
+                -0.0188
+              ],
+              [
+                0.0376,
+                0.0374
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.003159,
+                0.999995
+              ],
+              [
+                -0.015829,
+                0.999875
+              ],
+              [
+                -0.066003,
+                0.997819
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.18,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_catch_ground.json",
+      "clip_sha256": "7a8f38256c42d64c93eac76720be3302d92e4eccf61f61d1b355a615506b2710",
+      "meshy": {
+        "prompt": "A Gaelic football player catches a low ball: bends the knees, reaches forward with both hands at knee height, scoops the ball and brings both hands up to the chest in front of the body, then stands up holding the ball at chest height.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:catch_ground.bvh:catch_ground",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "catch_aerial",
+      "clip_id": "mz_gaelic_catch_aerial",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0449,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_catch_aerial.json",
+      "clip_sha256": "e589d05ff9e61634fba85ee41ed27a3b1a8e38a38f00494fc25e666b96e13d64",
+      "meshy": {
+        "prompt": "A Gaelic football player catches a ball at head height: hands up with fingers spread in a W shape, takes the ball in both hands and pulls it down into the chest, elbows tucked.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:catch_aerial.bvh:catch_aerial",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "tackle",
+      "clip_id": "mz_gaelic_tackle",
+      "sport_profile": "gaelic",
+      "category": "Defence",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.8738,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0474,
+                0.1316
+              ],
+              [
+                -0.2085,
+                0.3362
+              ],
+              [
+                -0.4112,
+                0.5127
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.019441,
+                0.999811
+              ],
+              [
+                0.054608,
+                0.998508
+              ],
+              [
+                -0.298516,
+                0.954405
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0629,
+                -0.203
+              ],
+              [
+                -0.0357,
+                -0.4483
+              ],
+              [
+                -0.0538,
+                -0.5867
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.489269,
+                0.872133
+              ],
+              [
+                0.495807,
+                0.868433
+              ],
+              [
+                0.565376,
+                0.824834
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4286,
+        "hit_end_frac": 0.7143,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.8429,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_tackle.json",
+      "clip_sha256": "dac1dcf549d1aa22f2d3c814fed146ef63dac0c567d5a4ceb545e378f8a3533f",
+      "meshy": {
+        "prompt": "A Gaelic football player makes a legal front tackle: crouched in a defensive stance, steps in and swipes the open right hand down across in front of the body to knock the ball out of an opponent's hands, no grabbing, then recovers.",
+        "mode": "prime",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "fbx:tackle.fbx:smplh_animation",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "block",
+      "clip_id": "block",
+      "sport_profile": "gaelic",
+      "category": "Defence",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/block.json",
+      "clip_sha256": "e73962e46e7b0f94d13e447c7e2cfb739d8835617e5130f196ae2402aa0bf9d6",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:block",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "juke_feint",
+      "clip_id": "mz_gaelic_juke_feint",
+      "sport_profile": "gaelic",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.4711,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.124,
+                0.0993
+              ],
+              [
+                0.309,
+                0.2022
+              ],
+              [
+                0.4065,
+                0.2381
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.427687,
+                0.903927
+              ],
+              [
+                0.778994,
+                0.627031
+              ],
+              [
+                0.839054,
+                0.544048
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.1245,
+                0.1941
+              ],
+              [
+                0.1586,
+                0.2332
+              ],
+              [
+                0.1586,
+                0.2332
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.410056,
+                0.91206
+              ],
+              [
+                0.453995,
+                0.891004
+              ],
+              [
+                0.453995,
+                0.891004
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_juke_feint.json",
+      "clip_sha256": "09a07306f86869135efc77485a2cfef8742c55da1bc7c39221d99d9aa45d2871",
+      "meshy": {
+        "prompt": "A Gaelic football player holding the ball, dummies: drops the shoulder and steps hard to the left as if to go that way, then pushes off and goes to the right.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:juke_feint.bvh:juke_feint",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "sidestep",
+      "clip_id": "mz_gaelic_sidestep",
+      "sport_profile": "gaelic",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.7325,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0021,
+                0.0005
+              ],
+              [
+                0.0041,
+                0.0009
+              ],
+              [
+                0.0034,
+                -0.0003
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.002753,
+                0.999996
+              ],
+              [
+                -0.002255,
+                0.999997
+              ],
+              [
+                0.0048,
+                0.999988
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.028,
+                -0.0185
+              ],
+              [
+                -0.1507,
+                0.0144
+              ],
+              [
+                -0.4305,
+                0.0939
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.004969,
+                0.999988
+              ],
+              [
+                -0.060822,
+                0.998149
+              ],
+              [
+                -0.105553,
+                0.994414
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_sidestep.json",
+      "clip_sha256": "448497b4a03d385b58d927116807a7dc39a27061745a6467a8c69cb2a3a27ed6",
+      "meshy": {
+        "prompt": "A Gaelic football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off, moving the whole body one long stride (about a metre) sideways to the right, then a second step to the right, feet wide.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sidestep.bvh:sidestep",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "spin",
+      "clip_id": "mz_gaelic_spin",
+      "sport_profile": "gaelic",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 3.6397,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0339,
+                -0.0255
+              ],
+              [
+                -0.0558,
+                -0.0927
+              ],
+              [
+                -0.0753,
+                -0.1976
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.060272,
+                0.998182
+              ],
+              [
+                -0.134221,
+                0.990951
+              ],
+              [
+                0.157506,
+                0.987518
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.2005,
+                0.4605
+              ],
+              [
+                0.5042,
+                1.0062
+              ],
+              [
+                0.8893,
+                1.5169
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.38527,
+                0.922804
+              ],
+              [
+                0.422578,
+                0.906327
+              ],
+              [
+                0.493284,
+                0.869868
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_spin.json",
+      "clip_sha256": "aa4e58a1947fd5ba5807bfdc26cc1996d22a854f881a8e66536795afdbee51d7",
+      "meshy": {
+        "prompt": "A Gaelic football player with the ball tucked into the chest, spins a full turn on the left foot to roll away from a defender, then keeps going forward.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:spin.bvh:spin",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "jump",
+      "clip_id": "jump",
+      "sport_profile": "gaelic",
+      "category": "Locomotion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/jump.json",
+      "clip_sha256": "2c035b43cbee26e6469e484477cfc78967745064bddf5430314bb2b6f344d7aa",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:jump",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "leap_catch",
+      "clip_id": "mz_gaelic_leap_catch",
+      "sport_profile": "gaelic",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.09,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0231,
+                -0.0015
+              ],
+              [
+                0.0508,
+                0.0219
+              ],
+              [
+                0.0538,
+                0.0244
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.107582,
+                0.994196
+              ],
+              [
+                -0.194898,
+                0.980824
+              ],
+              [
+                -0.132815,
+                0.991141
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0142,
+                -0.012
+              ],
+              [
+                0.0056,
+                0.0129
+              ],
+              [
+                -0.027,
+                -0.0393
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.001303,
+                0.999999
+              ],
+              [
+                -0.052149,
+                0.998639
+              ],
+              [
+                -0.055001,
+                0.998486
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_leap_catch.json",
+      "clip_sha256": "cd1fc8d774ec28f2143cfe3f24346830ae6c50051d6f0fc54bfe7762a13d9d36",
+      "meshy": {
+        "prompt": "A Gaelic football player fields a high ball: takes one step, jumps high off one foot with the other knee raised, both arms fully stretched above the head to catch the ball, lands on both feet and pulls the ball into the chest.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:leap_catch.bvh:leap_catch",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fist_pass",
+      "clip_id": "mz_gaelic_fist_pass",
+      "sport_profile": "gaelic",
+      "category": "Passing",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.123,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0235,
+                0.0132
+              ],
+              [
+                0.0298,
+                0.0464
+              ],
+              [
+                0.0241,
+                0.0897
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.398334,
+                0.91724
+              ],
+              [
+                -0.539553,
+                0.841952
+              ],
+              [
+                -0.362043,
+                0.932161
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0302,
+                -0.0396
+              ],
+              [
+                0.064,
+                -0.0793
+              ],
+              [
+                0.0758,
+                -0.0965
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.087448,
+                0.996169
+              ],
+              [
+                0.003646,
+                0.999993
+              ],
+              [
+                -0.137753,
+                0.990467
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.18,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fist_pass.json",
+      "clip_sha256": "d548fe1e39167bfda166dbac9eb75aa71a57f4b43c640435e7aad8c7d3408bda",
+      "meshy": {
+        "prompt": "A Gaelic football player fist passes a ball in the air: the ball drops in front of the face and the right fist punches it away to a team-mate, arm extended, the other arm out for balance.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fist_pass.bvh:fist_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fist_shoot",
+      "clip_id": "mz_gaelic_fist_shoot",
+      "sport_profile": "gaelic",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.109,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0177,
+                -0.016
+              ],
+              [
+                0.0281,
+                -0.0398
+              ],
+              [
+                0.0296,
+                -0.005
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.132978,
+                0.991119
+              ],
+              [
+                -0.150964,
+                0.988539
+              ],
+              [
+                -0.143863,
+                0.989598
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0337,
+                -0.0084
+              ],
+              [
+                0.1067,
+                -0.0175
+              ],
+              [
+                0.1258,
+                -0.0029
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.051325,
+                0.998682
+              ],
+              [
+                0.151951,
+                0.988388
+              ],
+              [
+                0.099478,
+                0.99504
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.48,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fist_shoot.json",
+      "clip_sha256": "1d3c705422fae93b16df5187caaa7f046d165f42491ac44c469b3e2ac6f87ba9",
+      "meshy": {
+        "prompt": "A Gaelic football player fists the ball over the bar: jumps up, the right arm swings up and the fist punches a high ball overhead, lands on both feet.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fist_shoot.bvh:fist_shoot",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "celebrate_point",
+      "clip_id": "mz_gaelic_celebrate_point",
+      "sport_profile": "gaelic",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0779,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0043,
+                -0.0127
+              ],
+              [
+                0.0093,
+                -0.0048
+              ],
+              [
+                0.0506,
+                0.0361
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.1222,
+                0.992505
+              ],
+              [
+                -0.070854,
+                0.997487
+              ],
+              [
+                -0.004892,
+                0.999988
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0054,
+                -0.0072
+              ],
+              [
+                -0.0145,
+                -0.0153
+              ],
+              [
+                -0.041,
+                -0.0255
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.006031,
+                0.999982
+              ],
+              [
+                -0.024491,
+                0.9997
+              ],
+              [
+                -0.203096,
+                0.979159
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_point.json",
+      "clip_sha256": "1f36f8cbeb68bc915582c1b30ecc9cfb441b23418c915770435c53e1e1c27a71",
+      "meshy": {
+        "prompt": "A Gaelic football player celebrates a point: turns, clenches the right fist and pumps it once up beside the head, then jogs back.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:celebrate_point.bvh:celebrate_point",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "celebrate_goal",
+      "clip_id": "mz_gaelic_celebrate_goal",
+      "sport_profile": "gaelic",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 10,
+      "fps": 10.0,
+      "duration_s": 2.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1185,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0049,
+                -0.0131
+              ],
+              [
+                -0.007,
+                -0.1004
+              ],
+              [
+                -0.0154,
+                -0.1019
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.044835,
+                0.998994
+              ],
+              [
+                0.077571,
+                0.996987
+              ],
+              [
+                0.135915,
+                0.990721
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.003,
+                -0.0414
+              ],
+              [
+                0.0157,
+                -0.0234
+              ],
+              [
+                0.0205,
+                -0.0319
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.015139,
+                0.999885
+              ],
+              [
+                0.037997,
+                0.999278
+              ],
+              [
+                0.104557,
+                0.994519
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_goal.json",
+      "clip_sha256": "1212fbb5f848186e78d6b68ef7ffdfbdc8e72ffb39868a1ec6e03c5070dd1245",
+      "meshy": {
+        "prompt": "A Gaelic football player celebrates a goal: runs forward with both arms spread wide, then leaps and punches both fists into the air, shouting.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:celebrate_goal.bvh:celebrate_goal",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fall",
+      "clip_id": "mz_gaelic_fall",
+      "sport_profile": "gaelic",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.0699,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.006,
+                -0.0402
+              ],
+              [
+                -0.0175,
+                -0.1304
+              ],
+              [
+                -0.0362,
+                -0.1894
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.130332,
+                0.99147
+              ],
+              [
+                0.028126,
+                0.999604
+              ],
+              [
+                -0.47047,
+                0.882416
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.208,
+                -0.22
+              ],
+              [
+                -0.221,
+                -0.3426
+              ],
+              [
+                -0.2281,
+                -0.3142
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.180111,
+                0.983646
+              ],
+              [
+                -0.377808,
+                0.925884
+              ],
+              [
+                -0.46978,
+                0.882784
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_fall.json",
+      "clip_sha256": "f5b179c4d15a9775d4823631b7075f206ca74294ed9e24cf5fdf28f59b577a8f",
+      "meshy": {
+        "prompt": "A Gaelic football player running, is knocked off balance by a shoulder charge from the side, stumbles and falls onto the ground on the side, arms out to break the fall.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fall.bvh:fall",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "get_up",
+      "clip_id": "mz_gaelic_get_up",
+      "sport_profile": "gaelic",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 3.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.6582,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0027,
+                -0.0006
+              ],
+              [
+                -0.0032,
+                0.0019
+              ],
+              [
+                -0.0012,
+                0.005
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.006887,
+                0.999976
+              ],
+              [
+                0.006955,
+                0.999976
+              ],
+              [
+                0.025163,
+                0.999683
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0184,
+                0.0075
+              ],
+              [
+                -0.0203,
+                0.0369
+              ],
+              [
+                -0.0858,
+                0.076
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.029398,
+                0.999568
+              ],
+              [
+                -0.250898,
+                0.968014
+              ],
+              [
+                -0.581109,
+                0.813826
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_get_up.json",
+      "clip_sha256": "684d0f5970776679186af657ce45e523722f978d1de6166c1f3ac0fc43945266",
+      "meshy": {
+        "prompt": "A Gaelic football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, ready to play, and stays standing for the last second.",
+        "mode": "swift",
+        "target_duration_s": 4.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:get_up.bvh:get_up",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "injured_idle",
+      "clip_id": "mz_gaelic_injured_idle",
+      "sport_profile": "gaelic",
+      "category": "Contact",
+      "loop": true,
+      "frames": 6,
+      "fps": 6.0,
+      "duration_s": 0.8667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0265,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_injured_idle.json",
+      "clip_sha256": "c12d9c5745ed4f212630f87d0183953ef55dc3e3c362648ab8ab26519b83ce6a",
+      "meshy": {
+        "prompt": "A Gaelic football player stands injured, bent over with the right hand holding the back of the right thigh (hamstring), limping and shifting weight off the right leg.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:injured_idle.bvh:injured_idle",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "goalkeeper_save",
+      "clip_id": "save",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.4571,
+      "clip_path": "sprite_forge/motion_library/save.json",
+      "clip_sha256": "b771b31e95857c38c172a152a049b293a4054e89536b6e4f1374f288d83c96d2",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:gk_save",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "goalkeeper_dive_left",
+      "clip_id": "dive_left",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.8,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.1,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.12,
+                0.0
+              ],
+              [
+                0.68,
+                0.0
+              ],
+              [
+                1.0167,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.3367,
+                0.0
+              ],
+              [
+                0.42,
+                0.0
+              ],
+              [
+                0.42,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.5714,
+      "clip_path": "sprite_forge/motion_library/dive_left.json",
+      "clip_sha256": "b83766ab1821f03d74c97a895737cb9d99ef264ad3e63c46d0e16d65914cffc0",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:gk_dive_left",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "goalkeeper_dive_right",
+      "clip_id": "dive_right",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.8,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.1,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.12,
+                0.0
+              ],
+              [
+                -0.68,
+                0.0
+              ],
+              [
+                -1.0167,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.3367,
+                0.0
+              ],
+              [
+                -0.42,
+                0.0
+              ],
+              [
+                -0.42,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.5714,
+      "clip_path": "sprite_forge/motion_library/dive_right.json",
+      "clip_sha256": "ab972695f4197b31609b4de8658d1fb058691ee79cafb4bddb805a8f15846a58",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:gk_dive_right",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "goalkeeper_throw_out",
+      "clip_id": "pass",
+      "sport_profile": "gaelic",
+      "category": "Goalkeeper",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.5714,
+      "clip_path": "sprite_forge/motion_library/pass.json",
+      "clip_sha256": "4d83534bb190a671700ef3fb2f4a051f29bc183a0566f16633eefbfe7ba06b57",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:hand_pass",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    }
+  ]
+}

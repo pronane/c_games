@@ -1,5 +1,7 @@
 # Gameplay recovery: first implementation and verification contract
 
+> **Historical snapshot:** Superseded for current test counts (`337` Vitest tests) and asset/audit status by [`CURRENT_STATUS.md`](./CURRENT_STATUS.md).
+
 Cosmetic/post-processing work is paused. This batch addresses the three priorities in `reviews/aussies-gameplay/GAP_ANALYSIS.md`. It is an implementation candidate, **not visual acceptance**.
 
 ## 1. Ball readability and camera

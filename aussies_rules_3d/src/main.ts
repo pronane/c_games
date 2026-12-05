@@ -1,6 +1,10 @@
+import { resizeViewport } from './render/viewport';
+import { createCanopyCapture } from './render/canopyCapture';
+import { isAerialFixture, setupAerialFixture, aerialObservation } from './sim/aerialFixture';
 import { summarizeTiming, TIMING_FRAMES, TIMING_WARMUP, type TimingSample } from './render/liveTiming';
 import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
+import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
 import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
@@ -18,10 +22,13 @@ import type { PlayerState } from './rules/types';
 import { RulesEngine } from './rules/engine';
 import { AFL_SETTINGS, FIELD, MatchEvent, MatchSettings, scoreString } from './rules/types';
 import { BroadcastCamera } from './render/camera';
+import { ReplayBuffer, ReplayDirector } from './render/replayBuffer';
+import { BroadcastDirector } from './render/broadcastDirector';
 import { createWorld, drawScoreboard, updateLedScorebug, World } from './render/scene';
 import {
   createPlayerViews,
   syncPlayerViews,
+  syncReplayPlayerViews,
   triggerOneShot,
   PlayerView,
   Teams,
@@ -30,7 +37,20 @@ import {
 import { InputManager } from './input/input';
 import { InputFrame } from './input/mappings';
 import { MatchAudio } from './audio/audio';
-import { LOD_DISTANCES, pickLodQuality, type LodQuality } from './render/lod';
+import { LOD_DISTANCES, pickLodQuality, resolveGraphicsProfile, type LodQuality } from './render/lod';
+import {
+  SeasonState,
+  addCustomClubToSeason,
+  computeLadder,
+  createFictionalClub,
+  createSeason,
+  deserializeSeason,
+  ladderPercentage,
+  nextUserFixture,
+  recordSeasonMatch,
+  serializeSeason,
+} from './modes/season';
+import type { GuernseyPattern } from './render/guernsey';
 
 /**
  * A/B capture mode for the CI visual workflow (?ab=1, optional ?lod=ultra|high|performance):
@@ -80,11 +100,19 @@ class Game {
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
   private captureTick = 0;
+  private menuHistory: { ticks: number; view: string; position: number[] } | null = null;
+  private canopyCapture?: ReturnType<typeof createCanopyCapture>;
   private capturePresentationReady = false;
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
   private motionProbe = new MotionProbe();
   ballShadow!: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   broadcast!: BroadcastCamera;
+  private replayBuffer = new ReplayBuffer(300);
+  private replayDirector = new ReplayDirector();
+  private broadcastDirector = new BroadcastDirector();
+  private userCameraOverride = false;
+  private season: SeasonState = this.loadSeason();
+  private activeSeasonFixtureId: string | null = null;
   input = new InputManager($('game'));
   audio = new MatchAudio();
   /** Graphics quality tier — drives the squad LOD switch distances. */
@@ -144,6 +172,7 @@ class Game {
     if (AB_MODE) console.log('AB_BOOT world');
     this.menus.setLoading(0.1, 'Building the Melbourne arena…');
     this.world = await createWorld($('game') as HTMLCanvasElement);
+    if (AB_MANUAL) this.canopyCapture = createCanopyCapture(this.world.stadium);
     this.broadcast = new BroadcastCamera(this.world.camera);
 
     this.menus.setLoading(0.45, 'Rigging the players…');
@@ -196,8 +225,21 @@ class Game {
     this.startAttract();
     this.menus.show('title');
     if (AB_MATCH || LIVE_TIMING) {
+      const history = AB_PARAMS?.get('menu_ticks');
+      if (history !== null && history !== undefined) {
+        if (!AB_MANUAL || !AB_MATCH || !['0','600','1200'].includes(history))
+          throw new Error('Invalid manual menu history');
+        const ticks = Number(history);
+        for (let i = 0; i < ticks; i++) {
+          this.captureTick++;
+          this.stepAttract(1 / 60);
+        }
+        if (ticks) this.menuHistory = { ticks, view: this.broadcast.view,
+          position: this.world.camera.position.toArray() };
+      }
       this.startMatch();
       if (AB_MATCH && isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
+      if (AB_MATCH && isAerialFixture(AB_FIXTURE)) setupAerialFixture(this.sim!, AB_FIXTURE);
     }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
@@ -248,7 +290,15 @@ class Game {
           const state = { scenario: 'attract', tick: this.captureTick, simulationSeconds: this.captureTick / 60,
             seed: 0x5eed5eed, phase: this.demoSim!.state.phase, view: this.broadcast.view,
             worldBall: [b.x, b.y, b.z], ballNdc: ballNdc.toArray(),
-            cameraPosition: this.world.camera.position.toArray(), fov: this.world.camera.fov,
+            cameraPosition: this.world.camera.position.toArray(),
+          cameraQuaternion: this.world.camera.quaternion.toArray(),
+          cameraLens: [this.world.camera.aspect, this.world.camera.near, this.world.camera.far, this.world.camera.zoom],
+          viewport: [window.innerWidth, window.innerHeight, window.devicePixelRatio,
+            this.world.renderer.domElement.width, this.world.renderer.domElement.height,
+            this.world.renderer.domElement.clientWidth, this.world.renderer.domElement.clientHeight],
+          cameraProjection: this.world.camera.projectionMatrix.toArray(),
+          cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick), fov: this.world.camera.fov,
             camera: { ...this.broadcast.diagnostics } };
           console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
           return state;
@@ -268,6 +318,8 @@ class Game {
           console.log(captureVisibilityLine(ballNdc.toArray(), playerNdc?.toArray() ?? null));
         }
         const state = { fixture: AB_FIXTURE || 'match', simulationSeconds: this.captureTick / 60,
+          menuHistory: this.menuHistory,
+          aerial: isAerialFixture(AB_FIXTURE) ? aerialObservation(this.sim!, this.captureTick) : null,
           events: this.captureEvents.slice(),
           possession: { holderId: b.holderId, mode: b.mode },
           tackleFunnel: this.sim!.tackleProbe.snapshot(),
@@ -276,6 +328,20 @@ class Game {
           groundNdc: [groundNdc.x, groundNdc.y, groundNdc.z],
           worldBall: [b.x, b.y, b.z], ballNdc: [ballNdc.x, ballNdc.y, ballNdc.z],
           cameraPosition: this.world.camera.position.toArray(),
+          cameraQuaternion: this.world.camera.quaternion.toArray(),
+          cameraLens: [this.world.camera.aspect, this.world.camera.near, this.world.camera.far, this.world.camera.zoom],
+          viewport: [window.innerWidth, window.innerHeight, window.devicePixelRatio,
+            this.world.renderer.domElement.width, this.world.renderer.domElement.height,
+            this.world.renderer.domElement.clientWidth, this.world.renderer.domElement.clientHeight],
+          cameraProjection: this.world.camera.projectionMatrix.toArray(),
+          cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick),
+          tracePose: cp && this.views.get(cp.id) ? {
+            pose_drawn: this.views.get(cp.id)!.root.visible,
+            actor_pos: this.views.get(cp.id)!.root.getWorldPosition(new THREE.Vector3()).toArray(),
+            prop_pos: this.ballMesh.getWorldPosition(new THREE.Vector3()).toArray(),
+            joints: {}, // No sampled bone/contact observations in this slice.
+          } : null,
           motion: this.motionProbe.snapshot(), team: this.sim!.teamDiagnostics,
           motionLoaded: cp ? !!this.views.get(cp.id)?.motion : false,
           clip: cp ? this.views.get(cp.id)?.motion?.state.currentClipId ?? null : null,
@@ -309,11 +375,36 @@ class Game {
     selHome.value = '0';
     selAway.value = '1';
 
-    $('btn-play').addEventListener('click', () => this.startMatch());
+    $('btn-play').addEventListener('click', () => {
+      this.activeSeasonFixtureId = null;
+      this.startMatch();
+    });
+    $('btn-season').addEventListener('click', () => {
+      this.refreshSeasonScreen();
+      this.menus.show('season');
+    });
+    $('btn-season-back').addEventListener('click', () => this.menus.show('title'));
+    $('btn-create-club').addEventListener('click', () => {
+      const name = (document.getElementById('club-name') as HTMLInputElement | null)?.value ?? 'Southern Cross Rovers';
+      const primary = (document.getElementById('club-primary') as HTMLInputElement | null)?.value ?? '#0b2545';
+      const secondary = (document.getElementById('club-secondary') as HTMLInputElement | null)?.value ?? '#ffd23f';
+      const pattern = ((document.getElementById('club-pattern') as HTMLSelectElement | null)?.value as GuernseyPattern) ?? 'sash';
+      const club = createFictionalClub({ name, primary, secondary, pattern });
+      this.season = addCustomClubToSeason(this.season, club, 0);
+      this.saveSeason();
+      this.refreshSeasonScreen();
+    });
+    $('btn-season-reset').addEventListener('click', () => {
+      const mode = ((document.getElementById('season-mode') as HTMLSelectElement | null)?.value as 'league' | 'knockout') ?? 'league';
+      this.season = createSeason({ mode, userClubId: this.season.userClubId, clubs: this.season.clubs });
+      this.saveSeason();
+      this.refreshSeasonScreen();
+    });
+    $('btn-season-play').addEventListener('click', () => this.startSeasonMatch());
     $('btn-settings').addEventListener('click', () => this.menus.show('settings'));
-    // graphics quality applies live — next sync picks up the new distances
+    // graphics quality applies live — pixelRatio, shadows, and LOD distances
     ($('sel-graphics') as HTMLSelectElement).addEventListener('change', (e) => {
-      this.lodQuality = pickLodQuality((e.target as HTMLSelectElement).value);
+      this.applyGraphicsQuality((e.target as HTMLSelectElement).value);
     });
     $('btn-controls').addEventListener('click', () => this.menus.show('controls'));
     $('btn-settings-back').addEventListener('click', () => this.menus.show('title'));
@@ -335,18 +426,18 @@ class Game {
     }
   }
 
-  startMatch(): void {
+  startMatch(teamOverride?: Teams): void {
     for (const v of this.demoViews.values()) this.world.scene.remove(v.root);
     this.demoViews.clear();
     this.demoSim = null;
     const hi = Number(( $('sel-home') as HTMLSelectElement).value) || 0;
     const ai = Number(( $('sel-away') as HTMLSelectElement).value) || 1;
-    this.teams.home = { ...CLUBS[hi] };
-    this.teams.away = { ...CLUBS[ai] };
+    this.teams.home = teamOverride ? { ...teamOverride.home } : { ...CLUBS[hi] };
+    this.teams.away = teamOverride ? { ...teamOverride.away } : { ...CLUBS[ai] };
     this.settings.difficulty = (($('sel-difficulty') as HTMLSelectElement).value as MatchSettings['difficulty']) ?? 'afl';
     this.settings.quarterSeconds = Number(( $('sel-quarters') as HTMLSelectElement).value) || 300;
     this.settings.seed = (AB_MODE || LIVE_TIMING) ? 0x5eed5eed : (Math.random() * 1e9) | 0;
-    this.lodQuality = pickLodQuality(($('sel-graphics') as HTMLSelectElement | null)?.value);
+    this.applyGraphicsQuality(($('sel-graphics') as HTMLSelectElement | null)?.value);
     this.audio.setEnabled(($('chk-sound') as HTMLInputElement).checked);
     this.audio.init();
     this.audio.resume();
@@ -373,6 +464,13 @@ class Game {
     this.captureTick = 0;
     this.motionProbe = new MotionProbe();
     this.celebrationTimer = 0;
+    this.userCameraOverride = false;
+    this.replayBuffer.clear();
+    this.replayDirector.stop();
+    this.replayDirector.cancelPending();
+    this.broadcastDirector.reset();
+    this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: null, quarterSummary: null });
+    this.broadcast.beginMatch();
     this.redrawScoreboards();
   }
 
@@ -592,6 +690,7 @@ class Game {
       const back =
         cur === 'settings' ? 'btn-settings-back'
         : cur === 'controls' ? 'btn-controls-back'
+        : cur === 'season' ? 'btn-season-back'
         : cur === 'pause' ? 'btn-quit'
         : cur === 'end' ? 'btn-end-menu'
         : null;
@@ -658,11 +757,11 @@ class Game {
       const players = this.sim.state.players.filter(player => !player.onBench).length;
       if (players !== 36) throw new Error(`Live timing requires 36 on-field players, got ${players}`);
       if (++this.timingFrames > TIMING_WARMUP) this.timingSamples.push(timing);
-      if (this.timingFrames === 1 || this.timingFrames % 30 === 0) {
-        Object.assign(window, { __liveTimingProgress: {
-          frames: this.timingFrames, samples: this.timingSamples.length, players, asset: this.timingAsset,
-        } });
-      }
+      Object.assign(window, { __liveTimingProgress: {
+        frames: this.timingFrames, warmup: TIMING_WARMUP,
+        samples: this.timingSamples.length, expectedSamples: TIMING_FRAMES,
+        players, asset: this.timingAsset,
+      } });
       if (this.timingSamples.length === TIMING_FRAMES) {
         const canvas = this.world.renderer.domElement;
         Object.assign(window, { __liveTiming: {
@@ -752,12 +851,53 @@ class Game {
     const sim = this.sim!;
     const frame = this.input.poll(0);
 
+    if (this.replayDirector.active) {
+      if (frame.pause || frame.kickReleased || frame.replay || frame.confirm) {
+        this.replayDirector.stop();
+        this.hud.setBroadcastOverlay({
+          replayLabel: null,
+          lowerThird: this.broadcastDirector.lowerThird,
+          quarterSummary: this.broadcastDirector.quarterSummary,
+        });
+      } else {
+        const rep = this.replayDirector.step(dt);
+        if (!rep || rep.finished) {
+          this.replayDirector.stop();
+          this.hud.setBroadcastOverlay({
+            replayLabel: null,
+            lowerThird: this.broadcastDirector.lowerThird,
+            quarterSummary: this.broadcastDirector.quarterSummary,
+          });
+        } else {
+          syncReplayPlayerViews(
+            this.views, rep.frame, dt * this.replayDirector.playbackSpeed,
+            this.world.camera, LOD_DISTANCES[this.lodQuality]
+          );
+          this.ballMesh.position.set(rep.frame.ball.x, rep.frame.ball.y, rep.frame.ball.z);
+          this.ballShadow.position.set(rep.frame.ball.x, 0.022, rep.frame.ball.z);
+          const pose = this.replayDirector.computeCameraPose(rep.frame, rep.cutIndex, rep.elapsed);
+          this.broadcast.applyReplayPose(pose.pos, pose.target, pose.fovy);
+          this.world.update(dt * this.replayDirector.playbackSpeed, rep.frame.ball);
+          this.hud.setBroadcastOverlay({
+            replayLabel: `INSTANT REPLAY 0.50x [${rep.cutName}] · Space to skip`,
+            lowerThird: this.broadcastDirector.lowerThird,
+            quarterSummary: this.broadcastDirector.quarterSummary,
+          });
+          return;
+        }
+      }
+    }
+
     if (frame.pause) {
       this.pause();
       return;
     }
     if (frame.camera) {
+      this.userCameraOverride = true;
       this.hud.callout(`CAMERA: ${this.broadcast.cycleView()}`, '', '#cfe3ff');
+    }
+    if (frame.replay && !AB_MATCH) {
+      if (this.replayDirector.start(this.replayBuffer, 3.5, 60)) return;
     }
     if (frame.toggleMarkers) {
       this.showMarkers = !this.showMarkers;
@@ -768,6 +908,7 @@ class Game {
     const simDt = 1 / 60;
     this.accum = Math.min(this.accum + dt, 0.2);
     let first = true;
+    const stepEvents: MatchEvent[] = [];
     while (this.accum >= simDt) {
       const sub: HumanIntent = {
         ...intent,
@@ -776,18 +917,31 @@ class Game {
         switchPlayer: first ? intent.switchPlayer : false,
       };
       const updateStart = timing ? performance.now() : 0;
-      const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : captureIntent(this.captureTick++)) : sub);
+      const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
       if (timing) timing.update += performance.now() - updateStart;
+      if (!AB_MATCH) this.replayBuffer.push(sim.state);
       if (AB_MATCH) {
         for (const e of events) this.captureEvents.push({ tick: this.captureTick, type: e.type, playerId: e.playerId, text: e.text });
         this.captureEvents = this.captureEvents.slice(-128);
       }
+      stepEvents.push(...events);
       this.handleEvents(events);
       this.accum -= simDt;
       first = false;
     }
 
-    // celebration camera & one-shot handling
+    const directorOut = this.broadcastDirector.update(dt, stepEvents, sim.state, {
+      homeName: this.teams.home.name,
+      awayName: this.teams.away.name,
+    });
+    if (directorOut.queueReplay && !AB_MATCH) {
+      this.replayDirector.queueAuto(0.95);
+    }
+    if (!AB_MATCH && this.replayDirector.tickPending(dt)) {
+      if (this.replayDirector.start(this.replayBuffer, 3.5, 60)) return;
+    }
+
+    // celebration camera, TV director cuts & one-shot handling
     if (this.celebrationTimer > 0) {
       this.celebrationTimer -= dt;
       if (this.celebrationTimer <= 0) {
@@ -796,8 +950,18 @@ class Game {
     } else if (sim.state.phase === 'freeKick' && sim.state.freeKick?.isSetShot) {
       this.broadcast.setMode('setShot');
     } else if (this.broadcast.mode !== 'celebration') {
-      this.broadcast.setMode('broadcast');
+      this.broadcast.setMode(this.broadcastDirector.recommendedMode === 'setShot' ? 'setShot' : 'broadcast');
     }
+    if (!AB_MATCH && !this.userCameraOverride && this.broadcastDirector.recommendedView) {
+      this.broadcast.view = this.broadcastDirector.recommendedView;
+    } else if (!AB_MATCH && !this.userCameraOverride && !this.broadcastDirector.recommendedView && this.broadcast.view !== 'broadcast') {
+      this.broadcast.view = 'broadcast';
+    }
+    this.hud.setBroadcastOverlay({
+      replayLabel: null,
+      lowerThird: this.broadcastDirector.lowerThird,
+      quarterSummary: this.broadcastDirector.quarterSummary,
+    });
 
     this.updateSwitchFlash(sim, dt);
     const controlled = sim.controlled();
@@ -821,7 +985,7 @@ class Game {
       const view = this.views.get(controlled.id);
       if (view) {
         view.root.updateMatrixWorld(true);
-        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
+        const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
         const feet = ['foot_l', 'foot_r'].map((name, i) => {
           const bone = view.root.getObjectByName(name);
           if (!bone) return null;
@@ -837,15 +1001,24 @@ class Game {
 
     // ball mesh
     const b = sim.state.ball;
-    this.ballMesh.position.set(b.x, b.y, b.z);
-    this.ballShadow.position.set(b.x, 0.022, b.z);
+    const holder = b.mode === 'held' && b.holderId !== null
+      ? sim.state.players.find(p => p.id === b.holderId) ?? null
+      : null;
+    let handWorldPos: { x: number; y: number; z: number } | null = null;
+    if (holder) {
+      const holderView = this.views.get(holder.id);
+      const handBone = holderView?.root.getObjectByName('hand_r');
+      if (handBone) {
+        holderView!.root.updateMatrixWorld(true);
+        const wp = handBone.getWorldPosition(new THREE.Vector3());
+        handWorldPos = { x: wp.x, y: wp.y, z: wp.z };
+      }
+    }
+    this.ballReadability.updateTransform(this.ballMesh, b, dt, holder, handWorldPos);
+    this.ballShadow.position.set(this.ballMesh.position.x, 0.022, this.ballMesh.position.z);
     const air = Math.max(0, b.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
     this.ballShadow.scale.setScalar(1 + air * 0.08);
-    if (b.mode === 'loose') {
-      this.ballMesh.rotation.x += b.vy * dt * 1.2;
-      this.ballMesh.rotation.z += b.vx * dt * 0.8;
-    }
 
     this.broadcast.update(
       dt,
@@ -979,6 +1152,18 @@ class Game {
         case 'matchEnd': {
           this.audio.siren(true);
           this.phase = 'ended';
+          if (this.activeSeasonFixtureId) {
+            recordSeasonMatch(
+              this.season,
+              this.activeSeasonFixtureId,
+              sim.state.scores[0].goals,
+              sim.state.scores[0].behinds,
+              sim.state.scores[1].goals,
+              sim.state.scores[1].behinds,
+            );
+            this.activeSeasonFixtureId = null;
+            this.saveSeason();
+          }
           setTimeout(() => {
             this.menus.showEnd(sim.state, this.teams.home.name, this.teams.away.name);
           }, 1600);
@@ -1029,11 +1214,99 @@ class Game {
   }
 
   private onResize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    this.world.camera.aspect = w / h;
-    this.world.camera.updateProjectionMatrix();
-    this.world.renderer.setSize(w, h);
+    resizeViewport(this.world.camera, this.world.renderer, window.innerWidth, window.innerHeight);
+  }
+
+  private applyGraphicsQuality(value: string | undefined): void {
+    const profile = resolveGraphicsProfile(AB_LOD ?? value);
+    this.lodQuality = profile.tier;
+    if (this.world) {
+      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      this.world.renderer.setPixelRatio(Math.min(dpr, profile.pixelRatioCap));
+      this.world.renderer.shadowMap.enabled = profile.shadows;
+      this.world.sun.castShadow = profile.shadows;
+    }
+  }
+
+  private loadSeason(): SeasonState {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('aussie_rules_season_v1') : null;
+      const loaded = raw ? deserializeSeason(raw) : null;
+      if (loaded) return loaded;
+    } catch {
+      // fall back to fresh season
+    }
+    return createSeason();
+  }
+
+  private saveSeason(): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('aussie_rules_season_v1', serializeSeason(this.season));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  private refreshSeasonScreen(): void {
+    const title = document.getElementById('season-title');
+    if (title) title.textContent = this.season.leagueName;
+    const career = document.getElementById('season-career');
+    const userClub = this.season.clubs.find((c) => c.id === this.season.userClubId);
+    if (career) {
+      const pctForm = Math.round(this.season.career.form * 100);
+      const pctMorale = Math.round(this.season.career.morale * 100);
+      career.textContent =
+        `${this.season.career.managerName} · ${userClub?.name ?? ''} · Form ${pctForm}% · Morale ${pctMorale}% · Premierships: ${this.season.career.premierships}`;
+    }
+    const modeSel = document.getElementById('season-mode') as HTMLSelectElement | null;
+    if (modeSel) modeSel.value = this.season.mode;
+    const tbody = document.getElementById('season-ladder-body');
+    if (tbody) {
+      tbody.innerHTML = '';
+      const ladder = computeLadder(this.season);
+      ladder.forEach((row, i) => {
+        const club = this.season.clubs.find((c) => c.id === row.clubId);
+        const tr = document.createElement('tr');
+        if (row.clubId === this.season.userClubId) tr.className = 'user-club';
+        tr.innerHTML =
+          `<td>${i + 1}</td><td>${club?.name ?? row.clubId}</td>` +
+          `<td>${row.played}</td><td>${row.won}</td><td>${row.lost}</td>` +
+          `<td>${ladderPercentage(row).toFixed(1)}</td><td>${row.premiershipPoints}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+    const nextEl = document.getElementById('season-next');
+    const playBtn = document.getElementById('btn-season-play') as HTMLButtonElement | null;
+    const fx = nextUserFixture(this.season);
+    if (this.season.championId) {
+      const champ = this.season.clubs.find((c) => c.id === this.season.championId);
+      if (nextEl) nextEl.textContent = `Season Complete — Premiers: ${champ?.name ?? this.season.championId}! Click New Season to start again.`;
+      if (playBtn) playBtn.disabled = true;
+    } else if (fx) {
+      const home = this.season.clubs.find((c) => c.id === fx.homeId);
+      const away = this.season.clubs.find((c) => c.id === fx.awayId);
+      const stageLabel = fx.stage === 'regular' ? `Round ${fx.round}` : fx.stage === 'semi' ? 'Semi Final' : 'Grand Final';
+      if (nextEl) nextEl.textContent = `Next (${stageLabel}): ${home?.name ?? fx.homeId} vs ${away?.name ?? fx.awayId}`;
+      if (playBtn) playBtn.disabled = false;
+    } else {
+      if (nextEl) nextEl.textContent = 'Eliminated before Grand Final — start a New Season to go again.';
+      if (playBtn) playBtn.disabled = true;
+    }
+  }
+
+  private startSeasonMatch(): void {
+    const fx = nextUserFixture(this.season);
+    if (!fx) return;
+    const home = this.season.clubs.find((c) => c.id === fx.homeId);
+    const away = this.season.clubs.find((c) => c.id === fx.awayId);
+    if (!home || !away) return;
+    this.activeSeasonFixtureId = fx.id;
+    this.startMatch({
+      home: { name: home.name, primary: home.primary, secondary: home.secondary, pattern: home.pattern },
+      away: { name: away.name, primary: away.primary, secondary: away.secondary, pattern: away.pattern },
+    });
   }
 }
 

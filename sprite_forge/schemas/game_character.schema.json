@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": "1.0.0",
+  "title": "Sprite Forge game_character.json",
+  "type": "object",
+  "required": ["schema_version", "name", "frame", "moves"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "name": { "type": "string", "minLength": 1 },
+    "frame": { "type": "array", "minItems": 2, "maxItems": 2 },
+    "moves": { "type": "object" }
+  }
+}

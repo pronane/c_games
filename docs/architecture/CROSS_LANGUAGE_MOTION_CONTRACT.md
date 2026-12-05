@@ -1,0 +1,85 @@
+# Cross-Language Motion & Diagnostics Contract (#499 / #548)
+
+This document inventories the **TypeScript / Three.js** (`aussies_rules_3d/`), **C99 / raylib** (`shared/arena_motion/`, `Gaelic_Football_3d/`, `Hurling_3d/`), and **offline Python** (`shared/arena_motion/*.py`) motion and diagnostics interfaces. It extends [MOTION_CONTRACT.md](./MOTION_CONTRACT.md) (`#548` conformance subset v1) and [SHARED_MOTION_OWNERSHIP.md](./decisions/SHARED_MOTION_OWNERSHIP.md) (`#408`).
+
+> **Core boundary:** Updating or adding a C helper in `shared/arena_motion/` is **not** automatic browser integration. `aussies_rules_3d/` runs an independent TypeScript/Three.js stack; no C helper reaches the browser unless explicitly ported/wired in TypeScript (and unit/render-tested there) or bridged via an explicit, approved ABI.
+
+---
+
+## 1. Units, Axes, Time, Identifiers & Unknown Metadata
+
+| Axis / Property | C99 Core (`shared/arena_motion`) | TypeScript / Three.js (`aussies_rules_3d`) | Notes & Ownership |
+|---|---|---|---|
+| **Length / velocity / angular rate / time** | Metres (`m`), `m/s`, `rad`, `rad/s`, seconds (`s`) | Metres (`m`), `m/s`, `rad`, `rad/s`, seconds (`s`) | Identical SI units across C, TS, and `am-sync-trace-v1`. |
+| **Coordinate space** | Right-handed Y-up; `facing_root_xz` (`+Z` forward, `+X` lateral, `+Y` up) | Right-handed Y-up (`THREE.Vector3`, `rotation.y` yaw); `facing_root_xz` (`+Z` forward, `+X` lateral, `+Y` up) | Caller owns world-to-`facing_root_xz` basis conversion and mirror-sign handling. |
+| **Row / clip time** | `AMRow.time` (`float`, seconds `>= 0`); `am_action_time` in seconds | `MotionFeatureRow.phase` (normalized `[0, 1)`); `ClipMeta.duration` in seconds | Convert via `phase * duration` rather than comparing raw values. `am-sync-trace-v1` uses `sim_tick` (int) + `sim_time` (`s`). |
+| **Identifiers** | Non-negative `int`: `clip`, `category`, `ball`, `action`; wildcard `AM_ANY = -1` | String `clipId`, `ClipCategory`, `BallState`, `styleTag`; exclusion tag `"dedicated"` | Opaque client vocabularies; never hardcode sport action names into `shared/arena_motion/`. |
+| **No-contact / unknown contact** | `AM_NO_CONTACT = 1.5f` (`feature[23]`); `am_build_features` **rejects** (`0`) `time_to_contact < 0` and clamps `> 1.5f` to `1.5f` | `NO_CONTACT = 1.5` (`feature[23]`); `buildFeatures` clamps both `< 0` and `> 1.5` to `1.5`; `ClipMeta.contactFraction = -1` denotes unknown/unauthored contact | Explicit C-vs-TS divergence on negative `time_to_contact` (`0` return vs clamp to `1.5`), pinned in `parity_vectors.json`. Never fabricate contact timings. |
+| **Missing trajectory metadata** | `am_extract_root_trajectory` returns `0` on invalid input; classifies `< 0.05 m` as `in_place` (`*out_is_authored_planar = 0`) | `afl_motion_features.json` requires 24 finite features; `MotionDatabase.parse` throws `MotionFormatError` on non-finite/mismatched fields | `MANIFEST_SCHEMA.md` uses `root_trajectory.status`: `"authored_planar" \| "in_place" \| "missing"`. |
+| **Unknown categories / schemas** | `am_add` rejects negative IDs or non-finite floats (`0`); `am_search` returns `-1` on invalid/empty/miss | `parseClipManifest` / `MotionDatabase.parse` throw `MotionFormatError`; `trySearch` returns `null` on miss | Never coerce unknown categories or schemas silently. |
+| **Diagnostics missing pose** | `capture_harness.h`: `pose_drawn` boolean (`0`/`1`), explicit failure evidence JSON | `tools/export_sync_trace.mjs` throws if `tracePose` is missing (`pose_drawn` must be boolean) or `events` history is truncated; `joints` stays `{}` until sampled | Missing observations are rejected or explicitly flagged, never synthesized from sim state. |
+
+---
+
+## 2. Schema & API Version Matrix
+
+| Artifact / Interface | Version Constant / Field | Scope & Meaning |
+|---|---|---|
+| `shared/arena_motion/arena_motion.h` | `AM_API_VERSION = 2u` | C99 presentation-only motion library API version. |
+| `shared/arena_motion/arena_motion.h` | `AM_FEATURE_SCHEMA_VERSION = 1u` | C `AMDatabase` raw-unit `AMRow` layout (`time` in seconds; runtime variance scaling computed at `am_finalize`). |
+| `aussies_rules_3d/src/motion/motionFeatureLayout.ts` | `SCHEMA_VERSION = 2`, `DIMENSIONS = 24` | Baked `afl_motion_features.json` layout (`version = 2`, `featureSchemaVersion = 2`, baked z-score `mean`/`stdDev`, normalized `phase`). |
+| `aussies_rules_3d/src/motion/clipMeta.ts` | `afl_motion.json` `version = 1` | Client clip metadata (`49` clips = `32` base + `17` owned `mz_aussie_*`, `contactFraction = -1` for unauthored contacts). |
+| `shared/arena_motion/MANIFEST_SCHEMA.md` | `schema_version = "1.0.0"` | Cross-sport manifest contract (`aussie_rules`, `gaelic`, `hurling`, `rugby`) with provenance + extracted `root_trajectory`. |
+| `Gaelic_Football_3d/src/motion_cache.c` | `.gfmotion` cache `v3` (`40`-byte rows) | Client-local binary cache for `in_place` Gaelic locomotion (`feature[8..22] == 0` enforced). |
+| `shared/arena_motion/TRACE_SCHEMA.md` | `schema_version = "am-sync-trace-v1"` | Synchronized `client_events` + `render_samples` diagnostic trace across Gaelic, Hurling, and Aussie Rules. |
+| `shared/arena_motion/budget_targets.json` | `schema_version = "1.0.0"` | Per-client GLB / triangle / texture / tier budgets audited by `budget_audit.py`. |
+| `shared/arena_motion/contracts/parity_vectors.json` | `contract_version = "1.0.0"` | Language-neutral C / TS parity fixture vector file. |
+
+---
+
+## 3. Interface Inventory & Ownership Table
+
+| Domain | C / raylib (`shared/arena_motion` & C clients) | TypeScript / Three.js (`aussies_rules_3d`) | Offline Python (`shared/arena_motion`) | Owner & Integration Status |
+|---|---|---|---|---|
+| **24-dim Query Builder** | `am_build_features` (`arena_motion.h`) | `buildFeatures` (`motionQuery.ts`) | `manifest.py` / `corpus_audit.py` | **Tested C/TS parity subset** (`parity_vectors.json`, `contract_probe.c` ↔ `motionParity.spec.ts`). |
+| **Feature Layout & Weights** | `am_init` weights (`arena_motion.c`) | `NAMES`, `groupWeights()`, `TRAJECTORY_TIMES` (`motionFeatureLayout.ts`) | `afl_motion_features.json` baker | **Tested C/TS parity subset** (exact 24 weights & `[0.2, 0.4, 0.6]` s). |
+| **Database Search** | `am_add`, `am_finalize`, `am_search`, `am_search_if`, `am_database_stats` | `MotionDatabase.parse`, `trySearch` (`motionDatabase.ts`) | — | **Partial parity**: weighted L2 & category filter match; C uses raw + variance scaling, TS uses baked z-score + switch/temporal/`dedicated` policy. |
+| **Playback & Clock Mapping** | `am_action_time`, `am_action_step_events`, `am_loop_advance` | `MotionEngine.update`, `MotionState` (`motionEngine.ts`, `motionState.ts`) | — | **Client-owned policy**: TS clock/phase policy differs from C `am_action_time`; no automatic equivalence claimed. |
+| **Scalar Exponential Approach** | `am_smooth` (`arena_motion.h`) | `smoothToward` (`legIk.ts`) | — | **Tested C/TS parity** (`parity_vectors.json`), **browser-unwired** in `aussies_rules_3d` (`legIk.ts` not wired into `src/render/`). |
+| **Two-Bone Limb IK** | `am_solve_two_bone_ik` (`arena_motion.h`) | `solveTwoBoneIK`, `legPole`, `strideLimit`, `updatePlantSide` (`legIk.ts`) | — | **Tested math parity** when passing equivalent pole point (`parity_vectors.json`); **`legIk.ts` NOT wired** into Three.js render path (`docs/MOTION_IK.md`). |
+| **Inertialisation & Paired Sync** | `am_inertial_*`, `am_paired_sync_eval`, `am_paired_participant_pose` | *None in TS* | — | **C-only (`shared/arena_motion`)**: used by C tests/clients; **NOT integrated** into `aussies_rules_3d` browser runtime. |
+| **Root Trajectory Extraction** | `am_extract_root_trajectory`, `am_build_clip_features` | *Consumes offline baked `afl_motion_features.json` only* | `manifest.py:extract_root_trajectory` | **Shared C + Python**: Gaelic headless/corpus gates; Aussie runtime consumes pre-baked JSON. |
+| **LOD Selection & Mesh Visibility** | `am_lod_config_default`, `am_lod_select`, `am_lod_needs_reentry_blend` | `collectLodKits`, `pickLodLevel`, `LOD_DISTANCES` (`src/render/lod.ts`) | `budget_audit.py` | **Independent client policy**: Aussie Three.js visibility toggles `_lod1`/`_lod2` nodes (`gaelic_player.lod.glb` unshipped). |
+| **Gaelic / Hurling C Adapters** | `Gaelic_Football_3d/src/motion_match.{h,c}` + `motion_cache.c`; `Hurling_3d/src/motion_bridge.{h,c}` | *N/A* | `corpus_audit.py`, `test_sprite_forge_export_alignment.py` | **Sport-client owned**: Gaelic & Hurling adapters wrap `AMDatabase` without leaking sport rules into `shared/arena_motion`. |
+| **Synchronized Trace Diagnostics** | `capture_harness.{h,c}`, `capture_runner.py` | `tools/export_sync_trace.mjs`, `tools/validate_sync_trace.py` | `trace_validator.py` (`am-sync-trace-v1`) | **Active cross-client contract**: validated in CI (`aussies-rules-pressure-baseline.yml`, `tests/syncTraceAdapter.spec.ts`, `tests/test_trace_validator.py`). |
+| **Corpus & Budget Auditing** | — | `scripts/check.mjs`, `tests/ownedClips.spec.ts` | `corpus_audit.py`, `budget_audit.py`, `rig_audit.py`, `mesh_diagnostics.py` | **Active cross-client contract**: runs in `sports-baseline-traces.yml`, `gaelic-motion.yml`, and `aussies-rules-motion-ab.yml`. |
+
+---
+
+## 4. Shared Parity Fixtures & Verification Commands
+
+All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vectors.json`](../../shared/arena_motion/contracts/parity_vectors.json) and are executed by:
+1. **TypeScript (always runs in `npm test` / `node scripts/check.mjs`)**: `aussies_rules_3d/tests/motionParity.spec.ts` validates layout, weights, query cases, negative-`timeToContact` clamp semantics, search, `smoothToward`, `solveTwoBoneIK`, and malformed schema rejection against `parity_vectors.json`.
+2. **C99 + TS cross-check (runs in `.github/workflows/sports-baseline-traces.yml` and locally with `cc`)**:
+   ```bash
+   cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
+     shared/arena_motion/tests/contract_probe.c shared/arena_motion/arena_motion.c \
+     -lm -o /tmp/motion-contract
+   cd aussies_rules_3d && MOTION_CONTRACT_PROBE=/tmp/motion-contract npx vitest run tests/motionParity.spec.ts
+   ```
+3. **C99 core & sync-trace unit tests**:
+   ```bash
+   cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
+     shared/arena_motion/tests/arena_motion_tests.c shared/arena_motion/arena_motion.c \
+     -lm -o /tmp/arena_motion_tests && /tmp/arena_motion_tests
+   cd aussies_rules_3d && npx vitest run tests/syncTraceAdapter.spec.ts tests/currentStatusDoc.spec.ts
+   ```
+
+---
+
+## 5. Remaining Limitations
+
+- **Browser runtime stays TypeScript:** `aussies_rules_3d` does not execute `shared/arena_motion` C or WASM in production (`#580` tracks any future production-scale WASM evaluation).
+- **No C#-to-TS execution in Linux/sandbox:** `.NET` / Godot (`arena-fc/`) parity remains verified in Arena FC CI (`arena-fc-tests.yml`), not inside `aussies_rules_3d` Vitest runs.
+- **Unwired helpers:** `legIk.ts` (`solveTwoBoneIK` / `updatePlantSide` / `strideLimit`) and C `am_inertial_*` / `am_paired_*` / `am_lod_*` remain unwired from the Aussie Three.js render loop until visual/GPU sign-off (`#484`, `#503`).
+- **Sync trace depth in Aussie:** `aussies_rules_3d/tools/export_sync_trace.mjs` currently exports root/ball positions (`pose_drawn` + empty `joints: {}`) for default captures only; per-joint bone sampling and default-vs-fallback trace comparison remain follow-up work.

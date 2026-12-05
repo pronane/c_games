@@ -1,5 +1,7 @@
 # AFL player assets — what shipped, what's pending
 
+> **Historical snapshot (pre-49-clip install):** Superseded for clip counts and npm status by [`CURRENT_STATUS.md`](./CURRENT_STATUS.md). `public/assets/gaelic_player.glb` now ships **49 clips** (32 base + 17 owned `mz_aussie_*` clips); `afl_player.glb` remains pending MakeHuman download on a networked machine.
+
 **Shipped in this branch (runtime):** every club renders a proper AFL guernsey —
 club pattern (vertical stripes / hoops / sash / lace-up collar), big squad number
 with contrast outline, painted on a canvas at load time per player

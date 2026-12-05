@@ -8,7 +8,10 @@ last-disposal out-of-bounds law, the shrug-is-prior-opportunity law, the
 Every law below is implemented as a pure, unit-tested function in
 `src/rules/laws.ts` and wired into live play by `src/rules/engine.ts`.
 The test suite (`tests/scoring.spec.ts`, `tests/laws.spec.ts`,
-`tests/engine.spec.ts`) proves each one.
+`tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts`) proves each one.
+For exact implementation status (`Implemented` vs `Partial` / accepted
+simplifications) and Law-number traceability, see [RULES_AUDIT.md](RULES_AUDIT.md)
+and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 
 ## Match structure (Law 1.3)
 
@@ -17,8 +20,8 @@ The test suite (`tests/scoring.spec.ts`, `tests/laws.spec.ts`,
 | 4 quarters | `MatchSettings.quarters = 4` | `engine.spec` |
 | 20 minutes playing time per quarter + time on | `quarterSeconds = 1200`, clock runs only while the ball is live, stoppage time is added as "time on" | `engine.spec` |
 | 18 players per team on the ground | 18 named players per team + 5 interchange | `engine.spec` |
-| 5-player interchange (2026), 75 rotations | `interchange = 5`, `rotationCap = 75` | `engine.spec` |
-| Siren ends each quarter; a set shot at the siren is completed | `endQuarter` / `matchEnd` | `engine.spec` |
+| 5-player interchange (2026), 75 rotations | `interchange = 5`, `rotationCap = 75`, enforced via `RulesEngine.interchange` (manual/API; AI auto-rotation not wired in `MatchSim`) | `engine.spec`, `lawsBoundary.spec` |
+| Siren ends each quarter | `endQuarter` / `matchEnd` (quarter ends immediately at `0:00`; after-siren set-shot extension is not yet implemented) | `engine.spec` |
 
 ## Scoring (Law 1.5)
 
