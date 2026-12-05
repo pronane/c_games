@@ -1605,8 +1605,14 @@ public sealed partial class MatchEngine
                 // ~140 a match against ~25 in real football).
                 Span<Vector3> lane = stackalloc Vector3[S.Players.Length]; int nl = 0;
                 foreach (var q in S.Players) if (q.Team != p.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
-                float xgEff = xgHere * ShotModel.LaneOpen(ball.Pos, goal, lane[..nl]);
+                float open = ShotModel.LaneOpen(ball.Pos, goal, lane[..nl]);
+                float xgEff = xgHere * open;
                 float perSec = xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f;
+                // #517: in and around the box a forward still pulls the trigger through bodies - FC 25 has
+                // about a quarter of its shots blocked, and blocked shots are where most corners come from.
+                // Ours only shot at an open goal, so nothing was ever blocked.
+                // (FC 25 pace only: the real-football profile already shoots ~4x too often, #351)
+                if (Options.Pace == PaceProfile.Fc25 && xgHere > .07f && open < .6f && distGoal < 22f) perSec += .45f * (1f - open);
                 bool chance = distGoal < 32f && Rng.Next() < perSec * .13f;
                 bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < .006f;
                 if (chance || speculative)
@@ -1620,7 +1626,7 @@ public sealed partial class MatchEngine
                 float passRate = press == null || pd > 9f ? .012f : pd < 2.1f ? .20f : pd < 5f ? .07f : .03f;
                 if (Rng.Next() < passRate)
                 {
-                    int t = FindBestPassTarget(p, Rng.Next() < .25f);
+int t = FindBestPassTarget(p, Rng.Next() < .25f);
                     // A defender closed down near his own goal with no clean ball on
                     // gets rid of it: long and towards the touchline.
                     if (Mx.FlatDist(p.Pos, OwnGoalPos(p.Team)) < 40f && press != null && pd < 2.8f
@@ -2391,7 +2397,12 @@ public sealed partial class MatchEngine
             .Select(p => p.Pos.X * attack).OrderByDescending(x => x).ToArray();
         if (defenders.Length < 2) return false;
         float secondLast = defenders[1];
-        return receiver.Pos.X * attack > 0f && receiver.Pos.X * attack > secondLast;
+        // #517: Law 11 - offside only when nearer the goal line than both the second-last opponent AND the
+        // ball.  Without the ball test every cut-back and every cross from the byline to a team-mate level
+        // with or behind the ball was given offside.
+        // (the ball is at the passer's feet when it is played; Ball.Pos can already be in flight here)
+        float ball = passer.Pos.X * attack;
+        return receiver.Pos.X * attack > 0f && receiver.Pos.X * attack > secondLast && receiver.Pos.X * attack > ball;
     }
 
     /// <summary>Phase 2.3 pass type: Driven (fast, low), Lofted (high),
@@ -3043,9 +3054,24 @@ public sealed partial class MatchEngine
             0,
             (p.Pos.Z >= 0 ? 1f : -1f) * (Mx.HalfWidth + 4f) // out towards the near touchline
         );
-        Vector3 dir = Mx.FlatDir(b.Pos, target);
         float power = 14f + p.Spec.Defending * 6f;
         float loft = 0.25f;
+        // #517: close to his own line, with a forward at his back, a defender only gets a glance on it and
+        // it skims off behind - the corner a cross usually earns (FC 25 has 3-8 corners a match; we had ~1,
+        // every header clearance landing safely upfield).
+        var own = OwnGoalPos(p.Team);
+        bool contested = false;
+        foreach (var q in State.Players)
+            if (q.Team != p.Team && !q.SentOff && Mx.FlatDist(q.Pos, p.Pos) < 1.8f) { contested = true; break; }
+        bool glance = Options.Pace == PaceProfile.Fc25 && MathF.Abs(own.X - p.Pos.X) < 16f && Rng.Next() < (contested ? .55f : .28f) * (1.2f - .4f * p.Spec.Defending);
+        if (glance)
+        {
+            float zs = MathF.Abs(b.Pos.Z) > 1f ? MathF.Sign(b.Pos.Z) : Rng.Signed() >= 0 ? 1f : -1f;
+            target = new Vector3(own.X - attack * 8f, 0, zs * (Mx.GoalHalfWidth + Rng.Range(2f, 16f)));
+            power = Rng.Range(10f, 13f) + MathF.Abs(own.X - p.Pos.X) * .5f;
+            loft = Rng.Range(.3f, .6f);
+        }
+        Vector3 dir = Mx.FlatDir(b.Pos, target);
 
         b.HasPending = true;
         b.PendingKind = 0; // clearance (not a shot)
@@ -3057,7 +3083,7 @@ public sealed partial class MatchEngine
         b.PendingReceiver = -1;
         b.PendingTarget = target;
 
-        Add(EventKind.Info, $"{p.Spec.DisplayName} heads it clear!");
+        Add(EventKind.Info, glance ? $"{p.Spec.DisplayName} glances it behind!" : $"{p.Spec.DisplayName} heads it clear!");
     }
 
     /// <summary>The set-piece taker has played the ball.  Under the laws he may not
@@ -3838,6 +3864,94 @@ public sealed partial class MatchEngine
     /// <summary>#354: an opponent's fast ball travelling more towards his goal than across
     /// it - a shot, which JudgeKeeperShots judges.  Crosses and passes are still claimed
     /// or collected through the normal touch rules.</summary>
+    /// <summary>#517: outfield players block shots.  Shots used to pass through bodies, so none were blocked
+    /// (FC 25 blocks roughly a quarter of them) and almost no corners came from open play (~0.9 a match).
+    /// Stateless: a shot is a fast free ball the shooting side last touched, heading at goal, with no pass
+    /// receiver; once blocked, the blocker's side has the last touch and the ball is no longer a shot.</summary>
+    private void TryBlockShot(Vector3 prevPos)
+    {
+        var b = State.Ball;
+        if (b.Owner >= 0 || b.HasPending || b.LastTouchSide < 0) return;
+        if (b.PassReceiver >= 0) { TryBlockCross(prevPos); return; }
+        if (b.FreeTime < .04f || b.FreeTime > .7f || b.Pos.Y > 2.0f) return;
+        int shooterTeam = b.LastTouchSide;
+        int attack = SideSign(shooterTeam);
+        float speed = b.Vel.Length();
+        if (speed < 9f || b.Vel.X * attack < MathF.Abs(b.Vel.Z)) return;
+        var seg = b.Pos - prevPos;
+        float segLen2 = Vector3.Dot(seg, seg);
+        foreach (var d in State.Players)
+        {
+            if (d.Team == shooterTeam || d.IsKeeper || d.SentOff) continue;
+            // the body (legs, trunk) as a vertical line; the ball path segment of this tick against it
+            var foot = new Vector3(d.Pos.X, Mx.Clamp(b.Pos.Y, .1f, 1.7f), d.Pos.Z);
+            float t = segLen2 > 1e-6f ? Mx.Clamp(Vector3.Dot(foot - prevPos, seg) / segLen2, 0f, 1f) : 0f;
+            var near = prevPos + seg * t;
+            float miss = Mx.FlatDist(near, foot);
+            // a defender facing the ball spreads himself (leg out, body turned): more reach
+            var toBall = Mx.FlatDir(d.Pos, near);
+            float facing = Vector3.Dot(new Vector3(d.Facing.X, 0, d.Facing.Z), toBall);
+            float reach = .6f + .25f * MathF.Max(0f, facing) + .15f * d.Spec.Defending;
+            if (miss > reach) continue;
+            // closer to the line and a better defender: more likely to get something on it
+            float pBlock = (.65f + .25f * d.Spec.Defending) * (1f - .4f * miss / reach);
+            if (Rng.Next() > pBlock) continue;
+            bool wasOnTarget = IsOnTarget(prevPos, b.Vel, GoalPos(shooterTeam));
+            if (wasOnTarget && State.ShotsOnTarget[shooterTeam] > 0) State.ShotsOnTarget[shooterTeam]--;
+            // the deflection: most of the pace gone; back out, wide, looping up - or on towards the
+            // goal line, which is where the corners come from
+            bool onwards = Rng.Next() < .42f;
+            float keep = (onwards ? Rng.Range(.45f, .8f) : Rng.Range(.25f, .55f)) * speed;
+            float fwd = onwards ? Rng.Range(.5f, 1f) : Rng.Range(-.8f, .2f);
+            var dir = new Vector3(attack * fwd, 0, Rng.Signed() * Rng.Range(.35f, 1f) + b.Vel.Z / speed * .4f);
+            dir = Vector3.Normalize(dir);
+            b.Vel = dir * keep + new Vector3(0, Rng.Range(1f, 6.5f), 0);
+            b.Spin = new Vector3(0, Rng.Signed() * 3f, 0);
+            b.Pos = near;
+            b.LastTouch = d.Index; b.LastTouchSide = d.Team; b.LastTouchPos = b.Pos;
+            b.FreeTime = 0f;
+            b.NoPickup = .15f;
+            SetAction(d, "block", .45f, .2f);
+            Add(EventKind.Info, $"{d.Spec.DisplayName} blocks it!");
+            BlockedShots++;
+            return;
+        }
+    }
+
+    /// <summary>#517: the full-back closing down a crosser gets a leg in the way and the ball spins off
+    /// behind - in real football the commonest way a corner is won.  A pass just played from wide in the
+    /// final third, still low, against a defender within reach of its path.</summary>
+    private void TryBlockCross(Vector3 prevPos)
+    {
+        var b = State.Ball;
+        if (b.FreeTime < .03f || b.FreeTime > .3f || b.Pos.Y > 1.4f || b.PassFrom < 0) return;
+        var from = State.Players[b.PassFrom];
+        if (from.Team != b.LastTouchSide) return;
+        int attack = SideSign(from.Team);
+        var goal = GoalPos(from.Team);
+        if (MathF.Abs(from.Pos.Z) < Mx.HalfWidth * .36f || MathF.Abs(goal.X - from.Pos.X) > 38f) return;
+        foreach (var d in State.Players)
+        {
+            if (d.Team == from.Team || d.IsKeeper || d.SentOff) continue;
+            float miss = Mx.FlatDist(new Vector3(d.Pos.X, 0, d.Pos.Z), new Vector3(b.Pos.X, 0, b.Pos.Z));
+            float reach = .55f + .25f * d.Spec.Defending;
+            if (miss > reach || Rng.Next() > .55f + .25f * d.Spec.Defending) continue;
+            float speed = b.Vel.Length();
+            // off the shin: on towards the goal line and out, with a loop on it
+            float toLine = MathF.Abs(goal.X - b.Pos.X);
+            var dir = Vector3.Normalize(new Vector3(attack * Rng.Range(.6f, 1f), 0, MathF.Sign(from.Pos.Z) * Rng.Range(.05f, .6f)));
+            float v = MathF.Max(speed * Rng.Range(.55f, .9f), 7f + toLine * Rng.Range(.35f, .6f));
+            b.Vel = dir * v + new Vector3(0, Rng.Range(2f, 6f), 0);
+            b.Spin = new Vector3(0, Rng.Signed() * 3f, 0);
+            b.LastTouch = d.Index; b.LastTouchSide = d.Team; b.LastTouchPos = b.Pos;
+            b.PassReceiver = -1; b.FreeTime = 0f; b.NoPickup = .2f;
+            SetAction(d, "block", .45f, .2f);
+            Add(EventKind.Info, $"{d.Spec.DisplayName} blocks the cross!");
+            BlockedCrosses++;
+            return;
+        }
+    }
+
     private bool IsShotAtKeeper(PlayerState k)
     {
         var b = State.Ball;
@@ -3855,6 +3969,8 @@ public sealed partial class MatchEngine
         // drag, wind, air/ground friction, bounce). Collisions/outcomes below.
         ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, ref b.Roll, dt,
             Weather.Raining, Weather.WindX, Weather.WindZ, Rng.Signed);
+
+        TryBlockShot(prevPos);
 
         // --- Posts and crossbar ---
         foreach (int side in new[] { -1, 1 })
@@ -4340,6 +4456,8 @@ public sealed partial class MatchEngine
     public ShotPlan LastShotPlan;
     /// <summary>Diagnostics: shots and goals by ShotKind (engine-side, never affects play).</summary>
     public readonly int[] ShotsByKind = new int[11], GoalsByKind = new int[11];
+    /// <summary>Diagnostics: shots blocked by outfield players this match (#517).</summary>
+    public int BlockedShots, BlockedCrosses;
     private int _lastShotKind = -1;
 
     private static ShotKind KindOf(ShotType t) => t switch
