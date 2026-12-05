@@ -209,14 +209,18 @@ def main():
         # 7 look shots
         from sforge import soccer_qa as QA
         keep = dict(QA.LOOK_SHOTS)
-        QA.LOOK_SHOTS.update({"close": (160, 160), "mid": (120, 160), "broadcast": (160, 90)})
+        QA.LOOK_SHOTS.update({"close": (160, 160), "mid": (120, 160), "broadcast": (160, 90), "arena_broadcast": (160, 90)})
         try:
             res = QA.look_shots(g, ["v0_"], os.path.join(td, "qa"), log=lambda *a: None)
         finally:
             QA.LOOK_SHOTS.clear(); QA.LOOK_SHOTS.update(keep)
         m = res["v0"]
-        rec("look shots: close / mid / broadcast with detail, edge and speckle; aliasing against a supersampled shot",
-            set(m) == {"close", "mid", "broadcast"} and m["close"]["skin_px"] > 500 and m["close"]["player_px"] > m["broadcast"]["player_px"]
+        from sforge import lookrender as LR
+        frac = LR.arena_screen_fraction(1.82)
+        rec("arena_broadcast: Arena FC's 28 degree broadcast lens puts a 1.82 m player at ~8.9% of a 1080p frame",
+            .08 < frac < .095 and 0 < m["arena_broadcast"]["player_px"] < m["close"]["player_px"], round(float(frac), 4))
+        rec("look shots: close / mid / broadcast / arena_broadcast with detail, edge and speckle; aliasing against a supersampled shot",
+            set(m) == {"close", "mid", "broadcast", "arena_broadcast"} and m["close"]["skin_px"] > 500 and m["close"]["player_px"] > m["broadcast"]["player_px"]
             and all(0 <= v["speckle"] <= 1 and v["detail"] > 0 for v in m.values()) and "aliasing_rms" in m["broadcast"]
             and os.path.isfile(os.path.join(td, "qa", "look_v0.png")) and os.path.isfile(os.path.join(td, "qa", "look_qa.json")))
     # 8 the Meshy boot prop
