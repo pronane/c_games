@@ -27,6 +27,12 @@ namespace ArenaFC.GodotGame;
 public sealed partial class SoccerClipRig : Node3D
 {
     public const string GlbPath = "res://Data/models/soccer_player.glb";
+    /// <summary>The squad's clips as their own file (Sprite Forge clipsplit, #557): the skeleton and every clip,
+    /// no meshes.  Its tracks use the same node paths as the player model, so one shared AnimationLibrary drives
+    /// every rig and the web and desktop models alike.  Without it the model's own clips are used.</summary>
+    public const string ClipsPath = "res://Data/models/soccer_clips.glb";
+    private static AnimationLibrary? _clipLibrary;
+    private static bool _clipLibraryTried;
     public const string ManifestPath = "res://Data/soccer_player_manifest.json";
 
     public static bool Available => Godot.FileAccess.FileExists(GlbPath);
@@ -235,6 +241,17 @@ public sealed partial class SoccerClipRig : Node3D
         _styleLean = 0.8f + (Math.Abs(h / 7) % 100) / 100f * 0.4f;
         Player = FindFirst<AnimationPlayer>(scene);
         Skel = FindFirst<Skeleton3D>(scene);
+        var clips = ClipLibrary();
+        if (clips != null)
+        {
+            if (Player == null)
+            {
+                Player = new AnimationPlayer { Name = "AnimationPlayer" };
+                scene.AddChild(Player);                    // root_node ".." = the scene root, as in the clips file
+            }
+            if (Player.HasAnimationLibrary("")) Player.RemoveAnimationLibrary("");
+            Player.AddAnimationLibrary("", clips);
+        }
         _meshes.Clear();
         foreach (var n in scene.FindChildren("*", "MeshInstance3D", true, false))
             if (n is MeshInstance3D mi) _meshes.Add(mi);
@@ -260,6 +277,28 @@ public sealed partial class SoccerClipRig : Node3D
         ApplyBuild(spec);
         CacheBones();
         return true;
+    }
+
+    /// <summary>The shared clip library, parsed once from <see cref="ClipsPath"/> (null when the file is absent:
+    /// the player model then carries its own clips).</summary>
+    public static AnimationLibrary? ClipLibrary()
+    {
+        if (_clipLibraryTried) return _clipLibrary;
+        _clipLibraryTried = true;
+        if (!Godot.FileAccess.FileExists(ClipsPath)) return null;
+        var doc = new GltfDocument();
+        var st = new GltfState();
+        if (doc.AppendFromFile(ClipsPath, st) != Error.Ok)
+        {
+            GD.PrintErr($"[SoccerClipRig] could not read {ClipsPath}");
+            return null;
+        }
+        if (doc.GenerateScene(st) is not Node scene) return null;
+        var ap = FindFirst<AnimationPlayer>(scene);
+        _clipLibrary = ap != null && ap.HasAnimationLibrary("") ? ap.GetAnimationLibrary("") : null;
+        scene.Free();                                       // the library (a Resource) outlives its scene
+        GD.Print($"[SoccerClipRig] clip library: {(_clipLibrary?.GetAnimationList().Count ?? 0)} clips from {ClipsPath}");
+        return _clipLibrary;
     }
 
     /// <summary>Body build (gap A7): the identities share one body, so the squad's builds came from height

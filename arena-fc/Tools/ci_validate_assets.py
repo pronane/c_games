@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import struct
 import os
+import struct
 import sys
 from pathlib import Path
 
@@ -40,6 +40,12 @@ def validate(root: Path) -> None:
         fail(f"missing clip manifest: {manifest_path}")
     if not glb_path.is_file():
         fail(f"missing source GLB: {glb_path}")
+    clips_path = root / "Data/models/soccer_clips.glb"            # the clips, shared by every model (#557)
+    if not clips_path.is_file():
+        fail(f"missing clips GLB: {clips_path}")
+    craw = clips_path.read_bytes()
+    if len(craw) < 12 or craw[:4] != b"glTF" or struct.unpack_from("<I", craw, 8)[0] != len(craw):
+        fail(f"invalid clips GLB: {clips_path}")
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     version = manifest.get("version")
