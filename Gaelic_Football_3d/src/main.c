@@ -6501,6 +6501,18 @@ int main(int argc, char **argv)
                         ++kickReviewReleases;
                         printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
                                frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
+                        /* #646: where the boot actually is when the ball leaves. The pose is the
+                         * one drawn on the previous frame (poses are built at draw time), so label
+                         * it as a proxy; the sim never reads these numbers. */
+                        const AnimState *ks = &as[9];
+                        int kfoot = actionFoot[GAME_ACT_KICK];
+                        if (ks->poseValid && kfoot >= 0) {
+                            Vector3 at = boneWorld(ks, kfoot, p->x, p->z, poseYaw(ks, p));
+                            printf("KICK_REVIEW strike clip=%d foot_y=%.3f foot_to_ball_m=%.3f (previous_frame_proxy)\n",
+                                   ks->poseClip, at.y, Vector3Distance(at, ballDrawPos));
+                        } else {
+                            printf("KICK_REVIEW strike pose unavailable\n");
+                        }
                         fflush(stdout);
                     }
                 }

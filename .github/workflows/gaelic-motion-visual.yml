@@ -434,6 +434,35 @@ jobs:
           # Presentation-only: the strike-aligned window must not move the launch or the release.
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/strike.log)
           grep -q 'KICK_REVIEW begin selected=strike .* window=0.0170-1.0670 rate=1.120' build/kick-review/strike.log
+      - name: Compare boot height at the release
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          import re, pathlib, sys
+          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) foot_y=([-\d.]+) foot_to_ball_m=([-\d.]+)")
+          seen = {}
+          for log in sorted(pathlib.Path("build/kick-review").glob("*.log")):
+              m = pat.search(log.read_text(errors="replace"))
+              if m:
+                  seen[log.stem] = (int(m.group(1)), float(m.group(2)), float(m.group(3)))
+          for mode, (clip, fy, dist) in sorted(seen.items()):
+              print(f"{mode}: boot {fy:.3f} m above ground at release, {dist:.3f} m from the ball (clip {clip})")
+          missing = [m for m in ("strike", "legacy") if m not in seen]
+          if missing:
+              sys.exit(f"no boot-height line for {missing}")
+          strike = seen["strike"][1]
+          legacy = seen["legacy"][1]
+          # The strike-aligned window must put the boot near the ball when the sim releases it,
+          # and clearly lower than the shipped default does.
+          problems = []
+          if strike > 0.45:
+              problems.append(f"strike boot {strike:.3f} m is still up at release (limit 0.45)")
+          if strike > legacy - 0.15:
+              problems.append(f"strike boot {strike:.3f} m is not clearly lower than the default's {legacy:.3f} m")
+          if problems:
+              sys.exit("; ".join(problems))
+          print(f"boot height gate passed: strike {strike:.3f} m vs default {legacy:.3f} m")
+          PY
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
         env:
