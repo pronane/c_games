@@ -365,8 +365,8 @@ Check("broadcast camera keeps the play closer in frame",
 var tightBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(5f, 0f, 0f), Vector3.UnitX);
 var spreadBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(35f, 0f, 0f), Vector3.UnitX);
 Check("default camera stays tight in normal play and widens for separated play",
-      tightBroadcast.Fov == 45f && spreadBroadcast.Fov > tightBroadcast.Fov
-      && spreadBroadcast.Fov <= 59f,
+      tightBroadcast.Fov == 28f && spreadBroadcast.Fov > tightBroadcast.Fov
+      && spreadBroadcast.Fov <= 36.5f,
       $"tight={tightBroadcast.Fov:F1} wide={spreadBroadcast.Fov:F1}");
 var tactical = BroadcastPlan.Compute(4, ballPos, playerPos, new Vector3(1f, 0f, 0f));
 Check("tactical view keeps a stable -Z screen-up vector", tactical.Up == new Vector3(0f, 0f, -1f));
@@ -375,7 +375,7 @@ for (int m = 0; m < BroadcastPlan.ModeCount; m++)
 {
     var plan = BroadcastPlan.Compute(m, ballPos, playerPos, new Vector3(1f, 0f, 0f));
     if (MathF.Abs(plan.Target.X) > Mx.HalfLength + 15f || MathF.Abs(plan.Target.Z) > Mx.HalfWidth + 23f) bounded = false;
-    if (plan.Fov < 45f || plan.Fov > 75f) bounded = false;
+    if (plan.Fov < 25f || plan.Fov > 75f) bounded = false;    // the broadcast lens is a 28 degree telephoto
 }
 Check("all camera modes stay inside the stadium bowl with sane FOV", bounded);
 

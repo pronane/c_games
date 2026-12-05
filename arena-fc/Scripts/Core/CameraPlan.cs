@@ -126,12 +126,17 @@ public static class BroadcastPlan
                 fov = 45f;
                 break;
             default: // default broadcast: closer active-play framing, stable and facing-independent
-                // #369: 16 m up and 23 m back (~27.6 m from the play, was 22 m / 32 m, ~38 m):
-                // a player at the focus is ~8% of the frame height, FC-broadcast-like,
-                // while a third of the pitch width stays in view.
-                target = ClampPitch(new Vector3(focus.X - 3f, 16f, focus.Z + 23f), 14f, 22f);
+                // FC-style telephoto broadcast (GPU run 5 Dec): 24 m up and 34 m back (~42 m from
+                // the play) on a 28 degree lens.  The old 27.6 m / 45 degree shot drew a focus player
+                // ~5% of the frame and the rest at 2.6% (median); the longer lens keeps about the
+                // same pitch in view but flattens perspective, so players across the shot are near
+                // FC 25's ~8% and far ones no longer shrink to specks.
+                // The camera never goes past 20 m beyond the touchline: the Sprite Forge bowls'
+                // roofs start ~24 m out (19 m up), so play on the near touchline brings it closer
+                // and steeper, as a gantry camera would, instead of looking down through the roof.
+                target = ClampPitch(new Vector3(focus.X - 4.5f, 24f, focus.Z + 34f), 14f, 20f);
                 look = ClampPitch(new Vector3(focus.X, 1.2f, focus.Z), 2f, 2f);
-                fov = 45f + adaptiveWiden;
+                fov = 28f + adaptiveWiden * .6f;
                 break;
         }
         // Looking straight down its own up axis is degenerate; the tactical mode

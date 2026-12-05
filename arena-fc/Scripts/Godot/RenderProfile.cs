@@ -229,9 +229,15 @@ public static class RenderProfile
         env.SsaoDetail = .6f;
         env.SsaoLightAffect = .15f;
         env.GlowEnabled = true;
-        env.GlowIntensity = night ? .55f : .3f;
-        env.GlowBloom = night ? .1f : .04f;
-        env.GlowHdrThreshold = 1.1f;
+        // GPU run 5 Dec: at exposure 2.2 a red shirt or white sock in sunlight passed the 1.1
+        // threshold and glowed (a halo round kits and boots in close-ups).  By day only real
+        // highlights (sun glints, LED boards) may glow: no bloom floor, a threshold above lit
+        // fabric.  Night keeps the floodlight bloom.
+        env.GlowIntensity = night ? .55f : .25f;
+        env.GlowBloom = night ? .1f : 0f;
+        // (the threshold is tested after exposure: a white sock, albedo ~.8, square to the 1.35
+        // sun is ~1.1 linear, ~2.4 exposed; 3.0 keeps all lit fabric and skin out of the glow)
+        env.GlowHdrThreshold = night ? 1.1f : 3.0f;
         if (Tier == RenderTier.Ultra)
         {
             env.SsilEnabled = true;            // grass-green bounce on legs, kit colour on the turf
