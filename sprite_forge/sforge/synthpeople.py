@@ -455,7 +455,9 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
         im = j["images"][j["textures"][ti]["source"]]
         bv = j["bufferViews"][im["bufferView"]]
         return bytes(buf[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]])
-    skin_png, info = face_skin(png_of("skin_" + SKIN_BASE), built_texture, bm, sh, person=person)
+    from PIL import Image
+    res = max(Image.open(built_texture).size)          # the built atlas's own resolution (2048): the face keeps its pixels
+    skin_png, info = face_skin(png_of("skin_" + SKIN_BASE), built_texture, bm, sh, res=res, person=person)
     materials = {"skin_" + new_prefix: dict(image="skin_" + new_prefix, roughness=.6)}
     images = {"skin_" + new_prefix: skin_png}
     # hair shells: the template's map tinted to the person's hair colour, as this identity's own material

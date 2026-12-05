@@ -508,9 +508,13 @@ def pore_height(size, seed, density=1 / 140.0, r=(1.4, 2.4)):
     return pores + crease + soft * .15
 
 
-def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, size=SKIN_SIZE, uv_mask=None, dds=False):
+HEAD_RELIEF = .6      # v11.52: the face's own relief (photo faces: synthpeople); 0 = the old flat MakeHuman head
+
+
+def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, size=SKIN_SIZE, uv_mask=None, dds=False,
+              head_relief=HEAD_RELIEF):
     """One identity's skin: 2K albedo (JPEG q95), its own 2K normal and ORM (PNG), DDS mip chains.  The head keeps
-    its upsampled albedo and a flat normal (faces stay MakeHuman).  ident_rgb: the identity's own skin (any size);
+    its albedo; from v11.52 it gets its own relief too (head_relief; 0 = the old flat normal).  ident_rgb: the identity's own skin (any size);
     source_rgb: the 2K MakeHuman source in the same UV layout."""
     os.makedirs(out_dir, exist_ok=True)
     W = H = size
@@ -531,10 +535,16 @@ def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, s
     own = srgb_to_lin(np.asarray(Image.fromarray((lin_to_srgb(alb) * 255).astype(np.uint8)), np.float32) / 255).mean(-1)
     hp = blur(own, 1.0) - blur(own, 4)              # its own knuckle / knee creases, band-limited (no 1-px grain)
     hgt += np.clip(hp * 6, -.6, .6) * body_w
+    # the face (v11.52): its own creases and pores from the photographed albedo, gentler than the body's and fine
+    # (a flat normal and one roughness made a photographed face light like plastic - blotchy at a distance)
+    head_w = np.clip(feather, 0, 1) * edge_feather(covered, 6) * head_relief
+    hgt += (np.clip((blur(own, .8) - blur(own, 3)) * 4, -.4, .4) + pore_height((W, H), seed + 1) * .5) * head_w
     nrm = height_to_normal(hgt, 1.6)
-    nrm[head] = (0, 0, 1)
+    if head_relief <= 0:
+        nrm[head] = (0, 0, 1)
     rough = np.clip(.52 + (-hgt) * .08, .4, .7)
-    rough[head] = .5
+    if head_relief <= 0:
+        rough[head] = .5
     orm = np.stack([np.clip(1 + hgt * .08, .85, 1), rough, np.zeros_like(rough)], -1)
     nrm_e = dilate(encode_normal(nrm), covered, 4)
     a_srgb = lin_to_srgb(alb)
