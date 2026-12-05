@@ -157,6 +157,7 @@ export class InputManager {
       frame.back = edges.has('back');
       frame.camera = edges.has('camera');
       frame.toggleMarkers = edges.has('toggleMarkers');
+      frame.replay = edges.has('replay');
       // Z/X bend a set shot (keyboard equivalent of the right stick)
       frame.aimZ = (this.keys.has('KeyX') ? 1 : 0) + (this.keys.has('KeyZ') ? -1 : 0);
     }
@@ -246,6 +247,9 @@ export class InputManager {
             break;
           case 'toggleMarkers':
             if (down && !wasDown) frame.toggleMarkers = true;
+            break;
+          case 'replay':
+            if (down && !wasDown) frame.replay = true;
             break;
           case 'moveUp':
             if (down) frame.moveZ -= 1;

@@ -25,5 +25,11 @@ export function stepLocomotion(
   p.vz += dz * step;
 }
 
-/** Shipped squad asset forward convention; shared by creation and frame updates. */
-export function playerModelYaw(facing: number): number { return -facing - Math.PI / 2; }
+/** Shipped squad asset (gaelic_player.glb) local forward axis (+Z in glTF). */
+export const MODEL_FORWARD = [0, 0, 1] as const;
+
+/**
+ * Shipped squad asset forward convention; shared by creation and frame updates.
+ * Rotating +Z around +Y by (-facing + Math.PI / 2) yields (+cos(facing), 0, +sin(facing)).
+ */
+export function playerModelYaw(facing: number): number { return -facing + Math.PI / 2; }

@@ -1,0 +1,2378 @@
+{
+  "format": "arena-motion-manifest",
+  "version": 1,
+  "sport": "rugby",
+  "sport_label": "Rugby",
+  "clip_prefix": "mz_rugby_",
+  "pack_source": "sprite_forge/game_packs/rugby.json",
+  "meshy_source": "sprite_forge/game_packs/meshy/rugby.json",
+  "clips": [
+    {
+      "id": "idle",
+      "clip_id": "idle_athletic",
+      "sport_profile": "rugby",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 6,
+      "fps": 8.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "clip_sha256": "452580978f1bcad5e357b6997d20e6684ddc1149a76dc1e97286d313496ed320",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:idle_athletic",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "walk",
+      "clip_id": "walk",
+      "sport_profile": "rugby",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/walk.json",
+      "clip_sha256": "5b01e43e60147ead027be36df1ba8a4cc05eed1dc04904fa9129f50f1c9bd445",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:walk",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "run",
+      "clip_id": "run",
+      "sport_profile": "rugby",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/run.json",
+      "clip_sha256": "5927296f30c777333b031c9f5ec9405f615a37e679cae5f5c389af89db1e2f0a",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:run",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "sprint",
+      "clip_id": "mz_rugby_sprint",
+      "sport_profile": "rugby",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.6333,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.5683,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0299,
+                0.3571
+              ],
+              [
+                0.086,
+                0.8877
+              ],
+              [
+                0.1244,
+                1.4666
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.214631,
+                0.976695
+              ],
+              [
+                -0.069183,
+                0.997604
+              ],
+              [
+                -0.012845,
+                0.999917
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.25,
+            "offsets_xz": [
+              [
+                -0.0545,
+                0.5252
+              ],
+              [
+                -0.1411,
+                1.0724
+              ],
+              [
+                -0.2022,
+                1.4886
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.226766,
+                0.973949
+              ],
+              [
+                -0.251011,
+                0.967984
+              ],
+              [
+                -0.047671,
+                0.998863
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0134,
+                0.5331
+              ],
+              [
+                0.0324,
+                1.0148
+              ],
+              [
+                0.068,
+                1.4774
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.108122,
+                0.994138
+              ],
+              [
+                0.064031,
+                0.997948
+              ],
+              [
+                0.029556,
+                0.999563
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.5714
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_sprint.json",
+      "clip_sha256": "74ca02e6f7f1721083bd49b6acb848a9229152635fdce9176383d375aa88101f",
+      "meshy": {
+        "prompt": "A rugby union player sprints flat out in a dead straight line, facing forward, long powerful strides, arms pumping. No turning.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sprint.bvh:sprint",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "carry",
+      "clip_id": "mz_rugby_carry",
+      "sport_profile": "rugby",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 0.8333,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.5037,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0435,
+                0.4782
+              ],
+              [
+                0.0233,
+                0.9506
+              ],
+              [
+                0.0119,
+                1.2641
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.109436,
+                0.993994
+              ],
+              [
+                0.071729,
+                0.997424
+              ],
+              [
+                0.013037,
+                0.999915
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.25,
+            "offsets_xz": [
+              [
+                0.0292,
+                0.4716
+              ],
+              [
+                0.0532,
+                0.7756
+              ],
+              [
+                0.0924,
+                0.9774
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.181017,
+                0.98348
+              ],
+              [
+                0.114795,
+                0.993389
+              ],
+              [
+                -0.066439,
+                0.99779
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.029,
+                0.2949
+              ],
+              [
+                -0.0264,
+                0.5004
+              ],
+              [
+                -0.017,
+                0.9631
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.075119,
+                0.997175
+              ],
+              [
+                -0.256324,
+                0.966591
+              ],
+              [
+                -0.373309,
+                0.927707
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_carry.json",
+      "clip_sha256": "973452a93826103242dd5c7047f20746e769e774ca77d29e4dacc32ea3fa90c5",
+      "meshy": {
+        "prompt": "A rugby union player runs in a straight line carrying the oval ball in both hands in front of the chest, upright, ready to pass, steady fast jog. No turning.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:carry.bvh:carry",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "pass",
+      "clip_id": "mz_rugby_pass",
+      "sport_profile": "rugby",
+      "category": "Passing",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1494,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0126,
+                -0.025
+              ],
+              [
+                -0.0705,
+                -0.0448
+              ],
+              [
+                -0.1147,
+                -0.0082
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.172554,
+                0.985
+              ],
+              [
+                0.487227,
+                0.873275
+              ],
+              [
+                0.686881,
+                0.72677
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0023,
+                -0.0081
+              ],
+              [
+                0.0023,
+                -0.014
+              ],
+              [
+                -0.0052,
+                -0.0132
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.000416,
+                1.0
+              ],
+              [
+                0.003302,
+                0.999995
+              ],
+              [
+                0.010912,
+                0.99994
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_pass.json",
+      "clip_sha256": "6cff58fb552fb40722c206b42e33631217232b587b291cef73935a1c90f9fd55",
+      "meshy": {
+        "prompt": "A rugby union player spin passes to the left: running, swings the oval ball from the right hip across the body with both hands and releases it to the left with a flick of the wrists, arms following through towards the target.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:pass.bvh:pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "offload",
+      "clip_id": "mz_rugby_offload",
+      "sport_profile": "rugby",
+      "category": "Passing",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.4856,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0091,
+                0.0032
+              ],
+              [
+                0.0038,
+                0.0132
+              ],
+              [
+                0.0608,
+                0.0038
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.026759,
+                0.999642
+              ],
+              [
+                -0.100689,
+                0.994918
+              ],
+              [
+                -0.352352,
+                0.935868
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0008,
+                -0.0689
+              ],
+              [
+                -0.0113,
+                -0.1256
+              ],
+              [
+                -0.0083,
+                -0.158
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.362087,
+                0.932144
+              ],
+              [
+                -0.505812,
+                0.862644
+              ],
+              [
+                -0.48622,
+                0.873836
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.18,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_offload.json",
+      "clip_sha256": "e5bee58a5773652c3e167d3ebbfd65ca45e8084af09c015858a7983e137bad75",
+      "meshy": {
+        "prompt": "A rugby union player offloads in the tackle: running, is being held around the waist, twists the upper body and pops the ball up with one hand to a team-mate behind.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:offload.bvh:offload",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "kick",
+      "clip_id": "mz_rugby_kick",
+      "sport_profile": "rugby",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.3141,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0294,
+                0.0269
+              ],
+              [
+                -0.1452,
+                0.1451
+              ],
+              [
+                -0.2111,
+                0.2613
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.033113,
+                0.999452
+              ],
+              [
+                -0.100039,
+                0.994984
+              ],
+              [
+                -0.328071,
+                0.944653
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0471,
+                0.1091
+              ],
+              [
+                -0.06,
+                0.1138
+              ],
+              [
+                -0.0864,
+                0.1382
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.097512,
+                0.995234
+              ],
+              [
+                0.047064,
+                0.998892
+              ],
+              [
+                0.00814,
+                0.999967
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_kick.json",
+      "clip_sha256": "9ebfa1b2b4e24fb81b7a595307751bf182db200853f554fd669cc1af0f15f6be",
+      "meshy": {
+        "prompt": "A rugby union player kicks for touch: holds the oval ball out in front, drops it onto the right foot and punts it long, the leg swinging up high, arms out for balance.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:kick.bvh:kick",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "drop_goal",
+      "clip_id": "mz_rugby_drop_goal",
+      "sport_profile": "rugby",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.4828,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0008,
+                0.004
+              ],
+              [
+                -0.0053,
+                0.0245
+              ],
+              [
+                0.0242,
+                0.0862
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.00876,
+                0.999962
+              ],
+              [
+                0.052883,
+                0.998601
+              ],
+              [
+                0.166987,
+                0.985959
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0023,
+                0.2159
+              ],
+              [
+                0.023,
+                0.3147
+              ],
+              [
+                0.0666,
+                0.4485
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.427795,
+                0.903876
+              ],
+              [
+                -0.508628,
+                0.860987
+              ],
+              [
+                -0.626496,
+                0.779425
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_drop_goal.json",
+      "clip_sha256": "70cb433ae6be1a4bcf6490f851be42e7e2ce4a427a26d61fa512b4334e8b45d5",
+      "meshy": {
+        "prompt": "A rugby union player kicks a drop goal: drops the oval ball point-down to the ground in front and kicks it on the half-volley just as it bounces, leg swinging through and up.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:drop_goal.bvh:drop_goal",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "place_kick",
+      "clip_id": "mz_rugby_place_kick",
+      "sport_profile": "rugby",
+      "category": "Kicking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.7341,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0065,
+                -0.0047
+              ],
+              [
+                0.0084,
+                -0.0023
+              ],
+              [
+                -0.0312,
+                0.0701
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.029994,
+                0.99955
+              ],
+              [
+                -0.078533,
+                0.996911
+              ],
+              [
+                -0.095674,
+                0.995413
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0507,
+                0.3292
+              ],
+              [
+                -0.0867,
+                0.6821
+              ],
+              [
+                -0.1358,
+                0.9378
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.101595,
+                0.994826
+              ],
+              [
+                0.226639,
+                0.973979
+              ],
+              [
+                0.28522,
+                0.958462
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.6952,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_place_kick.json",
+      "clip_sha256": "d828d62001512645b7a044ce6df1b38224b9be4f8a15956c1f6ac343521d7948",
+      "meshy": {
+        "prompt": "A rugby union player takes a place kick from a tee: steps back, stands still, then takes a curved run-up of four steps and kicks the ball off the ground with the inside of the right foot, following through high.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:place_kick.bvh:place_kick",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "catch",
+      "clip_id": "mz_rugby_catch",
+      "sport_profile": "rugby",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.6261,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0187,
+                -0.0174
+              ],
+              [
+                -0.0384,
+                -0.0329
+              ],
+              [
+                -0.0226,
+                0.0593
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.022422,
+                0.999749
+              ],
+              [
+                0.076842,
+                0.997043
+              ],
+              [
+                0.044194,
+                0.999023
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.006,
+                0.1197
+              ],
+              [
+                0.0413,
+                0.122
+              ],
+              [
+                0.124,
+                0.1165
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.004759,
+                0.999989
+              ],
+              [
+                0.079009,
+                0.996874
+              ],
+              [
+                0.091666,
+                0.99579
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_catch.json",
+      "clip_sha256": "5dcaa61870fad06166768bd4ce64491ce8fb4ffa17e0571402ff46c070f47bcb",
+      "meshy": {
+        "prompt": "A rugby union player catches a high kick: jumps off one foot with the other knee raised high in front, both arms stretched up to catch the ball overhead, pulls it into the chest and lands.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:catch.bvh:catch",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "lineout",
+      "clip_id": "mz_rugby_lineout",
+      "sport_profile": "rugby",
+      "category": "Set piece",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1113,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0008,
+                -0.0383
+              ],
+              [
+                -0.0013,
+                -0.1088
+              ],
+              [
+                0.0112,
+                -0.1108
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.040212,
+                0.999191
+              ],
+              [
+                0.059293,
+                0.998241
+              ],
+              [
+                -0.046851,
+                0.998902
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0006,
+                -0.0545
+              ],
+              [
+                0.0079,
+                -0.0907
+              ],
+              [
+                0.0213,
+                -0.0756
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.058409,
+                0.998293
+              ],
+              [
+                0.129913,
+                0.991525
+              ],
+              [
+                0.111678,
+                0.993744
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_lineout.json",
+      "clip_sha256": "a3f30bf6969bc3c6e90f26425fa6f48a5d4bb0e98e1466b43713f70927b2a122",
+      "meshy": {
+        "prompt": "A rugby union player jumps at a lineout: crouches, springs straight up as high as possible with both arms fully stretched above the head to catch the ball, holds it overhead and comes back down.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:lineout.bvh:lineout",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "tackle",
+      "clip_id": "mz_rugby_tackle",
+      "sport_profile": "rugby",
+      "category": "Defence",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.3043,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0038,
+                0.0008
+              ],
+              [
+                -0.0435,
+                0.0229
+              ],
+              [
+                -0.1144,
+                0.0704
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.011938,
+                0.999929
+              ],
+              [
+                -0.007187,
+                0.999974
+              ],
+              [
+                0.002628,
+                0.999997
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.031,
+                0.1643
+              ],
+              [
+                -0.057,
+                0.2798
+              ],
+              [
+                -0.0556,
+                0.3894
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.333471,
+                0.942761
+              ],
+              [
+                0.195494,
+                0.980705
+              ],
+              [
+                0.077831,
+                0.996967
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4286,
+        "hit_end_frac": 0.7143,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.0572,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_tackle.json",
+      "clip_sha256": "668f1bdcf22f10738bf20bf736ec570f2c861a005ca192275a2e2fb3a038e462",
+      "meshy": {
+        "prompt": "A rugby union player makes a low tackle: runs in, bends low, drives the shoulder into an opponent's thighs, wraps both arms tight around the legs and goes to the ground with them.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:tackle.bvh:tackle",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hand_off",
+      "clip_id": "mz_rugby_hand_off",
+      "sport_profile": "rugby",
+      "category": "Contact",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.5998,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0095,
+                0.0094
+              ],
+              [
+                -0.0206,
+                0.0103
+              ],
+              [
+                -0.0184,
+                0.0274
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.00213,
+                0.999998
+              ],
+              [
+                0.020105,
+                0.999798
+              ],
+              [
+                0.165804,
+                0.986159
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.1745,
+                0.3566
+              ],
+              [
+                -0.347,
+                0.7336
+              ],
+              [
+                -0.5886,
+                1.1794
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.511585,
+                0.859233
+              ],
+              [
+                -0.994464,
+                0.105077
+              ],
+              [
+                -0.999841,
+                -0.017852
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4,
+        "hit_end_frac": 0.8,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.7867,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_hand_off.json",
+      "clip_sha256": "1cebcba6063a3ea8036196274231d520326ad49172d78b0e660973d648d1239c",
+      "meshy": {
+        "prompt": "A rugby union player hands off a tackler: running with the ball under the left arm, pushes the right arm out straight and fends the defender away with the open palm, then keeps running.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hand_off.bvh:hand_off",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "scrum",
+      "clip_id": "rugby_scrum",
+      "sport_profile": "rugby",
+      "category": "Set piece",
+      "loop": true,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 0.8,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.2857,
+        "hit_end_frac": 0.8571,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.2286,
+      "clip_path": "",
+      "clip_sha256": "",
+      "meshy": {
+        "prompt": "A rugby forward in a scrum: torso bent forward flat and horizontal like a table at hip height, head up, arms reaching out sideways to bind, legs bent and set back wide, pushing forward with short driving steps in a steady repeating rhythm, staying bent over the whole time.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "procedural_starter",
+        "source": "sprite_forge/motion_library/rugby_scrum",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "CC0. Baked from Sprite Forge procedural motions (sforge/motions.py) by motionlib.seed_starter. No Mixamo, Meshy, or other third-party motion. Safe to ship and to put in a pack."
+      }
+    },
+    {
+      "id": "ruck",
+      "clip_id": "mz_rugby_ruck",
+      "sport_profile": "rugby",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.2764,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0141,
+                0.0185
+              ],
+              [
+                0.0464,
+                0.0629
+              ],
+              [
+                0.0827,
+                0.2093
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.011308,
+                0.999936
+              ],
+              [
+                0.039446,
+                0.999222
+              ],
+              [
+                0.084318,
+                0.996439
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0337,
+                0.3524
+              ],
+              [
+                -0.0489,
+                0.6791
+              ],
+              [
+                -0.1532,
+                0.9465
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.019235,
+                0.999815
+              ],
+              [
+                -0.278716,
+                0.960373
+              ],
+              [
+                0.029526,
+                0.999564
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4286,
+        "hit_end_frac": 0.8571,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.0572,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_ruck.json",
+      "clip_sha256": "37a94baa53054ed0ae51c3e5647cd3bc26aced1285f556a93f5e4acbb1d0ca19",
+      "meshy": {
+        "prompt": "A rugby union player hits a ruck: runs in, bends low with a flat back, drives forward over the ball on the ground with the shoulders, short powerful steps, then stays low.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:ruck.bvh:ruck",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "try",
+      "clip_id": "mz_rugby_try",
+      "sport_profile": "rugby",
+      "category": "Scoring",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.5691,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0054,
+                -0.0143
+              ],
+              [
+                0.0219,
+                -0.0428
+              ],
+              [
+                0.0211,
+                -0.1392
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.006497,
+                0.999979
+              ],
+              [
+                0.002196,
+                0.999998
+              ],
+              [
+                0.031818,
+                0.999494
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0343,
+                -0.0924
+              ],
+              [
+                0.056,
+                -0.1098
+              ],
+              [
+                0.0704,
+                -0.1444
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.21581,
+                0.976435
+              ],
+              [
+                0.387549,
+                0.921849
+              ],
+              [
+                0.519198,
+                0.854654
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_try.json",
+      "clip_sha256": "846aabf16e6d492a7df0370a3a11c7e1c6da7d99ca28340a2539f7cde2491651",
+      "meshy": {
+        "prompt": "A rugby union player scores a try: runs in, dives forward holding the ball in both hands and lands on the chest, pressing the ball down onto the ground with both hands.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:try.bvh:try",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "pick_up",
+      "clip_id": "mz_rugby_pick_up",
+      "sport_profile": "rugby",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 6.5871,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0755,
+                0.5375
+              ],
+              [
+                0.1569,
+                1.0914
+              ],
+              [
+                0.3029,
+                1.5688
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.043893,
+                0.999036
+              ],
+              [
+                -0.137298,
+                0.99053
+              ],
+              [
+                -0.421112,
+                0.907009
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.2517,
+                0.6778
+              ],
+              [
+                0.4672,
+                1.3567
+              ],
+              [
+                0.7654,
+                2.1837
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.259854,
+                0.965648
+              ],
+              [
+                0.14948,
+                0.988765
+              ],
+              [
+                0.224722,
+                0.974423
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.1238,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_pick_up.json",
+      "clip_sha256": "cada28c0f11c920e74bd0cd27f9be60d0d10d00aa2359d00c4e9de69dfe08736",
+      "meshy": {
+        "prompt": "A rugby union player picks up the ball: running, bends low and scoops the oval ball off the ground in both hands, brings it into the chest and keeps running.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:pick_up.bvh:pick_up",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "sidestep",
+      "clip_id": "mz_rugby_sidestep",
+      "sport_profile": "rugby",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.0087,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0059,
+                0.0054
+              ],
+              [
+                0.0133,
+                0.011
+              ],
+              [
+                0.023,
+                0.0213
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.003672,
+                0.999993
+              ],
+              [
+                -0.000949,
+                1.0
+              ],
+              [
+                -0.004988,
+                0.999988
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.2039,
+                0.0664
+              ],
+              [
+                0.4988,
+                0.1963
+              ],
+              [
+                0.8485,
+                0.374
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.212418,
+                0.977179
+              ],
+              [
+                0.196415,
+                0.980521
+              ],
+              [
+                0.205589,
+                0.978638
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_sidestep.json",
+      "clip_sha256": "ea6d953446b03a80cd67633d9e15746fe9b04f80ddbc3db75731f80c6166a3f4",
+      "meshy": {
+        "prompt": "A rugby union player holding the ball in both hands, steps hard off the left foot one long stride sideways to the right to beat a defender, then a second step to the right.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sidestep.bvh:sidestep",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fall",
+      "clip_id": "mz_rugby_fall",
+      "sport_profile": "rugby",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.412,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0078,
+                0.0246
+              ],
+              [
+                -0.0045,
+                0.0518
+              ],
+              [
+                0.047,
+                0.0689
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.085036,
+                0.996378
+              ],
+              [
+                -0.183226,
+                0.983071
+              ],
+              [
+                -0.356732,
+                0.934207
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.315,
+                0.0947
+              ],
+              [
+                0.5165,
+                0.1366
+              ],
+              [
+                0.5578,
+                0.1334
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.426613,
+                0.904434
+              ],
+              [
+                -0.184498,
+                0.982833
+              ],
+              [
+                0.054505,
+                0.998513
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_fall.json",
+      "clip_sha256": "3d839c82123217a2a94d73c72b07df674e73d28fcfdf50b7849908d6201a565e",
+      "meshy": {
+        "prompt": "A rugby union player running, is tackled from the side, loses balance and falls onto the ground on the side, holding the ball.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fall.bvh:fall",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "get_up",
+      "clip_id": "mz_rugby_get_up",
+      "sport_profile": "rugby",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 3.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.437,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0007,
+                -0.0023
+              ],
+              [
+                -0.0019,
+                -0.0049
+              ],
+              [
+                0.0022,
+                0.0082
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.007974,
+                0.999968
+              ],
+              [
+                0.065524,
+                0.997851
+              ],
+              [
+                0.100116,
+                0.994976
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0086,
+                0.0031
+              ],
+              [
+                -0.0006,
+                0.0083
+              ],
+              [
+                -0.0171,
+                0.0166
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.100444,
+                0.994943
+              ],
+              [
+                -0.162473,
+                0.986713
+              ],
+              [
+                -0.211072,
+                0.97747
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_get_up.json",
+      "clip_sha256": "ffd4479c3275e06518e544ca232dbfb488816ce0afad98ff941ab288a177afa1",
+      "meshy": {
+        "prompt": "A rugby union player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
+        "mode": "swift",
+        "target_duration_s": 4.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:get_up.bvh:get_up",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hit",
+      "clip_id": "mz_rugby_hit",
+      "sport_profile": "rugby",
+      "category": "Contact",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.3123,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0208,
+                -0.0112
+              ],
+              [
+                -0.1411,
+                -0.0999
+              ],
+              [
+                -0.3264,
+                -0.3324
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.121691,
+                0.992568
+              ],
+              [
+                -0.023394,
+                0.999726
+              ],
+              [
+                0.328903,
+                0.944364
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.1441,
+                -0.1566
+              ],
+              [
+                -0.2594,
+                -0.2968
+              ],
+              [
+                -0.2497,
+                -0.3521
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.193851,
+                0.981031
+              ],
+              [
+                -0.114013,
+                0.993479
+              ],
+              [
+                -0.138232,
+                0.9904
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_rugby_hit.json",
+      "clip_sha256": "478e1a3c8b6639a117cfb1afc5019e50e1fb3dd2cb8bd87a865f55979601e6a5",
+      "meshy": {
+        "prompt": "A rugby union player is hit hard by a tackle from the front: jolts back, upper body folding forward, stumbles a step backwards and steadies.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hit.bvh:hit",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "celebrate",
+      "clip_id": "wave",
+      "sport_profile": "rugby",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/wave.json",
+      "clip_sha256": "366dba72002f7b228cc8b8ee1c0d9c6ba803d531b06c923b51df593300081608",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:wave",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    }
+  ]
+}

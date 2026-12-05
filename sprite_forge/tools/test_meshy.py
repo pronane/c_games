@@ -424,5 +424,52 @@ if owned:
     check("every shipped Meshy clip passes check_motion and is licensed (%d clips)" % len(owned), not bad, bad)
     check("every mz_ clip a pack prefers is shipped", not missing, missing)
 
+# -- 17: upper-torso chain accumulation when target has chest + neck without upperchest (#646) -----------------------
+from sforge import retarget as RT, rigrec as RR  # noqa: E402
+import math  # noqa: E402
+bvh_lines = meshy_bvh(frames=6).splitlines()
+idx_motion = bvh_lines.index("MOTION")
+# Inject backward Spine1/Spine2 (-12, -14 deg X) compensated forward by Chest (+20 deg X)
+bvh_hdr = bvh_lines[:idx_motion + 3]
+# Count channels per joint from HIERARCHY to place Spine1, Spine2, Chest Xrot cleanly
+_order, _ch_offsets, _off = [], {}, 0
+for ln in bvh_hdr:
+    s = ln.strip().split()
+    if len(s) >= 2 and s[0] in ("ROOT", "JOINT"):
+        _order.append(s[1])
+    elif len(s) >= 2 and s[0] == "CHANNELS":
+        _ch_offsets[_order[-1]] = (_off, int(s[1]))
+        _off += int(s[1])
+comp_rows = []
+for f in range(6):
+    row = [0.0] * _off
+    # Zrot, Yrot, Xrot order in meshy_bvh: Xrot is last channel
+    row[_ch_offsets["Spine1"][0] + 2] = -12.0
+    row[_ch_offsets["Spine2"][0] + 2] = -14.0
+    row[_ch_offsets["Chest"][0] + 2] = 20.0
+    comp_rows.append(" ".join("%.4f" % v for v in row))
+tmp_comp = tempfile.NamedTemporaryFile("w", suffix=".bvh", delete=False)
+try:
+    tmp_comp.write("\n".join(bvh_hdr + comp_rows) + "\n")
+    tmp_comp.close()
+    _src, _srec = motionlib.load_bvh(tmp_comp.name)
+    _man = RR.from_mannequin(clips=[])
+    _mrec = BM.detect(_man)
+    _cl, _rep = RT.retarget(_src, _srec, next(iter(_src.clips)), _man, _mrec, name="upperchest_comp")
+    _ims = BM.index_map(_src, _srec)
+    _imt = BM.index_map(_man, _mrec)
+    _Ws = _src.clip_worlds(next(iter(_src.clips.values())))
+    _Wt = _man.clip_worlds(_cl)
+    _ds = _Ws[0, _ims["neck"], :3, 3] - _Ws[0, _ims["chest"], :3, 3]
+    _dt = _Wt[0, _imt["neck"], :3, 3] - _Wt[0, _imt["chest"], :3, 3]
+    _sag_s = math.degrees(math.atan2(_ds[2], _ds[1]))
+    _sag_t = math.degrees(math.atan2(_dt[2], _dt[1]))
+    check("upper-torso chain accumulation preserves Chest (upperchest) compensation on mannequin (#646)",
+          _rep["max_dir_err_deg"] is not None and _rep["max_dir_err_deg"] < 3.0 and abs(_sag_s - _sag_t) < 2.0,
+          (_rep, round(_sag_s, 2), round(_sag_t, 2)))
+finally:
+    if os.path.exists(tmp_comp.name):
+        os.unlink(tmp_comp.name)
+
 print("RESULT: %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

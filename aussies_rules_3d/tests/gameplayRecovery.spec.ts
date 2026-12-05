@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Vector3, PerspectiveCamera } from 'three';
-import { angleDelta, playerModelYaw, stepLocomotion } from '../src/sim/locomotion';
+import { angleDelta, MODEL_FORWARD, playerModelYaw, stepLocomotion } from '../src/sim/locomotion';
 import { ballPresentation } from '../src/render/ballReadability';
 import { TeamPlan } from '../src/sim/teamPlan';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
@@ -9,9 +9,9 @@ import { AFL_SETTINGS } from '../src/rules/types';
 import { BroadcastCamera } from '../src/render/camera';
 
 describe('gameplay recovery regressions', () => {
-  it('maps the model -Z forward axis to sim facing in all quadrants', () => {
+  it('maps the model +Z forward axis to sim facing in all quadrants', () => {
     for (const facing of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      const forward = new Vector3(0, 0, -1).applyAxisAngle(new Vector3(0, 1, 0), playerModelYaw(facing));
+      const forward = new Vector3(...MODEL_FORWARD).applyAxisAngle(new Vector3(0, 1, 0), playerModelYaw(facing));
       expect(forward.x).toBeCloseTo(Math.cos(facing));
       expect(forward.z).toBeCloseTo(Math.sin(facing));
     }

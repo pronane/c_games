@@ -1,3 +1,4 @@
+import { initialViewport } from './viewport';
 /**
  * The 3D world: renderer, sky, sun, the MCG-scale oval with painted grass
  * markings, the Blender-built stadium, and the animated crowd.
@@ -41,7 +42,8 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const viewport = initialViewport(window.innerWidth, window.innerHeight);
+  renderer.setSize(viewport.width, viewport.height);
   renderer.shadowMap.enabled = true;
   // PCFSoftShadowMap was removed in three r187 and silently became PCFShadowMap.
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -432,7 +434,7 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
   scene.environmentIntensity = 0.45;
   const camera = new THREE.PerspectiveCamera(
     46,
-    window.innerWidth / window.innerHeight,
+    renderer.domElement.width / renderer.domElement.height,
     0.5,
     1600
   );

@@ -36,6 +36,28 @@ const turboTumble = {
   histMax: 60 * 60 * 6, // six minutes of race
 };
 
+const hurling3d = {
+  name: 'hurling-3d',
+  picks: ['0', '1', '2', '3'],
+  pickLabel: 'county',
+  inputKeys: [
+    'up', 'down', 'left', 'right', 'sprint', 'handpass', 'kick', 'kick_low',
+    'kick_long', 'solo', 'pickup', 'tackle', 'jockey', 'switch', 'high_field', 'special',
+  ],
+  histMax: 60 * 60 * 12,
+};
+
+const gaelicFootball3d = {
+  name: 'gaelic-football-3d',
+  picks: ['0', '1', '2', '3'],
+  pickLabel: 'county',
+  inputKeys: [
+    'up', 'down', 'left', 'right', 'sprint', 'handpass', 'kick', 'kick_low',
+    'kick_long', 'solo', 'pickup', 'tackle', 'jockey', 'switch', 'high_field', 'special',
+  ],
+  histMax: 60 * 60 * 12,
+};
+
 // Arena FC is a different kind of game: its authoritative server is the .NET program in arena-fc/Server,
 // not a lockstep relay. The hub serves its browser build and proxies /arena/ws to that server.
 // Opt-in: set ARENA_BACKEND (e.g. ws://127.0.0.1:7777) so existing deployments keep their exact routes.
@@ -65,6 +87,8 @@ const hubGames = [
   },
   { path: '/egyptian', game: egyptianFighter, static: [{ route: '/', dir: path.join(root, 'shared', 'netplay', 'server', 'egyptian-public') }] },
   { path: '/turbo', game: turboTumble, static: [{ route: '/', dir: require('path').join(require('path').join(__dirname, '..', '..', '..'), 'shared', 'netplay', 'server', 'turbo-public') }] },
+  { path: '/hurling', game: hurling3d, static: [] },
+  { path: '/gaelic', game: gaelicFootball3d, static: [] },
 ].concat(arenaFc ? [arenaFc] : []);
 
-module.exports = { hdFighter, egyptianFighter, turboTumble, hubGames };
+module.exports = { hdFighter, egyptianFighter, turboTumble, hurling3d, gaelicFootball3d, hubGames };

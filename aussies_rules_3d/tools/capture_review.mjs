@@ -40,7 +40,7 @@ if (samples.length < 12) {
     sourceEvidence, broadcastSideFailures: sideFailures, groundContextFailures: badGround.length,
     tickErrors, ballOutOfFrameSamples: badBall.length,
     minBallMinorPixels: Math.min(...samples.map(s => s.ballMinorPixels)),
-    locator: 'always-on 14px canvas (~9.6px ring); physics size unchanged',
+    locator: 'tiny-silhouette (<5.5px) 14px hollow ring; physics size unchanged',
     meanPlayersWithin5m: +(samples.reduce((n, s) => n + s.crowd5, 0) / samples.length).toFixed(2),
     camera: last.camera, sim: last.sim, motion: last.motion ?? null, team: last.team ?? null,
     motionFallbackSamples: samples.filter(s => s.motionLoaded === false).length,

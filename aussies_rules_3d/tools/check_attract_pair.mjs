@@ -17,5 +17,42 @@ const load = dir => {
   });
 };
 const a = load(dirs[0]), b = load(dirs[1]);
-if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error('Original/LOD simulation or camera passage differs');
+// Older sources may lack expanded telemetry. Never silently compare only one leg.
+const expanded = ['cameraProjection','cameraWorldInverse','cameraQuaternion','cameraLens','viewport'];
+for (const key of expanded) {
+  const raw = dirs.map(dir => {
+    const recording=JSON.parse(fs.readFileSync(path.join(dir,'recording.json')));
+    return recording.frames.map(f=>JSON.parse(fs.readFileSync(path.join(dir,f.state)))[key]);
+  });
+  if(raw.every(leg=>leg.every(v=>v===undefined))) continue;
+  if(raw.some(leg=>leg.some(v=>v===undefined))) throw new Error(`Partial camera identity: ${key}`);
+  const size = {cameraProjection:16,cameraWorldInverse:16,cameraQuaternion:4,cameraLens:4,viewport:7}[key];
+  if(raw.some(leg=>leg.some(v=>!Array.isArray(v)||v.length!==size||!v.every(Number.isFinite))))
+    throw new Error(`Invalid camera identity: ${key}`);
+  for(let i=0;i<a.length;i++){a[i][key]=raw[0][i];b[i][key]=raw[1][i];}
+  keys.push(key);
+}
+
+const differences = [];
+const maxima = {};
+for (let i = 0; i < a.length; i++) for (const key of keys) {
+  if (JSON.stringify(a[i][key]) !== JSON.stringify(b[i][key])) {
+    const difference = { frame: i, tick: a[i].tick, key, original: a[i][key], lod: b[i][key] };
+    differences.push(difference);
+    const left = Array.isArray(a[i][key]) ? a[i][key] : [a[i][key]];
+    const right = Array.isArray(b[i][key]) ? b[i][key] : [b[i][key]];
+    if (left.length === right.length && left.every(Number.isFinite) && right.every(Number.isFinite)) {
+      const delta = Math.max(...left.map((v,j) => Math.abs(v-right[j])));
+      if (!maxima[key] || delta > maxima[key].maxAbsoluteDelta)
+        maxima[key] = { maxAbsoluteDelta: delta, frame: i, tick: a[i].tick };
+    }
+  }
+}
+console.log(`::notice title=Attract pair full comparison::${JSON.stringify({frames:a.length,
+  differingFields:differences.length, differingFrames:new Set(differences.map(d=>d.frame)).size,
+  keys:[...new Set(differences.map(d=>d.key))], maxima})}`);
+if (differences.length) {
+  console.log(`::notice title=Attract pair first difference::${JSON.stringify(differences[0])}`);
+  throw new Error(`Original/LOD simulation or camera passage differs: ${JSON.stringify(differences[0])}`);
+}
 console.log(`::notice title=Fixed-tick attract pair::${JSON.stringify({ frames: a.length, firstTick: a[0].tick, lastTick: a.at(-1).tick, simulationSeconds: 18, seed: a[0].seed, views: [...new Set(a.map(s => s.view))], matched: true, gpuBenchmark: false })}`);

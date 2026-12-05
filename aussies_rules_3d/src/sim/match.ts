@@ -4,6 +4,7 @@
  * every outcome follows the laws of the game.
  */
 import {
+  AI_DISPOSAL_WINDUP_S,
   BallState,
   FIELD,
   MatchEvent,
@@ -255,6 +256,7 @@ export class MatchSim {
   // -------------------------------------------------------------- update
 
   update(dt: number, human: HumanIntent): MatchEvent[] {
+    this.tackleProbe.updateTick++;
     dt = Math.min(dt, 1 / 20); // clamp long frames
     const s = this.engine.state;
     const b = s.ball;
@@ -293,7 +295,7 @@ export class MatchSim {
       carrierId: carrier ? carrier.id : null,
       liveTime: this.liveTime,
       rng: this.rng,
-      jobs: this.teamPlan.update(s, dt),
+      jobs: this.teamPlan.update(s, dt, this.difficulty),
     };
 
     // assisted pass options for the human carrier (drives the rings)
@@ -305,19 +307,47 @@ export class MatchSim {
 
     // ---------------------------------------------------------- players
     for (const p of s.players) {
-      if (p.onBench) continue;
+      if (p.onBench) {
+        p.disposalWindup = null;
+        continue;
+      }
+      if (p.disposalWindup) {
+        const stillCarrier = b.mode === 'held' && b.holderId === p.id && p.id !== this.controlledId;
+        if (!stillCarrier) p.disposalWindup = null;
+      }
       let intent: AiIntent | HumanIntent;
       if (p.id === this.controlledId) {
+        p.disposalWindup = null;
         const assisted = { ...human };
         this.applyMagnetism(p, assisted, b);
         intent = humanToIntents(assisted, this.kickCharge);
+      } else if (p.disposalWindup) {
+        intent = {
+          moveX: p.disposalWindup.aimX * 0.25,
+          moveZ: p.disposalWindup.aimZ * 0.25,
+          sprint: false,
+          wantKick: false,
+          wantHandball: false,
+          wantTackle: false,
+          wantBounce: false,
+          aimX: p.disposalWindup.aimX,
+          aimZ: p.disposalWindup.aimZ,
+          power: p.disposalWindup.power,
+        };
       } else {
         intent = aiIntentFor(p, ctx);
       }
       this.movePlayer(p, intent, dt);
 
       if (p.id !== this.controlledId) {
-        this.tryAiActions(p, intent, ctx);
+        if (p.disposalWindup) {
+          p.disposalWindup.remaining -= dt;
+          if (p.disposalWindup.remaining <= 0) {
+            this.executeAiWindup(p);
+          }
+        } else {
+          this.tryAiActions(p, intent, ctx);
+        }
       }
     }
 
@@ -364,8 +394,15 @@ export class MatchSim {
     // ---------------------------------------------------------- tackles
     if (b.mode === 'held' && carrier && b.holderId === carrier.id) {
       this.tryTackles(carrier, dt, human);
+      if (b.mode !== 'held' || b.holderId !== carrier.id) {
+        carrier.disposalWindup = null;
+      }
     } else {
+      for (const p of s.players) {
+        if (p.disposalWindup) p.disposalWindup = null;
+      }
       this.tackleProbe.record('noCarrier');
+      this.observeCommitReset('noCarrier');
       this.cpuTackleTimer = 0; this.cpuTacklerId = -1; this.cpuCarrierId = -1;
     }
 
@@ -502,7 +539,7 @@ export class MatchSim {
     const nearest = Math.min(...opponents.map(p => Math.hypot(p.x - carrier.x, p.z - carrier.z)));
     this.tackleProbe.nearestDistance = Number.isFinite(nearest) ? nearest : null;
     if (nearest <= 5) this.tackleProbe.pressureTicks++;
-    if (RESTART_PHASES.has(s.phase)) { this.tackleProbe.record('protected', -1, carrier.id); this.cpuTackleTimer = 0; this.cpuTacklerId = -1; return; }
+    if (RESTART_PHASES.has(s.phase)) { this.tackleProbe.record('protected', -1, carrier.id); this.observeCommitReset('protected'); this.cpuTackleTimer = 0; this.cpuTacklerId = -1; return; }
     let nearestAi: PlayerState | null = null;
     let nearestAiDist = Infinity;
 
@@ -511,9 +548,9 @@ export class MatchSim {
       const d = Math.hypot(p.x - carrier.x, p.z - carrier.z);
       // AI opponents get considered out to their commit range; the separation
       // force holds bodies at ~1.7 m, so the old 1.55 m cutoff was unreachable.
-      if (d > (p.id === this.controlledId ? HUMAN_TACKLE_RADIUS : CPU_TACKLE_RANGE)) { this.tackleProbe.record('outOfRange'); continue; }
-      if (p.tackleCooldown > 0) { this.tackleProbe.record('cooldown'); continue; }
-      this.tackleProbe.record('eligible');
+      if (d > (p.id === this.controlledId ? HUMAN_TACKLE_RADIUS : CPU_TACKLE_RANGE)) { this.tackleProbe.record('outOfRange', p.id, carrier.id, d); continue; }
+      if (p.tackleCooldown > 0) { this.tackleProbe.record('cooldown', p.id, carrier.id, d); continue; }
+      this.tackleProbe.record('eligible', p.id, carrier.id, d);
 
       if (p.id === this.controlledId) {
         // human tackle: only on the button — walking into a man isn't one
@@ -523,7 +560,7 @@ export class MatchSim {
           this.commitTackle(p, carrier);
           return;
         }
-        this.tackleProbe.record('buttonNotPressed');
+        this.tackleProbe.record('buttonNotPressed', p.id, carrier.id, d);
         continue;
       }
       if (d < nearestAiDist) {
@@ -535,12 +572,17 @@ export class MatchSim {
     // CPU tackle: must stay inside the range for a short commit window before
     // the pounce, like Gaelic_Football_3d — not a per-frame dice roll.
     if (nearestAi && nearestAiDist <= CPU_TACKLE_RANGE && !RESTART_PHASES.has(s.phase)) {
-      if (this.cpuTacklerId !== nearestAi.id || this.cpuCarrierId !== carrier.id) this.cpuTackleTimer = 0;
+      if (this.cpuTacklerId !== nearestAi.id || this.cpuCarrierId !== carrier.id) {
+        this.observeCommitReset('pairChanged');
+        this.cpuTackleTimer = 0;
+      }
       this.cpuTacklerId = nearestAi.id;
       this.cpuCarrierId = carrier.id;
       this.cpuTackleTimer += dt;
-      this.tackleProbe.record('commitWait');
+      this.tackleProbe.commitment('accumulate', nearestAi.id, carrier.id, this.cpuTackleTimer);
+      this.tackleProbe.record('commitWait', nearestAi.id, carrier.id, nearestAiDist, this.cpuTackleTimer);
       if (this.cpuTackleTimer >= CPU_TACKLE_COMMIT_TIME) {
+        this.observeCommitReset('attempt');
         this.cpuTackleTimer = 0;
         nearestAi.tackleCooldown = CPU_TACKLE_COOLDOWN;
         // difficulty tunes how clean the attempt is once committed
@@ -551,8 +593,14 @@ export class MatchSim {
         this.commitTackle(nearestAi, carrier);
       }
     } else {
+      this.observeCommitReset('noEligibleCpu');
       this.cpuTackleTimer = 0;
     }
+  }
+
+  private observeCommitReset(reason: string): void {
+    if (this.cpuTackleTimer > 0)
+      this.tackleProbe.commitment(reason, this.cpuTacklerId, this.cpuCarrierId, this.cpuTackleTimer);
   }
 
   private commitTackle(tackler: PlayerState, carrier: PlayerState): void {
@@ -795,31 +843,57 @@ export class MatchSim {
     }
   }
 
+  private executeAiWindup(p: PlayerState): void {
+    const w = p.disposalWindup;
+    p.disposalWindup = null;
+    if (!w) return;
+    const s = this.engine.state;
+    const b = s.ball;
+    if (b.mode !== 'held' || b.holderId !== p.id) return;
+    this.kickGraceId = p.id;
+    this.kickGraceT = 0.85;
+    if (w.kind === 'handball') {
+      this.engine.onKick(p.id, { handball: true });
+      launchHandball(b, p.x, 1.1, p.z, w.aimX, w.aimZ, w.power, this.rng);
+      this.runSinceBounce = 0;
+      return;
+    }
+    const setShot = s.phase === 'freeKick' && s.freeKick?.isSetShot;
+    const goalX = attackGoalX(p.team);
+    const dist = setShot ? Math.hypot(goalX - p.x, p.z) : 40;
+    const acc = p.stats.kicking * (this.difficulty === 'afl' ? 0.9 : this.difficulty === 'club' ? 0.8 : 0.68);
+    const power = setShot ? Math.min(1, 0.55 + dist / 95) : w.power;
+    this.engine.onKick(p.id);
+    launchKick(b, p.x, 1.15, p.z, w.aimX, w.aimZ, power, acc, this.rng);
+    this.runSinceBounce = 0;
+  }
+
   private tryAiActions(p: PlayerState, intent: AiIntent, ctx: AiContext): void {
     const s = this.engine.state;
     const b = s.ball;
     const isCarrier = b.mode === 'held' && b.holderId === p.id;
     if (!isCarrier) return;
-    if (intent.wantHandball || intent.wantKick) {
-      this.kickGraceId = p.id;
-      this.kickGraceT = 0.85;
-    }
 
     if (intent.wantHandball) {
-      this.engine.onKick(p.id, { handball: true });
-      launchHandball(b, p.x, 1.1, p.z, intent.aimX, intent.aimZ, 0.6, this.rng);
-      this.runSinceBounce = 0;
+      p.disposalWindup = {
+        kind: 'handball',
+        remaining: AI_DISPOSAL_WINDUP_S.handball,
+        duration: AI_DISPOSAL_WINDUP_S.handball,
+        aimX: intent.aimX,
+        aimZ: intent.aimZ,
+        power: 0.6,
+      };
       return;
     }
     if (intent.wantKick && (this.liveTime > 0.45 || s.phase === 'kickIn' || (s.phase === 'freeKick' && s.freeKick?.isSetShot))) {
-      const setShot = s.phase === 'freeKick' && s.freeKick?.isSetShot;
-      const goalX = attackGoalX(p.team);
-      const dist = setShot ? Math.hypot(goalX - p.x, p.z) : 40;
-      const acc = p.stats.kicking * (this.difficulty === 'afl' ? 0.9 : this.difficulty === 'club' ? 0.8 : 0.68);
-      const power = setShot ? Math.min(1, 0.55 + dist / 95) : intent.power;
-      this.engine.onKick(p.id);
-      launchKick(b, p.x, 1.15, p.z, intent.aimX, intent.aimZ, power, acc, this.rng);
-      this.runSinceBounce = 0;
+      p.disposalWindup = {
+        kind: 'kick',
+        remaining: AI_DISPOSAL_WINDUP_S.kick,
+        duration: AI_DISPOSAL_WINDUP_S.kick,
+        aimX: intent.aimX,
+        aimZ: intent.aimZ,
+        power: intent.power,
+      };
     }
     void ctx;
   }

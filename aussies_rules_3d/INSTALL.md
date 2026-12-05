@@ -36,12 +36,15 @@ game then runs full-screen and offline like a native app on any device.
 ## Development setup
 
 ```bash
-npm install       # dependencies
+npm ci            # or: ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci (headless/sandboxed)
 npm run dev       # dev server with hot reload
-npm test          # 86 tests (laws, engine, input, sim)
-npm run verify    # tests + types + build + asset checks
+npm test          # Vitest suite (334 default + 3 native-probe gated = 337)
+npm run verify    # tests + types + build + 52-joint/49-clip/9-look asset checks
 npm run assets    # regenerate the GLB models with Blender
 ```
+
+See [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) for current dependency audit
+(`npm audit`: 0 vulnerabilities) and asset contract status.
 
 Requires Node 20+. The asset pipeline additionally needs Python 3.10+ (it
 creates its own venv and installs Blender-as-a-module `bpy` — ~300 MB,

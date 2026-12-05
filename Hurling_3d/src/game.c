@@ -1,4 +1,9 @@
 #include "game.h"
+#include "gaa_common.h"
+#include "gaa_netplay.h"
+#include "gaelic_keeper.h"
+#include "goal_defence.h"
+#include "sports_sim_adapter.h"
 
 #include <math.h>
 #include <string.h>
@@ -20,20 +25,6 @@
 #define STAMINA_DRAIN 0.048f        /* full bar lasts about 20 s of sprinting */
 #define PICKUP_ANIMATION_TIME 0.45f
 #define FOOT_PICKUP_RADIUS 1.6f
-
-static const char *TEAM_NAMES[GAME_TEAM_COUNT] = {
-    "North Coast", "River County", "Red Valley", "Highland"
-};
-
-static const float FORMATION_X[GAME_TEAM_SIZE] = {
-    5.0f, 18.0f, 18.0f, 18.0f, 37.0f, 37.0f, 37.0f, 65.0f,
-    65.0f, 92.0f, 92.0f, 92.0f, 117.0f, 117.0f, 117.0f
-};
-
-static const float FORMATION_Z[GAME_TEAM_SIZE] = {
-    42.5f, 17.0f, 42.5f, 68.0f, 9.0f, 42.5f, 76.0f, 32.0f,
-    53.0f, 9.0f, 42.5f, 76.0f, 17.0f, 42.5f, 68.0f
-};
 
 static float clampf(float value, float low, float high)
 {
@@ -87,12 +78,14 @@ static void set_event(GameState *game, GameEvent event)
     case GAME_EVENT_FREE: case GAME_EVENT_FOUL_TACKLE: case GAME_EVENT_FOUR_STEPS:
     case GAME_EVENT_KICKOUT_SHORT: case GAME_EVENT_KICKOUT_TOUCHED:
     case GAME_EVENT_PENALTY: case GAME_EVENT_TACKLE_BEHIND:
-    case GAME_EVENT_TACKLE_SHOULDER:
+    case GAME_EVENT_TACKLE_SHOULDER: case GAME_EVENT_SQUARE_BALL:
+    case GAME_EVENT_ADVANTAGE_CALLBACK: case GAME_EVENT_THROW_IN_FOUL:
         ref->signal = GAME_SIGNAL_FREE; break;
     case GAME_EVENT_POINT: ref->signal = GAME_SIGNAL_POINT; break;
     case GAME_EVENT_GOAL: ref->signal = GAME_SIGNAL_GOAL; break;
     case GAME_EVENT_WIDE: ref->signal = GAME_SIGNAL_WIDE; break;
-    case GAME_EVENT_THROW_IN: ref->signal = GAME_SIGNAL_THROW; break;
+    case GAME_EVENT_THROW_IN: case GAME_EVENT_EXTRA_TIME: case GAME_EVENT_SHOOTOUT:
+        ref->signal = GAME_SIGNAL_THROW; break;
     case GAME_EVENT_DISSENT:
         ref->signal = GAME_SIGNAL_FREE; break;
     case GAME_EVENT_YELLOW_CARD: case GAME_EVENT_BLACK_CARD: case GAME_EVENT_RED_CARD:
@@ -114,7 +107,13 @@ void game_select_player(GameState *game, int player_index);
 
 static void sync_selected_player(GameState *game)
 {
-    GamePlayer *player = &game->players[0][game->selected_player];
+    GamePlayer *player;
+    game->team_selected[0] = game->selected_player;
+    if (game->selected_player < 0 || game->selected_player >= GAME_TEAM_SIZE) {
+        game->has_ball = 0;
+        return;
+    }
+    player = &game->players[0][game->selected_player];
     game->player_x = player->x;
     game->player_z = player->z;
     game->facing_x = player->facing_x;
@@ -123,17 +122,57 @@ static void sync_selected_player(GameState *game)
                      game->ball_player == game->selected_player;
 }
 
+HurlingRoleProfile game_role_profile(int player_index)
+{
+    if (player_index == 0) return (HurlingRoleProfile){ 0.94f, 1.12f, 0.15f, 0.92f };
+    if (player_index <= 3) return (HurlingRoleProfile){ 0.97f, 1.02f, 0.06f, 1.12f };
+    if (player_index <= 6) return (HurlingRoleProfile){ 1.02f, 1.03f, 0.06f, 1.06f };
+    if (player_index <= 8) return (HurlingRoleProfile){ 1.04f, 1.06f, 0.14f, 1.04f };
+    if (player_index <= 11) return (HurlingRoleProfile){ 1.03f, 1.04f, 0.08f, 0.96f };
+    return (HurlingRoleProfile){ 1.01f, 1.07f, 0.10f, 0.94f };
+}
+
+HurlingCountyProfile game_county_profile(int county_index)
+{
+    static const HurlingCountyProfile kCounties[GAME_TEAM_COUNT] = {
+        { 1.01f, 1.00f, 0.96f },  /* North Coast: balanced pace & deep engine */
+        { 0.99f, 1.04f, 0.98f },  /* River County: heavy long-range strikers */
+        { 1.03f, 0.98f, 1.03f },  /* Red Valley: fast running counter-attackers */
+        { 0.98f, 1.01f, 0.94f },  /* Highland: durable high-stamina grinders */
+    };
+    if (county_index < 0 || county_index >= GAME_TEAM_COUNT)
+        return (HurlingCountyProfile){ 1.0f, 1.0f, 1.0f };
+    return kCounties[county_index];
+}
+
+static float role_speed_scale(const GameState *game, int team, int player_index)
+{
+    int county = team == 0 ? game->home_team : game->away_team;
+    if (!game->use_role_profiles) return 1.0f;
+    return game_role_profile(player_index).speed_scale *
+           game_county_profile(county).speed_scale;
+}
+
+static float role_strike_scale(const GameState *game, int team, int player_index)
+{
+    int county = team == 0 ? game->home_team : game->away_team;
+    if (!game->use_role_profiles) return 1.0f;
+    return game_role_profile(player_index).strike_power_scale *
+           game_county_profile(county).strike_power_scale;
+}
+
 static void reset_positions(GameState *game)
 {
     int team;
     int player;
     for (team = 0; team < 2; team++) {
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
+            float fx, fz;
             if (game->players[team][player].off) continue;
             GamePlayer *member = &game->players[team][player];
-            member->x = team == 0 ? FORMATION_X[player] :
-                                    GAME_PITCH_LENGTH - FORMATION_X[player];
-            member->z = FORMATION_Z[player];
+            gaa_formation_position(player, &fx, &fz);
+            member->x = team == 0 ? fx : GAME_PITCH_LENGTH - fx;
+            member->z = fz;
             member->facing_x = team == 0 ? 1.0f : -1.0f;
             member->facing_z = 0.0f;
             member->movement = 0.0f;
@@ -179,6 +218,8 @@ static void reset_ball(GameState *game, int team, int player)
     game->prev_ball_player = player;
     game->penalty_active = 0;
     game->protect_time = 0.0f;
+    game->square_ball_team = -1;
+    game->square_ball_set_play = 0;
 }
 
 void game_init(GameState *game)
@@ -187,6 +228,10 @@ void game_init(GameState *game)
     game->sin_bin_seconds = 600.0f;
     game->card_team = game->card_player = -1;
     game->selected_player = 9;
+    game->team_selected[0] = 9;
+    game->team_selected[1] = 9;
+    game->human_team[0] = 1;
+    game->human_team[1] = 0;
     game->home_team = 0;
     game->away_team = 1;
     game->step_time = 0.0f;
@@ -217,6 +262,31 @@ void game_init(GameState *game)
     game->press_height = 1;         /* zonal */
     game->mark_clock = 0.0f;
     game->contest_grade = 0;
+    game->use_shared_contracts = 1;
+    game->use_role_profiles = 0;
+    game->pass_assist_mode = 0;
+    game->advantage_enabled = 0;
+    game->advantage_team = -1;
+    game->advantage_time = 0.0f;
+    game->advantage_x = 0.0f;
+    game->advantage_z = 0.0f;
+    game->advantage_foul = GAME_FOUL_NONE;
+    game->square_ball_team = -1;
+    game->square_ball_set_play = 0;
+    game->shootout_winner = -1;
+    game->tactical_ai = 0;
+    game->tactical_shape[0] = GAME_TACTIC_TRADITIONAL;
+    game->tactical_shape[1] = GAME_TACTIC_TRADITIONAL;
+    game->team_possession_time[0] = 0.0f;
+    game->team_possession_time[1] = 0.0f;
+    game->team_tackle_time[0] = 0.0f;
+    game->team_tackle_time[1] = 0.0f;
+    game->team_tackle_plan[0] = 0;
+    game->team_tackle_plan[1] = 0;
+    game->cpu_wides[0] = 0;
+    game->cpu_wides[1] = 0;
+    memset(game->player_goals, 0, sizeof game->player_goals);
+    memset(game->player_points, 0, sizeof game->player_points);
     game->referee.x = GAME_PITCH_LENGTH * 0.5f;
     game->referee.z = GAME_PITCH_WIDTH * 0.5f + 12.0f;
     game->referee.facing_x = 0.0f;
@@ -230,6 +300,23 @@ void game_init(GameState *game)
     reset_positions(game);
     reset_ball(game, 0, game->selected_player);
     sync_selected_player(game);
+}
+
+void game_set_tactical_shape(GameState *game, int team, int shape)
+{
+    if (!game || team < 0 || team > 1) return;
+    if (shape < GAME_TACTIC_TRADITIONAL || shape > GAME_TACTIC_PRESS)
+        shape = GAME_TACTIC_TRADITIONAL;
+    game->tactical_shape[team] = shape;
+}
+
+const char *game_tactical_shape_name(int shape)
+{
+    switch (shape) {
+    case GAME_TACTIC_SWEEPER: return "SWEEPER";
+    case GAME_TACTIC_PRESS: return "PRESS";
+    default: return "TRAD";
+    }
 }
 
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player)
@@ -310,7 +397,8 @@ static const float DEFAULT_DURATION[GAME_ACT_COUNT] = {
     [GAME_ACT_TACKLE] = 0.4f,
     [GAME_ACT_DIVE] = 1.2f,
     [GAME_ACT_CATCH] = 0.7f,
-    [GAME_ACT_HOOK] = 0.9f,
+    [GAME_ACT_HOOK] = 0.8f,
+    [GAME_ACT_BLOCK] = 0.8f,
     [GAME_ACT_HEAD_HIT] = 0.8f,
     [GAME_ACT_TRIP] = 0.9f,
     [GAME_ACT_FALL] = 1.3f
@@ -341,11 +429,7 @@ int game_carrier_steps(const GameState *game) { return game->steps_carried; }
 /* Ring colour from the steps taken since the last solo or catch. */
 int game_step_ring(const GameState *game)
 {
-    int s = game->steps_carried;
-    if (s < 1 && game->step_time <= 0.02f) return GAME_RING_NONE;
-    if (s <= 2) return GAME_RING_NORMAL;
-    if (s == 3) return GAME_RING_ORANGE;
-    return GAME_RING_RED;
+    return gaa_step_ring(game->steps_carried, game->step_time);
 }
 
 /* +1 is in front of the carrier, -1 is straight behind.
@@ -355,32 +439,12 @@ int game_step_ring(const GameState *game)
 int game_tackle_call(float cx, float cz, float fx, float fz,
                      float tx, float tz, float tfx, float tfz)
 {
-    float bx = tx - cx, bz = tz - cz, bl, fl, approach, side, into, across, tl;
-    fl = sqrtf(fx * fx + fz * fz);
-    if (fl < 0.05f) { fx = 1.0f; fz = 0.0f; fl = 1.0f; }
-    fx /= fl; fz /= fl;
-    bl = sqrtf(bx * bx + bz * bz);
-    if (bl < 0.05f) return GAME_TACKLE_OK;
-    approach = (bx * fx + bz * fz) / bl;
-    side = (bx * -fz + bz * fx) / bl;
-    if (approach < -0.70f) return GAME_TACKLE_BEHIND;      /* more than about 134 degrees */
-    if (approach < -0.26f) return GAME_TACKLE_SHOULDER;    /* past about 105 degrees */
-    if (approach < 0.30f && bl < 3.2f) {
-        tl = sqrtf(tfx * tfx + tfz * tfz);
-        if (tl > 0.2f) {
-            tfx /= tl; tfz /= tl;
-            into = tfx * fx + tfz * fz;
-            across = tfx * -fz + tfz * fx;
-            if (into < -0.20f && fabsf(side) > 0.45f && across * side < -0.10f)
-                return GAME_TACKLE_SHOULDER;
-        }
-    }
-    return GAME_TACKLE_OK;
+    return gaa_tackle_call(cx, cz, fx, fz, tx, tz, tfx, tfz);
 }
 
 static float goal_x_of(int attacking_team)
 {
-    return attacking_team == 0 ? GAME_PITCH_LENGTH : 0.0f;
+    return gaa_goal_x(attacking_team);
 }
 
 float game_distance_to_goal(int team, float x, float z)
@@ -390,16 +454,56 @@ float game_distance_to_goal(int team, float x, float z)
 
 static float frand01(GameState *game)
 {
+    if (game->use_shared_contracts) return sports_rng_f01(&game->rng);
     game->rng = game->rng * 1664525u + 1013904223u;
     return (float)((game->rng >> 8) & 0xFFFFu) / 65535.0f;
+}
+
+int game_in_small_rectangle(int defending_team, float x, float z)
+{
+    float gx = goal_x_of(1 - defending_team);
+    return fabsf(x - gx) <= 4.5f &&
+           fabsf(z - GAME_PITCH_WIDTH * 0.5f) <= 7.0f;
+}
+
+static SportsGoalTarget hurling_goal_target_for(int defending_team)
+{
+    float gx = goal_x_of(1 - defending_team);
+    float inward = defending_team == 0 ? 1.0f : -1.0f;
+    return sports_goal_target_gaelic(gx, inward, GAME_PITCH_WIDTH * 0.5f,
+                                     GAME_GOAL_WIDTH, GAME_CROSSBAR_HEIGHT, 0.06f);
+}
+
+static void fill_keeper_defence_input(const GameState *game, int def_team,
+                                      const GamePlayer *keeper,
+                                      float bx, float by, float bz,
+                                      int in_flight,
+                                      SportsGoalDefenceInput *in)
+{
+    memset(in, 0, sizeof *in);
+    in->agent_x = keeper->x;
+    in->agent_z = keeper->z;
+    in->max_speed = 6.5f;
+    in->reflex = 0.72f + 0.18f * clampf(keeper->stamina, 0.0f, 1.0f);
+    in->reach = 1.45f; /* hurley reach extends keeper horizontal block */
+    in->vertical_reach = 2.45f;
+    in->ball_x = bx;
+    in->ball_y = by;
+    in->ball_z = bz;
+    in->ball_vx = game->ball.velocity_x;
+    in->ball_vy = game->ball.velocity_y;
+    in->ball_vz = game->ball.velocity_z;
+    in->ball_radius = GAME_BALL_REST;
+    in->gravity = GAME_BALL_GRAVITY;
+    in->ball_in_flight = in_flight;
+    in->restart_pending = game->restart_pending && game->ball_team == def_team &&
+                          game->ball_player == 0;
 }
 
 /* Is (x,z) inside the large rectangle in front of the goal `defending_team` defends? */
 static int in_large_rectangle(int defending_team, float x, float z)
 {
-    float gx = goal_x_of(1 - defending_team);
-    return fabsf(x - gx) <= GAME_LARGE_RECT_DEPTH &&
-           fabsf(z - GAME_PITCH_WIDTH * 0.5f) <= GAME_LARGE_RECT_HALF;
+    return gaa_in_large_rectangle(defending_team, x, z);
 }
 
 static int is_kick_action(int action)
@@ -443,6 +547,8 @@ static void perform_release(GameState *game, int team, int index)
     game->last_release_player = index;
     game->last_release_action = action;
     game->last_touch_team = team;
+    game->square_ball_team = -1;
+    game->square_ball_set_play = is_restart;
     game->restart_pending = 0;
     game->restart_type = GAME_RESTART_NONE;
     game->kickout_in_progress = is_restart && (restart_type == GAME_RESTART_KICKOUT ||
@@ -538,8 +644,7 @@ static void update_actions(GameState *game, float delta_time)
             if (player->tackle_cooldown > 0.0f) player->tackle_cooldown -= delta_time;
             if (player->action == GAME_ACT_NONE) continue;
             player->action_time += delta_time;
-            if ((player->action == GAME_ACT_HOOK || player->action == GAME_ACT_HEAD_HIT) &&
-                !player->action_released) {
+            if (player->action == GAME_ACT_HEAD_HIT && !player->action_released) {
                 float c = game_action_contact(player->action);
                 if (player->action_time >= (c > 0.0f ? c : 0.35f)) {
                     player->action_released = 1;
@@ -655,11 +760,15 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     game->pickup_delay = 0.0f;
     game->pickup_team = game->pickup_player = -1;
     game->last_touch_team = team;
+    game->square_ball_team = -1;
+    game->square_ball_set_play = 0;
     game->restart_pending = 1;
     game->restart_type = restart_type;
     game->mark_play_on = 0;
     game->from_kickout = 0;
     game->restart_time = 0.0f;
+    game->advantage_team = -1;
+    game->advantage_time = 0.0f;
     game->kickout_in_progress = 0;
     game->kickout_team = -1;
     game->penalty_active = 0;
@@ -724,13 +833,7 @@ static void award_free(GameState *game, int team, float x, float z, GameEvent ev
  * ---------------------------------------------------------------------- */
 int game_goal_chance_zone(int attacking_team, float x, float z)
 {
-    /* Rule 5.41: a goal-scoring opportunity is inside the 20m line but not
-     * within 25m of either sideline, or within the 20m semicircle arc. */
-    float gx = goal_x_of(attacking_team);
-    float ax = gx + (attacking_team == 0 ? -GAME_KICKOUT_LINE : GAME_KICKOUT_LINE);
-    if (fabsf(x - gx) <= GAME_KICKOUT_LINE && z >= 25.0f && z <= GAME_PITCH_WIDTH - 25.0f)
-        return 1;
-    return distance_squared(x, z, ax, GAME_PITCH_WIDTH * 0.5f) <= 13.0f * 13.0f;
+    return gaa_goal_chance_zone(attacking_team, x, z);
 }
 
 int game_players_on(const GameState *game, int team)
@@ -742,8 +845,7 @@ int game_players_on(const GameState *game, int team)
 
 static void bench_spot(int team, int idx, int off, float *x, float *z)
 {
-    *x = GAME_PITCH_LENGTH * 0.5f + (team == 0 ? -1.0f : 1.0f) * (7.0f + (float)idx * 0.9f);
-    *z = off == 2 ? -6.5f : -3.0f;       /* sin bin beside the far sideline; red: dugout/tunnel */
+    gaa_bench_spot(team, idx, off, x, z);
 }
 
 static void issue_card(GameState *game, int team, int idx, int card, int with_penalty)
@@ -751,12 +853,8 @@ static void issue_card(GameState *game, int team, int idx, int card, int with_pe
     GamePlayer *p = &game->players[team][idx];
     int second = 0;
     GameEvent ev;
-    if (card == GAME_CARD_YELLOW || card == GAME_CARD_BLACK) {
-        if (p->yellow || p->black) { second = 1; card = GAME_CARD_RED; }  /* any 2 = red */
-        else if (card == GAME_CARD_YELLOW) p->yellow = 1;
-        else { p->black = 1; p->off = 1; p->sin_bin = game->sin_bin_seconds; }
-    }
-    if (card == GAME_CARD_RED) { p->off = 2; p->sin_bin = 0.0f; }
+    gaa_apply_card_state(&p->yellow, &p->black, &p->off, &p->sin_bin,
+                         game->sin_bin_seconds, card, &card, &second);
     p->action = GAME_ACT_NONE;
     game->card_type = card;
     game->card_team = team;
@@ -792,12 +890,9 @@ static void issue_card(GameState *game, int team, int idx, int card, int with_pe
 static void apply_dissent(GameState *game, int team)
 {
     GamePlayer *k;
-    float dir = team == 0 ? 1.0f : -1.0f, x;
     if (!game->restart_pending || game->ball_team != team || game->ball_player < 0) return;
     k = &game->players[team][game->ball_player];
-    x = game->ball.x + dir * 50.0f;
-    x = team == 0 ? fminf(x, GAME_PITCH_LENGTH - 13.0f) : fmaxf(x, 13.0f);
-    k->x = game->ball.x = x;
+    k->x = game->ball.x = gaa_dissent_advance_x(team, game->ball.x);
     clear_radius(game, team, game->ball_player, game->ball.x, game->ball.z, GAME_KICKOUT_ARC_RADIUS);
     game->event_team = team;
     set_event(game, GAME_EVENT_DISSENT);
@@ -826,6 +921,22 @@ static void commit_foul(GameState *game, int off_team, int off_idx, int victim,
         break;
     }
     if (in_large_rectangle(off_team, x, z)) pen = 1;
+    if (game->advantage_enabled && !pen && foul == GAME_FOUL_TECHNICAL &&
+        game->ball_team == fouled && game->advantage_team < 0 &&
+        !game->restart_pending) {
+        game->advantage_team = fouled;
+        game->advantage_time = 2.5f;
+        game->advantage_x = clampf(x, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+        game->advantage_z = clampf(z, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+        game->advantage_foul = foul;
+        game->protect_time = 0.85f;
+        game->event_team = fouled;
+        set_event(game, GAME_EVENT_ADVANTAGE);
+        o->action = keep_action;
+        o->action_time = keep_time;
+        o->action_released = 1;
+        return;
+    }
     if (pen) award_penalty(game, fouled);
     else award_free(game, fouled, x, z, call);
     o->action = keep_action;            /* keep the offender's swing / trip playing */
@@ -837,6 +948,36 @@ static void commit_foul(GameState *game, int off_team, int off_idx, int victim,
     if (card != GAME_CARD_NONE) issue_card(game, off_team, off_idx, card, pen);
     if (!pen && game->dissent_chance > 0.0f && frand01(game) < game->dissent_chance)
         apply_dissent(game, fouled);
+}
+
+static void update_advantage(GameState *game, float delta_time)
+{
+    int team;
+    float prog;
+    if (game->advantage_team < 0 || game->advantage_time <= 0.0f) return;
+    if (game->restart_pending) {
+        game->advantage_team = -1;
+        game->advantage_time = 0.0f;
+        return;
+    }
+    team = game->advantage_team;
+    if (game->ball_team == team && game->ball_player >= 0) {
+        const GamePlayer *c = &game->players[team][game->ball_player];
+        prog = (team == 0) ? (c->x - game->advantage_x) : (game->advantage_x - c->x);
+        if (prog >= 8.0f) {
+            game->advantage_team = -1;
+            game->advantage_time = 0.0f;
+            return;
+        }
+    }
+    game->advantage_time -= delta_time;
+    if (game->ball_team == (1 - team) || game->advantage_time <= 0.0f) {
+        float fx = game->advantage_x;
+        float fz = game->advantage_z;
+        game->advantage_team = -1;
+        game->advantage_time = 0.0f;
+        award_free(game, team, fx, fz, GAME_EVENT_ADVANTAGE_CALLBACK);
+    }
 }
 
 static int pick_cynical_foul(GameState *game)
@@ -960,6 +1101,8 @@ void game_start_half(GameState *game, int half)
     game->pickup_delay = 0.4f;
     game->restart_type = GAME_RESTART_THROW_IN;
     game->restart_pending = 0;
+    game->throw_in_active = 1;
+    game->shootout_active = 0;
     game->prev_ball_team = game->prev_ball_player = -1;
     game->referee.x = GAME_PITCH_LENGTH * 0.5f;
     game->referee.z = GAME_PITCH_WIDTH * 0.5f + 0.9f;
@@ -969,6 +1112,223 @@ void game_start_half(GameState *game, int half)
     sync_selected_player(game);
     game->event_team = 0;
     set_event(game, GAME_EVENT_THROW_IN);
+}
+
+int game_total_score(const GameState *game, int team)
+{
+    if (!game || team < 0 || team > 1) return 0;
+    return game->team_goals[team] * 3 + game->team_points[team];
+}
+
+int game_is_level(const GameState *game)
+{
+    if (!game) return 0;
+    return game_total_score(game, 0) == game_total_score(game, 1);
+}
+
+int game_substitute(GameState *game, int team, int player_idx, int sub_type)
+{
+    GamePlayer *p;
+    if (!game || team < 0 || team > 1 ||
+        player_idx < 0 || player_idx >= GAME_TEAM_SIZE)
+        return 0;
+    p = &game->players[team][player_idx];
+    if (p->off == 2) return 0; /* red-carded player cannot be replaced */
+    if (sub_type == GAME_SUB_NORMAL) {
+        if (p->off != 0 || game->subs_used[team] >= GAME_MAX_SUBS) return 0;
+        game->subs_used[team]++;
+        p->stamina = 1.0f;
+        p->fouls_committed = 0;
+        p->action = GAME_ACT_NONE;
+        p->action_time = 0.0f;
+        game->blood_sub_active[team][player_idx] = 0;
+        game->sub_generation[team][player_idx]++;
+        game->event_team = team;
+        set_event(game, GAME_EVENT_SUBSTITUTION);
+        return 1;
+    }
+    if (sub_type == GAME_SUB_BLOOD) {
+        if (p->off != 0) return 0;
+        if (!game->blood_sub_active[team][player_idx]) {
+            game->blood_sub_active[team][player_idx] = 1;
+            game->blood_subs_used[team]++;
+            p->stamina = 1.0f;
+        } else {
+            game->blood_sub_active[team][player_idx] = 0;
+        }
+        game->sub_generation[team][player_idx]++;
+        game->event_team = team;
+        set_event(game, GAME_EVENT_BLOOD_SUB);
+        return 1;
+    }
+    if (sub_type == GAME_SUB_BLACK_CARD) {
+        if (p->off != 1 || game->subs_used[team] >= GAME_MAX_SUBS) return 0;
+        game->subs_used[team]++;
+        p->off = 0;
+        p->sin_bin = 0.0f;
+        p->stamina = 1.0f;
+        p->fouls_committed = 0;
+        p->action = GAME_ACT_NONE;
+        p->action_time = 0.0f;
+        p->x = GAME_PITCH_LENGTH * 0.5f + (team == 0 ? -3.0f : 3.0f);
+        p->z = 1.0f;
+        p->facing_x = team == 0 ? 1.0f : -1.0f;
+        p->facing_z = 0.0f;
+        game->sub_generation[team][player_idx]++;
+        game->event_team = team;
+        set_event(game, GAME_EVENT_SUBSTITUTION);
+        return 1;
+    }
+    return 0;
+}
+
+int game_auto_substitute_tired(GameState *game, int team, float stamina_threshold)
+{
+    int i, best = -1;
+    float lowest;
+    if (!game || team < 0 || team > 1) return -1;
+    if (game->subs_used[team] >= GAME_MAX_SUBS) return -1;
+    lowest = stamina_threshold;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *p = &game->players[team][i];
+        if (p->off != 0) continue;
+        if (game->ball_team == team && game->ball_player == i) continue;
+        if (p->stamina < lowest) {
+            lowest = p->stamina;
+            best = i;
+        }
+    }
+    if (best >= 0 && game_substitute(game, team, best, GAME_SUB_NORMAL))
+        return best;
+    return -1;
+}
+
+void game_start_extra_time(GameState *game, int et_period)
+{
+    int t, i, period;
+    float min_stam;
+    if (!game) return;
+    period = et_period <= 1 ? 1 : 2;
+    min_stam = period == 1 ? 0.72f : 0.65f;
+    game_start_half(game, 2 + period);
+    for (t = 0; t < 2; t++) {
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            if (game->players[t][i].off == 0 &&
+                game->players[t][i].stamina < min_stam)
+                game->players[t][i].stamina = min_stam;
+        }
+    }
+    game->event_team = 0;
+    set_event(game, GAME_EVENT_EXTRA_TIME);
+}
+
+static void setup_shootout_kick(GameState *game)
+{
+    int turn = game->shootout_turn;
+    int def = 1 - turn;
+    int t, i, kicker = -1, keeper = 0;
+    float gx = goal_x_of(turn);
+    float spot_x = (turn == 0) ? (GAME_PITCH_LENGTH - GAME_65M_LINE) : GAME_65M_LINE;
+    float hz = GAME_PITCH_WIDTH * 0.5f;
+    int base = 10 + (game->shootout_kicks[turn] % 5);
+
+    for (i = 0; i < GAME_TEAM_SIZE; i++) {
+        int cand = (base + i) % GAME_TEAM_SIZE;
+        if (cand == 0) continue;
+        if (!game->players[turn][cand].off) { kicker = cand; break; }
+    }
+    if (kicker < 0) kicker = 1;
+    if (game->players[def][0].off) {
+        for (i = 1; i < GAME_TEAM_SIZE; i++) {
+            if (!game->players[def][i].off) { keeper = i; break; }
+        }
+    }
+
+    for (t = 0; t < 2; t++) {
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            if (game->players[t][i].off) continue;
+            if ((t == turn && i == kicker) || (t == def && i == keeper)) continue;
+            game->players[t][i].x = GAME_PITCH_LENGTH * 0.5f + (t == 0 ? -4.0f : 4.0f);
+            game->players[t][i].z = 12.0f + (float)(i % 6) * 10.0f;
+            game->players[t][i].facing_x = (turn == 0 ? 1.0f : -1.0f);
+            game->players[t][i].facing_z = 0.0f;
+            game->players[t][i].action = GAME_ACT_NONE;
+            game->players[t][i].movement = 0.0f;
+        }
+    }
+    game->players[def][keeper].x = gx + (turn == 0 ? -0.5f : 0.5f);
+    game->players[def][keeper].z = hz;
+    game->players[def][keeper].facing_x = turn == 0 ? -1.0f : 1.0f;
+    game->players[def][keeper].facing_z = 0.0f;
+    game->players[def][keeper].action = GAME_ACT_NONE;
+
+    game->event_team = turn;
+    place_restart(game, turn, kicker, spot_x, hz, GAME_RESTART_65M);
+    if (turn == 0) {
+        game->selected_player = kicker;
+        sync_selected_player(game);
+    } else {
+        game->team_selected[1] = kicker;
+    }
+}
+
+void game_start_shootout(GameState *game)
+{
+    if (!game) return;
+    game->shootout_active = 1;
+    game->shootout_round = 0;
+    game->shootout_turn = 0;
+    game->shootout_score[0] = game->shootout_score[1] = 0;
+    game->shootout_kicks[0] = game->shootout_kicks[1] = 0;
+    game->shootout_winner = -1;
+    game->throw_in_active = 0;
+    game->penalty_active = 0;
+    setup_shootout_kick(game);
+    game->event_team = 0;
+    set_event(game, GAME_EVENT_SHOOTOUT);
+}
+
+int game_shootout_advance(GameState *game, int scored)
+{
+    int turn, other, winner = -1;
+    if (!game || !game->shootout_active) return 0;
+    turn = game->shootout_turn;
+    other = 1 - turn;
+    if (scored) game->shootout_score[turn]++;
+    game->shootout_kicks[turn]++;
+
+    if (game->shootout_kicks[0] <= GAME_SHOOTOUT_KICKS &&
+        game->shootout_kicks[1] <= GAME_SHOOTOUT_KICKS) {
+        int rem_turn = GAME_SHOOTOUT_KICKS - game->shootout_kicks[turn];
+        int rem_other = GAME_SHOOTOUT_KICKS - game->shootout_kicks[other];
+        if (game->shootout_score[turn] > game->shootout_score[other] + rem_other)
+            winner = turn;
+        else if (game->shootout_score[other] > game->shootout_score[turn] + rem_turn)
+            winner = other;
+        else if (game->shootout_kicks[0] == GAME_SHOOTOUT_KICKS &&
+                 game->shootout_kicks[1] == GAME_SHOOTOUT_KICKS &&
+                 game->shootout_score[0] != game->shootout_score[1])
+            winner = game->shootout_score[0] > game->shootout_score[1] ? 0 : 1;
+    } else if (game->shootout_kicks[0] == game->shootout_kicks[1] &&
+               game->shootout_score[0] != game->shootout_score[1]) {
+        winner = game->shootout_score[0] > game->shootout_score[1] ? 0 : 1;
+    }
+
+    if (winner >= 0) {
+        game->shootout_winner = winner;
+        game->shootout_active = 0;
+        game->penalty_active = 0;
+        game->restart_pending = 0;
+        game->restart_type = GAME_RESTART_NONE;
+        game->event_team = winner;
+        set_event(game, GAME_EVENT_SHOOTOUT_WIN);
+        return 1;
+    }
+
+    game->shootout_turn = other;
+    if (other == 0) game->shootout_round++;
+    setup_shootout_kick(game);
+    return 0;
 }
 
 /* v3.2: is the frontend's pass-assist receiver usable from here? */
@@ -981,22 +1341,24 @@ static int assist_valid(const GameState *game, const GamePlayer *from, float dmi
     return d >= dmin && d <= dmax;
 }
 
-/* Human kick / hand pass from the selected player. */
-static void release_ball(GameState *game, float speed, float lift, float curve,
-                         GameEvent event, int action, int assist)
+/* Human strike / hand pass from (team, player_idx). */
+static void release_ball_team(GameState *game, int team, int player_idx,
+                              float speed, float lift, float curve,
+                              GameEvent event, int action, int assist)
 {
-    GamePlayer *player = &game->players[0][game->selected_player];
+    GamePlayer *player = &game->players[team][player_idx];
     float aim_x = player->facing_x;
     float aim_z = player->facing_z;
     float length = sqrtf(aim_x * aim_x + aim_z * aim_z);
-    if (length < 0.001f) { aim_x = 1.0f; aim_z = 0.0f; }
+    if (length < 0.001f) { aim_x = team == 0 ? 1.0f : -1.0f; aim_z = 0.0f; }
     else { aim_x /= length; aim_z /= length; }
 
+    speed *= role_strike_scale(game, team, player_idx);
     if (player->stamina < 0.40f)
         speed *= 0.82f + 0.18f * (player->stamina / 0.40f);
     if (action == GAME_ACT_KICKOUT) {
         float tx, tz, dx, dz, d;
-        kickout_spot(0, game->kickout_plan > 0 ? game->kickout_plan : 2, &tx, &tz);
+        kickout_spot(team, game->kickout_plan > 0 ? game->kickout_plan : 2, &tx, &tz);
         dx = tx - player->x;
         dz = tz - player->z;
         d = sqrtf(dx * dx + dz * dz);
@@ -1004,26 +1366,26 @@ static void release_ball(GameState *game, float speed, float lift, float curve,
         speed = fmaxf(speed, 15.0f + d * 0.18f);
         lift = lift_for(d, speed, 1.0f, game->kickout_plan == 1 ? 2.6f : 5.8f);
     }
-    if (action == GAME_ACT_HANDPASS) {
+    if (action == GAME_ACT_HANDPASS && game->pass_assist_mode < 2) {
         int mate, best = -1;
         float best_score = -1000000.0f;
         for (mate = 0; mate < GAME_TEAM_SIZE; mate++) {
-            if (game->players[0][mate].off) continue;
-            GamePlayer *other = &game->players[0][mate];
+            if (game->players[team][mate].off) continue;
+            GamePlayer *other = &game->players[team][mate];
             float dx = other->x - player->x, dz = other->z - player->z;
             float d = sqrtf(dx * dx + dz * dz), score;
-            if (mate == game->selected_player || mate == 0 || d < 3.0f || d > 22.0f) continue;
+            if (mate == player_idx || mate == 0 || d < 3.0f || d > 22.0f) continue;
             if ((dx * aim_x + dz * aim_z) / d < 0.3f) continue;
             score = (dx * aim_x + dz * aim_z) / d * 10.0f - d * 0.3f +
-                    nearest_defender_distance(game, 0, other->x, other->z);
+                    nearest_defender_distance(game, team, other->x, other->z);
             if (score > best_score) { best_score = score; best = mate; }
         }
-        if (assist_valid(game, player, 2.0f, 26.0f)) best = game->assist_target;
+        if (team == 0 && assist_valid(game, player, 2.0f, 26.0f)) best = game->assist_target;
         if (best >= 0) {
-            GamePlayer *other = &game->players[0][best];
+            GamePlayer *other = &game->players[team][best];
             float dx = other->x - player->x, dz = other->z - player->z;
             float d = sqrtf(dx * dx + dz * dz);
-            if (best == game->assist_target) {     /* v3.2: lead the runner */
+            if (team == 0 && best == game->assist_target) {     /* v3.2: lead the runner */
                 float t = d / (9.0f + d * 0.55f);
                 float lead = fminf(other->movement * PLAYER_SPEED * t * 0.7f, 3.0f);
                 dx += other->facing_x * lead;
@@ -1031,11 +1393,20 @@ static void release_ball(GameState *game, float speed, float lift, float curve,
                 d = sqrtf(dx * dx + dz * dz);
                 if (d < 0.5f) d = 0.5f;
             }
-            aim_x = dx / d; aim_z = dz / d;
+            if (game->pass_assist_mode == 1) {
+                float tx = dx / d, tz = dz / d;
+                aim_x = aim_x * 0.5f + tx * 0.5f;
+                aim_z = aim_z * 0.5f + tz * 0.5f;
+                float al = sqrtf(aim_x * aim_x + aim_z * aim_z);
+                if (al > 0.001f) { aim_x /= al; aim_z /= al; }
+            } else {
+                aim_x = dx / d; aim_z = dz / d;
+            }
             speed = 9.0f + d * 0.55f;
             lift = lift_for(d, speed, 1.1f, 1.3f);
         }
-    } else if (is_kick_action(action) && action != GAME_ACT_GROUND_KICK &&
+    } else if (team == 0 && game->pass_assist_mode < 2 &&
+               is_kick_action(action) && action != GAME_ACT_GROUND_KICK &&
                assist_valid(game, player, 6.0f, 70.0f)) {
         /* v3.2 kick-pass assist: aim at the receiver's run (power stays the player's) */
         GamePlayer *other = &game->players[0][game->assist_target];
@@ -1044,21 +1415,34 @@ static void release_ball(GameState *game, float speed, float lift, float curve,
         float dx = other->x + other->facing_x * lead - player->x;
         float dz = other->z + other->facing_z * lead - player->z;
         float d = sqrtf(dx * dx + dz * dz);
-        if (d > 0.5f) { aim_x = dx / d; aim_z = dz / d; }
-    } else if (assist && is_kick_action(action) && action != GAME_ACT_KICKOUT &&
+        if (d > 0.5f) {
+            if (game->pass_assist_mode == 1) {
+                aim_x = aim_x * 0.5f + (dx / d) * 0.5f;
+                aim_z = aim_z * 0.5f + (dz / d) * 0.5f;
+                float al = sqrtf(aim_x * aim_x + aim_z * aim_z);
+                if (al > 0.001f) { aim_x /= al; aim_z /= al; }
+            } else {
+                aim_x = dx / d; aim_z = dz / d;
+            }
+        }
+    } else if (assist && game->pass_assist_mode < 2 &&
+               is_kick_action(action) && action != GAME_ACT_KICKOUT &&
                lift >= 0.0f) {
         /* aim assist toward the posts when roughly facing them */
-        float gx = goal_x_of(0), gz = GAME_PITCH_WIDTH * 0.5f;
+        float gx = goal_x_of(team), gz = GAME_PITCH_WIDTH * 0.5f;
         float dx = gx - player->x, dz = gz - player->z;
         float d = sqrtf(dx * dx + dz * dz);
-        if (d < 60.0f && (dx * aim_x + dz * aim_z) / d > 0.75f) {
-            aim_x = aim_x * 0.4f + dx / d * 0.6f;
-            aim_z = aim_z * 0.4f + dz / d * 0.6f;
+        float max_d = (game->restart_type == GAME_RESTART_65M || game->shootout_active) ? 70.0f : 60.0f;
+        if (d < max_d && (dx * aim_x + dz * aim_z) / d > 0.75f) {
+            float w = game->pass_assist_mode == 1 ? 0.35f : 0.6f;
+            float keep = game->pass_assist_mode == 1 ? 0.65f : 0.4f;
+            aim_x = aim_x * keep + dx / d * w;
+            aim_z = aim_z * keep + dz / d * w;
             if (action != GAME_ACT_GROUND_KICK)
                 lift = fmaxf(lift, lift_for(d, speed, 1.0f, 4.0f + d * 0.05f));
         }
     }
-    queue_release(game, 0, game->selected_player, aim_x, aim_z, speed, lift,
+    queue_release(game, team, player_idx, aim_x, aim_z, speed, lift,
                   curve, event, action);
 }
 
@@ -1071,70 +1455,121 @@ static int restart_kick_action(const GameState *game)
     return GAME_ACT_FREE_KICK;
 }
 
-static void cpu_release_toward(GameState *game, int player_index,
-                               float target_x, float target_z, float speed,
-                               float lift, GameEvent event)
+static void cpu_release_toward_team(GameState *game, int team, int player_index,
+                                    float target_x, float target_z, float speed,
+                                    float lift, GameEvent event)
 {
-    GamePlayer *player = &game->players[1][player_index];
+    GamePlayer *player = &game->players[team][player_index];
     int action = event == GAME_EVENT_HANDPASSED ? GAME_ACT_HANDPASS :
                  restart_kick_action(game);
-    queue_release(game, 1, player_index, target_x - player->x,
+    queue_release(game, team, player_index, target_x - player->x,
                   target_z - player->z, speed, lift, 0.0f, event, action);
-    game->cpu_possession_time = 0.0f;
+    if (team == 1) game->cpu_possession_time = 0.0f;
+    if (team >= 0 && team <= 1) game->team_possession_time[team] = 0.0f;
+}
+
+/* Smart puck-out zone selector: evaluates short corner-back space, left/right
+ * wing-back/half-forward pockets, and deep midfield break zones. */
+static void smart_puckout_target(const GameState *game, int team,
+                                 int *out_plan, float *out_x, float *out_z)
+{
+    float dir = team == 0 ? 1.0f : -1.0f;
+    float ox = team == 0 ? GAME_KICKOUT_LINE : GAME_PITCH_LENGTH - GAME_KICKOUT_LINE;
+    float short_x = ox + dir * 22.0f;
+    float short_z_l = 14.0f, short_z_r = GAME_PITCH_WIDTH - 14.0f;
+    float wing_x = ox + dir * 38.0f;
+    float wing_z_l = 13.5f, wing_z_r = GAME_PITCH_WIDTH - 13.5f;
+    float long_x = ox + dir * 54.0f;
+    float long_z = GAME_PITCH_WIDTH * 0.5f + dir * 4.0f;
+    float sp_short_l = nearest_defender_distance(game, team, short_x, short_z_l);
+    float sp_short_r = nearest_defender_distance(game, team, short_x, short_z_r);
+    float sp_wing_l = nearest_defender_distance(game, team, wing_x, wing_z_l);
+    float sp_wing_r = nearest_defender_distance(game, team, wing_x, wing_z_r);
+    float best_short_sp = sp_short_l > sp_short_r ? sp_short_l : sp_short_r;
+    float best_short_z = sp_short_l > sp_short_r ? short_z_l : short_z_r;
+    float best_wing_sp = sp_wing_l > sp_wing_r ? sp_wing_l : sp_wing_r;
+    float best_wing_z = sp_wing_l > sp_wing_r ? wing_z_l : wing_z_r;
+
+    if (game->press_height == 0 || (game->press_height != 2 && best_short_sp > 8.5f)) {
+        *out_plan = 1;
+        *out_x = short_x;
+        *out_z = best_short_z;
+    } else if (game->press_height != 2 && best_wing_sp > 6.5f) {
+        *out_plan = 3;
+        *out_x = wing_x;
+        *out_z = best_wing_z;
+    } else if (best_wing_sp > 9.0f && game->tactical_shape[1 - team] == GAME_TACTIC_PRESS) {
+        *out_plan = 3;
+        *out_x = wing_x;
+        *out_z = best_wing_z;
+    } else {
+        *out_plan = 2;
+        *out_x = long_x;
+        *out_z = long_z;
+    }
+    *out_x = clampf(*out_x, 2.0f, GAME_PITCH_LENGTH - 2.0f);
+    *out_z = clampf(*out_z, 2.0f, GAME_PITCH_WIDTH - 2.0f);
 }
 
 /* CPU restart: puck-outs, frees/65m frees (shoot if in range),
  * sideline kicks, penalties. */
-static void cpu_kick_in(GameState *game)
+static void cpu_kick_in(GameState *game, int team)
 {
-    const int team = 1;
     int kicker = game->ball_player;
     GamePlayer *k;
     int player, receiver = -1;
     float best = -1000000.0f;
+    float gx = goal_x_of(team);
     if (kicker < 0 || kicker >= GAME_TEAM_SIZE) return;
     k = &game->players[team][kicker];
     if (game->restart_type == GAME_RESTART_PENALTY) {
         float z = GAME_PITCH_WIDTH * 0.5f + (frand01(game) < 0.5f ? -1.0f : 1.0f) *
                   (1.2f + frand01(game) * 1.8f);
-        cpu_release_toward(game, kicker, 0.0f, z, 27.0f, 0.9f, GAME_EVENT_KICKED);
+        cpu_release_toward_team(game, team, kicker, gx, z, 27.0f, 0.9f, GAME_EVENT_KICKED);
         return;
     }
     if (game->restart_type == GAME_RESTART_KICKOUT) {
         int plan = game->kickout_plan > 0 ? game->kickout_plan : 2;
         float tx, tz, d, speed;
-        if (team == 1) {
-            if (game->press_height == 2) plan = 2;          /* pressed: go over them */
-            else if (game->press_height == 0) plan = 1;     /* dropped off: take the short one */
-            else plan = frand01(game) < 0.45f ? 3 : 2;
+        if (game->tactical_ai) {
+            smart_puckout_target(game, team, &plan, &tx, &tz);
+            game->kickout_plan = plan;
+        } else {
+            if (team == 1) {
+                if (game->press_height == 2) plan = 2;          /* pressed: go over them */
+                else if (game->press_height == 0) plan = 1;     /* dropped off: take the short one */
+                else plan = frand01(game) < 0.45f ? 3 : 2;
+            }
+            kickout_spot(team, plan, &tx, &tz);
         }
-        kickout_spot(team, plan, &tx, &tz);
         d = sqrtf(distance_squared(k->x, k->z, tx, tz));
         speed = 16.0f + d * 0.20f;
-        cpu_release_toward(game, kicker, tx, tz, speed,
-                           lift_for(d, speed, 1.0f, plan == 1 ? 2.4f : 6.2f), GAME_EVENT_KICKED);
+        cpu_release_toward_team(game, team, kicker, tx, tz, speed,
+                                lift_for(d, speed, 1.0f, plan == 1 ? 2.4f : 6.2f), GAME_EVENT_KICKED);
         return;
     }
     if (game->restart_type == GAME_RESTART_FREE ||
         game->restart_type == GAME_RESTART_65M) {
         float d = game_distance_to_goal(team, k->x, k->z);
         float off = fabsf(k->z - GAME_PITCH_WIDTH * 0.5f);
-        if (d < 48.0f && off < 24.0f) {
-            float speed = 27.0f;
-            cpu_release_toward(game, kicker, 0.0f, GAME_PITCH_WIDTH * 0.5f, speed,
-                               lift_for(d, speed, 1.0f, 4.5f), GAME_EVENT_KICKED);
+        float range = game->shootout_active ? 72.0f : 48.0f;
+        if (d < range && off < 24.0f) {
+            float speed = game->shootout_active ? 31.0f : 27.0f;
+            cpu_release_toward_team(game, team, kicker, gx, GAME_PITCH_WIDTH * 0.5f, speed,
+                                    lift_for(d, speed, 1.0f, game->shootout_active ? 5.2f : 4.5f),
+                                    GAME_EVENT_KICKED);
             return;
         }
     }
     for (player = 0; player < GAME_TEAM_SIZE; player++) {
         if (game->players[team][player].off) continue;
         GamePlayer *m = &game->players[team][player];
-        float forward = k->x - m->x;
+        float forward = team == 1 ? (k->x - m->x) : (m->x - k->x);
         float d = sqrtf(distance_squared(k->x, k->z, m->x, m->z));
         float score;
         if (player == kicker || d < 8.0f || d > 55.0f) continue;
         if (game->restart_type == GAME_RESTART_KICKOUT &&
-            game_distance_to_goal(0, m->x, m->z) < GAME_KICKOUT_LINE + 4.0f)
+            game_distance_to_goal(1 - team, m->x, m->z) < GAME_KICKOUT_LINE + 4.0f)
             continue;                      /* leave room for the puck-out to clear 20m */
         score = forward * 0.6f + nearest_defender_distance(game, team, m->x, m->z) * 1.2f -
                 d * 0.1f;
@@ -1144,11 +1579,12 @@ static void cpu_kick_in(GameState *game)
         GamePlayer *r = &game->players[team][receiver];
         float d = sqrtf(distance_squared(k->x, k->z, r->x, r->z));
         float speed = 14.0f + d * 0.35f;
-        cpu_release_toward(game, kicker, r->x, r->z, speed,
-                           lift_for(d, speed, 1.0f, 1.8f), GAME_EVENT_KICKED);
+        cpu_release_toward_team(game, team, kicker, r->x, r->z, speed,
+                                lift_for(d, speed, 1.0f, 1.8f), GAME_EVENT_KICKED);
     } else {
-        cpu_release_toward(game, kicker, k->x - 50.0f, k->z, 24.0f, 9.0f,
-                           GAME_EVENT_KICKED);
+        float dir = team == 1 ? -50.0f : 50.0f;
+        cpu_release_toward_team(game, team, kicker, k->x + dir, k->z, 24.0f, 9.0f,
+                                GAME_EVENT_KICKED);
     }
 }
 
@@ -1208,7 +1644,8 @@ static int ai_free(const GameState *game, int team, int player, const int *chase
 {
     const GamePlayer *m = &game->players[team][player];
     if (m->off || player == 0 || ai_handled[team][player]) return 0;
-    if (team == 0 && player == game->selected_player) return 0;
+    if (team == 0 && game->human_team[0] && player == game->selected_player) return 0;
+    if (team == 1 && game->human_team[1] && player == game->team_selected[1]) return 0;
     if (player == chasers[team]) return 0;
     if (game->ball_team == team && game->ball_player == player) return 0;
     if (game->pickup_team == team && game->pickup_player == player) return 0;
@@ -1236,53 +1673,80 @@ static void ai_move_to(GamePlayer *m, int team, int player, float tx, float tz, 
 /* During a kick-out, teammates show short / long / wing and the other side holds a press line. */
 static void shape_kickout(GameState *game, float delta_time)
 {
-    int kicking, i;
+    int kicking, i, plan;
     float tx, tz, depth, dir, line;
     if (!game->restart_pending || game->restart_type != GAME_RESTART_KICKOUT || game->ball_team < 0)
         return;
     kicking = game->ball_team;
-    kickout_spot(kicking, game->kickout_plan > 0 ? game->kickout_plan : 2, &tx, &tz);
+    if (game->tactical_ai) {
+        smart_puckout_target(game, kicking, &plan, &tx, &tz);
+    } else {
+        plan = game->kickout_plan > 0 ? game->kickout_plan : 2;
+        kickout_spot(kicking, plan, &tx, &tz);
+    }
     for (i = 0; i < 2; i++) {
-        int idx = (game->kickout_plan == 2) ? (i ? 8 : 7) : (i ? 5 : 4);
-        float ox = tx + (i ? 5.0f : -3.0f), oz = tz + (i ? 8.0f : -7.0f);
+        int idx;
+        float ox, oz;
+        if (game->tactical_ai) {
+            if (plan == 1) idx = (tz < GAME_PITCH_WIDTH * 0.5f) ? (i ? 4 : 1) : (i ? 6 : 3);
+            else if (plan == 3) idx = (tz < GAME_PITCH_WIDTH * 0.5f) ? (i ? 9 : 4) : (i ? 11 : 6);
+            else idx = i ? 8 : 7;
+            ox = tx + (i ? 5.0f : -2.0f) * (kicking == 0 ? 1.0f : -1.0f);
+            oz = tz + (i ? 6.0f : -4.0f);
+        } else {
+            idx = (plan == 2) ? (i ? 8 : 7) : (i ? 5 : 4);
+            ox = tx + (i ? 5.0f : -3.0f);
+            oz = tz + (i ? 8.0f : -7.0f);
+        }
         if (idx == game->ball_player || game->players[kicking][idx].off) continue;
-        if (kicking == 0 && idx == game->selected_player) continue;
+        if (kicking == 0 && game->human_team[0] && idx == game->selected_player) continue;
+        if (kicking == 1 && game->human_team[1] && idx == game->team_selected[1]) continue;
         ai_move_to(&game->players[kicking][idx], kicking, idx, ox, oz, delta_time);
     }
     dir = kicking == 0 ? 1.0f : -1.0f;
     depth = game->press_height == 2 ? 43.0f : game->press_height == 0 ? 70.0f : 54.0f;
+    if (game->tactical_ai && game->tactical_shape[1 - kicking] == GAME_TACTIC_PRESS)
+        depth = fminf(depth, 42.0f);
+    else if (game->tactical_ai && game->tactical_shape[1 - kicking] == GAME_TACTIC_SWEEPER)
+        depth = fmaxf(depth, 62.0f);
     line = (kicking == 0 ? 0.0f : GAME_PITCH_LENGTH) + dir * depth;
     for (i = 1; i < GAME_TEAM_SIZE; i++) {
         GamePlayer *m = &game->players[1 - kicking][i];
         if (m->off) continue;
-        if ((1 - kicking) == 0 && i == game->selected_player) continue;
-        if (fabsf(m->x - line) > 3.5f)
-            ai_move_to(m, 1 - kicking, i, line, FORMATION_Z[i], delta_time);
-        else
+        if ((1 - kicking) == 0 && game->human_team[0] && i == game->selected_player) continue;
+        if ((1 - kicking) == 1 && game->human_team[1] && i == game->team_selected[1]) continue;
+        if (fabsf(m->x - line) > 3.5f) {
+            float fx, fz;
+            gaa_formation_position(i, &fx, &fz);
+            ai_move_to(m, 1 - kicking, i, line, fz, delta_time);
+        } else {
             m->movement *= 0.4f;
+        }
     }
 }
 
 static void update_support_and_marking(GameState *game, float delta_time, const int *chasers)
 {
     int team, player, k;
-    /* support: the two nearest home players offer a hand-pass option and a run ahead */
-    if (game->ball_team == 0 && game->ball_player >= 0) {
-        const GamePlayer *c = &game->players[0][game->ball_player];
+    /* Support runs: home team always; both teams when tactical_ai is enabled */
+    if (game->ball_team >= 0 && game->ball_player >= 0 &&
+        (game->ball_team == 0 || game->tactical_ai)) {
+        int att = game->ball_team;
+        const GamePlayer *c = &game->players[att][game->ball_player];
         float side = c->z < GAME_PITCH_WIDTH * 0.5f ? 1.0f : -1.0f;
-        float dir = goal_x_of(0) > GAME_PITCH_LENGTH * 0.5f ? 1.0f : -1.0f;
+        float dir = goal_x_of(att) > GAME_PITCH_LENGTH * 0.5f ? 1.0f : -1.0f;
         for (k = 0; k < 2; k++) {
-            int best = -1; float bd = 32.0f * 32.0f;
+            int best = -1; float bd = 34.0f * 34.0f;
             for (player = 1; player < GAME_TEAM_SIZE; player++) {
                 float d;
-                if (!ai_free(game, 0, player, chasers)) continue;
-                d = distance_squared(game->players[0][player].x, game->players[0][player].z, c->x, c->z);
+                if (!ai_free(game, att, player, chasers)) continue;
+                d = distance_squared(game->players[att][player].x, game->players[att][player].z, c->x, c->z);
                 if (d < bd) { bd = d; best = player; }
             }
             if (best < 0) break;
-            ai_handled[0][best] = 1;
-            if (k == 0) ai_move_to(&game->players[0][best], 0, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
-            else        ai_move_to(&game->players[0][best], 0, best, c->x + dir * 13.0f, c->z + side * 11.0f, delta_time);
+            ai_handled[att][best] = 1;
+            if (k == 0) ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+            else        ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
         }
     }
     /* marking: backs (1-6) of the defending team pick up the nearest attacker goal-side */
@@ -1290,15 +1754,18 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
         int att = 1 - team;
         float goal = goal_x_of(att);          /* the goal this team defends */
         int taken[GAME_TEAM_SIZE] = { 0 };
+        int max_marker = (game->tactical_ai && game->tactical_shape[team] == GAME_TACTIC_PRESS) ? 8 : 6;
         if (game->ball_team != att) continue;
-        for (player = 1; player <= 6; player++) {
+        for (player = 1; player <= max_marker; player++) {
             int best = -1; float bd = 26.0f * 26.0f;
+            if (game->tactical_ai && game->tactical_shape[team] == GAME_TACTIC_SWEEPER && player == 5)
+                continue; /* #6 holds the sweeper pocket in front of the full-back line */
             if (!ai_free(game, team, player, chasers)) continue;
             for (k = 1; k < GAME_TEAM_SIZE; k++) {
                 const GamePlayer *a = &game->players[att][k];
                 float d;
                 if (a->off || taken[k] || k == game->ball_player) continue;
-                if (fabsf(a->x - goal) > 50.0f) continue;
+                if (fabsf(a->x - goal) > (max_marker > 6 ? 70.0f : 50.0f)) continue;
                 d = distance_squared(a->x, a->z, game->players[team][player].x, game->players[team][player].z);
                 if (d < bd) { bd = d; best = k; }
             }
@@ -1323,10 +1790,15 @@ static float stamina_scale(const GamePlayer *p)
     return 0.70f + 0.30f * (p->stamina / 0.35f);
 }
 
-static void update_stamina(GameState *game, const GameInput *input, float delta_time)
+static void update_stamina(GameState *game, const GameInput *home_in,
+                           const GameInput *away_in, float delta_time)
 {
     int team, player;
     for (team = 0; team < 2; team++) {
+        const GameInput *tin = team == 0 ? home_in : away_in;
+        int sel = team == 0 ? game->selected_player : game->team_selected[1];
+        float county_drain = game->use_role_profiles ?
+            game_county_profile(team == 0 ? game->home_team : game->away_team).stamina_drain_scale : 1.0f;
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
             GamePlayer *p = &game->players[team][player];
             int sprint;
@@ -1334,11 +1806,11 @@ static void update_stamina(GameState *game, const GameInput *input, float delta_
                 p->stamina = fminf(1.0f, p->stamina + delta_time * 0.04f);
                 continue;
             }
-            if (team == 0 && player == game->selected_player)
-                sprint = input->sprint && !input->jockey && p->movement > 0.45f;
+            if (tin && player == sel)
+                sprint = tin->sprint && !tin->jockey && p->movement > 0.45f;
             else
                 sprint = p->movement > 0.92f;
-            if (sprint) p->stamina -= delta_time * STAMINA_DRAIN;
+            if (sprint) p->stamina -= delta_time * STAMINA_DRAIN * county_drain;
             else if (p->movement < 0.35f) p->stamina += delta_time * 0.055f;
             else p->stamina += delta_time * 0.018f;
             if (p->stamina < 0.05f) p->stamina = 0.05f;
@@ -1347,11 +1819,188 @@ static void update_stamina(GameState *game, const GameInput *input, float delta_
     }
 }
 
+/* #595 Legal hurley hook (behind/beside) or block-down (in front) during a
+ * striker's wind-up, or live shot block-down against a low incoming sliotar. */
+static int attempt_hook_or_block(GameState *game, int def_team, int def_idx)
+{
+    GamePlayer *def;
+    if (def_team < 0 || def_team > 1 || def_idx < 0 || def_idx >= GAME_TEAM_SIZE)
+        return 0;
+    def = &game->players[def_team][def_idx];
+    if (def->off || player_busy(def) || def->tackle_cooldown > 0.0f || game->restart_pending)
+        return 0;
+
+    /* 1. Duel during opponent's strike wind-up */
+    if (game->ball_team == (1 - def_team) && game->ball_player >= 0) {
+        GamePlayer *carrier = &game->players[1 - def_team][game->ball_player];
+        int winding_up = (carrier->action == GAME_ACT_KICK ||
+                          carrier->action == GAME_ACT_FREE_KICK ||
+                          carrier->action == GAME_ACT_GROUND_KICK) &&
+                         !carrier->action_released;
+        float dx = def->x - carrier->x, dz = def->z - carrier->z;
+        float dist = sqrtf(dx * dx + dz * dz);
+        if (winding_up && dist <= 1.85f) {
+            float fdot = dx * carrier->facing_x + dz * carrier->facing_z;
+            int is_block = fdot > 0.25f * fmaxf(dist, 0.01f);
+            float roll = frand01(game);
+            if (dist > 0.01f) {
+                def->facing_x = -dx / dist;
+                def->facing_z = -dz / dist;
+            }
+            begin_action(def, is_block ? GAME_ACT_BLOCK : GAME_ACT_HOOK);
+            def->tackle_cooldown = 0.7f;
+            if (roll < 0.12f) {
+                commit_foul(game, def_team, def_idx, game->ball_player, GAME_FOUL_TECHNICAL,
+                            carrier->x, carrier->z, GAME_EVENT_FOUL_TACKLE);
+                return 1;
+            }
+            /* Clean hook or block-down: interrupt strike and spill the sliotar */
+            carrier->action_released = 1;
+            carrier->action = GAME_ACT_NONE;
+            game->ball_team = -1;
+            game->ball_player = -1;
+            game->ball.in_flight = 1;
+            game->ball.height = fmaxf(game->ball.height, 0.85f);
+            game->pickup_delay = 0.24f;
+            game->last_touch_team = def_team;
+            game->event_team = def_team;
+            if (is_block) {
+                float dirx = carrier->facing_x, dirz = carrier->facing_z;
+                float side = (frand01(game) < 0.5f ? -1.0f : 1.0f);
+                game->ball.velocity_x = -dirx * 6.5f - dirz * 4.5f * side;
+                game->ball.velocity_z = -dirz * 6.5f + dirx * 4.5f * side;
+                game->ball.velocity_y = 3.2f;
+                set_event(game, GAME_EVENT_BLOCK_DOWN);
+            } else {
+                float side = (frand01(game) < 0.5f ? -1.0f : 1.0f);
+                game->ball.velocity_x = -carrier->facing_x * 3.8f - carrier->facing_z * 2.5f * side;
+                game->ball.velocity_z = -carrier->facing_z * 3.8f + carrier->facing_x * 2.5f * side;
+                game->ball.velocity_y = 2.4f;
+                set_event(game, GAME_EVENT_HOOK);
+            }
+            game->ball.curve = 0.0f;
+            return 1;
+        }
+    }
+
+    /* 2. Live block-down on an incoming low sliotar in flight */
+    if (game->ball_team < 0 && game->ball.in_flight &&
+        game->last_release_team == (1 - def_team) &&
+        game->ball.height <= 1.85f &&
+        distance_squared(def->x, def->z, game->ball.x, game->ball.z) <= 1.75f * 1.75f) {
+        float vx = game->ball.velocity_x, vz = game->ball.velocity_z;
+        float bx = def->x - game->ball.x, bz = def->z - game->ball.z;
+        if (vx * bx + vz * bz > 0.0f) {
+            float sp = sqrtf(vx * vx + vz * vz);
+            float nx = sp > 0.1f ? vx / sp : 1.0f, nz = sp > 0.1f ? vz / sp : 0.0f;
+            float side = (frand01(game) < 0.5f ? -1.0f : 1.0f);
+            def->facing_x = -nx;
+            def->facing_z = -nz;
+            begin_action(def, GAME_ACT_BLOCK);
+            def->tackle_cooldown = 0.7f;
+            game->ball.velocity_x = -vx * 0.42f - nz * 3.8f * side;
+            game->ball.velocity_z = -vz * 0.42f + nx * 3.8f * side;
+            game->ball.velocity_y = 3.0f;
+            game->ball.curve = 0.0f;
+            game->pickup_delay = 0.22f;
+            game->last_touch_team = def_team;
+            game->event_team = def_team;
+            set_event(game, GAME_EVENT_BLOCK_DOWN);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* #595 Mid-air doubling / batting or first-time turf pull without a pickup first. */
+static int attempt_air_or_ground_strike(GameState *game, int team, int player_idx,
+                                        GameInput input, int is_air)
+{
+    GamePlayer *p;
+    float aim_x, aim_z, al;
+    int fe = input.power > 0.0f;
+    float power = clampf(input.power, 0.0f, 1.0f);
+    float speed, lift, dist;
+    if (team < 0 || team > 1 || player_idx < 0 || player_idx >= GAME_TEAM_SIZE)
+        return 0;
+    p = &game->players[team][player_idx];
+    if (p->off || player_busy(p) || game->restart_pending || game->ball_team >= 0)
+        return 0;
+    if (is_air) {
+        if (!game->ball.in_flight || game->ball.height < 0.55f || game->ball.height > 3.65f)
+            return 0;
+        if (game->last_release_team == team && game->last_release_player == player_idx &&
+            game->pickup_delay > 0.0f)
+            return 0;
+    } else {
+        if (game->ball.in_flight || game->ball.height > 0.45f)
+            return 0;
+    }
+    dist = sqrtf(distance_squared(p->x, p->z, game->ball.x, game->ball.z));
+    if (dist > (is_air ? 2.45f : 2.35f)) return 0;
+
+    aim_x = fabsf(input.move_x) + fabsf(input.move_z) > 0.05f ? input.move_x : p->facing_x;
+    aim_z = fabsf(input.move_x) + fabsf(input.move_z) > 0.05f ? input.move_z : p->facing_z;
+    al = sqrtf(aim_x * aim_x + aim_z * aim_z);
+    if (al < 0.01f) { aim_x = team == 0 ? 1.0f : -1.0f; aim_z = 0.0f; }
+    else { aim_x /= al; aim_z /= al; }
+    p->facing_x = aim_x;
+    p->facing_z = aim_z;
+
+    if (team == 0 && game->pass_assist_mode < 2 && fe) {
+        float gx = goal_x_of(team), gz = GAME_PITCH_WIDTH * 0.5f;
+        float dx = gx - p->x, dz = gz - p->z;
+        float gd = sqrtf(dx * dx + dz * dz);
+        if (gd < 58.0f && (dx * aim_x + dz * aim_z) / fmaxf(gd, 0.1f) > 0.65f) {
+            float w = game->pass_assist_mode == 1 ? 0.35f : 0.60f;
+            float k = 1.0f - w;
+            aim_x = aim_x * k + (dx / gd) * w;
+            aim_z = aim_z * k + (dz / gd) * w;
+            al = sqrtf(aim_x * aim_x + aim_z * aim_z);
+            if (al > 0.01f) { aim_x /= al; aim_z /= al; }
+        }
+    }
+
+    if (is_air) {
+        speed = input.kick_low ? 32.0f : input.kick_long ? 35.0f :
+                (fe ? 24.0f + 11.0f * power : 30.0f);
+        lift = input.kick_low ? 1.1f : (fe ? 3.5f + 3.0f * power : 4.6f);
+    } else {
+        speed = input.kick_low ? 33.0f : input.kick_long ? 35.0f :
+                (fe ? 23.0f + 12.0f * power : 30.0f);
+        lift = input.kick_low ? 0.9f : (fe ? 2.4f + 3.6f * power : 3.2f);
+    }
+    speed *= role_strike_scale(game, team, player_idx);
+
+    game->pickup_team = -1;
+    game->pickup_player = -1;
+    game->pickup_time = 0.0f;
+    game->from_kickout = 0;
+    game->kickout_in_progress = 0;
+    game->kickout_team = -1;
+    game->ball.velocity_x = aim_x * speed;
+    game->ball.velocity_z = aim_z * speed;
+    game->ball.velocity_y = lift;
+    game->ball.curve = input.curve;
+    game->ball.in_flight = 1;
+    game->pickup_delay = 0.18f;
+    game->last_release_team = team;
+    game->last_release_player = player_idx;
+    game->last_release_action = is_air ? GAME_ACT_KICK : GAME_ACT_GROUND_KICK;
+    game->last_touch_team = team;
+    begin_action(p, is_air ? GAME_ACT_KICK : GAME_ACT_GROUND_KICK);
+    p->action_released = 1;
+    game->event_team = team;
+    set_event(game, is_air ? GAME_EVENT_AIR_BAT : GAME_EVENT_GROUND_PULL);
+    return 1;
+}
+
 static void update_cpu_players(GameState *game, float delta_time)
 {
     int team;
     int player;
     int chasers[2] = { -1, -1 };
+    if (game->shootout_active) return;
     if (game->restart_type == GAME_RESTART_THROW_IN && game->ball_team < 0) {
         /* 1v1 throw-in: only the two midfielders contest; everyone else holds */
         for (team = 0; team < 2; team++) {
@@ -1390,7 +2039,8 @@ static void update_cpu_players(GameState *game, float delta_time)
                 member->jump_time -= delta_time;
                 if (member->jump_time < 0.0f) member->jump_time = 0.0f;
             }
-            if (team == 0 && player == game->selected_player) continue;
+            if (team == 0 && game->human_team[0] && player == game->selected_player) continue;
+            if (team == 1 && game->human_team[1] && player == game->team_selected[1]) continue;
             member->movement *= 0.2f;
             if (player_busy(member) || game->restart_pending) continue;
             if (game->pickup_team == team &&
@@ -1398,14 +2048,21 @@ static void update_cpu_players(GameState *game, float delta_time)
                 member->movement = 0.0f;
                 continue;
             }
-            if (member->jump_time <= 0.0f && game->ball_team < 0 && game->ball.in_flight &&
+            if (player != 0 && member->jump_time <= 0.0f && game->ball_team < 0 && game->ball.in_flight &&
                 game->ball.height >= 1.2f && game->ball.height <= 4.8f &&
                 distance_squared(member->x, member->z, game->ball.x,
                                  game->ball.z) <= 4.0f * 4.0f) {
                 member->jump_time = 0.7f;   /* start the leap once; do not freeze it at the takeoff */
             }
             if (game->ball_team != team) {
-                float distance = distance_squared(member->x, member->z,
+                float distance;
+                if (player == 0 &&
+                    (game->ball_team >= 0 || !game_in_small_rectangle(team, chase_x, chase_z)))
+                    continue;
+                if (game->tactical_ai && game->tactical_shape[team] == GAME_TACTIC_SWEEPER &&
+                    player == 5 && game_distance_to_goal(1 - team, chase_x, chase_z) > 34.0f)
+                    continue; /* sweeper holds D screen unless danger enters inside 34m */
+                distance = distance_squared(member->x, member->z,
                                                   chase_x, chase_z);
                 if (distance < closest_distance) {
                     closest_distance = distance;
@@ -1421,13 +2078,14 @@ static void update_cpu_players(GameState *game, float delta_time)
             float dz = chase_z - chaser->z;
             float length = sqrtf(dx * dx + dz * dz);
             if (length > 0.001f) {
-                float cap = AI_SPEED * stamina_scale(chaser);
+                float cap = AI_SPEED * stamina_scale(chaser) * role_speed_scale(game, team, closest);
                 float step;
                 float gap = length;
                 /* a CPU defender closing on the human carrier holds his line
                  * instead of sprinting through him */
                 if (team == 1 && game->ball_team == 0 && game->ball_player >= 0)
-                    cap = (gap > 8.0f ? AI_CHASE_FAR : AI_CHASE_NEAR) * stamina_scale(chaser);
+                    cap = (gap > 8.0f ? AI_CHASE_FAR : AI_CHASE_NEAR) *
+                          stamina_scale(chaser) * role_speed_scale(game, team, closest);
                 /* Most defenders get in front before they tackle. About one
                  * approach in six dives in from behind and takes the free. */
                 if (game->ball_team >= 0 && game->ball_player >= 0 && game->ball_team != team) {
@@ -1436,7 +2094,8 @@ static void update_cpu_players(GameState *game, float delta_time)
                     float al = sqrtf(ax * ax + az * az);
                     float ap = al > 0.05f ? (ax * car->facing_x + az * car->facing_z) / al : 1.0f;
                     if (team == 1 && game->ball_team == 0)
-                        cap = (al > 8.0f ? AI_CHASE_FAR : AI_CHASE_NEAR) * stamina_scale(chaser);
+                        cap = (al > 8.0f ? AI_CHASE_FAR : AI_CHASE_NEAR) *
+                              stamina_scale(chaser) * role_speed_scale(game, team, closest);
                     if (ap < -0.26f && al > 1.8f && al < 8.0f) {
                         if (game->cpu_tackle_plan == 0)
                             game->cpu_tackle_plan = frand01(game) < 0.16f ? 1 : 2;
@@ -1470,42 +2129,86 @@ static void update_cpu_players(GameState *game, float delta_time)
                                           0.0f, 1.0f);
             }
         }
+        /* #595 Tactical AI: block incoming low shot, double mid-air or pull off the turf near goal */
+        if (game->tactical_ai && closest >= 0 && game->ball_team < 0 &&
+            !game->restart_pending && !game->human_team[team]) {
+            const GamePlayer *c = &game->players[team][closest];
+            float gd = game_distance_to_goal(team, c->x, c->z);
+            if (game->ball.in_flight && game->last_release_team == (1 - team) &&
+                game->ball.height <= 1.85f &&
+                distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 1.75f * 1.75f &&
+                frand01(game) < 0.30f) {
+                attempt_hook_or_block(game, team, closest);
+            } else if (gd < 26.0f && fabsf(c->z - GAME_PITCH_WIDTH * 0.5f) < 12.0f &&
+                       distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 2.2f * 2.2f) {
+                GameInput ai = { 0 };
+                ai.move_x = goal_x_of(team) - c->x;
+                ai.move_z = GAME_PITCH_WIDTH * 0.5f - c->z;
+                if (game->ball.in_flight && game->ball.velocity_y < 0.0f &&
+                    game->ball.height >= 0.8f && game->ball.height <= 2.9f &&
+                    frand01(game) < 0.25f) {
+                    ai.kick = 1;
+                    attempt_air_or_ground_strike(game, team, closest, ai, 1);
+                } else if (!game->ball.in_flight && game->ball.height <= 0.4f &&
+                           nearest_defender_distance(game, team, c->x, c->z) < 3.0f &&
+                           frand01(game) < 0.20f) {
+                    ai.kick_low = 1;
+                    attempt_air_or_ground_strike(game, team, closest, ai, 0);
+                }
+            }
+        }
     }
 
-    if (game->ball_team == 0 && game->ball_player >= 0) {
-        const GamePlayer *carrier =
-            &game->players[0][game->ball_player];
+    if (game->ball_team >= 0 && game->ball_player >= 0 &&
+        ((game->ball_team == 0 && !game->tactical_ai) ||
+         (game->tactical_ai && !game->human_team[1 - game->ball_team]))) {
+        int att = game->ball_team;
+        int def = 1 - att;
+        const GamePlayer *carrier = &game->players[att][game->ball_player];
+        float *t_time = game->tactical_ai ? &game->team_tackle_time[def] : &game->cpu_tackle_time;
+        int *t_plan = game->tactical_ai ? &game->team_tackle_plan[def] : &game->cpu_tackle_plan;
         float nearest_distance = 1000000.0f;
+        int nearest_def = -1;
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
-            if (game->players[1][player].off) continue;
+            if (game->players[def][player].off) continue;
             float distance = distance_squared(
-                game->players[1][player].x, game->players[1][player].z,
+                game->players[def][player].x, game->players[def][player].z,
                 carrier->x, carrier->z);
-            if (distance < nearest_distance) nearest_distance = distance;
+            if (distance < nearest_distance) {
+                nearest_distance = distance;
+                nearest_def = player;
+            }
+        }
+        /* #595 Timed hook or block-down if carrier is winding up a strike */
+        if (nearest_def >= 0 && nearest_distance <= 1.85f * 1.85f &&
+            (carrier->action == GAME_ACT_KICK || carrier->action == GAME_ACT_FREE_KICK ||
+             carrier->action == GAME_ACT_GROUND_KICK) &&
+            !carrier->action_released && frand01(game) < 0.35f) {
+            if (attempt_hook_or_block(game, def, nearest_def)) return;
         }
         if (nearest_distance <= CPU_TACKLE_RANGE * CPU_TACKLE_RANGE) {
-            game->cpu_tackle_time += delta_time;
-            if (game->cpu_tackle_time >= CPU_TACKLE_COMMIT_TIME &&
+            *t_time += delta_time;
+            if (*t_time >= CPU_TACKLE_COMMIT_TIME &&
                 game->protect_time <= 0.0f && !game->restart_pending &&
                 !player_busy(carrier)) {
                 int tackler = 0;
                 float roll;
                 nearest_distance = 1000000.0f;
                 for (player = 0; player < GAME_TEAM_SIZE; player++) {
-                    if (game->players[1][player].off) continue;
+                    if (game->players[def][player].off) continue;
                     float distance = distance_squared(
-                        game->players[1][player].x,
-                        game->players[1][player].z, carrier->x, carrier->z);
+                        game->players[def][player].x,
+                        game->players[def][player].z, carrier->x, carrier->z);
                     if (distance < nearest_distance) {
                         nearest_distance = distance;
                         tackler = player;
                     }
                 }
-                game->cpu_tackle_time = 0.0f;
+                *t_time = 0.0f;
                 {
                     /* From behind or over the shoulder is a free; a frontal
                      * tackle is less certain while the carrier is balancing. */
-                    GamePlayer *who = &game->players[1][tackler];
+                    GamePlayer *who = &game->players[def][tackler];
                     float bx = who->x - carrier->x, bz = who->z - carrier->z;
                     float bl = sqrtf(bx * bx + bz * bz);
                     int call = game_tackle_call(carrier->x, carrier->z, carrier->facing_x, carrier->facing_z,
@@ -1513,7 +2216,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                     int heavy = carrier->action == GAME_ACT_SOLO;
                     float miss_at;
                     int swung = 0;
-                    if (call != GAME_TACKLE_OK && game->cpu_tackle_plan == 2) {
+                    if (call != GAME_TACKLE_OK && *t_plan == 2) {
                         /* still getting in front: no swing this time */
                     } else if (who->tackle_cooldown > 0.0f) {
                         return;
@@ -1521,7 +2224,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                         begin_action(who, GAME_ACT_TACKLE);
                         who->tackle_cooldown = 1.15f;
                         if (bl < 3.2f && call != GAME_TACKLE_OK) {
-                            commit_foul(game, 1, tackler, game->ball_player, GAME_FOUL_TECHNICAL,
+                            commit_foul(game, def, tackler, game->ball_player, GAME_FOUL_TECHNICAL,
                                         carrier->x, carrier->z,
                                         call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
                                                                   : GAME_EVENT_TACKLE_SHOULDER);
@@ -1532,8 +2235,8 @@ static void update_cpu_players(GameState *game, float delta_time)
                         if (roll < 0.10f) {
                             int foul = pick_cynical_foul(game);
                             if (foul != GAME_FOUL_TECHNICAL)
-                                begin_action(&game->players[1][tackler], GAME_ACT_TRIP);
-                            commit_foul(game, 1, tackler, game->ball_player, foul, carrier->x, carrier->z,
+                                begin_action(&game->players[def][tackler], GAME_ACT_TRIP);
+                            commit_foul(game, def, tackler, game->ball_player, foul, carrier->x, carrier->z,
                                         GAME_EVENT_FOUL_TACKLE);
                             return;
                         }
@@ -1541,12 +2244,13 @@ static void update_cpu_players(GameState *game, float delta_time)
                         swung = 1;
                     }
                     if (swung) {
-                        game->ball_team = 1;
+                        game->ball_team = def;
                         game->ball_player = tackler;
                         game->steps_carried = 0;
                         game->step_time = 0.0f;
-                        game->last_touch_team = 1;
+                        game->last_touch_team = def;
                         game->cpu_possession_time = 0.0f;
+                        game->team_possession_time[def] = 0.0f;
                         game->ball.velocity_x = 0.0f;
                         game->ball.velocity_z = 0.0f;
                         game->ball.velocity_y = 0.0f;
@@ -1556,14 +2260,16 @@ static void update_cpu_players(GameState *game, float delta_time)
                 }
             }
         } else {
-            game->cpu_tackle_time = 0.0f;
+            *t_time = 0.0f;
         }
     } else {
         game->cpu_tackle_time = 0.0f;
         game->cpu_tackle_plan = 0;
+        game->team_tackle_time[0] = game->team_tackle_time[1] = 0.0f;
+        game->team_tackle_plan[0] = game->team_tackle_plan[1] = 0;
     }
 
-    if (game->ball_team == 1 && game->ball_player >= 0) {
+    if (!game->tactical_ai && game->ball_team == 1 && game->ball_player >= 0) {
         static const int support_players[3] = {7, 8, 12};
         int support;
         const GamePlayer *carrier =
@@ -1611,27 +2317,54 @@ static void update_formation(GameState *game, float delta_time, const int *chase
     int possession = game->ball_team >= 0 ? game->ball_team : game->last_touch_team;
     for (team = 0; team < 2; team++) {
         float dir = team == 0 ? 1.0f : -1.0f;
+        int shape = game->tactical_ai ? game->tactical_shape[team] : GAME_TACTIC_TRADITIONAL;
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
             if (game->players[team][player].off) continue;
             GamePlayer *m = &game->players[team][player];
-            float hx = team == 0 ? FORMATION_X[player] : GAME_PITCH_LENGTH - FORMATION_X[player];
-            float hz = FORMATION_Z[player];
+            float fx, fz;
+            gaa_formation_position(player, &fx, &fz);
+            float hx = team == 0 ? fx : GAME_PITCH_LENGTH - fx;
+            float hz = fz;
             float tx, tz, dx, dz, d, step;
-            if (team == 0 && player == game->selected_player) continue;
+            if (team == 0 && game->human_team[0] && player == game->selected_player) continue;
+            if (team == 1 && game->human_team[1] && player == game->team_selected[1]) continue;
             if (ai_handled[team][player]) continue;
             if (player == chasers[team]) continue;
             if (game->ball_team == team && game->ball_player == player) continue;
             if (game->pickup_team == team && game->pickup_player == player) continue;
-            if (team == 1 && game->ball_team == 1 &&
+            if (!game->tactical_ai && team == 1 && game->ball_team == 1 &&
                 (player == 7 || player == 8 || player == 12)) continue;
             if (player_busy(m)) continue;
             tx = hx + (game->ball.x - GAME_PITCH_LENGTH * 0.5f) * 0.45f +
                  (possession == team ? 9.0f : -5.0f) * dir;
             tz = hz + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.3f;
+            if (shape == GAME_TACTIC_SWEEPER) {
+                if (player == 5) {
+                    /* #6 sweeper holds D screen 24-30m ahead of own goal */
+                    float sw_x = team == 0 ? 27.0f : GAME_PITCH_LENGTH - 27.0f;
+                    tx = sw_x + (possession == team ? 4.0f * dir : 0.0f);
+                    tz = GAME_PITCH_WIDTH * 0.5f + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.45f;
+                } else if (player == 10) {
+                    /* #11 drops to link play around midfield */
+                    tx = GAME_PITCH_LENGTH * 0.5f + dir * 4.0f +
+                         (game->ball.x - GAME_PITCH_LENGTH * 0.5f) * 0.3f;
+                } else if (player == 12 || player == 14) {
+                    /* Two-man inside full-forward line stretches wide around 21m */
+                    tx = team == 0 ? GAME_PITCH_LENGTH - 21.0f : 21.0f;
+                    tz = player == 12 ? 25.0f : GAME_PITCH_WIDTH - 25.0f;
+                }
+            } else if (shape == GAME_TACTIC_PRESS && player >= 4 && player <= 8) {
+                tx += dir * 9.0f;
+            }
             if (player == 0) {
-                float gx = team == 0 ? 2.0f : GAME_PITCH_LENGTH - 2.0f;
-                tx = gx;
-                tz = GAME_PITCH_WIDTH * 0.5f + clampf((game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.1f, -2.5f, 2.5f);
+                SportsGoalTarget tgt = hurling_goal_target_for(team);
+                SportsGoalDefenceInput kin;
+                SportsGoalDefenceDecision kdec;
+                fill_keeper_defence_input(game, team, m, game->ball.x, game->ball.height,
+                                          game->ball.z, game->ball.in_flight, &kin);
+                gaelic_keeper_decide(&tgt, &kin, &kdec);
+                tx = kdec.target_x;
+                tz = kdec.target_z;
             }
             if (player >= 1 && player <= 3)
                 tx = team == 0 ? fminf(tx, 66.0f) : fmaxf(tx, 74.0f);
@@ -1673,13 +2406,7 @@ static float nearest_defender_distance(const GameState *game, int team,
 static int count_steps(GameState *game, float distance)
 {
     if (game->ball_on_hurley) return 0;
-    game->step_time += distance;
-    while (game->step_time >= GAME_STEP_LENGTH) {
-        game->step_time -= GAME_STEP_LENGTH;
-        game->steps_carried++;
-        if (game->steps_carried > GAME_CARRY_STEPS) return 1;
-    }
-    return 0;
+    return gaa_count_steps(&game->steps_carried, &game->step_time, distance, GAME_CARRY_STEPS);
 }
 
 static void start_solo(GameState *game, GamePlayer *carrier)
@@ -1691,62 +2418,90 @@ static void start_solo(GameState *game, GamePlayer *carrier)
     set_event(game, GAME_EVENT_SOLOED);
 }
 
-static void update_cpu_carrier(GameState *game, float delta_time)
+static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
 {
-    GamePlayer *carrier = &game->players[1][game->ball_player];
+    GamePlayer *carrier = &game->players[team][game->ball_player];
     int player;
     int receiver = -1;
     float best_receiver_score = -1000000.0f;
-    float goal_distance = game_distance_to_goal(1, carrier->x, carrier->z);
+    float target_goal_x = goal_x_of(team);
+    float dir = team == 0 ? 1.0f : -1.0f;
+    float goal_distance = game_distance_to_goal(team, carrier->x, carrier->z);
     float goal_offset = fabsf(carrier->z - GAME_PITCH_WIDTH * 0.5f);
-    float pressure = nearest_defender_distance(game, 1, carrier->x, carrier->z);
-    float t = game->cpu_possession_time;
+    float pressure = nearest_defender_distance(game, team, carrier->x, carrier->z);
+    float t = game->tactical_ai ? game->team_possession_time[team] : game->cpu_possession_time;
+    float shot_range = game->tactical_ai ? 64.0f : 36.0f;
+    float shot_off_max = game->tactical_ai ? 24.0f : 20.0f;
 
     if (player_busy(carrier) || game->restart_pending) return;
 
-    if (t > 0.3f && goal_distance <= 36.0f && goal_offset <= 20.0f) {
-        int go_for_goal = goal_distance <= 22.0f && goal_offset < 8.0f;
-        float speed = go_for_goal ? 28.0f : 26.0f;
-        float lift = lift_for(goal_distance, speed, 1.0f, go_for_goal ? 1.4f : 4.0f);
-        cpu_release_toward(game, game->ball_player, 0.0f, GAME_PITCH_WIDTH * 0.5f,
-                           speed, lift, GAME_EVENT_KICKED);
+    if (t > 0.3f && goal_distance <= shot_range && goal_offset <= shot_off_max &&
+        (!game->tactical_ai || goal_distance <= 48.0f || pressure > 3.2f || t > 0.75f)) {
+        int go_for_goal = goal_distance <= 22.0f && goal_offset < (game->tactical_ai ? 9.5f : 8.0f);
+        float speed = go_for_goal ? 29.0f : (goal_distance > 46.0f ? 29.5f : 26.5f);
+        float target_z = GAME_PITCH_WIDTH * 0.5f;
+        float lift;
+        if (game->tactical_ai) {
+            if (go_for_goal) {
+                target_z += (frand01(game) < 0.5f ? -1.8f : 1.8f);
+            } else {
+                /* Natural inter-county point spread: mostly between posts, occasional wide */
+                float spread = (frand01(game) - 0.5f) * (2.6f + goal_distance * 0.085f);
+                if (pressure < 3.5f) spread *= 1.35f;
+                target_z += spread;
+            }
+        }
+        lift = lift_for(goal_distance, speed, 1.0f, go_for_goal ? 1.35f : 4.4f);
+        cpu_release_toward_team(game, team, game->ball_player, target_goal_x, target_z,
+                                speed, lift, GAME_EVENT_KICKED);
         return;
     }
     for (player = 0; player < GAME_TEAM_SIZE; player++) {
-        if (game->players[1][player].off) continue;
-        GamePlayer *teammate = &game->players[1][player];
-        float forward = carrier->x - teammate->x;
+        if (game->players[team][player].off) continue;
+        GamePlayer *teammate = &game->players[team][player];
+        float forward = (teammate->x - carrier->x) * dir;
         float distance = sqrtf(distance_squared(carrier->x, carrier->z,
                                                 teammate->x, teammate->z));
         float space;
         float score;
         if (player == game->ball_player || player == 0 || forward < 2.0f ||
-            forward > 38.0f || distance < 5.0f || distance > 42.0f)
+            forward > 42.0f || distance < 5.0f || distance > 46.0f)
             continue;
-        space = nearest_defender_distance(game, 1, teammate->x, teammate->z);
-        score = forward * 0.7f + space * 0.8f - distance * 0.15f;
+        space = nearest_defender_distance(game, team, teammate->x, teammate->z);
+        score = forward * 0.7f + space * 0.85f - distance * 0.14f;
+        if (game->tactical_ai && fabsf(teammate->z - carrier->z) > 10.0f && forward > 10.0f)
+            score += 4.0f; /* diagonal ball into wing/inside space */
         if (score > best_receiver_score) {
             best_receiver_score = score;
             receiver = player;
         }
     }
 
-    if (receiver >= 0 && t > 0.25f && (pressure < 4.5f || t > 1.4f)) {
-        GamePlayer *target = &game->players[1][receiver];
-        float distance = sqrtf(distance_squared(carrier->x, carrier->z,
-                                                target->x, target->z));
-        int hand = distance <= 13.0f;
-        float speed = hand ? 8.0f + distance * 0.6f : 15.0f + distance * 0.3f;
-        cpu_release_toward(game, game->ball_player, target->x, target->z, speed,
-                           lift_for(distance, speed, 1.1f, hand ? 1.3f : 1.8f),
-                           hand ? GAME_EVENT_HANDPASSED : GAME_EVENT_KICKED);
+    if (receiver >= 0 && t > 0.25f && (pressure < 4.5f || t > 1.3f)) {
+        GamePlayer *target = &game->players[team][receiver];
+        float lead_x = target->x;
+        float lead_z = target->z;
+        float distance;
+        int hand;
+        float speed;
+        if (game->tactical_ai && (target->x - carrier->x) * dir > 10.0f) {
+            lead_x = clampf(target->x + dir * 4.5f, 4.0f, GAME_PITCH_LENGTH - 4.0f);
+            lead_z = clampf(target->z + (target->z < GAME_PITCH_WIDTH * 0.5f ? -1.5f : 1.5f),
+                            4.0f, GAME_PITCH_WIDTH - 4.0f);
+        }
+        distance = sqrtf(distance_squared(carrier->x, carrier->z, lead_x, lead_z));
+        hand = distance <= 13.0f;
+        speed = hand ? 8.0f + distance * 0.6f : 15.5f + distance * 0.3f;
+        cpu_release_toward_team(game, team, game->ball_player, lead_x, lead_z, speed,
+                                lift_for(distance, speed, 1.1f, hand ? 1.3f : 2.1f),
+                                hand ? GAME_EVENT_HANDPASSED : GAME_EVENT_KICKED);
         return;
     }
 
     {
         float target_z = GAME_PITCH_WIDTH * 0.5f +
                          (carrier->z - GAME_PITCH_WIDTH * 0.5f) * 0.35f;
-        float dx = -carrier->x;
+        float dx = target_goal_x - carrier->x;
         float dz = target_z - carrier->z;
         float length = sqrtf(dx * dx + dz * dz);
         if (length > 0.001f) {
@@ -1760,7 +2515,7 @@ static void update_cpu_carrier(GameState *game, float delta_time)
                                 1.0f, GAME_PITCH_WIDTH - 1.0f);
             carrier->movement = step > 0.0f ? 1.0f : 0.0f;
             if (count_steps(game, step)) {
-                award_free(game, 0, carrier->x, carrier->z, GAME_EVENT_FOUR_STEPS);
+                award_free(game, 1 - team, carrier->x, carrier->z, GAME_EVENT_FOUR_STEPS);
                 return;
             }
             if (carrier->action == GAME_ACT_NONE && !game->ball_on_hurley &&
@@ -1822,6 +2577,13 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
         return;
     }
 
+    if (game->use_shared_contracts) {
+        sports_sim_step_ball_flight(delta_time, GAME_BALL_GRAVITY, GAME_BALL_REST,
+                                    &game->ball.x, &game->ball.height, &game->ball.z,
+                                    &game->ball.velocity_x, &game->ball.velocity_y,
+                                    &game->ball.velocity_z, &game->ball.curve,
+                                    &game->ball.in_flight);
+    } else {
     if (was_in_flight && fabsf(game->ball.curve) > 0.001f) {
         float horizontal_speed = sqrtf(
             game->ball.velocity_x * game->ball.velocity_x +
@@ -1890,6 +2652,115 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
         game->ball.velocity_x *= drag;
         game->ball.velocity_z *= drag;
     }
+    }
+
+    /* Rule 4.18 square ball: flag if an attacking player is already inside the
+     * small rectangle when an open-play sliotar enters that rectangle. */
+    {
+        int def;
+        for (def = 0; def < 2; def++) {
+            int att = 1 - def;
+            int now_in = game_in_small_rectangle(def, game->ball.x, game->ball.z);
+            int prev_in = game_in_small_rectangle(def, previous_x, previous_z);
+            if (!now_in) {
+                if (game->square_ball_team == att) game->square_ball_team = -1;
+            } else if (!prev_in && !game->square_ball_set_play) {
+                int p;
+                for (p = 0; p < GAME_TEAM_SIZE; p++) {
+                    if (game->players[att][p].off) continue;
+                    if (game->last_release_team == att && game->last_release_player == p) continue;
+                    if (game_in_small_rectangle(def, game->players[att][p].x,
+                                                game->players[att][p].z)) {
+                        game->square_ball_team = att;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /* #404 shared goal-defence: H-post/crossbar collision and live goalkeeper save. */
+    if ((previous_x < GAME_PITCH_LENGTH && game->ball.x >= GAME_PITCH_LENGTH - 0.35f) ||
+        (previous_x > 0.0f && game->ball.x <= 0.35f)) {
+        int def_team = game->ball.x > previous_x ? 1 : 0;
+        SportsGoalTarget tgt = hurling_goal_target_for(def_team);
+        SportsPostHitKind post_hit = sports_collide_goal_target(
+            &tgt, previous_x, previous_height, previous_z,
+            &game->ball.x, &game->ball.height, &game->ball.z,
+            &game->ball.velocity_x, &game->ball.velocity_y, &game->ball.velocity_z,
+            GAME_BALL_REST, 0.58f);
+        if (post_hit != SPORTS_POST_NONE) {
+            game->penalty_active = 0;
+            game->ball.in_flight = 1;
+            game->event_team = def_team;
+            set_event(game, GAME_EVENT_POST_HIT);
+            if (game->shootout_active &&
+                ((game->shootout_turn == 0 && game->ball.velocity_x < 0.0f) ||
+                 (game->shootout_turn == 1 && game->ball.velocity_x > 0.0f)))
+                game_shootout_advance(game, 0);
+            return;
+        }
+    }
+
+    if (was_in_flight && game->ball_team < 0 && fabsf(game->ball.velocity_x) > 0.5f) {
+        int def_team = game->ball.velocity_x > 0.0f ? 1 : 0;
+        GamePlayer *keeper = &game->players[def_team][0];
+        if (!keeper->off && game->ball_team != def_team) {
+            float kx = keeper->x;
+            int crossed_keeper = def_team == 1 ?
+                (previous_x < kx && game->ball.x >= kx) :
+                (previous_x > kx && game->ball.x <= kx);
+            if (crossed_keeper) {
+                SportsGoalTarget tgt = hurling_goal_target_for(def_team);
+                SportsGoalDefenceInput kin;
+                SportsGoalDefenceDecision kdec;
+                fill_keeper_defence_input(game, def_team, keeper, previous_x, previous_height,
+                                          previous_z, 1, &kin);
+                if (game->penalty_active) {
+                    float shot_side = game->ball.z >= GAME_PITCH_WIDTH * 0.5f ? 1.0f : -1.0f;
+                    kin.reflex = (shot_side == (float)game->keeper_guess) ? 0.85f : 0.15f;
+                }
+                gaelic_keeper_decide(&tgt, &kin, &kdec);
+                if (kdec.will_intercept && kdec.shot.valid &&
+                    (kdec.shot.kind == SPORTS_CROSSING_GOAL ||
+                     kdec.shot.kind == SPORTS_CROSSING_GOAL_POST) &&
+                    kdec.shot.crossing_y <= GAME_CROSSBAR_HEIGHT + 0.15f) {
+                    int was_pen = game->penalty_active;
+                    begin_action(keeper, GAME_ACT_DIVE);
+                    game->penalty_active = 0;
+                    game->last_touch_team = def_team;
+                    game->event_team = def_team;
+                    if (!was_pen && kdec.action == GOAL_DEF_CATCH_SAVE) {
+                        game->ball_team = def_team;
+                        game->ball_player = 0;
+                        game->ball.x = keeper->x;
+                        game->ball.z = keeper->z;
+                        game->ball.height = 1.05f;
+                        game->ball.velocity_x = game->ball.velocity_y = game->ball.velocity_z = 0.0f;
+                        game->ball.in_flight = 0;
+                        game->steps_carried = 0;
+                    } else {
+                        float side = kdec.dive_dir != 0.0f ? kdec.dive_dir :
+                            (def_team == 1 ? 1.0f : -1.0f);
+                        game->ball.x = kx + tgt.inward_dir * 0.65f;
+                        game->ball.height = clampf(kdec.shot.crossing_y, 0.5f, 2.0f);
+                        game->ball.z = clampf(kdec.shot.crossing_z,
+                                              tgt.center_z - tgt.goal_half_width,
+                                              tgt.center_z + tgt.goal_half_width);
+                        game->ball.velocity_x = tgt.inward_dir *
+                            fmaxf(3.5f, fabsf(game->ball.velocity_x) * 0.30f);
+                        game->ball.velocity_z = side * 4.2f;
+                        game->ball.velocity_y = 2.2f;
+                        game->ball.in_flight = 1;
+                    }
+                    set_event(game, was_pen ? GAME_EVENT_PENALTY_SAVED : GAME_EVENT_KEEPER_SAVE);
+                    if (game->shootout_active)
+                        game_shootout_advance(game, 0);
+                    return;
+                }
+            }
+        }
+    }
 
     if ((previous_x < GAME_PITCH_LENGTH && game->ball.x >= GAME_PITCH_LENGTH) ||
         (previous_x > 0.0f && game->ball.x <= 0.0f)) {
@@ -1907,9 +2778,18 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
 
         if (fraction >= 0.0f && fraction <= 1.0f &&
             fabsf(crossing_z - goal_center) <= GAME_GOAL_WIDTH * 0.5f &&
-            crossing_height <= 15.0f) {
+            (game->shootout_active || crossing_height <= 15.0f)) {
             float offset = crossing_z - goal_center;
             game->event_team = scoring_team;
+            if (game->shootout_active) {
+                int scored = (crossing_height <= GAME_CROSSBAR_HEIGHT &&
+                              game->last_release_action != GAME_ACT_HANDPASS) ||
+                             (crossing_height > GAME_CROSSBAR_HEIGHT);
+                set_event(game, crossing_height > GAME_CROSSBAR_HEIGHT ?
+                          GAME_EVENT_POINT : GAME_EVENT_GOAL);
+                game_shootout_advance(game, scored && scoring_team == game->shootout_turn);
+                return;
+            }
             if (crossing_height <= GAME_CROSSBAR_HEIGHT &&
                 game->last_release_action != GAME_ACT_HANDPASS) {
                 if (game->penalty_active &&
@@ -1925,9 +2805,27 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                     set_event(game, GAME_EVENT_PENALTY_SAVED);
                     return;
                 }
+                {
+                    int scorer = (game->last_release_team == scoring_team &&
+                                  game->last_release_player >= 0 &&
+                                  game->last_release_player < GAME_TEAM_SIZE)
+                                     ? game->last_release_player
+                                     : game->team_selected[scoring_team];
+                    if (scorer >= 0 && scorer < GAME_TEAM_SIZE)
+                        game->player_goals[scoring_team][scorer]++;
+                }
                 game->team_goals[scoring_team]++;
                 set_event(game, GAME_EVENT_GOAL);
             } else if (crossing_height > GAME_CROSSBAR_HEIGHT) {
+                {
+                    int scorer = (game->last_release_team == scoring_team &&
+                                  game->last_release_player >= 0 &&
+                                  game->last_release_player < GAME_TEAM_SIZE)
+                                     ? game->last_release_player
+                                     : game->team_selected[scoring_team];
+                    if (scorer >= 0 && scorer < GAME_TEAM_SIZE)
+                        game->player_points[scoring_team][scorer]++;
+                }
                 game->team_points[scoring_team]++;
                 set_event(game, GAME_EVENT_POINT);
             } else {
@@ -1946,6 +2844,11 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
 
     if (game->ball.x < 0.0f || game->ball.x > GAME_PITCH_LENGTH ||
         game->ball.z < 0.0f || game->ball.z > GAME_PITCH_WIDTH) {
+        if (game->shootout_active) {
+            set_event(game, GAME_EVENT_WIDE);
+            game_shootout_advance(game, 0);
+            return;
+        }
         float x_fraction = 2.0f;
         float z_fraction = 2.0f;
         if (game->ball.x < 0.0f || game->ball.x > GAME_PITCH_LENGTH) {
@@ -1979,10 +2882,19 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                 place_restart(game, team, kicker, x, z, GAME_RESTART_65M);
                 set_event(game, GAME_EVENT_65M_FREE);
             } else {
+                game->cpu_wides[1 - defending]++;
                 start_kickout(game, defending);
                 game->event_team = defending;
                 set_event(game, GAME_EVENT_WIDE);
             }
+        }
+        return;
+    }
+    if (game->shootout_active) {
+        if (!game->ball.in_flight && game->ball.height <= GAME_BALL_REST + 0.05f &&
+            game->ball_team < 0 && !game->restart_pending) {
+            set_event(game, GAME_EVENT_WIDE);
+            game_shootout_advance(game, 0);
         }
         return;
     }
@@ -2046,6 +2958,17 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                        GAME_EVENT_KICKOUT_TOUCHED);
             return;
         }
+        if (catcher_team >= 0 &&
+            game->square_ball_team == catcher_team &&
+            game_in_small_rectangle(1 - catcher_team,
+                                    game->players[catcher_team][catcher_player].x,
+                                    game->players[catcher_team][catcher_player].z)) {
+            int def = 1 - catcher_team;
+            float fx = goal_x_of(catcher_team) + (def == 0 ? 13.0f : -13.0f);
+            game->square_ball_team = -1;
+            award_free(game, def, fx, GAME_PITCH_WIDTH * 0.5f, GAME_EVENT_SQUARE_BALL);
+            return;
+        }
         if (catcher_team >= 0 && best_grade != 2 && fabsf(game->ball.velocity_y) > 4.0f) {
             /* mistimed contest on a dropping ball: it spills sideways into a scramble */
             float vx = game->ball.velocity_x, vz = game->ball.velocity_z;
@@ -2102,6 +3025,8 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
             game->kickout_team = -1;
             if (catcher_team == 0)
                 game_select_player(game, catcher_player);
+            else if (game->human_team[1])
+                game->team_selected[1] = catcher_player;
             set_event(game, GAME_EVENT_HIGH_FIELD);
             return;
         }
@@ -2147,7 +3072,8 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                 float contact_z = previous_z +
                     (game->ball.z - previous_z) * fraction;
                 float distance;
-                if (team == 0 && player == game->selected_player &&
+                if (((team == 0 && game->human_team[0] && player == game->selected_player) ||
+                     (team == 1 && game->human_team[1] && player == game->team_selected[1])) &&
                     !pickup_input)
                     continue;
                 distance = distance_squared(member->x, member->z,
@@ -2165,6 +3091,17 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
             }
         }
 
+        if (nearest_team >= 0 &&
+            game->square_ball_team == nearest_team &&
+            game_in_small_rectangle(1 - nearest_team,
+                                    game->players[nearest_team][nearest_player].x,
+                                    game->players[nearest_team][nearest_player].z)) {
+            int def = 1 - nearest_team;
+            float fx = goal_x_of(nearest_team) + (def == 0 ? 13.0f : -13.0f);
+            game->square_ball_team = -1;
+            award_free(game, def, fx, GAME_PITCH_WIDTH * 0.5f, GAME_EVENT_SQUARE_BALL);
+            return;
+        }
         if (nearest_team >= 0) {
             GamePlayer *picker =
                 &game->players[nearest_team][nearest_player];
@@ -2186,7 +3123,11 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
             game->ball.z = contact_z;
             game->pickup_team = nearest_team;
             game->pickup_player = nearest_player;
-            game->pickup_time = PICKUP_ANIMATION_TIME;
+            {
+                int jab = picker->movement > 0.35f;
+                game->pickup_time = jab ? 0.22f : PICKUP_ANIMATION_TIME;
+                game->last_lift_type = jab ? 2 : 1;
+            }
             begin_action(picker, GAME_ACT_PICKUP);
             game->ball.x = picker->x + picker->facing_x * 0.45f;
             game->ball.z = picker->z + picker->facing_z * 0.45f;
@@ -2198,59 +3139,32 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
             game->ball.curve = 0.0f;
             if (nearest_team == 0)
                 game_select_player(game, nearest_player);
+            else if (game->human_team[1])
+                game->team_selected[1] = nearest_player;
         }
     }
 }
 
-void game_update(GameState *game, GameInput input, float delta_time)
+static int step_human_move(GameState *game, int team, int player_idx,
+                           GameInput input, float delta_time)
 {
     GamePlayer *controlled;
     float move_length;
     int busy;
+    int team_has_ball;
+    float own_goal_x = goal_x_of(1 - team);
 
-    if (delta_time <= 0.0f) return;
-    if (delta_time > 0.1f) delta_time = 0.1f;
-
-    if (input.kickout_plan >= 1 && input.kickout_plan <= 3) game->kickout_plan = input.kickout_plan;
-    if (input.press_height >= 1 && input.press_height <= 3) game->press_height = input.press_height - 1;
-    if (game->mark_play_on && game->restart_pending && game->card_time <= 0.0f) {
-        game->mark_clock -= delta_time;
-        if (game->mark_clock <= 0.0f) { game->mark_clock = 0.0f; game->mark_play_on = 0; }
-    }
-    if (game->contest_time > 0.0f) {
-        game->contest_time -= delta_time;
-        if (game->contest_time <= 0.0f) game->contest_grade = 0;
-    }
-    update_stamina(game, &input, delta_time);
-
-    /* A new carrier starts with a fresh hand-carry count. */
-    if (game->ball_team >= 0 && (game->ball_team != game->prev_ball_team ||
-                                 game->ball_player != game->prev_ball_player)) {
-        game->steps_carried = 0;
-        game->step_time = 0.0f;
-        game->ball_on_hurley = 0;
-        game->penalty_active = 0;
-    }
-    game->prev_ball_team = game->ball_team;
-    game->prev_ball_player = game->ball_player;
-    game->assist_target = input.pass_target - 1;
-    if (game->protect_time > 0.0f) game->protect_time -= delta_time;
-    update_discipline(game, delta_time);
-    if (game->restart_pending && game->card_time <= 0.0f) game->restart_time += delta_time;
-    if (game->restart_pending && game->card_time > 0.0f) {
-        input.kick = input.kick_high = input.kick_low = input.kick_long = 0;
-        input.solo = input.handpass = 0;   /* play waits while the referee shows the card */
-    }
-
-    update_actions(game, delta_time);
-    sync_selected_player(game);
-    controlled = &game->players[0][game->selected_player];
+    if (player_idx < 0 || player_idx >= GAME_TEAM_SIZE) return 0;
+    controlled = &game->players[team][player_idx];
+    if (controlled->off) return 0;
     busy = player_busy(controlled);
+    team_has_ball = (game->ball_team == team && game->ball_player == player_idx);
+
     if (controlled->jump_time > 0.0f) {
         controlled->jump_time -= delta_time;
         if (controlled->jump_time < 0.0f) controlled->jump_time = 0.0f;
     }
-    if (input.high_field && !game->has_ball && controlled->jump_time <= 0.0f)
+    if (input.high_field && !team_has_ball && controlled->jump_time <= 0.0f)
         controlled->jump_time = 0.75f;
     move_length = sqrtf(input.move_x * input.move_x + input.move_z * input.move_z);
     if (move_length > 1.0f) {
@@ -2258,15 +3172,14 @@ void game_update(GameState *game, GameInput input, float delta_time)
         input.move_z /= move_length;
         move_length = 1.0f;
     }
-    if (game->pickup_team == 0 &&
-        game->pickup_player == game->selected_player)
-        move_length = 0.0f;
+    if (game->pickup_team == team && game->pickup_player == player_idx)
+        move_length *= (game->last_lift_type == 2) ? 0.55f : 0.0f;
 
-    if (input.jockey && !game->has_ball && game->ball_team == 1 && game->ball_player >= 0 &&
+    if (input.jockey && !team_has_ball && game->ball_team == (1 - team) && game->ball_player >= 0 &&
         !game->restart_pending && !busy) {
         /* shadow the carrier about 2 m goal-side; the stick only shades him across */
-        const GamePlayer *a = &game->players[1][game->ball_player];
-        float gx = 0.0f - a->x, gz = GAME_PITCH_WIDTH * 0.5f - a->z;
+        const GamePlayer *a = &game->players[1 - team][game->ball_player];
+        float gx = own_goal_x - a->x, gz = GAME_PITCH_WIDTH * 0.5f - a->z;
         float gl = sqrtf(gx * gx + gz * gz);
         float tx, tz, dx, dz, d, step, speed;
         if (gl < 0.01f) gl = 0.01f;
@@ -2274,7 +3187,7 @@ void game_update(GameState *game, GameInput input, float delta_time)
         tz = a->z + gz / gl * 2.05f + input.move_z * 1.6f;
         dx = tx - controlled->x; dz = tz - controlled->z;
         d = sqrtf(dx * dx + dz * dz);
-        speed = JOCKEY_SPEED * stamina_scale(controlled);
+        speed = JOCKEY_SPEED * stamina_scale(controlled) * role_speed_scale(game, team, player_idx);
         if (d > 0.35f) {
             step = fminf(speed * delta_time, d);
             controlled->x = clampf(controlled->x + dx / d * step, 1.0f, GAME_PITCH_LENGTH - 1.0f);
@@ -2288,11 +3201,11 @@ void game_update(GameState *game, GameInput input, float delta_time)
     }
     if (move_length > 0.01f) {
         float speed = (input.sprint ? SPRINT_SPEED : PLAYER_SPEED) *
-                      (game->has_ball ? 0.95f : 1.0f) * (busy ? 0.3f : 1.0f) *
-                      stamina_scale(controlled);
+                      (team_has_ball ? 0.95f : 1.0f) * (busy ? 0.3f : 1.0f) *
+                      stamina_scale(controlled) * role_speed_scale(game, team, player_idx);
         controlled->facing_x = input.move_x / move_length;
         controlled->facing_z = input.move_z / move_length;
-        if (game->restart_pending && game->has_ball) {
+        if (game->restart_pending && team_has_ball) {
             controlled->movement = 0.0f;          /* free taker: aim only */
         } else {
             float step = speed * move_length * delta_time;
@@ -2301,44 +3214,40 @@ void game_update(GameState *game, GameInput input, float delta_time)
                                    1.0f, GAME_PITCH_LENGTH - 1.0f);
             controlled->z = clampf(controlled->z + controlled->facing_z * step,
                                    1.0f, GAME_PITCH_WIDTH - 1.0f);
-            if (game->has_ball && count_steps(game, step)) {
-                sync_selected_player(game);
-                award_free(game, 1, controlled->x, controlled->z, GAME_EVENT_FOUR_STEPS);
-                return;
+            if (team_has_ball && count_steps(game, step)) {
+                if (team == 0) sync_selected_player(game);
+                award_free(game, 1 - team, controlled->x, controlled->z, GAME_EVENT_FOUR_STEPS);
+                return 1;
             }
         }
     } else {
         controlled->movement *= 0.2f;
     }
 
-    sync_selected_player(game);
+    if (team == 0) sync_selected_player(game);
+    return 0;
+}
 
-    if (game->restart_pending) {
-        if (game->restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
-        clear_radius(game, game->ball_team, game->ball_player, game->ball.x,
-                     game->ball.z, GAME_KICKOUT_ARC_RADIUS);
-    }
+static int step_human_actions(GameState *game, int team, int player_idx,
+                              GameInput input)
+{
+    GamePlayer *controlled;
+    int busy;
+    int team_has_ball;
+    float opp_goal_x = goal_x_of(team);
 
-    if (game->restart_pending && game->ball_team == 1 && game->restart_time > 0.7f &&
-        !player_busy(&game->players[1][game->ball_player])) {
-        GamePlayer *k = &game->players[1][game->ball_player];
-        if (game->restart_type == GAME_RESTART_FREE && frand01(game) < 0.4f &&
-            game_distance_to_goal(1, k->x, k->z) > 45.0f) {
-            game->restart_pending = 0;            /* CPU takes a quick solo & go */
-            game->restart_type = GAME_RESTART_NONE;
-            game->protect_time = 1.0f;
-            start_solo(game, k);
-            set_event(game, GAME_EVENT_SOLO_AND_GO);
-        } else {
-            cpu_kick_in(game);
-        }
-    }
+    if (player_idx < 0 || player_idx >= GAME_TEAM_SIZE) return 0;
+    controlled = &game->players[team][player_idx];
+    if (controlled->off) return 0;
+    busy = player_busy(controlled);
+    team_has_ball = (game->ball_team == team && game->ball_player == player_idx);
 
     if (game->restart_pending) {
         int solo_go = game->restart_type == GAME_RESTART_FREE && input.solo &&
-                      game->has_ball &&
+                      team_has_ball &&
                       (game->mark_play_on ||
-                       controlled->x < GAME_PITCH_LENGTH - GAME_KICKOUT_LINE);
+                       (team == 0 ? controlled->x < opp_goal_x - GAME_KICKOUT_LINE
+                                  : controlled->x > opp_goal_x + GAME_KICKOUT_LINE));
         if (solo_go) {
             game->restart_pending = 0;            /* Solo & Go: toe-tap and play on */
             game->restart_type = GAME_RESTART_NONE;
@@ -2354,88 +3263,229 @@ void game_update(GameState *game, GameInput input, float delta_time)
         }
     }
 
-    if (game->has_ball && !busy) {
+    if (team_has_ball && !busy) {
         int action = restart_kick_action(game);
         /* power > 0 comes from the 3D frontend (charge bar + aim assist);
-         * power == 0 keeps the original fixed kick values. */
+         * power == 0 keeps the original fixed strike values. */
         int fe = input.power > 0.0f;
         float p = clampf(input.power, 0.0f, 1.0f);
         if (input.kick) {
-            release_ball(game, fe ? 20.0f + 14.0f * p : 30.0f, fe ? 3.5f + 5.0f * p : 3.0f,
-                         input.curve, GAME_EVENT_KICKED, action, fe);
+            release_ball_team(game, team, player_idx,
+                              fe ? 20.0f + 14.0f * p : 30.0f, fe ? 3.5f + 5.0f * p : 3.0f,
+                              input.curve, GAME_EVENT_KICKED, action, fe);
         } else if (input.kick_high) {
-            release_ball(game, 20.0f, 9.0f, input.curve, GAME_EVENT_KICKED, action, fe);
+            release_ball_team(game, team, player_idx, 20.0f, 9.0f, input.curve,
+                              GAME_EVENT_KICKED, action, fe);
         } else if (input.kick_low) {
-            release_ball(game, action == GAME_ACT_GROUND_KICK ? 27.0f : fe ? 30.0f : 34.0f,
-                         action == GAME_ACT_GROUND_KICK ? 0.9f : fe ? 0.8f : -1.0f,
-                         input.curve, GAME_EVENT_KICKED, action, fe);
+            release_ball_team(game, team, player_idx,
+                              action == GAME_ACT_GROUND_KICK ? 27.0f : fe ? 30.0f : 34.0f,
+                              action == GAME_ACT_GROUND_KICK ? 0.9f : fe ? 0.8f : -1.0f,
+                              input.curve, GAME_EVENT_KICKED, action, fe);
         } else if (input.kick_long) {
-            release_ball(game, fe ? 36.0f : 38.0f, fe ? 8.0f : 7.0f, input.curve,
-                         GAME_EVENT_KICKED, action, fe);
+            release_ball_team(game, team, player_idx, fe ? 36.0f : 38.0f, fe ? 8.0f : 7.0f,
+                              input.curve, GAME_EVENT_KICKED, action, fe);
         } else if (input.handpass) {
             /* hand pass: struck with the fist / open hand, never thrown */
-            release_ball(game, 13.0f, 2.0f, 0.0f, GAME_EVENT_HANDPASSED, GAME_ACT_HANDPASS, fe);
+            release_ball_team(game, team, player_idx, 13.0f, 2.0f, 0.0f,
+                              GAME_EVENT_HANDPASSED, GAME_ACT_HANDPASS, fe);
         } else if (input.solo && controlled->action == GAME_ACT_NONE) {
             start_solo(game, controlled);
         }
-    } else if (input.tackle && game->ball_team == 1 && !busy &&
-               controlled->tackle_cooldown <= 0.0f && game->protect_time <= 0.0f &&
-               !game->restart_pending &&
-               distance_squared(controlled->x, controlled->z,
-                                game->ball.x, game->ball.z) <= 2.5f * 2.5f) {
-        float roll;
-        GamePlayer *carrier = &game->players[1][game->ball_player];
-        float bx = controlled->x - carrier->x, bz = controlled->z - carrier->z;
-        float bl = sqrtf(bx * bx + bz * bz);
-        int call = game_tackle_call(carrier->x, carrier->z, carrier->facing_x, carrier->facing_z,
-                                    controlled->x, controlled->z, controlled->facing_x, controlled->facing_z);
-        int heavy = carrier->action == GAME_ACT_SOLO;
-        begin_action(controlled, GAME_ACT_TACKLE);
-        controlled->tackle_cooldown = 0.6f;
-        if (bl < 3.2f && call != GAME_TACKLE_OK) {
-            commit_foul(game, 0, game->selected_player, game->ball_player, GAME_FOUL_TECHNICAL,
-                        carrier->x, carrier->z,
-                        call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
-                                                  : GAME_EVENT_TACKLE_SHOULDER);
-            return;
+    } else if (!team_has_ball && !busy && !game->restart_pending) {
+        int acted = 0;
+        if (game->ball_team < 0 && (input.kick || input.kick_low || input.kick_long)) {
+            if (game->ball.in_flight)
+                acted = attempt_air_or_ground_strike(game, team, player_idx, input, 1);
+            else if (game->ball.height <= 0.45f)
+                acted = attempt_air_or_ground_strike(game, team, player_idx, input, 0);
         }
-        roll = frand01(game);
-        if (roll < 0.20f) {          /* mistimed: foul (sometimes a cynical pull-down / trip) */
-            int foul = pick_cynical_foul(game);
-            if (foul != GAME_FOUL_TECHNICAL) begin_action(controlled, GAME_ACT_TRIP);
-            commit_foul(game, 0, game->selected_player, game->ball_player, foul,
-                        game->ball.x, game->ball.z, GAME_EVENT_FOUL_TACKLE);
-            return;
-        }
-        if (roll < (heavy ? 0.90f : 0.75f)) {         /* clean open-hand flick; bonus on a heavy touch */
-            game->ball_team = 0;
-            game->ball_player = game->selected_player;
-            game->steps_carried = 0;
-            game->ball.velocity_x = 0.0f;
-            game->ball.velocity_z = 0.0f;
-            game->ball.velocity_y = 0.0f;
-            game->last_touch_team = 0;
-            set_event(game, GAME_EVENT_TACKLE);
+        if (!acted && input.tackle && controlled->tackle_cooldown <= 0.0f) {
+            if (attempt_hook_or_block(game, team, player_idx)) return 1;
+            if (game->ball_team == (1 - team) && game->protect_time <= 0.0f &&
+                distance_squared(controlled->x, controlled->z,
+                                 game->ball.x, game->ball.z) <= 2.5f * 2.5f) {
+                float roll;
+                GamePlayer *carrier = &game->players[1 - team][game->ball_player];
+                float bx = controlled->x - carrier->x, bz = controlled->z - carrier->z;
+                float bl = sqrtf(bx * bx + bz * bz);
+                int call = game_tackle_call(carrier->x, carrier->z, carrier->facing_x, carrier->facing_z,
+                                            controlled->x, controlled->z, controlled->facing_x, controlled->facing_z);
+                int heavy = carrier->action == GAME_ACT_SOLO;
+                begin_action(controlled, GAME_ACT_TACKLE);
+                controlled->tackle_cooldown = 0.6f;
+                if (bl < 3.2f && call != GAME_TACKLE_OK) {
+                    commit_foul(game, team, player_idx, game->ball_player, GAME_FOUL_TECHNICAL,
+                                carrier->x, carrier->z,
+                                call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
+                                                          : GAME_EVENT_TACKLE_SHOULDER);
+                    return 1;
+                }
+                roll = frand01(game);
+                if (roll < 0.20f) {          /* mistimed: foul (sometimes a cynical pull-down / trip) */
+                    int foul = pick_cynical_foul(game);
+                    if (foul != GAME_FOUL_TECHNICAL) begin_action(controlled, GAME_ACT_TRIP);
+                    commit_foul(game, team, player_idx, game->ball_player, foul,
+                                game->ball.x, game->ball.z, GAME_EVENT_FOUL_TACKLE);
+                    return 1;
+                }
+                if (roll < (heavy ? 0.90f : 0.75f)) {         /* clean flick; bonus on a heavy touch */
+                    game->ball_team = team;
+                    game->ball_player = player_idx;
+                    game->steps_carried = 0;
+                    game->ball.velocity_x = 0.0f;
+                    game->ball.velocity_z = 0.0f;
+                    game->ball.velocity_y = 0.0f;
+                    game->last_touch_team = team;
+                    set_event(game, GAME_EVENT_TACKLE);
+                }
+            }
         }
     }
 
-    if (input.special && !game->has_ball && !busy && game->selected_player != 0 &&
+    if (input.special && !team_has_ball && !busy && player_idx != 0 &&
         !game->restart_pending && controlled->action == GAME_ACT_NONE) {
-        /* special move: hook or head hit - lands on the contact frame, straight red */
-        begin_action(controlled, frand01(game) < 0.5f ? GAME_ACT_HOOK : GAME_ACT_HEAD_HIT);
+        /* special move: reckless strike/head hit - lands on the contact frame, straight red */
+        begin_action(controlled, GAME_ACT_HEAD_HIT);
         controlled->action_released = 0;
     }
+    return 0;
+}
+
+void game_update_two(GameState *game, const GameInput *home_in,
+                     const GameInput *away_in, float delta_time)
+{
+    GameInput home = home_in ? *home_in : (GameInput){ 0 };
+    GameInput away = away_in ? *away_in : (GameInput){ 0 };
+    int any_pickup;
+
+    if (delta_time <= 0.0f) return;
+    if (delta_time > 0.1f) delta_time = 0.1f;
+
+    game->human_team[0] = (home_in != NULL);
+    game->human_team[1] = (away_in != NULL);
+
+    if (home.kickout_plan >= 1 && home.kickout_plan <= 3) game->kickout_plan = home.kickout_plan;
+    if (home.press_height >= 1 && home.press_height <= 3) game->press_height = home.press_height - 1;
+    if (home.tactical_shape >= 1 && home.tactical_shape <= 3)
+        game_set_tactical_shape(game, 0, home.tactical_shape - 1);
+    if (away_in) {
+        if (away.kickout_plan >= 1 && away.kickout_plan <= 3) game->kickout_plan = away.kickout_plan;
+        if (away.press_height >= 1 && away.press_height <= 3) game->press_height = away.press_height - 1;
+        if (away.tactical_shape >= 1 && away.tactical_shape <= 3)
+            game_set_tactical_shape(game, 1, away.tactical_shape - 1);
+    }
+    if (game->mark_play_on && game->restart_pending && game->card_time <= 0.0f) {
+        game->mark_clock -= delta_time;
+        if (game->mark_clock <= 0.0f) { game->mark_clock = 0.0f; game->mark_play_on = 0; }
+    }
+    if (game->contest_time > 0.0f) {
+        game->contest_time -= delta_time;
+        if (game->contest_time <= 0.0f) game->contest_grade = 0;
+    }
+    update_stamina(game, home_in ? &home : NULL, away_in ? &away : NULL, delta_time);
+
+    /* A new carrier starts with a fresh hand-carry count. */
+    if (game->ball_team >= 0 && (game->ball_team != game->prev_ball_team ||
+                                 game->ball_player != game->prev_ball_player)) {
+        game->steps_carried = 0;
+        game->step_time = 0.0f;
+        game->ball_on_hurley = 0;
+        game->penalty_active = 0;
+    }
+    game->prev_ball_team = game->ball_team;
+    game->prev_ball_player = game->ball_player;
+    game->assist_target = home.pass_target - 1;
+    if (game->protect_time > 0.0f) game->protect_time -= delta_time;
+    update_discipline(game, delta_time);
+    if (game->auto_subs_enabled && game->half >= 2 && !game->shootout_active)
+        game_auto_substitute_tired(game, 1, 0.45f);
+    if (game->restart_pending && game->card_time <= 0.0f) game->restart_time += delta_time;
+    if (game->restart_pending && game->card_time > 0.0f) {
+        home.kick = home.kick_high = home.kick_low = home.kick_long = 0;
+        home.solo = home.handpass = 0;   /* play waits while the referee shows the card */
+        away.kick = away.kick_high = away.kick_low = away.kick_long = 0;
+        away.solo = away.handpass = 0;
+    }
+
+    update_actions(game, delta_time);
+    sync_selected_player(game);
+
+    if (home_in && step_human_move(game, 0, game->selected_player, home, delta_time)) return;
+    if (away_in && step_human_move(game, 1, game->team_selected[1], away, delta_time)) return;
+
+    if (game->throw_in_active) {
+        if (game->ball_team >= 0 ||
+            (!game->ball.in_flight && game->ball.height <= GAME_BALL_REST + 0.08f)) {
+            game->throw_in_active = 0;
+        } else if (game->throw_in_enforce) {
+            int t, i, fouled = -1;
+            for (t = 0; t < 2 && fouled < 0; t++) {
+                for (i = 0; i < GAME_TEAM_SIZE; i++) {
+                    if (game->players[t][i].off || i == 7 || i == 8) continue;
+                    if (game->players[t][i].x > 45.5f && game->players[t][i].x < 94.5f) {
+                        fouled = 1 - t;
+                        break;
+                    }
+                }
+            }
+            if (fouled >= 0) {
+                game->throw_in_active = 0;
+                award_free(game, fouled, GAME_PITCH_LENGTH * 0.5f, GAME_PITCH_WIDTH * 0.5f,
+                           GAME_EVENT_THROW_IN_FOUL);
+                return;
+            }
+        }
+    }
+
+    if (game->restart_pending) {
+        if (game->restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
+        clear_radius(game, game->ball_team, game->ball_player, game->ball.x,
+                     game->ball.z, GAME_KICKOUT_ARC_RADIUS);
+    }
+
+    if (game->restart_pending && game->ball_team >= 0 &&
+        ((game->ball_team == 1 && !away_in) ||
+         (game->tactical_ai && game->ball_team == 0 && !home_in) ||
+         (game->shootout_active && game->ball_team == 0 && !home_in)) &&
+        game->restart_time > 0.7f &&
+        !player_busy(&game->players[game->ball_team][game->ball_player])) {
+        int rteam = game->ball_team;
+        GamePlayer *k = &game->players[rteam][game->ball_player];
+        if (!game->shootout_active && game->restart_type == GAME_RESTART_FREE &&
+            frand01(game) < 0.4f && game_distance_to_goal(rteam, k->x, k->z) > 45.0f) {
+            game->restart_pending = 0;            /* CPU takes a quick solo & go */
+            game->restart_type = GAME_RESTART_NONE;
+            game->protect_time = 1.0f;
+            start_solo(game, k);
+            set_event(game, GAME_EVENT_SOLO_AND_GO);
+        } else {
+            cpu_kick_in(game, rteam);
+        }
+    }
+
+    if (home_in && step_human_actions(game, 0, game->selected_player, home)) return;
+    if (away_in && step_human_actions(game, 1, game->team_selected[1], away)) return;
 
     update_cpu_players(game, delta_time);
 
-    if (game->ball_team == 1 && game->ball_player >= 0) {
-        game->cpu_possession_time += delta_time;
-        update_cpu_carrier(game, delta_time);
+    if (game->ball_team >= 0 && game->ball_player >= 0 &&
+        ((game->ball_team == 1 && !away_in) ||
+         (game->tactical_ai && game->ball_team == 0 && !home_in))) {
+        int cteam = game->ball_team;
+        if (cteam == 1) game->cpu_possession_time += delta_time;
+        else game->cpu_possession_time = 0.0f;
+        game->team_possession_time[cteam] += delta_time;
+        game->team_possession_time[1 - cteam] = 0.0f;
+        update_cpu_carrier_team(game, cteam, delta_time);
     } else {
         game->cpu_possession_time = 0.0f;
+        game->team_possession_time[0] = 0.0f;
+        game->team_possession_time[1] = 0.0f;
     }
 
-    update_ball(game, delta_time, input.pickup);
+    any_pickup = home.pickup || (away_in && away.pickup);
+    update_ball(game, delta_time, any_pickup);
+    if (game->advantage_enabled) update_advantage(game, delta_time);
     update_referee(game, delta_time);
     sync_selected_player(game);
 
@@ -2445,20 +3495,32 @@ void game_update(GameState *game, GameInput input, float delta_time)
     }
 }
 
+int game_step_fixed(GameState *game, const GameInput *home_in,
+                    const GameInput *away_in, float frame_dt, float *accumulator)
+{
+    float local_acc = accumulator ? *accumulator : 0.0f;
+    int dropped = 0;
+    int steps = sports_sim_step_budgeted(&local_acc, frame_dt, 1.0f / 60.0f, 4, 0, &dropped);
+    int i;
+    for (i = 0; i < steps; i++)
+        game_update_two(game, home_in, away_in, 1.0f / 60.0f);
+    if (accumulator) *accumulator = local_acc;
+    return steps;
+}
+
+void game_update(GameState *game, GameInput input, float delta_time)
+{
+    game_update_two(game, &input, NULL, delta_time);
+}
+
 const char *game_team_name(int team_index)
 {
-    if (team_index < 0 || team_index >= GAME_TEAM_COUNT) return "Unknown";
-    return TEAM_NAMES[team_index];
+    return gaa_team_name(team_index);
 }
 
 const char *game_player_role(int player_index)
 {
-    if (player_index == 0) return "Goalkeeper";
-    if (player_index <= 3) return "Full back";
-    if (player_index <= 6) return "Half back";
-    if (player_index <= 8) return "Midfielder";
-    if (player_index <= 11) return "Half forward";
-    return "Full forward";
+    return gaa_player_role(player_index);
 }
 
 const char *game_event_text(GameEvent event)
@@ -2498,6 +3560,133 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_BREAKING_BALL: return "Broke! The high ball spills";
         case GAME_EVENT_TACKLE_BEHIND: return "Free - tackle from behind";
         case GAME_EVENT_TACKLE_SHOULDER: return "Free - over the shoulder";
+        case GAME_EVENT_KEEPER_SAVE: return "Saved by the goalkeeper!";
+        case GAME_EVENT_POST_HIT: return "Off the woodwork!";
+        case GAME_EVENT_SQUARE_BALL: return "Free - square ball (inside small rectangle)";
+        case GAME_EVENT_ADVANTAGE: return "Advantage - play on";
+        case GAME_EVENT_ADVANTAGE_CALLBACK: return "No advantage - back for free";
+        case GAME_EVENT_SUBSTITUTION: return "Substitution - fresh legs on";
+        case GAME_EVENT_BLOOD_SUB: return "Blood sub - temporary replacement";
+        case GAME_EVENT_EXTRA_TIME: return "Level after 70 - Extra Time!";
+        case GAME_EVENT_SHOOTOUT: return "Still level - 65m shootout!";
+        case GAME_EVENT_SHOOTOUT_WIN: return "Shootout winner decided!";
+        case GAME_EVENT_THROW_IN_FOUL: return "Free - early entry at throw-in";
+        case GAME_EVENT_HOOK: return "Hooked! Great hurley work";
+        case GAME_EVENT_BLOCK_DOWN: return "Blocked down on the hurley!";
+        case GAME_EVENT_AIR_BAT: return "Doubled on in mid-air!";
+        case GAME_EVENT_GROUND_PULL: return "First-time ground pull!";
         default: return "";
     }
+}
+
+void game_build_render_snapshot(const GameState *sim, float alpha,
+                                const GaaRenderConfig *cfg,
+                                GaaWeatherMode weather,
+                                float match_clock, float crowd_excite,
+                                GaaRenderSnapshot *out)
+{
+    int t, i;
+    if (!sim || !out) return;
+    gaa_render_snapshot_init(out, GAA_SPORT_HURLING, alpha, weather, cfg);
+    out->match_clock = match_clock;
+    out->half = sim->half;
+    out->home_team = sim->home_team;
+    out->away_team = sim->away_team;
+    for (t = 0; t < 2; t++) {
+        out->team_goals[t] = sim->team_goals[t];
+        out->team_points[t] = sim->team_points[t];
+        out->team_two_pointers[t] = 0;
+        out->selected_player[t] = sim->team_selected[t];
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &sim->players[t][i];
+            GaaRenderPlayerSnapshot *dst = &out->players[t][i];
+            dst->x = p->x;
+            dst->z = p->z;
+            dst->facing_x = p->facing_x;
+            dst->facing_z = p->facing_z;
+            dst->movement = p->movement;
+            dst->jump_time = p->jump_time;
+            dst->action = p->action;
+            dst->action_time = p->action_time;
+            dst->stamina = p->stamina;
+            dst->grass_stain = 0.0f;
+            dst->yellow = p->yellow;
+            dst->black = p->black;
+            dst->off = p->off;
+            dst->selected = (t == 0 && i == sim->selected_player) ||
+                            (sim->human_team[t] && i == sim->team_selected[t]);
+            dst->has_ball = (sim->ball_team == t && sim->ball_player == i);
+        }
+    }
+    out->ball_team = sim->ball_team;
+    out->ball_player = sim->ball_player;
+    out->steps_carried = sim->steps_carried;
+    out->step_ring = game_step_ring(sim);
+    out->restart_pending = sim->restart_pending;
+    out->restart_type = sim->restart_type;
+    out->crowd_excitement = crowd_excite < 0.0f ? 0.0f : (crowd_excite > 1.0f ? 1.0f : crowd_excite);
+    out->ball.x = sim->ball.x;
+    out->ball.z = sim->ball.z;
+    out->ball.height = sim->ball.height;
+    out->ball.vx = sim->ball.velocity_x;
+    out->ball.vz = sim->ball.velocity_z;
+    out->ball.vy = sim->ball.velocity_y;
+    out->ball.in_flight = sim->ball.in_flight;
+    out->ball.on_hurley = sim->ball_on_hurley;
+    out->referee.x = sim->referee.x;
+    out->referee.z = sim->referee.z;
+    out->referee.facing_x = sim->referee.facing_x;
+    out->referee.facing_z = sim->referee.facing_z;
+    out->referee.movement = sim->referee.movement;
+    out->referee.signal = sim->referee.signal;
+    out->referee.signal_time = sim->referee.signal_time;
+    out->referee.signal_dir = sim->referee.signal_dir;
+}
+
+uint32_t game_state_hash(const GameState *game)
+{
+    uint32_t h = 2166136261u;
+    int t, i;
+    if (!game) return h;
+    h = gaa_fnv_i32(h, game->selected_player);
+    h = gaa_fnv_i32(h, game->team_selected[0]);
+    h = gaa_fnv_i32(h, game->team_selected[1]);
+    h = gaa_fnv_i32(h, game->home_team);
+    h = gaa_fnv_i32(h, game->away_team);
+    h = gaa_fnv_i32(h, game->ball_team);
+    h = gaa_fnv_i32(h, game->ball_player);
+    h = gaa_fnv_i32(h, game->team_goals[0]);
+    h = gaa_fnv_i32(h, game->team_goals[1]);
+    h = gaa_fnv_i32(h, game->team_points[0]);
+    h = gaa_fnv_i32(h, game->team_points[1]);
+    h = gaa_fnv_i32(h, game->fouls);
+    h = gaa_fnv_i32(h, game->half);
+    h = gaa_fnv_i32(h, (int)game->event);
+    h = gaa_fnv_i32(h, game->event_team);
+    h = gaa_fnv_i32(h, game->restart_pending);
+    h = gaa_fnv_i32(h, game->restart_type);
+    h = gaa_fnv_i32(h, game->steps_carried);
+    h = gaa_fnv_i32(h, game->ball_on_hurley);
+    h = gaa_fnv_u32(h, game->rng);
+    h = gaa_fnv_f32(h, game->ball.x);
+    h = gaa_fnv_f32(h, game->ball.z);
+    h = gaa_fnv_f32(h, game->ball.height);
+    h = gaa_fnv_f32(h, game->ball.velocity_x);
+    h = gaa_fnv_f32(h, game->ball.velocity_z);
+    h = gaa_fnv_f32(h, game->ball.velocity_y);
+    h = gaa_fnv_i32(h, game->ball.in_flight);
+    for (t = 0; t < 2; t++) {
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &game->players[t][i];
+            h = gaa_fnv_f32(h, p->x);
+            h = gaa_fnv_f32(h, p->z);
+            h = gaa_fnv_f32(h, p->facing_x);
+            h = gaa_fnv_f32(h, p->facing_z);
+            h = gaa_fnv_f32(h, p->stamina);
+            h = gaa_fnv_i32(h, p->action);
+            h = gaa_fnv_f32(h, p->action_time);
+            h = gaa_fnv_i32(h, p->off);
+        }
+    }
+    return h;
 }

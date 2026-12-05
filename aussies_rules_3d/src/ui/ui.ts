@@ -78,6 +78,46 @@ export class Hud {
     }
   }
 
+  setBroadcastOverlay(opts: {
+    replayLabel: string | null;
+    lowerThird: { badge: string; title: string; subtitle: string; accent: string } | null;
+    quarterSummary: { title: string; homeLine: string; awayLine: string } | null;
+  }): void {
+    const rb = document.getElementById('replayBanner');
+    if (rb) {
+      rb.classList.toggle('hidden', !opts.replayLabel);
+      if (opts.replayLabel) rb.textContent = opts.replayLabel;
+    }
+    const lt = document.getElementById('lowerThird');
+    if (lt) {
+      lt.classList.toggle('hidden', !opts.lowerThird);
+      if (opts.lowerThird) {
+        lt.style.borderLeftColor = opts.lowerThird.accent;
+        const badge = document.getElementById('ltBadge');
+        const title = document.getElementById('ltTitle');
+        const sub = document.getElementById('ltSub');
+        if (badge) {
+          badge.textContent = opts.lowerThird.badge;
+          badge.style.background = opts.lowerThird.accent;
+        }
+        if (title) title.textContent = opts.lowerThird.title;
+        if (sub) sub.textContent = opts.lowerThird.subtitle;
+      }
+    }
+    const qs = document.getElementById('quarterSummary');
+    if (qs) {
+      qs.classList.toggle('hidden', !opts.quarterSummary);
+      if (opts.quarterSummary) {
+        const title = document.getElementById('qsTitle');
+        const home = document.getElementById('qsHome');
+        const away = document.getElementById('qsAway');
+        if (title) title.textContent = opts.quarterSummary.title;
+        if (home) home.textContent = opts.quarterSummary.homeLine;
+        if (away) away.textContent = opts.quarterSummary.awayLine;
+      }
+    }
+  }
+
   setPlayer(number: number, name: string, role?: string): void {
     $('playerNum').textContent = `#${number}`;
     $('playerName').textContent = name;
@@ -165,13 +205,13 @@ export class Hud {
 
 // ------------------------------------------------------------------ menus
 
-export type ScreenName = 'title' | 'settings' | 'controls' | 'pause' | 'end' | 'loading';
+export type ScreenName = 'title' | 'settings' | 'controls' | 'season' | 'pause' | 'end' | 'loading';
 
 export class Menus {
   current: ScreenName = 'loading';
 
   show(name: ScreenName | 'none'): void {
-    for (const id of ['title', 'settings', 'controls', 'pause', 'end', 'loading']) {
+    for (const id of ['title', 'settings', 'controls', 'season', 'pause', 'end', 'loading']) {
       $(`screen-${id}`).classList.add('hidden');
     }
     if (name !== 'none') $(`screen-${name}`).classList.remove('hidden');

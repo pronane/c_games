@@ -8,6 +8,9 @@
  * arena-fc Scripts/Core/Animation/; arena-fc CI remains the semantic gate for
  * the C# side.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   MotionDatabase,
@@ -16,8 +19,14 @@ import {
   initialPhase,
   groupWeights,
   NO_CONTACT,
+  parseClipManifest,
 } from '../src/motion';
-import { DIMENSIONS, TIME_TO_CONTACT } from '../src/motion/motionFeatureLayout';
+import { smoothToward, solveTwoBoneIK } from '../src/motion/legIk';
+import { DIMENSIONS, NAMES, SCHEMA_VERSION, TIME_TO_CONTACT, TRAJECTORY_TIMES } from '../src/motion/motionFeatureLayout';
+
+const PARITY_VECTORS = JSON.parse(
+  readFileSync(resolve(__dirname, '../../shared/arena_motion/contracts/parity_vectors.json'), 'utf8'),
+);
 
 function makeDb(rows: unknown[]): unknown {
   return {
@@ -167,21 +176,146 @@ describe('misc engine contracts', () => {
   });
 });
 
+describe('shared cross-language parity vectors', () => {
+  it('matches feature layout, weights, horizons, and schema version boundaries', () => {
+    expect(DIMENSIONS).toBe(PARITY_VECTORS.feature_layout.dimensions);
+    expect(NO_CONTACT).toBe(PARITY_VECTORS.feature_layout.no_contact_sentinel_s);
+    expect(Array.from(TRAJECTORY_TIMES)).toEqual(PARITY_VECTORS.feature_layout.trajectory_times_s);
+    expect(Array.from(NAMES)).toEqual(PARITY_VECTORS.feature_layout.names);
+    expect(Array.from(groupWeights())).toEqual(PARITY_VECTORS.feature_layout.weights);
+    expect(SCHEMA_VERSION).toBe(PARITY_VECTORS.versions.ts_feature_schema_version);
+  });
+
+  it('reproduces every shared buildFeatures vector and documented negative-ttc clamp', () => {
+    for (const c of PARITY_VECTORS.query_cases) {
+      const f = buildFeatures(
+        Float32Array.from(c.foot),
+        c.vx, c.vz, c.yaw_rate,
+        c.desired_vx, c.desired_vz, c.desired_yaw_rate,
+        c.time_to_contact,
+      );
+      expect(f).toHaveLength(DIMENSIONS);
+      f.forEach((v, idx) => expect(Math.abs(v - c.expected[idx])).toBeLessThan(1e-5));
+    }
+
+    const neg = buildFeatures(
+      new Float32Array(8),
+      0, 0, 0, 0, 0, 0,
+      PARITY_VECTORS.negative_ttc_divergence.time_to_contact,
+    );
+    expect(neg[TIME_TO_CONTACT]).toBe(PARITY_VECTORS.negative_ttc_divergence.ts_clamps_to);
+  });
+
+  it('matches smoothToward and solveTwoBoneIK reference outputs', () => {
+    const { approach, negative_dt_guard } = PARITY_VECTORS.smooth_cases;
+    expect(smoothToward(approach.current, approach.target, approach.dt, approach.response))
+      .toBeCloseTo(approach.expected, 5);
+    expect(smoothToward(negative_dt_guard.current, negative_dt_guard.target, negative_dt_guard.dt, negative_dt_guard.response))
+      .toBeCloseTo(negative_dt_guard.expected, 6);
+
+    const ik = PARITY_VECTORS.two_bone_ik_case;
+    const hip = new THREE.Vector3(...ik.root);
+    const calf = new THREE.Vector3(...ik.initial_mid);
+    const foot = new THREE.Vector3(...ik.initial_end);
+    const target = new THREE.Vector3(...ik.target);
+    const forward = new THREE.Vector3(0, 0, 1);
+    solveTwoBoneIK(hip, calf, foot, target, forward);
+    expect(calf.x).toBeCloseTo(ik.expected_mid[0], 5);
+    expect(calf.y).toBeCloseTo(ik.expected_mid[1], 5);
+    expect(calf.z).toBeCloseTo(ik.expected_mid[2], 5);
+    expect(foot.x).toBeCloseTo(ik.expected_end[0], 5);
+    expect(foot.y).toBeCloseTo(ik.expected_end[1], 5);
+    expect(foot.z).toBeCloseTo(ik.expected_end[2], 5);
+  });
+
+  it('rejects unknown clip categories, ball states, and manifest versions cleanly', () => {
+    expect(() => parseClipManifest({
+      version: 99,
+      clips: [],
+    })).toThrow(MotionFormatError);
+    expect(() => parseClipManifest({
+      version: 1,
+      clips: [{
+        id: 'bad', file: 'bad.glb', category: 'UnknownSportAction',
+        duration: 1, loop: true, ball: 'None',
+        contactFraction: -1, transitionEndFraction: 0.9, styleTag: '',
+      }],
+    })).toThrow(MotionFormatError);
+  });
+});
+
 // Opt-in native probe: npm test remains usable without a C toolchain.
-it.skipIf(!process.env.MOTION_CONTRACT_PROBE)('conforms to the native query and search subset', async () => {
+it.skipIf(!process.env.MOTION_CONTRACT_PROBE)('conforms to the native query, search, smooth, and IK contract subset', async () => {
   const { execFileSync } = await import('node:child_process');
   const probe = JSON.parse(execFileSync(process.env.MOTION_CONTRACT_PROBE!, { encoding: 'utf8' }));
-  const f = buildFeatures(Float32Array.from([.1, .2, .3, .4, .5, .6, .7, .8]), 1, 4, .2, 2, 0, .5, .3);
+  expect(probe.api_version).toBe(PARITY_VECTORS.versions.c_api_version);
+  expect(probe.feature_schema_version).toBe(PARITY_VECTORS.versions.c_feature_schema_version);
+  expect(probe.dimensions).toBe(DIMENSIONS);
+  expect(probe.no_contact).toBe(NO_CONTACT);
+  expect(probe.stats).toEqual({ count: 2, ready: 1 });
+
+  const c0 = PARITY_VECTORS.query_cases[0];
+  const f0 = buildFeatures(
+    Float32Array.from(c0.foot),
+    c0.vx, c0.vz, c0.yaw_rate,
+    c0.desired_vx, c0.desired_vz, c0.desired_yaw_rate,
+    c0.time_to_contact,
+  );
   expect(probe.features).toHaveLength(DIMENSIONS);
-  f.forEach((value, i) => expect(Math.abs(value - probe.features[i])).toBeLessThan(1e-5));
+  f0.forEach((value, i) => expect(Math.abs(value - probe.features[i])).toBeLessThan(1e-5));
+
+  const c1 = PARITY_VECTORS.query_cases[1];
+  const f1 = buildFeatures(
+    Float32Array.from(c1.foot),
+    c1.vx, c1.vz, c1.yaw_rate,
+    c1.desired_vx, c1.desired_vz, c1.desired_yaw_rate,
+    c1.time_to_contact,
+  );
+  f1.forEach((value, i) => expect(Math.abs(value - probe.clamped_features[i])).toBeLessThan(1e-5));
+
+  const c2 = PARITY_VECTORS.query_cases[2];
+  const f2 = buildFeatures(
+    Float32Array.from(c2.foot),
+    c2.vx, c2.vz, c2.yaw_rate,
+    c2.desired_vx, c2.desired_vz, c2.desired_yaw_rate,
+    c2.time_to_contact,
+  );
+  f2.forEach((value, i) => expect(Math.abs(value - probe.zero_ttc_features[i])).toBeLessThan(1e-5));
+
+  expect(probe.neg_ttc_ok).toBe(PARITY_VECTORS.negative_ttc_divergence.c_returns_ok);
+
   const next = Array(DIMENSIONS).fill(0);
-  next[9] = 3;
+  next[9] = PARITY_VECTORS.search_case.row1_dim9;
   const db = MotionDatabase.parse(makeDb([row('0', 0, 0), row('1', 0, 0, 'Locomotion', 'None', next)]));
   const features = new Float32Array(DIMENSIONS);
-  features[9] = 2.8;
-  expect(probe.match).toBe(1);
+  features[9] = PARITY_VECTORS.search_case.query_dim9;
+  expect(probe.match).toBe(PARITY_VECTORS.search_case.expected_match_index);
   expect(db.trySearch({ features, category: 'Locomotion', ball: 'None', intent: 'move' })?.row.clipId).toBe(String(probe.match));
-  expect(probe.miss).toBe(-1);
+  expect(probe.miss).toBe(PARITY_VECTORS.search_case.c_miss_sentinel);
   expect(db.trySearch({ features, category: 'Idle', ball: 'None', intent: 'move' })).toBeNull();
-  expect(probe.contact).toBeCloseTo(.5, 6); // Native deadline behavior; not TS clock parity.
+
+  expect(probe.contact).toBeCloseTo(PARITY_VECTORS.action_time_cases.valid.expected_clip_time, 6);
+  expect(probe.invalid_contact).toBe(-1);
+
+  const { approach, negative_dt_guard } = PARITY_VECTORS.smooth_cases;
+  expect(probe.smooth_step).toBeCloseTo(
+    smoothToward(approach.current, approach.target, approach.dt, approach.response),
+    5,
+  );
+  expect(probe.smooth_guard).toBeCloseTo(
+    smoothToward(negative_dt_guard.current, negative_dt_guard.target, negative_dt_guard.dt, negative_dt_guard.response),
+    5,
+  );
+
+  const ik = PARITY_VECTORS.two_bone_ik_case;
+  const hip = new THREE.Vector3(...ik.root);
+  const calf = new THREE.Vector3(...ik.initial_mid);
+  const foot = new THREE.Vector3(...ik.initial_end);
+  solveTwoBoneIK(hip, calf, foot, new THREE.Vector3(...ik.target), new THREE.Vector3(0, 0, 1));
+  expect(probe.ik_mid[0]).toBeCloseTo(calf.x, 5);
+  expect(probe.ik_mid[1]).toBeCloseTo(calf.y, 5);
+  expect(probe.ik_mid[2]).toBeCloseTo(calf.z, 5);
+  expect(probe.ik_end[0]).toBeCloseTo(foot.x, 5);
+  expect(probe.ik_end[1]).toBeCloseTo(foot.y, 5);
+  expect(probe.ik_end[2]).toBeCloseTo(foot.z, 5);
 });

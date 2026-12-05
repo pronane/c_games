@@ -8,7 +8,7 @@ on:
     paths:
       - '.github/workflows/daily-issue-progress.yml'
       - 'reviews/issue-monitor/**'
-      - 'reviews/2026-11-29/issue-inventory-2021.csv'
+      - 'reviews/*/issue-inventory*.csv'
 
 permissions:
   contents: read
@@ -24,18 +24,22 @@ jobs:
       group: issue-progress-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      # Fetch only the three reporting inputs at this run's exact commit. The games
-      # contain large assets and a legacy gitlink without a .gitmodules URL.
-      - name: Read monitor and baseline from the run commit
+      # Fetch only reporting inputs at this run's exact commit, not the large game assets/gitlink.
+      - name: Read monitor and reviewed inventories from the run commit
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          for path in reviews/issue-monitor/{monitor.py,test_monitor.py} reviews/2026-11-29/issue-inventory-2021.csv; do
-            mkdir -p "$(dirname "$path")"
-            gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_SHA" \
-              -H 'Accept: application/vnd.github.raw+json' > "$path"
+          fetch_input() {
+            mkdir -p "$(dirname "$1")"
+            gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=$GITHUB_SHA" \
+              -H 'Accept: application/vnd.github.raw+json' > "$1"
+          }
+          for path in reviews/issue-monitor/{monitor.py,test_monitor.py,reviewed.csv}; do fetch_input "$path"; done
+          tail -n +2 reviews/issue-monitor/reviewed.csv | while IFS=, read -r stamp path; do
+            [[ "$path" =~ ^reviews/[0-9]{4}-[0-9]{2}-[0-9]{2}/issue-inventory(-[0-9]+)?\.csv$ ]]
+            fetch_input "$path"
           done
       - uses: actions/setup-python@v5
         with:
@@ -96,4 +100,4 @@ jobs:
           ARTIFACT_URL: ${{ steps.publish.outputs.artifact-url }}
         run: |
           cat "$RUNNER_TEMP/issue-progress/report.md" >> "$GITHUB_STEP_SUMMARY"
-          printf '\n[Download the inventory, changes and cumulative history](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n[Download per-analysis percentages (progress.csv), inventory, changes and daily history](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"

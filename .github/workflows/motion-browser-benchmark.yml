@@ -1,0 +1,48 @@
+name: Motion browser benchmark
+on:
+  pull_request:
+    paths:
+      - 'aussies_rules_3d/tools/motion-browser/**'
+      - 'aussies_rules_3d/tools/capture_server.cjs'
+      - 'aussies_rules_3d/src/motion/**'
+      - 'aussies_rules_3d/public/assets/afl_motion_features.json'
+      - 'docs/architecture/baselines/motion_authored.c'
+      - 'shared/arena_motion/**'
+      - '.github/workflows/motion-browser-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-motion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y emscripten xvfb xauth libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1
+      - working-directory: aussies_rules_3d
+        run: |
+          npm ci
+          node_modules/.bin/vite build --config tools/motion-browser/vite.config.mjs
+          MOTION_BROWSER_VARIANT=wasm node_modules/.bin/vite build --config tools/motion-browser/vite.config.mjs
+          for variant in ts wasm; do cp public/assets/afl_motion_features.json "build/motion-browser/$variant/corpus.json"; done
+          emcc -O3 -ffp-contract=off -I../shared/arena_motion \
+            ../docs/architecture/baselines/motion_authored.c ../shared/arena_motion/arena_motion.c \
+            --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web \
+            -sEXPORTED_FUNCTIONS=_authored_input,_authored_reset,_authored_add,_authored_weights,_authored_scales,_authored_query \
+            -o build/motion-browser/wasm/motion.mjs
+          { git rev-parse HEAD; uname -a; lscpu; emcc --version; sha256sum public/assets/afl_motion_features.json; } > build/motion-browser/runner.txt
+      - working-directory: aussies_rules_3d
+        run: |
+          rm -f build/motion-browser/report.json
+          timeout 150 xvfb-run -a node_modules/.bin/electron --no-sandbox tools/motion-browser/measure.cjs
+          node -e 'const r = require("./build/motion-browser/report.json"); if (r.runs?.length !== 5 || !r.runs.every(p => p.ts?.queries === 236 && p.wasm?.queries === 236) || !Number.isFinite(r.delta?.gzip)) throw Error("Incomplete browser benchmark report")'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-browser-report
+          path: |
+            aussies_rules_3d/build/motion-browser/report.json
+            aussies_rules_3d/build/motion-browser/runner.txt

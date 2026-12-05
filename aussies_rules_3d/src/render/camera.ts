@@ -50,11 +50,26 @@ export class BroadcastCamera {
   readonly diagnostics = { emergencyCorrections: 0, playerExcluded: false, contextPlayers: 0, contextVisible: 0, landingVisible: false };
   private zoomOffset = 0;
   private zoomIdleT = 0;
+  private entryBiasSeconds = 0;
 
   constructor(camera: THREE.PerspectiveCamera) {
     this.camera = camera;
     this.camera.position.set(-26, 24, FIELD.boundaryB + 23);
     this.lookAt.set(0, 1, 0);
+  }
+
+  /** Restore gameplay controls after the automatic menu director. */
+  beginMatch(): void {
+    // Temporary look-target bias only; no pose/lens snap or simulation warmup.
+    this.entryBiasSeconds = 2;
+    this.view = 'broadcast';
+    this.setMode('broadcast');
+    this.zoomOffset = 0;
+    this.zoomIdleT = 0;
+    this.heldDistance = 0;
+    this.fitHold = 0;
+    this.shotKey = '';
+    this.chaseDir.set(1, 0);
   }
 
   setMode(mode: CameraMode): void {
@@ -93,7 +108,11 @@ export class BroadcastCamera {
     controlled: { x: number; y: number; z: number } | null = null
   ): void {
     const b = state.ball;
+    this.entryBiasSeconds = Math.max(0, this.entryBiasSeconds - dt);
     this.target.set(b.x, Math.max(0, b.y), b.z);
+    // Tighten only as play approaches the camera-side wing. Stay outside
+    // the boundary while avoiding a long view across the foreground benches.
+    const nearWing = THREE.MathUtils.clamp((b.z - 40) / 30, 0, 1);
     const ballSpeed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
     if (ballSpeed > 2) {
       this.chaseDir.set(b.vx, b.vz).normalize();
@@ -191,12 +210,15 @@ export class BroadcastCamera {
       const leadZ = (b.vz ?? 0) * 0.55;
       const o = this.openness;
       this.desired.set(
-        b.x * 0.86 + leadX * 0.6 - 4,
-        13.5 + o * 17 + Math.abs(b.z) * 0.045,
-        Math.max(FIELD.boundaryB + 12, b.z + 24)
+        b.x * (0.86 + nearWing * 0.14) + leadX * 0.6 - 4,
+        13.5 + o * 17 + Math.abs(b.z) * 0.045 - nearWing * 6,
+        Math.max(FIELD.boundaryB + 12 - nearWing * 4, b.z + 24 - nearWing * 12)
       );
+      // Aim slightly infield on the near wing: move foreground bench roofs
+      // toward the lower edge, rather than zooming them up with the action.
+      // Subject fitting below retains priority over this composition bias.
       this.lookAt.lerp(
-        new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ),
+        new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ - nearWing * (6 + 8 * this.entryBiasSeconds / 2)),
         Math.min(1, dt * 2.8)
       );
     }
@@ -225,7 +247,7 @@ export class BroadcastCamera {
     // Far-wing play needs a narrower lens while remaining outside the near
     // touchline. Subject fitting still opens the shot when context requires it.
     const lens = this.mode === 'broadcast' && this.view === 'broadcast'
-      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((16 + this.openness * 8) / range)), 12, 52)
+      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((16 - nearWing * 8 + this.openness * (8 - nearWing * 4)) / range)), 12, 52)
       : 46;
     if (Math.abs(lens - this.camera.fov) > 0.35) {
       this.camera.fov += (lens - this.camera.fov) * (1 - Math.exp(-dt * 1.6));
@@ -248,6 +270,9 @@ export class BroadcastCamera {
     const alpha = 1 - Math.exp(-dt * 3.2);
     this.camera.position.lerp(this.desired, alpha);
     this.renderedAim.lerp(this.lookAt, alpha);
+    // Menu aerial poses may start inside the ground: broadcast owns its side.
+    if (this.mode === 'broadcast' && this.view === 'broadcast')
+      this.camera.position.z = Math.max(this.camera.position.z, FIELD.boundaryB + 8);
     // Recover the same immediate context as the planner after easing;
     // otherwise a moving landing point can leave the rendered frame.
     // Ordinary travel uses the wider predictive planning region above.
@@ -275,5 +300,17 @@ export class BroadcastCamera {
   focusGoal(team: 0 | 1): void {
     void team;
     this.setMode('setShot');
+  }
+
+  /** Apply an instant-replay camera pose directly without touching live sim state. */
+  applyReplayPose(pos: [number, number, number], target: [number, number, number], fovy: number): void {
+    if (Math.abs(fovy - this.camera.fov) > 0.25) {
+      this.camera.fov = fovy;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.set(pos[0], pos[1], pos[2]);
+    this.renderedAim.set(target[0], target[1], target[2]);
+    this.camera.lookAt(this.renderedAim);
+    this.camera.updateMatrixWorld(true);
   }
 }

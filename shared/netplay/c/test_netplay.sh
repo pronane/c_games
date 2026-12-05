@@ -11,3 +11,5 @@ trap 'kill $HUB 2>/dev/null' EXIT
 for i in $(seq 50); do curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 0.1; done
 /tmp/test_netplay "ws://127.0.0.1:$PORT/egyptian"
 /tmp/test_netplay "ws://127.0.0.1:$PORT/turbo"
+/tmp/test_netplay "ws://127.0.0.1:$PORT/hurling" 0 2
+/tmp/test_netplay "ws://127.0.0.1:$PORT/gaelic" 0 2

@@ -600,15 +600,15 @@ public partial class MatchView : Node3D
         float played = Math.Clamp(Engine.State.Clock / (Math.Max(1f, _opts.HalfMinutes) * 120f), 0f, 1f);
         for (int i = 0; i < Rigs.Length; i++)
         {
-            var kit = Rigs[i].Soccer?.KitShader;
-            if (kit == null) continue;
+            var rig = Rigs[i].Soccer;
+            if (rig?.KitShader == null) continue;
             var p = Engine.State.Players[i];
             if (p.Action is "slide" or "tackle" or "dive" or "fall" or "foul" || p.Action.StartsWith("keeper_dive"))
                 _grime[i] = Math.Min(1f, _grime[i] + .12f);
             float dirt = Math.Clamp(played * .35f + _grime[i] * .55f + wet * .2f, 0f, .9f);
-            kit.SetShaderParameter("wet", wet);
-            kit.SetShaderParameter("dirt", dirt);
-            kit.SetShaderParameter("wind", Math.Clamp(_opts.WindSpeed / 14f, 0f, 1f));
+            rig.SetKitParam("wet", wet);
+            rig.SetKitParam("dirt", dirt);
+            rig.SetKitParam("wind", Math.Clamp(_opts.WindSpeed / 14f, 0f, 1f));
         }
     }
     private float[] _grime = new float[64];

@@ -12,10 +12,13 @@
 #define GL_KEEP 0x1E00
 #define GL_REPLACE 0x1E01
 #define GL_NOTEQUAL 0x0205
+#define GL_VENDOR 0x1F00
+#define GL_RENDERER 0x1F01
 GLMIN_API void glEnable(unsigned int cap);
 GLMIN_API void glDisable(unsigned int cap);
 GLMIN_API void glStencilFunc(unsigned int func, int ref, unsigned int mask);
 GLMIN_API void glStencilOp(unsigned int fail, unsigned int zfail, unsigned int zpass);
 GLMIN_API void glClearStencil(int s);
 GLMIN_API void glClear(unsigned int mask);
+GLMIN_API const unsigned char *glGetString(unsigned int name);
 #endif

@@ -20,8 +20,14 @@ Playback aligns the selected contact frame to the existing rules-engine clock; i
 counter is reset immediately when the action starts; its detected contact time
 is used for visual toe contact, **not** as a new gameplay event.
 
-The source GLB's horizontal root motion is stripped. The library's trajectory
-query is therefore not enabled in Gaelic, and no trajectories are fabricated.
+The source GLB's horizontal root motion is stripped (`in_place`). By default,
+Gaelic enables the full 24-dimensional `am_init` weights and builds 0.2/0.4/0.6 s
+trajectory queries via `am_build_features` (`mm_search_trajectory`) for gait
+transitions, without fabricating root trajectories on `in_place` GLB rows (which
+retain zero trajectory features so selection on the shipped GLB stays identical
+while authored-trajectory rows/tests exercise the live path). Pass
+`--no-trajectory-match` to disable trajectory weights (`8..23`) and fall back to
+8-dim foot-only `mm_search` for A/B comparisons.
 Only handpass and solo use the action matcher. Other actions use the ordinary
 selector, which can select one of nine Meshy mappings by default (or the legacy
 clip with `--no-meshy` or a missing optional clip). Startup derives action

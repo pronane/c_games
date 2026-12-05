@@ -37,6 +37,22 @@
       <div id="callout"></div>
       <div id="subcallout"></div>
 
+      <div id="replayBanner" class="hidden">INSTANT REPLAY · 0.50x · Space to skip</div>
+
+      <div id="lowerThird" class="hidden">
+        <span id="ltBadge">GOAL</span>
+        <div class="lt-body">
+          <div id="ltTitle">#1 Player</div>
+          <div id="ltSub">Melbourne · 1.0 (6)</div>
+        </div>
+      </div>
+
+      <div id="quarterSummary" class="hidden">
+        <div id="qsTitle">HALF TIME</div>
+        <div id="qsHome">MELBOURNE  0.0 (0)</div>
+        <div id="qsAway">COLLINGWOOD  0.0 (0)</div>
+      </div>
+
       <div id="playerTag">
         <span id="playerNum">#1</span>
         <span id="playerName">Player</span>
@@ -68,6 +84,7 @@
         <p class="tagline">Real footy. Real 3D. Any device.</p>
         <div class="menu-buttons">
           <button id="btn-play" class="primary">▶ &nbsp;Play Match</button>
+          <button id="btn-season">🏆 &nbsp;Season &amp; Club Creator</button>
           <button id="btn-controls">🎮 &nbsp;Controls</button>
           <button id="btn-settings">⚙ &nbsp;Match Settings</button>
         </div>
@@ -131,6 +148,7 @@
               <li><b>Z / X</b> — bend a set shot</li>
               <li><b>C</b> — cycle camera</li>
               <li><b>V</b> — toggle player markers</li>
+              <li><b>R</b> — instant replay</li>
               <li><b>Esc</b> — pause</li>
             </ul>
           </div>
@@ -176,6 +194,55 @@
           <button id="btn-resume" class="primary">▶ Resume</button>
           <button id="btn-pause-controls">🎮 Controls</button>
           <button id="btn-quit">⏏ Quit to Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-season" class="screen hidden">
+      <div class="panel wide">
+        <h2 id="season-title">Southern Premiership</h2>
+        <p id="season-career" class="season-sub"></p>
+        <div class="season-grid">
+          <div>
+            <h3>Premiership Ladder</h3>
+            <table id="season-ladder">
+              <thead><tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>L</th><th>%</th><th>Pts</th></tr></thead>
+              <tbody id="season-ladder-body"></tbody>
+            </table>
+          </div>
+          <div>
+            <h3>Fictional Club Creator</h3>
+            <label>Club name
+              <input id="club-name" type="text" maxlength="28" value="Southern Cross Rovers" />
+            </label>
+            <label>Primary / Secondary
+              <div class="color-row">
+                <input id="club-primary" type="color" value="#0b2545" />
+                <input id="club-secondary" type="color" value="#ffd23f" />
+                <select id="club-pattern">
+                  <option value="sash">Sash</option>
+                  <option value="vstripes">Vertical Stripes</option>
+                  <option value="hstripes">Hoops</option>
+                  <option value="solid">Solid</option>
+                </select>
+              </div>
+            </label>
+            <label>Competition format
+              <select id="season-mode">
+                <option value="league">Premiership League + Finals</option>
+                <option value="knockout">Knock-Out Cup</option>
+              </select>
+            </label>
+            <div class="menu-buttons compact">
+              <button id="btn-create-club">★ &nbsp;Apply Custom Club</button>
+              <button id="btn-season-reset">↻ &nbsp;New Season</button>
+            </div>
+          </div>
+        </div>
+        <div id="season-next" class="season-next"></div>
+        <div class="menu-buttons">
+          <button id="btn-season-play" class="primary">▶ &nbsp;Play Next Fixture</button>
+          <button id="btn-season-back">Back</button>
         </div>
       </div>
     </div>

@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0.0",
+  "issue": "#641",
+  "quality_tiers": {
+    "laptop": {
+      "gaa_render_tier": "GAA_RENDER_TIER_LAPTOP",
+      "target_fps": 60,
+      "frame_time_budget_ms": 16.67,
+      "render_scale": 0.85,
+      "player_shadow_res_max": 0,
+      "lod1_dist_m": 20.0,
+      "lod2_dist_m": 36.0,
+      "vram_textures_max_mb": 128.0
+    },
+    "broadcast": {
+      "gaa_render_tier": "GAA_RENDER_TIER_BROADCAST",
+      "target_fps": 60,
+      "frame_time_budget_ms": 16.67,
+      "render_scale": 1.0,
+      "player_shadow_res_max": 4096,
+      "lod1_dist_m": 42.0,
+      "lod2_dist_m": 68.0,
+      "vram_textures_max_mb": 256.0
+    },
+    "web": {
+      "target_fps": 60,
+      "frame_time_budget_ms": 16.67,
+      "render_scale": 1.0,
+      "vram_textures_max_mb": 64.0
+    }
+  },
+  "motion_search_budgets": {
+    "c99_ms_per_30_players_max": 0.15,
+    "ts_ms_per_36_players_max": 1.0
+  },
+  "clients": {
+    "gaelic": {
+      "glb": "Gaelic_Football_3d/assets/models/gaelic_player.glb",
+      "parts": "Gaelic_Football_3d/assets/models/gaelic_player.parts",
+      "variant_mode": "parts",
+      "per_player_lod0_max_tris": 45000,
+      "broadcast_35_actors_max_tris": 1600000,
+      "glb_max_mb": 36.0,
+      "animation_buffer_max_mb": 8.0,
+      "embedded_images_max_mb": 12.0,
+      "runtime_textures_dir": "Gaelic_Football_3d/assets/textures",
+      "runtime_textures_max_mb": 4.0
+    },
+    "hurling": {
+      "glb": "Hurling_3d/assets/hurler_squad.glb",
+      "parts": "Hurling_3d/assets/hurler_squad.parts",
+      "variant_mode": "parts",
+      "per_player_lod0_max_tris": 15000,
+      "broadcast_35_actors_max_tris": 525000,
+      "glb_max_mb": 4.0,
+      "animation_buffer_max_mb": 2.0,
+      "embedded_images_max_mb": 2.0,
+      "runtime_textures_dir": "Hurling_3d/assets/textures",
+      "runtime_textures_max_mb": 4.0
+    },
+    "aussie_rules": {
+      "glb": "aussies_rules_3d/public/assets/gaelic_player.glb",
+      "variant_mode": "mesh_prefix",
+      "per_player_lod0_max_tris": 45000,
+      "broadcast_35_actors_max_tris": 1600000,
+      "glb_max_mb": 20.5,
+      "animation_buffer_max_mb": 4.0,
+      "embedded_images_max_mb": 12.0
+    }
+  },
+  "real_device_acceptance": {
+    "software_renderers_disallowed_for_real_device_claims": [
+      "SwiftShader",
+      "llvmpipe",
+      "lavapipe",
+      "Mesa Offscreen",
+      "Xvfb"
+    ],
+    "allowed_acceptance_scopes": [
+      "ci_proxy_verified",
+      "gpu_real_device_verified"
+    ],
+    "required_evidence_fields": [
+      "schema_version",
+      "head_sha",
+      "sport",
+      "renderer_backend",
+      "hardware_tier",
+      "acceptance_scope",
+      "commands",
+      "ci_jobs",
+      "artifacts",
+      "metrics",
+      "before_after",
+      "human_gpu_signoff"
+    ]
+  }
+}

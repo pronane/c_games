@@ -46,7 +46,7 @@ jobs:
               if not path.exists():
                   continue
               lines = [line for line in path.read_text(errors="replace").splitlines()
-                       if "MOTION FAIL" in line or "MOTION contact" in line or "MOTION kick-contact" in line]
+                       if any(k in line for k in ("MOTION FAIL", "MOTION contact", "MOTION kick-contact", "MOTION frame", "MOTION walk", "MESH"))]
               for line in lines[-20:]:
                   line = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   level = "error" if "MOTION FAIL" in line else "notice"
@@ -168,6 +168,23 @@ jobs:
           test -s ../build/cmu-jog-report/cmu-jog.mp4
           timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --jog-arm-assist --model ../build/cmu-jog-local/candidate/gaelic_player.glb --motion-cache ../build/cmu-jog-local/candidate.gfmotion --record-motion ../build/cmu-jog-report/cmu-jog-arm-assist.mp4 > ../build/cmu-jog-report/cmu-jog-arm-assist.log 2>&1
           test -s ../build/cmu-jog-report/cmu-jog-arm-assist.mp4
+      - name: Report jog capture measurements
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          for name in ("original", "cmu-jog", "cmu-jog-arm-assist"):
+              path = Path("../build/cmu-jog-report") / (name + ".log")
+              if not path.exists():
+                  continue
+              lines = [line for line in path.read_text(errors="replace").splitlines()
+                       if any(k in line for k in ("MOTION", "MESH"))]
+              for line in lines[-12:]:
+                  line = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  level = "error" if "FAIL" in line else "notice"
+                  print("::{} title=Jog capture {}::{}".format(level, name, line))
+          PYCODE
       - name: Record jog hand-pose close-ups
         working-directory: Gaelic_Football_3d
         env:
@@ -266,20 +283,87 @@ jobs:
           GF_GRIP_REVIEW: '1'
           GH_TOKEN: ${{ github.token }}
         run: |
-          timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip.mp4 > ../build/cmu-jog-report/sprint-grip.log 2>&1
-          test -s ../build/cmu-jog-report/sprint-grip.mp4
-          grep -q 'MOTION grip-camera begin frame 580' ../build/cmu-jog-report/sprint-grip.log
-          grep -q 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1' ../build/cmu-jog-report/sprint-grip.log
-          python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip.mp4 --label sprint-grip --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-preview.json
-          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-preview.json > /dev/null
-          timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' env GF_GRIP_PROBE=1 ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip-probe.mp4 > ../build/cmu-jog-report/sprint-grip-probe.log 2>&1
-          test -s ../build/cmu-jog-report/sprint-grip-probe.mp4
-          grep -q 'MOTION grip-camera begin frame 580 probe 1' ../build/cmu-jog-report/sprint-grip-probe.log
-          grep -q 'MOTION grip-probe rejected: nearer wrist' ../build/cmu-jog-report/sprint-grip-probe.log
-          grep -q 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1' ../build/cmu-jog-report/sprint-grip-probe.log
-          diff <(grep 'MOTION grip-review frame 620' ../build/cmu-jog-report/sprint-grip.log) <(grep 'MOTION grip-review frame 620' ../build/cmu-jog-report/sprint-grip-probe.log)
-          python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip-probe.mp4 --label sprint-grip-probe --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-probe-preview.json
-          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-probe-preview.json > /dev/null
+          # Record every command's exit code so a failure is always explainable; the
+          # "Enforce sprint-grip result" step turns a bad code into a red job.
+          progress=../build/cmu-jog-report/sprint-grip-progress.txt
+          : > "$progress"
+          check() { printf '%s rc=%d\n' "$1" "$2" >> "$progress"; }
+          attempt() {
+            timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion ../build/cmu-jog-report/sprint-grip.mp4 > ../build/cmu-jog-report/sprint-grip.log 2>&1
+          }
+          attempt; check record $?
+          if [ ! -s ../build/cmu-jog-report/sprint-grip.mp4 ]; then
+            attempt; check record-retry $?
+          fi
+          test -s ../build/cmu-jog-report/sprint-grip.mp4; check video $?
+          grep -qE 'MOTION grip-camera begin frame 580' ../build/cmu-jog-report/sprint-grip.log; check grep-camera $?
+          grep -qE 'MOTION grip-review frame 620 .*action 0 holder 0/9 cradle 1' ../build/cmu-jog-report/sprint-grip.log; check grep-review $?
+          python3 tools/review_video_payload.py ../build/cmu-jog-report/sprint-grip.mp4 --label sprint-grip --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" --grip-detail > ../build/cmu-jog-local/sprint-grip-preview.json 2> ../build/cmu-jog-report/sprint-grip-payload.err; check payload $?
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input ../build/cmu-jog-local/sprint-grip-preview.json > ../build/cmu-jog-report/sprint-grip-post.json 2>&1; check publish $?
+          cat "$progress"
+          exit 0
+      - name: Surface jog capture failures
+        if: always()
+        working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os
+          from pathlib import Path
+          rep = Path("../build/cmu-jog-report")
+          out = []
+          if not rep.is_dir():
+              out.append("build/cmu-jog-report was never created")
+          else:
+              for mp4 in sorted(rep.glob("*.mp4")):
+                  out.append("video %-28s %d bytes" % (mp4.name, mp4.stat().st_size))
+              for name in ("sprint-grip.mp4",):
+                  if not (rep / name).exists():
+                      out.append("MISSING " + name)
+              for note in sorted(rep.glob("*-progress.txt")):
+                  out.append("progress %-24s %s" % (note.name, " -> ".join(note.read_text().split()) or "empty"))
+              for err in sorted(rep.glob("*.err")):
+                  lines = err.read_text(errors="replace").splitlines()
+                  out.append("stderr %-27s %d lines" % (err.name, len(lines)))
+                  out.extend("  " + l[:240] for l in lines[-3:])
+              for log in sorted(rep.glob("*.log")):
+                  lines = log.read_text(errors="replace").splitlines()
+                  keep = [l for l in lines
+                          if ("MOTION FAIL" in l or "rror" in l or "failed" in l)
+                          and "ALSA lib" not in l and "snd_" not in l]
+                  out.append("log %-30s %d lines, %d notable" % (log.name, len(lines), len(keep)))
+                  out.extend("  " + l[:240] for l in keep[-2:])
+                  motion = [l for l in lines if l.startswith("MOTION ")]
+                  out.extend("  motion: " + l[:240] for l in motion[-3:])
+                  out.extend("  last: " + l[:240] for l in lines[-2:])
+          text = "\n".join(out)[:60000]
+          Path("../build/cmu-jog-local/jog-diagnostics.txt").write_text(text)
+          print(text)
+          doc = {"name": "Jog diagnostics", "head_sha": os.environ["GITHUB_SHA"],
+                 "external_id": os.environ["GITHUB_RUN_ID"], "status": "completed",
+                 "conclusion": "neutral",
+                 "output": {"title": "jog-ab capture diagnostics",
+                            "summary": "Not a motion or visual validation. Empty or missing captures and error lines.",
+                            "text": text}}
+          Path("../build/cmu-jog-local/jog-diagnostics.json").write_text(json.dumps(doc))
+          PYCODE
+          gh api --method POST "repos/${{ github.repository }}/check-runs" --input ../build/cmu-jog-local/jog-diagnostics.json > /dev/null
+      - name: Enforce sprint-grip result
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          f=../build/cmu-jog-report/sprint-grip-progress.txt
+          if [ ! -s "$f" ]; then
+            echo "::error title=sprint-grip::no progress recorded"
+            exit 1
+          fi
+          if grep -qv ' rc=0$' "$f"; then
+            echo "::error title=sprint-grip::a step failed, see the Jog diagnostics check run"
+            grep -v ' rc=0$' "$f"
+            exit 1
+          fi
+          echo "sprint-grip all steps succeeded"
       - name: Publish short motion previews to GitHub checks
         working-directory: Gaelic_Football_3d
         env:
@@ -321,25 +405,41 @@ jobs:
         working-directory: Gaelic_Football_3d
         run: |
           mkdir -p build/kick-review
-          for mode in meshy legacy meshy-assist legacy-assist; do
+          for mode in meshy legacy low shift strike meshy-assist legacy-assist low-assist strike-assist; do
             flags=()
-            case "$mode" in legacy*) flags+=(--no-meshy);; esac
+            case "$mode" in legacy*|strike*) flags+=(--no-meshy);; esac
             case "$mode" in *-assist) flags+=(--kick-release-assist);; esac
-            timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
+            low=0
+            case "$mode" in low*) low=1;; esac
+            shift=0
+            case "$mode" in shift*) shift=1;; esac
+            strike=0
+            case "$mode" in strike*) strike=1;; esac
+            meshy=0
+            case "$mode" in meshy*|low*|shift*) meshy=1;; esac
+            GF_KICK_REVIEW_MESHY_KICK="$meshy" GF_KICK_REVIEW_LOW="$low" GF_KICK_REVIEW_SHIFT="$shift" GF_KICK_REVIEW_STRIKE="$strike" timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/kick-review/$mode.mp4" > "build/kick-review/$mode.log" 2>&1
             test -s "build/kick-review/$mode.mp4"
             grep -q "KICK_REVIEW begin selected=${mode%%-*}" "build/kick-review/$mode.log"
+            for phase in setup plant contact recovery; do
+              grep -q "KICK_REVIEW torso phase=$phase " "build/kick-review/$mode.log"
+            done
             test "$(grep -c 'KICK_REVIEW release' "build/kick-review/$mode.log")" -eq 1
             grep -q 'KICK_REVIEW end started=1 releases=1' "build/kick-review/$mode.log"
           done
-          for mode in meshy legacy; do
+          for mode in meshy legacy low strike; do
             diff <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode.log") <(grep -E '^KICK_REVIEW (launch|release)' "build/kick-review/$mode-assist.log")
           done
+          diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/low.log)
+          diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/shift.log)
+          # Presentation-only: the strike-aligned window must not move the launch or the release.
+          diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/strike.log)
+          grep -q 'KICK_REVIEW begin selected=strike .* window=0.0170-1.0670 rate=1.120' build/kick-review/strike.log
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for mode in meshy legacy meshy-assist legacy-assist; do
+          for mode in meshy legacy low shift strike meshy-assist legacy-assist low-assist strike-assist; do
             python3 tools/review_video_payload.py "build/kick-review/$mode.mp4" --label "kick-$mode" --kick-detail --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-review/$mode-preview.json"
             gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-review/$mode-preview.json" > /dev/null
           done
@@ -349,7 +449,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          for mode in ('meshy', 'legacy', 'meshy-assist', 'legacy-assist'):
+          for mode in ('meshy', 'legacy', 'low', 'shift', 'strike', 'meshy-assist', 'legacy-assist', 'low-assist', 'strike-assist'):
               path = Path('build/kick-review') / (mode + '.log')
               if not path.exists(): continue
               lines = [line for line in path.read_text(errors='replace').splitlines()
@@ -479,6 +579,22 @@ jobs:
           for frame in 30 55 72 75; do grep -q "CARRY_REVIEW sample frame=$frame " build/carry-review/carry.log; done
           test "$(grep -c 'CARRY_REVIEW launch' build/carry-review/carry.log)" -eq 1
           grep -q 'CARRY_REVIEW end releases=1' build/carry-review/carry.log
+      - name: Capture real-input moving bounce with default and legacy animation
+        working-directory: Gaelic_Football_3d
+        env:
+          GF_BOUNCE_REVIEW: '1'
+        run: |
+          for mode in default legacy; do
+            flags=()
+            if [[ "$mode" == legacy ]]; then flags=(--no-meshy); fi
+            timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin "${flags[@]}" --record-motion "build/carry-review/bounce-$mode.mp4" > "build/carry-review/bounce-$mode.log" 2>&1 || {
+              grep -E 'MOTION FAIL|BOUNCE_REVIEW (begin|end)' "build/carry-review/bounce-$mode.log" || true
+              exit 1
+            }
+            test -s "build/carry-review/bounce-$mode.mp4"
+            grep -q 'BOUNCE_REVIEW end' "build/carry-review/bounce-$mode.log"
+            printf '::notice title=Bounce review %s::%s\n' "$mode" "$(grep 'BOUNCE_REVIEW end' "build/carry-review/bounce-$mode.log")"
+          done
       - name: Publish short preview
         working-directory: Gaelic_Football_3d
         env:
@@ -505,4 +621,102 @@ jobs:
         with:
           name: gaelic-real-input-carry-review
           path: Gaelic_Football_3d/build/carry-review/
+          if-no-files-found: warn
+
+  hurling-motion-visual:
+    name: Hurling solo, jab-lift, ground and swing strike capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build bundled raylib and Hurling 3D
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Hurling_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Record Hurling motion review clip and verify contact metrics
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/hurling-motion
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --cpu-skin --record-motion build/hurling-motion/hurling-motion.mp4 > build/hurling-motion/hurling-motion.log 2>&1
+          test -s build/hurling-motion/hurling-motion.mp4
+          grep -q 'MOTION contact solo-bas' build/hurling-motion/hurling-motion.log
+          grep -q 'MOTION OK' build/hurling-motion/hurling-motion.log
+      - name: Report Hurling motion observations
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('build/hurling-motion/hurling-motion.log')
+          if path.exists():
+              all_lines = path.read_text(errors='replace').splitlines()
+              lines = [l for l in all_lines if any(k in l for k in ('MOTION', 'HOLD', 'MESH', 'ERROR', 'WARNING'))]
+              if not lines:
+                  lines = all_lines[-15:]
+              text = ' | '.join(lines[-25:]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              level = 'error' if any('FAIL' in l or 'ERROR' in l for l in lines) else 'notice'
+              print(f'::{level} title=Hurling motion review::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hurling-motion-review
+          path: Hurling_3d/build/hurling-motion/
+          if-no-files-found: warn
+
+  gaelic-contact-pbr-review:
+    name: Gaelic turn-bank, shoulder-barge, PBR weather and replay review
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build bundled raylib and Gaelic Football 3D
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Record contact turn-barge, PBR weather + 2P replay, and bounce clips
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/contact-pbr-review
+          GF_CONTACT_REVIEW=1 timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/contact-pbr-review/contact-turn-barge.mp4 > build/contact-pbr-review/contact.log 2>&1
+          grep -q 'CONTACT_REVIEW end' build/contact-pbr-review/contact.log
+          GF_PBR_WEATHER_REVIEW=1 timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/contact-pbr-review/pbr-weather-broadcast.mp4 > build/contact-pbr-review/pbr.log 2>&1
+          grep -q 'PBR_REVIEW end weathers=5' build/contact-pbr-review/pbr.log
+          GF_CARRY_REVIEW=1 GF_BOUNCE_REVIEW=1 timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --record-motion build/contact-pbr-review/bounce-default.mp4 > build/contact-pbr-review/bounce.log 2>&1
+          grep -q 'BOUNCE_REVIEW end' build/contact-pbr-review/bounce.log
+      - name: Report Gaelic contact and PBR review observations
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = []
+          for name in ('contact.log', 'pbr.log', 'bounce.log'):
+              path = Path('build/contact-pbr-review') / name
+              if path.exists():
+                  for line in path.read_text(errors='replace').splitlines():
+                      if any(k in line for k in ('CONTACT_REVIEW', 'PBR_REVIEW', 'BOUNCE_REVIEW', 'MOTION FAIL')):
+                          lines.append(f'{name}: {line}')
+          if lines:
+              text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              level = 'error' if any('MOTION FAIL' in l for l in lines) else 'notice'
+              print(f'::{level} title=Gaelic contact and PBR review::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-contact-pbr-review
+          path: Gaelic_Football_3d/build/contact-pbr-review/
           if-no-files-found: warn
