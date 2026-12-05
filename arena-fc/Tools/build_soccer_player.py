@@ -140,7 +140,10 @@ def conform_to_bind(V, N, J18, W18, tpl_joint, rig_json: dict, log=print):
 # way the sculpt is (weights collapsed 52 -> 18, mesh conformed to the bind pose),
 # so every clip, the motion-matching table and the game code stay as they are.
 # ---------------------------------------------------------------------------
-REALISTIC_SRC = os.path.abspath(os.path.join(ARENA, "..", "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb"))
+# the squad the realistic identities come from; ARENA_SQUAD_SRC points it at another squad GLB (Sprite Forge
+# tools/synth_squad.py writes one with AI-generated people in the slots, v11.51)
+REALISTIC_SRC = os.path.abspath(os.environ.get("ARENA_SQUAD_SRC") or
+                                os.path.join(ARENA, "..", "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb"))
 # five of the nine: short hair, two bearded, a darker skin tone with a beard, an afro (all nine is a 24 MB file)
 REALISTIC_VARIANTS = ("v0", "v1", "v2", "v5", "v6")
 KIT_PARTS = ("jersey", "shorts", "socks", "boots")

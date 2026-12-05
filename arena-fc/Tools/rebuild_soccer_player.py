@@ -36,7 +36,11 @@ def run(*args):
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--src", help="an untailored GLB (default: git %s:arena-fc/Data/models/soccer_player.glb)" % UNTAILORED_REV)
+    ap.add_argument("--squad", help="a squad GLB to take every identity from (ARENA_SQUAD_SRC): Sprite Forge's "
+                    "tools/synth_squad.py output with AI-generated people in v0-v8")
     a = ap.parse_args()
+    if a.squad:
+        os.environ["ARENA_SQUAD_SRC"] = os.path.abspath(a.squad)
     from sforge import tailor as T
     with tempfile.TemporaryDirectory() as td:
         src = a.src
@@ -49,6 +53,10 @@ def main() -> int:
         shutil.copy(GLB, clips)                                  # every clip as it is now
         run("Tools/tailor_soccer_player.py", "--src", src)
         run("Tools/add_identities.py")
+        if a.squad:                                      # the untailored source's own identities, from the squad too
+            have = sorted({nd["name"][:-len("_body")] for nd in T.read_glb(GLB)[0]["nodes"]
+                           if nd.get("name", "").endswith("_body")} - {"v3", "v4", "v7", "v8"})
+            run("Tools/add_identities.py", "--replace", ",".join(have))
         run("Tools/add_lods.py")
         print("\n$ clips_from %s" % clips, flush=True)
         n = T.replace_parts(GLB, GLB, {}, clips_from=clips)
