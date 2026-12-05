@@ -42,15 +42,21 @@ void fragment() {
 	float band = (t.g * 2.0 - 1.0) * facing;
 	vec3 g = grass * (1.0 + mow_contrast * band);
 	// blades: fine multi-scale variation and a micro-normal
+	// #734: each octave fades out once its cells are smaller than about two pixels (px = metres per pixel).
+	// Unfiltered, a 61-per-metre hash and the 28-per-metre micro-normal gave every pixel at broadcast distance
+	// an unrelated value - single-pixel salt and pepper on the grass that shimmered as the camera moved (the grain)
+	float px = max(length(fwidth(world_pos.xz)), 1e-4);
+	float f1 = clamp(2.0 - 7.0 * px * 2.0, 0.0, 1.0), f2 = clamp(2.0 - 23.0 * px * 2.0, 0.0, 1.0);
+	float f3 = clamp(2.0 - 61.0 * px * 2.0, 0.0, 1.0), fm = clamp(2.0 - 28.0 * px * 2.0, 0.0, 1.0);
 	float n1 = cell(world_pos.xz * 7.0), n2 = cell(world_pos.xz * 23.0 + 3.1), n3 = cell(world_pos.xz * 61.0 + 7.7);
-	g *= 1.0 + noise_amount * (-0.07 + 0.05 * n1 + 0.04 * n2 + 0.03 * n3);
+	g *= 1.0 + noise_amount * (0.05 * f1 * (n1 - 0.5) + 0.04 * f2 * (n2 - 0.5) + 0.03 * f3 * (n3 - 0.5));
 	vec2 micro = world_pos.xz * 28.0;
 	float h1 = hash(floor(micro)), h2 = hash(floor(micro + vec2(1.0, 0.0))), h3 = hash(floor(micro + vec2(0.0, 1.0)));
-	NORMAL_MAP = vec3(0.5 + (h2 - h1) * 0.3, 0.5 + (h3 - h1) * 0.3, 1.0);
+	NORMAL_MAP = vec3(0.5 + (h2 - h1) * 0.3 * fm * noise_amount, 0.5 + (h3 - h1) * 0.3 * fm * noise_amount, 1.0);
 	float w = clamp(t.b * wear_amount * 1.6, 0.0, 1.0);
-	g = mix(g, worn * (0.9 + 0.2 * n2), w * 0.75);
+	g = mix(g, worn * (1.0 + 0.2 * f2 * (n2 - 0.5)), w * 0.75);
 	g *= 1.0 - wetness * 0.18;
-	vec3 c = mix(g, paint * (0.94 + 0.06 * n3) * (1.0 - 0.12 * line_soft), smoothstep(0.2, 0.7, lines) * (1.0 - 0.15 * line_soft));
+	vec3 c = mix(g, paint * (0.97 + 0.06 * f3 * (n3 - 0.5)) * (1.0 - 0.12 * line_soft), smoothstep(0.2, 0.7, lines) * (1.0 - 0.15 * line_soft));
 	ALBEDO = c;
 	ROUGHNESS = mix(0.92, 0.38, wetness) + w * 0.05;
 	SPECULAR = mix(0.18, 0.55, wetness);
