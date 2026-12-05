@@ -245,7 +245,7 @@ def face_closeup(P, F, fuv, J, W, bi, tex, path, yaws=(0, 30), size=(420, 520)):
     return path
 
 
-def build(body_photo, portrait, out_root, name, height_m=1.80, tex_res=2048, face_lam=None, log=print):
+def build(body_photo, portrait, out_root, name, height_m=1.80, tex_res=2048, face_lam=None, bake_res=1024, log=print):
     """One synthetic person -> a rigged, textured MakeHuman character (GLB / FBX / OBJ, like `forge.py capture`):
       1 body     the full-body photo through capture PHOTO's fit (silhouette, depth from the priors)
       2 face     MakeHuman's face sliders from the portrait's 468 landmarks (capture_face.fit_face_photo)
@@ -261,8 +261,15 @@ def build(body_photo, portrait, out_root, name, height_m=1.80, tex_res=2048, fac
     f.set_gender(1.0)
     res = f.fit_photo()
     face = CFA.fit_face_photo(f, portrait, log=log, **({"lam": face_lam} if face_lam is not None else {}))
-    tex, cov, st = CT.bake(f, frames=f.frames, res=tex_res, power=2.0, min_facing=0.35, log=log)
-    tex = CP.fill_unseen(f, tex, cov, tex_res, log=log)
+    # the body photo's bake needs ~30 GB at 2048 (several float copies of the atlas per step) and the body photo has
+    # ~1K of real detail anyway: bake at bake_res, upscale, and paint the portrait onto the face at tex_res
+    br = min(bake_res, tex_res)
+    tex, cov, st = CT.bake(f, frames=f.frames, res=br, power=2.0, min_facing=0.35, log=log)
+    tex = CP.fill_unseen(f, tex, cov, br, log=log)
+    if br != tex_res:
+        import numpy as _np
+        from PIL import Image as _Im
+        tex = _np.asarray(_Im.fromarray(tex.astype(_np.uint8)).resize((tex_res, tex_res), _Im.LANCZOS))
     painted = None
     if face is not None:
         tex, painted = CFA.paint_photo(f, tex, None, portrait, log=log, hull_grow=PAINT_HULL_GROW, flat_base=True)
