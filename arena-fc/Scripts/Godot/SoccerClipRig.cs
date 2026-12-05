@@ -114,13 +114,19 @@ public sealed partial class SoccerClipRig : Node3D
     /// <summary>Frames a foot was in the clip's plant window, and of those how many it was locked.</summary>
     public int PlantFrames { get; private set; }
     public int LockedPlantFrames { get; private set; }
+    // Diagnostics (reporting only): plant-window frames the lock missed, by clip and by why -
+    // "stretch" (body outran the pinned foot), "consumed" (waiting after a stretch release) or
+    // "late" (never engaged this window).  Shared across rigs: the gameplay report reads it.
+    public static readonly Dictionary<string, int[]> MissedPlantByClip = new();
+    public static readonly Dictionary<string, int> PlantFramesByClip = new();
+    private static void Bump(Dictionary<string, int> d, string k) => d[k] = d.TryGetValue(k, out int v) ? v + 1 : 1;
     /// <summary>Mean world-space sole speed over every plant-window frame, locked or not (m/s).</summary>
     public float ContractPlantSlide => ContractPlantSlideSamples > 0 ? ContractPlantSlideAccum / ContractPlantSlideSamples : 0f;
     private float ContractPlantSlideAccum;
     private int ContractPlantSlideSamples;
     private struct FootLock
     {
-        public bool Active, Consumed, Releasing, HasMeasured, HasContract;
+        public bool Active, Consumed, Releasing, HasMeasured, HasContract, Restep;
         public Vector3 Anchor, ReleaseFrom, LastSolved, LastMeasured, LastContract;
         public float ReleaseT;
     }
@@ -133,6 +139,15 @@ public sealed partial class SoccerClipRig : Node3D
     public const float MaxLockStretch = .22f;
     /// <summary>Seconds a released foot takes to ease back onto the clip's foot.</summary>
     public const float LockReleaseTime = .12f;
+    /// <summary>A re-planting step (GPU run 5 Dec): when the body outruns a pinned foot inside a
+    /// plant window (an idle player drifting or turning on the spot was the worst case, 53% of
+    /// its plant frames), the foot takes a short lifted step onto the clip's foot and locks
+    /// again, instead of skating on the clip for the rest of the window.</summary>
+    public const float RestepTime = .2f, RestepLift = .055f;
+    /// <summary>On the move the same catch-up is a quick, low one: a running foot that lifts for a
+    /// fifth of a second reads as a hop.  Blended by ground speed between 1 and 3 m/s.</summary>
+    public const float RestepTimeMoving = .09f, RestepLiftMoving = .015f;
+    private float _groundSpeed;
     private Vector3 _prevPelvisPos;
     private bool _hasPrevPelvisPos;
     private Vector3 _groundNormalL = Vector3.Up;
@@ -1212,6 +1227,7 @@ public sealed partial class SoccerClipRig : Node3D
         UpdateLookAt(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
         UpdateReach(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
         UpdateInertialization(dt);
+        _groundSpeed = speed;
         UpdateFootIk(worldPos, yaw, dt);
         StoreInertialPrevPoses(dt);
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
@@ -1611,7 +1627,7 @@ public sealed partial class SoccerClipRig : Node3D
             //    snapping, which is what the slide metric used to count as metres-per-second.
             bool wantLock = contractPlanted && pw >= MotionEngine.PlantEdgeThreshold;
             if (!contractPlanted) fl.Consumed = false;
-            if (wantLock && !fl.Active && !fl.Consumed)
+            if (wantLock && !fl.Active && !fl.Consumed && !fl.Restep)
             {
                 fl.Active = true;
                 fl.Anchor = new Vector3(footWorld.X, groundY + 0.006f, footWorld.Z);
@@ -1623,7 +1639,8 @@ public sealed partial class SoccerClipRig : Node3D
                 if (!wantLock || stretch > MaxLockStretch)
                 {
                     fl.Active = false;
-                    fl.Consumed = wantLock;            // stretched out: wait for the next plant
+                    fl.Consumed = wantLock;            // stretched out: step, then lock again (below)
+                    fl.Restep = wantLock;
                     fl.ReleaseFrom = fl.LastSolved;
                     fl.ReleaseT = 0f;
                     fl.Releasing = true;
@@ -1637,11 +1654,26 @@ public sealed partial class SoccerClipRig : Node3D
             else if (fl.Releasing)
             {
                 fl.ReleaseT += dt;
-                float u = Mathf.Clamp(fl.ReleaseT / LockReleaseTime, 0f, 1f);
+                float mv = Mathf.Clamp((_groundSpeed - 1f) / 2f, 0f, 1f);
+                float stepT = Mathf.Lerp(RestepTime, RestepTimeMoving, mv), stepLift = Mathf.Lerp(RestepLift, RestepLiftMoving, mv);
+                float u = Mathf.Clamp(fl.ReleaseT / (fl.Restep ? stepT : LockReleaseTime), 0f, 1f);
+                float lift = fl.Restep ? stepLift * Mathf.Sin(Mathf.Pi * u) : 0f;     // a step, not a slide
                 u = u * u * (3f - 2f * u);
                 var eased = fl.ReleaseFrom.Lerp(animated, u);
-                target = new Vector3(eased.X, Mathf.Max(eased.Y, groundY + 0.006f), eased.Z);
-                if (u >= 1f) fl.Releasing = false;
+                target = new Vector3(eased.X, Mathf.Max(eased.Y, groundY + 0.006f) + lift, eased.Z);
+                if (u >= 1f)
+                {
+                    fl.Releasing = false;
+                    if (fl.Restep && wantLock)
+                    {
+                        // landed inside the same plant window: plant again where the clip has its foot
+                        fl.Active = true;
+                        fl.Consumed = false;
+                        fl.Anchor = new Vector3(animated.X, groundY + 0.006f, animated.Z);
+                        target = fl.Anchor;
+                    }
+                    fl.Restep = false;
+                }
             }
             else if (height < .18f || footWorld.Y < groundY + 0.035f)
             {
@@ -1682,6 +1714,13 @@ public sealed partial class SoccerClipRig : Node3D
             {
                 PlantFrames++;
                 if (fl.Active) LockedPlantFrames++;
+                string clipKey = _motionState?.RenderClipId is { Length: > 0 } rc ? rc : "?";
+                Bump(PlantFramesByClip, clipKey);
+                if (!fl.Active)
+                {
+                    if (!MissedPlantByClip.TryGetValue(clipKey, out var miss)) MissedPlantByClip[clipKey] = miss = new int[3];
+                    miss[fl.Releasing ? 0 : fl.Consumed ? 1 : 2]++;
+                }
                 if (fl.HasContract && dt > 1e-4f)
                     ContractPlantSlideAccum += new Vector2(correctedWorld.X - fl.LastContract.X, correctedWorld.Z - fl.LastContract.Z).Length() / dt;
                 if (fl.HasContract) ContractPlantSlideSamples++;
