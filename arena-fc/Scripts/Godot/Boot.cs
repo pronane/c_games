@@ -86,6 +86,9 @@ public partial class Boot : Node3D
         RenderProfile.SaturationOverride = F(Value("--qa-sat"));
         RenderProfile.AmbientScale = F(Value("--qa-ambient"));
         RenderProfile.MowOverride = F(Value("--qa-mow"));
+        RenderProfile.TurfNoise = F(Value("--qa-turf-noise"));
+        RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
+        RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
             RenderProfile.GrassOverride = new Color(gr, gg, gb);
         if (Has("--rigshot"))

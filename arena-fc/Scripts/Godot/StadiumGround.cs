@@ -307,6 +307,9 @@ public partial class Stadium
         _turfMat.SetShaderParameter("extent", ext);
         if (RenderProfile.GrassOverride is Color gc) _turfMat.SetShaderParameter("grass", gc);
         if (RenderProfile.MowOverride is float mc) _turfMat.SetShaderParameter("mow_contrast", mc);
+        if (RenderProfile.TurfNoise is float tn) _turfMat.SetShaderParameter("noise_amount", tn);
+        if (RenderProfile.TurfSoftNoise is float ts) _turfMat.SetShaderParameter("soft_noise", ts);
+        if (RenderProfile.TurfLineSoft is float tl) _turfMat.SetShaderParameter("line_soft", tl);
         return new MeshInstance3D
         {
             Name = "Pitch", Mesh = new PlaneMesh { Size = ext * 2f }, MaterialOverride = _turfMat,

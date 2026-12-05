@@ -223,6 +223,8 @@ public static class RenderProfile
     public static Color? GrassOverride;
     /// <summary>--qa-mow X: mowing stripe contrast</summary>
     public static float? MowOverride;
+    /// <summary>--qa-turf-noise X, --qa-soft-noise X, --qa-line-soft X: turf.gdshader noise_amount / soft_noise / line_soft</summary>
+    public static float? TurfNoise, TurfSoftNoise, TurfLineSoft;
 
     /// <summary>Lighting effects and the broadcast colour grade (D3) for the match environment.</summary>
     public static void ApplyEnvironment(Godot.Environment env, string lighting, DirectionalLight3D? sun)
