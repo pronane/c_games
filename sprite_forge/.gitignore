@@ -5,3 +5,5 @@ __pycache__/
 venv/
 .venv/
 .cache/
+# downloaded detector / pose weights (fetched at run time, not shipped)
+sforge/models/2023*/
