@@ -6,6 +6,7 @@ Open **[Actions → Daily issue progress](https://github.com/pronane/c_games/act
 
 - **Complete** = `100 × completed tasks / (completed tasks + open tasks)`. A completed task is a non-epic issue closed as `completed`. Epics/programmes, duplicates and other closures are tracked separately. PRs are activity, not task completions.
 - **Δ vs previous (pp)** is the difference between the current rate and the immediately preceding analysis. **Δ since first (pp)** is the difference from the first measured rate for that project. **Relative change (%)** divides the point change by the previous rate and multiplies by 100; it is undefined if the previous rate was zero. Deltas use the unrounded rates, then round to two decimals. A move from 10% to 12% is **+2 percentage points**, or **+20% relative change**.
+- When an existing issue moves project or changes kind (for example, a completed task is identified as a closed epic), the summary also shows a **classification correction**. It holds the previous inventory and issue states fixed, applies the current owners and kinds, then compares that baseline with the new inventory. This separates reporting changes from issue openings/closures without rewriting the recorded history.
 - **Total** uses pooled task counts, **not the average of project percentages**. A new task or reassignment can lower a rate even if no completed work was undone. A first measurement has no previous delta; a project with zero eligible tasks has no rate. Missing comparisons display `—` (empty numeric cell in the CSV), not 0%. A valid unchanged rate has a 0.00-point delta.
 
 ## How the running record is kept
@@ -18,6 +19,8 @@ Open **[Actions → Daily issue progress](https://github.com/pronane/c_games/act
 - **Read-only:** no daily commits, tracker edits, bot issues or credentials to configure. The workflow uses `GITHUB_TOKEN` and writes only a run summary and artifact.
 
 ## Issue attribution
+
+Use `proj:gaelic-football` for Gaelic Football 3D work, `proj:hurling` for Hurling 3D, and `proj:shared-gaa` for work owned jointly by the two GAA games. The shared GAA row belongs in the total **once**, not once per client. Reusable multi-sport motion tooling stays under `proj:shared-engine`. Add `epic` to umbrella trackers and use GitHub’s native sub-issue links; a written “Parent: #…” reference alone does not establish a relationship.
 
 The monitor paginates GitHub's **issues** connection (both states, no PRs). Every issue is counted once. `proj:` labels take precedence; Shared Sports Engine wins cross-project label ties, and the inventory retains all original labels. Unlabelled `Gaelic:` tickets go to Gaelic Football 3D. Native relations can supply the project and workstream. Without a live label or parent, an explicitly reviewed **unlabelled** assignment from the latest reviewed inventory is retained; a removed project label is not. Unambiguous `M#:` phases can supply a work area. Otherwise items stay `Unclassified` / `Untriaged`, never discarded.
 

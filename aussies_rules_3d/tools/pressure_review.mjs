@@ -1,3 +1,5 @@
+import { menuTransitionDiagnostics } from './menu_transition_diagnostics.mjs';
+import { canopyDiagnostics } from './canopy_diagnostics.mjs';
 import { contextDiagnostics } from './context_diagnostics.mjs';
 /** Scenario-specific evidence checks; never asserts human/visual acceptance. */
 import fs from 'node:fs';
@@ -29,6 +31,8 @@ const contextFailures = states.filter(s => s.camera.contextPlayers > 0 && s.came
 const report = { fixture: last.fixture, frames: states.length, simulationSeconds: last.simulationSeconds,
   wallSeconds: recording.wallSeconds, playbackFps: recording.simulationHz / recording.ticksPerFrame,
   aerialTelemetry: aerial ? 'paired; action timing unavailable; spoil not implemented' : null,
+  menuTransition: menuTransitionDiagnostics(states,Number(process.argv[3] ?? 0)),
+  canopy: canopyDiagnostics(states),
   contextFailureGroups: contextDiagnostics(states),
   contextFailures, landingFailures: states.filter(s => !s.camera.landingVisible).length,
   tackleFunnel: last.tackleFunnel, events: [...events], fail, visualAcceptance: 'pending continuous human review' };

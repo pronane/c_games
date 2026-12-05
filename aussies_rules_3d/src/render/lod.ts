@@ -72,12 +72,49 @@ export function collectLodKits(root: THREE.Object3D): LodKit[] {
 
 export type LodQuality = 'ultra' | 'high' | 'performance';
 
+export interface GraphicsProfile {
+  tier: LodQuality;
+  lodDistances: [number, number];
+  pixelRatioCap: number;
+  shadows: boolean;
+  shadowMapSize: 2048 | 1024 | 512;
+}
+
 /** Switch distances (metres) per quality tier — mirrors `LOD_PLAN['distances_m']` in Sprite Forge. */
 export const LOD_DISTANCES: Record<LodQuality, [number, number]> = {
   ultra: [22, 48],
   high: [16, 36],
   performance: [11, 26],
 };
+
+/** Full runtime graphics profile per tier (#696). */
+export const GRAPHICS_PROFILES: Record<LodQuality, GraphicsProfile> = {
+  ultra: {
+    tier: 'ultra',
+    lodDistances: LOD_DISTANCES.ultra,
+    pixelRatioCap: 2.0,
+    shadows: true,
+    shadowMapSize: 2048,
+  },
+  high: {
+    tier: 'high',
+    lodDistances: LOD_DISTANCES.high,
+    pixelRatioCap: 1.75,
+    shadows: true,
+    shadowMapSize: 1024,
+  },
+  performance: {
+    tier: 'performance',
+    lodDistances: LOD_DISTANCES.performance,
+    pixelRatioCap: 1.0,
+    shadows: false,
+    shadowMapSize: 512,
+  },
+};
+
+export function resolveGraphicsProfile(value: string | undefined): GraphicsProfile {
+  return GRAPHICS_PROFILES[pickLodQuality(value)];
+}
 
 /** Normalise a <select> value to a quality tier (anything unexpected → high). */
 export function pickLodQuality(value: string | undefined): LodQuality {

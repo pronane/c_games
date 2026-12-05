@@ -33,16 +33,18 @@ load or serialize data, choose animations, blend poses or provide IK.
 
 Run the portable and Gaelic adapter tests with `make -C Gaelic_Football_3d test`.
 
+For the full cross-language C99/raylib vs TypeScript/Three.js vs Python contract inventory, schema/API versions, shared parity vectors (`contracts/parity_vectors.json`), and explicit non-integration boundary (updating a C helper here is not automatic browser integration), see `docs/architecture/CROSS_LANGUAGE_MOTION_CONTRACT.md` (#499).
+
 ## Current integration limits
 
-The Gaelic adapter uses foot features to hard-filter the selected gait. For
-handpass and solo it also uses the contact-time feature and action/ball/limb
-filters, with a predicate to reject entries that cannot reach the deadline. Its
-in-place GLB does not contain real root trajectories; no fabricated trajectory
-is passed off as captured motion. The 24-dimensional trajectory query has unit
-tests but is **not live in Gaelic**. The optional v2 cache includes handpass
-and solo entry metadata. More action and trajectory metadata, additional licensed
-clips, and visual/performance validation remain future work. See
+The Gaelic adapter now enables full 24-dimensional `am_init` weights and
+queries 0.2/0.4/0.6 s damped-pursuit trajectories via `am_build_features` and
+`mm_search_trajectory` by default (`--no-trajectory-match` opts out to 8-dim
+foot-only matching for A/B comparison). Its in-place GLB still contains zero
+root trajectories so no fabricated trajectory is passed off as captured motion.
+The optional v3 cache includes handpass and solo entry metadata. Corpus quality
+and provenance gates live in `manifest.py`, `rig_audit.py`,
+`runtime_inventory.py`, and `corpus_audit.py`. See
 `Gaelic_Football_3d/MOTION_MATCHING.md`.
 
 `am_smooth` is a frame-rate-independent exponential scalar approach suitable
@@ -114,3 +116,73 @@ whether an observed clock interval crosses an event and/or its action end.
 Both flags can occur in one update, which helps expose presentation sampling
 risks. The caller supplies the clocks and event semantics; the helper does not
 change simulation, trigger events, or claim a pose was rendered.
+
+### Versioned diagnostics, inertialisation, IK math, paired timing & LOD (#297, #300–#303)
+
+- **Versioned database stats (#297):** `AM_API_VERSION`, `AM_FEATURE_SCHEMA_VERSION`, and `am_database_stats` report row count, finalized flag, scale bounds, and database footprint without exposing internal mutators.
+- **Critically-damped inertialisation (#300):** `am_inertial_start` / `am_inertial_advance` (scalar) and `am_inertial_quat_start` / `am_inertial_quat_advance` (shortest-path `xyzw` unit quaternion) provide C1 velocity-continuous, dt-independent transitions and fail closed on invalid/non-finite inputs.
+- **Analytic two-bone limb IK (#301):** `am_solve_two_bone_ik` computes pole-aligned mid/end joint positions with reach-ratio clamping and collinear-pole fallback; callers own skeleton bone mapping and never write results back to gameplay state.
+- **Paired interaction timing & relative alignment (#302):** `am_paired_sync_eval` and `am_paired_participant_pose` evaluate shared-anchor participant offsets and contact windows while rejecting inactive or missing-partner states.
+- **Animation LOD & culling re-entry (#303):** `am_lod_config_default`, `am_lod_select`, and `am_lod_needs_reentry_blend` provide deterministic hysteresis-bounded LOD selection (`AM_LOD_FULL`, `AM_LOD_REDUCED`, `AM_LOD_CULLED`) and re-entry blend signalling.
+
+### Opt-in real-input capture harness & synchronized trace validator (#622, #623)
+
+- **Capture harness (`capture_harness.h`, `capture_harness.c`, `capture_runner.py`):** Provides deterministic input-replay orchestration (`AMCaptureConfig`, `AMCaptureHooks`, `am_capture_run`), `capture_manifest.json` (`am-capture-manifest-v1`) and `capture_summary.json` (`am-capture-summary-v1`) artifact output, plus reusable POSIX RGBA video pipe helpers (`am_capture_open_video_pipe`, `am_capture_write_rgba`, `am_capture_close_video_pipe`). Scenario inputs, acceptance checks, ball behavior, possession, legality, and animation fallbacks stay strictly client-owned.
+- **Synchronized trace format & validator (`TRACE_SCHEMA.md`, `trace_validator.py`):** Defines `am-sync-trace-v1` keyed by simulation tick (`sim_tick`) and render sample (`sample_id`), keeping authoritative `client_events` separate from rendered `render_samples` pose/prop observations. Validates boundary separation, tick/time alignment, dropped/duplicate sample detection, and event-relative contact timing against client-supplied `expectations`, emitting separate per-mode (`default` vs `fallback`) JSON reports.
+
+### Performance budgets & CI evidence contract (#641)
+
+- **Shared budgets (`budget_targets.json`, `budget_audit.py`):** Gates per-player LOD0 triangle counts, GLB sizes, embedded animation/image payload budgets, runtime texture ceilings, and `shared/gaa/gaa_render_tier.h` tier parameters across `Gaelic_Football_3d`, `Hurling_3d`, and `aussies_rules_3d`.
+- **Real-device acceptance & PR evidence (`docs/architecture/CI_EVIDENCE_CONTRACT.md`):** Distinguishes `ci_proxy_verified` (headless/SwiftShader/deterministic checks) from `gpu_real_device_verified` (requiring real hardware sign-off) and validates PR evidence JSON via `python3 shared/arena_motion/budget_audit.py --validate-evidence <file>`.
+
+
+### Capture failure evidence (#636 follow-up)
+
+`capture_runner.run_capture_job` treats a supplied `trace_path` as required:
+missing or empty files fail even if the client exits zero. Omitting the argument
+still supports log-only commands. An existing manifest must be a JSON object with
+boolean `acceptance_passed: true`; malformed manifests fail rather than throwing
+away the job result. A timeout returns code124 with `timed_out: true`, partial
+stdout/stderr and structured errors; launch errors return127. The CLI writes a
+requested summary for these failures and exits nonzero.
+
+```
+python3 shared/arena_motion/tests/test_capture_failures.py
+```
+
+This checks artifact existence, not trace validity or freshness. Call the shared
+trace validator separately and use a fresh artifact directory per client/mode/run.
+Scenario rules, contacts, animation fallback and normal gameplay remain unchanged.
+
+Live smoke can be required with `AM_CAPTURE_REQUIRE_LIVE=1` (missing binaries then
+fail, rather than skip). `AM_CAPTURE_TEST_OUTPUT=/fresh/empty/path` retains the four
+Gaelic/Hurling default/fallback trace, manifest, log and validation report sets.
+The directory must be empty to avoid accepting previous-run artifacts. Without
+that variable the existing temporary-directory behaviour is preserved. Gaelic
+motion CI builds both clients, requires this smoke, and archives
+`shared-capture-default-fallback` with exact-head provenance and metric notices.
+This remains headless `ci_proxy_verified` evidence, not GPU/human sign-off.
+
+### Current programme routing
+
+Live issue resync: #635 is the programme; #634, #636 and #641 are now closed.
+#645 is the trajectory/corpus/Meshy–Sprite Forge export workstream, feeding
+#637/#638 and #639:
+- `am_extract_root_trajectory` / `am_build_clip_features` (`arena_motion.h`) extract
+  24-dim `facing_root_xz` root trajectories for `authored_planar` clips while
+  keeping `in_place` clips strictly zeroed (never fabricated); `Gaelic_Football_3d`
+  uses this path in `buildMotionDatabase()`.
+- `manifest.py` extracts and validates `root_trajectory` across all 101 clips in
+  `manifests/*.manifest.json`, and `corpus_audit.py --json` enforces trajectory,
+  contact, `LicenseRef-Owned-Meshy` provenance, GLB, and LOD/budget gates across
+  Gaelic, Hurling, Aussie Rules, and Rugby.
+- `docs/architecture/MOTION_EXPORT_PIPELINE.md` and
+  `tests/test_sprite_forge_export_alignment.py` document and verify the offline
+  Sprite Forge / Meshy -> GLB + manifest export alignment path.
+#647 is the focused capture-failure hardening follow-up, not an asset-generation/trajectory PR.
+
+Trace validation rejects non-finite numeric values anywhere in the input,
+including joint positions, times and client thresholds. Python accepts NaN and
+Infinity when decoding JSON; they must not bypass timing/distance comparisons.
+Failure reports remain serializable as strict JSON. No schema version change,
+threshold relaxation, fabricated observations or production fallback changes.

@@ -15,7 +15,7 @@ typedef void (*CommentaryHook)(const char *line, int event, void *user);
 static CommentaryHook gf_commentary_hook = NULL;
 static void *gf_commentary_user = NULL;
 
-enum { SND_WHISTLE, SND_WHISTLE_LONG, SND_WHISTLE_DOUBLE, SND_ROAR, SND_CHEER, SND_GROAN, SND_KICK, SND_HANDPASS, SND_THUD, SND_OOH, SND_COUNT };
+enum { SND_WHISTLE, SND_WHISTLE_LONG, SND_WHISTLE_DOUBLE, SND_ROAR, SND_CHEER, SND_GROAN, SND_KICK, SND_HANDPASS, SND_THUD, SND_OOH, SND_HURLEY_CLASH, SND_NET_RATTLE, SND_ASH_CRACK, SND_COUNT };
 typedef struct { float *data; int len; } SfxBuf;
 static SfxBuf sfxBuf[SND_COUNT];
 typedef struct { int snd, pos; float gain; } Voice;
@@ -78,6 +78,53 @@ static SfxBuf synthThump(float f0, float dur, float noise)
     return b;
 }
 
+/* Sharp ash-on-ash crack + ringing wood resonance for hooks, blocks & air-bats. */
+static SfxBuf synthHurleyClash(void)
+{
+    SfxBuf b = sfxAlloc(0.16f);
+    float p1 = 0, p2 = 0;
+    for (int i = 0; i < b.len; i++) {
+        float t = (float)i / SFX_RATE;
+        p1 += 2 * PI * 420.0f / SFX_RATE;
+        p2 += 2 * PI * 1180.0f / SFX_RATE;
+        float crack = expf(-t * 140.0f) * frand() * 0.95f;
+        float ring = expf(-t * 34.0f) * (0.55f * sinf(p1) + 0.35f * sinf(p2));
+        b.data[i] = crack + ring;
+    }
+    return b;
+}
+
+/* Crisp seasoned-ash strike resonance + sliotar zip. */
+static SfxBuf synthAshCrack(void)
+{
+    SfxBuf b = sfxAlloc(0.14f);
+    float p1 = 0, p2 = 0;
+    for (int i = 0; i < b.len; i++) {
+        float t = (float)i / SFX_RATE;
+        p1 += 2 * PI * 540.0f / SFX_RATE;
+        p2 += 2 * PI * 1490.0f / SFX_RATE;
+        float snap = expf(-t * 180.0f) * frand() * 1.15f;
+        float body = expf(-t * 42.0f) * (0.48f * sinf(p1) + 0.32f * sinf(p2));
+        b.data[i] = snap + body;
+    }
+    return b;
+}
+
+/* Nylon goal net snap and shudder when a goal hits the back of the net. */
+static SfxBuf synthNetRattle(void)
+{
+    SfxBuf b = sfxAlloc(0.55f);
+    float lp = 0.0f;
+    for (int i = 0; i < b.len; i++) {
+        float t = (float)i / SFX_RATE;
+        float env = expf(-t * 5.8f) * (0.65f + 0.35f * sinf(2 * PI * 16.0f * t));
+        float n = frand();
+        lp += (n - lp) * 0.24f;
+        b.data[i] = env * (lp * 0.85f + n * expf(-t * 35.0f) * 0.55f);
+    }
+    return b;
+}
+
 static void sfxPlay(int snd, float gain)
 {
     if (!sfxBuf[snd].data) return;
@@ -98,11 +145,12 @@ static void sfxMix(float *out, int n, float dt)
         float bed = (lp2 - lp3) * 2.6f;
         murmurT += 1.0f / SFX_RATE;
         float swell = 0.8f + 0.2f * sinf(murmurT * 0.7f) * sinf(murmurT * 0.23f + 1.0f);
-        /* faint chant pulse when the crowd is up */
+        /* layered crowd chant pulse & vocal swell when the Hill is up */
         chantPhase += 2 * PI * 1.9f / SFX_RATE;
-        float chant = crowdLevel > 0.45f ? (0.5f + 0.5f * sinf(chantPhase)) * (crowdLevel - 0.45f) : 0.0f;
+        float chant = crowdLevel > 0.36f ? (0.5f + 0.5f * sinf(chantPhase)) * (crowdLevel - 0.36f) : 0.0f;
+        float chantTone = crowdLevel > 0.42f ? sinf(chantPhase * 118.0f) * 0.06f * (crowdLevel - 0.42f) : 0.0f;
         bp1 += (w - bp1) * 0.3f; bp2 += (bp1 - bp2) * 0.3f;
-        float s = bed * crowdLevel * swell * 0.55f + (bp1 - bp2) * chant * 0.25f;
+        float s = bed * crowdLevel * swell * 0.55f + (bp1 - bp2) * chant * 0.32f + chantTone;
         for (int v = 0; v < SFX_VOICES; v++) {
             Voice *vo = &voices[v];
             if (vo->snd < 0) continue;
@@ -126,6 +174,9 @@ static void sfxInit(int openDevice)
     sfxBuf[SND_KICK] = synthThump(95.0f, 0.18f, 0.6f);
     sfxBuf[SND_HANDPASS] = synthThump(180.0f, 0.09f, 0.9f);
     sfxBuf[SND_THUD] = synthThump(70.0f, 0.25f, 0.3f);
+    sfxBuf[SND_HURLEY_CLASH] = synthHurleyClash();
+    sfxBuf[SND_NET_RATTLE] = synthNetRattle();
+    sfxBuf[SND_ASH_CRACK] = synthAshCrack();
     if (!openDevice) return;
     InitAudioDevice();
     if (!IsAudioDeviceReady()) { TraceLog(LOG_WARNING, "GAME: no audio device - running silent"); return; }

@@ -1,5 +1,5 @@
 {
-  "_doc": "Graphics benchmark rules (Tools/graphics_benchmark.py compare). 'fc' is an estimate of what an FC 25-class console football game ships (EA does not publish exact figures): it shows how far off we are, it does not fail the job. A change fails if a metric gets worse than its base by more than 'tolerance' (absolute) or 'tolerance_pct' (relative). higher_is_better defaults to true. The broadcast and shoulder shots are staged (--freeze-sim holds the kick-off line-up), so they change only when the graphics do; two runs differ by under 1% on every image metric.",
+  "_doc": "Graphics benchmark rules (Tools/graphics_benchmark.py compare). 'fc' is an estimate of what an FC 25-class console football game ships (EA does not publish exact figures): it shows how far off we are, it does not fail the job. A change fails if a metric gets worse than its base by more than 'tolerance' (absolute) or 'tolerance_pct' (relative). higher_is_better defaults to true. The broadcast and shoulder shots are staged (--freeze-sim holds the kick-off line-up), so they change only when the graphics do; two runs differ by under 1% on every image metric. Detail is the Laplacian variance after a 3x3 median (single-pixel speckle removed, #547); speckle_pct is the share of pixels more than 18 levels off their 3x3 median. The compare job re-measures the base shots with the head's tool (restamp), so both sides use the same metric.",
   "metrics": {
     "Player model (from the GLB)": {
       "model.player_tris_lod0_median": {
@@ -51,7 +51,7 @@
         "tolerance_pct": 10
       },
       "shots.broadcast.image.detail": {
-        "label": "fine detail (Laplacian variance)",
+        "label": "fine detail (speckle removed) (Laplacian variance)",
         "tolerance_pct": 15
       },
       "shots.broadcast.image.dynamic_range": {
@@ -83,12 +83,17 @@
         "tolerance_pct": 10
       },
       "shots.close.image.detail": {
-        "label": "fine detail",
+        "label": "fine detail (speckle removed)",
         "tolerance_pct": 15
       },
       "shots.close.image.dynamic_range": {
         "label": "dynamic range",
         "tolerance_pct": 10
+      },
+      "shots.close.image.speckle_pct": {
+        "label": "speckle and shimmer (% of pixels)",
+        "higher_is_better": false,
+        "tolerance": 0.08
       }
     },
     "Player and face close-ups": {
@@ -97,16 +102,26 @@
         "tolerance_pct": 10
       },
       "shots.player.image.detail": {
-        "label": "player: fine detail",
+        "label": "player: fine detail (speckle removed)",
         "tolerance_pct": 15
       },
       "shots.face.image.detail": {
-        "label": "face: fine detail (skin, hair, eyes)",
+        "label": "face: fine detail (speckle removed) (skin, hair, eyes)",
         "tolerance_pct": 15
       },
       "shots.face.image.dynamic_range": {
         "label": "face: dynamic range",
         "tolerance_pct": 10
+      },
+      "shots.player.image.speckle_pct": {
+        "label": "skin and hair speckle, player (% of pixels)",
+        "higher_is_better": false,
+        "tolerance": 0.08
+      },
+      "shots.face.image.speckle_pct": {
+        "label": "skin and hair speckle, face (% of pixels)",
+        "higher_is_better": false,
+        "tolerance": 0.08
       }
     }
   }

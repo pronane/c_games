@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": "1.0.0",
+  "title": "Sprite Forge atlas.json",
+  "type": "object",
+  "required": ["name", "frame_width", "frame_height", "moves"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "frame_width": { "type": "integer", "minimum": 1 },
+    "frame_height": { "type": "integer", "minimum": 1 },
+    "moves": { "type": "object" }
+  }
+}

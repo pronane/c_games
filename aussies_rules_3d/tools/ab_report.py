@@ -6,8 +6,8 @@ tools/out/gaelic_player.lod.glb (the skinlod bake) and prints a markdown
 comparison table. Writes machine-readable JSON to tools/out/ab_report.json.
 
 Exit code: 1 if the candidate breaks the squad contract (skins / joints /
-clips / nine looks / kit parts / clip parity / LOD material parity) — the CI
-workflow turns that red. Everything else is reported, not gated.
+clips / required runtime clips / nine looks / kit parts / clip parity / LOD
+material parity) — the CI workflow turns that red.
 
     python3 tools/ab_report.py [original.glb] [lod.glb]
 """
@@ -19,13 +19,17 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+DEFAULT_ORIG = os.path.join(ROOT, "public", "assets", "gaelic_player.glb")
+DEFAULT_CAND = os.path.join(ROOT, "tools", "out", "gaelic_player.lod.glb")
+DEFAULT_MANIFEST = os.path.join(ROOT, "public", "assets", "afl_motion.json")
 
 BASE_PARTS = ["body", "jersey", "shorts", "socks", "boots", "eyes", "lashes", "brows", "hair", "hairinner",
               "facialhair", "beardshell0", "beardshell1"]
 
 
 def read_glb(path: str):
-    d = open(path, "rb").read()
+    with open(path, "rb") as fh:
+        d = fh.read()
     assert d[:4] == b"glTF", "not a GLB: %s" % path
     L = struct.unpack("<I", d[12:16])[0]
     j = json.loads(d[20:20 + L])
@@ -47,7 +51,7 @@ def tris_of_mesh(j, mi: int) -> int:
 def summarize(path: str) -> dict:
     j, buf, raw = read_glb(path)
     node_tris = {}
-    for i, nd in enumerate(j["nodes"]):
+    for nd in j["nodes"]:
         if "mesh" in nd:
             node_tris[nd.get("name", "")] = tris_of_mesh(j, nd["mesh"])
     base_tris = sum(t for n, t in node_tris.items() if "_lod" not in n)
@@ -63,8 +67,14 @@ def summarize(path: str) -> dict:
             "full": sum(t for n, t in node_tris.items() if n.startswith(pre)),
         }
     clips = sorted(a.get("name") for a in j.get("animations", []))
+    clip_samples = {}
+    accs = j.get("accessors", [])
+    for an in j.get("animations", []):
+        name = an.get("name")
+        if name:
+            clip_samples[name] = max((accs[s["input"]]["count"] for s in an.get("samplers", [])), default=0)
     mat_of = {}
-    for i, nd in enumerate(j["nodes"]):
+    for nd in j["nodes"]:
         if "mesh" in nd:
             mat_of[nd.get("name", "")] = j["meshes"][nd["mesh"]]["primitives"][0].get("material")
     return {
@@ -79,6 +89,7 @@ def summarize(path: str) -> dict:
         "skins": len(j.get("skins", [])),
         "joints": len(j["skins"][0]["joints"]) if j.get("skins") else 0,
         "clips": clips,
+        "clip_samples": clip_samples,
         "tris_base": base_tris,
         "tris_lod1": lod1_tris,
         "tris_lod2": lod2_tris,
@@ -89,15 +100,8 @@ def summarize(path: str) -> dict:
     }
 
 
-def fmt(n: int) -> str:
-    return format(n, ",")
-
-
-def main() -> int:
-    orig = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "public", "assets", "gaelic_player.glb")
-    cand = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "tools", "out", "gaelic_player.lod.glb")
+def evaluate(orig: str = DEFAULT_ORIG, cand: str = DEFAULT_CAND, manifest_path: str | None = DEFAULT_MANIFEST) -> dict:
     a, b = summarize(orig), summarize(cand)
-
     failures, notes = [], []
 
     # ---- hard contract gates
@@ -108,11 +112,28 @@ def main() -> int:
         only_a = sorted(set(a["clips"]) - set(b["clips"]))
         only_b = sorted(set(b["clips"]) - set(a["clips"]))
         failures.append("clip sets differ (missing in candidate: %s; extra: %s)" % (only_a, only_b))
+
+    required_ids = []
+    if manifest_path and os.path.isfile(manifest_path):
+        with open(manifest_path, encoding="utf-8") as fh:
+            required_ids = [c["id"] for c in json.load(fh).get("clips", [])]
+        missing_req = sorted(set(required_ids) - set(b["clips"]))
+        if missing_req:
+            failures.append("candidate missing required runtime clip(s): %s" % missing_req)
+
+    for cname in a["clips"]:
+        if cname in b["clip_samples"] and a["clip_samples"][cname] != b["clip_samples"][cname]:
+            failures.append(
+                "clip sample count changed for %s (%d -> %d)"
+                % (cname, a["clip_samples"][cname], b["clip_samples"][cname])
+            )
+
     for v in range(9):
         pre = "v%d_" % v
-        for part in BASE_PARTS:
-            if pre + part in a["node_names"] and pre + part not in b["node_names"]:
-                failures.append("candidate dropped base part %s%s" % (pre, part))
+        missing = [p for p in BASE_PARTS if pre + p in a["node_names"] and pre + p not in b["node_names"]]
+        if missing:
+            failures.append("candidate dropped base part(s) %s" % ", ".join("%s%s" % (pre, p) for p in missing))
+
     # LOD nodes share their base part's material (runtime kit tinting depends on it)
     mat_mismatch = []
     for name, mat in b["mat_of"].items():
@@ -125,17 +146,27 @@ def main() -> int:
     if mat_mismatch:
         failures.append("%d LOD node(s) use a different material than their base part: %s" % (
             len(mat_mismatch), ", ".join(sorted(mat_mismatch)[:5])))
-    # candidate must actually carry LODs
     if b["lod_nodes"] == 0:
         failures.append("candidate carries no LOD nodes")
 
-    # ---- report-only observations
-    for v in range(9):
-        pre = "v%d_" % v
-        missing = [p for p in BASE_PARTS if pre + p in a["node_names"] and pre + p not in b["node_names"]]
-        if missing:
-            failures.append("candidate dropped part(s) %s (present in shipped asset)" % ", ".join(
-                "%s%s" % (pre, p) for p in missing))
+    return {
+        "a": a,
+        "b": b,
+        "required_runtime_clips": len(required_ids),
+        "failures": failures,
+        "notes": notes,
+    }
+
+
+def fmt(n: int) -> str:
+    return format(n, ",")
+
+
+def main() -> int:
+    orig = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_ORIG
+    cand = sys.argv[2] if len(sys.argv) > 2 else DEFAULT_CAND
+    res = evaluate(orig, cand)
+    a, b, failures, notes = res["a"], res["b"], res["failures"], res["notes"]
 
     def mb(x):
         return "%.1f MB" % x
@@ -159,7 +190,7 @@ def main() -> int:
     print("| look | base | LOD1 | LOD2 | LOD2 vs base |")
     print("|---|---|---|---|---|")
     for v in range(9):
-        pa, pb = a["per_variant"]["v%d_" % v], b["per_variant"]["v%d_" % v]
+        pb = b["per_variant"]["v%d_" % v]
         pct = (pb["lod2"] / pb["base"] * 100) if pb["base"] else 0
         print("| v%d | %s | %s | %s | %.0f%% |" % (v, fmt(pb["base"]), fmt(pb["lod1"]), fmt(pb["lod2"]), pct))
     print("| **squad total** | **%s** | **%s** | **%s** | **%.0f%%** |" % (
@@ -179,15 +210,17 @@ def main() -> int:
         for f in failures:
             print("- ❌ %s" % f)
     else:
-        print("- ✅ candidate preserves the squad contract (1 skin / 52 joints / %d clips / nine looks / materials)" % len(b["clips"]))
+        print("- ✅ candidate preserves the squad contract (1 skin / 52 joints / %d clips / %d runtime clips / nine looks / materials)" % (
+            len(b["clips"]), res["required_runtime_clips"]))
         print("- ✅ LOD nodes present and tinted by the same materials as their base parts")
     if failures:
         print()
         print("Candidate is NOT shippable as-is.")
 
     out = {
-        "original": {k: v for k, v in a.items() if k not in ("node_names", "mat_of")},
-        "candidate": {k: v for k, v in b.items() if k not in ("node_names", "mat_of")},
+        "original": {k: v for k, v in a.items() if k not in ("node_names", "mat_of", "clip_samples")},
+        "candidate": {k: v for k, v in b.items() if k not in ("node_names", "mat_of", "clip_samples")},
+        "required_runtime_clips": res["required_runtime_clips"],
         "failures": failures,
         "notes": notes,
     }

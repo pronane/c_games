@@ -38,11 +38,19 @@ function ask(port, path, msg, want) {
     assert.strictEqual((await getJson(port, '/api/health')).game, 'hd-fighter');
     assert.strictEqual((await getJson(port, '/egyptian/api/health')).game, 'egyptian-fighter');
     assert.strictEqual((await getJson(port, '/turbo/api/health')).game, 'turbotumble64');
+    assert.strictEqual((await getJson(port, '/hurling/api/health')).game, 'hurling-3d');
+    assert.strictEqual((await getJson(port, '/gaelic/api/health')).game, 'gaelic-football-3d');
 
     const created = await ask(port, '/egyptian', { t: 'create', userId: 'hub-a' }, 'created');
     assert.match(created.room, /^[A-Z0-9]{5}$/);
     const wrongGame = await ask(port, '/turbo', { t: 'join', room: created.room, userId: 'hub-b' }, 'error');
     assert.strictEqual(wrongGame.msg, 'Room not found');
+    const hurlRoom = await ask(port, '/hurling', { t: 'create', userId: 'hub-h1', char: '2' }, 'created');
+    assert.strictEqual(hurlRoom.picks[0], '2');
+    const gaelRoom = await ask(port, '/gaelic', { t: 'create', userId: 'hub-g1', char: '3' }, 'created');
+    assert.strictEqual(gaelRoom.picks[0], '3');
+    const badHurlPick = await ask(port, '/hurling', { t: 'create', userId: 'hub-h2', char: '9' }, 'created');
+    assert.strictEqual(badHurlPick.picks[0], null);
     const hd = await ask(port, '/', { t: 'create', userId: 'hub-c' }, 'created');
     assert.notStrictEqual(hd.room, undefined);
     const badPick = await ask(port, '/egyptian', { t: 'create', userId: 'hub-d', char: '9' }, 'created');

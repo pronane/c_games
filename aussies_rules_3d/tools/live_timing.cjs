@@ -42,8 +42,8 @@ app.whenReady().then(async () => {
   });
   const win = new BrowserWindow({ width: 1440, height: 810, useContentSize: true,
     webPreferences: { sandbox: true, backgroundThrottling: false } });
-  win.webContents.on('console-message', (_event, _level, message) => {
-    recent.push(String(message).slice(0, 350));
+  win.webContents.on('console-message', (event, _level, message) => {
+    recent.push(String(event?.message ?? message ?? '').slice(0, 350));
     if (recent.length > 8) recent.shift();
   });
   win.webContents.on('render-process-gone', (_event, details) => fail(`Renderer exited: ${details.reason}`));

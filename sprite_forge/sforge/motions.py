@@ -776,6 +776,77 @@ M("die", "NPC", "fall forward and stay down", keys=K(
     (0.85, P(LIE_FRONT, pos=(0.3, 0))), (1, P(LIE_FRONT, pos=(0.3, 0)))))
 M("sit", "NPC", "sitting idle (shopkeepers, villagers)", func=idle_func(dict(SEAT), 0.5), loop=True)
 
+# ---------------------------------------------------------------- #450 dedicated pack moves (CC0)
+M("backhand", "Skill", "tennis backhand swing across body", keys=K(
+    (0, P(READY)),
+    (0.28, P(READY, hips=(14, 38, 0), spine=(8, 18, 0), chest=(6, 16, 0), neck=(-16, -24, 0),
+             arm_R=(35, -38, -22), elbow_R=45, arm_L=(40, -18, 0), elbow_L=65)),
+    (0.55, P(READY, hips=(12, -26, 0), spine=(6, -10, 0), chest=(4, -12, 0), neck=(-14, 18, 0),
+             arm_R=(85, 58, 12), elbow_R=15, arm_L=(25, 32, 0), elbow_L=40,
+             leg_R=(32, 8, 0), knee_R=38)),
+    (0.8, P(READY, hips=(12, -32, 0), arm_R=(105, 68, 18), elbow_R=20)),
+    (1, P(READY))))
+
+M("volley", "Skill", "tennis punch volley at the net", keys=K(
+    (0, P(READY)),
+    (0.25, P(READY, hips=(14, -14, 0), arm_R=(68, -12, 0), elbow_R=82, arm_L=(45, 22, 0), elbow_L=70)),
+    (0.45, P(READY, hips=(16, 10, 0), spine=(8, 8, 0), arm_R=(88, 12, 0), elbow_R=28,
+             leg_L=(36, 6, 0), knee_L=45, pos=(0.14, 0))),
+    (0.75, P(READY, hips=(14, 8, 0), arm_R=(78, 16, 0), elbow_R=34, pos=(0.14, 0))),
+    (1, P(READY, pos=(0.14, 0)))))
+
+M("grapple", "Fighter", "wrestling collar-and-elbow tie-up", keys=K(
+    (0, P(FIGHT)),
+    (0.3, P(READY, hips=(18, 0, 0), spine=(12, 0, 0), arm_L=(72, -10, 0), arm_R=(72, -10, 0),
+            elbow_L=68, elbow_R=68, leg_L=(36, 8, 0), knee_L=52, pos=(0.12, 0))),
+    (0.65, P(READY, hips=(22, -6, 0), spine=(14, 6, 0), arm_L=(82, -18, 0), arm_R=(82, -14, 0),
+             elbow_L=85, elbow_R=80, leg_L=(40, 8, 0), knee_L=56, pos=(0.18, 0))),
+    (1, P(FIGHT, pos=(0.18, 0)))))
+
+M("slam", "Fighter", "wrestling lift and body slam", keys=K(
+    (0, P(FIGHT)),
+    (0.25, P(CROUCH, arm_L=(65, -8, 0), arm_R=(65, -8, 0), elbow_L=75, elbow_R=75)),
+    (0.50, P(STAND, hips=(-14, 0, 0), spine=(-10, 0, 0), chest=(-8, 0, 0),
+             arm_L=(142, 10, 0), arm_R=(142, 10, 0), elbow_L=35, elbow_R=35, lift=0.06)),
+    (0.72, P(CROUCH, hips=(36, 0, 0), spine=(18, 0, 0), arm_L=(55, 8, 0), arm_R=(55, 8, 0),
+             elbow_L=25, elbow_R=25, pos=(0.18, 0))),
+    (1, P(FIGHT, pos=(0.18, 0)))))
+
+M("pin", "Fighter", "wrestling ground pin press", func=lambda t: P(
+    CROUCH,
+    hips=(42 + 4 * math.sin(2 * math.pi * t), 0, 0),
+    spine=(22, 0, 0),
+    chest=(16, 0, 0),
+    neck=(-34, 0, 0),
+    arm_L=(78, 12, 0),
+    arm_R=(78, 12, 0),
+    elbow_L=45,
+    elbow_R=45,
+    leg_L=(68, 12, 0),
+    leg_R=(58, 12, 0),
+    knee_L=118,
+    knee_R=112,
+), loop=True)
+
+M("aim", "Fighter", "two-handed sight picture aim stance", func=lambda t: P(
+    READY,
+    hips=(10, -22, 0),
+    spine=(4, 14, 0),
+    chest=(4, 10, 0),
+    neck=(-8, -6, 0),
+    arm_L=(82 + 1.5 * math.sin(2 * math.pi * t), -22, 0),
+    arm_R=(84 + 1.5 * math.sin(2 * math.pi * t), -10, 0),
+    elbow_L=58,
+    elbow_R=92,
+), loop=True)
+
+M("pickup", "Fighter", "stoop and pick up item or weapon off ground", keys=K(
+    (0, P(READY)),
+    (0.35, P(CROUCH, hips=(38, 0, 0), spine=(22, 0, 0), chest=(14, 0, 0),
+             arm_R=(88, 6, 0), elbow_R=18, arm_L=(28, 22, 0), elbow_L=45)),
+    (0.65, P(CROUCH, hips=(34, 0, 0), arm_R=(76, 8, 0), elbow_R=52)),
+    (1, P(READY))))
+
 # ---------------------------------------------------------------- v11.21 field-sport pack
 # Skill moves, thigh control, chip / trivela / bicycle kick, keeper penalty set,
 # punch and headbutt - fed back from Arena FC (see sforge/fieldsport_motions.py).

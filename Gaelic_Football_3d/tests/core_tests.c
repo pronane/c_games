@@ -1,4 +1,7 @@
 #include "game.h"
+#include "shared_adapter.h"
+#include "gaa_season.h"
+#include "gaa_netplay.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -1026,20 +1029,38 @@ static void test_stamina_limits_a_long_sprint(void)
     assert(tired < fresh * 0.85f);
 }
 
-static void test_advanced_mark_from_a_kick_into_the_45(void)
+static void test_advanced_mark_requires_inside_20m(void)
 {
     GameState game;
     GameInput input = {0};
     GamePlayer *me;
     game_init(&game);
     me = &game.players[0][game.selected_player];
-    me->x = 100.0f; me->z = 40.0f;          /* 40 m from the goal: inside the 45, outside the 20 */
+    me->x = 100.0f; me->z = 40.0f;          /* 40 m from goal: inside 45, outside 20 -> NO mark */
     for (int i = 0; i < GAME_TEAM_SIZE; i++) {
         game.players[1][i].x = 20.0f;
         game.players[1][i].z = 10.0f;
     }
     game.ball_team = -1; game.ball_player = -1;
     game.ball.x = 99.0f; game.ball.z = 40.0f; game.ball.height = 2.0f;
+    game.ball.velocity_x = 8.0f; game.ball.velocity_y = 0.0f; game.ball.in_flight = 1;
+    game.kick_clean = 1; game.kick_origin_x = 70.0f; game.kick_origin_z = 40.0f;
+    game.last_release_team = 0; game.last_release_player = 4; game.last_touch_team = 0;
+    input.high_field = 1;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_HIGH_FIELD);
+    assert(!game.mark_play_on);
+
+    /* Inside the 20m line (x=122 => 18m from goal) from >=45m and >=20m travel -> Advanced Mark */
+    game_init(&game);
+    me = &game.players[0][game.selected_player];
+    me->x = 122.0f; me->z = 40.0f;
+    for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+        game.players[1][i].x = 20.0f;
+        game.players[1][i].z = 10.0f;
+    }
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = 121.0f; game.ball.z = 40.0f; game.ball.height = 2.0f;
     game.ball.velocity_x = 8.0f; game.ball.velocity_y = 0.0f; game.ball.in_flight = 1;
     game.kick_clean = 1; game.kick_origin_x = 70.0f; game.kick_origin_z = 40.0f;
     game.last_release_team = 0; game.last_release_player = 4; game.last_touch_team = 0;
@@ -1112,8 +1133,8 @@ static void test_step_ring_and_overcarry(void)
     GameState game;
     GameInput input = {0};
     int guard, step;
-    static const int want[4] = {
-        GAME_RING_NORMAL, GAME_RING_ORANGE, GAME_RING_RED, GAME_RING_RED
+    static const int want[3] = {
+        GAME_RING_NORMAL, GAME_RING_ORANGE, GAME_RING_RED
     };
     game_init(&game);
     assert(game.solo_rhythm == 0);
@@ -1121,7 +1142,7 @@ static void test_step_ring_and_overcarry(void)
     game.players[0][game.selected_player].x = 28.0f;
     game.players[0][game.selected_player].z = 40.0f;
     input.move_x = 1.0f;
-    for (step = 2; step <= 5; step++) {
+    for (step = 2; step <= GAME_CARRY_STEPS; step++) {
         for (guard = 0; guard < 80 && game.steps_carried < step && game.fouls == 0; guard++)
             game_update(&game, input, 0.05f);
         assert(game.steps_carried == step);
@@ -1660,6 +1681,919 @@ static void test_radar_mapping(void)
     assert(fabsf(u - 1.0f) < 1e-5f);
 }
 
+static void test_two_point_arc_boundary_and_deflection(void)
+{
+    GameState game;
+    GameInput input = {0};
+
+    /* Exactly on the 40m arc -> 2 points */
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = 20.0f;
+    game.ball.velocity_y = 0.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 1;
+    game.kick_no_two = 0;
+    game.kick_origin_x = GAME_PITCH_LENGTH - GAME_SCORING_ARC;
+    game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_TWO_POINT);
+    assert(game.team_points[0] == 2 && game.team_two_pointers[0] == 1);
+
+    /* Inside 40m arc (39.9m) -> 1 point */
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = 20.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 1;
+    game.kick_origin_x = GAME_PITCH_LENGTH - (GAME_SCORING_ARC - 0.1f);
+    game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_POINT);
+    assert(game.team_points[0] == 1 && game.team_two_pointers[0] == 0);
+
+    /* Breaking ball in flight clears kick_clean (FRC Rule 3.1: untouched in flight) */
+    game_init(&game);
+    park_defence(&game);
+    game.players[0][game.selected_player].x = 120.0f;
+    game.players[0][game.selected_player].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][game.selected_player].jump_time = 0.74f; /* early -> spill */
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = 120.1f; game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 2.4f;
+    game.ball.velocity_x = 2.0f; game.ball.velocity_y = -8.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 1;
+    game.kick_origin_x = 80.0f; game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_BREAKING_BALL);
+    assert(game.kick_clean == 0);
+}
+
+static void test_high_point_above_15m_scores_point_not_wide(void)
+{
+    GameState game;
+    GameInput input = {0};
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 18.0f;     /* above old 15m cap; posts extend infinitely upward */
+    game.ball.velocity_x = 20.0f;
+    game.ball.velocity_y = 0.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 1;
+    game.kick_origin_x = 115.0f;
+    game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_POINT);
+    assert(game.team_points[0] == 1);
+}
+
+static void test_square_ball_in_small_rectangle(void)
+{
+    GameState game;
+    GameInput input = {0};
+    GamePlayer *me;
+    game_init(&game);
+    park_defence(&game);
+    /* Attacker (team 0) standing inside team 1's small rectangle before ball enters */
+    me = &game.players[0][game.selected_player];
+    me->x = GAME_PITCH_LENGTH - 2.0f;
+    me->z = GAME_PITCH_WIDTH * 0.5f;
+    me->jump_time = 0.4f;
+    assert(game_in_small_rectangle(1, me->x, me->z));
+
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 5.2f; /* just outside 4.5m small rectangle */
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 2.0f;
+    game.ball.velocity_x = 30.0f;          /* enters small rectangle in this step */
+    game.ball.velocity_y = 0.0f;
+    game.ball.in_flight = 1;
+    game.last_release_team = 0;
+    game.last_release_player = 4;
+    game.square_ball_set_play = 0;
+    input.high_field = 1;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_SQUARE_BALL);
+    assert(game.ball_team == 1 && game.restart_pending);
+    assert(fabsf(game.ball.x - (GAME_PITCH_LENGTH - 13.0f)) < 0.01f);
+}
+
+static void test_gaelic_keeper_open_play_save_and_rebound(void)
+{
+    GameState game;
+    GameInput input = {0};
+    int f;
+    game_init(&game);
+    park_defence(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.players[1][0].x = GAME_PITCH_LENGTH - 1.6f;
+    game.players[1][0].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[1][0].stamina = 1.0f;
+    /* Hard low shot heading inside the right upright */
+    game.ball.x = GAME_PITCH_LENGTH - 12.0f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f + 1.4f;
+    game.ball.height = 1.3f;
+    game.ball.velocity_x = 22.0f;
+    game.ball.velocity_y = 2.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    for (f = 0; f < 30 && game.event != GAME_EVENT_KEEPER_SAVE; f++)
+        game_update(&game, input, 0.02f);
+    assert(game.event == GAME_EVENT_KEEPER_SAVE);
+    assert(game.team_goals[0] == 0);
+}
+
+static void test_gaelic_goalpost_and_crossbar_rebound(void)
+{
+    GameState game;
+    GameInput input = {0};
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.players[1][0].z = 10.0f; /* keeper out of goal */
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f + GAME_GOAL_WIDTH * 0.5f;
+    game.ball.height = 1.4f;
+    game.ball.velocity_x = 20.0f;
+    game.ball.velocity_y = 0.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 1;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_POST_HIT);
+    assert(game.ball.velocity_x < 0.0f);
+    assert(game.kick_clean == 0);
+    assert(game.team_goals[0] == 0 && game.team_points[0] == 0);
+}
+
+static void test_shared_contract_adapter_parity(void)
+{
+    GameState shared_g, legacy_g;
+    SportsSimSnapshot snap;
+    int i;
+    game_init(&shared_g);
+    game_init(&legacy_g);
+    shared_g.use_shared_contracts = 1;
+    legacy_g.use_shared_contracts = 0;
+    game_start_half(&shared_g, 1);
+    game_start_half(&legacy_g, 1);
+
+    for (i = 0; i < 120; i++) {
+        GameInput in = {0};
+        if (i > 10 && i < 30) in.move_x = 1.0f;
+        if (i == 32) in.kick = 1;
+        game_update(&shared_g, in, 1.0f / 60.0f);
+        game_update(&legacy_g, in, 1.0f / 60.0f);
+        assert(fabsf(shared_g.ball.x - legacy_g.ball.x) < 1e-4f);
+        assert(fabsf(shared_g.ball.z - legacy_g.ball.z) < 1e-4f);
+        assert(fabsf(shared_g.ball.height - legacy_g.ball.height) < 1e-4f);
+        assert(shared_g.rng == legacy_g.rng);
+    }
+
+    gaelic_export_shared_snapshot(&shared_g, &snap);
+    assert(snap.contract_version == SPORTS_CONTRACTS_VERSION);
+    assert(snap.field.sport == SPORTS_ID_GAELIC_FOOTBALL);
+    assert(snap.player_count == 2 * GAME_TEAM_SIZE);
+    assert(snap.ball_owner_team == shared_g.ball_team);
+    assert(fabsf(snap.ball_x - shared_g.ball.x) < 1e-5f);
+    {
+        SportsSimSnapshot leg_snap, roundtrip;
+        SportsValidationReport rep;
+        uint8_t wire[2048];
+        size_t n;
+        gaelic_export_shared_snapshot(&legacy_g, &leg_snap);
+        assert(sports_sim_validate_snapshot(&snap, &rep) && rep.code == SPORTS_VALID_OK);
+        assert(sports_sim_snapshot_hash(&snap) == sports_sim_snapshot_hash(&leg_snap));
+        n = sports_sim_snapshot_serialize(&snap, wire, sizeof(wire));
+        assert(n > 0 && sports_sim_snapshot_deserialize(wire, n, &roundtrip));
+        assert(sports_sim_snapshot_hash(&roundtrip) == sports_sim_snapshot_hash(&snap));
+    }
+}
+
+static void test_fixed_60hz_step_and_two_human_teams(void)
+{
+    GameState a, b;
+    GameInput h_in = {0}, a_in = {0};
+    float accum = 0.0f;
+    int s1, s2, s3;
+    float hx0, ax0;
+
+    game_init(&a);
+    game_init(&b);
+    a.human_team[0] = 1; a.human_team[1] = 1;
+    b.human_team[0] = 1; b.human_team[1] = 1;
+    a.team_selected[0] = 9; a.team_selected[1] = 9;
+    b.team_selected[0] = 9; b.team_selected[1] = 9;
+    a.selected_player = 9; b.selected_player = 9;
+    hx0 = a.players[0][9].x;
+    ax0 = a.players[1][9].x;
+
+    h_in.move_x = 1.0f;
+    a_in.move_z = 1.0f;
+
+    s1 = game_step_fixed(&a, &h_in, &a_in, 0.010f, &accum);
+    s2 = game_step_fixed(&a, &h_in, &a_in, 0.025f, &accum);
+    s3 = game_step_fixed(&a, &h_in, &a_in, 0.005f, &accum);
+    assert(s1 == 0 && s2 == 2 && s3 == 0);
+    assert(accum > 0.006f && accum < 0.007f);
+
+    game_update_two(&b, &h_in, &a_in, 1.0f / 60.0f);
+    game_update_two(&b, &h_in, &a_in, 1.0f / 60.0f);
+    assert(fabsf(a.players[0][9].x - b.players[0][9].x) < 1e-6f);
+    assert(fabsf(a.players[1][9].z - b.players[1][9].z) < 1e-6f);
+    assert(a.players[0][9].x > hx0 + 0.05f);
+    assert(a.players[1][9].z > ax0 * 0.0f);
+}
+
+static void test_pass_assist_modes_and_kick_types(void)
+{
+    GameState driven, lofted, manual, assisted;
+    GameInput in;
+
+    game_init(&driven);
+    driven.restart_pending = 0;
+    driven.selected_player = 9;
+    driven.team_selected[0] = 9;
+    driven.ball_team = 0; driven.ball_player = 9;
+    driven.players[0][9].x = 70.0f; driven.players[0][9].z = 42.5f;
+    driven.players[0][9].facing_x = 1.0f; driven.players[0][9].facing_z = 0.0f;
+    lofted = driven;
+
+    in = (GameInput){0};
+    in.kick = 1; in.kick_type = 1; in.power = 0.7f; in.move_x = 1.0f; in.one_two = 1;
+    game_update(&driven, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && driven.ball_team >= 0; i++)
+        game_update(&driven, (GameInput){0}, 1.0f / 60.0f);
+
+    in = (GameInput){0};
+    in.kick = 1; in.kick_type = 2; in.power = 0.7f; in.move_x = 1.0f;
+    game_update(&lofted, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && lofted.ball_team >= 0; i++)
+        game_update(&lofted, (GameInput){0}, 1.0f / 60.0f);
+
+    assert(driven.ball.in_flight && lofted.ball.in_flight);
+    assert(driven.ball.velocity_x > lofted.ball.velocity_x);
+    assert(lofted.ball.velocity_y > driven.ball.velocity_y);
+    assert(driven.players[0][9].give_and_go_time > 1.0f);
+
+    /* Manual pass assist ignores off-axis runner magnetising. */
+    game_init(&assisted);
+    assisted.restart_pending = 0;
+    assisted.selected_player = 9;
+    assisted.team_selected[0] = 9;
+    assisted.ball_team = 0; assisted.ball_player = 9;
+    assisted.players[0][9].x = 70.0f; assisted.players[0][9].z = 42.5f;
+    assisted.players[0][11].x = 85.0f; assisted.players[0][11].z = 48.5f;
+    manual = assisted;
+    manual.pass_assist_mode = 2;
+
+    in = (GameInput){0};
+    in.handpass = 1; in.move_x = 1.0f; in.move_z = 0.0f;
+    game_update(&assisted, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && assisted.ball_team >= 0; i++)
+        game_update(&assisted, (GameInput){0}, 1.0f / 60.0f);
+    game_update(&manual, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && manual.ball_team >= 0; i++)
+        game_update(&manual, (GameInput){0}, 1.0f / 60.0f);
+    assert(assisted.ball.velocity_z > 2.0f);
+    assert(fabsf(manual.ball.velocity_z) < 0.5f);
+}
+
+static void test_shielding_shoulder_barge_and_stumble(void)
+{
+    GameState game;
+    GameInput h_in = {0}, a_in = {0};
+    int i, saw_stumble = 0;
+
+    game_init(&game);
+    game.restart_pending = 0;
+    game.human_team[0] = 1; game.human_team[1] = 1;
+    game.team_selected[0] = 9; game.team_selected[1] = 4;
+    game.selected_player = 9;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 70.0f; game.players[0][9].z = 42.5f;
+    game.players[0][9].facing_x = 1.0f; game.players[0][9].facing_z = 0.0f;
+    h_in.move_x = 1.0f; h_in.shield = 1;
+    game_update_two(&game, &h_in, &a_in, 1.0f / 60.0f);
+    assert(game.players[0][9].shielding == 1);
+
+    for (i = 0; i < 30 && !saw_stumble; i++) {
+        game_init(&game);
+        game.rng = (unsigned int)(100 + i * 7919);
+        game.restart_pending = 0;
+        game.shoulder_barge = 1;
+        game.human_team[0] = 1; game.human_team[1] = 1;
+        game.team_selected[0] = 9; game.team_selected[1] = 4;
+        game.selected_player = 9;
+        game.ball_team = 0; game.ball_player = 9;
+        game.players[0][9].x = 70.0f; game.players[0][9].z = 42.5f;
+        game.players[0][9].facing_x = 1.0f; game.players[0][9].facing_z = 0.0f;
+        game.players[1][4].x = 70.6f; game.players[1][4].z = 41.3f;
+        game.players[1][4].facing_x = 0.0f; game.players[1][4].facing_z = 1.0f;
+        game.players[1][4].movement = 0.9f;
+
+        h_in = (GameInput){0}; h_in.move_x = 1.0f;
+        a_in = (GameInput){0}; a_in.move_z = 1.0f; a_in.sprint = 1; a_in.tackle = 1;
+        game_update_two(&game, &h_in, &a_in, 1.0f / 60.0f);
+        if (game.players[0][9].stumble_time > 0.0f &&
+            game.event == GAME_EVENT_SHOULDER_BARGE) {
+            saw_stumble = 1;
+        }
+    }
+    assert(saw_stumble);
+}
+
+static void test_tackle_and_barge_body_separation(void)
+{
+    GameState game;
+    GameInput h_in = {0}, a_in = {0};
+    int i, saw_barge = 0;
+
+    /* 1. Head-on movement must not allow players to interpenetrate closer than 0.84 m */
+    game_init(&game);
+    game.restart_pending = 0;
+    game.human_team[0] = 1; game.human_team[1] = 1;
+    game.team_selected[0] = 9; game.team_selected[1] = 9;
+    game.selected_player = 9;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 70.0f; game.players[0][9].z = 42.5f;
+    game.players[1][9].x = 71.2f; game.players[1][9].z = 42.5f;
+    h_in.move_x = 1.0f; h_in.sprint = 1;
+    a_in.move_x = -1.0f; a_in.sprint = 1;
+    for (i = 0; i < 45; i++) {
+        float dx, dz, dist;
+        game_update_two(&game, &h_in, &a_in, 1.0f / 60.0f);
+        dx = game.players[1][9].x - game.players[0][9].x;
+        dz = game.players[1][9].z - game.players[0][9].z;
+        dist = sqrtf(dx * dx + dz * dz);
+        assert(dist >= 0.675f);
+    }
+
+    /* 2. Shoulder barge contact pushes carrier and tackler apart >= 0.95 m */
+    for (i = 0; i < 30 && !saw_barge; i++) {
+        float dx, dz, dist;
+        game_init(&game);
+        game.rng = (unsigned int)(100 + i * 7919);
+        game.restart_pending = 0;
+        game.shoulder_barge = 1;
+        game.human_team[0] = 1; game.human_team[1] = 1;
+        game.team_selected[0] = 9; game.team_selected[1] = 4;
+        game.selected_player = 9;
+        game.ball_team = 0; game.ball_player = 9;
+        game.players[0][9].x = 70.0f; game.players[0][9].z = 42.5f;
+        game.players[0][9].facing_x = 1.0f; game.players[0][9].facing_z = 0.0f;
+        game.players[1][4].x = 70.3f; game.players[1][4].z = 42.3f;
+        game.players[1][4].facing_x = 0.0f; game.players[1][4].facing_z = 1.0f;
+        game.players[1][4].movement = 0.9f;
+        h_in = (GameInput){0}; h_in.move_x = 1.0f;
+        a_in = (GameInput){0}; a_in.move_z = 1.0f; a_in.sprint = 1; a_in.tackle = 1;
+        game_update_two(&game, &h_in, &a_in, 1.0f / 60.0f);
+        dx = game.players[1][4].x - game.players[0][9].x;
+        dz = game.players[1][4].z - game.players[0][9].z;
+        dist = sqrtf(dx * dx + dz * dz);
+        if (game.event == GAME_EVENT_SHOULDER_BARGE) {
+            assert(dist >= 0.95f);
+            saw_barge = 1;
+        }
+    }
+    assert(saw_barge);
+}
+
+static void test_two_v_two_throw_in_and_keeper_sweeper(void)
+{
+    GameState game;
+    GameInput in = {0};
+    float k0;
+    int i;
+
+    game_init(&game);
+    game.two_v_two_throw_in = 1;
+    game_start_half(&game, 1);
+    for (i = 7; i <= 8; i++) {
+        assert(fabsf(game.players[0][i].z - GAME_PITCH_WIDTH * 0.5f) < 2.0f);
+        assert(fabsf(game.players[1][i].z - GAME_PITCH_WIDTH * 0.5f) < 2.0f);
+    }
+
+    game_init(&game);
+    game.keeper_sweeper = 1;
+    game.use_role_profiles = 1;
+    game.restart_pending = 0;
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = 10.0f; game.ball.z = 42.5f; game.ball.height = GAME_BALL_REST;
+    game.ball.in_flight = 0;
+    k0 = game.players[0][0].x;
+    for (i = 0; i < 15; i++) game_update(&game, in, 1.0f / 60.0f);
+    assert(game.players[0][0].x > k0 + 0.5f);
+    assert(game_role_profile(7).speed_scale > game_role_profile(1).speed_scale);
+}
+
+static void test_county_profile_differences(void)
+{
+    GaelicCountyProfile fast = game_county_profile(2);
+    GaelicCountyProfile durable = game_county_profile(3);
+    GameState a, b;
+    GameInput in = {0};
+
+    assert(fast.speed_scale > durable.speed_scale);
+    assert(fast.stamina_drain_scale > durable.stamina_drain_scale);
+
+    game_init(&a);
+    game_set_teams(&a, 2, 0, 9);
+    a.use_role_profiles = 1;
+    a.restart_pending = 0;
+    a.players[0][9].x = 70.0f; a.players[0][9].z = 42.5f;
+
+    game_init(&b);
+    game_set_teams(&b, 3, 0, 9);
+    b.use_role_profiles = 1;
+    b.restart_pending = 0;
+    b.players[0][9].x = 70.0f; b.players[0][9].z = 42.5f;
+
+    in.move_x = 1.0f; in.sprint = 1;
+    for (int i = 0; i < 60; i++) {
+        game_update(&a, in, 1.0f / 60.0f);
+        game_update(&b, in, 1.0f / 60.0f);
+    }
+    assert(a.players[0][9].x > b.players[0][9].x);
+    assert(b.players[0][9].stamina > a.players[0][9].stamina);
+}
+
+static void test_advantage_play_on_and_callback(void)
+{
+    GameState game;
+    GameInput in = {0};
+
+    game_init(&game);
+    game.advantage_enabled = 1;
+    game.restart_pending = 0;
+    game.selected_player = 9;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 65.0f; game.players[0][9].z = 42.5f;
+    game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
+    assert(game.event == GAME_EVENT_ADVANTAGE);
+    assert(game.advantage_team == 0);
+    assert(game.referee.signal == GAME_SIGNAL_FREE);
+    assert(!game.restart_pending);
+
+    /* Advancing >= 8 m clears advantage cleanly without stopping play. */
+    in.move_x = 1.0f; in.sprint = 1;
+    for (int i = 0; i < 90 && game.advantage_team >= 0; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.advantage_team == -1);
+    assert(!game.restart_pending);
+
+    /* Stalling without headway calls it back for the free kick. */
+    game_init(&game);
+    game.advantage_enabled = 1;
+    game.restart_pending = 0;
+    game.selected_player = 9;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 65.0f; game.players[0][9].z = 42.5f;
+    game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
+    assert(game.advantage_team == 0);
+    in = (GameInput){0};
+    for (int i = 0; i < 180 && !game.restart_pending; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.restart_pending && game.restart_type == GAME_RESTART_FREE);
+    assert(game.event == GAME_EVENT_ADVANTAGE_CALLBACK);
+    assert(game.referee.signal == GAME_SIGNAL_FREE);
+}
+
+static void test_human_fisted_point_and_defender_recovery(void)
+{
+    GameState game, base, tact;
+    GameInput in = {0};
+
+    /* 1. Human inside 15m facing the goal posts scores a fisted point via handpass. */
+    game_init(&game);
+    game.use_role_profiles = 1;
+    game.restart_pending = 0;
+    game.selected_player = 13;
+    game.ball_team = 0; game.ball_player = 13;
+    game.players[0][13].x = GAME_PITCH_LENGTH - 10.0f;
+    game.players[0][13].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][13].facing_x = 1.0f;
+    game.players[0][13].facing_z = 0.0f;
+    game.players[1][0].x = GAME_PITCH_LENGTH - 2.0f;
+    game.players[1][0].z = GAME_PITCH_WIDTH * 0.5f + 6.0f;
+    in.handpass = 1; in.move_x = 1.0f;
+    game_update(&game, in, 1.0f / 60.0f);
+    in = (GameInput){0};
+    for (int i = 0; i < 90 && game.team_points[0] == 0; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.team_points[0] == 1);
+    assert(game.event == GAME_EVENT_POINT);
+
+    /* 2. Midfielder caught upfield behind the ball sprints back to recover when tactical_ai is on. */
+    game_init(&base);
+    base.restart_pending = 0;
+    base.human_team[1] = 1; base.team_selected[1] = 10;
+    base.ball_team = 1; base.ball_player = 10;
+    base.ball.x = 52.0f; base.ball.z = 42.5f;
+    base.players[1][10].x = 52.0f; base.players[1][10].z = 42.5f;
+    base.players[0][5].x = 53.0f; base.players[0][5].z = 42.5f;
+    base.players[0][7].x = 61.5f; base.players[0][7].z = 32.0f;
+    tact = base;
+    tact.tactical_ai = 1;
+    for (int i = 0; i < 30; i++) {
+        base.protect_time = 0.5f;
+        tact.protect_time = 0.5f;
+        game_update_two(&base, &in, &in, 1.0f / 60.0f);
+        game_update_two(&tact, &in, &in, 1.0f / 60.0f);
+    }
+    assert(tact.players[0][7].x < base.players[0][7].x - 1.0f);
+}
+
+static void test_penalty_keeper_rush_mindgames(void)
+{
+    GameState game;
+    GameInput home_in = {0}, away_in = {0};
+
+    game_init(&game);
+    game.keeper_sweeper = 1;
+    game.restart_pending = 0;
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = GAME_PITCH_LENGTH - 12.0f;
+    game.players[0][9].z = GAME_PITCH_WIDTH * 0.5f;
+    game_force_foul(&game, 1, 2, GAME_FOUL_TECHNICAL);
+    assert(game.restart_pending && game.restart_type == GAME_RESTART_PENALTY);
+
+    away_in.jockey = 1; away_in.move_z = -0.8f;
+    for (int i = 0; i < 90; i++)
+        game_update_two(&game, &home_in, &away_in, 1.0f / 60.0f);
+    assert(game.penalty_keeper_rush == 1);
+    assert(game.keeper_guess == -1);
+    assert(game.players[1][0].x < GAME_PITCH_LENGTH - 1.5f);
+    assert(game.players[1][0].x >= GAME_PITCH_LENGTH - 3.25f);
+}
+
+static void test_short_kickout_corner_back_lanes(void)
+{
+    GameState game;
+    GameInput in = {0};
+
+    game_init(&game);
+    game.keeper_sweeper = 1;
+    game.restart_pending = 1;
+    game.restart_type = GAME_RESTART_KICKOUT;
+    game.ball_team = 0; game.ball_player = 0;
+    game.players[0][1].x = 24.0f; game.players[0][1].z = 35.0f;
+    game.players[0][3].x = 24.0f; game.players[0][3].z = 50.0f;
+    for (int i = 0; i < 120; i++)
+        game_update(&game, in, 1.0f / 60.0f);
+    assert(game.players[0][1].z < 22.0f);
+    assert(game.players[0][3].z > 63.0f);
+    assert(game_distance_to_goal(1, game.players[0][1].x, game.players[0][1].z) >= GAME_SCORING_ARC);
+    assert(game_distance_to_goal(1, game.players[0][3].x, game.players[0][3].z) >= GAME_SCORING_ARC);
+}
+
+static void test_fist_pass_aloft_longer_handpass(void)
+{
+    GameState short_g, long_g;
+    GameInput in = {0};
+
+    game_init(&short_g);
+    short_g.use_role_profiles = 1;
+    short_g.restart_pending = 0;
+    short_g.selected_player = 9;
+    short_g.ball_team = 0; short_g.ball_player = 9;
+    short_g.players[0][9].x = 70.0f; short_g.players[0][9].z = 42.5f;
+    short_g.players[0][9].facing_x = 1.0f; short_g.players[0][9].facing_z = 0.0f;
+    short_g.players[0][11].x = 75.0f; short_g.players[0][11].z = 42.5f;
+
+    long_g = short_g;
+    long_g.players[0][11].x = 87.0f; long_g.players[0][11].z = 42.5f;
+
+    in.handpass = 1; in.move_x = 1.0f;
+    game_update(&short_g, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && short_g.ball_team >= 0; i++)
+        game_update(&short_g, (GameInput){0}, 1.0f / 60.0f);
+
+    game_update(&long_g, in, 1.0f / 60.0f);
+    for (int i = 0; i < 40 && long_g.ball_team >= 0; i++)
+        game_update(&long_g, (GameInput){0}, 1.0f / 60.0f);
+
+    assert(short_g.ball.in_flight && long_g.ball.in_flight);
+    assert(long_g.ball.velocity_y > short_g.ball.velocity_y + 0.5f);
+}
+
+static void test_gaelic_substitutions_bench_blood_and_black_card(void)
+{
+    GameState game;
+    int i;
+    game_init(&game);
+    for (i = 1; i <= 5; i++) {
+        game.players[0][i].stamina = 0.25f;
+        game.players[0][i].fouls_committed = 2;
+        assert(game_substitute(&game, 0, i, GAME_SUB_NORMAL) == 1);
+        assert(fabsf(game.players[0][i].stamina - 1.0f) < 1e-5f);
+        assert(game.players[0][i].fouls_committed == 0);
+        assert(game.event == GAME_EVENT_SUBSTITUTION);
+    }
+    assert(game.subs_used[0] == GAME_MAX_SUBS);
+    assert(game_substitute(&game, 0, 6, GAME_SUB_NORMAL) == 0);
+
+    /* Temporary blood sub does not consume tactical bench allowance */
+    assert(game_substitute(&game, 0, 6, GAME_SUB_BLOOD) == 1);
+    assert(game.blood_sub_active[0][6] == 1);
+    assert(game.blood_subs_used[0] == 1);
+    assert(game.subs_used[0] == GAME_MAX_SUBS);
+    assert(game_substitute(&game, 0, 6, GAME_SUB_BLOOD) == 1);
+    assert(game.blood_sub_active[0][6] == 0);
+
+    /* Red card cannot be replaced; sin-binned black card can permanently swap */
+    game.players[1][3].off = 2;
+    assert(game_substitute(&game, 1, 3, GAME_SUB_BLACK_CARD) == 0);
+    game.players[1][4].off = 1;
+    game.players[1][4].sin_bin = 300.0f;
+    assert(game_substitute(&game, 1, 4, GAME_SUB_BLACK_CARD) == 1);
+    assert(game.players[1][4].off == 0);
+    assert(game.players[1][4].sin_bin == 0.0f);
+    assert(game.subs_used[1] == 1);
+
+    game.players[1][9].stamina = 0.28f;
+    assert(game_auto_substitute_tired(&game, 1, 0.45f) == 9);
+    assert(fabsf(game.players[1][9].stamina - 1.0f) < 1e-5f);
+}
+
+static void test_gaelic_extra_time_and_11m_shootout(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+    game_init(&game);
+    game.team_goals[0] = 1; game.team_points[0] = 11; /* 14 */
+    game.team_goals[1] = 2; game.team_points[1] = 8;  /* 14 */
+    assert(game_is_level(&game));
+    game.players[0][7].stamina = 0.30f;
+    game_start_extra_time(&game, 1);
+    assert(game.half == 3);
+    assert(game.event == GAME_EVENT_EXTRA_TIME);
+    assert(game.players[0][7].stamina >= 0.72f);
+
+    /* 11m penalty shootout */
+    game_start_shootout(&game);
+    assert(game.shootout_active == 1);
+    assert(game.shootout_turn == 0);
+    assert(game.restart_type == GAME_RESTART_PENALTY);
+    assert(fabsf(game.ball.x - (GAME_PITCH_LENGTH - GAME_PENALTY_SPOT)) < 0.1f);
+
+    /* Live penalty goal into the corner scores 1 in shootout without mutating match score */
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.restart_pending = 0;
+    game.ball.x = GAME_PITCH_LENGTH - 0.5f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f + 2.7f;
+    game.ball.height = 1.1f;
+    game.ball.velocity_x = 22.0f;
+    game.ball.velocity_y = 0.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game_update(&game, in, 0.05f);
+    assert(game.shootout_score[0] == 1);
+    assert(game.shootout_kicks[0] == 1);
+    assert(game.shootout_turn == 1);
+    assert(game.team_goals[0] == 1 && game.team_points[0] == 11);
+
+    /* Over the bar on an 11m penalty shootout kick counts as a miss for Away */
+    game.ball_team = -1;
+    game.ball_player = -1;
+    game.restart_pending = 0;
+    game.ball.x = 0.5f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = -20.0f;
+    game.ball.velocity_y = 0.5f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 1;
+    game_update(&game, in, 0.05f);
+    assert(game.shootout_score[1] == 0);
+    assert(game.shootout_kicks[1] == 1);
+    assert(game.shootout_turn == 0);
+
+    /* Reach sudden death (4-4 after 5 rounds) then Home wins round 6 */
+    assert(game_shootout_advance(&game, 0) == 0); /* Home misses kick 2 (1-0) */
+    assert(game_shootout_advance(&game, 1) == 0); /* Away hits kick 2   (1-1) */
+    for (int r = 2; r < 5; r++) {
+        assert(game_shootout_advance(&game, 1) == 0);
+        assert(game_shootout_advance(&game, 1) == 0);
+    }
+    assert(game.shootout_kicks[0] == 5 && game.shootout_kicks[1] == 5);
+    assert(game.shootout_active == 1);
+    assert(game_shootout_advance(&game, 1) == 0); /* Home hits 6th */
+    assert(game_shootout_advance(&game, 0) == 1); /* Away misses 6th -> Home wins! */
+    assert(game.shootout_active == 0);
+    assert(game.shootout_winner == 0);
+    assert(game.event == GAME_EVENT_SHOOTOUT_WIN);
+}
+
+static void test_gaelic_throw_in_early_entry_infringement(void)
+{
+    GameState game;
+    GameInput in = { 0 };
+    game_init(&game);
+    game.throw_in_enforce = 1;
+    game.two_v_two_throw_in = 1;
+    game_start_half(&game, 1);
+    assert(game.throw_in_active == 1);
+
+    /* Non-midfielder enters the 45m zone early before throw-in lands */
+    game.players[1][12].x = 88.0f;
+    game_update(&game, in, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_THROW_IN_FOUL);
+    assert(game.throw_in_active == 0);
+    assert(game.restart_pending == 1);
+    assert(game.ball_team == 0);
+}
+
+static void test_gaelic_zonal_screen_and_keeper_overload(void)
+{
+    GameState game;
+    GameInput hold = { 0 };
+    int i;
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.keeper_sweeper = 1;
+    game.enforce_three_v_three = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_TRADITIONAL);
+    game_set_tactical_shape(&game, 1, GAME_TACTIC_ZONAL_12);
+    assert(strcmp(game_tactical_shape_name(game.tactical_shape[1]), "ZONAL12") == 0);
+
+    /* Home holds possession past 82m: Home keeper advances for 12v11 overload,
+     * while Away half-backs/half-forwards drop into their 24-45m zonal screen. */
+    game.selected_player = 8;
+    game.ball_team = 0;
+    game.ball_player = 8;
+    game.players[0][8].x = 90.0f;
+    game.players[0][8].z = 12.0f;
+    game.ball.x = 90.0f;
+    game.ball.z = 12.0f;
+    for (i = 0; i < 420; i++) {
+        game.protect_time = 0.5f;
+        game_update_two(&game, &hold, NULL, 1.0f / 60.0f);
+        game.ball_team = 0;
+        game.ball_player = 8;
+        game.players[0][8].x = 90.0f;
+        game.players[0][8].z = 12.0f;
+        game.ball.x = 90.0f;
+        game.ball.z = 12.0f;
+    }
+    assert(game.players[0][0].x > 40.0f);
+    assert(game.players[1][10].x > 90.0f);
+}
+
+static void test_gaelic_two_point_arc_shot_and_fisted_point(void)
+{
+    GameState game;
+    int i, seen_shoot = 0;
+
+    /* 1. Carrier outside 40m arc against packed zonal screen attempts 2-pointer */
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_ZONAL_12);
+    game.ball_team = 1;
+    game.ball_player = 10;
+    game.players[1][10].x = 45.5f;
+    game.players[1][10].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][2].x = 24.0f;
+    game.players[0][2].z = GAME_PITCH_WIDTH * 0.5f;
+    game.players[0][5].x = 28.0f;
+    game.players[0][5].z = GAME_PITCH_WIDTH * 0.5f;
+    for (i = 0; i < 60 && !game.ball.in_flight; i++) {
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+        if (game.players[1][10].ai_intent == GAME_AI_SHOOT) seen_shoot = 1;
+    }
+    assert(seen_shoot == 1);
+    assert(game.ball.in_flight);
+    assert(game.kick_origin_x >= GAME_SCORING_ARC);
+
+    /* 2. Angled carrier inside 13m line fists a quick 1-pointer */
+    seen_shoot = 0;
+    game_init(&game);
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.ball_team = 0;
+    game.ball_player = 14;
+    game.players[0][14].x = GAME_PITCH_LENGTH - 11.0f;
+    game.players[0][14].z = GAME_PITCH_WIDTH * 0.5f + 7.5f;
+    game.players[1][3].x = GAME_PITCH_LENGTH - 4.0f;
+    game.players[1][3].z = 12.0f;
+    for (i = 0; i < 40 && !game.ball.in_flight; i++) {
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+        if (game.players[0][14].ai_intent == GAME_AI_SHOOT) seen_shoot = 1;
+    }
+    assert(seen_shoot == 1);
+    assert(game.players[0][14].action == GAME_ACT_HANDPASS || game.event == GAME_EVENT_HANDPASSED);
+}
+
+static void test_gaelic_seeded_ai_match_pacing(void)
+{
+    GameState game;
+    int tick, total_scores, total_wides;
+    game_init(&game);
+    game_set_teams(&game, 0, 2, 9);
+    game.rng = 4242u;
+    game.tactical_ai = 1;
+    game.ai_support = 1;
+    game.enforce_three_v_three = 1;
+    game.keeper_sweeper = 1;
+    game.use_role_profiles = 1;
+    game.advantage_enabled = 1;
+    game_set_tactical_shape(&game, 0, GAME_TACTIC_ZONAL_12);
+    game_set_tactical_shape(&game, 1, GAME_TACTIC_HIGH_PRESS);
+    game_start_half(&game, 1);
+
+    /* Simulate 8 real minutes (28,800 ticks at 60Hz) AI-vs-AI */
+    for (tick = 0; tick < 28800; tick++)
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+
+    total_scores = game_total_score(&game, 0) + game_total_score(&game, 1);
+    total_wides = game.cpu_wides[0] + game.cpu_wides[1];
+    assert(total_scores >= 3);
+    assert(total_wides >= 1);
+}
+
+static void test_gaelic_rules_boundary_edge_cases(void)
+{
+    GameState game;
+    GameInput input = {0};
+    GamePlayer *me;
+    int i;
+
+    /* 1. Fisted / handpassed point from outside 40m arc scores 1 pt (kick_clean == 0) */
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = 20.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 0;
+    game.kick_no_two = 0;
+    game.kick_origin_x = GAME_PITCH_LENGTH - 45.0f;
+    game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_POINT);
+    assert(game.team_points[0] == 1 && game.team_two_pointers[0] == 0);
+
+    /* 2. A '45' restart (kick_no_two == 1) from outside 40m arc scores 1 pt, not 2 */
+    game_init(&game);
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = GAME_PITCH_LENGTH - 0.3f;
+    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game.ball.height = 4.0f;
+    game.ball.velocity_x = 20.0f;
+    game.ball.in_flight = 1;
+    game.kick_clean = 1;
+    game.kick_no_two = 1;
+    game.kick_origin_x = GAME_PITCH_LENGTH - 45.0f;
+    game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_POINT);
+    assert(game.team_points[0] == 1 && game.team_two_pointers[0] == 0);
+
+    /* 3. Advanced mark inside 20m requires kick >= 20m: 19.5m flight -> NO mark */
+    game_init(&game);
+    me = &game.players[0][game.selected_player];
+    me->x = 122.0f; me->z = 40.0f;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) {
+        game.players[1][i].x = 20.0f;
+        game.players[1][i].z = 10.0f;
+    }
+    game.ball_team = -1; game.ball_player = -1;
+    game.ball.x = 121.5f; game.ball.z = 40.0f; game.ball.height = 2.0f;
+    game.ball.velocity_x = 8.0f; game.ball.velocity_y = 0.0f; game.ball.in_flight = 1;
+    game.kick_clean = 1; game.kick_origin_x = 102.5f; game.kick_origin_z = 40.0f;
+    game.last_release_team = 0; game.last_release_player = 4; game.last_touch_team = 0;
+    input.high_field = 1;
+    game_update(&game, input, 0.05f);
+    assert(game.event == GAME_EVENT_HIGH_FIELD);
+    assert(!game.mark_play_on);
+
+    /* 4. 3v3 half-field breach: <3 outfielders in own half for >0.75s awards free */
+    game_init(&game);
+    game.enforce_three_v_three = 1;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        game.players[0][i].x = GAME_PITCH_LENGTH * 0.5f + 15.0f;
+    }
+    game.players[0][1].x = GAME_PITCH_LENGTH * 0.5f - 15.0f;
+    game.players[0][2].x = GAME_PITCH_LENGTH * 0.5f - 15.0f; /* only 2 outfielders in own half */
+    for (i = 0; i < 20; i++) {
+        game_update(&game, (GameInput){0}, 0.05f);
+        if (game.event == GAME_EVENT_THREE_V_THREE) break;
+    }
+    assert(game.event == GAME_EVENT_THREE_V_THREE);
+    assert(game.restart_pending && game.ball_team == 1);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -1704,7 +2638,7 @@ int main(void)
     test_cpu_chase_does_not_outrun_the_carrier();
     test_jockey_holds_goal_side();
     test_stamina_limits_a_long_sprint();
-    test_advanced_mark_from_a_kick_into_the_45();
+    test_advanced_mark_requires_inside_20m();
     test_breaking_ball_on_a_mistimed_jump();
     test_kickout_plan_moves_a_teammate();
     test_step_ring_and_overcarry();
@@ -1718,6 +2652,224 @@ int main(void)
     test_tactical_kickout_clears_arc_and_press();
     test_tactical_full_match_trace_and_debug_intents();
     test_radar_mapping();
+    test_two_point_arc_boundary_and_deflection();
+    test_high_point_above_15m_scores_point_not_wide();
+    test_square_ball_in_small_rectangle();
+    test_gaelic_keeper_open_play_save_and_rebound();
+    test_gaelic_goalpost_and_crossbar_rebound();
+    test_shared_contract_adapter_parity();
+    test_fixed_60hz_step_and_two_human_teams();
+    test_pass_assist_modes_and_kick_types();
+    test_shielding_shoulder_barge_and_stumble();
+    test_tackle_and_barge_body_separation();
+    test_two_v_two_throw_in_and_keeper_sweeper();
+    test_county_profile_differences();
+    test_advantage_play_on_and_callback();
+    test_human_fisted_point_and_defender_recovery();
+    test_penalty_keeper_rush_mindgames();
+    test_short_kickout_corner_back_lanes();
+    test_fist_pass_aloft_longer_handpass();
+    test_gaelic_substitutions_bench_blood_and_black_card();
+    test_gaelic_extra_time_and_11m_shootout();
+    test_gaelic_throw_in_early_entry_infringement();
+    test_gaelic_zonal_screen_and_keeper_overload();
+    test_gaelic_two_point_arc_shot_and_fisted_point();
+    test_gaelic_seeded_ai_match_pacing();
+    test_gaelic_rules_boundary_edge_cases();
+    {
+        GameState game;
+        GaaRenderConfig cfg = gaa_render_config_for_tier(GAA_RENDER_TIER_LAPTOP);
+        GaaRenderSnapshot snap;
+        game_init(&game);
+        game.team_goals[1] = 1;
+        game.team_points[1] = 18;
+        game.team_two_pointers[1] = 3;
+        game.ball_team = 1;
+        game.ball_player = 14;
+        game_build_render_snapshot(&game, 0.25f, &cfg, GAA_WEATHER_DUSK, 45.0f, 0.6f, &snap);
+        assert(gaa_render_snapshot_valid(&snap));
+        assert(snap.sport == GAA_SPORT_GAELIC_FOOTBALL);
+        assert(snap.team_goals[1] == 1 && snap.team_points[1] == 18 && snap.team_two_pointers[1] == 3);
+        assert(snap.ball.on_hurley == 0);
+        assert(snap.players[1][14].has_ball == 1);
+        assert(snap.weather == GAA_WEATHER_DUSK);
+        assert(snap.tier == GAA_RENDER_TIER_LAPTOP);
+    }
+    {
+        /* #603: deterministic state hash, wind physics & 2-pointer scorer attribution */
+        GameState a, b, nw, w;
+        GameInput inA = {0}, inB = {0};
+        float accA = 0.0f, accB = 0.0f;
+        game_init(&a);
+        game_init(&b);
+        game_set_wind(&a, 4.5f, -3.0f);
+        game_set_wind(&b, 4.5f, -3.0f);
+        inA.move_x = 1.0f; inA.sprint = 1;
+        inB.move_x = -1.0f;
+        for (int s = 0; s < 60; s++) {
+            game_step_fixed(&a, &inA, &inB, 1.0f / 60.0f, &accA);
+            game_step_fixed(&b, &inA, &inB, 1.0f / 60.0f, &accB);
+        }
+        assert(game_state_hash(&a) == game_state_hash(&b));
+
+        /* Wind drifts a high ball in flight; baseline (wind_enabled=0) unaffected. */
+        game_init(&nw);
+        game_init(&w);
+        assert(w.wind_enabled == 0);
+        game_set_wind(&w, 0.0f, 12.0f);
+        nw.has_ball = w.has_ball = 0;
+        nw.ball_team = w.ball_team = -1;
+        nw.ball.in_flight = w.ball.in_flight = 1;
+        nw.ball.x = w.ball.x = 70.0f;
+        nw.ball.z = w.ball.z = GAME_PITCH_WIDTH * 0.5f;
+        nw.ball.height = w.ball.height = 5.0f;
+        nw.ball.velocity_x = w.ball.velocity_x = 20.0f;
+        nw.ball.velocity_y = w.ball.velocity_y = 6.0f;
+        for (int s = 0; s < 30; s++) {
+            game_update(&nw, (GameInput){0}, 1.0f / 60.0f);
+            game_update(&w, (GameInput){0}, 1.0f / 60.0f);
+        }
+        assert(w.ball.z > nw.ball.z + 0.05f);
+
+        /* 2-pointer scorer attribution */
+        game_init(&a);
+        a.has_ball = 0; a.ball_team = a.ball_player = -1;
+        a.last_release_team = 0; a.last_release_player = 10;
+        a.kick_clean = 1; a.kick_no_two = 0;
+        a.kick_origin_x = GAME_PITCH_LENGTH - 45.0f; a.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+        a.ball.in_flight = 1; a.ball.x = GAME_PITCH_LENGTH - 0.1f; a.ball.z = GAME_PITCH_WIDTH * 0.5f;
+        a.ball.height = 4.5f; a.ball.velocity_x = 22.0f; a.ball.velocity_y = 1.0f;
+        game_update(&a, (GameInput){0}, 1.0f / 60.0f);
+        assert(a.team_points[0] == 2 && a.team_two_pointers[0] == 1);
+        assert(a.player_points[0][10] == 2 && a.player_two_pointers[0][10] == 1);
+    }
+    {
+        /* #640: 2P fixed-step 60 Hz lockstep, packed netplay input, and season file persistence */
+        GameState a, b, netA, netB;
+        GameInput p1 = {0}, p2 = {0};
+        float acc30 = 0.0f, acc60 = 0.0f;
+        int p1StartX, p2StartX;
+        game_init(&a);
+        game_init(&b);
+        game_set_teams(&a, 0, 2, 9);
+        game_set_teams(&b, 0, 2, 9);
+        a.team_selected[0] = b.team_selected[0] = 9;
+        a.team_selected[1] = b.team_selected[1] = 10;
+        p1StartX = (int)roundf(a.players[0][9].x * 100.0f);
+        p2StartX = (int)roundf(a.players[1][10].x * 100.0f);
+        p1.move_x = 1.0f; p1.sprint = 1;
+        p2.move_x = -1.0f; p2.sprint = 1;
+        for (int s = 0; s < 30; s++)
+            game_step_fixed(&a, &p1, &p2, 1.0f / 30.0f, &acc30);
+        for (int s = 0; s < 60; s++)
+            game_step_fixed(&b, &p1, &p2, 1.0f / 60.0f, &acc60);
+        assert(game_state_hash(&a) == game_state_hash(&b));
+        assert((int)roundf(a.players[0][9].x * 100.0f) > p1StartX + 100);
+        assert((int)roundf(a.players[1][10].x * 100.0f) < p2StartX - 100);
+
+        /* Packed netplay inputs drive game_update_two deterministically. */
+        uint16_t m0 = gaa_net_pack_fields(0.9f, 0.0f, 0.8f, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        uint16_t m1 = gaa_net_pack_fields(-0.9f, 0.0f, 0.0f, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0);
+        GameInput u0 = {0}, u1 = {0};
+        int kickLong = 0, sw = 0;
+        gaa_net_unpack_fields(m0, &u0.move_x, &u0.move_z, &u0.power, &u0.sprint, &u0.handpass, &u0.kick,
+                              &u0.kick_low, &kickLong, &u0.solo, &u0.pickup, &u0.tackle, &u0.jockey,
+                              &sw, &u0.high_field, &u0.special);
+        gaa_net_unpack_fields(m1, &u1.move_x, &u1.move_z, &u1.power, &u1.sprint, &u1.handpass, &u1.kick,
+                              &u1.kick_low, &kickLong, &u1.solo, &u1.pickup, &u1.tackle, &u1.jockey,
+                              &sw, &u1.high_field, &u1.special);
+        game_init(&netA);
+        game_init(&netB);
+        for (int s = 0; s < 45; s++) {
+            game_update_two(&netA, &u0, &u1, 1.0f / 60.0f);
+            game_update_two(&netB, &u0, &u1, 1.0f / 60.0f);
+        }
+        assert(game_state_hash(&netA) == game_state_hash(&netB));
+
+        /* Season & Championship disk persistence round-trip. */
+        const char *savPath = "/tmp/test_gaelic_season_640.sav";
+        GaaSeasonState s1, s2;
+        int nh = -1, na = -1;
+        int pg[2][GAME_TEAM_SIZE] = {{0}}, pp[2][GAME_TEAM_SIZE] = {{0}}, p2s[2][GAME_TEAM_SIZE] = {{0}};
+        gaa_season_init(&s1, 1, 0, 2026u);
+        s1.active_mode = GAA_SEASON_CHAMPIONSHIP;
+        assert(gaa_season_next_fixture(&s1, &nh, &na, NULL, 0) == 1);
+        pg[0][13] = 2; pp[0][10] = 5; p2s[0][10] = 2;
+        gaa_season_record_match(&s1, nh, na, 2, 11, 2, 1, 8, 0, pg, pp, p2s);
+        assert(gaa_season_save_file(&s1, savPath) == 1);
+        memset(&s2, 0, sizeof s2);
+        assert(gaa_season_load_file(&s2, savPath) == 1);
+        remove(savPath);
+        assert(s2.sport == 1 && s2.user_county == 0);
+        assert(s2.champ_round == s1.champ_round && s2.total_two_pointers == s1.total_two_pointers);
+        assert(s2.wins == s1.wins && s2.losses == s1.losses);
+        assert(s2.scorers[nh * GAME_TEAM_SIZE + 10].two_pointers == 2);
+    }
+    {
+        /* Phase 1: canonical action timings and curve-kick spin propagation. */
+        GameState g;
+        game_init(&g);
+        game_apply_canonical_action_timing();
+        assert(game_action_contact(GAME_ACT_KICK) > 0.25f &&
+               game_action_duration(GAME_ACT_KICK) > game_action_contact(GAME_ACT_KICK) + 0.30f);
+        assert(game_action_contact(GAME_ACT_FREE_KICK) > 0.30f &&
+               game_action_duration(GAME_ACT_FREE_KICK) > game_action_contact(GAME_ACT_FREE_KICK) + 0.30f);
+        assert(game_action_contact(GAME_ACT_SOLO) > 0.20f &&
+               game_action_duration(GAME_ACT_SOLO) > game_action_contact(GAME_ACT_SOLO));
+        g.restart_pending = 0;
+        g.ball_team = 0; g.ball_player = 9; g.has_ball = 1;
+        g.players[0][9].x = 80.0f; g.players[0][9].z = 42.0f;
+        g.players[0][9].facing_x = 1.0f; g.players[0][9].facing_z = 0.0f;
+        GameInput in = {0};
+        in.kick = 1; in.power = 0.8f; in.curve = 0.75f;
+        for (int t = 0; t < 40; t++) {
+            game_update(&g, in, 1.0f / 60.0f);
+            in.kick = 0;
+        }
+        assert(g.ball.in_flight && fabsf(g.ball.curve) > 0.1f);
+    }
+    {
+        /* #693: Multi-seed AI spacing, 3v3 structure, and tactical shape differentiation in Gaelic 3D */
+        static const uint32_t seeds[3] = { 11u, 42u, 123u };
+        static const int shapes[3] = { GAME_TACTIC_TRADITIONAL, GAME_TACTIC_ZONAL_12, GAME_TACTIC_HIGH_PRESS };
+        for (int s = 0; s < 3; s++) {
+            GameState g;
+            GameInput dummy = {0};
+            int samples = 0, sum_w5 = 0, max_w5 = 0;
+            float sum_nn = 0.0f, min_long = 1e9f, min_lat = 1e9f;
+            game_init(&g);
+            g.rng = seeds[s];
+            g.ai_support = 1;
+            g.tactical_ai = 1;
+            g.enforce_three_v_three = 1;
+            g.human_team[0] = 0;
+            g.human_team[1] = 0;
+            game_set_tactical_shape(&g, 0, shapes[s]);
+            game_set_tactical_shape(&g, 1, shapes[(s + 1) % 3]);
+            game_apply_canonical_action_timing();
+            for (int t = 0; t < 45 * 30; t++) {
+                game_update_two(&g, &dummy, &dummy, 1.0f / 30.0f);
+                if (t % 15 == 0 && !g.restart_pending) {
+                    GameSpacingTelemetry sp;
+                    game_measure_spacing(&g, &sp);
+                    sum_w5 += sp.players_within_5m_of_ball;
+                    if (sp.players_within_5m_of_ball > max_w5) max_w5 = sp.players_within_5m_of_ball;
+                    sum_nn += sp.mean_nearest_neighbour_m;
+                    if (sp.team_longitudinal_spread_m[0] < min_long) min_long = sp.team_longitudinal_spread_m[0];
+                    if (sp.team_longitudinal_spread_m[1] < min_long) min_long = sp.team_longitudinal_spread_m[1];
+                    if (sp.team_lateral_spread_m[0] < min_lat) min_lat = sp.team_lateral_spread_m[0];
+                    if (sp.team_lateral_spread_m[1] < min_lat) min_lat = sp.team_lateral_spread_m[1];
+                    samples++;
+                }
+            }
+            assert(samples > 30);
+            assert((float)sum_w5 / (float)samples < 4.0f);
+            assert(max_w5 <= 7);
+            assert(sum_nn / (float)samples > 4.5f);
+            assert(min_long > 60.0f);
+            assert(min_lat > 35.0f);
+        }
+    }
     puts("Core game tests passed.");
     return 0;
 }

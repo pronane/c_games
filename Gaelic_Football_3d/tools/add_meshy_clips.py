@@ -49,8 +49,8 @@ HEADER = os.path.join(GAME, "src", "meshy_clips.h")
 # Kickout, ground kick (penalty), pickup and tackle lost the review in swift (no visible strike / bend) and were
 # redone in prime (v11.43); the prime takes were reviewed over these windows and kept.
 ACTIONS = {
-    "GAME_ACT_KICK": ("high_kick_pass", 1, (1.15 - 0.10) / 1.12),
-    "GAME_ACT_FREE_KICK": ("free_from_hand", 1, (1.55 - 0.05) / 1.12),
+    "GAME_ACT_KICK": ("high_kick_pass", 1, 1.36),
+    "GAME_ACT_FREE_KICK": ("free_from_hand", 1, 1.15),
     "GAME_ACT_KICKOUT": ("kickout_long", 1, (7.20 - 5.00) / 1.15),          # v11.43: prime takes
     "GAME_ACT_GROUND_KICK": ("penalty_kick", 1, (1.55 - 0.05) / 1.15),
     "GAME_ACT_PICKUP": ("pick_up_ground", 0, 0.62 / 1.08),

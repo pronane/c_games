@@ -50,6 +50,33 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(rows[5]['project'], 'Shared Sports Engine')
         self.assertEqual(rows[6]['project'], 'proj:other')
 
+    def test_gaa_project_labels_and_native_epic(self):
+        nodes = [issue(1, 'Gaelic: existing ticket'), issue(2, 'New game task', ['proj:gaelic-football']),
+                 issue(3, 'Hurling task', ['proj:hurling']), issue(4, 'Graphics', ['proj:shared-gaa','epic'], 'CLOSED','COMPLETED'),
+                 issue(5, 'Child of graphics', state='CLOSED', reason='COMPLETED', parent=4),
+                 issue(6, 'Gaelic Football 3D: mentions the game; no owner label')]
+        rows = m.classify(nodes, [], m.SEED_REPO)
+        self.assertEqual([r['project'] for r in rows], ['Gaelic Football 3D', 'Gaelic Football 3D', 'Hurling 3D',
+                         'Shared GAA (Gaelic & Hurling)', 'Shared GAA (Gaelic & Hurling)', 'Unclassified'])
+        self.assertEqual((rows[4]['parent_for_report'], rows[4]['area']), ('4','Graphics'))
+        self.assertEqual((m.counts(rows)['done'], m.counts(rows)['epics']), (1,1))
+
+    def test_bridge_separates_relabelling_from_real_closures(self):
+        nodes = [issue(1,'Tracker',state='CLOSED',reason='COMPLETED'), issue(2,'Client task'), issue(3,'Budget')]
+        old = m.classify(nodes, [], m.SEED_REPO)
+        new = m.classify([issue(1,'Tracker',['epic','proj:shared-gaa'],'CLOSED','COMPLETED'),
+                          issue(2,'Client task',['proj:gaelic-football'],'CLOSED','COMPLETED'), nodes[2],
+                          issue(4,'New task',['proj:hurling'])], [], m.SEED_REPO)
+        changes = {r['number']:r['change'] for r in m.changes(old,new)}
+        self.assertEqual(changes, {'1':'Reclassified','2':'Status changed','4':'New'})
+        bridge = {p:[(c['done'],c['left']) for c in stages] for p,*stages in m.classification_bridge(old,new)}
+        self.assertEqual(bridge[None], [(1,2),(0,2),(1,2)])  # total includes the new Hurling work
+        self.assertEqual(bridge['Gaelic Football 3D'], [(0,0),(0,1),(1,0)])
+        self.assertEqual((old[0]['kind'],old[1]['project'],old[1]['state']), ('task','Unclassified','open'))
+        table = '\n'.join(m.correction_table(old,new))
+        self.assertIn('| **Total** | **1/3 · 33.33%** | **0/2 · 0.00%** | **1/3 · 33.33%** | **-33.33** | **+33.33** |',table)
+        self.assertEqual(m.correction_table(new,new), [])
+
     def test_closures_and_movements(self):
         nodes = [issue(1, 'parent', ['epic'], 'CLOSED', 'COMPLETED'), issue(2, 'active'),
                  issue(3, 'dup', state='CLOSED', reason='DUPLICATE'), issue(4, 'skip', state='CLOSED', reason='NOT_PLANNED'),

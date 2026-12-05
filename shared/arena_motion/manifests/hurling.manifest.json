@@ -1,0 +1,2133 @@
+{
+  "format": "arena-motion-manifest",
+  "version": 1,
+  "sport": "hurling",
+  "sport_label": "Hurling",
+  "clip_prefix": "mz_hurling_",
+  "pack_source": "sprite_forge/game_packs/hurling.json",
+  "meshy_source": "sprite_forge/game_packs/meshy/hurling.json",
+  "clips": [
+    {
+      "id": "idle",
+      "clip_id": "idle_athletic",
+      "sport_profile": "hurling",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 6,
+      "fps": 8.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/idle_athletic.json",
+      "clip_sha256": "452580978f1bcad5e357b6997d20e6684ddc1149a76dc1e97286d313496ed320",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:idle_athletic",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "walk",
+      "clip_id": "walk",
+      "sport_profile": "hurling",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/walk.json",
+      "clip_sha256": "5b01e43e60147ead027be36df1ba8a4cc05eed1dc04904fa9129f50f1c9bd445",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:walk",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "run",
+      "clip_id": "run",
+      "sport_profile": "hurling",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.0,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/run.json",
+      "clip_sha256": "5927296f30c777333b031c9f5ec9405f615a37e679cae5f5c389af89db1e2f0a",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:run",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "sprint",
+      "clip_id": "mz_aussie_sprint",
+      "sport_profile": "hurling",
+      "category": "Locomotion",
+      "loop": true,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 0.5667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.8572,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0017,
+                0.5752
+              ],
+              [
+                0.0435,
+                1.2394
+              ],
+              [
+                0.0839,
+                1.9352
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.063733,
+                0.997967
+              ],
+              [
+                0.042968,
+                0.999076
+              ],
+              [
+                -0.203998,
+                0.978971
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.25,
+            "offsets_xz": [
+              [
+                0.1019,
+                0.6508
+              ],
+              [
+                0.2487,
+                1.3646
+              ],
+              [
+                0.3224,
+                1.9381
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.203353,
+                0.979105
+              ],
+              [
+                -0.030246,
+                0.999542
+              ],
+              [
+                -0.120199,
+                0.99275
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0481,
+                0.6929
+              ],
+              [
+                0.0493,
+                1.3083
+              ],
+              [
+                0.0532,
+                1.9622
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.135489,
+                0.990779
+              ],
+              [
+                -0.286782,
+                0.957996
+              ],
+              [
+                -0.105618,
+                0.994407
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.5714
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_aussie_sprint.json",
+      "clip_sha256": "dd63de906f6679c38a41c55c07de8805fd19140fc44b9376194eecdd6f31fd78",
+      "meshy": {
+        "prompt": "",
+        "mode": "swift",
+        "target_duration_s": 0.5667
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sprint.bvh:sprint",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "solo",
+      "clip_id": "mz_hurling_solo",
+      "sport_profile": "hurling",
+      "category": "Ball handling",
+      "loop": true,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.5333,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0337,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.4286,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.1429,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 0.6572,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_solo.json",
+      "clip_sha256": "5453339acbaa9f747599f5e04ea7454011c6e420c1f2ef30c0b2be4d6f0f5dfc",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands runs in a straight line doing the solo: holds the stick out in front at waist height with its flat end level, and bounces the small ball up and down on it while running at a jog. No turning.",
+        "mode": "swift",
+        "target_duration_s": 4.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:solo.bvh:solo",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "strike",
+      "clip_id": "mz_hurling_strike",
+      "sport_profile": "hurling",
+      "category": "Striking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1647,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0349,
+                -0.0027
+              ],
+              [
+                -0.0823,
+                0.007
+              ],
+              [
+                -0.1212,
+                0.0331
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.094961,
+                0.995481
+              ],
+              [
+                0.341108,
+                0.940024
+              ],
+              [
+                0.615956,
+                0.787781
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.039,
+                -0.006
+              ],
+              [
+                0.0537,
+                -0.0016
+              ],
+              [
+                0.0521,
+                -0.0292
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.805103,
+                0.593135
+              ],
+              [
+                -0.984299,
+                0.176507
+              ],
+              [
+                -0.977383,
+                0.211475
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_strike.json",
+      "clip_sha256": "89976387797ef82ec1119e4bfeec1d072cdaa8a04ecf21c286f49121e024c2a9",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, strikes from the hand: stands side-on, tosses the ball up with the left hand, takes the stick back over the right shoulder and swings it through hard across the body, following through high over the left shoulder.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:strike.bvh:strike",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "ground_strike",
+      "clip_id": "mz_hurling_ground_strike",
+      "sport_profile": "hurling",
+      "category": "Striking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0992,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0111,
+                -0.0015
+              ],
+              [
+                0.0154,
+                -0.0225
+              ],
+              [
+                0.0323,
+                -0.0273
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.186918,
+                0.982375
+              ],
+              [
+                0.226039,
+                0.974118
+              ],
+              [
+                0.286231,
+                0.958161
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0065,
+                -0.0125
+              ],
+              [
+                -0.029,
+                -0.03
+              ],
+              [
+                -0.0343,
+                -0.0695
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.011576,
+                0.999933
+              ],
+              [
+                0.60972,
+                0.792617
+              ],
+              [
+                0.926437,
+                0.376451
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_ground_strike.json",
+      "clip_sha256": "1db03ba293f2644ba295986e3b74804f1b4e64286d8dfac76e61110bb4bed66b",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands strikes the ball off the ground: running, stays low and swings the stick along the ground in a fast flat arc like a hockey drive, following through to waist height.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:ground_strike.bvh:ground_strike",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "puckout",
+      "clip_id": "mz_hurling_puckout",
+      "sport_profile": "hurling",
+      "category": "Striking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1022,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0098,
+                -0.0065
+              ],
+              [
+                -0.0176,
+                0.0137
+              ],
+              [
+                -0.0195,
+                0.0443
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.03971,
+                0.999211
+              ],
+              [
+                -0.020459,
+                0.999791
+              ],
+              [
+                -0.149551,
+                0.988754
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0071,
+                -0.0312
+              ],
+              [
+                0.0105,
+                -0.0529
+              ],
+              [
+                0.0131,
+                -0.0632
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.343116,
+                0.939293
+              ],
+              [
+                0.477735,
+                0.878504
+              ],
+              [
+                0.497084,
+                0.867703
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.6952,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_puckout.json",
+      "clip_sha256": "edb8ed0e04ec4ef445df106bd27ad6210bb0d5a0b7ad0a4e7e42c2323cd62179",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands is the goalkeeper taking a puckout: lifts the ball up off the stick, tosses it up, takes a big backswing and hits it as far as possible with a full swing, following through high.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:puckout.bvh:puckout",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "free",
+      "clip_id": "mz_hurling_free",
+      "sport_profile": "hurling",
+      "category": "Striking",
+      "loop": false,
+      "frames": 8,
+      "fps": 14.0,
+      "duration_s": 2.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0748,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0017,
+                0.0014
+              ],
+              [
+                0.0003,
+                0.0046
+              ],
+              [
+                0.0088,
+                0.0031
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.028383,
+                0.999597
+              ],
+              [
+                -0.072427,
+                0.997374
+              ],
+              [
+                -0.140706,
+                0.990051
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0169,
+                -0.0112
+              ],
+              [
+                0.0837,
+                0.0008
+              ],
+              [
+                0.1189,
+                0.0053
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.13273,
+                0.991152
+              ],
+              [
+                -0.114536,
+                0.993419
+              ],
+              [
+                -0.312802,
+                0.949818
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.7143,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 2.1191,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_free.json",
+      "clip_sha256": "9ef763c95e84e03c2f718384b2a99bf071569e2732411e634bae679a03cf9036",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands takes a free: stands still, bends and lifts the ball onto the flat of the stick, flicks it up, then strikes it with a careful full swing over the bar, watching it.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:free.bvh:free",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "lift",
+      "clip_id": "mz_hurling_lift",
+      "sport_profile": "hurling",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0712,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0014,
+                -0.0094
+              ],
+              [
+                -0.0093,
+                -0.0512
+              ],
+              [
+                -0.0445,
+                -0.0441
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.035141,
+                0.999382
+              ],
+              [
+                0.25606,
+                0.966661
+              ],
+              [
+                0.128298,
+                0.991736
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0096,
+                0.0175
+              ],
+              [
+                0.0236,
+                0.0431
+              ],
+              [
+                0.0129,
+                0.0675
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.047353,
+                0.998878
+              ],
+              [
+                0.148954,
+                0.988844
+              ],
+              [
+                0.577763,
+                0.816205
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.4286,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.8429,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_lift.json",
+      "clip_sha256": "649118f9207a60e4595c8232f7ef6e0800f5593a3babd8fa26bfa8f4e0846c13",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand does the jab lift: running, bends low, slides the flat end of the stick under the ball on the ground, flicks it up and catches it in the left hand, then stands.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:lift.bvh:lift",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "catch",
+      "clip_id": "mz_hurling_catch",
+      "sport_profile": "hurling",
+      "category": "Ball handling",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.264,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0016,
+                -0.0139
+              ],
+              [
+                0.0052,
+                -0.0251
+              ],
+              [
+                0.0064,
+                -0.0169
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.018182,
+                0.999835
+              ],
+              [
+                -0.02364,
+                0.999721
+              ],
+              [
+                -0.042908,
+                0.999079
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0099,
+                0.0497
+              ],
+              [
+                0.0106,
+                0.0819
+              ],
+              [
+                0.0937,
+                0.118
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.344273,
+                0.93887
+              ],
+              [
+                -0.459664,
+                0.888093
+              ],
+              [
+                -0.580051,
+                0.81458
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.5714,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.4095,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_catch.json",
+      "clip_sha256": "42fffd4b88b85b75277fed24f77f7c037b62830948447b2a63ecc083a4e88b3b",
+      "meshy": {
+        "prompt": "A hurler holding a hurley in the right hand jumps and catches a high ball: both arms go up above the head together, the open left hand catches the ball and the right hand holds the stick up beside it to protect the catch, then lands on both feet and brings the ball to the chest.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:catch.bvh:catch",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hand_pass",
+      "clip_id": "mz_hurling_hand_pass",
+      "sport_profile": "hurling",
+      "category": "Passing",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "in_place",
+      "root_displacement_m": 0.0321,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": 0.6,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.18,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_hand_pass.json",
+      "clip_sha256": "ba12b3a1b1a8aa8f65dd93744f1c00adb345258e24472ea5ef433deb1174ff9c",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, down by the side, hand passes: holds the ball on the open left palm and slaps it away with the left hand to a team-mate with a short sharp push.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hand_pass.bvh:hand_pass",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hook",
+      "clip_id": "mz_hurling_hook",
+      "sport_profile": "hurling",
+      "category": "Defence",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1003,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0592,
+                -0.0379
+              ],
+              [
+                0.0829,
+                -0.0383
+              ],
+              [
+                0.0046,
+                -0.0368
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.405195,
+                0.91423
+              ],
+              [
+                -0.710325,
+                0.703874
+              ],
+              [
+                0.150432,
+                0.98862
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0163,
+                0.0327
+              ],
+              [
+                0.0935,
+                0.0686
+              ],
+              [
+                0.1106,
+                0.0918
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.111907,
+                0.993719
+              ],
+              [
+                -0.630367,
+                0.776298
+              ],
+              [
+                -0.971723,
+                -0.236123
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4,
+        "hit_end_frac": 0.8,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.7867,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_hook.json",
+      "clip_sha256": "ceff85f5c9b66a6f430dcf345206bd8def1af997dd9ce89d162f8983a6a27c81",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands hooks: comes in from behind an opponent and reaches the stick out low and over to catch the opponent's stick mid-swing, pulling it back.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:hook.bvh:hook",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "block",
+      "clip_id": "mz_hurling_block",
+      "sport_profile": "hurling",
+      "category": "Defence",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0909,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0062,
+                0.0107
+              ],
+              [
+                0.0433,
+                0.0443
+              ],
+              [
+                0.0665,
+                0.0063
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.124882,
+                0.992172
+              ],
+              [
+                -0.704422,
+                0.709782
+              ],
+              [
+                -0.642465,
+                0.766315
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.015,
+                -0.0139
+              ],
+              [
+                -0.0139,
+                -0.0545
+              ],
+              [
+                -0.0257,
+                -0.0909
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.435053,
+                0.900405
+              ],
+              [
+                -0.658396,
+                0.752671
+              ],
+              [
+                -0.65064,
+                0.759386
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4,
+        "hit_end_frac": 0.8,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.7867,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_block.json",
+      "clip_sha256": "fb939444847e7b18477edc3877fbfa171657840c4200444040f39600ca121205",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands blocks: stands square to an opponent and raises the stick high in front of the body with both hands to block a strike, absorbing the hit.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:block.bvh:block",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "shoulder",
+      "clip_id": "mz_hurling_shoulder",
+      "sport_profile": "hurling",
+      "category": "Defence",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1505,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0399,
+                -0.0154
+              ],
+              [
+                -0.1082,
+                -0.0153
+              ],
+              [
+                -0.0888,
+                0.0136
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.297103,
+                0.954846
+              ],
+              [
+                0.657377,
+                0.753562
+              ],
+              [
+                -0.046627,
+                0.998912
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0206,
+                -0.0114
+              ],
+              [
+                -0.0687,
+                -0.0157
+              ],
+              [
+                -0.1092,
+                -0.0268
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.287427,
+                0.957803
+              ],
+              [
+                0.744286,
+                0.667861
+              ],
+              [
+                0.971157,
+                0.23844
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": 0.4286,
+        "hit_end_frac": 0.7143,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 0.8429,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_shoulder.json",
+      "clip_sha256": "f96924b8311757774f5ad405caac8c5469d28497956d0b3b4fe32e656885fae0",
+      "meshy": {
+        "prompt": "A hurler holding a hurley in the right hand stands almost in place and gives a fair shoulder charge: one short step to the side, leans in and bumps side-on with the left shoulder, elbow tucked in, then steps back to where it started.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:shoulder.bvh:shoulder",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "sidestep",
+      "clip_id": "mz_hurling_sidestep",
+      "sport_profile": "hurling",
+      "category": "Evasion",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 1.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.8585,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0083,
+                -0.001
+              ],
+              [
+                -0.0159,
+                0.0008
+              ],
+              [
+                -0.0253,
+                -0.0045
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.016626,
+                0.999862
+              ],
+              [
+                -0.028384,
+                0.999597
+              ],
+              [
+                -0.027311,
+                0.999627
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0617,
+                0.0228
+              ],
+              [
+                -0.1379,
+                0.0696
+              ],
+              [
+                -0.1962,
+                0.1834
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.05073,
+                0.998712
+              ],
+              [
+                0.057675,
+                0.998335
+              ],
+              [
+                -0.159923,
+                0.987129
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": [
+          0.2857,
+          0.7143
+        ]
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_sidestep.json",
+      "clip_sha256": "b901f114d1bfe549bd5d6803192a6f4fcb37f476891e0011d499847062974b23",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, ball in the left, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right.",
+        "mode": "swift",
+        "target_duration_s": 2.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:sidestep.bvh:sidestep",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "fall",
+      "clip_id": "mz_hurling_fall",
+      "sport_profile": "hurling",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 12.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.4921,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.002,
+                0.0248
+              ],
+              [
+                0.0026,
+                0.0503
+              ],
+              [
+                -0.0235,
+                0.242
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.120697,
+                0.992689
+              ],
+              [
+                -0.187324,
+                0.982298
+              ],
+              [
+                -0.358417,
+                0.933562
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.2316,
+                0.1956
+              ],
+              [
+                -0.4813,
+                0.2506
+              ],
+              [
+                -0.5331,
+                0.2725
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.528979,
+                0.848635
+              ],
+              [
+                0.767922,
+                0.640543
+              ],
+              [
+                0.814749,
+                0.579814
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_fall.json",
+      "clip_sha256": "09a64e2922ffd846a7faf1120a874957f24ca1eb199d73315eb0f71aafd64672",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, running, is knocked off balance, stumbles and falls onto the ground on the side, the free arm out to break the fall.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:fall.bvh:fall",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "get_up",
+      "clip_id": "mz_gaelic_get_up",
+      "sport_profile": "hurling",
+      "category": "Contact",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 3.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.6582,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0027,
+                -0.0006
+              ],
+              [
+                -0.0032,
+                0.0019
+              ],
+              [
+                -0.0012,
+                0.005
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.006887,
+                0.999976
+              ],
+              [
+                0.006955,
+                0.999976
+              ],
+              [
+                0.025163,
+                0.999683
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0184,
+                0.0075
+              ],
+              [
+                -0.0203,
+                0.0369
+              ],
+              [
+                -0.0858,
+                0.076
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.029398,
+                0.999568
+              ],
+              [
+                -0.250898,
+                0.968014
+              ],
+              [
+                -0.581109,
+                0.813826
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_get_up.json",
+      "clip_sha256": "684d0f5970776679186af657ce45e523722f978d1de6166c1f3ac0fc43945266",
+      "meshy": {
+        "prompt": "",
+        "mode": "swift",
+        "target_duration_s": 3.9667
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:get_up.bvh:get_up",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "hit",
+      "clip_id": "hit",
+      "sport_profile": "hurling",
+      "category": "Contact",
+      "loop": false,
+      "frames": 6,
+      "fps": 12.0,
+      "duration_s": 0.8,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.15,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                -0.0469,
+                -0.0883
+              ],
+              [
+                -0.0657,
+                -0.1236
+              ],
+              [
+                -0.0704,
+                -0.1324
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.116093,
+                0.993238
+              ],
+              [
+                0.139173,
+                0.990268
+              ],
+              [
+                0.087156,
+                0.996195
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                -0.0034,
+                -0.0094
+              ],
+              [
+                -0.0034,
+                -0.0094
+              ],
+              [
+                -0.0034,
+                -0.0094
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.052336,
+                0.99863
+              ],
+              [
+                -0.139173,
+                0.990268
+              ],
+              [
+                -0.139173,
+                0.990268
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library/hit.json",
+      "clip_sha256": "75453ef97351623d30bbca7ee966f415e8312dcb2792baf1f7b4bfce4034ce7c",
+      "meshy": null,
+      "provenance": {
+        "origin": "builtin",
+        "source": "procedural:hit",
+        "licence_spdx": "CC0-1.0",
+        "redistribution": "yes",
+        "author": "Sprite Forge Studio",
+        "source_url": "",
+        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+      }
+    },
+    {
+      "id": "celebrate_point",
+      "clip_id": "mz_hurling_celebrate_point",
+      "sport_profile": "hurling",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 8,
+      "fps": 10.0,
+      "duration_s": 2.4667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.0502,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0065,
+                -0.0089
+              ],
+              [
+                0.0296,
+                -0.015
+              ],
+              [
+                0.021,
+                0.0113
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.05535,
+                0.998467
+              ],
+              [
+                -0.300978,
+                0.953631
+              ],
+              [
+                -0.287982,
+                0.957636
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0086,
+                0.0171
+              ],
+              [
+                0.0188,
+                0.0273
+              ],
+              [
+                0.0331,
+                0.0287
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.011637,
+                0.999932
+              ],
+              [
+                -0.120202,
+                0.992749
+              ],
+              [
+                -0.358283,
+                0.933613
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_celebrate_point.json",
+      "clip_sha256": "b4da63ceab5c0f2b78ab6e518cc5cfcf8cd8796f96fca743de5ed5de63a062ea",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a point: turns and raises the stick straight up in the air once, then jogs back.",
+        "mode": "swift",
+        "target_duration_s": 2.5
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:celebrate_point.bvh:celebrate_point",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    },
+    {
+      "id": "celebrate_goal",
+      "clip_id": "mz_hurling_celebrate_goal",
+      "sport_profile": "hurling",
+      "category": "Celebration",
+      "loop": false,
+      "frames": 10,
+      "fps": 10.0,
+      "duration_s": 2.9667,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 0.1237,
+      "root_trajectory": {
+        "space": "facing_root_xz",
+        "times_s": [
+          0.2,
+          0.4,
+          0.6
+        ],
+        "samples": [
+          {
+            "sample_u": 0.0,
+            "offsets_xz": [
+              [
+                0.0041,
+                -0.0005
+              ],
+              [
+                0.0115,
+                0.0131
+              ],
+              [
+                0.0264,
+                0.0159
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.047352,
+                0.998878
+              ],
+              [
+                -0.181182,
+                0.98345
+              ],
+              [
+                -0.308902,
+                0.951094
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0479,
+                -0.0119
+              ],
+              [
+                0.0414,
+                -0.0381
+              ],
+              [
+                0.0289,
+                -0.0635
+              ]
+            ],
+            "facings_xz": [
+              [
+                -0.29526,
+                0.955417
+              ],
+              [
+                -0.494866,
+                0.868969
+              ],
+              [
+                -0.542372,
+                0.840139
+              ]
+            ]
+          }
+        ]
+      },
+      "events": {
+        "ball_contact_frac": -1.0,
+        "hit_start_frac": -1.0,
+        "hit_end_frac": -1.0,
+        "footsteps_frac": []
+      },
+      "seconds_until_contact": 1.5,
+      "clip_path": "sprite_forge/motion_library_owned/mz_hurling_celebrate_goal.json",
+      "clip_sha256": "c84fddfb8d015dda2a36facf7ba3cccfe57fff50800b7f628b9dc13b5a318246",
+      "meshy": {
+        "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a goal: runs forward with the stick held high above the head, jumps and punches the air with the free fist.",
+        "mode": "swift",
+        "target_duration_s": 3.0
+      },
+      "provenance": {
+        "origin": "import",
+        "source": "bvh:celebrate_goal.bvh:celebrate_goal",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
+        "redistribution": "yes",
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+      }
+    }
+  ]
+}

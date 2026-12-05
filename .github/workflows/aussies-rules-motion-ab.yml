@@ -4,7 +4,7 @@ name: Aussies Rules Motion A/B
 # modified, not even in CI). Two legs:
 #
 #   ab-metrics  — deterministic, locally reproducible: rebuild the candidate,
-#                 gate the squad contract (52 joints / 32 clips / nine looks /
+#                 gate the squad contract (52 joints / 49 clips / nine looks /
 #                 materials) and print the GLB comparison table to the job
 #                 summary. This leg must be green.
 #   visual-ab   — software-WebGL screenshots of the attract demo, original vs
@@ -50,6 +50,11 @@ jobs:
           python-version: '3.12'
       - name: Install bake dependencies
         run: pip install numpy pillow
+      - name: Motion corpus quality and provenance gates
+        run: |
+          python3 shared/arena_motion/tests/test_manifest.py
+          python3 shared/arena_motion/tests/test_corpus_audit.py
+          python3 shared/arena_motion/corpus_audit.py
       - name: Install JS dependencies
         working-directory: aussies_rules_3d
         env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
@@ -60,6 +65,11 @@ jobs:
       - name: Publish API-readable seeded gameplay audit
         working-directory: aussies_rules_3d
         run: node tools/gameplay_audit_report.mjs
+      - name: Owned motion provenance and LOD asset pipeline tests
+        working-directory: aussies_rules_3d
+        run: |
+          python tools/install_owned_motions.py --check
+          python tools/test_asset_pipeline.py
       - name: Bake the LOD candidate from the shipped asset
         working-directory: aussies_rules_3d
         run: python tools/build_afl_lods.py
@@ -139,7 +149,7 @@ jobs:
         working-directory: aussies_rules_3d
         env: { ELECTRON_DISABLE_SANDBOX: '1' }
         run: |
-          timeout 480 xvfb-run -a -s '-screen 0 1440x810x24' \
+          timeout 480 xvfb-run -a -s '-screen 0 1920x1080x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/original \
             --timeout-ms 420000 --frames 36 --ticks-per-frame 30 --interval-ms 1 --settle-ms 1000 --query "ab=1&drive=manual" \
             > build/motion-ab/original/electron.log 2>&1
@@ -151,7 +161,7 @@ jobs:
         run: |
           cp tools/out/gaelic_player.lod.glb public/assets/gaelic_player.glb
           npm run build
-          timeout 480 xvfb-run -a -s '-screen 0 1440x810x24' \
+          timeout 480 xvfb-run -a -s '-screen 0 1920x1080x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/lod \
             --timeout-ms 420000 --frames 36 --ticks-per-frame 30 --interval-ms 1 --settle-ms 1000 --query "ab=1&drive=manual" \
             > build/motion-ab/lod/electron.log 2>&1
@@ -164,7 +174,7 @@ jobs:
           mkdir -p build/motion-ab/match
           git show HEAD:aussies_rules_3d/public/assets/gaelic_player.glb > public/assets/gaelic_player.glb
           npm run build
-          timeout 240 xvfb-run -a -s '-screen 0 1440x810x24' \
+          timeout 240 xvfb-run -a -s '-screen 0 1920x1080x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/match \
             --frames 36 --interval-ms 500 --settle-ms 15000 --query 'ab=1&scenario=match&drive=manual' \
             > build/motion-ab/match/electron.log 2>&1
@@ -292,6 +302,9 @@ jobs:
           path: aussies_rules_3d/build/review-source
           run-id: ${{ inputs.review_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Diagnose original source attract passage equality
+        working-directory: aussies_rules_3d
+        run: node tools/check_attract_pair.mjs build/review-source/original build/review-source/lod
       - name: Repack existing frames (does not rerun gameplay)
         working-directory: aussies_rules_3d
         run: |

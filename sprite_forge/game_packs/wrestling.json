@@ -54,7 +54,7 @@
   },
   {
    "name": "grapple",
-   "library": "punch",
+   "library": "grapple",
    "frames": 8,
    "fps": 12,
    "loop": false,
@@ -68,11 +68,14 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "tie-up"
+   "desc": "tie-up",
+   "prefer": [
+    "grapple"
+   ]
   },
   {
    "name": "slam",
-   "library": "kick",
+   "library": "slam",
    "frames": 8,
    "fps": 12,
    "loop": false,
@@ -86,7 +89,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": ""
+   "desc": "lift and body slam",
+   "prefer": [
+    "slam"
+   ]
   },
   {
    "name": "throw",
@@ -111,7 +117,7 @@
   },
   {
    "name": "pin",
-   "library": "crouch",
+   "library": "pin",
    "frames": 6,
    "fps": 8,
    "loop": true,
@@ -125,7 +131,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": ""
+   "desc": "ground pin press",
+   "prefer": [
+    "pin"
+   ]
   },
   {
    "name": "hit",

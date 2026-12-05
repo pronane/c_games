@@ -121,9 +121,16 @@ def image_metrics(png):
     a = a[int(H * .06):int(H * .94), int(W * .03):int(W * .97)]   # leave out the HUD bars
     R, G, B = a[..., 0], a[..., 1], a[..., 2]
     lum = .299 * R + .587 * G + .114 * B
-    # fine detail: variance of the Laplacian
-    lap = (-4 * lum[1:-1, 1:-1] + lum[:-2, 1:-1] + lum[2:, 1:-1] + lum[1:-1, :-2] + lum[1:-1, 2:])
-    detail = float(lap.var())
+    # fine detail: variance of the Laplacian - of the image with single-pixel speckle taken out (a 3x3
+    # median).  On the raw image, shimmer and speckle (a sparkling pore tile, dithered alpha) scored as
+    # "detail": removing them read as a loss (#547).  The raw figure and the speckle itself are reported too.
+    lap = lambda x: (-4 * x[1:-1, 1:-1] + x[:-2, 1:-1] + x[2:, 1:-1] + x[1:-1, :-2] + x[1:-1, 2:])
+    shifts = [lum[1 + dy:lum.shape[0] - 1 + dy, 1 + dx:lum.shape[1] - 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+    med = np.median(np.stack(shifts), axis=0)
+    detail_raw = float(lap(lum).var())
+    detail = float(lap(med).var())
+    # speckle: share of pixels more than 18 levels off their 3x3 median (isolated bright / dark dots)
+    speckle = float((np.abs(lum[1:-1, 1:-1] - med) > 18).mean())
     # anti-aliasing: on strong edges, how often the edge pixel sits between its neighbours'
     # extremes (smoothed) rather than at one of them (a hard staircase)
     gx = np.abs(lum[1:-1, 2:] - lum[1:-1, :-2]); gy = np.abs(lum[2:, 1:-1] - lum[:-2, 1:-1])
@@ -139,7 +146,8 @@ def image_metrics(png):
     rg, yb = R - G, .5 * (R + G) - B
     colourful = float(np.sqrt(rg.std() ** 2 + yb.std() ** 2) + .3 * np.sqrt(rg.mean() ** 2 + yb.mean() ** 2))
     grass = (G > R + 12) & (G > B + 12)
-    out = dict(detail=round(detail, 2), aa_edge_smoothness=round(aa, 4), dynamic_range=round(float(p99 - p1), 1),
+    out = dict(detail=round(detail, 2), detail_raw=round(detail_raw, 2), speckle_pct=round(speckle * 100, 3),
+               aa_edge_smoothness=round(aa, 4), dynamic_range=round(float(p99 - p1), 1),
                clipped_pct=round(clipped * 100, 3), colourfulness=round(colourful, 2), grass_pct=round(float(grass.mean()) * 100, 1))
     if grass.sum() > 1000:
         mx, mn = a.max(-1), a.min(-1)
@@ -147,6 +155,19 @@ def image_metrics(png):
         out["grass_saturation"] = round(float(sat[grass].mean()), 3)
         out["grass_brightness"] = round(float(lum[grass].mean()), 1)
     return out
+
+
+def restamp(a):
+    """Re-measure the image metrics of an existing graphics.json from its shots' PNGs, with this tool, so a
+    base measured by an older tool is compared like for like (the model audit is left as it was)."""
+    res = json.load(open(a.graphics))
+    d = os.path.dirname(os.path.abspath(a.graphics))
+    for name, shot in (res.get("shots") or {}).items():
+        png = os.path.join(d, name + ".png")
+        if os.path.exists(png):
+            shot["image"] = image_metrics(png)
+    json.dump(res, open(a.graphics, "w"), indent=1)
+    return 0
 
 
 def measure(a):
@@ -252,6 +273,8 @@ def main(argv=None):
     m.add_argument("--shots", required=True)
     m.add_argument("--glb", required=True)
     m.add_argument("--out", required=True)
+    r = sub.add_parser("restamp", help="re-measure a graphics.json's image metrics from its PNGs")
+    r.add_argument("--graphics", required=True)
     c = sub.add_parser("compare")
     c.add_argument("--head", required=True)
     c.add_argument("--base")
@@ -259,7 +282,7 @@ def main(argv=None):
     c.add_argument("--summary")
     c.add_argument("--out")
     a = ap.parse_args(argv)
-    return measure(a) if a.cmd == "measure" else compare(a)
+    return measure(a) if a.cmd == "measure" else restamp(a) if a.cmd == "restamp" else compare(a)
 
 
 if __name__ == "__main__":

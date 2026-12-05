@@ -272,6 +272,16 @@ public static class SelfTest
                   && controlled >= 0 && controlled < view.Engine.State.Players.Length
                   && view.Engine.State.Players[owner].Team == view.Engine.State.Players[controlled].Team));
         Check("HUD scoreboard updated", view.Hud != null);
+        // #547: the v11.46 garment maps reach the kit shader (Godot drops their KHR_texture_transform)
+        var soccer = view.Rigs.Select(r => r.Soccer).FirstOrDefault(sr => sr?.KitShader != null);
+        if (soccer != null && Godot.FileAccess.FileExists("res://Data/models/soccer_player_kit_jersey_orm.png"))
+        {
+            // (the headless dummy renderer keeps no shader parameters, so check what the rig learned)
+            Check("kit shader gets the GLB's garment maps", SoccerClipRig.GarmentMapsReady, SoccerClipRig.GarmentMapsReport());
+            var xf = SoccerClipRig.GarmentTransform("shorts");
+            Check("garment map transforms come from the GLB extras (shorts x2, x4)",
+                  Math.Abs(xf.X - 2f) < 1e-3f && Math.Abs(xf.Y - 4f) < 1e-3f, xf.ToString());
+        }
         view.QueueFree();
         rig.QueueFree();
 

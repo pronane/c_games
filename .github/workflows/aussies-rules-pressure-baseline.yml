@@ -12,6 +12,11 @@ on:
         required: false
         default: false
         type: boolean
+      review_menu:
+        description: 'Recover both menu transition artifacts'
+        required: false
+        default: false
+        type: boolean
   pull_request:
     paths:
       - 'aussies_rules_3d/**'
@@ -29,6 +34,13 @@ jobs:
       fail-fast: false
       matrix:
         fixture: [pressure-kick, pressure-handball, pressure-tackle, pressure-escape, aerial-contest, aerial-ground, boundary-kick, boundary-throw-in]
+        include:
+          - fixture: menu-aerial-throw-in
+            query_fixture: boundary-throw-in
+            menu_ticks: 600
+          - fixture: menu-wing-throw-in
+            query_fixture: boundary-throw-in
+            menu_ticks: 1200
     defaults:
       run:
         working-directory: aussies_rules_3d
@@ -45,17 +57,23 @@ jobs:
       - name: Capture every two simulation ticks (30 fps playback, not real-time benchmark)
         env:
           FIXTURE: ${{ matrix.fixture }}
+          QUERY_FIXTURE: ${{ matrix.query_fixture }}
+          MENU_TICKS: ${{ matrix.menu_ticks }}
           ELECTRON_DISABLE_SANDBOX: '1'
         run: |
           mkdir -p build/pressure
-          timeout 900 xvfb-run -a -s '-screen 0 1440x810x24' \
+          timeout 900 xvfb-run -a -s '-screen 0 1920x1080x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs \
             --timeout-ms 840000 --stall-ms 60000 --out build/pressure --frames 180 --ticks-per-frame 2 --interval-ms 1 --settle-ms 1000 \
-            --query "ab=1&scenario=match&drive=manual&fixture=$FIXTURE"
+            --query "ab=1&scenario=match&drive=manual&fixture=${QUERY_FIXTURE:-$FIXTURE}&menu_ticks=${MENU_TICKS:-0}"
       - name: Validate paired evidence and encode simulation-time video
+        env:
+          MENU_TICKS: ${{ matrix.menu_ticks }}
         run: |
           python3 ../shared/sports_capture/validate.py build/pressure | tee build/pressure/integrity.json
-          node tools/pressure_review.mjs build/pressure
+          node tools/pressure_review.mjs build/pressure "${MENU_TICKS:-0}"
+          node tools/export_sync_trace.mjs build/pressure build/pressure/sync-trace-default.json
+          python3 tools/validate_sync_trace.py build/pressure/sync-trace-default.json
           ffmpeg -hide_banner -loglevel error -y -framerate 30 -i build/pressure/frame-%03d.png \
             -vf 'scale=1280:-2' -pix_fmt yuv420p build/pressure/review.mp4
       - name: Publish bounded capture diagnostics even after failure
@@ -74,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: ${{ fromJSON(inputs.review_aerial && '["aerial-contest","aerial-ground","boundary-kick","boundary-throw-in"]' || '["pressure-kick","pressure-handball","pressure-tackle","pressure-escape"]') }}
+        fixture: ${{ fromJSON(inputs.review_menu && '["menu-aerial-throw-in","menu-wing-throw-in"]' || inputs.review_aerial && '["aerial-contest","aerial-ground","boundary-kick","boundary-throw-in"]' || '["pressure-kick","pressure-handball","pressure-tackle","pressure-escape"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

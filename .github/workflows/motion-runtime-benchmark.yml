@@ -3,8 +3,15 @@ on:
   pull_request:
     paths:
       - 'docs/architecture/baselines/motion_runtime.c'
+      - 'docs/architecture/baselines/motion_authored.c'
+      - 'aussies_rules_3d/tests/authoredMotionBenchmark.spec.ts'
+      - 'aussies_rules_3d/public/assets/**'
+      - 'Gaelic_Football_3d/assets/models/**'
       - 'aussies_rules_3d/tests/motionRuntimeBenchmark.spec.ts'
       - 'shared/arena_motion/**'
+      - 'sprite_forge/game_packs/**'
+      - 'sprite_forge/motion_library/**'
+      - 'sprite_forge/motion_library_owned/**'
       - '.github/workflows/motion-runtime-benchmark.yml'
   workflow_dispatch:
 permissions:
@@ -14,23 +21,72 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate motion corpus quality, provenance, and budget gates
+        run: |
+          python3 shared/arena_motion/tests/test_manifest.py
+          python3 shared/arena_motion/tests/test_corpus_audit.py
+          python3 shared/arena_motion/corpus_audit.py
+          python3 shared/arena_motion/tests/test_budget_audit.py
+          python3 shared/arena_motion/budget_audit.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y emscripten
-      - run: |
-          set -o pipefail
-          export MOTION_RUNTIME_NATIVE="$RUNNER_TEMP/motion-native"
-          export MOTION_RUNTIME_WASM="$RUNNER_TEMP/motion.wasm"
+      - name: Build native and WebAssembly probes
+        run: |
+          dir="$RUNNER_TEMP/motion-runtime"
+          mkdir -p "$dir"
           flags=(-O3 -ffp-contract=off -Ishared/arena_motion docs/architecture/baselines/motion_runtime.c shared/arena_motion/arena_motion.c)
-          cc "${flags[@]}" -lm -o "$MOTION_RUNTIME_NATIVE"
-          emcc "${flags[@]}" --no-entry -sSTANDALONE_WASM=1 \
-            -sEXPORTED_FUNCTIONS=_motion_prepare,_motion_query,_motion_batch,_motion_result -o "$MOTION_RUNTIME_WASM"
+          cc "${flags[@]}" -lm -o "$dir/motion-native"
+          emcc "${flags[@]}" --no-entry -sMODULARIZE=1 -sENVIRONMENT=node \
+            -sEXPORTED_FUNCTIONS=_motion_prepare,_motion_query,_motion_batch,_motion_result -o "$dir/motion.js"
+          mv "$dir/motion.js" "$dir/motion.wasm.cjs"
+          test -s "$dir/motion.wasm"
           echo "::notice title=Motion benchmark build::$(git rev-parse HEAD); $(uname -m); $(node --version)"
+      - name: Install benchmark dependencies
+        working-directory: aussies_rules_3d
+        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
+      - name: Verify exact match sequence and measure runtimes
+        working-directory: aussies_rules_3d
+        run: |
+          set -o pipefail
+          dir="$RUNNER_TEMP/motion-runtime"
+          export MOTION_RUNTIME_NATIVE="$dir/motion-native" MOTION_RUNTIME_WASM="$dir/motion.wasm"
+          if ! NO_COLOR=1 npm test -- tests/motionRuntimeBenchmark.spec.ts > "$dir/test.log" 2>&1; then
+            cat "$dir/test.log"
+            diagnostics=$(tail -c 3000 "$dir/test.log")
+            diagnostics=${diagnostics//%/%25}
+            diagnostics=${diagnostics//$'\r'/%0D}
+            diagnostics=${diagnostics//$'\n'/%0A}
+            printf '::error title=Motion benchmark test failed::%s\n' "$diagnostics"
+            exit 1
+          fi
+          cat "$dir/test.log"
+      - name: Publish validated measurements
+        run: |
+          report=$(sed -n 's/^MOTION_RUNTIME //p' "$RUNNER_TEMP/motion-runtime/test.log")
+          test -n "$report" || { echo '::error::Successful test did not publish measurements'; exit 1; }
+          printf '::notice title=Motion runtime measurements::%s\n' "$report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-runtime-test-log
+          path: ${{ runner.temp }}/motion-runtime/test.log
+      - name: Verify authored corpus near-tie conformance
+        run: |
+          set -o pipefail
+          export MOTION_AUTHORED_NATIVE="$RUNNER_TEMP/motion-authored"
+          cc -std=c99 -O3 -ffp-contract=off -Wall -Wextra -Werror -Ishared/arena_motion \
+            docs/architecture/baselines/motion_authored.c shared/arena_motion/arena_motion.c -lm -o "$MOTION_AUTHORED_NATIVE"
+          export MOTION_AUTHORED_WASM="$RUNNER_TEMP/motion-authored.wasm"
+          emcc -O3 -ffp-contract=off -Ishared/arena_motion \
+            docs/architecture/baselines/motion_authored.c shared/arena_motion/arena_motion.c \
+            --no-entry -sMODULARIZE=1 -sENVIRONMENT=node \
+            -sEXPORTED_FUNCTIONS=_authored_input,_authored_reset,_authored_add,_authored_weights,_authored_scales,_authored_query \
+            -o "$RUNNER_TEMP/motion-authored.js"
+          mv "$RUNNER_TEMP/motion-authored.js" "$MOTION_AUTHORED_WASM.cjs"
           cd aussies_rules_3d
-          ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
-          npm test -- tests/motionRuntimeBenchmark.spec.ts | tee "$RUNNER_TEMP/motion-report.log"
-          grep '^MOTION_RUNTIME ' "$RUNNER_TEMP/motion-report.log" | while read -r _ report; do
-            printf '::notice title=Motion runtime measurements::%s\n' "$report"
-          done
-          grep -q '^MOTION_RUNTIME ' "$RUNNER_TEMP/motion-report.log"
+          NO_COLOR=1 npm test -- tests/authoredMotionBenchmark.spec.ts | tee "$RUNNER_TEMP/motion-authored.log"
+          report=$(sed -n 's/^MOTION_AUTHORED //p' "$RUNNER_TEMP/motion-authored.log")
+          test -n "$report"
+          printf '::notice title=Authored motion reference::%s\n' "$report"

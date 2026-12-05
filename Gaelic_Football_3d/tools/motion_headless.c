@@ -39,11 +39,15 @@ static int load_model_animation(const char *path)
     if (!anims || animCount <= 0 || !anims[0].bones || anims[0].boneCount <= 0 || anims[0].boneCount > MAX_BONES) return 0;
     model.bones = anims[0].bones; model.boneCount = anims[0].boneCount;
     initClipNames();
+    clipBounce = -1;
     for (int k = 0; k < C_COUNT; ++k) clipIdx[k] = -1;
     for (int i = 0; i < animCount; ++i) {
         if (anims[i].boneCount != model.boneCount || !anims[i].bones || !anims[i].framePoses || anims[i].frameCount < 2) return 0;
         for (int b = 0; b < model.boneCount; ++b)
             if (strcmp(anims[i].bones[b].name, model.bones[b].name) || anims[i].bones[b].parent != model.bones[b].parent) return 0;
+        if ((strcmp(anims[i].name, "bounce") == 0 || (clipBounce < 0 && strcmp(anims[i].name, "mz_bounce") == 0)) &&
+            IsModelAnimationValid(model, anims[i]))
+            clipBounce = i;
         for (int k = 0; k < C_COUNT; ++k) if (CLIP_NAMES[k][0] && !strcmp(anims[i].name, CLIP_NAMES[k])) {
             if (clipIdx[k] >= 0) return 0;
             clipIdx[k] = i;
@@ -61,6 +65,19 @@ static int load_model_animation(const char *path)
 
 /* Check the actual frontend mappings, including missing-clip fallback. This is
  * structural validation, not evidence that the motion or contact looks right. */
+/* #646: the shipped kick is the running kick; the Meshy standing high kick is review-only. */
+static int validate_kick_take_policy(void)
+{
+    const char *review = getenv("GF_KICK_REVIEW_MESHY_KICK");
+    const int clip = ACTION_CLIPS[GAME_ACT_KICK].clip;
+    if (!review || !*review) {
+        printf("kick_take policy=running clip=%s\n", CLIP_NAMES[clip]);
+        return clip == C_KICK_RUN;
+    }
+    printf("kick_take policy=review clip=%s\n", CLIP_NAMES[clip]);
+    return clip >= C_MZ_0;
+}
+
 static int validate_meshy_mappings(void)
 {
     ActionClip saved[GAME_ACT_COUNT];
@@ -791,20 +808,150 @@ static int validate_torso_and_grip(void)
                 const int left[] = {22, 23, 25, 24, 26}, right[] = {27, 28, 30, 29, 31};
                 const int *fingers = side ? right : left;
                 int wrist = side ? boneHandR : boneHandL;
-                if (s->speed < 5.9f || side) {
-                    if (!finite3(s->pose[wrist].translation) || Vector3Distance(s->pose[wrist].translation, ball) < BALL_R - .001f) return 0;
-                    for (int finger = 0; finger < 5; ++finger) {
-                        int b = fingers[finger];
-                        float d1 = gripSegmentDistance(ball, s->pose[b].translation, s->pose[b+10].translation);
-                        float d2 = gripSegmentDistance(ball, s->pose[b+10].translation, s->pose[b+20].translation);
-                        if (fminf(d1, d2) < BALL_R + ballClear + .011f) return 0;
-                    }
+                if (!finite3(s->pose[wrist].translation) || Vector3Distance(s->pose[wrist].translation, ball) < BALL_R - .001f) return 0;
+                for (int finger = 0; finger < 5; ++finger) {
+                    int b = fingers[finger];
+                    float d1 = gripSegmentDistance(ball, s->pose[b].translation, s->pose[b+10].translation);
+                    float d2 = gripSegmentDistance(ball, s->pose[b+10].translation, s->pose[b+20].translation);
+                    if (fminf(d1, d2) < BALL_R + ballClear + .011f) return 0;
                 }
             }
         }
     }
     printf("torso_and_grip corrected=%d centre_consistent=1 (bone_proxy_only)\n", changed);
     return changed > 0;
+}
+
+static int validate_fend_off_carry(void)
+{
+    AnimState *s = &as[9];
+    ModelAnimation *a = animFor(C_RUN_BALL);
+    Vector3 chest, hl, hr;
+    if (!a || boneHandL < 0 || boneHandR < 0 || boneSpine < 0) return 0;
+
+    /* 1. Uncontested sprint: ball held in both hands in front (never rugby tuck). */
+    game_init(&game);
+    game.ball_team = 0; game.ball_player = 9;
+    game.players[0][9].x = 60.0f; game.players[0][9].z = 42.0f;
+    game.players[0][9].facing_x = 0.0f; game.players[0][9].facing_z = 1.0f;
+    game.players[0][9].action = GAME_ACT_NONE;
+    game.players[0][9].shielding = 0;
+    for (int j = 0; j < GAME_TEAM_SIZE; ++j) {
+        game.players[1][j].x = 10.0f; game.players[1][j].z = 10.0f;
+        game.players[1][j].action = GAME_ACT_NONE;
+    }
+    memset(s, 0, sizeof *s);
+    s->speed = 7.0f; s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBall(s, C_RUN_BALL);
+    if (!s->cradleValid) return 0;
+    chest = s->pose[boneSpine].translation;
+    hl = s->pose[boneHandL].translation;
+    hr = s->pose[boneHandR].translation;
+    if (s->cradleCenter.z <= chest.z + 0.12f) return 0;
+    if (Vector3Distance(hl, s->cradleCenter) > 0.21f || Vector3Distance(hr, s->cradleCenter) > 0.21f) return 0;
+
+    /* 2. Shielding / tackler on carrier's left (+X): right hand holds ball, left arm fends. */
+    game.players[0][9].shielding = 1;
+    memset(s, 0, sizeof *s);
+    s->speed = 6.2f; s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+    s->shieldWeight = 1.0f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBall(s, C_RUN_BALL);
+    if (!s->cradleValid) return 0;
+    hl = s->pose[boneHandL].translation;
+    hr = s->pose[boneHandR].translation;
+    if (Vector3Distance(hr, s->cradleCenter) > 0.21f) return 0;
+    if (Vector3Distance(hl, s->cradleCenter) < 0.30f || hl.x <= chest.x + 0.24f) return 0;
+
+    /* 3. Unshielded sprint with opponent tackling on carrier's right (-X): left hand holds ball, right arm fends. */
+    game.players[0][9].shielding = 0;
+    game.players[1][9].x = game.players[0][9].x - 0.90f;
+    game.players[1][9].z = game.players[0][9].z + 0.15f;
+    game.players[1][9].action = GAME_ACT_TACKLE;
+    memset(s, 0, sizeof *s);
+    s->speed = 6.5f; s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBall(s, C_RUN_BALL);
+    if (!s->cradleValid) return 0;
+    hl = s->pose[boneHandL].translation;
+    hr = s->pose[boneHandR].translation;
+    if (Vector3Distance(hl, s->cradleCenter) > 0.21f) return 0;
+    if (Vector3Distance(hr, s->cradleCenter) < 0.30f || hr.x >= chest.x - 0.24f) return 0;
+
+    printf("fend_off_carry sprint_two_hand=1 shield_fend_left=1 tackle_fend_right=1\n");
+    return 1;
+}
+
+static int validate_phase1_kick_solo_handpass(void)
+{
+    AnimState *s = &as[9];
+    GamePlayer *p = &game.players[0][9];
+    ModelAnimation *a = animFor(C_RUN_BALL);
+    Vector3 chest, baseBall, soloBall;
+    if (!a || boneHandL < 0 || boneHandR < 0 || boneFootL < 0 || boneFootR < 0 || boneSpine < 0) return 0;
+
+    /* 1. Kick & free-kick windows must keep pre-contact windup and follow-through. */
+    if (useMeshy && clipIdx[C_MZ_0] >= 0) {
+        if (ACTION_CLIPS[GAME_ACT_KICK].start >= actionContactClip[GAME_ACT_KICK] - 0.10f) return 0;
+        if (ACTION_CLIPS[GAME_ACT_KICK].end <= actionContactClip[GAME_ACT_KICK] + 0.15f) return 0;
+        if (ACTION_CLIPS[GAME_ACT_FREE_KICK].start >= actionContactClip[GAME_ACT_FREE_KICK] - 0.10f) return 0;
+    }
+    if (!kickReleaseAssist) return 0;
+
+    /* 2. kickingFootForState switches dynamically on C_SOLO_LEFT vs C_SOLO. */
+    memset(s, 0, sizeof *s);
+    s->poseValid = 1;
+    s->poseClip = C_SOLO_LEFT;
+    if (kickingFootForState(p, s) != boneFootL) return 0;
+    s->poseClip = C_SOLO;
+    if (kickingFootForState(p, s) != boneFootR) return 0;
+
+    /* 3. GAME_ACT_SOLO drop in cradleBallWithSprintOffset lowers ball even with sprint offset. */
+    game_init(&game);
+    game.ball_team = 0; game.ball_player = 9;
+    p->x = 60.0f; p->z = 42.0f; p->facing_x = 0.0f; p->facing_z = 1.0f;
+    p->action = GAME_ACT_NONE;
+    memset(s, 0, sizeof *s);
+    s->speed = 6.2f; s->yawInit = 1; s->poseValid = 1;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBallWithSprintOffset(s, C_RUN_BALL, (Vector3){-0.05f, 0.0f, -0.05f});
+    if (!s->cradleValid) return 0;
+    baseBall = s->cradleCenter;
+    p->action = GAME_ACT_SOLO;
+    p->action_time = game_action_duration(GAME_ACT_SOLO) * 0.25f;
+    memcpy(s->pose, ANIM_POSES(*a)[0], model.boneCount * sizeof(Transform));
+    cradleBallWithSprintOffset(s, C_RUN_BALL, (Vector3){-0.05f, 0.0f, -0.05f});
+    if (!s->cradleValid) return 0;
+    soloBall = s->cradleCenter;
+    if (soloBall.y >= baseBall.y - 0.10f) return 0;
+
+    /* 4. Drop-punt ball moves downward from guiding hand to kicking foot before contact. */
+    p->action = GAME_ACT_KICK;
+    p->action_time = 0.05f;
+    s->poseClip = ACTION_CLIPS[GAME_ACT_KICK].clip;
+    memcpy(s->pose, ANIM_POSES(*animFor(ACTION_CLIPS[GAME_ACT_KICK].clip))[0], model.boneCount * sizeof(Transform));
+    Vector3 earlyKick = carriedBall(0, 9);
+    p->action_time = game_action_contact(GAME_ACT_KICK) - 0.01f;
+    Vector3 lateKick = carriedBall(0, 9);
+    if (lateKick.y >= earlyKick.y - 0.20f) return 0;
+
+    /* 5. Handpass finger clearance guard prevents deep ball penetration. */
+    p->action = GAME_ACT_HANDPASS;
+    p->action_released = 0;
+    p->action_time = game_action_contact(GAME_ACT_HANDPASS) * 0.5f;
+    memcpy(s->pose, ANIM_POSES(*animFor(C_HAND_PASS))[0], model.boneCount * sizeof(Transform));
+    chest = handpassBallLocal(s);
+    s->pose[22].translation = Vector3Add(chest, (Vector3){ 0.145f, 0.0f, 0.0f });
+    s->pose[32].translation = Vector3Add(chest, (Vector3){ 0.045f, 0.02f, 0.02f });
+    s->pose[42].translation = Vector3Add(chest, (Vector3){ 0.015f, 0.03f, 0.04f });
+    clearHandpassFingers(s);
+    float clearedDist = fminf(gripSegmentDistance(chest, s->pose[22].translation, s->pose[32].translation),
+                              gripSegmentDistance(chest, s->pose[32].translation, s->pose[42].translation));
+    if (clearedDist < BALL_R) return 0;
+
+    printf("phase1_kick_solo_handpass windup=1 solo_drop=1 drop_punt=1 handpass_clear=%.3f\n", clearedDist);
+    return 1;
 }
 
 static int validate_handpass_grip(void)
@@ -846,20 +993,114 @@ static int validate_handpass_grip(void)
     return samples > 0;
 }
 
+static int validate_trajectory_match_ab(void)
+{
+    AnimState s = {0};
+    float tOn = -1.0f, tOff = -1.0f;
+    float zeroFoot[MM_DIMS] = {0}, slow[AM_DIMENSIONS], fast[AM_DIMENSIONS], q[AM_DIMENSIONS];
+    MMDatabase abDb;
+    int savedMode = trajectoryMatch;
+    if (!motionReady || !motionDb.ready) return 0;
+    s.clip = C_RUN_BALL;
+    s.t = 0.2f;
+    s.localVx = 0.3f; s.localVz = 4.8f;
+    s.desiredVx = 0.5f; s.desiredVz = 6.5f;
+    s.signedTurnRate = 0.4f;
+
+    trajectoryMatch = 1;
+    mm_set_trajectory_matching(&motionDb, 1);
+    matchGaitTransition(&s, C_JOG, &tOn);
+
+    trajectoryMatch = 0;
+    mm_set_trajectory_matching(&motionDb, 0);
+    matchGaitTransition(&s, C_JOG, &tOff);
+
+    trajectoryMatch = savedMode;
+    mm_set_trajectory_matching(&motionDb, trajectoryMatch);
+    if (tOn < 0.0f || fabsf(tOn - tOff) > 1e-6f) return 0;
+
+    mm_init(&abDb);
+    if (!am_build_features(slow, zeroFoot, 0.0f, 1.5f, 0.0f, 0.0f, 1.5f, 0.0f, AM_NO_CONTACT) ||
+        !am_build_features(fast, zeroFoot, 0.0f, 6.8f, 0.0f, 0.0f, 6.8f, 0.0f, AM_NO_CONTACT) ||
+        !am_build_features(q, zeroFoot, 0.0f, 6.4f, 0.0f, 0.0f, 6.8f, 0.0f, AM_NO_CONTACT)) return 0;
+    if (!mm_add_trajectory(&abDb, C_RUN, 0.1f, slow) ||
+        !mm_add_trajectory(&abDb, C_RUN, 0.4f, fast) ||
+        !mm_finalize(&abDb)) return 0;
+    if (mm_search_trajectory(&abDb, C_RUN, q) != 1) return 0;
+    mm_set_trajectory_matching(&abDb, 0);
+    if (mm_search_trajectory(&abDb, C_RUN, q) != 0) return 0;
+
+    {
+        float rx[31], rz[31], ryaw[31], sx[31], sz[31], f1[AM_DIMENSIONS], f2[AM_DIMENSIONS];
+        int authored = -1, k;
+        MMDatabase clipDb;
+        for (k = 0; k <= 30; ++k) {
+            rx[k] = 0.0f; rz[k] = 1.5f * ((float)k / 30.0f); ryaw[k] = 0.0f;
+            sx[k] = 0.0f; sz[k] = 6.8f * ((float)k / 30.0f);
+        }
+        if (!am_build_clip_features(f1, zeroFoot, rx, rz, ryaw, 31, 5, 30.0f, 1, AM_NO_CONTACT, &authored) || !authored) return 0;
+        if (!am_build_clip_features(f2, zeroFoot, sx, sz, ryaw, 31, 10, 30.0f, 1, AM_NO_CONTACT, &authored) || !authored) return 0;
+        mm_init(&clipDb);
+        if (!mm_add_trajectory(&clipDb, C_RUN, 0.1f, f1) ||
+            !mm_add_trajectory(&clipDb, C_RUN, 0.4f, f2) ||
+            !mm_finalize(&clipDb)) return 0;
+        if (mm_search_trajectory(&clipDb, C_RUN, q) != 1) return 0;
+    }
+    printf("trajectory_match_ab glb_inplace_parity=ok authored_traj_pick=1 opt_out_pick=0\n");
+    return 1;
+}
+
+static int validate_authored_trajectory_rows(void)
+{
+    int i, authoredRows = 0, inPlaceZeroOk = 1, nonzeroAuthored = 0;
+    int sprintIdx = -1, cutIdx = -1;
+    float sprintEarly[AM_DIMENSIONS] = {0}, cutLate[AM_DIMENSIONS] = {0};
+    for (i = 0; i < motionDb.count; ++i) {
+        const AMRow *r = &motionDb.rows[i];
+        int isExtra = (r->clip == C_MZ_SPRINT || r->clip == C_MZ_CARRY ||
+                       r->clip == C_MZ_SIDESTEP || r->clip == C_MZ_STOP ||
+                       r->clip == C_MZ_CHANGE_DIR);
+        int anyTraj = 0;
+        for (int d = MM_DIMS; d < 23; ++d) {
+            if (fabsf(r->feature[d]) > 1e-5f) { anyTraj = 1; break; }
+        }
+        if (isExtra) {
+            ++authoredRows;
+            if (anyTraj) ++nonzeroAuthored;
+            if (r->clip == C_MZ_SPRINT && sprintIdx < 0) {
+                sprintIdx = i;
+                memcpy(sprintEarly, r->feature, sizeof sprintEarly);
+            }
+            if (r->clip == C_MZ_CHANGE_DIR && cutIdx < 0 && anyTraj) {
+                cutIdx = i;
+                memcpy(cutLate, r->feature, sizeof cutLate);
+            }
+        } else {
+            if (anyTraj) inPlaceZeroOk = 0;
+        }
+    }
+    if (!inPlaceZeroOk || authoredRows <= 0 || nonzeroAuthored <= 0 || sprintIdx < 0 || cutIdx < 0) return 0;
+    if (mm_search_trajectory(&motionDb, C_MZ_SPRINT, sprintEarly) != sprintIdx) return 0;
+    if (mm_search_trajectory(&motionDb, C_MZ_CHANGE_DIR, cutLate) < 0) return 0;
+    printf("authored_traj_rows=%d nonzero=%d in_place_zero=ok\n", authoredRows, nonzeroAuthored);
+    return 1;
+}
+
 /* Worst-case microbenchmark: all 30 players perform an action-entry search AND
  * a gait-entry search each iteration. It does not include game/renderer work. */
 static int benchmark_search(void)
 {
-    enum { PLAYERS = 30, ITERATIONS = 1200 }; float feet[8], fallback[2][8]; int gaitHits = 0, selected = 0;
+    enum { PLAYERS = 30, ITERATIONS = 1200 }; float feet[8], fallback[2][8], full[AM_DIMENSIONS]; int gaitHits = 0, selected = 0;
     clock_t start; double ms;
     if (!motionFeatures(C_RUN_BALL, 5, feet) ||
+        !am_build_features(full, feet, 0.0f, 5.5f, 0.1f, 0.0f, 6.5f, 0.0f, AM_NO_CONTACT) ||
         !motionFeatures(actionMeta[GAME_ACT_SOLO].clip, (int)(actionMeta[GAME_ACT_SOLO].start*ANIM_FPS), fallback[0]) ||
         !motionFeatures(actionMeta[GAME_ACT_HANDPASS].clip, (int)(actionMeta[GAME_ACT_HANDPASS].start*ANIM_FPS), fallback[1])) return 0;
     start = clock();
     for (int step = 0; step < ITERATIONS; ++step) for (int i = 0; i < PLAYERS; ++i) {
         int kind = i & 1, action = kind ? GAME_ACT_HANDPASS : GAME_ACT_SOLO; GAActionState state;
         selected += ga_action_begin(&state, &actionDb, &actionMeta[action], 0, game_action_contact(action), feet, fallback[kind]);
-        gaitHits += mm_search(&motionDb, C_JOG, feet) >= 0;
+        gaitHits += mm_search_trajectory(&motionDb, C_JOG, full) >= 0;
     }
     ms = (double)(clock() - start) * 1000.0 / CLOCKS_PER_SEC;
     printf("synthetic_search=30_gait_plus_30_guarded_action iterations=%d ms_per_iteration=%.4f gait_hits=%d action_selected=%d\n",
@@ -1295,7 +1536,8 @@ static int export_turn_poses(const char *asset, const char *out, int fps, int ap
         p->x += sinf(face)*targetSpeed*dt; p->z += cosf(face)*targetSpeed*dt;
         s->prevSpeed = s->speed; s->speed = Lerp(s->speed, targetSpeed, .35f);
         s->accel = (s->speed - s->prevSpeed)/dt; s->lastX = p->x; s->lastZ = p->z;
-        s->turnRate = fabsf(wrapAngle(face - s->faceYaw))/dt; s->faceYaw = face;
+        s->signedTurnRate = wrapAngle(face - s->faceYaw)/dt;
+        s->turnRate = fabsf(s->signedTurnRate); s->faceYaw = face;
         err = wrapAngle(face - s->bodyYaw); maxw = (s->turnRate > 2 ? 4.f : 7.5f)*dt;
         s->bodyYaw += Clamp(err, -maxw, maxw); err = wrapAngle(face - s->bodyYaw);
         if (err > .45f) s->bodyYaw = face-.45f;
@@ -1328,10 +1570,410 @@ static int export_turn_poses(const char *asset, const char *out, int fps, int ap
     UnloadModelAnimations(anims, animCount); return 1;
 }
 
+/* Validate dedicated bounce clip (clipBounce >= 0), banked sprint/turn lean,
+ * and blended shielding / tackle / shoulder-barge stumble reactions. */
+static int validate_bounce_lean_and_contact(void)
+{
+    AnimState *s = &as[9];
+    GamePlayer *p;
+    float dur = game_action_duration(GAME_ACT_BOUNCE), minBallY = 99.0f;
+    float maxBank = 0.0f, maxShield = 0.0f, maxContact = 0.0f;
+    if (clipBounce < 0) return 0;
+    boneThighL = findBone("thigh_l"); boneThighR = findBone("thigh_r");
+    boneCalfL = findBone("calf_l"); boneCalfR = findBone("calf_r");
+    boneSpine = findBone("spine_03"); boneSpine1 = findBone("spine_01");
+    if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || boneSpine < 0 || boneSpine1 < 0) return 0;
+    model.bindPose = ANIM_POSES(anims[0])[0];
+    game_init(&game); game.ball_team = 0; game.ball_player = 9;
+    p = &game.players[0][9];
+
+    /* 1. Bounce clip at standing and running speeds, verifying no knee flips and ground ball drop. */
+    for (int spdIdx = 0; spdIdx < 2; ++spdIdx) {
+        float spd = spdIdx ? 4.5f : 0.4f;
+        memset(s, 0, sizeof *s);
+        s->speed = spd; s->yawInit = 1;
+        p->action = GAME_ACT_BOUNCE;
+        for (int step = 0; step <= 20; ++step) {
+            int clip; float t, w;
+            Vector3 cb, hipL, kneeL, hipR, kneeR;
+            p->action_time = dur * ((float)step / 20.0f);
+            desiredClip(0, 9, p, s, 1.0f / 30.0f, &clip, &t);
+            if (!s->useBounce || clip != ACTION_CLIPS[GAME_ACT_BOUNCE].clip) {
+                fprintf(stderr, "bounce_check fail: useBounce=%d clip=%d expected=%d\n", s->useBounce, clip, ACTION_CLIPS[GAME_ACT_BOUNCE].clip);
+                return 0;
+            }
+            poseOverride = (s->useBounce && clipBounce >= 0 && clip == C_IDLE) ? clipBounce : -1;
+            w = updatePoseBlend(s, clip, t, 1.0f / 30.0f);
+            sampleBlendedPose(s, clip, t, w);
+            poseOverride = -1;
+            if (!finite3(s->pose[boneHead].translation) || !finite3(s->pose[bonePelvis].translation)) return 0;
+            hipL = s->pose[boneThighL].translation; kneeL = s->pose[boneCalfL].translation;
+            hipR = s->pose[boneThighR].translation; kneeR = s->pose[boneCalfR].translation;
+            if (kneeL.z - hipL.z < -0.25f || kneeR.z - hipR.z < -0.25f) {
+                fprintf(stderr, "bounce_check knee flip step=%d dL=%.3f dR=%.3f\n", step, kneeL.z - hipL.z, kneeR.z - hipR.z);
+                return 0;
+            }
+            cb = carriedBall(0, 9);
+            if (cb.y < minBallY) minBallY = cb.y;
+        }
+    }
+    if (minBallY > BALL_R + 0.04f) {
+        fprintf(stderr, "bounce_check minBallY=%.4f\n", minBallY);
+        return 0;
+    }
+
+    /* 2. Dynamic turn banking & sprint acceleration lean. */
+    p->action = GAME_ACT_NONE; p->jump_time = 0.0f; p->stumble_time = 0.0f; p->shielding = 0;
+    memset(s, 0, sizeof *s);
+    s->speed = 5.5f; s->accel = 2.6f; s->signedTurnRate = 2.8f; s->turnRate = 2.8f;
+    s->clip = C_RUN_BALL; s->prevClip = C_RUN_BALL; s->blend = 1.0f; s->yawInit = 1;
+    for (int step = 0; step < 10; ++step) {
+        Vector3 pel;
+        sampleClip(C_RUN_BALL, (float)step * 0.03f, s->pose);
+        pel = s->pose[bonePelvis].translation;
+        shapeRunningTorso(s, C_RUN_BALL, 1.0f / 30.0f);
+        if (!finite3(s->pose[boneHead].translation) ||
+            Vector3Distance(pel, s->pose[bonePelvis].translation) > 1e-6f) return 0;
+        if (fabsf(s->turnBank) > maxBank) maxBank = fabsf(s->turnBank);
+    }
+    if (maxBank < 0.05f || maxBank > 0.25f) return 0;
+
+    /* 3. Blended shielding, tackle & shoulder-barge stumble reactions. */
+    memset(s, 0, sizeof *s);
+    s->speed = 3.2f; s->clip = C_RUN_BALL; s->prevClip = C_RUN_BALL; s->blend = 1.0f; s->yawInit = 1;
+    for (int step = 0; step < 12; ++step) {
+        p->shielding = (step < 6);
+        p->stumble_time = (step >= 6) ? 0.35f - (float)(step - 6) * 0.04f : 0.0f;
+        p->action = (step >= 9) ? GAME_ACT_TACKLE : GAME_ACT_NONE;
+        p->action_time = (step >= 9) ? 0.18f : 0.0f;
+        if (p->action == GAME_ACT_TACKLE || p->stumble_time > 0.0f) {
+            float px = p->x, pz = p->z, yaw = s->bodyYaw;
+            game.players[1][9].x = px + 0.8f; game.players[1][9].z = pz + 0.2f;
+            syncPairedContact(s, 0, 9, &px, &pz, &yaw);
+        }
+        sampleClip(C_RUN_BALL, 0.15f, s->pose);
+        applyContactAndShieldPose(s, 1.0f / 30.0f);
+        if (!finite3(s->pose[boneHead].translation) || !finite3(s->pose[boneSpine].translation)) return 0;
+        if (s->shieldWeight > maxShield) maxShield = s->shieldWeight;
+        if (s->contactWeight > maxContact) maxContact = s->contactWeight;
+    }
+    if (maxShield < 0.5f || maxContact < 0.5f) return 0;
+    printf("bounce_lean_contact clipBounce=%d min_ball_y=%.4f max_bank=%.4f max_shield=%.3f max_contact=%.3f\n",
+           clipBounce, minBallY, maxBank, maxShield, maxContact);
+    return 1;
+}
+
+typedef struct {
+    GameState g;
+    AnimState s;
+    AMSyncTraceWriter trace;
+    int is_bounce;
+    int prev_action;
+    int action_samples;
+    int pose_samples;
+    int release_count;
+    int cur_frame;
+} GFCaptureAdapter;
+
+static void gf_adapter_on_release(const GameState *g, int team, int player, int action, void *user)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)user;
+    char meta[192];
+    if (!ad || team != 0 || player != 9) return;
+    ad->release_count++;
+    snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+             g->ball_team, g->ball_player, g->ball.in_flight);
+    am_sync_trace_add_event(&ad->trace, ad->cur_frame, (double)ad->cur_frame / 30.0,
+                            "release", action == GAME_ACT_HANDPASS ? "handpass" : "kick",
+                            team, player, meta);
+}
+
+static int gf_adapter_init(void *ctx, const AMCaptureConfig *cfg)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    const char *exp_json;
+    memset(ad, 0, sizeof *ad);
+    ad->is_bounce = (cfg->scenario_id && strcmp(cfg->scenario_id, "moving_bounce") == 0);
+    ad->prev_action = GAME_ACT_NONE;
+    useMeshy = (cfg->mode_id && strcmp(cfg->mode_id, "fallback") == 0) ? 0 : 1;
+    bounceReview = ad->is_bounce;
+    haveModel = 1;
+    detectContacts();
+    detectJogDirection();
+    initActionMetadata();
+    buildMotionDatabase(NULL);
+    buildActionDatabase();
+
+    game_init(&ad->g);
+    ad->g.enforce_three_v_three = 0;
+    ad->g.ai_support = 1;
+    game_start_half(&ad->g, 1);
+    ad->g.restart_pending = 0;
+    ad->g.restart_type = GAME_RESTART_NONE;
+    ad->g.players[0][9].x = 70.0f;
+    ad->g.players[0][9].z = 42.0f;
+    ad->g.players[0][9].facing_x = 1.0f;
+    ad->g.players[0][9].facing_z = 0.0f;
+    ad->g.ball_team = 0;
+    ad->g.ball_player = 9;
+    ad->g.ball.in_flight = 0;
+    ad->g.on_release = gf_adapter_on_release;
+    ad->g.user = ad;
+    game_select_player(&ad->g, 9);
+
+    memset(&ad->s, 0, sizeof ad->s);
+    ad->s.clip = C_IDLE;
+    ad->s.prevClip = -1;
+    ad->s.blend = 1.0f;
+    ad->s.lastX = ad->g.players[0][9].x;
+    ad->s.lastZ = ad->g.players[0][9].z;
+
+    if (ad->is_bounce) {
+        exp_json =
+            "{\"max_tick_gap\": 1, \"max_time_skew_s\": 0.0025, "
+            "\"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true, "
+            "\"min_pose_drawn_ratio\": 1.0, "
+            "\"required_events\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"bounce\", \"min_count\": 1, \"max_count\": 1}, "
+            "{\"event_type\": \"action_end\", \"action\": \"bounce\", \"min_count\": 1, \"max_count\": 1}"
+            "], "
+            "\"contact_windows\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"bounce\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": 0.0, \"max_offset_s\": 0.04, \"max_dist_m\": 0.28, \"require_sample_in_window\": true}, "
+            "{\"event_type\": \"action_end\", \"action\": \"bounce\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": -0.04, \"max_offset_s\": 0.04, \"max_dist_m\": 0.35, \"require_sample_in_window\": true}"
+            "]}";
+    } else {
+        exp_json =
+            "{\"max_tick_gap\": 1, \"max_time_skew_s\": 0.0025, "
+            "\"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true, "
+            "\"min_pose_drawn_ratio\": 1.0, "
+            "\"required_events\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"handpass\", \"min_count\": 1, \"max_count\": 1}, "
+            "{\"event_type\": \"release\", \"action\": \"handpass\", \"min_count\": 1, \"max_count\": 1}"
+            "], "
+            "\"contact_windows\": ["
+            "{\"event_type\": \"action_start\", \"action\": \"handpass\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": 0.0, \"max_offset_s\": 0.04, \"max_dist_m\": 0.32, \"require_sample_in_window\": true}, "
+            "{\"event_type\": \"release\", \"action\": \"handpass\", \"joint\": \"right_wrist\", "
+            "\"min_offset_s\": -0.04, \"max_offset_s\": 0.04, \"max_dist_m\": 0.45, \"require_sample_in_window\": true}"
+            "]}";
+    }
+
+    if (cfg->trace_path && *cfg->trace_path) {
+        if (am_sync_trace_open(&ad->trace, cfg->trace_path, cfg->client_id, cfg->scenario_id,
+                               cfg->mode_id, cfg->fps, cfg->fps, exp_json) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static void gf_adapter_input(void *ctx, int frame, AMCaptureInputFrame *out)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    GameInput gi;
+    bounceReview = ad->is_bounce;
+    gi = carryReviewInput(frame);
+    out->move_x = gi.move_x;
+    out->move_z = gi.move_z;
+    out->sprint = gi.sprint;
+    out->pass_btn = gi.handpass;
+    out->shoot_btn = gi.kick;
+    out->secondary_btn = gi.bounce;
+}
+
+static int gf_adapter_step(void *ctx, int frame, const AMCaptureInputFrame *in, float dt)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    GameInput gi = {0};
+    int ev_logged = 0;
+    const GamePlayer *p;
+    gi.move_x = in->move_x;
+    gi.move_z = in->move_z;
+    gi.sprint = in->sprint;
+    gi.handpass = in->pass_btn;
+    gi.kick = in->shoot_btn;
+    gi.bounce = in->secondary_btn;
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if (t == 0 && i == 9) continue;
+        ad->g.players[t][i].x = 4.0f + (float)i;
+        ad->g.players[t][i].z = t ? 4.0f : 80.0f;
+        ad->g.players[t][i].action = GAME_ACT_NONE;
+    }
+    ad->cur_frame = frame;
+    game_update(&ad->g, gi, dt);
+    p = &ad->g.players[0][9];
+    if (ad->trace.active) {
+        const char *aname = p->action == GAME_ACT_BOUNCE ? "bounce" :
+                            p->action == GAME_ACT_HANDPASS ? "handpass" : "none";
+        char meta[192];
+        snprintf(meta, sizeof meta, "{\"holder_team\": %d, \"holder_player\": %d, \"in_flight\": %d}",
+                 ad->g.ball_team, ad->g.ball_player, ad->g.ball.in_flight);
+        if (ad->prev_action == GAME_ACT_NONE && p->action != GAME_ACT_NONE) {
+            am_sync_trace_add_event(&ad->trace, frame, (double)frame / 30.0,
+                                    "action_start", aname, 0, 9, meta);
+            ev_logged++;
+        } else if (ad->prev_action != GAME_ACT_NONE && p->action == GAME_ACT_NONE) {
+            const char *pname = ad->prev_action == GAME_ACT_BOUNCE ? "bounce" :
+                                ad->prev_action == GAME_ACT_HANDPASS ? "handpass" : "none";
+            am_sync_trace_add_event(&ad->trace, frame, (double)frame / 30.0,
+                                    "action_end", pname, 0, 9, meta);
+            ev_logged++;
+        }
+    }
+    if (ad->is_bounce && p->action == GAME_ACT_BOUNCE) {
+        ad->action_samples++;
+        if (ad->g.ball_team != 0 || ad->g.ball_player != 9 || ad->g.ball.in_flight) return -1;
+    }
+    ad->prev_action = p->action;
+    return ev_logged;
+}
+
+static int gf_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    const GamePlayer *p = &ad->g.players[0][9];
+    AnimState *s = &ad->s;
+    GameState savedGame = game;
+    int clip = C_IDLE;
+    float t = 0.0f;
+    float dt = 1.0f / 30.0f;
+    float yaw;
+    Vector3 lw, rw, ball;
+    char jbuf[320];
+    float ap[3], pp[3];
+
+    game = ad->g;
+    {
+        float face = yawOf(p->facing_x, p->facing_z);
+        if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
+        s->bodyYaw = face;
+        s->faceYaw = face;
+    }
+    s->prevSpeed = s->speed;
+    s->speed = hypotf(p->x - s->lastX, p->z - s->lastZ) / dt;
+    s->lastX = p->x;
+    s->lastZ = p->z;
+
+    desiredClip(0, 9, p, s, dt, &clip, &t);
+    {
+        float w = updatePoseBlend(s, clip, t, dt);
+        sampleBlendedPose(s, clip, t, w);
+        balanceTorso(s, clip);
+        if (bonePelvis >= 0) {
+            float targetY = s->pose[bonePelvis].translation.y;
+            float smoothY = targetY;
+            if (dt > 0.0f && s->hipInertialY.active &&
+                am_inertial_advance(&s->hipInertialY, targetY, dt, 0.08f, &smoothY)) {
+                float dy = Clamp(smoothY - targetY, -0.05f, 0.05f);
+                for (int b = 0; b < MODEL_BONECOUNT(model); b++)
+                    s->pose[b].translation.y += dy;
+            }
+            s->lastPelvisY = s->pose[bonePelvis].translation.y;
+        }
+        shapeRunningTorso(s, clip, dt);
+        applyContactAndShieldPose(s, dt);
+        assistJogArms(s, clip);
+        relaxJogHands(s, clip, dt);
+        cradleBall(s, clip);
+        clearHandpassFingers(s);
+        lengthenStride(s);
+        plantFeet(s, dt);
+        coordinateTurn(s);
+        s->poseValid = 1;
+        s->poseClip = clip;
+    }
+    worldDrawSerial++;
+    s->poseDrawSerial = worldDrawSerial;
+
+    yaw = poseYaw(s, p);
+    lw = boneWorld(s, boneHandL, p->x, p->z, yaw);
+    rw = boneWorld(s, boneHandR, p->x, p->z, yaw);
+    if (game.ball_team == 0 && game.ball_player == 9) {
+        as[9] = *s;
+        ball = carriedBall(0, 9);
+    } else {
+        ball = (Vector3){ game.ball.x, game.ball.height, game.ball.z };
+    }
+    game = savedGame;
+
+    if (ad->is_bounce && p->action == GAME_ACT_BOUNCE) ad->pose_samples++;
+    ap[0] = p->x; ap[1] = 0.0f; ap[2] = p->z;
+    pp[0] = ball.x; pp[1] = ball.y; pp[2] = ball.z;
+    snprintf(jbuf, sizeof jbuf,
+             "{\"left_wrist\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",
+             lw.x, lw.y, lw.z, rw.x, rw.y, rw.z);
+    if (ad->trace.active) {
+        am_sync_trace_add_sample(&ad->trace, sim_tick, sim_time, 1, s->poseClip, s->t, ap, pp, jbuf);
+    }
+    (void)frame;
+    return 1;
+}
+
+static int gf_adapter_eval(void *ctx, int frames_executed)
+{
+    GFCaptureAdapter *ad = (GFCaptureAdapter *)ctx;
+    int ok = 1;
+    if (frames_executed != 150) ok = 0;
+    if (ad->is_bounce) {
+        if (ad->action_samples < 2 || ad->pose_samples != ad->action_samples ||
+            ad->g.players[0][9].action == GAME_ACT_BOUNCE)
+            ok = 0;
+    } else {
+        if (ad->release_count != 1) ok = 0;
+    }
+    if (ad->trace.active) am_sync_trace_close(&ad->trace);
+    return ok ? 0 : 1;
+}
+
+static int run_capture_harness_cli(int argc, char **argv)
+{
+    const char *asset = "assets/models/gaelic_player.glb";
+    const char *scenario = "moving_bounce";
+    const char *mode = "default";
+    const char *trace_path = NULL;
+    const char *artifact_dir = NULL;
+    AMCaptureConfig cfg;
+    AMCaptureHooks hooks;
+    AMCaptureStats stats;
+    GFCaptureAdapter ad;
+    int rc;
+
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--model") == 0 && i + 1 < argc) asset = argv[++i];
+        else if (strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) scenario = argv[++i];
+        else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) mode = argv[++i];
+        else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) trace_path = argv[++i];
+        else if (strcmp(argv[i], "--artifacts") == 0 && i + 1 < argc) artifact_dir = argv[++i];
+    }
+    if (!load_model_animation(asset)) {
+        fprintf(stderr, "Capture harness: failed to load model %s\n", asset);
+        return 1;
+    }
+    am_capture_config_init(&cfg, "gaelic_football", scenario, mode, 30, 150);
+    cfg.trace_path = trace_path;
+    cfg.artifact_dir = artifact_dir;
+    memset(&hooks, 0, sizeof hooks);
+    hooks.init_scenario = gf_adapter_init;
+    hooks.input_for_frame = gf_adapter_input;
+    hooks.step_sim = gf_adapter_step;
+    hooks.capture_pose = gf_adapter_pose;
+    hooks.evaluate_acceptance = gf_adapter_eval;
+    hooks.user_ctx = &ad;
+    rc = am_capture_run(&cfg, &hooks, &stats);
+    printf("capture_harness client=gaelic_football scenario=%s mode=%s frames=%d samples=%d passed=%d\n",
+           scenario, mode, stats.frames_executed, stats.pose_samples, stats.acceptance_passed);
+    UnloadModelAnimations(anims, animCount);
+    return rc;
+}
+
 int main(int argc, char **argv)
 {
     const char *asset, *cache;
     ActionClip legacyKick = ACTION_CLIPS[GAME_ACT_KICK];
+    if (argc >= 2 && !strcmp(argv[1], "--capture-harness")) {
+        return run_capture_harness_cli(argc, argv);
+    }
     if ((argc==5 || argc==6 || argc==9 || argc==10 || argc==11 || argc==12 || argc==13) && !strcmp(argv[1],"--export-grip-poses")) {
         float clearance=0, follow=0, curl=0; Vector3 offset={0}; char *end=NULL; int replant=0, coherent=0;
         if (argc>=6) { clearance=strtof(argv[5],&end); if (end==argv[5] || *end || !isfinite(clearance) || clearance<.012f || clearance>.06f) { fprintf(stderr,"Invalid grip clearance\n"); return 1; } }
@@ -1405,6 +2047,7 @@ int main(int argc, char **argv)
     } }
     if (!load_model_animation(asset)) { fprintf(stderr, "Invalid or unsupported model animations: %s\n", asset); return 1; }
     if (!validate_meshy_mappings()) { fprintf(stderr, "Meshy mapping validation failed\n"); return 1; }
+    applyKickTakePolicy();
     detectContacts(); detectJogDirection();
     for (int i = 0; i < MESHY_ACTION_COUNT; ++i) {
         const MeshyAction *m = &MESHY_ACTIONS[i];
@@ -1426,7 +2069,7 @@ int main(int argc, char **argv)
         !same_rows(&actionDb, &referenceActions)) { fprintf(stderr, "Cache round trip failed\n"); return 1; }
     printf("model=%s bones=%d clips=%d gait_rows=%d action_rows=%d cache_roundtrip=ok\n",
            asset, model.boneCount, animCount, motionDb.count, actionDb.count);
-    if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
+    if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !validate_trajectory_match_ab() || !validate_authored_trajectory_rows() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
         !validate_offscreen_release(1.f/60.f, 0) || !validate_offscreen_release(1.f/30.f, 0) ||
         !validate_offscreen_release(1.f/60.f, 1) || !validate_offscreen_release(1.f/30.f, 1) ||
         !validate_action(GAME_ACT_HANDPASS, 1.f/60.f) || !validate_action(GAME_ACT_HANDPASS, 1.f/30.f) ||
@@ -1435,7 +2078,12 @@ int main(int argc, char **argv)
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
-    if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick)) { fprintf(stderr, "Kick lifecycle check failed\n"); return 1; }
+    if (!validate_kick_take_policy()) {
+        fprintf(stderr, "Kick take policy wrong: default must be kick_run (GF_KICK_REVIEW_MESHY_KICK=1 is review-only)\n");
+        return 1;
+    }
+    if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
+        !validate_bounce_lean_and_contact() || !validate_fend_off_carry() || !validate_phase1_kick_solo_handpass()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
     return 0;

@@ -7,6 +7,12 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "motion_bridge.h"
+#include "release_visual.h"
+#include "capture_harness.h"
+#include "netplay.h"
+#include "gaa_netplay.h"
+#include "gaa_season.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,15 +42,18 @@ extern int pclose(FILE *stream);
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (int)(f))
 #endif
 
-static const char *playerGlb = "assets/hurler_home.glb";
+static const char *playerGlb = "assets/hurler_squad.glb";
 static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
 #define ANIM_FPS 30.0f
 #define HALF_SECONDS 300.0f          /* real seconds per half, shown as 35 min */
+#define ET_HALF_SECONDS (HALF_SECONDS * (10.0f / 35.0f)) /* 10-min extra-time period */
 #define BALL_R GAME_BALL_REST
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
+#define GA_LEG_MAX_REACH 0.97f
+#define GA_LEG_MAX_STRIDE_SCALE 1.75f
 #define SIN_BIN_REAL (600.0f * HALF_SECONDS / 2100.0f)   /* 10 match minutes in real seconds */
 
 /* ---- clips ------------------------------------------------------------- */
@@ -79,7 +88,8 @@ static ActionClip ACTION_CLIPS[GAME_ACT_COUNT] = {
     [GAME_ACT_TACKLE]      = { C_TACKLE_REACH, 0.00f, 0.80f, 1.0f, 0 },
     [GAME_ACT_DIVE]        = { C_DIVE_SAVE, 0.00f, 1.60f, 1.0f, 0 },
     [GAME_ACT_CATCH]       = { C_CATCH, 0.00f, 1.10f, 1.0f, 0 },
-    [GAME_ACT_HOOK]        = { C_HOOK, 0.00f, 0.80f, 1.0f, 3 },
+    [GAME_ACT_HOOK]        = { C_HOOK, 0.00f, 0.80f, 1.0f, 0 },
+    [GAME_ACT_BLOCK]       = { C_HOOK, 0.00f, 0.80f, 1.0f, 0 },
     [GAME_ACT_HEAD_HIT]    = { C_HEAD_HIT, 0.00f, 0.70f, 1.0f, 4 },
     [GAME_ACT_TRIP]        = { C_TRIP, 0.00f, 0.90f, 1.0f, 0 },
     [GAME_ACT_FALL]        = { C_KNOCKED_DOWN, 0.00f, 1.60f, 1.0f, 0 },
@@ -99,9 +109,57 @@ static int boneHurley = -1;
 static int actionFoot[GAME_ACT_COUNT];      /* bone index of the kicking foot */
 static float actionContactClip[GAME_ACT_COUNT];
 static Vector3 actionContactPos[GAME_ACT_COUNT];   /* model-space contact bone position */
+static HurlingMotionBridge hurlingMotionBridge;
 static int bonePelvis = -1;
 static int haveModel, haveAwayModel;
 enum { KIT_HOME, KIT_AWAY, KIT_GK_HOME, KIT_GK_AWAY, KIT_REF, KIT_UMP, KIT_COUNT };
+static const char *KIT_FILES[KIT_COUNT] = { "home", "away", "gk_home", "gk_away", "referee", "umpire" };
+static Texture2D kits[KIT_COUNT];
+typedef struct { Color primary, trim; } CountyColors;
+static const CountyColors COUNTY_COLORS[GAME_TEAM_COUNT] = {
+    { { 24, 58, 152, 255 },  { 238, 198, 38, 255 } },   /* North Coast: navy & gold */
+    { { 26, 108, 214, 255 }, { 244, 244, 248, 255 } },  /* River County: royal & white */
+    { { 196, 26, 38, 255 },  { 244, 244, 248, 255 } },  /* Red Valley: red & white */
+    { { 24, 134, 58, 255 },  { 238, 198, 38, 255 } }    /* Highland: green & gold */
+};
+static int homeCounty = 0, awayCounty = 2;
+static int passAssistMode = 0;   /* 0 = Assisted, 1 = Semi, 2 = Manual */
+static float simAccum = 0.0f;
+static float halfTimeBanner = 0.0f;
+static int local2P = 0;
+static float scorebugAnim = 0.0f;
+static float scoreFlashT[2] = { 0.0f, 0.0f };
+static int seasonActive = 0, seasonRecorded = 0;
+static GaaSeasonState seasonState;
+static int seasonViewTab = 0;    /* 0 = fixtures/bracket, 1 = table, 2 = scorers */
+static char seasonNotice[96] = "";
+static Netplay *npClient = NULL;
+static int onlineActive = 0;
+static int onlineRole = -1;      /* 0 = Home (P1), 1 = Away (P2) */
+static int onlineStarted = 0;
+static char onlineServerUrl[256] = "ws://localhost:3000/hurling";
+static char onlineRoomCode[16] = "1234";
+static char onlineUserId[32] = "hurler-1";
+static int onlineEditingCode = 0;
+static char onlineStatus[160] = "Press H to host, Q for quick match, or J to join code";
+static float p2Charge = -1.0f;
+static int p2ChargeLow = 0;
+static float p2L2Hold = 0.0f;
+static int p2MvSel = -1;
+static Vector2 p2MvSmooth = { 0, 0 };
+static float p2SprintRamp = 0.0f;
+static float p2SwitchFlash = 0.0f;
+#define REPLAY_CAP 210
+static GameState replayBuf[REPLAY_CAP];
+static int replayHead = 0, replayCount = 0;
+static int replayActive = 0, replayStartIdx = 0, replayPending = 0, replayAutoAllowed = 1;
+static float replayClock = 0.0f, replayDelay = 0.0f;
+static GameState replaySavedGame;
+static GameState simPrevGame;
+static int simPrevValid = 0;
+static float simRenderAlpha = 1.0f;
+static unsigned char *homeOrigColors = NULL;
+static unsigned char *awayOrigColors = NULL;
 static ModelAnimation scratch;
 static Transform scratchPose[MAX_BONES];
 static Transform *scratchPosePtr[1];
@@ -117,15 +175,38 @@ typedef struct {
     float faceYaw, bodyYaw;        /* facing, and the hips which trail it through a turn */
     int yawInit;
     float turnRate;                /* |delta facing| / dt, rad/s */
+    float signedTurnRate;          /* signed turn rate, rad/s */
+    float turnBank;                /* smoothed torso/pelvis turn banking */
+    float contactWeight;           /* smoothed shoulder/hook/block/stumble blend */
     float runPhase;
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
+    float plantWeight[2];
+    AMInertialState hipInertialY;  /* C1 vertical pelvis transition smoothing */
+    float lastPelvisY;
+    AMPairedContact pairSync;      /* paired shoulder/hook/block/tackle timing anchor */
+    int pairRole;
     int lastAction;
+    double poseTime;
+    unsigned int poseDrawSerial;
+    Vector3 cradleCenter;
+    int cradleValid;
+    float grassStain;
+    int poseValid;
 } AnimState;
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
 static AnimState as[N_CHAR];
+static GAReleaseVisual releaseVisual;
+static Vector3 lastCarriedBall;
+static int lastCarriedTeam = -1, lastCarriedPlayer = -1;
+static double lastCarriedTime = -99.0;
+static unsigned int worldDrawSerial = 0;
+static int poseDrawnThisFrame(const AnimState *s)
+{
+    return s && s->poseValid && worldDrawSerial != 0 && s->poseDrawSerial == worldDrawSerial;
+}
 
 static GameState game;
 static int camMode = 0;
@@ -160,6 +241,7 @@ static double tSkin, tUpdate, tWorld, tHud, tSwap, tFrame;
 static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
+static int benchMode = 0;        /* --bench active: preserve fixed 2-half benchmark timing */
 static int skinnedThisFrame = 0;
 static Camera3D cam;
 
@@ -179,31 +261,14 @@ static int findBone(const char *name)
 
 static Vector3 poseBonePosition(const Transform *pose, int bone)
 {
-    Vector3 position;
-    int parent;
-    if (bone < 0 || bone >= MODEL_BONECOUNT(model)) return (Vector3){ 0, 0, 0 };
-    position = pose[bone].translation;
-    parent = MODEL_BONES(model)[bone].parent;
-    while (parent >= 0) {
-        position = Vector3Add(pose[parent].translation,
-                              Vector3RotateByQuaternion(position, pose[parent].rotation));
-        parent = MODEL_BONES(model)[parent].parent;
-    }
-    return position;
+    if (!pose || bone < 0 || bone >= MODEL_BONECOUNT(model)) return (Vector3){ 0, 0, 0 };
+    return pose[bone].translation;
 }
 
 static Quaternion poseBoneRotation(const Transform *pose, int bone)
 {
-    Quaternion rotation;
-    int parent;
-    if (bone < 0 || bone >= MODEL_BONECOUNT(model)) return QuaternionIdentity();
-    rotation = pose[bone].rotation;
-    parent = MODEL_BONES(model)[bone].parent;
-    while (parent >= 0) {
-        rotation = QuaternionMultiply(pose[parent].rotation, rotation);
-        parent = MODEL_BONES(model)[parent].parent;
-    }
-    return rotation;
+    if (!pose || bone < 0 || bone >= MODEL_BONECOUNT(model)) return QuaternionIdentity();
+    return pose[bone].rotation;
 }
 
 static ModelAnimation *animFor(int clip)
@@ -271,6 +336,7 @@ static float clipFrame(int clip, float t)
 static void detectContacts(void)
 {
     const float df = 1.0f / ANIM_FPS;
+    hurling_motion_init(&hurlingMotionBridge);
     for (int a = 1; a < GAME_ACT_COUNT; a++) {
         ActionClip *ac = &ACTION_CLIPS[a];
         float best = -1.0f, bestT = ac->start;
@@ -318,6 +384,35 @@ static void detectContacts(void)
     }
 }
 
+static int motionLocomotion(int clip)
+{
+    return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL;
+}
+
+static float strideLimit(float speed)
+{
+    return 1.0f + (GA_LEG_MAX_STRIDE_SCALE - 1.0f) * Clamp((speed - 1.0f) / 6.0f, 0.0f, 1.0f);
+}
+
+static float locomotionRate(const AnimState *s, int clip)
+{
+    float prefer;
+    int turning;
+    if (clip == C_IDLE || clip == C_KEEPER_IDLE || clip == C_KEEPER_READY) return 0.35f;
+    turning = s->turnRate > 2.0f && s->speed > 0.9f && s->speed < 6.2f;
+    prefer = Clamp(0.90f + 0.13f * s->speed, 0.90f, 2.15f);
+    if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);
+    if (s->accel < -2.2f) prefer *= 0.84f;
+    if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
+    return Clamp(prefer * clipLen(clip), 0.70f, 1.70f);
+}
+
+static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
+{
+    if (s->blend < 1.0f && motionLocomotion(s->prevClip) && motionLocomotion(clip))
+        s->prevT = am_loop_advance(s->prevT, dt, locomotionRate(s, s->prevClip), clipLen(s->prevClip));
+}
+
 /* ---- choose clip for a player from the game state ---------------------- */
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
@@ -328,6 +423,23 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         *clip = ac->clip;
         if (p->action == GAME_ACT_PICKUP && keeper) { *clip = C_KEEPER_SCOOP; *t = fminf(0.20f + p->action_time * 1.3f, 1.6f); return; }
         if (p->action == GAME_ACT_CATCH && keeper) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
+        if (ac->contactBy != 0 && p->action >= 0 && p->action < GAME_ACT_COUNT) {
+            float simContact = game_action_contact(p->action);
+            float clipContact = actionContactClip[p->action];
+            if (simContact > 0.01f && clipContact > ac->start + 0.001f && clipContact < ac->end - 0.001f) {
+                float u = p->action_time;
+                float simDur = game_action_duration(p->action);
+                if (u <= simContact) {
+                    *t = ac->start + (clipContact - ac->start) * (u / simContact);
+                } else {
+                    float rem = simDur - simContact;
+                    float frac = rem > 0.01f ? fminf((u - simContact) / rem, 1.0f) : 1.0f;
+                    *t = clipContact + (ac->end - clipContact) * frac;
+                }
+                *t = Clamp(*t, ac->start, ac->end);
+                return;
+            }
+        }
         *t = fminf(ac->start + p->action_time * ac->rate, ac->end);
         return;
     }
@@ -367,9 +479,9 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
         stride = s->speed / prefer;
         if (stride > 2.25f) stride = 2.25f;
-        s->strideScale = Clamp(stride / authored, 1.0f, 2.35f);
-        rate = Clamp(prefer * clipLen(*clip), 0.70f, 1.70f);
-        s->runPhase += dt * rate;
+        s->strideScale = Clamp(stride / authored, 1.0f, strideLimit(s->speed));
+        rate = locomotionRate(s, *clip);
+        s->runPhase = am_loop_advance(s->runPhase, dt, rate, clipLen(*clip));
         *t = fmodf(s->runPhase, clipLen(*clip));
         return;
     }
@@ -430,10 +542,16 @@ static Model lookModel(int look)
     return m;
 }
 
-/* Players get looks in a fixed shuffle so team-mates differ; officials take their own. */
+/* Players get looks in a fixed shuffle so team-mates differ; keepers & officials take their own. */
 static int lookOf(const AnimState *s)
 {
     int i = (int)(s - as);
+    if (nLooks >= 12) {
+        if (i == 2 * GAME_TEAM_SIZE) return 10;          /* referee: no helmet/hurley */
+        if (i > 2 * GAME_TEAM_SIZE) return 11;           /* umpires: white coat & cap, no helmet/hurley */
+        if (i == 0 || i == GAME_TEAM_SIZE) return 9;     /* goalkeepers: padded GK helmet & gloves */
+        return (i + (i >= GAME_TEAM_SIZE ? 4 : 0)) % 9;  /* 9 distinct outfield squad looks */
+    }
     return (i * 7 + 3) % (nLooks > 0 ? nLooks : 1);
 }
 
@@ -611,24 +729,13 @@ static float cradleWeight(const AnimState *s)
     int idx = (int)(s - as), team, pi;
     const GamePlayer *p;
     float dur, u;
-    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || MODEL_BONECOUNT(model) < 52) return 0.0f;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) return 0.0f;
     team = idx / GAME_TEAM_SIZE;
     pi = idx % GAME_TEAM_SIZE;
     if (game.ball_team != team || game.ball_player != pi) return 0.0f;
+    if (game.ball_on_hurley) return 0.0f;
     p = &game.players[team][pi];
-    if (p->action == GAME_ACT_SOLO) {
-        /* Hands let go while the ball is on the foot or the ground, then close again. */
-        float dur = game_action_duration(p->action);
-        float u = dur > 0.05f ? p->action_time / dur : 0.0f;
-        if (p->action == GAME_ACT_SOLO) {
-            if (u < 0.28f) return 1.0f;
-            if (u < 0.62f) return 0.0f;
-            return Clamp((u - 0.62f) / 0.25f, 0.0f, 1.0f);
-        }
-        if (u < 0.12f) return 1.0f;
-        if (u < 0.72f) return 0.0f;
-        return Clamp((u - 0.72f) / 0.28f, 0.0f, 1.0f);
-    }
+    if (p->action == GAME_ACT_SOLO) return 0.0f;
     if (p->action == GAME_ACT_NONE) return 1.0f;
     if (p->action != GAME_ACT_CATCH && p->action != GAME_ACT_PICKUP) return 0.0f;
     dur = game_action_duration(p->action);
@@ -644,11 +751,35 @@ static void cradleBall(AnimState *s, int clip)
     float tuck;
     int nb, i;
     (void)clip;
-    if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) return;
+    if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) {
+        s->cradleValid = 0;
+        return;
+    }
     nb = MODEL_BONECOUNT(model);
     memcpy(saved, s->pose, sizeof(Transform) * (size_t)nb);
-    tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);   /* walk: out front, sprint: into the chest */
+    tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);
     chest = s->pose[boneSpine].translation;
+    if (nb < 52) {
+        /* Hurler 18-joint rig: right hand holds the hurley, left hand carries/protects the sliotar near the chest. */
+        ball = (Vector3){
+            chest.x + Lerp(0.10f, 0.07f, tuck),
+            chest.y + Lerp(0.02f, 0.05f, tuck),
+            chest.z + Lerp(0.24f, 0.18f, tuck)
+        };
+        curl = (Vector3){ ball.x, ball.y + 0.04f, ball.z + 0.03f };
+        solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, ball,
+                 (Vector3){ 0.85f, -0.35f, -0.15f }, curl);
+        if (w < 0.999f) {
+            for (i = 0; i < nb; i++) {
+                if (!boneUnder(i, boneArmUL)) continue;
+                s->pose[i].translation = Vector3Lerp(saved[i].translation, s->pose[i].translation, w);
+                s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
+            }
+        }
+        s->cradleCenter = Vector3Lerp(saved[boneHandL].translation, ball, w);
+        s->cradleValid = 1;
+        return;
+    }
     /* Standing and jogging: both hands. Sprinting: one hand, so the other arm keeps the clip's swing. */
     if (tuck < 0.55f) {
         ball = (Vector3){
@@ -690,6 +821,8 @@ static void cradleBall(AnimState *s, int clip)
             s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
         }
     }
+    s->cradleCenter = ball;
+    s->cradleValid = 1;
 }
 #if RAYLIB_VERSION_MAJOR >= 6
 static Matrix invBind[MAX_BONES];
@@ -712,6 +845,10 @@ static void cacheInvBind(void)
 #endif
 static void uploadPose(AnimState *s, Model *lm)
 {
+#ifdef HURLING_HEADLESS
+    (void)s; (void)lm;
+    return;
+#else
     int nb = MODEL_BONECOUNT(model);
 #if RAYLIB_VERSION_MAJOR >= 6
     int i;
@@ -734,6 +871,7 @@ static void uploadPose(AnimState *s, Model *lm)
     if (gpuSkin) UpdateModelAnimationBones(*lm, scratch, 0);
     else ANIM_UPDATE(*lm, scratch, 0);
 #endif
+#endif
 }
 
 static float wrapAngle(float a);
@@ -747,44 +885,84 @@ static int legBusy(const AnimState *s)
     act = game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action;
     return act == GAME_ACT_KICK || act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT ||
            act == GAME_ACT_GROUND_KICK || act == GAME_ACT_SOLO || act == GAME_ACT_PICKUP ||
-           act == GAME_ACT_DIVE || act == GAME_ACT_FALL || act == GAME_ACT_TRIP || act == GAME_ACT_HOOK;
+           act == GAME_ACT_DIVE || act == GAME_ACT_FALL || act == GAME_ACT_TRIP ||
+           act == GAME_ACT_HOOK || act == GAME_ACT_BLOCK;
 }
 static int finite3(Vector3 v)
 {
     return v.x == v.x && v.y == v.y && v.z == v.z && fabsf(v.x) < 80.0f && fabsf(v.y) < 80.0f && fabsf(v.z) < 80.0f;
 }
-static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int toe)
+static Vector3 legPole(Vector3 hip, Vector3 knee, Vector3 target)
 {
-    Vector3 hip, oldFoot, model, pole, worldFoot, wp, rel;
-    float L1, L2, yaw, lift;
+    Vector3 d = Vector3Subtract(target, hip), pole = Vector3Subtract(knee, hip);
+    float length = Vector3Length(d);
+    if (length < 1e-4f) return (Vector3){ 0.0f, 0.0f, 1.0f };
+    d = Vector3Scale(d, 1.0f / length);
+    pole = Vector3Subtract(pole, Vector3Scale(d, Vector3DotProduct(pole, d)));
+    if (pole.z < 0.0f || Vector3Length(pole) < 1e-4f) {
+        Vector3 forward = { 0.0f, 0.0f, 1.0f };
+        Vector3 projected = Vector3Subtract(forward, Vector3Scale(d, d.z));
+        if (Vector3Length(projected) >= 1e-4f) pole = projected;
+        else pole = forward;
+    }
+    return pole;
+}
+static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int toe, float dt)
+{
+    Vector3 hip, oldFoot, modelPos, pole, worldFoot, wp, rel;
+    float L1, L2, yaw, lift, w, root3[3], tgt3[3], pole3[3], mid3[3], end3[3];
     Transform keepT, keepC, keepF, keepToe;
     if (thigh < 0 || calf < 0 || foot < 0) return;
     lift = s->pose[foot].translation.y;
     yaw = s->bodyYaw;
     worldFoot = Vector3Add(W(s->lastX, 0, s->lastZ),
                            Vector3RotateByAxisAngle(s->pose[foot].translation, (Vector3){ 0, 1, 0 }, yaw));
-    if (lift > 0.20f) { s->plantOn[side] = 0; return; }
-    if (!s->plantOn[side]) {
-        if (lift > 0.11f) return;
-        s->plantX[side] = worldFoot.x;
-        s->plantZ[side] = worldFoot.z;
-        s->plantOn[side] = 1;
+    if (lift > 0.20f) { s->plantOn[side] = 0; }
+    else if (!s->plantOn[side]) {
+        if (lift <= 0.11f) {
+            s->plantX[side] = worldFoot.x;
+            s->plantZ[side] = worldFoot.z;
+            s->plantOn[side] = 1;
+        }
     }
+    w = am_smooth(s->plantWeight[side], s->plantOn[side] ? 1.0f : 0.0f, dt,
+                  s->plantOn[side] ? 0.025f : 0.040f);
+    s->plantWeight[side] = w;
+    if (w < 0.01f) return;
     wp = W(s->lastX, 0, s->lastZ);
     rel = (Vector3){ s->plantX[side] - wp.x, 0.08f, s->plantZ[side] - wp.z };
-    model = Vector3RotateByAxisAngle(rel, (Vector3){ 0, 1, 0 }, -yaw);
-    model.y = 0.08f;
+    modelPos = Vector3RotateByAxisAngle(rel, (Vector3){ 0, 1, 0 }, -yaw);
+    modelPos.y = 0.08f;
     hip = s->pose[thigh].translation;
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, s->pose[foot].translation);
     if (L1 < 0.05f || L2 < 0.05f) return;
-    if (Vector3Distance(hip, model) > (L1 + L2) * 0.97f) { s->plantOn[side] = 0; return; }
+    if (Vector3Distance(hip, modelPos) > (L1 + L2) * GA_LEG_MAX_REACH) { s->plantOn[side] = 0; return; }
     keepT = s->pose[thigh]; keepC = s->pose[calf]; keepF = s->pose[foot];
     keepToe = toe >= 0 ? s->pose[toe] : keepF;
-    pole = Vector3Subtract(s->pose[calf].translation, hip);
-    if (Vector3Length(pole) < 1e-3f) pole = (Vector3){ side ? -1.0f : 1.0f, 0.2f, 1.0f };
     oldFoot = s->pose[foot].translation;
-    solveArm(s->pose, thigh, calf, foot, -1, model, pole, model);
+    modelPos = Vector3Lerp(oldFoot, modelPos, w);
+    {
+        float dist = Vector3Distance(hip, modelPos), reach = (L1 + L2) * GA_LEG_MAX_REACH;
+        if (dist > reach && dist > 1e-4f)
+            modelPos = Vector3Add(hip, Vector3Scale(Vector3Subtract(modelPos, hip), reach / dist));
+    }
+    pole = legPole(hip, s->pose[calf].translation, modelPos);
+    root3[0] = hip.x; root3[1] = hip.y; root3[2] = hip.z;
+    tgt3[0] = modelPos.x; tgt3[1] = modelPos.y; tgt3[2] = modelPos.z;
+    pole3[0] = hip.x + pole.x; pole3[1] = hip.y + pole.y; pole3[2] = hip.z + pole.z;
+    if (!am_solve_two_bone_ik(root3, tgt3, pole3, L1, L2, GA_LEG_MAX_REACH, mid3, end3)) {
+        s->plantOn[side] = 0;
+        return;
+    }
+    {
+        Vector3 elbow = { mid3[0], mid3[1], mid3[2] };
+        Vector3 endPos = { end3[0], end3[1], end3[2] };
+        aimBone(&s->pose[thigh], Vector3Subtract(keepC.translation, hip), Vector3Subtract(elbow, hip));
+        aimBone(&s->pose[calf], Vector3Subtract(oldFoot, keepC.translation), Vector3Subtract(endPos, elbow));
+        s->pose[calf].translation = elbow;
+        s->pose[foot].translation = endPos;
+    }
     if (!finite3(s->pose[foot].translation) || !finite3(s->pose[calf].translation) ||
         Vector3Distance(hip, s->pose[foot].translation) > L1 + L2 + 0.02f) {
         s->pose[thigh] = keepT; s->pose[calf] = keepC; s->pose[foot] = keepF;
@@ -795,10 +973,11 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     if (toe >= 0)
         s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, oldFoot));
 }
-static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, float scale)
+static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, float scale, int side)
 {
-    Vector3 hip, footP, delta, target, old;
-    float L1, L2, reach, dist;
+    Vector3 hip, footP, delta, target, old, pole;
+    float L1, L2, reach, dist, root3[3], tgt3[3], pole3[3], mid3[3], end3[3];
+    (void)side;
     if (thigh < 0 || calf < 0 || foot < 0 || scale < 1.04f) return;
     hip = s->pose[thigh].translation;
     footP = s->pose[foot].translation;
@@ -807,30 +986,42 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
     target = Vector3Add(hip, delta);
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, footP);
-    reach = (L1 + L2) * 0.97f;
+    reach = (L1 + L2) * GA_LEG_MAX_REACH;
     dist = Vector3Distance(hip, target);
     if (L1 < 0.05f || L2 < 0.05f || reach < 0.1f) return;
     if (dist > reach) target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / dist));
     old = footP;
-    solveArm(s->pose, thigh, calf, foot, -1, target,
-             Vector3Subtract(s->pose[calf].translation, hip), target);
+    pole = legPole(hip, s->pose[calf].translation, target);
+    root3[0] = hip.x; root3[1] = hip.y; root3[2] = hip.z;
+    tgt3[0] = target.x; tgt3[1] = target.y; tgt3[2] = target.z;
+    pole3[0] = hip.x + pole.x; pole3[1] = hip.y + pole.y; pole3[2] = hip.z + pole.z;
+    if (am_solve_two_bone_ik(root3, tgt3, pole3, L1, L2, GA_LEG_MAX_REACH, mid3, end3)) {
+        Vector3 elbow = { mid3[0], mid3[1], mid3[2] };
+        Vector3 endPos = { end3[0], end3[1], end3[2] };
+        aimBone(&s->pose[thigh], Vector3Subtract(s->pose[calf].translation, hip), Vector3Subtract(elbow, hip));
+        aimBone(&s->pose[calf], Vector3Subtract(old, s->pose[calf].translation), Vector3Subtract(endPos, elbow));
+        s->pose[calf].translation = elbow;
+        s->pose[foot].translation = endPos;
+    }
     if (toe >= 0)
         s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, old));
 }
 static void lengthenStride(AnimState *s)
 {
     if (s->strideScale < 1.04f || s->speed < 0.7f || legBusy(s)) return;
-    stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale);
-    stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale);
+    stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale, 0);
+    stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale, 1);
 }
-static void plantFeet(AnimState *s)
+static void plantFeet(AnimState *s, float dt)
 {
     if (s->speed < 0.45f || legBusy(s) || boneThighL < 0) {
         s->plantOn[0] = s->plantOn[1] = 0;
+        s->plantWeight[0] = am_smooth(s->plantWeight[0], 0.0f, dt, 0.040f);
+        s->plantWeight[1] = am_smooth(s->plantWeight[1], 0.0f, dt, 0.040f);
         return;
     }
-    plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL);
-    plantOne(s, 1, boneThighR, boneCalfR, boneFootR, boneToeR);
+    plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL, dt);
+    plantOne(s, 1, boneThighR, boneCalfR, boneFootR, boneToeR, dt);
 }
 /* A few centimetres of the pelvis toward the foot that is down. Not a whole-body tilt. */
 static void weightOntoStance(AnimState *s)
@@ -846,6 +1037,16 @@ static void twistBone(Transform *bone, float ang)
     Quaternion q = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, ang);
     bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
 }
+static void rollBone(Transform *bone, float ang)
+{
+    Quaternion q = QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, ang);
+    bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
+}
+static void pitchBone(Transform *bone, float ang)
+{
+    Quaternion q = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, ang);
+    bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
+}
 static void coordinateTurn(AnimState *s)
 {
     float lead;
@@ -856,28 +1057,208 @@ static void coordinateTurn(AnimState *s)
     if (boneSpine >= 0) twistBone(&s->pose[boneSpine], lead * 0.25f);
     if (boneHead >= 0) twistBone(&s->pose[boneHead], -lead * 0.35f);
 }
+static void balanceTorso(AnimState *s, int clip)
+{
+    float w;
+    if (!motionLocomotion(clip)) return;
+    w = 1.0f - Clamp((s->speed - 0.5f) / 3.0f, 0.0f, 1.0f);
+    if (w <= 0.01f) return;
+    if (boneSpine1 >= 0) pitchBone(&s->pose[boneSpine1], -0.05f * w);
+    if (boneHead >= 0) pitchBone(&s->pose[boneHead], 0.03f * w);
+}
+static void shapeRunningTorso(AnimState *s, int clip, float dt)
+{
+    float speedBank = Clamp(s->speed / 5.5f, 0.0f, 1.0f);
+    float targetBank = Clamp(s->signedTurnRate * 0.050f * speedBank, -0.20f, 0.20f);
+    float bankAlpha = 1.0f - expf(-fmaxf(dt, 0.001f) / 0.10f);
+    float accelPitch;
+    if (clip == C_IDLE || clip == C_KEEPER_IDLE || clip == C_KEEPER_READY ||
+        clip == C_DIVE_SAVE || clip == C_KNOCKED_DOWN || clip == C_GET_UP) {
+        targetBank = 0.0f;
+    }
+    s->turnBank += (targetBank - s->turnBank) * bankAlpha;
+    if (fabsf(s->turnBank) > 0.005f) {
+        if (bonePelvis >= 0) rollBone(&s->pose[bonePelvis], s->turnBank * 0.42f);
+        if (boneSpine1 >= 0) rollBone(&s->pose[boneSpine1], s->turnBank * 0.52f);
+        if (boneHead >= 0) rollBone(&s->pose[boneHead], -s->turnBank * 0.35f);
+    }
+    if (!motionLocomotion(clip)) return;
+    accelPitch = Clamp(s->accel * 0.016f, -0.09f, 0.11f) * speedBank;
+    if (fabsf(accelPitch) > 0.005f) {
+        if (boneSpine1 >= 0) pitchBone(&s->pose[boneSpine1], accelPitch);
+        if (boneHead >= 0) pitchBone(&s->pose[boneHead], -accelPitch * 0.40f);
+    }
+    if (s->speed > 1.2f && boneFootL >= 0 && boneFootR >= 0) {
+        float footDiff = s->pose[boneFootL].translation.z - s->pose[boneFootR].translation.z;
+        float twist = am_gait_counter_twist(footDiff, 0.55f, 0.24f);
+        if (fabsf(twist) > 0.005f) {
+            if (boneSpine1 >= 0) twistBone(&s->pose[boneSpine1], twist * 0.70f);
+            if (boneHead >= 0) twistBone(&s->pose[boneHead], -twist * 0.50f);
+        }
+    }
+}
+static Vector3 hurleyBasLocal(const AnimState *s)
+{
+    Vector3 origin, dir;
+    if (boneHurley < 0) return boneHandR >= 0 ? s->pose[boneHandR].translation : (Vector3){ 0.0f, 0.9f, 0.3f };
+    origin = s->pose[boneHurley].translation;
+    dir = Vector3RotateByQuaternion((Vector3){ -0.309017f, -0.951057f, 0.0f }, s->pose[boneHurley].rotation);
+    return Vector3Add(origin, Vector3Scale(dir, 0.74f));
+}
+static void alignHurleyContact(AnimState *s, int clip, float dt)
+{
+    int idx = (int)(s - as), team, pi;
+    const GamePlayer *p;
+    float wContact, targetContact = 0.0f;
+    (void)clip;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    p = &game.players[team][pi];
+
+    /* 1. Paired hurley-bas-to-sliotar contact alignment for pickup, solo, and strikes. */
+    if (boneArmUR >= 0 && boneArmLR >= 0 && boneHandR >= 0 && boneHurley >= 0) {
+        int alignActive = 0;
+        Vector3 basTarget = { 0 };
+        float alignW = 0.0f;
+        if (p->action == GAME_ACT_PICKUP) {
+            float d = game_action_duration(GAME_ACT_PICKUP);
+            float u = d > 0.05f ? Clamp(p->action_time / d, 0.0f, 1.0f) : 0.5f;
+            /* Scoop dips smoothly to ground sliotar height (BALL_R + 0.03m, +0.42m ahead) around u=0.40 */
+            float scoop = sinf(Clamp((u - 0.10f) / 0.75f, 0.0f, 1.0f) * PI);
+            if (scoop > 0.05f) {
+                alignActive = 1;
+                alignW = 0.72f * scoop;
+                basTarget = (Vector3){ 0.02f, BALL_R + 0.035f, 0.42f };
+            }
+        } else if (p->action == GAME_ACT_GROUND_KICK || p->action == GAME_ACT_FREE_KICK) {
+            float d = game_action_duration(p->action);
+            float ct = game_action_contact(p->action);
+            float win = d > 0.05f ? 1.0f - Clamp(fabsf(p->action_time - ct) / 0.18f, 0.0f, 1.0f) : 0.0f;
+            if (win > 0.02f) {
+                alignActive = 1;
+                alignW = 0.65f * win;
+                basTarget = (Vector3){ 0.03f, BALL_R + 0.05f, 0.46f };
+            }
+        } else if (p->action == GAME_ACT_KICK || p->action == GAME_ACT_KICKOUT) {
+            float d = game_action_duration(p->action);
+            float ct = game_action_contact(p->action);
+            float win = d > 0.05f ? 1.0f - Clamp(fabsf(p->action_time - ct) / 0.16f, 0.0f, 1.0f) : 0.0f;
+            if (win > 0.02f) {
+                Vector3 curBas = hurleyBasLocal(s);
+                alignActive = 1;
+                alignW = 0.45f * win;
+                basTarget = (Vector3){ Clamp(curBas.x, -0.18f, 0.22f), Clamp(curBas.y, 0.85f, 1.25f), fmaxf(curBas.z, 0.36f) };
+            }
+        } else if (p->action == GAME_ACT_SOLO ||
+                   (game.ball_team == team && game.ball_player == pi && game.ball_on_hurley && p->action == GAME_ACT_NONE)) {
+            Vector3 curBas = hurleyBasLocal(s);
+            alignActive = 1;
+            alignW = p->action == GAME_ACT_SOLO ? 0.55f : 0.38f;
+            basTarget = (Vector3){ Clamp(curBas.x, -0.16f, 0.16f), Clamp(curBas.y, 0.78f, 1.08f), Clamp(curBas.z, 0.32f, 0.52f) };
+        }
+
+        if (alignActive && alignW > 0.01f) {
+            Vector3 sh = s->pose[boneArmUR].translation;
+            Vector3 el = s->pose[boneArmLR].translation;
+            Vector3 wr = s->pose[boneHandR].translation;
+            Vector3 curBas = hurleyBasLocal(s);
+            Vector3 delta = Vector3Scale(Vector3Subtract(basTarget, curBas), alignW);
+            Vector3 targetW = Vector3Add(wr, delta);
+            float L1 = Vector3Distance(sh, el);
+            float L2 = Vector3Distance(el, wr);
+            float root3[3] = { sh.x, sh.y, sh.z };
+            float tgt3[3] = { targetW.x, targetW.y, targetW.z };
+            Vector3 pole = Vector3Subtract(el, sh);
+            float pole3[3], mid3[3], end3[3];
+            pole = Vector3Add(pole, (Vector3){ -0.20f, -0.35f, -0.10f });
+            if (Vector3Length(pole) < 1e-4f) pole = (Vector3){ -0.4f, -0.8f, -0.2f };
+            pole3[0] = sh.x + pole.x; pole3[1] = sh.y + pole.y; pole3[2] = sh.z + pole.z;
+            if (L1 > 0.05f && L2 > 0.05f && am_solve_two_bone_ik(root3, tgt3, pole3, L1, L2, 0.96f, mid3, end3)) {
+                Vector3 newEl = { mid3[0], mid3[1], mid3[2] };
+                Vector3 newWr = { end3[0], end3[1], end3[2] };
+                Vector3 wristShift = Vector3Subtract(newWr, wr);
+                Vector3 oldStickDir = Vector3Subtract(curBas, wr);
+                Vector3 newStickDir = Vector3Subtract(Vector3Lerp(curBas, basTarget, alignW), newWr);
+                aimBone(&s->pose[boneArmUR], Vector3Subtract(el, sh), Vector3Subtract(newEl, sh));
+                aimBone(&s->pose[boneArmLR], Vector3Subtract(wr, el), Vector3Subtract(newWr, newEl));
+                s->pose[boneArmLR].translation = newEl;
+                s->pose[boneHandR].translation = newWr;
+                s->pose[boneHurley].translation = Vector3Add(s->pose[boneHurley].translation, wristShift);
+                if (Vector3Length(oldStickDir) > 0.1f && Vector3Length(newStickDir) > 0.1f)
+                    aimBone(&s->pose[boneHurley], oldStickDir, newStickDir);
+            }
+        }
+    }
+
+    /* 2. Upper-body brace / hook / block / shoulder-charge contact poses. */
+    if (p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+        p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
+        p->action == GAME_ACT_HEAD_HIT || s->pairSync.active)
+        targetContact = 1.0f;
+    wContact = am_smooth(s->contactWeight, targetContact, dt, targetContact > s->contactWeight ? 0.055f : 0.095f);
+    s->contactWeight = wContact;
+    if (wContact > 0.01f) {
+        if (p->action == GAME_ACT_HEAD_HIT) {
+            if (boneSpine1 >= 0) {
+                pitchBone(&s->pose[boneSpine1], -0.20f * wContact);
+                twistBone(&s->pose[boneSpine1], 0.16f * wContact);
+            }
+            if (boneSpine >= 0) rollBone(&s->pose[boneSpine], 0.10f * wContact);
+            if (boneHead >= 0) pitchBone(&s->pose[boneHead], 0.12f * wContact);
+        } else if (p->action == GAME_ACT_HOOK || p->action == GAME_ACT_BLOCK) {
+            if (boneSpine1 >= 0) {
+                pitchBone(&s->pose[boneSpine1], 0.18f * wContact);
+                twistBone(&s->pose[boneSpine1], -0.14f * wContact);
+            }
+            if (boneHead >= 0) pitchBone(&s->pose[boneHead], -0.10f * wContact);
+        } else {
+            float sign = (s->pairSync.active && s->pairRole == 1) ? -1.0f : 1.0f;
+            if (boneSpine1 >= 0) {
+                pitchBone(&s->pose[boneSpine1], 0.16f * wContact);
+                rollBone(&s->pose[boneSpine1], 0.18f * sign * wContact);
+            }
+            if (boneSpine >= 0) rollBone(&s->pose[boneSpine], 0.08f * sign * wContact);
+            if (boneHead >= 0) rollBone(&s->pose[boneHead], -0.12f * sign * wContact);
+        }
+    }
+}
 
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
  * raylib 6 interpolates float frames and blends two clips in UpdateModelAnimationEx.
  * raylib 5.5 has integer frames, so the same blend is done here and uploaded as one pose. */
+static int poseLodReuse = 0;
 static void measureCarrierFoot(void);
-static void poseCharacter(AnimState *s, int clip, float t, float dt)
+static void updatePoseBlend(AnimState *s, int clip, float t, float dt)
 {
-    int nb = MODEL_BONECOUNT(model);
-    int loco = (clip == C_RUN || clip == C_JOG || clip == C_IDLE || clip == C_RUN_BALL ||
-                clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP);
+    int loco = motionLocomotion(clip) || clip == C_KEEPER_IDLE || clip == C_KEEPER_READY;
     float blendTime = loco ? ((s->prevClip == C_IDLE || clip == C_IDLE) ? 0.40f : 0.24f) : 0.12f;
-    float w;
     if (clip != s->clip) {
+        if (s->poseValid && bonePelvis >= 0 && clipIdx[clip] >= 0) {
+            Transform *dstPose = clipPose(clip, t);
+            float dstY = dstPose ? dstPose[bonePelvis].translation.y : s->lastPelvisY;
+            am_inertial_start(&s->hipInertialY, s->lastPelvisY, 0.0f, dstY, 0.0f);
+        }
         s->prevClip = s->clip; s->prevT = s->t; s->blend = 0.0f;
         s->clip = clip;
     }
     s->t = t;
     if (poseFar) s->blend = 1.0f;
     else if (s->blend < 1.0f) s->blend = fminf(1.0f, s->blend + dt / blendTime);
+}
+static void poseCharacter(AnimState *s, int clip, float t, float dt)
+{
+    int nb = MODEL_BONECOUNT(model);
+    float w;
+    updatePoseBlend(s, clip, t, dt);
     w = s->blend * s->blend * (3.0f - 2.0f * s->blend);
     double t0 = GetTime();
     Model lm = lookModel(lookOf(s));
+    if (poseLodReuse && s->poseValid) {
+        uploadPose(s, &lm);
+        tSkin += GetTime() - t0;
+        return;
+    }
 #if RAYLIB_VERSION_MAJOR >= 6
     /* Raylib 6's UpdateModelAnimation writes CPU-skinned vertices into the
      * mesh VBOs. The GPU shader then skins those vertices again, so any clip
@@ -896,10 +1277,11 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
             lm.meshes[i].animNormals = NULL;
         }
     }
-    if (s->blend < 0.999f && s->prevClip >= 0 && !poseFar)
+    if (s->blend < 0.999f && s->prevClip >= 0 && !poseFar) {
+        advancePreviousLocomotion(s, clip, dt);
         UpdateModelAnimationEx(lm, *animFor(s->prevClip), clipFrame(s->prevClip, s->prevT),
                                *animFor(clip), clipFrame(clip, t), w);
-    else
+    } else
         UpdateModelAnimation(lm, *animFor(clip), clipFrame(clip, t));
     if (gpuSkin)
         for (int i = 0; i < held; i++) {
@@ -910,6 +1292,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
 #else
     sampleClip(clip, t, sampleA);
     if (s->blend < 1.0f && s->prevClip >= 0) {
+        advancePreviousLocomotion(s, clip, dt);
         sampleClip(s->prevClip, s->prevT, sampleB);
         for (int b = 0; b < nb; b++) {
             scratchPose[b].translation = Vector3Lerp(sampleB[b].translation, sampleA[b].translation, w);
@@ -921,14 +1304,29 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     }
     memcpy(s->pose, scratchPose, sizeof(Transform) * (size_t)nb);
 #endif
-    if (MODEL_BONECOUNT(model) >= 52) {
-        cradleBall(s, clip);
-        lengthenStride(s);
-        plantFeet(s);
-        weightOntoStance(s);
-        coordinateTurn(s);
+    balanceTorso(s, clip);
+    if (bonePelvis >= 0) {
+        float targetY = s->pose[bonePelvis].translation.y;
+        float smoothY = targetY;
+        am_inertial_advance(&s->hipInertialY, targetY, dt, 0.08f, &smoothY);
+        {
+            float dy = Clamp(smoothY - targetY, -0.05f, 0.05f);
+            if (fabsf(dy) > 1e-4f)
+                for (int b = 0; b < nb; b++) s->pose[b].translation.y += dy;
+        }
+        s->lastPelvisY = s->pose[bonePelvis].translation.y;
     }
+    shapeRunningTorso(s, clip, dt);
+    alignHurleyContact(s, clip, dt);
+    cradleBall(s, clip);
+    lengthenStride(s);
+    plantFeet(s, dt);
+    weightOntoStance(s);
+    coordinateTurn(s);
     uploadPose(s, &lm);
+    s->poseValid = 1;
+    s->poseTime = GetTime();
+    s->poseDrawSerial = worldDrawSerial;
     if ((int)(s - as) == 9) measureCarrierFoot();
     tSkin += GetTime() - t0;
     skinnedThisFrame++;
@@ -945,7 +1343,7 @@ static void pickFootProbe(void)
     Mesh mesh;
     if (!haveModel || boneFootL < 0) return;
     /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only the posed look's vertex buffer. */
-    mi = nParts ? lookFirst[(9 * 7 + 3) % (nLooks > 0 ? nLooks : 1)] : 0;
+    mi = nParts ? lookFirst[lookOf(&as[9])] : 0;
     if (mi < 0 || mi >= model.meshCount) return;
     mesh = model.meshes[mi];
     if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices) return;
@@ -1046,40 +1444,69 @@ static Vector3 hurleyBasWorld(const AnimState *s, const GamePlayer *p, float yaw
 
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
 {
+    int away = kit == KIT_AWAY || kit == KIT_GK_AWAY;
     if (!haveModel) {
-        DrawCapsule(W(x, 0.3f, z), W(x, 1.5f, z), 0.3f, 8, 4,
-                    kit == KIT_AWAY || kit == KIT_GK_AWAY ? BLUE : MAROON);
+        Color capCol = kit == KIT_HOME ? COUNTY_COLORS[game.home_team].primary :
+                       kit == KIT_AWAY ? COUNTY_COLORS[game.away_team].primary : DARKGRAY;
+        DrawCapsule(W(x, 0.3f, z), W(x, 1.5f, z), 0.3f, 8, 4, capCol);
         return;
     }
     Model savedModel = model;
     ModelAnimation *savedAnims = anims;
-    int away = kit == KIT_AWAY || kit == KIT_GK_AWAY;
     Model *activeModel = away && haveAwayModel ? &awayModel : &homeModel;
     Color tint = away && !haveAwayModel ? (Color){ 190, 225, 255, 255 } : WHITE;
     model = *activeModel;
     anims = away && haveAwayModel ? awayAnims : homeAnims;
     Vector3 wp = W(x, 0, z);
     float dist = Vector3Distance(wp, cam.position);
-    poseFar = dist > 32.0f;
+    int charIdx = (int)(s - as);
+    int isPlayer = charIdx >= 0 && charIdx < 2 * GAME_TEAM_SIZE;
+    int isCarrier = game.ball_team >= 0 && game.ball_player >= 0 &&
+                    charIdx == game.ball_team * GAME_TEAM_SIZE + game.ball_player;
+    int forceLod0 = replayActive || camMode == 4 || camMode == 5;
+    int lod = gaa_render_lod_for_dist(&renderCfg, dist, forceLod0);
+    poseFar = (lod >= 1) || dist > (renderCfg.pose_far_dist > 0.0f ? renderCfg.pose_far_dist : 32.0f);
+    poseLodReuse = (lod >= 2) && s->poseValid && !isCarrier && charIdx != 9 &&
+                   ((worldDrawSerial + (unsigned)charIdx) & 1u) != 0;
     poseCharacter(s, clip, t, dt);
+    poseLodReuse = 0;
     Model lm = lookModel(lookOf(s));
+    int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
+    int countyId = isPlayer ? ((kit == KIT_AWAY || kit == KIT_GK_AWAY) ? game.away_team : game.home_team) : -1;
+    CountyColors cc = (kit == KIT_AWAY || kit == KIT_GK_AWAY) ? COUNTY_COLORS[game.away_team] :
+                      (kit == KIT_HOME || kit == KIT_GK_HOME) ? COUNTY_COLORS[game.home_team] :
+                      (CountyColors){ { 42, 46, 54, 255 }, { 220, 224, 232, 255 } };
+    float flutter = (replayAutoAllowed && lod < 2) ? Clamp(0.18f + s->speed / 8.5f, 0.0f, 1.0f) : 0.0f;
+    int pbrTier = lod >= 2 ? 0 : renderCfg.pbr_detail;
     if (nParts) {
+        float hairCut = renderCfg.hair_cull_dist > 0.0f ? renderCfg.hair_cull_dist : 36.0f;
         Matrix tr = MatrixMultiply(model.transform, MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(wp.x, wp.y, wp.z)));
         int first = lookFirst[((lookOf(s) % nLooks) + nLooks) % nLooks];
         uploadSkin(skinShader, &lm);
         for (int i = 0; i < lm.meshCount; i++) {
             int role = partRole[first + i];
             Material mat;
-            if (dist > 36.0f && (role == ROLE_HAIR || role == ROLE_BROWS || role == ROLE_LASHES)) continue;
+            if (lod >= 1 && (role == ROLE_BROWS || role == ROLE_LASHES)) continue;
+            if ((lod >= 2 || dist > hairCut) && role == ROLE_HAIR) continue;
+            if (lod >= 2 && role == ROLE_EYES) continue;
+            int shRole = role == ROLE_KIT ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
+            setCharacterShaderUniforms(shRole, pbrTier, role == ROLE_KIT ? shirtNum : 0,
+                                       role == ROLE_KIT ? s->grassStain : 0.0f,
+                                       role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
+                                       role == ROLE_KIT ? countyId : -1);
             mat = model.materials[lm.meshMaterial[i]];
+            if (role == ROLE_KIT && kits[kit].id > 0) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];
             DrawMesh(lm.meshes[i], mat, tr);
         }
+        resetCharacterShaderUniforms();
     } else {
+        setCharacterShaderUniforms(5, pbrTier, shirtNum, s->grassStain, flutter, cc.primary, cc.trim, countyId);
         uploadSkin(skinShader, &model);
         DrawModelEx(model, wp, (Vector3){ 0, 1, 0 }, yaw * RAD2DEG,
                     (Vector3){ 1, 1, 1 }, tint);
+        resetCharacterShaderUniforms();
     }
-    if (haveLit) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
+    if (haveLit && dist <= (renderCfg.planar_shadow_dist > 0.0f ? renderCfg.planar_shadow_dist : 40.0f)) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
     else DrawCylinder(W(x, 0.01f, z), 0.42f, 0.42f, 0.005f, 12, (Color){ 0, 0, 0, 70 });
     *activeModel = model;
     model = savedModel;
@@ -1109,24 +1536,31 @@ static Vector3 carriedBall(int team, int idx)
     float yaw = poseYaw(s, p);
     Vector3 f = { sinf(yaw), 0, cosf(yaw) };
     Vector3 hands = handsMid(s, p);
-    Vector3 hold = hands;   /* both hands: the cradle pose puts a wrist on each side of this point */
+    Vector3 hold = hands;
     float u;
+    if (s->cradleValid && !game.ball_on_hurley &&
+        (p->action == GAME_ACT_NONE || p->action == GAME_ACT_CATCH)) {
+        hold = Vector3Add(W(p->x, 0.0f, p->z),
+                          Vector3RotateByAxisAngle(s->cradleCenter, (Vector3){ 0, 1, 0 }, yaw));
+    } else if (!game.ball_on_hurley && boneHandL >= 0 && p->action == GAME_ACT_NONE) {
+        hold = boneWorld(s, boneHandL, p->x, p->z, yaw);
+    }
     if (game.ball_on_hurley && p->action != GAME_ACT_KICK &&
         p->action != GAME_ACT_FREE_KICK && p->action != GAME_ACT_KICKOUT &&
         p->action != GAME_ACT_GROUND_KICK && p->action != GAME_ACT_HANDPASS &&
         p->action != GAME_ACT_PICKUP)
-        return hurleyBasWorld(s, p, yaw);
+        return Vector3Add(hurleyBasWorld(s, p, yaw), (Vector3){ 0, BALL_R * 0.65f, 0 });
     switch (p->action) {
     case GAME_ACT_SOLO:
+        return Vector3Add(hurleyBasWorld(s, p, yaw), (Vector3){ 0, BALL_R * 0.65f, 0 });
     case GAME_ACT_KICK:
-        return hurleyBasWorld(s, p, yaw);
     case GAME_ACT_FREE_KICK: case GAME_ACT_KICKOUT: case GAME_ACT_GROUND_KICK: {
         return hurleyBasWorld(s, p, yaw);
     }
     case GAME_ACT_PICKUP: {
         float d = game_action_duration(GAME_ACT_PICKUP);
         Vector3 ground = Vector3Add(W(p->x, BALL_R, p->z), Vector3Scale(f, 0.42f));
-        Vector3 lift = hurleyBasWorld(s, p, yaw);
+        Vector3 lift = Vector3Add(hurleyBasWorld(s, p, yaw), (Vector3){ 0, BALL_R * 0.55f, 0 });
         u = d > 0.05f ? p->action_time / d : 1.0f;
         return Vector3Lerp(ground, lift, Clamp(u, 0.0f, 1.0f));
     }
@@ -1154,12 +1588,22 @@ static void onRelease(GameState *g, int team, int idx, int action, void *user)
         at = boneWorld(s, h >= 0 ? h : boneHandR, p->x, p->z, yaw);
     }
     else at = hurleyBasWorld(s, p, yaw);
-    g->ball.x = at.x + HL;
-    g->ball.z = at.z + HW;
-    g->ball.height = fmaxf(at.y, BALL_R);
+    {
+        float launch[3] = { g->ball.x - HL, fmaxf(g->ball.height, BALL_R), g->ball.z - HW };
+        float contact[3] = { at.x, fmaxf(at.y, BALL_R), at.z };
+        float prev[3] = { lastCarriedBall.x, lastCarriedBall.y, lastCarriedBall.z };
+        double age = GetTime() - lastCarriedTime;
+        if (!ga_visual_start_fresh(&releaseVisual, prev,
+                                   lastCarriedTeam == team && lastCarriedPlayer == idx &&
+                                   poseDrawnThisFrame(s), (float)age, 0.10f, 0.16f, 0.65f)) {
+            if (poseDrawnThisFrame(s)) ga_visual_start(&releaseVisual, launch, contact, 0.16f, 0.65f);
+            else ga_visual_reset(&releaseVisual);
+        }
+    }
     releaseFlash = 0;
     lastReleaseAction = action;
-    sfxPlay(action == GAME_ACT_HANDPASS ? SND_HANDPASS : SND_KICK, action == GAME_ACT_HANDPASS ? 0.5f : 0.8f);
+    if (action == GAME_ACT_HANDPASS) sfxPlay(SND_HANDPASS, 0.5f);
+    else { sfxPlay(SND_ASH_CRACK, 0.85f); sfxPlay(SND_KICK, 0.7f); }
     if (getenv("GF_DEBUG")) fprintf(stderr, "release t%d p%d act %d restart %d\n", team, idx, action, g->restart_type);
 }
 
@@ -1450,23 +1894,24 @@ static GameInput readInput(float dt)
 {
     GameInput in = { 0 };
     float fwd = 0, right = 0;
-    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) fwd += 1;
-    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) fwd -= 1;
-    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) right -= 1;
-    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) right += 1;
+    int splitKeys = local2P;
+    if (IsKeyDown(KEY_W) || (!splitKeys && IsKeyDown(KEY_UP))) fwd += 1;
+    if (IsKeyDown(KEY_S) || (!splitKeys && IsKeyDown(KEY_DOWN))) fwd -= 1;
+    if (IsKeyDown(KEY_A) || (!splitKeys && IsKeyDown(KEY_LEFT))) right -= 1;
+    if (IsKeyDown(KEY_D) || (!splitKeys && IsKeyDown(KEY_RIGHT))) right += 1;
     fwd -= padAxis(GAMEPAD_AXIS_LEFT_Y);
     right += padAxis(GAMEPAD_AXIS_LEFT_X);
     float len = sqrtf(fwd * fwd + right * right);
     if (len > 1.0f) { fwd /= len; right /= len; }
     Vector2 m = camRelative(fwd, right);
     Vector2 raw = m;                                   /* the stick as pushed (aim) */
-    in.sprint = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+    in.sprint = IsKeyDown(KEY_LEFT_SHIFT) || (!splitKeys && IsKeyDown(KEY_RIGHT_SHIFT)) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
     /* right stick orbits the camera, unless a kick is charging: then it bends the kick */
     {
         static float camIdle = 0;
         float rx = padAxis(GAMEPAD_AXIS_RIGHT_X), ry = padAxis(GAMEPAD_AXIS_RIGHT_Y);
-        if (IsKeyDown(KEY_COMMA)) rx -= 1.0f;
-        if (IsKeyDown(KEY_PERIOD)) rx += 1.0f;
+        if (!splitKeys && IsKeyDown(KEY_COMMA)) rx -= 1.0f;
+        if (!splitKeys && IsKeyDown(KEY_PERIOD)) rx += 1.0f;
         if (charge >= 0) {
             shotCurve = Clamp(shotCurve + rx * dt * 1.8f, -1.0f, 1.0f);
         } else {
@@ -1519,8 +1964,8 @@ static GameInput readInput(float dt)
         if (in.sprint) { float k = (7.0f + 2.0f * sprintRamp) / 9.0f; in.move_x *= k; in.move_z *= k; }
     }
     /* pass-assist rings: hand pass (cyan) and, while the kick charges, the kick pass (orange) */
-    assistHand = game.has_ball ? assistTarget(0, aimX, aimZ) : -1;
-    assistKick = game.has_ball ? assistTarget(1, aimX, aimZ) : -1;
+    assistHand = (game.has_ball && passAssistMode < 2) ? assistTarget(0, aimX, aimZ) : -1;
+    assistKick = (game.has_ball && passAssistMode < 2) ? assistTarget(1, aimX, aimZ) : -1;
     if (assistKick >= 0) {      /* a stick pointed at the posts in range means a shot, not a pass */
         float gx = GAME_PITCH_LENGTH - me->x, gz = HW - me->z, gd = sqrtf(gx * gx + gz * gz);
         GamePlayer *o = &game.players[0][assistKick];
@@ -1540,10 +1985,11 @@ static GameInput readInput(float dt)
             if (assistKick >= 0 && !chargeLow) {      /* kick-pass assist: aim at the runner, power nudged to the distance */
                 GamePlayer *o = &game.players[0][assistKick];
                 float d = distTo(assistKick, me->x, me->z) + fminf(o->movement * 7.0f * 0.6f, 4.0f);
+                float wDist = passAssistMode == 1 ? 0.50f : 0.85f;
                 in.pass_target = assistKick + 1; passIntent = assistKick; passIntentT = 0;
                 lockReceiver = assistKick;
                 /* assisted: the distance sets most of the power, a longer hold still adds a little */
-                in.power = Clamp(powerForDistance(d + 2.0f) * 0.85f + in.power * 0.15f, 0.05f, 1.0f);
+                in.power = Clamp(powerForDistance(d + 2.0f) * wDist + in.power * (1.0f - wDist), 0.05f, 1.0f);
             }
             in.curve = shotCurve;
             charge = -1;
@@ -1586,8 +2032,20 @@ static GameInput readInput(float dt)
         if (in.jockey) in.sprint = 0;
         in.tackle = in.tackle || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_K) ||
                     IsKeyPressed(KEY_B) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
-        in.pickup = in.pickup || IsKeyDown(KEY_E) || IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_F) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+        in.pickup = in.pickup || IsKeyDown(KEY_E) || IsKeyDown(KEY_SPACE) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
         in.high_field = in.high_field || IsKeyPressed(KEY_J) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+        if (game.ball_team < 0 && !game.restart_pending) {
+            if (IsKeyPressed(KEY_G) || IsKeyPressed(KEY_L) || padPressed(GAMEPAD_BUTTON_RIGHT_TRIGGER_2) ||
+                ((IsKeyPressed(KEY_SPACE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_LEFT)) &&
+                 game.ball.in_flight && game.ball.height >= 0.55f)) {
+                in.kick = 1;
+                in.power = 0.85f;
+            } else if (IsKeyPressed(KEY_F)) {
+                in.kick_low = 1;
+                in.power = 0.90f;
+            }
+            if (in.kick || in.kick_low) in.pickup = 0;
+        }
         in.special = 0;
     }
     /* kick-out: d-pad (and 7/8/9) picks short, long or wing; U cycles how high the other team presses */
@@ -1603,12 +2061,142 @@ static GameInput readInput(float dt)
         }
     }
     if (IsKeyPressed(KEY_U)) in.press_height = (game.press_height + 1) % 3 + 1;
+    if (IsKeyPressed(KEY_Y)) in.tactical_shape = (game.tactical_shape[0] + 1) % 3 + 1;
     /* late lock: keep sending the receiver until the ball leaves the hand or foot */
     if (me->action == GAME_ACT_HANDPASS || me->action == GAME_ACT_KICK) {
         if (lockReceiver >= 0) in.pass_target = lockReceiver + 1;
     } else lockReceiver = -1;
     if (charge < 0 && (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_TAB) || padPressed(GAMEPAD_BUTTON_LEFT_TRIGGER_1))) manualSwitch();
     return in;
+}
+
+static void manualSwitchTeam(int team)
+{
+    int cur = game.team_selected[team];
+    int best = -1; float bd = 1e9f;
+    for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+        GamePlayer *p = &game.players[team][i];
+        float d;
+        if (i == cur || p->off) continue;
+        d = (p->x - game.ball.x) * (p->x - game.ball.x) + (p->z - game.ball.z) * (p->z - game.ball.z);
+        if (d < bd) { bd = d; best = i; }
+    }
+    if (best >= 0) {
+        game.team_selected[team] = best;
+        if (team == 0) game.selected_player = best;
+        if (team == 1) p2SwitchFlash = 0.7f;
+    }
+}
+
+static GameInput readInputP2(float dt)
+{
+    GameInput in = { 0 };
+    float fwd = 0, right = 0;
+    if (IsKeyDown(KEY_UP)) fwd += 1.0f;
+    if (IsKeyDown(KEY_DOWN)) fwd -= 1.0f;
+    if (IsKeyDown(KEY_LEFT)) right -= 1.0f;
+    if (IsKeyDown(KEY_RIGHT)) right += 1.0f;
+    fwd -= padSlotAxis(1, GAMEPAD_AXIS_LEFT_Y);
+    right += padSlotAxis(1, GAMEPAD_AXIS_LEFT_X);
+    float len = sqrtf(fwd * fwd + right * right);
+    if (len > 1.0f) { fwd /= len; right /= len; }
+    Vector2 m = camRelative(fwd, right);
+    in.sprint = IsKeyDown(KEY_RIGHT_SHIFT) || padSlotDown(1, GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+    int sp = game.team_selected[1];
+    GamePlayer *me = &game.players[1][sp];
+    if (p2MvSel != sp) {
+        p2MvSel = sp;
+        p2MvSmooth = (Vector2){ me->facing_x * me->movement, me->facing_z * me->movement };
+        p2SprintRamp = me->movement > 0.8f ? 1.0f : 0.0f;
+    }
+    p2MvSmooth = smoothMove(p2MvSmooth, m, dt);
+    in.move_x = p2MvSmooth.x;
+    in.move_z = p2MvSmooth.y;
+    {
+        float ml = Vector2Length(p2MvSmooth);
+        p2SprintRamp = Clamp(p2SprintRamp + ((in.sprint && ml > 0.3f) ? dt * 1.35f : -dt * 2.4f), 0, 1);
+        if (in.sprint) { float k = (7.0f + 2.0f * p2SprintRamp) / 9.0f; in.move_x *= k; in.move_z *= k; }
+    }
+    int hasBall = (game.ball_team == 1 && game.ball_player == sp);
+    int l2 = padSlotDown(1, GAMEPAD_BUTTON_LEFT_TRIGGER_2);
+    if (hasBall) {
+        if (IsKeyPressed(KEY_SLASH) || IsKeyPressed(KEY_KP_0) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_LEFT)) { p2Charge = 0; p2ChargeLow = 0; }
+        if (p2Charge >= 0) p2Charge = fminf(1.0f, p2Charge + dt * 1.5f);
+        if (p2Charge >= 0 && (IsKeyReleased(KEY_SLASH) || IsKeyReleased(KEY_KP_0) || padSlotReleased(1, GAMEPAD_BUTTON_RIGHT_FACE_LEFT))) {
+            if (p2ChargeLow) in.kick_low = 1; else in.kick = 1;
+            in.power = fmaxf(p2Charge, 0.05f);
+            p2Charge = -1.0f;
+        }
+        if (IsKeyPressed(KEY_PERIOD) || (padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_UP) && !l2)) {
+            float gx = 0.0f - me->x, gz = HW - me->z;
+            float d = sqrtf(gx * gx + gz * gz);
+            float gl = fmaxf(d, 0.01f);
+            in.move_x = gx / gl; in.move_z = gz / gl;
+            if (d < 21.0f && fabsf(me->z - HW) < 12.0f && !game.restart_pending) in.kick_low = 1; else in.kick = 1;
+            in.power = Clamp(d / 46.0f, 0.45f, 1.0f);
+            p2Charge = -1.0f;
+        }
+        if (padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_TRIGGER_2) && !in.kick && !in.kick_low) {
+            in.kick = 1; in.power = 1.0f; p2Charge = -1.0f;
+        }
+        in.handpass = IsKeyPressed(KEY_COMMA) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+        in.solo = IsKeyPressed(KEY_APOSTROPHE) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+    } else {
+        p2Charge = -1.0f;
+        if (l2) p2L2Hold += dt;
+        else { if (p2L2Hold > 0.0f && p2L2Hold < 0.18f) in.tackle = 1; p2L2Hold = 0.0f; }
+        in.jockey = (l2 && p2L2Hold >= 0.16f) || IsKeyDown(KEY_RIGHT_CONTROL);
+        if (in.jockey) in.sprint = 0;
+        in.tackle = in.tackle || IsKeyPressed(KEY_SLASH) || IsKeyPressed(KEY_APOSTROPHE) ||
+                    padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+        in.pickup = IsKeyDown(KEY_COMMA) || IsKeyDown(KEY_SLASH) || padSlotDown(1, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+        in.high_field = IsKeyPressed(KEY_SEMICOLON) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+    }
+    if (p2Charge < 0 && (IsKeyPressed(KEY_O) || IsKeyPressed(KEY_BACKSLASH) || padSlotPressed(1, GAMEPAD_BUTTON_LEFT_TRIGGER_1)))
+        manualSwitchTeam(1);
+    return in;
+}
+
+static uint16_t readOnlineLocalInputMask(int *outSwitch)
+{
+    GameInput in = { 0 };
+    float fwd = 0.0f, right = 0.0f;
+    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) fwd += 1.0f;
+    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) fwd -= 1.0f;
+    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) right -= 1.0f;
+    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) right += 1.0f;
+    fwd -= padAxis(GAMEPAD_AXIS_LEFT_Y);
+    right += padAxis(GAMEPAD_AXIS_LEFT_X);
+    /* Fixed broadcast orientation (+X = right on screen, +Z = down on screen) so lockstep hashes never diverge from camera angle */
+    in.move_x = Clamp(right, -1.0f, 1.0f);
+    in.move_z = Clamp(-fwd, -1.0f, 1.0f);
+    in.sprint = IsKeyDown(KEY_LEFT_SHIFT) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
+    in.jockey = IsKeyDown(KEY_LEFT_CONTROL) || padDown(GAMEPAD_BUTTON_LEFT_TRIGGER_2);
+    in.kick = IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_G) ||
+              padDown(GAMEPAD_BUTTON_RIGHT_FACE_LEFT) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_UP);
+    in.kick_low = IsKeyDown(KEY_F);
+    int kickLong = IsKeyDown(KEY_L) || padDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_2);
+    in.handpass = IsKeyDown(KEY_E) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+    in.solo = IsKeyDown(KEY_R) || IsKeyDown(KEY_B) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+    in.tackle = in.solo || IsKeyDown(KEY_K);
+    in.pickup = in.handpass || IsKeyDown(KEY_SPACE);
+    in.high_field = IsKeyDown(KEY_J) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+    int swBtn = IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_TAB) || padPressed(GAMEPAD_BUTTON_LEFT_TRIGGER_1);
+    if (outSwitch) *outSwitch = swBtn;
+    return gaa_net_pack_fields(in.move_x, in.move_z, in.sprint, in.handpass, in.kick || kickLong,
+                               in.kick_low, kickLong, in.solo, in.pickup, in.tackle,
+                               in.jockey, swBtn, in.high_field, 0);
+}
+
+static void unpackOnlineMask(uint16_t bits, GameInput *outIn, int *outSwitch)
+{
+    memset(outIn, 0, sizeof *outIn);
+    int kickLong = 0;
+    gaa_net_unpack_fields(bits, &outIn->move_x, &outIn->move_z, &outIn->power,
+                          &outIn->sprint, &outIn->handpass, &outIn->kick, &outIn->kick_low,
+                          &kickLong, &outIn->solo, &outIn->pickup, &outIn->tackle,
+                          &outIn->jockey, outSwitch, &outIn->high_field, &outIn->special);
+    if (kickLong) outIn->kick = 1;
 }
 
 /* Demo / attract-mode brain for the home player (also used for screenshots). */
@@ -1718,6 +2306,28 @@ static void updateCamera(float dt)
         cam.position.y += 0.05f;
         cam.target = Vector3Add(chest, Vector3Scale(f, 0.12f));
         cam.fovy = 36;
+        return;
+    }
+    if (replayActive) {
+        Vector3 bt = W(game.ball.x, fmaxf(0.8f, game.ball.height * 0.55f), game.ball.z);
+        int cut = (int)(replayClock / 1.8f) % 3;
+        Vector3 rp;
+        float fovy = 34.0f;
+        if (cut == 0) {
+            float sx = bt.x >= 0.0f ? 1.0f : -1.0f;
+            rp = (Vector3){ sx * (HL + 7.5f), 2.8f, bt.z * 0.35f + 5.5f };
+            fovy = 38.0f;
+        } else if (cut == 1) {
+            float ang = 0.45f + replayClock * 0.45f;
+            rp = (Vector3){ bt.x + sinf(ang) * 10.5f, 4.4f, bt.z + cosf(ang) * 10.5f };
+            fovy = 30.0f;
+        } else {
+            rp = (Vector3){ bt.x * 0.85f, 16.0f, bt.z - 22.0f };
+            fovy = 36.0f;
+        }
+        cam.position = Vector3Lerp(cam.position, rp, fminf(1.0f, dt * 8.0f));
+        cam.target = Vector3Lerp(cam.target, bt, fminf(1.0f, dt * 10.0f));
+        cam.fovy = fovy;
         return;
     }
     GamePlayer *h = &game.players[0][game.selected_player];
@@ -1957,7 +2567,7 @@ static void drawCommentary(int sw, int sh)
 }
 
 static int passTarget(void);
-static const char *SURNAMES[2][GAME_TEAM_SIZE];
+static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];
 static void drawTrainingHUD(int sw, int sh);
 
 static void drawHUD(int sw, int sh)
@@ -1965,18 +2575,74 @@ static void drawHUD(int sw, int sh)
     char a[32], b[32];
     snprintf(a, sizeof a, "%d-%02d (%d)", game.team_goals[0], game.team_points[0], game.team_goals[0] * 3 + game.team_points[0]);
     snprintf(b, sizeof b, "%d-%02d (%d)", game.team_goals[1], game.team_points[1], game.team_goals[1] * 3 + game.team_points[1]);
-    DrawRectangle(10, 10, 640, 66, (Color){ 0, 0, 0, 170 });
-    DrawRectangle(18, 20, 14, 20, (Color){ 40, 70, 200, 255 });
-    DrawText(TextFormat("%-12s %s", game_team_name(game.home_team), a), 40, 20, 22, RAYWHITE);
-    DrawRectangle(18, 46, 14, 20, (Color){ 200, 20, 40, 255 });
-    DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), 40, 46, 22, RAYWHITE);
-    if (!training) { drawTeamDiscipline(0, 330, 23); drawTeamDiscipline(1, 330, 49); }
-    int mins = (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0);
-    DrawText(TextFormat("%s %02d'", game.half == 1 ? "1st" : "2nd", mins), 560, 32, 20, YELLOW);
+    float slide = 1.0f - (1.0f - Clamp(scorebugAnim, 0.0f, 1.0f)) * (1.0f - Clamp(scorebugAnim, 0.0f, 1.0f));
+    int sx = (int)Lerp(-260.0f, 10.0f, slide);
+    DrawRectangle(sx, 10, 646, 66, (Color){ 10, 14, 24, 215 });
+    DrawRectangle(sx, 10, 5, 66, GOLD);
+    DrawRectangleLines(sx, 10, 646, 66, (Color){ 80, 110, 160, 180 });
+    if (scoreFlashT[0] > 0.0f) DrawRectangle(sx + 5, 11, 315, 31, Fade(GOLD, 0.35f * Clamp(scoreFlashT[0], 0.0f, 1.0f)));
+    if (scoreFlashT[1] > 0.0f) DrawRectangle(sx + 5, 42, 315, 31, Fade(GOLD, 0.35f * Clamp(scoreFlashT[1], 0.0f, 1.0f)));
+    DrawRectangle(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].primary);
+    DrawRectangleLines(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].trim);
+    DrawText(TextFormat("%-12s %s", game_team_name(game.home_team), a), sx + 34, 17, 22, RAYWHITE);
+    DrawRectangle(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].primary);
+    DrawRectangleLines(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].trim);
+    DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), sx + 34, 44, 22, RAYWHITE);
+    if (!training) { drawTeamDiscipline(0, sx + 324, 21); drawTeamDiscipline(1, sx + 324, 48); }
+    {
+        int mins = game.half <= 2
+            ? (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0)
+            : 70 + (game.half == 4 ? 10 : 0) + (int)(clockT / ET_HALF_SECONDS * 10.0f);
+        const char *halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" :
+                              game.half == 3 ? "ET1" : "ET2";
+        if (game.shootout_active)
+            DrawText(TextFormat("SO %d-%d", game.shootout_score[0], game.shootout_score[1]), sx + 546, 19, 20, GOLD);
+        else
+            DrawText(TextFormat("%s %02d'", halfLbl, mins), sx + 550, 19, 20, YELLOW);
+        if (!training)
+            DrawText(TextFormat("Subs %d/%d  %s(Y)", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS,
+                                game_tactical_shape_name(game.tactical_shape[0])),
+                     sx + 528, 46, 14, (Color){ 190, 225, 195, 255 });
+    }
+    if (onlineActive && npClient) {
+        const NpState *nst = Np_State(npClient);
+        int rtt = (int)nst->rttMs;
+        DrawRectangle(sw - 196, 10, 186, 28, (Color){ 12, 36, 62, 220 });
+        DrawRectangleLines(sw - 196, 10, 186, 28, SKYBLUE);
+        DrawText(TextFormat("ONLINE P%d  %dms", onlineRole + 1, rtt >= 0 ? rtt : 0), sw - 186, 16, 17, SKYBLUE);
+    } else if (local2P) {
+        DrawRectangle(sw - 156, 10, 146, 28, (Color){ 36, 24, 62, 220 });
+        DrawRectangleLines(sw - 156, 10, 146, 28, GOLD);
+        DrawText("2P LOCAL VS", sw - 144, 16, 17, GOLD);
+    } else if (seasonActive) {
+        const char *mLbl = seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "CHAMPIONSHIP" : "NAT. LEAGUE";
+        DrawRectangle(sw - 186, 10, 176, 28, (Color){ 16, 56, 28, 220 });
+        DrawRectangleLines(sw - 186, 10, 176, 28, LIME);
+        DrawText(mLbl, sw - 174, 16, 17, LIME);
+    }
+    if ((local2P || onlineActive) && !demo) {
+        int p2s = game.team_selected[1];
+        const char *nm2 = TextFormat("P2 #%d %s", p2s + 1, COUNTY_SURNAMES[game.away_team][p2s]);
+        int w2 = MeasureText(nm2, 18);
+        int x2 = sw - w2 - 48;
+        DrawRectangle(x2, 44, w2 + 38, 26, (Color){ 0, 0, 0, 175 });
+        DrawCircle(x2 + 14, 57, 7, (Color){ 80, 210, 255, 255 });
+        DrawText(nm2, x2 + 28, 48, 18, (Color){ 150, 235, 255, 255 });
+    }
+    if (game.shootout_active) {
+        const char *soMsg = TextFormat("65m SHOOTOUT  %s %d - %d %s  (Kicks %d/%d)",
+                                       game_team_name(game.home_team), game.shootout_score[0],
+                                       game.shootout_score[1], game_team_name(game.away_team),
+                                       game.shootout_kicks[0], game.shootout_kicks[1]);
+        int sw2 = MeasureText(soMsg, 19);
+        DrawRectangle(10, 82, sw2 + 24, 28, (Color){ 16, 48, 96, 215 });
+        DrawRectangleLines(10, 82, sw2 + 24, 28, GOLD);
+        DrawText(soMsg, 22, 87, 19, GOLD);
+    }
     if (!training) drawSinBins(sw);
     if (!demo) {   /* controlled player */
         int sp = game.selected_player;
-        const char *nm = TextFormat("#%d %s  -  %s", sp + 1, SURNAMES[0][sp], game_player_role(sp));
+        const char *nm = TextFormat("#%d %s  -  %s", sp + 1, COUNTY_SURNAMES[game.home_team][sp], game_player_role(sp));
         int w = MeasureText(nm, 20);
         DrawRectangle(660, 10, w + 46, 30, (Color){ 0, 0, 0, 170 });
         DrawCircle(676, 25, 8, (Color){ 255, 220, 0, 255 });
@@ -1988,7 +2654,7 @@ static void drawHUD(int sw, int sh)
             DrawRectangle(662, 64, (int)(120 * Clamp(st, 0, 1)), 8, sc);
             DrawText("stamina", 788, 60, 14, sc);
         }
-        if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, SURNAMES[0][t]), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
+        if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, COUNTY_SURNAMES[game.home_team][t]), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
         /* v3.2: your player is off screen -> an arrow at the edge pointing to him */
         GamePlayer *me = &game.players[0][sp];
         Vector3 wp = W(me->x, 1.0f, me->z);
@@ -2018,6 +2684,15 @@ static void drawHUD(int sw, int sh)
         for (int i = 0; i < GAME_CARRY_STEPS; i++)
             DrawRectangle(78 + i * 18, 90, 14, 14, i < st ? pip : DARKGRAY);
         DrawText(game.ball_on_hurley ? "no step limit while balanced" : "4 steps max - R/B to balance", 176, 89, 18, game.ball_on_hurley ? LIME : YELLOW);
+    }
+    if (game.advantage_team >= 0 && game.advantage_time > 0.0f) {
+        const char *adv = TextFormat("ADVANTAGE: %s (%.1fs)",
+                                     game_team_name(game.advantage_team == 0 ? game.home_team : game.away_team),
+                                     game.advantage_time);
+        int aw = MeasureText(adv, 18);
+        DrawRectangle(10, 118, aw + 20, 26, (Color){ 12, 84, 34, 210 });
+        DrawRectangleLines(10, 118, aw + 20, 26, LIME);
+        DrawText(adv, 20, 122, 18, (Color){ 195, 255, 195, 255 });
     }
     if (game.restart_pending && game.card_time <= 0.0f) {
         const char *planName = game.kickout_plan == 1 ? "SHORT" : game.kickout_plan == 3 ? "WING" : "LONG";
@@ -2055,14 +2730,67 @@ static void drawHUD(int sw, int sh)
         DrawRectangle(sw / 2 - 100, sh - 60, (int)(200 * charge), 18, chargeLow ? ORANGE : GOLD);
         DrawText(chargeLow ? "GROUND STRIKE" : "STRIKE", sw / 2 - 100, sh - 82, 18, RAYWHITE);
     }
-    const char *ev = fullTime ? "FULL TIME  (Enter / Start: new match)" : game_event_text(game.event);
-    if (((game.event_time > 0 && ev[0]) || fullTime) && game.card_time <= 0.0f) {
+    const char *ev = game_event_text(game.event);
+    if (!fullTime && game.event_time > 0 && ev[0] && game.card_time <= 0.0f) {
         int w = MeasureText(ev, 34);
         DrawText(ev, sw / 2 - w / 2 + 2, sh / 4 + 2, 34, BLACK);
-        DrawText(ev, sw / 2 - w / 2, sh / 4, 34, fullTime ? GOLD : RAYWHITE);
+        DrawText(ev, sw / 2 - w / 2, sh / 4, 34, RAYWHITE);
+    }
+    if (halfTimeBanner > 0.0f || fullTime) {
+        int cw = 540, ch = 228, cx = sw / 2 - cw / 2, cy = sh / 2 - ch / 2 - 20;
+        const char *hdr = fullTime ? "FULL TIME - GAA MATCH SUMMARY" : "HALF TIME";
+        int hTot = game.team_goals[0] * 3 + game.team_points[0];
+        int aTot = game.team_goals[1] * 3 + game.team_points[1];
+        DrawRectangle(cx, cy, cw, ch, (Color){ 8, 12, 22, 220 });
+        DrawRectangleLines(cx, cy, cw, ch, GOLD);
+        DrawText(hdr, sw / 2 - MeasureText(hdr, 24) / 2, cy + 14, 24, GOLD);
+        DrawRectangle(cx + 24, cy + 50, 12, 26, COUNTY_COLORS[game.home_team].primary);
+        DrawRectangleLines(cx + 24, cy + 50, 12, 26, COUNTY_COLORS[game.home_team].trim);
+        DrawText(TextFormat("%-13s %d-%02d  (%d pts)", game_team_name(game.home_team),
+                            game.team_goals[0], game.team_points[0], hTot),
+                 cx + 46, cy + 52, 22, RAYWHITE);
+        DrawRectangle(cx + 24, cy + 88, 12, 26, COUNTY_COLORS[game.away_team].primary);
+        DrawRectangleLines(cx + 24, cy + 88, 12, 26, COUNTY_COLORS[game.away_team].trim);
+        DrawText(TextFormat("%-13s %d-%02d  (%d pts)", game_team_name(game.away_team),
+                            game.team_goals[1], game.team_points[1], aTot),
+                 cx + 46, cy + 90, 22, RAYWHITE);
+        DrawText(TextFormat("Cards  Home Y:%d B:%d R:%d   Away Y:%d B:%d R:%d",
+                            game.cards_given[0][GAME_CARD_YELLOW],
+                            game.cards_given[0][GAME_CARD_BLACK],
+                            game.cards_given[0][GAME_CARD_RED],
+                            game.cards_given[1][GAME_CARD_YELLOW],
+                            game.cards_given[1][GAME_CARD_BLACK],
+                            game.cards_given[1][GAME_CARD_RED]),
+                 cx + 24, cy + 132, 16, LIGHTGRAY);
+        {
+            static const char *PASS_MODES[3] = { "Assisted", "Semi", "Manual" };
+            DrawText(TextFormat("Fouls: %d   Pass Assist (F5): %s", game.fouls,
+                                PASS_MODES[passAssistMode]),
+                     cx + 24, cy + 158, 16, SKYBLUE);
+        }
+        if (fullTime) {
+            const char *res = hTot > aTot ? TextFormat("%s win!", game_team_name(game.home_team)) :
+                              aTot > hTot ? TextFormat("%s win!", game_team_name(game.away_team)) : "Match drawn!";
+            DrawText(TextFormat("%s   (Enter / Start: new match)", res),
+                     sw / 2 - MeasureText(TextFormat("%s   (Enter / Start: new match)", res), 18) / 2,
+                     cy + 190, 18, LIME);
+        }
+    }
+    if (replayActive) {
+        const char *rt = "INSTANT REPLAY  0.55x  (F6 / Space to skip)";
+        int rw = MeasureText(rt, 20);
+        DrawRectangle(sw - rw - 32, 16, rw + 20, 32, (Color){ 165, 24, 30, 220 });
+        DrawRectangleLines(sw - rw - 32, 16, rw + 20, 32, GOLD);
+        DrawText(rt, sw - rw - 22, 22, 20, RAYWHITE);
     }
     drawCommentary(sw, sh);
-    DrawText(TextFormat("Cam %d: %s   Gfx: %s", camMode + 1, CAM_NAMES[camMode], QUALITY_NAMES[gfxQuality]), sw - 400, sh - 46, 16, RAYWHITE);
+    {
+        static const char *PASS_SHORT[3] = { "Assist", "Semi", "Manual" };
+        DrawText(TextFormat("Cam %d: %s   Pass: %s (F5)   F6 Replay   F7 %s   F2 %s",
+                            camMode + 1, CAM_NAMES[camMode], PASS_SHORT[passAssistMode],
+                            weatherCfg.name, renderCfg.short_name),
+                 sw - 760, sh - 46, 16, RAYWHITE);
+    }
     if (training) return;
     if (game.contest_time > 0.0f && game.contest_grade > 0) {
         const char *g = game.contest_grade == 2 ? "JUMP: PERFECT" : game.contest_grade == 1 ? "JUMP: EARLY" :
@@ -2094,9 +2822,12 @@ static int inView(Vector3 p, float r)
 
 /* ---- who am I? selection ring, head marker and pass-target ring ------------- */
 static int showMarkers = 0;
-static const char *SURNAMES[2][GAME_TEAM_SIZE] = {
+static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE] = {
     { "Gallagher", "Doherty", "McGee", "Boyle", "Sweeney", "Bonner", "O'Donnell", "McHugh", "Gildea", "McFadden", "Brennan", "Kelly", "Mulreany", "Breslin", "Coyle" },
-    { "Walsh", "Murphy", "Ryan", "Byrne", "O'Brien", "Kavanagh", "Dunne", "Nolan", "Doyle", "Keane", "Brady", "Lynch", "Quinn", "Fitzgerald", "Moran" } };
+    { "Walsh", "Murphy", "Ryan", "Byrne", "O'Brien", "Kavanagh", "Dunne", "Nolan", "Doyle", "Keane", "Brady", "Lynch", "Quinn", "Fitzgerald", "Moran" },
+    { "Connolly", "Hogan", "Maher", "Corbett", "McGrath", "Callanan", "Breen", "Barrett", "Ford", "Heffernan", "Hayes", "Morris", "Tynan", "Kehoe", "Whelan" },
+    { "Reid", "Mullen", "Cody", "Fennelly", "Blanchfield", "Deegan", "Donnelly", "Fogarty", "Lawlor", "Aylward", "Carey", "Ryan", "Walsh", "Hogan", "Buckley" }
+};
 
 static int passTarget(void)
 {
@@ -2227,6 +2958,16 @@ static void drawSelectionMarkers(void)
         groundRing(W(o->x, 0.05f, o->z), 0.6f, 0.85f + 0.06f * pulse, (Color){ 255, 150, 30, 230 });
     }
     drawAimCone();
+    if (local2P || onlineActive) {
+        int p2i = game.team_selected[1];
+        GamePlayer *p2 = &game.players[1][p2i];
+        if (!p2->off) {
+            Vector3 c2 = W(p2->x, 0.05f, p2->z);
+            groundRing(c2, 0.62f, 0.86f, (Color){ 80, 210, 255, 235 });
+            Vector3 hd2 = W(p2->x, 2.35f + 0.08f * pulse, p2->z);
+            DrawCylinderEx(Vector3Add(hd2, (Vector3){ 0, 0.42f, 0 }), hd2, 0.17f, 0.0f, 4, (Color){ 80, 210, 255, 255 });
+        }
+    }
     rlEnableBackfaceCulling();
 }
 
@@ -2238,8 +2979,96 @@ static int hiddenOff(int team, int i)
     return fabsf(p->x - bx) < 0.8f && fabsf(p->z - (-6.5f)) < 0.8f;   /* reached the tunnel */
 }
 
+static void interpPlayerPos(int team, int i, float *ox, float *oz)
+{
+    const GamePlayer *cur = &game.players[team][i];
+    if (simPrevValid && !replayActive && simRenderAlpha < 0.999f) {
+        const GamePlayer *prv = &simPrevGame.players[team][i];
+        float dx = cur->x - prv->x, dz = cur->z - prv->z;
+        if (dx * dx + dz * dz < 16.0f) {
+            *ox = Lerp(prv->x, cur->x, simRenderAlpha);
+            *oz = Lerp(prv->z, cur->z, simRenderAlpha);
+            return;
+        }
+    }
+    *ox = cur->x;
+    *oz = cur->z;
+}
+
+static void interpBallPos(float *ox, float *oh, float *oz)
+{
+    if (simPrevValid && !replayActive && simRenderAlpha < 0.999f &&
+        game.ball_team < 0 && simPrevGame.ball_team < 0) {
+        float dx = game.ball.x - simPrevGame.ball.x;
+        float dz = game.ball.z - simPrevGame.ball.z;
+        if (dx * dx + dz * dz < 25.0f) {
+            *ox = Lerp(simPrevGame.ball.x, game.ball.x, simRenderAlpha);
+            *oh = Lerp(simPrevGame.ball.height, game.ball.height, simRenderAlpha);
+            *oz = Lerp(simPrevGame.ball.z, game.ball.z, simRenderAlpha);
+            return;
+        }
+    }
+    *ox = game.ball.x;
+    *oh = game.ball.height;
+    *oz = game.ball.z;
+}
+
+static void syncPairedContact(AnimState *s, int team, int idx, float *px, float *pz, float *yaw)
+{
+    const GamePlayer *p = &game.players[team][idx];
+    int active = p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+                 p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
+                 p->action == GAME_ACT_HEAD_HIT;
+    int otherTeam = 1 - team;
+    int best = -1;
+    float bestD2 = 3.24f; /* 1.8m engagement radius */
+    if (!active) { s->pairSync.active = 0; return; }
+    for (int j = 0; j < GAME_TEAM_SIZE; j++) {
+        const GamePlayer *o = &game.players[otherTeam][j];
+        float dx, dz, d2;
+        if (o->off) continue;
+        dx = o->x - *px; dz = o->z - *pz; d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) { bestD2 = d2; best = j; }
+    }
+    if (best < 0) { s->pairSync.active = 0; return; }
+    {
+        const GamePlayer *o = &game.players[otherTeam][best];
+        float dur = game_action_duration(p->action);
+        float ct = game_action_contact(p->action);
+        float phase = 0.0f;
+        int inContact = 0;
+        float pos[3] = { 0 };
+        float outYaw = *yaw;
+        float localOff[3];
+        int role = (p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK || p->action == GAME_ACT_BLOCK) ? 0 : 1;
+        float dx = o->x - *px, dz = o->z - *pz;
+        float sep = sqrtf(dx * dx + dz * dz);
+        s->pairSync.active = 1;
+        s->pairSync.partner_ready = 1;
+        s->pairSync.anchor[0] = 0.5f * (*px + o->x);
+        s->pairSync.anchor[1] = 0.0f;
+        s->pairSync.anchor[2] = 0.5f * (*pz + o->z);
+        s->pairSync.anchor_yaw_rad = sep > 1e-4f ? yawOf(dx, dz) : *yaw;
+        s->pairSync.start_s = 0.0f;
+        s->pairSync.contact_s = ct > 0.01f ? ct : 0.4f * dur;
+        s->pairSync.duration_s = dur > 0.05f ? dur : 0.8f;
+        s->pairRole = role;
+        am_paired_sync_eval(&s->pairSync, p->action_time, &phase, &inContact);
+        localOff[0] = 0.0f;
+        localOff[1] = 0.0f;
+        localOff[2] = role == 0 ? -0.34f : 0.34f;
+        am_paired_participant_pose(&s->pairSync, localOff, role == 0 ? 0.0f : PI, pos, &outYaw);
+        if (inContact) {
+            *px = Lerp(*px, pos[0], 0.35f);
+            *pz = Lerp(*pz, pos[2], 0.35f);
+            if (role == 0) *yaw += Clamp(wrapAngle(outYaw - *yaw), -0.22f, 0.22f);
+        }
+    }
+}
+
 static void drawWorld(float dt)
 {
+    worldDrawSerial++;
     drawSky(cam);
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
@@ -2253,26 +3082,47 @@ static void drawWorld(float dt)
         landingPoint(&lx, &lz, NULL);
         groundRing(W(lx, 0.05f, lz), 0.35f, 1.15f + 0.25f * (0.5f + 0.5f * sinf((float)GetTime() * 6.0f)), (Color){ 255, 220, 50, 200 });
         DrawLine3D(W(lx, 0.1f, lz), W(lx, fminf(game.ball.height, 6.0f), lz), (Color){ 255, 220, 50, 160 });
+        for (int team = 0; team < 2; team++) {
+            int best = -1; float bd = 144.0f;
+            for (int i = 1; i < GAME_TEAM_SIZE; i++) {
+                const GamePlayer *m = &game.players[team][i];
+                float dx, dz, d;
+                if (m->off) continue;
+                dx = m->x - lx; dz = m->z - lz; d = dx * dx + dz * dz;
+                if (d < bd) { bd = d; best = i; }
+            }
+            if (best >= 0) {
+                const GamePlayer *m = &game.players[team][best];
+                Color col = team == 0 ? (Color){ 90, 210, 255, 190 } : (Color){ 255, 110, 90, 190 };
+                groundRing(W(m->x, 0.05f, m->z), 0.72f, 0.88f, col);
+            }
+        }
     }
 
     for (int team = 0; team < 2; team++)
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game.players[team][i];
             AnimState *s = &as[team * GAME_TEAM_SIZE + i];
-            float dx = p->x - s->lastX, dz = p->z - s->lastZ;
+            float px, pz;
+            interpPlayerPos(team, i, &px, &pz);
+            float dx = px - s->lastX, dz = pz - s->lastZ;
             float sp = dt > 0 ? sqrtf(dx * dx + dz * dz) / dt : 0;
             float face, err, maxw;
             if (sp > 15.0f) sp = 0;          /* teleport (restart) */
             s->prevSpeed = s->speed;
             s->speed = Lerp(s->speed, sp, 0.35f);
             s->accel = dt > 0 ? (s->speed - s->prevSpeed) / dt : 0;
-            s->lastX = p->x; s->lastZ = p->z;
+            s->lastX = px; s->lastZ = pz;
             if (hiddenOff(team, i) || (benchSkip & 2)) continue;
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (p->action == GAME_ACT_DIVE) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
-            s->turnRate = dt > 0 ? fabsf(wrapAngle(face - s->faceYaw)) / dt : 0;
+            {
+                float dface = wrapAngle(face - s->faceYaw);
+                s->signedTurnRate = dt > 0 ? dface / dt : 0;
+                s->turnRate = fabsf(s->signedTurnRate);
+            }
             s->faceYaw = face;
             err = wrapAngle(face - s->bodyYaw);
             maxw = (s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
@@ -2281,23 +3131,40 @@ static void drawWorld(float dt)
             if (err > 0.45f) s->bodyYaw = face - 0.45f;
             if (err < -0.45f) s->bodyYaw = face + 0.45f;
             float yaw = s->bodyYaw;
+            syncPairedContact(s, team, i, &px, &pz, &yaw);
+            if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL))
+                s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
             int kit = i == 0 ? (team ? KIT_GK_AWAY : KIT_GK_HOME) : (team ? KIT_AWAY : KIT_HOME);
-            Vector3 at = W(p->x, 0, p->z);
+            Vector3 at = W(px, 0, pz);
             if (Vector3Distance(at, cam.target) > 95.0f && camMode != 4 && !camOverride) { s->clip = clip; continue; }
             if (!inView(Vector3Add(at, (Vector3){ 0, 1.0f, 0 }), 1.6f)) { s->clip = clip; continue; }   /* off-screen: skip pose + draw */
-            drawCharacter(s, p->x, p->z, yaw, kit, dt, clip, t);
+            drawCharacter(s, px, pz, yaw, kit, dt, clip, t);
         }
     drawOfficials(dt);
     if (showMarkers) drawSelectionMarkers();
 
-    /* ball: in the carrier's hands / on the foot, otherwise physics position */
-    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel)
+    /* sliotar: in the carrier's hands / balanced on hurley, otherwise physics position */
+    if (game.ball_team >= 0 && game.ball_player >= 0 && haveModel) {
+        ga_visual_reset(&releaseVisual);
         ballDrawPos = carriedBall(game.ball_team, game.ball_player);
-    else
-        ballDrawPos = W(game.ball.x, fmaxf(game.ball.height, BALL_R), game.ball.z);
+        lastCarriedBall = ballDrawPos;
+        lastCarriedTeam = game.ball_team;
+        lastCarriedPlayer = game.ball_player;
+        lastCarriedTime = GetTime();
+    } else {
+        float bx, bh, bz;
+        Vector3 simPos;
+        float simulated[3], visual[3];
+        interpBallPos(&bx, &bh, &bz);
+        simPos = W(bx, fmaxf(bh, BALL_R), bz);
+        simulated[0] = simPos.x; simulated[1] = simPos.y; simulated[2] = simPos.z;
+        ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
+        ballDrawPos = (Vector3){ visual[0], visual[1], visual[2] };
+    }
     drawBallLit(ballDrawPos);
+    drawWeatherFX(cam, (float)GetTime());
 }
 
 /* ---- match events -> sound + commentary --------------------------------------- */
@@ -2319,13 +3186,27 @@ static void onGameEvent(GameEvent ev)
         const char *o[] = { "%s split the posts - a lovely point from #%d.", "Over the bar! #%d with the point for %s.", "Point for %s, and the Hill is on its feet." };
         int k = GetRandomValue(0, 2);
         if (k == 0) commentarySay(ev, o[0], T, kp + 1); else if (k == 1) commentarySay(ev, o[1], kp + 1, T); else commentarySay(ev, o[2], T);
-        sfxPlay(SND_CHEER, 0.9f); crowdSurge(0.6f, 3.0f);
+        scoreFlashT[t & 1] = 1.6f;
+        sfxPlay(SND_ASH_CRACK, 0.65f); sfxPlay(SND_CHEER, 0.9f); crowdSurge(0.6f, 3.0f);
         celebTeam = kt; celebIdx = kp; celebT = 2.6f;
         break; }
     case GAME_EVENT_GOAL:
         commentarySay(ev, "GOAL! %s have the green flag waving - #%d buries it!", T, kp + 1);
-        sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
+        scoreFlashT[t & 1] = 2.4f;
+        sfxPlay(SND_NET_RATTLE, 1.0f); sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
+        if (!training && replayAutoAllowed && !replayActive && replayCount >= 30 && !onlineActive) {
+            replayPending = 1;
+            replayDelay = 0.9f;
+        }
         break;
+    case GAME_EVENT_SQUARE_BALL:
+        commentarySay(ev, "Square ball! Inside the small rectangle - free out to %s.", T);
+        sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_ADVANTAGE:
+        commentarySay(ev, "Advantage being played for %s.", T); break;
+    case GAME_EVENT_ADVANTAGE_CALLBACK:
+        commentarySay(ev, "No advantage gained - back for the free to %s.", T);
+        sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_WIDE: commentarySay(ev, "Wide. %s will be disappointed with that one.", O); sfxPlay(SND_GROAN, 0.7f); break;
     case GAME_EVENT_FREE: case GAME_EVENT_FOUL_TACKLE:
         commentarySay(ev, "The referee blows for a free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
@@ -2353,14 +3234,26 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_PENALTY: commentarySay(ev, "Penalty to %s!", T); sfxPlay(SND_WHISTLE_DOUBLE, 0.9f); crowdSurge(0.7f, 4.0f); break;
     case GAME_EVENT_PENALTY_SAVED: commentarySay(ev, "Saved! The keeper guesses right!"); sfxPlay(SND_ROAR, 0.8f); crowdSurge(0.8f, 3.0f); break;
+    case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a stop with the hurley by the goalkeeper!"); sfxPlay(SND_ROAR, 0.7f); crowdSurge(0.7f, 2.5f); break;
+    case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Inches away!"); sfxPlay(SND_THUD, 0.9f); crowdSurge(0.6f, 2.0f); break;
     case GAME_EVENT_HIGH_FIELD: commentarySay(ev, "Great high fielding by %s.", T); sfxPlay(SND_CHEER, 0.4f); break;
     case GAME_EVENT_BREAKING_BALL: commentarySay(ev, "It broke in the air - scramble!"); sfxPlay(SND_OOH, 0.5f); break;
+    case GAME_EVENT_HOOK: commentarySay(ev, "Hooked! Brilliant defensive stick work by %s!", T); sfxPlay(SND_HURLEY_CLASH, 0.9f); crowdSurge(0.45f, 1.5f); break;
+    case GAME_EVENT_BLOCK_DOWN: commentarySay(ev, "Blocked down on the hurley by %s!", T); sfxPlay(SND_HURLEY_CLASH, 1.0f); crowdSurge(0.55f, 2.0f); break;
+    case GAME_EVENT_AIR_BAT: commentarySay(ev, "Doubled on in mid-air by %s!", T); sfxPlay(SND_HURLEY_CLASH, 0.85f); sfxPlay(SND_CHEER, 0.35f); break;
+    case GAME_EVENT_GROUND_PULL: commentarySay(ev, "First-time pull off the turf by %s!", T); sfxPlay(SND_KICK, 0.95f); break;
     case GAME_EVENT_TACKLE: commentarySay(ev, "Turnover! %s win it back with a great tackle.", T); sfxPlay(SND_THUD, 0.6f); sfxPlay(SND_CHEER, 0.3f); break;
     case GAME_EVENT_KICKOUT: commentarySay(ev, "Puck-out for %s.", T); break;
     case GAME_EVENT_65M_FREE: commentarySay(ev, "65-metre free for %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_SIDELINE: commentarySay(ev, "Out over the sideline, %s ball.", T); break;
     case GAME_EVENT_THROW_IN: commentarySay(ev, "The referee throws it in and we're under way!"); sfxPlay(SND_WHISTLE, 0.9f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_SOLO_AND_GO: commentarySay(ev, "Quick free taken - play on by %s.", T); break;
+    case GAME_EVENT_THROW_IN_FOUL: commentarySay(ev, "Early entry at the throw-in - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
+    case GAME_EVENT_SUBSTITUTION: commentarySay(ev, "Fresh legs on for %s!", T); break;
+    case GAME_EVENT_BLOOD_SUB: commentarySay(ev, "Temporary blood replacement for %s.", T); break;
+    case GAME_EVENT_EXTRA_TIME: commentarySay(ev, "Extra time underway - two ten-minute periods!"); sfxPlay(SND_WHISTLE_LONG, 0.9f); break;
+    case GAME_EVENT_SHOOTOUT: commentarySay(ev, "Still level! 65-metre free-taking shootout!"); sfxPlay(SND_WHISTLE_LONG, 1.0f); crowdSurge(0.75f, 3.0f); break;
+    case GAME_EVENT_SHOOTOUT_WIN: commentarySay(ev, "%s win the 65-metre shootout!", T); sfxPlay(SND_ROAR, 0.9f); crowdSurge(0.95f, 4.0f); break;
     default: break;
     }
 }
@@ -2382,17 +3275,176 @@ static void scenarioCarry(int team, int idx, float x, float z)
     }
 }
 
+static void snapshotKitColors(void)
+{
+    if (!haveModel || homeModel.meshCount <= 0) return;
+    Mesh *hm = &homeModel.meshes[0];
+    if (hm->colors && hm->vertexCount > 0 && !homeOrigColors) {
+        size_t sz = (size_t)hm->vertexCount * 4;
+        homeOrigColors = (unsigned char *)malloc(sz);
+        if (homeOrigColors) memcpy(homeOrigColors, hm->colors, sz);
+    }
+    if (haveAwayModel && awayModel.meshCount > 0) {
+        Mesh *am = &awayModel.meshes[0];
+        if (am->colors && am->vertexCount > 0 && !awayOrigColors) {
+            size_t sz = (size_t)am->vertexCount * 4;
+            awayOrigColors = (unsigned char *)malloc(sz);
+            if (awayOrigColors) memcpy(awayOrigColors, am->colors, sz);
+        }
+    }
+}
+
+static void applyCountyKitColors(Model *m, const unsigned char *orig, int isAway, CountyColors cc)
+{
+    if (!haveModel || !m || m->meshCount <= 0 || !orig) return;
+    Mesh *me = &m->meshes[0];
+    if (!me->colors || me->vertexCount <= 0) return;
+    for (int i = 0; i < me->vertexCount; i++) {
+        unsigned char r = orig[i * 4 + 0];
+        unsigned char g = orig[i * 4 + 1];
+        unsigned char b = orig[i * 4 + 2];
+        unsigned char a = orig[i * 4 + 3];
+        int isPrimary = isAway ? (r > b + 40 && g < 100) : (b > r + 40 && g < 120);
+        int isTrim = isAway ? (r > 235 && g > 235 && b > 235) : (r > 220 && g > 180 && b < 80);
+        if (isPrimary) {
+            me->colors[i * 4 + 0] = cc.primary.r;
+            me->colors[i * 4 + 1] = cc.primary.g;
+            me->colors[i * 4 + 2] = cc.primary.b;
+            me->colors[i * 4 + 3] = a;
+        } else if (isTrim) {
+            me->colors[i * 4 + 0] = cc.trim.r;
+            me->colors[i * 4 + 1] = cc.trim.g;
+            me->colors[i * 4 + 2] = cc.trim.b;
+            me->colors[i * 4 + 3] = a;
+        } else {
+            me->colors[i * 4 + 0] = r;
+            me->colors[i * 4 + 1] = g;
+            me->colors[i * 4 + 2] = b;
+            me->colors[i * 4 + 3] = a;
+        }
+    }
+    if (me->vboId && me->vboId[3])
+        rlUpdateVertexBuffer(me->vboId[3], me->colors, me->vertexCount * 4, 0);
+}
+
+static void applyCountyKit(int kitSlot, const char *baseFile, CountyColors cc)
+{
+    if (!FileExists(baseFile)) return;
+    Image img = LoadImage(baseFile);
+    if (!img.data) {
+        kits[kitSlot] = LoadTexture(baseFile);
+        return;
+    }
+    ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    unsigned char *px = (unsigned char *)img.data;
+    int w = img.width, h = img.height;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int i = y * w + x;
+            unsigned char r = px[i * 4 + 0], g = px[i * 4 + 1], b = px[i * 4 + 2];
+            int weave = ((x + y) & 1) ? 3 : -3;
+            if (b > r + 24 && b > g + 10) {
+                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 145.0f;
+                float scale = Clamp(lum, 0.35f, 1.35f);
+                px[i * 4 + 0] = (unsigned char)Clamp(cc.primary.r * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 1] = (unsigned char)Clamp(cc.primary.g * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 2] = (unsigned char)Clamp(cc.primary.b * scale + weave, 0.0f, 255.0f);
+            } else if (r > 170 && g > 130 && b < 110) {
+                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 215.0f;
+                float scale = Clamp(lum, 0.45f, 1.25f);
+                px[i * 4 + 0] = (unsigned char)Clamp(cc.trim.r * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 1] = (unsigned char)Clamp(cc.trim.g * scale + weave, 0.0f, 255.0f);
+                px[i * 4 + 2] = (unsigned char)Clamp(cc.trim.b * scale + weave, 0.0f, 255.0f);
+            }
+        }
+    }
+    if (kits[kitSlot].id != 0) UnloadTexture(kits[kitSlot]);
+    kits[kitSlot] = LoadTextureFromImage(img);
+    UnloadImage(img);
+    GenTextureMipmaps(&kits[kitSlot]);
+    SetTextureFilter(kits[kitSlot], TEXTURE_FILTER_TRILINEAR);
+}
+
+static void rebuildTeamKits(void)
+{
+    if (!haveModel) return;
+    if (nParts > 0 && FileExists("assets/textures/kit_home.png")) {
+        applyCountyKit(KIT_HOME, "assets/textures/kit_home.png", COUNTY_COLORS[homeCounty]);
+        applyCountyKit(KIT_AWAY, "assets/textures/kit_home.png", COUNTY_COLORS[awayCounty]);
+    } else {
+        applyCountyKitColors(&homeModel, homeOrigColors, 0, COUNTY_COLORS[homeCounty]);
+        if (haveAwayModel)
+            applyCountyKitColors(&awayModel, awayOrigColors, 1, COUNTY_COLORS[awayCounty]);
+    }
+}
+
+static void replayPush(void)
+{
+    replayBuf[replayHead] = game;
+    replayHead = (replayHead + 1) % REPLAY_CAP;
+    if (replayCount < REPLAY_CAP) replayCount++;
+}
+
+static void replayStart(void)
+{
+    if (replayCount < 15 || replayActive) return;
+    ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
+    replaySavedGame = game;
+    replayActive = 1;
+    replayPending = 0;
+    replayClock = 0.0f;
+    replayStartIdx = (replayHead - replayCount + REPLAY_CAP) % REPLAY_CAP;
+}
+
+static void replayStop(void)
+{
+    if (!replayActive) return;
+    ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
+    game = replaySavedGame;
+    replayActive = 0;
+}
+
 static void newMatch(void)
 {
+    ga_visual_reset(&releaseVisual);
+    lastCarriedTeam = lastCarriedPlayer = -1;
     game_init(&game);
+    game_set_teams(&game, homeCounty, awayCounty, 9);
+    rebuildTeamKits();
     training = 0;
     game.ai_support = 1;                  /* v3.2 support runs + marking */
+    game.tactical_ai = 1;                 /* #596 sweeper, puck-out reads & long-range points */
+    game_set_tactical_shape(&game, 0, (homeCounty == 2 || homeCounty == 3) ? GAME_TACTIC_SWEEPER :
+                            homeCounty == 1 ? GAME_TACTIC_PRESS : GAME_TACTIC_TRADITIONAL);
+    game_set_tactical_shape(&game, 1, (awayCounty == 2 || awayCounty == 3) ? GAME_TACTIC_SWEEPER :
+                            awayCounty == 1 ? GAME_TACTIC_PRESS : GAME_TACTIC_TRADITIONAL);
+    game.use_role_profiles = 1;
+    game.advantage_enabled = 1;
+    game.throw_in_enforce = !benchMode;
+    game.extra_time_enabled = !benchMode;
+    game.auto_subs_enabled = !benchMode;
+    game.pass_assist_mode = passAssistMode;
+    simAccum = 0.0f;
+    simPrevValid = 0;
+    simRenderAlpha = 1.0f;
+    halfTimeBanner = 0.0f;
+    scorebugAnim = 0.0f;
+    scoreFlashT[0] = scoreFlashT[1] = 0.0f;
+    seasonRecorded = 0;
+    replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
     game.sin_bin_seconds = SIN_BIN_REAL;
     game.dissent_chance = 0.05f;
     game_start_half(&game, 1);
     clockT = 0; fullTime = 0; celebT = 0;
-    for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) { as[i].lastX = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].x; as[i].lastZ = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].z; }
+    for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+        as[i].lastX = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].x;
+        as[i].lastZ = game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].z;
+        as[i].grassStain = 0.0f;
+        as[i].poseValid = 0;
+    }
 }
 
 /* ---- training: you, two team-mates to pass to, and their keeper ---------- */
@@ -2464,7 +3516,7 @@ static void drawTrainingHUD(int sw, int sh)
     }
 }
 
-enum { ST_INTRO, ST_MENU, ST_PLAY };
+enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY };
 #define INTRO_SECONDS 20.0f
 
 static void drawTitle(int sw, int sh, float t, const char *shot)
@@ -2480,38 +3532,286 @@ static void drawTitle(int sw, int sh, float t, const char *shot)
     DrawText(TextFormat("LIVE  %s", shot), sw - 142, 21, 16, RAYWHITE);
 }
 
-static int menuSel = 0;
-#define MENU_N 5
-static void drawMenu(int sw, int sh)
+static void onlineDisconnect(void)
 {
-    const char *items[MENU_N] = { "PLAY MATCH", "TRAINING", "CONTROLLER TEST", TextFormat("GRAPHICS: %s", QUALITY_NAMES[gfxQuality]), "QUIT" };
-    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
-    DrawText("HURLING 3D", sw / 2 - MeasureText("HURLING 3D", 64) / 2, 70, 64, GOLD);
-    DrawText("HURLING", sw / 2 - MeasureText("HURLING", 36) / 2, 140, 36, RAYWHITE);
-    for (int i = 0; i < MENU_N; i++) {
-        int w = MeasureText(items[i], 32), y = 220 + i * 54;
-        if (i == menuSel) DrawRectangle(sw / 2 - 190, y - 8, 380, 46, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
-        DrawText(items[i], sw / 2 - w / 2, y, 32, i == menuSel ? GOLD : RAYWHITE);
-    }
-    const char *st = padStatusText();
-    DrawText(st, sw / 2 - MeasureText(st, 18) / 2, 500, 18, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
-    const char *hint = menuSel == 3 ? "Left/Right or A to change. Low = fastest. Try Medium/High if F3 shows 60 fps." :
-                       "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS";
-    DrawText(hint, sw / 2 - MeasureText(hint, 18) / 2, 528, 18, GRAY);
+    if (npClient) { Np_Leave(npClient); Np_Free(npClient); npClient = NULL; }
+    onlineActive = 0;
+    onlineStarted = 0;
+    onlineRole = -1;
 }
 
-/* ---- settings / quality -------------------------------------------------------- */
+static void onlineBeginSession(int mode) /* 0=join, 1=host, 2=quick */
+{
+    onlineDisconnect();
+    snprintf(onlineUserId, sizeof onlineUserId, "hurler-%d-%d", (int)GetRandomValue(100, 999), homeCounty);
+    npClient = Np_New(onlineServerUrl, onlineUserId);
+    if (!npClient) {
+        snprintf(onlineStatus, sizeof onlineStatus, "Failed to initialise netplay client");
+        return;
+    }
+    if (mode == 1) {
+        Np_Create(npClient);
+        snprintf(onlineStatus, sizeof onlineStatus, "Creating room on %.120s...", onlineServerUrl);
+    } else if (mode == 2) {
+        Np_Quick(npClient);
+        snprintf(onlineStatus, sizeof onlineStatus, "Searching quick match on %.120s...", onlineServerUrl);
+    } else {
+        Np_Join(npClient, onlineRoomCode);
+        snprintf(onlineStatus, sizeof onlineStatus, "Joining room %s...", onlineRoomCode);
+    }
+}
+
+static void seasonSaveNow(void)
+{
+    gaa_season_save_file(&seasonState, "hurling_season.sav");
+}
+
+static void seasonOpenMode(GaaSeasonMode mode)
+{
+    if (!gaa_season_load_file(&seasonState, "hurling_season.sav") || seasonState.sport != 0) {
+        gaa_season_init(&seasonState, 0, homeCounty, 2026u);
+    }
+    seasonState.active_mode = mode;
+    seasonSaveNow();
+    seasonViewTab = 0;
+    seasonNotice[0] = '\0';
+}
+
+static void seasonRecordCompletedMatch(void)
+{
+    int nh = 0, na = 0;
+    if (!seasonActive || seasonRecorded) return;
+    if (!gaa_season_next_fixture(&seasonState, &nh, &na, NULL, 0)) return;
+    int pg[2][GAA_TEAM_SIZE], pp[2][GAA_TEAM_SIZE], p2[2][GAA_TEAM_SIZE];
+    int userIsHome = (nh == seasonState.user_county);
+    for (int i = 0; i < GAA_TEAM_SIZE; i++) {
+        int hs = userIsHome ? 0 : 1, as = userIsHome ? 1 : 0;
+        pg[0][i] = game.player_goals[hs][i];
+        pp[0][i] = game.player_points[hs][i];
+        p2[0][i] = 0;
+        pg[1][i] = game.player_goals[as][i];
+        pp[1][i] = game.player_points[as][i];
+        p2[1][i] = 0;
+    }
+    int gh = userIsHome ? game.team_goals[0] : game.team_goals[1];
+    int ph = userIsHome ? game.team_points[0] : game.team_points[1];
+    int ga = userIsHome ? game.team_goals[1] : game.team_goals[0];
+    int pa = userIsHome ? game.team_points[1] : game.team_points[0];
+    gaa_season_record_match(&seasonState, nh, na, gh, ph, 0, ga, pa, 0, pg, pp, p2);
+    seasonSaveNow();
+    seasonRecorded = 1;
+}
+
+static void drawOnlineLobby(int sw, int sh)
+{
+    int cw = 720, ch = 420, cx = sw / 2 - cw / 2, cy = sh / 2 - ch / 2;
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.55f));
+    DrawRectangle(cx, cy, cw, ch, (Color){ 12, 18, 32, 235 });
+    DrawRectangleLines(cx, cy, cw, ch, GOLD);
+    DrawText("ONLINE LOCKSTEP VS (HURLING)", cx + 24, cy + 20, 28, GOLD);
+    DrawText(TextFormat("Relay server: %s", onlineServerUrl), cx + 24, cy + 60, 16, LIGHTGRAY);
+    DrawText(TextFormat("Your County: %s   (Left/Right to cycle)", game_team_name(homeCounty)), cx + 24, cy + 88, 19, RAYWHITE);
+    DrawText(TextFormat("Room Code: [%s]  %s", onlineRoomCode, onlineEditingCode ? "(typing...)" : "(type code or C to edit)"),
+             cx + 24, cy + 124, 22, onlineEditingCode ? GOLD : SKYBLUE);
+
+    const NpState *nst = npClient ? Np_State(npClient) : NULL;
+    NpPhase ph = nst ? nst->phase : NP_OFFLINE;
+    const char *stName = ph == NP_OFFLINE ? "OFFLINE" : ph == NP_CONNECTING ? "CONNECTING" :
+                         ph == NP_IDLE ? "IDLE" : ph == NP_QUEUED ? "QUEUED" :
+                         ph == NP_LOBBY ? "IN LOBBY" : ph == NP_COUNTDOWN ? "STARTING" : "IN MATCH";
+    DrawText(TextFormat("Status: %s", stName), cx + 24, cy + 172, 20, ph == NP_OFFLINE ? LIGHTGRAY : LIME);
+    DrawText(nst && nst->status[0] ? nst->status : onlineStatus, cx + 24, cy + 204, 18, RAYWHITE);
+    if (nst && nst->room[0]) {
+        DrawText(TextFormat("SHARE ROOM CODE: %s   (Slot %d)", nst->room, nst->slot + 1), cx + 24, cy + 240, 28, GOLD);
+    }
+    DrawText("[H] Host Room   [Q] Quick Match   [J] Join Code   [Esc] Back", cx + 24, cy + 328, 19, YELLOW);
+    DrawText("Tip: pass --server ws://host:3000/hurling to connect to a LAN/remote relay.", cx + 24, cy + 364, 15, GRAY);
+}
+
+static void drawSeasonHub(int sw, int sh)
+{
+    int cw = 840, ch = 530, cx = sw / 2 - cw / 2, cy = sh / 2 - ch / 2;
+    const char *title = seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "ALL-IRELAND CHAMPIONSHIP" : "NATIONAL HURLING LEAGUE - DIV 1";
+    int nextH = -1, nextA = -1;
+    char nextLbl[64] = "";
+    int hasNext = gaa_season_next_fixture(&seasonState, &nextH, &nextA, nextLbl, sizeof nextLbl);
+
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.55f));
+    DrawRectangle(cx, cy, cw, ch, (Color){ 10, 18, 28, 240 });
+    DrawRectangleLines(cx, cy, cw, ch, GOLD);
+    DrawText(title, cx + 24, cy + 18, 28, GOLD);
+    DrawText(TextFormat("Managing: %s   |   W:%d D:%d L:%d   |   [1] Fixtures  [2] Table  [3] Top Scorers",
+                        game_team_name(seasonState.user_county), seasonState.wins, seasonState.draws, seasonState.losses),
+             cx + 24, cy + 54, 18, SKYBLUE);
+
+    int champ = seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? seasonState.champ_champion : seasonState.league_champion;
+    if (champ >= 0) {
+        DrawRectangle(cx + 24, cy + 88, cw - 48, 48, (Color){ 28, 72, 34, 230 });
+        DrawRectangleLines(cx + 24, cy + 88, cw - 48, 48, GOLD);
+        DrawText(TextFormat("CHAMPIONS CROWNED: %s!   (Press N for new season)",
+                            game_team_name(champ)),
+                 cx + 40, cy + 101, 22, GOLD);
+    }
+
+    int y0 = cy + 150;
+    if (seasonViewTab == 0) {
+        if (seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP) {
+            DrawText(TextFormat("CHAMPIONSHIP BRACKET - %s", gaa_season_champ_round_name(seasonState.champ_round)), cx + 24, y0, 20, GOLD);
+            int row = 0;
+            for (int r = 0; r < GAA_CHAMP_ROUNDS && row < 8; r++) {
+                for (int k = 0; k < 2 && row < 8; k++) {
+                    const GaaBracketTie *t = &seasonState.champ_ties[r][k];
+                    if (t->home < 0 || t->away < 0) continue;
+                    char score[32] = "vs";
+                    if (t->played) snprintf(score, sizeof score, "%d-%02d - %d-%02d", t->home_goals, t->home_points, t->away_goals, t->away_points);
+                    int isUser = (t->home == seasonState.user_county || t->away == seasonState.user_county);
+                    DrawText(TextFormat("%-18s %-13s %-14s %s", gaa_season_champ_round_name(r), game_team_name(t->home), score, game_team_name(t->away)),
+                             cx + 24, y0 + 28 + row * 30, 18, isUser ? YELLOW : RAYWHITE);
+                    row++;
+                }
+            }
+        } else {
+            DrawText(TextFormat("NATIONAL LEAGUE - ROUND %d / %d", seasonState.league_round + 1, GAA_SEASON_LEAGUE_ROUNDS + 1), cx + 24, y0, 20, GOLD);
+            if (hasNext) DrawText(TextFormat("Next Fixture: %s  (%s v %s)", nextLbl, game_team_name(nextH), game_team_name(nextA)), cx + 24, y0 + 36, 22, YELLOW);
+            if (seasonState.league_final.home >= 0 && seasonState.league_final.away >= 0) {
+                const GaaBracketTie *lf = &seasonState.league_final;
+                DrawText(TextFormat("League Final: %s v %s%s", game_team_name(lf->home), game_team_name(lf->away),
+                                    lf->played ? TextFormat("  (%d-%02d - %d-%02d)", lf->home_goals, lf->home_points, lf->away_goals, lf->away_points) : ""),
+                         cx + 24, y0 + 76, 20, GOLD);
+            }
+        }
+    } else if (seasonViewTab == 1) {
+        GaaLeagueRow st[GAA_TEAM_COUNT];
+        gaa_season_league_table(&seasonState, st);
+        DrawText("COUNTY          P   W   D   L    SD   PTS", cx + 24, y0, 20, GOLD);
+        for (int i = 0; i < GAA_TEAM_COUNT; i++) {
+            DrawText(TextFormat("%-13s  %2d  %2d  %2d  %2d  %+4d   %2d",
+                                game_team_name(st[i].county), st[i].played, st[i].won, st[i].drawn, st[i].lost,
+                                st[i].score_diff, st[i].league_points),
+                     cx + 24, y0 + 30 + i * 34, 20, st[i].county == seasonState.user_county ? GOLD : RAYWHITE);
+        }
+    } else {
+        GaaScorerStat top[8];
+        int n = gaa_season_top_scorers(&seasonState, top, 8);
+        DrawText("TOP SCORERS", cx + 24, y0, 20, GOLD);
+        for (int i = 0; i < n; i++) {
+            int tot = top[i].goals * 3 + top[i].points;
+            int pi = top[i].jersey - 1;
+            if (pi < 0 || pi >= GAME_TEAM_SIZE) pi = 0;
+            DrawText(TextFormat("%d. %-12s #%-2d %-12s   %d-%02d (%d pts)",
+                                i + 1, game_team_name(top[i].county), top[i].jersey,
+                                COUNTY_SURNAMES[top[i].county][pi],
+                                top[i].goals, top[i].points, tot),
+                     cx + 24, y0 + 30 + i * 30, 19, RAYWHITE);
+        }
+        if (n == 0) DrawText("No scores recorded yet - play a match!", cx + 24, y0 + 34, 19, GRAY);
+    }
+
+    if (hasNext) {
+        DrawText(TextFormat("[Enter/Space] Play: %s v %s    [S] Sim AI Round    [N] Reset    [Esc] Menu",
+                            game_team_name(nextH), game_team_name(nextA)),
+                 cx + 24, cy + ch - 42, 17, LIME);
+    } else {
+        DrawText("[S] Sim AI Round    [N] New Season    [Esc] Menu", cx + 24, cy + ch - 42, 18, LIME);
+    }
+}
+
+static int menuSel = 0;
+#define MENU_N 12
+static void drawMenu(int sw, int sh)
+{
+    static const char *PASS_NAMES[3] = { "ASSISTED", "SEMI", "MANUAL" };
+    const char *items[MENU_N] = {
+        "PLAY MATCH (1P VS AI)",
+        "2P LOCAL MATCH",
+        "ONLINE VS (NETPLAY)",
+        "ALL-IRELAND CHAMPIONSHIP",
+        "NATIONAL LEAGUE",
+        "TRAINING",
+        TextFormat("HOME: %s", game_team_name(homeCounty)),
+        TextFormat("AWAY: %s", game_team_name(awayCounty)),
+        TextFormat("PASS ASSIST: %s", PASS_NAMES[passAssistMode]),
+        "CONTROLLER TEST",
+        TextFormat("GRAPHICS: %s", renderCfg.name),
+        TextFormat("WEATHER: %s", weatherCfg.name)
+    };
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
+    DrawText("HURLING 3D", sw / 2 - MeasureText("HURLING 3D", 60) / 2, 34, 60, GOLD);
+    DrawText("HURLING", sw / 2 - MeasureText("HURLING", 28) / 2, 98, 28, RAYWHITE);
+    for (int i = 0; i < MENU_N; i++) {
+        int w = MeasureText(items[i], 24), y = 140 + i * 38;
+        if (i == menuSel) DrawRectangle(sw / 2 - 260, y - 5, 520, 34, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        if (i == 6 || i == 7) {
+            CountyColors cc = COUNTY_COLORS[i == 6 ? homeCounty : awayCounty];
+            DrawRectangle(sw / 2 - 246, y + 2, 16, 20, cc.primary);
+            DrawRectangleLines(sw / 2 - 246, y + 2, 16, 20, cc.trim);
+        }
+        DrawText(items[i], sw / 2 - w / 2, y, 24, i == menuSel ? GOLD : RAYWHITE);
+    }
+    const char *st = padStatusText();
+    DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 608, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
+    const char *hint = (menuSel >= 6 && menuSel <= 8) ? "Left/Right or A to change county or pass assist." :
+                       menuSel == 10 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
+                       menuSel == 11 ? "Left/Right, A or F7: Day / Dusk / Floodlit Night / Rain." :
+                       "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass  F6 replay  F7 weather";
+    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 634, 17, GRAY);
+}
+
+/* ---- settings / dual-tier graphics --------------------------------------------- */
 static void loadSettings(void)
 {
-    gfxQuality = 0;
+    applyRenderTier(GAA_RENDER_TIER_LAPTOP, 0);
+    weatherMode = GAA_WEATHER_DAY;
+    weatherCfg = gaa_weather_config_for_mode(weatherMode);
+    tierAutoMode = 1;
+    tierUserLocked = 0;
     char *t = FileExists("settings.txt") ? LoadFileText("settings.txt") : NULL;
     if (t) {
-        const char *q = strstr(t, "quality="); if (q) gfxQuality = Clamp(atoi(q + 8), 0, 2);
+        const char *rt = strstr(t, "render_tier=");
+        if (rt) {
+            char buf[32] = { 0 };
+            int bi = 0;
+            rt += 12;
+            while (rt[bi] && rt[bi] != '\n' && rt[bi] != '\r' && bi < 30) { buf[bi] = rt[bi]; bi++; }
+            GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
+            if (gaa_render_tier_parse(buf, &parsed)) applyRenderTier(parsed, 1);
+        } else {
+            const char *q = strstr(t, "quality=");
+            if (q) {
+                int lq = Clamp(atoi(q + 8), 0, 2);
+                applyRenderTier(gaa_render_tier_from_quality(lq), 0);
+                gfxQuality = lq;
+            }
+        }
+        const char *wm = strstr(t, "weather=");
+        if (wm) {
+            char buf[32] = { 0 };
+            int bi = 0;
+            wm += 8;
+            while (wm[bi] && wm[bi] != '\n' && wm[bi] != '\r' && bi < 30) { buf[bi] = wm[bi]; bi++; }
+            GaaWeatherMode pw = GAA_WEATHER_DAY;
+            if (gaa_weather_parse(buf, &pw)) {
+                weatherMode = pw;
+                weatherCfg = gaa_weather_config_for_mode(pw);
+            }
+        }
+        const char *ta = strstr(t, "tier_auto=");
+        if (ta && atoi(ta + 10) == 1) { tierAutoMode = 1; tierUserLocked = 0; }
         if (strstr(t, "skin=cpu")) forceCpuSkin = 1;
+        const char *hc = strstr(t, "home="); if (hc) homeCounty = ((atoi(hc + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
+        const char *ac = strstr(t, "away="); if (ac) awayCounty = ((atoi(ac + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
+        if (awayCounty == homeCounty) awayCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
+        const char *pa = strstr(t, "pass_assist="); if (pa) passAssistMode = Clamp(atoi(pa + 12), 0, 2);
         UnloadFileText(t);
     }
 }
-static void saveSettings(void) { SaveFileText("settings.txt", (char *)TextFormat("quality=%d\nskin=%s\n", gfxQuality, forceCpuSkin ? "cpu" : "gpu")); }
+static void saveSettings(void)
+{
+    SaveFileText("settings.txt", (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\n",
+                                                   gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
+                                                   gfxQuality, gaa_weather_id(weatherMode), forceCpuSkin ? "cpu" : "gpu",
+                                                   homeCounty, awayCounty, passAssistMode));
+}
 /* F4: switch character skinning GPU <-> CPU at runtime (whichever is faster on this PC) */
 static void setSkinMode(int gpu, int save)
 {
@@ -2528,31 +3828,77 @@ static void setSkinMode(int gpu, int save)
     if (save) saveSettings();
     commentarySay(0, "Character skinning: %s (F4 to switch, F3 to compare FPS)", gpuSkin ? "GPU" : "CPU");
 }
-static void setQuality(int q, int save)
+static void setRenderTier(GaaRenderTier tier, int save)
 {
-    gfxQuality = ((q % 3) + 3) % 3;
+    applyRenderTier(tier, save);
     if (save) saveSettings();
-    commentarySay(0, "Graphics: %s%s", QUALITY_NAMES[gfxQuality], gfxQuality == 2 ? " (MSAA takes effect on restart)" : "");
+    commentarySay(0, "Graphics: %s (%s)", renderCfg.name,
+                  tier == GAA_RENDER_TIER_BROADCAST ? "HDR Bloom + Soft Shadows" : "60fps iGPU + AgX + FXAA");
+}
+static void toggleRenderTier(int save)
+{
+    setRenderTier(renderTier == GAA_RENDER_TIER_LAPTOP ? GAA_RENDER_TIER_BROADCAST : GAA_RENDER_TIER_LAPTOP, save);
+}
+static void cycleWeather(int dir, int save)
+{
+    int next = ((int)weatherMode + dir + GAA_WEATHER_COUNT) % GAA_WEATHER_COUNT;
+    applyWeatherMode((GaaWeatherMode)next);
+    stadiumWindX = weatherMode == GAA_WEATHER_RAIN ? 5.2f : weatherMode == GAA_WEATHER_FLOODLIGHT ? 3.2f :
+                   weatherMode == GAA_WEATHER_OVERCAST ? 2.6f : weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
+    stadiumWindZ = weatherMode == GAA_WEATHER_RAIN ? 2.8f : weatherMode == GAA_WEATHER_OVERCAST ? 1.4f : 1.1f;
+    if (save) saveSettings();
+    commentarySay(0, "Weather: %s (F7 to change)", weatherCfg.name);
+}
+
+static void renderDynamicPlayerShadows(Vector3 focus)
+{
+    if (!beginPlayerShadowPass(focus)) return;
+    float halfSpan = (renderCfg.player_shadow_span > 1.0f ? renderCfg.player_shadow_span : 96.0f) * 0.56f;
+    for (int team = 0; team < 2; team++) {
+        for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &game.players[team][i];
+            if (p->off) continue;
+            float px, pz;
+            interpPlayerPos(team, i, &px, &pz);
+            if (fabsf(px - focus.x) > halfSpan || fabsf(pz - focus.z) > halfSpan) continue;
+            const AnimState *s = &as[team * GAME_TEAM_SIZE + i];
+            float yaw = s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
+            float stride = fminf(s->speed / 6.0f, 1.0f) * 0.24f * sinf(s->t * 9.0f);
+            float fx = sinf(yaw), fz = cosf(yaw), rx = cosf(yaw), rz = -sinf(yaw);
+            Vector3 wp = W(px, 0.0f, pz);
+            DrawCylinder((Vector3){ wp.x + rx * 0.14f + fx * stride, 0.05f, wp.z + rz * 0.14f + fz * stride }, 0.11f, 0.12f, 0.85f, 6, BLACK);
+            DrawCylinder((Vector3){ wp.x - rx * 0.14f - fx * stride, 0.05f, wp.z - rz * 0.14f - fz * stride }, 0.11f, 0.12f, 0.85f, 6, BLACK);
+            DrawCylinder((Vector3){ wp.x, 0.85f, wp.z }, 0.24f, 0.20f, 0.72f, 8, BLACK);
+            DrawSphere((Vector3){ wp.x, 1.70f, wp.z }, 0.14f, BLACK);
+            DrawCylinder((Vector3){ wp.x + rx * 0.28f + fx * 0.18f, 0.48f, wp.z + rz * 0.28f + fz * 0.18f }, 0.04f, 0.06f, 0.85f, 5, BLACK);
+        }
+    }
+    if (!game.ball.in_flight || game.ball.height < 8.0f) {
+        DrawSphere(W(game.ball.x, BALL_R + game.ball.height, game.ball.z), BALL_R * 1.4f, BLACK);
+    }
+    endPlayerShadowPass();
 }
 
 static void drawPerf(int sw)
 {
-    int x = sw - 300, y = 186;
-    DrawRectangle(x, y, 290, 176, (Color){ 0, 0, 0, 190 });
+    int x = sw - 320, y = 186;
+    DrawRectangle(x, y, 310, 196, (Color){ 0, 0, 0, 195 });
     int fps = GetFPS();
     DrawText(TextFormat("%d FPS  (%.1f ms)", fps, pFrame), x + 10, y + 8, 24, fps >= 55 ? LIME : fps >= 30 ? YELLOW : RED);
-    DrawText(TextFormat("quality %s (F2)  skinning %s (F4)", QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
+    DrawText(TextFormat("tier %s (F2)  %s (F7)  skin %s (F4)", renderCfg.short_name, weatherCfg.name, gpuSkin ? "GPU" : "CPU"), x + 10, y + 38, 15, RAYWHITE);
+    DrawText(TextFormat("scale %.0f%%  %s%s%s", renderCfg.render_scale * 100.0f, renderCfg.agx_tonemap ? "AgX+FXAA" : "Raw",
+                        renderCfg.bloom ? "+Bloom" : "", (renderCfg.ssao && postDepthTexOk) ? "+SSAO" : ""), x + 10, y + 56, 14, SKYBLUE);
     if (skinBanner) {
         const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
         DrawRectangle(12, 78, 220, 36, (Color){ 0, 0, 0, 180 });
         DrawText(lab, 22, 86, 28, gpuSkin ? (Color){ 120, 255, 160, 255 } : (Color){ 255, 210, 80, 255 });
     }
-    DrawText(TextFormat("game update  %5.2f ms", pUpdate), x + 10, y + 60, 15, LIGHTGRAY);
-    DrawText(TextFormat("skin/pose    %5.2f ms  (%d chars)", pSkin, skinnedThisFrame), x + 10, y + 78, 15, LIGHTGRAY);
-    DrawText(TextFormat("3D submit    %5.2f ms", pWorld), x + 10, y + 96, 15, LIGHTGRAY);
-    DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 114, 15, LIGHTGRAY);
-    DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 132, 15, LIGHTGRAY);
-    DrawText(TextFormat("%dx%d   F3 hide", GetRenderWidth(), GetRenderHeight()), x + 10, y + 152, 14, GRAY);
+    DrawText(TextFormat("game update  %5.2f ms", pUpdate), x + 10, y + 78, 15, LIGHTGRAY);
+    DrawText(TextFormat("skin/pose    %5.2f ms  (%d chars)", pSkin, skinnedThisFrame), x + 10, y + 96, 15, LIGHTGRAY);
+    DrawText(TextFormat("3D submit    %5.2f ms", pWorld), x + 10, y + 114, 15, LIGHTGRAY);
+    DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 132, 15, LIGHTGRAY);
+    DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 150, 15, LIGHTGRAY);
+    DrawText(TextFormat("%dx%d (%dx%d 3D)  F3 hide", GetRenderWidth(), GetRenderHeight(), postW > 0 ? postW : GetRenderWidth(), postH > 0 ? postH : GetRenderHeight()), x + 10, y + 170, 13, GRAY);
 }
 
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
@@ -2897,7 +4243,8 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
         gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
         game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
-        game.ball.in_flight = 0;
+        game.ball_team = -1; game.ball_player = -1;
+        game.ball.x = 4.0f; game.ball.z = 4.0f; game.ball.height = BALL_R; game.ball.in_flight = 0;
         game_select_player(&game, me);
         printf("MOTION skin %s clips %d bones %d attrib-id %d attrib-wt %d\n",
                gpuSkin ? "GPU" : "CPU", animCount, haveModel ? MODEL_BONECOUNT(model) : 0,
@@ -2909,7 +4256,7 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     }
     for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) {
         if (t == 0 && (i == me || i == 0)) continue;
-        if (frame >= 990 && t == 0 && i >= 1 && i <= 4) continue;
+        if (frame >= 1090 && t == 0 && i >= 1 && i <= 4) continue;
         game.players[t][i].x = 4.0f + (float)i;
         game.players[t][i].z = t ? 4.0f : 80.0f;
         game.players[t][i].action = GAME_ACT_NONE;
@@ -2951,8 +4298,19 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         if (head < 1.15f) motionBad("head has folded");
         if (boneHead >= 0 && s->pose[boneHead].translation.x != s->pose[boneHead].translation.x) motionBad("pose not finite");
     }
-    if (frame == 80) phaseMark = s->runPhase;
-    if (frame == 150 && phaseMark >= 0 && s->runPhase < phaseMark + 0.20f)
+    if (frame == 80) phaseMark = 0.0f;
+    if (frame > 80 && frame <= 115) {
+        static float prevPhase = -1.0f;
+        static int prevClip = -1;
+        if (frame > 81 && s->clip == prevClip && isfinite(s->runPhase) && isfinite(prevPhase)) {
+            float d = s->runPhase - prevPhase;
+            if (d < 0.0f && s->clip >= 0 && s->clip < C_COUNT) d += clipLen(s->clip);
+            if (d > 0.0f && d < 0.5f) phaseMark += d;
+        }
+        prevPhase = s->runPhase;
+        prevClip = s->clip;
+    }
+    if (frame == 115 && phaseMark < 0.20f)
         motionBad("gait phase did not advance");
     /* ball in the hands, then jog and sprint with it */
     if (frame == 450) { scenarioCarry(0, me, p->x, p->z); camMode = 5; camSide = 0; }
@@ -2964,53 +4322,60 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     else if (frame >= 500 && frame < 580) { pad.axis[0] = 0.55f; camHands = 1; }
     else if (frame >= 580 && frame < 660) { pad.axis[0] = 1.0f; pad.btn[GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = 1; camHands = 1; }
     if (frame == 480 || frame == 640) checkHold(frame == 480 ? "motion-stand" : "motion-sprint");
-    /* scrub the contact actions so the ball is seen on the toe, the ground, the fist and the foot */
-    if (frame >= 670 && frame < 820) {
-        float u = (float)(frame - 670) / 150.0f;
-        int act = u < 1.0f / 3.0f ? GAME_ACT_SOLO : u < 2.0f / 3.0f ? GAME_ACT_HANDPASS : GAME_ACT_KICK;
-        float dur, lu, q0;
+    /* scrub the contact actions so the sliotar meets the hurley bas across solo, jab lift, ground strike, fist and swing strike */
+    if (frame >= 670 && frame < 920) {
+        static const int scrubActs[5] = {
+            GAME_ACT_SOLO, GAME_ACT_PICKUP, GAME_ACT_GROUND_KICK, GAME_ACT_HANDPASS, GAME_ACT_KICK
+        };
+        int slice = (frame - 670) / 50;
+        int act = scrubActs[slice < 0 ? 0 : (slice > 4 ? 4 : slice)];
+        float lu = (float)((frame - 670) % 50) / 50.0f;
+        float dur;
         if (game.ball_team != 0) scenarioCarry(0, me, p->x, p->z);
+        game.ball_on_hurley = (act == GAME_ACT_SOLO);
         p->action_released = 1;
         p->action = act;
         dur = game_action_duration(act);
-        q0 = floorf(u * 3.0f) / 3.0f;
-        lu = (u - q0) * 3.0f;
-        p->action_time = fmaxf(0.0f, lu * dur * 0.92f - 0.04f);
-        camHands = 1; camMode = 5; pad.axis[0] = 0.15f;
+        p->action_time = fmaxf(0.0f, lu * dur * 0.80f - 0.04f);
+        camHands = 1; camMode = 5; pad.axis[0] = (act == GAME_ACT_SOLO) ? 0.35f : 0.15f;
         if (frame > 671) {
-            /* ballDrawPos is the previous frame, which was this same action just before a quarter boundary */
+            /* ballDrawPos is the previous frame, which was this same action just before a slice boundary */
             static int prevAct = -1;
-            static float bestSolo = 99, bestFist = 99, bestKick = 99;
-            if (prevAct == GAME_ACT_SOLO) bestSolo = fminf(bestSolo, ballDrawPos.y);
+            static float bestSoloBas = 99, bestPickupBas = 99, bestGroundBas = 99, bestFist = 99, bestStrikeBas = 99;
+            Vector3 bas = hurleyBasWorld(s, p, poseYaw(s, p));
+            float basDist = Vector3Distance(bas, ballDrawPos);
+            if (prevAct == GAME_ACT_SOLO) bestSoloBas = fminf(bestSoloBas, basDist);
+            if (prevAct == GAME_ACT_PICKUP) bestPickupBas = fminf(bestPickupBas, basDist);
+            if (prevAct == GAME_ACT_GROUND_KICK) bestGroundBas = fminf(bestGroundBas, basDist);
             if (prevAct == GAME_ACT_HANDPASS && boneHandR >= 0) {
                 int h = actionFoot[GAME_ACT_HANDPASS] >= 0 ? actionFoot[GAME_ACT_HANDPASS] : boneHandR;
                 bestFist = fminf(bestFist, Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos));
             }
-            if (prevAct == GAME_ACT_KICK && boneFootR >= 0) {
-                int h = actionFoot[GAME_ACT_KICK] >= 0 ? actionFoot[GAME_ACT_KICK] : boneFootR;
-                bestKick = fminf(bestKick, Vector3Distance(boneWorld(s, h, p->x, p->z, poseYaw(s, p)), ballDrawPos));
-            }
+            if (prevAct == GAME_ACT_KICK) bestStrikeBas = fminf(bestStrikeBas, basDist);
             prevAct = act;
-            if (frame == 819) {
-                printf("MOTION contact solo-low %.2f fist %.2f kick %.2f\n", bestSolo, bestFist, bestKick);
+            if (frame == 919) {
+                printf("MOTION contact solo-bas %.2f pickup-bas %.2f ground-bas %.2f fist %.2f strike-bas %.2f\n",
+                       bestSoloBas, bestPickupBas, bestGroundBas, bestFist, bestStrikeBas);
                 fflush(stdout);
-                if (bestSolo > 0.45f) motionBad("solo ball did not reach the foot");
-                if (bestFist > 0.30f) motionBad("fist pass left the striking hand");
-                if (bestKick > 0.40f) motionBad("kick did not meet the foot");
+                if (bestSoloBas > 0.25f) motionBad("solo sliotar did not meet the hurley bas");
+                if (bestPickupBas > 0.25f) motionBad("jab lift sliotar did not meet the hurley bas");
+                if (bestGroundBas > 0.25f) motionBad("ground strike sliotar did not meet the hurley bas");
+                if (bestFist > 0.30f) motionBad("handpass left the striking hand");
+                if (bestStrikeBas > 0.25f) motionBad("swing strike sliotar did not meet the hurley bas");
             }
         }
     }
-    if (frame >= 830 && frame < 900) {
-        float u = (float)(frame - 830) / 70.0f;
+    if (frame >= 930 && frame < 1000) {
+        float u = (float)(frame - 930) / 70.0f;
         float dur = game_action_duration(GAME_ACT_CATCH);
         if (game.ball_team != 0) scenarioCarry(0, me, p->x, p->z);
         p->action = GAME_ACT_CATCH; p->action_released = 1;
         p->action_time = u * dur * 0.9f;
         camHands = 1; camMode = 5;
     }
-    if (frame >= 910 && frame < 980) {
+    if (frame >= 1010 && frame < 1080) {
         GamePlayer *k = &game.players[0][0];
-        float u = (float)(frame - 910) / 70.0f;
+        float u = (float)(frame - 1010) / 70.0f;
         float dur = game_action_duration(GAME_ACT_CATCH);
         k->x = p->x; k->z = p->z + 2.0f; k->facing_x = 1; k->facing_z = 0;
         scenarioCarry(0, 0, k->x, k->z);
@@ -3018,12 +4383,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         game_select_player(&game, 0);
         camMode = 5; camHands = 1;
     }
-    if (frame == 905) {
+    if (frame == 1005) {
         head = s->pose[boneHead].translation.y;
         if (head < 1.15f) motionBad("catch folded the carrier");
         printf("MOTION catch head %.2f\n", head); fflush(stdout);
     }
-    if (frame == 990) {
+    if (frame == 1090) {
         float hy = as[0].pose[boneHead].translation.y;
         printf("MOTION keeper head %.2f\n", hy); fflush(stdout);
         if (hy < 0.7f) motionBad("keeper folded");
@@ -3031,9 +4396,9 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         camMode = 1; camHands = 0;
     }
     /* a few outfield players running together, so this is not only one isolated body */
-    if (frame >= 990 && frame < 1110) {
+    if (frame >= 1090 && frame < 1210) {
         int k;
-        float march = (float)(frame - 990) * 0.12f;
+        float march = (float)(frame - 1090) * 0.12f;
         camMode = 1;
         camHardSnap = 1;
         camFocus = W(70.0f + march, 1.0f, 42.0f);
@@ -3052,7 +4417,7 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
         game.players[1][4].x = 88.0f + march; game.players[1][4].z = 46.0f;
         game.players[1][4].facing_x = -1; game.players[1][4].facing_z = 0;
     }
-    if (frame == 1110) {
+    if (frame == 1210) {
         probeFoot("match");
         printf("MOTION %s\n", motionFail ? "FAILED" : "OK");
         fflush(stdout);
@@ -3078,12 +4443,17 @@ static void checkHold(const char *tag)
     printf("HOLD %s nearer-wrist %.3f m (L %.3f R %.3f) head %.2f speed %.2f act %d ball-y %.2f\n",
            tag, fminf(dl, dr), dl, dr, head, s->speed, p->action, ballDrawPos.y);
     fflush(stdout);
+    int nb = haveModel ? MODEL_BONECOUNT(model) : 0;
     if (fminf(dl, dr) > 0.20f) {
         fprintf(stderr, "ball is %.3f m from the nearer wrist (%s)\n", fminf(dl, dr), tag);
         exit(2);
     }
-    if (s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
+    if (nb >= 52 && s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
         fprintf(stderr, "standing carry should use both hands (%s: L %.3f R %.3f)\n", tag, dl, dr);
+        exit(2);
+    }
+    if (nb < 52 && s->speed < 4.0f && dl > 0.22f) {
+        fprintf(stderr, "standing carry left hand did not hold sliotar (%s: L %.3f R %.3f)\n", tag, dl, dr);
         exit(2);
     }
     if (head < 1.05f) {
@@ -3092,9 +4462,100 @@ static void checkHold(const char *tag)
     }
 }
 
+typedef struct RaylibPresentationFrameCtx {
+    int sw;
+    int sh;
+    float world_dt;
+    int paused;
+    int screen_state;
+    int intro_demo;
+    float state_time;
+    const char *shot_title;
+} RaylibPresentationFrameCtx;
+
+static GaaRenderSnapshot frameSnapshot;
+static RaylibPresentationFrameCtx frameRenderCtx;
+
+static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const GaaRenderConfig *cfg)
+{
+    const RaylibPresentationFrameCtx *fc = (const RaylibPresentationFrameCtx *)ctx;
+    (void)cfg;
+    if (!fc || !snap) return 0;
+    replayDofActive = snap->camera.replay_dof;
+    renderDynamicPlayerShadows((Vector3){ snap->camera.target[0], snap->camera.target[1], snap->camera.target[2] });
+    int usedPost = postBegin(fc->sw, fc->sh);
+    if (usedPost) {
+        BeginMode3D(cam);
+        showMarkers = fc->screen_state == ST_PLAY && !fc->intro_demo && !demo;
+        double w0 = GetTime();
+        drawWorld(fc->world_dt);
+        EndMode3D();
+        tWorld = GetTime() - w0 - tSkin;
+        postEnd();
+    }
+
+    BeginDrawing();
+    if (usedPost) {
+        ClearBackground(BLACK);
+        postPresent(fc->sw, fc->sh);
+    } else {
+        ClearBackground((Color){ weatherCfg.clear_rgb[0], weatherCfg.clear_rgb[1], weatherCfg.clear_rgb[2], 255 });
+        glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
+        BeginMode3D(cam);
+        showMarkers = fc->screen_state == ST_PLAY && !fc->intro_demo && !demo;
+        double w0 = GetTime();
+        drawWorld(fc->world_dt);
+        EndMode3D();
+        tWorld = GetTime() - w0 - tSkin;
+    }
+    double h0 = GetTime();
+    if (fc->screen_state == ST_INTRO) drawTitle(fc->sw, fc->sh, fc->state_time, fc->shot_title);
+    else if (fc->screen_state == ST_MENU) drawMenu(fc->sw, fc->sh);
+    else if (fc->screen_state == ST_ONLINE) drawOnlineLobby(fc->sw, fc->sh);
+    else if (fc->screen_state == ST_SEASON) drawSeasonHub(fc->sw, fc->sh);
+    else { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
+    if (showControls) drawControls(fc->sw, fc->sh);
+    if (fc->paused && fc->screen_state == ST_PLAY) DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
+    if (skinBanner) {
+        const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
+        DrawRectangle(12, 78, 240, 40, (Color){ 0, 0, 0, 210 });
+        DrawText(lab, 22, 86, 30, gpuSkin ? (Color){ 120, 255, 160, 255 } : (Color){ 255, 210, 80, 255 });
+    }
+    if (showPerf) drawPerf(fc->sw);
+    tHud = GetTime() - h0;
+    double s0 = GetTime();
+    EndDrawing();
+    tSwap = GetTime() - s0;
+    return 1;
+}
+
+static const GaaPresentationBackend raylibBackend = {
+    GAA_PRESENTATION_ABI_VERSION,
+    "raylib-opengl33",
+    &frameRenderCtx,
+    raylibRenderFrame
+};
+
+static void render_frame(const GameState *sim, float alpha, const GaaRenderConfig *cfg)
+{
+    game_build_render_snapshot(sim, alpha, cfg, weatherMode, clockT, crowdExcite, &frameSnapshot);
+    for (int t = 0; t < 2; t++)
+        for (int i = 0; i < GAME_TEAM_SIZE; i++)
+            frameSnapshot.players[t][i].grass_stain = as[t * GAME_TEAM_SIZE + i].grassStain;
+    frameSnapshot.camera.eye[0] = cam.position.x;
+    frameSnapshot.camera.eye[1] = cam.position.y;
+    frameSnapshot.camera.eye[2] = cam.position.z;
+    frameSnapshot.camera.target[0] = cam.target.x;
+    frameSnapshot.camera.target[1] = cam.target.y;
+    frameSnapshot.camera.target[2] = cam.target.z;
+    frameSnapshot.camera.fovy = cam.fovy;
+    frameSnapshot.camera.replay_dof = replayActive;
+    gaa_presentation_submit(&raylibBackend, &frameSnapshot, cfg);
+}
+
 int main(int argc, char **argv)
 {
-    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
@@ -3104,22 +4565,46 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, skipIntro = 1;
+        else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
+        else if (strncmp(argv[i], "--tier=", 7) == 0) {
+            GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
+            if (gaa_render_tier_parse(argv[i] + 7, &parsed)) cliTier = (int)parsed;
+        } else if (strcmp(argv[i], "--tier") == 0 && i + 1 < argc) {
+            GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
+            if (gaa_render_tier_parse(argv[++i], &parsed)) cliTier = (int)parsed;
+        } else if (strncmp(argv[i], "--weather=", 10) == 0) {
+            GaaWeatherMode pw = GAA_WEATHER_DAY;
+            if (gaa_weather_parse(argv[i] + 10, &pw)) cliWeather = (int)pw;
+        } else if (strcmp(argv[i], "--weather") == 0 && i + 1 < argc) {
+            GaaWeatherMode pw = GAA_WEATHER_DAY;
+            if (gaa_weather_parse(argv[++i], &pw)) cliWeather = (int)pw;
+        } else if (strcmp(argv[i], "--auto-tier") == 0) { tierAutoMode = 1; tierUserLocked = 0; }
+        else if (strcmp(argv[i], "--no-post") == 0) noPostFx = 1;
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--training") == 0) startTraining = 1, skipIntro = 1;
+        else if (strcmp(argv[i], "--server") == 0 && i + 1 < argc) snprintf(onlineServerUrl, sizeof onlineServerUrl, "%s", argv[++i]);
         else if (strcmp(argv[i], "--no-intro") == 0) skipIntro = 1;
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
     }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
-    if (cliQuality >= 0) gfxQuality = cliQuality % 3;
+    if (cliWeather >= 0) {
+        weatherMode = (GaaWeatherMode)cliWeather;
+        weatherCfg = gaa_weather_config_for_mode(weatherMode);
+    }
+    if (cliTier >= 0) applyRenderTier((GaaRenderTier)cliTier, 1);
+    if (cliQuality >= 0) {
+        int lq = ((cliQuality % 3) + 3) % 3;
+        applyRenderTier(gaa_render_tier_from_quality(lq), 1);
+        gfxQuality = lq;
+    }
     unsigned int flags = FLAG_WINDOW_RESIZABLE;
     if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath) flags |= FLAG_VSYNC_HINT;
-    if (gfxQuality == 2) flags |= FLAG_MSAA_4X_HINT;
+    if (renderCfg.msaa_hint || gfxQuality == 2) flags |= FLAG_MSAA_4X_HINT;
     SetConfigFlags(flags);
     InitWindow(1280, 720, "Hurling 3D");
     SetExitKey(KEY_NULL);
@@ -3130,6 +4615,7 @@ int main(int argc, char **argv)
     rlSetClipPlanes(0.3, 2600.0);
 
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
+    if (!FileExists(playerGlb) && FileExists("assets/hurler_home.glb")) playerGlb = "assets/hurler_home.glb";
     if (FileExists(playerGlb)) {
         model = LoadModel(playerGlb);
         anims = LoadModelAnimations(playerGlb, &animCount);
@@ -3142,7 +4628,7 @@ int main(int argc, char **argv)
         for (int k = 0; k < C_COUNT; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
         homeModel = model;
         homeAnims = anims;
-        if (haveModel && FileExists(awayPlayerGlb)) {
+        if (haveModel && !nParts && FileExists(awayPlayerGlb)) {
             int awayCount = 0;
             awayModel = LoadModel(awayPlayerGlb);
             awayAnims = LoadModelAnimations(awayPlayerGlb, &awayCount);
@@ -3199,11 +4685,21 @@ int main(int argc, char **argv)
             awayModel = model;
             model = homeModel;
         }
+        snapshotKitColors();
         TraceLog(LOG_INFO, "GAME: %d clips loaded, %d bones", C_COUNT, MODEL_BONECOUNT(model));
     }
+    for (int k = 0; k < KIT_COUNT; k++) {
+        const char *tp = TextFormat("assets/textures/kit_%s.png", KIT_FILES[k]);
+        if (FileExists(tp)) {
+            kits[k] = LoadTexture(tp);
+            GenTextureMipmaps(&kits[k]);
+            SetTextureFilter(kits[k], TEXTURE_FILTER_TRILINEAR);
+        }
+    }
+    rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
-
+    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
     cam.position = (Vector3){ 0, 15, 30 };
@@ -3240,9 +4736,21 @@ int main(int argc, char **argv)
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
-        if (IsKeyPressed(KEY_F2)) setQuality(gfxQuality + 1, 1);
+        if (IsKeyPressed(KEY_F2)) toggleRenderTier(1);
         if (IsKeyPressed(KEY_F3)) showPerf = !showPerf;
         if (IsKeyPressed(KEY_F4)) setSkinMode(!gpuSkin, 1);
+        if (IsKeyPressed(KEY_F5)) {
+            static const char *PASS_NAMES[3] = { "Assisted", "Semi", "Manual" };
+            passAssistMode = (passAssistMode + 1) % 3;
+            game.pass_assist_mode = passAssistMode;
+            saveSettings();
+            commentarySay(0, "Pass assist: %s (F5)", PASS_NAMES[passAssistMode]);
+        }
+        if (IsKeyPressed(KEY_F6) && state == ST_PLAY && !training) {
+            if (replayActive) replayStop();
+            else replayStart();
+        }
+        if (IsKeyPressed(KEY_F7)) cycleWeather(1, 1);
 
         if (state == ST_INTRO && (stateT >= INTRO_SECONDS || (confirm && !rec))) {
             if (rec) break;
@@ -3257,28 +4765,164 @@ int main(int argc, char **argv)
             if (!showControls) {
                 if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP) || stickUp) menuSel = (menuSel + MENU_N - 1) % MENU_N;
                 if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || stickDown) menuSel = (menuSel + 1) % MENU_N;
-                if (menuSel == 3 && (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || stickL)) setQuality(gfxQuality - 1, 1);
-                if (menuSel == 3 && (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || stickR)) setQuality(gfxQuality + 1, 1);
+                int leftP = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || stickL;
+                int rightP = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || stickR;
+                if (menuSel == 6 && (leftP || rightP)) {
+                    homeCounty = (homeCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
+                    if (homeCounty == awayCounty) homeCounty = (homeCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
+                    newMatch(); saveSettings();
+                }
+                if (menuSel == 7 && (leftP || rightP)) {
+                    awayCounty = (awayCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
+                    if (awayCounty == homeCounty) awayCounty = (awayCounty + (rightP ? 1 : GAME_TEAM_COUNT - 1)) % GAME_TEAM_COUNT;
+                    newMatch(); saveSettings();
+                }
+                if (menuSel == 8 && (leftP || rightP)) {
+                    passAssistMode = (passAssistMode + (rightP ? 1 : 2)) % 3;
+                    game.pass_assist_mode = passAssistMode;
+                    saveSettings();
+                }
+                if (menuSel == 10 && (leftP || rightP)) toggleRenderTier(1);
+                if (menuSel == 11 && (leftP || rightP)) cycleWeather(rightP ? 1 : -1, 1);
             }
             if (confirm && !showControls) {
-                if (menuSel == 0) { newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
-                else if (menuSel == 1) { newTraining(); demo = 0; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "Training: balance, hand-pass and strike at will. The sliotar comes back to you."); }
-                else if (menuSel == 2) showControls = 1;
-                else if (menuSel == 3) setQuality(gfxQuality + 1, 1);
-                else quit = 1;
+                if (menuSel == 0) { local2P = 0; onlineActive = 0; seasonActive = 0; newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
+                else if (menuSel == 1) { local2P = 1; onlineActive = 0; seasonActive = 0; newMatch(); demo = 0; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "2P Local Match: %s v %s!", teamName(0), teamName(1)); }
+                else if (menuSel == 2) { local2P = 0; seasonActive = 0; onlineDisconnect(); state = ST_ONLINE; stateT = 0; snprintf(onlineStatus, sizeof onlineStatus, "Ready. Press H to host or J to join."); }
+                else if (menuSel == 3) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_CHAMPIONSHIP); state = ST_SEASON; stateT = 0; }
+                else if (menuSel == 4) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_LEAGUE); state = ST_SEASON; stateT = 0; }
+                else if (menuSel == 5) { local2P = 0; onlineActive = 0; seasonActive = 0; newTraining(); demo = 0; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "Training: balance, hand-pass and strike at will. The sliotar comes back to you."); }
+                else if (menuSel == 6) {
+                    homeCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
+                    if (homeCounty == awayCounty) homeCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
+                    newMatch(); saveSettings();
+                }
+                else if (menuSel == 7) {
+                    awayCounty = (awayCounty + 1) % GAME_TEAM_COUNT;
+                    if (awayCounty == homeCounty) awayCounty = (awayCounty + 1) % GAME_TEAM_COUNT;
+                    newMatch(); saveSettings();
+                }
+                else if (menuSel == 8) { passAssistMode = (passAssistMode + 1) % 3; game.pass_assist_mode = passAssistMode; saveSettings(); }
+                else if (menuSel == 9) showControls = 1;
+                else if (menuSel == 10) toggleRenderTier(1);
+                else if (menuSel == 11) cycleWeather(1, 1);
                 confirm = 0;
             }
         }
+        if (state == ST_ONLINE) {
+            if (IsKeyPressed(KEY_LEFT)) { homeCounty = (homeCounty + GAME_TEAM_COUNT - 1) % GAME_TEAM_COUNT; saveSettings(); }
+            if (IsKeyPressed(KEY_RIGHT)) { homeCounty = (homeCounty + 1) % GAME_TEAM_COUNT; saveSettings(); }
+            if (IsKeyPressed(KEY_C)) onlineEditingCode = !onlineEditingCode;
+            {
+                int ch = GetCharPressed();
+                while (ch > 0) {
+                    if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+                        if (ch >= 'a' && ch <= 'z') ch -= 32;
+                        int n = (int)strlen(onlineRoomCode);
+                        if (n >= 5) { memmove(onlineRoomCode, onlineRoomCode + 1, 4); onlineRoomCode[4] = (char)ch; onlineRoomCode[5] = '\0'; }
+                        else { onlineRoomCode[n] = (char)ch; onlineRoomCode[n + 1] = '\0'; }
+                    }
+                    ch = GetCharPressed();
+                }
+            }
+            if (IsKeyPressed(KEY_BACKSPACE)) {
+                int n = (int)strlen(onlineRoomCode);
+                if (n > 0) onlineRoomCode[n - 1] = '\0';
+            }
+            if (IsKeyPressed(KEY_H)) onlineBeginSession(1);
+            if (IsKeyPressed(KEY_Q)) onlineBeginSession(2);
+            if (IsKeyPressed(KEY_J)) onlineBeginSession(0);
+            if (IsKeyPressed(KEY_ESCAPE) && !showControls) { onlineDisconnect(); state = ST_MENU; stateT = 0; }
+            if (npClient) {
+                NpEvent ev;
+                Np_Poll(npClient);
+                while (Np_NextEvent(npClient, &ev)) {
+                    if (ev.type == NP_EV_ROOM) {
+                        char pk[8];
+                        snprintf(onlineRoomCode, sizeof onlineRoomCode, "%s", ev.room);
+                        snprintf(pk, sizeof pk, "%d", homeCounty);
+                        Np_Pick(npClient, pk);
+                        Np_Ready(npClient, true);
+                        snprintf(onlineStatus, sizeof onlineStatus, "Room %s joined (slot %d) - ready!", ev.room, ev.slot + 1);
+                    } else if (ev.type == NP_EV_COUNTDOWN) {
+                        Np_Loaded(npClient);
+                        snprintf(onlineStatus, sizeof onlineStatus, "Opponent ready - starting match...");
+                    } else if (ev.type == NP_EV_START) {
+                        onlineStarted = 1;
+                        onlineActive = 1;
+                        onlineRole = ev.slot;
+                        homeCounty = atoi(ev.picks[0]) % GAME_TEAM_COUNT;
+                        awayCounty = atoi(ev.picks[1]) % GAME_TEAM_COUNT;
+                        if (homeCounty == awayCounty) awayCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
+                        SetRandomSeed(ev.seed ? ev.seed : 7);
+                        newMatch();
+                        game_set_teams(&game, homeCounty, awayCounty, 9);
+                        rebuildTeamKits();
+                        demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                        commentarySay(0, "Online lockstep match live: %s v %s!", teamName(0), teamName(1));
+                    } else if (ev.type == NP_EV_ERROR || ev.type == NP_EV_MATCH_END || ev.type == NP_EV_PEER_LEFT) {
+                        snprintf(onlineStatus, sizeof onlineStatus, "%s", ev.text[0] ? ev.text : "Disconnected");
+                    }
+                }
+            }
+        }
+        if (state == ST_SEASON) {
+            if (IsKeyPressed(KEY_ONE)) seasonViewTab = 0;
+            if (IsKeyPressed(KEY_TWO)) seasonViewTab = 1;
+            if (IsKeyPressed(KEY_THREE)) seasonViewTab = 2;
+            if (IsKeyPressed(KEY_S)) {
+                gaa_season_sim_round(&seasonState);
+                seasonSaveNow();
+            }
+            if (IsKeyPressed(KEY_N)) {
+                GaaSeasonMode m = seasonState.active_mode;
+                gaa_season_init(&seasonState, 0, homeCounty, (unsigned int)(GetTime() * 1000.0) + 1u);
+                seasonState.active_mode = m;
+                seasonSaveNow();
+            }
+            if ((IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || confirm) && !showControls) {
+                int nxH = -1, nxA = -1;
+                if (gaa_season_next_fixture(&seasonState, &nxH, &nxA, NULL, 0)) {
+                    homeCounty = nxH;
+                    awayCounty = nxA;
+                    seasonActive = 1;
+                    local2P = 0; onlineActive = 0;
+                    newMatch();
+                    demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                    commentarySay(0, "%s: %s v %s!", seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "Championship" : "League", teamName(0), teamName(1));
+                }
+                confirm = 0;
+            }
+            if (IsKeyPressed(KEY_ESCAPE) && !showControls) { state = ST_MENU; stateT = 0; }
+        }
         if (state == ST_PLAY) {
+            if (replayActive && IsKeyPressed(KEY_SPACE)) replayStop();
             if (IsKeyPressed(KEY_C)) camMode = (camMode + 1) % CAM_COUNT;
             if (!(game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT)) {
                 if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP)) camMode = (camMode + 1) % CAM_COUNT;
                 if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) camMode = (camMode + CAM_COUNT - 1) % CAM_COUNT;
             }
             for (int k = 0; k < CAM_COUNT; k++) if (IsKeyPressed(KEY_ONE + k)) camMode = k;
-            if (IsKeyPressed(KEY_P) || (padPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) && !fullTime)) paused = !paused;
-            if (confirm && fullTime) newMatch();
-            if (IsKeyPressed(KEY_ESCAPE) && !showControls) { state = ST_MENU; introDemo = 1; stateT = 0; paused = 0; if (training) newMatch(); }
+            if (!onlineActive && (IsKeyPressed(KEY_P) || (padPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) && !fullTime))) paused = !paused;
+            if (confirm && fullTime) {
+                if (seasonActive) {
+                    seasonRecordCompletedMatch();
+                    state = ST_SEASON; stateT = 0;
+                } else if (onlineActive) {
+                    onlineDisconnect();
+                    state = ST_MENU; stateT = 0;
+                } else {
+                    newMatch();
+                }
+                confirm = 0;
+            }
+            if (IsKeyPressed(KEY_ESCAPE) && !showControls) {
+                if (replayActive) replayStop();
+                if (onlineActive) onlineDisconnect();
+                if (seasonActive && fullTime) seasonRecordCompletedMatch();
+                state = seasonActive ? ST_SEASON : ST_MENU;
+                introDemo = !seasonActive; local2P = 0; stateT = 0; paused = 0; if (training) newMatch();
+            }
         }
 
         /* scripted scenes for headless verification */
@@ -3332,22 +4976,147 @@ int main(int argc, char **argv)
         }
 
         int frozen = showControls && state == ST_PLAY && !shots && !shots31 && !shots34;   /* the test screen pauses play */
-        if (!paused && !fullTime && !frozen) {
-            GameInput in;
-            int ai = state != ST_PLAY || introDemo || demo;
-            in = ai ? demoInput() : readInput(dt);
+        if (replayActive) {
+            replayClock += dt * 0.55f;
+            int idx = (int)(replayClock * 60.0f);
+            if (idx >= replayCount) replayStop();
+            else game = replayBuf[(replayStartIdx + idx) % REPLAY_CAP];
+        } else if (!paused && !fullTime && !frozen && state != ST_ONLINE && state != ST_SEASON) {
+            if (replayPending) {
+                replayDelay -= dt;
+                if (replayDelay <= 0.0f) replayStart();
+            }
+            if (state == ST_PLAY) scorebugAnim = fminf(1.0f, scorebugAnim + dt * 2.4f);
+            if (scoreFlashT[0] > 0.0f) scoreFlashT[0] -= dt;
+            if (scoreFlashT[1] > 0.0f) scoreFlashT[1] -= dt;
+            if (p2SwitchFlash > 0.0f) p2SwitchFlash -= dt;
+
             double u0 = GetTime();
-            game_update(&game, in, dt);
-            if (state == ST_PLAY && !ai && !training && !shots34) autoSwitch(dt);
-            else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
+            if (onlineActive && npClient && state == ST_PLAY) {
+                NpEvent ev;
+                Np_Poll(npClient);
+                while (Np_NextEvent(npClient, &ev)) {
+                    if (ev.type == NP_EV_MATCH_END || ev.type == NP_EV_PEER_LEFT || ev.type == NP_EV_ERROR) {
+                        commentarySay(0, "Online match ended: %s", ev.text[0] ? ev.text : "Disconnected");
+                        onlineDisconnect();
+                        state = ST_MENU; stateT = 0;
+                        break;
+                    }
+                }
+                if (onlineActive && npClient && Np_InMatch(npClient)) {
+                    int swLocal = 0;
+                    Np_SetLocalInput(npClient, readOnlineLocalInputMask(&swLocal));
+                    int due = Np_StepsDue(npClient);
+                    int steps = 0;
+                    while (due-- > 0) {
+                        uint16_t bits[2] = { 0, 0 };
+                        if (!Np_FrameInputs(npClient, bits)) break;
+                        GameInput i0, i1;
+                        int sw0 = 0, sw1 = 0;
+                        unpackOnlineMask(bits[0], &i0, &sw0);
+                        unpackOnlineMask(bits[1], &i1, &sw1);
+                        if (sw0) manualSwitchTeam(0);
+                        if (sw1) manualSwitchTeam(1);
+                        simPrevGame = game;
+                        simPrevValid = 1;
+                        game_update_two(&game, &i0, &i1, 1.0f / 60.0f);
+                        uint32_t h = game_state_hash(&game);
+                        Np_FrameDone(npClient, h);
+                        steps++;
+                    }
+                    simRenderAlpha = 1.0f;
+                    if (steps > 0) clockT += steps * (1.0f / 60.0f);
+                }
+            } else {
+                GameInput in, in2;
+                int ai = state != ST_PLAY || introDemo || demo;
+                in = ai ? demoInput() : readInput(dt);
+                if (local2P && !ai) in2 = readInputP2(dt);
+                if (shots || shots31 || shots34 || shotsMotion || rec) {
+                    simPrevValid = 0;
+                    simRenderAlpha = 1.0f;
+                    game_update(&game, in, dt);
+                } else {
+                    GameState pre = game;
+                    int steps = game_step_fixed(&game, &in, (local2P && !ai) ? &in2 : NULL, dt, &simAccum);
+                    if (steps > 0) { simPrevGame = pre; simPrevValid = 1; }
+                    simRenderAlpha = simPrevValid ? Clamp(simAccum / (1.0f / 60.0f), 0.0f, 1.0f) : 1.0f;
+                    if (!training && state == ST_PLAY && steps > 0) replayPush();
+                }
+                if (state == ST_PLAY && !ai && !training && !shots34 && !shotsMotion) autoSwitch(dt);
+                else { lastBT = game.ball_team; lastBP = game.ball_player; lastFlight = game.ball.in_flight; }
+            }
             if (switchFlash > 0) switchFlash -= dt;
+            if (halfTimeBanner > 0.0f) halfTimeBanner -= dt;
             if (training) trainingTick(dt);
             tUpdate = GetTime() - u0;
-            if (!training) clockT += dt;
-            if (clockT >= HALF_SECONDS) {
+            if (!paused && !fullTime && !training && state == ST_PLAY && !game.shootout_active &&
+                IsKeyPressed(KEY_N)) {
+                int subIdx = -1;
+                if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
+                    for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+                        if (game.players[0][i].off == 1 &&
+                            game_substitute(&game, 0, i, GAME_SUB_BLACK_CARD)) {
+                            subIdx = i;
+                            break;
+                        }
+                    }
+                    if (subIdx < 0 && game_substitute(&game, 0, game.selected_player, GAME_SUB_BLOOD))
+                        subIdx = game.selected_player;
+                } else {
+                    subIdx = game_auto_substitute_tired(&game, 0, 0.99f);
+                    if (subIdx < 0 && game.selected_player != 0 &&
+                        game_substitute(&game, 0, game.selected_player, GAME_SUB_NORMAL))
+                        subIdx = game.selected_player;
+                }
+                if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
+            }
+            if (!training && !game.shootout_active && !onlineActive) clockT += dt;
+            float periodSecs = game.half <= 2 ? HALF_SECONDS : ET_HALF_SECONDS;
+            if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
-                if (game.half == 1) { game_start_half(&game, 2); sfxPlay(SND_WHISTLE_LONG, 1.0f); commentarySay(0, "Half-time whistle... and we're back for the second half."); }
-                else { fullTime = 1; sfxPlay(SND_WHISTLE_LONG, 1.0f); commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]); }
+                if (game.half == 1) {
+                    game_start_half(&game, 2);
+                    halfTimeBanner = 3.5f;
+                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                    commentarySay(0, "Half-time whistle... and we're back for the second half.");
+                } else if (game.half == 2) {
+                    if (game.extra_time_enabled && game_is_level(&game)) {
+                        game_start_extra_time(&game, 1);
+                        halfTimeBanner = 3.5f;
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
+                    } else {
+                        fullTime = 1;
+                        if (seasonActive) seasonRecordCompletedMatch();
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
+                } else if (game.half == 3) {
+                    game_start_extra_time(&game, 2);
+                    halfTimeBanner = 3.5f;
+                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                    commentarySay(0, "Second period of extra time underway!");
+                } else {
+                    if (game_is_level(&game)) {
+                        game_start_shootout(&game);
+                        halfTimeBanner = 3.5f;
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Still level after extra time! 65-metre shootout!");
+                    } else {
+                        fullTime = 1;
+                        if (seasonActive) seasonRecordCompletedMatch();
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
+                }
+            }
+            if (game.shootout_winner >= 0 && !fullTime) {
+                fullTime = 1;
+                if (seasonActive) seasonRecordCompletedMatch();
+                sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                commentarySay(0, "%s win the 65m shootout %d-%d!", teamName(game.shootout_winner),
+                              game.shootout_score[0], game.shootout_score[1]);
             }
             if (state == ST_MENU && !shots && stateT > 60.0f) { newMatch(); stateT = 0; }   /* keep the attract loop fresh */
         }
@@ -3382,33 +5151,33 @@ int main(int argc, char **argv)
         else if (state == ST_MENU) { float a = stateT * 0.05f; cam.position = (Vector3){ sinf(a) * 120.0f, 45.0f, cosf(a) * 95.0f }; cam.target = (Vector3){ 0, 3, 0 }; cam.fovy = 50; }
         else updateCamera(dt);
 
-        BeginDrawing();
-        ClearBackground((Color){ 150, 185, 220, 255 });
-        glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
-        BeginMode3D(cam);
-        showMarkers = state == ST_PLAY && !introDemo && !demo;
-        double w0 = GetTime();
-        drawWorld(paused || frozen ? 0.0f : dt);
-        EndMode3D();
-        tWorld = GetTime() - w0 - tSkin;
-        double h0 = GetTime();
-        int sw = GetScreenWidth(), sh = GetScreenHeight();
-        if (state == ST_INTRO) drawTitle(sw, sh, stateT, shot);
-        else if (state == ST_MENU) drawMenu(sw, sh);
-        else { drawHUD(sw, sh); if (training) drawTrainingHUD(sw, sh); }
-        if (showControls) drawControls(sw, sh);
-        if (paused && state == ST_PLAY) DrawText("PAUSED", sw / 2 - MeasureText("PAUSED", 48) / 2, sh / 2 - 24, 48, GOLD);
-        if (skinBanner) {
-            const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
-            DrawRectangle(12, 78, 240, 40, (Color){ 0, 0, 0, 210 });
-            DrawText(lab, 22, 86, 30, gpuSkin ? (Color){ 120, 255, 160, 255 } : (Color){ 255, 210, 80, 255 });
-        }
-        if (showPerf) drawPerf(sw);
-        tHud = GetTime() - h0;
-        double s0 = GetTime();
-        EndDrawing();
-        tSwap = GetTime() - s0;
+        frameRenderCtx.sw = GetScreenWidth();
+        frameRenderCtx.sh = GetScreenHeight();
+        frameRenderCtx.world_dt = paused || frozen ? 0.0f : (replayActive ? dt * 0.55f : dt);
+        frameRenderCtx.paused = paused;
+        frameRenderCtx.screen_state = state;
+        frameRenderCtx.intro_demo = introDemo;
+        frameRenderCtx.state_time = stateT;
+        frameRenderCtx.shot_title = shot;
+        render_frame(&game, simRenderAlpha, &renderCfg);
         tFrame = GetTime() - frameStart;
+        {
+            static double autoWatchSumMs = 0.0;
+            static int autoWatchN = 0;
+            if (tierAutoMode && !tierUserLocked && renderTier == GAA_RENDER_TIER_BROADCAST &&
+                !bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath && frame > 90) {
+                autoWatchSumMs += tFrame * 1000.0;
+                if (++autoWatchN >= 90) {
+                    if (gaa_render_should_fallback_fps(1, renderTier, autoWatchSumMs / (double)autoWatchN)) {
+                        applyRenderTier(GAA_RENDER_TIER_LAPTOP, 0);
+                        tierAutoMode = 0;
+                        commentarySay(0, "Auto-switched to Laptop (iGPU) mode for smoother FPS");
+                    }
+                    autoWatchSumMs = 0.0;
+                    autoWatchN = 0;
+                }
+            }
+        }
         {
             float k = 0.08f;
             pSkin += (tSkin * 1000 - pSkin) * k; pUpdate += (tUpdate * 1000 - pUpdate) * k; pWorld += (tWorld * 1000 - pWorld) * k;
@@ -3421,8 +5190,8 @@ int main(int argc, char **argv)
             }
             if (frame >= 60 + bench) {
                 double el = GetTime() - benchT0;
-                printf("BENCH quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f\n",
-                       QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
+                printf("BENCH tier=%s quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f\n",
+                       gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
                        benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN);
                 fflush(stdout);
                 break;
@@ -3450,18 +5219,13 @@ int main(int argc, char **argv)
             int rw = GetRenderWidth(), rh = GetRenderHeight();
             unsigned char *px;
             if (!motionMp4 && frame == 1) {
-                char cmd[640];
-                snprintf(cmd, sizeof cmd,
-                         "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r 30 -i - "
-                         "-vf scale=960:540 -c:v libx264 -pix_fmt yuv420p -movflags +faststart \"%s\"",
-                         rw, rh, recordMotion);
-                motionMp4 = popen(cmd, "w");
+                motionMp4 = am_capture_open_video_pipe(recordMotion, rw, rh, 30);
             }
             px = rlReadScreenPixels(rw, rh);
-            if (motionMp4 && px) fwrite(px, 1, (size_t)rw * rh * 4, motionMp4);
+            if (motionMp4 && px) am_capture_write_rgba(motionMp4, px, rw, rh);
             RL_FREE(px);
         }
-        if (motionDone && motionMp4) { pclose(motionMp4); motionMp4 = NULL; }
+        if (motionDone && motionMp4) { am_capture_close_video_pipe(motionMp4); motionMp4 = NULL; }
 #endif
         if (motionDone) { CloseWindow(); exit(motionFail ? 2 : 0); }
     }
@@ -3476,6 +5240,7 @@ int main(int argc, char **argv)
         fwrite("data", 1, 4, recWav); fwrite(&dataBytes, 4, 1, recWav);
         fclose(recWav);
     }
+    onlineDisconnect();
     sfxShutdown();
     if (haveAwayModel) {
         UnloadModelAnimations(awayAnims, animCount);
@@ -3483,6 +5248,10 @@ int main(int argc, char **argv)
     }
     if (anims) UnloadModelAnimations(anims, animCount);
     if (homeModel.meshCount > 0) UnloadModel(homeModel);
+    for (int k = 0; k < KIT_COUNT; k++) if (kits[k].id != 0) UnloadTexture(kits[k]);
+    free(homeOrigColors); homeOrigColors = NULL;
+    free(awayOrigColors); awayOrigColors = NULL;
+    unloadPostTarget();
     CloseWindow();
     return 0;
 }

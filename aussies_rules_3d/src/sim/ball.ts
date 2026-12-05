@@ -79,17 +79,18 @@ export function stepBall(ball: BallState, dt: number, rng: () => number = Math.r
     ball.vy = 0;
   }
 
-  // post collisions (padded posts sit on the goal line)
+  // post collisions (padded posts sit on the goal line, loaded from validated FIELD data)
   const nearGoalLine = Math.abs(Math.abs(ball.x) - FIELD.goalLineX) < 0.35;
-  if (nearGoalLine && ball.y < 10) {
+  const maxPostH = Math.max(FIELD.goalPostHeight, FIELD.behindPostHeight) + 0.4;
+  if (nearGoalLine && ball.y < maxPostH) {
     const az = Math.abs(ball.z);
     const dGoal = Math.abs(az - FIELD.goalPostHalf);
     const dBehind = Math.abs(az - FIELD.behindPostHalf);
-    if (dGoal < 0.45 && ball.y < 9.6) {
+    if (dGoal < FIELD.postCollisionHalfWidth && ball.y < FIELD.goalPostHeight) {
       res.postHit = 'goalPost';
       ball.vx = -ball.vx * 0.4;
       ball.vz += (ball.z > 0 ? 1 : -1) * 2.5;
-    } else if (dBehind < 0.45 && ball.y < 6.0) {
+    } else if (dBehind < FIELD.postCollisionHalfWidth && ball.y < FIELD.behindPostHeight) {
       res.postHit = 'behindPost';
       ball.vx = -ball.vx * 0.4;
       ball.vz += (ball.z > 0 ? 1 : -1) * 2.5;

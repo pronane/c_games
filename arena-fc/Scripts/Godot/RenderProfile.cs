@@ -174,8 +174,9 @@ public static class RenderProfile
         if (!ForwardPlus) return;
         if (Tier == RenderTier.Ultra)
         {
+            // TAA plus MSAA 2x: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547)
             vp.UseTaa = true;
-            vp.Msaa3D = Viewport.Msaa.Disabled;
+            vp.Msaa3D = Viewport.Msaa.Msaa2X;
             vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
@@ -184,9 +185,11 @@ public static class RenderProfile
         }
         else
         {
+            // #547: MSAA 4x resolves the hair cards' and lashes' alpha-to-coverage and the player silhouettes;
+            // SMAA mops up the shading edges without FXAA's blur over the new kit and skin maps
             vp.UseTaa = false;
-            vp.Msaa3D = Viewport.Msaa.Msaa2X;
-            vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
+            vp.Msaa3D = Viewport.Msaa.Msaa4X;
+            vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa;
             RenderingServer.DirectionalShadowAtlasSetSize(2048, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftMedium);
         }

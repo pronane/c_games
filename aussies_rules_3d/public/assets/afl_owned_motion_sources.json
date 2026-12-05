@@ -1,6 +1,7 @@
 {
  "mz_aussie_bounce": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_bounce.json",
+  "source_sha256": "843260af905a1c95989212a9d23dfbcf42caf91edee53619f500e93e02092e2a",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -63,10 +64,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/bounce.bvh",
+  "meshy_source_sha256": "51695a9521f9cc4db2159f08373e5fd8890f429f0e753d92ab5a1a9f7d9578af"
  },
  "mz_aussie_celebrate": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_celebrate.json",
+  "source_sha256": "92fdbc79b27851a7261c725a715b5b19d689b6dac3374e7db2a5a9f8a788ab3f",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -129,10 +133,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/celebrate.bvh",
+  "meshy_source_sha256": "c977e882e977986aeb3273628ddbe99f95a717a90374e3f1b887a887fefaa7fc"
  },
  "mz_aussie_drop_punt": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_drop_punt.json",
+  "source_sha256": "78c0e5579b7b5e0d99860b1437a2c27c4bc23647fe0f0957b5d9928337da7834",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -195,10 +202,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/drop_punt.bvh",
+  "meshy_source_sha256": "82e8c74eb66e4e56df1afcbd1af65b2db7b3647d3b834facbec32e286ae1bfd0"
  },
  "mz_aussie_fall": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_fall.json",
+  "source_sha256": "673e467a75bf2995b838771b440561db9b03572d8a39f33606435f80ab020fd6",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -261,10 +271,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/fall.bvh",
+  "meshy_source_sha256": "4bcc97d31194fd1023c2f0d1958117115d363cae5e416bef71b7114a759decfc"
  },
  "mz_aussie_get_up": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_get_up.json",
+  "source_sha256": "65a23a43bef744da9081d3f3f54007ec3c6fb5b55656fa497dc5984c409585e8",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -327,10 +340,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/get_up.bvh",
+  "meshy_source_sha256": "90dea7c90811ebb86ae3e6d3e697ceff99679181de36d74a10a9a41fc98bcfc0"
  },
  "mz_aussie_handball": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_handball.json",
+  "source_sha256": "349478f6897d209633cbf12505dfe3cd2f972814173f97644e226bccc4fdef62",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -393,10 +409,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/handball.bvh",
+  "meshy_source_sha256": "df652432da4223147a06974736e1ba3c019a3d3f3eb64e49470eaf48d632e9ec"
  },
  "mz_aussie_mark": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_mark.json",
+  "source_sha256": "9f609a389c9d53e56d8fc670a5903ce08b850b06196e6cede511d0c887ab35a5",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -459,10 +478,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/mark.bvh",
+  "meshy_source_sha256": "1e963f722aecfaf0cebff538054a201a8a37b99bf1762d8bfdf8713d2d4cec8c"
  },
  "mz_aussie_pick_up": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_pick_up.json",
+  "source_sha256": "c53f43ff9dc72d605e06d24f39377a00f8eaec940149ab1f0fe89069868b91a3",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -525,10 +547,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/pick_up.bvh",
+  "meshy_source_sha256": "a54ec58e6eefa113aae038bd74cf592c5b46e6c02df9611631ee0f05ca441fb1"
  },
  "mz_aussie_ruck_tap": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_ruck_tap.json",
+  "source_sha256": "4ff102cf8d69527f2e280c1a9127d3e975e29cad1167a2274ac8b63f97c69f36",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -591,10 +616,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/ruck_tap.bvh",
+  "meshy_source_sha256": "ac1a18b7b9e42186ac800b5d69196f856c4bc8bb12d048e977168b5df456a79b"
  },
  "mz_aussie_set_shot": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_set_shot.json",
+  "source_sha256": "0a5b25a59bbe979cd4d5aaab45c0d12f55b9f4662c32e27d799f8da0b02ba3a3",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -657,10 +685,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/set_shot.bvh",
+  "meshy_source_sha256": "38d250d7d98cd57ad9572df6e3d5f8def54fbdf500445897c901d84899122664"
  },
  "mz_aussie_shepherd": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_shepherd.json",
+  "source_sha256": "ab4e20922046b75b586f0a23c439a69b23f1f918d2ba5634f27276c00b480fc7",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -723,10 +754,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/shepherd.bvh",
+  "meshy_source_sha256": "b0bc53a25112b3b87ab1c69591a1714dbdedc69167fb5fb9ab1ae342208d5014"
  },
  "mz_aussie_sidestep": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_sidestep.json",
+  "source_sha256": "2a3962b953fcea6a6f615c5d72fded96096592b52e9968f2c83c83ae14c6ed74",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -789,10 +823,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/sidestep.bvh",
+  "meshy_source_sha256": "b5373d3fc647feec76389316e051d5d14aade4dfebe3fa44130dfb7a6c714bc6"
  },
  "mz_aussie_smother": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_smother.json",
+  "source_sha256": "32c79cc13dbb13757d6a31d750dcb1b480b8f4c1e2ddf82371be31108cbc12c2",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -855,10 +892,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/smother.bvh",
+  "meshy_source_sha256": "1c68824440b2f80bcbca18daaa3fd05829954617fe4c020f791aca4773b78907"
  },
  "mz_aussie_snap": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_snap.json",
+  "source_sha256": "258234a30ed58e1a2b9f1b172d046222e519ad6a1a69277873696b50bb22d22d",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -921,10 +961,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/snap.bvh",
+  "meshy_source_sha256": "2a328fca42e869d15d209309ab1eb8e4482f757bd6ae4604172ec9695509676d"
  },
  "mz_aussie_speccy": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_speccy.json",
+  "source_sha256": "ae3b60d09bd0a2904c4ed55889158bdfef9b9827b230b7d5e271bd27878977ac",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -987,10 +1030,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/speccy.bvh",
+  "meshy_source_sha256": "b58647568a4bc30c4b1eb2ffd05b2ec222e3b6bf4a940371992c3996fe785c59"
  },
  "mz_aussie_sprint": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_sprint.json",
+  "source_sha256": "dd63de906f6679c38a41c55c07de8805fd19140fc44b9376194eecdd6f31fd78",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -1053,10 +1099,13 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/sprint.bvh",
+  "meshy_source_sha256": "42cd8825bce8e5af2a855ce589e352e1e5fa1eeaf01daee2a6f188f74d791029"
  },
  "mz_aussie_tackle": {
   "source": "sprite_forge/motion_library_owned/mz_aussie_tackle.json",
+  "source_sha256": "1e2f3caabfdbca23ebde79f5fdf3ed83846e1bfd14d85302cc8faa373c530b44",
   "licence": {
    "spdx": "LicenseRef-Owned-Meshy",
    "custom_text": "",
@@ -1119,6 +1168,8 @@
     "applied": false,
     "reason": "plant disabled"
    }
-  }
+  },
+  "meshy_source": "sprite_forge/motion_library_owned/src/meshy/aussie_rules/tackle.bvh",
+  "meshy_source_sha256": "f845565a8a3e12da52eaa01d9beedf6f04d0ed9e0ad9c666349e73695778de83"
  }
 }
