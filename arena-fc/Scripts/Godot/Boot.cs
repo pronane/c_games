@@ -5,6 +5,7 @@
 //   godot --path . -- --match                       jump straight into a 5v5 match
 //   godot --path . -- --editor                      jump straight into the character editor
 //   godot --path . -- --rigshot                     close-up of one rig (debug)
+//   godot --path . -- --match --size 11 --freeze-sim --player-shot 9 [--player-shot-face]   in-stadium close-up (QA)
 //   godot --path . -- --screenshot                   save one rendered frame to user://screenshot.png
 //   godot --path . -- --record DIR --frames N        dump N viewport frames as PNG (video capture)
 //   godot --path . -- --arena-profile-frames N       profile a live 5v5 render after warm-up
@@ -27,6 +28,9 @@ public partial class Boot : Node3D
     private Camera3D? _offCam;
     private int _touchShot = -1;
     private Camera3D? _touchCam;
+    private int _playerShot = -1;
+    private bool _playerShotFace;
+    private Camera3D? _playerCam;
     private int _shotFrame = 24;
     private int _frames;
 
@@ -193,6 +197,16 @@ public partial class Boot : Node3D
                 _touchCam = new Camera3D { Fov = 42, Far = 400f };
                 AddChild(_touchCam);
             }
+            // --player-shot K [--player-shot-face]: a QA close-up of match player K in the stadium,
+            // under the match's own sun, sky, stands and grade (the --rigshot scene is a bare plane
+            // and sky, so skin and kits there can't be judged against FC 25's in-stadium close-ups)
+            if (Has("--player-shot"))
+            {
+                _playerShot = Math.Max(0, ArgInt("--player-shot", 9));
+                _playerShotFace = Has("--player-shot-face");
+                _playerCam = new Camera3D { Fov = _playerShotFace ? 30 : 40, Near = .05f, Far = 400f };
+                AddChild(_playerCam);
+            }
             // --camera N: start on a given broadcast camera (QA captures of close-ups / officials)
             if (Has("--camera")) view.Cam.Mode = Math.Clamp(ArgInt("--camera", 0), 0, BroadcastCamera.ModeCount - 1);
             // --freeze-sim: hold the match at kick-off and only draw it (graphics benchmark).
@@ -262,6 +276,20 @@ public partial class Boot : Node3D
             _offCam.Position = r.GlobalPosition + f * 4.2f + new Vector3(1.2f, 1.5f, 0);
             _offCam.LookAt(r.GlobalPosition + new Vector3(0, 1.0f, 0), Vector3.Up);
             _offCam.MakeCurrent();
+        }
+
+        if (_playerCam != null && _view != null && _view.Rigs.Length > 0)
+        {
+            int k = Math.Min(_playerShot, _view.Rigs.Length - 1);
+            var r = _view.Rigs[k];
+            float h = _view.Engine.State.Players[k].Spec.Height;
+            var f = new Vector3(Mathf.Sin(r.GlobalRotation.Y), 0, Mathf.Cos(r.GlobalRotation.Y));
+            var side = new Vector3(f.Z, 0, -f.X);
+            var at = r.GlobalPosition + new Vector3(0, _playerShotFace ? h * .925f : h * .55f, 0);
+            _playerCam.Position = _playerShotFace ? at + f * .9f + side * .25f + new Vector3(0, .03f, 0)
+                                                  : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
+            _playerCam.LookAt(at, Vector3.Up);
+            _playerCam.MakeCurrent();
         }
 
         if (_touchCam != null && _view != null)
