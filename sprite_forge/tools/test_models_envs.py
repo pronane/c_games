@@ -70,6 +70,10 @@ try:
     check(E.validate(dict(sport="soccer", stadium=dict(preset="nope"))), "unknown stadium preset rejected")
     check(any("turf" in p for p in E.validate(dict(sport="aussie_rules", stadium=None, pitch={}))), "no turf for Aussie rules")
     check(any("touchline" in p for p in E.validate(dict(sport="soccer", stadium=None, touchline={}))), "touchline needs a stadium")
+    check(any("look" in p for p in E.validate(dict(sport="soccer", stadium=None, look="sepia"))), "unknown look rejected")
+    bd = E.LOOKS["broadcast_day"]
+    check(bd["fog"] is False and bd["grass"][1] - bd["grass"][2] > .15 and bd["saturation"] < 1,
+          "broadcast_day look: no day fog, yellow-green grass, a calmer grade (Arena #735)")
     out = os.path.join(tmp, "built")
     files = E.build(E.load(lib, "soccer_ground"), out)
     want = {"stadium", "seats", "pitch", "crowd", "adboards", "goals", "touchline", "touchline_props", "environment.json"}
