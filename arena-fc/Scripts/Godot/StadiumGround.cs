@@ -305,6 +305,7 @@ public partial class Stadium
         _turfMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/turf.gdshader") };
         _turfMat.SetShaderParameter("turf", LoadPng(path));
         _turfMat.SetShaderParameter("extent", ext);
+        RenderProfile.ApplyTurf(_turfMat, Lighting);
         if (RenderProfile.GrassOverride is Color gc) _turfMat.SetShaderParameter("grass", gc);
         if (RenderProfile.MowOverride is float mc) _turfMat.SetShaderParameter("mow_contrast", mc);
         if (RenderProfile.TurfNoise is float tn) _turfMat.SetShaderParameter("noise_amount", tn);

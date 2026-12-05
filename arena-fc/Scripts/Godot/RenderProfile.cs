@@ -228,6 +228,24 @@ public static class RenderProfile
     /// <summary>--qa-fog X: scales the day/night fog density (0 = off); the blue fog over a 100 m pitch is a teal veil</summary>
     public static float? FogScale;
 
+    /// <summary>The eFootball 27 day look (#734 / #735), Forward+ only: matched on an A40 on 5 Dec against
+    /// Tools/reference_targets_efootball27.json (grass G-B 80 / saturation .59 / brightness 108 / colourfulness 47
+    /// against 80 / .60 / 109 / 48).  The blue day fog laid over a 100 m pitch was the teal veil; the grass is
+    /// lighter and less pure, the grade less saturated.  Sprite Forge keeps the same numbers
+    /// (sforge.environments.LOOKS["broadcast_day"]).</summary>
+    public static readonly (float Exposure, float Saturation, Color Grass, float Mow, float TurfNoise, float LineSoft) BroadcastDay =
+        (2.9f, .9f, new Color(.15f, .32f, .13f), .075f, .6f, 1f);
+
+    /// <summary>Turf parameters for the day look (QA overrides still win).</summary>
+    public static void ApplyTurf(ShaderMaterial m, string lighting)
+    {
+        if (!ForwardPlus || lighting is "night" or "dusk") return;
+        m.SetShaderParameter("grass", BroadcastDay.Grass);
+        m.SetShaderParameter("mow_contrast", BroadcastDay.Mow);
+        m.SetShaderParameter("noise_amount", BroadcastDay.TurfNoise);
+        m.SetShaderParameter("line_soft", BroadcastDay.LineSoft);
+    }
+
     /// <summary>Lighting effects and the broadcast colour grade (D3) for the match environment.</summary>
     public static void ApplyEnvironment(Godot.Environment env, string lighting, DirectionalLight3D? sun)
     {
@@ -247,18 +265,21 @@ public static class RenderProfile
         };
         // #368: tuned on an RTX 3090 (29 Nov, staged kick-off shot): at 1.15 the pitch came out at
         // brightness 34 against 65 on the GL path (half as bright, and dull); 2.2 gives ~57.
-        env.TonemapExposure = ExposureOverride ?? (night ? 2.4f : 2.2f);
+        bool day = !night && lighting != "dusk";
+        env.TonemapExposure = ExposureOverride ?? (night ? 2.4f : day ? BroadcastDay.Exposure : 2.2f);
         // AgX is flatter than ACES: give back the TV feed's punch (its colourfulness was ~46
         // against ~65 on GL at the same brightness)
         env.AdjustmentContrast = 1.14f;
-        env.AdjustmentSaturation = SaturationOverride ?? 1.22f;
+        env.AdjustmentSaturation = SaturationOverride ?? (day ? BroadcastDay.Saturation : 1.22f);
         if (AmbientScale is float am) env.AmbientLightEnergy *= am;
         // Forward+ fog is physically based and far heavier than the GL path at the same density: keep only
         // a whisper of aerial perspective across the bowl
         env.FogDensity = night ? .0003f : .00035f;
         env.FogAerialPerspective = .15f;
         env.FogSkyAffect = .2f;
-        if (FogScale is float fs) { env.FogDensity *= fs; env.FogEnabled = env.FogEnabled && fs > 0f; }
+        // #735: no day fog - its blue light over the length of the pitch turned the grass teal and washed it out
+        if (day) env.FogEnabled = false;
+        if (FogScale is float fs) { env.FogDensity *= fs; env.FogEnabled = fs > 0f; }
         env.SsaoEnabled = true;
         env.SsaoRadius = 1.2f;
         env.SsaoIntensity = Tier == RenderTier.Ultra ? 1.6f : 1.2f;
