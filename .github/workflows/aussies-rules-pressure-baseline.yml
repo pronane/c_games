@@ -76,6 +76,20 @@ jobs:
           python3 tools/validate_sync_trace.py build/pressure/sync-trace-default.json
           ffmpeg -hide_banner -loglevel error -y -framerate 30 -i build/pressure/frame-%03d.png \
             -vf 'scale=1280:-2' -pix_fmt yuv420p build/pressure/review.mp4
+      - name: Retrieve rejected baseline for matched visual comparison
+        uses: actions/download-artifact@v4
+        with:
+          name: pressure-${{ matrix.fixture }}
+          run-id: 46928965840
+          github-token: ${{ github.token }}
+          path: aussies_rules_3d/build/pressure/before
+      - name: Produce before and after shots (not automatic acceptance)
+        run: |
+          for second in 0 3; do
+            ffmpeg -hide_banner -loglevel error -y -ss "$second" -i build/pressure/before/review.mp4 -frames:v 1 "build/pressure/before-${second}s.png"
+            ffmpeg -hide_banner -loglevel error -y -ss "$second" -i build/pressure/review.mp4 -frames:v 1 "build/pressure/after-${second}s.png"
+          done
+          printf 'BEFORE: run46928965840 revision480df592. AFTER: %s run%s. Same matrix fixture/menu history;shots at playback0s and3s. Inspect paired state files for alignment. Cutaway candidate only;user acceptance PENDING.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/pressure/VISUAL_REVIEW.txt
       - name: Publish bounded capture diagnostics even after failure
         if: always()
         run: node tools/pressure_evidence.mjs build/pressure

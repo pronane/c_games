@@ -1,3 +1,4 @@
+import { createStadiumCutaway } from './render/stadiumCutaway';
 import { resizeViewport } from './render/viewport';
 import { createCanopyCapture } from './render/canopyCapture';
 import { isAerialFixture, setupAerialFixture, aerialObservation } from './sim/aerialFixture';
@@ -101,6 +102,15 @@ class Game {
   private ballReadability!: BallReadability;
   private captureTick = 0;
   private menuHistory: { ticks: number; view: string; position: number[] } | null = null;
+  private stadiumCutaway?: ReturnType<typeof createStadiumCutaway>;
+  private updateStadiumCutaway = () => {
+    if (!this.stadiumCutaway || !this.sim) return;
+    const ball = this.sim.state.ball;
+    const player = this.sim.controlled();
+    this.stadiumCutawayMeshes = this.stadiumCutaway(this.world.camera,
+      [ball, ...(player ? [{x: player.x, y: 1, z: player.z}] : [])]);
+  };
+  private stadiumCutawayMeshes: string[] = [];
   private canopyCapture?: ReturnType<typeof createCanopyCapture>;
   private capturePresentationReady = false;
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
@@ -172,6 +182,7 @@ class Game {
     if (AB_MODE) console.log('AB_BOOT world');
     this.menus.setLoading(0.1, 'Building the Melbourne arena…');
     this.world = await createWorld($('game') as HTMLCanvasElement);
+    this.stadiumCutaway = createStadiumCutaway(this.world.stadium);
     if (AB_MANUAL) this.canopyCapture = createCanopyCapture(this.world.stadium);
     this.broadcast = new BroadcastCamera(this.world.camera);
 
@@ -283,6 +294,7 @@ class Game {
             this.stepAttract(1 / 60);
           }
           this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
+          this.updateStadiumCutaway();
           this.world.renderer.render(this.world.scene, this.world.camera);
           const b = this.demoSim!.state.ball;
           const ballNdc = new THREE.Vector3(b.x, Math.max(b.y, 0.15), b.z).project(this.world.camera);
@@ -298,6 +310,7 @@ class Game {
             this.world.renderer.domElement.clientWidth, this.world.renderer.domElement.clientHeight],
           cameraProjection: this.world.camera.projectionMatrix.toArray(),
           cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          stadiumCutawayMeshes: this.stadiumCutawayMeshes,
           canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick), fov: this.world.camera.fov,
             camera: { ...this.broadcast.diagnostics } };
           console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
@@ -305,7 +318,8 @@ class Game {
         }
         for (let i = 0; i < Math.min(600, Math.max(0, ticks)); i++) this.stepMatch(1 / 60);
         this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
-        this.world.renderer.render(this.world.scene, this.world.camera);
+        this.updateStadiumCutaway();
+    this.world.renderer.render(this.world.scene, this.world.camera);
         const cp = this.sim?.controlled();
         const b = this.sim!.state.ball;
         const crowd5 = this.sim!.state.players.filter(p => !p.onBench && Math.hypot(p.x - b.x, p.z - b.z) < 5).length;
@@ -335,6 +349,7 @@ class Game {
             this.world.renderer.domElement.clientWidth, this.world.renderer.domElement.clientHeight],
           cameraProjection: this.world.camera.projectionMatrix.toArray(),
           cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          stadiumCutawayMeshes: this.stadiumCutawayMeshes,
           canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick),
           tracePose: cp && this.views.get(cp.id) ? {
             pose_drawn: this.views.get(cp.id)!.root.visible,
@@ -749,6 +764,7 @@ class Game {
     this.ballReadability.update(this.ballMesh, this.world.camera,
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
     const renderStart = timing ? performance.now() : 0;
+    this.updateStadiumCutaway();
     this.world.renderer.render(this.world.scene, this.world.camera);
     if (timing && this.phase === 'playing' && this.sim) {
       const end = performance.now();
