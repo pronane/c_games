@@ -126,7 +126,9 @@ def qa_clips(clips: dict, events: dict) -> QAReport:
 # sharpness and skin speckle (single-pixel luminance outliers).  The broadcast shot is also rendered 3x supersampled:
 # the RMS difference is the aliasing a mip-mapped game would not show.  SPECKLE_MAX is the starting threshold; the
 # owner sets the real one from FC 25 close-up frames (#546 acceptance).
-LOOK_SHOTS = {"close": (480, 480), "mid": (360, 480), "broadcast": (480, 270)}
+# arena_broadcast: the player at exactly Arena FC's in-game size (its 28 degree broadcast lens, 1080p), so the
+# look is judged at the pixels a player actually gets on the main gameplay camera.
+LOOK_SHOTS = {"close": (480, 480), "mid": (360, 480), "broadcast": (480, 270), "arena_broadcast": (480, 270)}
 SPECKLE_MAX = {"close": 0.010, "mid": 0.030}
 
 

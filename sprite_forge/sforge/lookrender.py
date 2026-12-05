@@ -319,8 +319,20 @@ class Scene:
         return img, mid
 
 
-def shot(kind, scene, aspect=1.0):
-    """(eye, target, vertical fov) for close / mid / broadcast."""
+# Arena FC's broadcast lens (fed back 5 Dec 2026, Arena PR "telephoto broadcast camera"): 24 m up and 34 m
+# back from the play on a 28 degree vertical lens, at 1920x1080.  "arena_broadcast" renders the 480x270 centre
+# crop of that frame, so a player has exactly the pixels he gets in the game (~8.9% of 1080, ~96 px).
+ARENA_BROADCAST = {"offset": (-4.5, 22.8, 34.0), "look_y": 1.2, "fov": 28.0, "frame_h": 1080}
+
+
+def arena_screen_fraction(height_m=1.82, lens=ARENA_BROADCAST):
+    """Share of the game frame's height a player of height_m fills at the focus of Arena's broadcast lens."""
+    d = float(np.linalg.norm(np.array(lens["offset"])))
+    return height_m / (2 * d * np.tan(np.radians(lens["fov"]) / 2))
+
+
+def shot(kind, scene, aspect=1.0, crop_h=270):
+    """(eye, target, vertical fov) for close / mid / broadcast / arena_broadcast."""
     h = scene.head
     if kind == "close":                                     # head and shoulders
         tgt = h + np.array([0, -.08, 0])
@@ -328,6 +340,11 @@ def shot(kind, scene, aspect=1.0):
     if kind == "mid":                                       # the whole player
         tgt = np.array([0, .95, 0])
         return tgt + np.array([.6, .25, 3.6]), tgt, 34.0
+    if kind == "arena_broadcast":                           # Arena FC's own lens, cropped to crop_h rows of 1080
+        L = ARENA_BROADCAST
+        tgt = np.array([0, L["look_y"], 0])
+        half = np.degrees(np.arctan(np.tan(np.radians(L["fov"]) / 2) * crop_h / L["frame_h"]))
+        return tgt + np.array(L["offset"]), tgt, 2 * half
     tgt = np.array([0, .9, 0])                              # broadcast: high, far, a long lens
     return tgt + np.array([-9.0, 12.0, 26.0]), tgt, 6.5
 
