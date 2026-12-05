@@ -286,7 +286,11 @@ public partial class Boot : Node3D
             var f = new Vector3(Mathf.Sin(r.GlobalRotation.Y), 0, Mathf.Cos(r.GlobalRotation.Y));
             var side = new Vector3(f.Z, 0, -f.X);
             var at = r.GlobalPosition + new Vector3(0, _playerShotFace ? h * .925f : h * .55f, 0);
-            _playerCam.Position = _playerShotFace ? at + f * .9f + side * .25f + new Vector3(0, .03f, 0)
+            // the face shot aims at the skeleton's own head (eye level, ~9 cm above the head bone): a
+            // posed player stands lower than his spec height, and the spec guess framed the hairline
+            if (_playerShotFace && r.Soccer?.Skel is Skeleton3D sk && SoccerClipRig.FindBoneLoose(sk, "head") is int hb && hb >= 0)
+                at = sk.GlobalTransform * sk.GetBoneGlobalPose(hb).Origin + new Vector3(0, .09f, 0);
+            _playerCam.Position = _playerShotFace ? at + f * 1.25f + side * .3f + new Vector3(0, .02f, 0)
                                                   : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
             _playerCam.LookAt(at, Vector3.Up);
             _playerCam.MakeCurrent();
