@@ -36,12 +36,19 @@ SHADE = os.path.join(ARENA, "Data", "textures", "skin")
 NEW = ("v3", "v4", "v7", "v8")
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--replace", default="", help="identities already in the GLB to rebuild from the squad source "
+                    "(comma list, e.g. v0,v1): their parts are re-tailored, old parts the source lacks are dropped "
+                    "and their skin images are swapped in place")
+    args = ap.parse_args(argv)
+    replace = tuple(v for v in args.replace.split(",") if v)
     man = json.load(open(MANIFEST))
     # what the GLB holds, not what the manifest says: a rebuild from an older five-identity GLB (rebuild_soccer_player)
     # keeps the manifest's nine prefixes while the GLB has five
     have = {nd["name"][:-len("_body")] for nd in read_glb(GLB)[0]["nodes"] if nd.get("name", "").endswith("_body")}
-    todo = tuple(v for v in NEW if v not in have)
+    todo = tuple(v for v in NEW if v not in have) + tuple(v for v in replace if v in have)
     SS.export(SHADE)
     print("wrote", SHADE)
     if not todo:
@@ -62,6 +69,11 @@ def main() -> int:
             print(v, "kit QA failed:", errs)
             return 1
         mine.update(kit)
+        if v in replace:                                   # old parts the new source does not have (a beard shell)
+            for nd in read_glb(GLB)[0]["nodes"]:
+                nm = nd.get("name", "")
+                if "mesh" in nd and nm.startswith(v + "_") and nm[len(v) + 1:] not in mine:
+                    mine[nm[len(v) + 1:]] = None
         by_prefix[v + "_"] = mine
         print("  %s: %d parts" % (v, len(mine)))
     materials = {n: m for n, m in mat_by_name.items() if n not in ("jersey", "shorts", "socks", "boots")}
@@ -73,8 +85,17 @@ def main() -> int:
     eye_imgs = {j["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]
                 for m in j.get("materials", []) if m.get("name", "").startswith("eyes_")
                 and "baseColorTexture" in m.get("pbrMetallicRoughness", {})}
+    # a replaced identity's skin material exists already: its image is swapped in place (replace_parts keeps an
+    # existing material and image by name)
+    swap = {}
+    for m in j.get("materials", []):
+        nm = m.get("name", "")
+        if replace and nm in materials and nm.startswith("skin_") and nm[len("skin_"):] in replace \
+                and "baseColorTexture" in m.get("pbrMetallicRoughness", {}) and materials[nm].get("image") in images:
+            raw = images[materials[nm]["image"]]
+            swap[j["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]] = raw[0] if isinstance(raw, tuple) else raw
     n = T.replace_parts(GLB, GLB, by_prefix, materials=materials, images=images,
-                        image_filter=lambda k, im, raw: SS.grade_iris(raw) if k in eye_imgs else None)
+                        image_filter=lambda k, im, raw: swap.get(k) or (SS.grade_iris(raw) if k in eye_imgs else None))
     print("wrote %s (%.1f MB)" % (GLB, n / 1e6))
     man["variants"] = sorted(have | set(todo))
     man["variant_prefixes"] = [v + "_" for v in man["variants"]]
