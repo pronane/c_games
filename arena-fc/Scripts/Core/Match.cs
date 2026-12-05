@@ -662,13 +662,13 @@ public sealed partial class MatchEngine
         b.PendingFrom = -1;
     }
 
-    // #570: at real-football pace the AI builds up patiently (a pass is chosen less for how far forward
-    // it goes) - the ball reached the final third, and the box, ~4x as often per real minute as real football.
     private bool RealPace => Options.Pace == PaceProfile.RealFootball;
     /// <summary>#570: real-football pace - scale on the AI's per-second tackle rate.</summary>
     public const float RealTackleRate = 1.35f;
     /// <summary>#570: real-football pace - the shooting bar outside the box is this many times higher.</summary>
     public const float RealRangeBar = 1.5f;
+    /// <summary>#570: real-football pace - scale on the referee's booking rate (cards per foul).</summary>
+    public const float RealCardSeverity = .55f;
 
     public int SideSign(int side) => (side == 0 ? 1 : -1) * (State.Half == 1 ? 1 : -1);
     public Vector3 GoalPos(int side) => new(SideSign(side) * Mx.HalfLength, 0, 0); // goal being attacked by side
@@ -2285,7 +2285,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             // An opponent who can step into the lane before the ball passes him
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
-            float score = aimAlign * 8.0f + forward * (RealPace && !hasAim ? .08f : .22f) + openness * .55f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
+            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
             score += (laneSafety - 0.55f) * 3.5f;
             if (laneSafety < 0.20f) score -= 5f;
             score -= recvReachPenalty;
@@ -2932,7 +2932,8 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             // RefereeSystem (G9) had advantage, penalties, cards and injury all
             // implemented and nothing calling it.  Decisions now go through it,
             // so the referee is a single authority instead of four RNG rolls.
-            var decision = _referee.DecideFoul(inBox, denial, slide, false, slide ? .62f : .30f);
+            // #570: real pace - real referees book ~1 foul in 6 (4 cards from ~24 fouls); ours booked ~1 in 3
+            var decision = _referee.DecideFoul(inBox, denial, slide, false, slide ? .62f : .30f, RealPace ? .3f * RealCardSeverity : .3f);
             bool straightRed = decision == RefereeDecision.RedCard;
             bool booked = !straightRed && decision == RefereeDecision.YellowCard;
             bool injury = decision == RefereeDecision.Injury;
