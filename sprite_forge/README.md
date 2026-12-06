@@ -54,6 +54,27 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.51: synthetic people as squad identities (`synthpeople.squad_parts`, `tools/synth_squad.py`)
+
+A built synthetic person (v11.50) becomes a new identity in a squad GLB: Arena FC and Gaelic Football 3D take their
+players from `gaelic_player.glb`.
+* **Same mesh.** The squad's MakeHuman bodies are MakeHuman's own mesh, plus UV-seam copies, with glTF UVs
+  (u, 1 - v). Each template body vertex is matched to its MakeHuman vertex by UV (exactly, for all 13,380) and moved
+  to the person's fitted shape. Eyes, lashes and hair shells follow their nearest skin vertex.
+* **Template.** The identity whose hair is closest to the person's (`template_for`).
+* **Dropped parts.** Brow strips and beard shells; the portrait painted the person's own brows and beard.
+* **Skin.** v0's clean atlas (hands, torso, no clothes), darkened or tinted to the person on the forehead and
+  cheekbones. Beards made the lower face a bad reference, and brightening a dark template clips. The photographed
+  face is blended in up to the hairline and round to the ears. The scalp is skin for shaved heads, a little darker
+  for buzz cuts, and the person's hair colour otherwise.
+* **Hair shells.** The template's map tinted to the person's hair colour, as this identity's own material.
+* **Eyes.** The squad's eye material for the person's eye colour.
+
+    python3 tools/synth_squad.py SQUAD.glb OUT.glb BUILD_ROOT --people people.json --ids sp003,sp004 [--first 9]
+
+First batch: 10 people became v9-v18 (+0.6 MB of GLB per identity before LODs). The look-QA close-ups show the
+portraits' skin tone, hair colour, facial hair and eye colour.
+
 ## New in v11.50: a face from ONE portrait - synthetic people become rigged, textured characters
 
 `capture_face` fitted MakeHuman's face sliders to a turnaround video (two or more views). For AI-generated people

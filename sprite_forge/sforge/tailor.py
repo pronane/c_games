@@ -930,7 +930,7 @@ def replace_parts(glb_in, glb_out, by_prefix, materials=None, extras=None, image
                 new_raw = image_filter(len(imgs), im, raw)
                 if new_raw is not None and new_raw is not raw:
                     raw = new_raw
-                    im2["mimeType"] = "image/png"
+                    im2["mimeType"] = "image/jpeg" if raw[:3] == b"\xff\xd8\xff" else "image/png"   # by its bytes
             im2["bufferView"] = out.view(raw)
         imgs.append(im2)
     for im, raw in new_imgs:
