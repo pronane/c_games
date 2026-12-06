@@ -448,7 +448,8 @@ public sealed partial class SoccerClipRig : Node3D
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (!n.EndsWith("_body") || IdentityPrefix(n) is not string pre) continue;
+            string? pre = n.EndsWith("_body") ? IdentityPrefix(n) : null;
+            if (pre == null) continue;
             var mat = mi.Mesh?.SurfaceGetMaterial(0) as BaseMaterial3D;
             var img = mat?.AlbedoTexture?.GetImage();
             if (img == null || img.IsEmpty()) continue;
