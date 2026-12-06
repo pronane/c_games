@@ -429,34 +429,25 @@ jobs:
           done
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/low.log)
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/shift.log)
-      - name: Check the boot is on the ball at the release
+      - name: Report ball-to-boot contact at the release
         working-directory: Gaelic_Football_3d
         run: |
+          # Diagnostic only, deliberately not a gate: the numbers come from the pose drawn
+          # on the previous frame (poses are built at draw time), so they measure the
+          # one-frame hand-off, not a settled contact. The sim-side invariant (a kick
+          # leaves at 0.28 m, a handpass at 0.6 m) is asserted in tests/core_tests.c.
           python3 - <<'PY'
-          import re, pathlib, sys
-          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) foot_y=([-\d.]+) foot_to_ball_m=([-\d.]+)")
-          seen = {}
+          import re, pathlib
+          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) kick_foot=(-?\d+) player=\(([^)]*)\) toe=\(([^)]*)\) ball=\(([^)]*)\) sim=\(([^)]*)\) toe_to_ball_m=([-\d.]+) ball_to_sim_m=([-\d.]+)")
           for log in sorted(pathlib.Path("build/kick-review").glob("*.log")):
               m = pat.search(log.read_text(errors="replace"))
-              if m:
-                  seen[log.stem] = (int(m.group(1)), float(m.group(2)), float(m.group(3)))
-          for mode, (clip, fy, dist) in sorted(seen.items()):
-              print(f"{mode}: boot {fy:.3f} m above ground at release, {dist:.3f} m from the ball (clip {clip})")
-              print(f"::notice title=Kick boot {mode}::boot {fy:.3f} m above ground, {dist:.3f} m from the ball at release")
-          if "legacy" not in seen:
-              sys.exit("no boot-height line in legacy.log")
-          boot, dist = seen["legacy"][1], seen["legacy"][2]
-          # The shipped default has to strike the ball, not the air above it. Measured
-          # in-engine: ~0.22 m boot, ~0.29 m from the ball. Gate on the contact gap and
-          # on the boot being below hip height, not on any clip-domain prediction.
-          problems = []
-          if boot > 0.35:
-              problems.append(f"boot {boot:.3f} m above ground at release (limit 0.35)")
-          if dist > 0.40:
-              problems.append(f"ball left {dist:.3f} m from the boot (limit 0.40)")
-          if problems:
-              sys.exit("; ".join(problems))
-          print(f"release contact gate passed: boot {boot:.3f} m, {dist:.3f} m from the ball")
+              if not m:
+                  continue
+              clip, foot, player, toe, ball, sim, gap, jump = m.groups()
+              print(f"{log.stem}: clip {clip} foot {foot}: ball {float(gap):.3f} m from the toe, "
+                    f"hand-off {float(jump):.3f} m")
+              print(f"::notice title=Kick strike {log.stem}::ball {float(gap):.3f} m from the kicking toe, "
+                    f"one-frame hand-off {float(jump):.3f} m; player=({player}) toe=({toe}) ball=({ball}) sim=({sim})")
           PY
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d

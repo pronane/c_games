@@ -562,7 +562,13 @@ static void perform_release(GameState *game, int team, int index)
     game->step_time = 0.0f;
     game->ball.x = player->x + player->release_dx * 0.6f;
     game->ball.z = player->z + player->release_dz * 0.6f;
-    game->ball.height = action == GAME_ACT_GROUND_KICK ? GAME_BALL_REST + 0.05f : 0.6f;
+    /* #692: a Gaelic kick is struck at shin height. Releasing from the old fixed
+     * 0.6 m made the ball pop upward off the boot as the flight began; the animated
+     * contact sits at ~0.28 m (KICK_REVIEW strike prints the boot at ~0.22 m with the
+     * ball resting on the instep). Placed/ground kicks stay on the deck, and anything
+     * that is not a kick keeps the 0.6 m hand-off height. */
+    game->ball.height = action == GAME_ACT_GROUND_KICK ? GAME_BALL_REST + 0.05f
+                      : is_kick_action(action) ? GAME_BALL_REST + 0.17f : 0.6f;
     /* sideline kicks are struck from outside the line: start the flight on the line */
     game->ball.z = clampf(game->ball.z, 0.05f, GAME_PITCH_WIDTH - 0.05f);
     game->ball.x = clampf(game->ball.x, 0.05f, GAME_PITCH_LENGTH - 0.05f);
