@@ -410,8 +410,8 @@ MethodInfo? bestPass = typeof(MatchEngine).GetMethod("FindBestPassTarget",
 Check("pass-target helper is available to the regression suite", bestPass != null);
 if (bestPass != null)
 {
-    int shortIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, false, false, default(Vector2) })!;
-    int longIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, true, true, default(Vector2) })!;
+    int shortIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, false, false, default(Vector2), false })!;
+    int longIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, true, true, default(Vector2), false })!;
     float shortD = shortIdx >= 0 ? Mx.FlatDist(passer.Pos, passPlan.State.Players[shortIdx].Pos) : 999f;
     float longD = longIdx >= 0 ? Mx.FlatDist(passer.Pos, passPlan.State.Players[longIdx].Pos) : 0f;
     Check("short pass prefers a nearer safe receiver than the long ball",
@@ -2135,7 +2135,7 @@ Section("PR B/C regression: blocked-lane avoidance and no-oscillation");
         blocker.Pos = new Vector3(0f,0,0f); blocker.Vel = Vector3.Zero;
     }
     var mi = typeof(MatchEngine).GetMethod("FindBestPassTarget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-    int target = mi != null ? (int)mi.Invoke(eng, new object[] { bPasser, false, false, new Vector2(1f,0f) })! : -1;
+    int target = mi != null ? (int)mi.Invoke(eng, new object[] { bPasser, false, false, new Vector2(1f,0f), false })! : -1;
     if (blockedMate != null && safeMate != null)
         Check("blocked-lane pass avoids directly blocked receiver", target != blockedMate.Index, $"target={target} blocked={blockedMate.Index} safe={safeMate.Index}");
     else
