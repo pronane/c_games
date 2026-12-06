@@ -2352,11 +2352,20 @@ static Vector3 carriedBall(int team, int idx)
         dropHand.x = Lerp(dropHand.x, foot.x, 0.35f);
         dropHand.z = Lerp(dropHand.z, foot.z, 0.35f);
         dropHand.y = Clamp(dropHand.y - 0.04f, 0.95f, 1.32f);
+        /* #692: land the ball on the instep slightly BEFORE the contact frame. The drop
+         * used to finish exactly on contact, and because the drawn pose and ball are one
+         * frame behind the update, the release frame always caught the ball still in the
+         * air (0.42 m, 0.29 m from the boot). Finishing the drop 60 ms early puts the ball
+         * on the boot for the last frames before the sim launches it. */
+        const float dropLead = 0.06f;
+        float dropEnd = contact - dropLead;
+        if (dropEnd < contact - dropT + 0.02f) dropEnd = contact - dropT + 0.02f;
         if (p->action_time < contact - dropT) {
             float prep = Clamp(p->action_time / fmaxf(contact - dropT, 0.05f), 0.0f, 1.0f);
             return Vector3Lerp(hold, dropHand, prep);
         }
-        u = Clamp((p->action_time - (contact - dropT)) / dropT, 0.0f, 1.0f);
+        if (p->action_time >= dropEnd) return foot;
+        u = Clamp((p->action_time - (contact - dropT)) / (dropEnd - (contact - dropT)), 0.0f, 1.0f);
         return Vector3Lerp(dropHand, foot, u * u);
     }
     case GAME_ACT_PICKUP: {    /* toe-lift off the ground, then into the cradle */
