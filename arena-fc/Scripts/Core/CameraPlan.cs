@@ -136,7 +136,9 @@ public static class BroadcastPlan
                 // and steeper, as a gantry camera would, instead of looking down through the roof.
                 target = ClampPitch(new Vector3(focus.X - 4.5f, 24f, focus.Z + 34f), 14f, 20f);
                 look = ClampPitch(new Vector3(focus.X, 1.2f, focus.Z), 2f, 2f);
-                fov = 28f + adaptiveWiden * .6f;
+                // #733: eFootball's players measure 3.6% of frame height (#732, 1280 px, all players on the grass),
+                // ours 3.1% on the 28 degree lens; 24 degrees measured 4.2% on the GPU (5 Dec): 26 degrees
+                fov = 26f + adaptiveWiden * .6f;
                 break;
         }
         // Looking straight down its own up axis is degenerate; the tactical mode

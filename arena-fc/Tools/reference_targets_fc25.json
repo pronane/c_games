@@ -59,6 +59,12 @@
    "median": 79.0,
    "p25": 79.0,
    "p75": 81.0
+  },
+  "aa_pitch": {
+   "median": 0.8632,
+   "p25": 0.8267,
+   "p75": 0.9098
   }
- }
+ },
+ "note_aa_pitch": "aa_pitch added 5 Dec from all four clips (93 frames); the other keys are the original 48-frame run"
 }

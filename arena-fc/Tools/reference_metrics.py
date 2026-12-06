@@ -30,13 +30,31 @@ sys.path.insert(0, HERE)
 from graphics_benchmark import image_metrics  # noqa: E402
 
 KEYS = ("aa_edge_smoothness", "detail", "speckle_pct", "dynamic_range", "colourfulness", "grass_saturation",
-        "grass_brightness", "grain_pct", "blotch", "player_height_frac", "grass_teal")
+        "grass_brightness", "grain_pct", "blotch", "player_height_frac", "grass_teal", "aa_pitch")
+
+
+def aa_pitch(img):
+    """the gate's edge measure on the middle of the picture only (12-62% down, 20-78% across): no HUD.
+    5 Dec: on the whole frame our HUD (hard-edged panels, small text) was most of the strong edges - 0.43 full
+    frame against 0.75 on the pitch, where eFootball is 0.91 / 0.97"""
+    H, W, _ = img.shape
+    a = img[int(H * .12):int(H * .62), int(W * .2):int(W * .78)]
+    lum = .299 * a[..., 0] + .587 * a[..., 1] + .114 * a[..., 2]
+    gx = np.abs(lum[1:-1, 2:] - lum[1:-1, :-2]); gy = np.abs(lum[2:, 1:-1] - lum[:-2, 1:-1])
+    edge = np.maximum(gx, gy) > 60
+    nb = np.stack([lum[:-2, 1:-1], lum[2:, 1:-1], lum[1:-1, :-2], lum[1:-1, 2:]])
+    lo, hi = nb.min(0), nb.max(0)
+    c = lum[1:-1, 1:-1]
+    span = np.maximum(hi - lo, 1)
+    mid = ((c - lo) / span > .15) & ((hi - c) / span > .15)
+    return round(float(mid[edge].mean()), 4) if edge.sum() >= 200 else None
 
 
 def extra_metrics(png):
     """grain, blotch and player height (see the module doc)"""
     from scipy import ndimage as nd
     a = np.asarray(Image.open(png).convert("RGB")).astype(np.float32)
+    pitch_aa = aa_pitch(a)
     H, W, _ = a.shape
     a = a[int(H * .06):int(H * .94), int(W * .03):int(W * .97)]
     R, G, B = a[..., 0], a[..., 1], a[..., 2]
@@ -44,7 +62,7 @@ def extra_metrics(png):
     # grass: green over red, and not bluer than green (our own grade turned turf teal - G close to B - on 5 Dec;
     # the gate's own grass test needs G > B + 12 and would drop those frames)
     grass = (G > R + 12) & (G >= B - 4)
-    out = {"grass_share": float(grass.mean()), "grass_teal": float(np.median((G - B)[grass])) if grass.any() else None}
+    out = {"aa_pitch": pitch_aa, "grass_share": float(grass.mean()), "grass_teal": float(np.median((G - B)[grass])) if grass.any() else None}
     med = nd.median_filter(lum, 3)
     g_in = nd.binary_erosion(grass, iterations=2)
     out["grain_pct"] = round(float((np.abs(lum - med)[g_in] > 10).mean() * 100), 3) if g_in.any() else None
