@@ -141,6 +141,23 @@ def conform_to_bind(V, N, J18, W18, tpl_joint, rig_json: dict, log=print):
 # so every clip, the motion-matching table and the game code stay as they are.
 # ---------------------------------------------------------------------------
 REALISTIC_SRC = os.path.abspath(os.path.join(ARENA, "..", "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb"))
+# Gaelic Football 3D replaced its squad with Meshy-PBR models (#690/#691, 2a2f6a0); Arena's nine identities come
+# from the MakeHuman squad before that, read from git so a rebuild keeps the same people (#752)
+REALISTIC_REV = "2a2f6a0^"
+
+
+def realistic_src():
+    """the MakeHuman squad GLB Arena's identities come from (git REALISTIC_REV, cached in the temp folder)"""
+    import subprocess
+    import tempfile
+    out = os.path.join(tempfile.gettempdir(), "arena_realistic_src_%s.glb" % REALISTIC_REV.replace("^", "p"))
+    if not os.path.exists(out):
+        data = subprocess.run(["git", "show", "%s:Gaelic_Football_3d/assets/models/gaelic_player.glb" % REALISTIC_REV],
+                              cwd=os.path.dirname(ARENA), check=True, capture_output=True).stdout
+        with open(out + ".part", "wb") as f:
+            f.write(data)
+        os.replace(out + ".part", out)
+    return out
 # five of the nine: short hair, two bearded, a darker skin tone with a beard, an afro (all nine is a 24 MB file)
 REALISTIC_VARIANTS = ("v0", "v1", "v2", "v5", "v6")
 KIT_PARTS = ("jersey", "shorts", "socks", "boots")
@@ -153,7 +170,7 @@ def realistic_parts(rig_json, arena_heads, variants=REALISTIC_VARIANTS, log=prin
     from PIL import Image
     from sforge.glbpack import read_glb, _acc_bytes
     from sforge.bindconform import conform_to_bind as _conform
-    src = src or REALISTIC_SRC                 # another squad GLB: Sprite Forge synth_squad's synthetic people (#736)
+    src = src or realistic_src()               # another squad GLB: Sprite Forge synth_squad's synthetic people (#736)
     j, buf = read_glb(src)
     sk = FB.Skeleton.from_glb(src)
     skin_names = [j["nodes"][i]["name"] for i in j["skins"][0]["joints"]]

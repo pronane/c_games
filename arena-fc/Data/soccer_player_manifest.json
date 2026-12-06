@@ -57,10 +57,14 @@
   "skin_v8",
   "skin_v9",
   "hair_afro01_v9",
+  "skin_v10",
   "skin_v11",
   "hair_short02_v11",
   "skin_v12",
   "hair_short02_v12",
+  "skin_v13",
+  "hair_short02_v13",
+  "skin_v14",
   "hair_cards_v0",
   "hair_cards_v1",
   "hair_cards_v2",
@@ -71,8 +75,11 @@
   "hair_cards_v7",
   "hair_cards_v8",
   "hair_cards_v9",
+  "hair_cards_v10",
   "hair_cards_v11",
   "hair_cards_v12",
+  "hair_cards_v13",
+  "hair_cards_v14",
   "skin_v0",
   "jersey",
   "shorts",
@@ -87,8 +94,11 @@
   "skin_v7",
   "skin_v8",
   "skin_v9",
+  "skin_v10",
   "skin_v11",
-  "skin_v12"
+  "skin_v12",
+  "skin_v13",
+  "skin_v14"
  ],
  "look": "realistic",
  "variants": [
@@ -102,8 +112,11 @@
   "v7",
   "v8",
   "v9",
+  "v10",
   "v11",
-  "v12"
+  "v12",
+  "v13",
+  "v14"
  ],
  "variant_prefixes": [
   "v0_",
@@ -116,8 +129,11 @@
   "v7_",
   "v8_",
   "v9_",
+  "v10_",
   "v11_",
-  "v12_"
+  "v12_",
+  "v13_",
+  "v14_"
  ],
  "browser_look": "sculpt",
  "layer_slots": {
@@ -12667,13 +12683,16 @@
    "v7": "short",
    "v8": "short",
    "v9": "afro",
+   "v10": "buzz",
    "v11": "short",
-   "v12": "short"
+   "v12": "short",
+   "v13": "short",
+   "v14": "buzz"
   },
   "web_glb": "models/soccer_player_web.glb",
   "boot_prop": "meshy",
   "budgets": {
-   "desktop_mb": 100.0,
+   "desktop_mb": 118.6,
    "web_mb": 24.5,
    "lod0_tris_max": 43343
   }

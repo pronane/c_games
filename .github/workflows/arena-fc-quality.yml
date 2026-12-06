@@ -48,6 +48,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
+      - uses: ./.github/actions/lfs-pull
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -83,6 +84,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
+      - uses: ./.github/actions/lfs-pull
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
@@ -116,6 +118,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
+      - uses: ./.github/actions/lfs-pull
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
@@ -167,6 +170,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: head
+      - uses: ./head/.github/actions/lfs-pull
+        with: { path: head }
       - name: Work out the base to compare with
         id: base
         run: |
@@ -180,6 +185,9 @@ jobs:
         with:
           ref: ${{ steps.base.outputs.sha }}
           path: base
+      - uses: ./head/.github/actions/lfs-pull
+        if: steps.base.outputs.sha != ''
+        with: { path: base }
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
@@ -264,6 +272,20 @@ jobs:
         if: steps.ref.outputs.sha != ''
         with:
           ref: ${{ steps.ref.outputs.sha }}
+      # inline, not ./.github/actions/lfs-pull: the base side checks out a commit that may predate the action
+      - name: LFS object list
+        if: steps.ref.outputs.sha != ''
+        run: git lfs ls-files -l | cut -d' ' -f1 | sort > .lfs-assets-id
+      - name: LFS cache
+        if: steps.ref.outputs.sha != ''
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-v1-${{ hashFiles('.lfs-assets-id') }}
+          restore-keys: lfs-v1-
+      - name: LFS pull
+        if: steps.ref.outputs.sha != ''
+        run: git lfs pull
       - name: Use this change's benchmark tools on both sides
         if: steps.ref.outputs.sha != '' && matrix.side == 'base'
         run: |
@@ -332,6 +354,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/lfs-pull
       - uses: actions/download-artifact@v4
         with:
           pattern: arena-fc-graphics-*
@@ -394,6 +417,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
+      - uses: ./.github/actions/lfs-pull
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
@@ -510,6 +534,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
+      - uses: ./.github/actions/lfs-pull
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"

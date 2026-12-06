@@ -92,6 +92,8 @@ class Garment:
     extend: float = 0.0              # push every opening this much further (covers a body hole's ragged edge)
     hem_extend: float = 0.0          # and openings lower than hem_extend_below this much more: longer shorts' legs
     hem_extend_below: float = 0.0
+    top_extend: float = 0.0          # openings higher than top_extend_above this much more: knee-high socks
+    top_extend_above: float = 9.0
     tuck_into: str = ""              # cut the tail off where it is inside this garment (shirt -> shorts)
     hem_falloff: int = 5             # rings behind each hem that follow its snap (no folded last row)
     hem_band: int = 4                # rings next to each opening relaxed after easing (no teeth at the hem)
@@ -116,7 +118,9 @@ def soccer_garments():
         # the cut of a modern match short
         Garment("shorts", "shorts", ease=.016, flare=.035, flare_len=.18, smooth=12, flutter=.012, flutter_len=.14,
                 hem_extend=.09, hem_extend_below=.9, hem_falloff=16),
-        Garment("socks", "socks", ease=.0065, smooth=5, lip=.004, extend=.018),
+        # owner, 6 Dec: eFootball's and FC 25's socks come up to just under the knee; ours stopped 13 cm below it
+        Garment("socks", "socks", ease=.0065, smooth=5, lip=.004, extend=.018, top_extend=.09, top_extend_above=.3,
+                hem_falloff=12),
         Garment("boots", "boots", ease=.004, smooth=400, lip=.004, flat_sole=True, body_clearance=0),
     ]
 
@@ -415,7 +419,9 @@ def cut_garment(src, g, tuck_y=None, body=None):
     Vsrc = V.copy()
     for lp in loops:
         o, n = hem_plane(V[lp], centre)
-        o = o + n * (g.extend + (g.hem_extend if g.hem_extend and V[lp, 1].mean() < g.hem_extend_below else 0.0))
+        ym = V[lp, 1].mean()
+        o = o + n * (g.extend + (g.hem_extend if g.hem_extend and ym < g.hem_extend_below else 0.0)
+                     + (g.top_extend if g.top_extend and ym > g.top_extend_above else 0.0))
         # the snapped hem pulls its neighbours along so the last row of faces does not fold
         V[lp] -= ((V[lp] - o) @ n)[:, None] * n
         c0 = V[lp].mean(0)
