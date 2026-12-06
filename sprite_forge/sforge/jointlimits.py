@@ -1,0 +1,136 @@
+"""Anatomical joint limits on a GLB's clips (v11.53).
+
+Video-pose sources (broadcast tracking, stock footage) see no toes: the foot follows the shin, and the ankle
+reaches 80-130 degrees of plantar flexion in a jog - a ballet point that reads as a deformed foot at broadcast
+distance (Arena FC, owner 6 Dec 2026). Studio mocap stays within about 40 degrees.
+
+`clamp_rotations(glb, limits)` clamps each listed node's local rotation, per key, in place: the rotation as
+intrinsic XYZ Euler angles relative to the node's rest rotation, each axis to its (lo, hi) degrees. Positions are
+untouched (the ankle stays where the clip put it, so foot plants and motion features do not move); only the
+foot's own orientation changes.
+
+    from sforge import jointlimits as JL
+    JL.clamp_rotations("player.glb", JL.ANKLE_LIMITS)
+"""
+from __future__ import annotations
+
+import json
+import struct
+
+import numpy as np
+
+# degrees about the foot's own axes (MakeHuman / Arena rig: X across the ankle, toes along +Z).
+# Negative X points the toes down (plantar flexion). A run reaches ~30 down / 20 up; an instep kick ~55 down.
+ANKLE_LIMITS = {
+    "LFoot": {"x": (-55.0, 25.0), "y": (-25.0, 25.0), "z": (-20.0, 20.0)},
+    "RFoot": {"x": (-55.0, 25.0), "y": (-25.0, 25.0), "z": (-20.0, 20.0)},
+}
+# locomotion and everything that is not a strike of the ball: a running stride points the toes ~30 degrees down
+ANKLE_LIMITS_GAIT = {k: dict(v, x=(-35.0, 25.0)) for k, v in ANKLE_LIMITS.items()}
+STRIKE_WORDS = ("shot", "shoot", "kick", "pass", "cross", "volley", "lofted", "clearance", "strike", "chip", "bicycle",
+                "trivela", "rabona", "scorpion", "toe_lift", "rainbow", "punt", "through_ball", "flick", "dive")
+
+
+def is_strike(clip):
+    """a clip whose foot may point like an instep kick (ANKLE_LIMITS); the rest take ANKLE_LIMITS_GAIT"""
+    return any(w in clip for w in STRIKE_WORDS)
+
+
+def _chunks(data):
+    ln = struct.unpack_from("<I", data, 8)[0]
+    o, js, bin_off, bin_len = 12, None, None, 0
+    while o < ln:
+        cl, ct = struct.unpack_from("<II", data, o)
+        if ct == 0x4E4F534A:
+            js = json.loads(data[o + 8:o + 8 + cl].decode("utf-8").rstrip(" \0"))
+        elif ct == 0x004E4942:
+            bin_off, bin_len = o + 8, cl
+        o += 8 + cl
+    return js, bin_off
+
+
+def _quat_to_mat(q):
+    x, y, z, w = q.T
+    return np.stack([
+        np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], -1),
+        np.stack([2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], -1),
+        np.stack([2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1)], -2)
+
+
+def clamp_quats(q, rest, lim):
+    """q (N, 4) xyzw local rotations -> clamped, relative to rest (4,) xyzw. -> (new q, max correction deg)"""
+    from scipy.spatial.transform import Rotation as R
+    r0 = R.from_quat(rest)
+    rel = r0.inv() * R.from_quat(q)
+    e = rel.as_euler("xyz", degrees=True)
+    e2 = e.copy()
+    for k, ax in enumerate("xyz"):
+        if ax in lim:
+            e2[:, k] = np.clip(e[:, k], *lim[ax])
+    out = (r0 * R.from_euler("xyz", e2, degrees=True)).as_quat()
+    out *= np.sign((out * q).sum(1, keepdims=True) + 1e-12)          # keep each key's hemisphere: no flips between keys
+    corr = np.degrees((R.from_quat(out).inv() * R.from_quat(q)).magnitude())
+    return out.astype(np.float32), float(corr.max()) if len(corr) else 0.0
+
+
+def clamp_rotations(path, limits=ANKLE_LIMITS, log=print, only=None):
+    """Clamp every animation's rotation keys of the named nodes, in place. -> {clip: max correction in degrees}
+    for the clips that changed. `only`: a predicate on the clip name."""
+    data = bytearray(open(path, "rb").read())
+    j, bo = _chunks(bytes(data))
+    names = {i: n.get("name") for i, n in enumerate(j["nodes"])}
+    done, report = set(), {}
+    for a in j.get("animations", []):
+        if only is not None and not only(a.get("name", "")):
+            continue
+        for ch in a["channels"]:
+            nd = ch["target"].get("node")
+            if ch["target"]["path"] != "rotation" or names.get(nd) not in limits:
+                continue
+            acc_i = a["samplers"][ch["sampler"]]["output"]
+            acc = j["accessors"][acc_i]
+            if acc["componentType"] != 5126:
+                raise ValueError("jointlimits: %s rotation keys are not float" % a.get("name"))
+            if acc_i in done:
+                continue
+            bv = j["bufferViews"][acc["bufferView"]]
+            off = bo + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            stride = bv.get("byteStride", 16)
+            if stride != 16:
+                raise ValueError("jointlimits: strided rotation keys")
+            q = np.frombuffer(bytes(data[off:off + 16 * acc["count"]]), np.float32).reshape(-1, 4).astype(np.float64)
+            rest = np.array(j["nodes"][nd].get("rotation", [0, 0, 0, 1]), float)
+            q2, corr = clamp_quats(q, rest, limits[names[nd]])
+            if corr > 1e-3:
+                data[off:off + 16 * acc["count"]] = q2.tobytes()
+                report[a.get("name", "?")] = max(report.get(a.get("name", "?"), 0.0), corr)
+            done.add(acc_i)
+    open(path, "wb").write(bytes(data))
+    if log:
+        log("jointlimits: %d of %d clips clamped (%s), largest correction %.0f deg" % (
+            len(report), len(j.get("animations", [])), ", ".join(sorted(limits)), max(report.values(), default=0)))
+    return report
+
+
+def clamp_rig_json(path, limits=ANKLE_LIMITS, rest=None, log=print, only=None):
+    """The same limits on a flat rig JSON (Arena's soccer_rig.json: clips[name].bones[bone].r = flat xyzw keys)."""
+    d = json.load(open(path))
+    rest = rest or {}
+    n = 0
+    for name, c in d.get("clips", {}).items():
+        if only is not None and not only(name):
+            continue
+        for bone, lim in limits.items():
+            b = c.get("bones", {}).get(bone)
+            if not b or "r" not in b:
+                continue
+            q = np.array(b["r"], float).reshape(-1, 4)
+            q2, corr = clamp_quats(q, np.array(rest.get(bone, [0, 0, 0, 1]), float), lim)
+            if corr > 1e-3:
+                b["r"] = [round(float(x), 4) for x in q2.reshape(-1)]      # the rig JSON keeps 4 decimals
+                n += 1
+    with open(path, "w") as f:
+        json.dump(d, f, separators=(",", ":"))
+    if log:
+        log("jointlimits: %s - %d bone tracks clamped" % (path, n))
+    return n

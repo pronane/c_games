@@ -39,5 +39,22 @@ rec("provenance: synthetic, the model and its licence, seed, prompt, commercial 
     r["source"] == "synthetic" and r["generator"] == SP.MODEL and r["generator_licence"] == SP.MODEL_LICENCE
     and r["seed"] == people[0]["seed"] and r["ml_training"] == "yes" and r["redistribution"] == "yes"
     and r["likeness"].startswith("none"))
+# v11.53 athletic bodies: head kept, height clamped, the rest within BODY_CAP of the template
+import numpy as np  # noqa: E402
+rng = np.random.default_rng(1)
+Vt = np.c_[rng.uniform(-.2, .2, 400), np.linspace(0, 1.76, 400), rng.uniform(-.1, .1, 400)]
+J = np.zeros((400, 4), int); W = np.zeros((400, 4)); W[:, 0] = 1
+J[Vt[:, 1] > 1.5, 0] = 1                                   # joint 1 = head
+disp = np.zeros_like(Vt); disp[:, 2] += .08 * (Vt[:, 1] < 1.2)   # a belly 8 cm deep below the chest
+disp[Vt[:, 1] > 1.5, 0] += .01                              # the person's face
+disp[:, 1] += Vt[:, 1] * .15                                # a 2.02 m person
+d2 = SP.athletic_disp(Vt, disp, J, W, ["pelvis", "head"])
+V2 = Vt + d2
+body = Vt[:, 1] < 1.5
+base = Vt * (SP.ATHLETE_HEIGHT[1] / 1.76)
+rec("athletic body: height clamped to the squad range, belly capped, the head the person's own",
+    np.abs(V2[body] - base[body]).max() <= SP.BODY_CAP + 1e-6 and np.allclose(V2[~body], (Vt + disp)[~body], atol=1e-5)
+    and np.abs(disp[body] - (base[body] - Vt[body])).max() > .05,
+    "body off template %.3f m" % np.abs(V2[body] - base[body]).max())
 print("%d failed" % fails)
 sys.exit(1 if fails else 0)

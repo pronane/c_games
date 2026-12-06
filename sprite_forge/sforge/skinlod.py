@@ -38,6 +38,9 @@ LOD_PLAN = {
     "keep_full": ("eyes",),
     # the shirt is what the camera sees most: it keeps more of its shape than the ratio says
     "min_ratio": {"jersey": (0.5, 0.35), "shorts": (0.5, 0.35)},
+    # skin this close to an opening of the layer above keeps full detail (unless the opening is loose, below)
+    "keep_near_opening": .05,
+    "loose_legs": ("shorts",),  # garments whose leg openings hang loose: no detail band under their hems
     # a coarse garment's flat faces cut chords inside its curved original: stand it off a little (m)
     "inflate": {"jersey": (.0012, .0028), "shorts": (.0012, .0028), "socks": (.001, .0025),
                 "sleeves": (.001, .0025), "gloves": (.001, .002), "boots": (.0008, .0015)},                       # few triangles, and the silhouette of an eye matters
@@ -272,9 +275,17 @@ def lod_parts(parts, plan=None, log=lambda *a: None):
             log("  lod %-10s hidden faces cut: %d -> %d" % (name, n0, len(p.F)))
             # what sits just inside an opening of the layer above keeps its full detail, or a coarse
             # level pokes out at the sock tops and the waistband
-            BV = np.concatenate([o.V[_boundary(o.V, o.F)] for o in outers])
+            # (v11.53) a loose leg opening (the shorts' legs hang ~3 cm off the thigh, owner 6 Dec) cannot be poked
+            # through: no full-detail band under it - that band alone cost LOD2 2k body triangles
+            BV = []
+            for o in outers:
+                ob = o.V[_boundary(o.V, o.F)]
+                if any(str(o.name).endswith(n) for n in plan.get("loose_legs", ())):
+                    ob = ob[ob[:, 1] > o.V[:, 1].mean()]               # the waistband stays, the leg hems go
+                BV.append(ob)
+            BV = np.concatenate(BV) if BV else np.zeros((0, 3))
             keep = np.zeros(len(p.V), bool)
-            for a in range(0, len(p.V), 1024):
+            for a in (range(0, len(p.V), 1024) if len(BV) else ()):
                 keep[a:a + 1024] = ((p.V[a:a + 1024, None] - BV[None]) ** 2).sum(-1).min(1) < plan.get("keep_near_opening", .05) ** 2
         levels = []
         for k, r in enumerate(plan["ratios"], start=1):

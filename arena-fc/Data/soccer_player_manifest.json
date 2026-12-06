@@ -12673,8 +12673,8 @@
   "web_glb": "models/soccer_player_web.glb",
   "boot_prop": "meshy",
   "budgets": {
-   "desktop_mb": 100.6,
-   "web_mb": 24.8,
+   "desktop_mb": 100.0,
+   "web_mb": 24.5,
    "lod0_tris_max": 43343
   }
  }

@@ -38,6 +38,7 @@ uniform float normal_strength = 1.0;
 uniform float vibrance = 1.0;
 uniform float rim_scale = 1.0;
 uniform float normal_far = 1.0;
+uniform float albedo_scale = 1.0;   // QA / look: real cloth whites sit near 0.8 albedo, not 1.0
 
 uniform vec3 primary : source_color = vec3(0.84, 0.15, 0.24);
 uniform vec3 secondary : source_color = vec3(1.0);
@@ -192,6 +193,7 @@ void fragment() {
 	col *= 1.0 - wet * 0.22;
 	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
 	col = clamp(mix(vec3(luma), col, vibrance), 0.0, 1.0);
+	col *= albedo_scale;
 	ALBEDO = col;
 	if (use_maps) {
 		AO = orm.r;
