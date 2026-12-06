@@ -500,7 +500,7 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
         p = parts.get(name)
         if p is None:
             continue
-        V = T.follow_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V)), nbody, cap, J=p.J, W=p.W)
+        V = T.follow_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V))[0], nbody, cap, J=p.J, W=p.W)
         parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
     # skin image: the template's, tinted, the face from the build
     j, buf = read_glb(squad_glb)
