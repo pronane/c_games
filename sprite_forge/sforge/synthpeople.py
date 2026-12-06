@@ -327,6 +327,7 @@ HAIR_TEMPLATE = {"short": "v0", "textured": "v1", "fade": "v1", "slicked": "v0",
                  "buzz": "v4", "shaved": "v4", "cornrows": "v4", "tied": "v3"}
 SKIN_BASE = "v0"            # the fairest squad skin: every tone is reached by darkening it (brightening a dark one clips)
 FACE_BLEND_BAND = .03
+SKIN_HUE_GAIN = .08          # the tint's channels stay within 8% of its mean gain
 EYE_MATERIAL = {"brown": "eyes_brown", "dark brown": "eyes_brown", "hazel": "eyes_brownlight", "green": "eyes_green",
                 "blue": "eyes_blue", "grey": "eyes_grey"}
 HAIR_RGB = {"black": (22, 18, 16), "dark brown": (45, 32, 24), "brown": (70, 48, 32), "light brown": (100, 72, 48),
@@ -425,6 +426,9 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
     mb[ok] = (bc[ok] * band[bm.F[tid[ok]]]).sum(1)
     sel = mb > .8
     gain = np.clip(np.median(b[sel], 0) / (np.median(a[sel], 0) + 1e-6), .2, 3.0) if sel.sum() > 100 else np.ones(3)
+    # a skin tone is a brightness and a little hue: the base is already skin, so the gain may shift its hue at most
+    # SKIN_HUE_GAIN either way (a grey-lit reference made v9 green-grey: R .78, B 1.21)
+    gain = gain.mean() * np.clip(gain / gain.mean(), 1 - SKIN_HUE_GAIN, 1 + SKIN_HUE_GAIN)
     base = a * gain
     # the scalp: the base skin's painted hair is one person's; a shaved head is skin, any other the person's hair colour
     if person is not None:
