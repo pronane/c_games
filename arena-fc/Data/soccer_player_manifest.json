@@ -8369,6 +8369,282 @@
    }
   },
   {
+   "name": "soccer_sc_win_ball_02",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_02",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     8,
+     17,
+     24,
+     30,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_03",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_03",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     10,
+     18,
+     26,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_04",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_04",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     4,
+     12,
+     22,
+     30,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_05",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_05",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     6,
+     11,
+     26,
+     37
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_06",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_06",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     1,
+     10,
+     18,
+     26,
+     35
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_07",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_07",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     2,
+     11,
+     22,
+     29,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_08",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_08",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     2,
+     13,
+     24,
+     29,
+     31
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_09",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_09",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     10,
+     12,
+     14,
+     20,
+     24,
+     29,
+     29,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_10",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_10",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     4,
+     8,
+     13,
+     17,
+     29,
+     31,
+     32
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_11",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_11",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     7,
+     17,
+     25,
+     32,
+     32,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_12",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_12",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     1,
+     10,
+     22,
+     29,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_13",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_13",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     5,
+     18,
+     26,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_win_ball_14",
+   "loop": false,
+   "category": "Defence",
+   "source": "mocap:sc_win_ball_14",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.571,
+    "footsteps": [
+     4,
+     11,
+     19,
+     28,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
    "name": "soccer_sc_pass_01",
    "loop": false,
    "category": "Ball",
@@ -8410,6 +8686,327 @@
    }
   },
   {
+   "name": "soccer_sc_pass_03",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_03",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 17,
+    "ball_contact_frac": 0.378,
+    "footsteps": [
+     7,
+     19,
+     26,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_04",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_04",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 29,
+    "ball_contact_frac": 0.649,
+    "footsteps": [
+     1,
+     15,
+     25,
+     32,
+     33
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_05",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_05",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 23,
+    "ball_contact_frac": 0.513,
+    "footsteps": [
+     6,
+     17,
+     24,
+     32
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_06",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_06",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 21,
+    "ball_contact_frac": 0.486,
+    "footsteps": [
+     5,
+     8,
+     12,
+     17,
+     24,
+     25,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_07",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_07",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 26,
+    "ball_contact_frac": 0.595,
+    "footsteps": [
+     2,
+     6,
+     13,
+     17,
+     23,
+     29,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_08",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_08",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 25,
+    "ball_contact_frac": 0.568,
+    "footsteps": [
+     6,
+     14,
+     21,
+     29,
+     30,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_09",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_09",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 30,
+    "ball_contact_frac": 0.676,
+    "footsteps": [
+     5,
+     12,
+     21,
+     29
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_10",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_10",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 27,
+    "ball_contact_frac": 0.622,
+    "footsteps": [
+     7,
+     19,
+     26,
+     39
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_11",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_11",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 27,
+    "ball_contact_frac": 0.622,
+    "footsteps": [
+     6,
+     13,
+     21,
+     29,
+     37
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_12",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_12",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 27,
+    "ball_contact_frac": 0.622,
+    "footsteps": [
+     12,
+     23,
+     34,
+     37
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_13",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_13",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 19,
+    "ball_contact_frac": 0.432,
+    "footsteps": [
+     1,
+     8,
+     14,
+     20,
+     29,
+     33
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_14",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_14",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 27,
+    "ball_contact_frac": 0.622,
+    "footsteps": [
+     2,
+     8,
+     14,
+     24,
+     30,
+     32,
+     40,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_15",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_15",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 27,
+    "ball_contact_frac": 0.622,
+    "footsteps": [
+     1,
+     7,
+     15,
+     21,
+     26,
+     39
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_16",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_16",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 31,
+    "ball_contact_frac": 0.703,
+    "footsteps": [
+     12,
+     23,
+     27,
+     33,
+     33,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_17",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_17",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 27,
+    "ball_contact_frac": 0.622,
+    "footsteps": [
+     10,
+     17,
+     24,
+     29,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
    "name": "soccer_sc_receive_01",
    "loop": false,
    "category": "Ball",
@@ -8425,26 +9022,6 @@
      20,
      30,
      37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_03",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_03",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 17,
-    "ball_contact_frac": 0.378,
-    "footsteps": [
-     7,
-     19,
-     26,
-     38
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -8492,48 +9069,67 @@
    }
   },
   {
-   "name": "soccer_sc_carry_01",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_01",
-   "frames": 20,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     7,
-     17
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_04",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_04",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 23,
-    "ball_contact_frac": 0.513,
-    "footsteps": [
-     6,
-     17,
-     24,
-     32
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_receive_04",
    "loop": false,
    "category": "Ball",
    "source": "mocap:sc_receive_04",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 18,
+    "ball_contact_frac": 0.429,
+    "footsteps": [
+     18,
+     34,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_receive_05",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_receive_05",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 18,
+    "ball_contact_frac": 0.429,
+    "footsteps": [
+     7,
+     18,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_receive_06",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_receive_06",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 18,
+    "ball_contact_frac": 0.429,
+    "footsteps": [
+     12,
+     25,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_receive_07",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_receive_07",
    "frames": 43,
    "fps": 30.0,
    "events": {
@@ -8551,131 +9147,10 @@
    }
   },
   {
-   "name": "soccer_sc_pass_05",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_05",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
-    "footsteps": [
-     1,
-     15,
-     25,
-     32,
-     33
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_05",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_05",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     12,
-     25,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_06",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_06",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     7,
-     18,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_07",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_07",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     18,
-     34,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_06",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_06",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     7,
-     19,
-     26,
-     39
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_receive_08",
    "loop": false,
    "category": "Ball",
    "source": "mocap:sc_receive_08",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     6,
-     13,
-     16,
-     22,
-     26,
-     32,
-     41
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_09",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_09",
    "frames": 43,
    "fps": 30.0,
    "events": {
@@ -8693,10 +9168,10 @@
    }
   },
   {
-   "name": "soccer_sc_receive_10",
+   "name": "soccer_sc_receive_09",
    "loop": false,
    "category": "Ball",
-   "source": "mocap:sc_receive_10",
+   "source": "mocap:sc_receive_09",
    "frames": 43,
    "fps": 30.0,
    "events": {
@@ -8709,6 +9184,29 @@
      19,
      25,
      34
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_receive_10",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_receive_10",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 18,
+    "ball_contact_frac": 0.429,
+    "footsteps": [
+     6,
+     13,
+     16,
+     22,
+     26,
+     32,
+     41
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -8735,156 +9233,6 @@
    }
   },
   {
-   "name": "soccer_sc_pass_07",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_07",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 21,
-    "ball_contact_frac": 0.486,
-    "footsteps": [
-     5,
-     8,
-     12,
-     17,
-     24,
-     25,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_02",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_02",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     8,
-     17,
-     24,
-     30,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_08",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_08",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     6,
-     13,
-     21,
-     29,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_09",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_09",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 26,
-    "ball_contact_frac": 0.595,
-    "footsteps": [
-     2,
-     6,
-     13,
-     17,
-     23,
-     29,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_10",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_10",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     12,
-     23,
-     34,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_11",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_11",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 25,
-    "ball_contact_frac": 0.568,
-    "footsteps": [
-     6,
-     14,
-     21,
-     29,
-     30,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_12",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_12",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     5,
-     12,
-     21,
-     29
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_receive_12",
    "loop": false,
    "category": "Ball",
@@ -8895,56 +9243,13 @@
     "ball_contact": 18,
     "ball_contact_frac": 0.429,
     "footsteps": [
-     8,
-     18,
-     28,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_13",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_13",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.703,
-    "footsteps": [
-     12,
-     23,
-     27,
-     33,
-     33,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_14",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_14",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     2,
+     4,
      8,
      14,
+     17,
      24,
      30,
-     32,
-     40,
-     40
+     36
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -8961,13 +9266,10 @@
     "ball_contact": 18,
     "ball_contact_frac": 0.429,
     "footsteps": [
-     4,
-     8,
-     14,
-     17,
-     24,
-     30,
-     36
+     2,
+     7,
+     19,
+     32
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -8984,10 +9286,10 @@
     "ball_contact": 18,
     "ball_contact_frac": 0.429,
     "footsteps": [
-     2,
-     7,
-     19,
-     32
+     8,
+     18,
+     28,
+     38
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -9004,13 +9306,13 @@
     "ball_contact": 18,
     "ball_contact_frac": 0.429,
     "footsteps": [
+     4,
      10,
      12,
      16,
-     19,
-     29,
-     30,
-     32
+     17,
+     24,
+     37
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -9027,13 +9329,13 @@
     "ball_contact": 18,
     "ball_contact_frac": 0.429,
     "footsteps": [
-     4,
      10,
      12,
      16,
-     17,
-     24,
-     37
+     19,
+     29,
+     30,
+     32
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -9061,251 +9363,18 @@
    }
   },
   {
-   "name": "soccer_sc_pass_15",
-   "loop": false,
+   "name": "soccer_sc_carry_01",
+   "loop": true,
    "category": "Ball",
-   "source": "mocap:sc_pass_15",
-   "frames": 45,
+   "source": "mocap:sc_carry_01",
+   "frames": 20,
    "fps": 30.0,
    "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
     "footsteps": [
-     1,
      7,
-     15,
-     21,
-     26,
-     39
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_16",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_16",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 19,
-    "ball_contact_frac": 0.432,
-    "footsteps": [
-     1,
-     8,
-     14,
-     20,
-     29,
-     33
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_03",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_03",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     10,
-     18,
-     26,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_18",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_18",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     13,
-     18,
-     24,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_19",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_19",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     6,
-     14,
-     22,
-     35
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_17",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_17",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 25,
-    "ball_contact_frac": 0.568,
-    "footsteps": [
-     11,
-     19,
-     19,
-     26,
-     32
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_18",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_18",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     10,
-     17,
-     24,
-     29,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_20",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_20",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     4,
-     13,
-     23,
-     32,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_21",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_21",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     10,
-     18,
-     25,
-     35,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_04",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_04",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     4,
-     12,
-     22,
-     30,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_22",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_22",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     1,
-     14,
-     17,
-     32
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_19",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_19",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 26,
-    "ball_contact_frac": 0.595,
-    "footsteps": [
-     6,
-     13,
-     21,
-     27,
-     27,
-     37
+     17
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -9330,717 +9399,10 @@
    }
   },
   {
-   "name": "soccer_sc_receive_23",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_23",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     4,
-     5,
-     10,
-     14,
-     19,
-     22,
-     25,
-     34,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_24",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_24",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     5,
-     7,
-     19,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_20",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_20",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
-    "footsteps": [
-     6,
-     10,
-     21,
-     32
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_25",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_25",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     2,
-     14,
-     23,
-     30,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_26",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_26",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     8,
-     16,
-     23,
-     31,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_high_01",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_high_01",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     7,
-     15,
-     20,
-     30,
-     36,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_21",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_21",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 26,
-    "ball_contact_frac": 0.595,
-    "footsteps": [
-     8,
-     18,
-     29,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_22",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_22",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 25,
-    "ball_contact_frac": 0.568,
-    "footsteps": [
-     7,
-     17,
-     25,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_23",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_23",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     1,
-     12,
-     19,
-     24,
-     29,
-     32,
-     42
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_24",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_24",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.703,
-    "footsteps": [
-     4,
-     10,
-     17,
-     21,
-     29,
-     34,
-     39
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_25",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_25",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     2,
-     8,
-     17,
-     21,
-     29,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_27",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_27",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     6,
-     7,
-     16,
-     23,
-     30,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_26",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_26",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 25,
-    "ball_contact_frac": 0.568,
-    "footsteps": [
-     7,
-     13,
-     21,
-     30,
-     32,
-     34
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_27",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_27",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.405,
-    "footsteps": [
-     10,
-     19,
-     26,
-     27
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_28",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_28",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.54,
-    "footsteps": [
-     6,
-     15,
-     20,
-     25,
-     34,
-     39
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_29",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_29",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 23,
-    "ball_contact_frac": 0.513,
-    "footsteps": [
-     7,
-     11,
-     13,
-     24,
-     31,
-     36,
-     43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_28",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_28",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     2,
-     12,
-     20,
-     29,
-     32,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_30",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_30",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
-    "footsteps": [
-     12,
-     19,
-     23,
-     29,
-     33,
-     43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_29",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_29",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     1,
-     7,
-     14,
-     22,
-     29,
-     35
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_receive_30",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_receive_30",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 18,
-    "ball_contact_frac": 0.429,
-    "footsteps": [
-     4,
-     11,
-     25,
-     28,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_05",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_05",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     2,
-     11,
-     22,
-     29,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_31",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_31",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     11,
-     25,
-     31,
-     31,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_32",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_32",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 23,
-    "ball_contact_frac": 0.513,
-    "footsteps": [
-     2,
-     5,
-     17,
-     24,
-     31,
-     42
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_33",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_33",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
-    "footsteps": [
-     5,
-     13,
-     23,
-     31,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_34",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_34",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 25,
-    "ball_contact_frac": 0.568,
-    "footsteps": [
-     10,
-     12,
-     19,
-     27,
-     30,
-     43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_35",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_35",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 21,
-    "ball_contact_frac": 0.486,
-    "footsteps": [
-     5,
-     14,
-     25,
-     34
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_06",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_06",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     1,
-     10,
-     18,
-     26,
-     35
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_36",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_36",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     1,
-     11,
-     21,
-     31,
-     42
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_07",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_07",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     6,
-     11,
-     26,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_37",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_37",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     2,
-     11,
-     18,
-     24,
-     30,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_38",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_38",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     5,
-     10,
-     11,
-     19,
-     32
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_39",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_39",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 23,
-    "ball_contact_frac": 0.513,
-    "footsteps": [
-     6,
-     15,
-     18,
-     23,
-     25,
-     30,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_carry_03",
    "loop": true,
    "category": "Ball",
    "source": "mocap:sc_carry_03",
-   "frames": 25,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     5,
-     14,
-     22
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_04",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_04",
    "frames": 23,
    "fps": 30.0,
    "events": {
@@ -10056,24 +9418,19 @@
    }
   },
   {
-   "name": "soccer_sc_pass_40",
-   "loop": false,
+   "name": "soccer_sc_carry_04",
+   "loop": true,
    "category": "Ball",
-   "source": "mocap:sc_pass_40",
-   "frames": 45,
+   "source": "mocap:sc_carry_04",
+   "frames": 25,
    "fps": 30.0,
    "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
     "footsteps": [
-     4,
      5,
-     12,
-     15,
-     19,
-     23,
-     26,
-     31
+     14,
+     22
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -10084,7 +9441,7 @@
    "loop": true,
    "category": "Ball",
    "source": "mocap:sc_carry_05",
-   "frames": 19,
+   "frames": 23,
    "fps": 30.0,
    "events": {
     "ball_contact": -1,
@@ -10102,14 +9459,14 @@
    "loop": true,
    "category": "Ball",
    "source": "mocap:sc_carry_06",
-   "frames": 23,
+   "frames": 18,
    "fps": 30.0,
    "events": {
     "ball_contact": -1,
     "ball_contact_frac": -1.0,
     "footsteps": [
      2,
-     11
+     12
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -10120,14 +9477,14 @@
    "loop": true,
    "category": "Ball",
    "source": "mocap:sc_carry_07",
-   "frames": 18,
+   "frames": 19,
    "fps": 30.0,
    "events": {
     "ball_contact": -1,
     "ball_contact_frac": -1.0,
     "footsteps": [
      2,
-     12
+     11
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -10154,53 +9511,6 @@
    }
   },
   {
-   "name": "soccer_sc_win_ball_08",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_08",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     10,
-     12,
-     14,
-     20,
-     24,
-     29,
-     29,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_09",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_09",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     4,
-     8,
-     13,
-     17,
-     29,
-     31,
-     32
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_carry_09",
    "loop": true,
    "category": "Ball",
@@ -10219,73 +9529,10 @@
    }
   },
   {
-   "name": "soccer_sc_win_ball_10",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_10",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     2,
-     13,
-     24,
-     29,
-     31
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_11",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_11",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     7,
-     17,
-     25,
-     32,
-     32,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_carry_10",
    "loop": true,
    "category": "Ball",
    "source": "mocap:sc_carry_10",
-   "frames": 31,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     5,
-     12,
-     19,
-     28
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_11",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_11",
    "frames": 20,
    "fps": 30.0,
    "events": {
@@ -10293,6 +9540,28 @@
     "ball_contact_frac": -1.0,
     "footsteps": [
      10
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_pass_high_01",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_pass_high_01",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 30,
+    "ball_contact_frac": 0.676,
+    "footsteps": [
+     7,
+     15,
+     20,
+     30,
+     36,
+     37
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -10322,420 +9591,6 @@
    }
   },
   {
-   "name": "soccer_sc_carry_12",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_12",
-   "frames": 19,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     4,
-     11
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_13",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_13",
-   "frames": 37,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     5,
-     14,
-     23,
-     31
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_12",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_12",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     5,
-     18,
-     26,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_13",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_13",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     1,
-     10,
-     22,
-     29,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_14",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_14",
-   "frames": 32,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     16,
-     20
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_15",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_15",
-   "frames": 26,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     2,
-     15
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_14",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_14",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     4,
-     12,
-     19,
-     25,
-     32,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_15",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_15",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     4,
-     11,
-     19,
-     28,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_16",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_16",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     7,
-     16,
-     23,
-     29,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_16",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_16",
-   "frames": 31,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     5,
-     12,
-     19,
-     26
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_17",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_17",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     10,
-     17,
-     25,
-     30,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_18",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_18",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     1,
-     11,
-     22,
-     35
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_17",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_17",
-   "frames": 18,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     5
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_18",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_18",
-   "frames": 18,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     6,
-     12
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_19",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_19",
-   "frames": 19,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     7,
-     13
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_19",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_19",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     8,
-     17,
-     25,
-     28,
-     34
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_20",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_20",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     7,
-     14,
-     17,
-     20,
-     34,
-     35
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_20",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_20",
-   "frames": 21,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     1,
-     12
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_21",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_21",
-   "frames": 21,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     4,
-     12
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_01",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_01",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.476,
-    "footsteps": [
-     5,
-     13,
-     20,
-     23,
-     26,
-     39,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_22",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_22",
-   "frames": 20,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     6,
-     10,
-     17
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_pass_high_03",
    "loop": false,
    "category": "Ball",
@@ -10752,129 +9607,6 @@
      23,
      32,
      34
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_21",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_21",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     1,
-     12,
-     32,
-     35,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_23",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_23",
-   "frames": 26,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     2,
-     18
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_02",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_02",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 32,
-    "ball_contact_frac": 0.643,
-    "footsteps": [
-     7,
-     13,
-     20,
-     29,
-     33,
-     37,
-     44
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_22",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_22",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     1,
-     11,
-     20,
-     29,
-     31,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_win_ball_23",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_23",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     8,
-     12,
-     16,
-     24,
-     25,
-     35
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_carry_24",
-   "loop": true,
-   "category": "Ball",
-   "source": "mocap:sc_carry_24",
-   "frames": 18,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     16
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -10905,27 +9637,6 @@
    }
   },
   {
-   "name": "soccer_sc_win_ball_24",
-   "loop": false,
-   "category": "Defence",
-   "source": "mocap:sc_win_ball_24",
-   "frames": 43,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.571,
-    "footsteps": [
-     6,
-     22,
-     22,
-     30,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_pass_high_05",
    "loop": false,
    "category": "Ball",
@@ -10941,27 +9652,6 @@
      29,
      32,
      38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_03",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_03",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.476,
-    "footsteps": [
-     7,
-     18,
-     38,
-     40,
-     44
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -11004,52 +9694,6 @@
      24,
      34,
      43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_04",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_04",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 32,
-    "ball_contact_frac": 0.643,
-    "footsteps": [
-     6,
-     11,
-     18,
-     26,
-     33,
-     34,
-     36,
-     39
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_clearance_01",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_01",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.703,
-    "footsteps": [
-     5,
-     12,
-     19,
-     26,
-     36,
-     38
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -11100,29 +9744,6 @@
    }
   },
   {
-   "name": "soccer_sc_clearance_02",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_02",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 25,
-    "ball_contact_frac": 0.568,
-    "footsteps": [
-     7,
-     15,
-     17,
-     18,
-     20,
-     29,
-     39
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_pass_high_10",
    "loop": false,
    "category": "Ball",
@@ -11144,25 +9765,91 @@
    }
   },
   {
-   "name": "soccer_sc_pass_high_11",
+   "name": "soccer_sc_shot_01",
    "loop": false,
    "category": "Ball",
-   "source": "mocap:sc_pass_high_11",
-   "frames": 45,
+   "source": "mocap:sc_shot_01",
+   "frames": 51,
    "fps": 30.0,
    "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
+    "ball_contact": 24,
+    "ball_contact_frac": 0.476,
     "footsteps": [
-     2,
-     8,
-     14,
-     21,
+     5,
+     13,
+     20,
+     23,
      26,
-     33,
+     39,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_shot_02",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_shot_02",
+   "frames": 51,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 32,
+    "ball_contact_frac": 0.643,
+    "footsteps": [
+     7,
+     13,
+     20,
+     29,
      33,
      37,
-     42
+     44
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_shot_03",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_shot_03",
+   "frames": 51,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.476,
+    "footsteps": [
+     7,
+     18,
+     38,
+     40,
+     44
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_shot_04",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_shot_04",
+   "frames": 51,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 32,
+    "ball_contact_frac": 0.643,
+    "footsteps": [
+     6,
+     11,
+     18,
+     26,
+     33,
+     34,
+     36,
+     39
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -11187,142 +9874,6 @@
      32,
      37,
      46
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_high_12",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_high_12",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.703,
-    "footsteps": [
-     11,
-     15,
-     25,
-     34,
-     43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_high_13",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_high_13",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     14,
-     23,
-     31,
-     32,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_high_14",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_high_14",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     4,
-     8,
-     15,
-     21,
-     23,
-     32,
-     32,
-     40,
-     42
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_high_15",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_high_15",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 27,
-    "ball_contact_frac": 0.622,
-    "footsteps": [
-     4,
-     11,
-     15,
-     20,
-     26,
-     30,
-     36,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_clearance_03",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_03",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     2,
-     6,
-     15,
-     23,
-     34,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_pass_high_16",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_pass_high_16",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.54,
-    "footsteps": [
-     4,
-     12,
-     20,
-     24,
-     25,
-     30,
-     39
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -11376,29 +9927,6 @@
    }
   },
   {
-   "name": "soccer_sc_clearance_04",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_04",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
-    "footsteps": [
-     1,
-     10,
-     17,
-     21,
-     29,
-     36,
-     40
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_shot_08",
    "loop": false,
    "category": "Ball",
@@ -11422,48 +9950,6 @@
    }
   },
   {
-   "name": "soccer_sc_clearance_05",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_05",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     8,
-     14,
-     21,
-     32,
-     37
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_clearance_06",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_06",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 29,
-    "ball_contact_frac": 0.649,
-    "footsteps": [
-     13,
-     17,
-     21,
-     31,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_shot_09",
    "loop": false,
    "category": "Ball",
@@ -11480,78 +9966,6 @@
      33,
      45,
      45
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_clearance_07",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_07",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     6,
-     13,
-     18,
-     20,
-     25,
-     27,
-     31,
-     34,
-     36
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_clearance_08",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_08",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 26,
-    "ball_contact_frac": 0.595,
-    "footsteps": [
-     4,
-     10,
-     15,
-     20,
-     26,
-     30,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_clearance_09",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_09",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.54,
-    "footsteps": [
-     5,
-     6,
-     17,
-     25,
-     31,
-     32,
-     38,
-     43
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -11627,55 +10041,10 @@
    }
   },
   {
-   "name": "soccer_sc_clearance_10",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_10",
-   "frames": 45,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 30,
-    "ball_contact_frac": 0.676,
-    "footsteps": [
-     6,
-     13,
-     20,
-     31,
-     38
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_sc_shot_13",
    "loop": false,
    "category": "Ball",
    "source": "mocap:sc_shot_13",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 35,
-    "ball_contact_frac": 0.691,
-    "footsteps": [
-     5,
-     7,
-     14,
-     29,
-     37,
-     39,
-     45,
-     46
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_14",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_14",
    "frames": 51,
    "fps": 30.0,
    "events": {
@@ -11692,6 +10061,30 @@
      39,
      46,
      48
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_shot_14",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_shot_14",
+   "frames": 51,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 35,
+    "ball_contact_frac": 0.691,
+    "footsteps": [
+     5,
+     7,
+     14,
+     29,
+     37,
+     39,
+     45,
+     46
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -11729,29 +10122,6 @@
    "frames": 51,
    "fps": 30.0,
    "events": {
-    "ball_contact": 35,
-    "ball_contact_frac": 0.691,
-    "footsteps": [
-     2,
-     11,
-     18,
-     25,
-     33,
-     39,
-     48
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_17",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_17",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
     "ball_contact": 26,
     "ball_contact_frac": 0.524,
     "footsteps": [
@@ -11770,118 +10140,67 @@
    }
   },
   {
-   "name": "soccer_sc_shot_18",
+   "name": "soccer_sc_shot_17",
    "loop": false,
    "category": "Ball",
-   "source": "mocap:sc_shot_18",
+   "source": "mocap:sc_shot_17",
    "frames": 51,
    "fps": 30.0,
    "events": {
-    "ball_contact": 32,
-    "ball_contact_frac": 0.643,
-    "footsteps": [
-     1,
-     13,
-     14,
-     26,
-     30,
-     43,
-     45
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_19",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_19",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 32,
-    "ball_contact_frac": 0.643,
-    "footsteps": [
-     7,
-     7,
-     14,
-     14,
-     20,
-     26,
-     36,
-     38,
-     42,
-     46
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_20",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_20",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.619,
+    "ball_contact": 35,
+    "ball_contact_frac": 0.691,
     "footsteps": [
      2,
-     10,
-     17,
-     24,
-     31,
-     40,
-     45
+     11,
+     18,
+     25,
+     33,
+     39,
+     48
     ],
     "hit_start": -1,
     "hit_end": -1
    }
   },
   {
-   "name": "soccer_sc_shot_21",
+   "name": "soccer_sc_clearance_01",
    "loop": false,
    "category": "Ball",
-   "source": "mocap:sc_shot_21",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 33,
-    "ball_contact_frac": 0.667,
-    "footsteps": [
-     4,
-     13,
-     20,
-     27,
-     34,
-     37,
-     38,
-     45
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_clearance_11",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_clearance_11",
+   "source": "mocap:sc_clearance_01",
    "frames": 45,
    "fps": 30.0,
    "events": {
-    "ball_contact": 26,
-    "ball_contact_frac": 0.595,
+    "ball_contact": 31,
+    "ball_contact_frac": 0.703,
     "footsteps": [
-     6,
+     5,
+     12,
+     19,
+     26,
+     36,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_clearance_02",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_clearance_02",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 25,
+    "ball_contact_frac": 0.568,
+    "footsteps": [
+     7,
      15,
-     24,
-     32,
-     33,
-     39,
+     17,
+     18,
+     20,
+     29,
      39
     ],
     "hit_start": -1,
@@ -11889,21 +10208,64 @@
    }
   },
   {
-   "name": "soccer_sc_clearance_12",
+   "name": "soccer_sc_clearance_03",
    "loop": false,
    "category": "Ball",
-   "source": "mocap:sc_clearance_12",
+   "source": "mocap:sc_clearance_03",
    "frames": 45,
    "fps": 30.0,
    "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.703,
+    "ball_contact": 30,
+    "ball_contact_frac": 0.676,
     "footsteps": [
-     4,
-     7,
-     12,
-     17,
+     2,
+     6,
+     15,
      23,
+     34,
+     36
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_clearance_04",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_clearance_04",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 29,
+    "ball_contact_frac": 0.649,
+    "footsteps": [
+     1,
+     10,
+     17,
+     21,
+     29,
+     36,
+     40
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sc_clearance_05",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:sc_clearance_05",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 30,
+    "ball_contact_frac": 0.676,
+    "footsteps": [
+     8,
+     14,
+     21,
      32,
      37
     ],
@@ -11912,210 +10274,46 @@
    }
   },
   {
-   "name": "soccer_sc_shot_22",
+   "name": "soccer_sc_clearance_06",
    "loop": false,
    "category": "Ball",
-   "source": "mocap:sc_shot_22",
-   "frames": 51,
+   "source": "mocap:sc_clearance_06",
+   "frames": 45,
    "fps": 30.0,
    "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.619,
+    "ball_contact": 29,
+    "ball_contact_frac": 0.649,
     "footsteps": [
-     8,
-     16,
-     19,
-     26,
-     34,
-     38,
-     40,
-     45,
-     48
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_23",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_23",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 33,
-    "ball_contact_frac": 0.667,
-    "footsteps": [
-     2,
-     6,
-     16,
-     21,
-     30,
-     39,
-     39
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_24",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_24",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 33,
-    "ball_contact_frac": 0.667,
-    "footsteps": [
-     8,
-     19,
-     26,
-     37,
-     39,
-     42,
-     43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_25",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_25",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 35,
-    "ball_contact_frac": 0.691,
-    "footsteps": [
-     2,
-     10,
-     17,
-     23,
-     27,
-     37,
-     37,
-     43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_26",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_26",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 35,
-    "ball_contact_frac": 0.691,
-    "footsteps": [
-     12,
-     20,
-     27,
-     34,
-     39,
-     43
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_27",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_27",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 33,
-    "ball_contact_frac": 0.667,
-    "footsteps": [
-     6,
+     13,
      17,
      21,
-     26,
-     33,
-     38,
-     49
+     31,
+     36
     ],
     "hit_start": -1,
     "hit_end": -1
    }
   },
   {
-   "name": "soccer_sc_shot_28",
+   "name": "soccer_sc_clearance_07",
    "loop": false,
    "category": "Ball",
-   "source": "mocap:sc_shot_28",
-   "frames": 51,
+   "source": "mocap:sc_clearance_07",
+   "frames": 45,
    "fps": 30.0,
    "events": {
-    "ball_contact": 20,
-    "ball_contact_frac": 0.405,
+    "ball_contact": 30,
+    "ball_contact_frac": 0.676,
     "footsteps": [
-     8,
-     11,
-     20,
-     20,
-     37,
-     38,
-     45
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_29",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_29",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 31,
-    "ball_contact_frac": 0.619,
-    "footsteps": [
-     7,
-     8,
-     21,
-     23,
-     27,
-     38,
-     39,
-     49
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sc_shot_30",
-   "loop": false,
-   "category": "Ball",
-   "source": "mocap:sc_shot_30",
-   "frames": 51,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": 24,
-    "ball_contact_frac": 0.476,
-    "footsteps": [
-     2,
-     10,
+     6,
+     13,
      18,
+     20,
      25,
      27,
-     37,
-     42
+     31,
+     34,
+     36
     ],
     "hit_start": -1,
     "hit_end": -1
