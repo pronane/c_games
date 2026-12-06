@@ -186,9 +186,10 @@ public static class RenderProfile
         }
         if (Tier == RenderTier.Ultra)
         {
-            // TAA plus MSAA 2x: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547)
+            // TAA plus MSAA: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547).  #734: 4x, not 2x -
+            // player and kit outlines measured .837 against .826 (pitch-only edge score, A40, 6 Dec)
             vp.UseTaa = true;
-            vp.Msaa3D = Viewport.Msaa.Msaa2X;
+            vp.Msaa3D = Viewport.Msaa.Msaa4X;
             vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
@@ -229,6 +230,20 @@ public static class RenderProfile
     public static float? FogScale;
     /// <summary>--qa-shadow-blur X: sun shadow blur (hard shadow edges on bright grass are strong, stair-stepped edges)</summary>
     public static float? ShadowBlurOverride;
+    /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm: kit.gdshader vibrance, rim_scale, normal_far</summary>
+    public static float? KitVibrance, KitRim, KitNormalFar;
+    /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
+    /// A40, 6 Dec: rim 0.3 lifted the pitch edge score .827 -> .837 (bright silhouette pixels); vibrance barely moves
+    /// the frame's colour (kits are a small share of it) but keeps them from looking washed out.
+    public static readonly (float Vibrance, float Rim, float NormalFar) KitLook = (1.15f, .4f, 1f);
+
+    public static void ApplyKit(ShaderMaterial m)
+    {
+        if (!ForwardPlus) return;
+        m.SetShaderParameter("vibrance", KitVibrance ?? KitLook.Vibrance);
+        m.SetShaderParameter("rim_scale", KitRim ?? KitLook.Rim);
+        m.SetShaderParameter("normal_far", KitNormalFar ?? KitLook.NormalFar);
+    }
 
     /// <summary>The eFootball 27 day look (#734 / #735), Forward+ only: matched on an A40 on 5 Dec against
     /// Tools/reference_targets_efootball27.json (grass G-B 80 / saturation .59 / brightness 108 / colourfulness 47

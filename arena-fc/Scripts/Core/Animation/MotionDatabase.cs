@@ -49,11 +49,28 @@ public sealed class MotionDatabase
     public int Dimensions => MotionFeatureLayout.Dimensions;
     public IReadOnlyList<MotionFeatureRow> Rows => _rowView;
 
+    // Search speed-ups (#741, 6 Dec: 92 SkillCorner moves pushed the 22-player matching cost past the +10% budget):
+    // each row's normalised features are worked out once here instead of on every query, and clip ids are
+    // compared as integers.  The arithmetic is the same float operations, so every search picks the same row.
+    private readonly float[] _norm;
+    private readonly int[] _clipIndex;
+    private readonly Dictionary<string, int> _clipIds = new(StringComparer.Ordinal);
+
     private MotionDatabase(MotionFeatureRow[] rows, float[] mean, float[] stdDev, float[] weights)
     {
         _rows = rows;
         _rowView = Array.AsReadOnly(rows);
         _mean = mean; _stdDev = stdDev; _weights = weights;
+        int dims = MotionFeatureLayout.Dimensions;
+        _norm = new float[rows.Length * dims];
+        _clipIndex = new int[rows.Length];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var f = rows[i].FeatureSpan;
+            for (int d = 0; d < dims; d++) _norm[i * dims + d] = (f[d] - mean[d]) / stdDev[d];
+            if (!_clipIds.TryGetValue(rows[i].ClipId, out int ci)) { ci = _clipIds.Count; _clipIds[rows[i].ClipId] = ci; }
+            _clipIndex[i] = ci;
+        }
     }
 
     public MotionFeatureRow GetRow(int index) => _rows[index];
@@ -181,6 +198,11 @@ public sealed class MotionDatabase
         float bestCost = float.PositiveInfinity;
         int bestIndex = -1;
         ReadOnlySpan<float> q = query.Features;
+        int dims = MotionFeatureLayout.Dimensions;
+        Span<float> qn = stackalloc float[dims];
+        for (int d = 0; d < dims; d++) qn[d] = (q[d] - _mean[d]) / _stdDev[d];
+        bool hasCurrent = query.CurrentClipId.Length > 0;
+        int currentClip = hasCurrent && _clipIds.TryGetValue(query.CurrentClipId, out int cc) ? cc : -1;
         for (int rowIndex = 0; rowIndex < _rows.Length; rowIndex++)
         {
             var row = _rows[rowIndex];
@@ -188,16 +210,15 @@ public sealed class MotionDatabase
             if (exactStyle && !string.Equals(row.StyleTag, query.StyleTag, StringComparison.OrdinalIgnoreCase)) continue;
 
             float cost = 0f;
-            for (int d = 0; d < MotionFeatureLayout.Dimensions; d++)
+            int o = rowIndex * dims;
+            for (int d = 0; d < dims; d++)
             {
-                float queryNormalized = (q[d] - _mean[d]) / _stdDev[d];
-                float rowNormalized = (row.FeatureSpan[d] - _mean[d]) / _stdDev[d];
-                float normalizedDelta = queryNormalized - rowNormalized;
+                float normalizedDelta = qn[d] - _norm[o + d];
                 cost += normalizedDelta * normalizedDelta * _weights[d];
             }
-            if (query.CurrentClipId.Length > 0)
+            if (hasCurrent)
             {
-                if (!string.Equals(query.CurrentClipId, row.ClipId, StringComparison.Ordinal))
+                if (_clipIndex[rowIndex] != currentClip)
                     cost += query.SwitchPenalty;
                 else
                     cost += query.TemporalPenalty * CircularDistance(query.CurrentPhase, row.Phase);

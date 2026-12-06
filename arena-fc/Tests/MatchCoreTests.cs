@@ -365,8 +365,8 @@ Check("broadcast camera keeps the play closer in frame",
 var tightBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(5f, 0f, 0f), Vector3.UnitX);
 var spreadBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(35f, 0f, 0f), Vector3.UnitX);
 Check("default camera stays tight in normal play and widens for separated play",
-      tightBroadcast.Fov == 26f && spreadBroadcast.Fov > tightBroadcast.Fov
-      && spreadBroadcast.Fov <= 34.5f,
+      tightBroadcast.Fov == 23f && spreadBroadcast.Fov > tightBroadcast.Fov
+      && spreadBroadcast.Fov <= 31.5f,
       $"tight={tightBroadcast.Fov:F1} wide={spreadBroadcast.Fov:F1}");
 var tactical = BroadcastPlan.Compute(4, ballPos, playerPos, new Vector3(1f, 0f, 0f));
 Check("tactical view keeps a stable -Z screen-up vector", tactical.Up == new Vector3(0f, 0f, -1f));
@@ -375,7 +375,7 @@ for (int m = 0; m < BroadcastPlan.ModeCount; m++)
 {
     var plan = BroadcastPlan.Compute(m, ballPos, playerPos, new Vector3(1f, 0f, 0f));
     if (MathF.Abs(plan.Target.X) > Mx.HalfLength + 15f || MathF.Abs(plan.Target.Z) > Mx.HalfWidth + 23f) bounded = false;
-    if (plan.Fov < 22f || plan.Fov > 75f) bounded = false;    // the broadcast lens is a 26 degree telephoto (#733)
+    if (plan.Fov < 20f || plan.Fov > 75f) bounded = false;    // the broadcast lens is a 23 degree telephoto (#733)
 }
 Check("all camera modes stay inside the stadium bowl with sane FOV", bounded);
 {
@@ -466,7 +466,7 @@ var manifestClips = ClipManifestLoader.Parse(File.ReadAllText("Data/clips/clip_m
 var manifestEngine = new MotionEngine();
 manifestEngine.LoadClips(manifestClips);
 Check("shared Sprite Forge clip manifest loads all 18-bone clips",
-      manifestEngine.ClipCount == 338 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
+      manifestEngine.ClipCount == 374 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
       && runMeta.BoneCount == 18 && runMeta.Loop && runMeta.FootPlantFrames.Length == 2
       && runMeta.FootPlantSides.Length == 2 && runMeta.FootPlantSides[1] == FootSide.Right,
       $"clips={manifestEngine.ClipCount}");

@@ -91,6 +91,12 @@ public partial class Boot : Node3D
         RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         RenderProfile.FogScale = F(Value("--qa-fog"));
         RenderProfile.ShadowBlurOverride = F(Value("--qa-shadow-blur"));
+        if (F(Value("--qa-cam-h")) is float ch) BroadcastPlan.BroadcastHeight = ch;
+        if (F(Value("--qa-cam-back")) is float cb) BroadcastPlan.BroadcastBack = cb;
+        if (F(Value("--qa-cam-fov")) is float cf) BroadcastPlan.BroadcastFov = cf;
+        RenderProfile.KitVibrance = F(Value("--qa-kit-vib"));
+        RenderProfile.KitRim = F(Value("--qa-kit-rim"));
+        RenderProfile.KitNormalFar = F(Value("--qa-kit-nrm"));
         if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
             RenderProfile.GrassOverride = new Color(gr, gg, gb);
         if (Has("--rigshot"))
