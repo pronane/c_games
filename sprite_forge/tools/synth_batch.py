@@ -38,7 +38,7 @@ def select(people, qa, keep):
     for p in ok:
         by_tone.setdefault(p["skin"], []).append(p)
     for v in by_tone.values():
-        v.sort(key=lambda p: abs(qa[p["id"]]["portrait"].get("yaw", 0)))
+        v.sort(key=lambda p: abs((qa[p["id"]]["portrait"] or {}).get("yaw", 0)))
     order = [t for t in SP.SKIN if t in by_tone]
     out = []
     while len(out) < keep and any(by_tone[t] for t in order):
@@ -57,6 +57,7 @@ def main():
     a.add_argument("--workers", type=int, default=4)
     a.add_argument("--steps", type=int, default=40)
     a.add_argument("--skip-gen", action="store_true")
+    a.add_argument("--body-retries", type=int, default=3)
     args = a.parse_args()
     imgs = os.path.join(args.out, "imgs")
     if not args.skip_gen:
@@ -67,8 +68,26 @@ def main():
         por, bod = (os.path.join(imgs, "%s_%s.png" % (p["id"], k)) for k in ("portrait", "body"))
         okp, whyp, np_ = SP.qa_portrait(por)
         okb, whyb, nb = SP.qa_body(bod)
-        qa[p["id"]] = dict(ok=okp and okb, portrait=np_, body=nb, why=whyp + whyb)
+        qa[p["id"]] = dict(ok=okp and okb, portrait=np_ if okp else {}, body=nb, why=whyp + whyb, portrait_why=whyp)
         print("%s %s %s" % (p["id"], "ok " if okp and okb else "NO ", "; ".join(whyp + whyb)), flush=True)
+    # body photos fail far more than portraits (hands on hips, feet cut off: 5 Dec and 6 Dec batches): a person with
+    # a good portrait gets up to --body-retries new body photos on other seeds before they are given up
+    for k in range(1, args.body_retries + 1):
+        redo = [p for p in people if qa[p["id"]]["portrait"] and not qa[p["id"]]["ok"]
+                and not any("face" in w or "black" in w or "jewellery" in w or "mouth" in w or "head" in w
+                            for w in qa[p["id"]]["why"])]
+        if not redo or sum(v["ok"] for v in qa.values()) >= args.keep or args.skip_gen and k == 1 and False:
+            break
+        print("body retry %d: %d people" % (k, len(redo)), flush=True)
+        saved = open(os.path.join(imgs, "people.json")).read()
+        SP.generate([dict(p, seed=p["seed"] + 7919 * k) for p in redo], imgs, steps=args.steps, kinds=("body",))
+        open(os.path.join(imgs, "people.json"), "w").write(saved)        # generate() rewrote it for the subset
+        for p in redo:
+            okb, whyb, nb = SP.qa_body(os.path.join(imgs, p["id"] + "_body.png"))
+            q = qa[p["id"]]
+            q["body"], q["ok"] = nb, okb
+            q["why"] = [w for w in q["why"] if w in q.get("portrait_why", [])] + whyb
+            print("%s retry %d %s %s" % (p["id"], k, "ok " if okb else "NO ", "; ".join(whyb)), flush=True)
     json.dump(qa, open(os.path.join(args.out, "qa.json"), "w"), indent=1, default=float)
     chosen = select(people, qa, args.keep)
     json.dump([p["id"] for p in chosen], open(os.path.join(args.out, "selection.json"), "w"))
