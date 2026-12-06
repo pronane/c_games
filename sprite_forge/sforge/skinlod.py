@@ -38,6 +38,9 @@ LOD_PLAN = {
     "keep_full": ("eyes",),
     # the shirt is what the camera sees most: it keeps more of its shape than the ratio says
     "min_ratio": {"jersey": (0.5, 0.35), "shorts": (0.5, 0.35)},
+    # skin this close to an opening of the layer above keeps full detail (v11.53: 3.5 cm, was 5 - the longer,
+    # looser shorts put a 5 cm band of thigh under the hem and LOD2 kept 7k body triangles instead of 5k)
+    "keep_near_opening": .035,
     # a coarse garment's flat faces cut chords inside its curved original: stand it off a little (m)
     "inflate": {"jersey": (.0012, .0028), "shorts": (.0012, .0028), "socks": (.001, .0025),
                 "sleeves": (.001, .0025), "gloves": (.001, .002), "boots": (.0008, .0015)},                       # few triangles, and the silhouette of an eye matters

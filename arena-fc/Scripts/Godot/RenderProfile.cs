@@ -240,6 +240,8 @@ public static class RenderProfile
     public static float? ShadowOpacityOverride;
     /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm / --qa-kit-alb: kit.gdshader vibrance, rim_scale, normal_far, albedo_scale</summary>
     public static float? KitVibrance, KitRim, KitNormalFar, KitAlbedo;
+    /// <summary>--qa-skin-knee K,S: skin atlases brighter than luminance K are compressed above it by slope S (#735)</summary>
+    public static (float Knee, float Slope)? SkinKnee;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
     /// A40, 6 Dec: rim 0.3 lifted the pitch edge score .827 -> .837 (bright silhouette pixels); vibrance barely moves
     /// the frame's colour (kits are a small share of it) but keeps them from looking washed out.

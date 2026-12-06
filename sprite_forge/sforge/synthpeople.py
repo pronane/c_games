@@ -468,18 +468,11 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
         raise ValueError("synthpeople: %s_body is not MakeHuman's mesh (UV off by %.4f)" % (template, dmax))
     newV = sh.V[idx].astype(np.float32)
     disp = newV - body.V
-    # #736 athletes: a photo fit read loose clothing and soft light as a bust-like chest and a belly; the torso may
-    # grow at most TORSO_CAP (m) outward along the template's own normal.  The kit follows the capped body.
-    jn = _joint_names(squad_glb)
-    torso = {i for i, n in enumerate(jn) if n.split(":")[-1].lower().startswith(TORSO_BONES)}
-    dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
-    tmask = np.isin(dom, sorted(torso))
-    if tmask.any():
-        Nt = body.N[tmask] / np.maximum(np.linalg.norm(body.N[tmask], axis=1, keepdims=True), 1e-9)
-        out = (disp[tmask] * Nt).sum(1)
-        over = np.maximum(out - TORSO_CAP, 0)
-        disp[tmask] -= Nt * over[:, None]
-        newV = (body.V + disp).astype(np.float32)
+    # #736 athletes (owner, 6 Dec: "is the body definition consistent?" - v11 came out with a 32 cm deep waist against
+    # the squad's 19): the photo fit keeps the person's face and head, their height within ATHLETE_HEIGHT, and at
+    # most BODY_CAP of their own shape anywhere else; the rest is the template's athletic body
+    disp = athletic_disp(body.V, disp, body.J, body.W, _joint_names(squad_glb))
+    newV = (body.V + disp).astype(np.float32)
     tree = cKDTree(body.V)
     parts = {}
     for name, p in tpl.items():
@@ -551,8 +544,34 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     return parts, materials, images, info
 
 
-TORSO_BONES = ("spine", "chest", "abdomen", "upperchest")   # skin joints whose outward growth is capped
-TORSO_CAP = .02          # m: the most an athlete's torso may stand out past the template's (#736)
+TORSO_BONES = ("spine", "chest", "abdomen", "upperchest")   # (v11.51; superseded by athletic_disp)
+TORSO_CAP = .02
+ATHLETE_HEIGHT = (1.70, 1.92)     # m: a squad's range (v11.53)
+BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
+HEAD_BONES = ("head", "neck", "face")
+
+
+def athletic_disp(Vt, disp, J, W, joint_names, cap=BODY_CAP, heights=ATHLETE_HEIGHT):
+    """Displacements of a template body (Vt, skinned J/W) towards a photo-fitted person -> the athletic version:
+    the person's height (clamped to `heights`) as a uniform scale of the template from the ground, the head and
+    neck exactly the person's, everywhere else the person's own shape capped at `cap` metres, blended by the head
+    and neck skin weight so the neck has no seam."""
+    import numpy as np
+    newV = Vt + disp
+    ht = float(np.ptp(Vt[:, 1]))
+    hp = float(np.clip(np.ptp(newV[:, 1]), *heights))
+    g = float(Vt[:, 1].min())
+    base = Vt.copy()
+    base[:, 1] -= g
+    base *= hp / ht
+    base[:, 1] += g
+    d = newV - base
+    mag = np.linalg.norm(d, axis=1, keepdims=True)
+    dc = d * np.minimum(1.0, cap / np.maximum(mag, 1e-9))
+    head = np.array([n.split(":")[-1].lower().startswith(HEAD_BONES) for n in joint_names])
+    hw = (W * head[J]).sum(1, keepdims=True)
+    hw = np.clip(hw, 0, 1)
+    return (base + hw * d + (1 - hw) * dc - Vt).astype(np.float32)
 KIT_CAPS = {"jersey": .014, "shorts": .02}    # m: the tailored standoff caps (tailor.soccer_garments)
 
 

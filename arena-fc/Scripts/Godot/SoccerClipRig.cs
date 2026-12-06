@@ -1058,6 +1058,23 @@ public sealed partial class SoccerClipRig : Node3D
                         // the detail layer is a normal map only: multiply leaves the colour atlas untouched
                         mat.DetailBlendMode = BaseMaterial3D.BlendModeEnum.Mul;
                     }
+                    // natural skin in sun (#735; owner, 6 Dec: compare fair with fair): fair skin rendered ~1.7x
+                    // brighter than eFootball's and FC 25's fair players at the same grass brightness. A knee on the
+                    // atlas' own luminance compresses only what is above it - darker skin is left as it is
+                    if (fp && RenderProfile.SkinKnee is (float knee, float slope) && std.AlbedoTexture?.GetImage() is Image sk && !sk.IsEmpty())
+                    {
+                        if (sk.IsCompressed()) sk.Decompress();
+                        sk.Resize(32, 32, Image.Interpolation.Bilinear);
+                        float sum = 0; int cnt = 0;
+                        for (int y = 8; y < 24; y++)
+                            for (int x = 8; x < 24; x++) { var c = sk.GetPixel(x, y); sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++; }
+                        float lum = sum / Math.Max(cnt, 1);
+                        if (lum > knee)
+                        {
+                            float f = (knee + (lum - knee) * slope) / lum;
+                            mat.AlbedoColor = mat.AlbedoColor * new Color(f, f, f, 1f);
+                        }
+                    }
                     if (fp && RenderProfile.Tier >= RenderTier.High)
                     {
                         mat.SubsurfScatterEnabled = true;
