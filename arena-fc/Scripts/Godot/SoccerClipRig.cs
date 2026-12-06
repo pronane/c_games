@@ -422,7 +422,7 @@ public sealed partial class SoccerClipRig : Node3D
 
     /// <summary>The identity a player wears: deterministic from his name and number (the same face every
     /// launch - the GUID Id changed each run), and, when the identities' skin tones are known, among the
-    /// three whose skin is closest to his SkinTone.</summary>
+    /// three (a sixth of a bigger squad) whose skin is closest to his SkinTone.</summary>
     public static string VariantFor(CharacterSpec spec, IReadOnlyList<string> prefixes, IReadOnlyDictionary<string, float>? skinLum)
     {
         if (prefixes.Count == 0) return "";
@@ -433,7 +433,7 @@ public sealed partial class SoccerClipRig : Node3D
         {
             var c = CharacterRig.C(spec.SkinHex);
             float want = .2126f * c.R + .7152f * c.G + .0722f * c.B;
-            pool = prefixes.OrderBy(p => Math.Abs(skinLum[p] - want)).Take(3).OrderBy(p => p, StringComparer.Ordinal).ToList();
+            pool = prefixes.OrderBy(p => Math.Abs(skinLum[p] - want)).Take(Math.Max(3, prefixes.Count / 6)).OrderBy(p => p, StringComparer.Ordinal).ToList();
         }
         return pool[(int)((uint)h % (uint)pool.Count)];
     }
@@ -448,7 +448,7 @@ public sealed partial class SoccerClipRig : Node3D
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (!n.EndsWith("_body") || n.Length < 4) continue;
+            if (!n.EndsWith("_body") || IdentityPrefix(n) is not string pre) continue;
             var mat = mi.Mesh?.SurfaceGetMaterial(0) as BaseMaterial3D;
             var img = mat?.AlbedoTexture?.GetImage();
             if (img == null || img.IsEmpty()) continue;
@@ -462,10 +462,20 @@ public sealed partial class SoccerClipRig : Node3D
                     if (c.A < .5f) continue;
                     sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++;
                 }
-            if (cnt > 0) lum[n[..3]] = sum / cnt;
+            if (cnt > 0) lum[pre] = sum / cnt;
         }
         _skinLum = lum.Count == prefixes.Count ? lum : null;
         return _skinLum;
+    }
+
+    /// <summary>"v12_body" -> "v12_": a squad identity's node prefix (v + digits + underscore), else null.
+    /// Synthetic people (#736) took the squad past nine identities, so the prefix is no longer three characters.</summary>
+    public static string? IdentityPrefix(string node)
+    {
+        if (node.Length < 3 || node[0] != 'v') return null;
+        int i = 1;
+        while (i < node.Length && char.IsDigit(node[i])) i++;
+        return i > 1 && i < node.Length && node[i] == '_' ? node[..(i + 1)] : null;
     }
 
     /// <summary>Realistic GLB: show one identity per player (all ship in the file; hidden ones cost nothing).</summary>
@@ -475,16 +485,16 @@ public sealed partial class SoccerClipRig : Node3D
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (n.Length > 3 && n[0] == 'v' && char.IsDigit(n[1]) && n[2] == '_' && !prefixes.Contains(n[..3])) prefixes.Add(n[..3]);
+            if (IdentityPrefix(n) is string pre && !prefixes.Contains(pre)) prefixes.Add(pre);
         }
-        prefixes.Sort(StringComparer.Ordinal);
+        prefixes.Sort((a, b) => int.Parse(a[1..^1]).CompareTo(int.Parse(b[1..^1])));   // v0_ .. v9_, v10_ ..
         string pick = VariantFor(spec, prefixes, SkinLuminance(prefixes));
         if (pick == "") return;
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (n.Length > 3 && n[0] == 'v' && n[2] == '_')
-                mi.Visible = n.StartsWith(pick) && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
+            if (IdentityPrefix(n) is string pre)
+                mi.Visible = pre == pick && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
         }
         _pick = pick;
         foreach (var mi in _meshes) if (mi.Visible) { Mesh = mi; break; }

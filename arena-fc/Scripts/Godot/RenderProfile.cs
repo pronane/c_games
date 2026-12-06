@@ -179,6 +179,10 @@ public static class RenderProfile
             vp.ScreenSpaceAA = aa.EndsWith("smaa") ? Viewport.ScreenSpaceAAEnum.Smaa : aa.EndsWith("fxaa") ? Viewport.ScreenSpaceAAEnum.Fxaa
                 : Viewport.ScreenSpaceAAEnum.Disabled;
             if (aa == "ssaa15") { vp.UseTaa = true; vp.Msaa3D = Viewport.Msaa.Msaa2X; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; vp.Scaling3DScale = 1.5f; }
+            // clarity runs (owner, 6 Dec: "like a bad stream" - numbers, feet and boots blur next to eFootball's):
+            // FSR 2 at native scale as the AA (sharpened), or 2x supersampling
+            if (aa.StartsWith("fsr2")) { vp.UseTaa = false; vp.Msaa3D = Viewport.Msaa.Disabled; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr2; vp.Scaling3DScale = 1f; vp.FsrSharpness = aa == "fsr2s" ? 0f : .2f; }
+            if (aa == "ssaa2") { vp.UseTaa = false; vp.Msaa3D = Viewport.Msaa.Msaa2X; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; vp.Scaling3DScale = 2f; }
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh);
@@ -212,7 +216,7 @@ public static class RenderProfile
     public static float? ExposureOverride;
     // QA overrides for the eFootball look runs (#734 / #735): one GPU session renders every variant and
     // Tools/reference_metrics.py scores it against Tools/reference_targets_efootball27.json.
-    /// <summary>--qa-aa taa_msaa2 | taa | taa_msaa4 | msaa4_smaa | msaa4_fxaa | ssaa15</summary>
+    /// <summary>--qa-aa taa_msaa2 | taa | taa_msaa4 | msaa4_smaa | msaa4_fxaa | ssaa15 | ssaa2 | fsr2 | fsr2s</summary>
     public static string? AaOverride;
     /// <summary>--qa-tonemap agx | aces | filmic</summary>
     public static string? TonemapOverride;

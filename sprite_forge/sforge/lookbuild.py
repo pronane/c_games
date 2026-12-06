@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import os
 import struct
 
@@ -269,7 +270,7 @@ def _fix_mimes(path):
 DESKTOP_ONLY_ANIM = ("soccer_scd_",)
 
 
-def web_split(glb_in, glb_out, max_size=512, prefixes=None):
+def web_split(glb_in, glb_out, max_size=512, prefixes=None, web_identities=None):
     """The web LOD file: every part's LOD0 mesh dropped where it has a _lod1 (LOD1 is the web's first level),
     images down to `max_size` - eyes, lashes and brows 128, hair and normal / ORM maps 256, as they are seen from
     LOD1 distance (opaque maps as 4:4:4 JPEG q92, alpha maps as PNG); skin weights as normalised bytes."""
@@ -281,6 +282,12 @@ def web_split(glb_in, glb_out, max_size=512, prefixes=None):
         if nm + "_lod1" in names:
             pre, part = nm.split("_", 1)
             drop.setdefault(pre + "_", {})[part] = None
+    # desktop-only identities (#736: synthetic people past the web budget): only v0 .. v<web_identities - 1> ship
+    if web_identities is not None:
+        for nm in names:
+            m = re.match(r"v(\d+)_(.+)$", nm or "")
+            if m and int(m.group(1)) >= web_identities:
+                drop.setdefault("v%s_" % m.group(1), {})[m.group(2)] = None
 
     def cap(name):
         # the web starts at LOD1 distance: an eye is a few pixels, hair and fine relief a few dozen
