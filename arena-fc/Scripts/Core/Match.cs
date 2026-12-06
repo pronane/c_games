@@ -238,6 +238,10 @@ public sealed class MatchState
     public int[] Score = new int[2];
     /// <summary>TacticalCoordinator hysteresis: each team's presser last tick (-1 none).</summary>
     public int[] TacticalPresser = { -1, -1 };
+    /// <summary>#746: the team in possession and since when (sim seconds): a side that has just won the ball
+    /// secures it before it risks a pass (AI hysteresis like TacticalPresser; not networked).</summary>
+    public int PossTeam = -1;
+    public float PossSince;
     public int[] Shots = new int[2], ShotsOnTarget = new int[2], Passes = new int[2], Fouls = new int[2], Corners = new int[2];
     public int[] YellowCards = new int[2], RedCards = new int[2];
     /// <summary>Stoppage time for the current half, in game seconds. Accrued from
@@ -820,6 +824,7 @@ public sealed partial class MatchEngine
     {
         _tick++;
         _globalTime += dt;
+        { int pt = PossessionTeam(); if (pt >= 0 && pt != State.PossTeam) { State.PossTeam = pt; State.PossSince = _globalTime; } }
         LastActionContracts.Clear();
         PopulateBaselineContracts();
         var S = State;
@@ -1642,9 +1647,11 @@ public sealed partial class MatchEngine
                 // Carriers with open grass ahead run with it; closed down at 2-9 m they move
                 // it on after a couple of touches (real median ~2 s on the ball).
                 float passRate = press == null || pd > 9f ? .012f : pd < 2.1f ? .20f : pd < 5f ? .07f : .03f;
+                bool secure = JustRegained(p.Team);
                 if (Rng.Next() < passRate)
                 {
-int t = FindBestPassTarget(p, Rng.Next() < .25f);
+                    bool through = Rng.Next() < .25f && !secure;
+                    int t = FindBestPassTarget(p, through, secure: secure);
                     // A defender closed down near his own goal with no clean ball on
                     // gets rid of it: long and towards the touchline.
                     if (Mx.FlatDist(p.Pos, OwnGoalPos(p.Team)) < 40f && press != null && pd < 2.8f
@@ -1654,7 +1661,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                         return;
                     }
                     // No clean lane: keep it (dribble, shield) unless closed down hard.
-                    bool forced = press != null && pd < 1.4f;
+                    bool forced = press != null && pd < (secure ? 1.0f : 1.4f);
                     if (t >= 0 && (!LastPassTargetBlocked || (forced && Rng.Next() < .5f))) { PassTo(p, S.Players[t], 14f, false); return; }
                 }
             }
@@ -2139,6 +2146,17 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
     /// <summary>The team that has the ball - including a pass on its way to a team-mate
     /// (both teams used to drop into their out-of-possession block, and chase, every
     /// time a pass was in the air).  -1 for a genuinely loose ball.</summary>
+    /// <summary>#746 secure window: how long after winning the ball a side keeps it simple (owner, 6 Dec: "the ball
+    /// is constantly lost between 3 or 4 players"; 16% of spells ended inside 3 s, 74% of changes were the
+    /// new carrier's first pass being cut out).</summary>
+    public const float SecureWindow = 2.5f;
+    private bool JustRegained(int team) => State.PossTeam == team && _globalTime - State.PossSince < SecureWindow;
+    /// <summary>#746: the protected first touch after a regain (seconds), and the recovery of a dispossessed carrier.</summary>
+    public const float SecureTouch = .7f, DispossessedRecovery = .9f;
+    private bool JustWon(PlayerState carrier) => State.PossTeam == carrier.Team && _globalTime - State.PossSince < SecureTouch;
+    private static bool FromFront(PlayerState tackler, PlayerState carrier)
+        => Vector3.Dot(Mx.Norm(Mx.Flat(carrier.Facing)), Mx.FlatDir(carrier.Pos, tackler.Pos)) > .25f;
+
     private int PossessionTeam()
     {
         var b = State.Ball;
@@ -2266,7 +2284,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
     private bool[] _chaseValid = Array.Empty<bool>();
     private int[] _chaseOrder = Array.Empty<int>();
 
-    private int FindBestPassTarget(PlayerState from, bool through, bool longPass = false, Vector2 aimDir = default)
+    private int FindBestPassTarget(PlayerState from, bool through, bool longPass = false, Vector2 aimDir = default, bool secure = false)
     {
         int best = -1; float bestScore = float.MinValue; bool bestBlocked = false;
         int attack = SideSign(from.Team);
@@ -2320,6 +2338,8 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             score += (laneSafety - 0.55f) * 3.5f;
             if (laneSafety < 0.20f) score -= 5f;
             score -= recvReachPenalty;
+            // #746: just won it - the safe ball first (a clean lane counts double, forward ambition half)
+            if (secure) { score += (laneSafety - 0.55f) * 6f - forward * .11f - MathF.Max(0f, d - 15f) * .4f; if (laneSafety < 0.55f) score -= 8f; }
             // A long pass wants a distant, advanced target; a short pass prefers
             // the safe nearby option instead of always hitting the furthest man.
             if (longPass) score += MathF.Min(d, 38f) * .16f + forward * .18f;
@@ -2340,7 +2360,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             if (!hasAim && !laneBlocked && MathF.Abs(q.Pos.Z) > Mx.HalfWidth * .45f
                 && MathF.Abs(GoalPos(from.Team).X - q.Pos.X) < 40f) score += 2.5f;
             score += Rng.Range(-1.2f, 1.2f);
-            if (score > bestScore) { bestScore = score; best = q.Index; bestBlocked = laneBlocked || laneSafety < 0.25f; }
+            if (score > bestScore) { bestScore = score; best = q.Index; bestBlocked = laneBlocked || laneSafety < (secure ? 0.55f : 0.25f); }
         }
         LastPassTargetBlocked = bestBlocked;
         return best;
@@ -2890,7 +2910,11 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             if (p.TackleClock < open) continue;
             var input = DuelInputFor(p, carrier);
             var g = TackleDuel.Contact(input);
-            if (g.BallInReach || g.BodyInReach)
+            // #746 secure first touch: for a moment after his side wins the ball the new carrier can only be
+            // robbed from in front - a challenge from behind or the side meets body, not ball
+            if ((g.BallInReach || g.BodyInReach) && JustWon(carrier) && !FromFront(p, carrier))
+                ApplyDuel(p, carrier, new DuelResult { Outcome = DuelOutcome.Miss, Geometry = g });
+            else if (g.BallInReach || g.BodyInReach)
                 ApplyDuel(p, carrier, TackleDuel.Resolve(input, Rng.Next(), Rng.Next()));
             else if (p.TackleClock >= close)
                 ApplyDuel(p, carrier, new DuelResult { Outcome = DuelOutcome.Whiff, Geometry = g });
@@ -2942,8 +2966,10 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                     p.TackleLock = MathF.Min(p.TackleLock, .25f);   // he has the ball: no recovery stumble
                     Add(EventKind.Tackle, $"{p.Spec.DisplayName} wins the ball!");
                 }
-                // The carrier loses his balance a little.
+                // The carrier loses his balance a little - and (#746) needs a moment before he can challenge back:
+                // the man who has just been dispossessed lunging straight back in was half the ping-pong
                 carrier.Vel *= .55f;
+                carrier.TackleLock = MathF.Max(carrier.TackleLock, DispossessedRecovery);
                 break;
             }
             case DuelOutcome.Foul:
