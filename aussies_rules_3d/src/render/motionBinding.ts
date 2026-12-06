@@ -12,6 +12,8 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MotionDatabase,
   MotionEngine,
+  computeReleasePhase,
+  effectiveContactFraction,
   initialMotionState,
   initialPhase,
   parseClipManifest,
@@ -157,6 +159,8 @@ const ONE_SHOT_ANIMS: Record<string, string> = {
   handball: 'hand_pass',
   tackle: 'tackle_reach',
   mark_jump: 'catch',
+  mark_speccy: 'speccy',
+  pickup: 'pickup',
   celebrate: 'celebrate_jump',
   hit_deck: 'knocked_down',
 };
@@ -176,6 +180,7 @@ export class MotionBinding {
   private prevFacing: number;
   private smoothedTurn = 0;
   private forcedClip: string | null = null;
+  private pendingStartPhase: number | null = null;
   private lastSpeed = 0;
   private readonly plants: [PlantSide, PlantSide] = [createPlantSide(), createPlantSide()];
   private bones: {
@@ -208,18 +213,42 @@ export class MotionBinding {
     }
   }
 
-  /** Force a one-shot (kick, tackle, ...). Released automatically when it ends.
+  /** Force a one-shot (kick, handball, mark_jump, pickup, tackle, ...). Released automatically after follow-through.
    * Kicks route by last-frame speed (set shot when standing, on-the-run punt otherwise).
-   * If a pre-release wind-up already advanced this clip past entry, preserve it for follow-through. */
+   * If a pre-release wind-up already advanced a matching clip near contact, preserve it seamlessly. */
   forceOneShot(anim: string): void {
     const curMeta = this.assets.meta.get(this.state.renderClipId);
-    const wantCategory = anim === 'kick' ? 'Kick' : anim === 'handball' ? 'Pass' : null;
-    if (wantCategory && curMeta && curMeta.category === wantCategory && !curMeta.loop && this.state.renderPhase >= 0.15) {
-      this.forcedClip = curMeta.id;
-      return;
+    const matchesExisting = (() => {
+      if (!curMeta) return false;
+      if (anim === 'kick') return curMeta.category === 'Kick';
+      if (anim === 'handball') return curMeta.category === 'Pass';
+      if (anim === 'mark_jump' || anim === 'mark_speccy') {
+        return curMeta.id === 'catch' || curMeta.id === 'mz_aussie_mark' || curMeta.id === 'mz_aussie_speccy';
+      }
+      if (anim === 'pickup') return curMeta.id === 'pickup' || curMeta.id === 'mz_aussie_pick_up';
+      return false;
+    })();
+    if (matchesExisting && curMeta) {
+      const contactFrac = effectiveContactFraction(curMeta);
+      const minPhase = contactFrac > 0 ? Math.max(0.10, contactFrac - 0.22) : 0.15;
+      if (this.state.renderPhase >= minPhase) {
+        this.forcedClip = curMeta.id;
+        this.pendingStartPhase = contactFrac > 0 && this.state.renderPhase < contactFrac - 0.04
+          ? Math.max(this.state.renderPhase, contactFrac - 0.03)
+          : null;
+        return;
+      }
     }
-    const clip = ownedClip(routeOneShot(anim, this.lastSpeed) || anim, this.actions);
-    if (clip && this.actions.has(clip) && !this.assets.meta.get(clip)?.loop) this.forcedClip = clip;
+    const routed = routeOneShot(anim, this.lastSpeed) || anim;
+    const clip = ownedClip(routed, this.actions);
+    const resolved = this.actions.has(clip) ? clip : this.actions.has(routed) ? routed : '';
+    if (!resolved) return;
+    const meta = this.assets.meta.get(resolved);
+    if (meta && (!meta.loop || resolved === 'kick_run')) {
+      this.forcedClip = resolved;
+      const contact = effectiveContactFraction(meta);
+      this.pendingStartPhase = contact > 0 ? computeReleasePhase(meta) : null;
+    }
   }
 
   /** Foot-plant flags for audio/FX; updated every frame. */
@@ -249,18 +278,41 @@ export class MotionBinding {
 
     const speed = Math.hypot(p.vx, p.vz);
     this.lastSpeed = speed;
+    let windupClip: string | null = null;
+    if (!this.forcedClip && secondsUntilContact > 0.001) {
+      if (intent === 'shoot') {
+        windupClip = ownedClip(routeOneShot('kick', speed), this.actions);
+      } else if (intent === 'pass') {
+        windupClip = ownedClip('hand_pass', this.actions);
+      } else if (ballState === 'Aerial') {
+        const key = intent === 'dive' ? 'speccy' : 'catch';
+        windupClip = ownedClip(key, this.actions);
+        if (!this.actions.has(windupClip)) windupClip = ownedClip('catch', this.actions);
+      } else if (ballState === 'Approaching') {
+        windupClip = ownedClip('pickup', this.actions);
+      }
+      if (windupClip && !this.actions.has(windupClip)) windupClip = null;
+    }
     const sprint = speed > 5.4 && ballState === 'None' && (intent === 'move' || intent === 'sprint')
       ? ownedClip('sprint', this.actions) : null;
-    const forced = this.forcedClip ?? (sprint && this.actions.has(sprint) ? sprint : null);
+    const forced = this.forcedClip ?? windupClip ?? (sprint && this.actions.has(sprint) ? sprint : null);
+    const startPhase = this.pendingStartPhase;
+    this.pendingStartPhase = null;
     this.assets.engine.update(
       this.state, speed, -this.smoothedTurn, ballState, intent, dt,
-      secondsUntilContact, 1, null, localVel, localVel, forced, this.style
+      secondsUntilContact, 1, null, localVel, localVel, forced, this.style, startPhase
     );
-    // release the forced one-shot once it has finished and committed
+    // release the forced one-shot once its follow-through finishes cleanly
     if (this.forcedClip) {
       const meta = this.assets.meta.get(this.state.currentClipId);
-      if (!this.state.nextClipId && meta && !meta.loop && this.state.phase >= 0.999) {
-        this.forcedClip = null;
+      if (!this.state.nextClipId && meta) {
+        const contact = effectiveContactFraction(meta);
+        const donePhase = meta.loop
+          ? (contact > 0 ? Math.min(0.90, contact + 0.30) : 0.88)
+          : (contact > 0 ? Math.min(0.96, contact + 0.30) : 0.999);
+        if (this.state.phase >= donePhase) {
+          this.forcedClip = null;
+        }
       }
     }
 

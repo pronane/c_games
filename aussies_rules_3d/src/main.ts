@@ -6,6 +6,7 @@ import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
+import { ReleaseVisual } from './render/releaseVisual';
 import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
  * Aussie Rules 3D — entry point and game loop.
@@ -27,6 +28,7 @@ import { BroadcastDirector } from './render/broadcastDirector';
 import { createWorld, drawScoreboard, updateLedScorebug, World } from './render/scene';
 import {
   createPlayerViews,
+  getPlayerContactBoneWorldPos,
   syncPlayerViews,
   syncReplayPlayerViews,
   triggerOneShot,
@@ -99,6 +101,9 @@ class Game {
   views = new Map<number, PlayerView>();
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
+  private releaseVisual = new ReleaseVisual();
+  private pendingContact: { playerId: number; kind: 'kick' | 'handball' | 'catch' | 'pickup' } | null = null;
+  private prevBallY = 0.15;
   private captureTick = 0;
   private menuHistory: { ticks: number; view: string; position: number[] } | null = null;
   private canopyCapture?: ReturnType<typeof createCanopyCapture>;
@@ -467,6 +472,9 @@ class Game {
     this.userCameraOverride = false;
     this.replayBuffer.clear();
     this.replayDirector.stop();
+    this.releaseVisual.reset();
+    this.pendingContact = null;
+    this.prevBallY = this.sim.state.ball.y;
     this.replayDirector.cancelPending();
     this.broadcastDirector.reset();
     this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: null, quarterSummary: null });
@@ -869,15 +877,22 @@ class Game {
             quarterSummary: this.broadcastDirector.quarterSummary,
           });
         } else {
+          const replaySpeedDt = dt * this.replayDirector.playbackSpeed;
           syncReplayPlayerViews(
-            this.views, rep.frame, dt * this.replayDirector.playbackSpeed,
+            this.views, rep.frame, replaySpeedDt,
             this.world.camera, LOD_DISTANCES[this.lodQuality]
           );
-          this.ballMesh.position.set(rep.frame.ball.x, rep.frame.ball.y, rep.frame.ball.z);
-          this.ballShadow.position.set(rep.frame.ball.x, 0.022, rep.frame.ball.z);
+          const repHolder = rep.frame.ball.mode === 'held' && rep.frame.ball.holderId !== null
+            ? rep.frame.players.find(p => p.id === rep.frame.ball.holderId) ?? null
+            : null;
+          const repHand = repHolder
+            ? getPlayerContactBoneWorldPos(this.views.get(repHolder.id), 'carry')
+            : null;
+          this.ballReadability.updateTransform(this.ballMesh, rep.frame.ball, replaySpeedDt, repHolder, repHand);
+          this.ballShadow.position.set(this.ballMesh.position.x, 0.022, this.ballMesh.position.z);
           const pose = this.replayDirector.computeCameraPose(rep.frame, rep.cutIndex, rep.elapsed);
           this.broadcast.applyReplayPose(pose.pos, pose.target, pose.fovy);
-          this.world.update(dt * this.replayDirector.playbackSpeed, rep.frame.ball);
+          this.world.update(replaySpeedDt, rep.frame.ball);
           this.hud.setBroadcastOverlay({
             replayLabel: `INSTANT REPLAY 0.50x [${rep.cutName}] · Space to skip`,
             lowerThird: this.broadcastDirector.lowerThird,
@@ -904,6 +919,14 @@ class Game {
       this.hud.callout(this.showMarkers ? 'PLAYER MARKERS: ON' : 'PLAYER MARKERS: OFF', '', '#cfe3ff');
     }
 
+    const prevBallMode = sim.state.ball.mode;
+    const prevBallY = sim.state.ball.y;
+    const prevVisualPos = {
+      x: this.ballMesh.position.x,
+      y: this.ballMesh.position.y,
+      z: this.ballMesh.position.z,
+    };
+    this.prevBallY = prevBallY;
     const intent = toHumanIntent(frame);
     const simDt = 1 / 60;
     this.accum = Math.min(this.accum + dt, 0.2);
@@ -928,6 +951,18 @@ class Game {
       this.handleEvents(events);
       this.accum -= simDt;
       first = false;
+    }
+    if (
+      prevBallMode !== 'held' &&
+      sim.state.ball.mode === 'held' &&
+      sim.state.ball.holderId !== null &&
+      this.pendingContact?.kind !== 'catch'
+    ) {
+      if (prevBallY < 1.15) {
+        const pickupView = this.views.get(sim.state.ball.holderId);
+        if (pickupView) triggerOneShot(pickupView, 'pickup');
+      }
+      this.pendingContact = { playerId: sim.state.ball.holderId, kind: 'pickup' };
     }
 
     const directorOut = this.broadcastDirector.update(dt, stepEvents, sim.state, {
@@ -973,12 +1008,14 @@ class Game {
         : 'hand'
       : 'none';
     const poseStart = timing ? performance.now() : 0;
+    const humanKickCharging = carrierIsHuman && frame.kickHeld ? sim.kickCharge : 0;
     syncPlayerViews(
       this.views, sim.state, dt, this.celebrationTimer > 0, sim.controlledId, this.showMarkers,
       { mode: targetMode, handId: sim.handTargetId, kickId: sim.kickTargetId },
       { id: this.switchFlashT > 0 ? this.switchFlashId : -1, remaining: this.switchFlashT },
       this.world.camera,
-      LOD_DISTANCES[this.lodQuality]
+      LOD_DISTANCES[this.lodQuality],
+      humanKickCharging,
     );
     if (timing) timing.pose = performance.now() - poseStart;
     if (AB_MATCH && controlled) {
@@ -999,7 +1036,7 @@ class Game {
     }
     this.updateOffscreenArrow(controlled);
 
-    // ball mesh
+    // ball mesh: align carry/windup to contact bones and bridge releases/catches smoothly
     const b = sim.state.ball;
     const holder = b.mode === 'held' && b.holderId !== null
       ? sim.state.players.find(p => p.id === b.holderId) ?? null
@@ -1007,16 +1044,41 @@ class Game {
     let handWorldPos: { x: number; y: number; z: number } | null = null;
     if (holder) {
       const holderView = this.views.get(holder.id);
-      const handBone = holderView?.root.getObjectByName('hand_r');
-      if (handBone) {
-        holderView!.root.updateMatrixWorld(true);
-        const wp = handBone.getWorldPosition(new THREE.Vector3());
-        handWorldPos = { x: wp.x, y: wp.y, z: wp.z };
+      let kickDropBlend = 0;
+      if (holder.disposalWindup?.kind === 'kick') {
+        const dur = Math.max(0.05, holder.disposalWindup.duration);
+        kickDropBlend = Math.min(1, Math.max(0, 1 - holder.disposalWindup.remaining / dur)) * 0.72;
+      } else if (holder.id === sim.controlledId && frame.kickHeld) {
+        kickDropBlend = Math.min(0.65, sim.kickCharge * 0.65);
+      }
+      handWorldPos = getPlayerContactBoneWorldPos(
+        holderView,
+        kickDropBlend > 0 ? 'kick' : 'carry',
+        kickDropBlend,
+      );
+    }
+    if (this.pendingContact) {
+      const contact = this.pendingContact;
+      this.pendingContact = null;
+      if (contact.kind === 'kick' || contact.kind === 'handball') {
+        const actorView = this.views.get(contact.playerId);
+        const boneOrigin = getPlayerContactBoneWorldPos(actorView, contact.kind, 1) ?? prevVisualPos;
+        this.releaseVisual.start(boneOrigin, b, 0.13);
+      } else {
+        const target = handWorldPos ?? b;
+        this.releaseVisual.start(prevVisualPos, target, 0.10);
       }
     }
-    this.ballReadability.updateTransform(this.ballMesh, b, dt, holder, handWorldPos);
+    if (holder) {
+      const targetPos = handWorldPos ?? b;
+      const smoothedHand = this.releaseVisual.isActive ? this.releaseVisual.step(dt, targetPos) : handWorldPos;
+      this.ballReadability.updateTransform(this.ballMesh, b, dt, holder, smoothedHand);
+    } else {
+      const loosePos = this.releaseVisual.isActive ? this.releaseVisual.step(dt, b) : null;
+      this.ballReadability.updateTransform(this.ballMesh, b, dt, null, null, loosePos);
+    }
     this.ballShadow.position.set(this.ballMesh.position.x, 0.022, this.ballMesh.position.z);
-    const air = Math.max(0, b.y - 0.11);
+    const air = Math.max(0, this.ballMesh.position.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
     this.ballShadow.scale.setScalar(1 + air * 0.08);
 
@@ -1091,7 +1153,8 @@ class Game {
           this.hud.callout('MARK!', '', '#ffffff');
           this.audio.cheer(0.3);
           const view = e.playerId !== undefined ? this.views.get(e.playerId) : undefined;
-          if (view) triggerOneShot(view, 'mark_jump');
+          if (view) triggerOneShot(view, this.prevBallY > 2.05 ? 'mark_speccy' : 'mark_jump');
+          if (e.playerId !== undefined) this.pendingContact = { playerId: e.playerId, kind: 'catch' };
           break;
         }
         case 'freeKick': {
@@ -1115,10 +1178,11 @@ class Game {
           break;
         }
         case 'stat': {
-          // disposals: one-shot kick / handball animations + sound
+          // disposals: one-shot kick / handball animations + contact visual bridge
           if (e.text === 'kick' || e.text === 'handball') {
             const view = e.playerId !== undefined ? this.views.get(e.playerId) : undefined;
             if (view) triggerOneShot(view, e.text === 'kick' ? 'kick' : 'handball');
+            if (e.playerId !== undefined) this.pendingContact = { playerId: e.playerId, kind: e.text };
             if (e.playerId === sim.controlledId) this.audio.kick(e.text === 'kick' ? 1 : 0.55);
             else if (Math.random() < 0.3) this.audio.kick(0.4);
           } else if (e.text === 'bounce') {

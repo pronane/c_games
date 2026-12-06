@@ -2,10 +2,10 @@
   "version": 1,
   "assets": {
     "Gaelic_Football_3d/assets/models/gaelic_player.glb": {
-      "role": "Shipped squad model with embedded motion",
-      "sha256": "0d33384b9935f422f7a65c72f7dd824ce23b8d9f2ddb65f75545489f92012d15",
+      "role": "Shipped AAA squad model with embedded motion",
+      "sha256": "83b5aa49a19164c278f11b7974e343d234ff1e232d4cb37e904a8c890d4c558f",
       "status": "evidence-recorded",
-      "licence_status": "Producer records per-clip ownership; no new combined-asset clearance asserted",
+      "licence_status": "Producer records per-clip & Meshy texture/boot ownership; no new combined-asset clearance asserted",
       "new_derived_use": "blocked",
       "evidence": [
         "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md",
@@ -15,7 +15,7 @@
     },
     "Gaelic_Football_3d/assets/models/gaelic_player.parts": {
       "role": "Squad variant mapping sidecar",
-      "sha256": "43118bc68dab6c3094bb68ebdba8b12a632af47d07f9747afd46aa3564c4f79c",
+      "sha256": "9a233dcf6885e574027b423e7be9ded193d560033567be9ef5af2edec20e21e5",
       "status": "evidence-recorded",
       "licence_status": "Companion metadata; no separate reuse permission asserted",
       "new_derived_use": "blocked",
@@ -45,6 +45,18 @@
         "Gaelic_Football_3d/tools/build_gaelic_ball.py"
       ],
       "rig": null
+    },
+    "aussies_rules_3d/public/assets/afl_player.glb": {
+      "role": "AAA Aussie Rules squad model with embedded motion and PBR textures",
+      "sha256": "cb08058864a41673cfda48670f21295eed2eeb3528d306440c1788754bc18745",
+      "status": "evidence-recorded",
+      "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "aussies_rules_3d/docs/AFL_PLAYER_AAA.md",
+        "aussies_rules_3d/public/assets/afl_owned_motion_sources.json"
+      ],
+      "rig": "52-joint squad; inherits gaelic_player.glb bindings"
     },
     "aussies_rules_3d/public/assets/gaelic_player.glb": {
       "role": "Shipped Aussie fallback squad with embedded motion",

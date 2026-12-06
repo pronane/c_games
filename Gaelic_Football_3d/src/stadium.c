@@ -163,7 +163,7 @@ static const char *LIT_FS =
 "}\n"
 "void main(){\n"
 "  vec4 tex = texture(texture0, fragTexCoord)*colDiffuse*fragColor;\n"
-"  if (tex.a < 0.02) discard;\n"
+"  if (tex.a < (uMaterialRole == 3 ? 0.38 : 0.02)) discard;\n"
 "  if (fragEmissive > 0.5) {\n"
 "    vec3 glow = uFloodlights >= 1 ? vec3(2.1, 2.25, 2.45) * max(uHdrBoost, 1.0) : vec3(0.55, 0.58, 0.64);\n"
 "    finalColor = vec4(glow, 1.0);\n"
