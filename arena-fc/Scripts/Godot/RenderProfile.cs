@@ -179,6 +179,10 @@ public static class RenderProfile
             vp.ScreenSpaceAA = aa.EndsWith("smaa") ? Viewport.ScreenSpaceAAEnum.Smaa : aa.EndsWith("fxaa") ? Viewport.ScreenSpaceAAEnum.Fxaa
                 : Viewport.ScreenSpaceAAEnum.Disabled;
             if (aa == "ssaa15") { vp.UseTaa = true; vp.Msaa3D = Viewport.Msaa.Msaa2X; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; vp.Scaling3DScale = 1.5f; }
+            // clarity runs (owner, 6 Dec: "like a bad stream" - numbers, feet and boots blur next to eFootball's):
+            // FSR 2 at native scale as the AA (sharpened), or 2x supersampling
+            if (aa.StartsWith("fsr2")) { vp.UseTaa = false; vp.Msaa3D = Viewport.Msaa.Disabled; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr2; vp.Scaling3DScale = 1f; vp.FsrSharpness = aa == "fsr2s" ? 0f : .2f; }
+            if (aa == "ssaa2") { vp.UseTaa = false; vp.Msaa3D = Viewport.Msaa.Msaa2X; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; vp.Scaling3DScale = 2f; }
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh);
@@ -186,11 +190,13 @@ public static class RenderProfile
         }
         if (Tier == RenderTier.Ultra)
         {
-            // TAA plus MSAA: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547).  #734: 4x, not 2x -
-            // player and kit outlines measured .837 against .826 (pitch-only edge score, A40, 6 Dec)
-            vp.UseTaa = true;
+            // MSAA 4x + SMAA, no TAA (owner, 6 Dec: "like a bad stream" next to eFootball). TAA smeared every moving
+            // player - numbers, boots and feet blurred into the kit (A40 side-by-side, seed 2026 frame 400). The
+            // pitch-only edge score prefers the blur (.787 TAA, .434 SMAA) because it scores softness, not legibility;
+            // the eye test wins. MSAA 4x still resolves the hair cards' alpha-to-coverage (#547).
+            vp.UseTaa = false;
             vp.Msaa3D = Viewport.Msaa.Msaa4X;
-            vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
+            vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa;
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh);
@@ -212,7 +218,7 @@ public static class RenderProfile
     public static float? ExposureOverride;
     // QA overrides for the eFootball look runs (#734 / #735): one GPU session renders every variant and
     // Tools/reference_metrics.py scores it against Tools/reference_targets_efootball27.json.
-    /// <summary>--qa-aa taa_msaa2 | taa | taa_msaa4 | msaa4_smaa | msaa4_fxaa | ssaa15</summary>
+    /// <summary>--qa-aa taa_msaa2 | taa | taa_msaa4 | msaa4_smaa | msaa4_fxaa | ssaa15 | ssaa2 | fsr2 | fsr2s</summary>
     public static string? AaOverride;
     /// <summary>--qa-tonemap agx | aces | filmic</summary>
     public static string? TonemapOverride;
@@ -230,6 +236,8 @@ public static class RenderProfile
     public static float? FogScale;
     /// <summary>--qa-shadow-blur X: sun shadow blur (hard shadow edges on bright grass are strong, stair-stepped edges)</summary>
     public static float? ShadowBlurOverride;
+    /// <summary>--qa-shadow-opacity X: sun shadow opacity (1 = black cut-outs; broadcast shadows are lighter)</summary>
+    public static float? ShadowOpacityOverride;
     /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm: kit.gdshader vibrance, rim_scale, normal_far</summary>
     public static float? KitVibrance, KitRim, KitNormalFar;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
@@ -338,6 +346,9 @@ public static class RenderProfile
         if (sun != null)
         {
             sun.ShadowBlur = ShadowBlurOverride ?? (Tier == RenderTier.Ultra ? 1.2f : 1f);
+            // eFootball 27 day shadows are lighter than full-black (lossless still comparison, 6 Dec): 0.6 on Forward+ day.
+            if (ShadowOpacityOverride is float so) sun.ShadowOpacity = so;
+            else if (ForwardPlus && day) sun.ShadowOpacity = .6f;
             sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
             sun.DirectionalShadowMaxDistance = 140f;
             sun.LightAngularDistance = night ? 0f : .55f;   // sun disc: contact-hardening soft shadows

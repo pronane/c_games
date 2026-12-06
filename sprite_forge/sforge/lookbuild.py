@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import os
 import struct
 
@@ -266,7 +267,52 @@ def _fix_mimes(path):
 
 
 # ------------------------------------------------------------------------------------------------ web
-def web_split(glb_in, glb_out, max_size=512, prefixes=None):
+DESKTOP_ONLY_ANIM = ("soccer_scd_",)
+
+
+def _drop_unused_materials(j):
+    """materials no kept mesh uses go (dedupe_and_prune then drops their textures and images)"""
+    used = sorted({p["material"] for m in j["meshes"] for p in m["primitives"] if "material" in p})
+    new = {o: n for n, o in enumerate(used)}
+    j["materials"] = [j["materials"][o] for o in used]
+    for m in j["meshes"]:
+        for p in m["primitives"]:
+            if "material" in p:
+                p["material"] = new[p["material"]]
+    # textures and images no kept material uses
+    refs = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if "index" in o:                     # a textureInfo (baseColorTexture, normalTexture ...)
+                refs.append(o)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(j["materials"])
+    tex = sorted({r["index"] for r in refs})
+    tnew = {o: n for n, o in enumerate(tex)}
+    for r in refs:
+        r["index"] = tnew[r["index"]]
+    j["textures"] = [j["textures"][o] for o in tex]
+    imgs = sorted({t["source"] for t in j["textures"]})
+    inew = {o: n for n, o in enumerate(imgs)}
+    for t in j["textures"]:
+        t["source"] = inew[t["source"]]
+    j["images"] = [j["images"][o] for o in imgs]
+
+
+
+def prune_unused(path):
+    """materials, textures and images no mesh uses any more go, and their bytes with them (the buffer is rebuilt)"""
+    from .tailor import replace_parts
+    patch_glb(path, _drop_unused_materials)
+    replace_parts(path, path, {})
+
+
+def web_split(glb_in, glb_out, max_size=512, prefixes=None, web_identities=None):
     """The web LOD file: every part's LOD0 mesh dropped where it has a _lod1 (LOD1 is the web's first level),
     images down to `max_size` - eyes, lashes and brows 128, hair and normal / ORM maps 256, as they are seen from
     LOD1 distance (opaque maps as 4:4:4 JPEG q92, alpha maps as PNG); skin weights as normalised bytes."""
@@ -278,6 +324,12 @@ def web_split(glb_in, glb_out, max_size=512, prefixes=None):
         if nm + "_lod1" in names:
             pre, part = nm.split("_", 1)
             drop.setdefault(pre + "_", {})[part] = None
+    # desktop-only identities (#736: synthetic people past the web budget): only v0 .. v<web_identities - 1> ship
+    if web_identities is not None:
+        for nm in names:
+            m = re.match(r"v(\d+)_(.+)$", nm or "")
+            if m and int(m.group(1)) >= web_identities:
+                drop.setdefault("v%s_" % m.group(1), {})[m.group(2)] = None
 
     def cap(name):
         # the web starts at LOD1 distance: an eye is a few pixels, hair and fine relief a few dozen
@@ -302,8 +354,14 @@ def web_split(glb_in, glb_out, max_size=512, prefixes=None):
             pim.convert("RGB").save(b, "JPEG", quality=92, subsampling=0)
         return b.getvalue()
     n = replace_parts(glb_in, glb_out, drop, image_filter=shrink)
+    if web_identities is not None:
+        prune_unused(glb_out)                     # the desktop-only identities' skins, eyes and hair maps
     _fix_mimes(glb_out)
     quantize_weights(glb_out)
+    # desktop-only clips (Arena: extra captured moves past the web budget, named soccer_scd_*): the web budget
+    # binds the web file only (owner, 6 Dec 2026), so the desktop keeps every move and the web file leaves these out
+    patch_glb(glb_out, lambda jj: jj.__setitem__("animations", [a for a in jj.get("animations", [])
+                                                                if not a.get("name", "").startswith(DESKTOP_ONLY_ANIM)]))
     dedupe_and_prune(glb_out)
     patch_glb(glb_out, lambda jj: jj["asset"].setdefault("extras", {}).update(
         {"web_split": {"issue": 546, "first_level": 1, "max_image": max_size}}))

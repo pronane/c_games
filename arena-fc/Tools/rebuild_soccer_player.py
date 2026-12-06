@@ -10,6 +10,8 @@ rebuilt meshes, so a rebuild never loses clips.  The untailored source is the GL
 
     python3 Tools/rebuild_soccer_player.py
     python3 Tools/rebuild_soccer_player.py --src OLD.glb
+    python3 Tools/rebuild_soccer_player.py --squad PEOPLE.glb    # + synthetic people (Sprite Forge synth_squad,
+                                                                  #   tools/squad_subset.py), desktop only (#736)
 """
 from __future__ import annotations
 
@@ -36,6 +38,7 @@ def run(*args):
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--src", help="an untailored GLB (default: git %s:arena-fc/Data/models/soccer_player.glb)" % UNTAILORED_REV)
+    ap.add_argument("--squad", help="a squad GLB of extra identities (v9_ ...) to add after the nine")
     a = ap.parse_args()
     from sforge import tailor as T
     with tempfile.TemporaryDirectory() as td:
@@ -49,6 +52,12 @@ def main() -> int:
         shutil.copy(GLB, clips)                                  # every clip as it is now
         run("Tools/tailor_soccer_player.py", "--src", src)
         run("Tools/add_identities.py")
+        if a.squad:
+            import re
+            from sforge.glbpack import read_glb
+            pres = sorted({m.group(1) for nd in read_glb(a.squad)[0]["nodes"]
+                           for m in [re.match(r"(v\d+)_body$", nd.get("name", ""))] if m and "mesh" in nd}, key=lambda v: int(v[1:]))
+            run("Tools/add_identities.py", "--src", os.path.abspath(a.squad), "--prefixes", ",".join(pres))
         run("Tools/add_lods.py")
         print("\n$ clips_from %s" % clips, flush=True)
         n = T.replace_parts(GLB, GLB, {}, clips_from=clips)

@@ -32,6 +32,8 @@ def main(argv=None):
         portrait = os.path.join(args.builds, pid, "portrait.jpg")
         if args.portraits:
             portrait = os.path.join(args.portraits, pid + "_portrait.jpg")
+            if not os.path.isfile(portrait):
+                portrait = os.path.join(args.portraits, pid + "_portrait.png")   # synth_batch keeps SDXL's PNGs
         if os.path.isfile(portrait):
             people[pid]["hair_rgb"] = SP.hair_rgb_from_portrait(portrait)
         parts, mats, imgs, info = SP.squad_parts(os.path.join(out, pid + ".glb"), os.path.join(out, pid + "_texture.png"),

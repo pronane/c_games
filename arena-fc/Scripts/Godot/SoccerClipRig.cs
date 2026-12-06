@@ -422,7 +422,7 @@ public sealed partial class SoccerClipRig : Node3D
 
     /// <summary>The identity a player wears: deterministic from his name and number (the same face every
     /// launch - the GUID Id changed each run), and, when the identities' skin tones are known, among the
-    /// three whose skin is closest to his SkinTone.</summary>
+    /// three (a sixth of a bigger squad) whose skin is closest to his SkinTone.</summary>
     public static string VariantFor(CharacterSpec spec, IReadOnlyList<string> prefixes, IReadOnlyDictionary<string, float>? skinLum)
     {
         if (prefixes.Count == 0) return "";
@@ -433,7 +433,7 @@ public sealed partial class SoccerClipRig : Node3D
         {
             var c = CharacterRig.C(spec.SkinHex);
             float want = .2126f * c.R + .7152f * c.G + .0722f * c.B;
-            pool = prefixes.OrderBy(p => Math.Abs(skinLum[p] - want)).Take(3).OrderBy(p => p, StringComparer.Ordinal).ToList();
+            pool = prefixes.OrderBy(p => Math.Abs(skinLum[p] - want)).Take(Math.Max(3, prefixes.Count / 6)).OrderBy(p => p, StringComparer.Ordinal).ToList();
         }
         return pool[(int)((uint)h % (uint)pool.Count)];
     }
@@ -448,7 +448,8 @@ public sealed partial class SoccerClipRig : Node3D
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (!n.EndsWith("_body") || n.Length < 4) continue;
+            string? pre = n.EndsWith("_body") ? IdentityPrefix(n) : null;
+            if (pre == null) continue;
             var mat = mi.Mesh?.SurfaceGetMaterial(0) as BaseMaterial3D;
             var img = mat?.AlbedoTexture?.GetImage();
             if (img == null || img.IsEmpty()) continue;
@@ -462,10 +463,20 @@ public sealed partial class SoccerClipRig : Node3D
                     if (c.A < .5f) continue;
                     sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++;
                 }
-            if (cnt > 0) lum[n[..3]] = sum / cnt;
+            if (cnt > 0) lum[pre] = sum / cnt;
         }
         _skinLum = lum.Count == prefixes.Count ? lum : null;
         return _skinLum;
+    }
+
+    /// <summary>"v12_body" -> "v12_": a squad identity's node prefix (v + digits + underscore), else null.
+    /// Synthetic people (#736) took the squad past nine identities, so the prefix is no longer three characters.</summary>
+    public static string? IdentityPrefix(string node)
+    {
+        if (node.Length < 3 || node[0] != 'v') return null;
+        int i = 1;
+        while (i < node.Length && char.IsDigit(node[i])) i++;
+        return i > 1 && i < node.Length && node[i] == '_' ? node[..(i + 1)] : null;
     }
 
     /// <summary>Realistic GLB: show one identity per player (all ship in the file; hidden ones cost nothing).</summary>
@@ -475,16 +486,16 @@ public sealed partial class SoccerClipRig : Node3D
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (n.Length > 3 && n[0] == 'v' && char.IsDigit(n[1]) && n[2] == '_' && !prefixes.Contains(n[..3])) prefixes.Add(n[..3]);
+            if (IdentityPrefix(n) is string pre && !prefixes.Contains(pre)) prefixes.Add(pre);
         }
-        prefixes.Sort(StringComparer.Ordinal);
+        prefixes.Sort((a, b) => int.Parse(a[1..^1]).CompareTo(int.Parse(b[1..^1])));   // v0_ .. v9_, v10_ ..
         string pick = VariantFor(spec, prefixes, SkinLuminance(prefixes));
         if (pick == "") return;
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (n.Length > 3 && n[0] == 'v' && n[2] == '_')
-                mi.Visible = n.StartsWith(pick) && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
+            if (IdentityPrefix(n) is string pre)
+                mi.Visible = pre == pick && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
         }
         _pick = pick;
         foreach (var mi in _meshes) if (mi.Visible) { Mesh = mi; break; }
@@ -673,14 +684,21 @@ public sealed partial class SoccerClipRig : Node3D
         m.SetShaderParameter("trim", trim);
         m.SetShaderParameter("shorts", CharacterRig.C(spec.ShortsColor));
         m.SetShaderParameter("socks", CharacterRig.C(spec.SocksColor));
-        m.SetShaderParameter("boots", CharacterRig.C(spec.BootsColor));
-        m.SetShaderParameter("boot_detail", Lum(CharacterRig.C(spec.BootsColor)) > .55f ? new Color(.08f, .09f, .12f) : new Color(.93f, .94f, .96f));
-        // print in whichever of the kit colours stands out from the shirt, outlined in the other
-        bool lightShirt = Lum(prim) > .55f;
-        var fill = lightShirt ? (Lum(sec) < .45f ? sec : new Color(.06f, .07f, .1f)) : (Lum(sec) > .55f ? sec : new Color(1, 1, 1));
-        if (spec.KitPattern is "stripes" or "hoops" or "halves" or "quarters" or "pinstripes")
-            fill = lightShirt && Lum(sec) > .55f ? new Color(.06f, .07f, .1f) : new Color(1, 1, 1);
-        var edge = Lum(fill) > .5f ? trim.Darkened(.35f) : new Color(1, 1, 1);
+        // clarity (owner, 6 Dec: numbers, feet and boots read in eFootball): a boot the colour of its sock leaves no foot to read (white on white was most of the pitch);
+        // under 2:1 contrast the boot goes black, eFootball-style dark-on-white
+        var bootCol = CharacterRig.C(spec.BootsColor);
+        if (Contrast(bootCol, CharacterRig.C(spec.SocksColor)) < 2f)
+            bootCol = Contrast(new Color(.07f, .08f, .1f), CharacterRig.C(spec.SocksColor)) >= 2f ? new Color(.07f, .08f, .1f) : new Color(.96f, .96f, .97f);
+        m.SetShaderParameter("boots", bootCol);
+        m.SetShaderParameter("boot_detail", Lum(bootCol) > .55f ? new Color(.08f, .09f, .12f) : new Color(.93f, .94f, .96f));
+        // clarity (owner, 6 Dec: numbers, feet and boots read in eFootball): the number in whichever colour reads best on the shirt (WCAG contrast; eFootball's backs read
+        // at broadcast distance, ours were white on light blue at 1.9:1) - the secondary when it reaches 3:1, so the
+        // club's own colours print - outlined in the opposite extreme
+        var dark = new Color(.06f, .07f, .1f);
+        bool patterned = spec.KitPattern is "stripes" or "hoops" or "halves" or "quarters" or "pinstripes";
+        var fill = !patterned && Contrast(sec, prim) >= 3f ? sec
+                 : Contrast(Colors.White, prim) >= Contrast(dark, prim) ? Colors.White : dark;
+        var edge = Lum(fill) > .5f ? dark : Colors.White;
         m.SetShaderParameter("print_fill", fill);
         m.SetShaderParameter("print_edge", edge);
         m.SetShaderParameter("number", Math.Clamp(spec.Number, 0, 99));   // 0: officials, no number
@@ -718,6 +736,13 @@ public sealed partial class SoccerClipRig : Node3D
     }
 
     private static float Lum(Color c) => .2126f * c.R + .7152f * c.G + .0722f * c.B;
+
+    /// <summary>WCAG contrast ratio of two sRGB colours (1 .. 21).</summary>
+    public static float Contrast(Color a, Color b)
+    {
+        float la = Lum(a.SrgbToLinear()) + .05f, lb = Lum(b.SrgbToLinear()) + .05f;
+        return Math.Max(la, lb) / Math.Min(la, lb);
+    }
 
     private ShaderMaterial? _kit, _kitFar;
     private float _flutter, _flutterSent = -1f;

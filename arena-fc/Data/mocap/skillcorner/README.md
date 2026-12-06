@@ -1,6 +1,8 @@
 # Real in-match motion: SkillCorner open body pose
 
-These 92 moves (56 until 6 Dec 2026: the best 92 of 176 re-imported with larger quotas - as many as fit the CI budgets for motion-matching CPU and the web GLB) come from two A-League 2024/25 matches: Brisbane Roar v Perth Glory and Sydney FC v Adelaide United.
+**Desktop and web.** The best 92 (`sc_*`) are in every build. The other 84 (`scd_*`) are desktop only: Sprite Forge's web split leaves them out of the web GLB, so it stays inside its 25 MB budget (owner, 6 Dec 2026: the budget applies to the web version only).
+
+These 176 moves (56 until 6 Dec 2026) come from two A-League 2024/25 matches: Brisbane Roar v Perth Glory and Sydney FC v Adelaide United.
 
 - **Pose:** [SkillCorner Open Data — Body Pose](https://huggingface.co/datasets/SkillCorner/opendata-bodypose), 29 3D joints at 25 fps estimated from the broadcast video.
 - **Events:** the same matches' dynamic events from [SkillCorner Open Data](https://github.com/SkillCorner/opendata).

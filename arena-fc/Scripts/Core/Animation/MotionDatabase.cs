@@ -71,7 +71,29 @@ public sealed class MotionDatabase
             if (!_clipIds.TryGetValue(rows[i].ClipId, out int ci)) { ci = _clipIds.Count; _clipIds[rows[i].ClipId] = ci; }
             _clipIndex[i] = ci;
         }
+        // rows per clip and per category (ascending row order, so every search still breaks ties the same way),
+        // and which (category, ball) pairs have rows at all - the searches used to scan every row for these
+        var byClip = new Dictionary<int, List<int>>(); var byCat = new Dictionary<ClipCategory, List<int>>();
+        for (int i = 0; i < rows.Length; i++)
+        {
+            if (!byClip.TryGetValue(_clipIndex[i], out var lc)) byClip[_clipIndex[i]] = lc = new List<int>();
+            lc.Add(i);
+            if (!byCat.TryGetValue(rows[i].Category, out var lk)) byCat[rows[i].Category] = lk = new List<int>();
+            lk.Add(i);
+            _catBall.Add((rows[i].Category, rows[i].Ball));
+            if (rows[i].StyleTag != "dedicated") _catBallAction.Add((rows[i].Category, rows[i].Ball));
+        }
+        _rowsOfClip = new int[_clipIds.Count][];
+        foreach (var kv in byClip) _rowsOfClip[kv.Key] = kv.Value.ToArray();
+        foreach (var kv in byCat) _rowsOfCat[kv.Key] = kv.Value.ToArray();
     }
+
+    private readonly int[][] _rowsOfClip;
+    private readonly Dictionary<ClipCategory, int[]> _rowsOfCat = new();
+    private readonly HashSet<(ClipCategory, BallState)> _catBall = new(), _catBallAction = new();
+    private static readonly int[] NoRows = Array.Empty<int>();
+    private int[] RowsOfClip(string clipId) => _clipIds.TryGetValue(clipId, out int c) ? _rowsOfClip[c] : NoRows;
+    private int[] RowsOfCat(ClipCategory c) => _rowsOfCat.TryGetValue(c, out var r) ? r : NoRows;
 
     public MotionFeatureRow GetRow(int index) => _rows[index];
 
@@ -155,10 +177,9 @@ public sealed class MotionDatabase
     {
         if (pose8.Length < 8) throw new ArgumentException("Need 8 slots.", nameof(pose8));
         int best = -1; float bestD = float.MaxValue;
-        for (int i = 0; i < _rows.Length; i++)
+        foreach (int i in RowsOfClip(clipId))
         {
             var r = _rows[i];
-            if (!string.Equals(r.ClipId, clipId, StringComparison.Ordinal)) continue;
             float d = MathF.Abs(r.Phase - phase);
             if (d < bestD) { bestD = d; best = i; }
         }
@@ -179,19 +200,15 @@ public sealed class MotionDatabase
         if (!forced && !locomotion) return TrySearchAction(query, out match);
         if (forced) return TrySearchForced(query, out match);
 
-        bool exactBall = false, neutralBall = false;
-        foreach (var row in _rows)
-        {
-            if (row.Category != query.Category) continue;
-            exactBall |= row.Ball == query.Ball;
-            neutralBall |= row.Ball == BallState.None;
-        }
+        bool exactBall = _catBall.Contains((query.Category, query.Ball));
+        bool neutralBall = _catBall.Contains((query.Category, BallState.None));
+        var catRows = RowsOfCat(query.Category);
         bool exactStyle = false;
         if (!string.IsNullOrEmpty(query.StyleTag))
         {
-            foreach (var row in _rows)
-                if (EligibleBall(row, query, exactBall, neutralBall)
-                    && string.Equals(row.StyleTag, query.StyleTag, StringComparison.OrdinalIgnoreCase))
+            foreach (int ri in catRows)
+                if (EligibleBall(_rows[ri], query, exactBall, neutralBall)
+                    && string.Equals(_rows[ri].StyleTag, query.StyleTag, StringComparison.OrdinalIgnoreCase))
                 { exactStyle = true; break; }
         }
 
@@ -203,7 +220,7 @@ public sealed class MotionDatabase
         for (int d = 0; d < dims; d++) qn[d] = (q[d] - _mean[d]) / _stdDev[d];
         bool hasCurrent = query.CurrentClipId.Length > 0;
         int currentClip = hasCurrent && _clipIds.TryGetValue(query.CurrentClipId, out int cc) ? cc : -1;
-        for (int rowIndex = 0; rowIndex < _rows.Length; rowIndex++)
+        foreach (int rowIndex in catRows)
         {
             var row = _rows[rowIndex];
             if (!EligibleBall(row, query, exactBall, neutralBall)) continue;
@@ -241,11 +258,9 @@ public sealed class MotionDatabase
         match = default;
         // Ball context hard-filters when the category has rows for it (a volley is
         // struck from the air, a shot off the floor); otherwise any row may serve.
-        bool exactBall = false;
-        foreach (var row in _rows)
-            if (row.Category == query.Category && row.StyleTag != "dedicated" && row.Ball == query.Ball) { exactBall = true; break; }
+        bool exactBall = _catBallAction.Contains((query.Category, query.Ball));
         float bestCost = float.PositiveInfinity; int bestIndex = -1;
-        for (int i = 0; i < _rows.Length; i++)
+        foreach (int i in RowsOfCat(query.Category))
         {
             var row = _rows[i];
             if (row.Category != query.Category || row.StyleTag == "dedicated") continue;
@@ -262,10 +277,9 @@ public sealed class MotionDatabase
     {
         match = default;
         float bestCost = float.PositiveInfinity; int bestIndex = -1;
-        for (int i = 0; i < _rows.Length; i++)
+        foreach (int i in RowsOfClip(query.ForcedClipId))
         {
             var row = _rows[i];
-            if (!string.Equals(row.ClipId, query.ForcedClipId, StringComparison.Ordinal)) continue;
             float cost = Cost(query.Features, row, ActionEntryScale);
             if (cost < bestCost) { bestCost = cost; bestIndex = i; }
         }

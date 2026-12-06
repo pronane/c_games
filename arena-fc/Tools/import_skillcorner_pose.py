@@ -283,7 +283,7 @@ def update_manifest(takes):
     """clip-manifest rows for the takes (the motion-matching table reads these)."""
     with open(MANIFEST) as f:
         man = json.load(f)
-    man["clips"] = [c for c in man["clips"] if not c["id"].startswith("soccer_sc_")]
+    man["clips"] = [c for c in man["clips"] if not c["id"].startswith(("soccer_sc_", "soccer_scd_"))]
     for t in takes:
         vx, vz = t["root_velocity"]
         speed = math.hypot(vx, vz)

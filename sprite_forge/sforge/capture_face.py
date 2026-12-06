@@ -461,6 +461,10 @@ def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2, hull_grow=0.0,
     old = tex[rr, cc].astype(float)
     sel = w > 0.5
     gain = np.clip(np.median(old[sel] + 1, 0) / (np.median(col[sel] + 1, 0)), 0.6, 1.6)   # the video's colour
+    if flat_base:
+        # (#736, portraits) the studio portrait is the colour reference, not the body photo: a grey-lit body photo
+        # turned a warm portrait's face green-grey (sp040). Match brightness only and keep the portrait's hue
+        gain = np.full(3, float(np.clip(gain.mean(), 0.8, 1.25)))
     new = np.clip(col * gain, 0, 255)
     out = tex.copy()
     if flat_base:
