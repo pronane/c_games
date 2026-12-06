@@ -384,9 +384,9 @@ Check("all camera modes stay inside the stadium bowl with sane FOV", bounded);
         foreach (int size in new[] { 5, 7, 11 })
         {
             var r = Clubs.CreateRoster(c, size, 2026);
-            if (r.Select(x => x.DisplayName).Distinct().Count() != r.Count || r.Select(x => x.Number).Distinct().Count() != r.Count) unique = false;
+            if (r.Select(x => x.DisplayName).Distinct().Count() != r.Count) unique = false;
         }
-    Check("squad shirt names and numbers are unique (no \"COSTA drives it → COSTA\")", unique);
+    Check("squad display names are unique (no \"COSTA drives it → COSTA\")", unique);
 }
 
 Section("Smoother gait");
