@@ -48,3 +48,17 @@ layout (`kit_home.png`..`kit_umpire.png`, `kit_normal.png`, `kit_rough_ao.png`):
   (`sprite_forge/library_owned/src/meshy/textures/skin/v0/`) transferred across
   `v0`..`v8` with 3D-projected groomed stubble/beards, alpha-bled lashes/brows,
   and dense sculpted strand hair cards (`88` meshes total in `gaelic_player.parts`).
+
+## Photogrammetry-Grade Micro-Structure (#690 follow-up, sforge.photoscan v12)
+
+- **Skin**: polygonal micro-plate relief with pores at plate junctions, oriented
+  micro-wrinkle runs, cavity AO baked into the shared ORM, sebum-aware roughness
+  (crevices glossier, crests matte), per-identity hemoglobin mottle and faint
+  lentigines in every 2K albedo. Deterministic seeds; regenerate with
+  `aussies_rules_3d/tools/build_aaa_players.py --sport gaa`.
+- **Cloth**: the kit parts now carry their skin-tight source's MakeHuman-layout
+  UVs again, so the raylib shader's `kit_*.png` + `kit_normal.png` +
+  `kit_rough_ao.png` sampling works per-texel (it collapsed to a single texel
+  while the UVs were lost). Thread-level scanned weave (knit jersey, twill
+  shorts, ribbed socks) is blended into those runtime maps by
+  `Gaelic_Football_3d/tools/kit_scan_maps.py` (2.84 MB of 4 MB budget).
