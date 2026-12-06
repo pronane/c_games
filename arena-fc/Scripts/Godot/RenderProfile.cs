@@ -230,6 +230,8 @@ public static class RenderProfile
     public static float? FogScale;
     /// <summary>--qa-shadow-blur X: sun shadow blur (hard shadow edges on bright grass are strong, stair-stepped edges)</summary>
     public static float? ShadowBlurOverride;
+    /// <summary>--qa-shadow-opacity X: sun shadow opacity (1 = black cut-outs; broadcast shadows are lighter)</summary>
+    public static float? ShadowOpacityOverride;
     /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm: kit.gdshader vibrance, rim_scale, normal_far</summary>
     public static float? KitVibrance, KitRim, KitNormalFar;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
@@ -338,6 +340,7 @@ public static class RenderProfile
         if (sun != null)
         {
             sun.ShadowBlur = ShadowBlurOverride ?? (Tier == RenderTier.Ultra ? 1.2f : 1f);
+            if (ShadowOpacityOverride is float so) sun.ShadowOpacity = so;
             sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
             sun.DirectionalShadowMaxDistance = 140f;
             sun.LightAngularDistance = night ? 0f : .55f;   // sun disc: contact-hardening soft shadows

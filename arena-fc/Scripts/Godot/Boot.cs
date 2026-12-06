@@ -91,6 +91,7 @@ public partial class Boot : Node3D
         RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         RenderProfile.FogScale = F(Value("--qa-fog"));
         RenderProfile.ShadowBlurOverride = F(Value("--qa-shadow-blur"));
+        RenderProfile.ShadowOpacityOverride = F(Value("--qa-shadow-opacity"));
         if (F(Value("--qa-cam-h")) is float ch) BroadcastPlan.BroadcastHeight = ch;
         if (F(Value("--qa-cam-back")) is float cb) BroadcastPlan.BroadcastBack = cb;
         if (F(Value("--qa-cam-fov")) is float cf) BroadcastPlan.BroadcastFov = cf;
