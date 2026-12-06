@@ -340,7 +340,9 @@ public static class RenderProfile
         if (sun != null)
         {
             sun.ShadowBlur = ShadowBlurOverride ?? (Tier == RenderTier.Ultra ? 1.2f : 1f);
+            // eFootball 27 day shadows are lighter than full-black (lossless still comparison, 6 Dec): 0.6 on Forward+ day.
             if (ShadowOpacityOverride is float so) sun.ShadowOpacity = so;
+            else if (ForwardPlus && day) sun.ShadowOpacity = .6f;
             sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
             sun.DirectionalShadowMaxDistance = 140f;
             sun.LightAngularDistance = night ? 0f : .55f;   // sun disc: contact-hardening soft shadows
