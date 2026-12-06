@@ -30,7 +30,7 @@ sys.path.insert(0, HERE)
 from graphics_benchmark import image_metrics  # noqa: E402
 
 KEYS = ("aa_edge_smoothness", "detail", "speckle_pct", "dynamic_range", "colourfulness", "grass_saturation",
-        "grass_brightness", "grain_pct", "blotch", "player_height_frac", "grass_teal", "aa_pitch")
+        "grass_brightness", "grain_pct", "blotch", "player_height_frac", "grass_teal", "aa_pitch", "pitch_top_frac")
 
 
 def aa_pitch(img):
@@ -55,6 +55,11 @@ def extra_metrics(png):
     from scipy import ndimage as nd
     a = np.asarray(Image.open(png).convert("RGB")).astype(np.float32)
     pitch_aa = aa_pitch(a)
+    # #733 camera angle: how far down the frame the far side of the pitch starts (first row that is mostly
+    # grass).  A high, steep camera fills the frame with grass (0); eFootball shows the stands above it.
+    fg = (a[..., 1] > a[..., 0] + 12) & (a[..., 1] >= a[..., 2] - 4)
+    rows = np.nonzero(fg.mean(1) > .5)[0]
+    pitch_top = float(rows[0] / a.shape[0]) if len(rows) else None
     H, W, _ = a.shape
     a = a[int(H * .06):int(H * .94), int(W * .03):int(W * .97)]
     R, G, B = a[..., 0], a[..., 1], a[..., 2]
@@ -62,7 +67,7 @@ def extra_metrics(png):
     # grass: green over red, and not bluer than green (our own grade turned turf teal - G close to B - on 5 Dec;
     # the gate's own grass test needs G > B + 12 and would drop those frames)
     grass = (G > R + 12) & (G >= B - 4)
-    out = {"aa_pitch": pitch_aa, "grass_share": float(grass.mean()), "grass_teal": float(np.median((G - B)[grass])) if grass.any() else None}
+    out = {"aa_pitch": pitch_aa, "pitch_top_frac": pitch_top, "grass_share": float(grass.mean()), "grass_teal": float(np.median((G - B)[grass])) if grass.any() else None}
     med = nd.median_filter(lum, 3)
     g_in = nd.binary_erosion(grass, iterations=2)
     out["grain_pct"] = round(float((np.abs(lum - med)[g_in] > 10).mean() * 100), 3) if g_in.any() else None

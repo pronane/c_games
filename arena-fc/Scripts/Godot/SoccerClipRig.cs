@@ -691,6 +691,7 @@ public sealed partial class SoccerClipRig : Node3D
         uint seed = (uint)spec.Number * 31u;
         foreach (char ch in spec.DisplayName ?? "") seed = seed * 131u + ch;
         m.SetShaderParameter("flutter_seed", seed % 1000u / 1000f);
+        RenderProfile.ApplyKit(m);
         return m;
     }
 

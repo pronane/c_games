@@ -23,6 +23,9 @@ public struct CameraPlan
 
 public static class BroadcastPlan
 {
+    /// <summary>Default broadcast camera: metres up, metres back from the play, lens (degrees).  Statics so the
+    /// GPU look runs can try eFootball's angle (--qa-cam-h / --qa-cam-back / --qa-cam-fov, #733).</summary>
+    public static float BroadcastHeight = 24f, BroadcastBack = 34f, BroadcastFov = 26f;
     public const int ModeCount = 7;
 
     public static string ModeName(int mode) => mode switch
@@ -134,11 +137,11 @@ public static class BroadcastPlan
                 // The camera never goes past 20 m beyond the touchline: the Sprite Forge bowls'
                 // roofs start ~24 m out (19 m up), so play on the near touchline brings it closer
                 // and steeper, as a gantry camera would, instead of looking down through the roof.
-                target = ClampPitch(new Vector3(focus.X - 4.5f, 24f, focus.Z + 34f), 14f, 20f);
+                target = ClampPitch(new Vector3(focus.X - 4.5f, BroadcastHeight, focus.Z + BroadcastBack), 14f, 20f);
                 look = ClampPitch(new Vector3(focus.X, 1.2f, focus.Z), 2f, 2f);
                 // #733: eFootball's players measure 3.6% of frame height (#732, 1280 px, all players on the grass),
                 // ours 3.1% on the 28 degree lens; 24 degrees measured 4.2% on the GPU (5 Dec): 26 degrees
-                fov = 26f + adaptiveWiden * .6f;
+                fov = BroadcastFov + adaptiveWiden * .6f;
                 break;
         }
         // Looking straight down its own up axis is degenerate; the tactical mode
