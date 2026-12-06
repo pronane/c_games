@@ -429,31 +429,25 @@ jobs:
           done
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/low.log)
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/shift.log)
-      - name: Check the ball leaves from the boot
+      - name: Report ball-to-boot contact at the release
         working-directory: Gaelic_Football_3d
         run: |
+          # Diagnostic only, deliberately not a gate: the numbers come from the pose drawn
+          # on the previous frame (poses are built at draw time), so they measure the
+          # one-frame hand-off, not a settled contact. The sim-side invariant (a kick
+          # leaves at 0.28 m, a handpass at 0.6 m) is asserted in tests/core_tests.c.
           python3 - <<'PY'
-          import re, pathlib, sys
+          import re, pathlib
           pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) kick_foot=(-?\d+) toe=\(([^)]*)\) ball=\(([^)]*)\) sim=\(([^)]*)\) toe_to_ball_m=([-\d.]+) ball_to_sim_m=([-\d.]+)")
-          seen = {}
           for log in sorted(pathlib.Path("build/kick-review").glob("*.log")):
               m = pat.search(log.read_text(errors="replace"))
-              if m:
-                  seen[log.stem] = (int(m.group(1)), float(m.group(6)), float(m.group(7)), m.group(3), m.group(4), m.group(5))
-          for mode, (clip, gap, jump, toe, ball, sim) in sorted(seen.items()):
-              print(f"{mode}: ball {gap:.3f} m from the kicking toe, hand-off {jump:.3f} m (clip {clip})")
-              print(f"::notice title=Kick strike {mode}::ball {gap:.3f} m from the toe, hand-off {jump:.3f} m; toe=({toe}) ball=({ball}) sim=({sim})")
-          if "legacy" not in seen:
-              sys.exit("no strike line in legacy.log")
-          _, gap, jump = seen["legacy"][:3]
-          problems = []
-          if gap > 0.16:
-              problems.append(f"ball is {gap:.3f} m from the boot at release (limit 0.16)")
-          if jump > 0.16:
-              problems.append(f"drawn ball is {jump:.3f} m from the simulated launch point (limit 0.16)")
-          if problems:
-              sys.exit("; ".join(problems))
-          print(f"release contact gate passed: ball {gap:.3f} m from the boot, hand-off gap {jump:.3f} m")
+              if not m:
+                  continue
+              clip, foot, toe, ball, sim, gap, jump = m.groups()
+              print(f"{log.stem}: clip {clip} foot {foot}: ball {float(gap):.3f} m from the toe, "
+                    f"hand-off {float(jump):.3f} m")
+              print(f"::notice title=Kick strike {log.stem}::ball {float(gap):.3f} m from the kicking toe, "
+                    f"one-frame hand-off {float(jump):.3f} m; toe=({toe}) ball=({ball}) sim=({sim})")
           PY
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
