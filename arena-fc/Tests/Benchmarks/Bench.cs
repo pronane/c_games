@@ -203,6 +203,10 @@ else if (mode == "gameplay")
         var kinds = new Dictionary<EventKind, int>();
         MatchEvent? seen = null;
         int ticks = 0, restarts = 0; Phase prev = s.Phase;
+        // #745 shape and possession flow (information only, not gated yet): sampled every 15 ticks in open play
+        double nearBall = 0, press = 0, lenSum = 0, widSum = 0; int shapeN = 0, pressN = 0;
+        int lastTeam = -1, spellStart = 0; var spells = new List<float>(); int changes = 0, quickRegains = 0;
+        int lostAtTick = -1, lostBy = -1;
         while (s.Phase != Phase.FullTime && ticks < 60 * 60 * 130)
         {
             s.Controlled = -1;
@@ -216,6 +220,47 @@ else if (mode == "gameplay")
             if (wasSet && s.Phase == Phase.Play) restarts++;
             prev = s.Phase;
             if (driver != null && ticks % 2 == 0 && ticks < 3600) DriveMotion(driver, e);   // the game draws at 30-60 fps
+            if (s.Phase == Phase.Play)
+            {
+                int own = s.Ball.Owner;
+                int team = own >= 0 ? s.Players[own].Team : -1;
+                if (team >= 0 && team != lastTeam)
+                {
+                    if (lastTeam >= 0)
+                    {
+                        changes++;
+                        spells.Add((ticks - spellStart) * MatchEngine.Dt);
+                        if (lostBy == team && ticks - lostAtTick < (int)(3f / MatchEngine.Dt)) quickRegains++;
+                        lostBy = lastTeam; lostAtTick = ticks;
+                    }
+                    lastTeam = team; spellStart = ticks;
+                }
+                if (ticks % 15 == 0)
+                {
+                    var bpos = s.Ball.Pos; int nb = 0;
+                    for (int t = 0; t < 2; t++)
+                    {
+                        float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+                        foreach (var p in s.Players)
+                        {
+                            if (p.Team != t || p.Role == Role.Goalkeeper) continue;
+                            minX = Math.Min(minX, p.Pos.X); maxX = Math.Max(maxX, p.Pos.X);
+                            minZ = Math.Min(minZ, p.Pos.Z); maxZ = Math.Max(maxZ, p.Pos.Z);
+                            float dx = p.Pos.X - bpos.X, dz = p.Pos.Z - bpos.Z;
+                            if (dx * dx + dz * dz < 100f) nb++;
+                        }
+                        lenSum += maxX - minX; widSum += maxZ - minZ;
+                    }
+                    nearBall += nb; shapeN++;
+                    if (own >= 0)
+                    {
+                        var c = s.Players[own]; int pr = 0;
+                        foreach (var p in s.Players)
+                            if (p.Team != c.Team && (p.Pos - c.Pos).LengthSquared() < 25f) pr++;
+                        press += pr; pressN++;
+                    }
+                }
+            }
         }
         float poss = s.PossessionTime[0] + s.PossessionTime[1];
         var mm = driver?.Metrics;
@@ -237,6 +282,14 @@ else if (mode == "gameplay")
             ["finished"] = s.Phase == Phase.FullTime ? 1 : 0,
             ["dribble_touches"] = Field(e, "DribbleTouches") is int dt0 ? dt0 : 0,
             ["heavy_touch_losses"] = Field(e, "HeavyTouchLosses") is int hl ? hl : 0,
+            ["shape_players_within_10m_of_ball"] = shapeN > 0 ? nearBall / shapeN : 0,
+            ["shape_opponents_within_5m_of_carrier"] = pressN > 0 ? press / pressN : 0,
+            ["shape_team_length_m"] = shapeN > 0 ? lenSum / (2 * shapeN) : 0,
+            ["shape_team_width_m"] = shapeN > 0 ? widSum / (2 * shapeN) : 0,
+            ["flow_possession_changes_per_10min"] = s.Clock > 0 ? changes / (s.Clock / 600.0) : 0,
+            ["flow_median_spell_s"] = spells.Count > 0 ? spells.OrderBy(x => x).ElementAt(spells.Count / 2) : 0,
+            ["flow_spells_under_3s_pct"] = spells.Count > 0 ? 100.0 * spells.Count(x => x < 3f) / spells.Count : 0,
+            ["flow_regained_within_3s_pct"] = changes > 0 ? 100.0 * quickRegains / changes : 0,
         });
         if (Field(e, "SprintCarryDistances") is List<float> sc) sprintCarry.AddRange(sc);
         if (mm != null)

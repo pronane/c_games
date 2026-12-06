@@ -1,0 +1,115 @@
+{
+ "source": "Pexels stock football video via sforge.matchcapture",
+ "licence": {
+  "spdx": "LicenseRef-Pexels",
+  "custom_text": "Motion estimated from Pexels videos (Pexels License: free to use, commercial use allowed, no attribution required). Only joint angles are kept.",
+  "author": "Pexels contributors (see Data/mocap/pexels/README.md)",
+  "source_url": "https://www.pexels.com/license/",
+  "redistribution": "yes",
+  "ml_training": "no",
+  "attribution": "Motion from Pexels stock football videos.",
+  "notes": "adults only; no video, faces, names or numbers kept"
+ },
+ "candidates": 766,
+ "rejected": {
+  "neither kick nor run": 559,
+  "small swing": 4,
+  "shaky": 40,
+  "not running": 95,
+  "fit error": 32,
+  "legs hidden": 17,
+  "checks: loop": 2
+ },
+ "takes": [
+  {
+   "name": "px_strike_01",
+   "take": "match video strike",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.04,
+   "keys": 14,
+   "contact": 0.5385,
+   "foot": "",
+   "root_velocity": [
+    0.0,
+    0.0
+   ],
+   "fit_err_deg": 3.31,
+   "leg_visibility": 0.661
+  },
+  {
+   "name": "px_strike_02",
+   "take": "match video strike",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.28,
+   "keys": 17,
+   "contact": 0.625,
+   "foot": "R",
+   "root_velocity": [
+    0.0,
+    0.0
+   ],
+   "fit_err_deg": 3.18,
+   "leg_visibility": 0.734
+  },
+  {
+   "name": "px_run_01",
+   "take": "match video run",
+   "loop": true,
+   "category": "Locomotion",
+   "game_category": "Locomotion",
+   "ball_state": "None",
+   "duration": 0.8008,
+   "keys": 13,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    0.0,
+    2.227
+   ],
+   "fit_err_deg": 1.47,
+   "leg_visibility": 0.737
+  },
+  {
+   "name": "px_run_02",
+   "take": "match video run",
+   "loop": true,
+   "category": "Locomotion",
+   "game_category": "Locomotion",
+   "ball_state": "None",
+   "duration": 0.7341,
+   "keys": 12,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    0.0,
+    2.464
+   ],
+   "fit_err_deg": 1.64,
+   "leg_visibility": 0.756
+  },
+  {
+   "name": "px_run_03",
+   "take": "match video run",
+   "loop": true,
+   "category": "Locomotion",
+   "game_category": "Locomotion",
+   "ball_state": "None",
+   "duration": 0.6673,
+   "keys": 11,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    0.0,
+    2.739
+   ],
+   "fit_err_deg": 1.73,
+   "leg_visibility": 0.784
+  }
+ ]
+}

@@ -9442,6 +9442,95 @@
     "hit_start": -1,
     "hit_end": -1
    }
+  },
+  {
+   "name": "soccer_px_strike_01",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:px_strike_01",
+   "frames": 32,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 17,
+    "ball_contact_frac": 0.538,
+    "footsteps": [
+     17,
+     26
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_px_strike_02",
+   "loop": false,
+   "category": "Ball",
+   "source": "mocap:px_strike_02",
+   "frames": 39,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": 24,
+    "ball_contact_frac": 0.625,
+    "footsteps": [
+     14,
+     28
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_px_run_01",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:px_run_01",
+   "frames": 25,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     16
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_px_run_02",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:px_run_02",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     10
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_px_run_03",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:px_run_03",
+   "frames": 21,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     14
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
   }
  ],
  "action_aliases": {
