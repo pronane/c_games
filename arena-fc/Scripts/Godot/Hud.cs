@@ -258,6 +258,7 @@ public partial class Hud : CanvasLayer
         _hintPanel.Name = "ActionHintsPanel";
         Place(_hintPanel, .5f, 1f, -430, -78, 860, 58);
         root.AddChild(_hintPanel);
+        if (_aiVsAi) _hintPanel.Visible = false;     // nobody to teach the controls to
 
         _toast = Ui.Lbl("", 46, Ui.Accent);
         _toast.HorizontalAlignment = HorizontalAlignment.Center;
