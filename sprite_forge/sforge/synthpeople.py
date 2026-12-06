@@ -430,6 +430,18 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
         raise ValueError("synthpeople: %s_body is not MakeHuman's mesh (UV off by %.4f)" % (template, dmax))
     newV = sh.V[idx].astype(np.float32)
     disp = newV - body.V
+    # #736 athletes: a photo fit read loose clothing and soft light as a bust-like chest and a belly; the torso may
+    # grow at most TORSO_CAP (m) outward along the template's own normal.  The kit follows the capped body.
+    jn = _joint_names(squad_glb)
+    torso = {i for i, n in enumerate(jn) if n.split(":")[-1].lower().startswith(TORSO_BONES)}
+    dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
+    tmask = np.isin(dom, sorted(torso))
+    if tmask.any():
+        Nt = body.N[tmask] / np.maximum(np.linalg.norm(body.N[tmask], axis=1, keepdims=True), 1e-9)
+        out = (disp[tmask] * Nt).sum(1)
+        over = np.maximum(out - TORSO_CAP, 0)
+        disp[tmask] -= Nt * over[:, None]
+        newV = (body.V + disp).astype(np.float32)
     tree = cKDTree(body.V)
     parts = {}
     for name, p in tpl.items():
@@ -447,6 +459,15 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
         if name == "eyes" and person is not None:
             mat = EYE_MATERIAL.get(person.get("eyes", ""), mat)
         parts[name] = T.Part(new_prefix + "_" + name, V, N, p.UV, p.J, p.W, p.F, mat)
+    # #737 no balloon: carried along by the body's displacement, a shirt stood off wherever the body narrowed
+    # under it; pull each garment back in to its tailoring cap on this identity's own body
+    nbody = parts["body"]
+    for name, cap in KIT_CAPS.items():
+        p = parts.get(name)
+        if p is None:
+            continue
+        V = T.follow_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V)), nbody, cap, J=p.J, W=p.W)
+        parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
     # skin image: the template's, tinted, the face from the build
     j, buf = read_glb(squad_glb)
     mats = {m["name"]: m for m in j["materials"]}
@@ -490,6 +511,33 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
             materials[p.material] = dict(image=p.material, roughness=float(mats[src]["pbrMetallicRoughness"].get("roughnessFactor", .8)))
             images[p.material] = png_of(src)
     return parts, materials, images, info
+
+
+TORSO_BONES = ("spine", "chest", "abdomen", "upperchest")   # skin joints whose outward growth is capped
+TORSO_CAP = .02          # m: the most an athlete's torso may stand out past the template's (#736)
+KIT_CAPS = {"jersey": .014, "shorts": .02}    # m: the tailored standoff caps (tailor.soccer_garments)
+
+
+def _joint_names(glb):
+    from .glbpack import read_glb
+    j, _ = read_glb(glb)
+    return [j["nodes"][k].get("name", "") for k in j["skins"][0]["joints"]]
+
+
+def kit_gap(parts, names=("jersey",)):
+    """median and 90th-percentile standoff (m) of the kit from this identity's body - the #737 balloon check"""
+    import numpy as np
+    from . import tailor as T
+    out = {}
+    for n in names:
+        p = parts.get(n)
+        if p is None:
+            continue
+        s, found = T.skin_standoff(p.V, p.N, parts["body"], J=p.J, W=p.W)
+        v = s[found]
+        if len(v):
+            out[n] = (round(float(np.median(v)), 4), round(float(np.percentile(v, 90)), 4))
+    return out
 
 
 def _normals(V, F, fallback):

@@ -25,7 +25,10 @@ public static class BroadcastPlan
 {
     /// <summary>Default broadcast camera: metres up, metres back from the play, lens (degrees).  Statics so the
     /// GPU look runs can try eFootball's angle (--qa-cam-h / --qa-cam-back / --qa-cam-fov, #733).</summary>
-    public static float BroadcastHeight = 24f, BroadcastBack = 34f, BroadcastFov = 26f;
+    /// #733 (A40, 6 Dec): 16.5 m up, 42 m back, 23 degrees - the far touchline at 15% down the frame with the stands
+    /// above it (eFootball 27: 15.5%), players 4.0% of the frame (3.6-4.4%), colourfulness 49 (48).  The old 24 m /
+    /// 34 m / 26 degree shot looked down at a frame full of grass.
+    public static float BroadcastHeight = 16.5f, BroadcastBack = 42f, BroadcastFov = 23f;
     public const int ModeCount = 7;
 
     public static string ModeName(int mode) => mode switch

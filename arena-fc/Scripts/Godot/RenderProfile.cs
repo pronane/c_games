@@ -233,7 +233,9 @@ public static class RenderProfile
     /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm: kit.gdshader vibrance, rim_scale, normal_far</summary>
     public static float? KitVibrance, KitRim, KitNormalFar;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
-    public static readonly (float Vibrance, float Rim, float NormalFar) KitLook = (1f, 1f, 1f);
+    /// A40, 6 Dec: rim 0.3 lifted the pitch edge score .827 -> .837 (bright silhouette pixels); vibrance barely moves
+    /// the frame's colour (kits are a small share of it) but keeps them from looking washed out.
+    public static readonly (float Vibrance, float Rim, float NormalFar) KitLook = (1.15f, .4f, 1f);
 
     public static void ApplyKit(ShaderMaterial m)
     {

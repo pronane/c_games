@@ -345,11 +345,10 @@ public static class Clubs
         // "COSTA drives it → COSTA".  Names, numbers and so faces (VariantFor hashes them) are unchanged.
         foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))
             foreach (var x in g) x.DisplayName = $"{x.Name[0]}. {x.DisplayName}";
-        foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))      // same initial too
-            foreach (var x in g) x.DisplayName = x.Name.ToUpperInvariant();
-        int dup = 0;
-        foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))      // same full name: 2nd, 3rd ...
-            foreach (var x in g.Skip(1)) x.DisplayName += $" {(char)('B' + dup++ % 24)}.";
+        foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))      // same initial too: shirt number
+            foreach (var x in g) x.DisplayName = $"{x.DisplayName} ({x.Number})";
+        foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))      // and the same number
+            foreach (var (x, k) in g.Skip(1).Select((x, k) => (x, k))) x.DisplayName += new string('\'', k + 1);
         return list;
     }
 }

@@ -1,6 +1,6 @@
 # Real in-match motion: SkillCorner open body pose
 
-These 56 moves come from two A-League 2024/25 matches: Brisbane Roar v Perth Glory and Sydney FC v Adelaide United.
+These 176 moves (56 until 6 Dec 2026; quotas tripled with `--quota` and three takes per player per kind) come from two A-League 2024/25 matches: Brisbane Roar v Perth Glory and Sydney FC v Adelaide United.
 
 - **Pose:** [SkillCorner Open Data — Body Pose](https://huggingface.co/datasets/SkillCorner/opendata-bodypose), 29 3D joints at 25 fps estimated from the broadcast video.
 - **Events:** the same matches' dynamic events from [SkillCorner Open Data](https://github.com/SkillCorner/opendata).
