@@ -266,6 +266,9 @@ def _fix_mimes(path):
 
 
 # ------------------------------------------------------------------------------------------------ web
+DESKTOP_ONLY_ANIM = ("soccer_scd_",)
+
+
 def web_split(glb_in, glb_out, max_size=512, prefixes=None):
     """The web LOD file: every part's LOD0 mesh dropped where it has a _lod1 (LOD1 is the web's first level),
     images down to `max_size` - eyes, lashes and brows 128, hair and normal / ORM maps 256, as they are seen from
@@ -304,6 +307,10 @@ def web_split(glb_in, glb_out, max_size=512, prefixes=None):
     n = replace_parts(glb_in, glb_out, drop, image_filter=shrink)
     _fix_mimes(glb_out)
     quantize_weights(glb_out)
+    # desktop-only clips (Arena: extra captured moves past the web budget, named soccer_scd_*): the web budget
+    # binds the web file only (owner, 6 Dec 2026), so the desktop keeps every move and the web file leaves these out
+    patch_glb(glb_out, lambda jj: jj.__setitem__("animations", [a for a in jj.get("animations", [])
+                                                                if not a.get("name", "").startswith(DESKTOP_ONLY_ANIM)]))
     dedupe_and_prune(glb_out)
     patch_glb(glb_out, lambda jj: jj["asset"].setdefault("extras", {}).update(
         {"web_split": {"issue": 546, "first_level": 1, "max_image": max_size}}))
