@@ -55,6 +55,12 @@
   "skin_v7",
   "eyes_grey",
   "skin_v8",
+  "skin_v9",
+  "hair_afro01_v9",
+  "skin_v11",
+  "hair_short02_v11",
+  "skin_v12",
+  "hair_short02_v12",
   "hair_cards_v0",
   "hair_cards_v1",
   "hair_cards_v2",
@@ -64,6 +70,9 @@
   "hair_cards_v6",
   "hair_cards_v7",
   "hair_cards_v8",
+  "hair_cards_v9",
+  "hair_cards_v11",
+  "hair_cards_v12",
   "skin_v0",
   "jersey",
   "shorts",
@@ -76,7 +85,10 @@
   "skin_v5",
   "skin_v6",
   "skin_v7",
-  "skin_v8"
+  "skin_v8",
+  "skin_v9",
+  "skin_v11",
+  "skin_v12"
  ],
  "look": "realistic",
  "variants": [
@@ -88,7 +100,10 @@
   "v5",
   "v6",
   "v7",
-  "v8"
+  "v8",
+  "v9",
+  "v11",
+  "v12"
  ],
  "variant_prefixes": [
   "v0_",
@@ -99,7 +114,10 @@
   "v5_",
   "v6_",
   "v7_",
-  "v8_"
+  "v8_",
+  "v9_",
+  "v11_",
+  "v12_"
  ],
  "browser_look": "sculpt",
  "layer_slots": {
@@ -8123,142 +8141,6 @@
    "licence": "LicenseRef-Owned-Meshy"
   },
   {
-   "name": "sub_sit",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 181,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "sub_lean",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 151,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "sub_cheer",
-   "loop": false,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 91,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1,
-    "peak": 34
-   }
-  },
-  {
-   "name": "manager_watch",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 211,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "manager_shout",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 97,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "staff_stand",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 181,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "ballkid_ready",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 151,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "photographer_kneel",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 181,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "photographer_stand",
-   "loop": true,
-   "category": "Pitchside",
-   "source": "sforge.pitchside v11.39",
-   "frames": 151,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_px_strike_01",
    "loop": false,
    "category": "Ball",
@@ -12120,6 +12002,142 @@
     "hit_start": -1,
     "hit_end": -1
    }
+  },
+  {
+   "name": "sub_sit",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 181,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "sub_lean",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 151,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "sub_cheer",
+   "loop": false,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 91,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1,
+    "peak": 34
+   }
+  },
+  {
+   "name": "manager_watch",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 211,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "manager_shout",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 97,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "staff_stand",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 181,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "ballkid_ready",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 151,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "photographer_kneel",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 181,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "photographer_stand",
+   "loop": true,
+   "category": "Pitchside",
+   "source": "sforge.pitchside v11.39",
+   "frames": 151,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
   }
  ],
  "action_aliases": {
@@ -12647,13 +12665,16 @@
    "v5": "buzz",
    "v6": "afro",
    "v7": "short",
-   "v8": "short"
+   "v8": "short",
+   "v9": "afro",
+   "v11": "short",
+   "v12": "short"
   },
   "web_glb": "models/soccer_player_web.glb",
   "boot_prop": "meshy",
   "budgets": {
-   "desktop_mb": 73.6,
-   "web_mb": 24.2,
+   "desktop_mb": 100.6,
+   "web_mb": 24.8,
    "lod0_tris_max": 43343
   }
  }
