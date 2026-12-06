@@ -47,7 +47,7 @@ LAYOUT = {
 # where a game prints the player's name and numbers (atlas UV, inside the panels above)
 PRINT = {
     "back_name": (0.60, 0.075, 0.90, 0.135),
-    "back_number": (0.62, 0.15, 0.88, 0.36),
+    "back_number": (0.58, 0.15, 0.92, 0.42),     # 6 Dec: a third taller - eFootball's backs read at broadcast distance
     "front_number": (0.21, 0.17, 0.29, 0.25),
     "crest": (0.31, 0.065, 0.37, 0.125),
     "shorts_number": (0.53, 0.60, 0.58, 0.65),   # front of the left thigh; (.53,.53) fell on a gap in the panel (#546)

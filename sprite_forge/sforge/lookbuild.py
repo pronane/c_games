@@ -270,6 +270,48 @@ def _fix_mimes(path):
 DESKTOP_ONLY_ANIM = ("soccer_scd_",)
 
 
+def _drop_unused_materials(j):
+    """materials no kept mesh uses go (dedupe_and_prune then drops their textures and images)"""
+    used = sorted({p["material"] for m in j["meshes"] for p in m["primitives"] if "material" in p})
+    new = {o: n for n, o in enumerate(used)}
+    j["materials"] = [j["materials"][o] for o in used]
+    for m in j["meshes"]:
+        for p in m["primitives"]:
+            if "material" in p:
+                p["material"] = new[p["material"]]
+    # textures and images no kept material uses
+    refs = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if "index" in o:                     # a textureInfo (baseColorTexture, normalTexture ...)
+                refs.append(o)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(j["materials"])
+    tex = sorted({r["index"] for r in refs})
+    tnew = {o: n for n, o in enumerate(tex)}
+    for r in refs:
+        r["index"] = tnew[r["index"]]
+    j["textures"] = [j["textures"][o] for o in tex]
+    imgs = sorted({t["source"] for t in j["textures"]})
+    inew = {o: n for n, o in enumerate(imgs)}
+    for t in j["textures"]:
+        t["source"] = inew[t["source"]]
+    j["images"] = [j["images"][o] for o in imgs]
+
+
+
+def prune_unused(path):
+    """materials, textures and images no mesh uses any more go, and their bytes with them (the buffer is rebuilt)"""
+    from .tailor import replace_parts
+    patch_glb(path, _drop_unused_materials)
+    replace_parts(path, path, {})
+
+
 def web_split(glb_in, glb_out, max_size=512, prefixes=None, web_identities=None):
     """The web LOD file: every part's LOD0 mesh dropped where it has a _lod1 (LOD1 is the web's first level),
     images down to `max_size` - eyes, lashes and brows 128, hair and normal / ORM maps 256, as they are seen from
@@ -312,6 +354,8 @@ def web_split(glb_in, glb_out, max_size=512, prefixes=None, web_identities=None)
             pim.convert("RGB").save(b, "JPEG", quality=92, subsampling=0)
         return b.getvalue()
     n = replace_parts(glb_in, glb_out, drop, image_filter=shrink)
+    if web_identities is not None:
+        prune_unused(glb_out)                     # the desktop-only identities' skins, eyes and hair maps
     _fix_mimes(glb_out)
     quantize_weights(glb_out)
     # desktop-only clips (Arena: extra captured moves past the web budget, named soccer_scd_*): the web budget

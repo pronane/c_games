@@ -56,7 +56,7 @@ def main() -> int:
             import re
             from sforge.glbpack import read_glb
             pres = sorted({m.group(1) for nd in read_glb(a.squad)[0]["nodes"]
-                           for m in [re.match(r"(v\d+)_body$", nd.get("name", ""))] if m}, key=lambda v: int(v[1:]))
+                           for m in [re.match(r"(v\d+)_body$", nd.get("name", ""))] if m and "mesh" in nd}, key=lambda v: int(v[1:]))
             run("Tools/add_identities.py", "--src", os.path.abspath(a.squad), "--prefixes", ",".join(pres))
         run("Tools/add_lods.py")
         print("\n$ clips_from %s" % clips, flush=True)

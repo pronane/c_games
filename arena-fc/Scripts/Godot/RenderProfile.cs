@@ -190,11 +190,13 @@ public static class RenderProfile
         }
         if (Tier == RenderTier.Ultra)
         {
-            // TAA plus MSAA: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547).  #734: 4x, not 2x -
-            // player and kit outlines measured .837 against .826 (pitch-only edge score, A40, 6 Dec)
-            vp.UseTaa = true;
+            // MSAA 4x + SMAA, no TAA (owner, 6 Dec: "like a bad stream" next to eFootball). TAA smeared every moving
+            // player - numbers, boots and feet blurred into the kit (A40 side-by-side, seed 2026 frame 400). The
+            // pitch-only edge score prefers the blur (.787 TAA, .434 SMAA) because it scores softness, not legibility;
+            // the eye test wins. MSAA 4x still resolves the hair cards' alpha-to-coverage (#547).
+            vp.UseTaa = false;
             vp.Msaa3D = Viewport.Msaa.Msaa4X;
-            vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled;
+            vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa;
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh);

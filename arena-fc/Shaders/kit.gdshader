@@ -68,7 +68,7 @@ const vec2 GRID = vec2(8.0, 5.0);
 const float CELL_ASPECT = 96.0 / 144.0;
 // print rectangles (u0, v0, u1, v1)
 const vec4 BACK_NAME = vec4(0.60, 0.075, 0.90, 0.135);
-const vec4 BACK_NUMBER = vec4(0.62, 0.15, 0.88, 0.36);
+const vec4 BACK_NUMBER = vec4(0.58, 0.15, 0.92, 0.42);   // Sprite Forge tailor.PRINT (6 Dec: a third taller, eFootball-size backs)
 const vec4 FRONT_NUMBER = vec4(0.21, 0.17, 0.29, 0.25);
 const vec4 SHORTS_NUMBER = vec4(0.53, 0.60, 0.58, 0.65);   // Sprite Forge tailor.PRINT (v11.46: on the panel, not the gap)
 const vec4 CREST = vec4(0.31, 0.065, 0.37, 0.125);
