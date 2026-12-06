@@ -21,6 +21,7 @@ On Arena FC's squad GLB (two identities, small maps, so it runs in CI time):
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import sys
@@ -187,13 +188,13 @@ def main():
             and p2["hair"].material == p0["hair"].material)
         # 5 web split
         w = os.path.join(td, "web.glb")
-        LB.web_split(g, w)
+        LB.web_split(g, w, web_identities=9)          # as Arena ships it: synthetic people (v9_ ...) are desktop only
         jw, _ = read_glb(w)
         wn = {nd["name"] for nd in jw["nodes"] if "mesh" in nd}
         sizes = [Image.open(__import__("io").BytesIO(v)).size for v in LM.glb_images(w).values()]
         wp = T.read_parts(w, "v0_")
-        rec("web split: LOD1 first, images <= 512, byte weights summing to one, smaller",
-            "v0_body" not in wn and "v0_body_lod1" in wn and "v0_eyes" in wn and max(max(s) for s in sizes) <= 512
+        rec("web split: LOD1 first, images <= 512, byte weights summing to one, smaller, desktop-only identities left out",
+            not any(re.match(r"v(9|\d\d)_", n) for n in wn) and "v0_body" not in wn and "v0_body_lod1" in wn and "v0_eyes" in wn and max(max(s) for s in sizes) <= 512
             and np.allclose(wp["body_lod1"].W.sum(1), 1, atol=1e-6) and os.path.getsize(w) < os.path.getsize(g) * .7,
             "%.1f MB / %.1f MB" % (os.path.getsize(w) / 1e6, os.path.getsize(g) / 1e6))
         # 6 budgets
