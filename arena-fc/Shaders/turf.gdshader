@@ -56,7 +56,9 @@ void fragment() {
 	float w = clamp(t.b * wear_amount * 1.6, 0.0, 1.0);
 	g = mix(g, worn * (1.0 + 0.2 * f2 * (n2 - 0.5)), w * 0.75);
 	g *= 1.0 - wetness * 0.18;
-	vec3 c = mix(g, paint * (0.97 + 0.06 * f3 * (n3 - 0.5)) * (1.0 - 0.12 * line_soft), smoothstep(0.2, 0.7, lines) * (1.0 - 0.15 * line_soft));
+	vec3 c = mix(g, paint * (0.97 + 0.06 * f3 * (n3 - 0.5)) * (1.0 - 0.12 * line_soft), mix(smoothstep(0.2, 0.7, lines), clamp(lines * 1.6, 0.0, 1.0), line_soft) * (1.0 - 0.15 * line_soft));
+	// #734: with line_soft the paint weight is the filtered (mipmapped) line coverage, not a 0.2-0.7 smoothstep -
+	// the smoothstep re-sharpened every line edge into a one-pixel stair
 	ALBEDO = c;
 	ROUGHNESS = mix(0.92, 0.38, wetness) + w * 0.05;
 	SPECULAR = mix(0.18, 0.55, wetness);

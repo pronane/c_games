@@ -72,6 +72,21 @@ public static class Ui
         return l;
     }
 
+    /// <summary>The broadcast HUD panel (#734, eFootball 27 look): translucent, no border, small radius, tight
+    /// margins - the old opaque boxes with 1 px borders were most of the hard edges on screen.</summary>
+    public static readonly Color HudBg = new(.02f, .04f, .05f, .66f);
+
+    public static PanelContainer HudPanel(Control child)
+    {
+        var box = Box(HudBg, new Color(0, 0, 0, 0), 4, 0);
+        box.ContentMarginLeft = box.ContentMarginRight = 8; box.ContentMarginTop = box.ContentMarginBottom = 3;
+        box.AntiAliasing = true; box.AntiAliasingSize = 1f;
+        var p = new PanelContainer();
+        p.AddThemeStyleboxOverride("panel", box);
+        p.AddChild(child);
+        return p;
+    }
+
     public static PanelContainer PanelC(Control child, Color? bg = null)
     {
         var p = new PanelContainer();

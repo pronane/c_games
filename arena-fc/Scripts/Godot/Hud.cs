@@ -139,7 +139,8 @@ public partial class Hud : CanvasLayer
     private Label _fpsCounterLabel = null!;
     private Control _pauseButtons = null!;
     private Minimap _minimap = null!;
-    private PanelContainer _minimapPanel = null!;
+    private PanelContainer _minimapPanel = null!, _focusPanel = null!;
+    private readonly bool _aiVsAi = Array.IndexOf(OS.GetCmdlineUserArgs(), "--ai-vs-ai") >= 0;
     private Control _touchLayer = null!;
     private VirtualStick _stick = null!;
     private MatchEngine? _engine;
@@ -154,12 +155,16 @@ public partial class Hud : CanvasLayer
         AddChild(root);
 
         // Scoreboard (top centre-left)
-        var box = Ui.VBox(2);
-        _score = Ui.Lbl("HAR 0 - 0 NOR", 24);
-        _clock = Ui.Lbl("00:00  1st HALF", 15, Ui.Sub);
+        // #734: one slim line, eFootball style (was a 300x78 opaque two-line box)
+        var box = new HBoxContainer();
+        box.AddThemeConstantOverride("separation", 12);
+        _score = Ui.Lbl("HAR 0 - 0 NOR", 17);
+        _clock = Ui.Lbl("00:00", 15, Ui.Sub);
+        _score.AutowrapMode = _clock.AutowrapMode = TextServer.AutowrapMode.Off;
         box.AddChild(_score); box.AddChild(_clock);
-        var scorePanel = Ui.PanelC(box);
-        Place(scorePanel, 0f, 0f, 16, 14, 300, 78);
+        var scorePanel = Ui.HudPanel(box);
+        scorePanel.Name = "ScorePanel";
+        Place(scorePanel, 0f, 0f, 20, 16, 260, 30);
         root.AddChild(scorePanel);
 
         // Stats (top right)
@@ -206,34 +211,39 @@ public partial class Hud : CanvasLayer
         // and duplicate action copy live in the dismissible controls overlay.
         focusBox.AddChild(_possession);
         focusBox.AddChild(_focus);
-        var focusPanel = Ui.PanelC(focusBox, Ui.Panel);
-        Place(focusPanel, .5f, 0f, -190, 12, 380, 66);
-        root.AddChild(focusPanel);
+        // #734: the controlled player's name only, small; nothing at all when nobody is controlled (AI v AI)
+        _possession.Visible = false;
+        _focusPanel = Ui.HudPanel(focusBox);
+        _focusPanel.Name = "FocusPanel";
+        Place(_focusPanel, .5f, 0f, -130, 16, 260, 26);
+        root.AddChild(_focusPanel);
 
         // Commentary feed (bottom left)
-        _feed = Ui.Lbl("", 14, Ui.Sub);
-        _feedPanel = Ui.PanelC(_feed);
+        _feed = Ui.Lbl("", 13, Ui.Text);
+        _feed.AutowrapMode = TextServer.AutowrapMode.Off;
+        _feedPanel = Ui.HudPanel(_feed);
         _feedPanel.Name = "CommentaryPanel";
-        Place(_feedPanel, 0f, 1f, 16, -170, 400, 84);
+        Place(_feedPanel, 0f, 1f, 20, -112, 340, 24);
         root.AddChild(_feedPanel);
 
         // Minimap (bottom right) - larger and higher contrast than the tiny 210px map.
-        _minimap = new Minimap { CustomMinimumSize = new Vector2(214, 140) };
-        _minimapPanel = Ui.PanelC(_minimap);
+        _minimap = new Minimap { CustomMinimumSize = new Vector2(152, 98) };
+        _minimapPanel = Ui.HudPanel(_minimap);
         _minimapPanel.Name = "MinimapPanel";
-        Place(_minimapPanel, 1f, 1f, -252, -252, 236, 166);
+        _minimapPanel.Modulate = new Color(1, 1, 1, .85f);
+        Place(_minimapPanel, 1f, 1f, -188, -190, 168, 104);
         root.AddChild(_minimapPanel);
 
         // Bars sit above the action legend instead of obscuring it.
         _power = Bar(new Color(1f, .72f, .18f));
-        Place(_power, .5f, 1f, -130, -112, 260, 14);
+        Place(_power, .5f, 1f, -100, -112, 200, 6);
         root.AddChild(_power);
         _chargeFeedback = Ui.Lbl("", 12, Ui.Accent);
         _chargeFeedback.HorizontalAlignment = HorizontalAlignment.Center;
         Place(_chargeFeedback, .5f, 1f, -130, -130, 260, 16);
         root.AddChild(_chargeFeedback);
         _stamina = Bar(new Color(.18f, .9f, .55f));
-        Place(_stamina, .5f, 1f, -130, -94, 260, 10);
+        Place(_stamina, .5f, 1f, -100, -102, 200, 4);
         root.AddChild(_stamina);
 
         // Compact two-line legend.  "pad R3 camera" stays advertised, but the
@@ -244,7 +254,7 @@ public partial class Hud : CanvasLayer
                        "B/F TACKLE  ·  RT+B SLIDE  ·  LB/TAB SWITCH  ·  R3/C CAMERA  ·  ESC PAUSE (all controls)  ·  H HIDE",
                        13, Ui.Sub);
         _hint.HorizontalAlignment = HorizontalAlignment.Center;
-        _hintPanel = Ui.PanelC(_hint);
+        _hintPanel = Ui.HudPanel(_hint);
         _hintPanel.Name = "ActionHintsPanel";
         Place(_hintPanel, .5f, 1f, -430, -78, 860, 58);
         root.AddChild(_hintPanel);
@@ -479,7 +489,7 @@ public partial class Hud : CanvasLayer
         _engine = e;
         var s = e.State;
         string home = e.ShortFor(0), away = e.ShortFor(1);
-        _score.Text = $"{home}   {s.Score[0]}  -  {s.Score[1]}   {away}";
+        _score.Text = $"{home}  {s.Score[0]} - {s.Score[1]}  {away}";
         string stoppage = e.InStoppageTime ? $"  +{e.AddedMinutesShown}'" : "";
         // Training and shootouts have no match clock or halves (9.6).
         _clock.Text = e.IsSkill
@@ -488,12 +498,12 @@ public partial class Hud : CanvasLayer
                         : $"SKILL GAME · {MatchEngine.SkillTitle(e.Skill)}   ·   {e.SkillScore} pts   ·   {MathF.Max(0f, e.SkillTimeLeft):0}s   ·   {e.SkillMessage}")
                     : e.IsShootout ? "PENALTY SHOOTOUT"
                     : e.IsTraining ? "TRAINING GROUND   ·   no clock"
-                    : $"{e.ClockString()}{stoppage}   {(s.Half == 1 ? "1st" : "2nd")} HALF   ·   {e.Options.TeamSize}v{e.Options.TeamSize}";
+                    : $"{e.ClockString()}{stoppage}  {(s.Half == 1 ? "1H" : "2H")}";
         _stats.Text = $"Poss {e.PossessionPct(0):0}% - {e.PossessionPct(1):0}%   |   Shots {s.Shots[0]}-{s.Shots[1]}   |   Fouls {s.Fouls[0]}-{s.Fouls[1]}   |   Corners {s.Corners[0]}-{s.Corners[1]}   |   xG {s.Xg[0]:0.00}-{s.Xg[1]:0.00}"
                     + (s.YellowCards[0] + s.YellowCards[1] + s.RedCards[0] + s.RedCards[1] > 0
                         ? $"   |   Yellow {s.YellowCards[0]}-{s.YellowCards[1]}  Red {s.RedCards[0]}-{s.RedCards[1]}"
                         : "");
-        var recent = e.Events.Count > 0 ? e.Events.Skip(Math.Max(0, e.Events.Count - 3)).Select(x => x.Text) : Array.Empty<string>();
+        var recent = e.Events.Count > 0 ? e.Events.Skip(e.Events.Count - 1).Select(x => x.Text) : Array.Empty<string>();
         _feed.Text = string.Join("\n", recent);
         if (_feed.Text != _lastFeed) { _lastFeed = _feed.Text; _feedAge = 0f; } else _feedAge += dt;
         _feedPanel.Modulate = new Color(1, 1, 1, Math.Clamp(1.6f - _feedAge / 5f, 0f, 1f));
@@ -542,6 +552,10 @@ public partial class Hud : CanvasLayer
         else
             _actions.Text = "RT SPRINT · B TACKLE · RB+B SLIDE · LB SWITCH · R3 CAMERA";
         _power.Value = charge * 100f;
+        // #734: the bars only while they mean something (charging a kick; tired), not two strips on every frame
+        _power.Visible = charge > .02f;
+        _stamina.Visible = validCtrl && s.Players[ctrl].Stamina < .97f;
+        _focusPanel.Visible = validCtrl && !_aiVsAi;
         // ShotMeter (Features 1): the perfect window, spoken in words, not a colour.
         if (charge > 0.02f && _chargeFeedback != null)
         {

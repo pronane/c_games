@@ -286,16 +286,27 @@ public static class Clubs
         var rng = new Rng(seed + clubIndex * 977);
         var slots = Slots(teamSize == 5 ? "1-2-1 (5s)" : teamSize == 7 ? "2-3-1 (7s)" : "4-4-2", teamSize);
         var list = new List<CharacterSpec>();
+        var usedLast = new HashSet<int>(); var usedNum = new HashSet<int> { 1 };
         for (int i = 0; i < teamSize; i++)
         {
             var slot = slots[Math.Min(i, slots.Length - 1)];
             string first = FirstNames[rng.RangeInt(0, FirstNames.Length - 1)];
-            string last = LastNames[rng.RangeInt(0, LastNames.Length - 1)];
+            // Same draws as before (the rest of the roster is unchanged); a name or shirt number already in the
+            // squad steps on to the next free one - two COSTAs gave "COSTA drives it → COSTA" in the feed
+            int li = rng.RangeInt(0, LastNames.Length - 1);
+            for (int k = 0; k < LastNames.Length && !usedLast.Add(li); k++) li = (li + 1) % LastNames.Length;
+            string last = LastNames[li];
+            int num = 1;
+            if (i > 0)
+            {
+                num = rng.RangeInt(2, 39);
+                for (int k = 0; k < 38 && !usedNum.Add(num); k++) num = num >= 39 ? 2 : num + 1;
+            }
             var p = new CharacterSpec
             {
                 Name = first + " " + last,
                 DisplayName = last.ToUpperInvariant(),
-                Number = i == 0 ? 1 : rng.RangeInt(2, 39),
+                Number = num,
                 Role = slot.role,
                 Height = rng.Range(1.72f, 1.96f),
                 Bulk = rng.Range(.88f, 1.14f),

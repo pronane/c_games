@@ -227,6 +227,8 @@ public static class RenderProfile
     public static float? TurfNoise, TurfSoftNoise, TurfLineSoft;
     /// <summary>--qa-fog X: scales the day/night fog density (0 = off); the blue fog over a 100 m pitch is a teal veil</summary>
     public static float? FogScale;
+    /// <summary>--qa-shadow-blur X: sun shadow blur (hard shadow edges on bright grass are strong, stair-stepped edges)</summary>
+    public static float? ShadowBlurOverride;
 
     /// <summary>The eFootball 27 day look (#734 / #735), Forward+ only: matched on an A40 on 5 Dec against
     /// Tools/reference_targets_efootball27.json (grass G-B 80 / saturation .59 / brightness 108 / colourfulness 47
@@ -320,7 +322,7 @@ public static class RenderProfile
         }
         if (sun != null)
         {
-            sun.ShadowBlur = Tier == RenderTier.Ultra ? 1.2f : 1f;
+            sun.ShadowBlur = ShadowBlurOverride ?? (Tier == RenderTier.Ultra ? 1.2f : 1f);
             sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
             sun.DirectionalShadowMaxDistance = 140f;
             sun.LightAngularDistance = night ? 0f : .55f;   // sun disc: contact-hardening soft shadows
