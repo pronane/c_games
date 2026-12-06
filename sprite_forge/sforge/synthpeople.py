@@ -145,6 +145,10 @@ PORTRAIT_MIN_FACE = .22      # face height (forehead to chin) as a share of the 
 MOUTH_OPEN_MAX = .06         # inner-lip gap / face height
 
 
+MIN_FACE_CHROMA = 12.0       # median per-pixel max-min over the face (0..255); greyscale photos sit near 2-4
+JEWELLERY_SPECK = .03         # share of near-white colourless pixels in an ear/jaw patch
+
+
 def qa_portrait(path):
     """-> (ok, reasons, numbers) for a generated portrait (MediaPipe Face Landmarker)."""
     import mediapipe as mp
@@ -177,6 +181,29 @@ def qa_portrait(path):
         why.append("mouth open")
     if not .3 < mid[0] / w < .7:
         why.append("face off centre")
+    # #736: SDXL now and then returns a black-and-white "studio portrait" - the face carries no colour
+    x0, y0 = P.min(0).astype(int); x1, y1 = P.max(0).astype(int)
+    face = img[max(y0, 0):max(y1, 1), max(x0, 0):max(x1, 1)].reshape(-1, 3).astype(float)
+    if len(face):
+        chroma = float(np.median(face.max(1) - face.min(1)))
+        n["face_chroma"] = round(chroma, 1)
+        if chroma < MIN_FACE_CHROMA:
+            why.append("black and white (face chroma %.0f)" % chroma)
+        # earrings / piercings: small, very bright, colourless specks beside the jaw and ears
+        skin_v = float(np.median(face.max(1)))
+        border = np.concatenate([img[:8].reshape(-1, 3), img[:, :8].reshape(-1, 3), img[:, -8:].reshape(-1, 3)]).astype(float)
+        bg = np.median(border, 0)                                  # the studio backdrop is bright and grey too
+        for lm in (234, 454, 132, 361):                          # face sides at the ears and the jaw
+            cx, cy = P[lm].astype(int)
+            r = max(4, int(io * .35))
+            patch = img[max(cy - r, 0):cy + r, max(cx - r, 0):cx + r].reshape(-1, 3).astype(float)
+            if not len(patch):
+                continue
+            spec = ((patch.max(1) > max(245, skin_v + 90)) & (patch.max(1) - patch.min(1) < 25)
+                    & (np.abs(patch - bg).max(1) > 30))
+            if spec.mean() > JEWELLERY_SPECK:
+                why.append("jewellery or piercing near the ear/jaw")
+                break
     return not why, why, n
 
 
