@@ -105,7 +105,8 @@ def main():
             body_m = b0 & b3
             corr = np.corrcoef(n0[..., 0][body_m], n3[..., 0][body_m])[0, 1]
             rec("each identity has its own normal map", body_m.sum() > 500 and abs(corr) < .5, "corr %.2f" % corr)
-            rec("the face keeps a flat normal and its own albedo", float((1 - n0[..., 2])[h0].max()) < .02
+            # v11.52: the face gets its own gentle relief (lookmaps.HEAD_RELIEF) - bounded, not the body's pores
+            rec("the face keeps its own albedo and only a gentle relief", float((1 - n0[..., 2])[h0].max()) < .2
                 and float(np.abs(a0[h0] - u0[h0]).mean()) < 4.0, "tilt %.3f albedo diff %.2f" % (float((1 - n0[..., 2])[h0].max()),
                                                                                        float(np.abs(a0[h0] - u0[h0]).mean())))
             dmean = float(np.abs(a0[b0].mean(0) - u0[b0].mean(0)).max())

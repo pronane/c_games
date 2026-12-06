@@ -191,7 +191,12 @@ def main() -> int:
     ap.add_argument("--events-dir", required=True, help="opendata/data/matches")
     ap.add_argument("--work", default="/tmp/sc_pose")
     ap.add_argument("--max-err", type=float, default=4.0, help="reject fits above this mean bone error (deg)")
+    ap.add_argument("--quota", default="", help="override per-kind quotas, e.g. shot=25,pass=40 (6 Dec: more real moves "
+                    "for motion matching)")
+    ap.add_argument("--per-player", type=int, default=2, help="at most this many takes per player per kind")
     args = ap.parse_args()
+    for kv in filter(None, args.quota.split(",")):
+        k, v = kv.split("="); QUOTA[k] = int(v)
     from sforge import jointtrack as JT
     os.makedirs(args.work, exist_ok=True); os.makedirs(OUT, exist_ok=True)
     cands = []
@@ -218,7 +223,7 @@ def main() -> int:
     takes = []
     for q, match, m, fr in cands:
         kind = m["kind"]
-        if len(chosen[kind]) >= QUOTA[kind] or per_player[(kind, m["pid"])] >= 2:
+        if len(chosen[kind]) >= QUOTA[kind] or per_player[(kind, m["pid"])] >= args.per_player:
             continue
         frames = [{k: v[0] for k, v in fr[f]["j"].items()} for f in range(m["lo"], m["hi"] + 1)]
         contact, foot = -1.0, ""
