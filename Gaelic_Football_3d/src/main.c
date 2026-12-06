@@ -6502,8 +6502,8 @@ int main(int argc, char **argv)
                         if (ks->poseValid && kstrike >= 0) {
                             Vector3 at = boneWorld(ks, kstrike, p->x, p->z, poseYaw(ks, p));
                             Vector3 sim = W(game.ball.x, game.ball.height, game.ball.z);
-                            printf("KICK_REVIEW strike clip=%d kick_foot=%d toe=(%.3f,%.3f,%.3f) ball=(%.3f,%.3f,%.3f) sim=(%.3f,%.3f,%.3f) toe_to_ball_m=%.3f ball_to_sim_m=%.3f (previous_frame_proxy)\n",
-                                   ks->poseClip, kfoot, at.x, at.y, at.z,
+                            printf("KICK_REVIEW strike clip=%d kick_foot=%d player=(%.3f,%.3f) toe=(%.3f,%.3f,%.3f) ball=(%.3f,%.3f,%.3f) sim=(%.3f,%.3f,%.3f) toe_to_ball_m=%.3f ball_to_sim_m=%.3f (previous_frame_proxy)\n",
+                                   ks->poseClip, kfoot, p->x - HL, p->z - HW, at.x, at.y, at.z,
                                    ballDrawPos.x, ballDrawPos.y, ballDrawPos.z,
                                    sim.x, sim.y, sim.z,
                                    Vector3Distance(at, ballDrawPos), Vector3Distance(ballDrawPos, sim));

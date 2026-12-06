@@ -438,16 +438,16 @@ jobs:
           # leaves at 0.28 m, a handpass at 0.6 m) is asserted in tests/core_tests.c.
           python3 - <<'PY'
           import re, pathlib
-          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) kick_foot=(-?\d+) toe=\(([^)]*)\) ball=\(([^)]*)\) sim=\(([^)]*)\) toe_to_ball_m=([-\d.]+) ball_to_sim_m=([-\d.]+)")
+          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) kick_foot=(-?\d+) player=\(([^)]*)\) toe=\(([^)]*)\) ball=\(([^)]*)\) sim=\(([^)]*)\) toe_to_ball_m=([-\d.]+) ball_to_sim_m=([-\d.]+)")
           for log in sorted(pathlib.Path("build/kick-review").glob("*.log")):
               m = pat.search(log.read_text(errors="replace"))
               if not m:
                   continue
-              clip, foot, toe, ball, sim, gap, jump = m.groups()
+              clip, foot, player, toe, ball, sim, gap, jump = m.groups()
               print(f"{log.stem}: clip {clip} foot {foot}: ball {float(gap):.3f} m from the toe, "
                     f"hand-off {float(jump):.3f} m")
               print(f"::notice title=Kick strike {log.stem}::ball {float(gap):.3f} m from the kicking toe, "
-                    f"one-frame hand-off {float(jump):.3f} m; toe=({toe}) ball=({ball}) sim=({sim})")
+                    f"one-frame hand-off {float(jump):.3f} m; player=({player}) toe=({toe}) ball=({ball}) sim=({sim})")
           PY
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
