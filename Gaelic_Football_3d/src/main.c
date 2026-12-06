@@ -2352,11 +2352,20 @@ static Vector3 carriedBall(int team, int idx)
         dropHand.x = Lerp(dropHand.x, foot.x, 0.35f);
         dropHand.z = Lerp(dropHand.z, foot.z, 0.35f);
         dropHand.y = Clamp(dropHand.y - 0.04f, 0.95f, 1.32f);
+        /* #692: land the ball on the instep slightly BEFORE the contact frame. The drop
+         * used to finish exactly on contact, and because the drawn pose and ball are one
+         * frame behind the update, the release frame always caught the ball still in the
+         * air (0.42 m, 0.29 m from the boot). Finishing the drop 60 ms early puts the ball
+         * on the boot for the last frames before the sim launches it. */
+        const float dropLead = 0.06f;
+        float dropEnd = contact - dropLead;
+        if (dropEnd < contact - dropT + 0.02f) dropEnd = contact - dropT + 0.02f;
         if (p->action_time < contact - dropT) {
             float prep = Clamp(p->action_time / fmaxf(contact - dropT, 0.05f), 0.0f, 1.0f);
             return Vector3Lerp(hold, dropHand, prep);
         }
-        u = Clamp((p->action_time - (contact - dropT)) / dropT, 0.0f, 1.0f);
+        if (p->action_time >= dropEnd) return foot;
+        u = Clamp((p->action_time - (contact - dropT)) / (dropEnd - (contact - dropT)), 0.0f, 1.0f);
         return Vector3Lerp(dropHand, foot, u * u);
     }
     case GAME_ACT_PICKUP: {    /* toe-lift off the ground, then into the cradle */
@@ -6489,26 +6498,22 @@ int main(int argc, char **argv)
                         ++kickReviewReleases;
                         printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
                                frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
-                        /* #646: where the boot actually is when the ball leaves. The pose is the
-                         * one drawn on the previous frame (poses are built at draw time), so label
-                         * it as a proxy; the sim never reads these numbers. */
                         const AnimState *ks = &as[9];
-                        /* Measure to the toe of the foot that is actually kicking (the same bone
-                         * carriedBall drops the ball onto), not the ankle or the plant foot: the
-                         * ankle sits ~0.2 m back and the wrong foot reads ~0.8 m away. */
-                        int kfoot = kickingFootForState(p, ks);
-                        int kstrike = (kfoot == boneFootL && boneToeL >= 0) ? boneToeL
-                                    : (kfoot == boneFootR && boneToeR >= 0) ? boneToeR : kfoot;
-                        if (ks->poseValid && kstrike >= 0) {
-                            Vector3 at = boneWorld(ks, kstrike, p->x, p->z, poseYaw(ks, p));
-                            Vector3 sim = W(game.ball.x, game.ball.height, game.ball.z);
-                            printf("KICK_REVIEW strike clip=%d kick_foot=%d player=(%.3f,%.3f) toe=(%.3f,%.3f,%.3f) ball=(%.3f,%.3f,%.3f) sim=(%.3f,%.3f,%.3f) toe_to_ball_m=%.3f ball_to_sim_m=%.3f (previous_frame_proxy)\n",
-                                   ks->poseClip, kfoot, p->x - HL, p->z - HW, at.x, at.y, at.z,
-                                   ballDrawPos.x, ballDrawPos.y, ballDrawPos.z,
-                                   sim.x, sim.y, sim.z,
-                                   Vector3Distance(at, ballDrawPos), Vector3Distance(ballDrawPos, sim));
+                        /* #646/#692: settle the phase question with numbers that cannot be
+                         * confused: the drawn clip time, both feet and the ball height on the
+                         * frame the sim releases. Poses are one frame behind (built at draw
+                         * time), so this is a proxy, but the clip time says exactly which part
+                         * of the animation the player is looking at. */
+                        if (ks->poseValid && boneFootL >= 0 && boneFootR >= 0) {
+                            Vector3 fl = boneWorld(ks, boneFootL, p->x, p->z, poseYaw(ks, p));
+                            Vector3 fr = boneWorld(ks, boneFootR, p->x, p->z, poseYaw(ks, p));
+                            int kick = fl.y >= fr.y ? boneFootL : boneFootR;
+                            Vector3 kp = fl.y >= fr.y ? fl : fr;
+                            printf("KICK_REVIEW pose clip=%d clip_t=%.3f action_t=%.3f foot_l_y=%.3f foot_r_y=%.3f kick_foot=%d kick_foot_y=%.3f ball_y=%.3f ball_to_kick_foot_m=%.3f (previous_frame_proxy)\n",
+                                   ks->poseClip, ks->t, p->action_time, fl.y, fr.y, kick, kp.y,
+                                   ballDrawPos.y, Vector3Distance(kp, ballDrawPos));
                         } else {
-                            printf("KICK_REVIEW strike pose unavailable\n");
+                            printf("KICK_REVIEW pose unavailable\n");
                         }
                         fflush(stdout);
                     }
