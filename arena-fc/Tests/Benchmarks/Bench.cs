@@ -207,6 +207,8 @@ else if (mode == "gameplay")
         double nearBall = 0, press = 0, lenSum = 0, widSum = 0; int shapeN = 0, pressN = 0;
         int lastTeam = -1, spellStart = 0; var spells = new List<float>(); int changes = 0, quickRegains = 0;
         int lostAtTick = -1, lostBy = -1;
+        int lastTackleTick = -100000; bool passInFlight = false; int prevOwner = -1;
+        var cause = new Dictionary<string, int>(); var quickCause = new Dictionary<string, int>();
         while (s.Phase != Phase.FullTime && ticks < 60 * 60 * 130)
         {
             s.Controlled = -1;
@@ -214,7 +216,10 @@ else if (mode == "gameplay")
             ticks++;
             // count every new event (the engine keeps only the last 250)
             for (int k = e.Events.Count - 1; k >= 0 && !ReferenceEquals(e.Events[k], seen); k--)
+            {
                 kinds[e.Events[k].Kind] = kinds.GetValueOrDefault(e.Events[k].Kind) + 1;
+                if (e.Events[k].Kind == EventKind.Tackle) lastTackleTick = ticks;
+            }
             if (e.Events.Count > 0) seen = e.Events[^1];
             bool wasSet = prev is Phase.FreeKick or Phase.ThrowIn or Phase.Corner or Phase.GoalKick or Phase.Penalty;
             if (wasSet && s.Phase == Phase.Play) restarts++;
@@ -224,10 +229,15 @@ else if (mode == "gameplay")
             {
                 int own = s.Ball.Owner;
                 int team = own >= 0 ? s.Players[own].Team : -1;
+                if (own < 0 && prevOwner >= 0) passInFlight = s.Ball.PassReceiver >= 0;
+                prevOwner = own;
                 if (team >= 0 && team != lastTeam)
                 {
                     if (lastTeam >= 0)
                     {
+                        string why = ticks - lastTackleTick < 40 ? "tackle" : passInFlight ? "interception" : "loose_ball";
+                        cause[why] = cause.GetValueOrDefault(why) + 1;
+                        if (lostBy == team && ticks - lostAtTick < (int)(3f / MatchEngine.Dt)) quickCause[why] = quickCause.GetValueOrDefault(why) + 1;
                         changes++;
                         spells.Add((ticks - spellStart) * MatchEngine.Dt);
                         if (lostBy == team && ticks - lostAtTick < (int)(3f / MatchEngine.Dt)) quickRegains++;
@@ -290,6 +300,12 @@ else if (mode == "gameplay")
             ["flow_median_spell_s"] = spells.Count > 0 ? spells.OrderBy(x => x).ElementAt(spells.Count / 2) : 0,
             ["flow_spells_under_3s_pct"] = spells.Count > 0 ? 100.0 * spells.Count(x => x < 3f) / spells.Count : 0,
             ["flow_regained_within_3s_pct"] = changes > 0 ? 100.0 * quickRegains / changes : 0,
+            ["flow_change_by_tackle_pct"] = changes > 0 ? 100.0 * cause.GetValueOrDefault("tackle") / changes : 0,
+            ["flow_change_by_interception_pct"] = changes > 0 ? 100.0 * cause.GetValueOrDefault("interception") / changes : 0,
+            ["flow_change_by_loose_ball_pct"] = changes > 0 ? 100.0 * cause.GetValueOrDefault("loose_ball") / changes : 0,
+            ["flow_quick_regain_by_tackle"] = quickCause.GetValueOrDefault("tackle"),
+            ["flow_quick_regain_by_interception"] = quickCause.GetValueOrDefault("interception"),
+            ["flow_quick_regain_by_loose_ball"] = quickCause.GetValueOrDefault("loose_ball"),
         });
         if (Field(e, "SprintCarryDistances") is List<float> sc) sprintCarry.AddRange(sc);
         if (mm != null)
