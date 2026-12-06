@@ -56,6 +56,9 @@ jobs:
       - name: Validate committed clip manifest and GLB container
         working-directory: arena-fc
         run: python Tools/ci_validate_assets.py
+      - name: Game textures are imported with mipmaps (#734)
+        working-directory: arena-fc
+        run: python Tools/check_texture_mipmaps.py
       - name: Gate tools fail on known-bad fixtures (each must exit 1 with an ::error annotation)
         working-directory: arena-fc
         # The fixture run's own ::error lines are expected; hide them from the PR annotations.

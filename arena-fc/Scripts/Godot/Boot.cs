@@ -90,6 +90,7 @@ public partial class Boot : Node3D
         RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
         RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         RenderProfile.FogScale = F(Value("--qa-fog"));
+        RenderProfile.ShadowBlurOverride = F(Value("--qa-shadow-blur"));
         if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
             RenderProfile.GrassOverride = new Color(gr, gg, gb);
         if (Has("--rigshot"))

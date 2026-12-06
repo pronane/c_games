@@ -378,6 +378,16 @@ for (int m = 0; m < BroadcastPlan.ModeCount; m++)
     if (plan.Fov < 22f || plan.Fov > 75f) bounded = false;    // the broadcast lens is a 26 degree telephoto (#733)
 }
 Check("all camera modes stay inside the stadium bowl with sane FOV", bounded);
+{
+    bool unique = true;
+    for (int c = 0; c < 8; c++)
+        foreach (int size in new[] { 5, 7, 11 })
+        {
+            var r = Clubs.CreateRoster(c, size, 2026);
+            if (r.Select(x => x.DisplayName).Distinct().Count() != r.Count) unique = false;
+        }
+    Check("squad display names are unique (no \"COSTA drives it → COSTA\")", unique);
+}
 
 Section("Smoother gait");
 var hipPose = Gait.Compute(6f, MathF.PI * .5f, 0f);

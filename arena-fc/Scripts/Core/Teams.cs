@@ -341,6 +341,15 @@ public static class Clubs
             list.Add(p);
         }
         AssignBadges(list, seed + clubIndex);
+        // Two players with one surname go on screen as broadcasts show them - "M. COSTA", "A. COSTA": the feed read
+        // "COSTA drives it → COSTA".  Names, numbers and so faces (VariantFor hashes them) are unchanged.
+        foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))
+            foreach (var x in g) x.DisplayName = $"{x.Name[0]}. {x.DisplayName}";
+        foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))      // same initial too
+            foreach (var x in g) x.DisplayName = x.Name.ToUpperInvariant();
+        int dup = 0;
+        foreach (var g in list.GroupBy(x => x.DisplayName).Where(g => g.Count() > 1))      // same full name: 2nd, 3rd ...
+            foreach (var x in g.Skip(1)) x.DisplayName += $" {(char)('B' + dup++ % 24)}.";
         return list;
     }
 }
