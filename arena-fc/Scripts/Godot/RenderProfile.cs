@@ -248,8 +248,10 @@ public static class RenderProfile
     /// the frame's colour (kits are a small share of it) but keeps them from looking washed out.
     /// 6 Dec (owner: "compare fair with fair", eFootball 27 and FC 25 at the same grass brightness): whites washed out
     /// (p95 253, 10% clipped against 225-240) and the bright rim haloed the silhouettes - albedo .75 (real white cloth
-    /// is ~.8), rim .15: clipped kit pixels 10% -> 0%, deeper kit colours.
-    public static readonly (float Vibrance, float Rim, float NormalFar, float Albedo) KitLook = (1.15f, .15f, 1f, .75f);
+    /// is ~.8), rim .15: clipped kit pixels 10% -> 0%, deeper kit colours. White against white (all-white kit, A40,
+    /// owner 6 Dec): at .75 our white shirts sat at 223-234 (p95 247) against eFootball's Real Madrid 213-215 (p95 235)
+    /// and FC 25's 198 (p95 225) - .65 puts them between the two.
+    public static readonly (float Vibrance, float Rim, float NormalFar, float Albedo) KitLook = (1.15f, .15f, 1f, .65f);
     /// Skin atlases brighter than the knee are scaled by the second value (a scale keeps fair players' differences;
     /// eFootball's fair skin 103, FC 25's 110, ours 186 before #753). Brown and black skin stay as they are. Forward+.
     public static readonly (float Knee, float Slope) SkinLook = (.55f, .55f);
