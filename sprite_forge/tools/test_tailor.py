@@ -40,7 +40,10 @@ from sforge import kitdesign as KD  # noqa: E402
 from sforge import tailor as T  # noqa: E402
 from sforge.glbpack import read_glb  # noqa: E402
 
-SRC = os.path.join(HERE, "..", "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb")
+#  The frozen skin-tight source squad (v0_ and v3_, bare-foot boots), taken from the Gaelic GLB before
+#  the AAA Meshy rebuild (#690) replaced its parts with stood-off cloth and real laced boots - the
+#  shipped GLB is tailor *output* now, no longer a skin-tight *source* this pipeline can re-cut from.
+SRC = os.path.join(HERE, "testdata", "gaelic_squad_skintight.glb")
 R = []
 
 

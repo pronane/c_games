@@ -17,6 +17,7 @@ import { MotionDatabase, type MotionIntent, type MotionMatch } from './motionDat
 import { buildFeatures } from './motionQuery';
 import { NO_CONTACT, circularDistance, circularDifference, clamp01, wrap01 } from './motionFeatureLayout';
 import { MotionState, crossed as phaseCrossed, initialMotionState } from './motionState';
+import { computeWindupEntryPhase, effectiveContactFraction } from './contactPhase';
 
 export const DEFAULT_CROSSFADE_SECONDS = 0.12;
 export const LOCOMOTION_QUERY_INTERVAL = 0.1;
@@ -108,6 +109,7 @@ export class MotionEngine {
     desiredLocalVelocity: MotionVector = { x: 0, z: 0 },
     forcedClipId: string | null = null,
     rateScale = 1,
+    forcedStartPhase: number | null = null,
   ): void {
     dt = Math.max(0, dt);
     motion.contactCrossed = false;
@@ -150,6 +152,17 @@ export class MotionEngine {
       return;
     }
 
+    const contactFrac = effectiveContactFraction(selected);
+    const windupEntry = contactFrac > 0 && secondsUntilContact > 0.001
+      ? computeWindupEntryPhase(selected, secondsUntilContact)
+      : null;
+    if (forcedStartPhase != null) {
+      matchedPhase = clamp01(forcedStartPhase);
+    } else if (windupEntry != null && selected.id !== motion.renderClipId) {
+      // Ensure wind-up entry begins close enough to contactFraction to strike on time.
+      matchedPhase = matchedPhase != null ? Math.max(matchedPhase, windupEntry) : windupEntry;
+    }
+
     if (motion.currentClipId.length === 0 && motion.nextClipId.length === 0) {
       motion.currentClipId = selected.id;
       motion.phase = matchedPhase ?? (selected.loop ? wrap01(motion.phase) : 0);
@@ -157,7 +170,7 @@ export class MotionEngine {
     } else if (selected.id !== motion.renderClipId || matchedPhase != null) {
       if (motion.nextClipId.length > 0) this.commitTransition(motion);
       const from = this.clips.get(motion.currentClipId) ?? selected;
-      const start = matchedPhase ?? computeStartPhase(from, selected, motion.phase, intent);
+      const start = matchedPhase ?? computeStartPhase(from, selected, motion.phase, intent, secondsUntilContact);
       motion.nextClipId = selected.id;
       motion.nextPhase = selected.loop ? wrap01(start) : clamp01(start);
       motion.crossfadeDuration = DEFAULT_CROSSFADE_SECONDS;
@@ -187,8 +200,9 @@ export class MotionEngine {
 
     const visible = this.clips.get(motion.renderClipId) ?? selected;
     const visiblePhase = motion.renderPhase;
-    if (visible.contactFraction >= 0
-      && phaseCrossed(oldPhase, visiblePhase, visible.contactFraction, visible.loop)) {
+    const visibleContact = effectiveContactFraction(visible);
+    if (visibleContact >= 0
+      && phaseCrossed(oldPhase, visiblePhase, visibleContact, visible.loop)) {
       motion.contactCrossed = true;
       motion.timeSinceContact = 0;
     }
@@ -319,7 +333,16 @@ export class MotionEngine {
   }
 }
 
-export function computeStartPhase(from: ClipMeta, to: ClipMeta, currentPhase: number, intent: PlayerIntent): number {
+export function computeStartPhase(
+  from: ClipMeta,
+  to: ClipMeta,
+  currentPhase: number,
+  intent: PlayerIntent,
+  secondsUntilContact = -1,
+): number {
+  if (secondsUntilContact > 0.001 && effectiveContactFraction(to) > 0) {
+    return computeWindupEntryPhase(to, secondsUntilContact);
+  }
   if (!to.loop || isOneShot(to.category)
     || intent === 'pass' || intent === 'through_ball' || intent === 'shoot' || intent === 'trap'
     || intent === 'tackle' || intent === 'dive' || intent === 'celebrate') {
@@ -367,8 +390,9 @@ export function advancePhase(clip: ClipMeta, phase: number, dt: number, playback
 }
 
 export function contactAlignedPlaybackScale(clip: ClipMeta, secondsUntilContact: number): number {
-  if (clip.contactFraction <= 0 || secondsUntilContact <= 0.001) return 1;
-  return (clip.duration * clip.contactFraction) / secondsUntilContact;
+  const contact = effectiveContactFraction(clip);
+  if (contact <= 0 || secondsUntilContact <= 0.001) return 1;
+  return (clip.duration * contact) / secondsUntilContact;
 }
 
 function playbackScale(
@@ -378,9 +402,10 @@ function playbackScale(
   secondsUntilContact: number,
   phase = 0,
 ): number {
-  if (clip.contactFraction >= 0 && secondsUntilContact > 0.001) {
+  const contact = effectiveContactFraction(clip);
+  if (contact >= 0 && secondsUntilContact > 0.001) {
     // Play the wind-up that is LEFT (from the entry frame) in the time left.
-    const remaining = (clip.contactFraction - clamp01(phase)) * clip.duration;
+    const remaining = (contact - clamp01(phase)) * clip.duration;
     if (remaining > 0.01) return clamp(remaining / secondsUntilContact, 0.4, 3);
     return 1;
   }

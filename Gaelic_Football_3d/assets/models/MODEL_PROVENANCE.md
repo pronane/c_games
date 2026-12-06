@@ -28,3 +28,23 @@ Rebuilding just `gaelic_squad.py` uses the source template and will not
 reproduce the 65 appended clips. `tools/add_meshy_clips.py` and the Sprite Forge
 catalogues generate them; consult the source records and licence statement
 before redistributing.
+
+## AAA High-Poly & PBR Rebuild (`#690`)
+
+`gaelic_player.glb` and `gaelic_player.parts` were rebuilt using
+`aussies_rules_3d/tools/build_aaa_players.py --sport gaa` while preserving the
+exact 52-joint MakeHuman skeleton, all 97 animation clips (32 original + 65
+`LicenseRef-Owned-Meshy` clips), `v0_`..`v8_` identities, and MakeHuman kit UV
+layout (`kit_home.png`..`kit_umpire.png`, `kit_normal.png`, `kit_rough_ao.png`):
+
+- **Geometry**: Full 26,754-tri MakeHuman body topology restored from
+  `assets/source/makehuman_template.glb`, hidden torso/pelvis/foot triangles
+  culled, Red-Green adaptive curved Loop subdivision applied to coarse limbs
+  and garments (`~42k` tris per look, within `45k` LOD0 budget), tailored
+  short-sleeve athletic jersey + clean level shorts hem (`< 5 mm` L/R symmetry),
+  and real 3D `LicenseRef-Owned-Meshy` laced studded boots
+  (`sprite_forge/library_owned/src/meshy/props/boot/model.glb`).
+- **Surface & Hair/Skin**: 2K `LicenseRef-Owned-Meshy` skin pores/veins/creases
+  (`sprite_forge/library_owned/src/meshy/textures/skin/v0/`) transferred across
+  `v0`..`v8` with 3D-projected groomed stubble/beards, alpha-bled lashes/brows,
+  and dense sculpted strand hair cards (`88` meshes total in `gaelic_player.parts`).

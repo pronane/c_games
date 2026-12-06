@@ -28,7 +28,12 @@ from PIL import Image, ImageDraw
 from .tailor import Part
 
 STYLE_OF = {"hair_short01": "short", "hair_short02": "short", "hair_short04": "short",
-            "hair_afro01": "afro", "hair_ponytail01": "ponytail"}
+            "hair_afro01": "afro", "hair_ponytail01": "ponytail",
+            # AAA Meshy squad (#690): per-identity card materials keep their groomed style, so
+            # identity_hair regenerates the same cut when the look step is re-run on the shipped GLB
+            # (v0..v2, v7, v8 fall through to the "short" default).
+            "hair_cards_v3": "ponytail", "hair_cards_v4": "buzz", "hair_cards_v5": "buzz",
+            "hair_cards_v6": "afro"}
 ROWS = {"short": 0, "afro": 1, "ponytail": 2, "buzz": 3}
 COLS = 8
 # cards, segments, length (m), width (m), lift at the root and the tip (m) - LOD0 stays within 3k triangles

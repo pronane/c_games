@@ -70,10 +70,11 @@ export class BallReadability {
    */
   updateTransform(
     ballMesh: THREE.Group,
-    ball: BallState,
+    ball: Pick<BallState, 'mode' | 'holderId' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'spin'>,
     dt: number,
     holder?: Pick<PlayerState, 'x' | 'y' | 'z' | 'facing'> | null,
-    handWorldPos?: { x: number; y: number; z: number } | null
+    handWorldPos?: { x: number; y: number; z: number } | null,
+    looseVisualPos?: { x: number; y: number; z: number } | null,
   ): void {
     if (ball.mode === 'held' && holder) {
       const cosF = Math.cos(holder.facing);
@@ -86,7 +87,7 @@ export class BallReadability {
         Number.isFinite(handWorldPos.x) &&
         Number.isFinite(handWorldPos.y) &&
         Number.isFinite(handWorldPos.z) &&
-        Math.hypot(handWorldPos.x - holder.x, handWorldPos.z - holder.z) < 1.2
+        Math.hypot(handWorldPos.x - holder.x, handWorldPos.z - holder.z) < 1.6
       ) {
         ballMesh.position.set(handWorldPos.x, handWorldPos.y, handWorldPos.z);
       } else {
@@ -101,7 +102,8 @@ export class BallReadability {
       return;
     }
 
-    ballMesh.position.set(ball.x, ball.y, ball.z);
+    const pos = looseVisualPos ?? ball;
+    ballMesh.position.set(pos.x, pos.y, pos.z);
 
     if (ball.mode === 'loose') {
       const horiz = Math.hypot(ball.vx, ball.vz);

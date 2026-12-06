@@ -14,7 +14,7 @@ import { MatchState, PlayerState, TeamId } from '../rules/types';
 import { MotionBinding, type MotionAssets } from './motionBinding';
 import { basePartName, collectLodKits, pickLodLevel, setLodLevel, LOD_DISTANCES, type LodKit, type LodLevel } from './lod';
 import { ensureJerseyUvs } from './jerseyUvs';
-import { guernseyTexture } from './guernsey';
+import { guernseyAtlasTexture, guernseyTexture } from './guernsey';
 
 export interface PlayerView {
   root: THREE.Group;
@@ -50,7 +50,7 @@ export interface Teams {
 
 export type PlayerAnim =
   | 'idle' | 'walk' | 'run' | 'sprint' | 'run_ball' | 'kick' | 'handball'
-  | 'tackle' | 'mark_jump' | 'celebrate' | 'hit_deck';
+  | 'tackle' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck';
 
 /** All nine Sprite Forge appearances (v0..v8) — squad variety over download size. */
 const VARIANT_PREFIXES = ['v0_', 'v1_', 'v2_', 'v3_', 'v4_', 'v5_', 'v6_', 'v7_', 'v8_'];
@@ -66,6 +66,8 @@ const CLIP_ALIASES: Record<string, string> = {
   handball: 'hand_pass',
   tackle: 'tackle_reach',
   mark_jump: 'catch',
+  mark_speccy: 'catch',
+  pickup: 'pickup',
   celebrate: 'celebrate_jump',
   hit_deck: 'knocked_down',
 };
@@ -95,6 +97,29 @@ function getShadowTexture(): THREE.CanvasTexture {
   return shadowTex;
 }
 
+function upgradeToPhysical(m: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
+  if (m instanceof THREE.MeshPhysicalMaterial) return m.clone();
+  return new THREE.MeshPhysicalMaterial({
+    name: m.name,
+    color: m.color.clone(),
+    map: m.map,
+    normalMap: m.normalMap,
+    normalScale: m.normalScale.clone(),
+    roughnessMap: m.roughnessMap,
+    metalnessMap: m.metalnessMap,
+    aoMap: m.aoMap,
+    aoMapIntensity: m.aoMapIntensity,
+    roughness: m.roughness,
+    metalness: m.metalness,
+    alphaMap: m.alphaMap,
+    alphaTest: m.alphaTest,
+    transparent: m.transparent,
+    opacity: m.opacity,
+    side: m.side,
+    vertexColors: m.vertexColors,
+  });
+}
+
 function tintKits(root: THREE.Object3D, team: TeamId, teams: Teams, number: number): void {
   const kit = team === 0 ? teams.home : teams.away;
   root.traverse((obj) => {
@@ -103,24 +128,99 @@ function tintKits(root: THREE.Object3D, team: TeamId, teams: Teams, number: numb
     const mats = (Array.isArray(obj.material) ? obj.material : [obj.material]) as THREE.MeshStandardMaterial[];
     const meshName = basePartName((obj.name ?? '').toLowerCase());
     const cloned = mats.map((m) => {
-      const mat = m.clone();
-      // The Gaelic GLB ships one shared 'kit' material; AFL club colours are
-      // flat tints per kit piece, identified by the vN_* mesh names.
+      const mName = (m.name ?? '').toLowerCase();
+      const isLegacyKit = mName === 'kit';
+      const hasPbrMaps = Boolean(m.normalMap || m.roughnessMap || !isLegacyKit);
+
       if (meshName.endsWith('jersey')) {
-        // Kit garments ship without UVs — synthesise the chest/back number
-        // projection so the number texture can actually sample.
-        ensureJerseyUvs((obj as THREE.Mesh).geometry as THREE.BufferGeometry);
-        mat.map = guernseyTexture({ primary: kit.primary, secondary: kit.secondary,
-          pattern: kit.pattern ?? 'solid', number });
+        if (isLegacyKit) {
+          const mat = m.clone();
+          ensureJerseyUvs((obj as THREE.Mesh).geometry as THREE.BufferGeometry);
+          mat.map = guernseyTexture({
+            primary: kit.primary, secondary: kit.secondary,
+            pattern: kit.pattern ?? 'solid', number,
+          });
+          mat.color = new THREE.Color(0xffffff);
+          mat.roughness = 0.82;
+          mat.metalness = 0.02;
+          return mat;
+        }
+        const mat = upgradeToPhysical(m);
+        mat.map = guernseyAtlasTexture({
+          primary: kit.primary, secondary: kit.secondary,
+          pattern: kit.pattern ?? 'solid', number,
+        });
         mat.color = new THREE.Color(0xffffff);
-      } else if (meshName.endsWith('shorts') || meshName.endsWith('socks')) {
-        mat.color = new THREE.Color(kit.secondary);
-      } else if (meshName.endsWith('boots')) {
-        mat.color = new THREE.Color(0x151515);
+        mat.roughness = 1.0;
+        mat.metalness = 0.0;
+        mat.sheen = 0.28;
+        mat.sheenRoughness = 0.72;
+        mat.sheenColor = new THREE.Color(kit.secondary);
+        return mat;
       }
-      mat.roughness = 0.82;
-      mat.metalness = 0.02;
-      return mat;
+
+      if (meshName.endsWith('shorts') || meshName.endsWith('socks')) {
+        if (isLegacyKit) {
+          const mat = m.clone();
+          mat.color = new THREE.Color(kit.secondary);
+          mat.roughness = 0.82;
+          mat.metalness = 0.02;
+          return mat;
+        }
+        const mat = upgradeToPhysical(m);
+        mat.color = new THREE.Color(meshName.endsWith('socks') ? kit.primary : kit.secondary);
+        mat.roughness = 1.0;
+        mat.metalness = 0.0;
+        mat.sheen = 0.22;
+        mat.sheenRoughness = 0.76;
+        mat.sheenColor = new THREE.Color(kit.secondary);
+        return mat;
+      }
+
+      if (meshName.endsWith('boots')) {
+        if (isLegacyKit || !m.map) {
+          const mat = m.clone();
+          mat.color = new THREE.Color(0x151515);
+          mat.roughness = 0.55;
+          mat.metalness = 0.05;
+          return mat;
+        }
+        const mat = upgradeToPhysical(m);
+        mat.color = new THREE.Color(0xffffff);
+        mat.roughness = 1.0;
+        return mat;
+      }
+
+      if (hasPbrMaps && mName.startsWith('skin_')) {
+        const mat = upgradeToPhysical(m);
+        mat.roughness = 1.0;
+        mat.metalness = 0.0;
+        mat.sheen = 0.30;
+        mat.sheenRoughness = 0.66;
+        mat.sheenColor = new THREE.Color(0xff9270);
+        return mat;
+      }
+
+      if (mName.startsWith('eyes_')) {
+        const mat = upgradeToPhysical(m);
+        mat.roughness = 0.16;
+        mat.metalness = 0.0;
+        mat.clearcoat = 1.0;
+        mat.clearcoatRoughness = 0.05;
+        return mat;
+      }
+
+      if (mName.startsWith('hair_cards_')) {
+        const mat = m.clone();
+        mat.alphaTest = 0.44;
+        mat.alphaToCoverage = true;
+        mat.side = THREE.DoubleSide;
+        mat.roughness = 0.78;
+        mat.metalness = 0.0;
+        return mat;
+      }
+
+      return m.clone();
     });
     // Keep the original shape: three.js only iterates geometry.groups when the
     // material is an array, and these geometries have no groups — an array
@@ -300,11 +400,12 @@ export function playAnim(view: PlayerView, anim: PlayerAnim, fade = 0.18): void 
   view.current = anim;
 }
 
-/** Gait / disposal intent + contact countdown for the motion engine (#692). */
+/** Gait / disposal intent + contact countdown for the motion engine (#675 / #692). */
 export function pickDisposalTiming(
   p: PlayerState,
   ball: { holderId: number | null },
   celebrating: boolean,
+  humanKickCharge = 0,
 ): { intent: import('../motion').PlayerIntent; secondsUntilContact: number } {
   if (celebrating) return { intent: 'celebrate', secondsUntilContact: -1 };
   if (p.disposalWindup && ball.holderId === p.id && p.disposalWindup.remaining > 0) {
@@ -313,8 +414,88 @@ export function pickDisposalTiming(
       secondsUntilContact: Math.max(0.01, p.disposalWindup.remaining),
     };
   }
+  if (humanKickCharge > 0 && ball.holderId === p.id) {
+    const t = Math.min(1, Math.max(0, humanKickCharge));
+    return {
+      intent: 'shoot',
+      secondsUntilContact: Math.max(0.06, 0.28 * (1 - t * 0.72)),
+    };
+  }
   const speed = Math.hypot(p.vx, p.vz);
   return { intent: speed > 6.2 ? 'sprint' : 'move', secondsUntilContact: -1 };
+}
+
+/** Pre-contact approach timing for airborne marks and ground scoops (#675 / #692). */
+export function pickApproachTiming(
+  p: PlayerState,
+  state: Pick<MatchState, 'ball' | 'players'>,
+): { ballState: import('../motion/clipMeta').BallState; intent: import('../motion').PlayerIntent; secondsUntilContact: number } | null {
+  const b = state.ball;
+  if (b.mode !== 'loose' || p.onBench) return null;
+  const dist = Math.hypot(b.x - p.x, b.z - p.z);
+  const aerialCandidate = b.y >= 1.25 && b.y <= 3.8 && b.vy <= 6.5 && dist <= 3.2;
+  const groundCandidate = b.y < 1.15 && dist <= 2.4 && Math.hypot(b.vx, b.vz) < 12;
+  if (!aerialCandidate && !groundCandidate) return null;
+
+  let minDist = dist;
+  for (const other of state.players) {
+    if (other.onBench || other.id === p.id) continue;
+    const d = Math.hypot(b.x - other.x, b.z - other.z);
+    if (d < minDist) minDist = d;
+  }
+  if (dist > minDist + 0.45) return null;
+
+  const closing = Math.max(aerialCandidate ? 3.5 : 3.0, Math.hypot(p.vx - b.vx, p.vz - b.vz));
+  const eta = dist / closing;
+  if (aerialCandidate && eta <= 0.45) {
+    return {
+      ballState: 'Aerial',
+      intent: b.y > 2.05 ? 'dive' : 'trap',
+      secondsUntilContact: Math.max(0.05, eta),
+    };
+  }
+  if (groundCandidate && eta <= 0.35) {
+    return {
+      ballState: 'Approaching',
+      intent: 'none',
+      secondsUntilContact: Math.max(0.05, eta),
+    };
+  }
+  return null;
+}
+
+/** Sample rendered contact bone (`hand_r` / `foot_r`, with optional drop blend) in world space. */
+export function getPlayerContactBoneWorldPos(
+  view: PlayerView | undefined,
+  kind: 'carry' | 'handball' | 'kick',
+  kickDropBlend = 0,
+): { x: number; y: number; z: number } | null {
+  if (!view) return null;
+  view.root.updateMatrixWorld(true);
+  const hand = view.root.getObjectByName('hand_r');
+  const foot = view.root.getObjectByName('foot_r');
+  if (kind === 'kick') {
+    if (foot && kickDropBlend >= 0.999) {
+      const wp = foot.getWorldPosition(new THREE.Vector3());
+      return { x: wp.x, y: wp.y + 0.10, z: wp.z };
+    }
+    if (hand && foot && kickDropBlend > 0) {
+      const h = hand.getWorldPosition(new THREE.Vector3());
+      const f = foot.getWorldPosition(new THREE.Vector3());
+      f.y += 0.10;
+      h.lerp(f, Math.min(1, Math.max(0, kickDropBlend)));
+      return { x: h.x, y: h.y, z: h.z };
+    }
+    if (foot) {
+      const wp = foot.getWorldPosition(new THREE.Vector3());
+      return { x: wp.x, y: wp.y + 0.10, z: wp.z };
+    }
+  }
+  if (hand) {
+    const wp = hand.getWorldPosition(new THREE.Vector3());
+    return { x: wp.x, y: wp.y, z: wp.z };
+  }
+  return null;
 }
 
 /** Gait intent for the motion engine (one-shot actions force their clip instead). */
@@ -382,7 +563,8 @@ export function syncPlayerViews(
   targets: TargetRings = { mode: 'none', handId: -1, kickId: -1 },
   flash: SwitchFlash = { id: -1, remaining: 0 },
   camera?: THREE.Camera,
-  lodDistances: [number, number] = LOD_DISTANCES.high
+  lodDistances: [number, number] = LOD_DISTANCES.high,
+  humanKickCharge = 0,
 ): void {
   const now = performance.now() / 1000;
   for (const p of state.players) {
@@ -446,9 +628,20 @@ export function syncPlayerViews(
     if (view.motion) {
       // Arena Motion Engine path: engine selects clip + phase every frame.
       const celebratingThis = celebrating && b.holderId === p.id;
-      const { intent, secondsUntilContact } = pickDisposalTiming(p, b, celebratingThis);
+      const disposal = pickDisposalTiming(p, b, celebratingThis, p.id === controlledId ? humanKickCharge : 0);
+      let ballState = pickBallState(p, b);
+      let intent = disposal.intent;
+      let secondsUntilContact = disposal.secondsUntilContact;
+      if (secondsUntilContact <= 0 && !celebratingThis && b.mode === 'loose') {
+        const approach = pickApproachTiming(p, state);
+        if (approach) {
+          ballState = approach.ballState;
+          intent = approach.intent;
+          secondsUntilContact = approach.secondsUntilContact;
+        }
+      }
       void pickIntent;
-      view.motion.update(dt, p, pickBallState(p, b), intent, secondsUntilContact);
+      view.motion.update(dt, p, ballState, intent, secondsUntilContact);
     } else {
       // Legacy path: hand-written anim names + crossfade.
       const anim = chooseAnim(p, view, b, false, celebrating);
