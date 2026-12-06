@@ -18,6 +18,10 @@
 //           --profile real runs the real-football pace instead (real-time clock, TimeSpeed 1),
 //           judged against the real-football ranges in the gameplay_real section.
 //
+// carrier   #747 scripted human-carrier scenarios (a forward dribble at the AI defence, jog and
+//           sprint; a loose ball in midfield): pressure, swarming and with-ball speed.  --seeds 32.
+//           Information only, not gated.
+//
 // Tools/compare_benchmarks.py compares two runs against Tools/benchmark_targets.json.
 using System.Diagnostics;
 using System.Text.Json;
@@ -336,9 +340,134 @@ else if (mode == "gameplay")
     result["per_match_min"] = keys.ToDictionary(k => k, k => Math.Round(per.Min(m => m[k]), 3));
     result["per_match_max"] = keys.ToDictionary(k => k, k => Math.Round(per.Max(m => m[k]), 3));
 }
+else if (mode == "carrier")
+{
+    // #747: scripted human-carrier scenarios, measured against the AI defence.  Information only.
+    //  forward_dribble  a human midfielder carries the ball straight at the opposition from 10 m inside
+    //                   his own half (jog, then sprint), until he loses it, it goes out or 10 s pass.
+    //  loose_ball       a free ball rolls slowly in midfield; who goes for it, and how many arrive.
+    int seeds = int.Parse(Arg(argv, "--seeds", "32"));
+    var res = new Dictionary<string, object>();
+    foreach (bool sprint in new[] { false, true })
+    {
+        var opp5 = new List<double>(); var opp10 = new List<double>(); var conv = new List<double>();
+        var mates10 = new List<double>(); var speed = new List<double>(); var carried = new List<double>();
+        var held = new List<double>(); int lost = 0;
+        foreach (int seed in Enumerable.Range(7400, seeds))
+        {
+            var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+            var s = e.State; s.Phase = Phase.Play;
+            int sg = e.SideSign(0);
+            var me = s.Players.Where(q => q.Team == 0 && q.Role == Role.Midfielder).OrderBy(q => MathF.Abs(q.Pos.Z)).First();
+            me.Pos = new System.Numerics.Vector3(-sg * 10f, 0, 0); me.Facing = new System.Numerics.Vector3(sg, 0, 0);
+            s.Controlled = me.Index; s.ControlLock = 99f; s.Ball.Owner = me.Index; s.Ball.HasPending = false;
+            s.Ball.Pos = me.Pos + me.Facing * .5f + new System.Numerics.Vector3(0, Mx.BallRadius, 0);
+            var start = me.Pos; int t = 0, maxT = (int)(10f / MatchEngine.Dt);
+            for (; t < maxT; t++)
+            {
+                s.Controlled = me.Index; s.ControlLock = 99f;
+                e.Step(MatchEngine.Dt, new PlayerCommand { Move = new System.Numerics.Vector2(sg, 0), Sprint = sprint });
+                if (s.Phase != Phase.Play || s.Ball.Owner != me.Index) break;
+                if (t % 6 != 0 || t < 60) continue;      // skip the first second (getting going)
+                int o5 = 0, o10 = 0, cv = 0, m10 = 0;
+                foreach (var q in s.Players)
+                {
+                    if (q.Index == me.Index || q.IsKeeper) continue;
+                    var d = q.Pos - me.Pos; d.Y = 0; float dist = d.Length();
+                    if (q.Team == 0) { if (dist < 10f) m10++; continue; }
+                    if (dist < 5f) o5++;
+                    if (dist < 10f) o10++;
+                    if (dist > .5f && dist < 25f && -System.Numerics.Vector3.Dot(q.Vel, d / dist) > 2f) cv++;
+                }
+                opp5.Add(o5); opp10.Add(o10); conv.Add(cv); mates10.Add(m10);
+                speed.Add(new System.Numerics.Vector2(me.Vel.X, me.Vel.Z).Length());
+            }
+            var moved = me.Pos - start; moved.Y = 0;
+            carried.Add(moved.Length()); held.Add(t * MatchEngine.Dt);
+            if (t < maxT && s.Phase == Phase.Play && s.Ball.Owner != me.Index) lost++;
+        }
+        var sp = speed.OrderBy(x => x).ToList();
+        res[sprint ? "forward_dribble_sprint" : "forward_dribble_jog"] = new Dictionary<string, double>
+        {
+            ["opponents_within_5m"] = Math.Round(opp5.DefaultIfEmpty().Average(), 3),
+            ["opponents_within_10m"] = Math.Round(opp10.DefaultIfEmpty().Average(), 3),
+            ["opponents_converging_25m"] = Math.Round(conv.DefaultIfEmpty().Average(), 3),
+            ["opponents_converging_max"] = conv.DefaultIfEmpty().Max(),
+            ["teammates_within_10m"] = Math.Round(mates10.DefaultIfEmpty().Average(), 3),
+            ["carrier_speed_mps_p50"] = sp.Count > 0 ? Math.Round(sp[sp.Count / 2], 2) : 0,
+            ["carrier_speed_mps_p90"] = sp.Count > 0 ? Math.Round(sp[(int)(sp.Count * .9)], 2) : 0,
+            ["carried_m_mean"] = Math.Round(carried.Average(), 2),
+            ["held_s_mean"] = Math.Round(held.Average(), 2),
+            ["lost_pct"] = Math.Round(100.0 * lost / seeds, 1),
+        };
+    }
+    {
+        var goers = new List<double>(); var arrive = new List<double>(); var claim = new List<double>(); int unclaimed = 0;
+        foreach (int seed in Enumerable.Range(7500, seeds))
+        {
+            var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+            var s = e.State; s.Phase = Phase.Play; s.Controlled = -1;
+            for (int k = 0; k < 120; k++) { s.Controlled = -1; e.Step(MatchEngine.Dt, PlayerCommand.None); }   // let shapes settle
+            var rng = new Random(seed);
+            s.Phase = Phase.Play; s.Ball.Owner = -1; s.Ball.HasPending = false; s.Ball.FreeTime = 1f; s.Ball.PassReceiver = -1;
+            s.Ball.Pos = new System.Numerics.Vector3(rng.NextSingle() * 20f - 10f, Mx.BallRadius, rng.NextSingle() * 20f - 10f);
+            s.Ball.Vel = new System.Numerics.Vector3(rng.NextSingle() * 4f - 2f, 0, rng.NextSingle() * 4f - 2f);
+            var went = new HashSet<int>(); int t = 0;
+            for (; t < 240; t++)
+            {
+                s.Controlled = -1; e.Step(MatchEngine.Dt, PlayerCommand.None);
+                if (s.Ball.Owner >= 0 || s.Phase != Phase.Play) break;
+                foreach (var q in s.Players)
+                {
+                    if (q.IsKeeper) continue;
+                    var d = s.Ball.Pos - q.Pos; d.Y = 0; float dist = d.Length();
+                    if (dist > .5f && dist < 30f && System.Numerics.Vector3.Dot(q.Vel, d / dist) > 2.5f) went.Add(q.Index);
+                }
+            }
+            if (s.Ball.Owner < 0) unclaimed++;
+            goers.Add(went.Count); claim.Add(t * MatchEngine.Dt);
+            arrive.Add(s.Players.Count(q => !q.IsKeeper && Mx.FlatDist(q.Pos, s.Ball.Pos) < 5f));
+        }
+        res["loose_ball"] = new Dictionary<string, double>
+        {
+            ["players_chasing"] = Math.Round(goers.Average(), 2),
+            ["players_chasing_max"] = goers.Max(),
+            ["players_within_5m_at_claim"] = Math.Round(arrive.Average(), 2),
+            ["claim_s_mean"] = Math.Round(claim.Average(), 2),
+            ["unclaimed_after_4s_pct"] = Math.Round(100.0 * unclaimed / seeds, 1),
+        };
+    }
+    {
+        // AI carriers in open play (both teams, AI vs AI): how fast does the man on the ball move?
+        var sp = new List<double>(); int fast = 0;
+        foreach (int seed in Enumerable.Range(7600, Math.Max(4, seeds / 4)))
+        {
+            var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+            var s = e.State;
+            for (int t = 0; t < 7200; t++)
+            {
+                s.Controlled = -1; e.Step(MatchEngine.Dt, PlayerCommand.None);
+                if (s.Phase != Phase.Play || s.Ball.Owner < 0 || t % 6 != 0) continue;
+                var c = s.Players[s.Ball.Owner]; if (c.IsKeeper) continue;
+                double v = new System.Numerics.Vector2(c.Vel.X, c.Vel.Z).Length(); sp.Add(v); if (v > 7f) fast++;
+            }
+        }
+        sp.Sort();
+        res["ai_carrier"] = new Dictionary<string, double>
+        {
+            ["speed_mps_mean"] = Math.Round(sp.Average(), 2),
+            ["speed_mps_p50"] = Math.Round(sp[sp.Count / 2], 2),
+            ["speed_mps_p90"] = Math.Round(sp[(int)(sp.Count * .9)], 2),
+            ["above_7mps_pct"] = Math.Round(100.0 * fast / sp.Count, 1),
+            ["samples"] = sp.Count,
+        };
+    }
+    result["carrier"] = res;
+    result["seeds"] = seeds;
+}
 else
 {
-    Console.Error.WriteLine("usage: Bench (perf|gameplay) --out FILE");
+    Console.Error.WriteLine("usage: Bench (perf|gameplay|carrier) --out FILE");
     return 2;
 }
 File.WriteAllText(outPath, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
