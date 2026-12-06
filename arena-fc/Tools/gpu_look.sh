@@ -26,7 +26,7 @@ fi
 pip install -q numpy pillow scipy > /dev/null 2>&1 || true
 mkdir -p "$OUT"
 cd "$ARENA"
-dotnet build -c Release -v:q 2>&1 | tail -2
+if ! dotnet build -c Release -v:q > "$OUT/build.log" 2>&1; then grep -E "error" "$OUT/build.log" | sort -u | head; echo BUILD_FAILED; exit 1; fi
 timeout 1200 "$G" --headless --path . --import > "$OUT/import.log" 2>&1 || true
 names=()
 for v in "$@"; do
