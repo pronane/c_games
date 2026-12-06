@@ -238,8 +238,8 @@ public static class RenderProfile
     public static float? ShadowBlurOverride;
     /// <summary>--qa-shadow-opacity X: sun shadow opacity (1 = black cut-outs; broadcast shadows are lighter)</summary>
     public static float? ShadowOpacityOverride;
-    /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm: kit.gdshader vibrance, rim_scale, normal_far</summary>
-    public static float? KitVibrance, KitRim, KitNormalFar;
+    /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm / --qa-kit-alb: kit.gdshader vibrance, rim_scale, normal_far, albedo_scale</summary>
+    public static float? KitVibrance, KitRim, KitNormalFar, KitAlbedo;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
     /// A40, 6 Dec: rim 0.3 lifted the pitch edge score .827 -> .837 (bright silhouette pixels); vibrance barely moves
     /// the frame's colour (kits are a small share of it) but keeps them from looking washed out.
@@ -251,6 +251,7 @@ public static class RenderProfile
         m.SetShaderParameter("vibrance", KitVibrance ?? KitLook.Vibrance);
         m.SetShaderParameter("rim_scale", KitRim ?? KitLook.Rim);
         m.SetShaderParameter("normal_far", KitNormalFar ?? KitLook.NormalFar);
+        if (KitAlbedo is float ka) m.SetShaderParameter("albedo_scale", ka);
     }
 
     /// <summary>The eFootball 27 day look (#734 / #735), Forward+ only: matched on an A40 on 5 Dec against

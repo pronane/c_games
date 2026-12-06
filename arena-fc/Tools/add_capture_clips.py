@@ -98,6 +98,7 @@ def main(argv=None) -> int:
     with open(RIG_JSON, "w") as f:
         json.dump(rj, f, separators=(",", ":"))
     print("manifest %d clips, browser rig %d clips" % (len(man["clips"]), len(rj["clips"])))
+    subprocess.run([sys.executable, "Tools/clamp_ankles.py", "--no-post"], cwd=ARENA, check=True)   # video feet
     if not a.no_post:
         for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_player.glb"],
                     ["Tools/build_motion_features.py"]):
