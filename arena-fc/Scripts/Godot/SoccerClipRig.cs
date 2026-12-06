@@ -683,14 +683,21 @@ public sealed partial class SoccerClipRig : Node3D
         m.SetShaderParameter("trim", trim);
         m.SetShaderParameter("shorts", CharacterRig.C(spec.ShortsColor));
         m.SetShaderParameter("socks", CharacterRig.C(spec.SocksColor));
-        m.SetShaderParameter("boots", CharacterRig.C(spec.BootsColor));
-        m.SetShaderParameter("boot_detail", Lum(CharacterRig.C(spec.BootsColor)) > .55f ? new Color(.08f, .09f, .12f) : new Color(.93f, .94f, .96f));
-        // print in whichever of the kit colours stands out from the shirt, outlined in the other
-        bool lightShirt = Lum(prim) > .55f;
-        var fill = lightShirt ? (Lum(sec) < .45f ? sec : new Color(.06f, .07f, .1f)) : (Lum(sec) > .55f ? sec : new Color(1, 1, 1));
-        if (spec.KitPattern is "stripes" or "hoops" or "halves" or "quarters" or "pinstripes")
-            fill = lightShirt && Lum(sec) > .55f ? new Color(.06f, .07f, .1f) : new Color(1, 1, 1);
-        var edge = Lum(fill) > .5f ? trim.Darkened(.35f) : new Color(1, 1, 1);
+        // clarity (owner, 6 Dec: numbers, feet and boots read in eFootball): a boot the colour of its sock leaves no foot to read (white on white was most of the pitch);
+        // under 2:1 contrast the boot goes black, eFootball-style dark-on-white
+        var bootCol = CharacterRig.C(spec.BootsColor);
+        if (Contrast(bootCol, CharacterRig.C(spec.SocksColor)) < 2f)
+            bootCol = Contrast(new Color(.07f, .08f, .1f), CharacterRig.C(spec.SocksColor)) >= 2f ? new Color(.07f, .08f, .1f) : new Color(.96f, .96f, .97f);
+        m.SetShaderParameter("boots", bootCol);
+        m.SetShaderParameter("boot_detail", Lum(bootCol) > .55f ? new Color(.08f, .09f, .12f) : new Color(.93f, .94f, .96f));
+        // clarity (owner, 6 Dec: numbers, feet and boots read in eFootball): the number in whichever colour reads best on the shirt (WCAG contrast; eFootball's backs read
+        // at broadcast distance, ours were white on light blue at 1.9:1) - the secondary when it reaches 3:1, so the
+        // club's own colours print - outlined in the opposite extreme
+        var dark = new Color(.06f, .07f, .1f);
+        bool patterned = spec.KitPattern is "stripes" or "hoops" or "halves" or "quarters" or "pinstripes";
+        var fill = !patterned && Contrast(sec, prim) >= 3f ? sec
+                 : Contrast(Colors.White, prim) >= Contrast(dark, prim) ? Colors.White : dark;
+        var edge = Lum(fill) > .5f ? dark : Colors.White;
         m.SetShaderParameter("print_fill", fill);
         m.SetShaderParameter("print_edge", edge);
         m.SetShaderParameter("number", Math.Clamp(spec.Number, 0, 99));   // 0: officials, no number
@@ -728,6 +735,13 @@ public sealed partial class SoccerClipRig : Node3D
     }
 
     private static float Lum(Color c) => .2126f * c.R + .7152f * c.G + .0722f * c.B;
+
+    /// <summary>WCAG contrast ratio of two sRGB colours (1 .. 21).</summary>
+    public static float Contrast(Color a, Color b)
+    {
+        float la = Lum(a.SrgbToLinear()) + .05f, lb = Lum(b.SrgbToLinear()) + .05f;
+        return Math.Max(la, lb) / Math.Min(la, lb);
+    }
 
     private ShaderMaterial? _kit, _kitFar;
     private float _flutter, _flutterSent = -1f;
