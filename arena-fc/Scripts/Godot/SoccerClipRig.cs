@@ -1061,7 +1061,7 @@ public sealed partial class SoccerClipRig : Node3D
                     // natural skin in sun (#735; owner, 6 Dec: compare fair with fair): fair skin rendered ~1.7x
                     // brighter than eFootball's and FC 25's fair players at the same grass brightness. A knee on the
                     // atlas' own luminance compresses only what is above it - darker skin is left as it is
-                    if (fp && RenderProfile.SkinKnee is (float knee, float slope) && std.AlbedoTexture?.GetImage() is Image sk && !sk.IsEmpty())
+                    if (fp && RenderProfile.SkinCompression is (float knee, float slope) && slope < 1f && std.AlbedoTexture?.GetImage() is Image sk && !sk.IsEmpty())
                     {
                         if (sk.IsCompressed()) sk.Decompress();
                         sk.Resize(32, 32, Image.Interpolation.Bilinear);
