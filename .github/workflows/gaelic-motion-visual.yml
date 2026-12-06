@@ -429,34 +429,33 @@ jobs:
           done
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/low.log)
           diff <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/meshy.log) <(grep -E '^KICK_REVIEW (launch|release)' build/kick-review/shift.log)
-      - name: Check the boot is on the ball at the release
+      - name: Check the ball leaves from the boot
         working-directory: Gaelic_Football_3d
         run: |
           python3 - <<'PY'
           import re, pathlib, sys
-          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) foot_y=([-\d.]+) foot_to_ball_m=([-\d.]+)")
+          pat = re.compile(r"KICK_REVIEW strike clip=(-?\d+) toe_y=([-\d.]+) toe_to_ball_m=([-\d.]+) ball_to_sim_m=([-\d.]+)")
           seen = {}
           for log in sorted(pathlib.Path("build/kick-review").glob("*.log")):
               m = pat.search(log.read_text(errors="replace"))
               if m:
-                  seen[log.stem] = (int(m.group(1)), float(m.group(2)), float(m.group(3)))
-          for mode, (clip, fy, dist) in sorted(seen.items()):
-              print(f"{mode}: boot {fy:.3f} m above ground at release, {dist:.3f} m from the ball (clip {clip})")
-              print(f"::notice title=Kick boot {mode}::boot {fy:.3f} m above ground, {dist:.3f} m from the ball at release")
+                  seen[log.stem] = (int(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)))
+          for mode, (clip, ty, gap, jump) in sorted(seen.items()):
+              print(f"{mode}: toe {ty:.3f} m, {gap:.3f} m from the ball, drawn-vs-sim {jump:.3f} m (clip {clip})")
+              print(f"::notice title=Kick strike {mode}::toe {ty:.3f} m, ball {gap:.3f} m away, drawn-vs-sim {jump:.3f} m")
           if "legacy" not in seen:
-              sys.exit("no boot-height line in legacy.log")
-          boot, dist = seen["legacy"][1], seen["legacy"][2]
-          # The shipped default has to strike the ball, not the air above it. Measured
-          # in-engine: ~0.22 m boot, ~0.29 m from the ball. Gate on the contact gap and
-          # on the boot being below hip height, not on any clip-domain prediction.
+              sys.exit("no strike line in legacy.log")
+          _, toe_y, gap, jump = seen["legacy"]
           problems = []
-          if boot > 0.35:
-              problems.append(f"boot {boot:.3f} m above ground at release (limit 0.35)")
-          if dist > 0.40:
-              problems.append(f"ball left {dist:.3f} m from the boot (limit 0.40)")
+          if gap > 0.16:
+              problems.append(f"ball is {gap:.3f} m from the boot at release (limit 0.16)")
+          if jump > 0.16:
+              problems.append(f"drawn ball is {jump:.3f} m from the simulated launch point (limit 0.16)")
+          if toe_y > 0.35:
+              problems.append(f"toe {toe_y:.3f} m above ground at release (limit 0.35)")
           if problems:
               sys.exit("; ".join(problems))
-          print(f"release contact gate passed: boot {boot:.3f} m, {dist:.3f} m from the ball")
+          print(f"release contact gate passed: ball {gap:.3f} m from the boot, hand-off gap {jump:.3f} m")
           PY
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d

@@ -6494,10 +6494,16 @@ int main(int argc, char **argv)
                          * it as a proxy; the sim never reads these numbers. */
                         const AnimState *ks = &as[9];
                         int kfoot = actionFoot[GAME_ACT_KICK];
-                        if (ks->poseValid && kfoot >= 0) {
-                            Vector3 at = boneWorld(ks, kfoot, p->x, p->z, poseYaw(ks, p));
-                            printf("KICK_REVIEW strike clip=%d foot_y=%.3f foot_to_ball_m=%.3f (previous_frame_proxy)\n",
-                                   ks->poseClip, at.y, Vector3Distance(at, ballDrawPos));
+                        /* Measure to the toe (the instep surface the ball rests on), not the
+                         * ankle: the ankle sits ~0.2 m back from where the ball is struck. */
+                        int kstrike = (kfoot == boneFootL && boneToeL >= 0) ? boneToeL
+                                    : (kfoot == boneFootR && boneToeR >= 0) ? boneToeR : kfoot;
+                        if (ks->poseValid && kstrike >= 0) {
+                            Vector3 at = boneWorld(ks, kstrike, p->x, p->z, poseYaw(ks, p));
+                            Vector3 sim = W(game.ball.x, game.ball.height, game.ball.z);
+                            printf("KICK_REVIEW strike clip=%d toe_y=%.3f toe_to_ball_m=%.3f ball_to_sim_m=%.3f (previous_frame_proxy)\n",
+                                   ks->poseClip, at.y, Vector3Distance(at, ballDrawPos),
+                                   Vector3Distance(ballDrawPos, sim));
                         } else {
                             printf("KICK_REVIEW strike pose unavailable\n");
                         }
