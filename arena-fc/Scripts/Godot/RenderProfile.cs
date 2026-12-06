@@ -172,6 +172,18 @@ public static class RenderProfile
     public static void ApplyViewport(Viewport vp)
     {
         if (!ForwardPlus) return;
+        if (AaOverride is string aa)
+        {
+            vp.UseTaa = aa.StartsWith("taa");
+            vp.Msaa3D = aa.Contains("msaa4") ? Viewport.Msaa.Msaa4X : aa.Contains("msaa2") ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled;
+            vp.ScreenSpaceAA = aa.EndsWith("smaa") ? Viewport.ScreenSpaceAAEnum.Smaa : aa.EndsWith("fxaa") ? Viewport.ScreenSpaceAAEnum.Fxaa
+                : Viewport.ScreenSpaceAAEnum.Disabled;
+            if (aa == "ssaa15") { vp.UseTaa = true; vp.Msaa3D = Viewport.Msaa.Msaa2X; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; vp.Scaling3DScale = 1.5f; }
+            vp.UseDebanding = true;
+            RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
+            RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh);
+            return;
+        }
         if (Tier == RenderTier.Ultra)
         {
             // TAA plus MSAA 2x: TAA alone dissolves alpha-to-coverage hair into a shimmer (#547)
@@ -197,6 +209,44 @@ public static class RenderProfile
 
     /// <summary>QA: replaces the Forward+ tonemap exposure (--exposure X) for tuning runs.</summary>
     public static float? ExposureOverride;
+    // QA overrides for the eFootball look runs (#734 / #735): one GPU session renders every variant and
+    // Tools/reference_metrics.py scores it against Tools/reference_targets_efootball27.json.
+    /// <summary>--qa-aa taa_msaa2 | taa | taa_msaa4 | msaa4_smaa | msaa4_fxaa | ssaa15</summary>
+    public static string? AaOverride;
+    /// <summary>--qa-tonemap agx | aces | filmic</summary>
+    public static string? TonemapOverride;
+    /// <summary>--qa-sat X: the grade's saturation adjustment</summary>
+    public static float? SaturationOverride;
+    /// <summary>--qa-ambient X: scales the sky's ambient light (its blue fill tints the turf teal)</summary>
+    public static float? AmbientScale;
+    /// <summary>--qa-grass r,g,b: turf base colour (sRGB 0..1)</summary>
+    public static Color? GrassOverride;
+    /// <summary>--qa-mow X: mowing stripe contrast</summary>
+    public static float? MowOverride;
+    /// <summary>--qa-turf-noise X, --qa-soft-noise X, --qa-line-soft X: turf.gdshader noise_amount / soft_noise / line_soft</summary>
+    public static float? TurfNoise, TurfSoftNoise, TurfLineSoft;
+    /// <summary>--qa-fog X: scales the day/night fog density (0 = off); the blue fog over a 100 m pitch is a teal veil</summary>
+    public static float? FogScale;
+    /// <summary>--qa-shadow-blur X: sun shadow blur (hard shadow edges on bright grass are strong, stair-stepped edges)</summary>
+    public static float? ShadowBlurOverride;
+
+    /// <summary>The eFootball 27 day look (#734 / #735), Forward+ only: matched on an A40 on 5 Dec against
+    /// Tools/reference_targets_efootball27.json (grass G-B 80 / saturation .59 / brightness 108 / colourfulness 47
+    /// against 80 / .60 / 109 / 48).  The blue day fog laid over a 100 m pitch was the teal veil; the grass is
+    /// lighter and less pure, the grade less saturated.  Sprite Forge keeps the same numbers
+    /// (sforge.environments.LOOKS["broadcast_day"]).</summary>
+    public static readonly (float Exposure, float Saturation, Color Grass, float Mow, float TurfNoise, float LineSoft) BroadcastDay =
+        (2.9f, .9f, new Color(.15f, .32f, .13f), .075f, .6f, 1f);
+
+    /// <summary>Turf parameters for the day look (QA overrides still win).</summary>
+    public static void ApplyTurf(ShaderMaterial m, string lighting)
+    {
+        if (!ForwardPlus || lighting is "night" or "dusk") return;
+        m.SetShaderParameter("grass", BroadcastDay.Grass);
+        m.SetShaderParameter("mow_contrast", BroadcastDay.Mow);
+        m.SetShaderParameter("noise_amount", BroadcastDay.TurfNoise);
+        m.SetShaderParameter("line_soft", BroadcastDay.LineSoft);
+    }
 
     /// <summary>Lighting effects and the broadcast colour grade (D3) for the match environment.</summary>
     public static void ApplyEnvironment(Godot.Environment env, string lighting, DirectionalLight3D? sun)
@@ -209,19 +259,29 @@ public static class RenderProfile
         if (!ForwardPlus) return;
         bool night = lighting == "night";
         // AgX: filmic highlight roll-off (floodlights, white kits in sun) without ACES's hue shifts
-        env.TonemapMode = Godot.Environment.ToneMapper.Agx;
+        env.TonemapMode = TonemapOverride switch
+        {
+            "aces" => Godot.Environment.ToneMapper.Aces,
+            "filmic" => Godot.Environment.ToneMapper.Filmic,
+            _ => Godot.Environment.ToneMapper.Agx,
+        };
         // #368: tuned on an RTX 3090 (29 Nov, staged kick-off shot): at 1.15 the pitch came out at
         // brightness 34 against 65 on the GL path (half as bright, and dull); 2.2 gives ~57.
-        env.TonemapExposure = ExposureOverride ?? (night ? 2.4f : 2.2f);
+        bool day = !night && lighting != "dusk";
+        env.TonemapExposure = ExposureOverride ?? (night ? 2.4f : day ? BroadcastDay.Exposure : 2.2f);
         // AgX is flatter than ACES: give back the TV feed's punch (its colourfulness was ~46
         // against ~65 on GL at the same brightness)
         env.AdjustmentContrast = 1.14f;
-        env.AdjustmentSaturation = 1.22f;
+        env.AdjustmentSaturation = SaturationOverride ?? (day ? BroadcastDay.Saturation : 1.22f);
+        if (AmbientScale is float am) env.AmbientLightEnergy *= am;
         // Forward+ fog is physically based and far heavier than the GL path at the same density: keep only
         // a whisper of aerial perspective across the bowl
         env.FogDensity = night ? .0003f : .00035f;
         env.FogAerialPerspective = .15f;
         env.FogSkyAffect = .2f;
+        // #735: no day fog - its blue light over the length of the pitch turned the grass teal and washed it out
+        if (day) env.FogEnabled = false;
+        if (FogScale is float fs) { env.FogDensity *= fs; env.FogEnabled = fs > 0f; }
         env.SsaoEnabled = true;
         env.SsaoRadius = 1.2f;
         env.SsaoIntensity = Tier == RenderTier.Ultra ? 1.6f : 1.2f;
@@ -262,7 +322,7 @@ public static class RenderProfile
         }
         if (sun != null)
         {
-            sun.ShadowBlur = Tier == RenderTier.Ultra ? 1.2f : 1f;
+            sun.ShadowBlur = ShadowBlurOverride ?? (Tier == RenderTier.Ultra ? 1.2f : 1f);
             sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
             sun.DirectionalShadowMaxDistance = 140f;
             sun.LightAngularDistance = night ? 0f : .55f;   // sun disc: contact-hardening soft shadows

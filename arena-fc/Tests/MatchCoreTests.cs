@@ -365,8 +365,8 @@ Check("broadcast camera keeps the play closer in frame",
 var tightBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(5f, 0f, 0f), Vector3.UnitX);
 var spreadBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(35f, 0f, 0f), Vector3.UnitX);
 Check("default camera stays tight in normal play and widens for separated play",
-      tightBroadcast.Fov == 28f && spreadBroadcast.Fov > tightBroadcast.Fov
-      && spreadBroadcast.Fov <= 36.5f,
+      tightBroadcast.Fov == 26f && spreadBroadcast.Fov > tightBroadcast.Fov
+      && spreadBroadcast.Fov <= 34.5f,
       $"tight={tightBroadcast.Fov:F1} wide={spreadBroadcast.Fov:F1}");
 var tactical = BroadcastPlan.Compute(4, ballPos, playerPos, new Vector3(1f, 0f, 0f));
 Check("tactical view keeps a stable -Z screen-up vector", tactical.Up == new Vector3(0f, 0f, -1f));
@@ -375,9 +375,19 @@ for (int m = 0; m < BroadcastPlan.ModeCount; m++)
 {
     var plan = BroadcastPlan.Compute(m, ballPos, playerPos, new Vector3(1f, 0f, 0f));
     if (MathF.Abs(plan.Target.X) > Mx.HalfLength + 15f || MathF.Abs(plan.Target.Z) > Mx.HalfWidth + 23f) bounded = false;
-    if (plan.Fov < 25f || plan.Fov > 75f) bounded = false;    // the broadcast lens is a 28 degree telephoto
+    if (plan.Fov < 22f || plan.Fov > 75f) bounded = false;    // the broadcast lens is a 26 degree telephoto (#733)
 }
 Check("all camera modes stay inside the stadium bowl with sane FOV", bounded);
+{
+    bool unique = true;
+    for (int c = 0; c < 8; c++)
+        foreach (int size in new[] { 5, 7, 11 })
+        {
+            var r = Clubs.CreateRoster(c, size, 2026);
+            if (r.Select(x => x.DisplayName).Distinct().Count() != r.Count) unique = false;
+        }
+    Check("squad display names are unique (no \"COSTA drives it → COSTA\")", unique);
+}
 
 Section("Smoother gait");
 var hipPose = Gait.Compute(6f, MathF.PI * .5f, 0f);
@@ -456,7 +466,7 @@ var manifestClips = ClipManifestLoader.Parse(File.ReadAllText("Data/clips/clip_m
 var manifestEngine = new MotionEngine();
 manifestEngine.LoadClips(manifestClips);
 Check("shared Sprite Forge clip manifest loads all 18-bone clips",
-      manifestEngine.ClipCount == 333 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
+      manifestEngine.ClipCount == 338 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
       && runMeta.BoneCount == 18 && runMeta.Loop && runMeta.FootPlantFrames.Length == 2
       && runMeta.FootPlantSides.Length == 2 && runMeta.FootPlantSides[1] == FootSide.Right,
       $"clips={manifestEngine.ClipCount}");
@@ -465,12 +475,13 @@ Check("shared Sprite Forge clip manifest loads all 18-bone clips",
 string[] gait = { "soccer_backpedal", "soccer_dribble", "soccer_jockey", "soccer_jog", "soccer_run",
     "soccer_run_ball", "soccer_sidestep", "soccer_sprint", "soccer_strafe_l", "soccer_strafe_r", "soccer_walk" };
 // (Motion-captured gait cycles - CMU runs and jogs, SkillCorner match dribble loops, run loops from
-// our own match video - are gaits too.)
+// our own match video, Pexels clip run loops - are gaits too.)
 bool IsGait(string id) => gait.Contains(id) || id.StartsWith("soccer_mocap_run") || id.StartsWith("soccer_mocap_jog")
                           || (id.StartsWith("soccer_sc_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_vo_run_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_st_carry_") && manifestClips.First(c => c.Id == id).Loop)
-                          || (id.StartsWith("soccer_ss_") && manifestClips.First(c => c.Id == id).Loop);
+                          || (id.StartsWith("soccer_ss_") && manifestClips.First(c => c.Id == id).Loop)
+                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop);
 var locoIds = manifestClips.Where(c => c.Category == ClipCategory.Locomotion).Select(c => c.Id).OrderBy(x => x).ToArray();
 Check("clip manifest: Locomotion holds only gait cycles", locoIds.All(IsGait) && gait.All(g => locoIds.Contains(g)),
       string.Join(",", locoIds.Where(x => !IsGait(x))));
