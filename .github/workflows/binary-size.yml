@@ -27,12 +27,16 @@ jobs:
           rows = []
           for line in subprocess.check_output(["git", "diff", "--numstat", mb, head], text=True).splitlines():
               a, d, path = line.split("\t", 2)
-              if a != "-":            # text file
+              if a != "-" and not path.endswith(".glb"):            # text file (an LFS pointer to a GLB counts below)
                   continue
               try:
                   size = int(subprocess.check_output(["git", "cat-file", "-s", "%s:%s" % (head, path)], text=True))
               except subprocess.CalledProcessError:
                   continue            # deleted
+              if size < 400:          # a Git LFS pointer (#752): count the file it stands for
+                  ptr = subprocess.check_output(["git", "cat-file", "-p", "%s:%s" % (head, path)], text=True, errors="replace")
+                  if ptr.startswith("version https://git-lfs"):
+                      size = int(next(l.split()[1] for l in ptr.splitlines() if l.startswith("size ")))
               rows.append((size, path))
           rows.sort(reverse=True)
           total = sum(s for s, _ in rows) / 1e6

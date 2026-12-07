@@ -61,6 +61,7 @@
   "hair_short02_v11",
   "skin_v12",
   "hair_short02_v12",
+  "skin_v14",
   "hair_cards_v0",
   "hair_cards_v1",
   "hair_cards_v2",
@@ -73,6 +74,7 @@
   "hair_cards_v9",
   "hair_cards_v11",
   "hair_cards_v12",
+  "hair_cards_v14",
   "skin_v0",
   "jersey",
   "shorts",
@@ -88,7 +90,8 @@
   "skin_v8",
   "skin_v9",
   "skin_v11",
-  "skin_v12"
+  "skin_v12",
+  "skin_v14"
  ],
  "look": "realistic",
  "variants": [
@@ -103,7 +106,8 @@
   "v8",
   "v9",
   "v11",
-  "v12"
+  "v12",
+  "v14"
  ],
  "variant_prefixes": [
   "v0_",
@@ -117,7 +121,8 @@
   "v8_",
   "v9_",
   "v11_",
-  "v12_"
+  "v12_",
+  "v14_"
  ],
  "browser_look": "sculpt",
  "layer_slots": {
@@ -12668,12 +12673,13 @@
    "v8": "short",
    "v9": "afro",
    "v11": "short",
-   "v12": "short"
+   "v12": "short",
+   "v14": "buzz"
   },
   "web_glb": "models/soccer_player_web.glb",
   "boot_prop": "meshy",
   "budgets": {
-   "desktop_mb": 88.3,
+   "desktop_mb": 94.7,
    "web_mb": 14.2,
    "lod0_tris_max": 43343
   }
