@@ -511,8 +511,9 @@ public sealed partial class SoccerClipRig : Node3D
     public static float[] LodDistances()
     {
         string tier = RenderProfile.Tier switch { RenderTier.Ultra => "ultra", RenderTier.High => "high", _ => "performance" };
-        if (_lodDistances != null && _lodDistances.TryGetValue(tier, out var d) && d.Length >= 2) return d;
-        return new[] { 16f, 36f };
+        float k = RenderProfile.LodScale ?? 1f;
+        if (_lodDistances != null && _lodDistances.TryGetValue(tier, out var d) && d.Length >= 2) return d.Select(x => x * k).ToArray();
+        return new[] { 16f * k, 36f * k };
     }
 
     /// <summary>Visibility ranges on the identity's meshes: each part's base mesh, its _lod1 and _lod2 nodes

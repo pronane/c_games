@@ -44,7 +44,9 @@ LOD_PLAN = {
     # a coarse garment's flat faces cut chords inside its curved original: stand it off a little (m)
     "inflate": {"jersey": (.0012, .0028), "shorts": (.0012, .0028), "socks": (.001, .0025),
                 "sleeves": (.001, .0025), "gloves": (.001, .002), "boots": (.0008, .0015)},                       # few triangles, and the silhouette of an eye matters
-    "distances_m": {"ultra": (22.0, 48.0), "high": (16.0, 36.0), "performance": (11.0, 26.0)},
+    # Ultra: the eFootball broadcast camera (42 m back, #749) puts most players 45-100 m away; at the old 22/48 m
+    # they all drew as LOD2 (no normal maps) and kits lost their trim (A40 runs, arena-fc #734, 7 Dec 2026)
+    "distances_m": {"ultra": (60.0, 130.0), "high": (16.0, 36.0), "performance": (11.0, 26.0)},
 }
 
 

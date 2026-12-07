@@ -172,10 +172,13 @@ public static class RenderProfile
     public static void ApplyViewport(Viewport vp)
     {
         if (!ForwardPlus) return;
+        if (MipBias is float mb) vp.TextureMipmapBias = mb;
+        if (Aniso is float an) vp.AnisotropicFilteringLevel = (Viewport.AnisotropicFiltering)Math.Clamp((int)an, 0, 4);
+        if (RoughLimit is float rl) RenderingServer.ScreenSpaceRoughnessLimiterSetActive(rl > 0f, MathF.Max(rl, .01f), .25f);
         if (AaOverride is string aa)
         {
             vp.UseTaa = aa.StartsWith("taa");
-            vp.Msaa3D = aa.Contains("msaa4") ? Viewport.Msaa.Msaa4X : aa.Contains("msaa2") ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled;
+            vp.Msaa3D = aa.Contains("msaa8") ? Viewport.Msaa.Msaa8X : aa.Contains("msaa4") ? Viewport.Msaa.Msaa4X : aa.Contains("msaa2") ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled;
             vp.ScreenSpaceAA = aa.EndsWith("smaa") ? Viewport.ScreenSpaceAAEnum.Smaa : aa.EndsWith("fxaa") ? Viewport.ScreenSpaceAAEnum.Fxaa
                 : Viewport.ScreenSpaceAAEnum.Disabled;
             if (aa == "ssaa15") { vp.UseTaa = true; vp.Msaa3D = Viewport.Msaa.Msaa2X; vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear; vp.Scaling3DScale = 1.5f; }
@@ -218,7 +221,7 @@ public static class RenderProfile
     public static float? ExposureOverride;
     // QA overrides for the eFootball look runs (#734 / #735): one GPU session renders every variant and
     // Tools/reference_metrics.py scores it against Tools/reference_targets_efootball27.json.
-    /// <summary>--qa-aa taa_msaa2 | taa | taa_msaa4 | msaa4_smaa | msaa4_fxaa | ssaa15 | ssaa2 | fsr2 | fsr2s</summary>
+    /// <summary>--qa-aa taa_msaa2 | taa | taa_msaa4 | msaa4_smaa | msaa8_smaa | msaa4_fxaa | ssaa15 | ssaa2 | fsr2 | fsr2s</summary>
     public static string? AaOverride;
     /// <summary>--qa-tonemap agx | aces | filmic</summary>
     public static string? TonemapOverride;
@@ -234,6 +237,15 @@ public static class RenderProfile
     public static float? TurfNoise, TurfSoftNoise, TurfLineSoft;
     /// <summary>--qa-fog X: scales the day/night fog density (0 = off); the blue fog over a 100 m pitch is a teal veil</summary>
     public static float? FogScale;
+    /// <summary>--qa-lod-scale X: multiplies the player LOD switch distances (#734: at the eFootball camera most players
+    /// stand past Ultra's 48 m LOD2 switch - 20% of the triangles, no normal maps)</summary>
+    public static float? LodScale;
+    /// <summary>--qa-mip-bias X: the viewport's texture mipmap bias (negative = sharper textures at distance)</summary>
+    public static float? MipBias;
+    /// <summary>--qa-aniso N: anisotropic filtering 0-4 (off, 2x, 4x, 8x, 16x)</summary>
+    public static float? Aniso;
+    /// <summary>--qa-rough-limit X: screen-space roughness limiter amount (0 = off): calms specular shimmer on far kits</summary>
+    public static float? RoughLimit;
     /// <summary>--qa-shadow-blur X: sun shadow blur (hard shadow edges on bright grass are strong, stair-stepped edges)</summary>
     public static float? ShadowBlurOverride;
     /// <summary>--qa-shadow-opacity X: sun shadow opacity (1 = black cut-outs; broadcast shadows are lighter)</summary>

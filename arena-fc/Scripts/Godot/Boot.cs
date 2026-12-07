@@ -90,6 +90,10 @@ public partial class Boot : Node3D
         RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
         RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         RenderProfile.FogScale = F(Value("--qa-fog"));
+        RenderProfile.LodScale = F(Value("--qa-lod-scale"));
+        RenderProfile.MipBias = F(Value("--qa-mip-bias"));
+        RenderProfile.Aniso = F(Value("--qa-aniso"));
+        RenderProfile.RoughLimit = F(Value("--qa-rough-limit"));
         RenderProfile.ShadowBlurOverride = F(Value("--qa-shadow-blur"));
         RenderProfile.ShadowOpacityOverride = F(Value("--qa-shadow-opacity"));
         if (F(Value("--qa-cam-h")) is float ch) BroadcastPlan.BroadcastHeight = ch;
