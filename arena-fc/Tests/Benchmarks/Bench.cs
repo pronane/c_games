@@ -402,6 +402,8 @@ else if (mode == "carrier")
         };
     }
     {
+        static float dist2(System.Numerics.Vector3 a, System.Numerics.Vector3 b) { float dx = a.X - b.X, dz = a.Z - b.Z; return dx * dx + dz * dz; }
+        var targeting = new List<double>(); var targetingMaxTeam = new List<double>();
         var goers = new List<double>(); var arrive = new List<double>(); var claim = new List<double>(); int unclaimed = 0;
         foreach (int seed in Enumerable.Range(7500, seeds))
         {
@@ -412,7 +414,7 @@ else if (mode == "carrier")
             s.Phase = Phase.Play; s.Ball.Owner = -1; s.Ball.HasPending = false; s.Ball.FreeTime = 1f; s.Ball.PassReceiver = -1;
             s.Ball.Pos = new System.Numerics.Vector3(rng.NextSingle() * 20f - 10f, Mx.BallRadius, rng.NextSingle() * 20f - 10f);
             s.Ball.Vel = new System.Numerics.Vector3(rng.NextSingle() * 4f - 2f, 0, rng.NextSingle() * 4f - 2f);
-            var went = new HashSet<int>(); int t = 0;
+            var went = new HashSet<int>(); var aimed = new int[2]; var aimedMax = new int[2]; int t = 0;
             for (; t < 240; t++)
             {
                 s.Controlled = -1; e.Step(MatchEngine.Dt, PlayerCommand.None);
@@ -423,14 +425,26 @@ else if (mode == "carrier")
                     var d = s.Ball.Pos - q.Pos; d.Y = 0; float dist = d.Length();
                     if (dist > .5f && dist < 30f && System.Numerics.Vector3.Dot(q.Vel, d / dist) > 2.5f) went.Add(q.Index);
                 }
+                if (t % 6 == 0)
+                {
+                    // targeting the ball: his movement target within 3 m of the ball (or of where it is rolling)
+                    var a2 = new int[2];
+                    foreach (var q in s.Players)
+                        if (!q.IsKeeper && dist2(q.Target, s.Ball.Pos) < 9f && Mx.FlatDist(q.Pos, s.Ball.Pos) > 1f) a2[q.Team]++;
+                    for (int k = 0; k < 2; k++) { aimed[k] += a2[k]; aimedMax[k] = Math.Max(aimedMax[k], a2[k]); }
+                }
             }
             if (s.Ball.Owner < 0) unclaimed++;
+            int samples = Math.Max(1, t / 6 + 1);
+            targeting.Add((aimed[0] + aimed[1]) / (double)samples); targetingMaxTeam.Add(Math.Max(aimedMax[0], aimedMax[1]));
             goers.Add(went.Count); claim.Add(t * MatchEngine.Dt);
             arrive.Add(s.Players.Count(q => !q.IsKeeper && Mx.FlatDist(q.Pos, s.Ball.Pos) < 5f));
         }
         res["loose_ball"] = new Dictionary<string, double>
         {
             ["players_chasing"] = Math.Round(goers.Average(), 2),
+            ["players_targeting_ball"] = Math.Round(targeting.Average(), 2),
+            ["players_targeting_max_per_team"] = Math.Round(targetingMaxTeam.Average(), 2),
             ["players_chasing_max"] = goers.Max(),
             ["players_within_5m_at_claim"] = Math.Round(arrive.Average(), 2),
             ["claim_s_mean"] = Math.Round(claim.Average(), 2),
