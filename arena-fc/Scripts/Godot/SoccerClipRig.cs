@@ -354,6 +354,50 @@ public sealed partial class SoccerClipRig : Node3D
         return renamed;
     }
 
+    /// <summary>A real neck and head turn about 70 deg from neutral at most.  Whatever the layers add up to
+    /// (clip, look-at, inertialization, face reaction), they are held inside that.</summary>
+    public const float MaxNeckHeadTurn = 1.22f;
+    private void LimitNeckAndHead()
+    {
+        if (Skel == null) return;
+        foreach (var name in new[] { "Neck", "Head" })
+        {
+            int b = Skel.FindBone(name);
+            if (b < 0) continue;
+            var rest = Skel.GetBoneRest(b).Basis.GetRotationQuaternion();
+            var q = Skel.GetBonePoseRotation(b);
+            float ang = rest.AngleTo(q);
+            if (ang > MaxNeckHeadTurn) Skel.SetBonePoseRotation(b, rest.Slerp(q, MaxNeckHeadTurn / ang).Normalized());
+        }
+    }
+
+    private static readonly Dictionary<string, string[]> s_untracked = new(StringComparer.Ordinal);
+
+    /// <summary>Bones a clip does not animate go back to their rest rotation every frame.  Godot drops tracks
+    /// that never leave the rest pose (the video-captured clips' Neck and Head), and the look-at, reach, lean and
+    /// face reactions are applied on top of the current pose - with nothing resetting those bones they
+    /// accumulated frame after frame until heads spun (up to 180 deg, owner report 7 Dec).</summary>
+    private void ResetUntrackedBones(string clip)
+    {
+        if (Skel == null || Player == null || !Player.HasAnimation(clip)) return;
+        if (!s_untracked.TryGetValue(clip, out var bones))
+        {
+            var anim = Player.GetAnimation(clip);
+            var list = new List<string>();
+            for (int b = 0; b < Skel.GetBoneCount(); b++)
+            {
+                string name = Skel.GetBoneName(b);
+                if (anim.FindTrack(new NodePath("Skeleton3D:" + name), Animation.TrackType.Rotation3D) < 0) list.Add(name);
+            }
+            s_untracked[clip] = bones = list.ToArray();
+        }
+        foreach (var name in bones)
+        {
+            int b = Skel.FindBone(name);
+            if (b >= 0) Skel.SetBonePoseRotation(b, Skel.GetBoneRest(b).Basis.GetRotationQuaternion());
+        }
+    }
+
     /// <summary>The shared clip library, parsed once from <see cref="ClipsPath"/> (null when the file is absent:
     /// the player model then carries its own clips).</summary>
     public static AnimationLibrary? ClipLibrary()
@@ -1364,6 +1408,11 @@ public sealed partial class SoccerClipRig : Node3D
             _phase = _motionState.RenderPhase;
         }
         else _phase = (_phase + dt * Player.SpeedScale / clipLen) % 1f;
+        ResetUntrackedBones(clip);
+        // The inertialization's velocity estimate compares this pose with the next frame's: take it from the
+        // animation alone, before lean, look-at, reach and IK are layered on.  Taken after them, every clip change
+        // read those layers as a huge bone velocity and spun heads and arms (owner report 7 Dec).
+        StoreInertialPrevPoses(dt);
 
         UpdateLean(p, dt, speed);
         UpdateFlutter(speed, dt);
@@ -1372,7 +1421,7 @@ public sealed partial class SoccerClipRig : Node3D
         UpdateInertialization(dt);
         _groundSpeed = speed;
         UpdateFootIk(worldPos, yaw, dt);
-        StoreInertialPrevPoses(dt);
+        LimitNeckAndHead();
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
     }
@@ -1533,7 +1582,7 @@ public sealed partial class SoccerClipRig : Node3D
                 float angle = dq.GetAngle();
                 if (angle > Mathf.Pi) angle -= Mathf.Tau;
                 if (axis.LengthSquared() > 1e-6f) angVel = axis.Normalized() * (angle / dt);
-                if (angVel.Length() > 12f) angVel = angVel.Normalized() * 12f;
+                if (angVel.Length() > MaxInertialAngVel) angVel = angVel.Normalized() * MaxInertialAngVel;
             }
 
             _inertialBones.Add((b, posOff, rotOff, posVel, angVel, 0.18f));
@@ -1541,6 +1590,10 @@ public sealed partial class SoccerClipRig : Node3D
         if (_inertialBones.Count > 0)
             AnimMetrics?.RecordTransitionDiscontinuity(transitionDiscontinuity / _inertialBones.Count);
     }
+
+    /// <summary>Caps for the transition smoothing: bone angular velocity carried over (rad/s) and the offset
+    /// it may build up (rad).  12 rad/s over a 0.18 s half-life integrated to ~180 deg turns.</summary>
+    public const float MaxInertialAngVel = 6f, MaxInertialOffset = .8f;
 
     private void UpdateInertialization(float dt)
     {
@@ -1565,6 +1618,8 @@ public sealed partial class SoccerClipRig : Node3D
                 ib.rotOff = (dq * ib.rotOff).Normalized();
             }
             ib.rotOff = ib.rotOff.Slerp(Quaternion.Identity, 1f - decay).Normalized();
+            if (ib.rotOff.GetAngle() > MaxInertialOffset)                 // never more than a smoothing nudge
+                ib.rotOff = Quaternion.Identity.Slerp(ib.rotOff, MaxInertialOffset / ib.rotOff.GetAngle()).Normalized();
             ib.angVel *= decay;
             _inertialBones[i] = ib;
 
