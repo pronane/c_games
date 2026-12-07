@@ -95,6 +95,12 @@ def main():
         check("running arms stay compact", arm_swing <= 34, "max swing %.1f deg" % arm_swing)
         check("running arms stay lowered", arm_out <= -50, "max out angle %.1f deg" % arm_out)
         check("running elbows stay relaxed", elbow_bend <= 66, "max bend %.1f deg" % elbow_bend)
+        # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
+        # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
+        for name in ("soccer_run", "soccer_sprint"):
+            hip = [pose[side][0] for pose in sampled(name) for side in ("leg_L", "leg_R")]
+            check("%s thigh swings further in front of the hip than behind it" % name,
+                  -min(hip) <= .5 * max(hip), "front %.0f deg, behind %.0f deg" % (max(hip), -min(hip)))
 
         slide = SM.LIB["soccer_slide_tackle"].sample(0.5)[0]
         hips = slide.get("hips", (0, 0, 0))

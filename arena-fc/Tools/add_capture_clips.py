@@ -12,7 +12,8 @@ add a few dozen captured moves is slow and needs the squad sources.  This append
   * then Tools/bake_clip_manifest_v2.py (plant curves, contact windows from the GLB) and
     Tools/build_motion_features.py (motion-matching rows) run, so the new moves are matched in play.
 
-Idempotent: running it again replaces that source's clips.
+Idempotent: running it again replaces that source's clips.  `--clips soccer_run,soccer_sprint` re-bakes named
+procedural clips after their keys change in Tools/soccer_motions.py, the same way.
 
     python3 Tools/import_matchcapture.py --source pexels MERGED_MOVES_DIR     # picks the takes
     python3 Tools/add_capture_clips.py pexels                                 # puts them in the game
@@ -38,7 +39,9 @@ RIG = os.path.join(ARENA, "Data", "rig_default.json")
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("source", help="folder name under Data/mocap (pexels, veo, soccertrack ...)")
+    ap.add_argument("source", nargs="?", default="", help="folder name under Data/mocap (pexels, veo, soccertrack ...)")
+    ap.add_argument("--clips", default="", help="re-bake these Tools/soccer_motions.py clips instead (comma list, "
+                    "e.g. soccer_run,soccer_sprint after changing their keys); replaced in place")
     ap.add_argument("--no-post", action="store_true", help="skip the clip-manifest bake and motion features")
     a = ap.parse_args(argv)
     import numpy as np
@@ -49,10 +52,14 @@ def main(argv=None) -> int:
     import build_soccer_player as BSP
     import soccer_motions as SM
 
-    d = os.path.join(SM.MOCAP_ROOT, a.source)
-    names = ["soccer_" + t["name"] for t in SM.MOCAP_TAKES if os.path.abspath(t["dir"]) == os.path.abspath(d)]
+    if a.clips:
+        names = [n.strip() for n in a.clips.split(",") if n.strip()]
+        a.source = "procedural"
+    else:
+        d = os.path.join(SM.MOCAP_ROOT, a.source)
+        names = ["soccer_" + t["name"] for t in SM.MOCAP_TAKES if os.path.abspath(t["dir"]) == os.path.abspath(d)]
     if not names:
-        print("no takes in %s/_import.json" % d)
+        print("no takes in %s/_import.json" % a.source)
         return 1
     SM.register()
     rig_json = json.load(open(RIG))
