@@ -197,8 +197,8 @@ def weights_path(lib, name):
     return q if (m.get("source_file") or m.get("file")) and os.path.isfile(q) else None
 
 
-# Datasets a game may train its own motion models on, by the short source names Arena FC's
-# Tools/lmm/build_dataset.py writes into an LMM1 file's `trained_on` (#385).  Anything not listed
+# Datasets a game may train its own motion models on, by the short source names a game's
+# LMM dataset builder writes into an LMM1 file's `trained_on` (#385).  Anything not listed
 # here (Pexels, Envato, Mixamo, Rohr, ...) comes out ml_training "no"/"unknown" and fails validate_model.
 MOTION_DATASETS = {
     "skillcorner": dict(dataset="SkillCorner open data (broadcast tracking)", spdx="MIT", ml_training="yes"),
@@ -215,8 +215,8 @@ MOTION_DATASETS = {
 }
 
 
-def from_lmm(path, name=None, used_by=("arena-fc",)):
-    """An LMM1 weights file (Arena FC Tools/lmm/train.py) -> (name, model.json dict, licence dict).
+def from_lmm(path, name=None, used_by=(), trained_by=""):
+    """An LMM1 weights file (a game's Learned Motion Matching trainer) -> (name, model.json dict, licence dict).
     `trained_on` is read from the file's own header and mapped through MOTION_DATASETS."""
     import struct
     with open(path, "rb") as f:
@@ -228,12 +228,12 @@ def from_lmm(path, name=None, used_by=("arena-fc",)):
     meta.update(title="Learned Motion Matching networks (decompressor, stepper, projector)", format="lmm1",
                 file=os.path.basename(path), role="runtime pose, playback and search for a game's motion matching",
                 inputs=["%d matching features" % h.get("features", 0)], outputs=["%d-value pose" % h.get("pose", 0)],
-                used_by=list(used_by), trained_here=True, trained_by="arena-fc/Tools/lmm/train.py",
+                used_by=list(used_by), trained_here=True, trained_by=trained_by or h.get("trained_by", "the game's LMM trainer"),
                 trained_on=[dict(MOTION_DATASETS.get(s, dict(dataset=s, ml_training="unknown")), source=s)
                             for s in h.get("trained_on", [])],
                 metrics=h.get("metrics", {}))
     from .library import blank_licence
     lic = blank_licence("yes", "yes")
-    lic.update(spdx="LicenseRef-own", author="Arena FC (trained here)",
+    lic.update(spdx="LicenseRef-own", author="trained here",
                note="weights trained here; see model.json trained_on for the data and its licences")
     return name, meta, lic
