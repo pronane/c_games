@@ -100,11 +100,56 @@ def take_path(cmu: str, take: str) -> str:
     return os.path.join(cmu, "data", "%03d" % subject, take + ".bvh")
 
 
+MANIFEST = os.path.join(ARENA, "Data", "clips", "clip_manifest.json")
+
+
+def manifest_rows(speeds_from_stride=False) -> int:
+    """clip-manifest rows for the cx_* takes (from _import.json; no BVH needed).  Speeds start at 0 and, after
+    Tools/bake_clip_manifest_v2.py has measured each clip's stride, `--manifest --speeds` copies that stride speed
+    into preferredSpeed / rootVelocityZ (stops keep preferredSpeed 0) - the same fields the first CMU pick uses."""
+    imp = json.load(open(os.path.join(OUT, "_import.json")))
+    man = json.load(open(MANIFEST))
+    stride = {}
+    if speeds_from_stride:
+        # in-place clips: a planted foot slides back at the speed the body is meant to travel
+        # (bake_clip_manifest_v2 only measures this for clips that already carry a speed)
+        sys.path.insert(0, HERE)
+        import bake_clip_manifest_v2 as BK
+        glb = BK.GlbAnimations(os.path.join(ARENA, "Data", "models", "soccer_clips.glb"))
+        for t in imp["takes"]:
+            v = glb.stride_speed("soccer_" + t["name"])
+            stride["soccer_" + t["name"]] = float(v) if v and v > 0.2 else 0.0
+    old = {c["id"]: c for c in man["clips"]}
+    man["clips"] = [c for c in man["clips"] if not c["id"].startswith("soccer_cx_")]
+    for t in imp["takes"]:
+        cid = "soccer_" + t["name"]
+        prev = old.get(cid, {})
+        speed = stride.get(cid, 0.0)
+        moving = t["category"] != "Recovery"
+        row = dict(prev) if prev else {}
+        row.update(id=cid, poseDataKey=cid, category=t["category"], duration=t["duration"], loop=bool(t["loop"]),
+                   contactFraction=-1.0, ballState="None", boneCount=18,
+                   preferredSpeed=round(speed if moving else 0.0, 3), preferredTurnRate=0.0,
+                   rootVelocityX=0.0, rootVelocityZ=round(speed, 3),
+                   tags=sorted(set((prev.get("tags") or []) + ["mocap", "cmu", "cmu_ext", "studio"])))
+        row.setdefault("footPlantFrames", []); row.setdefault("footPlantSides", [])
+        man["clips"].append(row)
+    json.dump(man, open(MANIFEST, "w"), indent=2)
+    print("clip manifest: %d cx rows%s" % (len(imp["takes"]), " (speeds from stride)" if speeds_from_stride else ""))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cmu", required=True, help="folder of the cmu-mocap BVH mirror (has data/NNN/NN_NN.bvh)")
+    ap.add_argument("--cmu", help="folder of the cmu-mocap BVH mirror (has data/NNN/NN_NN.bvh)")
+    ap.add_argument("--manifest", action="store_true", help="write the cx_* clip-manifest rows (after add_capture_clips)")
+    ap.add_argument("--speeds", action="store_true", help="with --manifest: speeds from the baked stride")
     ap.add_argument("--only", nargs="*", help="import just these names")
     args = ap.parse_args()
+    if args.manifest:
+        return manifest_rows(args.speeds)
+    if not args.cmu:
+        ap.error("--cmu is required to import")
     from sforge import motionlib as ML
     os.makedirs(OUT, exist_ok=True)
     report = []
