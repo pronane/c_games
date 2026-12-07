@@ -2608,6 +2608,35 @@ Section("M4 authoritative action contracts");
     Check("M4 persistent action BallContactTime does not increase", !persistenceSaw || contactTimeOk, persistenceDetail);
 }
 
+Section("#758 AI carriers sprint into open space");
+{
+    bool CarrierSprints(bool defenderAhead)
+    {
+        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = 758, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+        var s = e.State; s.Phase = Phase.Play; s.Controlled = -1;
+        int sg = e.SideSign(0);
+        var me = s.Players.Where(q => q.Team == 0 && q.Role == Role.Midfielder).OrderBy(q => MathF.Abs(q.Pos.Z)).First();
+        me.Pos = new Vector3(sg * 2f, 0, 0); me.Facing = new Vector3(sg, 0, 0); me.Stamina = 1f;
+        // the opposition well behind or far wide; optionally one defender 6 m straight ahead
+        int k = 0;
+        foreach (var q in s.Players.Where(q => q.Team == 1 && !q.IsKeeper))
+            q.Pos = new Vector3(sg * -25f, 0, -30f + 6f * k++);
+        if (defenderAhead) s.Players.First(q => q.Team == 1 && !q.IsKeeper).Pos = new Vector3(sg * 8f, 0, 0);
+        s.Ball.Owner = me.Index; s.Ball.HasPending = false;
+        s.Ball.Pos = me.Pos + me.Facing * .5f + new Vector3(0, Mx.BallRadius, 0);
+        bool sprinted = false;
+        for (int t = 0; t < 40; t++)
+        {
+            s.Controlled = -1; e.Step(MatchEngine.Dt, PlayerCommand.None);
+            if (s.Ball.Owner != me.Index) break;
+            if (t >= 10) sprinted |= me.Sprinting;        // after the carrier decision has replaced his formation target
+        }
+        return sprinted;
+    }
+    Check("an AI carrier on the halfway line with open grass ahead sprints into it", CarrierSprints(false));
+    Check("with a defender 6 m in his path he does not sprint at him", !CarrierSprints(true));
+}
+
 Section("M2 perception uses real capabilities");
 {
     var from = new Vector3(0,0,0);

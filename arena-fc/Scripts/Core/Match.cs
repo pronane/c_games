@@ -2167,6 +2167,31 @@ public sealed partial class MatchEngine
         return -1;
     }
 
+    /// <summary>Open grass ahead of a carrier (#758, owner 7 Dec): no outfield opponent within
+    /// <see cref="SpaceAheadM"/> m inside a 50 deg cone along his run, nobody within 4 m at all, he is past his own
+    /// side of the halfway line (or wide on a wing), and the run is not straight into a packed defence.</summary>
+    public const float SpaceAheadM = 10f;
+    private bool CarrierHasSpace(PlayerState p, Vector3 dir)
+    {
+        int attack = SideSign(p.Team);
+        bool wide = MathF.Abs(p.Pos.Z) > Mx.HalfWidth * .5f;
+        if (p.Pos.X * attack < -8f && !wide) return false;       // deep in his own half, centrally: build up
+        Vector3 f = Mx.Norm(Mx.Flat(dir));
+        float cone = MathF.Cos(25f * MathF.PI / 180f);
+        int ahead = 0;
+        foreach (var q in State.Players)
+        {
+            if (q.Team == p.Team || q.SentOff || q.IsKeeper) continue;
+            Vector3 d = Mx.Flat(q.Pos - p.Pos);
+            float dist = d.Length();
+            if (dist < 4f) return false;                          // somebody is on him
+            float along = Vector3.Dot(d, f);
+            if (along > 0f && dist < SpaceAheadM && along / dist > cone) return false;
+            if (along > 0f && along < 25f && MathF.Abs(Vector3.Dot(d, new Vector3(-f.Z, 0, f.X))) < 12f) ahead++;
+        }
+        return ahead < 7;                                           // not into a wall of shirts
+    }
+
     private PlayerState? NearestOpponent(PlayerState p, out float dist)
     {
         dist = float.MaxValue; PlayerState? best = null;
@@ -3508,12 +3533,24 @@ public sealed partial class MatchEngine
                           || (State.Ball.Owner < 0 && Mx.FlatDist(p.Target, BallFocus()) < 3f);
             bool fc25 = Options.Pace == PaceProfile.Fc25;
             sprint = !human && (dist > (urgent ? (fc25 ? 4f : 5f) : (fc25 ? 14f : 24f)) || pressingSprint) && p.Stamina > .25f;
+            // #758: an AI carrier with grass in front of him - from the halfway line on, or down a wing - runs
+            // into it at full speed, as real players and eFootball / FC 25 carriers do (ours jogged at 3.3 m/s).
+            if (!human && State.Ball.Owner == p.Index && !p.MustPlayBall && wish.LengthSquared() > 0f
+                && p.Stamina > .3f && CarrierHasSpace(p, wish))
+                sprint = true;
             if (!urgent && !sprint && wish.LengthSquared() > 0f)
             {
                 // Arrival in real units: walk (<2 m away), jog (~2.5-3.5 m/s up to 10 m),
                 // run (~5 m/s) to 20 m; sprint beyond (above).
                 float want = dist < 2f ? 1.0f + dist * .35f : dist < 10f ? 2.2f + (dist - 2f) * .16f : 3.5f + MathF.Min(1f, (dist - 10f) / 10f) * 1.6f;
                 if (fc25 && !p.IsKeeper) want *= 1.28f;     // #348: FC 25 jogs and runs quicker (keepers still shuffle)
+                // #758: a carrier's target is a dribble point a few metres ahead - that is not "arriving", he runs with
+                // it: about 4.6 m/s with nobody within 6 m, 3.4 m/s when closed down (real carriers ~4-6 m/s).
+                if (State.Ball.Owner == p.Index && !p.MustPlayBall)
+                {
+                    NearestOpponent(p, out float od);
+                    want = MathF.Max(want, od > 6f ? 4.6f : 3.4f);
+                }
                 float top = p.MaxSpeed * Mx.Lerp(.72f, 1f, p.Stamina);
                 wish *= MathF.Min(1f, want / MathF.Max(1f, top));
             }
