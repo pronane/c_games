@@ -19,7 +19,7 @@ import sys
 from typing import Dict, List, Optional, Tuple
 
 SAMPLES = 32
-GLB_DEFAULT = "arena-fc/Data/models/soccer_player.glb"
+GLB_DEFAULT = "arena-fc/Data/models/soccer_clips.glb"     # the clips file (#557); a full GLB works too
 
 
 # ---------------------------- math/helpers ----------------------------
@@ -242,6 +242,9 @@ class GlbAnimations:
         for i in range(count):
             base = off + i * stride
             vals = struct.unpack("<" + fmt * ncomp, blob[base : base + size * ncomp])
+            if acc.get("normalized") and comp_type != 5126:      # 16-bit rotations of the clips file (#557)
+                m = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}[comp_type]
+                vals = [max(v / m, -1.0) for v in vals]
             out.append(tuple(float(v) for v in vals))
         return out
 

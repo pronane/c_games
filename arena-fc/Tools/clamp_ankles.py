@@ -22,7 +22,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(ARENA, "..", "sprite_forge")))
 
 from sforge import jointlimits as JL  # noqa: E402
 
-FILES = [os.path.join(ARENA, "Data", "models", n) for n in ("soccer_player.glb", "soccer_player_web.glb")]
+CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")        # the clips are their own file (#557)
+FILES = [CLIPS] if os.path.exists(CLIPS) else [os.path.join(ARENA, "Data", "models", n)
+                                                 for n in ("soccer_player.glb", "soccer_player_web.glb")]
 RIG_JSON = os.path.join(ARENA, "Data", "soccer_rig.json")
 
 
@@ -39,7 +41,7 @@ def main(argv=None) -> int:
     JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS, only=JL.is_strike)
     JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS_GAIT, only=lambda c: not JL.is_strike(c))
     if not a.no_post:
-        for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_player.glb"],
+        for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_clips.glb"],
                     ["Tools/build_motion_features.py"]):
             subprocess.run([sys.executable] + cmd, cwd=ARENA, check=True)
     return 0

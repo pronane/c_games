@@ -149,8 +149,8 @@
         "max": 20,
         "higher_is_better": false
       },
-      "model.animation_mb": {
-        "label": "animation data (MB)",
+      "clips.animation_mb": {
+        "label": "animation data, the shared clips file (MB)",
         "max": 15,
         "higher_is_better": false
       },
@@ -181,5 +181,5 @@
       }
     }
   },
-  "_doc_budgets": "#557 budgets fail the job whenever they are exceeded ('max'/'min'), whatever the base. GPU texture memory is estimated from the GLB's images: ~1 byte/px when every extracted image is imported VRAM-compressed (compress/mode=2, the committed .import files), else 4 bytes/px; +1/3 for mips. video_mem_mb is what the renderer reports in the shot (whole scene) and may not grow by more than 10%."
+  "_doc_budgets": "#557 budgets fail the job whenever they are exceeded ('max'/'min'), whatever the base. GPU texture memory is estimated from the GLB's images: ~1 byte/px when every extracted image is imported VRAM-compressed (compress/mode=2, the committed .import files), else 4 bytes/px; +1/3 for mips. Animation is the shared clips file (soccer_clips.glb); the player files carry none. video_mem_mb is what the renderer reports in the shot (whole scene) and may not grow by more than 10%."
 }

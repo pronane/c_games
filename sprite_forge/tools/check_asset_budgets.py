@@ -79,8 +79,32 @@ def inspect_glb(path: Path) -> dict[str, Any]:
     }
 
 
+OPTIONAL_LAYERS = ("sleeves", "gloves", "trousers")      # keeper / staff layers, hidden on outfield players
+
+
+def identity_triangles(path: Path) -> dict[str, int]:
+    """LOD0 triangles per identity of a squad GLB (mesh nodes "v0_body", "v0_jersey" ...; _lod1/_lod2 nodes and
+    the optional keeper / staff layers left out): what one player on screen costs up close."""
+    raw = path.read_bytes()
+    json_len = struct.unpack_from("<I", raw, 12)[0]
+    g = json.loads(raw[20:20 + json_len].decode("utf-8"))
+    acc = g.get("accessors") or []
+    out: dict[str, int] = {}
+    for nd in g.get("nodes") or []:
+        name = nd.get("name", "")
+        if "mesh" not in nd or "_lod" in name or "_" not in name:
+            continue
+        pre, part = name.split("_", 1)
+        if not (pre[:1] == "v" and pre[1:].isdigit()) or part in OPTIONAL_LAYERS:
+            continue
+        n = sum(int(acc[p["indices"]]["count"]) // 3 for p in g["meshes"][nd["mesh"]].get("primitives", [])
+                if p.get("mode", 4) == 4 and "indices" in p)
+        out[pre] = out.get(pre, 0) + n
+    return out
+
+
 def check_glb_budget(path: Path, tier: str = "desktop", budgets: dict[str, Any] | None = None,
-                     squad_variant: bool = False) -> tuple[dict[str, Any], list[str]]:
+                     squad_variant: bool = False, per_identity: bool = False) -> tuple[dict[str, Any], list[str]]:
     if budgets is None:
         budgets = json.loads(BUDGETS_PATH.read_text(encoding="utf-8"))
     info = inspect_glb(path)
@@ -93,9 +117,17 @@ def check_glb_budget(path: Path, tier: str = "desktop", budgets: dict[str, Any] 
         failures.append(f"{path.name}: animation {info['animation_mb']} MB > {tcfg['animation_library_max_mb']} MB")
     if info["vram_compressed_est_mb"] > float(tcfg["vram_textures_max_mb"]):
         failures.append(f"{path.name}: est VRAM {info['vram_compressed_est_mb']} MB > {tcfg['vram_textures_max_mb']} MB")
-    tri_cap = int(scfg["broadcast_25_people_triangles_max"]) if squad_variant else int(scfg["per_player_triangles_max"])
-    if info["triangles"] > tri_cap:
-        failures.append(f"{path.name}: triangles {info['triangles']} > {tri_cap}")
+    if per_identity:
+        # a squad file holds every identity at every LOD: the cap is per identity at LOD0 (the scene-wide caps are
+        # measured on the rendered frames, not on files)
+        ids = identity_triangles(path)
+        info["lod0_triangles_per_identity"] = ids
+        cap = int(scfg["per_player_triangles_max"])
+        failures += [f"{path.name}: {k} LOD0 triangles {v} > {cap}" for k, v in sorted(ids.items()) if v > cap]
+    else:
+        tri_cap = int(scfg["broadcast_25_people_triangles_max"]) if squad_variant else int(scfg["per_player_triangles_max"])
+        if info["triangles"] > tri_cap:
+            failures.append(f"{path.name}: triangles {info['triangles']} > {tri_cap}")
     return info, failures
 
 
@@ -104,13 +136,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("glbs", nargs="+", help="GLB paths to inspect")
     ap.add_argument("--tier", choices=("web", "desktop", "mobile"), default="desktop")
     ap.add_argument("--squad-variant", action="store_true", help="Allow modular multi-part squad variant GLBs under scene broadcast cap")
+    ap.add_argument("--per-identity", action="store_true",
+                    help="a squad file with identities (v0_, v1_ ...) and LODs: cap LOD0 triangles per identity")
     args = ap.parse_args(argv)
 
     budgets = json.loads(BUDGETS_PATH.read_text(encoding="utf-8"))
     all_failures: list[str] = []
     for g in args.glbs:
         p = Path(g)
-        info, fails = check_glb_budget(p, tier=args.tier, budgets=budgets, squad_variant=args.squad_variant)
+        info, fails = check_glb_budget(p, tier=args.tier, budgets=budgets, squad_variant=args.squad_variant,
+                                       per_identity=args.per_identity)
         print(json.dumps(info))
         all_failures.extend(fails)
     if all_failures:

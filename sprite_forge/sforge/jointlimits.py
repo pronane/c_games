@@ -89,20 +89,32 @@ def clamp_rotations(path, limits=ANKLE_LIMITS, log=print, only=None):
                 continue
             acc_i = a["samplers"][ch["sampler"]]["output"]
             acc = j["accessors"][acc_i]
-            if acc["componentType"] != 5126:
-                raise ValueError("jointlimits: %s rotation keys are not float" % a.get("name"))
+            short = acc["componentType"] == 5122 and acc.get("normalized")     # 16-bit keys (sforge.clipsplit, #557)
+            if acc["componentType"] != 5126 and not short:
+                raise ValueError("jointlimits: %s rotation keys are not float or normalised short" % a.get("name"))
             if acc_i in done:
                 continue
             bv = j["bufferViews"][acc["bufferView"]]
             off = bo + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
-            stride = bv.get("byteStride", 16)
-            if stride != 16:
+            size = 8 if short else 16
+            stride = bv.get("byteStride", size)
+            if stride != size:
                 raise ValueError("jointlimits: strided rotation keys")
-            q = np.frombuffer(bytes(data[off:off + 16 * acc["count"]]), np.float32).reshape(-1, 4).astype(np.float64)
+            raw = bytes(data[off:off + size * acc["count"]])
+            if short:
+                q = np.maximum(np.frombuffer(raw, np.int16).reshape(-1, 4).astype(np.float64) / 32767.0, -1.0)
+            else:
+                q = np.frombuffer(raw, np.float32).reshape(-1, 4).astype(np.float64)
             rest = np.array(j["nodes"][nd].get("rotation", [0, 0, 0, 1]), float)
             q2, corr = clamp_quats(q, rest, limits[names[nd]])
             if corr > 1e-3:
-                data[off:off + 16 * acc["count"]] = q2.tobytes()
+                if short:
+                    q2 = np.asarray(q2, np.float64)
+                    q2 = q2 / np.linalg.norm(q2, axis=1, keepdims=True)
+                    enc = np.clip(np.round(q2 * 32767.0), -32767, 32767).astype(np.int16).tobytes()
+                else:
+                    enc = np.asarray(q2, np.float32).tobytes()
+                data[off:off + size * acc["count"]] = enc
                 report[a.get("name", "?")] = max(report.get(a.get("name", "?"), 0.0), corr)
             done.add(acc_i)
     open(path, "wb").write(bytes(data))
