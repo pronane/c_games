@@ -566,7 +566,13 @@ static void perform_release(GameState *game, int team, int index)
      * 0.6 m made the ball pop upward off the boot as the flight began; the animated
      * contact sits at ~0.28 m (KICK_REVIEW strike prints the boot at ~0.22 m with the
      * ball resting on the instep). Placed/ground kicks stay on the deck, and anything
-     * that is not a kick keeps the 0.6 m hand-off height. */
+     * that is not a kick keeps the 0.6 m hand-off height.
+     *
+     * Do not chase the drawn ball lower than this. The drawn ball rests at ~0.17 m on
+     * the instep (KICK_REVIEW pose ball_y) while this launches at 0.28 m, so a one-frame
+     * 11 cm hand-off remains. Dropping the launch to 0.21 m (GAME_BALL_REST + 0.10) to
+     * remove it fails test_gaelic_seeded_ai_match_pacing (>= 3 scores): lower kickouts
+     * and free kicks change match outcomes. The 11 cm hand-off is the cheaper trade. */
     game->ball.height = action == GAME_ACT_GROUND_KICK ? GAME_BALL_REST + 0.05f
                       : is_kick_action(action) ? GAME_BALL_REST + 0.17f : 0.6f;
     /* sideline kicks are struck from outside the line: start the flight on the line */
