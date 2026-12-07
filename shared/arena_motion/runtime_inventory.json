@@ -121,11 +121,13 @@
     },
     "aussies_rules_3d/public/assets/stadium.glb": {
       "role": "Non-player scene model",
-      "sha256": "ba7ca303ea3ea1f42837a7c9572d52ead634ede30a00f3224e5856b45e18ec8e",
+      "sha256": "f88a40023293a82c5766a9c9671921593fa1fcc8305e3f2154686ee4e90329f1",
       "status": "non-motion",
       "licence_status": "Not verified for new derived use",
       "new_derived_use": "blocked",
-      "evidence": [],
+      "evidence": [
+        "aussies_rules_3d/docs/AFL_STADIUM_AAA.md"
+      ],
       "rig": null
     }
   }
