@@ -230,6 +230,10 @@ def measure(a):
     web = os.path.splitext(a.glb)[0] + "_web.glb"
     if os.path.exists(web):
         res["model_web"] = budget_audit(web)
+    # the clips are their own file, shared by every player model (#557): its animation bytes are the budget
+    clips = os.path.join(os.path.dirname(a.glb), "soccer_clips.glb")
+    if os.path.exists(clips):
+        res["clips"] = budget_audit(clips)
     for png in sorted(glob.glob(os.path.join(a.shots, "*.png"))):
         name = os.path.splitext(os.path.basename(png))[0]
         rep = os.path.join(a.shots, name + ".json")

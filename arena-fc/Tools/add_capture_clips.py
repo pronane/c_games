@@ -5,7 +5,7 @@ The player GLB is built by a long chain (synthetic squad, tailoring, identities,
 add a few dozen captured moves is slow and needs the squad sources.  This appends them instead:
 
   * each take, baked on the Sprite Forge mannequin by Tools/soccer_motions.py (`mocap:<take>`) and retargeted onto
-    Arena's 18-bone skeleton, goes into Data/models/soccer_player.glb as soccer_<take> - every clip already there
+    Arena's 18-bone skeleton, goes into Data/models/soccer_clips.glb as soccer_<take> - every clip already there
     is kept (sforge.officials.append_clips);
   * its entry in Data/soccer_player_manifest.json (events from soccer_motions) and its keyframes in
     Data/soccer_rig.json (the browser rig);
@@ -30,7 +30,7 @@ ARENA = os.path.dirname(HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(ARENA, "..", "sprite_forge")))
 sys.path.insert(0, HERE)
 
-GLB = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
+CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")       # the squad's clips (#557): appended here
 MANIFEST = os.path.join(ARENA, "Data", "soccer_player_manifest.json")
 RIG_JSON = os.path.join(ARENA, "Data", "soccer_rig.json")
 RIG = os.path.join(ARENA, "Data", "rig_default.json")
@@ -67,8 +67,10 @@ def main(argv=None) -> int:
         if (rep["mean_dir_err_deg"] or 0) > 8:
             worst.append("%s %.1f" % (n, rep["mean_dir_err_deg"]))
     print("retargeted %d %s clips (bone-direction error over 8 deg: %s)" % (len(clips), a.source, ", ".join(worst) or "none"))
-    size = O.append_clips(GLB, GLB, tgt, clips)
-    print("wrote %s (%.1f MB)" % (GLB, size / 1e6))
+    from sforge import clipsplit as CS
+    O.append_clips(CLIPS, CLIPS, tgt, clips)
+    size = CS.clips_glb(CLIPS, CLIPS)["bytes"]                 # thin + 16-bit the new clips; the rest pass through
+    print("wrote %s (%.1f MB)" % (CLIPS, size / 1e6))
 
     def events(n, frames):
         ev = SM.CLIP_EVENTS.get(n, {"ball_contact": -1.0, "footsteps": [], "hit_start": -1.0, "hit_end": -1.0})
@@ -100,7 +102,7 @@ def main(argv=None) -> int:
     print("manifest %d clips, browser rig %d clips" % (len(man["clips"]), len(rj["clips"])))
     subprocess.run([sys.executable, "Tools/clamp_ankles.py", "--no-post"], cwd=ARENA, check=True)   # video feet
     if not a.no_post:
-        for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_player.glb"],
+        for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_clips.glb"],
                     ["Tools/build_motion_features.py"]):
             subprocess.run([sys.executable] + cmd, cwd=ARENA, check=True)
     return 0

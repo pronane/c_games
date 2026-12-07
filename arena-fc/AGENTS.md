@@ -11,7 +11,7 @@ From `arena-fc/`:
 | Python tooling compiles | `python -m compileall -q Tools` |
 | Asset contracts | `python Tools/ci_validate_assets.py` |
 | Gate tools catch bad input | `python Tools/test_gate_tools.py` (feeds every gate a known-bad fixture; each must exit 1 with an `::error`) |
-| Clip manifest matches the GLB | `python Tools/bake_clip_manifest_v2.py --check Data/clips/clip_manifest.json Data/models/soccer_player.glb` |
+| Clip manifest matches the clips GLB | `python Tools/bake_clip_manifest_v2.py --check Data/clips/clip_manifest.json Data/models/soccer_clips.glb` |
 | Benchmark comparison logic | `python Tools/compare_benchmarks.py --head-gameplay H.json --base-gameplay B.json --targets Tools/benchmark_targets.json` (with JSON downloaded from CI) |
 | Graphics comparison logic | `python Tools/graphics_benchmark.py compare --head H.json --base B.json --targets Tools/graphics_targets.json` |
 | Workflow YAML parses | `python -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" ../.github/workflows/arena-fc-quality.yml` |
