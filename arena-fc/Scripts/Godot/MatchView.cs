@@ -755,7 +755,7 @@ public partial class MatchView : Node3D
                 SetText(PressureName, "OPP");
                 PressureName.Position = new Vector3(q.Pos.X, 2.85f, q.Pos.Z);
             }
-            Cam.UpdateCamera(G(b.Pos), new Vector3(c.Pos.X, 0, c.Pos.Z), G(c.Facing), dt);
+            Cam.UpdateCamera(G(b.Pos), new Vector3(c.Pos.X, 0, c.Pos.Z), G(c.Facing), dt, G(b.Owner >= 0 ? b.CarryVel : b.Vel));
         }
         else
         {
