@@ -38,6 +38,89 @@ public sealed partial class SoccerClipRig : Node3D
     public static bool Available => Godot.FileAccess.FileExists(GlbPath);
 
     public AnimationPlayer? Player;
+
+    // ---- Learned Motion Matching (#385) ---------------------------------------------------------
+    /// <summary>--lmm: the trained networks (Data/models/lmm_v1.bin) drive locomotion poses instead of
+    /// clip playback; actions still play their clips.  Foot lock, IK, lean and look-at run on top.</summary>
+    public static bool LearnedMotionOn;
+    public const string LmmPath = "res://Data/models/lmm_v1.bin";
+    private static ArenaFC.Core.Animation.LearnedMotionModel? s_lmmModel;
+    private static bool s_lmmTried, s_lmmAnnounced;
+    private ArenaFC.Core.Animation.LearnedMotionState? _lmm;
+    private int[]? _lmmBones;
+    private readonly System.Numerics.Quaternion[] _lmmQ = new System.Numerics.Quaternion[18];
+    private float[]? _lmmQueryRef;
+    private bool _lmmActive;
+    private float _lmmRootSpeed;
+    public bool LearnedMotionActive => _lmmActive;
+    public int LearnedMotionSwitches => _lmm?.Switches ?? 0;
+
+    private bool EnsureLearnedMotion()
+    {
+        if (!s_lmmTried)
+        {
+            s_lmmTried = true;
+            try
+            {
+                if (Godot.FileAccess.FileExists(LmmPath))
+                    s_lmmModel = ArenaFC.Core.Animation.LearnedMotionModel.Load(Godot.FileAccess.GetFileAsBytes(LmmPath));
+                GD.Print(s_lmmModel != null ? $"ARENA_FC_LMM loaded ({string.Join(",", s_lmmModel.TrainedOn)})"
+                                            : "ARENA_FC_LMM missing " + LmmPath);
+            }
+            catch (Exception e) { GD.PushWarning("LMM: " + e.Message); s_lmmModel = null; }
+        }
+        if (s_lmmModel == null || Skel == null || s_lmmModel.FeatureMean == null) return false;
+        if (_lmm == null)
+        {
+            string[] names = { "Hips", "Spine", "Chest", "Neck", "Head", "Face", "LUpperArm", "LForearm", "LHand",
+                               "RUpperArm", "RForearm", "RHand", "LThigh", "LShin", "LFoot", "RThigh", "RShin", "RFoot" };
+            _lmmBones = names.Select(n => Skel.FindBone(n)).ToArray();
+            if (_lmmBones.Any(b => b < 0) || s_lmmModel.Bones != names.Length) { s_lmmModel = null; return false; }
+            _lmm = new ArenaFC.Core.Animation.LearnedMotionState(s_lmmModel);
+        }
+        return true;
+    }
+
+    /// <summary>Locomotion from the learned networks: query on each new motion search, step, decode, apply.
+    /// Entering and leaving are smoothed by the rig's own inertialization.</summary>
+    private void UpdateLearnedMotion(bool gait, float speed, float dt)
+    {
+        if (gait && _motionState?.LastQuery != null && EnsureLearnedMotion())
+        {
+            if (!_lmmActive)
+            {
+                _lmm!.Reset();
+                _prevBonePoses.Clear();
+                foreach (var kv in _inertialPrevFramePoses) _prevBonePoses[kv.Key] = kv.Value;
+            }
+            if (!_lmm!.Started || !ReferenceEquals(_motionState.LastQuery, _lmmQueryRef))
+            {
+                _lmm.Query(_motionState.LastQuery);
+                _lmmQueryRef = _motionState.LastQuery;
+            }
+            // play the learned gait at the simulation's ground speed (the clips' playback scale does the same)
+            float scale = speed < .2f ? 1f : Math.Clamp(speed / MathF.Max(.3f, _lmmRootSpeed), .7f, 1.6f);
+            _lmm.Advance(dt * scale);
+            _lmm.Pose(_lmmQ, out var hips, out var rootVel);
+            _lmmRootSpeed = MathF.Sqrt(rootVel.X * rootVel.X + rootVel.Y * rootVel.Y);
+            for (int i = 0; i < _lmmQ.Length; i++)
+            {
+                var q = _lmmQ[i];
+                Skel!.SetBonePoseRotation(_lmmBones![i], new Quaternion(q.X, q.Y, q.Z, q.W));
+            }
+            Skel!.SetBonePosePosition(_lmmBones![0], new Vector3(hips.X, hips.Y, hips.Z));
+            if (!_lmmActive) CaptureInertialTransition();
+            if (!s_lmmAnnounced) { s_lmmAnnounced = true; GD.Print("ARENA_FC_LMM active: learned networks drive locomotion"); }
+            _lmmActive = true;
+        }
+        else if (_lmmActive)
+        {
+            _lmmActive = false;
+            _prevBonePoses.Clear();
+            foreach (var kv in _inertialPrevFramePoses) _prevBonePoses[kv.Key] = kv.Value;
+            CaptureInertialTransition();
+        }
+    }
     public Skeleton3D? Skel;
     public MeshInstance3D? Mesh;
     // Realistic GLB: one mesh node per body part per identity ("v0_body", "v5_hair" ...).
@@ -1304,6 +1387,11 @@ public sealed partial class SoccerClipRig : Node3D
             _phase = _motionState.RenderPhase;
         }
         else _phase = (_phase + dt * Player.SpeedScale / clipLen) % 1f;
+
+        if (LearnedMotionOn)
+            UpdateLearnedMotion(motionDriven && !oneShot
+                                && _motionState!.LastIntent is PlayerIntent.Move or PlayerIntent.Sprint
+                                && Player.GetAnimation(clip).LoopMode != Animation.LoopModeEnum.None, speed, dt);
 
         UpdateLean(p, dt, speed);
         UpdateFlutter(speed, dt);
