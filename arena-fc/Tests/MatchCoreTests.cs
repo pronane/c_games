@@ -553,6 +553,63 @@ Check("same fixed inputs produce the same clip and normalized phase",
       && deterministicA.NextClipId == deterministicB.NextClipId
       && MathF.Abs(deterministicA.RenderPhase - deterministicB.RenderPhase) < 1e-6f);
 
+Section("Learned Motion Matching (#385): C# inference matches the trained networks");
+if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_testvectors.json"))
+{
+    var lmm = LearnedMotionModel.Load(File.ReadAllBytes("Data/models/lmm_v1.bin"));
+    using var tvDoc = JsonDocument.Parse(File.ReadAllText("Data/models/lmm_v1_testvectors.json"));
+    float worst = 0f;
+    foreach (var (net, name) in new[] { (lmm.Decompressor, "decompressor"), (lmm.Stepper, "stepper"), (lmm.Projector, "projector") })
+    {
+        var ins = tvDoc.RootElement.GetProperty(name + "_in"); var outs = tvDoc.RootElement.GetProperty(name + "_out");
+        var y = new float[net.Outputs];
+        for (int r = 0; r < ins.GetArrayLength(); r++)
+        {
+            var x = ins[r].EnumerateArray().Select(v => v.GetSingle()).ToArray();
+            net.Evaluate(x, y);
+            int o = 0;
+            foreach (var v in outs[r].EnumerateArray())
+            {
+                float want = v.GetSingle();
+                worst = MathF.Max(worst, MathF.Abs(y[o] - want) / MathF.Max(1f, MathF.Abs(want))); o++;
+            }
+        }
+    }
+    Check("LMM weights load: 3 networks, 24 features, 32 latents, 114-value pose, 18 bones",
+          lmm.Features == 24 && lmm.Latent == 32 && lmm.PoseSize == 114 && lmm.Bones == 18,
+          $"f={lmm.Features} z={lmm.Latent} y={lmm.PoseSize} b={lmm.Bones}");
+    Check("LMM C# inference matches PyTorch on the test vectors (relative error < 1e-3)", worst < 1e-3f, $"worst={worst}");
+    Check("LMM was trained only on training-allowed sources (no Pexels, no Mixamo, no unknown)",
+          lmm.TrainedOn.Count > 0 && lmm.TrainedOn.All(s => s is "100style" or "cmu" or "skillcorner" or "soccertrack"
+                                                                or "veo" or "sprite_forge_procedural"),
+          string.Join(",", lmm.TrainedOn));
+    // project from a real database row, step a second, decode: deterministic and finite
+    var lmmRow = MotionDatabase.Parse(File.ReadAllText("Data/clips/motion_features.json")).Rows.Where(r => r.Category == ClipCategory.Locomotion).ElementAt(10);
+    var qx = new float[lmm.Features];
+    lmm.NormalizeFeatures(lmmRow.Features.Span, qx);
+    var la = new LearnedMotionState(lmm); var lb = new LearnedMotionState(lmm);
+    la.Project(qx); lb.Project(qx);
+    int steps = la.Advance(1f); lb.Advance(1f);
+    var qa = new Quaternion[18]; var qb = new Quaternion[18];
+    la.Pose(qa, out var hta, out var rva); lb.Pose(qb, out _, out _);
+    Check("an LMM character projects, steps 30 frames in a second and decodes a finite, repeatable pose",
+          steps == 30 && qa.SequenceEqual(qb) && qa.All(q => float.IsFinite(q.X + q.Y + q.Z + q.W) && MathF.Abs(q.Length() - 1f) < 1e-3f)
+          && float.IsFinite(hta.X + rva.X), $"steps={steps}");
+    // cost: 22 players x (one stepper + one decompressor) per 30 Hz frame, information only
+    for (int k = 0; k < 2000; k++) { la.Advance(1f / 30f); la.Pose(qa, out _, out _); }   // warm the JIT
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    for (int k = 0; k < 22 * 30; k++) { la.Advance(1f / 30f); la.Pose(qa, out _, out _); }
+    sw.Stop();
+    Console.WriteLine($"  info  LMM: one second of 22 players at 30 Hz took {sw.Elapsed.TotalMilliseconds:F1} ms of one core "
+                      + $"(decompressor {lmm.Decompressor.Parameters} + stepper {lmm.Stepper.Parameters} + projector {lmm.Projector.Parameters} parameters)");
+}
+else Check("LMM weights are committed (Data/models/lmm_v1.bin)", false, "missing");
+var q6 = Quaternion.Normalize(new Quaternion(.2f, -.4f, .1f, .88f));
+var m6 = Matrix4x4.CreateFromQuaternion(q6);
+var lmmBack = LearnedMotionState.FromSixD(new[] { m6.M11, m6.M12, m6.M13, m6.M21, m6.M22, m6.M23 });
+Check("6D rotation decoding round-trips a quaternion", MathF.Abs(MathF.Abs(Quaternion.Dot(q6, lmmBack)) - 1f) < 1e-5f,
+      $"dot={Quaternion.Dot(q6, lmmBack)}");
+
 Section("Motion Matching feature database (schema v2: every clip, contact timing)");
 var motionDb = MotionDatabase.Parse(File.ReadAllText("Data/clips/motion_features.json"));
 Check("baked motion feature table loads with the versioned 24D layout over every category",
