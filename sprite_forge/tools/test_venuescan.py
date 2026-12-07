@@ -31,7 +31,10 @@ sys.path.insert(0, HERE)
 from sforge import venuescan as V  # noqa: E402
 from sforge.lookmaps import speckle_score  # noqa: E402
 
-STADIUM = os.path.join(HERE, "..", "aussies_rules_3d", "public", "assets", "stadium.glb")
+# Baked stadium GLB lives in the aussies game folder; the path comes from the
+# environment so this tool stays self-contained (#413). CI sets it explicitly;
+# locally the check is skipped when the variable is absent.
+STADIUM = os.environ.get("VENUESCAN_STADIUM_GLB", "")
 R = []
 
 
@@ -114,6 +117,12 @@ def main():
         a.dtype == np.uint8 and np.abs(ln - 1).max() < .06 and nf[..., 2].min() > 0
         and abs(int(o[..., 2].mean()) - int(.25 * 255)) <= 2 and o[..., 0].min() >= .5 * 255,
         "|n|err=%.3f nz_min=%.2f metal=%d" % (np.abs(ln - 1).max(), nf[..., 2].min(), o[..., 2].mean()))
+
+    if not STADIUM:
+        print("SKIP  stadium GLB bake check (set VENUESCAN_STADIUM_GLB to the baked GLB)")
+        bad = [r for r in R if not r[1]]
+        print("\n%d checks, %d failed" % (len(R), len(bad)))
+        return 1 if bad else 0
 
     with open(STADIUM, "rb") as fp:
         d = fp.read()
