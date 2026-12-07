@@ -114,6 +114,30 @@ public static class SelfTest
             foreach (var r in rigs) r.QueueFree();
         }
 
+        Section("Clip changes never fold a player in half (owner report 7 Dec)");
+        {
+            // The transition smoothing applied each spine bone's whole global offset on top of its parent's,
+            // so hips + spine + neck + head stacked to 90-160 deg on a run -> strafe -> idle change.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            float worst = 0f;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 150; f++)
+                {
+                    int phase = (f / 9) % 4;
+                    float v = phase switch { 0 => 7.5f, 1 => 0f, 2 => 3f, _ => 5f };
+                    p.Vel = phase == 2 ? new System.Numerics.Vector3(v, 0, 0) : new System.Numerics.Vector3(0, 0, v);
+                    p.Facing = phase == 3 ? new System.Numerics.Vector3(1, 0, 0) : new System.Numerics.Vector3(0, 0, 1);
+                    p.Pos += p.Vel / 30f;
+                    r.Update(p, 1f / 30f);
+                    if (f > 3) worst = Math.Max(worst, r.Tilt());
+                }
+            }
+            Check("torso stays within 60 deg of upright through repeated clip changes", worst is > 0f and < 60f, $"worst={worst:F0} deg");
+            r.QueueFree();
+        }
+
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };
         spec.SetBoneRotation("LThigh", 22f, 0, 0);
