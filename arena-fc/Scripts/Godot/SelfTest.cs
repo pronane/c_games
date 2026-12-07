@@ -114,6 +114,22 @@ public static class SelfTest
             foreach (var r in rigs) r.QueueFree();
         }
 
+        Section("Keepers set themselves as the ball comes (#758: keepers stood still, arms down)");
+        {
+            var r = new SoccerClipRig();
+            var k = new PlayerState { IsKeeper = true, Pos = new System.Numerics.Vector3(-50, 0, 0), Facing = new System.Numerics.Vector3(1, 0, 0) };
+            r.BallPos = new System.Numerics.Vector3(-38, 0, 4);
+            string near = r.KeeperStance(k, 0f);
+            r.BallPos = new System.Numerics.Vector3(30, 0, 0);
+            string far = r.KeeperStance(k, 0f);
+            r.BallPos = new System.Numerics.Vector3(-35, 0, 10);
+            k.Vel = new System.Numerics.Vector3(0, 0, 1.5f);
+            string side = r.KeeperStance(k, 1.5f);
+            Check("ball 13 m away: set stance; ball in the far half: relaxed", near == "soccer_mz_gk_ready" && far == "soccer_keeper_idle", $"{near} / {far}");
+            Check("a side-step across the goal is a keeper's shuffle", side == "soccer_mz_gk_shuffle", side);
+            r.Free();
+        }
+
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };
         spec.SetBoneRotation("LThigh", 22f, 0, 0);

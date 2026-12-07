@@ -1338,6 +1338,11 @@ public sealed partial class SoccerClipRig : Node3D
                 or PlayerIntent.Shoot or PlayerIntent.Trap or PlayerIntent.Tackle
                 or PlayerIntent.Dive or PlayerIntent.Celebrate or PlayerIntent.Cut;
         }
+        if (p.IsKeeper && !oneShot && p.ActionTimer <= 0f)
+        {
+            string k = KeeperStance(p, speed);
+            if (k.Length > 0 && Player.HasAnimation(k)) { clip = k; motionDriven = false; }
+        }
         if (!Player.HasAnimation(clip)) { motionDriven = false; clip = SelectClip(p, speed, out oneShot); }
         if (!Player.HasAnimation(clip)) clip = "soccer_idle";
         if (!motionDriven && oneShot && _oneShotDone)
@@ -1424,6 +1429,23 @@ public sealed partial class SoccerClipRig : Node3D
         LimitNeckAndHead();
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
+    }
+
+    /// <summary>Ball position (world, metres) for this frame, set by the view before <see cref="Update"/>.</summary>
+    public System.Numerics.Vector3 BallPos;
+
+    /// <summary>Keeper stance (#758: keepers stood like outfield players, arms down, whatever the ball did).
+    /// Ball far up the pitch: relaxed; ball in his half: ready; ball within 25 m: set, knees bent and hands up,
+    /// and side-steps across his goal are a keeper's shuffle, not an outfield strafe.  "" = leave it to
+    /// the locomotion / motion matching (running out, recovering).</summary>
+    internal string KeeperStance(PlayerState p, float speed)
+    {
+        float ball = Mx.FlatDist(p.Pos, BallPos);
+        if (speed < .6f) return ball < 25f ? "soccer_mz_gk_ready" : ball < 50f ? "soccer_idle_ready" : "soccer_keeper_idle";
+        if (speed > 3f || ball > 35f) return "";
+        var vel = Mx.Norm(Mx.Flat(p.Vel));
+        var facing = Mx.Norm(Mx.Flat(p.Facing));
+        return MathF.Abs(vel.X * facing.X + vel.Z * facing.Z) < .6f ? "soccer_mz_gk_shuffle" : "";
     }
 
     /// <summary>Actions with a clip authored for exactly that action (Sprite Forge
