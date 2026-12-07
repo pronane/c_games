@@ -435,6 +435,21 @@ Check("a breakaway eases the camera but keeps a framing margin",
       (focus2 - focus0).Length() > 1f
       && (breakaway - focus2).Length() > BroadcastPlan.FocusDeadzone(0) - .1f,
       $"moved={(focus2 - focus0).Length():F2} margin={(breakaway - focus2).Length():F2}");
+// #758: a shot into the net with the controlled player 40 m upfield - the camera follows the ball
+var netBall = new Vector3(Mx.HalfLength + .8f, .5f, 1f);
+var farPlayer = new Vector3(Mx.HalfLength - 40f, 0f, -5f);
+var shotFocus = BroadcastPlan.Focus(netBall, farPlayer, new Vector3(24f, 0f, 0f));
+Check("a shot into the net puts the camera focus on the ball, not between it and a far player",
+      new Vector2(shotFocus.X - netBall.X, shotFocus.Z - netBall.Z).Length() < 1.5f,
+      $"off={new Vector2(shotFocus.X - netBall.X, shotFocus.Z - netBall.Z).Length():F2}");
+var camAt = BroadcastPlan.Focus(new Vector3(Mx.HalfLength - 30f, 0f, 0f), farPlayer);
+var followed = camAt;
+for (int f = 0; f < 30; f++)
+    followed = BroadcastPlan.AdvanceFocus(followed, shotFocus, 1f / 30f, 0, BroadcastPlan.BallUrgency(netBall, new Vector3(24f, 0f, 0f)));
+Check("within a second of the shot the camera is within 6 m of the ball", (followed - shotFocus).Length() < 6f,
+      $"gap={(followed - shotFocus).Length():F1} m");
+Check("ordinary midfield play keeps the calm 55/45 framing (no urgency)",
+      BroadcastPlan.BallUrgency(new Vector3(0f, 0f, 0f), new Vector3(5f, 0f, 0f)) == 0f);
 bool fixedModes = true;
 foreach (int mode in new[] { 0, 1, 3, 4 })
 {
