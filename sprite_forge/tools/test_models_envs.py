@@ -60,6 +60,20 @@ try:
     except PermissionError as x:
         check("rohr" in str(x), "pack refuses that model")
     check(MDL.validate_model(dict(task="nope", version="x")) and True, "bad task / version rejected")
+    # an LMM1 file (Arena FC #385): trained_on comes from its own header
+    import struct
+    def lmm_file(path, sources):
+        h = json.dumps({"format": "LMM1", "networks": [], "features": 24, "pose": 114, "trained_on": sources}).encode()
+        open(path, "wb").write(b"LMM1" + struct.pack("<I", len(h)) + h)
+        return path
+    n, meta, lic2 = MDL.from_lmm(lmm_file(os.path.join(tmp, "lmm_v1.bin"), ["cmu", "skillcorner", "soccertrack", "veo",
+                                                                          "100style", "sprite_forge_procedural"]))
+    check(n == "lmm_v1" and meta["task"] == "motion_matching" and len(meta["trained_on"]) == 6
+          and not MDL.validate_model(meta), "an LMM1 file on training-allowed data validates (%s)" % MDL.validate_model(meta))
+    _, meta2, _ = MDL.from_lmm(lmm_file(os.path.join(tmp, "lmm_v2.bin"), ["cmu", "pexels", "rohr"]))
+    probs2 = MDL.validate_model(meta2)
+    check(any("Pexels" in p for p in probs2) and any("rohr" in p for p in probs2),
+          "an LMM1 file trained on Pexels or unknown data is refused (%s)" % probs2)
 
     # ---- environments
     for n, r in E.PRESETS.items():

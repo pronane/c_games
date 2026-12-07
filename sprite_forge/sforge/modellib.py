@@ -195,3 +195,45 @@ def weights_path(lib, name):
     # not stored in the library: the place tools/fetch_models.py downloads it to
     q = os.path.join(HERE, "models", m.get("source_file") or m.get("file") or "")
     return q if (m.get("source_file") or m.get("file")) and os.path.isfile(q) else None
+
+
+# Datasets a game may train its own motion models on, by the short source names Arena FC's
+# Tools/lmm/build_dataset.py writes into an LMM1 file's `trained_on` (#385).  Anything not listed
+# here (Pexels, Envato, Mixamo, Rohr, ...) comes out ml_training "no"/"unknown" and fails validate_model.
+MOTION_DATASETS = {
+    "skillcorner": dict(dataset="SkillCorner open data (broadcast tracking)", spdx="MIT", ml_training="yes"),
+    "soccertrack": dict(dataset="SoccerTrack v2 (Scott et al. 2025)", spdx="CC-BY-4.0", ml_training="yes"),
+    "cmu": dict(dataset="CMU Graphics Lab Motion Capture", spdx="LicenseRef-CMU-mocap", ml_training="yes",
+                note="free for all uses, no resale of the data itself"),
+    "100style": dict(dataset="100STYLE (Mason et al.)", spdx="CC-BY-4.0", ml_training="yes"),
+    "veo": dict(dataset="own Veo match footage (anonymous joint angles)", spdx="LicenseRef-own", ml_training="yes"),
+    "sprite_forge_procedural": dict(dataset="Sprite Forge procedural clips (own work)", spdx="LicenseRef-own",
+                                    ml_training="yes"),
+    "pexels": dict(dataset="Pexels stock clips", spdx="LicenseRef-Pexels", ml_training="no",
+                   note="project rule: never trained on"),
+    "mixamo": dict(dataset="Mixamo", spdx="LicenseRef-Mixamo", ml_training="no", note="never used for ML training"),
+}
+
+
+def from_lmm(path, name=None, used_by=("arena-fc",)):
+    """An LMM1 weights file (Arena FC Tools/lmm/train.py) -> (name, model.json dict, licence dict).
+    `trained_on` is read from the file's own header and mapped through MOTION_DATASETS."""
+    import struct
+    with open(path, "rb") as f:
+        if f.read(4) != b"LMM1":
+            raise ValueError("%s is not an LMM1 file" % path)
+        h = json.loads(f.read(struct.unpack("<I", f.read(4))[0]))
+    name = name or os.path.splitext(os.path.basename(path))[0]
+    meta = blank_model(name, "motion_matching", version_of(name))
+    meta.update(title="Learned Motion Matching networks (decompressor, stepper, projector)", format="lmm1",
+                file=os.path.basename(path), role="runtime pose, playback and search for a game's motion matching",
+                inputs=["%d matching features" % h.get("features", 0)], outputs=["%d-value pose" % h.get("pose", 0)],
+                used_by=list(used_by), trained_here=True, trained_by="arena-fc/Tools/lmm/train.py",
+                trained_on=[dict(MOTION_DATASETS.get(s, dict(dataset=s, ml_training="unknown")), source=s)
+                            for s in h.get("trained_on", [])],
+                metrics=h.get("metrics", {}))
+    from .library import blank_licence
+    lic = blank_licence("yes", "yes")
+    lic.update(spdx="LicenseRef-own", author="Arena FC (trained here)",
+               note="weights trained here; see model.json trained_on for the data and its licences")
+    return name, meta, lic
