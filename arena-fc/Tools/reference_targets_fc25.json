@@ -1,0 +1,70 @@
+{
+ "source": "fc25",
+ "frames": 48,
+ "width": 1280,
+ "every_s": 10.0,
+ "note": "reference only - footage never committed or trained on (#732)",
+ "metrics": {
+  "aa_edge_smoothness": {
+   "median": 0.8729,
+   "p25": 0.8442,
+   "p75": 0.8982
+  },
+  "detail": {
+   "median": 195.585,
+   "p25": 165.3875,
+   "p75": 264.4675
+  },
+  "speckle_pct": {
+   "median": 1.679,
+   "p25": 1.562,
+   "p75": 1.8622
+  },
+  "dynamic_range": {
+   "median": 180.75,
+   "p25": 171.225,
+   "p75": 198.4
+  },
+  "colourfulness": {
+   "median": 55.225,
+   "p25": 51.54,
+   "p75": 58.62
+  },
+  "grass_saturation": {
+   "median": 0.596,
+   "p25": 0.593,
+   "p75": 0.601
+  },
+  "grass_brightness": {
+   "median": 108.0,
+   "p25": 105.175,
+   "p75": 109.625
+  },
+  "grain_pct": {
+   "median": 0.404,
+   "p25": 0.331,
+   "p75": 0.6535
+  },
+  "blotch": {
+   "median": 1.579,
+   "p25": 1.4067,
+   "p75": 1.8487
+  },
+  "player_height_frac": {
+   "median": 0.0388,
+   "p25": 0.0362,
+   "p75": 0.0417
+  },
+  "grass_teal": {
+   "median": 79.0,
+   "p25": 79.0,
+   "p75": 81.0
+  },
+  "aa_pitch": {
+   "median": 0.8632,
+   "p25": 0.8267,
+   "p75": 0.9098
+  }
+ },
+ "note_aa_pitch": "aa_pitch added 5 Dec from all four clips (93 frames); the other keys are the original 48-frame run"
+}

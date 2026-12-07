@@ -25,6 +25,9 @@ public struct ShotInput
     public float Timing;
     /// <summary>Stick aim (x = along the pitch, y = across); zero = the AI picks.</summary>
     public Vector2 Aim;
+    /// <summary>Pace-profile scale on the error spread (0 = 1).  FC 25 strikes are cleaner than real ones:
+    /// ~55% of its shots hit the target against real football's ~33% (#517).</summary>
+    public float ProfileSpread;
 }
 
 public struct ShotPlan
@@ -146,6 +149,7 @@ public static class ShotModel
         float fatigue = i.Stamina < .35f ? (.35f - i.Stamina) * 1.5f : 0f;
         float scale = KindScale(i.Kind) * (p.WeakFoot ? 1.35f : 1f) * (1f + orient * .8f) * (1f + balance * .35f)
                       * (1f + pressure * .55f) * (1f + fatigue) * (2f - Math.Clamp(i.Timing, 0f, 1f));
+        if (i.ProfileSpread > 0f) scale *= i.ProfileSpread;
         p.ErrorScale = scale;
         p.SpreadAngle = (.032f + (1f - i.Finishing) * .090f) * scale;     // radians
         p.SpreadHeight = (.30f + (1f - i.Finishing) * .60f) * scale;      // m at the line

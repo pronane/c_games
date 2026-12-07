@@ -54,6 +54,153 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.51: synthetic people as squad identities (`synthpeople.squad_parts`, `tools/synth_squad.py`)
+
+A built synthetic person (v11.50) becomes a new identity in a squad GLB: Arena FC and Gaelic Football 3D take their
+players from `gaelic_player.glb`.
+* **Same mesh.** The squad's MakeHuman bodies are MakeHuman's own mesh, plus UV-seam copies, with glTF UVs
+  (u, 1 - v). Each template body vertex is matched to its MakeHuman vertex by UV (exactly, for all 13,380) and moved
+  to the person's fitted shape. Eyes, lashes and hair shells follow their nearest skin vertex.
+* **Template.** The identity whose hair is closest to the person's (`template_for`).
+* **Dropped parts.** Brow strips and beard shells; the portrait painted the person's own brows and beard.
+* **Skin.** v0's clean atlas (hands, torso, no clothes), darkened or tinted to the person on the forehead and
+  cheekbones. Beards made the lower face a bad reference, and brightening a dark template clips. The photographed
+  face is blended in up to the hairline and round to the ears. The scalp is skin for shaved heads, a little darker
+  for buzz cuts, and the person's hair colour otherwise.
+* **Hair shells.** The template's map tinted to the person's hair colour, as this identity's own material.
+* **Eyes.** The squad's eye material for the person's eye colour.
+
+    python3 tools/synth_squad.py SQUAD.glb OUT.glb BUILD_ROOT --people people.json --ids sp003,sp004 [--first 9]
+
+First batch: 10 people became v9-v18 (+0.6 MB of GLB per identity before LODs). The look-QA close-ups show the
+portraits' skin tone, hair colour, facial hair and eye colour.
+
+## New in v11.50: a face from ONE portrait - synthetic people become rigged, textured characters
+
+`capture_face` fitted MakeHuman's face sliders to a turnaround video (two or more views). For AI-generated people
+(v11.49) there is one front portrait, so `capture_face.fit_face_photo(fitter, portrait)` uses it alone. It gives the
+portrait its own camera (a portrait lens), its own head pose by PnP, and runs the same bounded least squares on the
+468 landmarks, alternating with the pose.
+
+`synthpeople.build(body_photo, portrait, out_root, name)` chains it with the existing steps:
+1. `capture PHOTO`'s body fit on the full-body photo.
+2. The portrait face fit.
+3. The texture baked from the body photo.
+4. `paint_photo` paints the portrait onto the face. Its paint may now reach 14% past the landmark hull (`hull_grow`),
+   so the cheeks and jaw sides come from the portrait, not the low-resolution body photo.
+5. GLB / FBX / OBJ, a turntable, and `NAME_face.jpg` (front and three-quarter head renders for look QA).
+
+Under the paint, the face baked from the body photo is replaced by the portrait's own median skin (`flat_base`).
+Blending the two faces drew doubled eyes and mouths, because the low-resolution body-photo face never lines up with
+the portrait.
+
+First batch (5 Dec 2026): all 10 people whose photos passed QA were built, at 1024 px textures on 2 CPUs, about
+4 minutes each.
+- Landmark error after the fit: 0.7-1.1% of the face width.
+- Silhouette IoU: 0.86-0.90.
+- About 15,000 face texels painted per head.
+
+Each head reads as its portrait. Still open:
+- Scalps take the backdrop or hair colour as flat blocks; Arena's hair cards cover them.
+- Some colour banding on the jaw sides in three-quarter views.
+- The nostrils paint too dark.
+
+**Setup note:** the face sliders need MakeHuman's modifier targets (`modifier_targets.npz`, from the MakeHuman
+wheel: `mhlib.setup_full`). `human --setup --from-git` fetches only the macro targets, and with it every face
+slider silently did nothing.
+
+## New in v11.49: synthetic people - AI-generated faces and bodies with no real likeness (`sforge.synthpeople`)
+
+Real scans need real people. A text-to-image model can make as many believable adults as a squad needs, none of
+whom exist.
+* `synthpeople.sample(n, seed)` invents a squad's spread of adults: ages 20-35, every skin tone, builds, hair,
+  facial hair, eyes and heights 1.70-1.95 m.
+* `prompts()` gives two prompts per person:
+  - a front head-and-shoulders portrait, for the face fit and texture;
+  - a front full-body photo on a plain backdrop, for `forge.py capture PHOTO`.
+
+  `check_prompt` refuses any prompt that names a person, team or brand, or asks for a "look like".
+* `tools/gen_synthpeople.py` runs **SDXL base 1.0** on a CUDA GPU (a RunPod pod). The licence is CreativeML Open
+  RAIL++-M: royalty-free use and distribution, and Stability AI claims no rights in the outputs. The model isn't
+  gated, so no token is needed. FLUX.1-schnell (Apache-2.0) is gated behind a login, so it isn't the default.
+* Each image carries its provenance JSON: generator, licence, seed, prompt, sha256, `likeness: none`, and
+  `commercial` / `redistribution` / `ml_training: yes`.
+* `qa_portrait` (MediaPipe Face Landmarker) and `qa_body` (Pose Landmarker) keep only images fit for fitting:
+  - portraits: square to the camera, not tilted, mouth closed, face at least 22% of the frame, centred;
+  - bodies: whole body in frame, arms clear of the body, nothing crossed.
+
+  First batch (24 people, A40, 5 Dec 2026, about 7 s an image): 23/24 portraits and 10/24 body photos passed.
+  Regenerating is cheap, so the gate is strict.
+
+Next: fit MakeHuman's face sliders to each portrait's landmarks (`capture_face`, one frame instead of a video),
+project the portrait into the head's UV atlas, then tailor and shade the result into squad identities for Arena FC.
+
+## New in v11.48: Arena FC's broadcast lens and lighting headroom in look QA (fed back from Arena FC)
+
+Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
+
+* **`arena_broadcast` look shot.** Arena's main camera is now a telephoto: 24 m up, 34 m back, a 28 degree lens.
+  `sforge.lookrender` has the lens as `ARENA_BROADCAST`, and `soccer_qa.look_shots` renders an extra
+  `arena_broadcast` shot. This is the 480x270 centre crop of the 1080p game frame, so an identity is judged at the
+  pixels it really gets in a match: a 1.82 m player is 8.9% of the frame height, about 96 px
+  (`lookrender.arena_screen_fraction`). Detail that doesn't survive this shot won't be seen in gameplay.
+* **Lighting headroom for kit and skin albedo.** Arena's day grade exposes at 2.2, and glow starts at an exposed
+  luminance of 3.0. Fabric is safe at Sprite Forge's usual albedo (a white sock at ~0.8 albedo, square to the sun,
+  is ~2.4). Base colours brighter than ~0.9 albedo will bloom in sunlight, so keep whites at or below 0.85.
+* **In-stadium close-ups.** Arena's `--player-shot K [--player-shot-face]` frames match player K inside the stadium,
+  under the match's sun, sky and grade. Use it, not `--rigshot`'s bare plane, when judging a look against FC 25
+  close-ups.
+* **Foot plants: what the runtime does with them.** In Arena, a planted foot stays pinned until the body is 22 cm
+  away from it. It then takes a re-planting step onto the clip's foot and locks again inside the same plant window:
+  a lifted 0.2 s step when standing, a 0.09 s catch-up when running. Clips with long plant windows while the root
+  drifts (idle and settle clips, strafes played on a diagonal) will step rather than skate. Their plant windows
+  should still cover only frames where the foot is really still. `--gameplay-report` lists the clips whose plants
+  the lock misses most (`plant_missed_by_clip`); that list is the queue for clip clean-up here.
+
+## New in v11.47: stock football footage to moves, kept out of ML training (Mixkit)
+
+* `sforge.matchcapture` passes the footage licence's `ml_training` into every move's licence record (it was dropped,
+  so every match-video move read `unknown`). A move whose footage forbids AI training reads `ml_training = no`, and
+  `motiontags.training_set` leaves it out.
+* `game_packs/footage/mixkit_football.json`: the licence record for Mixkit's Stock Video Free License football clips
+  (`--footage-licence`). See LIBRARY_LICENSING.md for what that licence allows.
+* First run, 70 Free License football clips (720p, the minors / ball-only / Restricted clips left out), CPU, RTMDet-nano
+  + RTMPose-m + lifter_v1: 390 moves (46 strikes, 153 solo / juggling, 189 hand-pass detections, 2 run loops);
+  389 pass `tools/check_motion.py`, most with a foot-slide warning (`forge.py motion clean`). The moves are not
+  committed: their redistribution is the owner's call (public repo).
+* Test: `test_matchcapture` 26 (the `ml_training` passthrough, and `unknown` when the footage says nothing).
+
+## New in v11.47: clips as their own file (#557)
+
+The 515 clips no longer sit inside each player model. They took 7.4 of the web file's 24.2 MB, so every new move
+pushed the web budget.
+
+* **`sforge.clipsplit`**: `split` turns a full squad GLB into two files. The model keeps meshes, skins and
+  materials. The clips file keeps the skeleton only (joints and their ancestors, the skin, no meshes) and every
+  clip, with the same node names as the model, so one shared animation library drives every player model.
+  * Keys are thinned so linear playback stays within 0.1° of every original rotation key and 0.5 mm of every
+    position key; 61% of keys remain.
+  * Rotations are stored as normalised 16-bit values, which core glTF allows.
+  * A clip that is already thinned passes through byte for byte, so repeated edits never compound the error.
+  * `join` and `editing()` put the two files back together for tools that want one file.
+* **Arena FC:**
+  * `Data/models/soccer_clips.glb` is 6.3 MB.
+  * `SoccerClipRig` loads it once and attaches the shared library to every player.
+  * The clip tools (Meshy, officials, pitch-side) append to the clips file.
+  * The clip manifest, the asset contracts, `clip_sheet.gd` and the CI check read the clips file.
+  * A rebuild no longer carries clips into the model.
+* **Sizes now:**
+  * Desktop model 64.0 MB (budget 100 for models and textures).
+  * Web model 14.6 MB (budget 20); it was 24.2 MB.
+  * Clips 6.3 MB (budget 15).
+* **Checks:**
+  * In Godot 4.7.2, the clips' track paths match the model on every track of all 515 clips. The worst
+    difference from the old clips is 0.36°, sampled at 12 points per clip.
+  * The re-baked clip manifest moved by at most 0.025 on its 0–1 foot-plant curves, with no change to foot
+    plants or contacts.
+  * `check_asset_budgets.py --per-identity` gates the model, web file and clips in CI. A squad file caps LOD0
+    triangles per identity; the whole-scene caps are for the rendered frames.
+
 ## New in v11.46: the FC 25 player look - Meshy surface maps, hair cards, Meshy boots, budgets and look QA (#546)
 
 Owner review of the close-ups said the players looked blotchy, with frazzled edges. The squad GLB had no normal maps,

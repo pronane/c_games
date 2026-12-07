@@ -294,8 +294,98 @@ def landmark_error(fitter, frames, corr):
     return (float(np.mean(out)), len(out)) if out else (None, 0)
 
 
+# ------------------------------------------------------------------ 4b the face from ONE portrait (v11.50)
+PHOTO_LAM = 0.0005         # one view: depth-ish sliders are weakly seen, so they are pulled harder to MakeHuman's average
+PHOTO_FOCAL_K = 1.2        # a portrait lens: focal ~1.2x the long side (as paint_photo)
+
+
+def portrait_landmarks(photo):
+    """(478, 2) landmark pixels of the one face in a portrait, and its (W, H); None when no face"""
+    import mediapipe as mp
+    img = np.asarray(Image.open(photo).convert("RGB"))
+    H, W = img.shape[:2]
+    sc = min(1.0, 1600.0 / max(H, W))
+    small = np.ascontiguousarray(np.asarray(Image.fromarray(img).resize((int(W * sc), int(H * sc)))))
+    res = _landmarker().detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=small))
+    if not res.face_landmarks:
+        return None
+    return np.array([[q.x * W, q.y * H] for q in res.face_landmarks[0]]), (W, H)
+
+
+def fit_face_photo(fitter, photo, log=print, lam=PHOTO_LAM, iters=4):
+    """the face sliders from ONE front portrait (no video): its own camera (a portrait lens), its own head pose by
+    PnP, then the same bounded least squares as fit_face on the 468 landmarks, alternating with the pose. For
+    AI-generated people (sforge.synthpeople), whose body comes from a separate full-body photo. Updates fitter.sl;
+    fitter.face carries the correspondence (paint_photo needs it) and the portrait's pose under "photo" (not "poses":
+    those are the body photo's own frames). -> report dict, or None when the portrait has no usable face"""
+    import cv2
+    from scipy.optimize import lsq_linear
+    lm = portrait_landmarks(photo)
+    if lm is None:
+        log("face: no face found in %s - kept MakeHuman's average face" % os.path.basename(photo))
+        return None
+    x, (W, H) = lm[0][:468], lm[1]
+    f = PHOTO_FOCAL_K * max(W, H)
+    K = np.array([[f, 0, W / 2.0], [0, f, H / 2.0], [0, 0, 1.0]])
+    bm = fitter.bm
+    keys, _ = _all_sliders()
+    sl = dict(fitter.sl)
+    for k in keys:
+        sl.setdefault(k, 0.0)
+    corr = correspondence(bm.shape(fitter.mac, {k: v for k, v in sl.items() if k not in keys}, fitter.height), log)
+    if corr is None:
+        return None
+
+    def head_pts(s):
+        sh = bm.shape(fitter.mac, s, fitter.height)
+        P, _, _ = sh.pose(fitter.dirs)
+        return pts(P, corr)
+
+    def pose_of(Xh, guess=None):
+        if guess is None:
+            ok, rv, tv = cv2.solvePnP(np.ascontiguousarray(Xh, np.float64), np.ascontiguousarray(x, np.float64), K, None,
+                                      flags=cv2.SOLVEPNP_EPNP)
+            guess = (rv.ravel(), tv.ravel())
+        return _pnp(Xh, x, K, guess=guess)
+
+    fw = np.ptp(x[:, 0]) + 1e-6
+    err = lambda Xh, ps: float(np.median(np.linalg.norm(_project(Xh, *ps, K) - x, axis=1)) / fw * 100)
+    Xh = head_pts(sl)
+    pose = pose_of(Xh)
+    before = err(Xh, pose)
+    n = float(len(x))
+    for it in range(iters):
+        Xh = head_pts(sl)
+        D = []
+        for k in keys:
+            s2 = dict(sl); st = 0.25 if sl[k] < 0.75 else -0.25; s2[k] = sl[k] + st
+            D.append((head_pts(s2) - Xh) / st)
+        u0 = _project(Xh, *pose, K)
+        e = np.linalg.norm(u0 - x, axis=1)
+        w = 1.0 / np.maximum(1.0, e / (2.5 * np.median(e) + 1e-6))
+        Jk = [((_project(Xh + 1e-3 * Dk, *pose, K) - u0) / 1e-3) for Dk in D]
+        A = np.stack([j.ravel() for j in Jk], 1) / fw * np.repeat(w, 2)[:, None]
+        b = (x - u0).ravel() / fw * np.repeat(w, 2)
+        x0 = np.array([sl[k] for k in keys])
+        A = np.vstack([A, np.sqrt(lam * n) * np.eye(len(keys))]); b = np.r_[b, -np.sqrt(lam * n) * x0]
+        sol = lsq_linear(A, b, bounds=(-1 - x0, 1 - x0))
+        for k, dx in zip(keys, sol.x):
+            sl[k] = float(np.clip(sl[k] + dx, -1, 1))
+        Xh = head_pts(sl)
+        pose = pose_of(Xh, guess=pose)
+    after = err(Xh, pose)
+    fitter.sl = sl
+    fitter.face = dict(corr=corr, poses={}, dets={}, offset=np.zeros(3), frames=[],
+                       photo=dict(path=photo, pose=pose, K=K, landmarks=x))
+    big = sorted(((abs(sl[k]), k) for k in FACE_SLIDERS if abs(sl[k]) > 0.15), reverse=True)[:6]
+    log("face (portrait): landmark error %.1f%% -> %.1f%% of the face width (%s)" % (
+        before, after, ", ".join("%s %+.2f" % (k, sl[k]) for _, k in big) or "close to average"))
+    return dict(frames=1, source="portrait", err_pct_before=before, err_pct_after=after,
+                sliders={k: sl[k] for k in keys})
+
+
 # ------------------------------------------------------------------ 5 a close-up photo of the face (optional)
-def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2):
+def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2, hull_grow=0.0, flat_base=False):
     """paint a close-up photo of the face (phone, front-on, even light) onto the face of the texture `tex`
     (the atlas from capture_texture.bake, mesh = (Mesh, skinning) or None for the bare body). The photo's head pose
     comes from its landmarks against the fitted face; its colours are matched to the video's texture where they
@@ -355,7 +445,10 @@ def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2):
     view = -(Xc / np.linalg.norm(Xc, axis=1, keepdims=True))
     facing = np.clip(((Nt @ R.T) * view).sum(1), 0, 1)
     # only inside the face the detector found (its landmarks' hull, shrunk a little), feathered towards the edge
-    hull = cv2.convexHull(x.astype(np.float32))
+    # hull_grow (v11.50, portraits): the landmark hull stops at the jaw line and short of the ears; a studio portrait
+    # sees the cheeks and jaw sides well, so its paint may reach this share of the face width past the hull
+    xh = x if hull_grow <= 0 else x.mean(0) + (x - x.mean(0)) * (1.0 + hull_grow)
+    hull = cv2.convexHull(xh.astype(np.float32))
     inface = np.array([cv2.pointPolygonTest(hull, (float(a), float(c)), True) for a, c in zip(u, v)])
     edge = np.clip(inface / (0.08 * np.ptp(x[:, 0])), 0, 1)
     w = np.where(vis, np.clip((facing - 0.35) / 0.4, 0, 1) * edge, 0.0)
@@ -368,12 +461,22 @@ def paint_photo(fitter, tex, mesh, photo, log=print, focal_k=1.2):
     old = tex[rr, cc].astype(float)
     sel = w > 0.5
     gain = np.clip(np.median(old[sel] + 1, 0) / (np.median(col[sel] + 1, 0)), 0.6, 1.6)   # the video's colour
+    if flat_base:
+        # (#736, portraits) the studio portrait is the colour reference, not the body photo: a grey-lit body photo
+        # turned a warm portrait's face green-grey (sp040). Match brightness only and keep the portrait's hue
+        gain = np.full(3, float(np.clip(gain.mean(), 0.8, 1.25)))
     new = np.clip(col * gain, 0, 255)
     out = tex.copy()
+    if flat_base:
+        # (v11.50, portraits) the face under the paint came from a different, low-resolution photo whose features
+        # never line up with the portrait's: blending the two drew double eyes and mouths. Under the feathered edge
+        # the base is the face's own median skin instead, so only one set of features exists
+        skin = np.median(new[sel], 0)
+        old = np.where((w > 0.02)[:, None], skin[None, :], old)
     out[rr, cc] = np.clip(old * (1 - w[:, None]) + new * w[:, None], 0, 255).astype(np.uint8)
     px = np.ptp(x[:, 0])
     log("face photo: %s, face %d px wide (the video's best: ~%d px), landmark error %.1f%%, %d face texels painted" % (
-        os.path.basename(photo), px, max((np.ptp(d[:468, 0]) for d in fitter.face["dets"].values()), default=0), err,
+        os.path.basename(photo), px, max((np.ptp(d[:468, 0]) for d in fitter.face.get("dets", {}).values()), default=0), err,
         int(sel.sum())))
     return out, dict(photo=os.path.basename(photo), face_px=float(px), landmark_err_pct=float(err), texels=int(sel.sum()),
                      gain=gain.round(3).tolist())

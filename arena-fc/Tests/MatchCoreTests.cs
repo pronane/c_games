@@ -365,8 +365,8 @@ Check("broadcast camera keeps the play closer in frame",
 var tightBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(5f, 0f, 0f), Vector3.UnitX);
 var spreadBroadcast = BroadcastPlan.Compute(0, Vector3.Zero, new Vector3(35f, 0f, 0f), Vector3.UnitX);
 Check("default camera stays tight in normal play and widens for separated play",
-      tightBroadcast.Fov == 45f && spreadBroadcast.Fov > tightBroadcast.Fov
-      && spreadBroadcast.Fov <= 59f,
+      tightBroadcast.Fov == 23f && spreadBroadcast.Fov > tightBroadcast.Fov
+      && spreadBroadcast.Fov <= 31.5f,
       $"tight={tightBroadcast.Fov:F1} wide={spreadBroadcast.Fov:F1}");
 var tactical = BroadcastPlan.Compute(4, ballPos, playerPos, new Vector3(1f, 0f, 0f));
 Check("tactical view keeps a stable -Z screen-up vector", tactical.Up == new Vector3(0f, 0f, -1f));
@@ -375,9 +375,19 @@ for (int m = 0; m < BroadcastPlan.ModeCount; m++)
 {
     var plan = BroadcastPlan.Compute(m, ballPos, playerPos, new Vector3(1f, 0f, 0f));
     if (MathF.Abs(plan.Target.X) > Mx.HalfLength + 15f || MathF.Abs(plan.Target.Z) > Mx.HalfWidth + 23f) bounded = false;
-    if (plan.Fov < 45f || plan.Fov > 75f) bounded = false;
+    if (plan.Fov < 20f || plan.Fov > 75f) bounded = false;    // the broadcast lens is a 23 degree telephoto (#733)
 }
 Check("all camera modes stay inside the stadium bowl with sane FOV", bounded);
+{
+    bool unique = true;
+    for (int c = 0; c < 8; c++)
+        foreach (int size in new[] { 5, 7, 11 })
+        {
+            var r = Clubs.CreateRoster(c, size, 2026);
+            if (r.Select(x => x.DisplayName).Distinct().Count() != r.Count) unique = false;
+        }
+    Check("squad display names are unique (no \"COSTA drives it → COSTA\")", unique);
+}
 
 Section("Smoother gait");
 var hipPose = Gait.Compute(6f, MathF.PI * .5f, 0f);
@@ -400,8 +410,8 @@ MethodInfo? bestPass = typeof(MatchEngine).GetMethod("FindBestPassTarget",
 Check("pass-target helper is available to the regression suite", bestPass != null);
 if (bestPass != null)
 {
-    int shortIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, false, false, default(Vector2) })!;
-    int longIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, true, true, default(Vector2) })!;
+    int shortIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, false, false, default(Vector2), false })!;
+    int longIdx = (int)bestPass.Invoke(passPlan, new object[] { passer, true, true, default(Vector2), false })!;
     float shortD = shortIdx >= 0 ? Mx.FlatDist(passer.Pos, passPlan.State.Players[shortIdx].Pos) : 999f;
     float longD = longIdx >= 0 ? Mx.FlatDist(passer.Pos, passPlan.State.Players[longIdx].Pos) : 0f;
     Check("short pass prefers a nearer safe receiver than the long ball",
@@ -425,6 +435,21 @@ Check("a breakaway eases the camera but keeps a framing margin",
       (focus2 - focus0).Length() > 1f
       && (breakaway - focus2).Length() > BroadcastPlan.FocusDeadzone(0) - .1f,
       $"moved={(focus2 - focus0).Length():F2} margin={(breakaway - focus2).Length():F2}");
+// #758: a shot into the net with the controlled player 40 m upfield - the camera follows the ball
+var netBall = new Vector3(Mx.HalfLength + .8f, .5f, 1f);
+var farPlayer = new Vector3(Mx.HalfLength - 40f, 0f, -5f);
+var shotFocus = BroadcastPlan.Focus(netBall, farPlayer, new Vector3(24f, 0f, 0f));
+Check("a shot into the net puts the camera focus on the ball, not between it and a far player",
+      new Vector2(shotFocus.X - netBall.X, shotFocus.Z - netBall.Z).Length() < 1.5f,
+      $"off={new Vector2(shotFocus.X - netBall.X, shotFocus.Z - netBall.Z).Length():F2}");
+var camAt = BroadcastPlan.Focus(new Vector3(Mx.HalfLength - 30f, 0f, 0f), farPlayer);
+var followed = camAt;
+for (int f = 0; f < 30; f++)
+    followed = BroadcastPlan.AdvanceFocus(followed, shotFocus, 1f / 30f, 0, BroadcastPlan.BallUrgency(netBall, new Vector3(24f, 0f, 0f)));
+Check("within a second of the shot the camera is within 6 m of the ball", (followed - shotFocus).Length() < 6f,
+      $"gap={(followed - shotFocus).Length():F1} m");
+Check("ordinary midfield play keeps the calm 55/45 framing (no urgency)",
+      BroadcastPlan.BallUrgency(new Vector3(0f, 0f, 0f), new Vector3(5f, 0f, 0f)) == 0f);
 bool fixedModes = true;
 foreach (int mode in new[] { 0, 1, 3, 4 })
 {
@@ -456,7 +481,7 @@ var manifestClips = ClipManifestLoader.Parse(File.ReadAllText("Data/clips/clip_m
 var manifestEngine = new MotionEngine();
 manifestEngine.LoadClips(manifestClips);
 Check("shared Sprite Forge clip manifest loads all 18-bone clips",
-      manifestEngine.ClipCount == 333 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
+      manifestEngine.ClipCount == 458 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
       && runMeta.BoneCount == 18 && runMeta.Loop && runMeta.FootPlantFrames.Length == 2
       && runMeta.FootPlantSides.Length == 2 && runMeta.FootPlantSides[1] == FootSide.Right,
       $"clips={manifestEngine.ClipCount}");
@@ -465,12 +490,14 @@ Check("shared Sprite Forge clip manifest loads all 18-bone clips",
 string[] gait = { "soccer_backpedal", "soccer_dribble", "soccer_jockey", "soccer_jog", "soccer_run",
     "soccer_run_ball", "soccer_sidestep", "soccer_sprint", "soccer_strafe_l", "soccer_strafe_r", "soccer_walk" };
 // (Motion-captured gait cycles - CMU runs and jogs, SkillCorner match dribble loops, run loops from
-// our own match video - are gaits too.)
+// our own match video, Pexels clip run loops - are gaits too.)
 bool IsGait(string id) => gait.Contains(id) || id.StartsWith("soccer_mocap_run") || id.StartsWith("soccer_mocap_jog")
                           || (id.StartsWith("soccer_sc_carry_") && manifestClips.First(c => c.Id == id).Loop)
+                          || (id.StartsWith("soccer_scd_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_vo_run_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_st_carry_") && manifestClips.First(c => c.Id == id).Loop)
-                          || (id.StartsWith("soccer_ss_") && manifestClips.First(c => c.Id == id).Loop);
+                          || (id.StartsWith("soccer_ss_") && manifestClips.First(c => c.Id == id).Loop)
+                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop);
 var locoIds = manifestClips.Where(c => c.Category == ClipCategory.Locomotion).Select(c => c.Id).OrderBy(x => x).ToArray();
 Check("clip manifest: Locomotion holds only gait cycles", locoIds.All(IsGait) && gait.All(g => locoIds.Contains(g)),
       string.Join(",", locoIds.Where(x => !IsGait(x))));
@@ -540,6 +567,63 @@ Check("same fixed inputs produce the same clip and normalized phase",
       deterministicA.CurrentClipId == deterministicB.CurrentClipId
       && deterministicA.NextClipId == deterministicB.NextClipId
       && MathF.Abs(deterministicA.RenderPhase - deterministicB.RenderPhase) < 1e-6f);
+
+Section("Learned Motion Matching (#385): C# inference matches the trained networks");
+if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_testvectors.json"))
+{
+    var lmm = LearnedMotionModel.Load(File.ReadAllBytes("Data/models/lmm_v1.bin"));
+    using var tvDoc = JsonDocument.Parse(File.ReadAllText("Data/models/lmm_v1_testvectors.json"));
+    float worst = 0f;
+    foreach (var (net, name) in new[] { (lmm.Decompressor, "decompressor"), (lmm.Stepper, "stepper"), (lmm.Projector, "projector") })
+    {
+        var ins = tvDoc.RootElement.GetProperty(name + "_in"); var outs = tvDoc.RootElement.GetProperty(name + "_out");
+        var y = new float[net.Outputs];
+        for (int r = 0; r < ins.GetArrayLength(); r++)
+        {
+            var x = ins[r].EnumerateArray().Select(v => v.GetSingle()).ToArray();
+            net.Evaluate(x, y);
+            int o = 0;
+            foreach (var v in outs[r].EnumerateArray())
+            {
+                float want = v.GetSingle();
+                worst = MathF.Max(worst, MathF.Abs(y[o] - want) / MathF.Max(1f, MathF.Abs(want))); o++;
+            }
+        }
+    }
+    Check("LMM weights load: 3 networks, 24 features, 32 latents, 114-value pose, 18 bones",
+          lmm.Features == 24 && lmm.Latent == 32 && lmm.PoseSize == 114 && lmm.Bones == 18,
+          $"f={lmm.Features} z={lmm.Latent} y={lmm.PoseSize} b={lmm.Bones}");
+    Check("LMM C# inference matches PyTorch on the test vectors (relative error < 1e-3)", worst < 1e-3f, $"worst={worst}");
+    Check("LMM was trained only on training-allowed sources (no Pexels, no Mixamo, no unknown)",
+          lmm.TrainedOn.Count > 0 && lmm.TrainedOn.All(s => s is "100style" or "cmu" or "skillcorner" or "soccertrack"
+                                                                or "veo" or "sprite_forge_procedural"),
+          string.Join(",", lmm.TrainedOn));
+    // project from a real database row, step a second, decode: deterministic and finite
+    var lmmRow = MotionDatabase.Parse(File.ReadAllText("Data/clips/motion_features.json")).Rows.Where(r => r.Category == ClipCategory.Locomotion).ElementAt(10);
+    var qx = new float[lmm.Features];
+    lmm.NormalizeFeatures(lmmRow.Features.Span, qx);
+    var la = new LearnedMotionState(lmm); var lb = new LearnedMotionState(lmm);
+    la.Project(qx); lb.Project(qx);
+    int steps = la.Advance(1f); lb.Advance(1f);
+    var qa = new Quaternion[18]; var qb = new Quaternion[18];
+    la.Pose(qa, out var hta, out var rva); lb.Pose(qb, out _, out _);
+    Check("an LMM character projects, steps 30 frames in a second and decodes a finite, repeatable pose",
+          steps == 30 && qa.SequenceEqual(qb) && qa.All(q => float.IsFinite(q.X + q.Y + q.Z + q.W) && MathF.Abs(q.Length() - 1f) < 1e-3f)
+          && float.IsFinite(hta.X + rva.X), $"steps={steps}");
+    // cost: 22 players x (one stepper + one decompressor) per 30 Hz frame, information only
+    for (int k = 0; k < 2000; k++) { la.Advance(1f / 30f); la.Pose(qa, out _, out _); }   // warm the JIT
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    for (int k = 0; k < 22 * 30; k++) { la.Advance(1f / 30f); la.Pose(qa, out _, out _); }
+    sw.Stop();
+    Console.WriteLine($"  info  LMM: one second of 22 players at 30 Hz took {sw.Elapsed.TotalMilliseconds:F1} ms of one core "
+                      + $"(decompressor {lmm.Decompressor.Parameters} + stepper {lmm.Stepper.Parameters} + projector {lmm.Projector.Parameters} parameters)");
+}
+else Check("LMM weights are committed (Data/models/lmm_v1.bin)", false, "missing");
+var q6 = Quaternion.Normalize(new Quaternion(.2f, -.4f, .1f, .88f));
+var m6 = Matrix4x4.CreateFromQuaternion(q6);
+var lmmBack = LearnedMotionState.FromSixD(new[] { m6.M11, m6.M12, m6.M13, m6.M21, m6.M22, m6.M23 });
+Check("6D rotation decoding round-trips a quaternion", MathF.Abs(MathF.Abs(Quaternion.Dot(q6, lmmBack)) - 1f) < 1e-5f,
+      $"dot={Quaternion.Dot(q6, lmmBack)}");
 
 Section("Motion Matching feature database (schema v2: every clip, contact timing)");
 var motionDb = MotionDatabase.Parse(File.ReadAllText("Data/clips/motion_features.json"));
@@ -2123,7 +2207,7 @@ Section("PR B/C regression: blocked-lane avoidance and no-oscillation");
         blocker.Pos = new Vector3(0f,0,0f); blocker.Vel = Vector3.Zero;
     }
     var mi = typeof(MatchEngine).GetMethod("FindBestPassTarget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-    int target = mi != null ? (int)mi.Invoke(eng, new object[] { bPasser, false, false, new Vector2(1f,0f) })! : -1;
+    int target = mi != null ? (int)mi.Invoke(eng, new object[] { bPasser, false, false, new Vector2(1f,0f), false })! : -1;
     if (blockedMate != null && safeMate != null)
         Check("blocked-lane pass avoids directly blocked receiver", target != blockedMate.Index, $"target={target} blocked={blockedMate.Index} safe={safeMate.Index}");
     else
@@ -3125,8 +3209,10 @@ Section("M6 clip manifest provenance/root velocity");
     Console.WriteLine($"  #352 AI shots over 48 min: {sh} shots, {100f * ot / Math.Max(1, sh):0}% on target, {100f * gl / Math.Max(1, sh):0.0}% scored; mix: " +
                       string.Join(", ", Enumerable.Range(0, 11).Where(i => byKind[i] > 0).Select(i => $"{(ShotKind)i} {byKind[i]}")));
     // (#348: FC 25 is the yardstick - its matches commonly put 55-60% of shots on target)
-    Check("#352 AI: on target 25-65% (real ~33%, FC 25 ~55%), conversion 3-20% (real ~11%)",
-          sh > 20 && ot / (float)sh is >= .25f and <= .65f && gl / (float)sh is >= .03f and <= .20f,
+    // (#517: FC 25's ranges, goals 2-5 from 16-28 shots, allow 7-31% conversion; with more of the shots now
+    // taken in the box after a through ball, the ceiling is 25%)
+    Check("#352 AI: on target 25-65% (real ~33%, FC 25 ~55%), conversion 3-25% (real ~11%, FC 25 ~15%)",
+          sh > 20 && ot / (float)sh is >= .25f and <= .65f && gl / (float)sh is >= .03f and <= .25f,
           $"{ot}/{sh} on target, {gl} goals");
 }
 

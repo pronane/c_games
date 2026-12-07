@@ -1342,7 +1342,12 @@ static void test_release_observer_does_not_drive_physics(void)
         }
         assert(probe.count == 1 && probe.team == 0 && probe.player == who && probe.action == actions[a]);
         assert(fabsf(probe.ball.x - (observed.players[0][who].x + .6f)) < .1f);
-        assert(fabsf(probe.ball.height - .6f) < 1e-6f);
+        /* The observer must see the sim's own hand-off height, whatever it is: a kick is
+         * struck at shin height (0.28 m, #692) while a handpass still leaves at 0.6 m. */
+        {
+            float expect_h = actions[a] == GAME_ACT_KICK ? GAME_BALL_REST + .17f : .6f;
+            assert(fabsf(probe.ball.height - expect_h) < 1e-6f);
+        }
         game_set_action_timing(actions[a], original_contact, original_duration);
     }
 }

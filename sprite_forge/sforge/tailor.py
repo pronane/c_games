@@ -47,7 +47,7 @@ LAYOUT = {
 # where a game prints the player's name and numbers (atlas UV, inside the panels above)
 PRINT = {
     "back_name": (0.60, 0.075, 0.90, 0.135),
-    "back_number": (0.62, 0.15, 0.88, 0.36),
+    "back_number": (0.58, 0.15, 0.92, 0.42),     # 6 Dec: a third taller - eFootball's backs read at broadcast distance
     "front_number": (0.21, 0.17, 0.29, 0.25),
     "crest": (0.31, 0.065, 0.37, 0.125),
     "shorts_number": (0.53, 0.60, 0.58, 0.65),   # front of the left thigh; (.53,.53) fell on a gap in the panel (#546)
@@ -90,6 +90,8 @@ class Garment:
     flat_sole: bool = False
     skip_lip_below: float = -1.0     # no lip on openings lower than this (a tucked-in shirt tail)
     extend: float = 0.0              # push every opening this much further (covers a body hole's ragged edge)
+    hem_extend: float = 0.0          # and openings lower than hem_extend_below this much more: longer shorts' legs
+    hem_extend_below: float = 0.0
     tuck_into: str = ""              # cut the tail off where it is inside this garment (shirt -> shorts)
     hem_falloff: int = 5             # rings behind each hem that follow its snap (no folded last row)
     hem_band: int = 4                # rings next to each opening relaxed after easing (no teeth at the hem)
@@ -110,7 +112,10 @@ def soccer_garments():
     return [
         Garment("jersey", "jersey", ease=.008, flare=.010, flare_len=.08, smooth=24, flare_above=1.1, max_standoff=.014,
                 skip_lip_below=1.0, extend=.006, tuck_into="shorts", flutter=.011, flutter_len=.09),
-        Garment("shorts", "shorts", ease=.013, flare=.010, flare_len=.10, smooth=12, flutter=.010, flutter_len=.12),
+        # owner, 6 Dec: too short and too tight (hem 22 cm above the knee, 1.5 cm off the leg); now ~15 cm and ~2.6 cm,
+        # the cut of a modern match short
+        Garment("shorts", "shorts", ease=.016, flare=.035, flare_len=.18, smooth=12, flutter=.012, flutter_len=.14,
+                hem_extend=.09, hem_extend_below=.9, hem_falloff=16),
         Garment("socks", "socks", ease=.0065, smooth=5, lip=.004, extend=.018),
         Garment("boots", "boots", ease=.004, smooth=400, lip=.004, flat_sole=True, body_clearance=0),
     ]
@@ -410,7 +415,7 @@ def cut_garment(src, g, tuck_y=None, body=None):
     Vsrc = V.copy()
     for lp in loops:
         o, n = hem_plane(V[lp], centre)
-        o = o + n * g.extend
+        o = o + n * (g.extend + (g.hem_extend if g.hem_extend and V[lp, 1].mean() < g.hem_extend_below else 0.0))
         # the snapped hem pulls its neighbours along so the last row of faces does not fold
         V[lp] -= ((V[lp] - o) @ n)[:, None] * n
         c0 = V[lp].mean(0)
@@ -930,7 +935,7 @@ def replace_parts(glb_in, glb_out, by_prefix, materials=None, extras=None, image
                 new_raw = image_filter(len(imgs), im, raw)
                 if new_raw is not None and new_raw is not raw:
                     raw = new_raw
-                    im2["mimeType"] = "image/png"
+                    im2["mimeType"] = "image/jpeg" if raw[:3] == b"\xff\xd8\xff" else "image/png"   # by its bytes
             im2["bufferView"] = out.view(raw)
         imgs.append(im2)
     for im, raw in new_imgs:

@@ -238,6 +238,10 @@ public sealed class MatchState
     public int[] Score = new int[2];
     /// <summary>TacticalCoordinator hysteresis: each team's presser last tick (-1 none).</summary>
     public int[] TacticalPresser = { -1, -1 };
+    /// <summary>#746: the team in possession and since when (sim seconds): a side that has just won the ball
+    /// secures it before it risks a pass (AI hysteresis like TacticalPresser; not networked).</summary>
+    public int PossTeam = -1;
+    public float PossSince;
     public int[] Shots = new int[2], ShotsOnTarget = new int[2], Passes = new int[2], Fouls = new int[2], Corners = new int[2];
     public int[] YellowCards = new int[2], RedCards = new int[2];
     /// <summary>Stoppage time for the current half, in game seconds. Accrued from
@@ -662,6 +666,14 @@ public sealed partial class MatchEngine
         b.PendingFrom = -1;
     }
 
+    private bool RealPace => Options.Pace == PaceProfile.RealFootball;
+    /// <summary>#570: real-football pace - scale on the AI's per-second tackle rate.</summary>
+    public const float RealTackleRate = 1.35f;
+    /// <summary>#570: real-football pace - the shooting bar outside the box is this many times higher.</summary>
+    public const float RealRangeBar = 1.5f;
+    /// <summary>#570: real-football pace - scale on the referee's booking rate (cards per foul).</summary>
+    public const float RealCardSeverity = .55f;
+
     public int SideSign(int side) => (side == 0 ? 1 : -1) * (State.Half == 1 ? 1 : -1);
     public Vector3 GoalPos(int side) => new(SideSign(side) * Mx.HalfLength, 0, 0); // goal being attacked by side
     public Vector3 OwnGoalPos(int side) => new(-SideSign(side) * Mx.HalfLength, 0, 0);
@@ -812,6 +824,7 @@ public sealed partial class MatchEngine
     {
         _tick++;
         _globalTime += dt;
+        { int pt = PossessionTeam(); if (pt >= 0 && pt != State.PossTeam) { State.PossTeam = pt; State.PossSince = _globalTime; } }
         LastActionContracts.Clear();
         PopulateBaselineContracts();
         var S = State;
@@ -1607,26 +1620,38 @@ public sealed partial class MatchEngine
                 foreach (var q in S.Players) if (q.Team != p.Team && !q.IsKeeper && !q.SentOff) lane[nl++] = q.Pos;
                 float open = ShotModel.LaneOpen(ball.Pos, goal, lane[..nl]);
                 float xgEff = xgHere * open;
-                float perSec = xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f;
+                // #570: at real pace a player outside the box needs a proper sight of goal - real teams take
+                // ~0.27 shots per final-third entry, ours took ~0.8, mostly from 22-32 m
+                if (RealPace && distGoal > 17f) bar *= RealRangeBar;
+                // #517: FC 25 players pull the trigger more readily than real ones (16-28 shots in a match)
+                if (Options.Pace == PaceProfile.Fc25) bar *= .8f;
+                float perSec = (xgEff > bar ? .20f + MathF.Min(4f, (xgEff - bar) * 9f) : 0f) * (Options.Pace == PaceProfile.Fc25 ? 1.5f : 1f);
                 // #517: in and around the box a forward still pulls the trigger through bodies - FC 25 has
                 // about a quarter of its shots blocked, and blocked shots are where most corners come from.
                 // Ours only shot at an open goal, so nothing was ever blocked.
                 // (FC 25 pace only: the real-football profile already shoots ~4x too often, #351)
                 if (Options.Pace == PaceProfile.Fc25 && xgHere > .07f && open < .6f && distGoal < 22f) perSec += .45f * (1f - open);
                 bool chance = distGoal < 32f && Rng.Next() < perSec * .13f;
-                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < .006f;
+                // #517: FC 25 players have a go from 18-28 m when they can see the goal; the blocks and keeper
+                // saves those bring are where corners come from
+                bool longSight = Options.Pace == PaceProfile.Fc25 && distGoal > 18f && distGoal < 28f && open > .5f && !pressed;
+                bool speculative = distGoal < 30f && xgEff > .02f && Rng.Next() < (RealPace ? .0015f : longSight ? .014f : .006f);
                 if (chance || speculative)
                 {
                     float power = distGoal < 12f ? Rng.Range(.42f, .72f) : Rng.Range(.58f, .92f);
                     Shoot(p, power);
                     return;
                 }
+                // #517: a runner on the last defender's shoulder: slip it in behind, into the box
+                if (Options.Pace == PaceProfile.Fc25 && distGoal < 36f && TrySlipThrough(p, goal)) return;
                 // Carriers with open grass ahead run with it; closed down at 2-9 m they move
                 // it on after a couple of touches (real median ~2 s on the ball).
                 float passRate = press == null || pd > 9f ? .012f : pd < 2.1f ? .20f : pd < 5f ? .07f : .03f;
+                bool secure = JustRegained(p.Team);
                 if (Rng.Next() < passRate)
                 {
-int t = FindBestPassTarget(p, Rng.Next() < .25f);
+                    bool through = Rng.Next() < .25f && !secure;
+                    int t = FindBestPassTarget(p, through, secure: secure);
                     // A defender closed down near his own goal with no clean ball on
                     // gets rid of it: long and towards the touchline.
                     if (Mx.FlatDist(p.Pos, OwnGoalPos(p.Team)) < 40f && press != null && pd < 2.8f
@@ -1636,7 +1661,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                         return;
                     }
                     // No clean lane: keep it (dribble, shield) unless closed down hard.
-                    bool forced = press != null && pd < 1.4f;
+                    bool forced = press != null && pd < (secure ? 1.0f : 1.4f);
                     if (t >= 0 && (!LastPassTargetBlocked || (forced && Rng.Next() < .5f))) { PassTo(p, S.Players[t], 14f, false); return; }
                 }
             }
@@ -1701,6 +1726,30 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                     };
                     p.RunType = 5;          // attacking the box
                     p.Target = spot;
+                    if (p.ActionTimer <= 0f) p.Action = "run";
+                    return;
+                }
+            }
+            // #517: ball in the last 40 m - the most advanced forward / midfielder goes and plays
+            // on the last defender's shoulder, level with the line (onside), split across the width of the
+            // box, ready for the ball in behind.  Before, with the carrier 22-32 m out there was ~0.6 of a
+            // team-mate in the box, so the only options were a shot from range or a pass back.
+            if (Options.Pace == PaceProfile.Fc25 && (p.Role == Role.Forward || p.Role == Role.Midfielder) && p.Index != ball.Owner
+                && Mx.FlatDist(cpl.Pos, aGoal) < 40f)
+            {
+                float myD = Mx.FlatDist(p.Pos, aGoal); int rank = 0;
+                foreach (var q in S.Players)
+                    if (q.Team == p.Team && q.Index != p.Index && q.Index != ball.Owner && !q.SentOff
+                        && (q.Role == Role.Forward || q.Role == Role.Midfielder) && Mx.FlatDist(q.Pos, aGoal) < myD) rank++;
+                if (rank < 1)
+                {
+                    float line = SecondLastDefenderX(p.Team);      // along the attack axis
+                    float ballX = ball.Pos.X * attack;
+                    float onside = MathF.Max(line, ballX) - 1.5f;  // a stride inside the line, ready to spin in behind
+                    float lane = (rank == 0 ? 1f : -1f) * (MathF.Abs(cpl.Pos.Z) > 4f ? -MathF.Sign(cpl.Pos.Z) : 1f) * Rng.Range(3f, 7f);
+                    float x = MathF.Min(onside, aGoal.X * attack - 6f);
+                    p.RunType = 5;
+                    p.Target = new Vector3(x * attack, 0, lane);
                     if (p.ActionTimer <= 0f) p.Action = "run";
                     return;
                 }
@@ -1917,6 +1966,10 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                     // #348: at FC 25 pace defenders reach the carrier more often; the same
                     // per-second rate then meant ~46 tackles and ~33 fouls a match.
                     if (Options.Pace == PaceProfile.Fc25) perSec *= .62f;
+                    // #570: at real pace defenders go to ground more readily - with the slower #348
+                    // locomotion they arrived less often (~18 tackles, ~14 fouls a match against 25-45
+                    // and 16-26), and attacks reached the box ~4x as often as real football's
+                    else perSec *= RealTackleRate;
                     if (Rng.Next() < perSec * .13f)
                         AttemptTackle(p);
                 }
@@ -2093,6 +2146,17 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
     /// <summary>The team that has the ball - including a pass on its way to a team-mate
     /// (both teams used to drop into their out-of-possession block, and chase, every
     /// time a pass was in the air).  -1 for a genuinely loose ball.</summary>
+    /// <summary>#746 secure window: how long after winning the ball a side keeps it simple (owner, 6 Dec: "the ball
+    /// is constantly lost between 3 or 4 players"; 16% of spells ended inside 3 s, 74% of changes were the
+    /// new carrier's first pass being cut out).</summary>
+    public const float SecureWindow = 2.5f;
+    private bool JustRegained(int team) => State.PossTeam == team && _globalTime - State.PossSince < SecureWindow;
+    /// <summary>#746: the protected first touch after a regain (seconds), and the recovery of a dispossessed carrier.</summary>
+    public const float SecureTouch = .7f, DispossessedRecovery = .9f;
+    private bool JustWon(PlayerState carrier) => State.PossTeam == carrier.Team && _globalTime - State.PossSince < SecureTouch;
+    private static bool FromFront(PlayerState tackler, PlayerState carrier)
+        => Vector3.Dot(Mx.Norm(Mx.Flat(carrier.Facing)), Mx.FlatDir(carrier.Pos, tackler.Pos)) > .25f;
+
     private int PossessionTeam()
     {
         var b = State.Ball;
@@ -2220,7 +2284,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
     private bool[] _chaseValid = Array.Empty<bool>();
     private int[] _chaseOrder = Array.Empty<int>();
 
-    private int FindBestPassTarget(PlayerState from, bool through, bool longPass = false, Vector2 aimDir = default)
+    private int FindBestPassTarget(PlayerState from, bool through, bool longPass = false, Vector2 aimDir = default, bool secure = false)
     {
         int best = -1; float bestScore = float.MinValue; bool bestBlocked = false;
         int attack = SideSign(from.Team);
@@ -2274,6 +2338,8 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             score += (laneSafety - 0.55f) * 3.5f;
             if (laneSafety < 0.20f) score -= 5f;
             score -= recvReachPenalty;
+            // #746: just won it - the safe ball first (a clean lane counts double, forward ambition half)
+            if (secure) { score += (laneSafety - 0.55f) * 6f - forward * .11f - MathF.Max(0f, d - 15f) * .4f; if (laneSafety < 0.55f) score -= 8f; }
             // A long pass wants a distant, advanced target; a short pass prefers
             // the safe nearby option instead of always hitting the furthest man.
             if (longPass) score += MathF.Min(d, 38f) * .16f + forward * .18f;
@@ -2294,7 +2360,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             if (!hasAim && !laneBlocked && MathF.Abs(q.Pos.Z) > Mx.HalfWidth * .45f
                 && MathF.Abs(GoalPos(from.Team).X - q.Pos.X) < 40f) score += 2.5f;
             score += Rng.Range(-1.2f, 1.2f);
-            if (score > bestScore) { bestScore = score; best = q.Index; bestBlocked = laneBlocked || laneSafety < 0.25f; }
+            if (score > bestScore) { bestScore = score; best = q.Index; bestBlocked = laneBlocked || laneSafety < (secure ? 0.55f : 0.25f); }
         }
         LastPassTargetBlocked = bestBlocked;
         return best;
@@ -2387,6 +2453,20 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             worst = MathF.Max(worst, reach - perp);
         }
         return worst;
+    }
+
+    /// <summary>The second-last opponent of <paramref name="team"/>, as a coordinate along that team's attack.</summary>
+    private float SecondLastDefenderX(int team)
+    {
+        int attack = SideSign(team);
+        float a = float.MinValue, b = float.MinValue;
+        foreach (var q in State.Players)
+        {
+            if (q.Team == team || q.SentOff) continue;
+            float x = q.Pos.X * attack;
+            if (x > a) { b = a; a = x; } else if (x > b) b = x;
+        }
+        return b == float.MinValue ? 0f : b;
     }
 
     private bool IsOffside(PlayerState receiver, PlayerState passer)
@@ -2830,7 +2910,11 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             if (p.TackleClock < open) continue;
             var input = DuelInputFor(p, carrier);
             var g = TackleDuel.Contact(input);
-            if (g.BallInReach || g.BodyInReach)
+            // #746 secure first touch: for a moment after his side wins the ball the new carrier can only be
+            // robbed from in front - a challenge from behind or the side meets body, not ball
+            if ((g.BallInReach || g.BodyInReach) && JustWon(carrier) && !FromFront(p, carrier))
+                ApplyDuel(p, carrier, new DuelResult { Outcome = DuelOutcome.Miss, Geometry = g });
+            else if (g.BallInReach || g.BodyInReach)
                 ApplyDuel(p, carrier, TackleDuel.Resolve(input, Rng.Next(), Rng.Next()));
             else if (p.TackleClock >= close)
                 ApplyDuel(p, carrier, new DuelResult { Outcome = DuelOutcome.Whiff, Geometry = g });
@@ -2882,8 +2966,10 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                     p.TackleLock = MathF.Min(p.TackleLock, .25f);   // he has the ball: no recovery stumble
                     Add(EventKind.Tackle, $"{p.Spec.DisplayName} wins the ball!");
                 }
-                // The carrier loses his balance a little.
+                // The carrier loses his balance a little - and (#746) needs a moment before he can challenge back:
+                // the man who has just been dispossessed lunging straight back in was half the ping-pong
                 carrier.Vel *= .55f;
+                carrier.TackleLock = MathF.Max(carrier.TackleLock, DispossessedRecovery);
                 break;
             }
             case DuelOutcome.Foul:
@@ -2917,7 +3003,8 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             // RefereeSystem (G9) had advantage, penalties, cards and injury all
             // implemented and nothing calling it.  Decisions now go through it,
             // so the referee is a single authority instead of four RNG rolls.
-            var decision = _referee.DecideFoul(inBox, denial, slide, false, slide ? .62f : .30f);
+            // #570: real pace - real referees book ~1 foul in 6 (4 cards from ~24 fouls); ours booked ~1 in 3
+            var decision = _referee.DecideFoul(inBox, denial, slide, false, slide ? .62f : .30f, RealPace ? .3f * RealCardSeverity : .3f);
             bool straightRed = decision == RefereeDecision.RedCard;
             bool booked = !straightRed && decision == RefereeDecision.YellowCard;
             bool injury = decision == RefereeDecision.Injury;
@@ -3832,6 +3919,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
                 GoalX = gx, GoalHalfWidth = Mx.GoalHalfWidth, GoalHeight = Mx.GoalHeight,
                 Goalkeeping = k.Spec.Goalkeeping, Height = k.Spec.Height, Pace = k.Spec.Pace,
                 Screen = screen, Deflected = ownTouch, CommittedSide = committed, OnTargetKnown = onTargetKnown,
+                ProfileReaction = Options.Pace == PaceProfile.Fc25 && !IsShootout ? FcKeeperReaction : 0f,
             };
             var j = KeeperModel.Judge(shot, Rng.Next(), Rng.Next(), Rng.Next());
             LastSaveJudgement = j;
@@ -3959,6 +4047,43 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             BlockedCrosses++;
             return;
         }
+    }
+
+    /// <summary>#517: the through ball into the box.  A team-mate attacking the box (RunType 5), onside, within
+    /// 25 m, with a clean lane to a spot 4-8 m beyond him - played now and then (per decision), more readily
+    /// when the carrier is being closed down.</summary>
+    private bool TrySlipThrough(PlayerState p, Vector3 goal)
+    {
+        int attack = SideSign(p.Team);
+        PlayerState? best = null; Vector3 bestSpot = default; float bestScore = 0f;
+        foreach (var q in State.Players)
+        {
+            if (q.Team != p.Team || q.Index == p.Index || q.IsKeeper || q.SentOff || q.RunType != 5) continue;
+            if (Options.Offside && IsOffside(q, p)) continue;
+            float d = Mx.FlatDist(p.Pos, q.Pos);
+            if (d < 6f || d > 25f) continue;
+            var spot = q.Pos + new Vector3(attack * Rng.Range(4f, 8f), 0, -q.Pos.Z * .15f);
+            spot.X = attack * MathF.Min(spot.X * attack, goal.X * attack - 4f);
+            if (Mx.FlatDist(spot, goal) > 18f) continue;
+            // the lane from the ball to the spot: no defender within reach of it
+            float risk = 0f; var a = p.Pos; var ab = Mx.Flat(spot - a); float len2 = Vector3.Dot(ab, ab);
+            foreach (var r in State.Players)
+            {
+                if (r.Team == p.Team || r.SentOff) continue;
+                float t = Mx.Clamp(Vector3.Dot(Mx.Flat(r.Pos - a), ab) / MathF.Max(1e-3f, len2), 0f, 1f);
+                float off = Mx.FlatDist(r.Pos, a + ab * t);
+                if (off < 2.2f + 1.2f * t) { risk = 1f; break; }
+            }
+            if (risk > 0f) continue;
+            float score = 1f / (1f + Mx.FlatDist(spot, goal) * .05f);
+            if (score > bestScore) { bestScore = score; best = q; bestSpot = spot; }
+        }
+        if (best == null) return false;
+        var press = NearestOpponent(p, out float pd);
+        float rate = press != null && pd < 3f ? .15f : .05f;
+        if (Rng.Next() > rate) return false;
+        PassTo(p, best, 17f, true, false, bestSpot);
+        return true;
     }
 
     private bool IsShotAtKeeper(PlayerState k)
@@ -4467,6 +4592,10 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
     public readonly int[] ShotsByKind = new int[11], GoalsByKind = new int[11];
     /// <summary>Diagnostics: shots blocked by outfield players this match (#517).</summary>
     public int BlockedShots, BlockedCrosses;
+    /// <summary>#517: FC 25 pace - keepers react this much later (s) than at real pace.</summary>
+    public const float FcKeeperReaction = .045f;
+    /// <summary>#517: FC 25 pace - scale on the shot error spread (cleaner strikes, more on target).</summary>
+    public const float FcShotSpread = .6f;
     private int _lastShotKind = -1;
 
     private static ShotKind KindOf(ShotType t) => t switch
@@ -4491,6 +4620,7 @@ int t = FindBestPassTarget(p, Rng.Next() < .25f);
             KeeperPos = keeper?.Pos ?? Vector3.Zero, HasKeeper = keeper != null,
             Finishing = p.Spec.Shooting, Stamina = p.Stamina, PreferredFoot = Options.WeakFoot ? p.PreferredFoot : 2,
             PressureDist = pressDist, Timing = timing, Aim = aim,
+            ProfileSpread = Options.Pace == PaceProfile.Fc25 ? FcShotSpread : 1f,
         };
     }
 

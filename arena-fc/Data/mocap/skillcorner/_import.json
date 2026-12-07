@@ -6,6 +6,7 @@
   "author": "SkillCorner (with PySport)",
   "source_url": "https://huggingface.co/datasets/SkillCorner/opendata-bodypose",
   "redistribution": "yes",
+  "ml_training": "yes",
   "attribution": "Body pose and event data: SkillCorner Open Data (MIT licence).",
   "notes": "3D joints estimated from broadcast video (7-15 cm per joint). Events from github.com/SkillCorner/opendata. Fitted onto the shared skeleton with sforge.jointtrack."
  },
@@ -27,6 +28,253 @@
    ],
    "fit_err_deg": 1.94,
    "joint_mae_cm": 10.4,
+   "player": "J. O'Shea"
+  },
+  {
+   "name": "sc_win_ball_02",
+   "take": "1925299:8_849",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    0.72,
+    1.343
+   ],
+   "fit_err_deg": 2.14,
+   "joint_mae_cm": 10.7,
+   "player": "J. O'Shea"
+  },
+  {
+   "name": "sc_win_ball_03",
+   "take": "1925299:8_169",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    0.812,
+    5.489
+   ],
+   "fit_err_deg": 1.88,
+   "joint_mae_cm": 10.8,
+   "player": "H. Van Der Saag"
+  },
+  {
+   "name": "sc_win_ball_04",
+   "take": "1996435:8_983",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.331,
+    6.554
+   ],
+   "fit_err_deg": 2.06,
+   "joint_mae_cm": 10.9,
+   "player": "B. Vriends"
+  },
+  {
+   "name": "sc_win_ball_05",
+   "take": "1996435:8_880",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.487,
+    0.871
+   ],
+   "fit_err_deg": 1.57,
+   "joint_mae_cm": 11.1,
+   "player": "L\u00e9o Sena"
+  },
+  {
+   "name": "sc_win_ball_06",
+   "take": "1996435:8_318",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -1.046,
+    6.558
+   ],
+   "fit_err_deg": 1.97,
+   "joint_mae_cm": 11.1,
+   "player": "A. C\u00e1ceres"
+  },
+  {
+   "name": "sc_win_ball_07",
+   "take": "1925299:8_313",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.202,
+    6.281
+   ],
+   "fit_err_deg": 2.01,
+   "joint_mae_cm": 11.1,
+   "player": "B. Warland"
+  },
+  {
+   "name": "sc_win_ball_08",
+   "take": "1925299:8_621",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.408,
+    1.197
+   ],
+   "fit_err_deg": 1.19,
+   "joint_mae_cm": 11.3,
+   "player": "N. Pennington"
+  },
+  {
+   "name": "sc_win_ball_09",
+   "take": "1996435:8_170",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    0.615,
+    1.679
+   ],
+   "fit_err_deg": 1.4,
+   "joint_mae_cm": 11.3,
+   "player": "A. Goodwin"
+  },
+  {
+   "name": "sc_win_ball_10",
+   "take": "1925299:8_36",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -0.841,
+    1.874
+   ],
+   "fit_err_deg": 1.66,
+   "joint_mae_cm": 11.3,
+   "player": "B. Warland"
+  },
+  {
+   "name": "sc_win_ball_11",
+   "take": "1925299:8_52",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -1.082,
+    -1.082
+   ],
+   "fit_err_deg": 1.89,
+   "joint_mae_cm": 11.3,
+   "player": "B. Warland"
+  },
+  {
+   "name": "sc_win_ball_12",
+   "take": "1925299:8_540",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -3.101,
+    3.578
+   ],
+   "fit_err_deg": 2.0,
+   "joint_mae_cm": 11.5,
+   "player": "R. Warland"
+  },
+  {
+   "name": "sc_win_ball_13",
+   "take": "1996435:8_245",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -1.721,
+    3.015
+   ],
+   "fit_err_deg": 2.15,
+   "joint_mae_cm": 11.5,
+   "player": "E. Cox"
+  },
+  {
+   "name": "sc_win_ball_14",
+   "take": "1925299:8_244",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -1.196,
+    5.157
+   ],
+   "fit_err_deg": 1.64,
+   "joint_mae_cm": 11.6,
    "player": "J. O'Shea"
   },
   {
@@ -68,25 +316,6 @@
    "player": "J. O'Shea"
   },
   {
-   "name": "sc_receive_01",
-   "take": "1996435:8_480",
-   "loop": false,
-   "category": "FirstTouch",
-   "game_category": "FirstTouch",
-   "ball_state": "Approaching",
-   "duration": 1.4,
-   "keys": 36,
-   "contact": 0.4286,
-   "foot": "",
-   "root_velocity": [
-    -0.48,
-    5.109
-   ],
-   "fit_err_deg": 1.78,
-   "joint_mae_cm": 10.4,
-   "player": "Z. de Jesus"
-  },
-  {
    "name": "sc_pass_03",
    "take": "1925299:8_564",
    "loop": false,
@@ -104,6 +333,291 @@
    "fit_err_deg": 1.56,
    "joint_mae_cm": 10.5,
    "player": "N. Pennington"
+  },
+  {
+   "name": "sc_pass_04",
+   "take": "1996435:8_76",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "R",
+   "root_velocity": [
+    0.35,
+    0.85
+   ],
+   "fit_err_deg": 1.57,
+   "joint_mae_cm": 10.6,
+   "player": "L\u00e9o Sena"
+  },
+  {
+   "name": "sc_pass_05",
+   "take": "1996435:8_983",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5135,
+   "foot": "L",
+   "root_velocity": [
+    2.564,
+    4.541
+   ],
+   "fit_err_deg": 2.03,
+   "joint_mae_cm": 10.6,
+   "player": "B. Vriends"
+  },
+  {
+   "name": "sc_pass_06",
+   "take": "1925299:8_73",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.4865,
+   "foot": "L",
+   "root_velocity": [
+    2.152,
+    1.184
+   ],
+   "fit_err_deg": 1.52,
+   "joint_mae_cm": 10.7,
+   "player": "K. Jelacic"
+  },
+  {
+   "name": "sc_pass_07",
+   "take": "1925299:8_744",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5946,
+   "foot": "L",
+   "root_velocity": [
+    -1.157,
+    3.807
+   ],
+   "fit_err_deg": 1.58,
+   "joint_mae_cm": 10.7,
+   "player": "K. Jelacic"
+  },
+  {
+   "name": "sc_pass_08",
+   "take": "1996435:8_138",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5676,
+   "foot": "R",
+   "root_velocity": [
+    -0.867,
+    3.845
+   ],
+   "fit_err_deg": 1.65,
+   "joint_mae_cm": 10.7,
+   "player": "A. C\u00e1ceres"
+  },
+  {
+   "name": "sc_pass_09",
+   "take": "1925299:8_781",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    -0.259,
+    0.699
+   ],
+   "fit_err_deg": 1.71,
+   "joint_mae_cm": 10.7,
+   "player": "J. O'Shea"
+  },
+  {
+   "name": "sc_pass_10",
+   "take": "1996435:8_754",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    0.552,
+    1.783
+   ],
+   "fit_err_deg": 1.72,
+   "joint_mae_cm": 10.7,
+   "player": "L\u00e9o Sena"
+  },
+  {
+   "name": "sc_pass_11",
+   "take": "1996435:8_889",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    1.714,
+    4.789
+   ],
+   "fit_err_deg": 1.76,
+   "joint_mae_cm": 10.7,
+   "player": "J. Yull"
+  },
+  {
+   "name": "sc_pass_12",
+   "take": "1925299:8_31",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    0.843,
+    1.636
+   ],
+   "fit_err_deg": 1.76,
+   "joint_mae_cm": 10.7,
+   "player": "J. Risdon"
+  },
+  {
+   "name": "sc_pass_13",
+   "take": "1925299:8_303",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.4324,
+   "foot": "L",
+   "root_velocity": [
+    1.335,
+    4.011
+   ],
+   "fit_err_deg": 1.51,
+   "joint_mae_cm": 10.8,
+   "player": "A. Faisal"
+  },
+  {
+   "name": "sc_pass_14",
+   "take": "1925299:8_330",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    1.069,
+    0.71
+   ],
+   "fit_err_deg": 1.54,
+   "joint_mae_cm": 10.8,
+   "player": "J. O'Shea"
+  },
+  {
+   "name": "sc_pass_15",
+   "take": "1996435:8_846",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    2.667,
+    0.514
+   ],
+   "fit_err_deg": 1.63,
+   "joint_mae_cm": 10.8,
+   "player": "L\u00e9o Sena"
+  },
+  {
+   "name": "sc_pass_16",
+   "take": "1925299:8_585",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.7027,
+   "foot": "R",
+   "root_velocity": [
+    0.159,
+    0.511
+   ],
+   "fit_err_deg": 1.78,
+   "joint_mae_cm": 10.8,
+   "player": "H. Van Der Saag"
+  },
+  {
+   "name": "sc_pass_17",
+   "take": "1996435:8_224",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    0.172,
+    2.805
+   ],
+   "fit_err_deg": 1.37,
+   "joint_mae_cm": 10.9,
+   "player": "K. Shaw"
+  },
+  {
+   "name": "sc_receive_01",
+   "take": "1996435:8_480",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -0.48,
+    5.109
+   ],
+   "fit_err_deg": 1.78,
+   "joint_mae_cm": 10.4,
+   "player": "Z. de Jesus"
   },
   {
    "name": "sc_receive_02",
@@ -144,102 +658,7 @@
    "player": "Walid Shour"
   },
   {
-   "name": "sc_carry_01",
-   "take": "1925299:8_169",
-   "loop": true,
-   "category": "Dribble",
-   "game_category": "Locomotion",
-   "ball_state": "Possessed",
-   "duration": 0.64,
-   "keys": 17,
-   "contact": -1.0,
-   "foot": "",
-   "root_velocity": [
-    0.855,
-    5.852
-   ],
-   "fit_err_deg": 2.08,
-   "joint_mae_cm": 10.5,
-   "player": "H. Van Der Saag"
-  },
-  {
-   "name": "sc_pass_04",
-   "take": "1996435:8_983",
-   "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.5135,
-   "foot": "L",
-   "root_velocity": [
-    2.564,
-    4.541
-   ],
-   "fit_err_deg": 2.03,
-   "joint_mae_cm": 10.6,
-   "player": "B. Vriends"
-  },
-  {
    "name": "sc_receive_04",
-   "take": "1996435:8_288",
-   "loop": false,
-   "category": "FirstTouch",
-   "game_category": "FirstTouch",
-   "ball_state": "Approaching",
-   "duration": 1.4,
-   "keys": 36,
-   "contact": 0.4286,
-   "foot": "",
-   "root_velocity": [
-    0.818,
-    3.099
-   ],
-   "fit_err_deg": 1.71,
-   "joint_mae_cm": 10.6,
-   "player": "L\u00e9o Sena"
-  },
-  {
-   "name": "sc_pass_05",
-   "take": "1996435:8_76",
-   "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.6486,
-   "foot": "R",
-   "root_velocity": [
-    0.35,
-    0.85
-   ],
-   "fit_err_deg": 1.57,
-   "joint_mae_cm": 10.6,
-   "player": "L\u00e9o Sena"
-  },
-  {
-   "name": "sc_receive_05",
-   "take": "1996435:8_477",
-   "loop": false,
-   "category": "FirstTouch",
-   "game_category": "FirstTouch",
-   "ball_state": "Approaching",
-   "duration": 1.4,
-   "keys": 36,
-   "contact": 0.4286,
-   "foot": "",
-   "root_velocity": [
-    -0.152,
-    0.619
-   ],
-   "fit_err_deg": 1.68,
-   "joint_mae_cm": 10.6,
-   "player": "L\u00e9o Sena"
-  },
-  {
-   "name": "sc_receive_06",
    "take": "1925299:8_586",
    "loop": false,
    "category": "FirstTouch",
@@ -258,27 +677,8 @@
    "player": "L. Herrington"
   },
   {
-   "name": "sc_pass_06",
-   "take": "1996435:8_754",
-   "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.6216,
-   "foot": "R",
-   "root_velocity": [
-    0.552,
-    1.783
-   ],
-   "fit_err_deg": 1.72,
-   "joint_mae_cm": 10.7,
-   "player": "L\u00e9o Sena"
-  },
-  {
-   "name": "sc_receive_07",
-   "take": "1925299:8_1045",
+   "name": "sc_receive_05",
+   "take": "1996435:8_76",
    "loop": false,
    "category": "FirstTouch",
    "game_category": "FirstTouch",
@@ -288,12 +688,50 @@
    "contact": 0.4286,
    "foot": "",
    "root_velocity": [
-    -1.359,
-    1.805
+    -0.005,
+    1.414
    ],
-   "fit_err_deg": 1.74,
-   "joint_mae_cm": 10.7,
-   "player": "J. O'Shea"
+   "fit_err_deg": 1.51,
+   "joint_mae_cm": 10.6,
+   "player": "L\u00e9o Sena"
+  },
+  {
+   "name": "sc_receive_06",
+   "take": "1996435:8_477",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -0.152,
+    0.619
+   ],
+   "fit_err_deg": 1.68,
+   "joint_mae_cm": 10.6,
+   "player": "L\u00e9o Sena"
+  },
+  {
+   "name": "sc_receive_07",
+   "take": "1996435:8_288",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    0.818,
+    3.099
+   ],
+   "fit_err_deg": 1.71,
+   "joint_mae_cm": 10.6,
+   "player": "L\u00e9o Sena"
   },
   {
    "name": "sc_receive_08",
@@ -335,6 +773,25 @@
   },
   {
    "name": "sc_receive_10",
+   "take": "1925299:8_1045",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -1.359,
+    1.805
+   ],
+   "fit_err_deg": 1.74,
+   "joint_mae_cm": 10.7,
+   "player": "J. O'Shea"
+  },
+  {
+   "name": "sc_receive_11",
    "take": "1996435:8_806",
    "loop": false,
    "category": "FirstTouch",
@@ -353,137 +810,137 @@
    "player": "B. Vriends"
   },
   {
-   "name": "sc_pass_07",
-   "take": "1925299:8_73",
+   "name": "sc_receive_12",
+   "take": "1925299:8_330",
    "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.4865,
-   "foot": "L",
-   "root_velocity": [
-    2.152,
-    1.184
-   ],
-   "fit_err_deg": 1.52,
-   "joint_mae_cm": 10.7,
-   "player": "K. Jelacic"
-  },
-  {
-   "name": "sc_win_ball_02",
-   "take": "1925299:8_849",
-   "loop": false,
-   "category": "Tackle",
-   "game_category": "Tackle",
-   "ball_state": "None",
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
    "duration": 1.4,
    "keys": 36,
-   "contact": 0.5714,
+   "contact": 0.4286,
    "foot": "",
    "root_velocity": [
-    0.72,
-    1.343
+    1.655,
+    -0.062
    ],
-   "fit_err_deg": 2.14,
-   "joint_mae_cm": 10.7,
+   "fit_err_deg": 1.38,
+   "joint_mae_cm": 10.8,
    "player": "J. O'Shea"
   },
   {
-   "name": "sc_pass_08",
-   "take": "1996435:8_889",
+   "name": "sc_receive_13",
+   "take": "1925299:8_718",
    "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.6216,
-   "foot": "R",
-   "root_velocity": [
-    1.714,
-    4.789
-   ],
-   "fit_err_deg": 1.76,
-   "joint_mae_cm": 10.7,
-   "player": "J. Yull"
-  },
-  {
-   "name": "sc_pass_09",
-   "take": "1925299:8_744",
-   "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.5946,
-   "foot": "L",
-   "root_velocity": [
-    -1.157,
-    3.807
-   ],
-   "fit_err_deg": 1.58,
-   "joint_mae_cm": 10.7,
-   "player": "K. Jelacic"
-  },
-  {
-   "name": "sc_pass_10",
-   "take": "1925299:8_31",
-   "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.6216,
-   "foot": "R",
-   "root_velocity": [
-    0.843,
-    1.636
-   ],
-   "fit_err_deg": 1.76,
-   "joint_mae_cm": 10.7,
-   "player": "J. Risdon"
-  },
-  {
-   "name": "sc_win_ball_03",
-   "take": "1925299:8_169",
-   "loop": false,
-   "category": "Tackle",
-   "game_category": "Tackle",
-   "ball_state": "None",
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
    "duration": 1.4,
    "keys": 36,
-   "contact": 0.5714,
+   "contact": 0.4286,
    "foot": "",
    "root_velocity": [
-    0.812,
-    5.489
+    1.308,
+    -0.25
    ],
-   "fit_err_deg": 1.88,
+   "fit_err_deg": 1.46,
+   "joint_mae_cm": 10.8,
+   "player": "Walid Shour"
+  },
+  {
+   "name": "sc_receive_14",
+   "take": "1925299:8_1020",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    0.246,
+    0.973
+   ],
+   "fit_err_deg": 1.57,
+   "joint_mae_cm": 10.8,
+   "player": "J. Hingert"
+  },
+  {
+   "name": "sc_receive_15",
+   "take": "1925299:8_691",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -1.622,
+    -0.294
+   ],
+   "fit_err_deg": 1.77,
    "joint_mae_cm": 10.8,
    "player": "H. Van Der Saag"
   },
   {
-   "name": "sc_win_ball_04",
-   "take": "1996435:8_983",
+   "name": "sc_receive_16",
+   "take": "1925299:8_95",
    "loop": false,
-   "category": "Tackle",
-   "game_category": "Tackle",
-   "ball_state": "None",
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
    "duration": 1.4,
    "keys": 36,
-   "contact": 0.5714,
+   "contact": 0.4286,
    "foot": "",
    "root_velocity": [
-    1.331,
-    6.554
+    0.087,
+    3.298
    ],
-   "fit_err_deg": 2.06,
-   "joint_mae_cm": 10.9,
-   "player": "B. Vriends"
+   "fit_err_deg": 1.99,
+   "joint_mae_cm": 10.8,
+   "player": "F. B\u00e9renguer"
+  },
+  {
+   "name": "sc_receive_17",
+   "take": "1925299:8_370",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    2.49,
+    1.114
+   ],
+   "fit_err_deg": 2.22,
+   "joint_mae_cm": 10.8,
+   "player": "Walid Shour"
+  },
+  {
+   "name": "sc_carry_01",
+   "take": "1925299:8_169",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.64,
+   "keys": 17,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    0.855,
+    5.852
+   ],
+   "fit_err_deg": 2.08,
+   "joint_mae_cm": 10.5,
+   "player": "H. Van Der Saag"
   },
   {
    "name": "sc_carry_02",
@@ -505,102 +962,7 @@
    "player": "F. B\u00e9renguer"
   },
   {
-   "name": "sc_pass_high_01",
-   "take": "1996435:8_207",
-   "loop": false,
-   "category": "Pass",
-   "game_category": "Pass",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.6757,
-   "foot": "R",
-   "root_velocity": [
-    -3.081,
-    4.714
-   ],
-   "fit_err_deg": 2.03,
-   "joint_mae_cm": 11.0,
-   "player": "A. C\u00e1ceres"
-  },
-  {
-   "name": "sc_win_ball_05",
-   "take": "1925299:8_313",
-   "loop": false,
-   "category": "Tackle",
-   "game_category": "Tackle",
-   "ball_state": "None",
-   "duration": 1.4,
-   "keys": 36,
-   "contact": 0.5714,
-   "foot": "",
-   "root_velocity": [
-    1.202,
-    6.281
-   ],
-   "fit_err_deg": 2.01,
-   "joint_mae_cm": 11.1,
-   "player": "B. Warland"
-  },
-  {
-   "name": "sc_win_ball_06",
-   "take": "1996435:8_318",
-   "loop": false,
-   "category": "Tackle",
-   "game_category": "Tackle",
-   "ball_state": "None",
-   "duration": 1.4,
-   "keys": 36,
-   "contact": 0.5714,
-   "foot": "",
-   "root_velocity": [
-    -1.046,
-    6.558
-   ],
-   "fit_err_deg": 1.97,
-   "joint_mae_cm": 11.1,
-   "player": "A. C\u00e1ceres"
-  },
-  {
-   "name": "sc_win_ball_07",
-   "take": "1996435:8_880",
-   "loop": false,
-   "category": "Tackle",
-   "game_category": "Tackle",
-   "ball_state": "None",
-   "duration": 1.4,
-   "keys": 36,
-   "contact": 0.5714,
-   "foot": "",
-   "root_velocity": [
-    1.487,
-    0.871
-   ],
-   "fit_err_deg": 1.57,
-   "joint_mae_cm": 11.1,
-   "player": "L\u00e9o Sena"
-  },
-  {
    "name": "sc_carry_03",
-   "take": "1996435:8_333",
-   "loop": true,
-   "category": "Dribble",
-   "game_category": "Locomotion",
-   "ball_state": "Possessed",
-   "duration": 0.8,
-   "keys": 21,
-   "contact": -1.0,
-   "foot": "",
-   "root_velocity": [
-    -1.685,
-    2.073
-   ],
-   "fit_err_deg": 1.9,
-   "joint_mae_cm": 11.1,
-   "player": "P. Kikianis"
-  },
-  {
-   "name": "sc_carry_04",
    "take": "1996435:8_436",
    "loop": true,
    "category": "Dribble",
@@ -619,26 +981,26 @@
    "player": "P. Kikianis"
   },
   {
-   "name": "sc_carry_05",
-   "take": "1925299:8_585",
+   "name": "sc_carry_04",
+   "take": "1996435:8_333",
    "loop": true,
    "category": "Dribble",
    "game_category": "Locomotion",
    "ball_state": "Possessed",
-   "duration": 0.6,
-   "keys": 16,
+   "duration": 0.8,
+   "keys": 21,
    "contact": -1.0,
    "foot": "",
    "root_velocity": [
-    -1.417,
-    2.972
+    -1.685,
+    2.073
    ],
-   "fit_err_deg": 2.6,
-   "joint_mae_cm": 11.2,
-   "player": "H. Van Der Saag"
+   "fit_err_deg": 1.9,
+   "joint_mae_cm": 11.1,
+   "player": "P. Kikianis"
   },
   {
-   "name": "sc_carry_06",
+   "name": "sc_carry_05",
    "take": "1925299:8_629",
    "loop": true,
    "category": "Dribble",
@@ -657,7 +1019,7 @@
    "player": "L. Herrington"
   },
   {
-   "name": "sc_carry_07",
+   "name": "sc_carry_06",
    "take": "1996435:8_423",
    "loop": true,
    "category": "Dribble",
@@ -674,6 +1036,25 @@
    "fit_err_deg": 2.33,
    "joint_mae_cm": 11.2,
    "player": "F. Talladira"
+  },
+  {
+   "name": "sc_carry_07",
+   "take": "1925299:8_585",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.6,
+   "keys": 16,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -1.417,
+    2.972
+   ],
+   "fit_err_deg": 2.6,
+   "joint_mae_cm": 11.2,
+   "player": "H. Van Der Saag"
   },
   {
    "name": "sc_carry_08",
@@ -695,23 +1076,61 @@
    "player": "J. Yull"
   },
   {
-   "name": "sc_win_ball_08",
-   "take": "1996435:8_170",
-   "loop": false,
-   "category": "Tackle",
-   "game_category": "Tackle",
-   "ball_state": "None",
-   "duration": 1.4,
-   "keys": 36,
-   "contact": 0.5714,
+   "name": "sc_carry_09",
+   "take": "1996435:8_959",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.64,
+   "keys": 17,
+   "contact": -1.0,
    "foot": "",
    "root_velocity": [
-    0.615,
-    1.679
+    3.907,
+    2.082
    ],
-   "fit_err_deg": 1.4,
+   "fit_err_deg": 1.72,
    "joint_mae_cm": 11.3,
-   "player": "A. Goodwin"
+   "player": "E. Alagich"
+  },
+  {
+   "name": "sc_carry_10",
+   "take": "1925299:8_938",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.64,
+   "keys": 17,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -0.888,
+    5.338
+   ],
+   "fit_err_deg": 1.59,
+   "joint_mae_cm": 11.4,
+   "player": "L. Herrington"
+  },
+  {
+   "name": "sc_pass_high_01",
+   "take": "1996435:8_207",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    -3.081,
+    4.714
+   ],
+   "fit_err_deg": 2.03,
+   "joint_mae_cm": 11.0,
+   "player": "A. C\u00e1ceres"
   },
   {
    "name": "sc_pass_high_02",
@@ -733,25 +1152,6 @@
    "player": "L\u00e9o Sena"
   },
   {
-   "name": "sc_shot_01",
-   "take": "1925299:8_804",
-   "loop": false,
-   "category": "Kick",
-   "game_category": "Kick",
-   "ball_state": "Possessed",
-   "duration": 1.68,
-   "keys": 43,
-   "contact": 0.4762,
-   "foot": "R",
-   "root_velocity": [
-    -0.28,
-    3.347
-   ],
-   "fit_err_deg": 1.61,
-   "joint_mae_cm": 11.9,
-   "player": "Q. MacNicol"
-  },
-  {
    "name": "sc_pass_high_03",
    "take": "1925299:8_917",
    "loop": false,
@@ -769,25 +1169,6 @@
    "fit_err_deg": 1.59,
    "joint_mae_cm": 11.9,
    "player": "K. Jelacic"
-  },
-  {
-   "name": "sc_shot_02",
-   "take": "1996435:8_914",
-   "loop": false,
-   "category": "Kick",
-   "game_category": "Kick",
-   "ball_state": "Possessed",
-   "duration": 1.68,
-   "keys": 43,
-   "contact": 0.6429,
-   "foot": "R",
-   "root_velocity": [
-    0.693,
-    4.419
-   ],
-   "fit_err_deg": 1.93,
-   "joint_mae_cm": 12.0,
-   "player": "A. C\u00e1ceres"
   },
   {
    "name": "sc_pass_high_04",
@@ -828,25 +1209,6 @@
    "player": "Walid Shour"
   },
   {
-   "name": "sc_shot_03",
-   "take": "1996435:8_835",
-   "loop": false,
-   "category": "Kick",
-   "game_category": "Kick",
-   "ball_state": "Possessed",
-   "duration": 1.68,
-   "keys": 43,
-   "contact": 0.4762,
-   "foot": "L",
-   "root_velocity": [
-    -0.257,
-    1.695
-   ],
-   "fit_err_deg": 1.36,
-   "joint_mae_cm": 12.1,
-   "player": "A. Segecic"
-  },
-  {
    "name": "sc_pass_high_06",
    "take": "1996435:8_272",
    "loop": false,
@@ -864,6 +1226,139 @@
    "fit_err_deg": 2.02,
    "joint_mae_cm": 12.1,
    "player": "J. Barnett"
+  },
+  {
+   "name": "sc_pass_high_07",
+   "take": "1996435:8_933",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    1.328,
+    2.317
+   ],
+   "fit_err_deg": 1.67,
+   "joint_mae_cm": 12.3,
+   "player": "P. Kikianis"
+  },
+  {
+   "name": "sc_pass_high_08",
+   "take": "1996435:8_397",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    0.381,
+    0.76
+   ],
+   "fit_err_deg": 1.77,
+   "joint_mae_cm": 12.3,
+   "player": "J. Barnett"
+  },
+  {
+   "name": "sc_pass_high_09",
+   "take": "1925299:8_960",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    -0.349,
+    0.207
+   ],
+   "fit_err_deg": 1.73,
+   "joint_mae_cm": 12.4,
+   "player": "J. O'Shea"
+  },
+  {
+   "name": "sc_pass_high_10",
+   "take": "1996435:8_854",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    2.717,
+    4.282
+   ],
+   "fit_err_deg": 1.81,
+   "joint_mae_cm": 12.6,
+   "player": "P. Kikianis"
+  },
+  {
+   "name": "sc_shot_01",
+   "take": "1925299:8_804",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.4762,
+   "foot": "R",
+   "root_velocity": [
+    -0.28,
+    3.347
+   ],
+   "fit_err_deg": 1.61,
+   "joint_mae_cm": 11.9,
+   "player": "Q. MacNicol"
+  },
+  {
+   "name": "sc_shot_02",
+   "take": "1996435:8_914",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6429,
+   "foot": "R",
+   "root_velocity": [
+    0.693,
+    4.419
+   ],
+   "fit_err_deg": 1.93,
+   "joint_mae_cm": 12.0,
+   "player": "A. C\u00e1ceres"
+  },
+  {
+   "name": "sc_shot_03",
+   "take": "1996435:8_835",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.4762,
+   "foot": "L",
+   "root_velocity": [
+    -0.257,
+    1.695
+   ],
+   "fit_err_deg": 1.36,
+   "joint_mae_cm": 12.1,
+   "player": "A. Segecic"
   },
   {
    "name": "sc_shot_04",
@@ -885,44 +1380,6 @@
    "player": "H. Van Der Saag"
   },
   {
-   "name": "sc_clearance_01",
-   "take": "1925299:8_208",
-   "loop": false,
-   "category": "Kick",
-   "game_category": "Kick",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.7027,
-   "foot": "L",
-   "root_velocity": [
-    -1.767,
-    3.544
-   ],
-   "fit_err_deg": 2.12,
-   "joint_mae_cm": 12.3,
-   "player": "A. Zimarino"
-  },
-  {
-   "name": "sc_clearance_02",
-   "take": "1925299:8_967",
-   "loop": false,
-   "category": "Kick",
-   "game_category": "Kick",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.5676,
-   "foot": "L",
-   "root_velocity": [
-    -3.469,
-    0.424
-   ],
-   "fit_err_deg": 2.04,
-   "joint_mae_cm": 12.5,
-   "player": "J. Carluccio"
-  },
-  {
    "name": "sc_shot_05",
    "take": "1996435:8_578",
    "loop": false,
@@ -940,25 +1397,6 @@
    "fit_err_deg": 1.95,
    "joint_mae_cm": 12.6,
    "player": "D. Pierias"
-  },
-  {
-   "name": "sc_clearance_03",
-   "take": "1925299:8_875",
-   "loop": false,
-   "category": "Kick",
-   "game_category": "Kick",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.6757,
-   "foot": "L",
-   "root_velocity": [
-    2.297,
-    0.271
-   ],
-   "fit_err_deg": 2.37,
-   "joint_mae_cm": 13.0,
-   "player": "J. Hingert"
   },
   {
    "name": "sc_shot_06",
@@ -997,25 +1435,6 @@
    "fit_err_deg": 1.91,
    "joint_mae_cm": 13.3,
    "player": "J. O'Shea"
-  },
-  {
-   "name": "sc_clearance_04",
-   "take": "1996435:8_154",
-   "loop": false,
-   "category": "Kick",
-   "game_category": "Kick",
-   "ball_state": "Possessed",
-   "duration": 1.48,
-   "keys": 38,
-   "contact": 0.6486,
-   "foot": "R",
-   "root_velocity": [
-    -1.914,
-    3.217
-   ],
-   "fit_err_deg": 1.88,
-   "joint_mae_cm": 13.3,
-   "player": "K. Shaw"
   },
   {
    "name": "sc_shot_08",
@@ -1073,6 +1492,1953 @@
    "fit_err_deg": 1.91,
    "joint_mae_cm": 14.2,
    "player": "K. Jelacic"
+  },
+  {
+   "name": "sc_shot_11",
+   "take": "1996435:8_257",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.4762,
+   "foot": "R",
+   "root_velocity": [
+    5.177,
+    2.511
+   ],
+   "fit_err_deg": 2.25,
+   "joint_mae_cm": 14.3,
+   "player": "S. Mauk"
+  },
+  {
+   "name": "sc_shot_12",
+   "take": "1925299:8_305",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.5952,
+   "foot": "R",
+   "root_velocity": [
+    0.065,
+    1.374
+   ],
+   "fit_err_deg": 2.13,
+   "joint_mae_cm": 14.4,
+   "player": "A. Bugarija"
+  },
+  {
+   "name": "sc_shot_13",
+   "take": "1996435:8_446",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6905,
+   "foot": "L",
+   "root_velocity": [
+    -0.282,
+    2.503
+   ],
+   "fit_err_deg": 2.17,
+   "joint_mae_cm": 14.4,
+   "player": "J. Lolley"
+  },
+  {
+   "name": "sc_shot_14",
+   "take": "1925299:8_535",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6905,
+   "foot": "L",
+   "root_velocity": [
+    0.072,
+    0.911
+   ],
+   "fit_err_deg": 2.92,
+   "joint_mae_cm": 14.4,
+   "player": "A. Zimarino"
+  },
+  {
+   "name": "sc_shot_15",
+   "take": "1996435:8_511",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.619,
+   "foot": "L",
+   "root_velocity": [
+    1.194,
+    2.047
+   ],
+   "fit_err_deg": 2.05,
+   "joint_mae_cm": 14.5,
+   "player": "R. Grant"
+  },
+  {
+   "name": "sc_shot_16",
+   "take": "1996435:8_594",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.5238,
+   "foot": "R",
+   "root_velocity": [
+    -0.617,
+    3.469
+   ],
+   "fit_err_deg": 2.31,
+   "joint_mae_cm": 14.6,
+   "player": "Z. Clough"
+  },
+  {
+   "name": "sc_shot_17",
+   "take": "1996435:8_969",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6905,
+   "foot": "L",
+   "root_velocity": [
+    -0.428,
+    2.967
+   ],
+   "fit_err_deg": 2.45,
+   "joint_mae_cm": 14.6,
+   "player": "E. Alagich"
+  },
+  {
+   "name": "sc_clearance_01",
+   "take": "1925299:8_208",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.7027,
+   "foot": "L",
+   "root_velocity": [
+    -1.767,
+    3.544
+   ],
+   "fit_err_deg": 2.12,
+   "joint_mae_cm": 12.3,
+   "player": "A. Zimarino"
+  },
+  {
+   "name": "sc_clearance_02",
+   "take": "1925299:8_967",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5676,
+   "foot": "L",
+   "root_velocity": [
+    -3.469,
+    0.424
+   ],
+   "fit_err_deg": 2.04,
+   "joint_mae_cm": 12.5,
+   "player": "J. Carluccio"
+  },
+  {
+   "name": "sc_clearance_03",
+   "take": "1925299:8_875",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "L",
+   "root_velocity": [
+    2.297,
+    0.271
+   ],
+   "fit_err_deg": 2.37,
+   "joint_mae_cm": 13.0,
+   "player": "J. Hingert"
+  },
+  {
+   "name": "sc_clearance_04",
+   "take": "1996435:8_154",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "R",
+   "root_velocity": [
+    -1.914,
+    3.217
+   ],
+   "fit_err_deg": 1.88,
+   "joint_mae_cm": 13.3,
+   "player": "K. Shaw"
+  },
+  {
+   "name": "sc_clearance_05",
+   "take": "1925299:8_334",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    -2.444,
+    6.432
+   ],
+   "fit_err_deg": 2.15,
+   "joint_mae_cm": 13.4,
+   "player": "L. Herrington"
+  },
+  {
+   "name": "sc_clearance_06",
+   "take": "1996435:8_391",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "L",
+   "root_velocity": [
+    0.597,
+    1.775
+   ],
+   "fit_err_deg": 2.32,
+   "joint_mae_cm": 13.6,
+   "player": "B. Vriends"
+  },
+  {
+   "name": "sc_clearance_07",
+   "take": "1925299:8_153",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "L",
+   "root_velocity": [
+    2.332,
+    6.163
+   ],
+   "fit_err_deg": 1.97,
+   "joint_mae_cm": 13.8,
+   "player": "Walid Shour"
+  },
+  {
+   "name": "scd_carry_01",
+   "take": "1996435:8_312",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 1.0,
+   "keys": 26,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    6.833,
+    0.331
+   ],
+   "fit_err_deg": 2.06,
+   "joint_mae_cm": 11.4,
+   "player": "Z. Clough",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_02",
+   "take": "1925299:8_730",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.6,
+   "keys": 16,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -0.065,
+    4.809
+   ],
+   "fit_err_deg": 1.85,
+   "joint_mae_cm": 11.5,
+   "player": "H. Van Der Saag",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_03",
+   "take": "1925299:8_61",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 1.2,
+   "keys": 31,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -2.497,
+    3.167
+   ],
+   "fit_err_deg": 1.5,
+   "joint_mae_cm": 11.5,
+   "player": "L. Herrington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_04",
+   "take": "1925299:8_411",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 1.04,
+   "keys": 27,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    0.3,
+    -0.623
+   ],
+   "fit_err_deg": 2.09,
+   "joint_mae_cm": 11.6,
+   "player": "T. Mr\u010dela",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_05",
+   "take": "1925299:8_407",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.84,
+   "keys": 22,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    0.771,
+    0.511
+   ],
+   "fit_err_deg": 2.12,
+   "joint_mae_cm": 11.6,
+   "player": "J. Risdon",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_06",
+   "take": "1925299:8_114",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 1.0,
+   "keys": 26,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -1.733,
+    5.69
+   ],
+   "fit_err_deg": 1.55,
+   "joint_mae_cm": 11.7,
+   "player": "J. Risdon",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_07",
+   "take": "1996435:8_288",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.56,
+   "keys": 15,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -1.487,
+    0.627
+   ],
+   "fit_err_deg": 1.6,
+   "joint_mae_cm": 11.8,
+   "player": "L\u00e9o Sena",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_08",
+   "take": "1925299:8_590",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.56,
+   "keys": 15,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -2.808,
+    0.725
+   ],
+   "fit_err_deg": 1.63,
+   "joint_mae_cm": 11.8,
+   "player": "M. Freke",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_09",
+   "take": "1996435:8_263",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.6,
+   "keys": 16,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -2.995,
+    1.484
+   ],
+   "fit_err_deg": 1.52,
+   "joint_mae_cm": 11.8,
+   "player": "J. Barnett",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_10",
+   "take": "1925299:8_124",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.68,
+   "keys": 18,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -3.7,
+    -0.83
+   ],
+   "fit_err_deg": 2.99,
+   "joint_mae_cm": 11.8,
+   "player": "A. Lebib",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_11",
+   "take": "1925299:8_300",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.68,
+   "keys": 18,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    2.469,
+    3.246
+   ],
+   "fit_err_deg": 1.74,
+   "joint_mae_cm": 11.9,
+   "player": "A. Faisal",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_12",
+   "take": "1996435:8_509",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.64,
+   "keys": 17,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    0.924,
+    1.613
+   ],
+   "fit_err_deg": 1.65,
+   "joint_mae_cm": 11.9,
+   "player": "A. C\u00e1ceres",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_13",
+   "take": "1996435:8_282",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.84,
+   "keys": 22,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    1.477,
+    0.189
+   ],
+   "fit_err_deg": 1.77,
+   "joint_mae_cm": 12.0,
+   "player": "H. Devenish-Meares",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_carry_14",
+   "take": "1996435:8_738",
+   "loop": true,
+   "category": "Dribble",
+   "game_category": "Locomotion",
+   "ball_state": "Possessed",
+   "duration": 0.56,
+   "keys": 15,
+   "contact": -1.0,
+   "foot": "",
+   "root_velocity": [
+    -0.546,
+    0.907
+   ],
+   "fit_err_deg": 1.73,
+   "joint_mae_cm": 12.0,
+   "player": "A. Ouahim",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_clearance_01",
+   "take": "1996435:8_642",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5946,
+   "foot": "L",
+   "root_velocity": [
+    1.916,
+    4.997
+   ],
+   "fit_err_deg": 2.14,
+   "joint_mae_cm": 14.0,
+   "player": "H. Devenish-Meares",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_clearance_02",
+   "take": "1996435:8_210",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5405,
+   "foot": "R",
+   "root_velocity": [
+    -0.997,
+    1.589
+   ],
+   "fit_err_deg": 2.18,
+   "joint_mae_cm": 14.1,
+   "player": "S. Mauk",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_clearance_03",
+   "take": "1925299:8_49",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    2.289,
+    -0.447
+   ],
+   "fit_err_deg": 1.95,
+   "joint_mae_cm": 14.4,
+   "player": "L. Herrington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_clearance_04",
+   "take": "1925299:8_613",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5946,
+   "foot": "L",
+   "root_velocity": [
+    -1.566,
+    3.45
+   ],
+   "fit_err_deg": 2.28,
+   "joint_mae_cm": 15.0,
+   "player": "T. Mr\u010dela",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_clearance_05",
+   "take": "1996435:8_699",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.7027,
+   "foot": "L",
+   "root_velocity": [
+    -0.115,
+    0.785
+   ],
+   "fit_err_deg": 2.22,
+   "joint_mae_cm": 15.1,
+   "player": "D. Pierias",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_01",
+   "take": "1996435:8_552",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5676,
+   "foot": "R",
+   "root_velocity": [
+    -0.508,
+    2.145
+   ],
+   "fit_err_deg": 1.5,
+   "joint_mae_cm": 10.9,
+   "player": "A. C\u00e1ceres",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_02",
+   "take": "1925299:8_870",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5946,
+   "foot": "R",
+   "root_velocity": [
+    2.101,
+    4.134
+   ],
+   "fit_err_deg": 1.59,
+   "joint_mae_cm": 10.9,
+   "player": "Walid Shour",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_03",
+   "take": "1925299:8_651",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "R",
+   "root_velocity": [
+    0.637,
+    2.235
+   ],
+   "fit_err_deg": 1.48,
+   "joint_mae_cm": 11.0,
+   "player": "L. Herrington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_04",
+   "take": "1996435:8_421",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5946,
+   "foot": "R",
+   "root_velocity": [
+    -1.68,
+    2.288
+   ],
+   "fit_err_deg": 1.96,
+   "joint_mae_cm": 11.0,
+   "player": "F. Talladira",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_05",
+   "take": "1925299:8_313",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5676,
+   "foot": "R",
+   "root_velocity": [
+    -3.186,
+    4.368
+   ],
+   "fit_err_deg": 1.71,
+   "joint_mae_cm": 11.0,
+   "player": "B. Warland",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_06",
+   "take": "1996435:8_263",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    -0.209,
+    3.341
+   ],
+   "fit_err_deg": 1.43,
+   "joint_mae_cm": 11.0,
+   "player": "J. Barnett",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_07",
+   "take": "1925299:8_118",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.7027,
+   "foot": "L",
+   "root_velocity": [
+    1.28,
+    4.046
+   ],
+   "fit_err_deg": 1.46,
+   "joint_mae_cm": 11.0,
+   "player": "A. Faisal",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_08",
+   "take": "1925299:8_226",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    0.135,
+    6.339
+   ],
+   "fit_err_deg": 1.86,
+   "joint_mae_cm": 11.0,
+   "player": "N. Pennington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_09",
+   "take": "1996435:8_520",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5676,
+   "foot": "R",
+   "root_velocity": [
+    0.127,
+    3.355
+   ],
+   "fit_err_deg": 1.77,
+   "joint_mae_cm": 11.0,
+   "player": "J. Barnett",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_10",
+   "take": "1925299:8_426",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.4054,
+   "foot": "L",
+   "root_velocity": [
+    -0.018,
+    1.392
+   ],
+   "fit_err_deg": 1.56,
+   "joint_mae_cm": 11.0,
+   "player": "Walid Shour",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_11",
+   "take": "1996435:8_324",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5405,
+   "foot": "R",
+   "root_velocity": [
+    0.749,
+    3.063
+   ],
+   "fit_err_deg": 1.68,
+   "joint_mae_cm": 11.0,
+   "player": "E. Alagich",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_12",
+   "take": "1996435:8_474",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5135,
+   "foot": "R",
+   "root_velocity": [
+    -1.562,
+    1.329
+   ],
+   "fit_err_deg": 1.63,
+   "joint_mae_cm": 11.0,
+   "player": "J. Lolley",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_13",
+   "take": "1925299:8_250",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "R",
+   "root_velocity": [
+    1.376,
+    1.718
+   ],
+   "fit_err_deg": 1.34,
+   "joint_mae_cm": 11.0,
+   "player": "A. Lebib",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_14",
+   "take": "1996435:8_998",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "L",
+   "root_velocity": [
+    0.668,
+    1.397
+   ],
+   "fit_err_deg": 1.81,
+   "joint_mae_cm": 11.1,
+   "player": "Isaias",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_15",
+   "take": "1925299:8_37",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5135,
+   "foot": "L",
+   "root_velocity": [
+    1.09,
+    2.823
+   ],
+   "fit_err_deg": 1.81,
+   "joint_mae_cm": 11.1,
+   "player": "Walid Shour",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_16",
+   "take": "1996435:8_945",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "R",
+   "root_velocity": [
+    -2.19,
+    3.343
+   ],
+   "fit_err_deg": 1.98,
+   "joint_mae_cm": 11.1,
+   "player": "B. Vriends",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_17",
+   "take": "1925299:8_586",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5676,
+   "foot": "R",
+   "root_velocity": [
+    0.085,
+    2.106
+   ],
+   "fit_err_deg": 1.16,
+   "joint_mae_cm": 11.1,
+   "player": "L. Herrington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_18",
+   "take": "1996435:8_341",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.4865,
+   "foot": "L",
+   "root_velocity": [
+    1.261,
+    3.083
+   ],
+   "fit_err_deg": 1.71,
+   "joint_mae_cm": 11.1,
+   "player": "Z. de Jesus",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_19",
+   "take": "1925299:8_751",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    0.975,
+    3.409
+   ],
+   "fit_err_deg": 1.48,
+   "joint_mae_cm": 11.1,
+   "player": "L. Herrington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_20",
+   "take": "1925299:8_437",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    0.223,
+    2.675
+   ],
+   "fit_err_deg": 1.62,
+   "joint_mae_cm": 11.1,
+   "player": "A. Burke-Gilroy",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_21",
+   "take": "1996435:8_336",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    -0.462,
+    -0.397
+   ],
+   "fit_err_deg": 2.86,
+   "joint_mae_cm": 11.1,
+   "player": "Z. Clough",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_22",
+   "take": "1996435:8_199",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5135,
+   "foot": "L",
+   "root_velocity": [
+    -2.817,
+    2.437
+   ],
+   "fit_err_deg": 1.81,
+   "joint_mae_cm": 11.1,
+   "player": "Z. de Jesus",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_23",
+   "take": "1996435:8_479",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "R",
+   "root_velocity": [
+    -0.044,
+    1.271
+   ],
+   "fit_err_deg": 1.6,
+   "joint_mae_cm": 11.1,
+   "player": "A. C\u00e1ceres",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_high_01",
+   "take": "1925299:8_87",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6486,
+   "foot": "R",
+   "root_velocity": [
+    -1.685,
+    1.421
+   ],
+   "fit_err_deg": 2.06,
+   "joint_mae_cm": 12.6,
+   "player": "J. O'Shea",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_high_02",
+   "take": "1925299:8_106",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.7027,
+   "foot": "R",
+   "root_velocity": [
+    0.937,
+    2.378
+   ],
+   "fit_err_deg": 2.16,
+   "joint_mae_cm": 12.7,
+   "player": "J. O'Shea",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_high_03",
+   "take": "1996435:8_424",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6757,
+   "foot": "R",
+   "root_velocity": [
+    -0.225,
+    1.74
+   ],
+   "fit_err_deg": 2.05,
+   "joint_mae_cm": 12.8,
+   "player": "P. Kikianis",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_high_04",
+   "take": "1925299:8_856",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    -1.196,
+    -0.317
+   ],
+   "fit_err_deg": 1.41,
+   "joint_mae_cm": 12.9,
+   "player": "Walid Shour",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_high_05",
+   "take": "1925299:8_15",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.6216,
+   "foot": "R",
+   "root_velocity": [
+    0.805,
+    3.409
+   ],
+   "fit_err_deg": 2.03,
+   "joint_mae_cm": 13.0,
+   "player": "N. Pennington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_pass_high_06",
+   "take": "1925299:8_206",
+   "loop": false,
+   "category": "Pass",
+   "game_category": "Pass",
+   "ball_state": "Possessed",
+   "duration": 1.48,
+   "keys": 38,
+   "contact": 0.5405,
+   "foot": "R",
+   "root_velocity": [
+    0.607,
+    2.207
+   ],
+   "fit_err_deg": 2.54,
+   "joint_mae_cm": 13.1,
+   "player": "N. Pennington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_01",
+   "take": "1996435:8_246",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    1.351,
+    -0.418
+   ],
+   "fit_err_deg": 1.45,
+   "joint_mae_cm": 10.9,
+   "player": "P. Kikianis",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_02",
+   "take": "1925299:8_752",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    1.483,
+    2.862
+   ],
+   "fit_err_deg": 1.41,
+   "joint_mae_cm": 10.9,
+   "player": "H. Bility",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_03",
+   "take": "1925299:8_437",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -0.999,
+    3.394
+   ],
+   "fit_err_deg": 1.3,
+   "joint_mae_cm": 10.9,
+   "player": "A. Burke-Gilroy",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_04",
+   "take": "1925299:8_883",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -0.17,
+    0.736
+   ],
+   "fit_err_deg": 1.49,
+   "joint_mae_cm": 10.9,
+   "player": "J. O'Shea",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_05",
+   "take": "1925299:8_810",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -1.966,
+    -0.378
+   ],
+   "fit_err_deg": 1.59,
+   "joint_mae_cm": 10.9,
+   "player": "L. Herrington",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_06",
+   "take": "1996435:8_928",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -0.188,
+    1.58
+   ],
+   "fit_err_deg": 1.52,
+   "joint_mae_cm": 10.9,
+   "player": "A. C\u00e1ceres",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_07",
+   "take": "1996435:8_474",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -0.919,
+    1.713
+   ],
+   "fit_err_deg": 1.65,
+   "joint_mae_cm": 11.0,
+   "player": "J. Lolley",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_08",
+   "take": "1996435:8_199",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -1.448,
+    4.012
+   ],
+   "fit_err_deg": 1.41,
+   "joint_mae_cm": 11.0,
+   "player": "Z. de Jesus",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_09",
+   "take": "1925299:8_827",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    3.499,
+    2.36
+   ],
+   "fit_err_deg": 1.81,
+   "joint_mae_cm": 11.0,
+   "player": "H. Bility",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_10",
+   "take": "1996435:8_492",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    2.588,
+    2.304
+   ],
+   "fit_err_deg": 1.35,
+   "joint_mae_cm": 11.0,
+   "player": "A. C\u00e1ceres",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_11",
+   "take": "1925299:8_646",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    -2.069,
+    4.444
+   ],
+   "fit_err_deg": 1.74,
+   "joint_mae_cm": 11.0,
+   "player": "A. Zimarino",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_12",
+   "take": "1996435:8_343",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    0.308,
+    4.747
+   ],
+   "fit_err_deg": 1.51,
+   "joint_mae_cm": 11.0,
+   "player": "R. Grant",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_receive_13",
+   "take": "1996435:8_423",
+   "loop": false,
+   "category": "FirstTouch",
+   "game_category": "FirstTouch",
+   "ball_state": "Approaching",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.4286,
+   "foot": "",
+   "root_velocity": [
+    1.031,
+    -2.701
+   ],
+   "fit_err_deg": 2.03,
+   "joint_mae_cm": 11.0,
+   "player": "F. Talladira",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_01",
+   "take": "1925299:8_120",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6429,
+   "foot": "L",
+   "root_velocity": [
+    -0.154,
+    1.458
+   ],
+   "fit_err_deg": 2.01,
+   "joint_mae_cm": 14.7,
+   "player": "A. Bugarija",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_02",
+   "take": "1925299:8_806",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6429,
+   "foot": "R",
+   "root_velocity": [
+    0.635,
+    0.593
+   ],
+   "fit_err_deg": 2.19,
+   "joint_mae_cm": 14.7,
+   "player": "Q. MacNicol",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_03",
+   "take": "1996435:8_438",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.619,
+   "foot": "L",
+   "root_velocity": [
+    1.448,
+    5.906
+   ],
+   "fit_err_deg": 1.79,
+   "joint_mae_cm": 14.8,
+   "player": "A. Goodwin",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_04",
+   "take": "1996435:8_996",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6667,
+   "foot": "L",
+   "root_velocity": [
+    -0.379,
+    3.804
+   ],
+   "fit_err_deg": 2.17,
+   "joint_mae_cm": 14.8,
+   "player": "Douglas Costa",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_05",
+   "take": "1996435:8_367",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.619,
+   "foot": "R",
+   "root_velocity": [
+    -2.697,
+    2.566
+   ],
+   "fit_err_deg": 2.12,
+   "joint_mae_cm": 15.3,
+   "player": "A. Goodwin",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_06",
+   "take": "1996435:8_340",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6667,
+   "foot": "R",
+   "root_velocity": [
+    1.321,
+    3.266
+   ],
+   "fit_err_deg": 2.22,
+   "joint_mae_cm": 15.4,
+   "player": "A. Ouahim",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_07",
+   "take": "1925299:8_332",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6667,
+   "foot": "R",
+   "root_velocity": [
+    -2.876,
+    2.745
+   ],
+   "fit_err_deg": 2.13,
+   "joint_mae_cm": 15.5,
+   "player": "H. Van Der Saag",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_08",
+   "take": "1996435:8_766",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6905,
+   "foot": "R",
+   "root_velocity": [
+    -0.89,
+    3.27
+   ],
+   "fit_err_deg": 2.3,
+   "joint_mae_cm": 16.0,
+   "player": "Z. de Jesus",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_09",
+   "take": "1925299:8_628",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6905,
+   "foot": "R",
+   "root_velocity": [
+    -0.089,
+    3.688
+   ],
+   "fit_err_deg": 2.41,
+   "joint_mae_cm": 16.0,
+   "player": "A. Lebib",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_10",
+   "take": "1996435:8_338",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.6667,
+   "foot": "L",
+   "root_velocity": [
+    -2.454,
+    1.732
+   ],
+   "fit_err_deg": 2.16,
+   "joint_mae_cm": 16.1,
+   "player": "D. Pierias",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_11",
+   "take": "1925299:8_888",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.4048,
+   "foot": "L",
+   "root_velocity": [
+    -1.322,
+    -0.598
+   ],
+   "fit_err_deg": 2.46,
+   "joint_mae_cm": 16.1,
+   "player": "T. Waddingham",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_12",
+   "take": "1996435:8_980",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.619,
+   "foot": "R",
+   "root_velocity": [
+    2.423,
+    0.752
+   ],
+   "fit_err_deg": 2.08,
+   "joint_mae_cm": 16.4,
+   "player": "D. Pierias",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_shot_13",
+   "take": "1925299:8_790",
+   "loop": false,
+   "category": "Kick",
+   "game_category": "Kick",
+   "ball_state": "Possessed",
+   "duration": 1.68,
+   "keys": 43,
+   "contact": 0.4762,
+   "foot": "L",
+   "root_velocity": [
+    2.921,
+    4.303
+   ],
+   "fit_err_deg": 2.11,
+   "joint_mae_cm": 16.4,
+   "player": "D. Williams",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_01",
+   "take": "1996435:8_545",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -0.743,
+    3.872
+   ],
+   "fit_err_deg": 1.94,
+   "joint_mae_cm": 11.6,
+   "player": "E. Alagich",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_02",
+   "take": "1996435:8_149",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.1,
+    2.845
+   ],
+   "fit_err_deg": 1.89,
+   "joint_mae_cm": 11.6,
+   "player": "L\u00e9o Sena",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_03",
+   "take": "1925299:8_447",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -0.647,
+    -0.349
+   ],
+   "fit_err_deg": 1.97,
+   "joint_mae_cm": 11.7,
+   "player": "Walid Shour",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_04",
+   "take": "1925299:8_1000",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.212,
+    2.857
+   ],
+   "fit_err_deg": 1.72,
+   "joint_mae_cm": 11.7,
+   "player": "D. Williams",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_05",
+   "take": "1925299:8_300",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.391,
+    4.923
+   ],
+   "fit_err_deg": 1.46,
+   "joint_mae_cm": 11.8,
+   "player": "A. Faisal",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_06",
+   "take": "1925299:8_804",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    0.09,
+    3.338
+   ],
+   "fit_err_deg": 1.61,
+   "joint_mae_cm": 11.8,
+   "player": "Q. MacNicol",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_07",
+   "take": "1996435:8_835",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    -0.286,
+    1.669
+   ],
+   "fit_err_deg": 1.27,
+   "joint_mae_cm": 12.0,
+   "player": "A. Segecic",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_08",
+   "take": "1996435:8_497",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.549,
+    -0.064
+   ],
+   "fit_err_deg": 2.09,
+   "joint_mae_cm": 12.0,
+   "player": "H. Devenish-Meares",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_09",
+   "take": "1996435:8_843",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.399,
+    -2.679
+   ],
+   "fit_err_deg": 1.53,
+   "joint_mae_cm": 12.0,
+   "player": "J. Yull",
+   "desktop_only": true
+  },
+  {
+   "name": "scd_win_ball_10",
+   "take": "1925299:8_386",
+   "loop": false,
+   "category": "Tackle",
+   "game_category": "Tackle",
+   "ball_state": "None",
+   "duration": 1.4,
+   "keys": 36,
+   "contact": 0.5714,
+   "foot": "",
+   "root_velocity": [
+    1.513,
+    -0.225
+   ],
+   "fit_err_deg": 1.42,
+   "joint_mae_cm": 12.0,
+   "player": "A. Faisal",
+   "desktop_only": true
   }
- ]
+ ],
+ "trimmed": "6 Dec 2026: 176 moves - the best 92 (sc_*) everywhere; 84 more (scd_*) on desktop only, left out of the web GLB (25 MB budget; owner: the budget applies to the web version only)"
 }

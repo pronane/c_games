@@ -15,6 +15,7 @@ recipe:
     adboards   {rows: [[text, bg, fg, mark], ...]} (default sponsors)         or null
     goals      {sport: soccer / futsal / gaelic / hockey / handball}          or null
     touchline  {subs, ball_kids, photographers}                              or null
+    look       a LOOKS name (broadcast grade and turf colour)                optional, default broadcast_day
 
     from sforge import environments as E
     E.build(E.PRESETS["soccer_bowl"], "out/soccer_bowl")   # -> {"stadium": "...glb", "pitch": "...png", ...}
@@ -29,6 +30,23 @@ import json
 import os
 
 META = "environment.json"
+
+# Broadcast looks: the grade and turf colour a game applies with the environment (fed back from Arena FC #734 /
+# #735, 5 Dec 2026).  "broadcast_day" was matched on a GPU against eFootball 27 footage (Arena
+# Tools/reference_targets_efootball27.json): grass G-B 80, saturation .59, brightness 108, colourfulness 47.
+# The lesson: no daytime distance fog over the pitch - its blue light over 100 m turned the turf teal and
+# washed it out; a lighter, less pure grass and a slightly desaturated grade read as a TV picture.
+#   grass         turf albedo, sRGB 0..1        mow       stripe contrast (light / dark band)
+#   turf_noise    blade variation (1 = Arena's original)   line_soft  thinner, slightly grey paint (0..1)
+#   exposure      tonemap exposure (AgX, Godot Forward+)    saturation post grade      fog   day fog on / off
+LOOKS = {
+    "broadcast_day": dict(grass=(.15, .32, .13), mow=.075, turf_noise=.6, line_soft=1.0, exposure=2.9,
+                          saturation=.9, fog=False, tonemap="agx", kit_vibrance=1.15, kit_rim=.15, kit_albedo=.75, skin_knee=(.2, .4), msaa=4, shadow_opacity=.6,
+                          camera=dict(height=16.5, back=42.0, fov=23.0),
+                          reference="eFootball 27 (Arena #732 targets)"),
+    "classic_day": dict(grass=(.06, .205, .08), mow=.13, turf_noise=1.0, line_soft=0.0, exposure=2.2,
+                        saturation=1.22, fog=True, tonemap="agx", reference="Arena FC before 5 Dec 2026 (teal)"),
+}
 
 PRESETS = {
     "soccer_bowl": dict(description="modern two-tier bowl, striped pitch, full house", sport="soccer",
@@ -88,6 +106,8 @@ def validate(r):
     g = r.get("goals")
     if g is not None and g.get("sport", sport) not in G.GOALS:
         p.append("goals must be one of %s (or null)" % ", ".join(G.GOALS))
+    if r.get("look", "broadcast_day") not in LOOKS:
+        p.append("look must be one of %s" % ", ".join(LOOKS))
     if r.get("touchline") is not None and st is None:
         p.append("the touchline needs a stadium (placements use its dugouts)")
     return p
@@ -134,6 +154,7 @@ def build(r, out):
         files["touchline_props"] = os.path.join(out, "touchline_props.glb")
         PS.props_glb(files["touchline_props"])
         info["touchline_people"] = len(tl)
+    info["look"] = dict(LOOKS[r.get("look", "broadcast_day")], name=r.get("look", "broadcast_day"))
     man = dict(copy.deepcopy(r), built={k: os.path.basename(v) for k, v in files.items()}, info=info, version="11.41")
     files["environment.json"] = os.path.join(out, META)
     json.dump(man, open(files["environment.json"], "w"), indent=1, default=str)

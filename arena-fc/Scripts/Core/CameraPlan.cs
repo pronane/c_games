@@ -23,6 +23,12 @@ public struct CameraPlan
 
 public static class BroadcastPlan
 {
+    /// <summary>Default broadcast camera: metres up, metres back from the play, lens (degrees).  Statics so the
+    /// GPU look runs can try eFootball's angle (--qa-cam-h / --qa-cam-back / --qa-cam-fov, #733).</summary>
+    /// #733 (A40, 6 Dec): 16.5 m up, 42 m back, 23 degrees - the far touchline at 15% down the frame with the stands
+    /// above it (eFootball 27: 15.5%), players 4.0% of the frame (3.6-4.4%), colourfulness 49 (48).  The old 24 m /
+    /// 34 m / 26 degree shot looked down at a frame full of grass.
+    public static float BroadcastHeight = 16.5f, BroadcastBack = 42f, BroadcastFov = 23f;
     public const int ModeCount = 7;
 
     public static string ModeName(int mode) => mode switch
@@ -41,10 +47,26 @@ public static class BroadcastPlan
 
     /// <summary>Weighted midpoint of the ball and the controlled player.  The
     /// renderer keeps this in a dead zone instead of chasing it every frame.</summary>
-    public static Vector3 Focus(Vector3 ball, Vector3 player)
+    public static Vector3 Focus(Vector3 ball, Vector3 player) => Focus(ball, player, Vector3.Zero);
+
+    /// <summary>How much the ball alone should own the shot (0..1, #758 "camera not following the ball into the
+    /// goal"): a hard-struck ball (12 -> 22 m/s) or a ball in and around a penalty area (inside 20 m of a goal
+    /// line, fully inside 12 m).</summary>
+    public static float BallUrgency(Vector3 ball, Vector3 ballVel)
     {
+        float speed = new Vector2(ballVel.X, ballVel.Z).Length();
+        float struck = Mx.Clamp((speed - 12f) / 10f, 0f, 1f);
+        float nearGoal = Mx.Clamp((MathF.Abs(ball.X) - (Mx.HalfLength - 20f)) / 8f, 0f, 1f);
+        return MathF.Max(struck, nearGoal);
+    }
+
+    /// <summary>Weighted midpoint of the ball and the controlled player (55/45), sliding to the ball itself as
+    /// <see cref="BallUrgency"/> rises - a shot and the ball in the net stay in frame.</summary>
+    public static Vector3 Focus(Vector3 ball, Vector3 player, Vector3 ballVel)
+    {
+        float playerW = .45f * (1f - BallUrgency(ball, ballVel));
         Vector3 focus = Vector3.Lerp(new Vector3(ball.X, 0f, ball.Z),
-                                     new Vector3(player.X, 0f, player.Z), .45f);
+                                     new Vector3(player.X, 0f, player.Z), playerW);
         return ClampPitch(focus, 4f, 4f);
     }
 
@@ -54,13 +76,19 @@ public static class BroadcastPlan
     /// move the camera at all; a breakaway eases toward the desired focus but keeps
     /// it one dead-zone radius behind so the shot never snaps.</summary>
     public static Vector3 AdvanceFocus(Vector3 previous, Vector3 desired, float dt, int mode)
+        => AdvanceFocus(previous, desired, dt, mode, 0f);
+
+    /// <summary>As above; with ball urgency the dead zone shrinks (3.5 -> 1.5 m) and the camera catches up
+    /// faster (1.8 -> 5/s), so it follows a shot instead of drifting after it.</summary>
+    public static Vector3 AdvanceFocus(Vector3 previous, Vector3 desired, float dt, int mode, float urgency)
     {
-        float dead = FocusDeadzone(mode);
+        urgency = Mx.Clamp(urgency, 0f, 1f);
+        float dead = FocusDeadzone(mode) * (1f - .57f * urgency);
         Vector3 delta = desired - previous;
         float d = delta.Length();
         if (d <= dead || d < 1e-5f) return previous;
         Vector3 destination = previous + delta * ((d - dead) / d);
-        float rate = mode == 4 ? 1.1f : 1.8f;
+        float rate = (mode == 4 ? 1.1f : 1.8f) + 3.2f * urgency;
         float k = 1f - MathF.Exp(-dt * rate);
         return Vector3.Lerp(previous, destination, k);
     }
@@ -126,12 +154,19 @@ public static class BroadcastPlan
                 fov = 45f;
                 break;
             default: // default broadcast: closer active-play framing, stable and facing-independent
-                // #369: 16 m up and 23 m back (~27.6 m from the play, was 22 m / 32 m, ~38 m):
-                // a player at the focus is ~8% of the frame height, FC-broadcast-like,
-                // while a third of the pitch width stays in view.
-                target = ClampPitch(new Vector3(focus.X - 3f, 16f, focus.Z + 23f), 14f, 22f);
+                // FC-style telephoto broadcast (GPU run 5 Dec): 24 m up and 34 m back (~42 m from
+                // the play) on a 28 degree lens.  The old 27.6 m / 45 degree shot drew a focus player
+                // ~5% of the frame and the rest at 2.6% (median); the longer lens keeps about the
+                // same pitch in view but flattens perspective, so players across the shot are near
+                // FC 25's ~8% and far ones no longer shrink to specks.
+                // The camera never goes past 20 m beyond the touchline: the Sprite Forge bowls'
+                // roofs start ~24 m out (19 m up), so play on the near touchline brings it closer
+                // and steeper, as a gantry camera would, instead of looking down through the roof.
+                target = ClampPitch(new Vector3(focus.X - 4.5f, BroadcastHeight, focus.Z + BroadcastBack), 14f, 20f);
                 look = ClampPitch(new Vector3(focus.X, 1.2f, focus.Z), 2f, 2f);
-                fov = 45f + adaptiveWiden;
+                // #733: eFootball's players measure 3.6% of frame height (#732, 1280 px, all players on the grass),
+                // ours 3.1% on the 28 degree lens; 24 degrees measured 4.2% on the GPU (5 Dec): 26 degrees
+                fov = BroadcastFov + adaptiveWiden * .6f;
                 break;
         }
         // Looking straight down its own up axis is degenerate; the tactical mode

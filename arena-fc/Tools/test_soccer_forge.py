@@ -63,8 +63,8 @@ def main():
         import soccer_motions as SM
         check("motion library validates", SM.validate() == [], str(SM.validate()))
         nmz = len(SM.MESHY_CLIPS)          # v11.42: Meshy Text to Motion clips (161 when sprite_forge has them all)
-        check("333 soccer clips (71 + 15 Sprite Forge field-sport + 19 CMU + 56 SkillCorner + 25 own match video + 126 SoccerTrack + 21 100STYLE) + %d Meshy" % nmz,
-              len(SM.ALL_CLIPS) == 333 + nmz and nmz in (0, 161), str(len(SM.ALL_CLIPS)))
+        check("458 soccer clips (71 + 15 Sprite Forge field-sport + 19 CMU + 176 SkillCorner (84 desktop-only) + 25 own match video + 126 SoccerTrack + 21 100STYLE + 5 Pexels) + %d Meshy" % nmz,
+              len(SM.ALL_CLIPS) == 458 + nmz and nmz in (0, 161), str(len(SM.ALL_CLIPS)))
         check("98 action aliases + one per Meshy move without an action (%d)" % (len(SM.ACTION_ALIASES) - 98),
               len(SM.BASE_ACTIONS) == 98 and len(SM.ACTION_ALIASES) == 98 + len(SM.MESHY_NEW_ACTIONS)
               and all(SM.ACTION_ALIASES[a].startswith("soccer_mz_") for a in SM.MESHY_NEW_ACTIONS),
@@ -124,12 +124,20 @@ def main():
         arena = json.load(open(os.path.join(ROOT, "Data", "rig_default.json")))
         arena_bones = [b["n"] for b in arena["bones"]]
         check("GLB skeleton is Arena's 18 bones", joints == arena_bones, str(joints))
-        anims = [a["name"] for a in j.get("animations", [])]
-        check("GLB carries 354 clips (333 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
-              len(anims) in (354, 354 + 161), str(len(anims)))
+        # The clips live in their own file (#557), shared by the desktop and web models.
+        clips = os.path.join(ROOT, "Data", "models", "soccer_clips.glb")
+        check("soccer_clips.glb exists and the model carries no clips of its own",
+              os.path.isfile(clips) and not j.get("animations"))
+        jc = read_glb(clips)[0] if os.path.isfile(clips) else {"animations": [], "nodes": [], "skins": [{"joints": []}]}
+        cnames = [n.get("name", "?") for n in jc["nodes"]]
+        check("the clips file has the model's skeleton (same joint names, no meshes)",
+              [cnames[i] for i in jc["skins"][0]["joints"]] == joints and not jc.get("meshes"))
+        anims = [a["name"] for a in jc.get("animations", [])]
+        check("the clips file carries 479 clips (458 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
+              len(anims) in (479, 479 + 161), str(len(anims)))
         check("every clip animates every bone",
-              all(len(a["channels"]) >= 18 for a in j["animations"]),
-              str(min(len(a["channels"]) for a in j["animations"])))
+              bool(anims) and all(len(a["channels"]) >= 18 for a in jc["animations"]),
+              str(min((len(a["channels"]) for a in jc["animations"]), default=0)))
         # Realistic look (ported from #133): the MakeHuman squad's identities, one mesh node per
         # part ("v0_body", "v0_jersey" ...), on Arena's 18 bones; kit slots flat (tinted per club),
         # skin / eye / hair atlases embedded.
@@ -196,7 +204,7 @@ def main():
         check("rig JSON bakes the clip keyframes", "clips" in d)
         if "clips" in d:
             clips = d["clips"]
-            check("baked clips cover the manifest", set(clips) == set(man["clips"]) if "man" in dir() else len(clips) == 333)
+            check("baked clips cover the manifest", set(clips) == set(man["clips"]) if "man" in dir() else len(clips) == 458)
             loco = ("soccer_idle", "soccer_walk", "soccer_jog", "soccer_run",
                     "soccer_sprint", "soccer_dribble", "soccer_run_ball")
             check("baked locomotion clips loop",
@@ -348,6 +356,20 @@ def main():
     # Phase 3.9: ML blend weights.
     check("C# blend learner", "BlendLearner" in open(os.path.join(ROOT, "Scripts", "Core", "BlendLearner.cs")).read())
     check("builder exists", os.path.isfile(os.path.join(ROOT, "Tools", "build_soccer_player.py")))
+
+    # 7 Dec: identities built at other heights bent their arms, neck and torso away from the shared skeleton's joints
+    # ("arms unusually long or awkward when running").  Every identity's bend points must sit on v0's (sforge.refit).
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "..", "sprite_forge"))
+        from sforge import refit as RF
+        from sforge.glbpack import read_glb as _rg
+        jj, bb = _rg(os.path.join(ROOT, "Data", "models", "soccer_player.glb"))
+        rings, _, _, _ = RF.measure(jj, bb)
+        worst = {k: max(RF.offsets_cm(v, rings["v0"]).values() or [0]) for k, v in rings.items()}
+        bad = {k: round(v, 1) for k, v in worst.items() if v > 3.5}
+        check("every identity's joints sit within 3.5 cm of v0's (no stretched limbs when animated)", not bad, str(bad))
+    except ImportError as e:
+        print("  SKIP  identity joint-fit check (%s)" % e)
 
     print("\nRESULT: %d passed, %d failed" % (PASS, FAIL))
     return 0 if FAIL == 0 else 1

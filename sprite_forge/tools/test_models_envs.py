@@ -60,6 +60,20 @@ try:
     except PermissionError as x:
         check("rohr" in str(x), "pack refuses that model")
     check(MDL.validate_model(dict(task="nope", version="x")) and True, "bad task / version rejected")
+    # an LMM1 file (Arena FC #385): trained_on comes from its own header
+    import struct
+    def lmm_file(path, sources):
+        h = json.dumps({"format": "LMM1", "networks": [], "features": 24, "pose": 114, "trained_on": sources}).encode()
+        open(path, "wb").write(b"LMM1" + struct.pack("<I", len(h)) + h)
+        return path
+    n, meta, lic2 = MDL.from_lmm(lmm_file(os.path.join(tmp, "lmm_v1.bin"), ["cmu", "skillcorner", "soccertrack", "veo",
+                                                                          "100style", "sprite_forge_procedural"]))
+    check(n == "lmm_v1" and meta["task"] == "motion_matching" and len(meta["trained_on"]) == 6
+          and not MDL.validate_model(meta), "an LMM1 file on training-allowed data validates (%s)" % MDL.validate_model(meta))
+    _, meta2, _ = MDL.from_lmm(lmm_file(os.path.join(tmp, "lmm_v2.bin"), ["cmu", "pexels", "rohr"]))
+    probs2 = MDL.validate_model(meta2)
+    check(any("Pexels" in p for p in probs2) and any("rohr" in p for p in probs2),
+          "an LMM1 file trained on Pexels or unknown data is refused (%s)" % probs2)
 
     # ---- environments
     for n, r in E.PRESETS.items():
@@ -70,6 +84,10 @@ try:
     check(E.validate(dict(sport="soccer", stadium=dict(preset="nope"))), "unknown stadium preset rejected")
     check(any("turf" in p for p in E.validate(dict(sport="aussie_rules", stadium=None, pitch={}))), "no turf for Aussie rules")
     check(any("touchline" in p for p in E.validate(dict(sport="soccer", stadium=None, touchline={}))), "touchline needs a stadium")
+    check(any("look" in p for p in E.validate(dict(sport="soccer", stadium=None, look="sepia"))), "unknown look rejected")
+    bd = E.LOOKS["broadcast_day"]
+    check(bd["fog"] is False and bd["grass"][1] - bd["grass"][2] > .15 and bd["saturation"] < 1,
+          "broadcast_day look: no day fog, yellow-green grass, a calmer grade (Arena #735)")
     out = os.path.join(tmp, "built")
     files = E.build(E.load(lib, "soccer_ground"), out)
     want = {"stadium", "seats", "pitch", "crowd", "adboards", "goals", "touchline", "touchline_props", "environment.json"}

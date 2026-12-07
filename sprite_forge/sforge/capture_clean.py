@@ -32,6 +32,8 @@ SCALP_SPREAD = 2.0              # ... nor one within this many times the materia
 
 def _lab(rgb):
     import cv2
+    if len(rgb) == 0:                    # nothing selected (v11.50: a photo-only capture can leave a band empty)
+        return np.zeros((0, 3), np.float32)
     return cv2.cvtColor(np.clip(rgb, 0, 255).astype(np.uint8)[None], cv2.COLOR_RGB2LAB)[0].astype(np.float32)
 
 

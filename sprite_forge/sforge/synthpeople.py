@@ -1,0 +1,610 @@
+"""Synthetic people for game characters (v11.49): AI-generated faces and bodies, licence-clean, no real likeness.
+
+Real scans need real people (consent, likeness rights, travel).  A text-to-image model can make as many
+believable adults as a squad needs, none of whom exist.  This module holds everything but the GPU part:
+
+  sample(n, seed)        -> people: age, build, skin tone, hair, facial hair, eye colour, height (a squad's spread)
+  prompts(person)        -> two prompts per person: a front head-and-shoulders portrait (the face fit and face
+                            texture) and a front full-body photo in a relaxed A-pose on a plain studio backdrop
+                            (`forge.py capture PHOTO`: body shape and the body / kit-free skin texture)
+  provenance(person,...) -> the licence record each image carries into the library
+
+and `generate(people, out_dir)` runs the model (diffusers; needs a CUDA GPU - tools/gen_synthpeople.py on a pod).
+
+Rules (owner, 5 Dec 2026):
+  * no names, no "looks like", no team / club / nationality-team words in a prompt - the people are invented,
+    so no real player's likeness can be asked for; `check_prompt` refuses a prompt that breaks this
+  * adults only (20-35)
+  * the model must allow commercial use and be downloadable without a personal token: MODEL below is Stability
+    AI's SDXL base 1.0 (CreativeML Open RAIL++-M: royalty-free use and distribution, the licensor claims no rights
+    in the outputs; its use restrictions - harm, harassment, deception - don't touch game faces).  FLUX.1-schnell
+    (Apache-2.0) is better at skin but gated behind a Hugging Face login, so it is not the default.
+  * the images are synthetic and ours: `ml_training: yes`, `redistribution: yes` in the record
+
+Downstream: the portrait goes through sforge.capture_face's landmark fit onto MakeHuman's face sliders, and its
+pixels are projected into the head's UV atlas; the full-body photo through `forge.py capture PHOTO`.  The squad
+identities that come out are tailored and shaded like the others (tailor, skinshade, haircards).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import random
+import re
+
+MODEL = "stabilityai/stable-diffusion-xl-base-1.0"
+MODEL_LICENCE = "CreativeML Open RAIL++-M"
+MODEL_URL = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0"
+
+# Fitzpatrick-like spread of skin tones, described plainly (the model follows tone words better than scales)
+SKIN = ["very fair", "fair", "light olive", "olive", "light brown", "brown", "dark brown", "deep dark brown"]
+HAIR_STYLE = ["short crop", "buzz cut", "short textured", "skin fade with short top", "curly short", "afro",
+              "slicked back short", "tied back long", "cornrows", "shaved head"]
+HAIR_COLOUR = ["black", "dark brown", "brown", "light brown", "dark blond", "blond", "auburn", "red"]
+FACIAL_HAIR = ["clean shaven", "clean shaven", "light stubble", "stubble", "short beard", "trimmed moustache"]
+EYES = ["brown", "dark brown", "hazel", "green", "blue", "grey"]
+BUILD = ["lean", "athletic", "muscular", "stocky", "tall and slim"]
+
+# words a prompt may never carry: a real person / team / brand could be asked for through them
+_BANNED = re.compile(r"\b(look(s|ing)? like|resembl\w*|lookalike|celebrit\w*|famous|ronaldo|messi|mbapp\w*|haaland|"
+                     r"real madrid|barcelona|bayern|united|city|fc\b|fifa|ea sports|nike|adidas|puma|premier league|"
+                     r"national team|portrait of [A-Z])", re.I)
+
+NEGATIVE = ("cartoon, painting, illustration, 3d render, cgi, anime, deformed, extra fingers, text, watermark, logo, "
+            "jewellery, glasses, hat, sunglasses, makeup, child, teenager, blurry, harsh shadows, tilted head")
+
+
+def sample(n, seed=0):
+    """n invented adults with a squad-like spread (heights 1.70-1.95 m, every skin tone represented)."""
+    rnd = random.Random(seed)
+    people = []
+    for i in range(n):
+        skin = SKIN[i % len(SKIN)] if n >= len(SKIN) else rnd.choice(SKIN)
+        dark = SKIN.index(skin) >= 4
+        style = rnd.choice(HAIR_STYLE)
+        colour = "black" if dark and rnd.random() < .85 else rnd.choice(HAIR_COLOUR)
+        people.append({
+            "id": "sp%03d" % i, "seed": rnd.randrange(1 << 31),
+            "age": rnd.randint(20, 35), "skin": skin, "build": rnd.choice(BUILD),
+            "hair": "shaved head" if style == "shaved head" else "%s %s hair" % (colour, style),
+            "facial_hair": rnd.choice(FACIAL_HAIR),
+            "eyes": rnd.choice(EYES[:3]) if dark else rnd.choice(EYES),
+            "height_m": round(rnd.uniform(1.70, 1.95), 2),
+        })
+    return people
+
+
+def check_prompt(p):
+    """Raise if a prompt could ask for a real person, a team or a brand."""
+    m = _BANNED.search(p)
+    if m:
+        raise ValueError("synthpeople: prompt names something real (%r): %s" % (m.group(0), p))
+    return p
+
+
+def prompts(person):
+    """{'portrait': ..., 'body': ...} for one invented person."""
+    who = ("a %d year old man, %s skin, %s, %s, %s eyes, %s build" %
+           (person["age"], person["skin"], person["hair"], person["facial_hair"], person["eyes"], person["build"]))
+    # SDXL's text encoders read 77 tokens: the face-critical words come first, the styling last (the first batch
+    # lost "85mm lens, high detail" off the end)
+    portrait = ("front view head and shoulders photo of %s, looking straight at the camera, neutral expression, "
+                "mouth closed, natural skin texture, soft even studio light, plain grey background" % who)
+    body = ("full body studio photograph of %s, standing upright facing the camera, arms slightly away from the body, "
+            "feet shoulder width apart, plain fitted dark t-shirt and shorts, barefoot, plain light grey background, "
+            "even soft lighting, whole body in frame from head to feet, sharp focus" % who)
+    return {"portrait": check_prompt(portrait), "body": check_prompt(body)}
+
+
+def provenance(person, kind, prompt, width, height, steps, guidance, sha256=None):
+    """The library licence record of one generated image."""
+    return {
+        "source": "synthetic", "generator": MODEL, "generator_licence": MODEL_LICENCE, "generator_url": MODEL_URL,
+        "person": person["id"], "kind": kind, "seed": person["seed"], "prompt": prompt, "negative": NEGATIVE,
+        "size": [width, height], "steps": steps, "guidance": guidance, "sha256": sha256,
+        "likeness": "none - an invented adult; the prompt names no real person, team or brand",
+        "commercial": "yes", "redistribution": "yes", "ml_training": "yes",
+    }
+
+
+def generate(people, out_dir, steps=40, guidance=6.0, kinds=("portrait", "body"), log=print):
+    """Run SDXL on a CUDA GPU: out_dir/<id>_<kind>.png plus <id>_<kind>.json (provenance). Needs torch + diffusers."""
+    import torch
+    from diffusers import StableDiffusionXLPipeline
+
+    pipe = StableDiffusionXLPipeline.from_pretrained(MODEL, torch_dtype=torch.float16, variant="fp16",
+                                                     use_safetensors=True).to("cuda")
+    os.makedirs(out_dir, exist_ok=True)
+    size = {"portrait": (896, 1152), "body": (768, 1344)}
+    for p in people:
+        pr = prompts(p)
+        for k in kinds:
+            w, h = size[k]
+            g = torch.Generator("cuda").manual_seed(p["seed"] + (0 if k == "portrait" else 1))
+            img = pipe(pr[k], negative_prompt=NEGATIVE, width=w, height=h, num_inference_steps=steps,
+                       guidance_scale=guidance, generator=g).images[0]
+            path = os.path.join(out_dir, "%s_%s.png" % (p["id"], k))
+            img.save(path)
+            sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+            with open(path[:-4] + ".json", "w") as f:
+                json.dump(provenance(p, k, pr[k], w, h, steps, guidance, sha), f, indent=1)
+            log("  %s %s" % (p["id"], k))
+    with open(os.path.join(out_dir, "people.json"), "w") as f:
+        json.dump(people, f, indent=1)
+    return out_dir
+
+
+# ------------------------------------------------------------------------------------------------ QA
+# A generated image is used only if it is fit for the fitting step.  Portrait: one face, square to the camera
+# (the landmark fit and the texture projection both assume a front view), mouth closed, big enough.  Body: the
+# whole person in frame and the arms away from the body (crossed arms, hands in pockets and cropped feet were a
+# quarter of the first batch, 5 Dec 2026).
+PORTRAIT_MAX_YAW = .12       # nose-tip offset from the eye midline, in inter-ocular distances (~7 degrees)
+PORTRAIT_MIN_FACE = .22      # face height (forehead to chin) as a share of the image height
+MOUTH_OPEN_MAX = .06         # inner-lip gap / face height
+
+
+MIN_FACE_CHROMA = 12.0       # median per-pixel max-min over the face (0..255); greyscale photos sit near 2-4
+JEWELLERY_SPECK = .03         # share of near-white colourless pixels in an ear/jaw patch
+
+
+def qa_portrait(path):
+    """-> (ok, reasons, numbers) for a generated portrait (MediaPipe Face Landmarker)."""
+    import mediapipe as mp
+    import numpy as np
+    from PIL import Image
+    from .capture_face import _landmarker
+    img = np.ascontiguousarray(np.asarray(Image.open(path).convert("RGB")))
+    h, w = img.shape[:2]
+    res = _landmarker().detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=img))
+    if not res.face_landmarks:
+        return False, ["no face found"], {}
+    P = np.array([[q.x * w, q.y * h] for q in res.face_landmarks[0]])
+    eye_l, eye_r = P[[33, 133]].mean(0), P[[362, 263]].mean(0)
+    io = float(np.linalg.norm(eye_r - eye_l))
+    mid = (eye_l + eye_r) / 2
+    yaw = float((P[1][0] - mid[0]) / max(io, 1e-6))                      # landmark 1: nose tip
+    face_h = float(P[152][1] - P[10][1])                                  # chin - forehead
+    mouth = float(abs(P[14][1] - P[13][1]) / max(face_h, 1e-6))           # inner lips
+    roll = float(np.degrees(np.arctan2(eye_r[1] - eye_l[1], eye_r[0] - eye_l[0])))
+    n = {"yaw": round(yaw, 3), "roll_deg": round(roll, 1), "face_frac": round(face_h / h, 3), "mouth": round(mouth, 3),
+         "centre_x": round(float(mid[0] / w), 3)}
+    why = []
+    if abs(yaw) > PORTRAIT_MAX_YAW:
+        why.append("head turned (yaw %.2f)" % yaw)
+    if abs(roll) > 6:
+        why.append("head tilted (%.0f deg)" % roll)
+    if face_h / h < PORTRAIT_MIN_FACE:
+        why.append("face too small (%.2f of the image)" % (face_h / h))
+    if mouth > MOUTH_OPEN_MAX:
+        why.append("mouth open")
+    if not .3 < mid[0] / w < .7:
+        why.append("face off centre")
+    # #736: SDXL now and then returns a black-and-white "studio portrait" - the face carries no colour
+    x0, y0 = P.min(0).astype(int); x1, y1 = P.max(0).astype(int)
+    face = img[max(y0, 0):max(y1, 1), max(x0, 0):max(x1, 1)].reshape(-1, 3).astype(float)
+    if len(face):
+        chroma = float(np.median(face.max(1) - face.min(1)))
+        n["face_chroma"] = round(chroma, 1)
+        if chroma < MIN_FACE_CHROMA:
+            why.append("black and white (face chroma %.0f)" % chroma)
+        # earrings / piercings: small, very bright, colourless specks beside the jaw and ears
+        skin_v = float(np.median(face.max(1)))
+        border = np.concatenate([img[:8].reshape(-1, 3), img[:, :8].reshape(-1, 3), img[:, -8:].reshape(-1, 3)]).astype(float)
+        bg = np.median(border, 0)                                  # the studio backdrop is bright and grey too
+        for lm in (234, 454, 132, 361):                          # face sides at the ears and the jaw
+            cx, cy = P[lm].astype(int)
+            r = max(4, int(io * .35))
+            patch = img[max(cy - r, 0):cy + r, max(cx - r, 0):cx + r].reshape(-1, 3).astype(float)
+            if not len(patch):
+                continue
+            spec = ((patch.max(1) > max(245, skin_v + 90)) & (patch.max(1) - patch.min(1) < 25)
+                    & (np.abs(patch - bg).max(1) > 30))
+            if spec.mean() > JEWELLERY_SPECK:
+                why.append("jewellery or piercing near the ear/jaw")
+                break
+    return not why, why, n
+
+
+def qa_body(path):
+    """-> (ok, reasons, numbers) for a generated full-body photo (MediaPipe Pose Landmarker)."""
+    import mediapipe as mp
+    import numpy as np
+    from PIL import Image
+    from mediapipe.tasks import python as mpt
+    from mediapipe.tasks.python import vision
+    from .capture_track import model, L_SH, R_SH, L_WR, R_WR, L_HIP, R_HIP, L_AN, R_AN, NOSE, L_EL, R_EL
+    img = np.ascontiguousarray(np.asarray(Image.open(path).convert("RGB")))
+    h, w = img.shape[:2]
+    o = vision.PoseLandmarkerOptions(base_options=mpt.BaseOptions(model_asset_path=model("pose_landmarker_heavy.task")),
+                                     running_mode=vision.RunningMode.IMAGE, num_poses=1)
+    res = vision.PoseLandmarker.create_from_options(o).detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=img))
+    if not res.pose_landmarks:
+        return False, ["no person found"], {}
+    L = res.pose_landmarks[0]
+    P = np.array([[q.x * w, q.y * h] for q in L])
+    vis = np.array([getattr(q, "visibility", 1.0) or 0.0 for q in L])
+    inside = np.array([(q.x > .01) and (q.x < .99) and (q.y > .005) and (q.y < .995) for q in L])
+    key = [NOSE, L_SH, R_SH, L_EL, R_EL, L_WR, R_WR, L_HIP, R_HIP, L_AN, R_AN]
+    sh_w = float(abs(P[L_SH][0] - P[R_SH][0]))
+    torso_l, torso_r = min(P[L_SH][0], P[R_SH][0], P[L_HIP][0], P[R_HIP][0]), max(P[L_SH][0], P[R_SH][0], P[L_HIP][0], P[R_HIP][0])
+    # a wrist on its own side, clear of the torso; crossed arms put a wrist across the midline
+    mid_x = (P[L_SH][0] + P[R_SH][0]) / 2
+    side_l, side_r = np.sign(P[L_SH][0] - mid_x), np.sign(P[R_SH][0] - mid_x)
+    crossed = np.sign(P[L_WR][0] - mid_x) != side_l or np.sign(P[R_WR][0] - mid_x) != side_r
+    clear = min(abs(P[L_WR][0] - (torso_r if side_l > 0 else torso_l)) * (1 if (P[L_WR][0] - mid_x) * side_l > abs(torso_r - mid_x) * .95 else 0),
+                abs(P[R_WR][0] - (torso_r if side_r > 0 else torso_l)) * (1 if (P[R_WR][0] - mid_x) * side_r > abs(torso_r - mid_x) * .95 else 0))
+    height = float(max(P[L_AN][1], P[R_AN][1]) - P[NOSE][1])
+    n = {"height_frac": round(height / h, 3), "min_visibility": round(float(vis[key].min()), 2),
+         "wrist_clearance_sh": round(float(clear / max(sh_w, 1e-6)), 3), "crossed": bool(crossed)}
+    why = []
+    if not inside[key].all() or vis[[L_AN, R_AN]].min() < .5:
+        why.append("body cut off by the frame")
+    if crossed:
+        why.append("arms crossed")
+    elif clear <= 0:
+        why.append("hands on or against the body (pockets, hips)")
+    if height / h < .55:
+        why.append("person too small in the frame")
+    return not why, why, n
+
+
+# ------------------------------------------------------------------------------------------------ build (v11.50)
+PAINT_HULL_GROW = .14     # the portrait's paint reaches 14% past the landmark hull: cheeks and jaw sides, not the hair
+
+
+def face_closeup(P, F, fuv, J, W, bi, tex, path, yaws=(0, 30), size=(420, 520)):
+    """Head-only unlit renders (front and three-quarter) side by side: the look QA of a built face."""
+    import numpy as np
+    from PIL import Image
+    from . import capture_texture as CT
+    hv = np.isin(J[:, 0], [bi[b] for b in ("head", "neck01") if b in bi]) & (W[:, 0] > 0.5)
+    keep = hv[F].all(1)
+    Fh, fuvh = F[keep], fuv[keep]
+    used = np.unique(Fh)
+    remap = -np.ones(len(P), int); remap[used] = np.arange(len(used))
+    ims = [Image.fromarray(CT.render(P[used], remap[Fh], fuvh, tex, y, size=size)[0]) for y in yaws]
+    out = Image.new("RGB", (size[0] * len(ims), size[1]))
+    for i, im in enumerate(ims):
+        out.paste(im, (i * size[0], 0))
+    out.save(path)
+    return path
+
+
+def build(body_photo, portrait, out_root, name, height_m=1.80, tex_res=2048, face_lam=None, bake_res=1024, log=print):
+    """One synthetic person -> a rigged, textured MakeHuman character (GLB / FBX / OBJ, like `forge.py capture`):
+      1 body     the full-body photo through capture PHOTO's fit (silhouette, depth from the priors)
+      2 face     MakeHuman's face sliders from the portrait's 468 landmarks (capture_face.fit_face_photo)
+      3 texture  baked from the body photo, then the portrait painted onto the face (capture_face.paint_photo)
+    -> report dict (fit IoU, face landmark error before / after, painted texels, files)."""
+    import json
+    import os
+    from . import capture_photo as CP, capture_track as CTR, capture_texture as CT, capture_export as CE, capture as CAP
+    from . import capture_face as CFA
+    d = os.path.join(out_root, name)
+    CTR.track(body_photo, d, log=log)
+    f = CP.PhotoFitter(d, height_m=height_m, log=log)
+    f.set_gender(1.0)
+    res = f.fit_photo()
+    face = CFA.fit_face_photo(f, portrait, log=log, **({"lam": face_lam} if face_lam is not None else {}))
+    # the body photo's bake needs ~30 GB at 2048 (several float copies of the atlas per step) and the body photo has
+    # ~1K of real detail anyway: bake at bake_res, upscale, and paint the portrait onto the face at tex_res
+    br = min(bake_res, tex_res)
+    tex, cov, st = CT.bake(f, frames=f.frames, res=br, power=2.0, min_facing=0.35, log=log)
+    tex = CP.fill_unseen(f, tex, cov, br, log=log)
+    if br != tex_res:
+        import numpy as _np
+        from PIL import Image as _Im
+        tex = _np.asarray(_Im.fromarray(tex.astype(_np.uint8)).resize((tex_res, tex_res), _Im.LANCZOS))
+    painted = None
+    if face is not None:
+        tex, painted = CFA.paint_photo(f, tex, None, portrait, log=log, hull_grow=PAINT_HULL_GROW, flat_base=True)
+    sh = f.bm.shape(f.mac, f.sl, height_m)
+    Pst, _, _ = sh.pose(f.dirs)
+    outd = os.path.join(d, "out")
+    files = CE.export(sh, Pst, tex, outd, name, log=log, extras={"capture": dict(
+        source="synthetic", body_photo=os.path.basename(body_photo), portrait=os.path.basename(portrait),
+        macros=f.mac, sliders=f.sl, height_m=height_m)})
+    CAP.turntable(Pst, f.bm.F, f.bm.fuv, tex, os.path.join(outd, name + "_turntable.jpg"))
+    face_closeup(Pst, f.bm.F, f.bm.fuv, f.bm.J, f.bm.W, f.bm.bi, tex, os.path.join(outd, name + "_face.jpg"))
+    rep = dict(name=name, fit_iou=res["iou"], face=face and {k: face[k] for k in ("err_pct_before", "err_pct_after")},
+               painted=painted, files={k: (os.path.basename(v) if isinstance(v, str) else None)
+                                        for k, v in files.items() if k != "rig"})
+    json.dump(rep, open(os.path.join(outd, "report.json"), "w"), indent=1, default=float)
+    return rep
+
+
+# ------------------------------------------------------------------------------------------------ squad (v11.51)
+# A built synthetic person -> a squad identity of a game's squad GLB (Arena FC / Gaelic Football 3D take their players
+# from one). The squad's MakeHuman bodies share MakeHuman's mesh: the template's body vertices are MakeHuman's own
+# (plus UV-seam copies) with glTF UVs = (u, 1 - v), so each one is matched to its MakeHuman vertex by UV and moved to
+# the person's fitted shape. Eyes, lashes and the hair shells follow the displacement of their nearest skin vertex.
+# The template's brow strips are dropped: the portrait painted the person's own brows.
+# Skin: the template's clean atlas (hands, torso, no clothes) colour-matched to the person, with the photographed face
+# blended in over the front of the head; the body photo's atlas carries the T-shirt and the backdrop round the scalp.
+HAIR_TEMPLATE = {"short": "v0", "textured": "v1", "fade": "v1", "slicked": "v0", "curly": "v6", "afro": "v6",
+                 "buzz": "v4", "shaved": "v4", "cornrows": "v4", "tied": "v3"}
+SKIN_BASE = "v0"            # the fairest squad skin: every tone is reached by darkening it (brightening a dark one clips)
+FACE_BLEND_BAND = .03
+SKIN_HUE_GAIN = .08          # the tint's channels stay within 8% of its mean gain
+EYE_MATERIAL = {"brown": "eyes_brown", "dark brown": "eyes_brown", "hazel": "eyes_brownlight", "green": "eyes_green",
+                "blue": "eyes_blue", "grey": "eyes_grey"}
+HAIR_RGB = {"black": (22, 18, 16), "dark brown": (45, 32, 24), "brown": (70, 48, 32), "light brown": (100, 72, 48),
+            "dark blond": (125, 98, 66), "blond": (170, 140, 95), "auburn": (110, 55, 32), "red": (140, 60, 30)}
+DROP_PARTS = ("brows", "beard", "facialhair")      # painted from the portrait instead (prefixes)
+
+
+def hair_rgb_from_portrait(portrait):
+    """the hair colour the portrait actually shows (the prompt's words are a request the model may not follow):
+    the median of a band above the forehead landmark, the middle 60% of the face's width; None for a bald head
+    (the band is then the skin's colour)"""
+    import numpy as np
+    from PIL import Image
+    from .capture_face import portrait_landmarks
+    lm = portrait_landmarks(portrait)
+    if lm is None:
+        return None
+    P = lm[0]
+    img = np.asarray(Image.open(portrait).convert("RGB")).astype(float)
+    fw = np.ptp(P[:468, 0]); fh = P[152, 1] - P[10, 1]
+    cx = P[:468, 0].mean(); top = P[10, 1]
+    y0, y1 = int(max(0, top - .22 * fh)), int(max(1, top - .06 * fh))
+    x0, x1 = int(cx - .3 * fw), int(cx + .3 * fw)
+    band = img[y0:y1, x0:x1].reshape(-1, 3)
+    cheek = img[int(P[50, 1]) - 4:int(P[50, 1]) + 4, int(P[50, 0]) - 4:int(P[50, 0]) + 4].reshape(-1, 3)
+    if not len(band) or not len(cheek):
+        return None
+    hair, skin = np.median(band, 0), np.median(cheek, 0)
+    if np.linalg.norm(hair - skin) < 40:                  # the band is skin: shaved / bald
+        return None
+    return tuple(int(v) for v in hair)
+
+
+def template_for(person):
+    """the squad identity whose hair is closest to the person's (the shell the hair cards grow from)"""
+    h = person["hair"]
+    for k, v in HAIR_TEMPLATE.items():
+        if k in h:
+            return v
+    return "v0"
+
+
+def _shape_of(glb):
+    """the fitted MakeHuman shape a build wrote (macros, sliders, height in the GLB's asset extras) -> Shape"""
+    from .capture_body import BodyModel
+    from .glbpack import read_glb
+    cap = read_glb(glb)[0]["asset"]["extras"]["capture"]
+    bm = BodyModel()
+    return bm, bm.shape(cap["macros"], cap["sliders"], cap["height_m"])
+
+
+def _uv_match(UV_tpl, bm):
+    """template body vertex -> MakeHuman vertex, by UV (glTF v = 1 - OBJ v); -> (index, max UV distance)"""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    q = UV_tpl.astype(float).copy(); q[:, 1] = 1.0 - q[:, 1]
+    d, i = cKDTree(bm.fuv.reshape(-1, 2)).query(q)
+    return bm.F.reshape(-1)[i], float(d.max())
+
+
+def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
+    """the template's skin atlas tinted to the person, the built atlas's face blended in -> PNG bytes"""
+    import io
+    import numpy as np
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter
+    from .capture_texture import texel_map
+    a = np.asarray(Image.open(io.BytesIO(tpl_png)).convert("RGB")).astype(float)
+    res = res or a.shape[0]
+    b = np.asarray(Image.open(built_png).convert("RGB").resize((res, res), Image.LANCZOS)).astype(float)
+    if a.shape[0] != res:
+        a = np.asarray(Image.fromarray(a.astype(np.uint8)).resize((res, res), Image.LANCZOS)).astype(float)
+    V = shape.V
+    head = np.isin(bm.J[:, 0], [bm.bi[k] for k in ("head",) if k in bm.bi]) & (bm.W[:, 0] > .5)
+    hv = V[head] if head.any() else V
+    # the face: the front of the head, below the brows (eye height + 4 cm), weight per vertex, feathered
+    eye_y = np.percentile(hv[:, 1], 60)
+    zc = np.median(hv[:, 2])
+    w = np.zeros(len(V))
+    # the whole face: up to the hairline (eyes + 6 cm), round to the ears (from 1 cm behind the head's middle)
+    up = np.clip((eye_y + .06 + FACE_BLEND_BAND - V[:, 1]) / FACE_BLEND_BAND, 0, 1)
+    front = np.clip((V[:, 2] - zc + .01) / FACE_BLEND_BAND, 0, 1)
+    w[head] = (up * front)[head]
+    scalp = np.zeros(len(V))
+    scalp[head] = (np.clip((V[:, 1] - (eye_y - .01)) / .02, 0, 1) * (1 - w))[head]      # down the sides to the ears
+    tid, bc = texel_map(bm.F, bm.fuv, res)
+    m = np.zeros((res, res))
+    ok = tid >= 0
+    m[ok] = (bc[ok] * w[bm.F[tid[ok]]]).sum(1)
+    m = gaussian_filter(m, res / 512.0)[..., None]
+    # tint: the template's skin to the person's, matched on the forehead and cheekbones (between 3 cm under the eyes
+    # and 4 cm over them, the front of the head): beards and stubble made the lower face too dark a reference
+    band = np.zeros(len(V))
+    band[head] = (((V[:, 1] > eye_y - .03) & (V[:, 1] < eye_y + .04)) * front)[head]
+    mb = np.zeros((res, res))
+    mb[ok] = (bc[ok] * band[bm.F[tid[ok]]]).sum(1)
+    sel = mb > .8
+    gain = np.clip(np.median(b[sel], 0) / (np.median(a[sel], 0) + 1e-6), .2, 3.0) if sel.sum() > 100 else np.ones(3)
+    # a skin tone is a brightness and a little hue: the base is already skin, so the gain may shift its hue at most
+    # SKIN_HUE_GAIN either way (a grey-lit reference made v9 green-grey: R .78, B 1.21)
+    gain = gain.mean() * np.clip(gain / gain.mean(), 1 - SKIN_HUE_GAIN, 1 + SKIN_HUE_GAIN)
+    base = a * gain
+    # the scalp: the base skin's painted hair is one person's; a shaved head is skin, any other the person's hair colour
+    if person is not None:
+        ms = np.zeros((res, res)); ms[ok] = (bc[ok] * scalp[bm.F[tid[ok]]]).sum(1)
+        ms = gaussian_filter(ms, res / 512.0)[..., None]
+        hair = person.get("hair", "")
+        if "shaved" in hair or "buzz" in hair:
+            col = np.median(b[mb > .8], 0) if (mb > .8).sum() > 100 else np.median(base[sel], 0)
+            if "buzz" in hair:                                     # stubble: the skin a little darker and cooler
+                col = col * np.array([.82, .8, .8])
+        elif person.get("hair_rgb"):
+            col = np.array(person["hair_rgb"], float)
+        else:
+            col = next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair),
+                       np.array(HAIR_RGB["dark brown"], float))
+        lum = base.mean(-1, keepdims=True) / (np.median(base.mean(-1)) + 1e-6)       # keep the base's own shading
+        base = base * (1 - ms) + np.clip(col * (0.85 + 0.3 * (lum - 1)), 0, 255) * ms
+    sel = m[..., 0] > .8
+    out = np.clip(base * (1 - m) + b * m, 0, 255).astype(np.uint8)
+    # JPEG q97, 4:4:4: an opaque skin atlas at a fifth of the PNG's size (games re-encode skins as JPEG anyway)
+    buf = io.BytesIO(); Image.fromarray(out).save(buf, "JPEG", quality=97, subsampling=0)
+    return (buf.getvalue(), "image/jpeg"), dict(gain=gain.round(3).tolist(), face_texels=int(sel.sum()))
+
+
+def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, person=None):
+    """-> ({part: tailor.Part} for new_prefix, {material: dict}, {image key: png}) for tailor.replace_parts"""
+    import io
+    import numpy as np
+    from scipy.spatial import cKDTree
+    from . import tailor as T
+    from .glbpack import read_glb, _acc_bytes
+    bm, sh = _shape_of(build_glb)
+    tpl = T.read_parts(squad_glb, template + "_")
+    body = tpl["body"]
+    idx, dmax = _uv_match(body.UV, bm)
+    if dmax > 1e-3:
+        raise ValueError("synthpeople: %s_body is not MakeHuman's mesh (UV off by %.4f)" % (template, dmax))
+    newV = sh.V[idx].astype(np.float32)
+    disp = newV - body.V
+    # #736 athletes (owner, 6 Dec: "is the body definition consistent?" - v11 came out with a 32 cm deep waist against
+    # the squad's 19): the photo fit keeps the person's face and head, their height within ATHLETE_HEIGHT, and at
+    # most BODY_CAP of their own shape anywhere else; the rest is the template's athletic body
+    disp = athletic_disp(body.V, disp, body.J, body.W, _joint_names(squad_glb))
+    newV = (body.V + disp).astype(np.float32)
+    tree = cKDTree(body.V)
+    parts = {}
+    for name, p in tpl.items():
+        if name.startswith(DROP_PARTS):
+            parts[name] = None                                      # painted from the portrait instead
+            continue
+        if name == "body":
+            V = newV
+        else:
+            _, k = tree.query(p.V)
+            V = (p.V + disp[k]).astype(np.float32)
+        N = _normals(V, p.F, p.N)
+        mat = "skin_" + new_prefix if name == "body" else (p.material.replace(template, new_prefix, 1)
+                                                            if p.material.endswith(template) else p.material)
+        if name == "eyes" and person is not None:
+            mat = EYE_MATERIAL.get(person.get("eyes", ""), mat)
+        parts[name] = T.Part(new_prefix + "_" + name, V, N, p.UV, p.J, p.W, p.F, mat)
+    # #737 no balloon: carried along by the body's displacement, a shirt stood off wherever the body narrowed
+    # under it; pull each garment back in to its tailoring cap on this identity's own body
+    nbody = parts["body"]
+    for name, cap in KIT_CAPS.items():
+        p = parts.get(name)
+        if p is None:
+            continue
+        V = T.follow_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V))[0], nbody, cap, J=p.J, W=p.W)
+        parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
+    # skin image: the template's, tinted, the face from the build
+    j, buf = read_glb(squad_glb)
+    mats = {m["name"]: m for m in j["materials"]}
+
+    def png_of(mname):
+        m = mats[mname]; ti = m["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+        im = j["images"][j["textures"][ti]["source"]]
+        bv = j["bufferViews"][im["bufferView"]]
+        return bytes(buf[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]])
+    from PIL import Image
+    res = max(Image.open(built_texture).size)          # the built atlas's own resolution (2048): the face keeps its pixels
+    skin_png, info = face_skin(png_of("skin_" + SKIN_BASE), built_texture, bm, sh, res=res, person=person)
+    materials = {"skin_" + new_prefix: dict(image="skin_" + new_prefix, roughness=.6)}
+    images = {"skin_" + new_prefix: skin_png}
+    # hair shells: the template's map tinted to the person's hair colour, as this identity's own material
+    hair = (person or {}).get("hair", "")
+    target = (np.array((person or {})["hair_rgb"], float) if (person or {}).get("hair_rgb") else
+              next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair), None))
+    if target is not None:
+        from PIL import Image
+        for name, p in parts.items():
+            if p is None or not name.startswith("hair") or p.material not in mats:
+                continue
+            src = p.material
+            new = "%s_%s" % (src, new_prefix)
+            if new not in materials:
+                im = Image.open(io.BytesIO(png_of(src))).convert("RGBA")
+                arr = np.asarray(im).astype(float)
+                opaque = arr[..., 3] > 128
+                med = np.median(arr[opaque][:, :3], 0) if opaque.any() else np.array([100., 80., 60.])
+                arr[..., :3] = np.clip(arr[..., :3] * (target / (med + 1e-6)), 0, 255)
+                b2 = io.BytesIO(); Image.fromarray(arr.astype(np.uint8), "RGBA").save(b2, "PNG")
+                rough = float(mats[src]["pbrMetallicRoughness"].get("roughnessFactor", .8))
+                materials[new] = dict(image=new, roughness=rough, alpha=mats[src].get("alphaMode", "MASK"),
+                                      cutoff=mats[src].get("alphaCutoff", .5), double=mats[src].get("doubleSided", False))
+                images[new] = b2.getvalue()
+            p.material = new
+    for name, p in parts.items():                                   # eyes / hair keep the template's own maps
+        if p is not None and p.material not in mats and p.material not in materials:
+            src = p.material.replace(new_prefix, template, 1)
+            materials[p.material] = dict(image=p.material, roughness=float(mats[src]["pbrMetallicRoughness"].get("roughnessFactor", .8)))
+            images[p.material] = png_of(src)
+    return parts, materials, images, info
+
+
+TORSO_BONES = ("spine", "chest", "abdomen", "upperchest")   # (v11.51; superseded by athletic_disp)
+TORSO_CAP = .02
+ATHLETE_HEIGHT = (1.70, 1.92)     # m: a squad's range (v11.53)
+BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
+HEAD_BONES = ("head", "neck", "face")
+
+
+def athletic_disp(Vt, disp, J, W, joint_names, cap=BODY_CAP, heights=ATHLETE_HEIGHT):
+    """Displacements of a template body (Vt, skinned J/W) towards a photo-fitted person -> the athletic version:
+    the person's height (clamped to `heights`) as a uniform scale of the template from the ground, the head and
+    neck exactly the person's, everywhere else the person's own shape capped at `cap` metres, blended by the head
+    and neck skin weight so the neck has no seam."""
+    import numpy as np
+    newV = Vt + disp
+    ht = float(np.ptp(Vt[:, 1]))
+    hp = float(np.clip(np.ptp(newV[:, 1]), *heights))
+    g = float(Vt[:, 1].min())
+    base = Vt.copy()
+    base[:, 1] -= g
+    base *= hp / ht
+    base[:, 1] += g
+    d = newV - base
+    mag = np.linalg.norm(d, axis=1, keepdims=True)
+    dc = d * np.minimum(1.0, cap / np.maximum(mag, 1e-9))
+    head = np.array([n.split(":")[-1].lower().startswith(HEAD_BONES) for n in joint_names])
+    hw = (W * head[J]).sum(1, keepdims=True)
+    hw = np.clip(hw, 0, 1)
+    return (base + hw * d + (1 - hw) * dc - Vt).astype(np.float32)
+KIT_CAPS = {"jersey": .014, "shorts": .02}    # m: the tailored standoff caps (tailor.soccer_garments)
+
+
+def _joint_names(glb):
+    from .glbpack import read_glb
+    j, _ = read_glb(glb)
+    return [j["nodes"][k].get("name", "") for k in j["skins"][0]["joints"]]
+
+
+def kit_gap(parts, names=("jersey",)):
+    """median and 90th-percentile standoff (m) of the kit from this identity's body - the #737 balloon check"""
+    import numpy as np
+    from . import tailor as T
+    out = {}
+    for n in names:
+        p = parts.get(n)
+        if p is None:
+            continue
+        s, found = T.skin_standoff(p.V, p.N, parts["body"], J=p.J, W=p.W)
+        v = s[found]
+        if len(v):
+            out[n] = (round(float(np.median(v)), 4), round(float(np.percentile(v, 90)), 4))
+    return out
+
+
+def _normals(V, F, fallback):
+    import numpy as np
+    if F is None or not len(F):
+        return fallback
+    n = np.zeros_like(V, dtype=np.float64)
+    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    for c in range(3):
+        np.add.at(n, F[:, c], fn)
+    L = np.linalg.norm(n, axis=1, keepdims=True)
+    n = np.where(L > 1e-12, n / np.maximum(L, 1e-12), fallback)
+    return n.astype(np.float32)

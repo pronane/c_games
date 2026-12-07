@@ -9,6 +9,7 @@ every clip in the GLB is kept; eye maps are graded (skinshade.grade_iris).  sfor
 SoccerClipRig applies.
 
     python3 Tools/add_identities.py
+    python3 Tools/add_identities.py --src squad24.glb --prefixes v9,v10,...   # synthetic people (#736)
 """
 from __future__ import annotations
 
@@ -36,12 +37,18 @@ SHADE = os.path.join(ARENA, "Data", "textures", "skin")
 NEW = ("v3", "v4", "v7", "v8")
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--src", help="squad GLB the identities come from (default: Gaelic Football 3D's)")
+    ap.add_argument("--prefixes", help="comma-separated identities to add (default: %s)" % ",".join(NEW))
+    a = ap.parse_args(argv)
+    new = tuple(a.prefixes.split(",")) if a.prefixes else NEW
     man = json.load(open(MANIFEST))
     # what the GLB holds, not what the manifest says: a rebuild from an older five-identity GLB (rebuild_soccer_player)
     # keeps the manifest's nine prefixes while the GLB has five
     have = {nd["name"][:-len("_body")] for nd in read_glb(GLB)[0]["nodes"] if nd.get("name", "").endswith("_body")}
-    todo = tuple(v for v in NEW if v not in have)
+    todo = tuple(v for v in new if v not in have)
     SS.export(SHADE)
     print("wrote", SHADE)
     if not todo:
@@ -50,7 +57,7 @@ def main() -> int:
     rig = json.load(open(RIG))
     heads = np.array([b["h"] for b in rig["bones"]], float)
     bones = T.bones_from_rig(rig)
-    parts, mats, images, _h = BSP.realistic_parts(rig, heads, variants=todo)
+    parts, mats, images, _h = BSP.realistic_parts(rig, heads, variants=todo, src=a.src)
     mat_by_name = {m["name"]: m for m in mats}
     by_prefix = {}
     for v in todo:
@@ -76,7 +83,7 @@ def main() -> int:
     n = T.replace_parts(GLB, GLB, by_prefix, materials=materials, images=images,
                         image_filter=lambda k, im, raw: SS.grade_iris(raw) if k in eye_imgs else None)
     print("wrote %s (%.1f MB)" % (GLB, n / 1e6))
-    man["variants"] = sorted(have | set(todo))
+    man["variants"] = sorted(have | set(todo), key=lambda v: int(v[1:]))
     man["variant_prefixes"] = [v + "_" for v in man["variants"]]
     man["skin_shading"] = "textures/skin/materials.json"
     man["materials"] = [m.get("name") for m in read_glb(GLB)[0].get("materials", [])]   # the new skins and eyes

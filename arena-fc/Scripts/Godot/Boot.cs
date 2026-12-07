@@ -5,6 +5,7 @@
 //   godot --path . -- --match                       jump straight into a 5v5 match
 //   godot --path . -- --editor                      jump straight into the character editor
 //   godot --path . -- --rigshot                     close-up of one rig (debug)
+//   godot --path . -- --match --size 11 --freeze-sim --player-shot 9 [--player-shot-face]   in-stadium close-up (QA)
 //   godot --path . -- --screenshot                   save one rendered frame to user://screenshot.png
 //   godot --path . -- --record DIR --frames N        dump N viewport frames as PNG (video capture)
 //   godot --path . -- --arena-profile-frames N       profile a live 5v5 render after warm-up
@@ -27,6 +28,9 @@ public partial class Boot : Node3D
     private Camera3D? _offCam;
     private int _touchShot = -1;
     private Camera3D? _touchCam;
+    private int _playerShot = -1;
+    private bool _playerShotFace;
+    private Camera3D? _playerCam;
     private int _shotFrame = 24;
     private int _frames;
 
@@ -74,6 +78,34 @@ public partial class Boot : Node3D
         // --exposure X: QA override of the Forward+ tonemap exposure (lighting tuning runs, #368).
         if (Value("--exposure") is string ex && float.TryParse(ex, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float exv))
             RenderProfile.ExposureOverride = exv;
+        // eFootball look QA overrides (#734 / #735)
+        static float? F(string? v) => v != null && float.TryParse(v, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out float x) ? x : null;
+        RenderProfile.AaOverride = Value("--qa-aa");
+        RenderProfile.TonemapOverride = Value("--qa-tonemap");
+        RenderProfile.SaturationOverride = F(Value("--qa-sat"));
+        RenderProfile.AmbientScale = F(Value("--qa-ambient"));
+        RenderProfile.MowOverride = F(Value("--qa-mow"));
+        RenderProfile.TurfNoise = F(Value("--qa-turf-noise"));
+        RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
+        RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
+        RenderProfile.FogScale = F(Value("--qa-fog"));
+        RenderProfile.LodScale = F(Value("--qa-lod-scale"));
+        RenderProfile.MipBias = F(Value("--qa-mip-bias"));
+        RenderProfile.Aniso = F(Value("--qa-aniso"));
+        RenderProfile.RoughLimit = F(Value("--qa-rough-limit"));
+        RenderProfile.ShadowBlurOverride = F(Value("--qa-shadow-blur"));
+        RenderProfile.ShadowOpacityOverride = F(Value("--qa-shadow-opacity"));
+        if (F(Value("--qa-cam-h")) is float ch) BroadcastPlan.BroadcastHeight = ch;
+        if (F(Value("--qa-cam-back")) is float cb) BroadcastPlan.BroadcastBack = cb;
+        if (F(Value("--qa-cam-fov")) is float cf) BroadcastPlan.BroadcastFov = cf;
+        RenderProfile.KitVibrance = F(Value("--qa-kit-vib"));
+        RenderProfile.KitRim = F(Value("--qa-kit-rim"));
+        RenderProfile.KitNormalFar = F(Value("--qa-kit-nrm"));
+        RenderProfile.KitAlbedo = F(Value("--qa-kit-alb"));
+        if (Value("--qa-skin-knee")?.Split(',') is [var kn, var sl] && F(kn) is float skinK && F(sl) is float skinS) RenderProfile.SkinKnee = (skinK, skinS);
+        if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
+            RenderProfile.GrassOverride = new Color(gr, gg, gb);
         if (Has("--rigshot"))
         {
             // --rigshot [--rigshot-club N] [--rigshot-player K] [--rigshot-back] [--rigshot-far]
@@ -193,6 +225,16 @@ public partial class Boot : Node3D
                 _touchCam = new Camera3D { Fov = 42, Far = 400f };
                 AddChild(_touchCam);
             }
+            // --player-shot K [--player-shot-face]: a QA close-up of match player K in the stadium,
+            // under the match's own sun, sky, stands and grade (the --rigshot scene is a bare plane
+            // and sky, so skin and kits there can't be judged against FC 25's in-stadium close-ups)
+            if (Has("--player-shot"))
+            {
+                _playerShot = Math.Max(0, ArgInt("--player-shot", 9));
+                _playerShotFace = Has("--player-shot-face");
+                _playerCam = new Camera3D { Fov = _playerShotFace ? 30 : 40, Near = .05f, Far = 400f };
+                AddChild(_playerCam);
+            }
             // --camera N: start on a given broadcast camera (QA captures of close-ups / officials)
             if (Has("--camera")) view.Cam.Mode = Math.Clamp(ArgInt("--camera", 0), 0, BroadcastCamera.ModeCount - 1);
             // --freeze-sim: hold the match at kick-off and only draw it (graphics benchmark).
@@ -262,6 +304,24 @@ public partial class Boot : Node3D
             _offCam.Position = r.GlobalPosition + f * 4.2f + new Vector3(1.2f, 1.5f, 0);
             _offCam.LookAt(r.GlobalPosition + new Vector3(0, 1.0f, 0), Vector3.Up);
             _offCam.MakeCurrent();
+        }
+
+        if (_playerCam != null && _view != null && _view.Rigs.Length > 0)
+        {
+            int k = Math.Min(_playerShot, _view.Rigs.Length - 1);
+            var r = _view.Rigs[k];
+            float h = _view.Engine.State.Players[k].Spec.Height;
+            var f = new Vector3(Mathf.Sin(r.GlobalRotation.Y), 0, Mathf.Cos(r.GlobalRotation.Y));
+            var side = new Vector3(f.Z, 0, -f.X);
+            var at = r.GlobalPosition + new Vector3(0, _playerShotFace ? h * .925f : h * .55f, 0);
+            // the face shot aims at the skeleton's own head (eye level, ~9 cm above the head bone): a
+            // posed player stands lower than his spec height, and the spec guess framed the hairline
+            if (_playerShotFace && r.Soccer?.Skel is Skeleton3D sk && SoccerClipRig.FindBoneLoose(sk, "head") is int hb && hb >= 0)
+                at = sk.GlobalTransform * sk.GetBoneGlobalPose(hb).Origin + new Vector3(0, .09f, 0);
+            _playerCam.Position = _playerShotFace ? at + f * 1.25f + side * .3f + new Vector3(0, .02f, 0)
+                                                  : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
+            _playerCam.LookAt(at, Vector3.Up);
+            _playerCam.MakeCurrent();
         }
 
         if (_touchCam != null && _view != null)

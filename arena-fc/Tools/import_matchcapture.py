@@ -60,6 +60,18 @@ LICENCE = dict(
 SOURCES = {
     "veo": dict(dir="veo", prefix="vo_", tag="veo", licence=LICENCE, footage="our own match video",
                 source="veo:own-footage", title="Arena FC own match recordings (Veo) via sforge.matchcapture"),
+    # Pexels stock football clips (free for commercial use, no attribution required; the licence is silent on AI
+    # training, so by the agreed rule: joint angles only, ml_training no, adults only, raw video deleted on the pod)
+    "pexels": dict(dir="pexels", prefix="px_", tag="pexels", footage="Pexels stock football video",
+                   licence=dict(spdx="LicenseRef-Pexels",
+                                custom_text="Motion estimated from Pexels videos (Pexels License: free to use, commercial "
+                                            "use allowed, no attribution required). Only joint angles are kept.",
+                                author="Pexels contributors (see Data/mocap/pexels/README.md)",
+                                source_url="https://www.pexels.com/license/",
+                                redistribution="yes", ml_training="no",
+                                attribution="Motion from Pexels stock football videos.",
+                                notes="adults only; no video, faces, names or numbers kept"),
+                   source="pexels", title="Pexels stock football video via sforge.matchcapture"),
     "soccertrack": dict(dir="soccertrack", prefix="st_", tag="soccertrack", licence=None, footage="SoccerTrack v2 match video",
                         source="soccertrack-v2", title="SoccerTrack v2 (CC BY 4.0) via sforge.matchcapture events"),
 }

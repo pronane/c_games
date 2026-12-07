@@ -116,6 +116,13 @@ public sealed class GameplayReport
             ["planted_foot_slide_samples"] = metrics.Samples,
             ["plant_window_lock_coverage"] = plantFrames > 0 ? Math.Round((double)lockedFrames / plantFrames, 4) : 0.0,
             ["plant_window_slide_mps_all_frames"] = rigsWithPlants > 0 ? Math.Round(contractSlide / rigsWithPlants, 4) : 0.0,
+            ["plant_missed_by_clip"] = SoccerClipRig.MissedPlantByClip
+                .OrderByDescending(kv => kv.Value.Sum()).Take(25)
+                .ToDictionary(kv => kv.Key, kv => (object)new Dictionary<string, int>
+                {
+                    ["plant_frames"] = SoccerClipRig.PlantFramesByClip.GetValueOrDefault(kv.Key),
+                    ["stepping"] = kv.Value[0], ["waiting_after_stretch"] = kv.Value[1], ["never_engaged"] = kv.Value[2],
+                }),
             ["footsteps"] = metrics.FootstepEvents,
             ["clip_transitions"] = metrics.TransitionEvents,
             ["avg_transition_discontinuity"] = Math.Round(metrics.AvgTransitionDiscontinuity, 4),

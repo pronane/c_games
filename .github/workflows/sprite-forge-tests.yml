@@ -24,6 +24,7 @@ jobs:
       # limbs attached, one piece, feet present, no flapping, no snaps, no wrong-way knees / elbows
       - run: python tools/test_limbs.py --selftest limbs_selftest
       - run: python tools/test_v8.py
+      - run: python tools/test_jointlimits.py
       # v10: HD Fighter hand-posed frames (attack peaks on frames 1-2, meta.json frame counts) + a full sculpt build
       - run: python tools/test_hd_v10.py kairo
       # v10.1: game-ready 3D character (Gaelic Football player): watertight, budget, UVs, weights, kits, clips kept
@@ -39,6 +40,7 @@ jobs:
       - run: python tools/test_jointtrack.py
       - run: python tools/test_motiontags.py
       - run: python tools/test_models_envs.py
+      - run: python tools/test_refit.py
       # v11.23: rosters, portraits and the engine projects (Godot / Unity / Unreal / raylib / web / pygame)
       - run: python tools/test_engines.py
       # v11.24: distinct roster looks, every move inside its cell on every pack, numbered kits
@@ -74,6 +76,9 @@ jobs:
       - run: python tools/test_skinlod.py
       - run: python tools/test_lookbuild.py
       - run: python tools/test_pitchside.py
+      # #740 photogrammetry for players: 36 synthetic photos round a template head -> COLMAP poses -> aligned
+      # cameras (0.3 deg / 1 cm) -> a multi-view head texture on the game's UVs
+      - run: pip install "pycolmap>=0.6" && python tools/test_photogrammetry.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -102,6 +107,11 @@ jobs:
             Gaelic_Football_3d/assets/models/gaelic_player.glb \
             Hurling_3d/assets/hurler_home.glb \
             Hurling_3d/assets/hurler_away.glb
+          # Arena FC's squad (#557): model, web LOD file and the shared clips, each against its tier
+          python3 sprite_forge/tools/check_asset_budgets.py --per-identity --tier desktop \
+            arena-fc/Data/models/soccer_player.glb arena-fc/Data/models/soccer_clips.glb
+          python3 sprite_forge/tools/check_asset_budgets.py --per-identity --tier web \
+            arena-fc/Data/models/soccer_player_web.glb arena-fc/Data/models/soccer_clips.glb
       - name: Prove isolated split-out copy of sprite_forge/ passes (#413)
         run: |
           cp -r sprite_forge "$RUNNER_TEMP/sf_only"

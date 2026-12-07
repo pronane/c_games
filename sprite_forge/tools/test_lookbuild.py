@@ -15,12 +15,16 @@ On Arena FC's squad GLB (two identities, small maps, so it runs in CI time):
   5 web_split: LOD1 is the first level, images capped, byte weights summing to one, smaller than the desktop file
   6 budgets report the sizes and LOD0 triangles and flag a breach
   7 soccer_qa look shots: close / mid / broadcast per identity with detail, edge and speckle numbers
+  9 the clips file (#557): the skeleton without meshes, thinned keys within tolerance of every original key,
+    16-bit rotations; joining and splitting again leaves it byte for byte; a new clip appended to it is thinned
+    and the old ones pass through untouched
   8 the Meshy boot prop: toe forward and collar at the heel, fitted to each tailored sole and mirrored for the left
     foot, weighted to that foot's shin and foot only, laid in its own boots panel; LODs reduce and keep the panel;
     the kit shader's boot mask marks the sole plate and studs"""
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import sys
@@ -162,11 +166,13 @@ def main():
             "v0_hair_lod2" not in node_mat and "v0_hair_lod1" in node_mat and "v0_hairinner_lod2" in node_mat
             and "v4_hair_lod2" in node_mat and "v4_hairinner" not in node_mat
             and node_mat["v0_hair"]["name"] == "hair_cards_v0")
-        same = len(j["animations"]) == len(j0["animations"]) and all(
+        if not j0.get("animations"):                   # the clips are their own file (#557): the model stays clip-free
+            rec("the model stays clip-free (its clips are soccer_clips.glb)", not j.get("animations"))
+        same = not j0.get("animations") or len(j["animations"]) == len(j0["animations"]) and all(
             _acc_bytes(j0, b0, j0["animations"][a]["samplers"][s]["output"]) == _acc_bytes(j, b, j["animations"][a]["samplers"][s]["output"])
             and _acc_bytes(j0, b0, j0["animations"][a]["samplers"][s]["input"]) == _acc_bytes(j, b, j["animations"][a]["samplers"][s]["input"])
             for a in (0, len(j0["animations"]) // 2, len(j0["animations"]) - 1) for s in (0, -1))
-        rec("every clip survives byte for byte (inputs shared, buffers pruned)", same and len(j["accessors"]) <= len(j0["accessors"]),
+        rec("every clip survives byte for byte, buffers pruned", same and len(j["accessors"]) <= len(j0["accessors"]),
             "%d -> %d accessors" % (len(j0["accessors"]), len(j["accessors"])))
         pb = T.read_parts(g, "v0_")
         mb = pb["boots"].V[:, 0] > 0
@@ -187,13 +193,13 @@ def main():
             and p2["hair"].material == p0["hair"].material)
         # 5 web split
         w = os.path.join(td, "web.glb")
-        LB.web_split(g, w)
+        LB.web_split(g, w, web_identities=9)          # as Arena ships it: synthetic people (v9_ ...) are desktop only
         jw, _ = read_glb(w)
         wn = {nd["name"] for nd in jw["nodes"] if "mesh" in nd}
         sizes = [Image.open(__import__("io").BytesIO(v)).size for v in LM.glb_images(w).values()]
         wp = T.read_parts(w, "v0_")
-        rec("web split: LOD1 first, images <= 512, byte weights summing to one, smaller",
-            "v0_body" not in wn and "v0_body_lod1" in wn and "v0_eyes" in wn and max(max(s) for s in sizes) <= 512
+        rec("web split: LOD1 first, images <= 512, byte weights summing to one, smaller, desktop-only identities left out",
+            not any(re.match(r"v(9|\d\d)_", n) for n in wn) and "v0_body" not in wn and "v0_body_lod1" in wn and "v0_eyes" in wn and max(max(s) for s in sizes) <= 512
             and np.allclose(wp["body_lod1"].W.sum(1), 1, atol=1e-6) and os.path.getsize(w) < os.path.getsize(g) * .7,
             "%.1f MB / %.1f MB" % (os.path.getsize(w) / 1e6, os.path.getsize(g) / 1e6))
         # 6 budgets
@@ -209,14 +215,18 @@ def main():
         # 7 look shots
         from sforge import soccer_qa as QA
         keep = dict(QA.LOOK_SHOTS)
-        QA.LOOK_SHOTS.update({"close": (160, 160), "mid": (120, 160), "broadcast": (160, 90)})
+        QA.LOOK_SHOTS.update({"close": (160, 160), "mid": (120, 160), "broadcast": (160, 90), "arena_broadcast": (160, 90)})
         try:
             res = QA.look_shots(g, ["v0_"], os.path.join(td, "qa"), log=lambda *a: None)
         finally:
             QA.LOOK_SHOTS.clear(); QA.LOOK_SHOTS.update(keep)
         m = res["v0"]
-        rec("look shots: close / mid / broadcast with detail, edge and speckle; aliasing against a supersampled shot",
-            set(m) == {"close", "mid", "broadcast"} and m["close"]["skin_px"] > 500 and m["close"]["player_px"] > m["broadcast"]["player_px"]
+        from sforge import lookrender as LR
+        frac = LR.arena_screen_fraction(1.82)
+        rec("arena_broadcast: Arena FC's 23 degree eFootball-angle lens puts a 1.82 m player at ~10% of a 1080p frame at the focus",
+            .09 < frac < .105 and 0 < m["arena_broadcast"]["player_px"] < m["close"]["player_px"], round(float(frac), 4))
+        rec("look shots: close / mid / broadcast / arena_broadcast with detail, edge and speckle; aliasing against a supersampled shot",
+            set(m) == {"close", "mid", "broadcast", "arena_broadcast"} and m["close"]["skin_px"] > 500 and m["close"]["player_px"] > m["broadcast"]["player_px"]
             and all(0 <= v["speckle"] <= 1 and v["detail"] > 0 for v in m.values()) and "aliasing_rms" in m["broadcast"]
             and os.path.isfile(os.path.join(td, "qa", "look_v0.png")) and os.path.isfile(os.path.join(td, "qa", "look_qa.json")))
     # 8 the Meshy boot prop
@@ -246,6 +256,75 @@ def main():
         bd = LP.boot_detail(b, 256)
         rec("boot mask: sole plate and studs marked, the upper clear, nothing outside the boots panels",
             .02 < bd[192:, 128:].mean() < .5 and bd[:192].max() == 0 and bd[:, :128].max() == 0, round(float(bd[192:, 128:].mean()), 3))
+    # 9 the clips file
+    from sforge import clipsplit as CS
+    CLIPS = os.path.join(os.path.dirname(GLB), "soccer_clips.glb")
+    if os.path.isfile(CLIPS):
+        jc, bc = read_glb(CLIPS)
+        jm, _ = read_glb(GLB)
+        mn, cn = [n.get("name") for n in jm["nodes"]], [n.get("name") for n in jc["nodes"]]
+        rots = [jc["accessors"][s["output"]] for a in jc["animations"] for c, s in ((c, a["samplers"][c["sampler"]]) for c in a["channels"])
+                if c["target"]["path"] == "rotation"]
+        rec("clips file: the model's skeleton, no meshes, 16-bit rotations",
+            [cn[i] for i in jc["skins"][0]["joints"]] == [mn[i] for i in jm["skins"][0]["joints"]] and not jc.get("meshes")
+            and all(r["componentType"] == CS.SHORT and r.get("normalized") for r in rots) and len(jc["animations"]) >= 354,
+            len(jc["animations"]))
+        rng = np.random.default_rng(5)
+        t = np.linspace(0, 2, 61)
+        ax = np.c_[np.sin(t * 3), np.cos(t * 2), np.ones_like(t)]
+        ax /= np.linalg.norm(ax, axis=1, keepdims=True)
+        ang = np.sin(t * 4) * .8 + rng.normal(0, .0003, len(t))
+        q = np.c_[ax * np.sin(ang / 2)[:, None], np.cos(ang / 2)]
+        m = CS.thin(t, q, True)
+        err = CS._nlerp_error_deg(t, q, m)
+        pos = np.c_[np.sin(t), t * .3, np.zeros_like(t)]
+        mp = CS.thin(t, pos, False)
+        rec("thinning keeps every original key within tolerance and drops what linear playback does not need",
+            err.max() <= CS.ROT_TOL_DEG + 1e-9 and m.sum() < len(t) and CS._lerp_error(t, pos, mp).max() <= CS.POS_TOL_M + 1e-12
+            and mp.sum() < len(t), "rot keys %d/%d, max %.3f deg" % (m.sum(), len(t), err.max()))
+        with tempfile.TemporaryDirectory() as td:
+            mcopy, ccopy = os.path.join(td, "m.glb"), os.path.join(td, "c.glb")
+            shutil.copy(GLB, mcopy); shutil.copy(CLIPS, ccopy)
+            with CS.editing(mcopy, ccopy) as full:
+                jf, _ = read_glb(full)
+                rec("join: one GLB with the model's meshes and every clip", len(jf["animations"]) == len(jc["animations"])
+                    and len(jf.get("meshes", [])) == len(jm.get("meshes", [])))
+            j2, b2 = read_glb(ccopy)
+            a0, a1 = jc["animations"][0], j2["animations"][0]
+            same = len(j2["animations"]) == len(jc["animations"]) and all(
+                _acc_bytes(jc, bc, a0["samplers"][k][key]) == _acc_bytes(j2, b2, a1["samplers"][k][key])
+                for k in range(len(a0["samplers"])) for key in ("input", "output"))
+            rec("editing and splitting again leaves the clips as they were, and the model clip-free",
+                same and not read_glb(mcopy)[0].get("animations"))
+            from sforge import officials as O
+            from sforge import rigrec as RR
+            sys.path.insert(0, os.path.join(HERE, "..", "arena-fc", "Tools"))
+            import build_soccer_player as BSP
+            tgt = BSP.arena_rig(json.load(open(os.path.join(HERE, "..", "arena-fc", "Data", "rig_default.json"))))
+            rest = tgt.rest_clip() if hasattr(tgt, "rest_clip") else None
+            clip = None
+            if rest is not None:
+                F = 31
+                Rq = np.repeat(rest.R[:1], F, 0).copy()
+                Tr = np.repeat(rest.T[:1], F, 0).copy()
+                sw = np.sin(np.linspace(0, np.pi * 2, F)) * .4          # a slow arm swing
+                b = tgt.bones.index("LUpperArm") if "LUpperArm" in tgt.bones else 1
+                Rq[:, b] = np.c_[np.sin(sw / 2), np.zeros(F), np.zeros(F), np.cos(sw / 2)]
+                clip = RR.Clip("test_new_clip", Rq, Tr, fps=30)
+            if clip is not None:
+                try:
+                    O.append_clips(ccopy, ccopy, tgt, {clip.name: clip})
+                    CS.clips_glb(ccopy, ccopy)
+                    j3, b3 = read_glb(ccopy)
+                    new = next(a for a in j3["animations"] if a["name"] == "test_new_clip")
+                    nr = [j3["accessors"][new["samplers"][c["sampler"]]["output"]] for c in new["channels"] if c["target"]["path"] == "rotation"]
+                    a3 = j3["animations"][0]
+                    kept = all(_acc_bytes(jc, bc, a0["samplers"][k]["output"]) == _acc_bytes(j3, b3, a3["samplers"][k]["output"])
+                               for k in range(len(a0["samplers"])))
+                    rec("a clip appended to the clips file is thinned to 16 bits; the others pass through untouched",
+                        nr and all(r["componentType"] == CS.SHORT for r in nr) and kept)
+                except Exception as e:                  # the record format is the tools' business: report, don't crash
+                    rec("a clip appended to the clips file is thinned to 16 bits; the others pass through untouched", False, repr(e))
     fails = [r for r in R if not r[1]]
     print("\n%d checks, %d failed" % (len(R), len(fails)))
     return 1 if fails else 0

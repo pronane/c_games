@@ -1,0 +1,80 @@
+{
+ "issue": 385,
+ "model": "Data/models/lmm_v1.bin",
+ "training": {
+  "frames": 17283,
+  "clips": 453,
+  "iters": 60000,
+  "device": "cpu",
+  "decompressor_rot_err_deg": {
+   "mean": 0.5832745432853699,
+   "p95": 1.9316829442977905,
+   "max": 46.372982025146484
+  },
+  "decompressor_pos_err_cm": {
+   "mean": 0.4388417899608612,
+   "p95": 1.2030199766159058
+  },
+  "stepper_drift_cm_20f": {
+   "mean": 5.314270496368408,
+   "p95": 10.809810638427734
+  },
+  "stepper_drift_cm_60f": {
+   "mean": 6.927463531494141,
+   "p95": 13.860849380493164
+  },
+  "projector_exact": {
+   "same_row_pct": 96.44159078598022,
+   "extra_cost_mean": 0.37704983353614807
+  },
+  "projector_noisy": {
+   "same_row_pct": 38.1878137588501,
+   "extra_cost_mean": -0.07688282430171967
+  },
+  "weights_bytes": 2657348,
+  "database_bytes": 9540216
+ },
+ "ab_vs_database": {
+  "database": {
+   "foot_slide_cm_s_mean": 283.64229301558305,
+   "foot_slide_cm_s_p90": 762.5283260336905,
+   "pose_pop_cm_p99": 40.35305575226616,
+   "speed_tracking_err_mps": 1.699959267458955,
+   "jumps_per_s": 1.9354166666666666
+  },
+  "lmm": {
+   "foot_slide_cm_s_mean": 246.18446110491433,
+   "foot_slide_cm_s_p90": 684.7970923726255,
+   "pose_pop_cm_p99": 16.8392286385904,
+   "speed_tracking_err_mps": 1.033528720663743,
+   "jumps_per_s": 8.03125
+  },
+  "memory_bytes": {
+   "database": 9540216,
+   "lmm": 2658709
+  },
+  "setup": {
+   "seeds": 8,
+   "seconds": 60,
+   "query_every_s": 0.1,
+   "smoothing_half_life_s": 0.1
+  }
+ },
+ "commands": [
+  "python3 Tools/lmm/build_dataset.py --out /tmp/lmm_data.npz",
+  "python3 Tools/lmm/train.py --data /tmp/lmm_data.npz --out Data/models/lmm_v1.bin --iters 60000",
+  "python3 Tools/lmm/set_header.py Data/models/lmm_v1.bin --data /tmp/lmm_data.npz",
+  "python3 Tools/lmm/ab_eval.py --weights Data/models/lmm_v1.bin --seeds 8 --seconds 60"
+ ],
+ "trained_on": [
+  "100style 21",
+  "cmu 19",
+  "skillcorner 176",
+  "soccertrack 126",
+  "sprite_forge_procedural 86",
+  "veo 25"
+ ],
+ "left_out": [
+  "pexels 5 (ml_training no)"
+ ]
+}

@@ -309,7 +309,8 @@ def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_
     hv = body.V[np.isin(dom, list(head_joints))]
     centre = np.array([0.0, hv[:, 1].mean(), np.percentile(hv[:, 2], 40)])
     shell = parts.get("hair")
-    style = STYLE_OF.get(shell.material, "short") if shell is not None else "buzz"
+    style = (next((v for k, v in STYLE_OF.items() if shell.material.startswith(k)), "short")   # a per-identity copy
+             if shell is not None else "buzz")                                               # (hair_afro01_v6) too
     out = {}
     # every bit of skin the hair can reach - head, neck, the top of the back and shoulders (a ponytail lies there)
     headf = body.F[body.V[body.F].mean(1)[:, 1] > centre[1] - .30]

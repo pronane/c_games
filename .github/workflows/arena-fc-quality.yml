@@ -56,6 +56,9 @@ jobs:
       - name: Validate committed clip manifest and GLB container
         working-directory: arena-fc
         run: python Tools/ci_validate_assets.py
+      - name: Game textures are imported with mipmaps (#734)
+        working-directory: arena-fc
+        run: python Tools/check_texture_mipmaps.py
       - name: Gate tools fail on known-bad fixtures (each must exit 1 with an ::error annotation)
         working-directory: arena-fc
         # The fixture run's own ::error lines are expected; hide them from the PR annotations.
@@ -381,7 +384,7 @@ jobs:
   gameplay-recording:
     name: Gameplay recording (video + targets)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55   # #557: VRAM-compressed player textures are decoded in software on the CI renderer (~38 min, was ~33)
     permissions:
       contents: read
       actions: write     # to delete this branch's older recordings

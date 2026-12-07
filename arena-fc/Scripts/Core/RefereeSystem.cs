@@ -31,7 +31,7 @@ public class RefereeSystem
 
     /// <summary>Decide on a foul.</summary>
     public RefereeDecision DecideFoul(bool inBox, bool lastMan, bool dangerous,
-                                       bool attackingTeamHasBall, float severity)
+                                       bool attackingTeamHasBall, float severity, float bookingRate = 0.3f)
     {
         _foulCount++;
 
@@ -48,7 +48,7 @@ public class RefereeSystem
             return RefereeDecision.RedCard;
 
         // Yellow card for repeated fouls
-        if (_foulCount > 5 && _rng.NextDouble() < 0.3)
+        if (_foulCount > 5 && _rng.NextDouble() < bookingRate)
         {
             _yellowCount++;
             return RefereeDecision.YellowCard;
