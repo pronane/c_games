@@ -635,7 +635,8 @@ public partial class MatchView : Node3D
                 if (motion != null)
                 {
                     rig.Soccer.ApplyMotion(motion);
-                    MotionAudio.Play(this, motion);
+                    var toBall = new Vector2(p.Pos.X - b.Pos.X, p.Pos.Z - b.Pos.Z);
+                    MotionAudio.Play(this, motion, toBall.Length(), new Vector2(p.Vel.X, p.Vel.Z).Length());
                 }
             }       
             RigAnimator.Pose(rig, p, dt, _time, b.Owner >= 0 ? b.CarryPos : b.Pos);
