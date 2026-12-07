@@ -595,6 +595,14 @@ if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_tes
     Check("an LMM character projects, steps 30 frames in a second and decodes a finite, repeatable pose",
           steps == 30 && qa.SequenceEqual(qb) && qa.All(q => float.IsFinite(q.X + q.Y + q.Z + q.W) && MathF.Abs(q.Length() - 1f) < 1e-3f)
           && float.IsFinite(hta.X + rva.X), $"steps={steps}");
+    // --lmm runtime: the first query snaps, a repeat of the same query keeps playing, and a switch is smoothed
+    var lq = new LearnedMotionState(lmm);
+    var rawQ = lmmRow.Features.Span.ToArray();
+    bool firstSnap = lq.Query(rawQ);
+    lq.Advance(.1f);
+    bool repeatSwitched = lq.Query(rawQ);
+    Check("LMM runtime: the first query snaps, an unchanged query keeps the pose playing (no re-snap)",
+          firstSnap && !repeatSwitched && lq.Switches == 0, $"first={firstSnap} repeat={repeatSwitched} switches={lq.Switches}");
     // cost: 22 players x (one stepper + one decompressor) per 30 Hz frame, information only
     for (int k = 0; k < 2000; k++) { la.Advance(1f / 30f); la.Pose(qa, out _, out _); }   // warm the JIT
     var sw = System.Diagnostics.Stopwatch.StartNew();
