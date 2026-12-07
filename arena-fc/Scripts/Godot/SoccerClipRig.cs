@@ -331,6 +331,11 @@ public sealed partial class SoccerClipRig : Node3D
             GD.PrintErr("[SoccerClipRig] GenerateScene returned null");
             return false;
         }
+        // Every player is generated from the same GltfState, and Godot keeps generated names unique across
+        // generations: the second player's bones come out "Hips_2", the third's "Hips_2_2" ...  The shared clip
+        // library (#557) addresses "Skeleton3D:Hips", so all but one player stood in the rest pose.  Give every
+        // copy the canonical names back (skin binds too) before it enters the tree.
+        CanonicalBoneNames(scene);
         AddChild(scene);
         _sceneRoot = scene;
         int h = 17;
@@ -375,6 +380,61 @@ public sealed partial class SoccerClipRig : Node3D
         ApplyBuild(spec);
         CacheBones();
         return true;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex UniqueSuffix = new(@"(_\d+)+$");
+    private static HashSet<string>? s_clipBones;
+
+    /// <summary>Bone names the shared clip library animates (the track sub-names), from its first clips.</summary>
+    private static HashSet<string> ClipBoneNames()
+    {
+        if (s_clipBones != null) return s_clipBones;
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        var lib = ClipLibrary();
+        if (lib != null)
+            foreach (var name in lib.GetAnimationList().Take(8))
+            {
+                var a = lib.GetAnimation(name);
+                for (int t = 0; t < a.GetTrackCount(); t++)
+                {
+                    var path = a.TrackGetPath(t);
+                    if (path.GetSubNameCount() > 0) set.Add(path.GetSubName(0));
+                }
+            }
+        return s_clipBones = set;
+    }
+
+    /// <summary>Renames a generated scene's bones (and its skins' bind names) back to the names the clips use:
+    /// "Hips_2_2" -> "Hips" when "Hips" is a clip bone.  Returns how many bones were renamed.</summary>
+    public static int CanonicalBoneNames(Node scene)
+    {
+        var want = ClipBoneNames();
+        if (want.Count == 0) return 0;
+        int renamed = 0;
+        foreach (var n in scene.FindChildren("*", "Skeleton3D", true, false))
+        {
+            if (n is not Skeleton3D sk) continue;
+            for (int b = 0; b < sk.GetBoneCount(); b++)
+            {
+                string name = sk.GetBoneName(b);
+                if (want.Contains(name)) continue;
+                string bare = UniqueSuffix.Replace(name, "");
+                if (bare != name && want.Contains(bare)) { sk.SetBoneName(b, bare); renamed++; }
+            }
+        }
+        foreach (var n in scene.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (n is not MeshInstance3D mi || mi.Skin == null) continue;
+            var skin = mi.Skin;
+            for (int i = 0; i < skin.GetBindCount(); i++)
+            {
+                string name = skin.GetBindName(i);
+                if (string.IsNullOrEmpty(name) || want.Contains(name)) continue;
+                string bare = UniqueSuffix.Replace(name, "");
+                if (bare != name && want.Contains(bare)) skin.SetBindName(i, bare);
+            }
+        }
+        return renamed;
     }
 
     /// <summary>The shared clip library, parsed once from <see cref="ClipsPath"/> (null when the file is absent:
