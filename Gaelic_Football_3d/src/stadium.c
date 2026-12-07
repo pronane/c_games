@@ -279,7 +279,7 @@ static const char *LIT_FS =
 "        vec3 crestCol = mix(uKitPrimary*0.65, uKitTrim, step(0.0, cuv.x*cuv.y));\n"
 "        if (uCountyId == 0) {\n"
 "          float castle = (abs(cuv.x + 0.38) < 0.14 || abs(cuv.x) < 0.14 || abs(cuv.x - 0.38) < 0.14) && cuv.y > -0.35 && cuv.y < 0.40 ? 1.0 : 0.0;\n"
-"          crestCol = mix(vec3(0.10, 0.26, 0.62), vec3(0.95, 0.84, 0.24), castle);\n"
+"          crestCol = mix(vec3(0.94, 0.95, 0.97), vec3(0.73, 0.13, 0.18), castle);\n"
 "        } else if (uCountyId == 1) {\n"
 "          float crown = (abs(cuv.y - 0.22) < 0.16 && abs(cuv.x) < 0.55) || (abs(cuv.x) + abs(cuv.y + 0.25) < 0.42) ? 1.0 : 0.0;\n"
 "          crestCol = mix(vec3(0.08, 0.42, 0.18), vec3(0.96, 0.82, 0.20), crown);\n"
