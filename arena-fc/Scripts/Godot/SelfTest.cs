@@ -78,6 +78,42 @@ public static class SelfTest
             $"before={beforeIk:F3} after={anklePos.DistanceTo(ikTarget):F3}");
         ikHost.QueueFree();
 
+        Section("Every player animates from the shared clip library (#557 regression, 7 Dec)");
+        {
+            // All players are generated from one GltfState; Godot renamed later copies' bones (Hips_2, Hips_2_2 ...)
+            // and the shared clips ("Skeleton3D:Hips") then reached only the first player.  Load three and check
+            // that each one's thigh leaves its rest pose mid-sprint and every skin bind names a real bone.
+            var rigs = new System.Collections.Generic.List<SoccerClipRig>();
+            for (int i = 0; i < 3; i++)
+            {
+                var r = new SoccerClipRig(); root.AddChild(r);
+                if (r.Load(new CharacterSpec { DisplayName = "P" + i })) rigs.Add(r); else r.QueueFree();
+            }
+            Check("three players load from the GLB", rigs.Count == 3, $"loaded={rigs.Count}");
+            int moving = 0, badBinds = 0;
+            string names = "";
+            foreach (var r in rigs)
+            {
+                if (r.Player == null || r.Skel == null || !r.Player.HasAnimation("soccer_sprint")) continue;
+                r.Player.Play("soccer_sprint");
+                r.Player.Seek(r.Player.GetAnimation("soccer_sprint").Length * .3f, true);
+                int th = r.Skel.FindBone("LThigh");
+                names += r.Skel.GetBoneName(0) + " ";
+                if (th >= 0 && r.Skel.GetBonePoseRotation(th).AngleTo(r.Skel.GetBoneRest(th).Basis.GetRotationQuaternion()) > .05f) moving++;
+                foreach (var n in r.FindChildren("*", "MeshInstance3D", true, false))
+                    if (n is MeshInstance3D mi && mi.Skin != null)
+                        for (int b = 0; b < mi.Skin.GetBindCount(); b++)
+                        {
+                            string bn = mi.Skin.GetBindName(b);
+                            if (!string.IsNullOrEmpty(bn) && r.Skel.FindBone(bn) < 0) badBinds++;
+                        }
+            }
+            Check("every player's legs move when a shared clip plays (not just the first)", moving == rigs.Count && rigs.Count > 0,
+                  $"moving={moving}/{rigs.Count} bone0={names}");
+            Check("every skin bind names a bone of its skeleton", badBinds == 0, $"unbound={badBinds}");
+            foreach (var r in rigs) r.QueueFree();
+        }
+
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };
         spec.SetBoneRotation("LThigh", 22f, 0, 0);
