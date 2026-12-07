@@ -3535,6 +3535,11 @@ public sealed partial class MatchEngine
             sprint = !human && (dist > (urgent ? (fc25 ? 4f : 5f) : (fc25 ? 14f : 24f)) || pressingSprint) && p.Stamina > .25f;
             // #758: an AI carrier with grass in front of him - from the halfway line on, or down a wing - runs
             // into it at full speed, as real players and eFootball / FC 25 carriers do (ours jogged at 3.3 m/s).
+            // ... and the defenders it has run past turn and sprint back goal-side: a defender the ball is already
+            // behind (nearer his own goal than he is) recovers at full speed, not at a jog (#758).
+            if (!human && !p.IsKeeper && State.Ball.Owner >= 0 && State.Players[State.Ball.Owner].Team != p.Team
+                && p.Stamina > .3f && (p.Pos.X - State.Ball.Pos.X) * SideSign(p.Team) > 2f)
+                sprint = true;
             if (!human && State.Ball.Owner == p.Index && !p.MustPlayBall && wish.LengthSquared() > 0f
                 && p.Stamina > .3f && CarrierHasSpace(p, wish))
                 sprint = true;
