@@ -10,10 +10,9 @@ import tempfile
 from pathlib import Path
 
 MAX_TEXT = 60000
-KICK_LEAD_S = 0.3   # lead-in before a take's action start in the kick-detail cut
 
 
-def build_payload(video, label, sha, run_id, repository, ffmpeg='ffmpeg', hand_crop=False, foot_detail=False, sole_detail=False, hand_detail=False, grip_detail=False, kick_detail=False, anchor_time=None):
+def build_payload(video, label, sha, run_id, repository, ffmpeg='ffmpeg', hand_crop=False, foot_detail=False, sole_detail=False, hand_detail=False, grip_detail=False, kick_detail=False, release_time=None):
     if not re.fullmatch(r'[a-z0-9-]{1,48}', label): raise ValueError('invalid label')
     if not re.fullmatch(r'[0-9a-f]{40}', sha) or not str(run_id).isdigit(): raise ValueError('invalid workflow identity')
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository): raise ValueError('invalid repository')
@@ -21,13 +20,13 @@ def build_payload(video, label, sha, run_id, repository, ffmpeg='ffmpeg', hand_c
         out = Path(tmp) / 'preview.mp4'
         if sum(bool(x) for x in (hand_crop, foot_detail, sole_detail, hand_detail, grip_detail, kick_detail)) > 1: raise ValueError('crop modes are mutually exclusive')
         start, duration, fps = (1.7, 2.0, 24) if kick_detail else (20.3, 1.2, 24) if grip_detail else (4.5, 1.2, 24) if hand_detail else (4.5, .8, 20) if sole_detail else (4.2, 1.4, 15) if foot_detail else (4, 3, 12)
-        if anchor_time is not None:
-            if not kick_detail: raise ValueError('anchor_time only applies to --kick-detail')
-            # Cut from the moment this take starts its own action (the capture log's begin
-            # video_t) with a short lead-in. The old fixed 1.7 s asked every mode to show the
-            # same wall-clock moment, but the takes start at different clip phases, so the
-            # shipped Meshy row began past its plant while the legacy row began before it (#692).
-            start = max(0.0, round(float(anchor_time) - KICK_LEAD_S, 2))
+        if release_time is not None:
+            if not kick_detail: raise ValueError('release_time only applies to --kick-detail')
+            # Centre the cut on the frame this capture releases the ball (the log's release
+            # video_t). A fixed 1.7 s only framed one capture rate and one fixture; the release
+            # moves with fps and with the scenario, so every row now shows the same moment before
+            # and after the ball leaves the boot (#692).
+            start = max(0.0, round(float(release_time) - duration / 2.0, 2))
         settings = ((640, 32), (480, 35), (400, 38), (320, 41)) if hand_detail or sole_detail or grip_detail or kick_detail else ((480, 32), (400, 35), (320, 38), (256, 41)) if foot_detail else ((320, 35), (256, 38), (192, 41))
         for width, crf in settings:
             filt = (f'crop=400:260:350:100,scale={width}:-2,fps={fps}' if hand_detail else f'crop=500:360:280:70,scale={width}:-2,fps={fps}' if hand_crop else f'scale={width}:-2,fps={fps}')
@@ -38,7 +37,7 @@ def build_payload(video, label, sha, run_id, repository, ffmpeg='ffmpeg', hand_c
             if len(data) < 12 or data[4:8] != b'ftyp': raise ValueError('invalid MP4 preview')
             text = json.dumps({'format': 1, 'run_id': str(run_id), 'label': label, 'start': start,
                                'duration': duration, 'fps': fps, 'width': width, 'hand_crop': hand_crop, 'hand_detail': hand_detail, 'grip_detail': grip_detail, 'kick_detail': kick_detail,
-                               'anchor_time': None if anchor_time is None else float(anchor_time), 'anchor_lead': KICK_LEAD_S if anchor_time is not None else None,
+                               'release_time': None if release_time is None else float(release_time),
                                'sha256': hashlib.sha256(data).hexdigest(),
                                'mp4_base64': base64.b64encode(data).decode('ascii')}, separators=(',', ':'))
             if len(text) <= MAX_TEXT:
@@ -61,9 +60,9 @@ def main():
     p.add_argument('--hand-detail', action='store_true', help='shorter, closer 24 fps hand crop')
     p.add_argument('--grip-detail', action='store_true', help='short sprint-carry review from the 30 fps motion script')
     p.add_argument('--kick-detail', action='store_true', help='real-input kick review around the release')
-    p.add_argument('--anchor-time', type=float, default=None,
-                   help='seconds into the video where this take starts its kick action; the kick-detail cut begins a lead before it')
+    p.add_argument('--release-time', type=float, default=None,
+                   help='seconds into the video where the ball leaves the boot; the kick-detail cut centres on it')
     a = p.parse_args()
-    print(json.dumps(build_payload(a.video, a.label, a.sha, a.run_id, a.repository, a.ffmpeg, a.hand_crop, a.foot_detail, a.sole_detail, a.hand_detail, a.grip_detail, a.kick_detail, a.anchor_time)))
+    print(json.dumps(build_payload(a.video, a.label, a.sha, a.run_id, a.repository, a.ffmpeg, a.hand_crop, a.foot_detail, a.sole_detail, a.hand_detail, a.grip_detail, a.kick_detail, a.release_time)))
 
 if __name__ == '__main__': main()

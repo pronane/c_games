@@ -30,17 +30,17 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(pack.subprocess, 'run', 
     kick = pack.build_payload('test', 'kick-meshy', 'a'*40, '123', 'owner/repo', kick_detail=True)
     info = json.loads(kick['output']['text'])
     assert info['start'] == 1.7 and info['duration'] == 2.0 and info['fps'] == 24 and info['width'] == 640 and info['kick_detail']
-    assert info['anchor_time'] is None and info['anchor_lead'] is None
-    # Anchored on a take's own action start, the cut begins a fixed lead before it, so two takes
-    # that start their action at different moments are compared over the same part of the action (#692).
-    anchored = pack.build_payload('test', 'kick-meshy', 'a'*40, '123', 'owner/repo', kick_detail=True, anchor_time=1.18)
-    info = json.loads(anchored['output']['text'])
-    assert info['start'] == 0.88 and info['anchor_time'] == 1.18 and info['anchor_lead'] == pack.KICK_LEAD_S
-    early = pack.build_payload('test', 'kick-legacy', 'a'*40, '123', 'owner/repo', kick_detail=True, anchor_time=0.1)
+    assert info['release_time'] is None
+    # Centred on the release, every capture rate and fixture shows the same moment either side of
+    # the ball leaving the boot (#692).
+    centred = pack.build_payload('test', 'kick-meshy', 'a'*40, '123', 'owner/repo', kick_detail=True, release_time=2.33)
+    info = json.loads(centred['output']['text'])
+    assert info['start'] == 1.33 and info['release_time'] == 2.33 and info['duration'] == 2.0
+    early = pack.build_payload('test', 'kick-legacy', 'a'*40, '123', 'owner/repo', kick_detail=True, release_time=0.4)
     assert json.loads(early['output']['text'])['start'] == 0.0
-    try: pack.build_payload('test', 'kick', 'a'*40, '123', 'owner/repo', hand_detail=True, anchor_time=1.0)
+    try: pack.build_payload('test', 'kick', 'a'*40, '123', 'owner/repo', hand_detail=True, release_time=1.0)
     except ValueError: pass
-    else: raise AssertionError('accepted anchor_time without --kick-detail')
+    else: raise AssertionError('accepted release_time without --kick-detail')
     try: pack.build_payload('test', 'kick', 'a'*40, '123', 'owner/repo', kick_detail=True, grip_detail=True)
     except ValueError: pass
     else: raise AssertionError('accepted conflicting kick mode')

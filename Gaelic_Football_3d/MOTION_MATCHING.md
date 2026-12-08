@@ -802,21 +802,25 @@ is not a mesh or triangle-surface clearance result. The pose must have actually
 been drawn in that frame. These samples and an uncontested scripted close view
 do not prove continuous clearance, good hand contact or match quality.
 
-### Kick previews cut from the take that plays
+### Kick previews are cut around the release
 
 The `kick-*` previews used to cut a fixed 1.7 seconds into the recording. That
-number was tuned around the legacy clip: the takes do not start their action at
-the same moment, and they advance at different rates (`mz_low_kick_pass`
-0.68–2.176 s at 1.10, `kick_run` 0.10–1.15 s at 1.12), so one constant asked
-each mode to show a different part of its action. The shipped Meshy row began
-past its plant while the legacy row began before it, which is why the A/B pair
-never lined up.
+constant was tuned around one fixture at one capture rate, and the moment the
+ball leaves the boot is not constant: `KICK_REVIEW release` reports video 2.3333 s
+at `GF_KICK_REVIEW_FPS=30`, 2.3500 s at 60 and 2.3583 s at 120, because the
+fixture advances on simulation steps while the recording samples every rendered
+frame. Any other scenario or rate moves the release again, so a fixed cut holds
+a different amount of approach and follow-through in each row.
 
-`KICK_REVIEW begin` now prints `video_t=` (the frame divided by the recording
-fps) and `review_video_payload.py --kick-detail` takes `--anchor-time`: the cut
-starts 0.3 s before that point and runs two seconds, so every mode is reviewed
-over the same part of its own action and the JSON records `anchor_time` and
-`anchor_lead`. The workflow reads the anchor from each mode's own log; without
-one it falls back to the old 1.7 s. Previews remain 24 fps compressions of the
-capture - they are a review aid, not a measurement, and the full-rate videos are
-still the artifacts.
+`KICK_REVIEW release` now also prints `video_t` (the frame divided by the
+recording fps) and `fps`. `review_video_payload.py --kick-detail` takes
+`--release-time` and centres its two-second window on that second, recording
+`release_time` in the payload JSON; without one it keeps the old 1.7 s. The
+kick-review and moving-kick jobs read the value from each capture's own log, so
+every row in a comparison shows the same moment before and after the release.
+For the current kick fixture that moves the cut from 1.70 s to 1.33 s: both
+windows contain the plant, but the new one shows a full second of approach
+before it and keeps the release at the midpoint rather than a third of the way
+in. Previews remain
+24 fps compressions of the capture: a review aid, not a measurement, with the
+full-rate videos still in the artifacts.

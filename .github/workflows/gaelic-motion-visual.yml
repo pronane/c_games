@@ -472,11 +472,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for mode in meshy legacy low shift meshy-assist legacy-assist low-assist; do
-            # Cut from the moment this take starts its own action (begin video_t) instead of a
-            # fixed 1.7 s: the takes start at different clip phases, so one constant asked each
-            # mode to show a different part of the action (#692).
-            anchor=$(sed -n 's/^KICK_REVIEW begin .*video_t=\([0-9.]*\) .*/\1/p' "build/kick-review/$mode.log" | head -1)
-            if [[ -n $anchor ]]; then extra=(--anchor-time "$anchor"); else extra=(); fi
+            # Centre the cut on this capture's release (logged video_t) instead of a fixed 1.7 s:
+            # the release moves with capture rate and fixture, so one constant framed different
+            # moments in different rows (#692).
+            release=$(sed -n 's/^KICK_REVIEW release .*video_t=\([0-9.]*\) .*/\1/p' "build/kick-review/$mode.log" | head -1)
+            if [[ -n $release ]]; then extra=(--release-time "$release"); else extra=(); fi
             python3 tools/review_video_payload.py "build/kick-review/$mode.mp4" --label "kick-$mode" --kick-detail "${extra[@]}" --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-review/$mode-preview.json"
             gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-review/$mode-preview.json" > /dev/null
           done
@@ -561,8 +561,8 @@ jobs:
         run: |
           for mode in base assist; do
             label="kick-moving-${{ matrix.fps }}-${{ matrix.camera }}-$mode"
-            anchor=$(sed -n 's/^KICK_REVIEW begin .*video_t=\([0-9.]*\) .*/\1/p' "build/kick-moving/$mode.log" | head -1)
-            if [[ -n $anchor ]]; then extra=(--anchor-time "$anchor"); else extra=(); fi
+            release=$(sed -n 's/^KICK_REVIEW release .*video_t=\([0-9.]*\) .*/\1/p' "build/kick-moving/$mode.log" | head -1)
+            if [[ -n $release ]]; then extra=(--release-time "$release"); else extra=(); fi
             python3 tools/review_video_payload.py "build/kick-moving/$mode.mp4" --label "$label" --kick-detail "${extra[@]}" --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --repository "$GITHUB_REPOSITORY" > "build/kick-moving/$mode-preview.json"
             gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/kick-moving/$mode-preview.json" > /dev/null
           done
