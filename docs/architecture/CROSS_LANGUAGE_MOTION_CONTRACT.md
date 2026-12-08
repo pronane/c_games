@@ -108,3 +108,15 @@ hash, truncation, trailing bytes, and failed finalization; it clears both
 databases on failure. Rebuild with the client when rejected. FNV is an integrity
 check, not authentication. This client-owned format and its extraction version
 are not an AME-wide cache ABI; no universal `AM_CACHE_VERSION` is frozen here.
+
+## Opaque FFI database boundary (ABI v1)
+
+`shared/arena_motion/arena_motion_abi.h` is an additive database interface with
+an opaque allocation, fixed-width identifiers, 24-element caller-owned float
+arrays and explicit status codes. ABI and feature-schema versions are queried
+before allocation. It wraps the same C core; it neither samples animation poses
+nor changes any game's simulation. Native C and Python ctypes tests exercise
+add/finalize/search/row retrieval against the same fixture, and CI compiles the
+native tests on Linux and Windows. The Windows job also builds a DLL; it does not
+claim to validate a Python Windows binding or bit-identical outputs across OSes.
+See the README for ownership, concurrency, build commands and v1 change policy.

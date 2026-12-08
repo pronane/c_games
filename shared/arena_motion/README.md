@@ -231,3 +231,39 @@ indices identify rows, not skeletal poses; pose sampling belongs to the client.
 Concurrent reads require an unchanged finalized database and valid lifetime.
 This proves a limited ctypes subset; it does not freeze a cross-platform ABI,
 guarantee bit-identical libm results, or integrate an engine into a game.
+
+## Opaque C ABI v1 (#777, additive)
+
+`arena_motion_abi.h` and `arena_motion_abi.c` provide an optional database FFI
+boundary without exposing `AMDatabase`, `AMRow`, or `AMQuery` layouts. Link both
+`arena_motion_abi.c` and `arena_motion.c` from the same release. On Linux:
+
+```sh
+cc -std=c99 -O2 -fPIC -shared shared/arena_motion/arena_motion_abi.c \
+  shared/arena_motion/arena_motion.c -lm -o /tmp/libarena_motion_abi.so
+python3 shared/arena_motion/tests/test_opaque_abi.py
+```
+
+On Windows compile the shared library with `AMX_BUILD_DLL` defined; native
+consumers importing it may define `AMX_USE_DLL`. Use the platform C calling
+convention and check `amx_abi_version()` and
+`amx_feature_schema_version()` **before** creating a handle. The API accepts
+fixed-width 32-bit IDs, IEEE-754 binary32 feature arrays of exactly 24 values,
+and an explicit count. Creating a handle allocates; add/finalize/search/get do
+not allocate. Destroy each handle exactly once. Errors are integer statuses;
+`amx_status_string()` is static library-owned storage. Failed search and get
+leave output values unchanged. Add invalidates finalization. Finalized reads
+can run concurrently only while no thread mutates or destroys that database;
+clients synchronize lifetime and writes. Database rows are application-owned
+IDs, not skeletal poses, and the core cannot validate a caller's pointer length
+or the legitimacy of a non-null handle.
+
+**Versioning scope:** within ABI v1, existing exported signatures, status values,
+feature count and meanings are not intentionally changed; incompatible changes
+require a new ABI version/entry points. Additive entry points do not change the
+meaning of v1. Feature semantics have their own version. This is a C ABI for a
+compatible platform/compiler calling convention, not a wire format or a claim
+of binary interchangeability across operating systems or architectures. Exact
+cross-platform floating-point determinism and a portable cache format are not
+established. The existing struct API and Python reference remain available;
+`tests/test_opaque_abi.py` is a separate ctypes example using no struct layout.
