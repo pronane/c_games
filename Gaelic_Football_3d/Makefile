@@ -24,8 +24,8 @@ TARGET := gaelic_football
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c src/meshy_clips.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c
-	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
+$(TARGET): src/main.c src/meshy_clips.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
+	$(CC) $(CFLAGS) $(SIM_INC) src/main.c src/contact_ik.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 build/sim:
 	mkdir -p build/sim
@@ -89,6 +89,7 @@ test: $(SIM_LIB)
 	python3 tests/run_motion_cache_tests.py ./motion_cache_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/action_motion_tests.c src/action_motion.c ../shared/arena_motion/arena_motion.c -lm -o action_motion_tests && ./action_motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/release_visual_tests.c src/release_visual.c -lm -o release_visual_tests && ./release_visual_tests
+	$(CC) -std=c99 -Wall -Wextra -Isrc tests/contact_ik_tests.c src/contact_ik.c -lm -o contact_ik_tests && ./contact_ik_tests
 	$(CC) -std=c99 -Wall -Wextra ../shared/arena_motion/tests/arena_motion_tests.c ../shared/arena_motion/arena_motion.c -lm -o arena_motion_tests && ./arena_motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/capture_harness_tests.c ../shared/arena_motion/capture_harness.c -o capture_harness_tests && ./capture_harness_tests
 	python3 ../shared/arena_motion/tests/test_manifest.py
@@ -118,8 +119,8 @@ test: $(SIM_LIB)
 # Headless raylib 5.5 animation-only tool: GNU ld discards all draw code.
 # Uses the vendored raylib source, not an installed renderer; no display needed.
 RAYLIB55_SRC := ../TurboTumble64/deps/raylib-5.5/src
-motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c
-	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/arena_motion -I../shared/netplay/c -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -Wl,--gc-sections -lm -o $@
+motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/contact_ik.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c
+	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/arena_motion -I../shared/netplay/c -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c src/contact_ik.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c -Wl,--gc-sections -lm -o $@
 
 test-motion-model: motion_headless
 	python3 tests/run_motion_model_tests.py ./motion_headless assets/models/gaelic_player.glb
@@ -136,6 +137,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe motion_headless motion_headless.exe v2_*.png
+	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_headless motion_headless.exe v2_*.png
 
 .PHONY: sim-lib run shots test test-motion-model clean

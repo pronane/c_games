@@ -58,6 +58,36 @@ class ActionPathDocs(unittest.TestCase):
         runtime_inventory.verify(ROOT, json.loads(INVENTORY.read_text())["assets"])
 
 
+class ContactIkDocs(unittest.TestCase):
+    """The support-foot hold changes what is drawn, so its toggle and its numbers
+    have to stay tied to the code (#778 S3)."""
+
+    def test_toggle_is_read_and_documented(self):
+        self.assertIn("GF_NO_CONTACT_IK", GAME.joinpath("src/contact_ik.c").read_text())
+        self.assertIn("GF_NO_CONTACT_IK", MOTION_DOC.read_text())
+        self.assertIn("GF_NO_CONTACT_IK", SHARED_README.read_text())
+
+    def test_hold_is_applied_only_after_the_drawn_pose(self):
+        main = MAIN_C.read_text()
+        self.assertIn("poseCharacter(s, clip, t, dt);", main)
+        self.assertLess(main.index("poseCharacter(s, clip, t, dt);"),
+                        main.index("holdSupportFoot(s->pose"))
+
+    def test_probe_lines_are_documented(self):
+        self.assertIn("CONTACT_IK release support=", MAIN_C.read_text())
+        self.assertIn("CONTACT_IK summary", MAIN_C.read_text())
+        self.assertIn("CONTACT_IK release support=", MOTION_DOC.read_text())
+
+    def test_unit_test_is_wired_into_the_test_target(self):
+        self.assertIn("contact_ik_tests", MAKEFILE.read_text())
+
+    def test_kickout_limit_is_stated_not_hidden(self):
+        # 1.8 m is beyond any leg's reach; the docs must say the hold cannot fix it.
+        doc = MOTION_DOC.read_text()
+        self.assertIn("1.8", doc)
+        self.assertIn("clamp", doc.lower())
+
+
 class FootProbeDocs(unittest.TestCase):
     def test_probe_finding_is_documented(self):
         doc = MOTION_DOC.read_text()
