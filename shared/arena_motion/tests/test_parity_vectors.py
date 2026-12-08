@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Check the C core against the recorded goldens in contracts/parity_vectors.json (#777).
 
-The vectors carry `expected` feature vectors, an `expected_match_index` and the miss sentinels, but
-until now nothing in C read them: `aussies_rules_3d/tests/motionParity.spec.ts` compares the C probe
-to the TypeScript port from the vectors' *inputs*, which cannot catch a value both implementations
-get wrong. This runs the same C probe and asserts the recorded goldens directly.
+The native C probe contains fixed input cases. This runner checks its results
+against the corresponding recorded goldens; the ctypes suite separately runs
+the fixture inputs through the C library. Neither substitutes for pose parity.
 
     python3 shared/arena_motion/tests/test_parity_vectors.py [path-to-contract-probe]
 

@@ -16,9 +16,10 @@
  *  40  AM_CACHE_VERSION (4)       meaning of the rows; a mismatch rejects the cache
  *  44  reserved (4)               zero, and a non-zero value rejects the cache
  * Rows follow the header: 8 + 4*AM_DIMENSIONS bytes each for gait, 20 + 4*MM_DIMS + 4 for actions.
- * v5 added the AM_CACHE_VERSION and reserved words so a cache built by a different core revision
- * is rejected. Earlier containers (v3, v4) are not migrated: they fail the version check and the
- * caller rebuilds, which is the intended behaviour for a derived cache.
+ * v5 added the AM_CACHE_VERSION and reserved words so a cache built by a core
+ * with an incompatible payload version is rejected. Earlier containers (v3,
+ * v4) fail the version check and are rebuilt, not migrated: this is a derived
+ * cache.
  */
 #define MM_CACHE_HEADER_SIZE 48
 #define MM_CACHE_CONTAINER_VERSION 5u

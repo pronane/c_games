@@ -82,7 +82,7 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
      -lm -o /tmp/arena_motion_tests && /tmp/arena_motion_tests
    cd aussies_rules_3d && npx vitest run tests/syncTraceAdapter.spec.ts tests/currentStatusDoc.spec.ts
    ```
-5. **C99 goldens (runs in `make -C Gaelic_Football_3d test` and the traces workflow)**: `shared/arena_motion/tests/test_parity_vectors.py` runs `contract_probe.c` and asserts the file's own `expected` vectors, `expected_match_index`, the miss sentinels and the documented negative-`time_to_contact` divergence. The cross-check above compares C to TS; this compares both to the recorded numbers, which is what catches a value the two implementations share.
+5. **C99 goldens (runs in `make -C Gaelic_Football_3d test` and the traces workflow)**: `shared/arena_motion/tests/test_parity_vectors.py` runs `contract_probe.c` and asserts the file's own `expected` vectors, `expected_match_index`, the miss sentinels and the documented negative-`time_to_contact` divergence. The cross-check above compares C to TS; this separately checks the C probe against recorded expected values. The Python fixture test also consumes the fixture inputs.
 
 ---
 
