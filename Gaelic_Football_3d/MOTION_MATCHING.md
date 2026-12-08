@@ -801,3 +801,26 @@ sphere. A negative number places a sampled joint centre inside the sphere; it
 is not a mesh or triangle-surface clearance result. The pose must have actually
 been drawn in that frame. These samples and an uncontested scripted close view
 do not prove continuous clearance, good hand contact or match quality.
+
+### Kick previews are cut around the release
+
+The `kick-*` previews used to cut a fixed 1.7 seconds into the recording. That
+constant was tuned around one fixture at one capture rate, and the moment the
+ball leaves the boot is not constant: `KICK_REVIEW release` reports video 2.3333 s
+at `GF_KICK_REVIEW_FPS=30`, 2.3500 s at 60 and 2.3583 s at 120, because the
+fixture advances on simulation steps while the recording samples every rendered
+frame. Any other scenario or rate moves the release again, so a fixed cut holds
+a different amount of approach and follow-through in each row.
+
+`KICK_REVIEW release` now also prints `video_t` (the frame divided by the
+recording fps) and `fps`. `review_video_payload.py --kick-detail` takes
+`--release-time` and centres its two-second window on that second, recording
+`release_time` in the payload JSON; without one it keeps the old 1.7 s. The
+kick-review and moving-kick jobs read the value from each capture's own log, so
+every row in a comparison shows the same moment before and after the release.
+For the current kick fixture that moves the cut from 1.70 s to 1.33 s: both
+windows contain the plant, but the new one shows a full second of approach
+before it and keeps the release at the midpoint rather than a third of the way
+in. Previews remain
+24 fps compressions of the capture: a review aid, not a measurement, with the
+full-rate videos still in the artifacts.

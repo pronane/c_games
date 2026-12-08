@@ -93,6 +93,7 @@ test: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/capture_harness_tests.c ../shared/arena_motion/capture_harness.c -o capture_harness_tests && ./capture_harness_tests
 	python3 ../shared/arena_motion/tests/test_manifest.py
 	python3 tools/gen_gaelic_motion_traj.py --check
+	python3 tools/gen_action_root_path.py --check
 	python3 ../shared/arena_motion/tests/test_corpus_audit.py
 	python3 ../shared/arena_motion/tests/test_sprite_forge_export_alignment.py
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
@@ -105,9 +106,12 @@ test: $(SIM_LIB)
 	python3 tests/review_video_tests.py
 	python3 tests/hand_reference_tests.py
 	python3 tests/model_import_tests.py
+	python3 tests/foot_probe_tests.py
 	python3 tests/pbr_render_tests.py
 	python3 tests/kick_lean_audit_tests.py
 	python3 tests/kick_release_alignment_tests.py
+	python3 tests/action_path_tests.py
+	python3 tests/frontend_baseline_tests.py
 
 # Headless raylib 5.5 animation-only tool: GNU ld discards all draw code.
 # Uses the vendored raylib source, not an installed renderer; no display needed.

@@ -15,6 +15,7 @@
 #include "capture_harness.h"
 #include "meshy_clips.h"
 #include "gaelic_motion_traj.h"
+#include "gaelic_action_path.h"
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
@@ -320,7 +321,8 @@ static int celebTeam = -1, celebIdx = -1; static float celebT = 0;
 static int showControls = 0;
 static int forceCpuSkin = 0;
 static int skinBanner = 0;          /* big GPU/CPU label on the motion recordings */
-static int probeMeshI = -1, probeVert = -1;
+static int probeMeshI = -1, probeVert = -1, probeLook = -1;
+static float probeWeight = 0.0f;
 #if RAYLIB_VERSION_MAJOR >= 6
 #define MESH_BONE_IDS(m) ((m).boneIndices)
 #else
@@ -335,6 +337,7 @@ static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
 static int benchMode = 0;        /* --bench active: preserve fixed 2-half benchmark timing */
+static int benchNoDraw = 0;      /* --bench-nodraw: sim only, no scene draw (clock/what-if baselines) */
 static int skinnedThisFrame = 0;
 static Camera3D cam;
 
@@ -2077,26 +2080,40 @@ static float yawOf(float fx, float fz) { return (fx * fx + fz * fz < 1e-4f) ? 0.
  * Bone origins moving do not prove this vertex moved. */
 static void pickFootProbe(void)
 {
-    int mi, v, k, best = -1;
-    float bestW = 0.2f;
-    Mesh mesh;
+    int mi, v, k, best = -1, bestMesh = -1, first, last;
+    float bestW = 0.0f, bestY = 0.0f;
     if (!haveModel || boneFootL < 0) return;
-    /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only the posed look's vertex buffer. */
-    mi = nParts ? lookFirst[(9 * 7 + 3) % (nLooks > 0 ? nLooks : 1)] : 0;
-    if (mi < 0 || mi >= model.meshCount) return;
-    mesh = model.meshes[mi];
-    if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices) return;
-    for (v = 0; v < mesh.vertexCount; v++) {
-        for (k = 0; k < 4; k++) {
-            if (MESH_BONE_IDS(mesh)[v * 4 + k] == (unsigned char)boneFootL && mesh.boneWeights[v * 4 + k] > bestW) {
-                bestW = mesh.boneWeights[v * 4 + k];
-                best = v;
+    /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only
+     * the posed look's vertex buffer. Search every mesh of that look, because the foot is not in
+     * the body part: in gaelic_player.glb the body mesh carries foot_l at weight 0.035 while the
+     * boot mesh carries it at 1.000. Looking only at the look's first mesh found nothing above the
+     * old 0.2 threshold and the probe reported "never sampled a posed mesh" on every run. */
+    probeLook = nParts ? (9 * 7 + 3) % (nLooks > 0 ? nLooks : 1) : 0;
+    first = nParts ? lookFirst[probeLook] : 0;
+    last = nParts ? first + lookCount[probeLook] : model.meshCount;
+    if (first < 0) { first = 0; last = model.meshCount; }
+    if (last > model.meshCount) last = model.meshCount;
+    for (mi = first; mi < last; mi++) {
+        Mesh mesh = model.meshes[mi];
+        if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices || mesh.vertexCount <= 0) continue;
+        for (v = 0; v < mesh.vertexCount; v++) {
+            float y = mesh.vertices[v * 3 + 1];
+            for (k = 0; k < 4; k++) {
+                float w;
+                if (MESH_BONE_IDS(mesh)[v * 4 + k] != (unsigned char)boneFootL) continue;
+                w = mesh.boneWeights[v * 4 + k];
+                if (w <= 0.0f) continue;
+                /* Most foot-weighted vertex; between equals take the lower one, i.e. the sole. */
+                if (bestMesh < 0 || w > bestW + 1e-4f || (w > bestW - 1e-4f && y < bestY)) {
+                    bestW = w; best = v; bestMesh = mi; bestY = y;
+                }
             }
         }
     }
-    probeMeshI = mi;
+    probeMeshI = bestMesh;
     probeVert = best;
-    TraceLog(LOG_INFO, "GAME: foot probe mesh %d vert %d weight %.2f", mi, best, bestW);
+    probeWeight = bestW;
+    TraceLog(LOG_INFO, "GAME: foot probe look %d mesh %d vert %d weight %.3f", probeLook, bestMesh, best, bestW);
 }
 /* Raylib leaves SUPPORT_GPU_SKINNING off by default, so UploadMesh never puts bone
  * indices or weights in the VAO. The skin shader then reads the default attribute
@@ -2167,6 +2184,70 @@ static Vector3 boneWorld(const AnimState *s, int bone, float x, float z, float y
     return Vector3Add(W(x, 0, z), p);
 }
 
+/* Presentation-only root path (#692). The Meshy takes are retargeted in place, so the clip reports
+ * 0.00 m of pelvis travel while the source record walked 0.6-2 m through the action. These offsets
+ * walk the drawn model along that path without touching the simulation: possession, ball flight and
+ * the rules engine still read the sim position. Offsets are metres in the character frame, relative
+ * to the root at the contact frame, and fade to zero at both ends so nothing snaps. */
+static int actionPathEnabled = 1;   /* GF_NO_ACTION_PATH=1 disables it for A/B captures */
+
+static const GaelicActionPath *actionPathForClip(int clip)
+{
+    const char *name;
+    int i;
+    if (clip < 0 || clip >= C_COUNT) return NULL;
+    name = CLIP_NAMES[clip];
+    if (!name || !*name) return NULL;
+    for (i = 0; i < GAELIC_ACTION_PATH_COUNT; ++i) {
+        if (GAELIC_ACTION_PATHS[i].clip_name && strcmp(GAELIC_ACTION_PATHS[i].clip_name, name) == 0)
+            return &GAELIC_ACTION_PATHS[i];
+    }
+    return NULL;
+}
+
+static Vector3 actionPathSample(const GaelicActionPath *path, float u)
+{
+    Vector3 out = { 0, 0, 0 };
+    float slot, a;
+    int i, j;
+    if (!path || path->sample_count < 2) return out;
+    if (!(u > 0.0f)) u = 0.0f;
+    if (u > 1.0f) u = 1.0f;
+    slot = u * (float)(path->sample_count - 1);
+    i = (int)slot;
+    if (i >= path->sample_count - 1) i = path->sample_count - 2;
+    j = i + 1;
+    a = slot - (float)i;
+    out.x = path->off_xz[i][0] + (path->off_xz[j][0] - path->off_xz[i][0]) * a;
+    out.z = path->off_xz[i][1] + (path->off_xz[j][1] - path->off_xz[i][1]) * a;
+    return out;
+}
+
+static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
+{
+    const GaelicActionPath *path;
+    const GamePlayer *p;
+    Vector3 local;
+    float span, u, env;
+    int idx;
+    if (!actionPathEnabled || !s) return (Vector3){ 0, 0, 0 };
+    idx = (int)(s - as);
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return (Vector3){ 0, 0, 0 };
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (p->action == GAME_ACT_NONE) return (Vector3){ 0, 0, 0 };
+    path = actionPathForClip(clip);
+    if (!path) return (Vector3){ 0, 0, 0 };
+    span = game_action_duration(p->action);
+    if (!(span > 1e-4f)) return (Vector3){ 0, 0, 0 };
+    u = Clamp(p->action_time / span, 0.0f, 1.0f);
+    env = am_smoothstep(Clamp(u / 0.15f, 0.0f, 1.0f)) *
+          am_smoothstep(Clamp((1.0f - u) / 0.15f, 0.0f, 1.0f));
+    if (env <= 0.0f) return (Vector3){ 0, 0, 0 };
+    local = actionPathSample(path, u);
+    local.x *= env; local.z *= env;
+    return Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw);
+}
+
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
 {
     if (!haveModel) {
@@ -2176,6 +2257,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
         return;
     }
     Vector3 wp = W(x, 0, z);
+    wp = Vector3Add(wp, actionVisualOffset(s, clip, yaw));
     float dist = Vector3Distance(wp, cam.position);
     int charIdx = (int)(s - as);
     int isPlayer = charIdx >= 0 && charIdx < 2 * GAME_TEAM_SIZE;
@@ -2278,7 +2360,17 @@ static Vector3 handsMid(const AnimState *s, const GamePlayer *p)
     return Vector3Add(m, (Vector3){ sinf(yaw) * 0.03f, 0.015f, cosf(yaw) * 0.03f });
 }
 
+static Vector3 carriedBallRaw(int team, int idx);
+/* The carried ball rides the same presentation offset as the body, so holding the ball through an
+ * action does not detach it from the hands. Flight uses the sim position and is untouched. */
 static Vector3 carriedBall(int team, int idx)
+{
+    Vector3 base = carriedBallRaw(team, idx);
+    const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+    const GamePlayer *p = &game.players[team][idx];
+    return Vector3Add(base, actionVisualOffset(s, s->poseClip, poseYaw(s, p)));
+}
+static Vector3 carriedBallRaw(int team, int idx)
 {
     const GamePlayer *p = &game.players[team][idx];
     const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
@@ -5648,12 +5740,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
             char why[192];
             printf("MESH foot-vert range skinned %.3f m cpu-buffer %.3f m\n", footHi - footLo, gpuSkin ? -1.0f : bufHi - bufLo);
             /* A probe that never sampled a posed mesh reads 0 forever, which must not be reported as a still leg. */
-            printf("MESH probe mesh %d vert %d boneFootL %d matrices %s samples %d carrier-posed %d\n",
-                   probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none", probeSamples, as[9].poseValid);
+            printf("MESH probe look %d mesh %d vert %d weight %.3f boneFootL %d matrices %s samples %d carrier-posed %d\n",
+                   probeLook, probeMeshI, probeVert, probeWeight, boneFootL, skinMatrices() ? "yes" : "none", probeSamples, as[9].poseValid);
             fflush(stdout);
             if (probeSamples == 0) {
-                snprintf(why, sizeof why, "foot probe never sampled a posed mesh (mesh %d vert %d boneFootL %d matrices %s)",
-                         probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none");
+                snprintf(why, sizeof why, "foot probe never sampled a posed mesh (look %d mesh %d vert %d weight %.3f boneFootL %d matrices %s)",
+                         probeLook, probeMeshI, probeVert, probeWeight, boneFootL, skinMatrices() ? "yes" : "none");
                 motionBad(why);
             } else if (footHi - footLo < 0.08f) {
                 snprintf(why, sizeof why, "skinned foot vertex did not move through the gait (mesh %d vert %d samples %d)",
@@ -5970,6 +6062,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--bench-nodraw") == 0) benchNoDraw = 1;
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
@@ -6008,6 +6101,9 @@ int main(int argc, char **argv)
         applyRenderTier(gaa_render_tier_from_quality(lq), 1);
         gfxQuality = lq;
     }
+    if (benchNoDraw && !bench) {
+        benchNoDraw = 0; /* --bench-nodraw only means something alongside --bench N */
+    }
     unsigned int flags = FLAG_WINDOW_RESIZABLE;
     if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath) flags |= FLAG_VSYNC_HINT;
     if (renderCfg.msaa_hint || gfxQuality == 2) flags |= FLAG_MSAA_4X_HINT;
@@ -6024,6 +6120,8 @@ int main(int argc, char **argv)
     lowKickReview = shotsMotion && getenv("GF_KICK_REVIEW") && lowReview && strcmp(lowReview, "1") == 0;
     const char *shiftReview = getenv("GF_KICK_REVIEW_SHIFT");
     kickShiftReview = shotsMotion && getenv("GF_KICK_REVIEW") && shiftReview && strcmp(shiftReview, "1") == 0;
+    actionPathEnabled = getenv("GF_NO_ACTION_PATH") ? 0 : 1;
+    printf("ACTION_PATH presentation_root_path=%s\n", actionPathEnabled ? "on" : "off");
     initClipNames();
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
     if (FileExists(playerGlb)) {
@@ -6499,8 +6597,13 @@ int main(int argc, char **argv)
                     if (p->action == GAME_ACT_KICK) kickReviewStarted = 1;
                     if (releaseFlash == 0 && lastReleaseAction == GAME_ACT_KICK) {
                         ++kickReviewReleases;
-                        printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
-                               frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
+                        /* The recording pipes one frame per rendered frame at kickReviewFps(), so the
+                         * release lands at (frame-1)/fps in the video whatever the capture rate.
+                         * Preview cuts centre on it instead of a fixed second (#692). */
+                        const int relFps = kickReviewFps();
+                        printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d video_t=%.4f fps=%d\n",
+                               frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player,
+                               (double)(frame - 1) / (double)relFps, relFps);
                         const AnimState *ks = &as[9];
                         /* #646/#692: settle the phase question with numbers that cannot be
                          * confused: the drawn clip time, both feet and the ball height on the
@@ -6641,7 +6744,16 @@ int main(int argc, char **argv)
         frameRenderCtx.intro_demo = introDemo;
         frameRenderCtx.state_time = stateT;
         frameRenderCtx.shot_title = shot;
-        render_frame(&game, simRenderAlpha, &renderCfg);
+        if (benchNoDraw) {
+            /* Clock/state baselines do not need the scene: still drive the swap so the
+             * window stays live and the timing samples stay comparable frame-to-frame. */
+            BeginDrawing();
+            ClearBackground(BLACK);
+            EndDrawing();
+            tSwap = GetTime() - frameStart;
+        } else {
+            render_frame(&game, simRenderAlpha, &renderCfg);
+        }
         tFrame = GetTime() - frameStart;
         {
             static double autoWatchSumMs = 0.0;
