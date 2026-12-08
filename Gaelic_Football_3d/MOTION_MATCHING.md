@@ -34,6 +34,59 @@ clip with `--no-meshy` or a missing optional clip). Startup derives action
 timings from the selected clips; contact and gameplay equivalence still need
 review. Keeper actions and paired interactions are not motion-matched.
 
+## Action root path (presentation only)
+
+The retarget strips each clip's horizontal root motion (`in_place`), so every
+action clip reports 0.00 m of pelvis travel even though the source record walked
+through the action: 0.59 m for the kick, 1.49 m for the free kick, 2.15 m for the
+kickout, 0.05 m for a catch. Drawing the in-place clip therefore slides the body
+away from the position the simulation gave that player, and the foot that plants
+is never where the rules engine believes the player is standing.
+
+Nothing is fabricated to fix that. The Meshy records in
+`sprite_forge/motion_library_owned/mz_gaelic_*.json` carry a root `pos` channel
+per key, and `tools/gen_action_root_path.py` turns it into
+`src/gaelic_action_path.h`: for each mapped action, the window it actually plays
+(from `src/meshy_clips.h`), its contact fraction (from
+`assets/models/meshy_clips.json`), and nine samples of planar offset in metres,
+expressed relative to the root position at the contact frame and indexed by
+action progress `u`. Nine actions are covered.
+
+`drawCharacter()` adds that offset to the drawn position, rotated by the
+player's yaw and eased with a smoothstep over the first and last 15% of the
+window so nothing pops at either end of the action. `carriedBall()` is a wrapper
+that applies the same offset, so a carried ball cannot detach from the hands
+while the body walks.
+
+It is presentation only. Possession, ball flight, contact detection and the
+rules engine keep reading the simulation position; no distance, deadline or
+outcome changes. `GF_NO_ACTION_PATH=1` disables it for A/B captures and the
+startup line prints `ACTION_PATH presentation_root_path=on|off`, so any capture
+says which mode produced it. Measured on the kick review: the drawn body sits
+0.339 m from the simulation position instead of 0.309 m, and the ball is 0.158 m
+from the boot at release instead of 0.189 m (limit 0.20 m). The legacy take is
+unchanged - both because it is not an owned record and so gets no path, and
+because that is the check that the offset is not leaking into takes it should
+not touch.
+
+Offsets at the start of each window, relative to the root at contact, largest
+first: kickout -1.82 m, penalty -1.01 m, free from hand -0.93 m, fall -0.90 m
+lateral, kick -0.24 m, catch -0.005 m. A catch happens where the player stands,
+which is why its path is flat.
+
+The simulation still does not travel the authored path. The drawn body walks
+over a support foot that the simulation does not move with it, so the plant foot
+slides against the ground by the same offset the body moves. Consuming the path
+in the simulation - with foot-plant IK holding the support foot, and the
+resulting change to action timing - is a separate decision, not made here (#692).
+
+The header is generated, so `python3 tools/gen_action_root_path.py --check` runs
+in `make test` and fails if the table drifts from the records;
+`tests/action_path_tests.py` pins the table's own properties. It is deliberately
+not listed in `shared/arena_motion/runtime_inventory.json`: that inventory pins
+the shipped assets under `assets/models` and `aussies_rules_3d/public/assets`,
+and a regenerated source header is not one of them.
+
 ## Offline bake
 
 The headless raylib 5.5 baker/checker can run on Linux with GCC, GNU ld and
@@ -824,3 +877,20 @@ before it and keeps the release at the midpoint rather than a third of the way
 in. Previews remain
 24 fps compressions of the capture: a review aid, not a measurement, with the
 full-rate videos still in the artifacts.
+
+### Foot probe targets the boot, not the body mesh
+
+`visual-ab` and `jog-ab` failed from `dd7bb6c1` with "foot probe never sampled a
+posed mesh", which read like the legs were not animating and was neither. The
+probe picked the carrier's look and then searched only that look's first mesh -
+the body part, where `foot_l` carries weight 0.035, under the 0.2 the picker
+required. The boot part carries it at 1.000, so nothing was ever found and the
+probe reported a failure instead of a measurement.
+
+The picker now walks every mesh of the carrier's look and takes the most
+foot-weighted vertex, preferring the lower (sole) vertex on a tie; the probe log
+and the failure text carry look, mesh, vertex and weight, so a model change reads
+as a number. `tests/foot_probe_tests.py` parses the GLB and the parts map and
+asserts every look has a foot vertex above the threshold for both feet, plus that
+the picker spans the look, so a future export fails in `make test` rather than in
+a fifteen-minute render job.

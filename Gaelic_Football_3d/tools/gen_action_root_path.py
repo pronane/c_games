@@ -12,6 +12,10 @@ Coordinates are metres in the character's own frame (x lateral, z forward), rela
 position at contact. The renderer rotates them by the player's yaw and adds them to the drawn
 position only; the simulation never sees them.
 
+The header is a generated source file, not a shipped asset: shared/arena_motion/runtime_inventory.json
+pins the assets under assets/models and aussies_rules_3d/public/assets, so this table is held honest
+by `--check` in `make test` instead of by an inventory hash.
+
     python3 tools/gen_action_root_path.py [--check]
 """
 from __future__ import annotations
