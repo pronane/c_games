@@ -121,6 +121,43 @@ static int validate_meshy_mappings(void)
     return 1;
 }
 
+/* The support-foot hold is presentation-only, so it must be provable without a
+ * renderer: build a synthetic two-bone leg, apply a kick-like root offset, and
+ * check the world foot does not move. The kickout offset is 1.8 m, further than
+ * any leg can reach, so the hold must clamp and report the residual instead of
+ * pretending the slide is gone. */
+static int validate_contact_ik(void)
+{
+    /* The 0.03 m ceiling is the two-bone solver's own floor at a near-straight
+     * standing leg (it clamps the chain 1 cm short of full extension), not the
+     * slide: the uncorrected kick slide is 0.24 m. */
+    static const struct { float x, z; float yaw; float max_residual; } cases[] = {
+        { 0.00f,  0.00f, 0.62f, 0.0001f },   /* no offset: pose untouched */
+        { 0.24f,  0.00f, 0.00f, 0.0300f },   /* kick */
+        { 0.24f,  0.00f, 0.62f, 0.0300f },
+        { 0.17f,  0.11f, -2.10f, 0.0300f },  /* diagonal */
+        { 0.00f, -1.80f, 0.30f, 1.4000f },   /* kickout: clamped by leg reach */
+    };
+    Transform pose[MAX_BONES];
+    int ok = 1;
+    for (unsigned i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+        Vector3 offset = { cases[i].x, 0.0f, cases[i].z };
+        float residual;
+        memset(pose, 0, sizeof pose);
+        pose[1].translation = (Vector3){ 0.0f, 0.90f, 0.00f };   /* thigh */
+        pose[2].translation = (Vector3){ 0.0f, 0.50f, 0.02f };   /* calf */
+        pose[3].translation = (Vector3){ 0.0f, 0.09f, 0.05f };   /* foot */
+        pose[4].translation = (Vector3){ 0.0f, 0.04f, 0.16f };   /* toe */
+        holdSupportFoot(pose, 1, 2, 3, 4, cases[i].yaw, offset);
+        residual = contactIkDriftAfter;
+        printf("contact_ik offset=%.2f yaw=%.2f drift_before=%.3f residual=%.3f\n",
+               sqrtf(cases[i].x * cases[i].x + cases[i].z * cases[i].z), cases[i].yaw,
+               contactIkDriftBefore, residual);
+        if (!(residual <= cases[i].max_residual)) ok = 0;
+    }
+    return ok;
+}
+
 static const char *action_label(int act)
 {
     switch (act) {
@@ -2173,7 +2210,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
-        !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
+        !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
     if (!validate_kick_take_policy()) {

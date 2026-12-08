@@ -87,6 +87,48 @@ not listed in `shared/arena_motion/runtime_inventory.json`: that inventory pins
 the shipped assets under `assets/models` and `aussies_rules_3d/public/assets`,
 and a regenerated source header is not one of them.
 
+### Support-foot hold (presentation only, `GF_NO_CONTACT_IK`)
+
+That offset moves the whole drawn body while the pose itself is in-place, so the
+foot carrying the player's weight travels with it: 0.24 m on the kick, 1.8 m on
+the kickout. `src/contact_ik.c` computes the model-space target that leaves the
+support foot where it was - the inverse of the offset, rotated into the body's
+basis - and `holdSupportFoot()` applies it with the same two-bone solver the
+planting code uses. Only the support leg is touched; the kicking leg keeps the
+authored swing, and the hold fades out as the foot leaves plant height (1.0 at or
+below 0.125 m, 0 at or above 0.185 m), so an airborne foot is never pinned to the
+grass.
+
+`GF_NO_CONTACT_IK=1` disables it. The startup line prints
+`CONTACT_IK support_foot_hold=on|off`, and the kick review prints both the
+instantaneous and worst-case numbers:
+
+```
+CONTACT_IK release support=right drift_before=0.240 drift_after=0.022 weight=1.00 enabled=1
+CONTACT_IK summary samples=214 worst_before=0.240 worst_after=0.022 enabled=1
+```
+
+The numbers below come from the headless check, which needs no renderer:
+
+```
+contact_ik offset=0.00 yaw=0.62 drift_before=0.000 residual=0.000
+contact_ik offset=0.24 yaw=0.00 drift_before=0.240 residual=0.022
+contact_ik offset=0.24 yaw=0.62 drift_before=0.240 residual=0.017
+contact_ik offset=0.20 yaw=-2.10 drift_before=0.202 residual=0.023
+contact_ik offset=1.80 yaw=0.30 drift_before=1.800 residual=1.142
+```
+
+The 0.017-0.023 m left on a 0.24 m kick is the two-bone solver's own floor at a
+near-straight standing leg - it clamps the chain 1 cm short of full extension -
+not the action path. The 1.8 m kickout offset cannot be held at all: a leg
+reaches roughly 0.66 m of it, so 1.14 m of slide stays, and the probe reports
+that rather than pretending the slide is gone. Fixing the kickout needs the root
+path itself, not IK.
+
+`tests/contact_ik_tests.c` covers the target maths, the drift metric, the plant
+weight and the toggle; `motion_headless` runs the same hold on a synthetic leg,
+so `make test-motion-model` fails if it stops holding.
+
 ## Offline bake
 
 The headless raylib 5.5 baker/checker can run on Linux with GCC, GNU ld and
