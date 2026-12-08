@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #endif
 
-#define CACHE_VERSION 4u
 #define FNV_OFFSET UINT64_C(14695981039346656037)
 #define FNV_PRIME UINT64_C(1099511628211)
 static const unsigned char magic[8] = {'G','F','M','O','T','I','O','N'};
@@ -52,7 +51,7 @@ static int same_file(const char *a, const char *b)
 }
 static int supported(void) { return sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24; }
 
-#define HEADER_SIZE 40
+#define HEADER_SIZE MM_CACHE_HEADER_SIZE
 #define ROW_SIZE (8 + 4*AM_DIMENSIONS)
 #define ACTION_ROW_SIZE (20 + 4*MM_DIMS + 4)
 static int encode_row(const AMRow *r, unsigned char out[ROW_SIZE])
@@ -99,9 +98,9 @@ int mm_cache_save(const char *path, const char *model_path, unsigned version, co
         if (!encode_action(&actions->rows[i], actionRow)) return 0;
         payload = hash_bytes(payload, actionRow, sizeof actionRow);
     }
-    memcpy(header, magic, 8); put32(header+8, CACHE_VERSION); put32(header+12, version);
+    memcpy(header, magic, 8); put32(header+8, MM_CACHE_CONTAINER_VERSION); put32(header+12, version);
     put64(header+16, model); put32(header+24, (uint32_t)db->count); put32(header+28, (uint32_t)actions->count);
-    put64(header+32, payload);
+    put64(header+32, payload); put32(header+40, AM_CACHE_VERSION); put32(header+44, 0u);
     if (!(f = fopen(path, "wb"))) return 0;
     if (fwrite(header, 1, sizeof header, f) != sizeof header) ok = 0;
     for (i = 0; ok && i < db->count; ++i) {
@@ -122,7 +121,8 @@ int mm_cache_load(const char *path, const char *model_path, unsigned version, MM
     mm_init(db); ga_action_db_init(actions);
     if (!supported() || !path || !model_hash(model_path, &model) || !(f = fopen(path, "rb"))) return 0;
     if (fread(header, 1, sizeof header, f) != sizeof header || memcmp(header, magic, 8) ||
-        get32(header+8) != CACHE_VERSION || get32(header+12) != version || get64(header+16) != model) goto done;
+        get32(header+8) != MM_CACHE_CONTAINER_VERSION || get32(header+12) != version ||
+        get64(header+16) != model || get32(header+40) != AM_CACHE_VERSION || get32(header+44) != 0u) goto done;
     count = get32(header+24); actionCount = get32(header+28);
     if (!count || count > MM_MAX_ROWS || actionCount > AM_MAX_ROWS) goto done;
     for (i = 0; i < (int)count; ++i) {

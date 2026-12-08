@@ -94,6 +94,7 @@ test: $(SIM_LIB)
 	python3 ../shared/arena_motion/tests/test_manifest.py
 	python3 tools/gen_gaelic_motion_traj.py --check
 	python3 tools/gen_action_root_path.py --check
+	python3 ../shared/arena_motion/tests/test_parity_vectors.py
 	python3 ../shared/arena_motion/tests/test_corpus_audit.py
 	python3 ../shared/arena_motion/tests/test_sprite_forge_export_alignment.py
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
