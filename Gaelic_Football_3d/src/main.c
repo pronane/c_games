@@ -5400,8 +5400,6 @@ static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxConta
 /* Review-only fixed timestep, also used as the encoder frame rate. */
 static int kickReviewFps(void)
 {
-    actionPathEnabled = getenv("GF_NO_ACTION_PATH") ? 0 : 1;
-    printf("ACTION_PATH presentation_root_path=%s\n", actionPathEnabled ? "on" : "off");
     const char *value = getenv("GF_KICK_REVIEW_FPS");
     if (value && strcmp(value, "60") == 0) return 60;
     if (value && strcmp(value, "120") == 0) return 120;
@@ -5594,13 +5592,16 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         game.enforce_three_v_three = 0;
         scenarioCarry(0, me, 70.0f, 42.0f);
         kickReviewReleases = 0; kickReviewStarted = 0;
-        printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f window=%.4f-%.4f rate=%.3f\n",
+        printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f window=%.4f-%.4f rate=%.3f video_t=%.4f fps=%d\n",
                ACTION_CLIPS[GAME_ACT_KICK].clip < C_MZ_0 ? "legacy" :
                (ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" :
                 (kickShiftReview ? "shift" : "meshy")),
                game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK),
                ACTION_CLIPS[GAME_ACT_KICK].start, ACTION_CLIPS[GAME_ACT_KICK].end,
-               ACTION_CLIPS[GAME_ACT_KICK].rate);
+               ACTION_CLIPS[GAME_ACT_KICK].rate,
+               /* Where this take starts in the recording: previews cut from here, so each take
+                * is reviewed over the same part of its own action (#692). */
+               (double)(frame - 1) / (double)kickReviewFps(), kickReviewFps());
     }
     for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
         if (t == 0 && i == me) continue;
@@ -6107,6 +6108,8 @@ int main(int argc, char **argv)
     lowKickReview = shotsMotion && getenv("GF_KICK_REVIEW") && lowReview && strcmp(lowReview, "1") == 0;
     const char *shiftReview = getenv("GF_KICK_REVIEW_SHIFT");
     kickShiftReview = shotsMotion && getenv("GF_KICK_REVIEW") && shiftReview && strcmp(shiftReview, "1") == 0;
+    actionPathEnabled = getenv("GF_NO_ACTION_PATH") ? 0 : 1;
+    printf("ACTION_PATH presentation_root_path=%s\n", actionPathEnabled ? "on" : "off");
     initClipNames();
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
     if (FileExists(playerGlb)) {
@@ -6582,8 +6585,13 @@ int main(int argc, char **argv)
                     if (p->action == GAME_ACT_KICK) kickReviewStarted = 1;
                     if (releaseFlash == 0 && lastReleaseAction == GAME_ACT_KICK) {
                         ++kickReviewReleases;
-                        printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
-                               frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
+                        /* The recording pipes one frame per rendered frame at kickReviewFps(), so the
+                         * release lands at (frame-1)/fps in the video. Preview cuts anchor on it
+                         * instead of a constant tuned to one take (#692). */
+                        const int relFps = kickReviewFps();
+                        printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d video_t=%.4f fps=%d\n",
+                               frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player,
+                               (double)(frame - 1) / (double)relFps, relFps);
                         const AnimState *ks = &as[9];
                         /* #646/#692: settle the phase question with numbers that cannot be
                          * confused: the drawn clip time, both feet and the ball height on the

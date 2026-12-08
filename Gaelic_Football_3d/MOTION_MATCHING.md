@@ -801,3 +801,22 @@ sphere. A negative number places a sampled joint centre inside the sphere; it
 is not a mesh or triangle-surface clearance result. The pose must have actually
 been drawn in that frame. These samples and an uncontested scripted close view
 do not prove continuous clearance, good hand contact or match quality.
+
+### Kick previews cut from the take that plays
+
+The `kick-*` previews used to cut a fixed 1.7 seconds into the recording. That
+number was tuned around the legacy clip: the takes do not start their action at
+the same moment, and they advance at different rates (`mz_low_kick_pass`
+0.68–2.176 s at 1.10, `kick_run` 0.10–1.15 s at 1.12), so one constant asked
+each mode to show a different part of its action. The shipped Meshy row began
+past its plant while the legacy row began before it, which is why the A/B pair
+never lined up.
+
+`KICK_REVIEW begin` now prints `video_t=` (the frame divided by the recording
+fps) and `review_video_payload.py --kick-detail` takes `--anchor-time`: the cut
+starts 0.3 s before that point and runs two seconds, so every mode is reviewed
+over the same part of its own action and the JSON records `anchor_time` and
+`anchor_lead`. The workflow reads the anchor from each mode's own log; without
+one it falls back to the old 1.7 s. Previews remain 24 fps compressions of the
+capture - they are a review aid, not a measurement, and the full-rate videos are
+still the artifacts.
