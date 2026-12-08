@@ -49,7 +49,7 @@ HEADER = os.path.join(GAME, "src", "meshy_clips.h")
 # Kickout, ground kick (penalty), pickup and tackle lost the review in swift (no visible strike / bend) and were
 # redone in prime (v11.43); the prime takes were reviewed over these windows and kept.
 ACTIONS = {
-    "GAME_ACT_KICK": ("low_kick_pass", 1, 1.36),           /* v11.44: the high pass reads as kicking out at the ball */
+    "GAME_ACT_KICK": ("low_kick_pass", 1, 1.36),           # v11.44: the high pass reads as kicking out at the ball
     "GAME_ACT_FREE_KICK": ("free_from_hand", 1, 1.15),
     "GAME_ACT_KICKOUT": ("kickout_long", 1, (7.20 - 5.00) / 1.15),          # v11.43: prime takes
     "GAME_ACT_GROUND_KICK": ("penalty_kick", 1, (1.55 - 0.05) / 1.15),
@@ -179,6 +179,10 @@ def main(argv=None) -> int:
         t = next(x for x in T_ if x["move"] == move)
         rec = json.load(open(t["path"]))
         s0, s1, rate = window(rec, t["loop"], want, prov["clips"][n]["contact_frac"])
+        if act == "GAME_ACT_KICK" and move == "low_kick_pass":
+            # Align the clip-domain foot strike with the 0.360 s canonical
+            # release. Keep the duration and rate; this take is review-only.
+            s0, s1 = 0.704, 2.200
         prov["clips"][n].setdefault("actions", []).append(act)
         lines.append('    { %s, "%s", %.3ff, %.3ff, %.3ff, %d },' % (act, n, s0, s1, rate, by))
     lines += ["};", "#define MESHY_ACTION_COUNT ((int)(sizeof MESHY_ACTIONS / sizeof MESHY_ACTIONS[0]))", "#endif", ""]
