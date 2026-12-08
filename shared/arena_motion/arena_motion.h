@@ -9,7 +9,8 @@
  * Most int-returning validators return 1 on success and 0 on invalid input;
  * search returns a row index or -1. Consult each function's documented contract.
  * Public structs are concrete C layouts, not an independently versioned wire
- * format. Bindings must use the matching header and compatible C ABI. */
+ * format. Bindings must use the matching header and compatible C ABI. For an
+ * opaque, separately versioned database FFI see arena_motion_abi.h. */
 #define AM_API_VERSION 2u
 #define AM_FEATURE_SCHEMA_VERSION 1u
 /* Version of the bytes a client cache stores for this core: the row layout, the feature layout it
