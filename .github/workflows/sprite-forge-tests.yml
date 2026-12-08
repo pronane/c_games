@@ -61,6 +61,10 @@ jobs:
       - run: python tools/test_tailor.py
       # v12: photogrammetry-grade micro-structure (micro-plate skin, cavity/sebum fields, scanned cloth weave)
       - run: python tools/test_photoscan.py
+      # v13: stadium surface micro-structure (precast concrete, seat shells, roof cladding, turf) + the AFL stadium bake
+      - run: python tools/test_venuescan.py
+        env:
+          VENUESCAN_STADIUM_GLB: ${{ github.workspace }}/aussies_rules_3d/public/assets/stadium.glb
       # v11.31: match officials (signal clips, kits, props, appending clips to a squad GLB)
       - run: python tools/test_officials.py
       # #245: append_clips binds animation channels by bone name (a GLB whose node order is not the skin-joint order)
