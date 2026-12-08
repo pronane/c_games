@@ -30,7 +30,7 @@ This document inventories the **TypeScript / Three.js** (`aussies_rules_3d/`), *
 | `aussies_rules_3d/src/motion/motionFeatureLayout.ts` | `SCHEMA_VERSION = 2`, `DIMENSIONS = 24` | Baked `afl_motion_features.json` layout (`version = 2`, `featureSchemaVersion = 2`, baked z-score `mean`/`stdDev`, normalized `phase`). |
 | `aussies_rules_3d/src/motion/clipMeta.ts` | `afl_motion.json` `version = 1` | Client clip metadata (`49` clips = `32` base + `17` owned `mz_aussie_*`, `contactFraction = -1` for unauthored contacts). |
 | `shared/arena_motion/MANIFEST_SCHEMA.md` | `schema_version = "1.0.0"` | Cross-sport manifest contract (`aussie_rules`, `gaelic`, `hurling`, `rugby`) with provenance + extracted `root_trajectory`. |
-| `Gaelic_Football_3d/src/motion_cache.c` | `.gfmotion` cache `v3` (`40`-byte rows) | Client-local binary cache for `in_place` Gaelic locomotion (`feature[8..22] == 0` enforced). |
+| `Gaelic_Football_3d/src/motion_cache.c` | `.gfmotion` cache `v4` | Client-local binary cache with 104-byte locomotion rows and 56-byte action rows; not a shared AME wire format. |
 | `shared/arena_motion/TRACE_SCHEMA.md` | `schema_version = "am-sync-trace-v1"` | Synchronized `client_events` + `render_samples` diagnostic trace across Gaelic, Hurling, and Aussie Rules. |
 | `shared/arena_motion/budget_targets.json` | `schema_version = "1.0.0"` | Per-client GLB / triangle / texture / tier budgets audited by `budget_audit.py`. |
 | `shared/arena_motion/contracts/parity_vectors.json` | `contract_version = "1.0.0"` | Language-neutral C / TS parity fixture vector file. |
@@ -67,7 +67,14 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
      -lm -o /tmp/motion-contract
    cd aussies_rules_3d && MOTION_CONTRACT_PROBE=/tmp/motion-contract npx vitest run tests/motionParity.spec.ts
    ```
-3. **C99 core & sync-trace unit tests**:
+3. **Python ctypes ↔ C fixture subset (Linux, C compiler)**:
+   ```bash
+   python3 shared/arena_motion/tests/test_python_parity.py
+   ```
+   It executes the actual C core and compares fixture values and the native C
+   probe. Python owns memory; bind only to a matching C header/ABI. The core
+   returns row indices, not sampled poses.
+4. **C99 core & sync-trace unit tests**:
    ```bash
    cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
      shared/arena_motion/tests/arena_motion_tests.c shared/arena_motion/arena_motion.c \
@@ -83,3 +90,21 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
 - **No C#-to-TS execution in Linux/sandbox:** `.NET` / Godot (`arena-fc/`) parity remains verified in Arena FC CI (`arena-fc-tests.yml`), not inside `aussies_rules_3d` Vitest runs.
 - **Unwired helpers:** `legIk.ts` (`solveTwoBoneIK` / `updatePlantSide` / `strideLimit`) and C `am_inertial_*` / `am_paired_*` / `am_lod_*` remain unwired from the Aussie Three.js render loop until visual/GPU sign-off (`#484`, `#503`).
 - **Sync trace depth in Aussie:** `aussies_rules_3d/tools/export_sync_trace.mjs` currently exports root/ball positions (`pose_drawn` + empty `joints: {}`) for default captures only; per-joint bone sampling and default-vs-fallback trace comparison remain follow-up work.
+
+## Gaelic client cache v4 (not a portable shared cache)
+
+`Gaelic_Football_3d/src/motion_cache.c` is authoritative. Integers and
+IEEE-754 binary32 values are little-endian. The 40-byte header contains magic
+`GFMOTION` (8 bytes), cache version u32 (4), caller extraction version u32,
+FNV-1a 64 model-file fingerprint, locomotion count u32, action count u32, and
+FNV-1a 64 of the encoded row payload. Each locomotion row is 104 bytes: u32
+clip, f32 time, and 24 f32 features. Each action row is 56 bytes: four u32
+IDs (clip, limb, ball, action), f32 time, eight foot features and f32 time to
+contact. Omitted action dimensions 8–22 must be zero in the database.
+
+The loader rejects unsupported float formats, bad magic or versions, model
+fingerprint mismatch, invalid counts, malformed/nonfinite values, wrong payload
+hash, truncation, trailing bytes, and failed finalization; it clears both
+databases on failure. Rebuild with the client when rejected. FNV is an integrity
+check, not authentication. This client-owned format and its extraction version
+are not an AME-wide cache ABI; no universal `AM_CACHE_VERSION` is frozen here.
