@@ -15,6 +15,7 @@
 #include "capture_harness.h"
 #include "meshy_clips.h"
 #include "gaelic_motion_traj.h"
+#include "gaelic_action_path.h"
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
@@ -2167,6 +2168,70 @@ static Vector3 boneWorld(const AnimState *s, int bone, float x, float z, float y
     return Vector3Add(W(x, 0, z), p);
 }
 
+/* Presentation-only root path (#692). The Meshy takes are retargeted in place, so the clip reports
+ * 0.00 m of pelvis travel while the source record walked 0.6-2 m through the action. These offsets
+ * walk the drawn model along that path without touching the simulation: possession, ball flight and
+ * the rules engine still read the sim position. Offsets are metres in the character frame, relative
+ * to the root at the contact frame, and fade to zero at both ends so nothing snaps. */
+static int actionPathEnabled = 1;   /* GF_NO_ACTION_PATH=1 disables it for A/B captures */
+
+static const GaelicActionPath *actionPathForClip(int clip)
+{
+    const char *name;
+    int i;
+    if (clip < 0 || clip >= C_COUNT) return NULL;
+    name = CLIP_NAMES[clip];
+    if (!name || !*name) return NULL;
+    for (i = 0; i < GAELIC_ACTION_PATH_COUNT; ++i) {
+        if (GAELIC_ACTION_PATHS[i].clip_name && strcmp(GAELIC_ACTION_PATHS[i].clip_name, name) == 0)
+            return &GAELIC_ACTION_PATHS[i];
+    }
+    return NULL;
+}
+
+static Vector3 actionPathSample(const GaelicActionPath *path, float u)
+{
+    Vector3 out = { 0, 0, 0 };
+    float slot, a;
+    int i, j;
+    if (!path || path->sample_count < 2) return out;
+    if (!(u > 0.0f)) u = 0.0f;
+    if (u > 1.0f) u = 1.0f;
+    slot = u * (float)(path->sample_count - 1);
+    i = (int)slot;
+    if (i >= path->sample_count - 1) i = path->sample_count - 2;
+    j = i + 1;
+    a = slot - (float)i;
+    out.x = path->off_xz[i][0] + (path->off_xz[j][0] - path->off_xz[i][0]) * a;
+    out.z = path->off_xz[i][1] + (path->off_xz[j][1] - path->off_xz[i][1]) * a;
+    return out;
+}
+
+static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
+{
+    const GaelicActionPath *path;
+    const GamePlayer *p;
+    Vector3 local;
+    float span, u, env;
+    int idx;
+    if (!actionPathEnabled || !s) return (Vector3){ 0, 0, 0 };
+    idx = (int)(s - as);
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return (Vector3){ 0, 0, 0 };
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (p->action == GAME_ACT_NONE) return (Vector3){ 0, 0, 0 };
+    path = actionPathForClip(clip);
+    if (!path) return (Vector3){ 0, 0, 0 };
+    span = game_action_duration(p->action);
+    if (!(span > 1e-4f)) return (Vector3){ 0, 0, 0 };
+    u = Clamp(p->action_time / span, 0.0f, 1.0f);
+    env = am_smoothstep(Clamp(u / 0.15f, 0.0f, 1.0f)) *
+          am_smoothstep(Clamp((1.0f - u) / 0.15f, 0.0f, 1.0f));
+    if (env <= 0.0f) return (Vector3){ 0, 0, 0 };
+    local = actionPathSample(path, u);
+    local.x *= env; local.z *= env;
+    return Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw);
+}
+
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
 {
     if (!haveModel) {
@@ -2176,6 +2241,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
         return;
     }
     Vector3 wp = W(x, 0, z);
+    wp = Vector3Add(wp, actionVisualOffset(s, clip, yaw));
     float dist = Vector3Distance(wp, cam.position);
     int charIdx = (int)(s - as);
     int isPlayer = charIdx >= 0 && charIdx < 2 * GAME_TEAM_SIZE;
@@ -2278,7 +2344,17 @@ static Vector3 handsMid(const AnimState *s, const GamePlayer *p)
     return Vector3Add(m, (Vector3){ sinf(yaw) * 0.03f, 0.015f, cosf(yaw) * 0.03f });
 }
 
+static Vector3 carriedBallRaw(int team, int idx);
+/* The carried ball rides the same presentation offset as the body, so holding the ball through an
+ * action does not detach it from the hands. Flight uses the sim position and is untouched. */
 static Vector3 carriedBall(int team, int idx)
+{
+    Vector3 base = carriedBallRaw(team, idx);
+    const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+    const GamePlayer *p = &game.players[team][idx];
+    return Vector3Add(base, actionVisualOffset(s, s->poseClip, poseYaw(s, p)));
+}
+static Vector3 carriedBallRaw(int team, int idx)
 {
     const GamePlayer *p = &game.players[team][idx];
     const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
@@ -5323,6 +5399,8 @@ static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxConta
 /* Review-only fixed timestep, also used as the encoder frame rate. */
 static int kickReviewFps(void)
 {
+    actionPathEnabled = getenv("GF_NO_ACTION_PATH") ? 0 : 1;
+    printf("ACTION_PATH presentation_root_path=%s\n", actionPathEnabled ? "on" : "off");
     const char *value = getenv("GF_KICK_REVIEW_FPS");
     if (value && strcmp(value, "60") == 0) return 60;
     if (value && strcmp(value, "120") == 0) return 120;
