@@ -182,14 +182,14 @@ static int applyMeshyActions(void)
         ACTION_CLIPS[GAME_ACT_KICK] = (ActionClip){ C_MZ_LAST, 1.20f, 2.20f, 1.0f, 1 };
     return n;
 }
-/* #646: the Meshy kick mapping is mz_low_kick_pass (see applyMeshyActions). The shipped kick is
- * the running clip until a human review signs the Meshy take off;
- * GF_KICK_REVIEW_MESHY_KICK=1 restores the Meshy clip for comparison captures. Both the renderer
- * and the headless cache call this, so the baked motion cache and the played motion stay identical. */
+/* #646: the Meshy kick mapping is mz_low_kick_pass (see applyMeshyActions) and, since the owner
+ * asked to try it, that take is now the shipped kick. GF_KICK_LEGACY_KICK=1 (or --no-meshy, which
+ * never applies the mapping) keeps the running clip for comparison captures. Both the renderer and
+ * the headless cache call this, so the baked motion cache and the played motion stay identical. */
 static void applyKickTakePolicy(void)
 {
     if (!runningKickSaved) return;
-    if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
+    if (getenv("GF_KICK_LEGACY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
 }
 static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1, boneNeck = -1;
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
