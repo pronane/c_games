@@ -106,6 +106,7 @@ test: $(SIM_LIB)
 	python3 tests/review_video_tests.py
 	python3 tests/hand_reference_tests.py
 	python3 tests/model_import_tests.py
+	python3 tests/foot_probe_tests.py
 	python3 tests/pbr_render_tests.py
 	python3 tests/kick_lean_audit_tests.py
 	python3 tests/kick_release_alignment_tests.py

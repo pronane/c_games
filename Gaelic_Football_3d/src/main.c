@@ -321,7 +321,8 @@ static int celebTeam = -1, celebIdx = -1; static float celebT = 0;
 static int showControls = 0;
 static int forceCpuSkin = 0;
 static int skinBanner = 0;          /* big GPU/CPU label on the motion recordings */
-static int probeMeshI = -1, probeVert = -1;
+static int probeMeshI = -1, probeVert = -1, probeLook = -1;
+static float probeWeight = 0.0f;
 #if RAYLIB_VERSION_MAJOR >= 6
 #define MESH_BONE_IDS(m) ((m).boneIndices)
 #else
@@ -2079,26 +2080,40 @@ static float yawOf(float fx, float fz) { return (fx * fx + fz * fz < 1e-4f) ? 0.
  * Bone origins moving do not prove this vertex moved. */
 static void pickFootProbe(void)
 {
-    int mi, v, k, best = -1;
-    float bestW = 0.2f;
-    Mesh mesh;
+    int mi, v, k, best = -1, bestMesh = -1, first, last;
+    float bestW = 0.0f, bestY = 0.0f;
     if (!haveModel || boneFootL < 0) return;
-    /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only the posed look's vertex buffer. */
-    mi = nParts ? lookFirst[(9 * 7 + 3) % (nLooks > 0 ? nLooks : 1)] : 0;
-    if (mi < 0 || mi >= model.meshCount) return;
-    mesh = model.meshes[mi];
-    if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices) return;
-    for (v = 0; v < mesh.vertexCount; v++) {
-        for (k = 0; k < 4; k++) {
-            if (MESH_BONE_IDS(mesh)[v * 4 + k] == (unsigned char)boneFootL && mesh.boneWeights[v * 4 + k] > bestW) {
-                bestW = mesh.boneWeights[v * 4 + k];
-                best = v;
+    /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only
+     * the posed look's vertex buffer. Search every mesh of that look, because the foot is not in
+     * the body part: in gaelic_player.glb the body mesh carries foot_l at weight 0.035 while the
+     * boot mesh carries it at 1.000. Looking only at the look's first mesh found nothing above the
+     * old 0.2 threshold and the probe reported "never sampled a posed mesh" on every run. */
+    probeLook = nParts ? (9 * 7 + 3) % (nLooks > 0 ? nLooks : 1) : 0;
+    first = nParts ? lookFirst[probeLook] : 0;
+    last = nParts ? first + lookCount[probeLook] : model.meshCount;
+    if (first < 0) { first = 0; last = model.meshCount; }
+    if (last > model.meshCount) last = model.meshCount;
+    for (mi = first; mi < last; mi++) {
+        Mesh mesh = model.meshes[mi];
+        if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices || mesh.vertexCount <= 0) continue;
+        for (v = 0; v < mesh.vertexCount; v++) {
+            float y = mesh.vertices[v * 3 + 1];
+            for (k = 0; k < 4; k++) {
+                float w;
+                if (MESH_BONE_IDS(mesh)[v * 4 + k] != (unsigned char)boneFootL) continue;
+                w = mesh.boneWeights[v * 4 + k];
+                if (w <= 0.0f) continue;
+                /* Most foot-weighted vertex; between equals take the lower one, i.e. the sole. */
+                if (bestMesh < 0 || w > bestW + 1e-4f || (w > bestW - 1e-4f && y < bestY)) {
+                    bestW = w; best = v; bestMesh = mi; bestY = y;
+                }
             }
         }
     }
-    probeMeshI = mi;
+    probeMeshI = bestMesh;
     probeVert = best;
-    TraceLog(LOG_INFO, "GAME: foot probe mesh %d vert %d weight %.2f", mi, best, bestW);
+    probeWeight = bestW;
+    TraceLog(LOG_INFO, "GAME: foot probe look %d mesh %d vert %d weight %.3f", probeLook, bestMesh, best, bestW);
 }
 /* Raylib leaves SUPPORT_GPU_SKINNING off by default, so UploadMesh never puts bone
  * indices or weights in the VAO. The skin shader then reads the default attribute
@@ -5725,12 +5740,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
             char why[192];
             printf("MESH foot-vert range skinned %.3f m cpu-buffer %.3f m\n", footHi - footLo, gpuSkin ? -1.0f : bufHi - bufLo);
             /* A probe that never sampled a posed mesh reads 0 forever, which must not be reported as a still leg. */
-            printf("MESH probe mesh %d vert %d boneFootL %d matrices %s samples %d carrier-posed %d\n",
-                   probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none", probeSamples, as[9].poseValid);
+            printf("MESH probe look %d mesh %d vert %d weight %.3f boneFootL %d matrices %s samples %d carrier-posed %d\n",
+                   probeLook, probeMeshI, probeVert, probeWeight, boneFootL, skinMatrices() ? "yes" : "none", probeSamples, as[9].poseValid);
             fflush(stdout);
             if (probeSamples == 0) {
-                snprintf(why, sizeof why, "foot probe never sampled a posed mesh (mesh %d vert %d boneFootL %d matrices %s)",
-                         probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none");
+                snprintf(why, sizeof why, "foot probe never sampled a posed mesh (look %d mesh %d vert %d weight %.3f boneFootL %d matrices %s)",
+                         probeLook, probeMeshI, probeVert, probeWeight, boneFootL, skinMatrices() ? "yes" : "none");
                 motionBad(why);
             } else if (footHi - footLo < 0.08f) {
                 snprintf(why, sizeof why, "skinned foot vertex did not move through the gait (mesh %d vert %d samples %d)",
