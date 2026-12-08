@@ -336,6 +336,7 @@ static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
 static int benchMode = 0;        /* --bench active: preserve fixed 2-half benchmark timing */
+static int benchNoDraw = 0;      /* --bench-nodraw: sim only, no scene draw (clock/what-if baselines) */
 static int skinnedThisFrame = 0;
 static Camera3D cam;
 
@@ -6048,6 +6049,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--bench-nodraw") == 0) benchNoDraw = 1;
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
@@ -6085,6 +6087,9 @@ int main(int argc, char **argv)
         int lq = ((cliQuality % 3) + 3) % 3;
         applyRenderTier(gaa_render_tier_from_quality(lq), 1);
         gfxQuality = lq;
+    }
+    if (benchNoDraw && !bench) {
+        benchNoDraw = 0; /* --bench-nodraw only means something alongside --bench N */
     }
     unsigned int flags = FLAG_WINDOW_RESIZABLE;
     if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath) flags |= FLAG_VSYNC_HINT;
@@ -6719,7 +6724,16 @@ int main(int argc, char **argv)
         frameRenderCtx.intro_demo = introDemo;
         frameRenderCtx.state_time = stateT;
         frameRenderCtx.shot_title = shot;
-        render_frame(&game, simRenderAlpha, &renderCfg);
+        if (benchNoDraw) {
+            /* Clock/state baselines do not need the scene: still drive the swap so the
+             * window stays live and the timing samples stay comparable frame-to-frame. */
+            BeginDrawing();
+            ClearBackground(BLACK);
+            EndDrawing();
+            tSwap = GetTime() - frameStart;
+        } else {
+            render_frame(&game, simRenderAlpha, &renderCfg);
+        }
         tFrame = GetTime() - frameStart;
         {
             static double autoWatchSumMs = 0.0;
