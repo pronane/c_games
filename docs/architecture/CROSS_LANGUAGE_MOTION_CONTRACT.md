@@ -126,3 +126,13 @@ add/finalize/search/row retrieval against the same fixture, and CI compiles the
 native tests on Linux and Windows. The Windows job also builds a DLL; it does not
 claim to validate a Python Windows binding or bit-identical outputs across OSes.
 See the README for ownership, concurrency, build commands and v1 change policy.
+
+## Cross-platform probe evidence
+
+`.github/workflows/ame-cross-platform-parity.yml` builds the same native
+`contract_probe.c` on Linux and Windows, compares all JSON fields at absolute
+`1e-5` tolerance, and checks the Linux probe against the committed goldens.
+This covers only the probe's fixed inputs and reported values. It is not a proof
+of bit-identical floating-point results, general simulation determinism, or
+skeletal pose parity across platforms. The separate C/Python and C/TypeScript
+fixture tests cover their documented subsets and divergences.
