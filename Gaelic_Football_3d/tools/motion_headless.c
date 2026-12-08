@@ -16,9 +16,11 @@ int main(void)
 #else
 static MMDatabase referenceGait;
 static AMDatabase referenceActions;
-static int releaseCount;
+static int releaseCount, releaseCountOff;
 static void count_release(const GameState *g, int team, int player, int action, void *user)
 { (void)g; (void)team; (void)player; (void)action; (void)user; ++releaseCount; }
+static void count_release_off(const GameState *g, int team, int player, int action, void *user)
+{ (void)g; (void)team; (void)player; (void)action; (void)user; ++releaseCountOff; }
 
 static int same_rows(const AMDatabase *a, const AMDatabase *b)
 {
@@ -150,7 +152,9 @@ static void action_input(int act, GameInput *input)
 static int validate_action(int act, float dt)
 {
     GameState with, without; GameInput input = {0}; AnimState slot = {0};
-    int who, matched = 0, saw = 0, retimed = 0; float observedContact = -1, expected;
+    int who, matched = 0, saw = 0, retimed = 0;
+    int releaseFrame = -1, releaseFrameOff = -1;
+    float observedContact = -1, expected, releaseClip = -1, releaseClipOrdinary = -1;
     game_init(&with); with.enforce_three_v_three = 0; who = with.ball_player;
     if (act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT || act == GAME_ACT_GROUND_KICK) {
         with.restart_pending = 1;
@@ -160,18 +164,25 @@ static int validate_action(int act, float dt)
     }
     for (int i = 0; i < GAME_TEAM_SIZE; ++i) { with.players[1][i].x = 130; with.players[1][i].z = 75; }
     without = with; with.on_release = count_release; releaseCount = 0;
+    without.on_release = count_release_off; releaseCountOff = 0;
     slot.clip = C_RUN_BALL; slot.t = .2f;
     expected = game_action_contact(act);
     for (int i = 0; i < 50; ++i) {
         int clip; float t;
         memset(&input, 0, sizeof input);
         if (i == 0) action_input(act, &input);
+        int releasedBefore = releaseCount, releasedBeforeOff = releaseCountOff;
         game_update(&with, input, dt); game_update(&without, input, dt);
+        /* A release must land on the same tick with the matcher on and off: it is
+         * queued by the rules at the simulated contact, never by the presentation. */
+        if (releaseCount > releasedBefore) releaseFrame = i;
+        if (releaseCountOff > releasedBeforeOff) releaseFrameOff = i;
         GamePlayer *p = &with.players[0][who];
         clip = p->action == act ? ACTION_CLIPS[act].clip : C_RUN_BALL;
         t = p->action == act ? ACTION_CLIPS[act].start + p->action_time * ACTION_CLIPS[act].rate : 0;
         {
             int ordinaryClip = clip; float ordinaryTime = t;
+            if (i == releaseFrame) releaseClipOrdinary = ordinaryTime;
             matchAction(&slot, p, with.ball_team == 0 && with.ball_player == who, &clip, &t);
             /* Informational only: when the search picks the authored entry the
              * matched timeline is identical to the ordinary one by construction,
@@ -179,6 +190,7 @@ static int validate_action(int act, float dt)
             if (clip != ordinaryClip || fabsf(t - ordinaryTime) > 1e-4f) ++retimed;
         }
         if (p->action == act) saw = 1;
+        if (i == releaseFrame) releaseClip = t;
         if (slot.matchedAction.active) {
             float atContact;
             matched = 1;
@@ -191,9 +203,24 @@ static int validate_action(int act, float dt)
             with.ball.velocity_y != without.ball.velocity_y || with.ball_team != without.ball_team ||
             with.steps_carried != without.steps_carried || with.event != without.event) return 0;
     }
-    printf("action=%s dt=%.4f saw=%d matched=%d retimed=%d deadline=%.4f clip_contact=%.4f releases=%d\n",
-           action_label(act), dt, saw, matched, retimed, expected, observedContact, releaseCount);
-    return saw && matched && (action_releases(act) ? releaseCount == 1 : releaseCount == 0);
+    printf("action=%s dt=%.4f saw=%d matched=%d retimed=%d release_frame=%d release_frame_off=%d "
+           "release_clip=%.4f ordinary_clip=%.4f deadline=%.4f clip_contact=%.4f releases=%d\n",
+           action_label(act), dt, saw, matched, retimed, releaseFrame, releaseFrameOff,
+           releaseClip, releaseClipOrdinary, expected, observedContact, releaseCount);
+    if (!saw || !matched || releaseFrame != releaseFrameOff) return 0;
+    if (!action_releases(act)) return releaseCount == 0 && releaseCountOff == 0;
+    if (releaseCount != 1 || releaseCountOff != 1) return 0;
+    /* On the release tick the drawn clip must already be at the detected contact
+     * pose, within one simulated tick of overshoot. This is the headless
+     * counterpart of the rendered KICK_REVIEW release-frame equality gate.
+     * Where the ordinary selector would be off the contact pose at release, the
+     * matched timeline has to close that gap - otherwise the plan is decorative. */
+    { float tolerance = ACTION_CLIPS[act].rate * dt + 1e-3f;
+      if (releaseClip < 0.0f) return 0;
+      if (fabsf(releaseClip - actionMeta[act].contact) > tolerance) return 0;
+      if (fabsf(releaseClipOrdinary - actionMeta[act].contact) > tolerance &&
+          fabsf(releaseClip - actionMeta[act].contact) > tolerance) return 0; }
+    return 1;
 }
 
 typedef struct {

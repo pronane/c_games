@@ -150,6 +150,20 @@ ordinary selector. Kicks retime the whole wind-up (every sample at 60 Hz);
 handpass and solo normally select the authored entry, so `retimed=0` there means
 "the authored phase already hits the deadline", not "the search fell back".
 
+The release tick is checked separately from the run: with the matcher on and
+off the release must fire on the same tick (`release_frame=` versus
+`release_frame_off=`), and on that tick the drawn clip time (`release_clip`)
+must already be the detected contact, within one simulated tick of overshoot.
+Where the ordinary selector would be short of the contact pose, the matched
+timeline has to close the gap or the check fails. At 60 Hz the ordinary selector
+draws clip time 1.083 s on the kick's release tick while the detected contact is
+1.297 s; the matched plan draws 1.304 s. Free kick 1.280 -> 1.430 s (contact
+1.430), kickout 1.183 -> 1.247 s (contact 1.233), ground kick 1.450 -> 1.517 s
+(contact 1.517). Handpass and solo already sit on the contact pose at release,
+so their `release_clip` equals `ordinary_clip`. This is the headless counterpart
+of the rendered `KICK_REVIEW release frame=` equality gate, so the same claim is
+now checked without a GPU.
+
 Catch, pickup, tackle, bounce and fall are trigger-resolved: their simulated
 contact is 0 (`game_apply_canonical_action_timing`), so there is no wind-up to
 stretch and the 0.5-1.8x authored-speed rule has nothing to synchronise. They
