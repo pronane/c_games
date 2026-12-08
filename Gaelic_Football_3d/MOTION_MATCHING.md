@@ -120,8 +120,9 @@ another model. Without a cache, or if it is invalid, the game samples at startup
 `--no-motion-match` disables gait and action matching. A failed action bake or
 search falls back to the original clip/time selection.
 
-The v2 little-endian binary cache stores the five gait clips and pre-contact
-handpass/solo entries, including action/ball/limb tags and time to contact. The
+The little-endian container (v5, 48-byte header recording `AM_CACHE_VERSION`)
+stores the five gait clips and pre-contact entries for every deadline-driven
+action, including action/ball/limb tags and time to contact. The
 model fingerprint, raylib version, schema, payload checksum, row counts and
 finite values are checked. The game also validates the expected clip, sample
 and action/contact layout against its loaded clips and detected metadata before
@@ -129,6 +130,34 @@ using the cache. Old v1 caches are rejected and rebuilt at startup; rebake them
 with `--bake-motion`. The fingerprints detect accidental mismatches, not hostile
 files. Bump the cache version whenever the IDs or extraction semantics change.
 Caches are local build artifacts; no new animation assets are added.
+
+### Which actions use the entry search
+
+Six actions have authored metadata and are served by the same entry search:
+handpass, solo, kick, free kick, kickout and ground kick (`motionActions[]` in
+`src/main.c`). `motion_headless` prints one `action_coverage` line per action
+(entry rows and whether metadata exists) and fails when any of the six lacks
+either, so a silent fallback cannot pass `make test-motion-model`.
+
+Each of the six is also driven through a real input at 60 Hz and 30 Hz in two
+identical rules states, only one of which uses the matcher (`action=... saw=
+matched= retimed= ...`). The gate is threefold: the action was observed, a plan
+was selected, and the plan reaches the action's detected contact exactly at the
+simulated deadline; the ball, possession counters and event must stay
+bit-identical between the two states, which is what makes the search
+presentation-only. `retimed` counts samples whose clip time differs from the
+ordinary selector. Kicks retime the whole wind-up (every sample at 60 Hz);
+handpass and solo normally select the authored entry, so `retimed=0` there means
+"the authored phase already hits the deadline", not "the search fell back".
+
+Catch, pickup, tackle, bounce and fall are trigger-resolved: their simulated
+contact is 0 (`game_apply_canonical_action_timing`), so there is no wind-up to
+stretch and the 0.5-1.8x authored-speed rule has nothing to synchronise. They
+stay on the ordinary selector until the hand-to-ball alignment work provides a
+pose-anchored entry; inventing a deadline for them would retime the rules, not
+the presentation. The headless gate enforces this split in both directions: a
+deadline action with no metadata fails, and a trigger-only action is not
+required to have any.
 
 ## Kick timing investigation
 
