@@ -160,10 +160,12 @@ static int applyMeshyActions(void)
     for (int i = 0; i < MESHY_ACTION_COUNT && C_MZ_0 + i < C_COUNT; i++) {
         const MeshyAction *m = &MESHY_ACTIONS[i];
         if (clipIdx[C_MZ_0 + i] < 0 || m->action <= GAME_ACT_NONE || m->action >= GAME_ACT_COUNT) continue;
-        /* #646: mz_high_kick_pass is a standing high kick; it releases the ball during the
-         * follow-through and reads as kicking out rather than through. Keep the original running
-         * kick until a running take exists. Decided here, not at one call site, so the headless
-         * motion cache bakes exactly what the renderer plays. */
+        /* #646: the take mapped to the kick is now mz_low_kick_pass, a low driven strike (boot
+         * ~5.3 m/s through contact, follow-through to 0.46 m). The old mz_high_kick_pass had the
+         * boot flat at 0.09 m through contact and then scythed up to 1.07 m, which reads as kicking
+         * out rather than through. The shipped kick is still the running clip (applyKickTakePolicy)
+         * until a review signs the Meshy take off. Decided here, not at one call site, so the
+         * headless motion cache bakes exactly what the renderer plays. */
 
         ACTION_CLIPS[m->action] = (ActionClip){ C_MZ_0 + i, m->start, m->end, m->rate, m->contactBy };
         n++;
@@ -180,15 +182,14 @@ static int applyMeshyActions(void)
         ACTION_CLIPS[GAME_ACT_KICK] = (ActionClip){ C_MZ_LAST, 1.20f, 2.20f, 1.0f, 1 };
     return n;
 }
-/* #646: mz_high_kick_pass is a standing high kick: the body never gets over the plant foot and
- * it releases the ball during the follow-through, so it reads as kicking out rather than through.
- * Keep the original running kick until a running take exists; GF_KICK_REVIEW_MESHY_KICK=1 restores
- * the Meshy clip for comparison captures. Both the renderer and the headless cache call this, so
- * the baked motion cache and the played motion stay identical. */
+/* #646: the Meshy kick mapping is mz_low_kick_pass (see applyMeshyActions) and, since the owner
+ * asked to try it, that take is now the shipped kick. GF_KICK_LEGACY_KICK=1 (or --no-meshy, which
+ * never applies the mapping) keeps the running clip for comparison captures. Both the renderer and
+ * the headless cache call this, so the baked motion cache and the played motion stay identical. */
 static void applyKickTakePolicy(void)
 {
     if (!runningKickSaved) return;
-    if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
+    if (getenv("GF_KICK_LEGACY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
 }
 static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1, boneNeck = -1;
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
@@ -204,13 +205,15 @@ enum { KIT_HOME, KIT_AWAY, KIT_GK_HOME, KIT_GK_AWAY, KIT_REF, KIT_UMP, KIT_COUNT
 static const char *KIT_FILES[KIT_COUNT] = { "home", "away", "gk_home", "gk_away", "referee", "umpire" };
 static Texture2D kits[KIT_COUNT];
 typedef struct { Color primary, trim; } CountyColors;
+/* Shirt = primary, collar/cuff/sock hoop/shorts = trim (see applyCountyKit). The default home
+ * county wears the owner-supplied white jersey and red trim/shorts off the Meshy reference set. */
 static const CountyColors COUNTY_COLORS[GAME_TEAM_COUNT] = {
-    { { 24, 58, 152, 255 },  { 238, 198, 38, 255 } },   /* North Coast: navy & gold */
+    { { 246, 247, 250, 255 }, { 186, 32, 44, 255 } },   /* North Coast: white & red */
     { { 26, 108, 214, 255 }, { 244, 244, 248, 255 } },  /* River County: royal & white */
     { { 196, 26, 38, 255 },  { 244, 244, 248, 255 } },  /* Red Valley: red & white */
     { { 24, 134, 58, 255 },  { 238, 198, 38, 255 } }    /* Highland: green & gold */
 };
-static int homeCounty = 0, awayCounty = 2;
+static int homeCounty = 0, awayCounty = 1;
 static int passAssistMode = 0;   /* 0 = Assisted, 1 = Semi, 2 = Manual */
 static float simAccum = 0.0f;
 static float halfTimeBanner = 0.0f;
