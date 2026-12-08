@@ -285,7 +285,7 @@ The shared gait helper compares low-foot movement over a cycle. For the
 forward-jog slot only, clearly forward-moving low feet trigger reverse clip
 playback; ambiguous and already-correct cycles retain their authored direction.
 This is a heuristic, not a replacement for validated motion capture. Playback,
-matching features and their velocities use the same mapping; cache version 3
+matching features and their velocities use the same mapping; cache container version 5
 invalidates older extracted features. The shipped model triggers reversal.
 Headless checks establish pose/feature alignment, not visual realism or shorts
 mesh deformation. In particular, the shorts' skinned geometry and weights still

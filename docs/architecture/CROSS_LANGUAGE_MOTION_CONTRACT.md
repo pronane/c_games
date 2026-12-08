@@ -26,11 +26,12 @@ This document inventories the **TypeScript / Three.js** (`aussies_rules_3d/`), *
 | Artifact / Interface | Version Constant / Field | Scope & Meaning |
 |---|---|---|
 | `shared/arena_motion/arena_motion.h` | `AM_API_VERSION = 2u` | C99 presentation-only motion library API version. |
+| `shared/arena_motion/arena_motion.h` | `AM_CACHE_VERSION = 1u` | Meaning of the bytes a client cache stores for this core (row layout, embedded feature layout, action-row fields). A cache that records a different value is rejected and rebuilt; a client's container revision is separate. |
 | `shared/arena_motion/arena_motion.h` | `AM_FEATURE_SCHEMA_VERSION = 1u` | C `AMDatabase` raw-unit `AMRow` layout (`time` in seconds; runtime variance scaling computed at `am_finalize`). |
 | `aussies_rules_3d/src/motion/motionFeatureLayout.ts` | `SCHEMA_VERSION = 2`, `DIMENSIONS = 24` | Baked `afl_motion_features.json` layout (`version = 2`, `featureSchemaVersion = 2`, baked z-score `mean`/`stdDev`, normalized `phase`). |
 | `aussies_rules_3d/src/motion/clipMeta.ts` | `afl_motion.json` `version = 1` | Client clip metadata (`49` clips = `32` base + `17` owned `mz_aussie_*`, `contactFraction = -1` for unauthored contacts). |
 | `shared/arena_motion/MANIFEST_SCHEMA.md` | `schema_version = "1.0.0"` | Cross-sport manifest contract (`aussie_rules`, `gaelic`, `hurling`, `rugby`) with provenance + extracted `root_trajectory`. |
-| `Gaelic_Football_3d/src/motion_cache.c` | `.gfmotion` cache `v4` | Client-local binary cache with 104-byte locomotion rows and 56-byte action rows; not a shared AME wire format. |
+| `Gaelic_Football_3d/src/motion_cache.c` | `.gfmotion` container `v5` (`48`-byte header; gait rows `8 + 4*AM_DIMENSIONS`, action rows `20 + 4*MM_DIMS + 4`) | Client-local binary cache for `in_place` Gaelic locomotion (`feature[8..22] == 0` enforced). Header layout is documented in `motion_cache.h`; `MM_CACHE_CONTAINER_VERSION` covers the framing and `AM_CACHE_VERSION` covers the meaning of the rows. |
 | `shared/arena_motion/TRACE_SCHEMA.md` | `schema_version = "am-sync-trace-v1"` | Synchronized `client_events` + `render_samples` diagnostic trace across Gaelic, Hurling, and Aussie Rules. |
 | `shared/arena_motion/budget_targets.json` | `schema_version = "1.0.0"` | Per-client GLB / triangle / texture / tier budgets audited by `budget_audit.py`. |
 | `shared/arena_motion/contracts/parity_vectors.json` | `contract_version = "1.0.0"` | Language-neutral C / TS parity fixture vector file. |
@@ -81,6 +82,7 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
      -lm -o /tmp/arena_motion_tests && /tmp/arena_motion_tests
    cd aussies_rules_3d && npx vitest run tests/syncTraceAdapter.spec.ts tests/currentStatusDoc.spec.ts
    ```
+5. **C99 goldens (runs in `make -C Gaelic_Football_3d test` and the traces workflow)**: `shared/arena_motion/tests/test_parity_vectors.py` runs `contract_probe.c` and asserts the file's own `expected` vectors, `expected_match_index`, the miss sentinels and the documented negative-`time_to_contact` divergence. The cross-check above compares C to TS; this compares both to the recorded numbers, which is what catches a value the two implementations share.
 
 ---
 
@@ -91,23 +93,27 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
 - **Unwired helpers:** `legIk.ts` (`solveTwoBoneIK` / `updatePlantSide` / `strideLimit`) and C `am_inertial_*` / `am_paired_*` / `am_lod_*` remain unwired from the Aussie Three.js render loop until visual/GPU sign-off (`#484`, `#503`).
 - **Sync trace depth in Aussie:** `aussies_rules_3d/tools/export_sync_trace.mjs` currently exports root/ball positions (`pose_drawn` + empty `joints: {}`) for default captures only; per-joint bone sampling and default-vs-fallback trace comparison remain follow-up work.
 
-## Gaelic client cache v4 (not a portable shared cache)
+## Gaelic client cache v5 (container is client-owned; payload meaning is shared)
 
 `Gaelic_Football_3d/src/motion_cache.c` is authoritative. Integers and
-IEEE-754 binary32 values are little-endian. The 40-byte header contains magic
-`GFMOTION` (8 bytes), cache version u32 (4), caller extraction version u32,
-FNV-1a 64 model-file fingerprint, locomotion count u32, action count u32, and
-FNV-1a 64 of the encoded row payload. Each locomotion row is 104 bytes: u32
-clip, f32 time, and 24 f32 features. Each action row is 56 bytes: four u32
-IDs (clip, limb, ball, action), f32 time, eight foot features and f32 time to
-contact. Omitted action dimensions 8–22 must be zero in the database.
+IEEE-754 binary32 values are little-endian. The 48-byte header contains magic
+`GFMOTION` (8 bytes), container version u32 (4), caller extraction version u32,
+FNV-1a 64 model-file fingerprint, locomotion count u32, action count u32,
+FNV-1a 64 of the encoded row payload, `AM_CACHE_VERSION` u32, and a reserved u32
+that must be zero. Each locomotion row is 104 bytes: u32 clip, f32 time, and 24
+f32 features. Each action row is 56 bytes: four u32 IDs (clip, limb, ball,
+action), f32 time, eight foot features and f32 time to contact. Omitted action
+dimensions 8-22 must be zero in the database.
 
-The loader rejects unsupported float formats, bad magic or versions, model
-fingerprint mismatch, invalid counts, malformed/nonfinite values, wrong payload
-hash, truncation, trailing bytes, and failed finalization; it clears both
-databases on failure. Rebuild with the client when rejected. FNV is an integrity
-check, not authentication. This client-owned format and its extraction version
-are not an AME-wide cache ABI; no universal `AM_CACHE_VERSION` is frozen here.
+The loader rejects unsupported float formats, bad magic or versions, a
+mismatched `AM_CACHE_VERSION` or nonzero reserved word, model fingerprint
+mismatch, invalid counts, malformed/nonfinite values, wrong payload hash,
+truncation, trailing bytes, and failed finalization; it clears both databases on
+failure. Older containers (v3/v4) are rejected, not migrated, so they must be
+rebuilt with the client. FNV is an integrity check, not authentication. The
+container framing and extraction version stay client-owned and are not an
+AME-wide cache ABI, while `AM_CACHE_VERSION` pins the *meaning* of the stored
+rows to this core revision.
 
 ## Opaque FFI database boundary (ABI v1)
 
