@@ -57,6 +57,8 @@ jobs:
         with:
           name: sports-baseline-traces
           path: ${{ runner.temp }}/sports-traces
+      - name: Check Python ctypes and C motion fixture parity
+        run: python3 shared/arena_motion/tests/test_python_parity.py
       - name: Check native and TypeScript motion contract subset
         run: |
           cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \

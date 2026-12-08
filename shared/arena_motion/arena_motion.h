@@ -2,7 +2,14 @@
 #define ARENA_MOTION_H
 
 /* Engine- and sport-independent motion matching. Coordinates are supplied by
- * the caller in its own consistent facing-root XZ basis, metres and seconds. */
+ * the caller in its own consistent facing-root XZ basis, metres and seconds.
+ * Caller owns all structs and buffers; the core does not allocate or free them.
+ * Concurrent searches of a finalized, unchanged database are safe; synchronize
+ * writes, finalization, lifetime, and stateful helpers with other accesses.
+ * Most int-returning validators return 1 on success and 0 on invalid input;
+ * search returns a row index or -1. Consult each function's documented contract.
+ * Public structs are concrete C layouts, not an independently versioned wire
+ * format. Bindings must use the matching header and compatible C ABI. */
 #define AM_API_VERSION 2u
 #define AM_FEATURE_SCHEMA_VERSION 1u
 /* Version of the bytes a client cache stores for this core: the row layout, the feature layout it

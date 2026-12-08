@@ -68,14 +68,21 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
      -lm -o /tmp/motion-contract
    cd aussies_rules_3d && MOTION_CONTRACT_PROBE=/tmp/motion-contract npx vitest run tests/motionParity.spec.ts
    ```
-3. **C99 core & sync-trace unit tests**:
+3. **Python ctypes ↔ C fixture subset (Linux, C compiler)**:
+   ```bash
+   python3 shared/arena_motion/tests/test_python_parity.py
+   ```
+   It executes the actual C core and compares fixture values and the native C
+   probe. Python owns memory; bind only to a matching C header/ABI. The core
+   returns row indices, not sampled poses.
+4. **C99 core & sync-trace unit tests**:
    ```bash
    cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
      shared/arena_motion/tests/arena_motion_tests.c shared/arena_motion/arena_motion.c \
      -lm -o /tmp/arena_motion_tests && /tmp/arena_motion_tests
    cd aussies_rules_3d && npx vitest run tests/syncTraceAdapter.spec.ts tests/currentStatusDoc.spec.ts
    ```
-4. **C99 goldens (runs in `make -C Gaelic_Football_3d test` and the traces workflow)**: `shared/arena_motion/tests/test_parity_vectors.py` runs `contract_probe.c` and asserts the file's own `expected` vectors, `expected_match_index`, the miss sentinels and the documented negative-`time_to_contact` divergence. The cross-check above compares C to TS; this compares both to the recorded numbers, which is what catches a value the two implementations share.
+5. **C99 goldens (runs in `make -C Gaelic_Football_3d test` and the traces workflow)**: `shared/arena_motion/tests/test_parity_vectors.py` runs `contract_probe.c` and asserts the file's own `expected` vectors, `expected_match_index`, the miss sentinels and the documented negative-`time_to_contact` divergence. The cross-check above compares C to TS; this compares both to the recorded numbers, which is what catches a value the two implementations share.
 
 ---
 
@@ -85,3 +92,25 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
 - **No C#-to-TS execution in Linux/sandbox:** `.NET` / Godot (`arena-fc/`) parity remains verified in Arena FC CI (`arena-fc-tests.yml`), not inside `aussies_rules_3d` Vitest runs.
 - **Unwired helpers:** `legIk.ts` (`solveTwoBoneIK` / `updatePlantSide` / `strideLimit`) and C `am_inertial_*` / `am_paired_*` / `am_lod_*` remain unwired from the Aussie Three.js render loop until visual/GPU sign-off (`#484`, `#503`).
 - **Sync trace depth in Aussie:** `aussies_rules_3d/tools/export_sync_trace.mjs` currently exports root/ball positions (`pose_drawn` + empty `joints: {}`) for default captures only; per-joint bone sampling and default-vs-fallback trace comparison remain follow-up work.
+
+## Gaelic client cache v5 (container is client-owned; payload meaning is shared)
+
+`Gaelic_Football_3d/src/motion_cache.c` is authoritative. Integers and
+IEEE-754 binary32 values are little-endian. The 48-byte header contains magic
+`GFMOTION` (8 bytes), container version u32 (4), caller extraction version u32,
+FNV-1a 64 model-file fingerprint, locomotion count u32, action count u32,
+FNV-1a 64 of the encoded row payload, `AM_CACHE_VERSION` u32, and a reserved u32
+that must be zero. Each locomotion row is 104 bytes: u32 clip, f32 time, and 24
+f32 features. Each action row is 56 bytes: four u32 IDs (clip, limb, ball,
+action), f32 time, eight foot features and f32 time to contact. Omitted action
+dimensions 8-22 must be zero in the database.
+
+The loader rejects unsupported float formats, bad magic or versions, a
+mismatched `AM_CACHE_VERSION` or nonzero reserved word, model fingerprint
+mismatch, invalid counts, malformed/nonfinite values, wrong payload hash,
+truncation, trailing bytes, and failed finalization; it clears both databases on
+failure. Older containers (v3/v4) are rejected, not migrated, so they must be
+rebuilt with the client. FNV is an integrity check, not authentication. The
+container framing and extraction version stay client-owned and are not an
+AME-wide cache ABI, while `AM_CACHE_VERSION` pins the *meaning* of the stored
+rows to this core revision.
