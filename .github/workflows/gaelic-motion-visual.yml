@@ -451,14 +451,20 @@ jobs:
                     f"ball_y={by} gap={dist}")
               print(f"::notice title=Kick pose {log.stem}::clip {clip} t={ct}s action_t={at}s, "
                     f"kick foot y={ky} m, ball y={by} m, ball {dist} m from that foot")
-          # The shipped default must have the ball on the boot when the sim releases it.
-          # 0.154 m measured after the drop-lead fix (a ball radius is 0.11 m); it was 0.289 m.
+          # Both takes must have the ball on the boot when the sim releases it: `legacy` because it
+          # is the comparison baseline, `meshy` because that is the take the game ships now.
+          # 0.154 m measured for legacy after the drop-lead fix (a ball radius is 0.11 m); it was 0.289 m.
           limit = 0.20
-          if "legacy" not in seen:
-              sys.exit("no kick pose line in legacy.log")
-          if seen["legacy"] > limit:
-              sys.exit(f"ball is {seen['legacy']:.3f} m from the boot at release (limit {limit})")
-          print(f"release contact gate passed: {seen['legacy']:.3f} m")
+          missing = [m for m in ("legacy", "meshy") if m not in seen]
+          if missing:
+              sys.exit("no kick pose line in %s" % ", ".join(m + ".log" for m in missing))
+          bad = {m: seen[m] for m in ("legacy", "meshy") if seen[m] > limit}
+          summary = " ".join(f"{m}={seen[m]:.3f}m" for m in ("legacy", "meshy"))
+          print("::notice title=Release contact::%s (limit %.2f m)" % (summary, limit))
+          if bad:
+              sys.exit("ball is off the boot at release: %s (limit %.2f m)" %
+                       (", ".join(f"{m} {v:.3f} m" for m, v in bad.items()), limit))
+          print(f"release contact gate passed: {summary}")
           PY
       - name: Publish kick review previews
         working-directory: Gaelic_Football_3d
