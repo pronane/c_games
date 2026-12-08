@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Keep the action-path and foot-probe documentation tied to the code it describes (#692, #788).
+
+These are documentation contracts, not style checks: each assertion names a fact that a reader relies
+on when they toggle the path, regenerate the table or debug the probe.
+"""
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+GAME = ROOT / "Gaelic_Football_3d"
+MAIN_C = GAME / "src/main.c"
+HEADER = GAME / "src/gaelic_action_path.h"
+GENERATOR = GAME / "tools/gen_action_root_path.py"
+MAKEFILE = GAME / "Makefile"
+MOTION_DOC = GAME / "MOTION_MATCHING.md"
+SHARED_README = ROOT / "shared/arena_motion/README.md"
+INVENTORY = ROOT / "shared/arena_motion/runtime_inventory.json"
+
+sys.path.insert(0, str(ROOT / "shared/arena_motion"))
+
+
+class ActionPathDocs(unittest.TestCase):
+    def test_toggle_is_read_and_documented_everywhere(self):
+        self.assertIn("GF_NO_ACTION_PATH", MAIN_C.read_text())
+        self.assertIn("GF_NO_ACTION_PATH", MOTION_DOC.read_text())
+        self.assertIn("GF_NO_ACTION_PATH", SHARED_README.read_text())
+
+    def test_capture_log_line_is_documented(self):
+        self.assertIn('ACTION_PATH presentation_root_path=%s', MAIN_C.read_text())
+        self.assertIn("ACTION_PATH presentation_root_path=on|off", MOTION_DOC.read_text())
+
+    def test_generator_is_wired_into_the_test_target(self):
+        self.assertIn("gen_action_root_path.py --check", MAKEFILE.read_text())
+
+    def test_header_says_it_is_generated_by_that_tool(self):
+        header = HEADER.read_text()
+        self.assertIn("do not edit", header)
+        self.assertIn("tools/gen_action_root_path.py", header)
+
+    def test_generated_header_is_not_an_inventory_asset(self):
+        # The inventory pins shipped assets, not generated sources; the decision is documented and
+        # this keeps someone from quietly adding the header to a hash-pinned list that `--check`
+        # already covers.
+        import runtime_inventory
+
+        self.assertNotIn(".h", runtime_inventory.SUFFIXES)
+        self.assertFalse(any(directory.endswith("src") for directory in runtime_inventory.DIRECTORIES))
+        assets = json.loads(INVENTORY.read_text())["assets"]
+        self.assertNotIn("Gaelic_Football_3d/src/gaelic_action_path.h", assets)
+
+    def test_inventory_still_verifies(self):
+        import runtime_inventory
+
+        runtime_inventory.verify(ROOT, json.loads(INVENTORY.read_text())["assets"])
+
+
+class FootProbeDocs(unittest.TestCase):
+    def test_probe_finding_is_documented(self):
+        doc = MOTION_DOC.read_text()
+        self.assertIn("### Foot probe targets the boot, not the body mesh", doc)
+
+    def test_probe_test_exists_and_is_wired(self):
+        self.assertTrue((GAME / "tests/foot_probe_tests.py").is_file())
+        self.assertIn("tests/foot_probe_tests.py", MAKEFILE.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
