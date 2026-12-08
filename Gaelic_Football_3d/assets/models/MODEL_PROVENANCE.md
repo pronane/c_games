@@ -62,3 +62,27 @@ layout (`kit_home.png`..`kit_umpire.png`, `kit_normal.png`, `kit_rough_ao.png`):
   while the UVs were lost). Thread-level scanned weave (knit jersey, twill
   shorts, ribbed socks) is blended into those runtime maps by
   `Gaelic_Football_3d/tools/kit_scan_maps.py` (2.84 MB of 4 MB budget).
+
+## Team kit template repaint (owner-supplied white & red kit)
+
+The owner's Meshy reference stills show a white jersey with red trim, red shorts and
+white socks with a red band. The runtime never samples the GLB's own `kit` atlas: the
+character shader swaps in `assets/textures/kit_home.png`, and `applyCountyKit()` in
+`src/main.c` recolours just two regions of that template (blue-dominant texels take the
+county primary, yellow-dominant texels take the county trim). The shorts UV islands sat
+on plain white texels, so every county wore white shorts regardless of its palette, and
+the template's primary region was dark enough that a white primary rendered mid-grey.
+
+`tools/repaint_kit_template.py` fixes both in the template, with no shader or mesh change:
+
+- the `v*_shorts` UV islands (76,910 texels, no overlap with the jersey islands) are
+  repainted with the template's own trim yellow, so shorts follow the county trim:
+  white shirt with red shorts for a white-and-red palette, navy with gold shorts for
+  North Coast, and so on;
+- the primary region is rebalanced so its median luminance is 1.0 instead of 0.52,
+  which keeps the baked shading but lets a bright palette entry render as itself.
+
+North Coast (the default home county) is now white & red, and the default away county
+is River County (royal & white) so the two kits stay distinct. The county crest for
+county 0 is red on white to match. Run `python3 tools/repaint_kit_template.py --check`
+to verify coverage; it is idempotent.
