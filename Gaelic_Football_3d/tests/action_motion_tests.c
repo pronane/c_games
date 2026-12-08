@@ -41,6 +41,19 @@ int main(void)
       assert(!ga_action_begin(&state, &db, &solo, 0, .6f, feet, fallback));
       fallback[0] = 2;
       assert(ga_action_begin(&state, &db, &solo, 0, .6f, feet, fallback)); }
+    /* Speed window: a row whose wind-up would have to play outside 0.5-1.8x the
+     * authored rate is not eligible, and the search reports no plan so the
+     * caller keeps the ordinary clip. This is the rule every deadline-driven
+     * action (handpass, solo, kick, free kick, kickout, ground kick) relies on. */
+    { GAActionMeta steady = {7, 9, GA_LIMB_FOOT_L, 0, 1.2f, 1.0f, 1}; GAActionState alt;
+      AMDatabase slow; float f[8] = {0};
+      ga_action_db_init(&slow);
+      assert(ga_action_add(&slow, &steady, 0, f));   /* one second of wind-up */
+      assert(am_finalize(&slow));
+      assert(!ga_action_begin(&alt, &slow, &steady, 0, .5f, f, NULL));   /* 2.0x, too fast */
+      assert(ga_action_begin(&alt, &slow, &steady, 0, 1.0f, f, NULL));   /* 1.0x, authored */
+      assert(ga_action_begin(&alt, &slow, &steady, 0, 1.6f, f, NULL));   /* 0.63x, slow end */
+      assert(!ga_action_begin(&alt, &slow, &steady, 0, 2.2f, f, NULL));  /* 0.45x, too slow */ }
     feet[0] = 1;
     assert(ga_action_begin(&state, &db, &solo, 0, .6f, feet, NULL));
     assert(state.action == solo.action && state.clip == solo.clip);

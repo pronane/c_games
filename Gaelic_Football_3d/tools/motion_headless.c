@@ -119,13 +119,45 @@ static int validate_meshy_mappings(void)
     return 1;
 }
 
+static const char *action_label(int act)
+{
+    switch (act) {
+    case GAME_ACT_HANDPASS: return "handpass";
+    case GAME_ACT_SOLO: return "solo";
+    case GAME_ACT_KICK: return "kick";
+    case GAME_ACT_FREE_KICK: return "free_kick";
+    case GAME_ACT_KICKOUT: return "kickout";
+    case GAME_ACT_GROUND_KICK: return "ground_kick";
+    default: return "unknown";
+    }
+}
+
+/* Actions whose first frame queues the one simulated release. */
+static int action_releases(int act)
+{
+    return act != GAME_ACT_SOLO;
+}
+
+static void action_input(int act, GameInput *input)
+{
+    if (act == GAME_ACT_SOLO) input->solo = 1;
+    else if (act == GAME_ACT_HANDPASS) input->handpass = 1;
+    else { input->kick = 1; input->power = 0.5f; }
+}
+
 /* Run a normal input through two identical rules states, only one of which
  * drives the presentation matcher. No rendered poses or graphics are involved. */
 static int validate_action(int act, float dt)
 {
     GameState with, without; GameInput input = {0}; AnimState slot = {0};
-    int who, matched = 0, saw = 0; float observedContact = -1, expected;
+    int who, matched = 0, saw = 0, retimed = 0; float observedContact = -1, expected;
     game_init(&with); with.enforce_three_v_three = 0; who = with.ball_player;
+    if (act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT || act == GAME_ACT_GROUND_KICK) {
+        with.restart_pending = 1;
+        with.restart_type = act == GAME_ACT_FREE_KICK ? GAME_RESTART_FREE :
+                            act == GAME_ACT_KICKOUT ? GAME_RESTART_KICKOUT : GAME_RESTART_PENALTY;
+        with.ball_team = 0; with.ball_player = who;
+    }
     for (int i = 0; i < GAME_TEAM_SIZE; ++i) { with.players[1][i].x = 130; with.players[1][i].z = 75; }
     without = with; with.on_release = count_release; releaseCount = 0;
     slot.clip = C_RUN_BALL; slot.t = .2f;
@@ -133,12 +165,19 @@ static int validate_action(int act, float dt)
     for (int i = 0; i < 50; ++i) {
         int clip; float t;
         memset(&input, 0, sizeof input);
-        if (i == 0) { input.solo = act == GAME_ACT_SOLO; input.handpass = act == GAME_ACT_HANDPASS; }
+        if (i == 0) action_input(act, &input);
         game_update(&with, input, dt); game_update(&without, input, dt);
         GamePlayer *p = &with.players[0][who];
         clip = p->action == act ? ACTION_CLIPS[act].clip : C_RUN_BALL;
         t = p->action == act ? ACTION_CLIPS[act].start + p->action_time * ACTION_CLIPS[act].rate : 0;
-        matchAction(&slot, p, with.ball_team == 0 && with.ball_player == who, &clip, &t);
+        {
+            int ordinaryClip = clip; float ordinaryTime = t;
+            matchAction(&slot, p, with.ball_team == 0 && with.ball_player == who, &clip, &t);
+            /* Informational only: when the search picks the authored entry the
+             * matched timeline is identical to the ordinary one by construction,
+             * so a zero here is not a fallback. The gate is the contact check. */
+            if (clip != ordinaryClip || fabsf(t - ordinaryTime) > 1e-4f) ++retimed;
+        }
         if (p->action == act) saw = 1;
         if (slot.matchedAction.active) {
             float atContact;
@@ -152,9 +191,9 @@ static int validate_action(int act, float dt)
             with.ball.velocity_y != without.ball.velocity_y || with.ball_team != without.ball_team ||
             with.steps_carried != without.steps_carried || with.event != without.event) return 0;
     }
-    printf("action=%s dt=%.4f saw=%d matched=%d deadline=%.4f clip_contact=%.4f releases=%d\n",
-           act == GAME_ACT_HANDPASS ? "handpass" : "solo", dt, saw, matched, expected, observedContact, releaseCount);
-    return saw && matched && (act == GAME_ACT_HANDPASS ? releaseCount == 1 : releaseCount == 0);
+    printf("action=%s dt=%.4f saw=%d matched=%d retimed=%d deadline=%.4f clip_contact=%.4f releases=%d\n",
+           action_label(act), dt, saw, matched, retimed, expected, observedContact, releaseCount);
+    return saw && matched && (action_releases(act) ? releaseCount == 1 : releaseCount == 0);
 }
 
 typedef struct {
@@ -2070,11 +2109,42 @@ int main(int argc, char **argv)
         !same_rows(&actionDb, &referenceActions)) { fprintf(stderr, "Cache round trip failed\n"); return 1; }
     printf("model=%s bones=%d clips=%d gait_rows=%d action_rows=%d cache_roundtrip=ok\n",
            asset, model.boneCount, animCount, motionDb.count, actionDb.count);
+    for (int a = 1; a < GAME_ACT_COUNT; ++a) {
+        if (!actionMeta[a].action) continue;
+        printf("action_meta action=%d clip=%s limb=%d start=%.3f contact=%.3f end=%.3f rate=%.3f\n",
+               a, CLIP_NAMES[actionMeta[a].clip], actionMeta[a].limb, actionMeta[a].start,
+               actionMeta[a].contact, actionMeta[a].end, actionMeta[a].rate);
+    }
+    /* Coverage gate: every action that claims matcher support must have an
+     * authored segment, a detected contact and at least one entry row. Without
+     * this the search can quietly fall back to the ordinary selector forever. */
+    for (unsigned i = 0; i < sizeof(motionActions)/sizeof(motionActions[0]); ++i) {
+        int a = motionActions[i], rows = 0;
+        for (int r = 0; r < actionDb.count; ++r) if (actionDb.rows[r].action == a) ++rows;
+        printf("action_coverage action=%s entries=%d meta=%d\n", action_label(a), rows, actionMeta[a].action != 0);
+        if (!actionMeta[a].action || rows <= 0) {
+            fprintf(stderr, "Action coverage failed for %s\n", action_label(a));
+            return 1;
+        }
+    }
+    /* Any action the rules synchronise to a contact must be in the list above.
+     * Trigger-resolved actions (contact 0) are deliberately not: they have no
+     * wind-up to stretch, so they stay on the ordinary selector. */
+    for (int a = 1; a < GAME_ACT_COUNT; ++a) {
+        if (game_action_contact(a) <= 0.0f) continue;
+        if (actionMeta[a].action) continue;
+        fprintf(stderr, "Deadline action %d has no entry metadata\n", a);
+        return 1;
+    }
     if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !validate_trajectory_match_ab() || !validate_authored_trajectory_rows() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
         !validate_offscreen_release(1.f/60.f, 0) || !validate_offscreen_release(1.f/30.f, 0) ||
         !validate_offscreen_release(1.f/60.f, 1) || !validate_offscreen_release(1.f/30.f, 1) ||
         !validate_action(GAME_ACT_HANDPASS, 1.f/60.f) || !validate_action(GAME_ACT_HANDPASS, 1.f/30.f) ||
         !validate_action(GAME_ACT_SOLO, 1.f/60.f) || !validate_action(GAME_ACT_SOLO, 1.f/30.f) ||
+        !validate_action(GAME_ACT_KICK, 1.f/60.f) || !validate_action(GAME_ACT_KICK, 1.f/30.f) ||
+        !validate_action(GAME_ACT_FREE_KICK, 1.f/60.f) || !validate_action(GAME_ACT_FREE_KICK, 1.f/30.f) ||
+        !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
+        !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
