@@ -65,16 +65,17 @@ static int load_model_animation(const char *path)
 
 /* Check the actual frontend mappings, including missing-clip fallback. This is
  * structural validation, not evidence that the motion or contact looks right. */
-/* #646: the shipped kick is the running kick; the Meshy standing high kick is review-only. */
+/* #646: the shipped kick is the Meshy low driven take; GF_KICK_LEGACY_KICK=1 keeps the running
+ * clip for comparison captures. */
 static int validate_kick_take_policy(void)
 {
-    const char *review = getenv("GF_KICK_REVIEW_MESHY_KICK");
+    const char *legacy = getenv("GF_KICK_LEGACY_KICK");
     const int clip = ACTION_CLIPS[GAME_ACT_KICK].clip;
-    if (!review || !*review) {
-        printf("kick_take policy=running clip=%s\n", CLIP_NAMES[clip]);
+    if (legacy && *legacy) {
+        printf("kick_take policy=legacy clip=%s\n", CLIP_NAMES[clip]);
         return clip == C_KICK_RUN;
     }
-    printf("kick_take policy=review clip=%s\n", CLIP_NAMES[clip]);
+    printf("kick_take policy=meshy clip=%s\n", CLIP_NAMES[clip]);
     return clip >= C_MZ_0;
 }
 
@@ -2079,7 +2080,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
     if (!validate_kick_take_policy()) {
-        fprintf(stderr, "Kick take policy wrong: default must be kick_run (GF_KICK_REVIEW_MESHY_KICK=1 is review-only)\n");
+        fprintf(stderr, "Kick take policy wrong: default must be the Meshy take (GF_KICK_LEGACY_KICK=1 is comparison-only)\n");
         return 1;
     }
     if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||

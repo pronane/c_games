@@ -51,10 +51,10 @@ class KickReleaseAuditTests(unittest.TestCase):
         self.assertTrue(self.shipped["checks"]["body_travels_over_the_plant_foot"])
         self.assertTrue(self.shipped["checks"]["hips_rotate_through_the_strike"])
 
-    def test_standing_high_kick_has_rotating_but_parked_hips(self):
-        # Why mz_high_kick_pass is review-only: the hips rotate, but the body
-        # never travels over the plant foot, so it reads as kicking out at the
-        # ball rather than through it.
+    def test_meshy_kick_has_rotating_but_parked_hips(self):
+        # The Meshy takes are retargeted in place: the hips rotate through the strike, but the
+        # clip itself has no travel over the plant foot. The game drives the body forward, and
+        # the strike has to be anchored on the boot passing ball height (see the window above).
         r = self.rows["GAME_ACT_KICK"]
         self.assertLess(r["pelvis_travel_m"], BRIEF["pelvis_travel_m"])
         self.assertGreaterEqual(r["yaw_sweep_deg"], BRIEF["yaw_sweep_deg"])

@@ -1,15 +1,13 @@
 import { beforeAll, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadStadiumGeometry } from './stadiumGeometry';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
 import { AFL_SETTINGS } from '../src/rules/types';
 import { setupAerialFixture } from '../src/sim/aerialFixture';
 import { BroadcastCamera } from '../src/render/camera';
 import { createCanopyCapture } from '../src/render/canopyCapture';
 let measure:ReturnType<typeof createCanopyCapture>;
-beforeAll(async()=>{const b=readFileSync('public/assets/stadium.glb');
-  const g=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');measure=createCanopyCapture(g.scene);});
+beforeAll(async()=>{const g=await loadStadiumGeometry();measure=createCanopyCapture(g.scene);});
 for(const seconds of [10,20])for(const aspect of [16/9,4/3])
 it(`evaluates six-second entry sequence after ${seconds}s menu at ${aspect}`,()=>{
   const camera=new PerspectiveCamera(46,aspect,0.5,1600),rig=new BroadcastCamera(camera);

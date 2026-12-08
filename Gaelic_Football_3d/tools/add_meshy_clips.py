@@ -49,7 +49,10 @@ HEADER = os.path.join(GAME, "src", "meshy_clips.h")
 # Kickout, ground kick (penalty), pickup and tackle lost the review in swift (no visible strike / bend) and were
 # redone in prime (v11.43); the prime takes were reviewed over these windows and kept.
 ACTIONS = {
-    "GAME_ACT_KICK": ("low_kick_pass", 1, 1.36),           /* v11.44: the high pass reads as kicking out at the ball */
+    # v11.44: the high pass reads as kicking out at the ball, so the kick plays the low driven
+    # take. Its window is pinned rather than derived: the release has to land as the boot sweeps
+    # up through ball height (~0.29 m at clip 1.08 s), not on the standing swing before it.
+    "GAME_ACT_KICK": ("low_kick_pass", 1, 1.36, (0.680, 2.176, 1.1)),
     "GAME_ACT_FREE_KICK": ("free_from_hand", 1, 1.15),
     "GAME_ACT_KICKOUT": ("kickout_long", 1, (7.20 - 5.00) / 1.15),          # v11.43: prime takes
     "GAME_ACT_GROUND_KICK": ("penalty_kick", 1, (1.55 - 0.05) / 1.15),
@@ -172,13 +175,15 @@ def main(argv=None) -> int:
              "#ifndef MESHY_CLIPS_H", "#define MESHY_CLIPS_H",
              "typedef struct { int action; const char *clip; float start, end, rate; int contactBy; } MeshyAction;",
              "static const MeshyAction MESHY_ACTIONS[] = {"]
-    for act, (move, by, want) in ACTIONS.items():
+    for act, spec in ACTIONS.items():
+        move, by, want = spec[0], spec[1], spec[2]
+        pinned = spec[3] if len(spec) > 3 else None
         n = "mz_" + move
         if n not in prov["clips"]:
             continue
         t = next(x for x in T_ if x["move"] == move)
         rec = json.load(open(t["path"]))
-        s0, s1, rate = window(rec, t["loop"], want, prov["clips"][n]["contact_frac"])
+        s0, s1, rate = pinned or window(rec, t["loop"], want, prov["clips"][n]["contact_frac"])
         prov["clips"][n].setdefault("actions", []).append(act)
         lines.append('    { %s, "%s", %.3ff, %.3ff, %.3ff, %d },' % (act, n, s0, s1, rate, by))
     lines += ["};", "#define MESHY_ACTION_COUNT ((int)(sizeof MESHY_ACTIONS / sizeof MESHY_ACTIONS[0]))", "#endif", ""]
