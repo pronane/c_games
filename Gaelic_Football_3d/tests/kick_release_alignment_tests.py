@@ -25,6 +25,10 @@ class KickReleaseAuditTests(unittest.TestCase):
         cls.rows = {r["action"]: r for r in cls.rep["actions"]}
         cls.shipped = run_brief(ROOT)
 
+    def test_clip_generator_is_valid_python(self):
+        path = ROOT / "Gaelic_Football_3d/tools/add_meshy_clips.py"
+        compile(path.read_bytes(), str(path), "exec")
+
     def test_every_kick_take_keeps_the_support_foot_planted(self):
         for action, r in self.rows.items():
             with self.subTest(action=action):
