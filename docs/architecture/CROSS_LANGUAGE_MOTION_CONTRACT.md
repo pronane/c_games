@@ -26,11 +26,12 @@ This document inventories the **TypeScript / Three.js** (`aussies_rules_3d/`), *
 | Artifact / Interface | Version Constant / Field | Scope & Meaning |
 |---|---|---|
 | `shared/arena_motion/arena_motion.h` | `AM_API_VERSION = 2u` | C99 presentation-only motion library API version. |
+| `shared/arena_motion/arena_motion.h` | `AM_CACHE_VERSION = 1u` | Meaning of the bytes a client cache stores for this core (row layout, embedded feature layout, action-row fields). A cache that records a different value is rejected and rebuilt; a client's container revision is separate. |
 | `shared/arena_motion/arena_motion.h` | `AM_FEATURE_SCHEMA_VERSION = 1u` | C `AMDatabase` raw-unit `AMRow` layout (`time` in seconds; runtime variance scaling computed at `am_finalize`). |
 | `aussies_rules_3d/src/motion/motionFeatureLayout.ts` | `SCHEMA_VERSION = 2`, `DIMENSIONS = 24` | Baked `afl_motion_features.json` layout (`version = 2`, `featureSchemaVersion = 2`, baked z-score `mean`/`stdDev`, normalized `phase`). |
 | `aussies_rules_3d/src/motion/clipMeta.ts` | `afl_motion.json` `version = 1` | Client clip metadata (`49` clips = `32` base + `17` owned `mz_aussie_*`, `contactFraction = -1` for unauthored contacts). |
 | `shared/arena_motion/MANIFEST_SCHEMA.md` | `schema_version = "1.0.0"` | Cross-sport manifest contract (`aussie_rules`, `gaelic`, `hurling`, `rugby`) with provenance + extracted `root_trajectory`. |
-| `Gaelic_Football_3d/src/motion_cache.c` | `.gfmotion` cache `v3` (`40`-byte rows) | Client-local binary cache for `in_place` Gaelic locomotion (`feature[8..22] == 0` enforced). |
+| `Gaelic_Football_3d/src/motion_cache.c` | `.gfmotion` container `v5` (`48`-byte header; gait rows `8 + 4*AM_DIMENSIONS`, action rows `20 + 4*MM_DIMS + 4`) | Client-local binary cache for `in_place` Gaelic locomotion (`feature[8..22] == 0` enforced). Header layout is documented in `motion_cache.h`; `MM_CACHE_CONTAINER_VERSION` covers the framing and `AM_CACHE_VERSION` covers the meaning of the rows. |
 | `shared/arena_motion/TRACE_SCHEMA.md` | `schema_version = "am-sync-trace-v1"` | Synchronized `client_events` + `render_samples` diagnostic trace across Gaelic, Hurling, and Aussie Rules. |
 | `shared/arena_motion/budget_targets.json` | `schema_version = "1.0.0"` | Per-client GLB / triangle / texture / tier budgets audited by `budget_audit.py`. |
 | `shared/arena_motion/contracts/parity_vectors.json` | `contract_version = "1.0.0"` | Language-neutral C / TS parity fixture vector file. |
@@ -74,6 +75,7 @@ All shared C/TS test vectors live in [`shared/arena_motion/contracts/parity_vect
      -lm -o /tmp/arena_motion_tests && /tmp/arena_motion_tests
    cd aussies_rules_3d && npx vitest run tests/syncTraceAdapter.spec.ts tests/currentStatusDoc.spec.ts
    ```
+4. **C99 goldens (runs in `make -C Gaelic_Football_3d test` and the traces workflow)**: `shared/arena_motion/tests/test_parity_vectors.py` runs `contract_probe.c` and asserts the file's own `expected` vectors, `expected_match_index`, the miss sentinels and the documented negative-`time_to_contact` divergence. The cross-check above compares C to TS; this compares both to the recorded numbers, which is what catches a value the two implementations share.
 
 ---
 

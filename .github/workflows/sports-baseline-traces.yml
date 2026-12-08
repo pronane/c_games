@@ -61,5 +61,7 @@ jobs:
         run: |
           cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
             shared/arena_motion/tests/contract_probe.c shared/arena_motion/arena_motion.c -lm -o "$RUNNER_TEMP/motion-contract"
+          # The recorded goldens, not just C-vs-TS agreement: both ports could be wrong together.
+          python3 shared/arena_motion/tests/test_parity_vectors.py "$RUNNER_TEMP/motion-contract"
           cd aussies_rules_3d
           MOTION_CONTRACT_PROBE="$RUNNER_TEMP/motion-contract" npm test -- tests/motionParity.spec.ts

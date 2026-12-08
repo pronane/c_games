@@ -5,6 +5,11 @@
  * the caller in its own consistent facing-root XZ basis, metres and seconds. */
 #define AM_API_VERSION 2u
 #define AM_FEATURE_SCHEMA_VERSION 1u
+/* Version of the bytes a client cache stores for this core: the row layout, the feature layout it
+ * embeds and the action-row fields. Bump it whenever any of those change, so a cache written by an
+ * older core is rejected and rebuilt instead of being read with the wrong meaning. A client's own
+ * container revision is separate and must bump when its framing changes. */
+#define AM_CACHE_VERSION 1u
 #define AM_DIMENSIONS 24
 #define AM_MAX_ROWS 4096
 #define AM_ANY (-1)
