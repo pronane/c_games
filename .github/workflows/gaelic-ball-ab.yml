@@ -37,7 +37,7 @@ jobs:
             echo "::group::$name ($file)"
             GF_KICK_REVIEW=1 GF_BALL_PARAMS="$file" \
               timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' \
-              ./gaelic_football --cpu-skin --quality 1 --record-motion "build/ball-ab/$name.mp4" \
+              ./gaelic_football --cpu-skin --record-motion "build/ball-ab/$name.mp4" \
               > "build/ball-ab/$name.log" 2>&1 || {
                 echo "::error title=Capture failed::$name exited non-zero"
                 tail -40 "build/ball-ab/$name.log"
@@ -54,6 +54,11 @@ jobs:
               || { echo "::error title=Wrong ball::$name did not load $file"; tail -20 "build/ball-ab/$name.log"; exit 1; }
             grep -F "BALL_PHYSICS model=2" "build/ball-ab/$name.log" \
               || { echo "::error title=Wrong model::$name is not running model 2"; exit 1; }
+            # And the kick review has to have actually struck the ball: an empty
+            # 5 second clip of a player standing still would otherwise pass as a
+            # recording of a kick and quietly say nothing.
+            grep -q 'KICK_REVIEW end started=1 releases=1' "build/ball-ab/$name.log" \
+              || { echo "::error title=No kick::$name did not complete a kick"; tail -20 "build/ball-ab/$name.log"; exit 1; }
             grep -F "BALL_PHYSICS model=" "build/ball-ab/$name.log" | sed 's/^/::notice title=Ball parameters::/'
             echo "::endgroup::"
           done
