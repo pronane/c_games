@@ -7,8 +7,10 @@
 
 gravity = 9.8
 radius = 0.11
-drag = 0
+drag_linear = 0
+drag_quadratic = 0
 magnus = 6
+magnus_speed_gain = 0
 magnus_altitude_min = 0
 spin_decay = 0.35
 roll_drag = 1.8

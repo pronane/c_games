@@ -18,8 +18,10 @@ SportsBallParams sports_ball_params_legacy(float gravity, float radius)
     p.version = SPORTS_BALL_MODEL_VERSION;
     p.gravity = gravity;
     p.radius = radius;
-    p.drag = 0.0f;
+    p.drag_linear = 0.0f;
+    p.drag_quadratic = 0.0f;
     p.magnus = 6.0f;                 /* the shipped `curve * 6.0f` */
+    p.magnus_speed_gain = 0.0f;      /* the shipped term is a constant accel */
     p.magnus_altitude_min = 0.0f;    /* no altitude gate in the shipped flight */
     p.spin_decay = 0.35f;
     p.roll_drag = 1.8f;
@@ -51,8 +53,9 @@ SportsBallParams sports_ball_params_hurling(void)
 SportsBallParams sports_ball_params_aussie(void)
 {
     /* Oval Sherrin, expressed in this parameter set from the TS model that
-     * shipped in aussies_rules_3d/src/sim/ball.ts: linear drag there becomes the
-     * quadratic `drag` coefficient here, spin 1.4 becomes `magnus`, restitution
+     * shipped in aussies_rules_3d/src/sim/ball.ts: its `AIR_DRAG * speed` term
+     * reduces to linear drag, so that is what the number becomes here; spin 1.4
+     * becomes `magnus`, restitution
      * 0.52 with a +/-15% variation, ground friction 0.8, roll decay 1.4. These
      * numbers are a target for the port, not a claim that the feel is already
      * identical - that is S3. */
@@ -63,7 +66,7 @@ SportsBallParams sports_ball_params_aussie(void)
     p.version = SPORTS_BALL_MODEL_VERSION;
     p.gravity = 9.81f;
     p.radius = 0.15f;
-    p.drag = 0.06f;
+    p.drag_linear = 0.06f;
     p.magnus = 1.4f;
     p.magnus_altitude_min = 0.0f;
     p.spin_decay = 0.35f;
@@ -77,6 +80,36 @@ SportsBallParams sports_ball_params_aussie(void)
     p.spin_bounce = 0.6f;
     p.bounce_variation = 0.15f;
     p.min_bounce_speed = 0.6f;
+    return p;
+}
+
+SportsBallShape sports_ball_shape_gaelic(void)
+{
+    SportsBallShape shape;
+    shape.mass_kg = 0.44f;
+    shape.radius_m = 0.11f;
+    shape.drag_coefficient = 0.25f;
+    shape.lift_slope = 0.25f;
+    shape.air_density = 1.225f;
+    return shape;
+}
+
+SportsBallParams sports_ball_params_physical(const SportsBallShape *shape)
+{
+    SportsBallParams p;
+    float area, mass;
+
+    if (!shape || !(shape->mass_kg > 0.0f) || !(shape->radius_m > 0.0f)) {
+        return sports_ball_params_gaelic();
+    }
+    p = sports_ball_params_gaelic();
+    mass = shape->mass_kg;
+    area = 3.14159265358979f * shape->radius_m * shape->radius_m;
+    p.radius = shape->radius_m;
+    p.drag_linear = 0.0f;
+    p.drag_quadratic = 0.5f * shape->air_density * shape->drag_coefficient * area / mass;
+    p.magnus = 0.5f * shape->air_density * area * shape->radius_m * shape->lift_slope / mass;
+    p.magnus_speed_gain = 1.0f;
     return p;
 }
 
@@ -107,20 +140,32 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
         float hs = sqrtf(ball->vx * ball->vx + ball->vz * ball->vz);
         if (hs > 0.001f) {
             float accel = ball->spin * params->magnus;
+            if (params->magnus_speed_gain > 0.0f) {
+                float speed = sqrtf(ball->vx * ball->vx + ball->vy * ball->vy +
+                                    ball->vz * ball->vz);
+                accel *= speed;
+            }
             ball->vx += -prev_vz / hs * accel * dt;
             ball->vz += prev_vx / hs * accel * dt;
             ball->spin *= fmaxf(0.0f, 1.0f - params->spin_decay * dt);
         }
     }
 
-    /* 3. Drag: quadratic in speed, opposing the velocity. */
-    if (ball->in_flight && params->drag > 0.0f) {
+    /* 3. Drag: linear first, then quadratic, each only when its coefficient is
+     * positive so the shipped (no-drag) arithmetic is untouched. */
+    if (ball->in_flight && params->drag_linear > 0.0f) {
+        float k = params->drag_linear * dt;
+        ball->vx -= ball->vx * k;
+        ball->vy -= ball->vy * k;
+        ball->vz -= ball->vz * k;
+    }
+    if (ball->in_flight && params->drag_quadratic > 0.0f) {
         float speed = sqrtf(ball->vx * ball->vx + ball->vy * ball->vy + ball->vz * ball->vz);
         if (speed > 1e-6f) {
-            float k = params->drag * speed * dt;
-            ball->vx -= ball->vx / speed * k;
-            ball->vy -= ball->vy / speed * k;
-            ball->vz -= ball->vz / speed * k;
+            float k = params->drag_quadratic * speed * dt;
+            ball->vx -= ball->vx * k;
+            ball->vy -= ball->vy * k;
+            ball->vz -= ball->vz * k;
         }
     }
 
@@ -214,9 +259,11 @@ static int ball_params_apply_key(SportsBallParams *p, const char *key, float val
     struct Entry entries[] = {
         { "gravity", &p->gravity },
         { "radius", &p->radius },
-        { "drag", &p->drag },
+        { "drag_linear", &p->drag_linear },
+        { "drag_quadratic", &p->drag_quadratic },
         { "magnus", &p->magnus },
         { "magnus_altitude_min", &p->magnus_altitude_min },
+        { "magnus_speed_gain", &p->magnus_speed_gain },
         { "spin_decay", &p->spin_decay },
         { "roll_drag", &p->roll_drag },
         { "restitution_grass", &p->restitution[SPORTS_BALL_SURFACE_GRASS] },

@@ -6437,10 +6437,12 @@ int main(int argc, char **argv)
         } else {
             printf("BALL_PHYSICS source=default\n");
         }
-        printf("BALL_PHYSICS model=%u gravity=%.3f radius=%.3f drag=%.4f magnus=%.2f "
+        printf("BALL_PHYSICS model=%u gravity=%.3f radius=%.3f drag_linear=%.4f "
+               "drag_quadratic=%.6f magnus=%.6f speed_gain=%.1f "
                "restitution=(%.2f,%.2f) variation=%.2f\n",
-               (unsigned)SPORTS_BALL_MODEL_VERSION, bp->gravity, bp->radius, bp->drag,
-               bp->magnus, bp->restitution[SPORTS_BALL_SURFACE_GRASS],
+               (unsigned)SPORTS_BALL_MODEL_VERSION, bp->gravity, bp->radius,
+               bp->drag_linear, bp->drag_quadratic, bp->magnus, bp->magnus_speed_gain,
+               bp->restitution[SPORTS_BALL_SURFACE_GRASS],
                bp->restitution[SPORTS_BALL_SURFACE_HARD], bp->bounce_variation);
     }
     if (cliWeather >= 0) {
