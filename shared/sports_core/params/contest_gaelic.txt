@@ -1,0 +1,35 @@
+# Gaelic football contest impulses (#781 S4), loaded by sports_contest_params_parse.
+# These are the shipped defaults as data: changing how hard a shoulder or a tackle
+# lands is a change to this file, not to the solver.
+#
+# Closing speed is what the pair does along the contact normal, in m/s. `stumble_speed_ref`
+# is the velocity change (m/s) that counts as a full stumble, so a lower value makes
+# every contest feel heavier. `max_impulse` is in kg*m/s: 320 is roughly two 80 kg
+# players closing at 5 m/s before the cap starts to bind.
+
+[high_ball]
+restitution = 0.05
+friction = 0.35
+brace_mass_gain = 1.5
+min_closing_speed = 0.4
+max_impulse = 240
+stumble_speed_ref = 2.5
+default_mass_kg = 80
+
+[shoulder]
+restitution = 0.10
+friction = 0.55
+brace_mass_gain = 1.5
+min_closing_speed = 0.8
+max_impulse = 320
+stumble_speed_ref = 2.0
+default_mass_kg = 80
+
+[tackle]
+restitution = 0.05
+friction = 0.80
+brace_mass_gain = 1.5
+min_closing_speed = 1.2
+max_impulse = 420
+stumble_speed_ref = 3.0
+default_mass_kg = 80

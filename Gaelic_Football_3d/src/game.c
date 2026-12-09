@@ -35,6 +35,20 @@ int game_set_ball_params_from_text(const char *text)
     return applied;
 }
 
+int game_set_contest_params_from_text(GameState *game, const char *text)
+{
+    SportsContestParams next[3];
+    int applied;
+    if (!game || !text) return -1;
+    for (int kind = 0; kind < 3; kind++)
+        next[kind] = game->contest_params[kind];
+    applied = sports_contest_params_parse(next, text);
+    if (applied < 0) return -1;
+    for (int kind = 0; kind < 3; kind++)
+        game->contest_params[kind] = next[kind];
+    return applied;
+}
+
 #define PLAYER_SPEED 7.0f      /* run with/without ball (m/s) */
 #define SPRINT_SPEED 9.0f      /* v3: inter-county sprint ~9 m/s */
 #define AI_SPEED 8.2f
@@ -310,6 +324,9 @@ void game_init(GameState *game)
     game->two_v_two_throw_in = 0;
     game->keeper_sweeper = 0;
     game->shoulder_barge = 0;
+    game->contest_physics = 0;
+    for (int contest_kind = 0; contest_kind < 3; contest_kind++)
+        game->contest_params[contest_kind] = sports_contest_params((SportsContestKind)contest_kind);
     game->advantage_enabled = 0;
     game->advantage_team = -1;
     game->advantage_time = 0.0f;
@@ -672,6 +689,47 @@ static void separate_contact_pair(GamePlayer *a, GamePlayer *b, float min_dist, 
     a->z = clampf(a->z - (nz + tz) * push * bias_a, 1.0f, GAME_PITCH_WIDTH - 1.0f);
     b->x = clampf(b->x + (nx + tx) * push * (1.0f - bias_a), 1.0f, GAME_PITCH_LENGTH - 1.0f);
     b->z = clampf(b->z + (nz + tz) * push * (1.0f - bias_a), 1.0f, GAME_PITCH_WIDTH - 1.0f);
+}
+
+/* #781 S4: ask the shared solver how hard a contact landed.
+ *
+ * The rules engine has already decided that the contact happens and that it is
+ * legal - that is the `roll` that got us here. This only turns "it happened" into
+ * a magnitude, so a barge from a standing start is a nudge and one at full pace
+ * is a proper hit, instead of both being the same hard-coded shove. Returns 1
+ * when the solver produced an impulse, 0 when the flag is off or the pair is not
+ * closing fast enough to be a contest at all. */
+static int gaelic_contest_impulse(GameState *game, GamePlayer *self, GamePlayer *other,
+                                  SportsContestKind kind, SportsContestResult *out)
+{
+    SportsContestState state;
+    float dx, dz, d;
+    if (!game->contest_physics) return 0;
+    dx = self->x - other->x;
+    dz = self->z - other->z;
+    d = sqrtf(dx * dx + dz * dz);
+    if (d < 1e-4f) {
+        /* Exactly on top of each other: use the body that is running. */
+        dx = other->facing_x;
+        dz = other->facing_z;
+        d = sqrtf(dx * dx + dz * dz);
+        if (d < 1e-4f) return 0;
+    }
+    state.kind = kind;
+    state.normal_x = dx / d;
+    state.normal_z = dz / d;
+    /* The game has no per-player velocity: a player moves along its facing at
+     * PLAYER_SPEED scaled by `movement`. That is the velocity the solver gets,
+     * which is the same quantity the rest of the game treats as speed. */
+    state.self.vx = self->facing_x * self->movement * PLAYER_SPEED;
+    state.self.vz = self->facing_z * self->movement * PLAYER_SPEED;
+    state.self.mass_kg = 0.0f;
+    state.self.brace = self->shielding ? 1.0f : 0.0f;
+    state.other.vx = other->facing_x * other->movement * PLAYER_SPEED;
+    state.other.vz = other->facing_z * other->movement * PLAYER_SPEED;
+    state.other.mass_kg = 0.0f;
+    state.other.brace = other->shielding ? 1.0f : 0.0f;
+    return sports_contest_solve(&game->contest_params[kind], &state, out);
 }
 
 static void resolve_player_collisions(GameState *game)
@@ -2385,12 +2443,20 @@ static void update_cpu_players(GameState *game, float delta_time)
                         if (game->shoulder_barge && !carrier->shielding && !heavy &&
                             game->players[att][game->ball_player].movement > 0.5f &&
                             frand01(game) < 0.25f) {
+                            float spill = 4.5f;
+                            float stumble = 0.42f;
+                            SportsContestResult contest;
+                            if (gaelic_contest_impulse(game, carrier_mut, who,
+                                                       SPORTS_CONTEST_SHOULDER, &contest)) {
+                                spill = 4.5f * clampf(contest.normal_impulse / 250.0f, 0.35f, 1.3f);
+                                stumble = 0.42f * contest.stumble;
+                            }
                             separate_contact_pair(carrier_mut, who, 1.02f, 0.72f);
-                            game->players[att][game->ball_player].stumble_time = 0.42f;
+                            game->players[att][game->ball_player].stumble_time = stumble;
                             game->ball_team = -1;
                             game->ball_player = -1;
-                            game->ball.velocity_x = who->facing_x * 4.5f;
-                            game->ball.velocity_z = who->facing_z * 4.5f;
+                            game->ball.velocity_x = who->facing_x * spill;
+                            game->ball.velocity_z = who->facing_z * spill;
                             game->ball.velocity_y = 2.4f;
                             game->ball.in_flight = 1;
                             game->pickup_delay = 0.25f;
@@ -3296,9 +3362,25 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                 }
                 sp = 1.0f;
             }
-            game->ball.velocity_x = -vz / sp * 6.5f * side;
-            game->ball.velocity_z = vx / sp * 6.5f * side;
-            game->ball.velocity_y = 3.4f;
+            {
+                /* #781 S4: how hard the spilt ball leaves is the contest itself,
+                 * measured between the player who got there and whoever ran into
+                 * them, rather than a constant. */
+                float spill = 6.5f, lift = 3.4f;
+                int rival = nearest_player_of(game, 1 - catcher_team,
+                                              game->players[catcher_team][catcher_player].x,
+                                              game->players[catcher_team][catcher_player].z, 0);
+                SportsContestResult contest;
+                if (gaelic_contest_impulse(game, &game->players[catcher_team][catcher_player],
+                                           &game->players[1 - catcher_team][rival],
+                                           SPORTS_CONTEST_HIGH_BALL, &contest)) {
+                    spill = 6.5f * clampf(contest.normal_impulse / 180.0f, 0.45f, 1.35f);
+                    lift = 3.4f * clampf(contest.normal_impulse / 180.0f, 0.6f, 1.15f);
+                }
+                game->ball.velocity_x = -vz / sp * spill * side;
+                game->ball.velocity_z = vx / sp * spill * side;
+                game->ball.velocity_y = lift;
+            }
             if (game->ball.height < 1.2f) game->ball.height = 1.2f;
             game->ball.in_flight = 1;
             game->kick_clean = 0;   /* FRC Rule 3.1: touched in flight -> no 2-pointer */
@@ -3702,12 +3784,20 @@ static int step_human_actions(GameState *game, int team, int player_idx,
         }
         if (game->shoulder_barge && !carrier->shielding && !heavy &&
             controlled->movement > 0.65f && roll > 0.55f && roll < 0.78f) {
+            float spill = 4.5f;
+            float stumble = 0.42f;
+            SportsContestResult contest;
+            if (gaelic_contest_impulse(game, carrier, controlled,
+                                       SPORTS_CONTEST_SHOULDER, &contest)) {
+                spill = 4.5f * clampf(contest.normal_impulse / 250.0f, 0.35f, 1.3f);
+                stumble = 0.42f * contest.stumble;
+            }
             separate_contact_pair(carrier, controlled, 1.02f, 0.72f);
-            carrier->stumble_time = 0.42f;
+            carrier->stumble_time = stumble;
             game->ball_team = -1;
             game->ball_player = -1;
-            game->ball.velocity_x = controlled->facing_x * 4.5f;
-            game->ball.velocity_z = controlled->facing_z * 4.5f;
+            game->ball.velocity_x = controlled->facing_x * spill;
+            game->ball.velocity_z = controlled->facing_z * spill;
             game->ball.velocity_y = 2.4f;
             game->ball.in_flight = 1;
             game->pickup_delay = 0.25f;

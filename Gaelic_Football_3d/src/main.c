@@ -6445,6 +6445,35 @@ int main(int argc, char **argv)
                bp->restitution[SPORTS_BALL_SURFACE_GRASS],
                bp->restitution[SPORTS_BALL_SURFACE_HARD], bp->bounce_variation);
     }
+    /* #781 S4: contest impulses, opt-in like every other physics slice. Loading
+     * a parameter file is itself an opt-in, so a tuned file cannot sit in the
+     * repo while the solver is off - which is how a parameter file ends up
+     * looking like it does something. */
+    {
+        const char *path = getenv("GF_CONTEST_PARAMS");
+        const char *enable = getenv("GF_CONTEST_PHYSICS");
+        int on = enable && *enable && strcmp(enable, "0") != 0;
+        if (path && *path) {
+            char *text = LoadFileText(path);
+            int applied;
+            if (!text) { fprintf(stderr, "cannot read GF_CONTEST_PARAMS=%s\n", path); return 1; }
+            applied = game_set_contest_params_from_text(&game, text);
+            UnloadFileText(text);
+            if (applied < 0) {
+                fprintf(stderr, "GF_CONTEST_PARAMS=%s is not a valid contest parameter file\n", path);
+                return 1;
+            }
+            printf("CONTEST_PHYSICS source=%s keys=%d\n", path, applied);
+            on = 1;
+        } else {
+            printf("CONTEST_PHYSICS source=default\n");
+        }
+        game.contest_physics = on;
+        printf("CONTEST_PHYSICS model=%u enabled=%d shoulder_max_impulse=%.1f tackle_max_impulse=%.1f\n",
+               SPORTS_CONTEST_MODEL_VERSION, on,
+               (double)game.contest_params[SPORTS_CONTEST_SHOULDER].max_impulse,
+               (double)game.contest_params[SPORTS_CONTEST_TACKLE].max_impulse);
+    }
     if (cliWeather >= 0) {
         weatherMode = (GaaWeatherMode)cliWeather;
         weatherCfg = gaa_weather_config_for_mode(weatherMode);

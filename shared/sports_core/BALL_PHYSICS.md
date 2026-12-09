@@ -143,8 +143,9 @@ and `key = value` diffs readably in review.
   defaults — see "S2: the candidate files" below.
 - **Oval flight and tumble.** The Aussie parameters exist so the port has a
   target; the oval's axis ratio and tumble-dependent bounce are S3.
-- **Contest impulses.** Shoulder and high-ball separation impulses are S4. The
-  model above never decides possession; the rules engine still does.
+- **Contest impulses.** Shoulder and high-ball separation impulses are S4, and
+  they live next door in `CONTEST_PHYSICS.md` rather than here: the ball model
+  never decides possession, and neither does the contest solver.
 
 ## S2: the candidate files, and how to review them
 

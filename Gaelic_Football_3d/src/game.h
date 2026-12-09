@@ -3,6 +3,7 @@
 
 #include "gaa_rules.h"
 #include "gaa_presentation.h"
+#include "contest_impulse.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
 #define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
@@ -345,6 +346,11 @@ typedef struct GameState {
     int two_v_two_throw_in;     /* 1 = 2v2 midfield throw-in contest */
     int keeper_sweeper;         /* 1 = keeper sweeps loose balls inside 20 m */
     int shoulder_barge;         /* 1 = legal shoulder barge & stumble physics */
+    /* #781 S4: contest impulses from shared/sports_core/contest_impulse.c.
+     * Off in the deterministic baseline, like every other physics slice: the
+     * solver suggests, and only this flag lets it change what a player does. */
+    int contest_physics;        /* 1 = barge/bump strength from the shared solver */
+    SportsContestParams contest_params[3]; /* indexed by SportsContestKind */
     /* #585/#586 referee advantage window & penalty keeper rush state (0 off in baseline) */
     int advantage_enabled;      /* 1 = technical fouls play advantage before whistle */
     int advantage_team;         /* -1 none, 0/1 team currently playing advantage */
@@ -384,6 +390,10 @@ typedef struct GameState {
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
 } GameState;
+
+/* #781 S4: loads contest parameters from the `key = value` data format. Returns
+ * the number of keys applied, or -1 leaving the parameters untouched. */
+int game_set_contest_params_from_text(GameState *game, const char *text);
 
 void game_init(GameState *game);
 void game_set_tactical_shape(GameState *game, int team, int shape);
