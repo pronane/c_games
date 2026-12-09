@@ -126,24 +126,88 @@ The game prints one line either way:
 
 ```
 BALL_PHYSICS source=default
-BALL_PHYSICS source=params/ball_gaelic.txt keys=14
-BALL_PHYSICS model=1 gravity=9.810 radius=0.110 drag=0.0000 magnus=6.00 restitution=(0.00,0.00) variation=0.00
+BALL_PHYSICS source=params/ball_gaelic.txt keys=16
+BALL_PHYSICS model=2 gravity=9.800 radius=0.110 drag_linear=0.0000 drag_quadratic=0.000000 magnus=6.000000 speed_gain=0.0 restitution=(0.00,0.00) variation=0.00
 ```
 
 JSON was the obvious alternative and was rejected for the C side: the games have
-no JSON parser, adding one to read fourteen floats is a dependency for nothing,
+no JSON parser, adding one to read sixteen floats is a dependency for nothing,
 and `key = value` diffs readably in review.
 
 ## What is deliberately not here yet
 
-- **Drag and spin in Gaelic.** Both exist and are calibrated, but the game still
-  ships `drag_quadratic = 0` and the constant-acceleration Magnus. Turning
-  either on shortens kicks and curves them — gameplay, so S2.
-- **Bounce in Gaelic.** The model supports it; Gaelic ships `restitution = 0`
-  and still lands-and-rolls. Turning it on changes where a loose ball ends up,
-  which is gameplay, so it lands as an owner decision with an A/B capture
-  (S2), not as a default.
+- **Drag, spin and bounce in the shipped Gaelic file.** All three exist and are
+  calibrated, and Gaelic still ships `drag_quadratic = 0`, the
+  constant-acceleration Magnus and `restitution = 0`. Turning any of them on
+  changes how the game plays, so they are candidates with a capture rather than
+  defaults — see "S2: the candidate files" below.
 - **Oval flight and tumble.** The Aussie parameters exist so the port has a
   target; the oval's axis ratio and tumble-dependent bounce are S3.
 - **Contest impulses.** Shoulder and high-ball separation impulses are S4. The
   model above never decides possession; the rules engine still does.
+
+## S2: the candidate files, and how to review them
+
+These are candidates, not defaults: choosing between them is an owner decision
+about how the game feels, and the job of S2 is to make that choice legible, not
+to make it. Five files in `params/`, one change each, so a difference in the
+capture can be attributed to a named term instead of to "the new ball":
+
+| file | changes | leaves alone |
+|---|---|---|
+| `ball_gaelic.txt` | nothing — the shipped file | — |
+| `ball_gaelic_drag.txt` | `drag_quadratic = 0.013229` (Cd 0.25) | spin, bounce |
+| `ball_gaelic_drag_cd020.txt` | `drag_quadratic = 0.0105832` (Cd 0.20) | spin, bounce |
+| `ball_gaelic_bounce.txt` | `restitution_grass = 0.5`, `friction_grass = 0.7`, `spin_bounce = 0.7`, `min_bounce_speed = 0.6` | flight |
+| `ball_gaelic_drag_bounce.txt` | both of the above | — |
+
+`bounce_variation` stays 0 in all of them. Variation draws from the game RNG, so
+switching it on makes each bounce slightly different; that is a separate
+decision about whether bounces should be deterministic, and mixing it into this
+capture would make the numbers unrepeatable.
+
+### What spin is (and why it is not in these files)
+
+The game's `curve` is a normalised -1..+1 nudge: `game.c` clamps
+`player->release_curve` into `ball.curve`, and the shipped `magnus = 6` turns it
+into up to 6 m/s² of sideways acceleration. The physical Magnus in this model is
+`a = magnus * spin * |v|` with `spin` in rad/s — a different quantity.
+
+That distinction cost a draft of `ball_gaelic_drag.txt`: it carried the derived
+`magnus = 0.0014552` with `magnus_speed_gain = 1`, which — fed the game's ±1
+curve — would have cut the sideways force from 6 m/s² to 0.04 m/s², i.e. deleted
+curve from the game through a parameter file. The candidates now keep the shipped
+spin and change only the drag. Using the physical Magnus needs a decision about
+what a full-curve kick actually spins at; at |v| = 20 m/s, the shipped 6 m/s² is
+what 206 rad/s would produce, which is a number worth looking at before it is
+adopted rather than after.
+
+### Reviewing it
+
+```
+bash docs/architecture/baselines/gaelic_ball_ab.sh build/ball-ab
+```
+
+Runs the seven baseline scenarios (two isolated strikes, then kick-out, open
+play, high field, tackle and a shot at goal) for all five balls, checks each cell
+is deterministic over three runs, and writes `ball-ab.md` plus `ball-ab.png` —
+side and top views of the longest strike in each scenario, one colour per ball.
+`python3 docs/architecture/baselines/test_ball_ab.py` asserts the properties the
+comparison rests on: drag shortens the kick, less drag shortens it less, bounce
+bounces without moving the point of first contact, every candidate is
+deterministic, and `ball_gaelic.txt` still reproduces the default trace exactly.
+
+Measured on the strike (25 m/s at 35°, 60 Hz), first touch:
+
+```
+shipped            59.4 m          0 bounces       59.4 m travelled
+drag Cd 0.25       38.9 m  (-34%)  0 bounces       38.9 m
+drag Cd 0.20       41.6 m  (-30%)  0 bounces       41.6 m
+bounce             59.4 m          5 bounces       92.5 m
+drag + bounce      38.9 m          5 bounces       52.0 m
+```
+
+The bounce column is the interesting one: it does not change where the kick
+lands, it changes what happens afterwards — 33 m of skips and roll on a firm
+pitch, which is the difference between a ball a defender can settle under and a
+ball that runs away from everybody.
