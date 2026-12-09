@@ -106,6 +106,50 @@ class ActionReviewDocs(unittest.TestCase):
         self.assertIn("release_contact action=%s limb=%s frame=%d min_gap_m=%.4f", tool)
 
 
+class ProductionPathDocs(unittest.TestCase):
+    """#778 S6: the shipped path and its fallbacks are written down where a reader looks."""
+
+    DOC = MOTION_DOC.read_text()
+    WORKFLOW = ROOT / ".github/workflows/gaelic-motion-visual.yml"
+
+    def test_production_path_section_names_the_six_actions(self):
+        self.assertIn("## Production path", self.DOC)
+        section = self.DOC.split("## Production path", 1)[1].split("## Action root path")[0]
+        flat = " ".join(section.split())          # prose wraps; the fact does not
+        for action in ("handpass", "solo", "kick", "free kick", "kickout", "ground kick"):
+            self.assertIn(action, flat)
+        # The stale claim is what sent a reader to the wrong code path.
+        self.assertNotIn("Only handpass and solo use the action matcher", self.DOC)
+        self.assertNotIn("action path\nalso matches entries for **handpass and solo**", self.DOC)
+
+    def test_fallback_matrix_has_the_rows_that_matter(self):
+        matrix = self.DOC.split("### Fallback matrix", 1)[1].split("\n## ", 1)[0]
+        for condition in ("matcher off", "trajectory features off", "contact metadata missing",
+                          "no compatible row", "optional Meshy clip missing",
+                          "trigger-resolved action", "action interrupted or replaced",
+                          "cache stale or absent"):
+            self.assertIn("| " + condition, matrix)
+        # Reported as behaviour, not as intent.
+        self.assertIn("not a plan", matrix)
+
+    def test_every_toggle_in_the_matrix_exists_in_the_code(self):
+        matrix = self.DOC.split("### Fallback matrix", 1)[1].split("\n## ", 1)[0]
+        main = MAIN_C.read_text()
+        for toggle in ("--no-motion-match", "--no-trajectory-match", "--no-meshy"):
+            self.assertIn(toggle, matrix)
+            self.assertIn('"%s"' % toggle, main)
+        self.assertIn("GF_NO_CONTACT_IK", matrix)
+        self.assertIn("GF_NO_CONTACT_IK", (GAME / "src/contact_ik.c").read_text())
+        self.assertIn("GF_NO_ACTION_PATH", matrix)
+
+    def test_matrix_points_at_the_gates_that_catch_a_silent_fallback(self):
+        matrix = self.DOC.split("### Fallback matrix", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("action_coverage", matrix)          # metadata row
+        self.assertIn("make test-motion-model", matrix)   # it fails, it does not warn
+        tool = (GAME / "tools/motion_headless.c").read_text()
+        self.assertIn("action_coverage action=%s entries=%d meta=%d", tool)
+
+
 class MatcherCostDocs(unittest.TestCase):
     """#778 S4: matcher cost has to stay separable from frame time."""
 
