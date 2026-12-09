@@ -63,14 +63,23 @@ class PythonParity(unittest.TestCase):
         db = self.engine.database()
         zero = [0.0] * am.DIMENSIONS
         self.assertEqual(db.search(zero), -1)
-        db.add(zero)
-        row = zero.copy(); row[9] = v['row1_dim9']; db.add(row, clip=1)
+        db.add(zero, time=v['row0_time_s'])
+        row = zero.copy(); row[9] = v['row1_dim9']; db.add(row, clip=1, time=v['row1_time_s'])
         db.finalize()
         q = zero.copy(); q[9] = v['query_dim9']
         found = db.search(q, category=0)
         self.assertEqual(found, v['expected_match_index'])
         self.assertEqual(found, self.probe['match'])
-        self.assertEqual(db._db.rows[found].clip, 1)
+        selected = db._db.rows[found]
+        self.assertEqual(selected.clip, v['expected_clip_id'])
+        self.assertEqual(selected.clip, self.probe['selected_clip'])
+        self.assertAlmostEqual(selected.time, v['expected_entry_time_s'], delta=EPS)
+        self.assertAlmostEqual(selected.time, self.probe['selected_entry'], delta=EPS)
+        clip_time = self.engine.action_time(v['playback_elapsed_s'], v['playback_deadline_s'],
+                                           selected.time, v['playback_contact_s'],
+                                           v['playback_rate_after'], v['playback_clip_end_s'])
+        self.assertAlmostEqual(clip_time, v['expected_clip_time_s'], delta=EPS)
+        self.assertAlmostEqual(clip_time, self.probe['selected_clip_time'], delta=EPS)
         self.assertEqual(db.search(q, category=1), v['c_miss_sentinel'])
         self.assertEqual((db.stats().count, db.stats().ready), (2, 1))
         with self.assertRaises(ValueError): db.add([0.0])

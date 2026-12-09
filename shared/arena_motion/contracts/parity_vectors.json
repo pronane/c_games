@@ -101,7 +101,17 @@
   "search_case": {
     "row1_dim9": 3.0,
     "query_dim9": 2.8,
+    "row0_time_s": 0.125,
+    "row1_time_s": 0.625,
     "expected_match_index": 1,
+    "expected_clip_id": 1,
+    "expected_entry_time_s": 0.625,
+    "playback_elapsed_s": 0.2,
+    "playback_deadline_s": 0.4,
+    "playback_contact_s": 0.75,
+    "playback_rate_after": 1.0,
+    "playback_clip_end_s": 1.0,
+    "expected_clip_time_s": 0.6875,
     "c_miss_sentinel": -1,
     "ts_miss_sentinel": null
   },

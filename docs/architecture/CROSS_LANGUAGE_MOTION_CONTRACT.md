@@ -136,3 +136,10 @@ This covers only the probe's fixed inputs and reported values. It is not a proof
 of bit-identical floating-point results, general simulation determinism, or
 skeletal pose parity across platforms. The separate C/Python and C/TypeScript
 fixture tests cover their documented subsets and divergences.
+
+The fixed C/Python search fixture also verifies the selected clip identifier,
+entry timestamp and contact-aligned playback timestamp against recorded
+expected values. These are animation-entry metadata, **not** sampled joint
+transforms: skeletal pose evaluation remains client-owned and is not covered
+by this fixture. Python exercises the C core via ctypes, not an independent
+motion-matching implementation.
