@@ -85,6 +85,9 @@ class ParityVectors(unittest.TestCase):
         case = self.vectors["search_case"]
         self.assertEqual(self.probe["match"], case["expected_match_index"])
         self.assertEqual(self.probe["miss"], case["c_miss_sentinel"])
+        self.assertEqual(self.probe["selected_clip"], case["expected_clip_id"])
+        self.assertAlmostEqual(self.probe["selected_entry"], case["expected_entry_time_s"], delta=EPSILON)
+        self.assertAlmostEqual(self.probe["selected_clip_time"], case["expected_clip_time_s"], delta=EPSILON)
 
     def test_documented_negative_ttc_divergence_still_holds(self):
         # C rejects a negative time-to-contact instead of clamping it; the vectors record that
