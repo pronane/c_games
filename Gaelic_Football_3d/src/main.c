@@ -5649,8 +5649,10 @@ static GameInput actionReviewInput(int frame, int fps)
         int press = seg * 2 * fps + 1 + fps / 2;
         if (frame == press) { in.kick = 1; in.power = 0.5f; }
     } else if (actionReviewGroup == 1) {
-        /* A high catch only resolves if the player goes up for it. */
-        if (frame == 1) in.high_field = 1;
+        /* A high catch only resolves if the player goes up for it, and the press
+         * has to land after the match is running, on the same frame the ball
+         * starts falling. */
+        if (frame == fps / 3) in.high_field = 1;
     } else if (actionReviewGroup == 2) {
         /* The review replaces the whole input, so the run has to be part of it:
          * the pad axis set by the script never reaches the rules. */
@@ -5811,23 +5813,24 @@ static void shotScriptActionReview(int frame, int *state, int *introDemo)
         press = segStart + fps / 2;
     } else if (actionReviewGroup == 1) {          /* catch: a lofted ball into the hands */
         end = 4 * fps;
-        if (frame == 1) {
-            p->facing_x = 1.0f; p->facing_z = 0.0f;
-            game.ball_team = -1; game.ball_player = -1;
-        }
-        if (frame == 1) {
+        /* The match has to be running for a jump press to reach the rules, so the
+         * ball is dropped in a few frames after setup, not on frame 1: the first
+         * frame after newMatch() does not step the sim with input. */
+        if (frame == fps / 3) {
             /* A ball dropped onto him from above: it has to arrive inside the
              * segment, so it starts 3 m up and falls at about 3 m/s rather than
              * being lofted across the pitch and watched. */
+            p->facing_x = 1.0f; p->facing_z = 0.0f;
+            game.ball_team = -1; game.ball_player = -1;
             game.ball.x = p->x + 0.5f; game.ball.z = p->z;
             game.ball.height = 3.0f;
             game.ball.velocity_x = 0.0f; game.ball.velocity_z = 0.0f;
             game.ball.velocity_y = -3.0f;
             game.ball.in_flight = 1;
             game.last_touch_team = 1; game.last_release_team = 1; game.last_release_player = 3;
-            actionReviewSeenBase = 0; actionReviewWatchdog = 3 * fps / 2;
+            p->jump_time = 0.0f;
+            actionReviewSeenBase = 0; actionReviewWatchdog = fps / 3 + fps;
             ++actionReviewSegments;
-            game.players[0][me].jump_time = 0.0f;
             printf("ACTION_REVIEW segment group=catch index=0 frame=%d\n", frame);
         }
     } else {                                      /* pickup, then a bounce */
@@ -6883,23 +6886,31 @@ int main(int argc, char **argv)
                     if (!training && state == ST_PLAY && steps > 0) replayPush();
                 }
                 if (shotsMotion && actionReviewGroup >= 0) {
-                    /* One line per resolved segment: a release for the kick group,
-                     * a contact for catch/pickup/bounce, all measured the same way. */
+                    /* One line per resolved segment. A release is measured on the
+                     * tick the ball leaves; a trigger-resolved action (catch,
+                     * pickup, bounce) has no such tick - the limb meets the ball
+                     * somewhere inside it - so it reports the closest the drawn
+                     * limb gets to the drawn ball while the action is drawn, and
+                     * the line is emitted when the action ends. */
                     GamePlayer *p = &game.players[0][9];
-                    static int prevReviewAction = GAME_ACT_NONE;
+                    static int trackedAction = GAME_ACT_NONE;
+                    static float trackedMin;
                     if (releaseFlash == 0 && lastReleaseAction != GAME_ACT_NONE) {
                         int handLimb = lastReleaseAction == GAME_ACT_HANDPASS;
                         actionReviewRecord("release", lastReleaseAction, handLimb ? "hand" : "foot",
                                            drawnContactGap(&as[9], p, ballDrawPos, handLimb), frame);
                     }
-                    if (p->action != prevReviewAction &&
-                        (p->action == GAME_ACT_CATCH || p->action == GAME_ACT_PICKUP ||
-                         p->action == GAME_ACT_BOUNCE)) {
-                        int handLimb = p->action == GAME_ACT_CATCH;
-                        actionReviewRecord("contact", p->action, handLimb ? "hand" : "foot",
-                                           drawnContactGap(&as[9], p, ballDrawPos, handLimb), frame);
+                    if (p->action == GAME_ACT_CATCH || p->action == GAME_ACT_PICKUP ||
+                        p->action == GAME_ACT_BOUNCE) {
+                        float gap = drawnContactGap(&as[9], p, ballDrawPos, p->action == GAME_ACT_CATCH);
+                        if (p->action != trackedAction) { trackedAction = p->action; trackedMin = gap; }
+                        else if (gap >= 0.0f && (trackedMin < 0.0f || gap < trackedMin)) trackedMin = gap;
+                    } else if (trackedAction != GAME_ACT_NONE) {
+                        actionReviewRecord("contact", trackedAction,
+                                           trackedAction == GAME_ACT_CATCH ? "hand" : "foot",
+                                           trackedMin, frame);
+                        trackedAction = GAME_ACT_NONE;
                     }
-                    prevReviewAction = p->action;
                 }
                 if (shotsMotion && getenv("GF_KICK_REVIEW")) {
                     GamePlayer *p = &game.players[0][9];

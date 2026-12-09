@@ -750,7 +750,7 @@ jobs:
                           lines.append(f'{name}: {line}')
           if lines:
               text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-              level = 'error' if any('MOTION FAIL' in l for l in lines) else 'notice'
+              level = 'error' if any('MOTION FAIL' in l for l in keep) else 'notice'
               print(f'::{level} title=Gaelic contact and PBR review::{text}')
           PY
       - uses: actions/upload-artifact@v4
@@ -848,8 +848,10 @@ jobs:
               raise SystemExit(0)
           lines = [l for l in path.read_text(errors='replace').splitlines()
                    if 'ACTION_REVIEW' in l or 'MOTION FAIL' in l]
-          if lines:
-              text = ' | '.join(lines[-12:]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          trace = [l for l in lines if 'ACTION_REVIEW trace' in l][:8]
+          keep = [l for l in lines if 'ACTION_REVIEW trace' not in l][-12:] + trace
+          if keep:
+              text = ' | '.join(keep).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
               level = 'error' if any('MOTION FAIL' in l for l in lines) else 'notice'
               print(f'::{level} title=Action review ${{ matrix.group }}::{text}')
           PY
