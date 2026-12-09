@@ -1,0 +1,35 @@
+# Candidate, not the default: the shipped Gaelic flight with a bouncing ball (#781 S2).
+#
+# Flight is untouched - this file exists to isolate one knob. Same gravity, same
+# constant sideways Magnus, no drag - so any difference against ball_gaelic.txt
+# is the bounce and nothing else.
+#
+# The values: e = 0.5 is a ball dropped on grass coming back to a quarter of its
+# drop height. A FIFA ball on a hard floor rebounds about 0.72 of its drop; turf
+# takes most of that, and a long kick into wet grass barely bounces at all, so
+# half is the middle of the range rather than a guess. Below min_bounce_speed the
+# impact is absorbed and the ball behaves exactly as it does today, so a rolling
+# ball never starts hopping. spin_bounce 0.7 keeps most of the spin through contact
+# (a spinning ball keeps curving after it lands); bounce_variation stays 0 so
+# the capture is deterministic - turning the variation on draws from the game
+# RNG and would make each bounce slightly lucky, which is a separate decision.
+#
+# restitution_hard is the surface for boards, posts and the hard standing, and
+# is raised with the grass so a ball off the woodwork still comes back.
+
+gravity = 9.8
+radius = 0.11
+drag_linear = 0
+drag_quadratic = 0
+magnus = 6
+magnus_speed_gain = 0
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.8
+restitution_grass = 0.5
+restitution_hard = 0.65
+friction_grass = 0.7
+friction_hard = 0.86
+spin_bounce = 0.7
+bounce_variation = 0
+min_bounce_speed = 0.6

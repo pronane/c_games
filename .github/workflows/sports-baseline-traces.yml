@@ -47,6 +47,11 @@ jobs:
           { git rev-parse HEAD; cc --version; node --version; } > "$TRACE_DIR/build.txt"
           python3 shared/arena_motion/budget_audit.py --json > "$TRACE_DIR/budget_audit.json"
           bash docs/architecture/baselines/gaelic_trace.sh
+          # #781 S2: the same scenarios played with each candidate ball, so the
+          # drag/bounce decision is reviewed from numbers and a chart rather than
+          # from a description of them.
+          python3 docs/architecture/baselines/test_ball_ab.py
+          bash docs/architecture/baselines/gaelic_ball_ab.sh "$TRACE_DIR/ball-ab"
           make -C Hurling_3d CC=gcc test
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
       - working-directory: aussies_rules_3d
