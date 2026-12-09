@@ -1,0 +1,26 @@
+# Candidate, not the default: the same Gaelic ball with real air.
+#
+# This is what sports_ball_params_physical() derives from a 0.44 kg football of
+# radius 0.11 m, Cd 0.25, C_L' 0.25 and sea-level air (1.225 kg/m^3):
+#   drag_quadratic = 0.5*rho*Cd*A/m   = 0.013229 1/m
+#   magnus         = 0.5*rho*A*r*C_L'/m = 0.0014552 (a = magnus*spin*|v|)
+# Handpasses, kickouts and shots all fly shorter than the vacuum model, which is
+# gameplay, so this file is loaded deliberately (GF_BALL_PARAMS=...) and S2's
+# capture compares it against the default before anything is switched on.
+
+gravity = 9.8
+radius = 0.11
+drag_linear = 0
+drag_quadratic = 0.013229
+magnus = 0.0014552
+magnus_speed_gain = 1
+magnus_altitude_min = 0.2
+spin_decay = 0.35
+roll_drag = 1.8
+restitution_grass = 0
+restitution_hard = 0
+friction_grass = 1
+friction_hard = 1
+spin_bounce = 1
+bounce_variation = 0
+min_bounce_speed = 0

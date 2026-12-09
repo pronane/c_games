@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VECTOR_CASES 8
+#define VECTOR_CASES 12
 #define VECTOR_STEPS 60
 #define BOUNCE_STEPS 120
 
@@ -111,6 +111,12 @@ typedef struct VectorCase {
     SportsBallState state;
 } VectorCase;
 
+static SportsBallParams gaelic_physical(void)
+{
+    SportsBallShape shape = sports_ball_shape_gaelic();
+    return sports_ball_params_physical(&shape);
+}
+
 static VectorCase make_case(int index)
 {
     VectorCase c;
@@ -164,6 +170,37 @@ static VectorCase make_case(int index)
         c.steps = BOUNCE_STEPS;
         c.state = (SportsBallState){ 0.0f, 2.0f, 0.0f, 6.0f, -1.0f, 0.5f, 0.8f, 1 };
         break;
+    case 8:   /* a Gaelic kick with real aerodynamic drag and no spin */
+        c.name = "gaelic_kick_drag";
+        c.params = sports_ball_params_physical(&(SportsBallShape){ 0.44f, 0.11f, 0.25f, 0.25f, 1.225f });
+        c.dt = 1.0f / 60.0f;
+        c.steps = BOUNCE_STEPS;
+        c.state = (SportsBallState){ 70.0f, 0.2f, 42.5f, 20.5f, 14.3f, 0.0f, 0.0f, 1 };  /* ~35 deg */
+        break;
+    case 9:   /* the same kick with spin: drag plus the speed-coupled Magnus */
+        c.name = "gaelic_free_kick_curve_drag";
+        c.params = gaelic_physical();
+        c.dt = 1.0f / 60.0f;
+        c.steps = BOUNCE_STEPS;
+        c.state = (SportsBallState){ 70.0f, 0.2f, 42.5f, 20.5f, 14.3f, 0.0f, 30.0f, 1 };
+        break;
+    case 10:  /* a sliotar: smaller, faster, same coefficients from its own shape */
+        c.name = "sliotar_drag_and_spin";
+        {
+            SportsBallShape sliotar = { 0.11f, 0.0365f, 0.28f, 0.22f, 1.225f };
+            c.params = sports_ball_params_physical(&sliotar);
+        }
+        c.dt = 1.0f / 60.0f;
+        c.steps = BOUNCE_STEPS;
+        c.state = (SportsBallState){ 50.0f, 0.4f, 42.5f, 28.0f, 12.0f, 0.0f, -25.0f, 1 };
+        break;
+    case 11:  /* a ball falling with drag but no spin: the vertical term only */
+        c.name = "gaelic_drop_with_drag";
+        c.params = gaelic_physical();
+        c.dt = 1.0f / 30.0f;
+        c.steps = BOUNCE_STEPS;
+        c.state = (SportsBallState){ 70.0f, 9.0f, 42.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1 };
+        break;
     default:  /* the same drop punt onto a hard surface */
         c.name = "aussie_drop_punt_hard";
         c.params = sports_ball_params_aussie();
@@ -182,7 +219,7 @@ static VectorCase make_case(int index)
 static void test_legacy_equivalence(void)
 {
     int index;
-    for (index = 0; index < 6; index++) {   /* the six non-bouncing cases */
+    for (index = 0; index < 6; index++) {   /* the six shipped-parameter cases */
         VectorCase c = make_case(index);
         SportsBallState shared = c.state;
         float x = c.state.x, y = c.state.y, z = c.state.z;
@@ -293,6 +330,93 @@ static void test_surface_and_spin_rules(void)
           "spin transfer is a parameter, and these two cases differ only by surface");
 }
 
+static void test_physical_coefficients(void)
+{
+    /* The point of the constructor is that the numbers are derivable, so derive
+     * them here independently and compare. */
+    SportsBallShape shape = sports_ball_shape_gaelic();
+    SportsBallParams p = sports_ball_params_physical(&shape);
+    float area = 3.14159265358979f * shape.radius_m * shape.radius_m;
+    float want_drag = 0.5f * shape.air_density * shape.drag_coefficient * area / shape.mass_kg;
+    float want_magnus = 0.5f * shape.air_density * area * shape.radius_m * shape.lift_slope /
+                        shape.mass_kg;
+
+    check_close(p.drag_quadratic, want_drag, 1e-6f, "quadratic drag derives from the ball");
+    check_close(p.magnus, want_magnus, 1e-7f, "Magnus derives from the ball");
+    check(p.magnus_speed_gain > 0.0f, "a physical Magnus scales with speed");
+    check_close(p.drag_linear, 0.0f, 0.0f, "no linear drag is invented");
+    check_close(p.radius, shape.radius_m, 0.0f, "the radius comes from the ball");
+    check_close(p.gravity, 9.8f, 0.0f, "gravity still comes from the rules constant");
+    check(p.restitution[SPORTS_BALL_SURFACE_GRASS] == 0.0f, "physical parameters do not invent bounce");
+
+    /* Order of magnitude sanity, so a unit slip cannot pass as "about right":
+     * a football at 25 m/s should lose roughly a g to drag, and spin at 30 rad/s
+     * should push it sideways by a few metres over a three second flight. */
+    check(p.drag_quadratic > 0.010f && p.drag_quadratic < 0.020f,
+          "quadratic drag for a football is about 0.013 1/m");
+    check(p.magnus * 30.0f * 25.0f > 0.5f && p.magnus * 30.0f * 25.0f < 2.0f,
+          "spin at 30 rad/s and 25 m/s gives an acceleration of about 1 m/s^2");
+
+    {
+        SportsBallShape bad = { 0.0f, 0.11f, 0.25f, 0.25f, 1.225f };
+        SportsBallParams fallback = sports_ball_params_physical(&bad);
+        SportsBallParams gaelic = sports_ball_params_gaelic();
+        check(memcmp(&fallback, &gaelic, sizeof gaelic) == 0,
+              "a nonsense shape falls back to the shipped parameters instead of dividing by zero");
+        {
+            SportsBallParams fromNull = sports_ball_params_physical(NULL);
+            check(memcmp(&fromNull, &gaelic, sizeof gaelic) == 0,
+                  "a null shape falls back too");
+        }
+    }
+}
+
+/* One kick, two models, printed as the table BALL_PHYSICS.md quotes. */
+static void report_calibration(void)
+{
+    struct Row { const char *label; SportsBallParams params; float spin; };
+    struct Row rows[5];
+    int r;
+
+    rows[0].label = "vacuum (shipped)";
+    rows[0].params = sports_ball_params_gaelic();
+    rows[0].spin = 0.0f;
+    rows[1].label = "drag only";
+    rows[1].params = gaelic_physical();
+    rows[1].spin = 0.0f;
+    rows[2].label = "drag + spin 30";
+    rows[2].params = gaelic_physical();
+    rows[2].spin = 30.0f;
+    rows[3].label = "drag + spin -30";
+    rows[3].params = gaelic_physical();
+    rows[3].spin = -30.0f;
+    rows[4].label = "drag Cd 0.20";
+    {
+        SportsBallShape smoother = sports_ball_shape_gaelic();
+        smoother.drag_coefficient = 0.20f;
+        rows[4].params = sports_ball_params_physical(&smoother);
+    }
+    rows[4].spin = 0.0f;
+
+    printf("calibration: 25 m/s kick at 35 degrees from 0.2 m, 60 Hz, up to 6 s\n");
+    printf("%-16s %8s %8s %8s %8s\n", "model", "range_m", "apex_m", "flight_s", "drift_m");
+    for (r = 0; r < 5; r++) {
+        SportsBallState ball = { 0.0f, 0.2f, 0.0f, 20.48f, 14.34f, 0.0f, rows[r].spin, 1 };
+        float t = 0.0f, apex = 0.0f;
+        int step;
+        for (step = 0; step < 360; step++) {
+            SportsBallStepResult res = sports_ball_step(&ball, &rows[r].params,
+                                                        SPORTS_BALL_SURFACE_GRASS,
+                                                        1.0f / 60.0f, 0.5f);
+            if (ball.y > apex) apex = ball.y;
+            t += 1.0f / 60.0f;
+            if (res.landed) break;
+        }
+        printf("%-16s %8.2f %8.2f %8.2f %8.2f\n", rows[r].label, (double)ball.x,
+               (double)apex, (double)t, (double)ball.z);
+    }
+}
+
 static void test_params_parse(void)
 {
     SportsBallParams p = sports_ball_params_gaelic();
@@ -301,12 +425,12 @@ static void test_params_parse(void)
 
     applied = sports_ball_params_parse(&p,
         "# a tuned pitch\n"
-        "drag = 0.012   # thin air today\n"
+        "drag_quadratic = 0.012   # thin air today\n"
         "restitution_grass = 0.4\n"
         "\n"
         "min_bounce_speed=0.5\n");
     check(applied == 3, "three keys should be applied");
-    check_close(p.drag, 0.012f, 1e-6f, "drag parsed");
+    check_close(p.drag_quadratic, 0.012f, 1e-6f, "drag parsed");
     check_close(p.restitution[SPORTS_BALL_SURFACE_GRASS], 0.4f, 1e-6f, "restitution parsed");
     check_close(p.min_bounce_speed, 0.5f, 1e-6f, "min_bounce_speed parsed");
     check(p.restitution[SPORTS_BALL_SURFACE_HARD] ==
@@ -320,6 +444,8 @@ static void test_params_parse(void)
     check(sports_ball_params_parse(&p, "0.4\n") == -1, "a value with no key is an error");
     check(sports_ball_params_parse(&p, "drag = 0.1 junk\n") == -1, "trailing junk is an error");
     check(sports_ball_params_parse(&p, "gravity = nan\n") == -1, "a non-finite value is an error");
+    check(sports_ball_params_parse(&p, "drag = 0.1\n") == -1,
+          "the v1 key is not silently accepted as the v2 one");
     check(sports_ball_params_parse(NULL, "drag = 1\n") == -1, "null output is an error");
     check(sports_ball_params_parse(&p, NULL) == -1, "null text is an error");
 }
@@ -362,12 +488,14 @@ static void write_state(FILE *f, const SportsBallState *s)
 static void write_params(FILE *f, const SportsBallParams *p)
 {
     fprintf(f,
-            "{\"gravity\": %.9g, \"radius\": %.9g, \"drag\": %.9g, \"magnus\": %.9g, "
+            "{\"gravity\": %.9g, \"radius\": %.9g, \"drag_linear\": %.9g, "
+            "\"drag_quadratic\": %.9g, \"magnus\": %.9g, \"magnus_speed_gain\": %.9g, "
             "\"magnus_altitude_min\": %.9g, \"spin_decay\": %.9g, \"roll_drag\": %.9g, "
             "\"restitution_grass\": %.9g, \"restitution_hard\": %.9g, "
             "\"friction_grass\": %.9g, \"friction_hard\": %.9g, \"spin_bounce\": %.9g, "
             "\"bounce_variation\": %.9g, \"min_bounce_speed\": %.9g}",
-            (double)p->gravity, (double)p->radius, (double)p->drag, (double)p->magnus,
+            (double)p->gravity, (double)p->radius, (double)p->drag_linear,
+            (double)p->drag_quadratic, (double)p->magnus, (double)p->magnus_speed_gain,
             (double)p->magnus_altitude_min, (double)p->spin_decay, (double)p->roll_drag,
             (double)p->restitution[SPORTS_BALL_SURFACE_GRASS],
             (double)p->restitution[SPORTS_BALL_SURFACE_HARD],
@@ -425,6 +553,10 @@ static void write_vectors(const char *path)
 
 int main(int argc, char **argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "--calibration") == 0) {
+        report_calibration();
+        return 0;
+    }
     if (argc >= 3 && strcmp(argv[1], "--write") == 0) {
         write_vectors(argv[2]);
         return failures ? 1 : 0;
@@ -453,6 +585,7 @@ int main(int argc, char **argv)
     test_determinism();
     test_bounce_never_gains_energy();
     test_surface_and_spin_rules();
+    test_physical_coefficients();
     test_params_parse();
     test_predict_landing();
 
