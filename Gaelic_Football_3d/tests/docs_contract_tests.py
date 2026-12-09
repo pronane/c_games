@@ -196,7 +196,9 @@ class BallPhysicsDocs(unittest.TestCase):
     def test_every_shipped_parameter_file_parses_with_the_documented_keys(self):
         header = self.HEADER.read_text()
         documented = set(header.split("Keys:", 1)[1].split("Returns the number", 1)[0].split())
-        names = {path.stem: path for path in self.PARAMS.glob("*.txt")}
+        # ball_*.txt are flat key = value files for the ball model; contest_*.txt
+        # have sections and are covered by ContestImpulseDocs below.
+        names = {path.stem: path for path in self.PARAMS.glob("ball_*.txt")}
         self.assertGreaterEqual(len(names), 3)
         for name, path in names.items():
             with self.subTest(file=str(path)):
@@ -353,6 +355,70 @@ class FootProbeDocs(unittest.TestCase):
     def test_probe_test_exists_and_is_wired(self):
         self.assertTrue((GAME / "tests/foot_probe_tests.py").is_file())
         self.assertIn("tests/foot_probe_tests.py", MAKEFILE.read_text())
+
+
+class ContestImpulseDocs(unittest.TestCase):
+    """#781 S4: contest impulses are suggested by the core and decided by the rules."""
+
+    DOC = ROOT / "shared/sports_core/CONTEST_PHYSICS.md"
+    HEADER = ROOT / "shared/sports_core/contest_impulse.h"
+    CORE = ROOT / "shared/sports_core/contest_impulse.c"
+    VECTORS = ROOT / "shared/sports_core/contracts/contest_impulse_vectors.json"
+    PARAMS = ROOT / "shared/sports_core/params/contest_gaelic.txt"
+    GAME_C = GAME / "src/game.c"
+
+    def test_model_is_versioned_and_the_vectors_carry_the_version(self):
+        self.assertRegex(self.HEADER.read_text(), r"#define SPORTS_CONTEST_MODEL_VERSION \d+u")
+        self.assertIn('"model_version"', self.VECTORS.read_text())
+
+    def test_specification_is_a_numbered_sequence_in_the_header(self):
+        header = self.HEADER.read_text()
+        for step in ("1. Closing speed", "2. Apparent mass", "3. Normal impulse",
+                     "4. Tangential impulse", "5. Velocity change", "6. Disturbance"):
+            self.assertIn(step, header)
+        self.assertIn("order of operations", header)
+
+    def test_the_rules_engine_keeps_the_decision(self):
+        """The solver must never learn what a foul is."""
+        core = self.CORE.read_text()
+        for word in ("foul", "card", "possession", "offside", "mark"):
+            self.assertNotIn(word, core.lower(), f"the solver has started to know about {word!r}")
+        header = self.HEADER.read_text()
+        self.assertIn("never decides whether a contest is legal", header)
+        # ... and the game only uses it behind a toggle.
+        game = self.GAME_C.read_text()
+        self.assertIn("game->contest_physics", game)
+        self.assertIn("GF_CONTEST_PHYSICS", (GAME / "src/main.c").read_text())
+
+    def test_vectors_and_parameter_file_are_wired_into_the_test_target(self):
+        makefile = MAKEFILE.read_text()
+        self.assertIn("contest_impulse_tests --check", makefile)
+        self.assertIn("contest_impulse_tests --params", makefile)
+        self.assertIn("contest_impulse.c", makefile)
+
+    KEYS = {"restitution", "friction", "brace_mass_gain", "min_closing_speed",
+            "max_impulse", "stumble_speed_ref", "default_mass_kg"}
+
+    def test_parameter_file_sections_and_keys_are_documented(self):
+        header = self.HEADER.read_text()
+        for key in self.KEYS:
+            self.assertIn(key, header, "the header does not document " + key)
+        sections = set()
+        for line in self.PARAMS.read_text().splitlines():
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            if line.startswith("["):
+                sections.add(line.strip("[]"))
+                continue
+            self.assertIn("=", line)
+            self.assertIn(line.split("=", 1)[0].strip(), self.KEYS,
+                          f"contest_gaelic.txt uses a key the header does not document: {line!r}")
+        self.assertEqual(sections, {"high_ball", "shoulder", "tackle"})
+        # The doc has to name the file and the toggle or nobody can find them.
+        doc = " ".join(self.DOC.read_text().split())
+        self.assertIn("contest_gaelic.txt", doc)
+        self.assertIn("GF_CONTEST_PHYSICS", doc)
 
 
 if __name__ == "__main__":

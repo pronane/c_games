@@ -9,7 +9,7 @@ SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libgaelic_sim.a
 SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h src/gaelic_motion_traj.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
-SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_season.o build/sim/arena_motion.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o
+SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_season.o build/sim/arena_motion.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/contest_impulse.o
 NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
 
 ifneq ($(RAYLIB_DIR),)
@@ -78,6 +78,9 @@ build/sim/sports_sim_adapter.o: ../shared/sports_core/sports_sim_adapter.c $(SIM
 build/sim/ball_physics.o: ../shared/sports_core/ball_physics.c ../shared/sports_core/ball_physics.h $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/ball_physics.c -o $@
 
+build/sim/contest_impulse.o: ../shared/sports_core/contest_impulse.c ../shared/sports_core/contest_impulse.h $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/contest_impulse.c -o $@
+
 $(SIM_LIB): $(SIM_OBJS)
 	$(AR) rcs $@ $^
 
@@ -88,6 +91,7 @@ test: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c -lm -o gaa_tests && ./gaa_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ball_physics_tests.c ../shared/sports_core/ball_physics.c -lm -o ball_physics_tests && ./ball_physics_tests --check ../shared/sports_core/contracts/ball_physics_vectors.json
 	python3 ../shared/sports_core/tests/test_ball_physics_vectors.py
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/contest_impulse_tests.c ../shared/sports_core/contest_impulse.c -lm -o contest_impulse_tests && ./contest_impulse_tests --check ../shared/sports_core/contracts/contest_impulse_vectors.json && ./contest_impulse_tests --params ../shared/sports_core/params/contest_gaelic.txt
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/goal_defence_tests.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/aussie_goal_line.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o goal_defence_tests && ./goal_defence_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/motion_tests.c src/motion_match.c ../shared/arena_motion/arena_motion.c -lm -o motion_tests && ./motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/motion_cache_tests.c src/motion_cache.c src/motion_match.c src/action_motion.c ../shared/arena_motion/arena_motion.c -lm -o motion_cache_tests
