@@ -272,16 +272,29 @@ static int validate_action_review_fixtures(void)
     {   /* catch: a ball dropped from 3 m, the player goes up for it.
          * This mirrors shotScriptActionReview() frame for frame - the other 29
          * players teleported every frame, the ball dropped and the jump pressed
-         * at fps/3, the renderer's game_step_fixed at 1/30 - so a scenario that
-         * will not resolve in the capture fails here instead. */
+         * at fps/3, game_update() at 1/30 - so a scenario that will not resolve
+         * in the capture fails here instead. */
         GameState g; GameInput in = {0};
         const int fps = 30, drop = fps / 3;
-        float accum = 0.0f;
         /* The capture starts from newMatch(); this fixture cannot call it (it
          * pulls the renderer's release hook in, and the headless link has no
          * GetTime), so it starts from a plain game_init and relies on the same
          * per-frame setup. */
         game_init(&g); g.enforce_three_v_three = 0;
+        /* newMatch() ends in game_start_half(), and without it the state machine
+         * never reaches ST_PLAY: every frame the ball is handed back to the
+         * selected player and a scripted drop is thrown away. */
+        game_start_half(&g, 1);
+        /* ... and the capture then runs scenarioCarry(), which is what actually
+         * takes the restart out of the state: a pending kickout puts the ball
+         * back in the kicker's hands every frame and swallows the input. */
+        g.restart_pending = 0; g.restart_type = GAME_RESTART_NONE;
+        g.kickout_in_progress = 0; g.card_time = 0.0f;
+        /* newMatch() -> game_start_half() leaves pickup_delay set, and it only
+         * ticks down while the ball is loose - which never happens once the
+         * review hands player 9 the ball. The review clears it at setup for
+         * exactly that reason; without this the catch below never resolves. */
+        g.pickup_delay = 0.0f;
         game_select_player(&g, 9);
         g.players[0][9].x = 70.0f; g.players[0][9].z = 42.0f;
         g.ball_team = 0; g.ball_player = 9; g.ball.in_flight = 0;
@@ -292,6 +305,7 @@ static int validate_action_review_fixtures(void)
                 g.players[t][i].action = GAME_ACT_NONE;
             }
             memset(&in, 0, sizeof in);
+            if (f >= drop && f <= drop + 3) in.high_field = 1;   /* the capture holds it */
             if (f == drop) {
                 GamePlayer *p = &g.players[0][9];
                 p->facing_x = 1.0f; p->facing_z = 0.0f;
@@ -302,14 +316,13 @@ static int validate_action_review_fixtures(void)
                 g.ball.in_flight = 1;
                 g.last_touch_team = 1; g.last_release_team = 1; g.last_release_player = 3;
                 p->jump_time = 0.0f;
-                in.high_field = 1;
             }
-            game_step_fixed(&g, &in, NULL, 1.f / 30.f, &accum);
+            game_update(&g, in, 1.f / 30.f);
             if (g.players[0][9].action == GAME_ACT_CATCH) ++catchStarts;
             if (getenv("GF_FIXTURE_TRACE") && f >= drop && f <= drop + 20)
-                printf("catch_trace f=%d h=%.2f jump=%.2f action=%d team=%d player=%d in_flight=%d\n",
+                printf("catch_trace f=%d h=%.2f jump=%.2f action=%d team=%d player=%d in_flight=%d event=%s\n",
                        f, g.ball.height, g.players[0][9].jump_time, g.players[0][9].action,
-                       g.ball_team, g.ball_player, g.ball.in_flight);
+                       g.ball_team, g.ball_player, g.ball.in_flight, game_event_text(g.event));
         }
     }
     {   /* pickup: a loose ball four metres ahead, then a bounce */

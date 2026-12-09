@@ -5810,6 +5810,12 @@ static void shotScriptActionReview(int frame, int *state, int *introDemo)
         actionReviewWorst = 0.0f; actionReviewWatchdog = -1;
         actionReviewOver = actionReviewAboveTarget = 0;
         scenarioCarry(0, me, 70.0f, 42.0f);
+        /* newMatch() ends in game_start_half(), which places the restart and
+         * leaves pickup_delay set. That timer only ticks down while the ball is
+         * loose, and the capture hands player 9 the ball straight away, so it
+         * would stay above zero for the whole recording - and the high catch and
+         * the foot pickup both refuse to resolve while it is. */
+        game.pickup_delay = 0.0f;
         printf("ACTION_REVIEW begin group=%s fps=%d\n", actionReviewName(), fps);
     }
     for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
@@ -5854,6 +5860,7 @@ static void shotScriptActionReview(int frame, int *state, int *introDemo)
             game.ball.velocity_x = 0.0f; game.ball.velocity_z = 0.0f;
             game.ball.velocity_y = -3.0f;
             game.ball.in_flight = 1;
+            game.pickup_delay = 0.0f;
             game.last_touch_team = 1; game.last_release_team = 1; game.last_release_player = 3;
             p->jump_time = 0.0f;
             actionReviewSeenBase = 0; actionReviewWatchdog = fps / 3 + fps;
