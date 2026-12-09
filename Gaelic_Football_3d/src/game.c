@@ -2846,8 +2846,6 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
     float previous_x = game->ball.x;
     float previous_z = game->ball.z;
     float previous_height = game->ball.height;
-    float previous_velocity_x = game->ball.velocity_x;
-    float previous_velocity_z = game->ball.velocity_z;
     float previous_velocity_y = game->ball.velocity_y;
     int was_in_flight = game->ball.in_flight;
     float flight_dt = release_flight_dt >= 0.0f ? release_flight_dt : delta_time;

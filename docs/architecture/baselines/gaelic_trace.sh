@@ -8,7 +8,8 @@ printf 'commit=%s\n' "$(git rev-parse HEAD)"
 ${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src -Ishared/gaa -Ishared/sports_core \
   docs/architecture/baselines/gaelic_trace.c Gaelic_Football_3d/src/game.c \
   shared/gaa/gaa_common.c shared/sports_core/goal_defence.c shared/sports_core/gaelic_keeper.c \
-  shared/sports_core/sports_sim_adapter.c -lm -o "$out/trace"
+  shared/sports_core/sports_sim_adapter.c shared/sports_core/ball_physics.c \
+  -lm -o "$out/trace"
 for scenario in kickout open-play high-field tackle goal; do
   "$out/trace" "$scenario" > "$out/reference"
   for run in {2..10}; do
