@@ -24,6 +24,15 @@
       12.0
     ]
   },
+  "c_search_contract": {
+    "scale": "max(population_standard_deviation, floor)",
+    "variance_divisor": "row_count",
+    "floor_dimensions_0_to_3": 0.05,
+    "floor_dimensions_4_to_23": 0.2,
+    "distance": "sum(weight[j] * ((query[j] - row[j]) / scale[j])^2)",
+    "filter": "all specified ids must match; -1 is wildcard",
+    "tie_break": "first inserted matching row"
+  },
   "versions": {
     "c_api_version": 2,
     "c_feature_schema_version": 1,

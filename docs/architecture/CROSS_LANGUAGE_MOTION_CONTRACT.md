@@ -143,3 +143,15 @@ expected values. These are animation-entry metadata, **not** sampled joint
 transforms: skeletal pose evaluation remains client-owned and is not covered
 by this fixture. Python exercises the C core via ctypes, not an independent
 motion-matching implementation.
+
+## C search normalization and reference oracle
+
+The machine-readable `c_search_contract` in `contracts/parity_vectors.json`
+records the C database's population variance divisor, per-dimension floors,
+weighted squared distance, hard filters and insertion-order tie break. The
+fixture weights and 24 named dimensions are in `feature_layout`. The
+`test_search_contract.py` Python reference independently computes the scales
+and costs for seeded finite inputs and compares them to the real C database,
+including wildcard, missing-filter and equal-cost cases. It is not a proof of
+universal determinism or equivalence to the separately implemented TypeScript
+search policy, and does not exercise skeletal pose sampling.
