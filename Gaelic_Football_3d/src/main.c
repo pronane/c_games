@@ -2436,11 +2436,35 @@ static float releaseContactCeiling(int action)
  * that is meant to be striking it. This is the numeric half of the per-action
  * A/B captures (#778 S5) - the recordings show the moment, this measures it.
  * `handLimb` selects hands (handpass, catch) instead of the kicking foot. */
-static float drawnContactGap(const AnimState *s, const GamePlayer *p, Vector3 ballWorld, int handLimb)
+/* limb: 0 = the kicking boot, 1 = the hands, 2 = whichever of the four the ball
+ * is nearest (a toe-lift is played by one foot, and which one is the clip's
+ * business, not the gate's). */
+static float drawnContactGap(const AnimState *s, const GamePlayer *p, Vector3 ballWorld, int limb)
 {
     float yaw = poseYaw(s, p);
     if (!s->poseValid) return -1.0f;
-    if (handLimb) {
+    if (limb == 2) {
+        float best = -1.0f;
+        for (int side = 0; side < 2; ++side) {
+            int foot = side ? boneFootR : boneFootL;
+            int toe = side ? boneToeR : boneToeL;
+            float d;
+            if (foot < 0) continue;
+            d = toe >= 0 ? gripSegmentDistance(ballWorld, boneWorld(s, foot, p->x, p->z, yaw),
+                                               boneWorld(s, toe, p->x, p->z, yaw))
+                         : Vector3Distance(boneWorld(s, foot, p->x, p->z, yaw), ballWorld);
+            if (best < 0.0f || d < best) best = d;
+        }
+        for (int side = 0; side < 2; ++side) {
+            int hand = side ? boneHandR : boneHandL;
+            float d;
+            if (hand < 0) continue;
+            d = Vector3Distance(boneWorld(s, hand, p->x, p->z, yaw), ballWorld);
+            if (best < 0.0f || d < best) best = d;
+        }
+        return best;
+    }
+    if (limb == 1) {
         if (boneHandL < 0 || boneHandR < 0) return -1.0f;
         return fminf(Vector3Distance(boneWorld(s, boneHandL, p->x, p->z, yaw), ballWorld),
                      Vector3Distance(boneWorld(s, boneHandR, p->x, p->z, yaw), ballWorld));
@@ -6898,16 +6922,19 @@ int main(int argc, char **argv)
                     if (releaseFlash == 0 && lastReleaseAction != GAME_ACT_NONE) {
                         int handLimb = lastReleaseAction == GAME_ACT_HANDPASS;
                         actionReviewRecord("release", lastReleaseAction, handLimb ? "hand" : "foot",
-                                           drawnContactGap(&as[9], p, ballDrawPos, handLimb), frame);
+                                           drawnContactGap(&as[9], p, ballDrawPos, handLimb ? 1 : 0), frame);
                     }
                     if (p->action == GAME_ACT_CATCH || p->action == GAME_ACT_PICKUP ||
                         p->action == GAME_ACT_BOUNCE) {
-                        float gap = drawnContactGap(&as[9], p, ballDrawPos, p->action == GAME_ACT_CATCH);
+                        /* A bounce is played by the hand, a catch by the hands, a
+                         * toe-lift by whichever foot the clip uses. */
+                        int limb = p->action == GAME_ACT_PICKUP ? 2 : 1;
+                        float gap = drawnContactGap(&as[9], p, ballDrawPos, limb);
                         if (p->action != trackedAction) { trackedAction = p->action; trackedMin = gap; }
                         else if (gap >= 0.0f && (trackedMin < 0.0f || gap < trackedMin)) trackedMin = gap;
                     } else if (trackedAction != GAME_ACT_NONE) {
                         actionReviewRecord("contact", trackedAction,
-                                           trackedAction == GAME_ACT_CATCH ? "hand" : "foot",
+                                           trackedAction == GAME_ACT_PICKUP ? "nearest" : "hand",
                                            trackedMin, frame);
                         trackedAction = GAME_ACT_NONE;
                     }

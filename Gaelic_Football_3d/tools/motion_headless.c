@@ -269,28 +269,47 @@ static int validate_action(int act, float dt)
 static int validate_action_review_fixtures(void)
 {
     int catchStarts = 0, pickupStarts = 0, bounceStarts = 0;
-    {   /* catch: a ball dropped from 3 m, the player goes up for it */
+    {   /* catch: a ball dropped from 3 m, the player goes up for it.
+         * This mirrors shotScriptActionReview() frame for frame - the other 29
+         * players teleported every frame, the ball dropped and the jump pressed
+         * at fps/3, the renderer's game_step_fixed at 1/30 - so a scenario that
+         * will not resolve in the capture fails here instead. */
         GameState g; GameInput in = {0};
-        game_init(&g); g.enforce_three_v_three = 0;
-        for (int i = 0; i < GAME_TEAM_SIZE; ++i) { g.players[1][i].x = 130; g.players[1][i].z = 75; }
-        game_select_player(&g, 9);
-        g.ball_team = -1; g.ball_player = -1;
-        g.ball.x = g.players[0][9].x + 0.5f; g.ball.z = g.players[0][9].z;
-        g.ball.height = 3.0f; g.ball.velocity_y = -3.0f; g.ball.in_flight = 1;
-        g.last_touch_team = 1; g.last_release_team = 1; g.last_release_player = 3;
+        const int fps = 30, drop = fps / 3;
         float accum = 0.0f;
-        for (int f = 0; f < 90; ++f) {
+        /* The capture starts from newMatch(); this fixture cannot call it (it
+         * pulls the renderer's release hook in, and the headless link has no
+         * GetTime), so it starts from a plain game_init and relies on the same
+         * per-frame setup. */
+        game_init(&g); g.enforce_three_v_three = 0;
+        game_select_player(&g, 9);
+        g.players[0][9].x = 70.0f; g.players[0][9].z = 42.0f;
+        g.ball_team = 0; g.ball_player = 9; g.ball.in_flight = 0;
+        for (int f = 1; f <= 90; ++f) {
+            for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+                if (t == 0 && i == 9) continue;
+                g.players[t][i].x = 4.0f + i; g.players[t][i].z = t ? 4.0f : 80.0f;
+                g.players[t][i].action = GAME_ACT_NONE;
+            }
             memset(&in, 0, sizeof in);
-            if (f == 0) in.high_field = 1;
-            /* The renderer steps with game_step_fixed at 1/30, i.e. two 1/60
-            sub-steps; the plain game_update path is kept beside it so a
-             difference between the two shows up here rather than in a capture. */
-            if (getenv("GF_FIXTURE_SUBSTEP")) game_step_fixed(&g, &in, NULL, 1.f / 30.f, &accum);
-            else game_update(&g, in, 1.f / 30.f);
+            if (f == drop) {
+                GamePlayer *p = &g.players[0][9];
+                p->facing_x = 1.0f; p->facing_z = 0.0f;
+                g.ball_team = -1; g.ball_player = -1;
+                g.ball.x = p->x + 0.5f; g.ball.z = p->z;
+                g.ball.height = 3.0f;
+                g.ball.velocity_x = g.ball.velocity_z = 0.0f; g.ball.velocity_y = -3.0f;
+                g.ball.in_flight = 1;
+                g.last_touch_team = 1; g.last_release_team = 1; g.last_release_player = 3;
+                p->jump_time = 0.0f;
+                in.high_field = 1;
+            }
+            game_step_fixed(&g, &in, NULL, 1.f / 30.f, &accum);
             if (g.players[0][9].action == GAME_ACT_CATCH) ++catchStarts;
-            if (getenv("GF_FIXTURE_SUBSTEP") && f % 5 == 0)
-                printf("catch_trace f=%d h=%.2f jump=%.2f action=%d team=%d player=%d\n",
-                       f, g.ball.height, g.players[0][9].jump_time, g.players[0][9].action, g.ball_team, g.ball_player);
+            if (getenv("GF_FIXTURE_TRACE") && f >= drop && f <= drop + 20)
+                printf("catch_trace f=%d h=%.2f jump=%.2f action=%d team=%d player=%d in_flight=%d\n",
+                       f, g.ball.height, g.players[0][9].jump_time, g.players[0][9].action,
+                       g.ball_team, g.ball_player, g.ball.in_flight);
         }
     }
     {   /* pickup: a loose ball four metres ahead, then a bounce */

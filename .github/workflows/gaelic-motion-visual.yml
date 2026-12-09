@@ -773,6 +773,9 @@ jobs:
         group: [kick, catch, pickup]
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
+      # A segment that does not resolve is the failure this job exists to catch,
+      # so the per-frame trace always comes back with it.
+      GF_ACTION_REVIEW_TRACE: '1'
     steps:
       - uses: actions/checkout@v4
       - name: Install renderer and recording dependencies
