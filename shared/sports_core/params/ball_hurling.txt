@@ -1,0 +1,17 @@
+# Hurling sliotar (#781). Smaller and harder than a football; the flight model
+# is the same one Gaelic uses, so only the radius differs from shipped values.
+
+gravity = 9.8
+radius = 0.0365
+drag = 0
+magnus = 6
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.8
+restitution_grass = 0
+restitution_hard = 0
+friction_grass = 1
+friction_hard = 1
+spin_bounce = 1
+bounce_variation = 0
+min_bounce_speed = 0

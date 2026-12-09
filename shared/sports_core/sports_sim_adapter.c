@@ -1,4 +1,5 @@
 #include "sports_sim_adapter.h"
+#include "ball_physics.h"
 
 #include <math.h>
 #include <string.h>
@@ -333,55 +334,32 @@ void sports_sim_step_ball_flight(float dt, float gravity, float ground_y,
                                  float *vx, float *vy, float *vz,
                                  float *curve, int *in_flight)
 {
-    float prev_x, prev_z, prev_vx, prev_vz, next_y;
-    if (dt <= 1e-6f || !x || !y || !z || !vx || !vy || !vz || !in_flight) return;
+    /* #781: kept as the compatible entry point for callers that still speak in
+     * (gravity, ground height, curve). The maths lives in ball_physics.c now;
+     * this forwards with the parameter set that reproduces the shipped flight
+     * exactly, which ball_physics_tests.c checks frame by frame. */
+    SportsBallState ball;
+    SportsBallParams params;
 
-    prev_x = *x;
-    prev_z = *z;
-    prev_vx = *vx;
-    prev_vz = *vz;
+    if (!x || !y || !z || !vx || !vy || !vz || !in_flight) return;
+    ball.x = *x;
+    ball.y = *y;
+    ball.z = *z;
+    ball.vx = *vx;
+    ball.vy = *vy;
+    ball.vz = *vz;
+    ball.spin = curve ? *curve : 0.0f;
+    ball.in_flight = *in_flight;
 
-    if (*in_flight && curve && fabsf(*curve) > 0.001f) {
-        float hs = sqrtf((*vx) * (*vx) + (*vz) * (*vz));
-        if (hs > 0.001f) {
-            float accel = (*curve) * 6.0f;
-            *vx += -prev_vz / hs * accel * dt;
-            *vz += prev_vx / hs * accel * dt;
-            *curve *= fmaxf(0.0f, 1.0f - 0.35f * dt);
-        }
-    }
+    params = sports_ball_params_legacy(gravity, ground_y);
+    sports_ball_step(&ball, &params, SPORTS_BALL_SURFACE_GRASS, dt, 0.5f);
 
-    *x += (prev_vx + *vx) * 0.5f * dt;
-    *z += (prev_vz + *vz) * 0.5f * dt;
-
-    if (*in_flight) {
-        next_y = *y + (*vy) * dt - 0.5f * gravity * dt * dt;
-        if (next_y <= ground_y) {
-            float disc = (*vy) * (*vy) + 2.0f * gravity * fmaxf(*y - ground_y, 0.0f);
-            float t_land = ((*vy) + sqrtf(disc)) / gravity;
-            float roll_t, drag, roll_factor, ax, az;
-            if (t_land < 0.0f) t_land = 0.0f;
-            if (t_land > dt) t_land = dt;
-            roll_t = dt - t_land;
-            drag = fmaxf(0.0f, 1.0f - 1.8f * roll_t);
-            roll_factor = roll_t * (1.0f + drag) * 0.5f;
-            ax = (*vx - prev_vx) / dt;
-            az = (*vz - prev_vz) / dt;
-            *x = prev_x + prev_vx * t_land + 0.5f * ax * t_land * t_land + (*vx) * roll_factor;
-            *z = prev_z + prev_vz * t_land + 0.5f * az * t_land * t_land + (*vz) * roll_factor;
-            *vx *= drag;
-            *vz *= drag;
-            *y = ground_y;
-            *vy = 0.0f;
-            *in_flight = 0;
-            if (curve) *curve = 0.0f;
-        } else {
-            *y = next_y;
-            *vy -= gravity * dt;
-        }
-    } else {
-        float drag = fmaxf(0.0f, 1.0f - 1.8f * dt);
-        *vx *= drag;
-        *vz *= drag;
-    }
+    *x = ball.x;
+    *y = ball.y;
+    *z = ball.z;
+    *vx = ball.vx;
+    *vy = ball.vy;
+    *vz = ball.vz;
+    if (curve) *curve = ball.spin;
+    *in_flight = ball.in_flight;
 }

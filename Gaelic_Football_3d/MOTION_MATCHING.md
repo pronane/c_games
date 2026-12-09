@@ -60,6 +60,12 @@ of scope.
 | presentation corrections | contact IK (hand/ball, toe/ball) and the support-foot hold, applied after the drawn pose | `src/contact_ik.c` |
 | draw | the pose, ball and limb the gates measure | `src/main.c`, `src/release_visual.c` |
 
+Ball flight and bounce are not duplicated in the game: they are the shared
+model in [`../shared/sports_core/ball_physics.c`](../shared/sports_core/ball_physics.c),
+specified in its header and checked against recorded vectors by two independent
+implementations ([`BALL_PHYSICS.md`](../shared/sports_core/BALL_PHYSICS.md)).
+The model moves the ball; the rules still decide possession, scores and legality.
+
 ### Fallback matrix
 
 Every row is a path the game takes today, not a plan. The toggle column names

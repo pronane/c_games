@@ -1,0 +1,296 @@
+#include "ball_physics.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* #781: the model is specified in ball_physics.h. Keep the statements below in
+ * the documented order - the golden vectors and the Python port in
+ * tests/test_ball_physics_vectors.py depend on the arithmetic, not just on the
+ * result being "about right". */
+
+SportsBallParams sports_ball_params_legacy(float gravity, float radius)
+{
+    SportsBallParams p;
+    int s;
+
+    memset(&p, 0, sizeof p);
+    p.version = SPORTS_BALL_MODEL_VERSION;
+    p.gravity = gravity;
+    p.radius = radius;
+    p.drag = 0.0f;
+    p.magnus = 6.0f;                 /* the shipped `curve * 6.0f` */
+    p.magnus_altitude_min = 0.0f;    /* no altitude gate in the shipped flight */
+    p.spin_decay = 0.35f;
+    p.roll_drag = 1.8f;
+    for (s = 0; s < SPORTS_BALL_SURFACE_COUNT; s++) {
+        p.restitution[s] = 0.0f;     /* shipped behaviour: land and roll */
+        p.friction[s] = 1.0f;
+    }
+    p.spin_bounce = 1.0f;
+    p.bounce_variation = 0.0f;
+    p.min_bounce_speed = 0.0f;
+    return p;
+}
+
+SportsBallParams sports_ball_params_gaelic(void)
+{
+    /* Round size-5 ball, 22 cm diameter. Gravity is the shared rules constant
+     * (GAA_BALL_GRAVITY is 9.8, not 9.81) so this is the shipped flight exactly. */
+    SportsBallParams p = sports_ball_params_legacy(9.8f, 0.11f);
+    return p;
+}
+
+SportsBallParams sports_ball_params_hurling(void)
+{
+    /* Sliotar: regulation diameter is about 7.3 cm, same gravity as the football. */
+    SportsBallParams p = sports_ball_params_legacy(9.8f, 0.0365f);
+    return p;
+}
+
+SportsBallParams sports_ball_params_aussie(void)
+{
+    /* Oval Sherrin, expressed in this parameter set from the TS model that
+     * shipped in aussies_rules_3d/src/sim/ball.ts: linear drag there becomes the
+     * quadratic `drag` coefficient here, spin 1.4 becomes `magnus`, restitution
+     * 0.52 with a +/-15% variation, ground friction 0.8, roll decay 1.4. These
+     * numbers are a target for the port, not a claim that the feel is already
+     * identical - that is S3. */
+    SportsBallParams p;
+    int s;
+
+    memset(&p, 0, sizeof p);
+    p.version = SPORTS_BALL_MODEL_VERSION;
+    p.gravity = 9.81f;
+    p.radius = 0.15f;
+    p.drag = 0.06f;
+    p.magnus = 1.4f;
+    p.magnus_altitude_min = 0.0f;
+    p.spin_decay = 0.35f;
+    p.roll_drag = 1.4f;
+    for (s = 0; s < SPORTS_BALL_SURFACE_COUNT; s++) {
+        p.restitution[s] = 0.52f;
+        p.friction[s] = 0.8f;
+    }
+    p.restitution[SPORTS_BALL_SURFACE_HARD] = 0.62f;
+    p.friction[SPORTS_BALL_SURFACE_HARD] = 0.86f;
+    p.spin_bounce = 0.6f;
+    p.bounce_variation = 0.15f;
+    p.min_bounce_speed = 0.6f;
+    return p;
+}
+
+SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallParams *params,
+                                      SportsBallSurface surface, float dt, float rng01)
+{
+    SportsBallStepResult result;
+    float prev_x, prev_z, prev_vx, prev_vz;
+    float restitution;
+
+    result.bounced = 0;
+    result.landed = 0;
+    result.surface = (int)surface;
+
+    if (!ball || !params || !(dt > 1e-6f)) return result;
+    if (surface < 0 || surface >= SPORTS_BALL_SURFACE_COUNT) surface = SPORTS_BALL_SURFACE_GRASS;
+    result.surface = (int)surface;
+    restitution = params->restitution[surface];
+
+    prev_x = ball->x;
+    prev_z = ball->z;
+    prev_vx = ball->vx;
+    prev_vz = ball->vz;
+
+    /* 2. Magnus: spin curves the flight about the vertical. */
+    if (ball->in_flight && params->magnus != 0.0f && fabsf(ball->spin) > 0.001f &&
+        ball->y >= params->magnus_altitude_min) {
+        float hs = sqrtf(ball->vx * ball->vx + ball->vz * ball->vz);
+        if (hs > 0.001f) {
+            float accel = ball->spin * params->magnus;
+            ball->vx += -prev_vz / hs * accel * dt;
+            ball->vz += prev_vx / hs * accel * dt;
+            ball->spin *= fmaxf(0.0f, 1.0f - params->spin_decay * dt);
+        }
+    }
+
+    /* 3. Drag: quadratic in speed, opposing the velocity. */
+    if (ball->in_flight && params->drag > 0.0f) {
+        float speed = sqrtf(ball->vx * ball->vx + ball->vy * ball->vy + ball->vz * ball->vz);
+        if (speed > 1e-6f) {
+            float k = params->drag * speed * dt;
+            ball->vx -= ball->vx / speed * k;
+            ball->vy -= ball->vy / speed * k;
+            ball->vz -= ball->vz / speed * k;
+        }
+    }
+
+    /* 4. Horizontal integration with the average velocity. */
+    ball->x += (prev_vx + ball->vx) * 0.5f * dt;
+    ball->z += (prev_vz + ball->vz) * 0.5f * dt;
+
+    if (ball->in_flight) {
+        /* 5. Vertical integration. */
+        float next_y = ball->y + ball->vy * dt - 0.5f * params->gravity * dt * dt;
+        if (next_y <= params->radius) {
+            /* 6. Ground contact inside this step. */
+            float disc = ball->vy * ball->vy +
+                         2.0f * params->gravity * fmaxf(ball->y - params->radius, 0.0f);
+            float t_land = (ball->vy + sqrtf(disc)) / params->gravity;
+            float t_roll, drag_roll, roll_factor, ax, az, vy_impact;
+
+            if (t_land < 0.0f) t_land = 0.0f;
+            if (t_land > dt) t_land = dt;
+            t_roll = dt - t_land;
+            drag_roll = fmaxf(0.0f, 1.0f - params->roll_drag * t_roll);
+            roll_factor = t_roll * (1.0f + drag_roll) * 0.5f;
+            ax = (ball->vx - prev_vx) / dt;
+            az = (ball->vz - prev_vz) / dt;
+            ball->x = prev_x + prev_vx * t_land + 0.5f * ax * t_land * t_land +
+                      ball->vx * roll_factor;
+            ball->z = prev_z + prev_vz * t_land + 0.5f * az * t_land * t_land +
+                      ball->vz * roll_factor;
+            vy_impact = ball->vy - params->gravity * t_land;
+
+            /* 7. Bounce, or end the flight. */
+            if (restitution > 0.0f && fabsf(vy_impact) >= params->min_bounce_speed) {
+                float e = restitution;
+                if (params->bounce_variation > 0.0f) {
+                    float u = rng01 < 0.0f ? 0.0f : (rng01 > 1.0f ? 1.0f : rng01);
+                    e = restitution * (1.0f + params->bounce_variation * (2.0f * u - 1.0f));
+                }
+                if (e < 0.0f) e = 0.0f;
+                if (e > 0.98f) e = 0.98f;      /* never gain energy on a bounce */
+                ball->vy = -vy_impact * e;
+                ball->vx *= params->friction[surface];
+                ball->vz *= params->friction[surface];
+                ball->spin *= params->spin_bounce;
+                ball->y = params->radius;
+                ball->in_flight = 1;
+                result.bounced = 1;
+            } else {
+                ball->vx *= drag_roll;
+                ball->vz *= drag_roll;
+                ball->y = params->radius;
+                ball->vy = 0.0f;
+                ball->spin = 0.0f;
+                ball->in_flight = 0;
+                result.landed = 1;
+            }
+        } else {
+            ball->y = next_y;
+            ball->vy -= params->gravity * dt;
+        }
+    } else {
+        /* 8. Rolling on the ground. */
+        float drag = fmaxf(0.0f, 1.0f - params->roll_drag * dt);
+        ball->vx *= drag;
+        ball->vz *= drag;
+    }
+
+    return result;
+}
+
+void sports_ball_predict_landing(const SportsBallState *ball, const SportsBallParams *params,
+                                 float target_y, float *out_x, float *out_z, float *out_t)
+{
+    float t = 0.0f;
+
+    if (!ball || !params) return;
+    if (ball->in_flight) {
+        float disc = ball->vy * ball->vy + 2.0f * params->gravity * (ball->y - target_y);
+        if (disc > 0.0f) {
+            t = (ball->vy + sqrtf(disc)) / params->gravity;
+            if (t < 0.0f) t = 0.0f;
+        }
+    }
+    if (out_x) *out_x = ball->x + ball->vx * t;
+    if (out_z) *out_z = ball->z + ball->vz * t;
+    if (out_t) *out_t = t;
+}
+
+static int ball_params_apply_key(SportsBallParams *p, const char *key, float value)
+{
+    struct Entry { const char *name; float *slot; };
+    struct Entry entries[] = {
+        { "gravity", &p->gravity },
+        { "radius", &p->radius },
+        { "drag", &p->drag },
+        { "magnus", &p->magnus },
+        { "magnus_altitude_min", &p->magnus_altitude_min },
+        { "spin_decay", &p->spin_decay },
+        { "roll_drag", &p->roll_drag },
+        { "restitution_grass", &p->restitution[SPORTS_BALL_SURFACE_GRASS] },
+        { "restitution_hard", &p->restitution[SPORTS_BALL_SURFACE_HARD] },
+        { "friction_grass", &p->friction[SPORTS_BALL_SURFACE_GRASS] },
+        { "friction_hard", &p->friction[SPORTS_BALL_SURFACE_HARD] },
+        { "spin_bounce", &p->spin_bounce },
+        { "bounce_variation", &p->bounce_variation },
+        { "min_bounce_speed", &p->min_bounce_speed }
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof entries / sizeof entries[0]; i++) {
+        if (strcmp(key, entries[i].name) == 0) {
+            *entries[i].slot = value;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int sports_ball_params_parse(SportsBallParams *out, const char *text)
+{
+    SportsBallParams p;
+    const char *cursor;
+    int applied = 0;
+
+    if (!out || !text) return -1;
+    p = *out;
+
+    cursor = text;
+    while (*cursor) {
+        const char *newline = strchr(cursor, '\n');
+        const char *line_end = newline;
+        const char *hash = strchr(cursor, '#');
+        const char *eq;
+        char key[40];
+        char *value_end = NULL;
+        float value;
+
+        if (!line_end) line_end = cursor + strlen(cursor);
+        if (hash && hash < line_end) line_end = hash;   /* trailing comment */
+
+        eq = memchr(cursor, '=', (size_t)(line_end - cursor));
+        if (eq) {
+            const char *k = cursor;
+            const char *k_end = eq;
+            size_t key_len;
+            while (k < k_end && (*k == ' ' || *k == '\t')) k++;
+            while (k_end > k && (k_end[-1] == ' ' || k_end[-1] == '\t')) k_end--;
+            key_len = (size_t)(k_end - k);
+            if (key_len == 0 || key_len >= sizeof key) return -1;
+            memcpy(key, k, key_len);
+            key[key_len] = '\0';
+
+            value = strtof(eq + 1, &value_end);
+            if (value_end == eq + 1) return -1;
+            while (*value_end == ' ' || *value_end == '\t') value_end++;
+            if (value_end != line_end) return -1;
+            if (!isfinite(value)) return -1;
+            if (!ball_params_apply_key(&p, key, value)) return -1; /* a typo, not a default */
+            applied++;
+        } else {
+            const char *k = cursor;
+            while (k < line_end && (*k == ' ' || *k == '\t')) k++;
+            if (k != line_end) return -1;   /* a value with no key */
+        }
+
+        /* Advance past the real newline, not past the comment marker: clamping
+         * line_end to a trailing comment must not decide where the next line starts. */
+        cursor = newline ? newline + 1 : line_end;
+    }
+
+    p.version = SPORTS_BALL_MODEL_VERSION;
+    *out = p;
+    return applied;
+}

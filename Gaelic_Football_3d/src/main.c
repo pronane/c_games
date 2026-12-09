@@ -8,6 +8,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "ball_physics.h"
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
@@ -6415,6 +6416,33 @@ int main(int argc, char **argv)
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
+    /* #781: ball parameters are data, not a rebuild. The file is opt-in so the
+     * shipped feel is exactly what the golden vectors record; a bad file is a
+     * hard error rather than a half-applied model. */
+    {
+        const char *paramsPath = getenv("GF_BALL_PARAMS");
+        const SportsBallParams *bp = game_ball_params();
+        if (paramsPath && *paramsPath) {
+            char *text = LoadFileText(paramsPath);
+            int applied;
+            if (!text) { fprintf(stderr, "cannot read GF_BALL_PARAMS=%s\n", paramsPath); return 1; }
+            applied = game_set_ball_params_from_text(text);
+            UnloadFileText(text);
+            if (applied < 0) {
+                fprintf(stderr, "GF_BALL_PARAMS=%s is not a valid ball parameter file\n", paramsPath);
+                return 1;
+            }
+            bp = game_ball_params();
+            printf("BALL_PHYSICS source=%s keys=%d\n", paramsPath, applied);
+        } else {
+            printf("BALL_PHYSICS source=default\n");
+        }
+        printf("BALL_PHYSICS model=%u gravity=%.3f radius=%.3f drag=%.4f magnus=%.2f "
+               "restitution=(%.2f,%.2f) variation=%.2f\n",
+               (unsigned)SPORTS_BALL_MODEL_VERSION, bp->gravity, bp->radius, bp->drag,
+               bp->magnus, bp->restitution[SPORTS_BALL_SURFACE_GRASS],
+               bp->restitution[SPORTS_BALL_SURFACE_HARD], bp->bounce_variation);
+    }
     if (cliWeather >= 0) {
         weatherMode = (GaaWeatherMode)cliWeather;
         weatherCfg = gaa_weather_config_for_mode(weatherMode);
