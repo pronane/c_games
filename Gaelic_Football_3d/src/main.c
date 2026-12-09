@@ -12,6 +12,7 @@
 #include "motion_cache.h"
 #include "action_motion.h"
 #include "release_visual.h"
+#include "contact_ik.h"
 #include "capture_harness.h"
 #include "meshy_clips.h"
 #include "gaelic_motion_traj.h"
@@ -1689,6 +1690,64 @@ static void lengthenStride(AnimState *s)
     stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale);
     stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale);
 }
+/* ---- support-foot hold (presentation only, #778 S3) --------------------- */
+static float contactIkDriftBefore, contactIkDriftAfter, contactIkWorstBefore, contactIkWorstAfter;
+static int contactIkSamples;
+
+/* Which leg is planted while an action swings the other one. Hand actions use
+ * both feet, so only the four kicks have an unambiguous support side. */
+static int contactIkSupportSide(int action)
+{
+    int bone;
+    if (action != GAME_ACT_KICK && action != GAME_ACT_FREE_KICK &&
+        action != GAME_ACT_KICKOUT && action != GAME_ACT_GROUND_KICK) return -1;
+    bone = actionFoot[action];
+    if (bone == boneFootL && boneCalfR >= 0) return 1;   /* kicking left: hold right */
+    if (bone == boneFootR && boneCalfL >= 0) return 0;
+    return -1;
+}
+
+/* The drawn root gains the action path offset while the pose stays in-place, so
+ * a planted support foot travels with the body. Pull it back by the same offset
+ * (model space), fading out as the foot leaves plant height, and record how much
+ * slide is left. The kicking leg is never touched. */
+static void holdSupportFoot(Transform *pose, int thigh, int calf, int foot, int toe,
+                            float yaw, Vector3 offset)
+{
+    float before[3], target[3], off[3] = { offset.x, 0.0f, offset.z };
+    float weight, L1, L2, reach, dist;
+    Vector3 aim, old, hip;
+    if (thigh < 0 || calf < 0 || foot < 0) return;
+    before[0] = pose[foot].translation.x;
+    before[1] = pose[foot].translation.y;
+    before[2] = pose[foot].translation.z;
+    contactIkDriftBefore = ga_contact_ik_drift(before, before, off, yaw);
+    if (contactIkDriftBefore > contactIkWorstBefore) contactIkWorstBefore = contactIkDriftBefore;
+    if (contactIkDriftBefore < 1e-4f) { contactIkDriftAfter = 0.0f; return; }   /* nothing to hold */
+    weight = ga_contact_ik_weight(before[1]);
+    if (weight <= 0.0f) { contactIkDriftAfter = contactIkDriftBefore; return; }
+    ga_contact_ik_target(before, off, yaw, target);
+    target[0] = before[0] + (target[0] - before[0]) * weight;
+    target[1] = before[1];
+    target[2] = before[2] + (target[2] - before[2]) * weight;
+    hip = pose[thigh].translation;
+    L1 = Vector3Distance(hip, pose[calf].translation);
+    L2 = Vector3Distance(pose[calf].translation, pose[foot].translation);
+    if (L1 < 0.05f || L2 < 0.05f) { contactIkDriftAfter = contactIkDriftBefore; return; }
+    reach = (L1 + L2) * GA_LEG_MAX_REACH;
+    aim = (Vector3){ target[0], target[1], target[2] };
+    dist = Vector3Distance(hip, aim);
+    if (dist > reach) aim = Vector3Add(hip, Vector3Scale(Vector3Subtract(aim, hip), reach / dist));
+    old = pose[foot].translation;
+    solveArm(pose, thigh, calf, foot, -1, aim, legPole(hip, pose[calf].translation, aim), aim);
+    if (toe >= 0)
+        pose[toe].translation = Vector3Add(pose[toe].translation, Vector3Subtract(pose[foot].translation, old));
+    { float after[3] = { pose[foot].translation.x, pose[foot].translation.y, pose[foot].translation.z };
+      contactIkDriftAfter = ga_contact_ik_drift(before, after, off, yaw); }
+    if (contactIkDriftAfter > contactIkWorstAfter) contactIkWorstAfter = contactIkDriftAfter;
+    ++contactIkSamples;
+}
+
 static void plantFeet(AnimState *s, float dt)
 {
     if (s->speed < 0.45f || legBusy(s) || boneThighL < 0) {
@@ -2271,6 +2330,14 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                    ((worldDrawSerial + (unsigned)charIdx) & 1u) != 0;
     poseCharacter(s, clip, t, dt);
     poseLodReuse = 0;
+    if (ga_contact_ik_enabled() && isPlayer) {
+        Vector3 visual = Vector3Subtract(wp, W(x, 0, z));
+        if (fabsf(visual.x) + fabsf(visual.z) > 1e-4f) {
+            int support = contactIkSupportSide(game.players[charIdx / GAME_TEAM_SIZE][charIdx % GAME_TEAM_SIZE].action);
+            if (support == 0) holdSupportFoot(s->pose, boneThighL, boneCalfL, boneFootL, boneToeL, yaw, visual);
+            else if (support == 1) holdSupportFoot(s->pose, boneThighR, boneCalfR, boneFootR, boneToeR, yaw, visual);
+        }
+    }
     Model lm = lookModel(lookOf(s));
     int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
     int countyId = isPlayer ? ((kit == KIT_AWAY || kit == KIT_GK_AWAY) ? game.away_team : game.home_team) : -1;
@@ -5607,6 +5674,7 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         game.enforce_three_v_three = 0;
         scenarioCarry(0, me, 70.0f, 42.0f);
         kickReviewReleases = 0; kickReviewStarted = 0;
+        contactIkWorstBefore = contactIkWorstAfter = 0.0f; contactIkSamples = 0;
         printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f window=%.4f-%.4f rate=%.3f\n",
                ACTION_CLIPS[GAME_ACT_KICK].clip < C_MZ_0 ? "legacy" :
                (ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" :
@@ -5624,6 +5692,8 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
     if (frame == 5 * kickReviewFps()) {
         if (!kickReviewStarted || kickReviewReleases != 1) motionBad("real-input kick did not start and release exactly once");
         printf("KICK_REVIEW end started=%d releases=%d\n", kickReviewStarted, kickReviewReleases);
+        printf("CONTACT_IK summary samples=%d worst_before=%.3f worst_after=%.3f enabled=%d\n",
+               contactIkSamples, contactIkWorstBefore, contactIkWorstAfter, ga_contact_ik_enabled());
         fflush(stdout); motionDone = 1;
     }
 }
@@ -6122,6 +6192,7 @@ int main(int argc, char **argv)
     kickShiftReview = shotsMotion && getenv("GF_KICK_REVIEW") && shiftReview && strcmp(shiftReview, "1") == 0;
     actionPathEnabled = getenv("GF_NO_ACTION_PATH") ? 0 : 1;
     printf("ACTION_PATH presentation_root_path=%s\n", actionPathEnabled ? "on" : "off");
+    printf("CONTACT_IK support_foot_hold=%s\n", ga_contact_ik_enabled() ? "on" : "off");
     initClipNames();
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
     if (FileExists(playerGlb)) {
@@ -6604,6 +6675,10 @@ int main(int argc, char **argv)
                         printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d video_t=%.4f fps=%d\n",
                                frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player,
                                (double)(frame - 1) / (double)relFps, relFps);
+                        printf("CONTACT_IK release support=%s drift_before=%.3f drift_after=%.3f weight=%.2f enabled=%d (presentation only)\n",
+                               contactIkSupportSide(GAME_ACT_KICK) == 1 ? "right" : "left",
+                               contactIkDriftBefore, contactIkDriftAfter,
+                               ga_contact_ik_weight(0.08f), ga_contact_ik_enabled());
                         const AnimState *ks = &as[9];
                         /* #646/#692: settle the phase question with numbers that cannot be
                          * confused: the drawn clip time, both feet and the ball height on the
