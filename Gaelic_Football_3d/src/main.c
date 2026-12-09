@@ -5652,6 +5652,9 @@ static GameInput actionReviewInput(int frame, int fps)
         /* A high catch only resolves if the player goes up for it. */
         if (frame == 1) in.high_field = 1;
     } else if (actionReviewGroup == 2) {
+        /* The review replaces the whole input, so the run has to be part of it:
+         * the pad axis set by the script never reaches the rules. */
+        if (frame > 1 && frame < 2 * fps) in.move_x = 0.55f;
         /* A loose ball is picked up on the press, not by running near it. */
         if (frame >= fps / 2 && frame <= fps) in.pickup = 1;
         if (frame == 3 * fps) in.bounce = 1;
@@ -5850,6 +5853,11 @@ static void shotScriptActionReview(int frame, int *state, int *introDemo)
         press = 3 * fps;
     }
 
+    if (actionReviewGroup > 0 && frame <= 3 * fps && getenv("GF_ACTION_REVIEW_TRACE"))
+        printf("ACTION_REVIEW trace group=%s frame=%d action=%d action_t=%.3f x=%.2f ball=(%.2f,%.2f,%.2f) "
+               "team=%d player=%d jump=%.2f\n",
+               actionReviewName(), frame, p->action, p->action_time, p->x,
+               game.ball.x, game.ball.height, game.ball.z, game.ball_team, game.ball_player, p->jump_time);
     (void)press;
     if (actionReviewWatchdog >= 0 && frame == actionReviewWatchdog &&
         actionReviewReleases + actionReviewContacts <= actionReviewSeenBase)

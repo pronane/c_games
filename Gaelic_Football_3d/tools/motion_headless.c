@@ -278,11 +278,19 @@ static int validate_action_review_fixtures(void)
         g.ball.x = g.players[0][9].x + 0.5f; g.ball.z = g.players[0][9].z;
         g.ball.height = 3.0f; g.ball.velocity_y = -3.0f; g.ball.in_flight = 1;
         g.last_touch_team = 1; g.last_release_team = 1; g.last_release_player = 3;
+        float accum = 0.0f;
         for (int f = 0; f < 90; ++f) {
             memset(&in, 0, sizeof in);
             if (f == 0) in.high_field = 1;
-            game_update(&g, in, 1.f / 30.f);
+            /* The renderer steps with game_step_fixed at 1/30, i.e. two 1/60
+            sub-steps; the plain game_update path is kept beside it so a
+             difference between the two shows up here rather than in a capture. */
+            if (getenv("GF_FIXTURE_SUBSTEP")) game_step_fixed(&g, &in, NULL, 1.f / 30.f, &accum);
+            else game_update(&g, in, 1.f / 30.f);
             if (g.players[0][9].action == GAME_ACT_CATCH) ++catchStarts;
+            if (getenv("GF_FIXTURE_SUBSTEP") && f % 5 == 0)
+                printf("catch_trace f=%d h=%.2f jump=%.2f action=%d team=%d player=%d\n",
+                       f, g.ball.height, g.players[0][9].jump_time, g.players[0][9].action, g.ball_team, g.ball_player);
         }
     }
     {   /* pickup: a loose ball four metres ahead, then a bounce */
