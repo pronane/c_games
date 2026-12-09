@@ -10,7 +10,9 @@
 # The recordings themselves come from the game with GF_KICK_REVIEW, one run per
 # GF_BALL_PARAMS file: same script, same camera, same seed, different ball.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+# Repo root, wherever the caller is: the recordings are addressed relative
+# to it, and one level of ../ is exactly the mistake this replaces.
+cd "$(git rev-parse --show-toplevel)"
 dir=${1:?usage: ball_ab_video.sh <capture-dir>}
 
 variants=(
