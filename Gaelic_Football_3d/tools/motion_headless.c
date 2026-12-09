@@ -1554,6 +1554,35 @@ static int write_pose(FILE *f, Transform *pose, int n)
     }
     fputc(']', f); return !ferror(f);
 }
+/* Fixed AME selection followed by the real frontend sampler, with no IK or
+ * renderer. Fixture IDs are Gaelic clip slots, not a universal clip ABI. */
+static int export_contract_pose(const char *asset, const char *out)
+{
+    static AMDatabase db;
+    AMRow row = {0}; AMQuery q; Transform pose[MAX_BONES]; FILE *f; int found;
+    if (!strcmp(asset, out) || !load_model_animation(asset)) return 0;
+    am_init(&db);
+    row.clip = C_IDLE; row.time = .25f;
+    if (!am_add(&db, &row)) return 0;
+    row.clip = C_RUN; row.time = .5f; row.feature[9] = 3.0f;
+    if (!am_add(&db, &row) || !am_finalize(&db)) return 0;
+    am_query_init(&q); q.feature[9] = 2.8f;
+    found = am_search(&db, &q);
+    if (found != 1 || db.rows[found].clip != C_RUN || clipLen(C_RUN) < .5f) return 0;
+    sampleClip(db.rows[found].clip, db.rows[found].time, pose);
+    f = fopen(out, "wb"); if (!f) return 0;
+    fprintf(f, "{\"format\":1,\"row\":%d,\"clip\":", found);
+    write_json_string(f, CLIP_NAMES[db.rows[found].clip]);
+    fprintf(f, ",\"time\":%.9g,\"bones\":[", db.rows[found].time);
+    for (int b = 0; b < model.boneCount; ++b) { if (b) fputc(',', f); write_json_string(f, model.bones[b].name); }
+    fputs("],\"pose\":", f);
+    if (!write_pose(f, pose, model.boneCount)) { fclose(f); return 0; }
+    fputs("}\n", f);
+    if (fclose(f)) return 0;
+    UnloadModelAnimations(anims, animCount);
+    return 1;
+}
+
 static int export_jog_poses(const char *asset, const char *out, float speed, int fps, int apply_ik)
 {
     FILE *f; AnimState *s = &as[9]; GamePlayer *p; int clip; float t;
@@ -2283,6 +2312,10 @@ int main(int argc, char **argv)
 {
     const char *asset, *cache;
     ActionClip legacyKick = ACTION_CLIPS[GAME_ACT_KICK];
+    if (argc == 4 && !strcmp(argv[1], "--export-contract-pose")) {
+        if (!export_contract_pose(argv[2], argv[3])) { fprintf(stderr, "Contract pose export failed\n"); return 1; }
+        return 0;
+    }
     if (argc >= 2 && !strcmp(argv[1], "--capture-harness")) {
         return run_capture_harness_cli(argc, argv);
     }

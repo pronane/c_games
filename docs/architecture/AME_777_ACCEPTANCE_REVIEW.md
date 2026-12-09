@@ -10,11 +10,11 @@ evidence or the owner explicitly revises their scope.
 | 24-dimensional feature layout, space and distance | `contracts/parity_vectors.json`, `arena_motion.c`, `docs/architecture/CROSS_LANGUAGE_MOTION_CONTRACT.md` | Layout and sample outputs are pinned; audit exact construction and distance formula for full machine-readable coverage. |
 | Manifest and binary cache versions | `MANIFEST_SCHEMA.md`, `manifest.py`, Gaelic `motion_cache.h`, `motion_cache_tests.c` | Manifest and Gaelic-derived v5 cache are versioned and tested. The Gaelic cache is client-owned; this is not evidence of a universal portable cache across games. |
 | C parity vectors and CI | `contract_probe.c`, `test_parity_vectors.py`, sports baseline workflow | Fixed native probe cases are checked against recorded expectations. |
-| Second-language query and selected pose | `test_python_parity.py`, `test_opaque_abi.py` | Python calls the C core and matches feature vectors and selected row/clip IDs. The core does not output skeletal poses; identical sampled-pose parity has not been demonstrated. |
+| Second-language query and selected pose | `test_python_parity.py`, `test_opaque_abi.py`, `Gaelic_Football_3d/tests/ame_pose_parity_tests.py` | Python and C select the same fixed Gaelic entry; the client's raylib 5.5 sampler and an independent Python GLB evaluation compare all joint transforms for one selected baked-frame sample. The core does not sample poses; other clips, arbitrary times, raylib versions and platforms remain unproven. |
 | Cross-platform determinism | `.github/workflows/ame-cross-platform-parity.yml` | Compares the fixed C probe's Linux/Windows outputs at `1e-5`. This is not proof for all inputs, architectures, compilers or simulation traces. |
 | No game-specific types in C core | `arena_motion.h`, `arena_motion.c` | Core interfaces use generic identifiers and C primitives; preserve this boundary. |
 
-Further acceptance requires explicit per-symbol review, a client-owned
-pose-sampling fixture (or an agreed narrowing of the pose criterion), and a
-clear determinism scope with platform/architecture evidence. Do not change
+Further acceptance requires explicit per-symbol review, a decision on whether
+the single client-owned pose fixture satisfies the issue's intended scope, and
+a clear determinism scope with platform/architecture evidence. Do not change
 simulation authority or treat renderer-side interpolation as authoritative.

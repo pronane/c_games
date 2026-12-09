@@ -171,3 +171,22 @@ reported by this helper. The caller owns initial-event handling, event types
 and simulation state. Manifest `ball_contact_frac` and `footsteps_frac` are
 clip-relative metadata; absent values stay absent, not inferred by this helper.
 These rules do not assert equivalence with TypeScript's client clock policy.
+
+## Selected Gaelic pose fixture (raylib 5.5)
+
+`make -C Gaelic_Football_3d test-motion-model` runs
+`tests/ame_pose_parity_tests.py`. A fixed two-row database is independently
+constructed through C and Python ctypes; both must select the Gaelic `run`
+entry at 0.5 seconds. The headless C client then uses its actual `sampleClip`
+path, and Python independently reads the shipped GLB and evaluates its joint
+hierarchy. All 52 model-space joint transform matrices are compared within an
+absolute `5e-4` per-element tolerance. This is a headless selected-entry and
+pose fixture, not visual acceptance, simulation authority, a pose API in the
+core, or evidence for every animation and platform.
+
+Raylib 5.5 bakes GLB poses at 17 ms per frame, whereas the Gaelic sampler
+indexes them at 60 Hz. The fixture selects exactly frontend frame 30 and
+compares its pose with the GLB at 0.510 s; it does not assert arbitrary-time
+interpolation parity or hide the clock difference. The Python binding calls
+the same C matcher; only the GLB pose evaluator is independent. Windows,
+raylib 6, other models and clips require separate evidence.
