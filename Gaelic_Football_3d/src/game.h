@@ -418,6 +418,12 @@ void game_update_two(GameState *game, const GameInput *home_in,
                      const GameInput *away_in, float delta_time);
 int game_step_fixed(GameState *game, const GameInput *home_in,
                     const GameInput *away_in, float frame_dt, float *accumulator);
+/* #781: the shared ball model's parameters. Gaelic ships the set that
+ * reproduces its previous flight exactly; a data file can override it. */
+struct SportsBallParams;
+const struct SportsBallParams *game_ball_params(void);
+int game_set_ball_params_from_text(const char *text);
+
 const char *game_event_text(GameEvent event);
 int game_players_on(const GameState *game, int team);
 void game_force_foul(GameState *game, int off_team, int off_idx, int foul);  /* scripted scenes */

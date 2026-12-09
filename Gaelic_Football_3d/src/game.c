@@ -3,10 +3,37 @@
 #include "gaa_netplay.h"
 #include "gaelic_keeper.h"
 #include "sports_sim_adapter.h"
+#include "ball_physics.h"
 
 #include <math.h>
 #include <string.h>
 #include <stddef.h>
+
+/* #781: the ball model is shared (shared/sports_core/ball_physics.c). Gaelic
+ * ships with the parameter set that reproduces its previous flight exactly; the
+ * data file can override it without a rebuild, and a rejected file leaves the
+ * defaults in place rather than half-applying. */
+static SportsBallParams gameBallParams;
+static int gameBallParamsReady;
+
+const SportsBallParams *game_ball_params(void)
+{
+    if (!gameBallParamsReady) {
+        gameBallParams = sports_ball_params_gaelic();
+        gameBallParamsReady = 1;
+    }
+    return &gameBallParams;
+}
+
+int game_set_ball_params_from_text(const char *text)
+{
+    SportsBallParams next = *game_ball_params();
+    int applied = sports_ball_params_parse(&next, text);
+    if (applied < 0) return -1;
+    gameBallParams = next;
+    gameBallParamsReady = 1;
+    return applied;
+}
 
 #define PLAYER_SPEED 7.0f      /* run with/without ball (m/s) */
 #define SPRINT_SPEED 9.0f      /* v3: inter-county sprint ~9 m/s */
@@ -2819,8 +2846,6 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
     float previous_x = game->ball.x;
     float previous_z = game->ball.z;
     float previous_height = game->ball.height;
-    float previous_velocity_x = game->ball.velocity_x;
-    float previous_velocity_z = game->ball.velocity_z;
     float previous_velocity_y = game->ball.velocity_y;
     int was_in_flight = game->ball.in_flight;
     float flight_dt = release_flight_dt >= 0.0f ? release_flight_dt : delta_time;
@@ -2874,81 +2899,34 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->ball.velocity_x += game->wind_x * 0.22f * alt * flight_dt;
             game->ball.velocity_z += game->wind_z * 0.22f * alt * flight_dt;
         }
-        if (game->use_shared_contracts) {
-            sports_sim_step_ball_flight(flight_dt, GAME_BALL_GRAVITY, GAME_BALL_REST,
-                                        &game->ball.x, &game->ball.height, &game->ball.z,
-                                        &game->ball.velocity_x, &game->ball.velocity_y,
-                                        &game->ball.velocity_z, &game->ball.curve,
-                                        &game->ball.in_flight);
-        } else {
-        if (was_in_flight && fabsf(game->ball.curve) > 0.001f) {
-            float horizontal_speed = sqrtf(
-                game->ball.velocity_x * game->ball.velocity_x +
-                game->ball.velocity_z * game->ball.velocity_z);
-            if (horizontal_speed > 0.001f) {
-                float curve_acceleration = game->ball.curve * 6.0f;
-                game->ball.velocity_x +=
-                    -previous_velocity_z / horizontal_speed *
-                    curve_acceleration * flight_dt;
-                game->ball.velocity_z +=
-                    previous_velocity_x / horizontal_speed *
-                    curve_acceleration * flight_dt;
-                game->ball.curve *= fmaxf(0.0f, 1.0f - 0.35f * flight_dt);
-            }
-        }
-        game->ball.x += (previous_velocity_x + game->ball.velocity_x) *
-                        0.5f * flight_dt;
-        game->ball.z += (previous_velocity_z + game->ball.velocity_z) *
-                        0.5f * flight_dt;
-
-        if (was_in_flight) {
-            float next_height = game->ball.height +
-                                game->ball.velocity_y * flight_dt -
-                                0.5f * GAME_BALL_GRAVITY * flight_dt * flight_dt;
-            if (next_height <= GAME_BALL_REST) {
-                float discriminant = game->ball.velocity_y *
-                    game->ball.velocity_y +
-                    2.0f * GAME_BALL_GRAVITY *
-                    fmaxf(game->ball.height - GAME_BALL_REST, 0.0f);
-                float landing_time = (game->ball.velocity_y +
-                                      sqrtf(discriminant)) /
-                                     GAME_BALL_GRAVITY;
-                float roll_time;
-                if (landing_time < 0.0f) landing_time = 0.0f;
-                if (landing_time > flight_dt) landing_time = flight_dt;
-                roll_time = flight_dt - landing_time;
-                {
-                    float drag = fmaxf(0.0f, 1.0f - 1.8f * roll_time);
-                    float rolling_time = roll_time * (1.0f + drag) * 0.5f;
-                    float acceleration_x = (game->ball.velocity_x -
-                        previous_velocity_x) / flight_dt;
-                    float acceleration_z = (game->ball.velocity_z -
-                        previous_velocity_z) / flight_dt;
-                    game->ball.x = previous_x +
-                        previous_velocity_x * landing_time +
-                        0.5f * acceleration_x * landing_time * landing_time +
-                        game->ball.velocity_x * rolling_time;
-                    game->ball.z = previous_z +
-                        previous_velocity_z * landing_time +
-                        0.5f * acceleration_z * landing_time * landing_time +
-                        game->ball.velocity_z * rolling_time;
-                    game->ball.velocity_x *= drag;
-                    game->ball.velocity_z *= drag;
-                }
-                game->ball.height = GAME_BALL_REST;
-                game->ball.velocity_y = 0.0f;
-                game->ball.in_flight = 0;
-                game->ball.curve = 0.0f;
-            } else {
-                game->ball.height = next_height;
-                game->ball.velocity_y -= GAME_BALL_GRAVITY * flight_dt;
-            }
-        } else {
-            float drag = 1.0f - 1.8f * flight_dt;
-            if (drag < 0.0f) drag = 0.0f;
-            game->ball.velocity_x *= drag;
-            game->ball.velocity_z *= drag;
-        }
+        {
+            /* #781 S0: one implementation. The inline copy this replaced was the
+             * same arithmetic; ball_physics_tests.c proves the shared step
+             * reproduces the shipped flight frame for frame, so there is no
+             * second path left to drift. The RNG is only asked for a sample when
+             * a bounce could use one, so determinism with bouncing off is
+             * untouched. */
+            const SportsBallParams *bp = game_ball_params();
+            SportsBallState bs;
+            float rng01 = 0.5f;
+            bs.x = game->ball.x;
+            bs.y = game->ball.height;
+            bs.z = game->ball.z;
+            bs.vx = game->ball.velocity_x;
+            bs.vy = game->ball.velocity_y;
+            bs.vz = game->ball.velocity_z;
+            bs.spin = game->ball.curve;
+            bs.in_flight = game->ball.in_flight;
+            if (bp->bounce_variation > 0.0f) rng01 = frand01(game);
+            sports_ball_step(&bs, bp, SPORTS_BALL_SURFACE_GRASS, flight_dt, rng01);
+            game->ball.x = bs.x;
+            game->ball.height = bs.y;
+            game->ball.z = bs.z;
+            game->ball.velocity_x = bs.vx;
+            game->ball.velocity_y = bs.vy;
+            game->ball.velocity_z = bs.vz;
+            game->ball.curve = bs.spin;
+            game->ball.in_flight = bs.in_flight;
         }
 
         /* GAA Rule 4.18 (Square Ball): flag if an attacker is inside the opponent's

@@ -150,6 +150,79 @@ class ProductionPathDocs(unittest.TestCase):
         self.assertIn("action_coverage action=%s entries=%d meta=%d", tool)
 
 
+class BallPhysicsDocs(unittest.TestCase):
+    """#781 S0: one ball model, one implementation, and a port that is checked against it."""
+
+    DOC = ROOT / "shared/sports_core/BALL_PHYSICS.md"
+    HEADER = ROOT / "shared/sports_core/ball_physics.h"
+    CORE = ROOT / "shared/sports_core/ball_physics.c"
+    ADAPTER = ROOT / "shared/sports_core/sports_sim_adapter.c"
+    VECTORS = ROOT / "shared/sports_core/contracts/ball_physics_vectors.json"
+    PARITY = ROOT / "shared/sports_core/tests/test_ball_physics_vectors.py"
+    PARAMS = ROOT / "shared/sports_core/params"
+
+    def test_model_is_versioned_and_the_vectors_carry_the_version(self):
+        header = self.HEADER.read_text()
+        self.assertRegex(header, r"#define SPORTS_BALL_MODEL_VERSION \d+u")
+        self.assertIn('"model_version"', self.VECTORS.read_text())
+        # The runner refuses a mismatch instead of comparing two different models.
+        self.assertIn("vectors are from a different model version", self.PARITY.read_text())
+
+    def test_specification_is_a_numbered_sequence_in_the_header(self):
+        header = self.HEADER.read_text()
+        for step in ("1. Snapshot", "2. Magnus", "3. Drag", "4. Horizontal", "5. Vertical",
+                     "6. Ground contact", "7. Bounce or absorb", "8. Grounded"):
+            self.assertIn(step, header)
+        # Order is the contract, so say so where a porter will read it.
+        self.assertIn("order of operations inside one step", header)
+
+    def test_there_is_only_one_implementation_left(self):
+        adapter = self.ADAPTER.read_text()
+        self.assertNotIn("prev_vx", adapter, "the shipped flight arithmetic is back in the adapter")
+        self.assertIn("sports_ball_step(", adapter)
+        game = MAIN_C.parent.joinpath("game.c").read_text()
+        self.assertNotIn("curve_acceleration", game, "the inline duplicate in game.c is back")
+        self.assertIn("sports_ball_step(", game)
+        # ... and the core itself is the only place that integrates a flight.
+        self.assertEqual(game.count("0.5f * GAME_BALL_GRAVITY * flight_dt * flight_dt"), 0)
+
+    def test_parity_runner_and_vectors_are_wired_into_the_test_target(self):
+        makefile = MAKEFILE.read_text()
+        self.assertIn("tests/test_ball_physics_vectors.py", makefile)
+        self.assertIn("ball_physics_tests --check", makefile)
+        self.assertIn("ball_physics.c", makefile)
+        self.assertTrue(self.PARITY.exists())
+
+    def test_every_shipped_parameter_file_parses_with_the_documented_keys(self):
+        header = self.HEADER.read_text()
+        documented = set(header.split("Keys:", 1)[1].split("Returns the number", 1)[0].split())
+        names = {path.stem: path for path in self.PARAMS.glob("*.txt")}
+        self.assertGreaterEqual(len(names), 3)
+        for name, path in names.items():
+            with self.subTest(file=str(path)):
+                keys = []
+                for line in path.read_text().splitlines():
+                    line = line.split("#", 1)[0].strip()
+                    if not line:
+                        continue
+                    self.assertIn("=", line)
+                    keys.append(line.split("=", 1)[0].strip())
+                for key in keys:
+                    self.assertIn(key, documented,
+                                  f"{path.name} uses {key!r}, which the header does not document")
+                # A file that sets every key is a copy of the defaults, not a tuning file;
+                # spot the shipped ones by checking they name the ball they describe.
+                self.assertTrue(path.read_text().splitlines()[0].startswith("#"), "each file explains itself")
+
+    def test_doc_says_what_is_not_enabled_and_why(self):
+        doc = self.DOC.read_text()
+        self.assertIn("Bounce in Gaelic", doc)
+        self.assertIn("restitution = 0", doc)
+        self.assertIn("owner decision", doc)
+        self.assertIn("GF_BALL_PARAMS", doc)
+        self.assertIn("no epsilon", " ".join(doc.split()))
+
+
 class MatcherCostDocs(unittest.TestCase):
     """#778 S4: matcher cost has to stay separable from frame time."""
 

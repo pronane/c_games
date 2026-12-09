@@ -1,0 +1,20 @@
+# Aussie Rules oval Sherrin (#781), expressed in the shared parameter set from
+# the TS model that shipped in aussies_rules_3d/src/sim/ball.ts. This is the
+# target the port (S3) has to reproduce, not a claim that the feel is identical
+# yet: the TS model's drag was linear, this one is quadratic, so the numbers are
+# fitted rather than translated.
+
+gravity = 9.81
+radius = 0.15
+drag = 0.06
+magnus = 1.4
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.4
+restitution_grass = 0.52
+restitution_hard = 0.62
+friction_grass = 0.8
+friction_hard = 0.86
+spin_bounce = 0.6
+bounce_variation = 0.15
+min_bounce_speed = 0.6

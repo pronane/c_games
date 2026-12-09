@@ -1,0 +1,21 @@
+# Gaelic football, size-5 round ball (#781).
+# These are the shipped values, not a suggestion: they reproduce the flight the
+# game has used since the shared contracts landed, and contracts/ball_physics_vectors.json
+# records them. Bounce is off (restitution 0) - the ball lands and rolls today,
+# and turning bounce on changes where the ball ends up, so it is an owner
+# decision rather than a tuning default (see BALL_PHYSICS.md).
+
+gravity = 9.8
+radius = 0.11
+drag = 0
+magnus = 6
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.8
+restitution_grass = 0
+restitution_hard = 0
+friction_grass = 1
+friction_hard = 1
+spin_bounce = 1
+bounce_variation = 0
+min_bounce_speed = 0
