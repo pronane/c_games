@@ -155,3 +155,19 @@ and costs for seeded finite inputs and compares them to the real C database,
 including wildcard, missing-filter and equal-cost cases. It is not a proof of
 universal determinism or equivalence to the separately implemented TypeScript
 search policy, and does not exercise skeletal pose sampling.
+
+## C event-clock boundary semantics
+
+`am_action_time` maps nonnegative action elapsed time to clip seconds: before
+`deadline`, `entry + (contact - entry) * elapsed / deadline`; at and after the
+boundary, `min(clip_end, contact + (elapsed - deadline) * rate_after)`. Inputs
+must be finite with `deadline > 0`, `0 <= entry <= contact <= clip_end` and
+`rate_after >= 0`. It does not decide when the simulation releases the ball.
+
+`am_action_step_events` only reports crossings in `(before, after]`: bit
+`AM_STEP_EVENT` for the event, `AM_STEP_END` for the end. Starting exactly on
+a threshold does not emit that threshold, so an event at time zero is not
+reported by this helper. The caller owns initial-event handling, event types
+and simulation state. Manifest `ball_contact_frac` and `footsteps_frac` are
+clip-relative metadata; absent values stay absent, not inferred by this helper.
+These rules do not assert equivalence with TypeScript's client clock policy.
