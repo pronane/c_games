@@ -759,3 +759,108 @@ jobs:
           name: gaelic-contact-pbr-review
           path: Gaelic_Football_3d/build/contact-pbr-review/
           if-no-files-found: warn
+
+  action-review:
+    name: Action group capture (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      checks: write
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [kick, catch, pickup]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      # A segment that does not resolve is the failure this job exists to catch,
+      # so the per-frame trace always comes back with it.
+      GF_ACTION_REVIEW_TRACE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build Gaelic football
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      # #778 S5: one real-input capture per action group, with the same 0.20 m
+      # release-contact gate the kick review uses. The game fails the run itself
+      # (MOTION FAIL) if a segment never resolves, so an empty recording cannot
+      # pass as a capture.
+      - name: Record the ${{ matrix.group }} group and gate its contact
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/action-review
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --cpu-skin --action-review ${{ matrix.group }} \
+            --record-motion build/action-review/${{ matrix.group }}.mp4 > build/action-review/${{ matrix.group }}.log 2>&1
+          test -s build/action-review/${{ matrix.group }}.mp4
+          grep -q 'ACTION_REVIEW begin group=${{ matrix.group }} ' build/action-review/${{ matrix.group }}.log
+          grep -q 'ACTION_REVIEW end group=${{ matrix.group }} ' build/action-review/${{ matrix.group }}.log
+          if grep -q 'MOTION FAIL' build/action-review/${{ matrix.group }}.log; then
+            grep 'MOTION FAIL' build/action-review/${{ matrix.group }}.log
+            exit 1
+          fi
+          python3 - build/action-review/${{ matrix.group }}.log <<'PY'
+          import re, sys
+          text = open(sys.argv[1], errors="replace").read()
+          rows = re.findall(r"^ACTION_REVIEW (release|contact) group=(\S+) action=(\S+) frame=(\d+) .*?"
+                            r"contact_m=(-?[\d.]+) target=([\d.]+) ceiling=([\d.]+) result=(\w+)", text, re.M)
+          end = re.search(r"^ACTION_REVIEW end group=(\S+) segments=(\d+) releases=(\d+) contacts=(\d+) "
+                          r"worst_m=([\d.]+) target=([\d.]+) result=(\w+)", text, re.M)
+          if not rows or not end:
+              sys.exit("no ACTION_REVIEW samples in the capture")
+          for kind, group, action, frame, gap, target, ceiling, result in rows:
+              print(f"::notice title=Action review {group} {action}::"
+                    f"{kind} frame={frame} contact={gap} m (target {target}, ceiling {ceiling}) {result}")
+          group, segments, releases, contacts, worst, target, result = end.groups()
+          level = "error" if result == "over" else "warning" if result == "above_target" else "notice"
+          print(f"::{level} title=Action review {group}::{segments} segments, {releases} releases, "
+                f"{contacts} contacts, worst {worst} m (target {target}) - {result}")
+          if result == "over":
+              sys.exit(f"{group}: release contact {worst} m over its ceiling")
+          PY
+      - name: Publish release-anchored previews
+        working-directory: Gaelic_Football_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - build/action-review/${{ matrix.group }}.log "${{ matrix.group }}" <<'PY' > build/action-review/previews.sh
+          import re, sys
+          text = open(sys.argv[1], errors="replace").read()
+          group = sys.argv[2]
+          rows = re.findall(r"^ACTION_REVIEW (release|contact) group=\S+ action=(\S+) .*?video_t=([\d.]+)", text, re.M)
+          for i, (kind, action, video_t) in enumerate(rows):
+              label = f"{group}-{i}-{action}".replace("_", "-")
+              print(f'python3 tools/review_video_payload.py "build/action-review/{group}.mp4" --label "{label}" '
+                    f'--kick-detail --release-time {video_t} --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" '
+                    f'--repository "$GITHUB_REPOSITORY" > "build/action-review/{label}-preview.json"')
+              print(f'gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input "build/action-review/{label}-preview.json" > /dev/null')
+          PY
+          bash build/action-review/previews.sh
+      - name: Report observations
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('build/action-review/${{ matrix.group }}.log')
+          if not path.exists():
+              raise SystemExit(0)
+          lines = [l for l in path.read_text(errors='replace').splitlines()
+                   if 'ACTION_REVIEW' in l or 'MOTION FAIL' in l]
+          trace = [l for l in lines if 'ACTION_REVIEW trace' in l][:20]
+          keep = [l for l in lines if 'ACTION_REVIEW trace' not in l][-12:] + trace
+          if keep:
+              text = ' | '.join(keep).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              level = 'error' if any('MOTION FAIL' in l for l in lines) else 'notice'
+              print(f'::{level} title=Action review ${{ matrix.group }}::{text}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-action-review-${{ matrix.group }}
+          path: Gaelic_Football_3d/build/action-review/
+          if-no-files-found: warn

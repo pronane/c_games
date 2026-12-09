@@ -58,6 +58,98 @@ class ActionPathDocs(unittest.TestCase):
         runtime_inventory.verify(ROOT, json.loads(INVENTORY.read_text())["assets"])
 
 
+class ActionReviewDocs(unittest.TestCase):
+    """#778 S5: one capture per action group, gated on the 0.20 m contact."""
+
+    MAIN_C_TEXT = MAIN_C.read_text()
+    WORKFLOW = ROOT / ".github/workflows/gaelic-motion-visual.yml"
+
+    def test_group_selector_is_parsed_and_limited(self):
+        self.assertIn('--action-review', self.MAIN_C_TEXT)
+        for group in ("kick", "catch", "pickup"):
+            self.assertIn('!strcmp(group, "%s")' % group, self.MAIN_C_TEXT)
+
+    def test_each_segment_emits_one_line_with_the_gate(self):
+        main = self.MAIN_C_TEXT
+        self.assertIn('ACTION_REVIEW %s group=%s action=%s frame=%d', main)
+        self.assertIn("contact_m=%.4f target=0.200 ceiling=%.3f result=%s", main)
+        self.assertIn('ACTION_REVIEW end group=%s segments=%d releases=%d contacts=%d worst_m=%.4f', main)
+        self.assertEqual(main.count("static float releaseContactCeiling("), 1)
+
+    def test_measurement_is_shared_with_the_kick_gate(self):
+        # One definition of the contact gap, used by the review and by nothing else ad hoc.
+        self.assertEqual(self.MAIN_C_TEXT.count("static float drawnContactGap("), 1)
+        self.assertIn("drawnContactGap(&as[9], p, ballDrawPos", self.MAIN_C_TEXT)
+
+    def test_workflow_runs_every_group_and_enforces_the_limit(self):
+        workflow = self.WORKFLOW.read_text()
+        job = workflow.split("  action-review:", 1)[1]
+        self.assertIn("group: [kick, catch, pickup]", job)
+        self.assertIn("--action-review ${{ matrix.group }}", job)
+        self.assertIn("MOTION FAIL", job)
+        self.assertIn("over its ceiling", job)  # the gate message
+        self.assertIn("above_target", job)      # reported, not hidden
+        self.assertIn("--release-time", job)    # previews are anchored on the release
+
+    def test_doc_states_the_groups_and_the_open_item(self):
+        doc = MOTION_DOC.read_text()
+        self.assertIn("### Per-action A/B captures", doc)
+        self.assertIn("--action-review <group>", doc)
+        for group in ("`kick`", "`catch`", "`pickup`"):
+            self.assertIn(group, doc)
+        self.assertIn("result=above_target", doc)
+        self.assertIn("0.2026 m and 0.2437 m", doc)
+
+    def test_headless_gate_is_wired_into_the_model_test(self):
+        tool = (GAME / "tools/motion_headless.c").read_text()
+        self.assertIn("validate_release_contacts()", tool)
+        self.assertIn("release_contact action=%s limb=%s frame=%d min_gap_m=%.4f", tool)
+
+
+class ProductionPathDocs(unittest.TestCase):
+    """#778 S6: the shipped path and its fallbacks are written down where a reader looks."""
+
+    DOC = MOTION_DOC.read_text()
+    WORKFLOW = ROOT / ".github/workflows/gaelic-motion-visual.yml"
+
+    def test_production_path_section_names_the_six_actions(self):
+        self.assertIn("## Production path", self.DOC)
+        section = self.DOC.split("## Production path", 1)[1].split("## Action root path")[0]
+        flat = " ".join(section.split())          # prose wraps; the fact does not
+        for action in ("handpass", "solo", "kick", "free kick", "kickout", "ground kick"):
+            self.assertIn(action, flat)
+        # The stale claim is what sent a reader to the wrong code path.
+        self.assertNotIn("Only handpass and solo use the action matcher", self.DOC)
+        self.assertNotIn("action path\nalso matches entries for **handpass and solo**", self.DOC)
+
+    def test_fallback_matrix_has_the_rows_that_matter(self):
+        matrix = self.DOC.split("### Fallback matrix", 1)[1].split("\n## ", 1)[0]
+        for condition in ("matcher off", "trajectory features off", "contact metadata missing",
+                          "no compatible row", "optional Meshy clip missing",
+                          "trigger-resolved action", "action interrupted or replaced",
+                          "cache stale or absent"):
+            self.assertIn("| " + condition, matrix)
+        # Reported as behaviour, not as intent.
+        self.assertIn("not a plan", matrix)
+
+    def test_every_toggle_in_the_matrix_exists_in_the_code(self):
+        matrix = self.DOC.split("### Fallback matrix", 1)[1].split("\n## ", 1)[0]
+        main = MAIN_C.read_text()
+        for toggle in ("--no-motion-match", "--no-trajectory-match", "--no-meshy"):
+            self.assertIn(toggle, matrix)
+            self.assertIn('"%s"' % toggle, main)
+        self.assertIn("GF_NO_CONTACT_IK", matrix)
+        self.assertIn("GF_NO_CONTACT_IK", (GAME / "src/contact_ik.c").read_text())
+        self.assertIn("GF_NO_ACTION_PATH", matrix)
+
+    def test_matrix_points_at_the_gates_that_catch_a_silent_fallback(self):
+        matrix = self.DOC.split("### Fallback matrix", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("action_coverage", matrix)          # metadata row
+        self.assertIn("make test-motion-model", matrix)   # it fails, it does not warn
+        tool = (GAME / "tools/motion_headless.c").read_text()
+        self.assertIn("action_coverage action=%s entries=%d meta=%d", tool)
+
+
 class MatcherCostDocs(unittest.TestCase):
     """#778 S4: matcher cost has to stay separable from frame time."""
 
