@@ -120,6 +120,7 @@ test: $(SIM_LIB)
 	python3 tests/action_path_tests.py
 	python3 tests/frontend_baseline_tests.py
 	python3 tests/docs_contract_tests.py
+	python3 ../docs/architecture/baselines/test_ball_ab.py
 
 # Headless raylib 5.5 animation-only tool: GNU ld discards all draw code.
 # Uses the vendored raylib source, not an installed renderer; no display needed.

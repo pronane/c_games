@@ -214,6 +214,33 @@ class BallPhysicsDocs(unittest.TestCase):
                 # spot the shipped ones by checking they name the ball they describe.
                 self.assertTrue(path.read_text().splitlines()[0].startswith("#"), "each file explains itself")
 
+    def test_every_candidate_ball_is_documented_with_what_it_changes(self):
+        """A candidate file that is not in the doc is a file nobody can review."""
+        doc = " ".join(self.DOC.read_text().split())
+        candidates = [p for p in self.PARAMS.glob("ball_*.txt") if "drag" in p.name or "bounce" in p.name]
+        self.assertGreaterEqual(len(candidates), 4)
+        for path in candidates:
+            with self.subTest(file=path.name):
+                self.assertIn(path.name, doc, "BALL_PHYSICS.md does not name " + path.name)
+        # And the doc has to say which of the numbers is the shipped one.
+        self.assertIn("the shipped file", doc.lower())
+
+    def test_s2_capture_is_runnable_and_checks_itself(self):
+        """The A/B harness is the evidence; it has to exist, run and assert."""
+        script = ROOT / "docs/architecture/baselines/gaelic_ball_ab.sh"
+        report = ROOT / "docs/architecture/baselines/ball_ab.py"
+        tests = ROOT / "docs/architecture/baselines/test_ball_ab.py"
+        for path in (script, report, tests):
+            self.assertTrue(path.exists(), str(path))
+        script_text = script.read_text()
+        for name in ("ball_gaelic.txt", "ball_gaelic_drag.txt", "ball_gaelic_drag_cd020.txt",
+                     "ball_gaelic_bounce.txt", "ball_gaelic_drag_bounce.txt"):
+            self.assertIn(name, script_text, "the A/B does not run " + name)
+        # The strike probe is what makes the columns comparable at all.
+        trace = (ROOT / "docs/architecture/baselines/gaelic_trace.c").read_text()
+        self.assertIn("strike-curve", trace)
+        self.assertIn("--ball-params", trace)
+
     def test_v2_splits_drag_and_couples_magnus(self):
         header = self.HEADER.read_text()
         self.assertIn("#define SPORTS_BALL_MODEL_VERSION 2u", header)
@@ -253,8 +280,10 @@ class BallPhysicsDocs(unittest.TestCase):
 
     def test_doc_says_what_is_not_enabled_and_why(self):
         doc = self.DOC.read_text()
-        self.assertIn("Bounce in Gaelic", doc)
+        # S2 moved these from "not here yet" into candidate files, so the claim
+        # to hold is now: nothing ships them, and the doc says which file does.
         self.assertIn("restitution = 0", doc)
+        self.assertIn("ball_gaelic_bounce.txt", doc)
         self.assertIn("owner decision", doc)
         self.assertIn("GF_BALL_PARAMS", doc)
         self.assertIn("no epsilon", " ".join(doc.split()))
