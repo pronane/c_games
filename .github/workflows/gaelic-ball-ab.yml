@@ -63,11 +63,28 @@ jobs:
             echo "::endgroup::"
           done
       - name: Compose the side-by-side grid
-        run: bash docs/architecture/baselines/ball_ab_video.sh Gaelic_Football_3d/build/ball-ab
+        run: |
+          set -o pipefail
+          # The job log is not always readable by whoever is reviewing this, so a
+          # failure has to explain itself in an annotation or it explains nothing.
+          if ! bash docs/architecture/baselines/ball_ab_video.sh Gaelic_Football_3d/build/ball-ab \
+                 > compose.log 2>&1; then
+            diag=$(tail -c 3000 compose.log)
+            diag=${diag//%/%25}
+            diag=${diag//$'\r'/%0D}
+            diag=${diag//$'\n'/%0A}
+            printf '::error title=Compose failed::%s\n' "$diag"
+            exit 1
+          fi
+          cat compose.log
+          ffmpeg -hide_banner -version | head -1
+          ls -l Gaelic_Football_3d/build/ball-ab/
       - name: Report the numbers next to the video
+        if: always()
         working-directory: Gaelic_Football_3d
         run: |
-          bash ../docs/architecture/baselines/gaelic_ball_ab.sh build/ball-ab/traces
+          bash ../docs/architecture/baselines/gaelic_ball_ab.sh build/ball-ab/traces \
+            || { echo "::error title=A/B numbers failed::the trace A/B did not run"; exit 1; }
           cp build/ball-ab/traces/ball-ab.md build/ball-ab/ball-ab.md
           cp build/ball-ab/traces/ball-ab.png build/ball-ab/ball-ab.png
           # Surface the headline in the run itself: artifact access is not
