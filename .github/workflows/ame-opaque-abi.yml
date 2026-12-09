@@ -21,6 +21,7 @@ jobs:
           "$RUNNER_TEMP/ame-abi-tests"
           python3 shared/arena_motion/tests/test_opaque_abi.py
           python3 shared/arena_motion/tests/test_python_parity.py
+          python3 shared/arena_motion/tests/test_search_contract.py
   abi-windows:
     runs-on: windows-latest
     defaults:

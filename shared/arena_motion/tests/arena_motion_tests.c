@@ -103,6 +103,13 @@ static void timing(void)
     assert(!am_action_time(0, 0, .1f, .5f, 1, 1, &t));
     assert(!am_action_time(0, 1, .6f, .5f, 1, 1, &t));
     assert(!am_action_time(0, 1, .1f, .5f, 1, .4f, &t));
+    t = 42;
+    assert(!am_action_time(-1, 1, 0, .5f, 1, 1, &t) && t == 42);
+    assert(!am_action_time(0, 1, 0, .5f, -1, 1, &t) && t == 42);
+    assert(!am_action_time(0, 1, 0, NAN, 1, 1, &t) && t == 42);
+    assert(am_action_time(1, 1, .5f, .5f, 0, 1, &t) && t == .5f);
+    assert(am_action_time(10, 1, .5f, .5f, 0, 1, &t) && t == .5f);
+    assert(!am_action_time(0, 1, 0, .5f, 1, 1, NULL));
 }
 static void smoothing(void)
 {
@@ -264,6 +271,9 @@ static void action_step_events(void)
     assert(am_action_step_events(.8f,1.f,.9f,.95f,&flags) && flags == (AM_STEP_EVENT | AM_STEP_END));
     assert(am_action_step_events(.9f,.95f,.9f,.95f,&flags) && flags == AM_STEP_END);
     assert(am_action_step_events(.95f,1.f,.9f,.95f,&flags) && flags == 0);
+    assert(am_action_step_events(0,1,0,1,&flags) && flags == AM_STEP_END);
+    assert(am_action_step_events(0,1,1,1,&flags) && flags == (AM_STEP_EVENT | AM_STEP_END));
+    assert(am_action_step_events(.5f,.5f,.5f,1,&flags) && flags == 0);
     flags = 42;
     assert(!am_action_step_events(1,0,.9f,.95f,&flags) && flags == 42);
     assert(!am_action_step_events(0,1,NAN,.95f,&flags) && flags == 42);

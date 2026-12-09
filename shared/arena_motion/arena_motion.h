@@ -70,13 +70,20 @@ int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
                       float vx, float vz, float yaw_rate,
                       float desired_vx, float desired_vz, float desired_yaw_rate,
                       float time_to_contact);
-/* Map a simulation action clock to a clip time while preserving its contact
- * deadline. After contact the original rate resumes. Returns 0 for invalid input. */
+/* Map elapsed simulation seconds to clip seconds. Before deadline, linearly
+ * interpolate entry to contact; at deadline use contact; afterward advance at
+ * rate_after until clip_end. All inputs must be finite, elapsed >= 0, deadline
+ * > 0, 0 <= entry <= contact <= clip_end, and rate_after >= 0. Returns 1 on
+ * success, 0 for invalid input; invalid arguments leave clip_time unchanged.
+ * This only computes presentation time: the caller owns simulation events. */
 int am_action_time(float elapsed, float deadline, float entry, float contact,
                    float rate_after, float clip_end, float *clip_time);
-/* Diagnostic for a monotonic sampled action clock. Reports whether this
- * update crosses an event and/or the action end; both can occur in one step.
- * Does not trigger events or imply a rendered pose. Outputs unchanged on error. */
+/* Diagnostic for a monotonic sampled action clock. Sets AM_STEP_EVENT when
+ * before < event <= after and AM_STEP_END when before < end <= after; both
+ * may be set. A threshold equal to before is not crossed, including event=0.
+ * Finite inputs must satisfy 0 <= before <= after, 0 <= event <= end, end > 0.
+ * Returns 1 on success or 0 on invalid input, leaving events unchanged on error.
+ * This does not trigger simulation events or imply a rendered pose. */
 #define AM_STEP_EVENT 1
 #define AM_STEP_END 2
 int am_action_step_events(float before, float after, float event, float end, int *events);
