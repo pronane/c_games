@@ -851,7 +851,7 @@ jobs:
               raise SystemExit(0)
           lines = [l for l in path.read_text(errors='replace').splitlines()
                    if 'ACTION_REVIEW' in l or 'MOTION FAIL' in l]
-          trace = [l for l in lines if 'ACTION_REVIEW trace' in l][:8]
+          trace = [l for l in lines if 'ACTION_REVIEW trace' in l][:20]
           keep = [l for l in lines if 'ACTION_REVIEW trace' not in l][-12:] + trace
           if keep:
               text = ' | '.join(keep).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')

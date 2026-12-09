@@ -5673,10 +5673,12 @@ static GameInput actionReviewInput(int frame, int fps)
         int press = seg * 2 * fps + 1 + fps / 2;
         if (frame == press) { in.kick = 1; in.power = 0.5f; }
     } else if (actionReviewGroup == 1) {
-        /* A high catch only resolves if the player goes up for it, and the press
-         * has to land after the match is running, on the same frame the ball
-         * starts falling. */
-        if (frame == fps / 3) in.high_field = 1;
+        /* A high catch only resolves if the player goes up for it. Hold the press
+         * for a few frames from the drop: the rules ignore a jump request while
+         * the team still has the ball, and that can be true on the frame the ball
+         * is released. The first accepted press wins; the rest are no-ops while
+         * the jump timer is running. */
+        if (frame >= fps / 3 && frame <= fps / 3 + 3) in.high_field = 1;
     } else if (actionReviewGroup == 2) {
         /* The review replaces the whole input, so the run has to be part of it:
          * the pad axis set by the script never reaches the rules. */
@@ -5816,6 +5818,7 @@ static void shotScriptActionReview(int frame, int *state, int *introDemo)
         game.players[t][i].action = GAME_ACT_NONE;
     }
     pad.axis[0] = pad.axis[1] = 0;
+    game_select_player(&game, me);     /* the review plays as player 9, every frame */
 
     if (actionReviewGroup == 0) {                 /* kick, free kick, kickout, ground kick */
         static const int restarts[4] = { -1, GAME_RESTART_FREE, GAME_RESTART_KICKOUT, GAME_RESTART_PENALTY };
