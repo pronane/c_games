@@ -58,6 +58,52 @@ class ActionPathDocs(unittest.TestCase):
         runtime_inventory.verify(ROOT, json.loads(INVENTORY.read_text())["assets"])
 
 
+class ActionReviewDocs(unittest.TestCase):
+    """#778 S5: one capture per action group, gated on the 0.20 m contact."""
+
+    MAIN_C_TEXT = MAIN_C.read_text()
+    WORKFLOW = ROOT / ".github/workflows/gaelic-motion-visual.yml"
+
+    def test_group_selector_is_parsed_and_limited(self):
+        self.assertIn('--action-review', self.MAIN_C_TEXT)
+        for group in ("kick", "catch", "pickup"):
+            self.assertIn('!strcmp(group, "%s")' % group, self.MAIN_C_TEXT)
+
+    def test_each_segment_emits_one_line_with_the_gate(self):
+        main = self.MAIN_C_TEXT
+        self.assertIn('ACTION_REVIEW %s group=%s action=%s frame=%d', main)
+        self.assertIn("contact_m=%.4f limit=0.200", main)
+        self.assertIn('ACTION_REVIEW end group=%s segments=%d releases=%d contacts=%d worst_m=%.4f', main)
+
+    def test_measurement_is_shared_with_the_kick_gate(self):
+        # One definition of the contact gap, used by the review and by nothing else ad hoc.
+        self.assertEqual(self.MAIN_C_TEXT.count("static float drawnContactGap("), 1)
+        self.assertIn("drawnContactGap(&as[9], p, ballDrawPos", self.MAIN_C_TEXT)
+
+    def test_workflow_runs_every_group_and_enforces_the_limit(self):
+        workflow = self.WORKFLOW.read_text()
+        job = workflow.split("  action-review:", 1)[1]
+        self.assertIn("group: [kick, catch, pickup]", job)
+        self.assertIn("--action-review ${{ matrix.group }}", job)
+        self.assertIn("MOTION FAIL", job)
+        self.assertIn("over the", job)          # the gate message
+        self.assertIn("--release-time", job)    # previews are anchored on the release
+
+    def test_doc_states_the_groups_and_the_open_item(self):
+        doc = MOTION_DOC.read_text()
+        self.assertIn("### Per-action A/B captures", doc)
+        self.assertIn("--action-review <group>", doc)
+        for group in ("`kick`", "`catch`", "`pickup`"):
+            self.assertIn(group, doc)
+        self.assertIn("result=above_target", doc)
+        self.assertIn("0.2026 m and 0.2437 m", doc)
+
+    def test_headless_gate_is_wired_into_the_model_test(self):
+        tool = (GAME / "tools/motion_headless.c").read_text()
+        self.assertIn("validate_release_contacts()", tool)
+        self.assertIn("release_contact action=%s limb=%s frame=%d min_gap_m=%.4f", tool)
+
+
 class MatcherCostDocs(unittest.TestCase):
     """#778 S4: matcher cost has to stay separable from frame time."""
 

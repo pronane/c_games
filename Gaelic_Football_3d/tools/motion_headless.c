@@ -58,6 +58,7 @@ static int load_model_animation(const char *path)
     for (int k = 0; k < C_REQUIRED; ++k) if (clipIdx[k] < 0) return 0;
     applyMeshyActions();
     boneFootL = findBone("foot_l"); boneFootR = findBone("foot_r");
+    boneToeL = findBone("ball_l"); boneToeR = findBone("ball_r");
     boneHandL = findBone("hand_l"); boneHandR = findBone("hand_r"); boneHead = findBone("head");
     bonePelvis = findBone("pelvis");
     if (boneFootL < 0 || boneFootR < 0 || boneHandL < 0 || boneHandR < 0 || boneHead < 0 || bonePelvis < 0) return 0;
@@ -258,6 +259,106 @@ static int validate_action(int act, float dt)
       if (fabsf(releaseClipOrdinary - actionMeta[act].contact) > tolerance &&
           fabsf(releaseClip - actionMeta[act].contact) > tolerance) return 0; }
     return 1;
+}
+
+/* #778 S5: one numeric gate per action group. The recordings show the moment;
+ * this measures it without a renderer: every frame of the window, pose the clip
+ * the frontend would draw and ask how far the striking limb is from the ball the
+ * frontend would draw there. Both the closest approach and the value on the
+ * release tick are reported, because a placed ball is static while the boot is
+ * still travelling - the release tick alone is a sampling question, the closest
+ * approach is the hand-off question. The pose is the raw clip (no torso shaping,
+ * no contact IK), so this is a bone proxy; the rendered capture keeps its own
+ * 0.20 m gate on the frames it actually draws. */
+static float releaseContactGap(int act, int handLimb, int *releaseFrame, float *releaseGap, float dt)
+{
+    GameState with, saved; GameInput input = {0}; AnimState slot = {0}, drawn;
+    int who, frames = 90;
+    float minGap = 99.0f, preGap = -1.0f;
+    *releaseFrame = -1; *releaseGap = -1.0f;
+    game_init(&with); with.enforce_three_v_three = 0; who = with.ball_player;
+    if (act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT || act == GAME_ACT_GROUND_KICK) {
+        with.restart_pending = 1;
+        with.restart_type = act == GAME_ACT_FREE_KICK ? GAME_RESTART_FREE :
+                            act == GAME_ACT_KICKOUT ? GAME_RESTART_KICKOUT : GAME_RESTART_PENALTY;
+        with.ball_team = 0; with.ball_player = who;
+    }
+    for (int i = 0; i < GAME_TEAM_SIZE; ++i) { with.players[1][i].x = 130; with.players[1][i].z = 75; }
+    with.on_release = count_release; releaseCount = 0;
+    slot.clip = C_RUN_BALL; slot.t = .2f;
+    for (int i = 0; i < frames; ++i) {
+        int releasedBefore = releaseCount;
+        GamePlayer *p;
+        int clip; float t, gap;
+        memset(&input, 0, sizeof input);
+        if (i == 0) action_input(act, &input);
+        game_update(&with, input, dt);
+        p = &with.players[0][who];
+        if (p->action != act && *releaseFrame >= 0) break;   /* the action is over */
+        if (with.ball_team != 0 || with.ball_player != who) {  /* ball in flight: nothing left to carry */
+            if (*releaseFrame < 0 && releaseCount > releasedBefore) { *releaseFrame = i; *releaseGap = preGap; }
+            if (*releaseFrame >= 0) break;
+            continue;
+        }
+        clip = p->action == act ? ACTION_CLIPS[act].clip : C_RUN_BALL;
+        t = p->action == act ? ACTION_CLIPS[act].start + p->action_time * ACTION_CLIPS[act].rate : 0.0f;
+        matchAction(&slot, p, 1, &clip, &t);
+        slot.clip = clip; slot.t = t;
+        memset(&drawn, 0, sizeof drawn);
+        sampleClip(clip, t, drawn.pose);
+        drawn.poseValid = 1; drawn.yawInit = 1; drawn.blend = 1.0f;
+        drawn.bodyYaw = yawOf(p->facing_x, p->facing_z); drawn.speed = 0.0f;
+        /* carriedBall() reads the frontend globals: mirror this state in for the
+         * call, then put the real ones back. */
+        saved = game; game = with;
+        as[who] = drawn;
+        {
+            Vector3 ball = carriedBall(0, who);
+            game = saved;
+            gap = drawnContactGap(&drawn, p, ball, handLimb);
+        }
+        if (gap < 0.0f) continue;
+        if (gap < minGap) minGap = gap;
+        preGap = gap;
+    }
+    return minGap < 99.0f ? minGap : -1.0f;
+}
+
+/* The target for every group is 0.20 m. Two placed-ball kicks do not meet it
+ * today: the ball is drawn where the contact bone sat at contact, and that bone
+ * is an ankle standing ~0.15 m above a ball resting on the deck, so the closest
+ * the drawn boot gets is 0.20-0.24 m. They are held at their measured value
+ * instead of being waved through by a wider target, and are called out in
+ * MOTION_MATCHING.md as an open item - moving the drawn ball is a visible
+ * presentation change and needs the owner, not a quiet threshold bump. */
+static float releaseContactCeiling(int act)
+{
+    return (act == GAME_ACT_KICKOUT || act == GAME_ACT_GROUND_KICK) ? 0.25f : 0.200f;
+}
+
+static int validate_release_contact(int act, float dt)
+{
+    int releaseFrame; float releaseGap;
+    float minGap = releaseContactGap(act, act == GAME_ACT_HANDPASS, &releaseFrame, &releaseGap, dt);
+    float ceiling = releaseContactCeiling(act);
+    int ok = minGap >= 0.0f && minGap <= ceiling && releaseFrame >= 0;
+    printf("release_contact action=%s limb=%s frame=%d min_gap_m=%.4f release_gap_m=%.4f "
+           "target=%.3f ceiling=%.3f result=%s\n",
+           action_label(act), act == GAME_ACT_HANDPASS ? "hand" : "foot", releaseFrame,
+           minGap, releaseGap, 0.200f, ceiling, ok ? (minGap <= 0.200f ? "ok" : "above_target") : "over");
+    return ok;
+}
+
+/* Every releasing action is measured, even when an earlier one is over the
+ * limit: a gate that stops at the first failure hides the rest of the table. */
+static int validate_release_contacts(void)
+{
+    static const int actions[] = { GAME_ACT_HANDPASS, GAME_ACT_KICK, GAME_ACT_FREE_KICK,
+                                   GAME_ACT_KICKOUT, GAME_ACT_GROUND_KICK };
+    int ok = 1;
+    for (size_t i = 0; i < sizeof actions / sizeof actions[0]; ++i)
+        if (!validate_release_contact(actions[i], 1.f / 30.f)) ok = 0;
+    return ok;
 }
 
 typedef struct {
@@ -2232,6 +2333,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_FREE_KICK, 1.f/60.f) || !validate_action(GAME_ACT_FREE_KICK, 1.f/30.f) ||
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
+        !validate_release_contacts() ||
         !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;

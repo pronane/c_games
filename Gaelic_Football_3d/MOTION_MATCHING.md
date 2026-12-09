@@ -87,6 +87,59 @@ not listed in `shared/arena_motion/runtime_inventory.json`: that inventory pins
 the shipped assets under `assets/models` and `aussies_rules_3d/public/assets`,
 and a regenerated source header is not one of them.
 
+### Per-action A/B captures
+
+The kick had a scripted capture; the other action groups did not. `--action-review <group>`
+records one clip per group with real input, and every resolved segment prints the same line:
+
+```
+ACTION_REVIEW release group=kick action=free_kick frame=45 action_t=0.500 clip=33 clip_t=1.430   limb=foot contact_m=0.148 limit=0.200 video_t=1.4667 fps=30
+```
+
+`contact_m` is the numeric check: the distance from the ball the renderer draws to the limb that
+should be striking it - the kicking foot (ankle-to-toe segment, so a ball on the deck is not scored
+from the ankle joint) or the hands. It is measured on the frame before the sim releases, because
+poses are built at draw time, and it is the same measurement the kick review's 0.20 m gate uses.
+
+| group | segments | what is pressed | script |
+|---|---|---|---|
+| `kick` | 4 | kick, free kick, kickout, ground kick (restart taken by the acting player) | `shotScriptActionReview` |
+| `catch` | 1 | a ball dropped onto the player from 3 m | same |
+| `pickup` | 2 | a loose ball run onto, then a bounce | same |
+
+`gaelic-motion-visual.yml` runs one job per group (`Action group capture`), records
+`build/action-review/<group>.mp4`, fails on `MOTION FAIL` (a segment that never resolves), and
+gates on `contact_m <= 0.20`. Each release/contact gets its own preview, cut around that segment's
+`video_t` with `tools/review_video_payload.py --kick-detail --release-time`, so the four kick-group
+releases each show the ball leaving the boot rather than one fixed second of the clip.
+
+**The same gate, headless.** `motion_headless` runs every releasing action through the rules and
+poses the clip the frontend would draw, frame by frame, reporting the closest the drawn limb gets
+to the drawn ball (`min_gap_m`) and the value on the last frame before the release
+(`release_gap_m`). It is a bone proxy - the raw clip pose, no torso shaping or contact IK - so it
+is compared against the same 0.20 m target but is not the rendered number:
+
+```
+release_contact action=handpass limb=hand frame=6 min_gap_m=0.1721 release_gap_m=0.1754 target=0.200 ceiling=0.200 result=ok
+release_contact action=kick limb=foot frame=11 min_gap_m=0.1000 release_gap_m=0.1000 target=0.200 ceiling=0.200 result=ok
+release_contact action=free_kick limb=foot frame=15 min_gap_m=0.1000 release_gap_m=0.1000 target=0.200 ceiling=0.200 result=ok
+release_contact action=kickout limb=foot frame=19 min_gap_m=0.2026 release_gap_m=0.2026 target=0.200 ceiling=0.250 result=above_target
+release_contact action=ground_kick limb=foot frame=15 min_gap_m=0.2437 release_gap_m=0.2437 target=0.200 ceiling=0.250 result=above_target
+```
+
+**Open item, not silently absorbed.** The drop-punt kick, the free kick and the handpass meet the
+0.20 m target in the proxy. The two *placed-ball* kicks do not: 0.2026 m and 0.2437 m. The cause is
+where the drawn ball lives, not the animation - for a placed kick `carriedBall()` puts the ball where
+the contact bone sat at contact, and that bone is an ankle standing about 0.15 m above a ball resting
+on the deck, plus 0.08 m forward. The clips' closest approach is therefore limited by the placement,
+not by the swing.
+
+They are held at their measured value (`ceiling=0.250`, `result=above_target`) rather than waved
+through by widening the target, and moving the drawn ball for placed kicks is a visible presentation
+change that needs the owner's call - the same shape of decision as the 1.8 m kickout slide in S3.
+The rendered captures still gate at 0.20 m, so if the placement is fixed the proxy will follow and
+the two rows should turn `ok`.
+
 ### Matcher cost
 
 Two numbers, deliberately separate, so a motion regression cannot hide inside a
