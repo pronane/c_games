@@ -1,6 +1,7 @@
 /** Ball physics for an oval Sherrin-style football. */
 import { BallState, FIELD } from '../rules/types';
 import { isOutOfBounds } from '../rules/field';
+import { AUSSIE_BALL_PARAMS, SportsBallState, sportsBallStep } from './sharedBall';
 
 export const BALL_RADIUS = 0.15;
 const GRAVITY = 9.81;
@@ -8,6 +9,34 @@ const AIR_DRAG = 0.06;
 const BOUNCE_RESTITUTION = 0.52;
 const GROUND_FRICTION = 0.8;
 const ROLL_FRICTION = 1.4; // per-second decay of rolling speed
+
+/**
+ * Which ball model the rules engine is stepped with (#781 S3).
+ *
+ * `legacy` is the integrator this file has always had. `shared` is the one in
+ * `shared/sports_core/ball_physics.c`, transcribed in `./sharedBall.ts` and
+ * proven frame-for-frame against the recorded C vectors. They are not
+ * interchangeable in effect: the shared model integrates with the average of
+ * pre- and post-impulse velocity rather than explicit Euler, solves the ground
+ * contact inside the step instead of at frame boundaries, and curves spin
+ * perpendicular to travel instead of always towards +z. Over a long kick that
+ * moves where the ball comes to rest by a few metres, so switching it is a
+ * gameplay decision rather than a refactor — see BALL_PHYSICS.md.
+ *
+ * One entry point (`stepBall`) so the rules engine never knows which model it is
+ * downstream of; the legacy integrator is deleted in the slice that flips this.
+ */
+export type BallModel = 'legacy' | 'shared';
+
+let ballModel: BallModel = 'legacy';
+
+export function activeBallModel(): BallModel {
+  return ballModel;
+}
+
+export function setBallModel(model: BallModel): void {
+  ballModel = model;
+}
 
 export interface BallStepResult {
   /** Previous position (for line-crossing detection). */
@@ -44,39 +73,10 @@ export function stepBall(ball: BallState, dt: number, rng: () => number = Math.r
     return res;
   }
 
-  // aerodynamics: drag opposes velocity, slight magnus from spin
-  const speed = Math.hypot(ball.vx, ball.vy, ball.vz);
-  const drag = AIR_DRAG * speed;
-  if (speed > 0.001) {
-    ball.vx -= (ball.vx / speed) * drag * dt;
-    ball.vy -= (ball.vy / speed) * drag * dt;
-    ball.vz -= (ball.vz / speed) * drag * dt;
-  }
-  // spin curves the ball in flight (drop punt swings)
-  ball.vz += ball.spin * dt * 1.4;
-  ball.spin *= 1 - 0.35 * dt;
-
-  ball.vy -= GRAVITY * dt;
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
-  ball.z += ball.vz * dt;
-
-  // ground bounce
-  if (ball.y <= BALL_RADIUS && ball.vy < 0) {
-    ball.y = BALL_RADIUS;
-    ball.vy = -ball.vy * BOUNCE_RESTITUTION * (0.85 + rng() * 0.3);
-    ball.vx *= GROUND_FRICTION;
-    ball.vz *= GROUND_FRICTION;
-    ball.spin *= 0.6;
-    if (Math.abs(ball.vy) < 0.6) ball.vy = 0;
-    res.bounced = true;
-  } else if (ball.y <= BALL_RADIUS + 0.02 && Math.abs(ball.vy) < 0.3) {
-    // rolling on the ground: apply rolling friction
-    const f = Math.max(0, 1 - ROLL_FRICTION * dt);
-    ball.vx *= f;
-    ball.vz *= f;
-    ball.y = BALL_RADIUS;
-    ball.vy = 0;
+  if (ballModel === 'shared') {
+    stepFlightShared(ball, dt, rng, res);
+  } else {
+    stepFlightLegacy(ball, dt, rng, res);
   }
 
   // post collisions (padded posts sit on the goal line, loaded from validated FIELD data)
@@ -113,6 +113,87 @@ export function stepBall(ball: BallState, dt: number, rng: () => number = Math.r
   }
 
   return res;
+}
+
+/**
+ * The integrator this file shipped: explicit Euler, spin always towards +z,
+ * ground contact at frame boundaries. Kept verbatim until the shared model is
+ * chosen, so the A/B in tests/ballModelAb.spec.ts compares against the real
+ * thing rather than a remembered approximation.
+ */
+function stepFlightLegacy(ball: BallState, dt: number, rng: () => number, res: BallStepResult): void {
+  // aerodynamics: drag opposes velocity, slight magnus from spin
+  const speed = Math.hypot(ball.vx, ball.vy, ball.vz);
+  const drag = AIR_DRAG * speed;
+  if (speed > 0.001) {
+    ball.vx -= (ball.vx / speed) * drag * dt;
+    ball.vy -= (ball.vy / speed) * drag * dt;
+    ball.vz -= (ball.vz / speed) * drag * dt;
+  }
+  // spin curves the ball in flight (drop punt swings)
+  ball.vz += ball.spin * dt * 1.4;
+  ball.spin *= 1 - 0.35 * dt;
+
+  ball.vy -= GRAVITY * dt;
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+  ball.z += ball.vz * dt;
+
+  // ground bounce
+  if (ball.y <= BALL_RADIUS && ball.vy < 0) {
+    ball.y = BALL_RADIUS;
+    ball.vy = -ball.vy * BOUNCE_RESTITUTION * (0.85 + rng() * 0.3);
+    ball.vx *= GROUND_FRICTION;
+    ball.vz *= GROUND_FRICTION;
+    ball.spin *= 0.6;
+    if (Math.abs(ball.vy) < 0.6) ball.vy = 0;
+    res.bounced = true;
+  } else if (ball.y <= BALL_RADIUS + 0.02 && Math.abs(ball.vy) < 0.3) {
+    // rolling on the ground: apply rolling friction
+    const f = Math.max(0, 1 - ROLL_FRICTION * dt);
+    ball.vx *= f;
+    ball.vz *= f;
+    ball.y = BALL_RADIUS;
+    ball.vy = 0;
+  }
+}
+
+/**
+ * The shared model from shared/sports_core (#781), transcribed in ./sharedBall.ts.
+ *
+ * The Aussie ball state has no explicit "in flight" flag, so it is derived from
+ * the same condition the legacy integrator used to enter its rolling branch: on
+ * the ground and not moving vertically means rolling, and the shared step's
+ * rolling branch then applies the identical decay.
+ */
+function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: BallStepResult): void {
+  const rolling = ball.y <= BALL_RADIUS + 0.02 && Math.abs(ball.vy) < 0.3;
+  const state: SportsBallState = {
+    x: Math.fround(ball.x),
+    y: Math.fround(ball.y),
+    z: Math.fround(ball.z),
+    vx: Math.fround(ball.vx),
+    vy: Math.fround(ball.vy),
+    vz: Math.fround(ball.vz),
+    spin: Math.fround(ball.spin),
+    inFlight: !rolling,
+  };
+  // The model never draws randomness itself; the match RNG supplies the sample.
+  // Sampled only when bounce variation is switched on, which is the convention
+  // Gaelic uses, so a parameter set with deterministic bounces consumes no
+  // randomness at all and replays identically from the same seed.
+  const rng01 = AUSSIE_BALL_PARAMS.bounceVariation > 0 ? rng() : 0.5;
+  const result = sportsBallStep(state, AUSSIE_BALL_PARAMS, 0, Math.fround(dt), rng01);
+  ball.x = state.x;
+  ball.y = state.y;
+  ball.z = state.z;
+  ball.vx = state.vx;
+  ball.vy = state.vy;
+  ball.vz = state.vz;
+  ball.spin = state.spin;
+  // A bounce ends the flight, exactly as the legacy flag did: the rules engine
+  // clears kickDistance and stops allowing a mark.
+  if (result.bounced) res.bounced = true;
 }
 
 /** Launch a kicked ball from a position toward a target with power 0..1. */

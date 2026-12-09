@@ -1,8 +1,9 @@
 # Aussie Rules oval Sherrin (#781), expressed in the shared parameter set from
 # the TS model that shipped in aussies_rules_3d/src/sim/ball.ts. This is the
-# target the port (S3) has to reproduce, not a claim that the feel is identical
-# yet: the TS model's drag was linear, this one is quadratic, so the numbers are
-# fitted rather than translated.
+# target the port (S3) has to reproduce. S3 landed the port: see
+# aussies_rules_3d/src/sim/sharedBall.ts and BALL_PHYSICS.md. The shipped game
+# still runs its own integrator until the ground-behaviour decision in that
+# document is taken, so these numbers describe the model, not the current feel.
 
 gravity = 9.81
 radius = 0.15
