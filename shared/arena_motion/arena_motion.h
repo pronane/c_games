@@ -40,19 +40,32 @@ typedef struct {
     float feature[AM_DIMENSIONS];
 } AMQuery;
 
+/* Initialize caller-owned storage, clearing rows and setting default weights;
+ * a NULL pointer is a no-op. Reinitializing discards all existing rows. */
 void am_init(AMDatabase *db);
+/* Copy one row into the database. Returns 1 on success, 0 on invalid input or
+ * capacity exhaustion. IDs and time must be nonnegative; time and features
+ * must be finite. Success invalidates finalization; failure leaves db intact. */
 int am_add(AMDatabase *db, const AMRow *row);
+/* Compute per-dimension normalization scales for a nonempty database.
+ * Returns 1 on success. Returns 0 for invalid input, weights or scales; a
+ * failure after validation begins can clear ready and modify some scales. */
 int am_finalize(AMDatabase *db);
 /* Returns an index or -1; equal costs resolve in insertion order. All specified
  * filters are hard constraints. No game simulation or renderer state is touched. */
 int am_search(const AMDatabase *db, const AMQuery *query);
-/* Optional pure predicate for additional candidate constraints, e.g. an
- * action whose remaining wind-up fits an authoritative deadline. */
+/* Optional predicate for additional candidate constraints; nonzero accepts the
+ * row. The row pointer is borrowed for the call and must not be mutated. A
+ * NULL predicate accepts every candidate that passes the query filters. The
+ * caller must synchronize any predicate context used across threads. */
 typedef int (*AMRowPredicate)(const AMRow *row, void *context);
 int am_search_if(const AMDatabase *db, const AMQuery *query, AMRowPredicate predicate, void *context);
+/* Initialize features to zero and all four filters to AM_ANY; NULL is a no-op. */
 void am_query_init(AMQuery *query);
 /* Foot positions/velocities in the first 8 values; root velocity, yaw rate,
- * damped-pursuit future positions/facings, then time to contact. */
+ * damped-pursuit future positions/facings, then time to contact. Inputs must
+ * be finite and time_to_contact nonnegative. Returns 1 on success, 0 on
+ * invalid or nonfinite result; out may have been modified on failure. */
 int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
                       float vx, float vz, float yaw_rate,
                       float desired_vx, float desired_vz, float desired_yaw_rate,
