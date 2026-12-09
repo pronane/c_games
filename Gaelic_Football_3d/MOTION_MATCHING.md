@@ -87,6 +87,47 @@ not listed in `shared/arena_motion/runtime_inventory.json`: that inventory pins
 the shipped assets under `assets/models` and `aussies_rules_3d/public/assets`,
 and a regenerated source header is not one of them.
 
+### Matcher cost
+
+Two numbers, deliberately separate, so a motion regression cannot hide inside a
+rendering one.
+
+**Matcher-only, headless, no renderer.** `motion_headless` runs 30 players doing
+one trajectory gait search and one guarded action entry each, 1200 iterations:
+
+```
+synthetic_search=30_gait_plus_30_guarded_action iterations=1200 ms_per_iteration=0.0280 median_ms=0.0275 p95_ms=0.0336 gait_hits=36000 action_selected=36000
+```
+
+That is about 1 microsecond per player per iteration: 0.03 ms of a 16.7 ms frame
+at 60 Hz, and it is the worst case, because a real frame only searches an action
+when one starts. Median and p95 are reported next to the mean so a scheduler
+hiccup cannot pass as a regression.
+
+Before/after this change, three runs each on the same workload (identical
+sources, the only difference being whether the probe samples per iteration):
+
+| build | `ms_per_iteration` |
+|---|---|
+| before (mean only) | 0.0281, 0.0282, 0.0286 |
+| after (mean, per-iteration samples) | 0.0280, 0.0277, 0.0281 |
+
+So the extra `clock()` pairs cost nothing measurable once the overhead of a
+`clock()` pair is measured (200 empty pairs) and subtracted from each sample;
+without that subtraction the mean drifted up by about 6%, which is why it is
+there.
+
+**30-player scene, `--bench`.** `--bench N` prints
+`BENCH tier=… quality=… skin=… frame=… update=… skin=… world=… gpu+swap=… chars=… match=…`,
+where `match=` is the time the 30 players spent inside `matchAction()` in one
+frame, averaged over the measured frames (the off-screen skip happens after the
+matcher, so every player is counted). With `GF_BENCH_EVIDENCE=1` each frame also
+emits `BENCH_MATCH frame,match_ms`; `docs/architecture/baselines/gaelic_frontend.py`
+folds it into `summary.json` as `ms.match.{median,p95}` and writes `match.csv`
+next to `timing.csv`, so the frontend-baseline workflow records matcher cost
+alongside frame time. Logs that predate `BENCH_MATCH` still extract; a partial
+column is rejected.
+
 ### Support-foot hold (presentation only, `GF_NO_CONTACT_IK`)
 
 That offset moves the whole drawn body while the pose itself is in-place, so the

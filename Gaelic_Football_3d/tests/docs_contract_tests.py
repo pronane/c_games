@@ -58,6 +58,32 @@ class ActionPathDocs(unittest.TestCase):
         runtime_inventory.verify(ROOT, json.loads(INVENTORY.read_text())["assets"])
 
 
+class MatcherCostDocs(unittest.TestCase):
+    """#778 S4: matcher cost has to stay separable from frame time."""
+
+    MAIN_C_TEXT = MAIN_C.read_text()
+
+    def test_bench_reports_matcher_cost(self):
+        main = self.MAIN_C_TEXT
+        self.assertIn("match=%.3f", main)
+        self.assertIn("BENCH_MATCH %d,%.6f", main)
+
+    def test_evidence_line_is_documented(self):
+        doc = MOTION_DOC.read_text()
+        self.assertIn("BENCH_MATCH", doc)
+        self.assertIn("ms.match", doc)
+
+    def test_headless_benchmark_reports_quantiles(self):
+        tool = (GAME / "tools/motion_headless.c").read_text()
+        self.assertIn("median_ms=%.4f p95_ms=%.4f", tool)
+        self.assertIn("median_ms=", MOTION_DOC.read_text())
+
+    def test_extractor_folds_matcher_column_into_summary(self):
+        extractor = (ROOT / "docs/architecture/baselines/gaelic_frontend.py").read_text()
+        self.assertIn("BENCH_MATCH", extractor)
+        self.assertIn("summary['ms']['match']", extractor)
+
+
 class ContactIkDocs(unittest.TestCase):
     """The support-foot hold changes what is drawn, so its toggle and its numbers
     have to stay tied to the code (#778 S3)."""
