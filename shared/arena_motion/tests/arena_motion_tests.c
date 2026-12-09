@@ -56,6 +56,41 @@ static void matching(void)
     r.action = AM_ANY; assert(!am_add(&db, &r));
 }
 
+static int match_clip(const AMRow *row, void *context)
+{
+    return row->clip == *(const int *)context;
+}
+
+/* Verify the documented lifecycle and borrowed-predicate behavior. */
+static void database_contract(void)
+{
+    AMRow row = {0}; AMQuery query; int clip = 7;
+    float old_scale;
+    am_init(NULL); am_query_init(NULL);
+    am_init(&db);
+    assert(!am_finalize(&db));
+    row.clip = clip;
+    assert(am_add(&db, &row));
+    row.clip = 9; /* add copied the caller's row */
+    assert(am_finalize(&db));
+    am_query_init(&query);
+    assert(query.clip == AM_ANY && query.category == AM_ANY &&
+           query.ball == AM_ANY && query.action == AM_ANY);
+    assert(am_search_if(&db, &query, match_clip, &clip) == 0);
+    clip = 9;
+    assert(am_search_if(&db, &query, match_clip, &clip) == -1);
+    assert(am_search_if(&db, &query, NULL, NULL) == 0);
+    row.feature[0] = NAN;
+    assert(!am_add(&db, &row));
+    assert(db.count == 1 && db.ready && db.rows[0].clip == 7);
+    old_scale = db.scale[0];
+    db.weight[1] = -1;
+    assert(!am_finalize(&db));
+    assert(!db.ready && db.scale[0] == old_scale);
+    am_init(&db);
+    assert(db.count == 0 && !db.ready);
+}
+
 static void timing(void)
 {
     float t = -1;
@@ -435,4 +470,4 @@ static void clip_trajectory_extraction(void)
     assert(!am_build_clip_features(full, foot, ip_x, ip_z, NULL, 4, 0, 30.0f, 0, -0.1f, &authored));
 }
 
-int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }
+int main(void) { action_step_events(); features(); matching(); database_contract(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }
