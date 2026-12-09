@@ -128,6 +128,21 @@ next to `timing.csv`, so the frontend-baseline workflow records matcher cost
 alongside frame time. Logs that predate `BENCH_MATCH` still extract; a partial
 column is rejected.
 
+First recorded CI run (`Gaelic frontend baseline`, run 48251887978, PR #798:
+600 frames, 1280x720, software GL, CPU skin, quality 0, 30 players):
+
+| case | `match` median | `match` p95 | `frame` median |
+|---|---|---|---|
+| render (drawn) | 0.0019 ms | 0.0029 ms | 178.4 ms |
+| clock (`--bench-nodraw --bench-skip 3`) | 0.0 ms | 0.0 ms | 0.60 ms |
+
+Two things to read from that. On a normal frame the matcher costs about 2
+microseconds across all 30 players, roughly 0.01 % of a 60 Hz budget — a frame
+only searches an action when one starts, which is why this is 15x cheaper than
+the synthetic every-player search above. And the clock case, which skips the
+draw, reports exactly 0, so the column really is scoped to the drawn scene and
+cannot silently absorb simulation work.
+
 ### Support-foot hold (presentation only, `GF_NO_CONTACT_IK`)
 
 That offset moves the whole drawn body while the pose itself is in-place, so the
