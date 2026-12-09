@@ -211,3 +211,69 @@ The bounce column is the interesting one: it does not change where the kick
 lands, it changes what happens afterwards — 33 m of skips and roll on a firm
 pitch, which is the difference between a ball a defender can settle under and a
 ball that runs away from everybody.
+
+## S3: the Aussie adapter, and a defect the port exposed
+
+Aussie rules ran its own integrator in `aussies_rules_3d/src/sim/ball.ts`. S3 is
+that game consuming the same core as Gaelic. `src/sim/sharedBall.ts` is the
+transcription — every operation rounded to binary32, no invented step — and
+`tests/sharedBallVectors.spec.ts` runs all twelve recorded cases in vitest and
+requires **all 600 frames to match exactly**. Not "close enough for a game":
+identical, the same standard `test_ball_physics_vectors.py` is held to. So the
+claim that both adapters consume the same core is a test, not an assertion.
+
+`stepBall()` remains the single entry point the rules engine calls.
+`activeBallModel()` reports which integrator is behind it, and it is `legacy`
+until the decision below is taken — the shipped game is unchanged, and the
+396-test Aussie suite plus the deterministic match baseline still pass.
+
+### What switching would change
+
+`tests/ballModelAb.spec.ts` measures it. Straight kick and handball from the
+goal square, 60 Hz:
+
+| | first touch (legacy → shared) | rest (legacy → shared) |
+|---|---|---|
+| kick 0.4 | 37.54 → 37.89 m | 64.47 → 68.87 m |
+| kick 1.0 | 71.63 → 71.98 m | 118.09 → 117.00 m |
+| handball 0.4 | 8.58 → 8.58 m | 14.81 → 19.54 m |
+| handball 1.0 | 17.40 → 17.73 m | 30.05 → 38.14 m |
+
+The flight barely moves — at most 0.36 m to first contact over those kicks. The
+two integrators are solving the same equations; Euler versus the average of
+pre- and post-impulse velocity is a 0.1% difference at 60 Hz, and spin, which is
+what genuinely differs (perpendicular to travel instead of always towards +z),
+is small on a straight kick.
+
+The rest position is another matter, and it is not integration error. **The
+shipped integrator's ground bounce fires on every frame the ball spends on the
+ground.** Gravity puts `vy` below zero each frame, `ball.y <= BALL_RADIUS` holds,
+so the bounce branch runs again and multiplies `vx` and `vz` by
+`GROUND_FRICTION = 0.8` *per frame*. The rolling branch underneath it is
+unreachable for any ball that has already landed. Measured on a ball rolling at
+10 m/s:
+
+| | speed decay | frames to 0.5 m/s |
+|---|---|---|
+| legacy | 0.799 per frame | 14 (0.23 s) |
+| shared | 0.977 per frame (1.4/s) | 127 (2.1 s) |
+
+That is why handballs finish ~30% further under the shared model: they always
+travelled that far, they just used to stop dead on the first frame of contact.
+The same defect is behind the bounce counter reading 27 on a single kick — the
+rules engine's `onBallBounced()` is called on every resting frame, clearing
+`kickDistance` each time.
+
+This is a real finding, not a preference: a ball that stops 0.23 s after it lands
+is not what anyone would describe as Aussie rules. But it also means the ground
+game changes — balls run, players have to chase — so it is a gameplay decision,
+which is why the default is unchanged and the A/B exists.
+
+### Still to do before Aussie ships it
+
+- The owner's decision on the ground behaviour above, with a match capture
+  rather than a table, since chase behaviour is what it changes.
+- `predictDrop()` still applies its own `1 - min(0.18, 0.06t)` drag fudge for
+  the AI to aim at. It should ask the shared model for the trajectory instead.
+- The oval itself: axis ratio and tumble-dependent bounce are still not in the
+  model. That is #694 (ball geometry) territory, and S3 only needs the sphere.
