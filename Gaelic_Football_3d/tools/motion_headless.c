@@ -261,6 +261,62 @@ static int validate_action(int act, float dt)
     return 1;
 }
 
+/* #778 S5: the recorded scenarios have to actually resolve, and that can be
+ * checked without a renderer. This mirrors the setup shotScriptActionReview()
+ * uses for catch and pickup - the kick group is already covered by
+ * validate_action() above - so a scenario that stops triggering fails here
+ * instead of quietly recording an empty clip. */
+static int validate_action_review_fixtures(void)
+{
+    int catchStarts = 0, pickupStarts = 0, bounceStarts = 0;
+    {   /* catch: a ball dropped from 3 m, the player goes up for it */
+        GameState g; GameInput in = {0};
+        game_init(&g); g.enforce_three_v_three = 0;
+        for (int i = 0; i < GAME_TEAM_SIZE; ++i) { g.players[1][i].x = 130; g.players[1][i].z = 75; }
+        game_select_player(&g, 9);
+        g.ball_team = -1; g.ball_player = -1;
+        g.ball.x = g.players[0][9].x + 0.5f; g.ball.z = g.players[0][9].z;
+        g.ball.height = 3.0f; g.ball.velocity_y = -3.0f; g.ball.in_flight = 1;
+        g.last_touch_team = 1; g.last_release_team = 1; g.last_release_player = 3;
+        for (int f = 0; f < 90; ++f) {
+            memset(&in, 0, sizeof in);
+            if (f == 0) in.high_field = 1;
+            game_update(&g, in, 1.f / 30.f);
+            if (g.players[0][9].action == GAME_ACT_CATCH) ++catchStarts;
+        }
+    }
+    {   /* pickup: a loose ball four metres ahead, then a bounce */
+        GameState g; GameInput in = {0};
+        int hadBall = 0;
+        game_init(&g); g.enforce_three_v_three = 0;
+        for (int i = 0; i < GAME_TEAM_SIZE; ++i) { g.players[1][i].x = 130; g.players[1][i].z = 75; }
+        game_select_player(&g, 9);
+        g.players[0][9].facing_x = 1.0f; g.players[0][9].facing_z = 0.0f;
+        g.ball_team = -1; g.ball_player = -1;
+        g.ball.x = g.players[0][9].x + 4.0f; g.ball.z = g.players[0][9].z;
+        g.ball.height = GAME_BALL_REST; g.ball.in_flight = 0;
+        g.ball.velocity_x = g.ball.velocity_z = g.ball.velocity_y = 0.0f;
+        g.pickup_delay = 0.0f; g.last_release_team = -1;
+        for (int f = 0; f < 180; ++f) {
+            memset(&in, 0, sizeof in);
+            if (f < 60) in.move_x = 0.55f;
+            if (f >= 20 && f <= 40) in.pickup = 1;   /* the capture presses this too */
+            if (f == 90) in.bounce = 1;
+            game_update(&g, in, 1.f / 30.f);
+            if (g.players[0][9].action == GAME_ACT_PICKUP) ++pickupStarts;
+            if (g.players[0][9].action == GAME_ACT_BOUNCE) ++bounceStarts;
+            if (g.ball_team == 0 && g.ball_player == 9) hadBall = 1;
+            if (getenv("GF_FIXTURE_TRACE") && f % 15 == 0)
+                printf("fixture_trace f=%d px=%.2f pz=%.2f action=%d ball=(%.2f,%.2f,%.2f) team=%d player=%d delay=%.2f\n",
+                       f, g.players[0][9].x, g.players[0][9].z, g.players[0][9].action,
+                       g.ball.x, g.ball.height, g.ball.z, g.ball_team, g.ball_player, g.pickup_delay);
+        }
+        (void)hadBall;
+    }
+    printf("action_review_fixture catch=%d pickup=%d bounce=%d\n", catchStarts, pickupStarts, bounceStarts);
+    return catchStarts > 0 && pickupStarts > 0 && bounceStarts > 0;
+}
+
 /* #778 S5: one numeric gate per action group. The recordings show the moment;
  * this measures it without a renderer: every frame of the window, pose the clip
  * the frontend would draw and ask how far the striking limb is from the ball the
@@ -322,18 +378,6 @@ static float releaseContactGap(int act, int handLimb, int *releaseFrame, float *
         preGap = gap;
     }
     return minGap < 99.0f ? minGap : -1.0f;
-}
-
-/* The target for every group is 0.20 m. Two placed-ball kicks do not meet it
- * today: the ball is drawn where the contact bone sat at contact, and that bone
- * is an ankle standing ~0.15 m above a ball resting on the deck, so the closest
- * the drawn boot gets is 0.20-0.24 m. They are held at their measured value
- * instead of being waved through by a wider target, and are called out in
- * MOTION_MATCHING.md as an open item - moving the drawn ball is a visible
- * presentation change and needs the owner, not a quiet threshold bump. */
-static float releaseContactCeiling(int act)
-{
-    return (act == GAME_ACT_KICKOUT || act == GAME_ACT_GROUND_KICK) ? 0.25f : 0.200f;
 }
 
 static int validate_release_contact(int act, float dt)
@@ -2333,7 +2377,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_FREE_KICK, 1.f/60.f) || !validate_action(GAME_ACT_FREE_KICK, 1.f/30.f) ||
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
-        !validate_release_contacts() ||
+        !validate_release_contacts() || !validate_action_review_fixtures() ||
         !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;

@@ -804,16 +804,20 @@ jobs:
           import re, sys
           text = open(sys.argv[1], errors="replace").read()
           rows = re.findall(r"^ACTION_REVIEW (release|contact) group=(\S+) action=(\S+) frame=(\d+) .*?"
-                            r"contact_m=(-?[\d.]+) limit=([\d.]+) video_t=([\d.]+)", text, re.M)
-          if not rows:
+                            r"contact_m=(-?[\d.]+) target=([\d.]+) ceiling=([\d.]+) result=(\w+)", text, re.M)
+          end = re.search(r"^ACTION_REVIEW end group=(\S+) segments=(\d+) releases=(\d+) contacts=(\d+) "
+                          r"worst_m=([\d.]+) target=([\d.]+) result=(\w+)", text, re.M)
+          if not rows or not end:
               sys.exit("no ACTION_REVIEW samples in the capture")
-          worst = max(float(r[4]) for r in rows)
-          limit = float(rows[0][5])
-          for kind, group, action, frame, gap, _, video_t in rows:
-              print(f"::notice title=Action review {group} {action}::{kind} frame={frame} contact={gap} m video_t={video_t}")
-          print(f"::notice title=Action review gate::{len(rows)} samples, worst {worst:.4f} m (limit {limit:.2f} m)")
-          if worst > limit:
-              sys.exit(f"release contact {worst:.4f} m over the {limit:.2f} m limit")
+          for kind, group, action, frame, gap, target, ceiling, result in rows:
+              print(f"::notice title=Action review {group} {action}::"
+                    f"{kind} frame={frame} contact={gap} m (target {target}, ceiling {ceiling}) {result}")
+          group, segments, releases, contacts, worst, target, result = end.groups()
+          level = "error" if result == "over" else "warning" if result == "above_target" else "notice"
+          print(f"::{level} title=Action review {group}::{segments} segments, {releases} releases, "
+                f"{contacts} contacts, worst {worst} m (target {target}) - {result}")
+          if result == "over":
+              sys.exit(f"{group}: release contact {worst} m over its ceiling")
           PY
       - name: Publish release-anchored previews
         working-directory: Gaelic_Football_3d

@@ -72,8 +72,9 @@ class ActionReviewDocs(unittest.TestCase):
     def test_each_segment_emits_one_line_with_the_gate(self):
         main = self.MAIN_C_TEXT
         self.assertIn('ACTION_REVIEW %s group=%s action=%s frame=%d', main)
-        self.assertIn("contact_m=%.4f limit=0.200", main)
+        self.assertIn("contact_m=%.4f target=0.200 ceiling=%.3f result=%s", main)
         self.assertIn('ACTION_REVIEW end group=%s segments=%d releases=%d contacts=%d worst_m=%.4f', main)
+        self.assertEqual(main.count("static float releaseContactCeiling("), 1)
 
     def test_measurement_is_shared_with_the_kick_gate(self):
         # One definition of the contact gap, used by the review and by nothing else ad hoc.
@@ -86,7 +87,8 @@ class ActionReviewDocs(unittest.TestCase):
         self.assertIn("group: [kick, catch, pickup]", job)
         self.assertIn("--action-review ${{ matrix.group }}", job)
         self.assertIn("MOTION FAIL", job)
-        self.assertIn("over the", job)          # the gate message
+        self.assertIn("over its ceiling", job)  # the gate message
+        self.assertIn("above_target", job)      # reported, not hidden
         self.assertIn("--release-time", job)    # previews are anchored on the release
 
     def test_doc_states_the_groups_and_the_open_item(self):
