@@ -1190,25 +1190,48 @@ static int validate_authored_trajectory_rows(void)
     return 1;
 }
 
+static int cmp_double(const void *a, const void *b)
+{
+    double x = *(const double *)a, y = *(const double *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /* Worst-case microbenchmark: all 30 players perform an action-entry search AND
  * a gait-entry search each iteration. It does not include game/renderer work. */
 static int benchmark_search(void)
 {
     enum { PLAYERS = 30, ITERATIONS = 1200 }; float feet[8], fallback[2][8], full[AM_DIMENSIONS]; int gaitHits = 0, selected = 0;
-    clock_t start; double ms;
+    static double samples[ITERATIONS];
+    double ms, median, p95, overhead;
     if (!motionFeatures(C_RUN_BALL, 5, feet) ||
         !am_build_features(full, feet, 0.0f, 5.5f, 0.1f, 0.0f, 6.5f, 0.0f, AM_NO_CONTACT) ||
         !motionFeatures(actionMeta[GAME_ACT_SOLO].clip, (int)(actionMeta[GAME_ACT_SOLO].start*ANIM_FPS), fallback[0]) ||
         !motionFeatures(actionMeta[GAME_ACT_HANDPASS].clip, (int)(actionMeta[GAME_ACT_HANDPASS].start*ANIM_FPS), fallback[1])) return 0;
-    start = clock();
-    for (int step = 0; step < ITERATIONS; ++step) for (int i = 0; i < PLAYERS; ++i) {
-        int kind = i & 1, action = kind ? GAME_ACT_HANDPASS : GAME_ACT_SOLO; GAActionState state;
-        selected += ga_action_begin(&state, &actionDb, &actionMeta[action], 0, game_action_contact(action), feet, fallback[kind]);
-        gaitHits += mm_search_trajectory(&motionDb, C_JOG, full) >= 0;
+    /* clock() is not free. Measure a pair of calls and subtract it, so the mean
+     * stays comparable with the single-elapsed measurement this probe used before. */
+    {
+        clock_t t0 = clock();
+        for (int i = 0; i < 200; ++i) { clock(); clock(); }
+        overhead = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC / 200.0;
     }
-    ms = (double)(clock() - start) * 1000.0 / CLOCKS_PER_SEC;
-    printf("synthetic_search=30_gait_plus_30_guarded_action iterations=%d ms_per_iteration=%.4f gait_hits=%d action_selected=%d\n",
-           ITERATIONS, ms / ITERATIONS, gaitHits, selected);
+    for (int step = 0; step < ITERATIONS; ++step) {
+        clock_t start = clock();
+        for (int i = 0; i < PLAYERS; ++i) {
+            int kind = i & 1, action = kind ? GAME_ACT_HANDPASS : GAME_ACT_SOLO; GAActionState state;
+            selected += ga_action_begin(&state, &actionDb, &actionMeta[action], 0, game_action_contact(action), feet, fallback[kind]);
+            gaitHits += mm_search_trajectory(&motionDb, C_JOG, full) >= 0;
+        }
+        samples[step] = (double)(clock() - start) * 1000.0 / CLOCKS_PER_SEC - overhead;
+        if (samples[step] < 0.0) samples[step] = 0.0;
+    }
+    qsort(samples, ITERATIONS, sizeof samples[0], cmp_double);
+    median = samples[ITERATIONS / 2];
+    p95 = samples[(int)ceil(0.95 * ITERATIONS) - 1];
+    ms = 0.0;
+    for (int i = 0; i < ITERATIONS; ++i) ms += samples[i];
+    printf("synthetic_search=30_gait_plus_30_guarded_action iterations=%d ms_per_iteration=%.4f "
+           "median_ms=%.4f p95_ms=%.4f gait_hits=%d action_selected=%d\n",
+           ITERATIONS, ms / ITERATIONS, median, p95, gaitHits, selected);
     return gaitHits == ITERATIONS * PLAYERS && selected > 0;
 }
 

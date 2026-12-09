@@ -19,7 +19,7 @@ def synthetic_log(frames=FRAMES, transitions=((1, 0), (2, 0), (2, 1)), drop=0):
 
     The bench skips the intro, so the first recorded state is already in the first half.
     """
-    state, samples = [], []
+    state, samples, match = [], [], []
     half, full = transitions[0]
     # Spread the remaining transitions evenly through the match, as a 61-minute clock does.
     steps = len(transitions) - 1
@@ -30,10 +30,12 @@ def synthetic_log(frames=FRAMES, transitions=((1, 0), (2, 0), (2, 1)), drop=0):
         state.append(f"{frame},{half},{full},12.5,0,1,0,0,0,-1,-1,70.6,42.0,0.28")
         if frame > 60:
             samples.append(f"{frame},0.400,0.100,0.900,0.050,1.500")
+            match.append(f"{frame},0.037")
     if drop:
         state = state[:-drop]
     return "\n".join(f"BENCH_STATE {row}" for row in state) + "\n" + \
-        "\n".join(f"BENCH_SAMPLE {row}" for row in samples) + "\n"
+        "\n".join(f"BENCH_SAMPLE {row}" for row in samples) + "\n" + \
+        "\n".join(f"BENCH_MATCH {row}" for row in match) + "\n"
 
 
 class ExtractorTests(unittest.TestCase):
@@ -55,6 +57,26 @@ class ExtractorTests(unittest.TestCase):
         # The clock case no longer draws; its timings must not be readable as a render baseline.
         summary = extract(synthetic_log(), self.out, FRAMES, True, draw=False)
         self.assertFalse(summary["draw"])
+
+    def test_matcher_cost_is_separated_from_frame_time(self):
+        # A motion regression has to be readable without a rendering change (#778 S4).
+        summary = extract(synthetic_log(), self.out, FRAMES, True)
+        self.assertIn("match", summary["ms"])
+        self.assertAlmostEqual(summary["ms"]["match"]["median"], 0.037)
+        self.assertTrue((self.out / "match.csv").exists())
+
+    def test_partial_matcher_column_is_rejected(self):
+        log = synthetic_log()
+        drop = "BENCH_MATCH {},0.037\n".format(FRAMES + 60)
+        self.assertTrue(log.rstrip("\n").endswith(drop.rstrip("\n")))
+        with self.assertRaises(ValueError):
+            extract(log.replace(drop, ""), self.out, FRAMES, True)
+
+    def test_log_without_matcher_column_still_extracts(self):
+        # Older captures predate BENCH_MATCH; they must stay readable.
+        log = "\n".join(line for line in synthetic_log().splitlines()
+                        if not line.startswith("BENCH_MATCH ")) + "\n"
+        self.assertNotIn("match", extract(log, self.out, FRAMES, True)["ms"])
 
     def test_truncated_log_is_rejected(self):
         with self.assertRaises(ValueError):

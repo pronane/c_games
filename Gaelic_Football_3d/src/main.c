@@ -334,6 +334,7 @@ static int training = 0;         /* training mode (free play, keeper only) */
 static int trainPoints = 0, trainGoals = 0, trainShots = 0, trainWides = 0;
 /* profiling (F3) */
 static double tSkin, tUpdate, tWorld, tHud, tSwap, tFrame;
+static double tMatch, benchMatchSum;   /* presentation matcher cost: per frame and summed */
 static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
@@ -4311,7 +4312,9 @@ static void drawWorld(float dt)
             syncPairedContact(s, team, i, &px, &pz, &yaw);
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
-            matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
+            { double matchT0 = benchMode ? GetTime() : 0.0;
+              matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
+              if (benchMode) tMatch += GetTime() - matchT0; }
             if (p->action == GAME_ACT_NONE && p->jump_time <= 0.0f &&
                 !(game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == i))
                 matchGaitTransition(s, clip, &t);
@@ -6302,7 +6305,7 @@ int main(int argc, char **argv)
         double frameStart = GetTime();
         float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : 1.0f / 60.0f) : fminf(GetFrameTime(), 1.0f / 30.0f);
         if (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) dt = 1.0f / kickReviewFps();
-        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
+        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0; tMatch = 0;
         frame++;
         releaseFlash++;
         stateT += dt;
@@ -6857,20 +6860,26 @@ int main(int argc, char **argv)
                    frame, game.half, fullTime, clockT, game.team_goals[0], game.team_points[0],
                    game.team_goals[1], game.team_points[1], game.event, game.ball_team,
                    game.ball_player, game.ball.x, game.ball.z, game.ball.height);
-            if (frame > 60)
+            if (frame > 60) {
                 printf("BENCH_SAMPLE %d,%.6f,%.6f,%.6f,%.6f,%.6f\n", frame,
                        tUpdate * 1000, tSkin * 1000, tWorld * 1000, tSwap * 1000, tFrame * 1000);
+                /* Matcher cost on its own line, so a motion regression is
+                 * separable from a rendering one. */
+                printf("BENCH_MATCH %d,%.6f\n", frame, tMatch * 1000);
+            }
         }
         if (bench) {
             if (frame == 60) benchT0 = GetTime();
             if (frame > 60) {
                 benchSum[0] += tFrame; benchSum[1] += tUpdate; benchSum[2] += tSkin; benchSum[3] += tWorld; benchSum[4] += tSwap; benchSum[5] += skinnedThisFrame; benchN++;
+                benchMatchSum += tMatch;
             }
             if (frame >= 60 + bench) {
                 double el = GetTime() - benchT0;
-                printf("BENCH tier=%s quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f\n",
+                printf("BENCH tier=%s quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f match=%.3f\n",
                        gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
-                       benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN);
+                       benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN,
+                       benchMatchSum / benchN * 1000);
                 fflush(stdout);
                 break;
             }
