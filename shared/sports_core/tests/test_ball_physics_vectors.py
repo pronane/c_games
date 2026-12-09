@@ -95,8 +95,10 @@ class Params:
     def __init__(self, data: dict) -> None:
         self.gravity = F(data["gravity"])
         self.radius = F(data["radius"])
-        self.drag = F(data["drag"])
+        self.drag_linear = F(data["drag_linear"])
+        self.drag_quadratic = F(data["drag_quadratic"])
         self.magnus = F(data["magnus"])
+        self.magnus_speed_gain = F(data["magnus_speed_gain"])
         self.magnus_altitude_min = F(data["magnus_altitude_min"])
         self.spin_decay = F(data["spin_decay"])
         self.roll_drag = F(data["roll_drag"])
@@ -131,18 +133,26 @@ def step(ball: Ball, p: Params, surface: int, dt: F, rng01: F) -> tuple[int, int
         hs = sqrtf(ball.vx * ball.vx + ball.vz * ball.vz)
         if hs.v > 0.001:
             accel = ball.spin * p.magnus
+            if p.magnus_speed_gain.v > 0.0:
+                speed = sqrtf(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz)
+                accel = accel * speed
             ball.vx = ball.vx + (-prev_vz) / hs * accel * dt
             ball.vz = ball.vz + prev_vx / hs * accel * dt
             ball.spin = ball.spin * fmaxf(0.0, F(1.0) - p.spin_decay * dt)
 
-    # 3. Drag
-    if ball.in_flight and p.drag.v > 0.0:
+    # 3. Drag: linear, then quadratic, each only when its coefficient is positive
+    if ball.in_flight and p.drag_linear.v > 0.0:
+        k = p.drag_linear * dt
+        ball.vx = ball.vx - ball.vx * k
+        ball.vy = ball.vy - ball.vy * k
+        ball.vz = ball.vz - ball.vz * k
+    if ball.in_flight and p.drag_quadratic.v > 0.0:
         speed = sqrtf(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz)
         if speed.v > 1e-6:
-            k = p.drag * speed * dt
-            ball.vx = ball.vx - ball.vx / speed * k
-            ball.vy = ball.vy - ball.vy / speed * k
-            ball.vz = ball.vz - ball.vz / speed * k
+            k = p.drag_quadratic * speed * dt
+            ball.vx = ball.vx - ball.vx * k
+            ball.vy = ball.vy - ball.vy * k
+            ball.vz = ball.vz - ball.vz * k
 
     # 4. Horizontal integration
     ball.x = ball.x + (prev_vx + ball.vx) * F(0.5) * dt
@@ -224,7 +234,7 @@ class BallPhysicsVectors(unittest.TestCase):
                          "ball_physics_tests --write after checking the change was intended")
 
     def test_every_frame_matches_exactly(self):
-        self.assertGreaterEqual(len(self.data["cases"]), 8)
+        self.assertGreaterEqual(len(self.data["cases"]), 12)
         for case in self.data["cases"]:
             params = Params(case["params"])
             ball = Ball(case["initial"])
@@ -239,6 +249,18 @@ class BallPhysicsVectors(unittest.TestCase):
                     self.assertEqual(got, want,
                                      f"{case['name']} frame {index} diverged; "
                                      f"got {got} want {want}")
+
+    def test_cases_cover_drag_spin_and_both_magnus_models(self):
+        cases = self.data["cases"]
+        quadratic = [c for c in cases if c["params"]["drag_quadratic"] > 0.0]
+        linear = [c for c in cases if c["params"]["drag_linear"] > 0.0]
+        coupled = [c for c in cases if c["params"]["magnus_speed_gain"] > 0.0]
+        constant = [c for c in cases if c["params"]["magnus_speed_gain"] == 0.0]
+        spinning = [c for c in coupled if any(f[6] != 0.0 for f in c["frames"])]
+        self.assertTrue(quadratic, "no case exercises quadratic drag")
+        self.assertTrue(linear, "no case exercises the linear drag both games shipped")
+        self.assertTrue(coupled and spinning, "no case exercises the speed-coupled Magnus")
+        self.assertTrue(constant, "no case keeps the shipped constant-acceleration Magnus")
 
     def test_cases_cover_both_balls_and_both_behaviours(self):
         names = " ".join(case["name"] for case in self.data["cases"])

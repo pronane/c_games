@@ -214,6 +214,43 @@ class BallPhysicsDocs(unittest.TestCase):
                 # spot the shipped ones by checking they name the ball they describe.
                 self.assertTrue(path.read_text().splitlines()[0].startswith("#"), "each file explains itself")
 
+    def test_v2_splits_drag_and_couples_magnus(self):
+        header = self.HEADER.read_text()
+        self.assertIn("#define SPORTS_BALL_MODEL_VERSION 2u", header)
+        self.assertIn("drag_linear", header)
+        self.assertIn("drag_quadratic", header)
+        self.assertIn("magnus_speed_gain", header)
+        core = self.CORE.read_text()
+        # Both drag terms are guarded, so the shipped (zero) path stays bit-identical.
+        self.assertIn("params->drag_linear > 0.0f", core)
+        self.assertIn("params->drag_quadratic > 0.0f", core)
+        self.assertIn("params->magnus_speed_gain > 0.0f", core)
+        # The linear term really is linear and the quadratic one really is squared.
+        self.assertGreaterEqual(core.count("ball->vx -= ball->vx * k;"), 2)
+        self.assertIn("float k = params->drag_quadratic * speed * dt;", core)
+
+    def test_coefficients_are_derived_from_the_ball(self):
+        header = self.HEADER.read_text()
+        core = self.CORE.read_text()
+        self.assertIn("typedef struct SportsBallShape", header)
+        self.assertIn("sports_ball_params_physical", header)
+        self.assertIn("0.5f * shape->air_density * shape->drag_coefficient * area / mass", core)
+        self.assertIn("0.5f * shape->air_density * area * shape->radius_m * shape->lift_slope", core)
+        params = (self.PARAMS / "ball_gaelic_drag.txt").read_text()
+        # The candidate file quotes the numbers the constructor produces.
+        self.assertIn("0.013229", params)
+        self.assertIn("0.0014552", params)
+
+    def test_calibration_table_in_the_doc_matches_the_tool(self):
+        source = (ROOT / "shared/sports_core/tests/ball_physics_tests.c").read_text()
+        self.assertIn("--calibration", source)
+        doc = " ".join(self.DOC.read_text().split())
+        for row in ("vacuum (shipped) 60.07 10.69 2.93", "drag only 39.44 8.42 2.60",
+                    "drag + spin 30 39.39 8.42 2.60 1.71", "drag Cd 0.20 42.11 8.76 2.65"):
+            self.assertIn(row, doc, "the calibration table in the doc is stale")
+        # ... and the doc has to say these are a knob, not a decision.
+        self.assertIn("knob, not a verdict", doc)
+
     def test_doc_says_what_is_not_enabled_and_why(self):
         doc = self.DOC.read_text()
         self.assertIn("Bounce in Gaelic", doc)

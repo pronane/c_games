@@ -20,16 +20,24 @@
  *
  *   1. Snapshot prev_vx, prev_vz.
  *   2. Magnus, only while in flight, only above `magnus_altitude_min`, only
- *      when |spin| > 1e-3 m/s^2 worth of effect and horizontal speed > 1e-3:
+ *      when |spin| > 1e-3 and horizontal speed > 1e-3:
  *          hs = sqrt(vx*vx + vz*vz)
- *          a  = spin * magnus                       (m/s^2, lateral)
+ *          a  = spin * magnus * (magnus_speed_gain > 0 ? |v| : 1)
  *          vx += -prev_vz / hs * a * dt
  *          vz +=  prev_vx / hs * a * dt
  *          spin *= max(0, 1 - spin_decay * dt)
- *   3. Drag, only while in flight, only when `drag` > 0:
- *          speed = |v|                               (3D)
- *          k = drag * speed * dt
- *          v -= v / speed * k                        (quadratic in speed)
+ *      With `magnus_speed_gain` 0 the acceleration is constant (the shipped
+ *      term); with it 1 the acceleration scales with speed, which is what a
+ *      spinning sphere actually does (F ~ omega*v, so a ~ omega*|v|).
+ *   3. Drag, only while in flight. Two terms, applied in this order, each only
+ *      when its coefficient is positive:
+ *          speed = |v|                                        (3D)
+ *          v -= v * drag_linear * dt                          (linear, 1/s)
+ *          v -= v * (drag_quadratic * speed * dt)             (quadratic, 1/m)
+ *      Linear is what both games shipped (the TS model's `AIR_DRAG * speed`
+ *      reduces to the same thing); quadratic is the aerodynamic form, and
+ *      `sports_ball_params_physical()` computes it from the ball rather than
+ *      from a guess. The order matters only when both are non-zero.
  *   4. Horizontal integration with the average of the pre- and post-impulse
  *      velocity (this is the shipped behaviour, which is why drag and Magnus
  *      are applied before it):
@@ -67,10 +75,13 @@
  *      else:  vx *= max(0, 1 - roll_drag*dt), same for vz.
  *
  * Everything is float32. SPORTS_BALL_MODEL_VERSION changes whenever a step of
- * the specification changes meaning; recorded vectors carry it.
+ * the specification changes meaning; recorded vectors carry it. v2 split the
+ * drag term into linear and quadratic and added the speed-coupled Magnus; the
+ * v1 behaviour is exactly v2 with drag_quadratic = 0 and magnus_speed_gain = 0,
+ * which the golden vectors still record frame for frame.
  */
 
-#define SPORTS_BALL_MODEL_VERSION 1u
+#define SPORTS_BALL_MODEL_VERSION 2u
 
 typedef enum SportsBallSurface {
     SPORTS_BALL_SURFACE_GRASS = 0, /* pitch turf */
@@ -82,8 +93,12 @@ typedef struct SportsBallParams {
     uint32_t version;
     float gravity;              /* m/s^2, positive means downward            */
     float radius;               /* m, centre height at rest                  */
-    float drag;                 /* 1/m, quadratic; 0 disables                */
-    float magnus;               /* m/s^2 per unit spin; 0 disables           */
+    float drag_linear;          /* 1/s, applied as v -= v*k*dt; 0 disables   */
+    float drag_quadratic;       /* 1/m, applied as v -= v*(k*|v|)*dt; 0 off  */
+    float magnus;               /* m/s^2 per unit spin (times |v| when the
+                                 * speed gain is on); 0 disables             */
+    float magnus_speed_gain;    /* 0: constant lateral accel (shipped term),
+                                 * 1: a = magnus*spin*|v|                    */
     float magnus_altitude_min;  /* m; below this the Magnus term is skipped  */
     float spin_decay;           /* 1/s                                       */
     float roll_drag;            /* 1/s                                       */
@@ -111,6 +126,25 @@ typedef struct SportsBallStepResult {
     int surface;   /* which surface the contact used                 */
 } SportsBallStepResult;
 
+/* The physical properties a ball has, as opposed to the coefficients the
+ * integrator wants. Units: kg, m, kg/m^3, radians. `drag_coefficient` is the
+ * usual Cd (about 0.25 in the turbulent regime a kicked ball lives in, nearer
+ * 0.5 laminar); `lift_slope` is dC_L/d(omega*r/v), about 0.2-0.3 for a football.
+ * `sports_ball_params_physical()` turns these into coefficients, so a change of
+ * ball is a change of data, not of magic numbers:
+ *   A = pi*r^2
+ *   drag_quadratic = 0.5*rho*Cd*A/m          (1/m)
+ *   magnus         = 0.5*rho*A*r*C_L'/m      (a = magnus*spin*|v|)
+ * The flight model has no spin decay or bounce of its own to derive, so those
+ * keep their shipped values and the caller overrides them if it wants to. */
+typedef struct SportsBallShape {
+    float mass_kg;
+    float radius_m;
+    float drag_coefficient;
+    float lift_slope;
+    float air_density;
+} SportsBallShape;
+
 /* Model parameters. `sports_ball_params_gaelic()` is the shipped Gaelic/Hurling
  * behaviour (round size-5 ball: no drag, no bounce, curve 6.0, roll 1.8) and is
  * what the S0 golden vectors record. `_aussie()` is the oval Sherrin numbers the
@@ -123,6 +157,14 @@ SportsBallParams sports_ball_params_aussie(void);
  * 0.35, roll drag 1.8, no bounce. Used to prove the shared step reproduces the
  * shipped flight exactly. */
 SportsBallParams sports_ball_params_legacy(float gravity, float radius);
+/* Coefficients derived from the ball's physical properties, with the shipped
+ * gravity, spin decay, roll drag and bounce behaviour. The circle is assumed to
+ * present its full frontal area; an oval's projected area changes as it tumbles,
+ * which is S3's problem, not this constructor's. */
+SportsBallParams sports_ball_params_physical(const SportsBallShape *shape);
+/* A round size-5 football: 0.44 kg, 0.11 m radius, Cd 0.25, C_L' 0.25, sea-level
+ * air. Convenience for tests and for the Gaelic data file. */
+SportsBallShape sports_ball_shape_gaelic(void);
 
 /* One fixed step. `rng01` is the caller's uniform sample in [0, 1); it is only
  * read when the ball bounces with bounce_variation > 0. Returns the contacts
@@ -140,9 +182,10 @@ void sports_ball_predict_landing(const SportsBallState *ball, const SportsBallPa
 /* Data-driven parameters (issue #781 requirement 6). The format is one
  * `key = value` per line; blank lines and lines starting with '#' are ignored.
  * Unknown keys are an error so a typo cannot silently leave a default in place.
- * Keys: gravity radius drag magnus magnus_altitude_min spin_decay roll_drag
- *       restitution_grass restitution_hard friction_grass friction_hard
- *       spin_bounce bounce_variation min_bounce_speed
+ * Keys: gravity radius drag_linear drag_quadratic magnus magnus_speed_gain
+ *       magnus_altitude_min spin_decay roll_drag restitution_grass
+ *       restitution_hard friction_grass friction_hard spin_bounce
+ *       bounce_variation min_bounce_speed
  * Returns the number of keys applied, or -1 on a malformed line, unknown key or
  * non-finite value. The parameters are only written on success. */
 int sports_ball_params_parse(SportsBallParams *out, const char *text);

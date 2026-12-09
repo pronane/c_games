@@ -36,6 +36,61 @@ matters**, and so does the arithmetic: the shipped integration uses the average
 of pre- and post-impulse velocity, so drag and Magnus are applied *before* the
 position update, not after.
 
+## v2: drag that means something, and a Magnus that scales
+
+v1 had one `drag` coefficient and applied `v -= v*k*dt`, which is **linear** drag,
+while the header called it quadratic. That was wrong, and both games had shipped
+linear drag, so v2 names both terms and applies neither unless asked:
+
+| term | units | formula | where it came from |
+|---|---|---|---|
+| `drag_linear` | 1/s | `v -= v*k*dt` | what Gaelic, Hurling and the Aussie TS model all shipped |
+| `drag_quadratic` | 1/m | `v -= v*(k*|v|)*dt` | real air, derived from the ball |
+| `magnus` with `magnus_speed_gain = 0` | m/s^2 per spin | `a = spin*magnus` | the shipped `curve * 6.0f` |
+| `magnus` with `magnus_speed_gain = 1` | — | `a = magnus*spin*|v|` | a spinning sphere: F ~ omega*v |
+
+`SPORTS_BALL_MODEL_VERSION` is 2. **v1 behaviour is exactly v2 with
+`drag_quadratic = 0` and `magnus_speed_gain = 0`**, so the eight v1 cases in the
+vectors reproduce frame for frame — checked by diffing the recorded file, not
+assumed.
+
+### Coefficients derived from the ball
+
+`sports_ball_params_physical(shape)` takes what a ball *is* — mass, radius, `Cd`,
+lift slope, air density — and produces the coefficients:
+
+```
+A              = pi * r^2
+drag_quadratic = 0.5 * rho * Cd * A / m         (1/m)
+magnus         = 0.5 * rho * A * r * C_L' / m   (a = magnus * spin * |v|)
+```
+
+For a size-5 football (0.44 kg, r 0.11 m, Cd 0.25, C_L' 0.25, 1.225 kg/m^3):
+`drag_quadratic = 0.013229 1/m`, `magnus = 0.0014552`. Those are the numbers in
+[`params/ball_gaelic_drag.txt`](params/ball_gaelic_drag.txt), which is a
+**candidate**, not the default.
+
+### Calibration
+
+`ball_physics_tests --calibration` runs one kick — 25 m/s at 35°, from 0.2 m, at
+60 Hz — through the models and prints:
+
+```
+model             range_m   apex_m flight_s  drift_m
+vacuum (shipped)    60.07    10.69     2.93     0.00
+drag only           39.44     8.42     2.60     0.00
+drag + spin 30      39.39     8.42     2.60     1.71
+drag + spin -30     39.39     8.42     2.60    -1.71
+drag Cd 0.20        42.11     8.76     2.65     0.00
+```
+
+Read it as a knob, not a verdict. A 25 m/s kick with no air travels 60 m; with
+Cd 0.25 it travels 39 m (−34 %); at Cd 0.20, 42 m. `Cd` is the parameter that
+decides how much shorter kicks get, and that is a gameplay decision (S2), not
+something to pick here. The spin rows say 30 rad/s of side spin moves the ball
+1.7 m off the straight line over that flight — the same order as a real curling
+free kick, and it will need its own tuning against footage once the game uses it.
+
 ## Two implementations, on purpose
 
 `tests/test_ball_physics_vectors.py` is a second implementation, written from the
@@ -46,6 +101,7 @@ vague, or the port sloppy, the vectors diverge in the first few frames.
 
 ```
 make -C Gaelic_Football_3d test          # runs both, plus the C invariants
+/tmp/ball_physics_tests --calibration    # the table above
 ```
 
 To regenerate after an intended model change:
@@ -80,6 +136,9 @@ and `key = value` diffs readably in review.
 
 ## What is deliberately not here yet
 
+- **Drag and spin in Gaelic.** Both exist and are calibrated, but the game still
+  ships `drag_quadratic = 0` and the constant-acceleration Magnus. Turning
+  either on shortens kicks and curves them — gameplay, so S2.
 - **Bounce in Gaelic.** The model supports it; Gaelic ships `restitution = 0`
   and still lands-and-rolls. Turning it on changes where a loose ball ends up,
   which is gameplay, so it lands as an owner decision with an A/B capture
