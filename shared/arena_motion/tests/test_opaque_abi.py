@@ -51,9 +51,9 @@ class OpaqueAbi(unittest.TestCase):
         self.assertTrue(db)
         self.addCleanup(lib.amx_database_destroy, db)
         row = (C.c_float * 24)()
-        self.assertEqual(lib.amx_database_add(db, 0,0,0,0,0,row,24), 0)
+        self.assertEqual(lib.amx_database_add(db, 0,0,0,0,VECTORS['search_case']['row0_time_s'],row,24), 0)
         row[9] = VECTORS['search_case']['row1_dim9']
-        self.assertEqual(lib.amx_database_add(db, 1,0,0,0,.25,row,24), 0)
+        self.assertEqual(lib.amx_database_add(db, 1,0,0,0,VECTORS['search_case']['row1_time_s'],row,24), 0)
         self.assertEqual(lib.amx_database_finalize(db), 0)
         query = (C.c_float * 24)()
         query[9] = VECTORS['search_case']['query_dim9']
@@ -64,8 +64,14 @@ class OpaqueAbi(unittest.TestCase):
         time = C.c_float(); out = (C.c_float * 24)()
         self.assertEqual(lib.amx_database_get_row(db,index.value,*(C.byref(i) for i in ids),
                                                    C.byref(time),out,24), 0)
-        self.assertEqual([i.value for i in ids], [1,0,0,0])
-        self.assertEqual((time.value, out[9]), (.25, 3.0))
+        v = VECTORS['search_case']
+        self.assertEqual([i.value for i in ids], [v['expected_clip_id'],0,0,0])
+        self.assertAlmostEqual(time.value, v['expected_entry_time_s'], delta=2e-6)
+        self.assertEqual(out[9], v['row1_dim9'])
+        clip_time = self.engine.action_time(v['playback_elapsed_s'], v['playback_deadline_s'],
+                                           time.value, v['playback_contact_s'],
+                                           v['playback_rate_after'], v['playback_clip_end_s'])
+        self.assertAlmostEqual(clip_time, v['expected_clip_time_s'], delta=2e-6)
         index.value = -7
         self.assertEqual(lib.amx_database_search(db,-1,1,-1,-1,query,24,C.byref(index)), -3)
         self.assertEqual(index.value, -7)

@@ -36,22 +36,34 @@ AMX_API const char *amx_status_string(int32_t status); /* static string; do not 
  * Pair each successful create with exactly one destroy; destroy(NULL) is safe. */
 AMX_API AMXDatabase *amx_database_create(void);
 AMX_API void amx_database_destroy(AMXDatabase *db);
-/* All row/query arrays must contain exactly 24 floats. add copies the array and
- * invalidates finalization. IDs and time have the same validation as am_add. */
+/* Add copies exactly AMX_DIMENSIONS feature floats and all metadata. IDs and
+ * time must be nonnegative, time and features finite. Returns AMX_INVALID on
+ * invalid pointers, wrong count, invalid row, or capacity exhaustion; otherwise
+ * AMX_OK and invalidates finalization. A rejected add leaves the database intact. */
 AMX_API int32_t amx_database_add(AMXDatabase *db, int32_t clip, int32_t category,
                          int32_t ball, int32_t action, float time,
                          const float *features, uint32_t count);
+/* Finalize a nonempty database for search. Returns AMX_OK, or AMX_INVALID for
+ * a NULL database or if the core cannot finalize it. */
 AMX_API int32_t amx_database_finalize(AMXDatabase *db);
-/* On success outputs are written. On failure outputs remain unchanged.
- * AMX_ANY (-1) is the only wildcard; no match returns AMX_NOT_FOUND. */
+/* Requires a finite, exactly AMX_DIMENSIONS-long feature array and a non-NULL
+ * output pointer. Filter IDs must be nonnegative or AMX_ANY (-1). Invalid
+ * arguments return AMX_INVALID before readiness is checked; an unfinalized
+ * database returns AMX_NOT_READY, and no match returns AMX_NOT_FOUND. On
+ * AMX_OK writes the insertion-order row index; on failure leaves it unchanged. */
 AMX_API int32_t amx_database_search(const AMXDatabase *db, int32_t clip, int32_t category,
                             int32_t ball, int32_t action, const float *features,
                             uint32_t count, int32_t *out_index);
-/* Copies row metadata and features; requires all output pointers and count=24. */
+/* Copies row metadata and all AMX_DIMENSIONS feature floats without requiring
+ * finalization. All output pointers are required and count must be 24. Returns
+ * AMX_INVALID for invalid arguments, AMX_OUT_OF_RANGE for a bad index, or
+ * AMX_OK. On failure outputs are unchanged. Output buffers must not overlap. */
 AMX_API int32_t amx_database_get_row(const AMXDatabase *db, int32_t index,
                              int32_t *clip, int32_t *category, int32_t *ball,
                              int32_t *action, float *time, float *features,
                              uint32_t count);
+/* Write the row count even before finalization. Returns AMX_OK or AMX_INVALID;
+ * a failed call leaves out_count unchanged. */
 AMX_API int32_t amx_database_count(const AMXDatabase *db, int32_t *out_count);
 /* Caller synchronizes mutation/destroy with all accesses. Concurrent searches
  * and reads are safe only while the finalized database and lifetime are fixed.
