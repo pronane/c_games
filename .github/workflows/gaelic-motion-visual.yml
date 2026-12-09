@@ -750,7 +750,7 @@ jobs:
                           lines.append(f'{name}: {line}')
           if lines:
               text = ' | '.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-              level = 'error' if any('MOTION FAIL' in l for l in keep) else 'notice'
+              level = 'error' if any('MOTION FAIL' in l for l in lines) else 'notice'
               print(f'::{level} title=Gaelic contact and PBR review::{text}')
           PY
       - uses: actions/upload-artifact@v4

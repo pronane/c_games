@@ -93,13 +93,15 @@ The kick had a scripted capture; the other action groups did not. `--action-revi
 records one clip per group with real input, and every resolved segment prints the same line:
 
 ```
-ACTION_REVIEW release group=kick action=free_kick frame=45 action_t=0.500 clip=33 clip_t=1.430   limb=foot contact_m=0.148 limit=0.200 video_t=1.4667 fps=30
+ACTION_REVIEW release group=kick action=free_kick frame=91 action_t=0.500 clip=33 clip_t=1.407 limb=foot contact_m=0.0525 target=0.200 ceiling=0.200 result=ok video_t=3.0000 fps=30
 ```
 
 `contact_m` is the numeric check: the distance from the ball the renderer draws to the limb that
 should be striking it - the kicking foot (ankle-to-toe segment, so a ball on the deck is not scored
-from the ankle joint) or the hands. It is measured on the frame before the sim releases, because
+from the ankle joint), or the hands. It is measured on the frame before the sim releases, because
 poses are built at draw time, and it is the same measurement the kick review's 0.20 m gate uses.
+Resolved actions with no release tick use the same measurement taken at their closest approach and
+report it on a `contact` line instead of a `release` line.
 
 | group | segments | what is pressed | script |
 |---|---|---|---|
@@ -112,6 +114,41 @@ poses are built at draw time, and it is the same measurement the kick review's 0
 gates on `contact_m <= 0.20`. Each release/contact gets its own preview, cut around that segment's
 `video_t` with `tools/review_video_payload.py --kick-detail --release-time`, so the four kick-group
 releases each show the ball leaving the boot rather than one fixed second of the clip.
+
+**Rendered capture, CI.** All three groups resolve and gate green (run 48268516533, commit
+`6a92555e`). These are the numbers the renderer draws, not the proxy:
+
+```
+ACTION_REVIEW release group=kick action=kick        frame=27  clip=32 clip_t=1.277 limb=foot  contact_m=0.0741 result=ok
+ACTION_REVIEW release group=kick action=free_kick   frame=91  clip=33 clip_t=1.407 limb=foot  contact_m=0.0525 result=ok
+ACTION_REVIEW release group=kick action=kickout     frame=155 clip=34 clip_t=1.218 limb=foot  contact_m=0.2018 result=above_target (ceiling 0.250)
+ACTION_REVIEW release group=kick action=ground_kick frame=211 clip=35 clip_t=1.479 limb=foot  contact_m=0.1601 result=ok
+ACTION_REVIEW contact group=catch  action=catch     frame=35  clip=39 clip_t=0.880 limb=hand    contact_m=0.1322 result=ok
+ACTION_REVIEW contact group=pickup action=pickup    frame=37  clip=36 clip_t=1.307 limb=nearest contact_m=0.1596 result=ok
+ACTION_REVIEW contact group=pickup action=bounce    frame=105 clip=38 clip_t=0.630 limb=hand    contact_m=0.0000 result=ok
+```
+
+Three things that only showed up once the captures were real input:
+
+- **A trigger-resolved action has no release tick.** A catch, a pickup and a bounce end when the
+  rules resolve them, not when the clip reaches a contact frame, so the gap is the *closest* the
+  drawn limb gets to the drawn ball while the action is drawn, reported on the frame it ends.
+  Sampling at the resolution frame instead read 0.28-1.36 m, because by then the limb is already
+  pulling away.
+- **The limb is not the same for every action.** A catch and a bounce are hand actions; a pickup is
+  whichever of the two feet or two hands ends up nearest, so its line says `limb=nearest`. Measuring
+  every pickup against the kicking boot read 0.84 m.
+- **The bounce reads 0.0000 m by construction.** The ball starts in the drawn hand and leaves it, so
+  the closest approach is not evidence of a strike - for that action the gate is the resolution
+  itself (the segment resolves and the clip is drawn), not the distance.
+
+The capture also has to run from a live match, and `newMatch()` ends in `game_start_half()`, which
+places a restart and leaves `pickup_delay` set. That timer only ticks down while the ball is loose,
+and the review hands player 9 the ball on frame 1, so it stayed at 0.4 s for the whole recording -
+and both the high catch and the foot pickup refuse to resolve while it is above zero. The review
+now clears it at setup. The pickup group had only ever passed because it cleared the timer itself,
+which is what hid this: the catch recorded a segment with no contacts and no release, and the
+headless fixture in `validate_action_review_fixtures()` drops the same reset to prove it.
 
 **The same gate, headless.** `motion_headless` runs every releasing action through the rules and
 poses the clip the frontend would draw, frame by frame, reporting the closest the drawn limb gets
