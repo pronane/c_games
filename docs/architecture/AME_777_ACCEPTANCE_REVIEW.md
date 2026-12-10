@@ -16,5 +16,9 @@ evidence or the owner explicitly revises their scope.
 
 Further acceptance requires explicit per-symbol review, a decision on whether
 the single client-owned pose fixture satisfies the issue's intended scope, and
-a clear determinism scope with platform/architecture evidence. Do not change
-simulation authority or treat renderer-side interpolation as authoritative.
+a clear determinism scope with platform/architecture evidence. The stateful
+inertial helpers have important limits documented in `arena_motion.h`: success
+is not a universal finiteness guarantee, and some failures can mutate state.
+A stronger fail-closed guarantee would require a separately reviewed behavioral
+change, not merely a documentation claim. Do not change simulation authority or
+treat renderer-side interpolation as authoritative.

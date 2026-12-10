@@ -163,10 +163,15 @@ typedef struct {
     float max_scale;
     unsigned long memory_bytes;
 } AMDatabaseStats;
+/* Copy diagnostic fields to caller storage. Returns 0 for NULL pointers, an
+ * invalid count, or a nonfinite scale in a ready database. On a late failure
+ * (invalid scale), out has already been partially written. An unready or empty
+ * database reports zero scale bounds. memory_bytes is sizeof(AMDatabase). */
 int am_database_stats(const AMDatabase *db, AMDatabaseStats *out);
 
-/* #300: Critically-damped spring inertialisation (C1 velocity-continuous,
- * frame-rate-independent transitions). Fail-closed on invalid/non-finite inputs. */
+/* #300: Critically-damped spring inertialisation. State and outputs are
+ * caller-owned, mutable, and require external synchronization. Callers must
+ * bound magnitudes and validate state; finite inputs can still overflow. */
 typedef struct {
     float offset;
     float velocity;
@@ -180,12 +185,29 @@ typedef struct {
     int active;
 } AMInertialQuat;
 
+/* Set offset=src_val-dst_val and velocity=src_vel-dst_vel, mark active.
+ * Returns 0 for NULL state or nonfinite inputs without writing the state.
+ * Finite subtraction can overflow; success does not guarantee finite state. */
 int am_inertial_start(AMInertialState *state, float src_val, float src_vel,
                       float dst_val, float dst_vel);
+/* Advance against dst_val; dt >= 0 and half_life_s > 1e-5 are required.
+ * Inactive or nonfinite offset/velocity reset state and return dst_val.
+ * Invalid arguments return 0 without writes. In the positive-dt path, a
+ * nonfinite output returns 0 after state/output writes; dt=0 returns 1 after
+ * adding offset even if that sum overflows. Check output for finiteness. */
 int am_inertial_advance(AMInertialState *state, float dst_val, float dt,
                         float half_life_s, float *out_val);
+/* Normalize xyzw input rotations and initialize angular error. ang_vel is an
+ * optional 3-vector (NULL means zero); if it contains nonfinite values the
+ * function returns 0 after writing axis/angle. A failure does not guarantee
+ * state is unchanged. Do not reuse failed state without reinitializing it. */
 int am_inertial_quat_start(AMInertialQuat *state, const float src_rot[4],
                            const float dst_rot[4], const float ang_vel[3]);
+/* Advance angular error and output an xyzw quaternion. dt >= 0 and
+ * half_life_s > 1e-5; destination must be finite and nondegenerate. An
+ * inactive state, or nonfinite angle/velocity, resets to the destination.
+ * State can be changed before failure; callers must keep the axis valid and
+ * check output finiteness. This function does not validate every state field. */
 int am_inertial_quat_advance(AMInertialQuat *state, const float dst_rot[4],
                              float dt, float half_life_s, float out_rot[4]);
 
@@ -206,8 +228,16 @@ typedef struct {
     float duration_s;
 } AMPairedContact;
 
+/* Evaluate normalized phase and contact flag. NULL required pointers return 0
+ * without writes. Otherwise invalid/inactive timing clears both outputs and
+ * returns 0; valid input returns 1. The caller owns synchronization and event
+ * dispatch; this helper does not modify the paired-contact structure. */
 int am_paired_sync_eval(const AMPairedContact *pair, float elapsed_s,
                         float *out_phase, int *out_in_contact);
+/* Transform a local offset/yaw into the shared anchor space. Returns 0 for
+ * NULL pointers, inactive/unready pair or nonfinite inputs without writes.
+ * Returns 1 after writing outputs; callers must bound magnitudes and verify
+ * output finiteness because finite inputs can overflow. */
 int am_paired_participant_pose(const AMPairedContact *pair,
                                const float local_offset[3], float local_yaw_rad,
                                float out_pos[3], float *out_yaw_rad);
@@ -227,9 +257,15 @@ typedef struct {
     int max_full_rigs;
 } AMLodConfig;
 
+/* Fill caller-owned thresholds (22/26 m full, 68/74 m reduced, 14 full rigs);
+ * NULL is a no-op. */
 void am_lod_config_default(AMLodConfig *cfg);
+/* Invisible, negative or nonfinite distance returns CULLED. NULL cfg uses
+ * defaults; nonpositive max_full_rigs means no capacity limit. The previous
+ * tier controls entry/exit thresholds. Custom cfg values are not validated. */
 AMLodTier am_lod_select(const AMLodConfig *cfg, AMLodTier prev,
                         float dist_m, int visible, int full_used);
+/* Returns 1 only when transitioning from CULLED to a non-CULLED tier. */
 int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next);
 
 /* #645: Production root-trajectory extraction in facing_root_xz basis.

@@ -332,6 +332,8 @@ static void database_stats_and_versioning(void)
            st.min_scale > 0.0f && st.max_scale >= st.min_scale &&
            st.memory_bytes == sizeof(*d));
     assert(!am_database_stats(NULL, &st) && !am_database_stats(d, NULL));
+    st.count = -10; d->scale[1] = NAN;
+    assert(!am_database_stats(d, &st) && st.count == 1 && st.api_version == AM_API_VERSION);
     free(d);
 }
 
@@ -372,6 +374,19 @@ static void inertialisation_transitions(void)
     assert(!am_inertial_advance(&s30, 1, -0.01f, 0.1f, &v30));
     assert(!am_inertial_advance(&s30, 1, 0.01f, 0.0f, &v30));
     assert(!am_inertial_quat_advance(&q, q_dst, NAN, 0.1f, q_out));
+
+    /* Documented reset and failure semantics, not a blanket finiteness claim. */
+    s30.active = 1; s30.offset = NAN; s30.velocity = 1; v30 = 42;
+    assert(am_inertial_advance(&s30, 3, .1f, .1f, &v30));
+    assert(v30 == 3 && !s30.active && s30.offset == 0 && s30.velocity == 0);
+    v30 = 42;
+    assert(!am_inertial_advance(&s30, 3, -1, .1f, &v30) && v30 == 42);
+    {
+        AMInertialQuat partial = {{9, 9, 9}, 9, 9, 0};
+        float invalid_velocity[3] = {NAN, 0, 0};
+        assert(!am_inertial_quat_start(&partial, q_src, q_dst, invalid_velocity));
+        assert(partial.angle != 9 && partial.angular_velocity == 9 && !partial.active);
+    }
 }
 
 static void two_bone_ik_math(void)
@@ -429,8 +444,17 @@ static void paired_interaction_and_lod(void)
     assert(near(pos[0], 10.0f) && near(pos[2], 19.45f) && near(yaw, 3.1415926f));
 
     pair.partner_ready = 0;
-    assert(!am_paired_sync_eval(&pair, 1.40f, &phase, &in_contact) && in_contact == 0);
+    phase = 7; in_contact = 7;
+    assert(!am_paired_sync_eval(&pair, 1.40f, &phase, &in_contact) && phase == 0 && in_contact == 0);
+    phase = 7; in_contact = 7;
+    assert(!am_paired_sync_eval(NULL, 1.40f, &phase, &in_contact) && phase == 7 && in_contact == 7);
+    pos[0] = pos[1] = pos[2] = yaw = 7;
+    assert(!am_paired_participant_pose(&pair, offset, 0, pos, &yaw));
+    assert(pos[0] == 7 && pos[1] == 7 && pos[2] == 7 && yaw == 7);
 
+    am_lod_config_default(NULL);
+    assert(am_lod_select(NULL, AM_LOD_REDUCED, 10, 1, 0) == AM_LOD_FULL);
+    assert(am_lod_select(NULL, AM_LOD_FULL, NAN, 1, 0) == AM_LOD_CULLED);
     am_lod_config_default(&cfg);
     t = am_lod_select(&cfg, AM_LOD_FULL, 24.0f, 1, 2);
     assert(t == AM_LOD_FULL); /* hysteresis keeps FULL until 26m */
