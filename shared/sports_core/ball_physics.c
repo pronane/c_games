@@ -84,6 +84,58 @@ SportsBallParams sports_ball_params_hurling(void)
     return p;
 }
 
+SportsBallShape sports_ball_shape_hurling(void)
+{
+    /* The sliotar, with the numbers a law or a measurement gives rather than a
+     * feel knob. Regulation: 69-72 mm across and 100-130 g, so 72 mm and 110 g
+     * is a real ball, at the big end of both ranges (#704).
+     *
+     * Cd 0.35: a sliotar is a sphere with a prominent raised seam, which trips
+     * the boundary layer earlier than a smooth ball's Re of about 3.7 x 10^5. At
+     * the 40-70 m/s a struck sliotar sees (Re 1.9-3.4 x 10^5) it therefore sits
+     * at and just past transition, where a seamed ball measures about 0.35
+     * rather than the 0.5 of a smooth subcritical sphere. That is an estimate
+     * from the seam's effect, not a wind-tunnel number for this ball; the
+     * `--hurling` report is what it has to be judged against.
+     *
+     * Lift slope 0.22 is the usual sphere value; the seam sets the axis, and the
+     * model only needs the magnitude. */
+    SportsBallShape shape;
+    shape.mass_kg = 0.110f;
+    shape.radius_m = 0.036f;
+    shape.drag_coefficient = 0.35f;
+    shape.lift_slope = 0.22f;
+    shape.air_density = 1.225f;
+    return shape;
+}
+
+SportsBallParams sports_ball_params_hurling_sliotar(void)
+{
+    /* #704: the sliotar as a physical ball rather than a small football. The
+     * coefficients come from `sports_ball_shape_hurling()`, so a change of ball
+     * is a change of dimensions and mass, not of magic constants.
+     *
+     * This is a *candidate*: nothing in the game reads it yet, and it is pinned
+     * to params/ball_hurling_sliotar.txt so the file the harness measures is the
+     * same set of numbers. The bounce values are the first estimate the report
+     * exists to test - e 0.45 on turf (a sliotar sits down faster than a
+     * football), 0.6 off the hard standing, 0.7 of the spin kept, min bounce 0.5,
+     * and a shorter roll decay than the football's 1.8 because a smaller ball
+     * loses less to rolling resistance. */
+    SportsBallShape shape = sports_ball_shape_hurling();
+    SportsBallParams p = sports_ball_params_physical(&shape);
+
+    p.restitution[SPORTS_BALL_SURFACE_GRASS] = 0.45f;
+    p.restitution[SPORTS_BALL_SURFACE_HARD] = 0.60f;
+    p.friction[SPORTS_BALL_SURFACE_GRASS] = 0.7f;
+    p.friction[SPORTS_BALL_SURFACE_HARD] = 0.85f;
+    p.spin_bounce = 0.7f;
+    p.min_bounce_speed = 0.5f;
+    p.roll_drag = 1.6f;
+    p.bounce_variation = 0.0f;
+    return p;
+}
+
 SportsBallParams sports_ball_params_aussie(void)
 {
     /* Oval Sherrin, expressed in this parameter set from the TS model that

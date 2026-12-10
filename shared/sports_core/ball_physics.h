@@ -189,7 +189,9 @@ typedef struct SportsBallShape {
 /* Model parameters. `sports_ball_params_gaelic()` is the shipped Gaelic
  * behaviour (round size-5 ball: Cd 0.20 drag, a 0.5/0.65 bounce, curve 6.0 on
  * the game's normalised scale, roll 1.8) and is what the golden vectors record.
- * `_hurling()` is still the legacy flight (no drag, no bounce) pending #704.
+ * `_hurling()` is still the shipped legacy flight (no drag, no bounce) - the
+ * sliotar as a small football; `_hurling_sliotar()` is the physical ball #704
+ * proposes, and nothing reads it yet.
  * `_aussie()` is the oval Sherrin numbers the TS model used, expressed in this
  * parameter set so the port has a target. */
 SportsBallParams sports_ball_params_gaelic(void);
@@ -201,6 +203,14 @@ SportsBallParams sports_ball_params_aussie(void);
  * shipped one is pinned and switching would move every bounce height, so it is a
  * capture-first change. See "The oval itself" in BALL_PHYSICS.md. */
 SportsBallParams sports_ball_params_aussie_oval(void);
+
+/* #704: the sliotar's physical properties - 110 g, 72 mm, Cd 0.35 - and the
+ * candidate flight that follows from them. A candidate, not the shipped ball:
+ * `sports_ball_params_hurling()` is still what ball_hurling.txt describes, and
+ * switching is an owner decision made against the `--hurling` report rather than
+ * a number edit. See "The sliotar" in BALL_PHYSICS.md. */
+SportsBallShape sports_ball_shape_hurling(void);
+SportsBallParams sports_ball_params_hurling_sliotar(void);
 /* Copies gravity and radius into a behaviour-identical set: drag 0, Magnus 6.0
  * (the value the inline `curve_acceleration = curve * 6.0f` encoded), decay
  * 0.35, roll drag 1.8, no bounce. Used to prove the shared step reproduces the
