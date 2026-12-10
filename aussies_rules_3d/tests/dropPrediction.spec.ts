@@ -37,7 +37,9 @@ function trueCrossing(ball: BallState, height = CATCH_HEIGHT): { x: number; z: n
     const px = probe.x, py = probe.y, pz = probe.z;
     stepBall(probe, FINE, () => 0.5);
     t += FINE;
-    if (probe.y <= height) {
+    // Descending through `height`: a ball that has just been kicked starts below
+    // catching height and climbs, and that is not a crossing.
+    if (probe.y <= height && probe.vy <= 0) {
       const span = py - probe.y;
       const frac = span > 1e-6 ? (py - height) / span : 1;
       return { x: px + (probe.x - px) * frac, z: pz + (probe.z - pz) * frac, t };
@@ -112,6 +114,20 @@ describe('drop prediction (#781 S5)', () => {
     expect(drop.t).toBeGreaterThan(0.8);
     const truth = trueCrossing(rising);
     expect(Math.abs(drop.x - truth.x)).toBeLessThan(0.25);
+  });
+
+  it('predicts the far crossing for a ball that has just been kicked', () => {
+    // The ball leaves the boot below catching height and still climbing. Calling
+    // that "it is dropping here" makes every chase run at the kicker for the first
+    // second of the flight; the aerial-contest fixture caught it, because it places
+    // the contest where this function says the ball will fall.
+    setDropModel('exact');
+    const rising = makeBall({ x: -28, y: 1.1, z: 0, vx: 24, vy: 11, vz: 0 });
+    const drop = predictDrop(rising);
+    expect(drop.x).toBeGreaterThan(10);          // tens of metres downfield, not at the boot
+    const truth = trueCrossing(rising);
+    expect(Math.hypot(drop.x - truth.x, drop.z - truth.z)).toBeLessThan(0.25);
+    expect(Math.abs(drop.t - truth.t)).toBeLessThan(0.05);
   });
 
   it('answers a ball that is already at catching height immediately', () => {

@@ -321,28 +321,37 @@ which is why the default is unchanged and the A/B exists.
 ### What shipping it changed
 
 The decision was taken on 2026-11-29, together with the drop-prediction one
-below; the two interact, and that is the honest part of the change:
+below. The two interact, and the interaction caught a bug:
 
 - **The ball runs.** Handballs finish ~30 % further and a landed kick keeps
   going, because the ground contact is now friction over time rather than a
   per-frame 0.8 multiply. That is the fix, and it is also new chase behaviour.
-- **Recorded fixtures moved.** `aerialFixture.spec.ts`'s contest no longer
-  produces a mark at tick 123: with the AI aiming at the true drop point the
-  chaser goes where the ball is going, the ball first bounces at tick 140 about
-  25 m downfield, and the contest becomes a loose ball. Marks still work - the
-  boundary-kick fixture takes one at tick 302 - so the fixture records a
-  different contest, not a broken rule.
-- **The attract-mode framing shifted.** The menu coverage budgets
-  (`menuAimCoverage`, `menuEntrySequence`) are calibrated on a 20 s warm-up, and
-  that warm-up plays differently: the 20 s peaks went 0.158 → 0.229 (16:9) and
-  0.189 → 0.266 (4:3). Neither switch alone does it — shared with the old
-  prediction gives 0.141, the old ball with the exact prediction 0.160 — which is
-  worth knowing before anyone treats those budgets as independent of the ball.
-  The budgets were re-recorded with a small margin rather than quietly widened.
-- **Loose ball in self-play.** Over 60 s of seeded attract play the ball is loose
-  for 55 % of ticks on the old combination and 70 % on the new one, with the
-  longest single spell unchanged at about 8 s. It is a bigger share of a
-  pre-existing behaviour, not a new stall.
+- **The exact predictor had a hole, and the capture harness found it.** A ball
+  that leaves the boot below catching height and is still *climbing* was reported
+  as already landing (the early return checked height, not direction). Every chase
+  therefore ran at the kicker for the first half-second of the flight, and
+  `aerialFixture` — which places the contest where `predictDrop` says the ball
+  will fall — put both players at the kicker's feet. The mark disappeared, the
+  AI looked worse, and the first measurement of these decisions said so. It was
+  the predictor, not the model: `predictDrop` now accepts a crossing only when the
+  ball is descending through the target, and the aerial contest marks again at
+  tick 127 (seed 42) and 125 (`0x5eed5eed`) instead of the tick 123 the drag
+  fudge produced.
+- **The attract-mode framing barely moved.** The 20 s menu coverage peaks went
+  0.158 → 0.164 (16:9) and 0.189 → 0.194 (4:3), inside the existing budgets, so
+  those budgets were left alone. (Before the predictor fix they were 0.229 and
+  0.266, which is how the bug announced itself.)
+- **Play is more continuous, not less.** 60 s of seeded attract play:
+
+  | combination | loose ticks | longest loose spell | disposals | marks |
+  |---|---|---|---|---|
+  | old ball, old prediction | 55 % | 8.0 s | 12 | 4 |
+  | shared ball, old prediction | 50 % | 3.1 s | 14 | 6 |
+  | old ball, exact prediction | 43 % | 5.6 s | 12 | 4 |
+  | **shipped (both)** | **43 %** | **3.0 s** | **23** | **10** |
+
+  Nearly twice the disposals and two and a half times the marks in the same
+  minute of play, because the AI is chasing the ball instead of a guess.
 
 The oval itself: axis ratio and tumble-dependent bounce are still not in the
 model. That is #694 (ball geometry) territory, and S3 only needed the sphere.
@@ -383,11 +392,16 @@ on a long kick.
 
 It **ships since 2026-11-29** as `setDropModel('exact')` being the default,
 because aiming at the ball rather than at a drag fudge is the point of having the
-model. It is not a refactor and the cost was measured before it was taken:
-`aerialFixture.spec.ts` records a mark at tick 123 in the aerial-contest replay,
-and under `exact` that contest never produces a mark, because the chaser goes
-where the ball is going. `setDropModel('legacy')` restores the old prediction, so
-the comparison in `dropPrediction.spec.ts` still measures two live paths.
+model. `setDropModel('legacy')` restores the old prediction, so the comparison in
+`dropPrediction.spec.ts` keeps measuring two live paths.
+
+The cost turned out to be smaller than the first measurement said. Under `exact`
+the aerial-contest replay stopped producing its mark at tick 123 — which read as
+the price of aiming properly — but the cause was a bug in the exact path: a ball
+below catching height *while still rising* was answered with its current position,
+so the AI chased the kicker's boot. It now marks at tick 127/125, and the
+regression test for it is the one that starts from 1.1 m going up at 11 m/s. The
+recording of that mistake, and what caught it, is in §S3.
 
 Writing the test also caught the cache answering with the wrong model's number
 after a `setBallModel()` switch, which is why the active model is part of the key.

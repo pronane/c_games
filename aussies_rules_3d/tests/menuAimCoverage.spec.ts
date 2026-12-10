@@ -25,6 +25,9 @@ it(`records real mesh coverage after ${seconds}s menu at ${aspect}`,()=>{
   console.log(JSON.stringify({seconds,aspect,first,peak}));
   // Narrow baseline non-regression budgets, NOT acceptable visual clutter.
   // A rejected aim-only reset exceeded the aerial 16:9 peak budget.
+  // #781 S3/S5 (2026-11-29) moved the 20 s peaks a little (0.158 -> 0.164 on
+  // 16:9, 0.189 -> 0.194 on 4:3) because the warm-up plays differently; both stay
+  // inside the budgets below, so the budgets were not touched.
   // #781 S3 + S5 (2026-11-29): the ball model and the exact drop point together
   // change how the 20 s attract-mode warm-up plays, which leaves the camera in a
   // different place when the measurement starts - the 20 s peaks went 0.158 ->

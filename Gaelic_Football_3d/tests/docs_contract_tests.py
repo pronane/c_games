@@ -409,8 +409,10 @@ class SharedDataDocs(unittest.TestCase):
         self.assertIn("predictDrop", doc)
         self.assertIn("setDropModel('exact')", doc)
         self.assertIn("ships since 2026-11-29", doc)
-        # ... and the cost that was accepted is written down, not just the feature.
-        self.assertIn("never produces a mark", doc)
+        # ... the bug the first measurement exposed is written down, not just the
+        # feature, and so is how to go back.
+        self.assertIn("while still rising", doc)
+        self.assertIn("marks again", doc)
         self.assertIn("setDropModel('legacy')", doc)
         ball = (ROOT / "aussies_rules_3d/src/sim/ball.ts").read_text()
         self.assertIn("function stepFlight(", ball)
