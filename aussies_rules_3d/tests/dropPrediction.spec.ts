@@ -48,15 +48,25 @@ function trueCrossing(ball: BallState, height = CATCH_HEIGHT): { x: number; z: n
 }
 
 describe('drop prediction (#781 S5)', () => {
-  it('ships the old closed form, because switching it moves the fixtures', () => {
-    // `exact` is a switch, not a refactor: aiming at the true drop point moves
-    // players, and the recorded aerial-contest replay loses its mark at tick 123.
-    // That is a judgement about the game, so the default stays what shipped.
-    expect(activeDropModel()).toBe('legacy');
+  it('ships the exact prediction: the AI aims at the ball, not at a fudge', () => {
+    // Decided 2026-11-29. The cost was measured and accepted: aiming at the true
+    // drop point moves players, and the recorded aerial-contest replay no longer
+    // produces a mark at tick 123 (the chaser goes where the ball is going).
+    expect(activeDropModel()).toBe('exact');
+    const ball = makeBall({ x: 0, y: 8, z: 0, vx: 20, vy: 6, vz: 0 });
+    const truth = trueCrossing(ball);
+    expect(Math.hypot(predictDrop(ball).x - truth.x, predictDrop(ball).z - truth.z)).toBeLessThan(0.25);
+  });
+
+  it('keeps the old closed form reachable, because it is the thing being beaten', () => {
+    // The switch still works in both directions, so the comparison below stays
+    // honest and a rollback is one call rather than a revert.
+    setDropModel('legacy');
     const ball = makeBall({ x: 0, y: 8, z: 0, vx: 20, vy: 6, vz: 0 });
     const t = (ball.vy + Math.sqrt(ball.vy * ball.vy + 2 * 9.81 * (ball.y - CATCH_HEIGHT))) / 9.81;
     const dragK = 1 - Math.min(0.18, 0.06 * t);
     expect(predictDrop(ball)).toEqual({ x: ball.x + ball.vx * t * dragK, z: ball.z + ball.vz * t * dragK, t });
+    setDropModel('exact');
   });
 
   it('lands on the point the ball actually reaches', () => {

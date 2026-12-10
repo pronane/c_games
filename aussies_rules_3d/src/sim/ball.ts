@@ -28,7 +28,7 @@ const ROLL_FRICTION = 1.4; // per-second decay of rolling speed
  */
 export type BallModel = 'legacy' | 'shared';
 
-let ballModel: BallModel = 'legacy';
+let ballModel: BallModel = 'shared';
 
 export function activeBallModel(): BallModel {
   return ballModel;
@@ -286,7 +286,7 @@ export const CATCH_HEIGHT = 1.5;
  */
 export type DropModel = 'legacy' | 'exact';
 
-let dropModel: DropModel = 'legacy';
+let dropModel: DropModel = 'exact';
 
 export function activeDropModel(): DropModel {
   return dropModel;

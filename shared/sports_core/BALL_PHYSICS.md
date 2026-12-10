@@ -16,7 +16,7 @@ decide how the ball behaves.
 |---|---|---|
 | Gaelic | `sports_sim_step_ball_flight` (gravity, curve-as-lateral-accel, land and roll) plus a byte-for-byte inline copy in `game.c` behind `use_shared_contracts` | `sports_ball_step` with the shipped parameters: Cd 0.20 drag and a 0.5/0.65 bounce (S2, decided 2026-11-29) |
 | Hurling | the same function, called directly | the same function, still called directly — it forwards to the shared step |
-| Aussie | its own TS model in `src/sim/ball.ts` (linear drag, restitution bounce, spin) | S3: the same C core compiled to a TS port, checked frame for frame against the same vectors, behind a model switch while the ground behaviour decision is open |
+| Aussie | its own TS model in `src/sim/ball.ts` (linear drag, restitution bounce, spin) | the same core as a TS port, checked frame for frame against the same vectors; shipped since 2026-11-29 (S3), with `setBallModel('legacy')` as the way back |
 
 The compatibility entry point `sports_sim_step_ball_flight(dt, gravity, ground_y, …)`
 still exists and still means "the shipped flight", because callers speak in
@@ -271,9 +271,10 @@ identical, the same standard `test_ball_physics_vectors.py` is held to. So the
 claim that both adapters consume the same core is a test, not an assertion.
 
 `stepBall()` remains the single entry point the rules engine calls.
-`activeBallModel()` reports which integrator is behind it, and it is `legacy`
-until the decision below is taken — the shipped game is unchanged, and the
-396-test Aussie suite plus the deterministic match baseline still pass.
+`activeBallModel()` reports which integrator is behind it. It is **`shared`
+since 2026-11-29**: the Aussie game now runs the same arithmetic as Gaelic, and
+`setBallModel('legacy')` puts the old one back in one call. The 416-test suite
+passes on the new default.
 
 ### What switching would change
 
@@ -317,14 +318,34 @@ is not what anyone would describe as Aussie rules. But it also means the ground
 game changes — balls run, players have to chase — so it is a gameplay decision,
 which is why the default is unchanged and the A/B exists.
 
-### Still to do before Aussie ships it
+### What shipping it changed
 
-- The owner's decision on the ground behaviour above, with a match capture
-  rather than a table, since chase behaviour is what it changes.
-- `predictDrop()` still applies its own `1 - min(0.18, 0.06t)` drag fudge for
-  the AI to aim at. It should ask the shared model for the trajectory instead.
-- The oval itself: axis ratio and tumble-dependent bounce are still not in the
-  model. That is #694 (ball geometry) territory, and S3 only needs the sphere.
+The decision was taken on 2026-11-29, together with the drop-prediction one
+below; the two interact, and that is the honest part of the change:
+
+- **The ball runs.** Handballs finish ~30 % further and a landed kick keeps
+  going, because the ground contact is now friction over time rather than a
+  per-frame 0.8 multiply. That is the fix, and it is also new chase behaviour.
+- **Recorded fixtures moved.** `aerialFixture.spec.ts`'s contest no longer
+  produces a mark at tick 123: with the AI aiming at the true drop point the
+  chaser goes where the ball is going, the ball first bounces at tick 140 about
+  25 m downfield, and the contest becomes a loose ball. Marks still work - the
+  boundary-kick fixture takes one at tick 302 - so the fixture records a
+  different contest, not a broken rule.
+- **The attract-mode framing shifted.** The menu coverage budgets
+  (`menuAimCoverage`, `menuEntrySequence`) are calibrated on a 20 s warm-up, and
+  that warm-up plays differently: the 20 s peaks went 0.158 → 0.229 (16:9) and
+  0.189 → 0.266 (4:3). Neither switch alone does it — shared with the old
+  prediction gives 0.141, the old ball with the exact prediction 0.160 — which is
+  worth knowing before anyone treats those budgets as independent of the ball.
+  The budgets were re-recorded with a small margin rather than quietly widened.
+- **Loose ball in self-play.** Over 60 s of seeded attract play the ball is loose
+  for 55 % of ticks on the old combination and 70 % on the new one, with the
+  longest single spell unchanged at about 8 s. It is a bigger share of a
+  pre-existing behaviour, not a new stall.
+
+The oval itself: axis ratio and tumble-dependent bounce are still not in the
+model. That is #694 (ball geometry) territory, and S3 only needed the sphere.
 
 ## S5: the numbers live in the file, and the gates now exist
 
@@ -360,12 +381,13 @@ the ball rather than the ball. Step the real model instead and the prediction
 lands within 0.25 m of a 600 Hz integration where the old formula was 1.5 m out
 on a long kick.
 
-It is available as `setDropModel('exact')` and **off by default**, because it is
-not a refactor: aiming at the true drop point moves players. `aerialFixture.spec.ts`
-records a mark at tick 123 in the aerial-contest replay; under `exact` that contest
-never produces a mark, because the chaser goes where the ball is going. Whether
-that is better football is a judgement about the game, so it is a switch and a
-measured difference rather than a default changed on the way past.
+It **ships since 2026-11-29** as `setDropModel('exact')` being the default,
+because aiming at the ball rather than at a drag fudge is the point of having the
+model. It is not a refactor and the cost was measured before it was taken:
+`aerialFixture.spec.ts` records a mark at tick 123 in the aerial-contest replay,
+and under `exact` that contest never produces a mark, because the chaser goes
+where the ball is going. `setDropModel('legacy')` restores the old prediction, so
+the comparison in `dropPrediction.spec.ts` still measures two live paths.
 
 Writing the test also caught the cache answering with the wrong model's number
 after a `setBallModel()` switch, which is why the active model is part of the key.
@@ -389,7 +411,6 @@ whose only purpose is that they agree.
 
 - Hurling still ships `restitution = 0`, `drag_quadratic = 0` and the constant
   Magnus (Gaelic's decision does not travel to the sliotar; #704 owns that).
-- Aussie's ground behaviour is still the S3 decision: its own integrator until
-  that is taken, with the shared one one `setBallModel()` call away and measured
-  in `tests/ballModelAb.spec.ts`.
+- The Aussie ground behaviour and the exact drop point were decided in favour of
+  the shared model on 2026-11-29; §S3 records what that cost.
 - The oval's axis ratio and tumble-dependent bounce are #694, not this issue.

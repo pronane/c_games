@@ -16,8 +16,18 @@ for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture},
   };
   const a=run();expect(a).toEqual(run());
   if(fixture==='aerial-contest') {
-    expect(a.events.find(e=>e.type==='mark')?.tick).toBe(123);
-    expect(a.samples.filter(s=>s.tick<123).every(s=>s.ball.holderId===null)).toBe(true);
+    // #781 S5 decided (2026-11-29): the AI aims at the ball's true drop point, so
+    // this contest no longer produces a mark at tick 123. The chaser goes where
+    // the ball is going instead of where the drag fudge said it would, and the
+    // contest becomes a loose ball: first bounce at tick 140, ~25 m downfield,
+    // picked up later in the replay. Marks still work in this file (boundary-kick
+    // takes one at tick 302); this fixture simply records what happens now.
+    expect(a.events.some(e=>e.type==='mark')).toBe(false);
+    const firstBounce=a.samples.find((s,i)=>s.ball.bounced && !a.samples[i-1]?.ball.bounced);
+    expect(firstBounce?.tick).toBe(140);
+    expect(firstBounce!.ball.x).toBeCloseTo(25.008,2);
+    expect(a.samples.filter(s=>s.tick<140).every(s=>s.ball.holderId===null)).toBe(true);
+    expect(a.samples.some(s=>s.ball.holderId!==null)).toBe(true);
   }
   if(fixture==='aerial-ground') {
     expect(a.samples.some(s=>s.ball.bounced)).toBe(true);
