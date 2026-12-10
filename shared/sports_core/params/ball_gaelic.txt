@@ -1,23 +1,35 @@
-# Gaelic football, size-5 round ball (#781).
-# These are the shipped values, not a suggestion: they reproduce the flight the
-# game has used since the shared contracts landed, and contracts/ball_physics_vectors.json
-# records them. Bounce is off (restitution 0) - the ball lands and rolls today,
-# and turning bounce on changes where the ball ends up, so it is an owner
-# decision rather than a tuning default (see BALL_PHYSICS.md).
+# Gaelic football, size-5 round ball (#781). THIS IS THE SHIPPED BALL.
+#
+# S2 was decided on 2026-11-29: real air and a bounce. Everything below is
+# documented in BALL_PHYSICS.md - the short version is that Cd 0.20 is the
+# middle of the range a kicked size-5 ball's drag coefficient actually sees
+# (about 0.25 below 12 m/s, about 0.15 at 25 m/s), and e = 0.5 on grass means a
+# ball dropped on the turf comes back to a quarter of its height.
+#
+# The ball this replaced - no drag, no bounce - is params/ball_gaelic_vacuum.txt.
+# It is kept because two different claims were being made with one file: that the
+# shared step reproduces the pre-#781 arithmetic bit for bit (true, and now
+# proved against the vacuum set), and that the shipped ball was that arithmetic
+# (no longer true, deliberately). The A/B capture compares the two.
+#
+# bounce_variation stays 0: variation draws from the game RNG, so bounces here
+# are deterministic. That is a separate decision, not a tuning default.
+# Spin is the shipped one: magnus 6 is the game's normalised `curve` nudge, not
+# an angular velocity, so magnus_speed_gain stays 0 (see BALL_PHYSICS.md).
 
 gravity = 9.8
 radius = 0.11
 drag_linear = 0
-drag_quadratic = 0
+drag_quadratic = 0.0105832
 magnus = 6
 magnus_speed_gain = 0
 magnus_altitude_min = 0
 spin_decay = 0.35
 roll_drag = 1.8
-restitution_grass = 0
-restitution_hard = 0
-friction_grass = 1
-friction_hard = 1
-spin_bounce = 1
+restitution_grass = 0.5
+restitution_hard = 0.65
+friction_grass = 0.7
+friction_hard = 0.86
+spin_bounce = 0.7
 bounce_variation = 0
-min_bounce_speed = 0
+min_bounce_speed = 0.6

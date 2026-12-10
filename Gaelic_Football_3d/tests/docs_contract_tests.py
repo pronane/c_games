@@ -274,21 +274,27 @@ class BallPhysicsDocs(unittest.TestCase):
         source = (ROOT / "shared/sports_core/tests/ball_physics_tests.c").read_text()
         self.assertIn("--calibration", source)
         doc = " ".join(self.DOC.read_text().split())
-        for row in ("vacuum (shipped) 60.07 10.69 2.93", "drag only 39.44 8.42 2.60",
-                    "drag + spin 30 39.39 8.42 2.60 1.71", "drag Cd 0.20 42.11 8.76 2.65"):
+        # S2 is decided, so the shipped row is a dragged, bouncing ball and the
+        # table has two distances per row: first contact (air) and rest (ground).
+        for row in ("shipped 42.11 2.65 8.76 57.00",
+                    "Cd 0.25 39.44 2.60 8.42 52.38",
+                    "Cd 0.25 spin 30 39.39 2.60 8.42 52.28 4.85 2.90",
+                    "vacuum (pre-S2) 60.07 2.93 10.69 60.07"):
             self.assertIn(row, doc, "the calibration table in the doc is stale")
-        # ... and the doc has to say these are a knob, not a decision.
+        # ... and the doc has to say how to read it, not just quote it.
         self.assertIn("knob, not a verdict", doc)
 
-    def test_doc_says_what_is_not_enabled_and_why(self):
+    def test_doc_says_what_ships_and_what_does_not(self):
         doc = self.DOC.read_text()
-        # S2 moved these from "not here yet" into candidate files, so the claim
-        # to hold is now: nothing ships them, and the doc says which file does.
-        self.assertIn("restitution = 0", doc)
-        self.assertIn("ball_gaelic_bounce.txt", doc)
-        self.assertIn("owner decision", doc)
+        flat = " ".join(doc.split())
+        # S2 shipped drag and bounce for Gaelic. The claims that have to hold now:
+        # the sliotar did not get them by accident, the vacuum ball is still
+        # available as the "before" column, and the file is still the source.
+        self.assertIn("## S2: decided", doc)
+        self.assertIn("ball_gaelic_vacuum.txt", doc)
+        self.assertIn("legacy flight", flat)          # hurling, #704
         self.assertIn("GF_BALL_PARAMS", doc)
-        self.assertIn("no epsilon", " ".join(doc.split()))
+        self.assertIn("no epsilon", flat)
 
 
 class MatcherCostDocs(unittest.TestCase):
