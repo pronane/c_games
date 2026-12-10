@@ -216,12 +216,19 @@ static VectorCase make_case(int index)
 
 /* ---- invariants ----------------------------------------------------------- */
 
+/* The shared step still reproduces the pre-#781 arithmetic bit for bit - but
+ * against the vacuum parameters, not the shipped ones. Those used to be the same
+ * set; S2 (2026-11-29) made the shipped ball a dragged, bouncing one, so "the
+ * shipped ball is the old one" is deliberately no longer a claim this file makes.
+ * params/ball_gaelic_vacuum.txt is that set, check_params_dir pins the file, and
+ * this test pins the arithmetic. */
 static void test_legacy_equivalence(void)
 {
     int index;
-    for (index = 0; index < 6; index++) {   /* the six shipped-parameter cases */
+    for (index = 0; index < 6; index++) {   /* the six legacy-parameter cases */
         VectorCase c = make_case(index);
         SportsBallState shared = c.state;
+        c.params = sports_ball_params_legacy(c.params.gravity, c.params.radius);
         float x = c.state.x, y = c.state.y, z = c.state.z;
         float vx = c.state.vx, vy = c.state.vy, vz = c.state.vz;
         float curve = c.state.spin;
@@ -347,7 +354,11 @@ static void test_physical_coefficients(void)
     check_close(p.drag_linear, 0.0f, 0.0f, "no linear drag is invented");
     check_close(p.radius, shape.radius_m, 0.0f, "the radius comes from the ball");
     check_close(p.gravity, 9.8f, 0.0f, "gravity still comes from the rules constant");
-    check(p.restitution[SPORTS_BALL_SURFACE_GRASS] == 0.0f, "physical parameters do not invent bounce");
+    {
+        SportsBallParams shipped = sports_ball_params_gaelic();
+        check(p.restitution[SPORTS_BALL_SURFACE_GRASS] == shipped.restitution[SPORTS_BALL_SURFACE_GRASS],
+              "physical parameters take the shipped ground behaviour rather than inventing one");
+    }
 
     /* Order of magnitude sanity, so a unit slip cannot pass as "about right":
      * a football at 25 m/s should lose roughly a g to drag, and spin at 30 rad/s
@@ -371,38 +382,46 @@ static void test_physical_coefficients(void)
     }
 }
 
-/* One kick, two models, printed as the table BALL_PHYSICS.md quotes. */
+/* One kick, several models, printed as the table BALL_PHYSICS.md quotes.
+ *
+ * Two numbers per row, because since S2 the shipped ball both flies through air
+ * and bounces: `touch_*` is the first ground contact (the flight the air knobs
+ * own), `rest_*` is where the ball finally stops (the number the ground knobs
+ * own). Mixing them into one column is how a drag change gets credited to the
+ * bounce. */
 static void report_calibration(void)
 {
     struct Row { const char *label; SportsBallParams params; float spin; };
     struct Row rows[5];
     int r;
 
-    rows[0].label = "vacuum (shipped)";
+    /* Every row carries the shipped ground behaviour, because that is what the
+     * game plays with; only the vacuum row does not, and the rest_* column is what
+     * says so. */
+    rows[0].label = "shipped";
     rows[0].params = sports_ball_params_gaelic();
     rows[0].spin = 0.0f;
-    rows[1].label = "drag only";
+    rows[1].label = "Cd 0.25";
     rows[1].params = gaelic_physical();
     rows[1].spin = 0.0f;
-    rows[2].label = "drag + spin 30";
+    rows[2].label = "Cd 0.25 spin 30";
     rows[2].params = gaelic_physical();
     rows[2].spin = 30.0f;
-    rows[3].label = "drag + spin -30";
+    rows[3].label = "Cd 0.25 spin -30";
     rows[3].params = gaelic_physical();
     rows[3].spin = -30.0f;
-    rows[4].label = "drag Cd 0.20";
-    {
-        SportsBallShape smoother = sports_ball_shape_gaelic();
-        smoother.drag_coefficient = 0.20f;
-        rows[4].params = sports_ball_params_physical(&smoother);
-    }
+
+    rows[4].label = "vacuum (pre-S2)";
+    rows[4].params = sports_ball_params_legacy(9.8f, 0.11f);
     rows[4].spin = 0.0f;
 
     printf("calibration: 25 m/s kick at 35 degrees from 0.2 m, 60 Hz, up to 6 s\n");
-    printf("%-16s %8s %8s %8s %8s\n", "model", "range_m", "apex_m", "flight_s", "drift_m");
+    printf("%-18s %8s %8s %8s %8s %8s %8s\n", "model", "touch_m", "touch_s",
+           "apex_m", "rest_m", "rest_s", "drift_m");
     for (r = 0; r < 5; r++) {
         SportsBallState ball = { 0.0f, 0.2f, 0.0f, 20.48f, 14.34f, 0.0f, rows[r].spin, 1 };
         float t = 0.0f, apex = 0.0f;
+        float touch_m = -1.0f, touch_t = -1.0f;
         int step;
         for (step = 0; step < 360; step++) {
             SportsBallStepResult res = sports_ball_step(&ball, &rows[r].params,
@@ -410,11 +429,92 @@ static void report_calibration(void)
                                                         1.0f / 60.0f, 0.5f);
             if (ball.y > apex) apex = ball.y;
             t += 1.0f / 60.0f;
+            if (touch_m < 0.0f && (res.bounced || res.landed)) {
+                touch_m = ball.x;
+                touch_t = t;
+            }
             if (res.landed) break;
         }
-        printf("%-16s %8.2f %8.2f %8.2f %8.2f\n", rows[r].label, (double)ball.x,
-               (double)apex, (double)t, (double)ball.z);
+        printf("%-18s %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f\n", rows[r].label,
+               (double)touch_m, (double)touch_t, (double)apex, (double)ball.x, (double)t,
+               (double)ball.z);
     }
+}
+
+/* The AI aims with this. Step the resulting launch through the same integrator
+ * the ball flies in and check it really crosses where it was asked to; a solver
+ * test that only checks the solver against itself proves nothing. */
+static void test_launch_solver(void)
+{
+    const float dt = 1.0f / 240.0f;
+    SportsBallParams vacuum = sports_ball_params_legacy(9.8f, 0.11f);
+    SportsBallParams shipped = sports_ball_params_gaelic();
+    struct Ask { float distance, speed, from_h, cross_h; } asks[] = {
+        { 35.0f, 26.0f, 1.0f, 4.2f },    /* the point attempt in core_tests */
+        { 20.0f, 28.5f, 1.0f, 1.3f },    /* a close-range goal shot */
+        { 45.0f, 29.5f, 1.0f, 4.9f },    /* the 40 m two-pointer */
+        { 55.0f, 29.0f, 1.0f, 5.8f },    /* a long kick-out */
+        { 8.0f, 22.0f, 1.0f, 2.0f }      /* a short handpass */
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof asks / sizeof asks[0]; i++) {
+        float vy = sports_ball_launch_speed_for(&shipped, asks[i].distance, asks[i].speed,
+                                                asks[i].from_h, asks[i].cross_h,
+                                                SPORTS_BALL_SURFACE_GRASS);
+        SportsBallState ball;
+        float prev_x = 0.0f, prev_y = asks[i].from_h, height = -1.0f;
+        int step;
+
+        check(vy > 0.0f, "the shipped ball can reach the shots the AI takes");
+        memset(&ball, 0, sizeof ball);
+        ball.y = asks[i].from_h;
+        ball.vx = asks[i].speed;
+        ball.vy = vy;
+        ball.in_flight = 1;
+        for (step = 0; step < 4096; step++) {
+            SportsBallStepResult r;
+            if (ball.x >= asks[i].distance) break;
+            prev_x = ball.x;
+            prev_y = ball.y;
+            r = sports_ball_step(&ball, &shipped, SPORTS_BALL_SURFACE_GRASS, dt, 0.5f);
+            if (r.bounced || r.landed) break;
+        }
+        if (ball.x >= asks[i].distance && ball.x > prev_x)
+            height = prev_y + (asks[i].distance - prev_x) / (ball.x - prev_x) * (ball.y - prev_y);
+        check_close(height, asks[i].cross_h, 0.05f,
+                    "the solved launch crosses the goal line at the height it was asked for");
+
+        /* Deterministic: the AI is part of a deterministic simulation. */
+        check(sports_ball_launch_speed_for(&shipped, asks[i].distance, asks[i].speed,
+                                           asks[i].from_h, asks[i].cross_h,
+                                           SPORTS_BALL_SURFACE_GRASS) == vy,
+              "the shot solver is deterministic");
+    }
+
+    /* Drag means more loft for the same shot: that is the whole point. */
+    {
+        float v_drag = sports_ball_launch_speed_for(&shipped, 35.0f, 26.0f, 1.0f, 4.2f,
+                                                    SPORTS_BALL_SURFACE_GRASS);
+        float v_vac = sports_ball_launch_speed_for(&vacuum, 35.0f, 26.0f, 1.0f, 4.2f,
+                                                   SPORTS_BALL_SURFACE_GRASS);
+        float t = 35.0f / 26.0f;
+        float closed = (4.2f - 1.0f + 0.5f * 9.8f * t * t) / t;
+        check(v_drag > v_vac + 0.5f, "a dragged ball is lofted harder than a vacuum one");
+        check_close(v_vac, closed, 0.02f,
+                    "with no drag the solver reproduces the closed form it replaced");
+    }
+
+    /* Asking for more than the kick can cover is answered with "no", not a number. */
+    check(sports_ball_launch_speed_for(&shipped, 120.0f, 26.0f, 1.0f, 4.2f,
+                                       SPORTS_BALL_SURFACE_GRASS) == 0.0f,
+          "an unreachable shot reports 0 instead of a launch that cannot work");
+    check(sports_ball_launch_speed_for(NULL, 10.0f, 20.0f, 1.0f, 2.0f,
+                                       SPORTS_BALL_SURFACE_GRASS) == 0.0f,
+          "a null parameter set is not solved");
+    check(sports_ball_launch_speed_for(&shipped, 0.0f, 20.0f, 1.0f, 2.0f,
+                                       SPORTS_BALL_SURFACE_GRASS) == 0.0f,
+          "a zero distance is not solved");
 }
 
 static void test_params_parse(void)
@@ -555,12 +655,25 @@ static void write_vectors(const char *path)
  * returns (#781 S5). This is what keeps "the game reads its numbers from data"
  * honest: if someone tunes the .txt and not the C default - or the reverse - the
  * file and the model disagree and this fails. */
+static SportsBallParams build_vacuum(void)
+{
+    return sports_ball_params_legacy(9.8f, 0.11f);
+}
+
 static int check_params_dir(const char *dir)
 {
-    struct Case { const char *file; SportsBallParams (*build)(void); } cases[] = {
-        { "ball_gaelic.txt", sports_ball_params_gaelic },
-        { "ball_hurling.txt", sports_ball_params_hurling },
-        { "ball_aussie.txt", sports_ball_params_aussie },
+    struct Case {
+        const char *file;
+        SportsBallParams (*build)(void);
+        const char *build_name;
+    } cases[] = {
+        { "ball_gaelic.txt", sports_ball_params_gaelic, "sports_ball_params_gaelic" },
+        { "ball_hurling.txt", sports_ball_params_hurling, "sports_ball_params_hurling" },
+        { "ball_aussie.txt", sports_ball_params_aussie, "sports_ball_params_aussie" },
+        /* Not shipped: the pre-S2 ball, which the A/B capture and the legacy
+         * equivalence test both read. Pinning it here means the "before" half of
+         * that comparison cannot drift while the "after" half is being tuned. */
+        { "ball_gaelic_vacuum.txt", build_vacuum, "sports_ball_params_legacy(9.8, 0.11)" },
     };
     size_t i;
     int ok = 1;
@@ -614,8 +727,7 @@ static int check_params_dir(const char *dir)
             memcmp(&got.friction, &want.friction, sizeof want.friction) != 0 ||
             memcmp(&got.spin_bounce, &want.spin_bounce, sizeof(float) * 3) != 0) {
             fprintf(stderr, "FAIL %s does not match %s() (%d keys applied)\n",
-                    path, i == 0 ? "sports_ball_params_gaelic" :
-                    (i == 1 ? "sports_ball_params_hurling" : "sports_ball_params_aussie"), applied);
+                    path, cases[i].build_name, applied);
             fprintf(stderr, "     file: drag_linear=%.6g drag_quadratic=%.6g magnus=%.6g roll=%.6g rest=%.4g/%.4g\n",
                     (double)got.drag_linear, (double)got.drag_quadratic, (double)got.magnus,
                     (double)got.roll_drag, (double)got.restitution[0], (double)got.restitution[1]);
@@ -669,6 +781,7 @@ int main(int argc, char **argv)
     test_physical_coefficients();
     test_params_parse();
     test_predict_landing();
+    test_launch_solver();
 
     if (failures) {
         fprintf(stderr, "ball physics tests: %d failure(s)\n", failures);

@@ -6,6 +6,10 @@ issue is asking the owner to judge, so that a candidate which stops being a
 candidate - drag that does nothing, bounce that never bounces, a "shipped"
 column that has quietly drifted - fails here rather than in a review.
 
+S2 was decided on 2026-11-29: the shipped ball is Cd 0.20 with a bounce. The
+vacuum ball it replaced is still a column, because it is the "before" half of the
+capture, so the separability checks below still pair like with like.
+
     python3 docs/architecture/baselines/test_ball_ab.py
 """
 
@@ -34,9 +38,11 @@ DRAG_25 = os.path.join(PARAMS, "ball_gaelic_drag.txt")
 DRAG_20 = os.path.join(PARAMS, "ball_gaelic_drag_cd020.txt")
 BOUNCE = os.path.join(PARAMS, "ball_gaelic_bounce.txt")
 DRAG_BOUNCE = os.path.join(PARAMS, "ball_gaelic_drag_bounce.txt")
+VACUUM = os.path.join(PARAMS, "ball_gaelic_vacuum.txt")
 
 CANDIDATES = {
     "shipped": SHIPPED,
+    "vacuum": VACUUM,
     "drag_cd025": DRAG_25,
     "drag_cd020": DRAG_20,
     "bounce": BOUNCE,
@@ -145,11 +151,13 @@ class BallABTests(unittest.TestCase):
         self.assertEqual(strip(default), strip(explicit))
 
     def test_drag_shortens_the_kick(self):
-        shipped = first_touch(self.traces["shipped"][1])
+        # Measured against the vacuum ball, which is the no-drag baseline now that
+        # the shipped ball is a dragged one.
+        vacuum = first_touch(self.traces["vacuum"][1])
         drag_25 = first_touch(self.traces["drag_cd025"][1])
         drag_20 = first_touch(self.traces["drag_cd020"][1])
-        self.assertLess(drag_25, shipped * 0.80)
-        self.assertLess(drag_20, shipped * 0.85)
+        self.assertLess(drag_25, vacuum * 0.80)
+        self.assertLess(drag_20, vacuum * 0.85)
         # Less drag means a longer kick: the two coefficients must stay ordered,
         # or the "knob" is not a knob.
         self.assertLess(drag_25, drag_20)
@@ -163,9 +171,11 @@ class BallABTests(unittest.TestCase):
     def test_bounce_does_not_change_where_the_kick_lands(self):
         # Bounce is a ground-contact knob. If it moves the point of first contact
         # it is doing something else, and the two decisions are not separable.
-        shipped = first_touch(self.traces["shipped"][1])
+        # Compared without drag on either side (vacuum against bounce-only), which
+        # is the only pair where "the same flight, different ground" is true.
+        vacuum = first_touch(self.traces["vacuum"][1])
         bounce = first_touch(self.traces["bounce"][1])
-        self.assertAlmostEqual(shipped, bounce, delta=0.5)
+        self.assertAlmostEqual(vacuum, bounce, delta=0.5)
 
     def test_every_candidate_is_deterministic(self):
         for name, path in CANDIDATES.items():
@@ -173,12 +183,19 @@ class BallABTests(unittest.TestCase):
             second = run_trace(self.binary, "strike", path)
             self.assertEqual(first, second, name + " is not deterministic")
 
-    def test_nothing_ships_the_candidate_yet(self):
-        # The shipped file is the one the engine loads unless asked otherwise, and
-        # it still flies in vacuum with no bounce.
+    def test_the_shipped_ball_is_the_chosen_candidate(self):
+        # S2's decision: Cd 0.20 plus the calibrated bounce. The shipped file is the
+        # one the engine loads unless asked otherwise, so this is the assertion that
+        # says which ball the game actually plays with - and the one that fails if
+        # the .txt and the C default ever drift apart (the C side pins the same
+        # numbers in ball_physics_tests --params).
         params, _ticks = self.traces["shipped"]
-        self.assertEqual(float.fromhex(params["drag_quadratic"]), 0.0)
-        self.assertEqual(float.fromhex(params["restitution_grass"]), 0.0)
+        self.assertAlmostEqual(float.fromhex(params["drag_quadratic"]), 0.0105832, places=7)
+        self.assertAlmostEqual(float.fromhex(params["restitution_grass"]), 0.5, places=7)
+        self.assertAlmostEqual(float.fromhex(params["min_bounce_speed"]), 0.6, places=7)
+        # The air half of the shipped ball is the Cd 0.20 column and nothing else.
+        self.assertAlmostEqual(first_touch(self.traces["shipped"][1]),
+                               first_touch(self.traces["drag_cd020"][1]), delta=0.5)
 
 
 if __name__ == "__main__":

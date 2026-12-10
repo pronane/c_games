@@ -3,8 +3,9 @@
 # (#781 S2).
 #
 # This is the same trace harness the determinism baseline uses, given a ball
-# parameter file. Nothing here changes the game: the shipped file is one of the
-# columns, so the comparison is against exactly what ships today.
+# parameter file. "shipped" is the ball the game actually plays with; since S2 was
+# decided (2026-11-29) that is Cd 0.20 with a bounce, and the vacuum ball it
+# replaced is the "vacuum" column, so the capture still shows before and after.
 #
 #   bash docs/architecture/baselines/gaelic_ball_ab.sh [OUT_DIR]
 #
@@ -20,6 +21,7 @@ export LC_ALL=C
 params_dir=shared/sports_core/params
 variants=(
   "shipped:$params_dir/ball_gaelic.txt"
+  "vacuum:$params_dir/ball_gaelic_vacuum.txt"
   "drag:$params_dir/ball_gaelic_drag.txt"
   "drag_cd020:$params_dir/ball_gaelic_drag_cd020.txt"
   "bounce:$params_dir/ball_gaelic_bounce.txt"
