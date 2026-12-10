@@ -403,15 +403,23 @@ class SharedDataDocs(unittest.TestCase):
         self.assertIn("sports-ball-parity.yml", doc)
         self.assertIn("ballParams.ts", doc)
 
-    def test_prediction_is_documented_as_a_switch_not_a_silent_change(self):
-        """An exact predictor is available; the shipped one is what the fixtures recorded."""
+    def test_prediction_is_documented_as_decided_and_reversible(self):
+        """The exact predictor ships (2026-11-29); the doc says what it cost and how to undo it."""
         doc = " ".join(self.DOC.read_text().split())
         self.assertIn("predictDrop", doc)
         self.assertIn("setDropModel('exact')", doc)
-        self.assertIn("off by default", doc)
+        self.assertIn("ships since 2026-11-29", doc)
+        # ... the bug the first measurement exposed is written down, not just the
+        # feature, and so is how to go back.
+        self.assertIn("while still rising", doc)
+        self.assertIn("marks again", doc)
+        self.assertIn("setDropModel('legacy')", doc)
         ball = (ROOT / "aussies_rules_3d/src/sim/ball.ts").read_text()
         self.assertIn("function stepFlight(", ball)
         self.assertIn("setDropModel", ball)
+        # The shipped defaults are the decision, not a leftover.
+        self.assertIn("let ballModel: BallModel = 'shared';", ball)
+        self.assertIn("let dropModel: DropModel = 'exact';", ball)
         # The prediction must be stepped through the active model, and the model
         # must be part of the cache key or a switch hands back the old answer.
         self.assertIn("ballModel}|", ball)

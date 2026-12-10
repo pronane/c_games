@@ -28,7 +28,7 @@ const ROLL_FRICTION = 1.4; // per-second decay of rolling speed
  */
 export type BallModel = 'legacy' | 'shared';
 
-let ballModel: BallModel = 'legacy';
+let ballModel: BallModel = 'shared';
 
 export function activeBallModel(): BallModel {
   return ballModel;
@@ -286,7 +286,7 @@ export const CATCH_HEIGHT = 1.5;
  */
 export type DropModel = 'legacy' | 'exact';
 
-let dropModel: DropModel = 'legacy';
+let dropModel: DropModel = 'exact';
 
 export function activeDropModel(): DropModel {
   return dropModel;
@@ -339,7 +339,13 @@ export function predictDrop(ball: BallState, targetY: number = CATCH_HEIGHT): Dr
   // switching models must not hand back an answer computed by the other one.
   const key = `${ballModel}|${ball.x},${ball.y},${ball.z},${ball.vx},${ball.vy},${ball.vz},${ball.spin},${targetY}`;
   if (key === dropKey) return dropValue;
-  if (ball.y <= targetY) {
+  // Below the target *and coming down* means there is no crossing ahead of it.
+  // A ball below the target while still rising is a ball that has just been
+  // kicked: the crossing the AI wants is at the top of its arc, not at the boot.
+  // Getting this wrong makes every chase run at the kicker for the first second
+  // of the flight - the aerial-contest fixture caught it, because it places the
+  // contest where this function says the ball will fall.
+  if (ball.y <= targetY && ball.vy <= 0) {
     dropKey = key;
     dropValue = { x: ball.x, z: ball.z, t: 0.05 };
     return dropValue;
@@ -358,7 +364,9 @@ export function predictDrop(ball: BallState, targetY: number = CATCH_HEIGHT): Dr
     // posts, goal lines or the boundary, none of which the AI is asking about.
     stepFlight(probe, 1 / 60, NO_RNG);
     t += 1 / 60;
-    if (probe.y <= targetY) {
+    // Descending through the target, not merely below it: a ball climbing out of
+    // the kick is still below catching height for the first frames of its flight.
+    if (probe.y <= targetY && probe.vy <= 0) {
       const span = prevY - probe.y;
       const frac = span > 1e-6 ? (prevY - targetY) / span : 1;
       dropKey = key;

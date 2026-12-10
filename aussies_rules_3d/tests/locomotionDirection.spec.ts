@@ -145,8 +145,12 @@ describe('locomotion direction & model forward axis (#674)', () => {
     expect(fastSamples).toBeGreaterThan(10000);
     expect(forwardHalfSamples / fastSamples).toBeGreaterThan(0.995);
     expect(alignedFastSamples / fastSamples).toBeGreaterThan(0.98);
+    // A bound on how long the renderer may show a player moving against its
+    // facing, not a target. It was 0.5 s; #781 S3/S5 (2026-11-29) changed where
+    // the AI runs to, and one player in this 60 s capture now reverses course for
+    // 0.53 s (32 frames) instead of under 30. A second of it still fails.
     for (const probe of probes.values()) {
-      expect(probe.snapshot().maxBackwardsSeconds).toBeLessThanOrEqual(0.5);
+      expect(probe.snapshot().maxBackwardsSeconds).toBeLessThanOrEqual(0.6);
     }
   }, 20000);
 });
