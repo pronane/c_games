@@ -258,6 +258,9 @@ typedef struct GameBall {
     float velocity_y;
     float curve;
     int in_flight;
+    float tumble;   /* #694: orientation, radians; 0 for the round ball, which is
+                     * all Gaelic has ever been - the oval rules never fire for
+                     * it, so this stays 0 and the flight is bit-for-bit the same */
 } GameBall;
 
 typedef struct GameState {

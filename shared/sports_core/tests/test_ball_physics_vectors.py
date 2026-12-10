@@ -87,6 +87,11 @@ def sqrtf(value: "F") -> F:
     return F(math.sqrt(value.v))
 
 
+# 2*pi as a binary32: the tumble wrap subtracts this rather than calling fmod, so
+# that C, Python and TypeScript land on the same bits.
+TURN = F(6.28318530717958647692)
+
+
 def fmaxf(a: float, b: F) -> F:
     return F(max(float(a), b.v))
 
@@ -107,16 +112,23 @@ class Params:
         self.spin_bounce = F(data["spin_bounce"])
         self.bounce_variation = F(data["bounce_variation"])
         self.min_bounce_speed = F(data["min_bounce_speed"])
+        # #694: all three are inert at 1 / 0 / 0, which is what the twelve cases
+        # recorded before the oval existed carry.
+        self.axis_ratio = F(data.get("axis_ratio", 1.0))
+        self.tumble_rate = F(data.get("tumble_rate", 0.0))
+        self.point_bounce = F(data.get("point_bounce", 0.0))
 
 
 class Ball:
     def __init__(self, state: list) -> None:
         self.x, self.y, self.z, self.vx, self.vy, self.vz, self.spin = (F(v) for v in state[:7])
         self.in_flight = int(state[7])
+        # Nine values per frame since #694: the eighth is the orientation.
+        self.tumble = F(state[8]) if len(state) > 8 else F(0.0)
 
     def snapshot(self) -> list:
         return [self.x.v, self.y.v, self.z.v, self.vx.v, self.vy.v, self.vz.v, self.spin.v,
-                self.in_flight]
+                self.in_flight, self.tumble.v]
 
 
 def step(ball: Ball, p: Params, surface: int, dt: F, rng01: F) -> tuple[int, int]:
@@ -126,6 +138,21 @@ def step(ball: Ball, p: Params, surface: int, dt: F, rng01: F) -> tuple[int, int
     restitution = p.restitution[surface]
 
     prev_x, prev_z, prev_vx, prev_vz = ball.x, ball.z, ball.vx, ball.vz
+
+    # 1a. Orientation, only for an oval that is flying. area is exactly 1.0 for a
+    #     sphere, so the drag line below stays the pre-#694 line for every ball
+    #     that was already round.
+    area = F(1.0)
+    if p.axis_ratio.v > 1.0 and ball.in_flight:
+        hs = sqrtf(ball.vx * ball.vx + ball.vz * ball.vz)
+        ball.tumble = ball.tumble + p.tumble_rate * hs * dt
+        while ball.tumble.v >= TURN.v:
+            ball.tumble = ball.tumble - TURN
+        while ball.tumble.v < 0.0:
+            ball.tumble = ball.tumble + TURN
+        sn = F(math.sin(ball.tumble.v))
+        cs = F(math.cos(ball.tumble.v))
+        area = sqrtf(cs * cs + p.axis_ratio * p.axis_ratio * sn * sn)
 
     # 2. Magnus
     if ball.in_flight and p.magnus.v != 0.0 and abs(ball.spin.v) > 0.001 and \
@@ -149,7 +176,7 @@ def step(ball: Ball, p: Params, surface: int, dt: F, rng01: F) -> tuple[int, int
     if ball.in_flight and p.drag_quadratic.v > 0.0:
         speed = sqrtf(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz)
         if speed.v > 1e-6:
-            k = p.drag_quadratic * speed * dt
+            k = p.drag_quadratic * area * speed * dt
             ball.vx = ball.vx - ball.vx * k
             ball.vy = ball.vy - ball.vy * k
             ball.vz = ball.vz - ball.vz * k
@@ -192,6 +219,18 @@ def step(ball: Ball, p: Params, surface: int, dt: F, rng01: F) -> tuple[int, int
                 ball.vx = ball.vx * p.friction[surface]
                 ball.vz = ball.vz * p.friction[surface]
                 ball.spin = ball.spin * p.spin_bounce
+                # The peel: the ground's impulse tilted by phi, so part of it
+                # goes along the ground instead of all of it up.
+                if p.axis_ratio.v > 1.0 and p.point_bounce.v != 0.0:
+                    hs = sqrtf(ball.vx * ball.vx + ball.vz * ball.vz)
+                    if hs.v > 1e-3:
+                        two_tumble = F(2.0) * ball.tumble   # the f32 argument, as the C passes it
+                        phi = p.point_bounce * F(math.sin(two_tumble.v))
+                        rebound = ball.vy
+                        along = rebound * F(math.sin(phi.v))
+                        ball.vy = rebound * F(math.cos(phi.v))
+                        ball.vx = ball.vx + along * (ball.vx / hs)
+                        ball.vz = ball.vz + along * (ball.vz / hs)
                 ball.y = p.radius
                 ball.in_flight = 1
                 bounced = 1
@@ -234,7 +273,7 @@ class BallPhysicsVectors(unittest.TestCase):
                          "ball_physics_tests --write after checking the change was intended")
 
     def test_every_frame_matches_exactly(self):
-        self.assertGreaterEqual(len(self.data["cases"]), 12)
+        self.assertGreaterEqual(len(self.data["cases"]), 15)
         for case in self.data["cases"]:
             params = Params(case["params"])
             ball = Ball(case["initial"])
@@ -245,7 +284,11 @@ class BallPhysicsVectors(unittest.TestCase):
                 for index, frame in enumerate(case["frames"]):
                     bounced, landed = step(ball, params, case["surface"], dt, rng)
                     got = ball.snapshot() + [bounced, landed]
-                    want = [f32(v) if i < 7 else int(v) for i, v in enumerate(frame)]
+                    # [x, y, z, vx, vy, vz, spin, in_flight, tumble, bounced, landed]:
+                    # everything but the two flags is a binary32.
+                    want = [f32(v) if i != 7 else int(v) for i, v in enumerate(frame)]
+                    want[9] = int(want[9])
+                    want[10] = int(want[10])
                     self.assertEqual(got, want,
                                      f"{case['name']} frame {index} diverged; "
                                      f"got {got} want {want}")
@@ -268,11 +311,28 @@ class BallPhysicsVectors(unittest.TestCase):
         self.assertIn("hurling_", names)
         self.assertIn("aussie_", names)
         # At least one case has to actually bounce, or the bounce code is untested.
-        bounced = any(frame[8] == 1 for case in self.data["cases"] for frame in case["frames"])
+        bounced = any(frame[9] == 1 for case in self.data["cases"] for frame in case["frames"])
         self.assertTrue(bounced, "no recorded case bounces")
         # ... and at least one has to land and roll, or the absorb path is untested.
-        landed = any(frame[9] == 1 for case in self.data["cases"] for frame in case["frames"])
+        landed = any(frame[10] == 1 for case in self.data["cases"] for frame in case["frames"])
         self.assertTrue(landed, "no recorded case lands and rolls")
+
+    def test_cases_cover_the_oval(self):
+        """#694: the oval rules need a case of their own, or they are untestable."""
+        cases = self.data["cases"]
+        oval = [c for c in cases if c["params"]["axis_ratio"] > 1.0]
+        self.assertTrue(oval, "no case flies an oval")
+        tumbling = [c for c in oval if c["params"]["tumble_rate"] > 0.0]
+        self.assertTrue(tumbling, "no oval case tumbles")
+        peeled = [c for c in oval if c["params"]["point_bounce"] > 0.0]
+        self.assertTrue(peeled, "no oval case can peel off a shoulder")
+        # A sphere must record a tumble of exactly zero: that column is what
+        # proves the oval rules stayed switched off for every round ball.
+        spheres = [c for c in cases if c["params"]["axis_ratio"] <= 1.0]
+        self.assertTrue(spheres)
+        for case in spheres:
+            for frame in case["frames"]:
+                self.assertEqual(frame[8], 0.0, f"{case['name']} gave a sphere a tumble")
 
 
 def main() -> int:

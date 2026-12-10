@@ -245,7 +245,7 @@ class BallPhysicsDocs(unittest.TestCase):
 
     def test_v2_splits_drag_and_couples_magnus(self):
         header = self.HEADER.read_text()
-        self.assertIn("#define SPORTS_BALL_MODEL_VERSION 2u", header)
+        self.assertIn("#define SPORTS_BALL_MODEL_VERSION 3u", header)
         self.assertIn("drag_linear", header)
         self.assertIn("drag_quadratic", header)
         self.assertIn("magnus_speed_gain", header)
@@ -256,7 +256,37 @@ class BallPhysicsDocs(unittest.TestCase):
         self.assertIn("params->magnus_speed_gain > 0.0f", core)
         # The linear term really is linear and the quadratic one really is squared.
         self.assertGreaterEqual(core.count("ball->vx -= ball->vx * k;"), 2)
-        self.assertIn("float k = params->drag_quadratic * speed * dt;", core)
+        # ... and the quadratic term is the one the oval scales (#694).
+        self.assertIn("float k = params->drag_quadratic * area * speed * dt;", core)
+
+    def test_v3_adds_the_oval(self):
+        """#694: the oval is specified, gated on axis_ratio, and covered by vectors."""
+        header = self.HEADER.read_text()
+        core = self.CORE.read_text()
+        self.assertIn("#define SPORTS_BALL_MODEL_VERSION 3u", header)
+        # The specification says the rules are gated, and says it in the header,
+        # where a second implementation reads it.
+        self.assertIn("1a. Orientation", header)
+        self.assertIn("axis_ratio", header)
+        self.assertIn("tumble", header)
+        # The gate is axis_ratio and nothing else: a sphere with a tumble rate set
+        # still steps the v2 arithmetic.
+        self.assertEqual(core.count("params->axis_ratio > 1.0f"), 2)
+        self.assertIn("#define SPORTS_BALL_TURN", core)
+        self.assertIn("sports_ball_params_aussie_oval", core)
+        self.assertTrue((self.PARAMS / "ball_aussie_oval.txt").exists())
+        # The recorded vectors carry the orientation, and three oval cases.
+        vectors = json.loads(self.VECTORS.read_text())
+        self.assertGreaterEqual(len(vectors["cases"]), 15)
+        self.assertTrue(any(c["name"].startswith("aussie_oval") for c in vectors["cases"]))
+        for case in vectors["cases"]:
+            for frame in case["frames"]:
+                self.assertEqual(len(frame), 11, "a frame is [x..spin, in_flight, tumble, bounced, landed]")
+        # A sphere must never record a tumble.
+        for case in vectors["cases"]:
+            if case["params"]["axis_ratio"] <= 1.0:
+                for frame in case["frames"]:
+                    self.assertEqual(frame[8], 0.0)
 
     def test_coefficients_are_derived_from_the_ball(self):
         header = self.HEADER.read_text()

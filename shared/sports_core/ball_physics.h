@@ -19,6 +19,17 @@
  * it in exactly this order to match bit for bit.
  *
  *   1. Snapshot prev_vx, prev_vz.
+ *   1a. Orientation, only for an oval (`axis_ratio > 1`), only while in flight:
+ *          tumble += tumble_rate * |v_horizontal| * dt        (wrapped to [0, 2pi))
+ *          area   = sqrt(cos^2(tumble) + axis_ratio^2 * sin^2(tumble))
+ *      `tumble` is the angle between the long axis and the vertical; `area` is the
+ *      projected frontal area as a fraction of the ball's end-on area, so it runs
+ *      from 1 (nose first, least drag) to `axis_ratio` (side on, most). The angle
+ *      advances with distance travelled rather than with time, because a tumbling
+ *      oval turns once per so many metres, not once per so many seconds. Wrapped
+ *      by subtraction, not by fmod, so all three implementations agree exactly.
+ *      With `axis_ratio` 1 this whole step and its consequences are skipped: a
+ *      sphere has no orientation, and the v2 arithmetic has to stay reproducible.
  *   2. Magnus, only while in flight, only above `magnus_altitude_min`, only
  *      when |spin| > 1e-3 and horizontal speed > 1e-3:
  *          hs = sqrt(vx*vx + vz*vz)
@@ -38,6 +49,10 @@
  *      reduces to the same thing); quadratic is the aerodynamic form, and
  *      `sports_ball_params_physical()` computes it from the ball rather than
  *      from a guess. The order matters only when both are non-zero.
+ *      An oval scales only the quadratic term, by `area` from step 1a:
+ *          drag_quadratic_eff = drag_quadratic * area
+ *      The linear term is the legacy feel knob, not aerodynamics, so it is left
+ *      alone - no shipped ball uses both.
  *   4. Horizontal integration with the average of the pre- and post-impulse
  *      velocity (this is the shipped behaviour, which is why drag and Magnus
  *      are applied before it):
@@ -67,7 +82,23 @@
  *          vz     *= friction[surface]
  *          spin   *= spin_bounce
  *          y       = radius
- *      and the ball stays in flight (in_flight = 1). The remainder of the step
+ *      and the ball stays in flight (in_flight = 1).
+ *      An oval that lands off its point peels. The ground still supplies the
+ *      same normal impulse it would have supplied to a point landing, but an
+ *      off-centre contact tilts the direction that impulse acts in by
+ *      `phi = point_bounce * sin(2*tumble)`, so some of it goes along the ground
+ *      instead of all of it going up: the ball kicks on when one end catches and
+ *      checks back when the other does, and peels by nothing at all when it
+ *      lands flat (tumble 0 or pi) or nose-first (pi/2). With `J` the unpeeled
+ *      normal rebound and `u` the horizontal unit vector along travel:
+ *          J    = -vy_impact * e
+ *          vy   = J * cos(phi)
+ *          vx  += J * sin(phi) * ux
+ *          vz  += J * sin(phi) * uz
+ *      The vertical rebound is therefore never greater than the unpeeled one and
+ *      never negative for |phi| < pi/2, and the ball still comes to rest: the
+ *      peel moves momentum between directions, it does not manufacture it.
+ *      Only when axis_ratio > 1 and the horizontal speed is above 1e-3. The remainder of the step
  *      after the bounce is deliberately not integrated: at 60 Hz the ball leaves
  *      the surface within a few millimetres, and pretending otherwise is how
  *      bounce models start depending on the frame rate.
@@ -78,10 +109,12 @@
  * the specification changes meaning; recorded vectors carry it. v2 split the
  * drag term into linear and quadratic and added the speed-coupled Magnus; the
  * v1 behaviour is exactly v2 with drag_quadratic = 0 and magnus_speed_gain = 0,
- * which the golden vectors still record frame for frame.
+ * which the golden vectors still record frame for frame. v3 added step 1a (the
+ * oval); its twelve sphere cases reproduce the v2 frames to the bit with a zero
+ * tumble column, so v2 is exactly v3 with axis_ratio = 1.
  */
 
-#define SPORTS_BALL_MODEL_VERSION 2u
+#define SPORTS_BALL_MODEL_VERSION 3u
 
 typedef enum SportsBallSurface {
     SPORTS_BALL_SURFACE_GRASS = 0, /* pitch turf */
@@ -107,6 +140,11 @@ typedef struct SportsBallParams {
     float spin_bounce;          /* spin retained on a bounce                 */
     float bounce_variation;     /* +/- fraction of restitution, 0 = none     */
     float min_bounce_speed;     /* m/s; slower impacts are absorbed          */
+    /* The oval (#694). All three are inert at their defaults, so every ball that
+     * shipped before they existed is bit-for-bit unchanged. */
+    float axis_ratio;           /* long:short semi-axis; 1 = a sphere         */
+    float tumble_rate;          /* rad of tumble per metre travelled; 0 = none */
+    float point_bounce;         /* rad of peel at a shoulder-first landing    */
 } SportsBallParams;
 
 typedef struct SportsBallState {
@@ -118,6 +156,9 @@ typedef struct SportsBallState {
     float vz;
     float spin;      /* signed scalar; sign picks the side it curves to */
     int in_flight;
+    float tumble;    /* rad, angle between the long axis and the vertical;
+                      * the orientation the renderer needs to draw an oval, and
+                      * what the drag and bounce rules above are functions of     */
 } SportsBallState;
 
 typedef struct SportsBallStepResult {
@@ -154,6 +195,12 @@ typedef struct SportsBallShape {
 SportsBallParams sports_ball_params_gaelic(void);
 SportsBallParams sports_ball_params_hurling(void);
 SportsBallParams sports_ball_params_aussie(void);
+
+/* #694: the same oval with its real measurements (280 x 175 mm) and the tumble
+ * and shoulder-peel rules switched on. Not the shipped game's profile yet: the
+ * shipped one is pinned and switching would move every bounce height, so it is a
+ * capture-first change. See "The oval itself" in BALL_PHYSICS.md. */
+SportsBallParams sports_ball_params_aussie_oval(void);
 /* Copies gravity and radius into a behaviour-identical set: drag 0, Magnus 6.0
  * (the value the inline `curve_acceleration = curve * 6.0f` encoded), decay
  * 0.35, roll drag 1.8, no bounce. Used to prove the shared step reproduces the
@@ -162,7 +209,7 @@ SportsBallParams sports_ball_params_legacy(float gravity, float radius);
 /* Coefficients derived from the ball's physical properties, with the shipped
  * gravity, spin decay, roll drag and bounce behaviour. The circle is assumed to
  * present its full frontal area; an oval's projected area changes as it tumbles,
- * which is S3's problem, not this constructor's. */
+ * and step 1a is what handles that. */
 SportsBallParams sports_ball_params_physical(const SportsBallShape *shape);
 /* A round size-5 football: 0.44 kg, 0.11 m radius, Cd 0.25, C_L' 0.25, sea-level
  * air. Convenience for tests and for the Gaelic data file. */
@@ -205,7 +252,7 @@ float sports_ball_launch_speed_for(const SportsBallParams *params, float distanc
  * Keys: gravity radius drag_linear drag_quadratic magnus magnus_speed_gain
  *       magnus_altitude_min spin_decay roll_drag restitution_grass
  *       restitution_hard friction_grass friction_hard spin_bounce
- *       bounce_variation min_bounce_speed
+ *       bounce_variation min_bounce_speed axis_ratio tumble_rate point_bounce
  * Returns the number of keys applied, or -1 on a malformed line, unknown key or
  * non-finite value. The parameters are only written on success. */
 int sports_ball_params_parse(SportsBallParams *out, const char *text);

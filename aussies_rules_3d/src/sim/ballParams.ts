@@ -20,6 +20,7 @@
  * vitest spec fail on the same commit.
  */
 import ballAussieText from '../../../shared/sports_core/params/ball_aussie.txt?raw';
+import ballAussieOvalText from '../../../shared/sports_core/params/ball_aussie_oval.txt?raw';
 
 /** Exactly the keys `ball_params_apply_key()` accepts, in header order. */
 export const BALL_PARAM_KEYS = [
@@ -39,6 +40,11 @@ export const BALL_PARAM_KEYS = [
   'spin_bounce',
   'bounce_variation',
   'min_bounce_speed',
+  // #694: the oval. Absent from ball_aussie.txt, which is a sphere, so the base
+  // below decides their value there; ball_aussie_oval.txt sets all three.
+  'axis_ratio',
+  'tumble_rate',
+  'point_bounce',
 ] as const;
 
 export type BallParamKey = (typeof BALL_PARAM_KEYS)[number];
@@ -105,6 +111,22 @@ export const AUSSIE_BALL_FILE: BallParamValues = parseSportsBallParams(ballAussi
   spin_bounce: 0.6,
   bounce_variation: 0.15,
   min_bounce_speed: 0.6,
+  axis_ratio: 1,
+  tumble_rate: 0,
+  point_bounce: 0,
 });
 
 export const BALL_AUSSIE_TEXT = ballAussieText;
+
+/**
+ * The oval with its real measurements (#694), read from
+ * `shared/sports_core/params/ball_aussie_oval.txt`.
+ *
+ * Not the ball the game plays with - `AUSSIE_BALL_PARAMS` above still is - but
+ * it is the profile the oval cases in the recorded vectors are flown on, and the
+ * dimensions the renderer should draw: 280 mm long, 175 mm wide.
+ */
+export const AUSSIE_OVAL_BALL_FILE: BallParamValues =
+  parseSportsBallParams(ballAussieOvalText, AUSSIE_BALL_FILE);
+
+export const BALL_AUSSIE_OVAL_TEXT = ballAussieOvalText;
