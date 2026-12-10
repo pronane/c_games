@@ -89,7 +89,7 @@ sim-lib: $(SIM_LIB)
 test: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c -lm -o gaa_tests && ./gaa_tests
-	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ball_physics_tests.c ../shared/sports_core/ball_physics.c -lm -o ball_physics_tests && ./ball_physics_tests --check ../shared/sports_core/contracts/ball_physics_vectors.json
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ball_physics_tests.c ../shared/sports_core/ball_physics.c -lm -o ball_physics_tests && ./ball_physics_tests --check ../shared/sports_core/contracts/ball_physics_vectors.json && ./ball_physics_tests --params ../shared/sports_core/params
 	python3 ../shared/sports_core/tests/test_ball_physics_vectors.py
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/contest_impulse_tests.c ../shared/sports_core/contest_impulse.c -lm -o contest_impulse_tests && ./contest_impulse_tests --check ../shared/sports_core/contracts/contest_impulse_vectors.json && ./contest_impulse_tests --params ../shared/sports_core/params/contest_gaelic.txt
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/goal_defence_tests.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/aussie_goal_line.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o goal_defence_tests && ./goal_defence_tests
