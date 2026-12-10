@@ -357,6 +357,60 @@ class FootProbeDocs(unittest.TestCase):
         self.assertIn("tests/foot_probe_tests.py", MAKEFILE.read_text())
 
 
+class SharedDataDocs(unittest.TestCase):
+    """#781 S5: one parameter file, two loaders, and a job that runs both."""
+
+    DOC = ROOT / "shared/sports_core/BALL_PHYSICS.md"
+    PARAMS = ROOT / "shared/sports_core/params"
+    AUSSIE_LOADER = ROOT / "aussies_rules_3d/src/sim/ballParams.ts"
+    AUSSIE_MODEL = ROOT / "aussies_rules_3d/src/sim/sharedBall.ts"
+    PARITY = ROOT / ".github/workflows/sports-ball-parity.yml"
+
+    def test_the_aussie_game_reads_the_shared_file_instead_of_copying_it(self):
+        loader = self.AUSSIE_LOADER.read_text()
+        self.assertIn("?raw", loader)
+        self.assertIn("params/ball_aussie.txt", loader)
+        # The model must take its parameters from the file, not restate them.
+        model = self.AUSSIE_MODEL.read_text()
+        self.assertIn("AUSSIE_BALL_FILE", model)
+        self.assertNotIn("dragLinear: f(0.06)", model,
+                         "the Aussie parameters are typed out in sharedBall.ts again")
+
+    def test_every_ball_file_is_checked_against_its_constructor(self):
+        makefile = MAKEFILE.read_text()
+        self.assertIn("ball_physics_tests --params", makefile)
+        tests = (ROOT / "shared/sports_core/tests/ball_physics_tests.c").read_text()
+        for name in ("ball_gaelic.txt", "ball_hurling.txt", "ball_aussie.txt"):
+            self.assertIn(name, tests, "the params check does not cover " + name)
+        self.assertTrue(all((self.PARAMS / n).exists() for n in
+                            ("ball_gaelic.txt", "ball_hurling.txt", "ball_aussie.txt")))
+
+    def test_a_ci_job_runs_all_three_implementations(self):
+        """The TypeScript port was checked only on the machine that wrote it."""
+        workflow = self.PARITY.read_text()
+        for spec in ("sharedBallVectors.spec.ts", "ballParams.spec.ts",
+                     "dropPrediction.spec.ts", "test_ball_physics_vectors.py",
+                     "--params shared/sports_core/params"):
+            self.assertIn(spec, workflow, "the parity job does not run " + spec)
+        # ... and the doc says where it is, or nobody will find it.
+        doc = " ".join(self.DOC.read_text().split())
+        self.assertIn("sports-ball-parity.yml", doc)
+        self.assertIn("ballParams.ts", doc)
+
+    def test_prediction_is_documented_as_a_switch_not_a_silent_change(self):
+        """An exact predictor is available; the shipped one is what the fixtures recorded."""
+        doc = " ".join(self.DOC.read_text().split())
+        self.assertIn("predictDrop", doc)
+        self.assertIn("setDropModel('exact')", doc)
+        self.assertIn("off by default", doc)
+        ball = (ROOT / "aussies_rules_3d/src/sim/ball.ts").read_text()
+        self.assertIn("function stepFlight(", ball)
+        self.assertIn("setDropModel", ball)
+        # The prediction must be stepped through the active model, and the model
+        # must be part of the cache key or a switch hands back the old answer.
+        self.assertIn("ballModel}|", ball)
+
+
 class ContestImpulseDocs(unittest.TestCase):
     """#781 S4: contest impulses are suggested by the core and decided by the rules."""
 

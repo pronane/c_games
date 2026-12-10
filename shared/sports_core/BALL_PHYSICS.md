@@ -141,8 +141,9 @@ and `key = value` diffs readably in review.
   constant-acceleration Magnus and `restitution = 0`. Turning any of them on
   changes how the game plays, so they are candidates with a capture rather than
   defaults — see "S2: the candidate files" below.
-- **Oval flight and tumble.** The Aussie parameters exist so the port has a
-  target; the oval's axis ratio and tumble-dependent bounce are S3.
+- **Oval flight and tumble.** The Aussie parameters are now loaded from
+  `params/ball_aussie.txt` (S5); the oval's axis ratio and tumble-dependent
+  bounce are still absent, and are #694's problem rather than this issue's.
 - **Contest impulses.** Shoulder and high-ball separation impulses are S4, and
   they live next door in `CONTEST_PHYSICS.md` rather than here: the ball model
   never decides possession, and neither does the contest solver.
@@ -278,3 +279,71 @@ which is why the default is unchanged and the A/B exists.
   the AI to aim at. It should ask the shared model for the trajectory instead.
 - The oval itself: axis ratio and tumble-dependent bounce are still not in the
   model. That is #694 (ball geometry) territory, and S3 only needs the sphere.
+
+## S5: the numbers live in the file, and the gates now exist
+
+S0 to S4 built the model, calibrated it, ported it to TypeScript and put contests
+next door. S5 is the part that decides whether any of that stays true: the data
+loading, the documentation contracts, and a CI job that runs the three
+implementations against each other.
+
+### One file, two loaders, and a test that says so
+
+`params/*.txt` was already the source of truth for the C games. The Aussie game
+kept its numbers in TypeScript, which meant "data, not a rebuild" was true for one
+adapter and a claim for the other. Now:
+
+- `aussies_rules_3d/src/sim/ballParams.ts` is a mirror of `sports_ball_params_parse()`:
+  `key = value`, `#` comments, unknown key is an error, non-finite value is an
+  error, nothing is written unless the whole file parses.
+- `aussies_rules_3d/src/sim/sharedBall.ts` imports `params/ball_aussie.txt`
+  through Vite's `?raw` and parses it, so the TypeScript model and the C model
+  read the same bytes from the same file. There is no second copy to drift.
+- `ball_physics_tests --params params/` parses each shipped file and compares it
+  with the constructor the games build in code (`sports_ball_params_gaelic()`,
+  `_hurling()`, `_aussie()`), field by field. Tuning the file and not the code, or
+  the other way round, fails the build.
+- `aussies_rules_3d/tests/ballParams.spec.ts` holds the TypeScript loader to the
+  same strictness, and parses every shipped `ball_*.txt` so adding one cannot
+  break the other game.
+
+`predictDrop()` is the other half of "the numbers are the model". It was the
+vacuum parabola with a `1 - min(0.18, 0.06t)` fudge for drag, computed by code
+that could not see the ball model at all - so the AI chased an approximation of
+the ball rather than the ball. Step the real model instead and the prediction
+lands within 0.25 m of a 600 Hz integration where the old formula was 1.5 m out
+on a long kick.
+
+It is available as `setDropModel('exact')` and **off by default**, because it is
+not a refactor: aiming at the true drop point moves players. `aerialFixture.spec.ts`
+records a mark at tick 123 in the aerial-contest replay; under `exact` that contest
+never produces a mark, because the chaser goes where the ball is going. Whether
+that is better football is a judgement about the game, so it is a switch and a
+measured difference rather than a default changed on the way past.
+
+Writing the test also caught the cache answering with the wrong model's number
+after a `setBallModel()` switch, which is why the active model is part of the key.
+
+### The gates
+
+`make -C Gaelic_Football_3d test` already ran the C model, the Python
+transcription and the docs contracts. What was missing was the TypeScript port:
+the code the Aussie game actually runs was checked only on the machine that wrote
+it. `.github/workflows/sports-ball-parity.yml` closes that:
+
+| job | proves |
+|---|---|
+| `C model, vectors and parameter files` | the C invariants, the recorded vectors, every shipped parameter file against its constructor, the float32 Python transcription, and the docs contracts |
+| `TypeScript port against the same vectors` | all 600 frames of all twelve cases through the port, the parameter loader, drop prediction, the legacy/shared A/B, plus `tsc --noEmit` and a production build |
+
+A parity claim that is not run is a claim. Three implementations now have one job
+whose only purpose is that they agree.
+
+### Still open
+
+- Gaelic and Hurling keep `restitution = 0`, `drag_quadratic = 0` and the
+  constant Magnus. Those are S2's candidates, waiting on a decision.
+- Aussie runs its own integrator until the S3 ground-behaviour decision is taken;
+  the shared one is one `setBallModel()` call away and measured in
+  `tests/ballModelAb.spec.ts`.
+- The oval's axis ratio and tumble-dependent bounce are #694, not this issue.

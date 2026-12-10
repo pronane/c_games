@@ -38,6 +38,35 @@ export function setBallModel(model: BallModel): void {
   ballModel = model;
 }
 
+function makeStepResult(ball: BallState): BallStepResult {
+  return {
+    prevX: ball.x,
+    prevY: ball.y,
+    prevZ: ball.z,
+    bounced: false,
+    crossedBoundary: false,
+    crossedGoalLine: false,
+    goalLineSide: 1,
+    postHit: null,
+  };
+}
+
+/**
+ * One step of whichever flight model is active, with no posts, goal lines or
+ * boundary - the part of the step that moves the ball. Used by `stepBall` (which
+ * then does the collision work) and by `predictDrop`, which must not care about
+ * the boundary. Returns true if the ball bounced this step.
+ */
+function stepFlight(ball: BallState, dt: number, rng: () => number): boolean {
+  const res = makeStepResult(ball);
+  if (ballModel === 'shared') {
+    stepFlightShared(ball, dt, rng, res);
+  } else {
+    stepFlightLegacy(ball, dt, rng, res);
+  }
+  return res.bounced;
+}
+
 export interface BallStepResult {
   /** Previous position (for line-crossing detection). */
   prevX: number;
@@ -56,28 +85,13 @@ export interface BallStepResult {
 }
 
 export function stepBall(ball: BallState, dt: number, rng: () => number = Math.random): BallStepResult {
-  const prevX = ball.x;
-  const prevY = ball.y;
-  const prevZ = ball.z;
-
-  const res: BallStepResult = {
-    prevX, prevY, prevZ,
-    bounced: false,
-    crossedBoundary: false,
-    crossedGoalLine: false,
-    goalLineSide: 1,
-    postHit: null,
-  };
+  const res = makeStepResult(ball);
 
   if (ball.mode === 'held' || ball.mode === 'heldUmpire' || ball.mode === 'dead') {
     return res;
   }
 
-  if (ballModel === 'shared') {
-    stepFlightShared(ball, dt, rng, res);
-  } else {
-    stepFlightLegacy(ball, dt, rng, res);
-  }
+  if (stepFlight(ball, dt, rng)) res.bounced = true;
 
   // post collisions (padded posts sit on the goal line, loaded from validated FIELD data)
   const nearGoalLine = Math.abs(Math.abs(ball.x) - FIELD.goalLineX) < 0.35;
@@ -99,10 +113,10 @@ export function stepBall(ball: BallState, dt: number, rng: () => number = Math.r
 
   // goal line crossing (between the behind posts)
   const goalLineX = FIELD.goalLineX;
-  if (prevX < goalLineX && ball.x >= goalLineX && Math.abs(ball.z) <= FIELD.behindPostHalf + 0.2) {
+  if (res.prevX < goalLineX && ball.x >= goalLineX && Math.abs(ball.z) <= FIELD.behindPostHalf + 0.2) {
     res.crossedGoalLine = true;
     res.goalLineSide = 1;
-  } else if (prevX > -goalLineX && ball.x <= -goalLineX && Math.abs(ball.z) <= FIELD.behindPostHalf + 0.2) {
+  } else if (res.prevX > -goalLineX && ball.x <= -goalLineX && Math.abs(ball.z) <= FIELD.behindPostHalf + 0.2) {
     res.crossedGoalLine = true;
     res.goalLineSide = -1;
   }
@@ -251,14 +265,112 @@ export function launchHandball(
   void dist;
 }
 
-/** Predict where a loose ball will land (y ≈ 1.5 m hand-catch height). */
-export function predictDrop(ball: BallState): { x: number; z: number; t: number } {
-  const y0 = ball.y;
-  const target = 1.5;
-  // 0.5 g t^2 - vy t + (y0 - target) = 0  → take the positive root
-  const disc = ball.vy * ball.vy + 2 * GRAVITY * (y0 - target);
-  const t = disc >= 0 ? (ball.vy + Math.sqrt(disc)) / GRAVITY : 0.6;
-  // rough drag compensation so long kicks don't overshoot wildly
-  const dragK = 1 - Math.min(0.18, AIR_DRAG * t);
-  return { x: ball.x + ball.vx * t * dragK, z: ball.z + ball.vz * t * dragK, t: Math.max(0.05, t) };
+/** Chest height: the height a mark or a chest catch actually happens at. */
+export const CATCH_HEIGHT = 1.5;
+
+/**
+ * Which prediction the AI aims at (#781 S5).
+ *
+ * `legacy` is the closed-form parabola with its drag fudge - what every shipped
+ * build has used, and what the deterministic fixtures were recorded against.
+ * `exact` steps the ball through the real model, so the AI aims at where the ball
+ * will actually be.
+ *
+ * It is off by default because it is not a refactor: aiming at the true drop
+ * point moves players, which moves contests. `tests/aerialFixture.spec.ts`
+ * records a mark at tick 123 in the aerial-contest replay; under `exact` that
+ * contest never produces a mark, because the chaser now goes where the ball is
+ * going rather than where the fudge said it would. Which of those is better is a
+ * judgement about the game, so it is a switch and a measurement rather than a
+ * default someone changed on the way past.
+ */
+export type DropModel = 'legacy' | 'exact';
+
+let dropModel: DropModel = 'legacy';
+
+export function activeDropModel(): DropModel {
+  return dropModel;
+}
+
+export function setDropModel(model: DropModel): void {
+  dropModel = model;
+  dropKey = '';
+}
+
+interface DropPoint {
+  x: number;
+  z: number;
+  t: number;
+}
+
+/* The AI asks this once per ball state, not once per ball: `applyMagnetism` calls
+ * it for every player near a high ball, so a frame with six players closing on
+ * the same drop is six identical questions. Memoise the last answer on the ball's
+ * state - it is a pure function of it, so the cache cannot change an outcome. */
+let dropKey = '';
+let dropValue: DropPoint = { x: 0, z: 0, t: 0.05 };
+
+const NO_RNG = () => 0.5;
+
+/**
+ * Where a loose ball will be when it falls through `targetY` (#781 S5).
+ *
+ * This used to be the vacuum parabola with a `1 - min(0.18, 0.06t)` drag fudge
+ * bolted on - a guess about the same model the ball is stepped with, made by code
+ * that could not see it. The AI aimed at the guess, so a long kick was chased to
+ * the wrong place by construction.
+ *
+ * It now integrates a copy of the ball with the real step - whichever model is
+ * active - and interpolates the height crossing between two frames, so the
+ * prediction is the simulation rather than an approximation of it. The ball
+ * itself is untouched: the copy is stepped, never the original.
+ */
+export function predictDrop(ball: BallState, targetY: number = CATCH_HEIGHT): DropPoint {
+  if (dropModel === 'legacy') {
+    // The shipped prediction, kept verbatim for as long as it is the default:
+    // the vacuum parabola plus a drag fudge, aimed at by every fixture the
+    // deterministic baselines record.
+    const disc = ball.vy * ball.vy + 2 * GRAVITY * (ball.y - targetY);
+    const t = disc >= 0 ? (ball.vy + Math.sqrt(disc)) / GRAVITY : 0.6;
+    const dragK = 1 - Math.min(0.18, AIR_DRAG * t);
+    return { x: ball.x + ball.vx * t * dragK, z: ball.z + ball.vz * t * dragK, t: Math.max(0.05, t) };
+  }
+  // The active model belongs in the key: the prediction is stepped through it, so
+  // switching models must not hand back an answer computed by the other one.
+  const key = `${ballModel}|${ball.x},${ball.y},${ball.z},${ball.vx},${ball.vy},${ball.vz},${ball.spin},${targetY}`;
+  if (key === dropKey) return dropValue;
+  if (ball.y <= targetY) {
+    dropKey = key;
+    dropValue = { x: ball.x, z: ball.z, t: 0.05 };
+    return dropValue;
+  }
+
+  const probe: BallState = { ...ball, mode: 'loose', holderId: null };
+  let t = 0;
+  let prevX = probe.x;
+  let prevZ = probe.z;
+  let prevY = probe.y;
+  while (t < 3.5) {
+    prevX = probe.x;
+    prevZ = probe.z;
+    prevY = probe.y;
+    // Direct flight model, not `stepBall`: the prediction must not depend on
+    // posts, goal lines or the boundary, none of which the AI is asking about.
+    stepFlight(probe, 1 / 60, NO_RNG);
+    t += 1 / 60;
+    if (probe.y <= targetY) {
+      const span = prevY - probe.y;
+      const frac = span > 1e-6 ? (prevY - targetY) / span : 1;
+      dropKey = key;
+      dropValue = {
+        x: prevX + (probe.x - prevX) * frac,
+        z: prevZ + (probe.z - prevZ) * frac,
+        t: Math.max(0.05, t - (1 / 60) * (1 - frac)),
+      };
+      return dropValue;
+    }
+  }
+  dropKey = key;
+  dropValue = { x: probe.x, z: probe.z, t };
+  return dropValue;
 }
