@@ -37,9 +37,34 @@ SportsBallParams sports_ball_params_legacy(float gravity, float radius)
 
 SportsBallParams sports_ball_params_gaelic(void)
 {
-    /* Round size-5 ball, 22 cm diameter. Gravity is the shared rules constant
-     * (GAA_BALL_GRAVITY is 9.8, not 9.81) so this is the shipped flight exactly. */
+    /* Round size-5 ball, 22 cm diameter, kicked through air onto grass.
+     *
+     * #781 S2, decided 2026-11-29: the shipped ball has real air (Cd 0.20) and a
+     * bounce. Gravity is the shared rules constant (GAA_BALL_GRAVITY is 9.8, not
+     * 9.81), and everything not overridden here is still the legacy behaviour.
+     *
+     * The vacuum ball this replaced is kept as params/ball_gaelic_vacuum.txt:
+     * test_legacy_equivalence proves the shared step reproduces the old closed
+     * form with those parameters, which is a different claim from "the shipped
+     * ball is the old one" and is deliberately no longer the same test.
+     *
+     * Cd 0.20 rather than 0.25 because a size-5 ball's drag coefficient falls
+     * from about 0.25 below 12 m/s towards 0.15 at 25 m/s, so 0.20 is the middle
+     * of the range a kicked ball actually sees. The bounce values are the ones
+     * S2 calibrated: e 0.5 on grass (a quarter of the drop height back), 0.65 on
+     * hard ground, friction 0.7, 0.7 of the spin kept through contact, and
+     * min_bounce_speed 0.6 so a rolling ball never starts hopping. bounce_variation
+     * stays 0: variation draws from the game RNG, and bounces stay deterministic
+     * until that is a decision of its own. */
     SportsBallParams p = sports_ball_params_legacy(9.8f, 0.11f);
+
+    p.drag_quadratic = 0.0105832f;
+    p.restitution[SPORTS_BALL_SURFACE_GRASS] = 0.5f;
+    p.restitution[SPORTS_BALL_SURFACE_HARD] = 0.65f;
+    p.friction[SPORTS_BALL_SURFACE_GRASS] = 0.7f;
+    p.friction[SPORTS_BALL_SURFACE_HARD] = 0.86f;
+    p.spin_bounce = 0.7f;
+    p.min_bounce_speed = 0.6f;
     return p;
 }
 
@@ -251,6 +276,88 @@ void sports_ball_predict_landing(const SportsBallState *ball, const SportsBallPa
     if (out_x) *out_x = ball->x + ball->vx * t;
     if (out_z) *out_z = ball->z + ball->vz * t;
     if (out_t) *out_t = t;
+}
+
+/* ---- the shot solver ------------------------------------------------------ */
+
+#define SHOT_STEP  (1.0f / 120.0f)   /* fixed: the solve has to be deterministic */
+
+/* Height the ball has when its horizontal travel reaches `distance`, for a given
+ * vertical launch. Returns -1.0f if it lands (or bounces) before getting there -
+ * a shot that touches the deck short of the target cannot cross it in the air. */
+static float height_at_distance(const SportsBallParams *params, float horizontal_speed,
+                                float vy, float from_height, float distance,
+                                SportsBallSurface surface)
+{
+    SportsBallState ball;
+    float prev_x = 0.0f, prev_y = from_height;
+    int step;
+
+    memset(&ball, 0, sizeof ball);
+    ball.x = 0.0f;
+    ball.y = from_height;
+    ball.vx = horizontal_speed;
+    ball.vy = vy;
+    ball.in_flight = 1;
+
+    for (step = 0; step < 4096; step++) {
+        SportsBallStepResult r = sports_ball_step(&ball, params, surface, SHOT_STEP, 0.5f);
+        if (r.bounced || r.landed) {
+            /* Below the deck before reaching the target: report the height it
+             * actually had on the way past, so the bisection still sees a
+             * monotone function instead of a hole. */
+            if (ball.x >= distance && ball.x > prev_x) {
+                float f = (distance - prev_x) / (ball.x - prev_x);
+                return prev_y + f * (ball.y - prev_y);
+            }
+            return -1.0f;
+        }
+        if (ball.x >= distance) {
+            float f = ball.x > prev_x ? (distance - prev_x) / (ball.x - prev_x) : 1.0f;
+            return prev_y + f * (ball.y - prev_y);
+        }
+        prev_x = ball.x;
+        prev_y = ball.y;
+        if (ball.x > distance + 4.0f) break;
+    }
+    return -1.0f;
+}
+
+float sports_ball_launch_speed_for(const SportsBallParams *params, float distance,
+                                   float horizontal_speed, float from_height,
+                                   float cross_height, SportsBallSurface surface)
+{
+    float lo = 0.0f, hi, guess;
+    int i;
+
+    if (!params || distance <= 0.0f || horizontal_speed <= 0.1f) return 0.0f;
+
+    /* The vacuum answer is the initial bracket, and it is always too low once
+     * there is drag: the ball has to be lofted harder to travel the same way. */
+    guess = (cross_height - from_height + 0.5f * params->gravity *
+             (distance / horizontal_speed) * (distance / horizontal_speed)) /
+            (distance / horizontal_speed);
+    if (guess < 0.0f) guess = 0.0f;
+    /* The answer is always above the vacuum loft and, at the drag coefficients a
+     * ball is played with, within about a third of it. Start there and widen
+     * only if that bracket turns out to be wrong, so the usual call costs a
+     * dozen trials rather than a search. */
+    lo = guess;
+    hi = guess * 1.6f + 1.0f;
+    for (i = 0; i < 10; i++) {
+        if (height_at_distance(params, horizontal_speed, hi, from_height, distance,
+                               surface) >= cross_height) break;
+        hi = hi * 1.5f + 1.0f;
+    }
+    if (i == 10) return 0.0f;   /* no launch at this speed reaches the target */
+
+    for (i = 0; i < 12; i++) {
+        float mid = 0.5f * (lo + hi);
+        float h = height_at_distance(params, horizontal_speed, mid, from_height,
+                                     distance, surface);
+        if (h < cross_height) lo = mid; else hi = mid;
+    }
+    return hi;
 }
 
 static int ball_params_apply_key(SportsBallParams *p, const char *key, float value)

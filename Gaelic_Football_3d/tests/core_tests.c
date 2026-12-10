@@ -399,7 +399,10 @@ static void test_cpu_can_take_a_point_attempt(void)
     game.ball.z = game.players[1][carrier].z;
     game.has_ball = 0;
 
-    for (frame = 0; frame < 35 && game.team_points[1] == 0 &&
+    /* 60 frames, not 35: since #781 S2 the shipped ball flies through air, so a
+     * 35 m shot takes about 1.72 s instead of 1.60 s and the old window closed
+     * one frame before the ball crossed the line. */
+    for (frame = 0; frame < 60 && game.team_points[1] == 0 &&
          game.team_goals[1] == 0; frame++)
         game_update(&game, input, 0.05f);
 

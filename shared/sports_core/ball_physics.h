@@ -145,10 +145,12 @@ typedef struct SportsBallShape {
     float air_density;
 } SportsBallShape;
 
-/* Model parameters. `sports_ball_params_gaelic()` is the shipped Gaelic/Hurling
- * behaviour (round size-5 ball: no drag, no bounce, curve 6.0, roll 1.8) and is
- * what the S0 golden vectors record. `_aussie()` is the oval Sherrin numbers the
- * TS model used, expressed in this parameter set so the port has a target. */
+/* Model parameters. `sports_ball_params_gaelic()` is the shipped Gaelic
+ * behaviour (round size-5 ball: Cd 0.20 drag, a 0.5/0.65 bounce, curve 6.0 on
+ * the game's normalised scale, roll 1.8) and is what the golden vectors record.
+ * `_hurling()` is still the legacy flight (no drag, no bounce) pending #704.
+ * `_aussie()` is the oval Sherrin numbers the TS model used, expressed in this
+ * parameter set so the port has a target. */
 SportsBallParams sports_ball_params_gaelic(void);
 SportsBallParams sports_ball_params_hurling(void);
 SportsBallParams sports_ball_params_aussie(void);
@@ -178,6 +180,24 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
  * position and t = 0. */
 void sports_ball_predict_landing(const SportsBallState *ball, const SportsBallParams *params,
                                  float target_y, float *out_x, float *out_z, float *out_t);
+
+/* Vertical launch speed that makes a ball, struck at `horizontal_speed` from
+ * `from_height`, cross `distance` metres downrange at `cross_height`.
+ *
+ * This is the shot solver the AI aims with. It steps the same integrator the ball
+ * will actually fly in, so drag, the Magnus term and a bounce short of the target
+ * are all accounted for, and it is deterministic (fixed 1/120 s step, fixed
+ * bisection). The pre-#781 closed form `(h - h0 + g t^2 / 2) / t` with `t = d / v`
+ * assumes the horizontal speed is constant, which is exactly the assumption a
+ * dragged ball breaks: it asks for the loft a vacuum needs, so the ball lands
+ * short by the amount the air took.
+ *
+ * Returns 0.0f when no launch at that speed reaches the target - too far, or the
+ * ball lands first. The caller decides what to do about it rather than being
+ * handed a number that cannot work. */
+float sports_ball_launch_speed_for(const SportsBallParams *params, float distance,
+                                   float horizontal_speed, float from_height,
+                                   float cross_height, SportsBallSurface surface);
 
 /* Data-driven parameters (issue #781 requirement 6). The format is one
  * `key = value` per line; blank lines and lines starting with '#' are ignored.

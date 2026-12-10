@@ -1,0 +1,25 @@
+# Candidate, not the default: the ball Gaelic shipped before #781 S2.
+#
+# The vacuum flight - no drag, constant sideways Magnus, no bounce - with the
+# shared rules gravity 9.8. It is not here to be argued for; it is here because
+# it is the before half of the A/B capture, and because it is the parameter set
+# test_legacy_equivalence uses to prove the shared step reproduces the old
+# closed-form arithmetic bit for bit. Load it with GF_BALL_PARAMS to see the
+# game as it was.
+
+gravity = 9.8
+radius = 0.11
+drag_linear = 0
+drag_quadratic = 0
+magnus = 6
+magnus_speed_gain = 0
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.8
+restitution_grass = 0
+restitution_hard = 0
+friction_grass = 1
+friction_hard = 1
+spin_bounce = 1
+bounce_variation = 0
+min_bounce_speed = 0

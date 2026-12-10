@@ -11,8 +11,8 @@
  *     frame boundary,
  *   - spin curving perpendicular to travel instead of always towards +z.
  * Over a long kick that moves where the ball comes to rest by a few metres, so
- * the switch is a gameplay decision and this file is the evidence for it. The
- * default stays `legacy` until that decision is made.
+ * the switch was a gameplay decision and this file is the evidence it was made
+ * on. It is the shipped integrator as of 2026-11-29.
  */
 import { describe, expect, it } from 'vitest';
 import { activeBallModel, launchHandball, launchKick, setBallModel, stepBall } from '../src/sim/ball';
@@ -100,10 +100,14 @@ function run(kind: 'kick' | 'handball', power: number, model: 'legacy' | 'shared
 }
 
 describe('Aussie ball model A/B: shipped integrator vs the shared one (#781 S3)', () => {
-  it('keeps the shipped model as the default until the decision lands', () => {
-    // Flipping this is the decision, not a cleanup: see BALL_PHYSICS.md.
-    expect(activeBallModel()).toBe('legacy');
+  it('ships the shared model, and can still be put back', () => {
+    // Decided 2026-11-29 (see BALL_PHYSICS.md S3). The old integrator stays
+    // reachable so the A/B below keeps measuring two live paths rather than a
+    // path and a memory.
+    expect(activeBallModel()).toBe('shared');
     setBallModel('legacy');
+    expect(activeBallModel()).toBe('legacy');
+    setBallModel('shared');
   });
 
   it('lands within metres of where the shipped model lands, and reports it', () => {

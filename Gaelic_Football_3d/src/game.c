@@ -15,6 +15,7 @@
  * defaults in place rather than half-applying. */
 static SportsBallParams gameBallParams;
 static int gameBallParamsReady;
+static unsigned game_ball_params_generation;
 
 const SportsBallParams *game_ball_params(void)
 {
@@ -32,6 +33,7 @@ int game_set_ball_params_from_text(const char *text)
     if (applied < 0) return -1;
     gameBallParams = next;
     gameBallParamsReady = 1;
+    game_ball_params_generation++;      /* the AI's cached shots are stale now */
     return applied;
 }
 
@@ -884,11 +886,60 @@ static int player_busy(const GamePlayer *player)
            player->action != GAME_ACT_BOUNCE;
 }
 
-/* Lofted trajectory that crosses the goal line at `cross_height`. */
+/* Vertical launch that makes the kick cross `distance` metres away at
+ * `cross_height`.
+ *
+ * #781 S2: this used to be the closed form `(h - h0 + g t^2 / 2) / t` with
+ * `t = d / v`, which assumes the ball keeps its release speed all the way. Once
+ * the shipped ball had drag that assumption cost the AI a point attempt - the
+ * shot that used to sail over the bar arrived under it - so the aim now solves
+ * against the model the ball actually flies in (sports_ball_launch_speed_for).
+ *
+ * The solve costs about 50 us; the AI asks the same question on consecutive
+ * frames while a carrier holds the ball, so the last four answers are kept. The
+ * key includes a generation counter bumped whenever the parameters are reloaded,
+ * because a tuned ball changes every answer. */
+#define LIFT_MEMO 4
 static float lift_for(float distance, float speed, float from_h, float cross_height)
 {
-    float t = fmaxf(distance, 1.0f) / fmaxf(speed, 1.0f);
-    return (cross_height - from_h + 0.5f * GAME_BALL_GRAVITY * t * t) / t;
+    static struct LiftMemo {
+        float distance, speed, from_h, cross_height, lift;
+        unsigned generation;
+        int valid;
+    } memo[LIFT_MEMO];
+    static int next;
+    const SportsBallParams *params = game_ball_params();
+    int i;
+
+    for (i = 0; i < LIFT_MEMO; i++) {
+        if (memo[i].valid && memo[i].generation == game_ball_params_generation &&
+            memo[i].distance == distance && memo[i].speed == speed &&
+            memo[i].from_h == from_h && memo[i].cross_height == cross_height)
+            return memo[i].lift;
+    }
+
+    {
+        float lift = sports_ball_launch_speed_for(params, fmaxf(distance, 1.0f),
+                                                  fmaxf(speed, 1.0f), from_h, cross_height,
+                                                  SPORTS_BALL_SURFACE_GRASS);
+        if (lift <= 0.0f) {
+            /* Out of reach at this speed. Release the vacuum loft anyway: the ball
+             * lands short, which is the honest result of asking for a distance the
+             * kick cannot cover, and the AI's distance gates are tuned to keep
+             * those asks rare. */
+            float t = fmaxf(distance, 1.0f) / fmaxf(speed, 1.0f);
+            lift = (cross_height - from_h + 0.5f * GAME_BALL_GRAVITY * t * t) / t;
+        }
+        memo[next].distance = distance;
+        memo[next].speed = speed;
+        memo[next].from_h = from_h;
+        memo[next].cross_height = cross_height;
+        memo[next].lift = lift;
+        memo[next].generation = game_ball_params_generation;
+        memo[next].valid = 1;
+        next = (next + 1) % LIFT_MEMO;
+        return lift;
+    }
 }
 
 /* ------------------------------------------------------------------------

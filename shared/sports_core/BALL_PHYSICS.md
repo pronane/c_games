@@ -14,9 +14,9 @@ decide how the ball behaves.
 
 | game | before | now |
 |---|---|---|
-| Gaelic | `sports_sim_step_ball_flight` (gravity, curve-as-lateral-accel, land and roll) plus a byte-for-byte inline copy in `game.c` behind `use_shared_contracts` | `sports_ball_step` with the parameter set that reproduces the old flight exactly |
+| Gaelic | `sports_sim_step_ball_flight` (gravity, curve-as-lateral-accel, land and roll) plus a byte-for-byte inline copy in `game.c` behind `use_shared_contracts` | `sports_ball_step` with the shipped parameters: Cd 0.20 drag and a 0.5/0.65 bounce (S2, decided 2026-11-29) |
 | Hurling | the same function, called directly | the same function, still called directly — it forwards to the shared step |
-| Aussie | its own TS model in `src/sim/ball.ts` (linear drag, restitution bounce, spin) | not yet: S3 ports it and validates against the same vectors |
+| Aussie | its own TS model in `src/sim/ball.ts` (linear drag, restitution bounce, spin) | the same core as a TS port, checked frame for frame against the same vectors; shipped since 2026-11-29 (S3), with `setBallModel('legacy')` as the way back |
 
 The compatibility entry point `sports_sim_step_ball_flight(dt, gravity, ground_y, …)`
 still exists and still means "the shipped flight", because callers speak in
@@ -73,23 +73,30 @@ For a size-5 football (0.44 kg, r 0.11 m, Cd 0.25, C_L' 0.25, 1.225 kg/m^3):
 ### Calibration
 
 `ball_physics_tests --calibration` runs one kick — 25 m/s at 35°, from 0.2 m, at
-60 Hz — through the models and prints:
+60 Hz — through the models and prints two distances, because the shipped ball
+both flies through air and bounces. `touch_*` is the first ground contact, which
+is what the air knobs own; `rest_*` is where the ball finally stops, which is
+what the ground knobs own. Collapsing them into one column is how a drag change
+gets credited to the bounce.
 
 ```
-model             range_m   apex_m flight_s  drift_m
-vacuum (shipped)    60.07    10.69     2.93     0.00
-drag only           39.44     8.42     2.60     0.00
-drag + spin 30      39.39     8.42     2.60     1.71
-drag + spin -30     39.39     8.42     2.60    -1.71
-drag Cd 0.20        42.11     8.76     2.65     0.00
+model               touch_m  touch_s   apex_m   rest_m   rest_s  drift_m
+shipped               42.11     2.65     8.76    57.00     5.00     0.00
+Cd 0.25               39.44     2.60     8.42    52.38     4.85     0.00
+Cd 0.25 spin 30       39.39     2.60     8.42    52.28     4.85     2.90
+Cd 0.25 spin -30      39.39     2.60     8.42    52.28     4.85    -2.90
+vacuum (pre-S2)       60.07     2.93    10.69    60.07     2.93     0.00
 ```
 
-Read it as a knob, not a verdict. A 25 m/s kick with no air travels 60 m; with
-Cd 0.25 it travels 39 m (−34 %); at Cd 0.20, 42 m. `Cd` is the parameter that
-decides how much shorter kicks get, and that is a gameplay decision (S2), not
-something to pick here. The spin rows say 30 rad/s of side spin moves the ball
-1.7 m off the straight line over that flight — the same order as a real curling
-free kick, and it will need its own tuning against footage once the game uses it.
+Read it as a knob, not a verdict. A 25 m/s kick with no air is first touched at
+60 m and stops there; the shipped ball is first touched at 42 m (−30 %) and runs
+on another 15 m because it bounces. Cd 0.25 takes 3 m more off the flight than
+the shipped Cd 0.20, which is the whole reason the decision was Cd 0.20: at 0.25
+the ball lands a third shorter than it used to, at 0.20 a little over a quarter.
+The spin rows say 30 rad/s of side spin moves the ball 2.9 m off the straight
+line over the full run — the same order as a real curling free kick. The game
+does not feed rad/s yet (see "what spin is"), so those rows are the physical
+scale, not the shipped curve.
 
 ## Two implementations, on purpose
 
@@ -136,11 +143,13 @@ and `key = value` diffs readably in review.
 
 ## What is deliberately not here yet
 
-- **Drag, spin and bounce in the shipped Gaelic file.** All three exist and are
-  calibrated, and Gaelic still ships `drag_quadratic = 0`, the
-  constant-acceleration Magnus and `restitution = 0`. Turning any of them on
-  changes how the game plays, so they are candidates with a capture rather than
-  defaults — see "S2: the candidate files" below.
+- **Spin, as a physical quantity.** Drag and bounce are shipped (S2, below); the
+  shipped Magnus is still the game's normalised `curve * 6` nudge rather than an
+  angular velocity, so a curling ball is tuned by feel and not by rad/s. That is
+  a decision of its own, and it needs footage to judge.
+- **Drag and bounce in the shipped Hurling file.** The sliotar still uses the
+  legacy flight (no drag, no bounce) pending #704; the shared model supports it
+  the day that issue is picked up.
 - **Oval flight and tumble.** The Aussie parameters are now loaded from
   `params/ball_aussie.txt` (S5); the oval's axis ratio and tumble-dependent
   bounce are still absent, and are #694's problem rather than this issue's.
@@ -148,25 +157,56 @@ and `key = value` diffs readably in review.
   they live next door in `CONTEST_PHYSICS.md` rather than here: the ball model
   never decides possession, and neither does the contest solver.
 
-## S2: the candidate files, and how to review them
+## S2: decided — Cd 0.20 and a bounce
 
-These are candidates, not defaults: choosing between them is an owner decision
-about how the game feels, and the job of S2 is to make that choice legible, not
-to make it. Five files in `params/`, one change each, so a difference in the
-capture can be attributed to a named term instead of to "the new ball":
+**The decision (2026-11-29): the shipped Gaelic ball has real air at Cd 0.20 and
+a bounce.** `sports_ball_params_gaelic()` and `params/ball_gaelic.txt` are the
+same numbers, and `ball_physics_tests --params` fails if they drift apart.
+
+| knob | shipped | why that value |
+|---|---|---|
+| `drag_quadratic` | `0.0105832` (Cd 0.20) | Cd for a size-5 ball is ~0.25 below 12 m/s and falls towards ~0.15 at 25 m/s; 0.20 is the middle of what a kicked ball sees |
+| `restitution_grass` | `0.5` | a ball dropped on grass comes back to a quarter of its height |
+| `restitution_hard` | `0.65` | boards, posts and the hard standing still give the ball back |
+| `friction_grass` / `_hard` | `0.7` / `0.86` | tangential loss on each surface |
+| `spin_bounce` | `0.7` | most of the spin survives contact, so a spinning ball keeps curving after it lands |
+| `min_bounce_speed` | `0.6` | below this the impact is absorbed: a rolling ball never starts hopping |
+| `bounce_variation` | `0` | variation draws from the game RNG; bounces stay deterministic until that is a decision of its own |
+
+What it costs, on the 25 m/s kick: first touch moves from 60.1 m to 42.1 m, and
+the ball then runs on to 57.0 m across five bounces. A point attempt from 35 m
+takes 1.72 s to reach the goal line instead of 1.60 s.
+
+**The AI had to be told.** The rules engine aimed with the closed form
+`(h - h0 + g t^2 / 2) / t` and `t = d / v`, which assumes the horizontal speed
+never decays. Under that assumption a dragged shot arrived low: the point attempt
+in `core_tests` stopped going over the bar and went in under it. `lift_for` now
+solves the loft against the model the ball flies in
+(`sports_ball_launch_speed_for`, a bisection over the step function itself, about
+50 µs a solve with the last four answers memoised), so the shot that used to sail
+over the bar still sails over the bar. Nothing about possession or scoring
+changed; the AI simply learned what the ball does.
+
+### The candidate files, and how to review them
+
+The alternative balls are still in `params/`, one change each, so a difference in
+the capture can be attributed to a named term instead of to "the new ball":
 
 | file | changes | leaves alone |
 |---|---|---|
-| `ball_gaelic.txt` | nothing — the shipped file | — |
-| `ball_gaelic_drag.txt` | `drag_quadratic = 0.013229` (Cd 0.25) | spin, bounce |
-| `ball_gaelic_drag_cd020.txt` | `drag_quadratic = 0.0105832` (Cd 0.20) | spin, bounce |
-| `ball_gaelic_bounce.txt` | `restitution_grass = 0.5`, `friction_grass = 0.7`, `spin_bounce = 0.7`, `min_bounce_speed = 0.6` | flight |
-| `ball_gaelic_drag_bounce.txt` | both of the above | — |
+| `ball_gaelic.txt` | the shipped ball: Cd 0.20, bounce 0.5/0.65 | — |
+| `ball_gaelic_vacuum.txt` | the ball shipped before S2: no drag, no bounce | — |
+| `ball_gaelic_drag.txt` | Cd 0.25 instead of 0.20 | bounce |
+| `ball_gaelic_bounce.txt` | the bounce without any air | drag |
+| `ball_gaelic_drag_bounce.txt` | Cd 0.25 with the bounce | — |
 
-`bounce_variation` stays 0 in all of them. Variation draws from the game RNG, so
-switching it on makes each bounce slightly different; that is a separate
-decision about whether bounces should be deterministic, and mixing it into this
-capture would make the numbers unrepeatable.
+`ball_gaelic_drag_cd020.txt` is kept as well: it is the air half of the shipped
+ball with the bounce off, which is how the two knobs were judged separately.
+
+The vacuum file is not vestigial. It is the "before" half of the capture, the
+parameter set `test_legacy_equivalence` proves the shared step reproduces the old
+closed-form arithmetic with, and a column in `--params` so it cannot drift while
+the shipped ball is tuned.
 
 ### What spin is (and why it is not in these files)
 
@@ -191,28 +231,34 @@ bash docs/architecture/baselines/gaelic_ball_ab.sh build/ball-ab
 ```
 
 Runs the seven baseline scenarios (two isolated strikes, then kick-out, open
-play, high field, tackle and a shot at goal) for all five balls, checks each cell
-is deterministic over three runs, and writes `ball-ab.md` plus `ball-ab.png` —
-side and top views of the longest strike in each scenario, one colour per ball.
+play, high field, tackle and a shot at goal) for six balls — the shipped one, the
+pre-S2 vacuum one and the four alternatives — checks each cell is deterministic
+over three runs, and writes `ball-ab.md` plus `ball-ab.png`: side and top views of
+the longest strike in each scenario, one colour per ball.
 `python3 docs/architecture/baselines/test_ball_ab.py` asserts the properties the
-comparison rests on: drag shortens the kick, less drag shortens it less, bounce
-bounces without moving the point of first contact, every candidate is
-deterministic, and `ball_gaelic.txt` still reproduces the default trace exactly.
+comparison rests on: drag shortens the kick measured against the vacuum ball,
+less drag shortens it less, bounce bounces without moving the point of first
+contact, every candidate is deterministic, `ball_gaelic.txt` reproduces the
+default trace exactly, and the shipped file really is the decided ball (Cd 0.20,
+e 0.5) rather than a stale one.
 
-Measured on the strike (25 m/s at 35°, 60 Hz), first touch:
+Measured on the strike (25 m/s at 35°, 60 Hz) before the decision, first touch,
+with the shipped ball of the day being the vacuum one:
 
 ```
-shipped            59.4 m          0 bounces       59.4 m travelled
-drag Cd 0.25       38.9 m  (-34%)  0 bounces       38.9 m
-drag Cd 0.20       41.6 m  (-30%)  0 bounces       41.6 m
-bounce             59.4 m          5 bounces       92.5 m
-drag + bounce      38.9 m          5 bounces       52.0 m
+vacuum (was shipped)  59.4 m          0 bounces       59.4 m travelled
+drag Cd 0.25          38.9 m  (-34%)  0 bounces       38.9 m
+drag Cd 0.20          41.6 m  (-30%)  0 bounces       41.6 m
+bounce only           59.4 m          5 bounces       92.5 m
+drag Cd 0.25 + bounce 38.9 m          5 bounces       52.0 m
 ```
 
 The bounce column is the interesting one: it does not change where the kick
 lands, it changes what happens afterwards — 33 m of skips and roll on a firm
 pitch, which is the difference between a ball a defender can settle under and a
-ball that runs away from everybody.
+ball that runs away from everybody. Those are the numbers the decision was made
+on; the shipped ball is now the Cd 0.20 row plus the bounce, and the calibration
+table above is the same kick measured through the shipped model.
 
 ## S3: the Aussie adapter, and a defect the port exposed
 
@@ -225,9 +271,10 @@ identical, the same standard `test_ball_physics_vectors.py` is held to. So the
 claim that both adapters consume the same core is a test, not an assertion.
 
 `stepBall()` remains the single entry point the rules engine calls.
-`activeBallModel()` reports which integrator is behind it, and it is `legacy`
-until the decision below is taken — the shipped game is unchanged, and the
-396-test Aussie suite plus the deterministic match baseline still pass.
+`activeBallModel()` reports which integrator is behind it. It is **`shared`
+since 2026-11-29**: the Aussie game now runs the same arithmetic as Gaelic, and
+`setBallModel('legacy')` puts the old one back in one call. The 416-test suite
+passes on the new default.
 
 ### What switching would change
 
@@ -271,14 +318,43 @@ is not what anyone would describe as Aussie rules. But it also means the ground
 game changes — balls run, players have to chase — so it is a gameplay decision,
 which is why the default is unchanged and the A/B exists.
 
-### Still to do before Aussie ships it
+### What shipping it changed
 
-- The owner's decision on the ground behaviour above, with a match capture
-  rather than a table, since chase behaviour is what it changes.
-- `predictDrop()` still applies its own `1 - min(0.18, 0.06t)` drag fudge for
-  the AI to aim at. It should ask the shared model for the trajectory instead.
-- The oval itself: axis ratio and tumble-dependent bounce are still not in the
-  model. That is #694 (ball geometry) territory, and S3 only needs the sphere.
+The decision was taken on 2026-11-29, together with the drop-prediction one
+below. The two interact, and the interaction caught a bug:
+
+- **The ball runs.** Handballs finish ~30 % further and a landed kick keeps
+  going, because the ground contact is now friction over time rather than a
+  per-frame 0.8 multiply. That is the fix, and it is also new chase behaviour.
+- **The exact predictor had a hole, and the capture harness found it.** A ball
+  that leaves the boot below catching height and is still *climbing* was reported
+  as already landing (the early return checked height, not direction). Every chase
+  therefore ran at the kicker for the first half-second of the flight, and
+  `aerialFixture` — which places the contest where `predictDrop` says the ball
+  will fall — put both players at the kicker's feet. The mark disappeared, the
+  AI looked worse, and the first measurement of these decisions said so. It was
+  the predictor, not the model: `predictDrop` now accepts a crossing only when the
+  ball is descending through the target, and the aerial contest marks again at
+  tick 127 (seed 42) and 125 (`0x5eed5eed`) instead of the tick 123 the drag
+  fudge produced.
+- **The attract-mode framing barely moved.** The 20 s menu coverage peaks went
+  0.158 → 0.164 (16:9) and 0.189 → 0.194 (4:3), inside the existing budgets, so
+  those budgets were left alone. (Before the predictor fix they were 0.229 and
+  0.266, which is how the bug announced itself.)
+- **Play is more continuous, not less.** 60 s of seeded attract play:
+
+  | combination | loose ticks | longest loose spell | disposals | marks |
+  |---|---|---|---|---|
+  | old ball, old prediction | 55 % | 8.0 s | 12 | 4 |
+  | shared ball, old prediction | 50 % | 3.1 s | 14 | 6 |
+  | old ball, exact prediction | 43 % | 5.6 s | 12 | 4 |
+  | **shipped (both)** | **43 %** | **3.0 s** | **23** | **10** |
+
+  Nearly twice the disposals and two and a half times the marks in the same
+  minute of play, because the AI is chasing the ball instead of a guess.
+
+The oval itself: axis ratio and tumble-dependent bounce are still not in the
+model. That is #694 (ball geometry) territory, and S3 only needed the sphere.
 
 ## S5: the numbers live in the file, and the gates now exist
 
@@ -314,12 +390,18 @@ the ball rather than the ball. Step the real model instead and the prediction
 lands within 0.25 m of a 600 Hz integration where the old formula was 1.5 m out
 on a long kick.
 
-It is available as `setDropModel('exact')` and **off by default**, because it is
-not a refactor: aiming at the true drop point moves players. `aerialFixture.spec.ts`
-records a mark at tick 123 in the aerial-contest replay; under `exact` that contest
-never produces a mark, because the chaser goes where the ball is going. Whether
-that is better football is a judgement about the game, so it is a switch and a
-measured difference rather than a default changed on the way past.
+It **ships since 2026-11-29** as `setDropModel('exact')` being the default,
+because aiming at the ball rather than at a drag fudge is the point of having the
+model. `setDropModel('legacy')` restores the old prediction, so the comparison in
+`dropPrediction.spec.ts` keeps measuring two live paths.
+
+The cost turned out to be smaller than the first measurement said. Under `exact`
+the aerial-contest replay stopped producing its mark at tick 123 — which read as
+the price of aiming properly — but the cause was a bug in the exact path: a ball
+below catching height *while still rising* was answered with its current position,
+so the AI chased the kicker's boot. It now marks at tick 127/125, and the
+regression test for it is the one that starts from 1.1 m going up at 11 m/s. The
+recording of that mistake, and what caught it, is in §S3.
 
 Writing the test also caught the cache answering with the wrong model's number
 after a `setBallModel()` switch, which is why the active model is part of the key.
@@ -341,9 +423,8 @@ whose only purpose is that they agree.
 
 ### Still open
 
-- Gaelic and Hurling keep `restitution = 0`, `drag_quadratic = 0` and the
-  constant Magnus. Those are S2's candidates, waiting on a decision.
-- Aussie runs its own integrator until the S3 ground-behaviour decision is taken;
-  the shared one is one `setBallModel()` call away and measured in
-  `tests/ballModelAb.spec.ts`.
+- Hurling still ships `restitution = 0`, `drag_quadratic = 0` and the constant
+  Magnus (Gaelic's decision does not travel to the sliotar; #704 owns that).
+- The Aussie ground behaviour and the exact drop point were decided in favour of
+  the shared model on 2026-11-29; §S3 records what that cost.
 - The oval's axis ratio and tumble-dependent bounce are #694, not this issue.

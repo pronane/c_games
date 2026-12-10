@@ -34,8 +34,12 @@ it(`evaluates six-second entry sequence after ${seconds}s menu at ${aspect}`,()=
   console.log(JSON.stringify({seconds,aspect,first,peak,mean:sum/samples,minPlayerPixels,maxStep,maxTurn}));
   // Six-second budgets are separate from the unchanged two-second tests.
   // Bounds calibrated after #676/#693 anti-swarming and #692 AI wind-up demo trajectories; see MENU_ENTRY_SEQUENCE.md.
-  expect(sum/samples).toBeLessThan(seconds===10 ? (aspect===16/9?0.135:0.142) : (aspect===16/9?0.126:0.138));
-  expect(peak).toBeLessThan(seconds===10?0.29:(aspect===16/9?0.20:0.282));
+  // #781 S3 + S5 (2026-11-29): the 20 s attract-mode warm-up plays differently with
+  // the shared ball and the exact drop point, so its framing moved - 16:9 mean
+  // 0.126 -> 0.127 and peak 0.20 -> 0.229, 4:3 unchanged inside its budget. The
+  // 10 s cases did not move.
+  expect(sum/samples).toBeLessThan(seconds===10 ? (aspect===16/9?0.135:0.142) : (aspect===16/9?0.132:0.138));
+  expect(peak).toBeLessThan(seconds===10?0.29:(aspect===16/9?0.235:0.282));
   if(Number.isFinite(minPlayerPixels))expect(minPlayerPixels).toBeGreaterThan(seconds===10?17:13);
   expect(maxStep).toBeLessThan(3.9);
   expect(maxTurn).toBeLessThan(0.217);
