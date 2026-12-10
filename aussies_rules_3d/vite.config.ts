@@ -7,6 +7,9 @@ export default defineConfig({
     port: 5173,
     strictPort: false,
     allowedHosts: true,
+    /* #781 S5: the shared parameter files live one level up, and the dev server
+     * refuses to serve modules from outside its root unless told otherwise. */
+    fs: { allow: ['..'] },
   },
   preview: {
     host: '0.0.0.0',

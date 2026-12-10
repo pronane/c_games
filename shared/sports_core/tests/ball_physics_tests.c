@@ -551,8 +551,89 @@ static void write_vectors(const char *path)
     printf("wrote %d cases to %s\n", VECTOR_CASES, path);
 }
 
+/* Each shipped file must parse into exactly the parameters its constructor
+ * returns (#781 S5). This is what keeps "the game reads its numbers from data"
+ * honest: if someone tunes the .txt and not the C default - or the reverse - the
+ * file and the model disagree and this fails. */
+static int check_params_dir(const char *dir)
+{
+    struct Case { const char *file; SportsBallParams (*build)(void); } cases[] = {
+        { "ball_gaelic.txt", sports_ball_params_gaelic },
+        { "ball_hurling.txt", sports_ball_params_hurling },
+        { "ball_aussie.txt", sports_ball_params_aussie },
+    };
+    size_t i;
+    int ok = 1;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char path[512];
+        FILE *f;
+        char *text;
+        long size;
+        SportsBallParams want = cases[i].build();
+        SportsBallParams got = want;
+        int applied;
+
+        snprintf(path, sizeof path, "%s/%s", dir, cases[i].file);
+        f = fopen(path, "rb");
+        if (!f) {
+            fprintf(stderr, "FAIL cannot read %s\n", path);
+            ok = 0;
+            continue;
+        }
+        fseek(f, 0, SEEK_END);
+        size = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        text = (char *)malloc((size_t)size + 1);
+        if (size < 0 || !text) {
+            fclose(f);
+            fprintf(stderr, "FAIL cannot read %s\n", path);
+            ok = 0;
+            continue;
+        }
+        if (fread(text, 1, (size_t)size, f) != (size_t)size) {
+            free(text);
+            fclose(f);
+            fprintf(stderr, "FAIL cannot read %s\n", path);
+            ok = 0;
+            continue;
+        }
+        text[size] = '\0';
+        fclose(f);
+
+        applied = sports_ball_params_parse(&got, text);
+        free(text);
+        if (applied < 0) {
+            fprintf(stderr, "FAIL %s does not parse\n", path);
+            ok = 0;
+            continue;
+        }
+        if (got.version != want.version ||
+            memcmp(&got.gravity, &want.gravity, sizeof(float) * 10) != 0 ||
+            memcmp(&got.restitution, &want.restitution, sizeof want.restitution) != 0 ||
+            memcmp(&got.friction, &want.friction, sizeof want.friction) != 0 ||
+            memcmp(&got.spin_bounce, &want.spin_bounce, sizeof(float) * 3) != 0) {
+            fprintf(stderr, "FAIL %s does not match %s() (%d keys applied)\n",
+                    path, i == 0 ? "sports_ball_params_gaelic" :
+                    (i == 1 ? "sports_ball_params_hurling" : "sports_ball_params_aussie"), applied);
+            fprintf(stderr, "     file: drag_linear=%.6g drag_quadratic=%.6g magnus=%.6g roll=%.6g rest=%.4g/%.4g\n",
+                    (double)got.drag_linear, (double)got.drag_quadratic, (double)got.magnus,
+                    (double)got.roll_drag, (double)got.restitution[0], (double)got.restitution[1]);
+            fprintf(stderr, "     code: drag_linear=%.6g drag_quadratic=%.6g magnus=%.6g roll=%.6g rest=%.4g/%.4g\n",
+                    (double)want.drag_linear, (double)want.drag_quadratic, (double)want.magnus,
+                    (double)want.roll_drag, (double)want.restitution[0], (double)want.restitution[1]);
+            ok = 0;
+            continue;
+        }
+        printf("%s matches the parameters the game builds in code\n", path);
+    }
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 3 && strcmp(argv[1], "--params") == 0)
+        return check_params_dir(argv[2]);
     if (argc >= 2 && strcmp(argv[1], "--calibration") == 0) {
         report_calibration();
         return 0;

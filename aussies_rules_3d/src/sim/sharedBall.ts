@@ -18,6 +18,8 @@
  * never that one is "close enough".
  */
 
+import { AUSSIE_BALL_FILE } from './ballParams';
+
 export const SPORTS_BALL_MODEL_VERSION = 2;
 
 export const SURFACE_GRASS = 0;
@@ -206,26 +208,31 @@ export function sportsBallStep(
 }
 
 /**
- * The oval Sherrin, as `shared/sports_core/params/ball_aussie.txt` states it.
+ * The oval Sherrin — read from `shared/sports_core/params/ball_aussie.txt`, not
+ * typed out here (#781 S5).
  *
- * These numbers are the translation of what `src/sim/ball.ts` shipped: linear
- * drag 0.06, restitution 0.52 with the ±15% bounce variation it drew from the
- * match RNG, ground friction 0.8, roll decay 1.4, spin bounce 0.6, and the
- * constant 1.4 m/s² per unit spin that was its Magnus.
+ * The file is the single source of truth for both loaders: `sports_ball_params_parse()`
+ * in C and `parseSportsBallParams()` in `./ballParams.ts`. Changing how the oval
+ * behaves is a change to that file, and `tests/ballParams.spec.ts` fails if the
+ * file and `sports_ball_params_aussie()` in the C ever disagree.
+ *
+ * Every value is rounded to binary32 on the way in, because the model's
+ * arithmetic is float32 and a double-precision parameter would make the port
+ * drift from the C on the first multiply.
  */
 export const AUSSIE_BALL_PARAMS: Readonly<SportsBallParams> = Object.freeze({
-  gravity: f(9.81),
-  radius: f(0.15),
-  dragLinear: f(0.06),
-  dragQuadratic: 0,
-  magnus: f(1.4),
-  magnusSpeedGain: 0,
-  magnusAltitudeMin: 0,
-  spinDecay: f(0.35),
-  rollDrag: f(1.4),
-  restitution: [f(0.52), f(0.62)] as [number, number],
-  friction: [f(0.8), f(0.86)] as [number, number],
-  spinBounce: f(0.6),
-  bounceVariation: f(0.15),
-  minBounceSpeed: f(0.6),
+  gravity: f(AUSSIE_BALL_FILE.gravity),
+  radius: f(AUSSIE_BALL_FILE.radius),
+  dragLinear: f(AUSSIE_BALL_FILE.drag_linear),
+  dragQuadratic: f(AUSSIE_BALL_FILE.drag_quadratic),
+  magnus: f(AUSSIE_BALL_FILE.magnus),
+  magnusSpeedGain: f(AUSSIE_BALL_FILE.magnus_speed_gain),
+  magnusAltitudeMin: f(AUSSIE_BALL_FILE.magnus_altitude_min),
+  spinDecay: f(AUSSIE_BALL_FILE.spin_decay),
+  rollDrag: f(AUSSIE_BALL_FILE.roll_drag),
+  restitution: [f(AUSSIE_BALL_FILE.restitution_grass), f(AUSSIE_BALL_FILE.restitution_hard)] as [number, number],
+  friction: [f(AUSSIE_BALL_FILE.friction_grass), f(AUSSIE_BALL_FILE.friction_hard)] as [number, number],
+  spinBounce: f(AUSSIE_BALL_FILE.spin_bounce),
+  bounceVariation: f(AUSSIE_BALL_FILE.bounce_variation),
+  minBounceSpeed: f(AUSSIE_BALL_FILE.min_bounce_speed),
 });
