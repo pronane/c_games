@@ -288,6 +288,35 @@ class BallPhysicsDocs(unittest.TestCase):
                 for frame in case["frames"]:
                     self.assertEqual(frame[8], 0.0)
 
+    def test_v704_has_a_candidate_and_a_report(self):
+        """The sliotar is a candidate with evidence, not a shipped ball."""
+        header = self.HEADER.read_text()
+        core = self.CORE.read_text()
+        self.assertIn("sports_ball_shape_hurling", header)
+        self.assertIn("sports_ball_params_hurling_sliotar", core)
+        candidate = self.PARAMS / "ball_hurling_sliotar.txt"
+        self.assertTrue(candidate.exists())
+        # Pinned against the constructor, so the report measures what a caller gets.
+        tests = (ROOT / "shared/sports_core/tests/ball_physics_tests.c").read_text()
+        self.assertIn('{ "ball_hurling_sliotar.txt", sports_ball_params_hurling_sliotar,', tests)
+        # The report exists and the doc quotes it.
+        self.assertIn("--hurling", tests)
+        doc = " ".join(self.DOC.read_text().split())
+        self.assertIn("ball_physics_tests --hurling", doc)
+        for row in ("30 m/s, 20° | legacy | 62.01",
+                    "60 m/s, 20° | candidate | 115.08",
+                    "45 m/s, 35° | candidate | 99.78"):
+            self.assertIn(row, doc, "the sliotar table in the doc is stale: " + row)
+        # ... and the shipped hurling ball did not move.
+        shipped = (self.PARAMS / "ball_hurling.txt").read_text()
+        self.assertIn("restitution_grass = 0", shipped)
+        self.assertIn("drag_quadratic = 0", shipped)
+        # The candidate is covered by the recorded vectors.
+        vectors = json.loads(self.VECTORS.read_text())
+        names = [c["name"] for c in vectors["cases"]]
+        self.assertIn("sliotar_profile_grass", names)
+        self.assertIn("sliotar_profile_hard", names)
+
     def test_coefficients_are_derived_from_the_ball(self):
         header = self.HEADER.read_text()
         core = self.CORE.read_text()

@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VECTOR_CASES 15
+#define VECTOR_CASES 17
 #define VECTOR_STEPS 60
 #define BOUNCE_STEPS 120
 
@@ -184,10 +184,10 @@ static VectorCase make_case(int index)
         c.steps = BOUNCE_STEPS;
         c.state = (SportsBallState){ 70.0f, 0.2f, 42.5f, 20.5f, 14.3f, 0.0f, 30.0f, 1, 0.0f };
         break;
-    case 10:  /* a sliotar: smaller, faster, same coefficients from its own shape */
+    case 10:  /* a sliotar: smaller, faster, coefficients derived from its own shape */
         c.name = "sliotar_drag_and_spin";
         {
-            SportsBallShape sliotar = { 0.11f, 0.0365f, 0.28f, 0.22f, 1.225f };
+            SportsBallShape sliotar = sports_ball_shape_hurling();
             c.params = sports_ball_params_physical(&sliotar);
         }
         c.dt = 1.0f / 60.0f;
@@ -227,6 +227,21 @@ static VectorCase make_case(int index)
         c.rng = 0.75f;
         c.steps = BOUNCE_STEPS;
         c.state = (SportsBallState){ 0.0f, 1.8f, 0.0f, 18.0f, 1.5f, 0.0f, 0.0f, 1, 0.9f };
+        break;
+    case 15:  /* #704: the candidate sliotar, struck and bouncing on turf */
+        c.name = "sliotar_profile_grass";
+        c.params = sports_ball_params_hurling_sliotar();
+        c.dt = 1.0f / 60.0f;
+        c.steps = 240;            /* 4 s: the strike hangs for 2.8 s, then bounces */
+        c.state = (SportsBallState){ 0.0f, 1.0f, 0.0f, 42.29f, 15.39f, 0.0f, 0.0f, 1, 0.0f };
+        break;
+    case 16:  /* the same strike off the hard standing */
+        c.name = "sliotar_profile_hard";
+        c.params = sports_ball_params_hurling_sliotar();
+        c.surface = SPORTS_BALL_SURFACE_HARD;
+        c.dt = 1.0f / 60.0f;
+        c.steps = 240;
+        c.state = (SportsBallState){ 0.0f, 1.0f, 0.0f, 42.29f, 15.39f, 0.0f, 0.0f, 1, 0.0f };
         break;
     default:  /* the same drop punt onto a hard surface */
         c.name = "aussie_drop_punt_hard";
@@ -465,6 +480,71 @@ static void report_calibration(void)
         printf("%-18s %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f\n", rows[r].label,
                (double)touch_m, (double)touch_t, (double)apex, (double)ball.x, (double)t,
                (double)ball.z);
+    }
+}
+
+/* #704: what the candidate sliotar would do, next to the ball hurling has today.
+ *
+ * One table per strike, because a hurling ball is judged by what it does off the
+ * hurley rather than by a single calibration kick: the range a 60 m/s strike
+ * carries, how long the ball hangs, whether it sits down or runs on after the
+ * first bounce. Nothing here is a feel claim - it is the measurement the owner
+ * decides against.
+ *
+ * `legacy` is sports_ball_params_hurling(): no drag, no bounce, the small
+ * football. `candidate` is sports_ball_params_hurling_sliotar().
+ */
+static void report_hurling(void)
+{
+    struct Row { const char *label; SportsBallParams params; };
+    struct Row rows[2];
+    struct Strike { float speed, loft_deg; } strikes[] = {
+        { 30.0f, 20.0f },   /* a short puck-out / a handpass with air under it */
+        { 45.0f, 20.0f },   /* a strike out of the hand */
+        { 60.0f, 20.0f },   /* a full swing, near the top of what a sliotar sees */
+        { 45.0f, 35.0f }    /* the same strike lofted, to show what the air costs */
+    };
+    size_t i;
+
+    rows[0].label = "legacy";
+    rows[0].params = sports_ball_params_hurling();
+    rows[1].label = "candidate";
+    rows[1].params = sports_ball_params_hurling_sliotar();
+
+    printf("hurling: sliotar candidate vs the shipped flight, 60 Hz, from 1.0 m\n");
+    for (i = 0; i < sizeof strikes / sizeof strikes[0]; i++) {
+        float rad = strikes[i].loft_deg * 3.14159265f / 180.0f;
+        int r;
+        printf("  strike %.0f m/s at %.0f deg\n", (double)strikes[i].speed,
+               (double)strikes[i].loft_deg);
+        printf("    %-10s %8s %8s %8s %8s %8s %8s\n", "ball", "touch_m", "touch_s",
+               "apex_m", "bounces", "run_m", "rest_s");
+        for (r = 0; r < 2; r++) {
+            SportsBallState ball = {
+                0.0f, 1.0f, 0.0f,
+                strikes[i].speed * cosf(rad), strikes[i].speed * sinf(rad), 0.0f,
+                0.0f, 1, 0.0f
+            };
+            float t = 0.0f, apex = 0.0f;
+            float touch_m = -1.0f, touch_t = -1.0f;
+            int bounces = 0, step;
+            for (step = 0; step < 900; step++) {
+                SportsBallStepResult res = sports_ball_step(&ball, &rows[r].params,
+                                                            SPORTS_BALL_SURFACE_GRASS,
+                                                            1.0f / 60.0f, 0.5f);
+                if (ball.y > apex) apex = ball.y;
+                t += 1.0f / 60.0f;
+                if (res.bounced) bounces++;
+                if (touch_m < 0.0f && (res.bounced || res.landed)) {
+                    touch_m = ball.x;
+                    touch_t = t;
+                }
+                if (res.landed) break;
+            }
+            printf("    %-10s %8.2f %8.2f %8.2f %8d %8.2f %8.2f\n", rows[r].label,
+                   (double)touch_m, (double)touch_t, (double)apex, bounces,
+                   (double)ball.x, (double)t);
+        }
     }
 }
 
@@ -727,6 +807,58 @@ static void test_oval_peel_rules(void)
           "a point landing with a peel set differed from one without");
 }
 
+/* ---- the sliotar candidate (#704) ----------------------------------------- */
+
+/* The candidate has to be a ball, not a slightly retuned football: it must be
+ * the regulation size, its coefficients must come from that size, and it must
+ * behave differently from the shipped vacuum sliotar in the two ways the report
+ * says it does - it loses range to the air and it bounces. */
+static void test_sliotar_candidate(void)
+{
+    SportsBallShape shape = sports_ball_shape_hurling();
+    SportsBallParams candidate = sports_ball_params_hurling_sliotar();
+    SportsBallParams shipped = sports_ball_params_hurling();
+
+    /* Regulation: 69-72 mm across, 100-130 g. */
+    check(shape.radius_m >= 0.0345f && shape.radius_m <= 0.036f,
+          "the sliotar is not a regulation size");
+    check(shape.mass_kg >= 0.100f && shape.mass_kg <= 0.130f,
+          "the sliotar is not a regulation mass");
+    /* The coefficients are derived, not typed in. */
+    check_close(candidate.drag_quadratic,
+                sports_ball_params_physical(&shape).drag_quadratic, 0.0f,
+                "the candidate drag is not the one its own shape produces");
+    check(candidate.magnus_speed_gain == 1.0f, "a physical Magnus scales with speed");
+    check_close(candidate.radius, shape.radius_m, 0.0f, "the radius comes from the ball");
+    check(candidate.drag_quadratic > 0.005f && candidate.drag_quadratic < 0.012f,
+          "quadratic drag for a sliotar is about 0.0079 1/m");
+
+    {
+        /* Same strike, two balls: the air has to take range off it, and the
+         * ground has to give it back some. */
+        float travel[2] = { 0.0f, 0.0f };
+        int bounces[2] = { 0, 0 };
+        int which;
+        for (which = 0; which < 2; which++) {
+            SportsBallParams p = which == 0 ? shipped : candidate;
+            SportsBallState ball = { 0.0f, 1.0f, 0.0f, 42.29f, 15.39f, 0.0f, 0.0f, 1, 0.0f };
+            int step;
+            for (step = 0; step < 600; step++) {
+                SportsBallStepResult r = sports_ball_step(&ball, &p,
+                                                          SPORTS_BALL_SURFACE_GRASS,
+                                                          1.0f / 60.0f, 0.5f);
+                if (r.bounced) bounces[which]++;
+                if (r.landed) break;
+            }
+            travel[which] = ball.x;
+        }
+        check(travel[1] < travel[0] * 0.9f,
+              "the candidate sliotar did not lose range to the air");
+        check(bounces[0] == 0, "the shipped sliotar is supposed to have no bounce at all");
+        check(bounces[1] >= 2, "the candidate sliotar does not bounce");
+    }
+}
+
 /* ---- vector recording ----------------------------------------------------- */
 
 /* #694: the frame grew a ninth state value. `tumble` is part of the state the
@@ -833,6 +965,10 @@ static int check_params_dir(const char *dir)
          * the game would call if it switched onto it. */
         { "ball_aussie_oval.txt", sports_ball_params_aussie_oval,
           "sports_ball_params_aussie_oval" },
+        /* #704: the candidate sliotar, pinned for the same reason - the report
+         * has to be measuring the numbers a caller would actually get. */
+        { "ball_hurling_sliotar.txt", sports_ball_params_hurling_sliotar,
+          "sports_ball_params_hurling_sliotar" },
         /* Not shipped: the pre-S2 ball, which the A/B capture and the legacy
          * equivalence test both read. Pinning it here means the "before" half of
          * that comparison cannot drift while the "after" half is being tuned. */
@@ -913,6 +1049,10 @@ int main(int argc, char **argv)
         report_calibration();
         return 0;
     }
+    if (argc >= 2 && strcmp(argv[1], "--hurling") == 0) {
+        report_hurling();
+        return 0;
+    }
     if (argc >= 3 && strcmp(argv[1], "--write") == 0) {
         write_vectors(argv[2]);
         return failures ? 1 : 0;
@@ -946,6 +1086,7 @@ int main(int argc, char **argv)
     test_predict_landing();
     test_launch_solver();
     test_oval_is_off_for_a_sphere();
+    test_sliotar_candidate();
     test_oval_side_on_drags_more();
     test_oval_tumble_wraps_and_stays_bounded();
     test_oval_peel_rules();
