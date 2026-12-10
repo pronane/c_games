@@ -7,20 +7,22 @@
  * exercise is that the browser and the C engine agree bit for bit rather than
  * "roughly". `tests/sharedBallVectors.spec.ts` runs the recorded frames from
  * `shared/sports_core/contracts/ball_physics_vectors.json` through this file and
- * requires exact equality — no epsilon, all twelve cases, every frame.
+ * requires exact equality — no epsilon, all fifteen cases, every frame.
  *
  * The order of operations is the contract (steps 1–8 in the header): snapshot,
- * Magnus, drag, horizontal, vertical, ground contact solved inside the step,
- * bounce-or-absorb, rolling. Do not reorder them to "clean up" the maths.
+ * orientation (step 1a, #694: the oval's tumble and frontal area), Magnus, drag,
+ * horizontal, vertical, ground contact solved inside the step, bounce-or-absorb,
+ * rolling. Do not reorder them to "clean up" the maths. Step 1a is gated on
+ * `axisRatio > 1`, so a sphere runs the pre-#694 arithmetic exactly.
  *
  * Written from the header the same way `tests/test_ball_physics_vectors.py` was,
  * so a divergence means the C changed, the spec changed, or this port drifted —
  * never that one is "close enough".
  */
 
-import { AUSSIE_BALL_FILE } from './ballParams';
+import { AUSSIE_BALL_FILE, AUSSIE_OVAL_BALL_FILE } from './ballParams';
 
-export const SPORTS_BALL_MODEL_VERSION = 2;
+export const SPORTS_BALL_MODEL_VERSION = 3;
 
 export const SURFACE_GRASS = 0;
 export const SURFACE_HARD = 1;
@@ -44,6 +46,13 @@ export interface SportsBallParams {
   spinBounce: number;
   bounceVariation: number;
   minBounceSpeed: number;
+  /** #694: long:short semi-axis ratio. 1 is a sphere, and switches the oval
+   *  rules off entirely - that is what keeps the round balls bit-identical. */
+  axisRatio: number;
+  /** rad of tumble per metre travelled; 0 never tumbles */
+  tumbleRate: number;
+  /** rad the ground impulse tilts by at a shoulder-first landing; 0 = no peel */
+  pointBounce: number;
 }
 
 export interface SportsBallState {
@@ -56,6 +65,10 @@ export interface SportsBallState {
   /** The game's own spin unit: a normalised nudge in the C games, rad/s physically. */
   spin: number;
   inFlight: boolean;
+  /** #694: angle between the long axis and the vertical, radians in [0, 2pi).
+   *  The orientation the renderer draws, and what the drag area and the peel are
+   *  functions of. Always 0 for a sphere. */
+  tumble: number;
 }
 
 export interface SportsBallStepResult {
@@ -75,6 +88,9 @@ const sqrtf = (a: number) => f(Math.sqrt(a));
 const fmax = (a: number, b: number) => (a > b ? a : b);
 const EPS = f(1e-6);
 const HALF = 0.5;
+/** 2*pi as a binary32. The tumble wrap subtracts this rather than calling a
+ *  modulo, so this port, the C and the Python all land on the same bits. */
+const TURN = f(6.28318530717958647692);
 
 function speed3(state: SportsBallState): number {
   return sqrtf(add(add(mul(state.vx, state.vx), mul(state.vy, state.vy)),
@@ -108,6 +124,20 @@ export function sportsBallStep(
   const prevVx = ball.vx;
   const prevVz = ball.vz;
 
+  // 1a. Orientation, only for an oval that is flying. `area` is exactly 1 for a
+  //     sphere, and x*1 is x, so the drag below is the pre-#694 drag for every
+  //     ball that was already round.
+  let area = 1;
+  if (p.axisRatio > 1 && ball.inFlight) {
+    const hs = horizontalSpeed(ball);
+    ball.tumble = add(ball.tumble, mul(mul(p.tumbleRate, hs), dt));
+    while (ball.tumble >= TURN) ball.tumble = sub(ball.tumble, TURN);
+    while (ball.tumble < 0) ball.tumble = add(ball.tumble, TURN);
+    const sn = f(Math.sin(ball.tumble));
+    const cs = f(Math.cos(ball.tumble));
+    area = sqrtf(add(mul(cs, cs), mul(mul(p.axisRatio, p.axisRatio), mul(sn, sn))));
+  }
+
   // 2. Magnus: perpendicular to the horizontal velocity, so it curves the path
   //    rather than shoving the ball sideways in the world.
   if (ball.inFlight && p.magnus !== 0 && Math.abs(ball.spin) > 0.001 &&
@@ -135,7 +165,7 @@ export function sportsBallStep(
   if (ball.inFlight && p.dragQuadratic > 0) {
     const speed = speed3(ball);
     if (speed > EPS) {
-      const k = mul(mul(p.dragQuadratic, speed), dt);
+      const k = mul(mul(mul(p.dragQuadratic, area), speed), dt);
       ball.vx = sub(ball.vx, mul(ball.vx, k));
       ball.vy = sub(ball.vy, mul(ball.vy, k));
       ball.vz = sub(ball.vz, mul(ball.vz, k));
@@ -181,6 +211,20 @@ export function sportsBallStep(
         ball.vx = mul(ball.vx, friction);
         ball.vz = mul(ball.vz, friction);
         ball.spin = mul(ball.spin, p.spinBounce);
+        // The peel: the ground's impulse tilted by phi, so part of it goes along
+        // the ground instead of all of it up. phi is zero at a flat landing and
+        // nose-first, so a sphere is never touched.
+        if (p.axisRatio > 1 && p.pointBounce !== 0) {
+          const hs = horizontalSpeed(ball);
+          if (hs > f(1e-3)) {
+            const phi = mul(p.pointBounce, f(Math.sin(mul(2, ball.tumble))));
+            const rebound = ball.vy;
+            const along = mul(rebound, f(Math.sin(phi)));
+            ball.vy = mul(rebound, f(Math.cos(phi)));
+            ball.vx = add(ball.vx, mul(along, div(ball.vx, hs)));
+            ball.vz = add(ball.vz, mul(along, div(ball.vz, hs)));
+          }
+        }
         ball.y = p.radius;
         ball.inFlight = true;
         result.bounced = true;
@@ -235,4 +279,39 @@ export const AUSSIE_BALL_PARAMS: Readonly<SportsBallParams> = Object.freeze({
   spinBounce: f(AUSSIE_BALL_FILE.spin_bounce),
   bounceVariation: f(AUSSIE_BALL_FILE.bounce_variation),
   minBounceSpeed: f(AUSSIE_BALL_FILE.min_bounce_speed),
+  axisRatio: f(AUSSIE_BALL_FILE.axis_ratio),
+  tumbleRate: f(AUSSIE_BALL_FILE.tumble_rate),
+  pointBounce: f(AUSSIE_BALL_FILE.point_bounce),
+});
+
+/**
+ * The oval with its real measurements (#694), from
+ * `shared/sports_core/params/ball_aussie_oval.txt` - 280 mm long, 175 mm wide,
+ * tumbling at one turn per 4.5 m and peeling 0.30 rad off a shoulder.
+ *
+ * The game does not play with this yet: the shipped ball is the sphere above, and
+ * moving it is a change to every bounce height, which is a capture-first
+ * decision. This constant is what the oval vectors are flown on and what a
+ * renderer should draw the ball with.
+ */
+export const AUSSIE_OVAL_BALL_PARAMS: Readonly<SportsBallParams> = Object.freeze({
+  gravity: f(AUSSIE_OVAL_BALL_FILE.gravity),
+  radius: f(AUSSIE_OVAL_BALL_FILE.radius),
+  dragLinear: f(AUSSIE_OVAL_BALL_FILE.drag_linear),
+  dragQuadratic: f(AUSSIE_OVAL_BALL_FILE.drag_quadratic),
+  magnus: f(AUSSIE_OVAL_BALL_FILE.magnus),
+  magnusSpeedGain: f(AUSSIE_OVAL_BALL_FILE.magnus_speed_gain),
+  magnusAltitudeMin: f(AUSSIE_OVAL_BALL_FILE.magnus_altitude_min),
+  spinDecay: f(AUSSIE_OVAL_BALL_FILE.spin_decay),
+  rollDrag: f(AUSSIE_OVAL_BALL_FILE.roll_drag),
+  restitution: [f(AUSSIE_OVAL_BALL_FILE.restitution_grass),
+    f(AUSSIE_OVAL_BALL_FILE.restitution_hard)] as [number, number],
+  friction: [f(AUSSIE_OVAL_BALL_FILE.friction_grass),
+    f(AUSSIE_OVAL_BALL_FILE.friction_hard)] as [number, number],
+  spinBounce: f(AUSSIE_OVAL_BALL_FILE.spin_bounce),
+  bounceVariation: f(AUSSIE_OVAL_BALL_FILE.bounce_variation),
+  minBounceSpeed: f(AUSSIE_OVAL_BALL_FILE.min_bounce_speed),
+  axisRatio: f(AUSSIE_OVAL_BALL_FILE.axis_ratio),
+  tumbleRate: f(AUSSIE_OVAL_BALL_FILE.tumble_rate),
+  pointBounce: f(AUSSIE_OVAL_BALL_FILE.point_bounce),
 });

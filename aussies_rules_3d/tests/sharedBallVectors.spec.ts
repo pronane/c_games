@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   AUSSIE_BALL_PARAMS,
+  AUSSIE_OVAL_BALL_PARAMS,
   SPORTS_BALL_MODEL_VERSION,
   SportsBallParams,
   SportsBallState,
@@ -59,6 +60,9 @@ function paramsFrom(data: Record<string, number>): SportsBallParams {
     spinBounce: f(data.spin_bounce),
     bounceVariation: f(data.bounce_variation),
     minBounceSpeed: f(data.min_bounce_speed),
+    axisRatio: f(data.axis_ratio ?? 1),
+    tumbleRate: f(data.tumble_rate ?? 0),
+    pointBounce: f(data.point_bounce ?? 0),
   };
 }
 
@@ -73,12 +77,14 @@ function stateFrom(initial: number[]): SportsBallState {
     vz: f(initial[5]),
     spin: f(initial[6]),
     inFlight: initial[7] !== 0,
+    tumble: f(initial[8] ?? 0),
   };
 }
 
 function snapshot(ball: SportsBallState, bounced: boolean, landed: boolean): number[] {
+  // Nine state values since #694: the eighth is the orientation.
   return [ball.x, ball.y, ball.z, ball.vx, ball.vy, ball.vz, ball.spin,
-    ball.inFlight ? 1 : 0, bounced ? 1 : 0, landed ? 1 : 0];
+    ball.inFlight ? 1 : 0, ball.tumble, bounced ? 1 : 0, landed ? 1 : 0];
 }
 
 describe('shared ball model in TypeScript (#781 S3)', () => {
@@ -91,7 +97,7 @@ describe('shared ball model in TypeScript (#781 S3)', () => {
   });
 
   it('reproduces every recorded frame exactly', () => {
-    expect(vectors.cases.length).toBeGreaterThanOrEqual(12);
+    expect(vectors.cases.length).toBeGreaterThanOrEqual(15);
     const divergences: string[] = [];
     for (const testCase of vectors.cases) {
       const params = paramsFrom(testCase.params);
@@ -101,7 +107,8 @@ describe('shared ball model in TypeScript (#781 S3)', () => {
         const result = sportsBallStep(ball, params, testCase.surface,
           Math.fround(testCase.dt), Math.fround(testCase.rng01));
         const got = snapshot(ball, result.bounced, result.landed);
-        const want = frame.map((value, i) => (i < 7 ? Math.fround(value) : Math.round(value)));
+        // everything but the two flags is a binary32
+        const want = frame.map((value, i) => (i === 7 || i >= 9 ? Math.round(value) : Math.fround(value)));
         if (got.some((value, i) => value !== want[i])) {
           divergences.push(`${testCase.name} frame ${index}: got ${got.join(', ')} want ${want.join(', ')}`);
         }
@@ -119,6 +126,29 @@ describe('shared ball model in TypeScript (#781 S3)', () => {
     expect(cases.some((c) => c.frames.some((frame) => frame[6] !== 0))).toBe(true);
   });
 
+  it('flies the oval when, and only when, the profile says it is one', () => {
+    const cases = vectors.cases;
+    const spheres = cases.filter((c) => (c.params.axis_ratio ?? 1) <= 1);
+    // Every ball that shipped before #694 is a sphere and stays one: the recorded
+    // tumble column is exactly zero, which is what "bit-for-bit unchanged" means.
+    for (const testCase of spheres) {
+      for (const frame of testCase.frames) expect(frame[8]).toBe(0);
+    }
+    // and the oval cases actually tumble and actually peel
+    expect(cases.some((c) => (c.params.axis_ratio ?? 1) > 1 && (c.params.tumble_rate ?? 0) > 0)).toBe(true);
+    expect(cases.some((c) => (c.params.point_bounce ?? 0) > 0)).toBe(true);
+  });
+
+  it('uses the real Sherrin dimensions for the oval profile', () => {
+    // A Sherrin is about 280 mm long and 175 mm wide.
+    expect(AUSSIE_OVAL_BALL_PARAMS.radius).toBe(Math.fround(0.0875));
+    expect(AUSSIE_OVAL_BALL_PARAMS.axisRatio).toBe(Math.fround(1.6));
+    expect(AUSSIE_OVAL_BALL_PARAMS.tumbleRate).toBe(Math.fround(1.4));
+    expect(AUSSIE_OVAL_BALL_PARAMS.pointBounce).toBe(Math.fround(0.3));
+    // ... and the shipped game's ball is still the sphere it was.
+    expect(AUSSIE_BALL_PARAMS.axisRatio).toBe(1);
+  });
+
   it('ships the oval ball as a parameter set, not as constants in the step', () => {
     // The translation target: what aussies_rules_3d/src/sim/ball.ts shipped.
     expect(AUSSIE_BALL_PARAMS.dragLinear).toBe(Math.fround(0.06));
@@ -133,7 +163,7 @@ describe('shared ball model in TypeScript (#781 S3)', () => {
     const ball: SportsBallState = {
       x: 0, y: 2, z: 0,
       vx: Math.fround(20), vy: Math.fround(6), vz: 0,
-      spin: 0, inFlight: true,
+      spin: 0, inFlight: true, tumble: 0,
     };
     let bounces = 0;
     for (let i = 0; i < 600; i++) {
