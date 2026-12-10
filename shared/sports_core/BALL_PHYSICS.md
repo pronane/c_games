@@ -134,7 +134,7 @@ The game prints one line either way:
 ```
 BALL_PHYSICS source=default
 BALL_PHYSICS source=params/ball_gaelic.txt keys=16
-BALL_PHYSICS model=2 gravity=9.800 radius=0.110 drag_linear=0.0000 drag_quadratic=0.000000 magnus=6.000000 speed_gain=0.0 restitution=(0.00,0.00) variation=0.00
+BALL_PHYSICS model=3 gravity=9.800 radius=0.110 drag_linear=0.0000 drag_quadratic=0.000000 magnus=6.000000 speed_gain=0.0 restitution=(0.00,0.00) variation=0.00
 ```
 
 JSON was the obvious alternative and was rejected for the C side: the games have
@@ -150,9 +150,10 @@ and `key = value` diffs readably in review.
 - **Drag and bounce in the shipped Hurling file.** The sliotar still uses the
   legacy flight (no drag, no bounce) pending #704; the shared model supports it
   the day that issue is picked up.
-- **Oval flight and tumble.** The Aussie parameters are now loaded from
-  `params/ball_aussie.txt` (S5); the oval's axis ratio and tumble-dependent
-  bounce are still absent, and are #694's problem rather than this issue's.
+- **Oval flight and tumble.** The model can fly one (`params/ball_aussie_oval.txt`,
+  §"The oval", model v3), but the shipped Aussie ball is still the sphere in
+  `params/ball_aussie.txt`: switching is a change to every bounce height, so it
+  waits for a capture.
 - **Contest impulses.** Shoulder and high-ball separation impulses are S4, and
   they live next door in `CONTEST_PHYSICS.md` rather than here: the ball model
   never decides possession, and neither does the contest solver.
@@ -265,8 +266,9 @@ table above is the same kick measured through the shipped model.
 Aussie rules ran its own integrator in `aussies_rules_3d/src/sim/ball.ts`. S3 is
 that game consuming the same core as Gaelic. `src/sim/sharedBall.ts` is the
 transcription — every operation rounded to binary32, no invented step — and
-`tests/sharedBallVectors.spec.ts` runs all twelve recorded cases in vitest and
-requires **all 600 frames to match exactly**. Not "close enough for a game":
+`tests/sharedBallVectors.spec.ts` runs every recorded case in vitest and
+requires **every frame to match exactly** (twelve cases and 600 frames when S3
+landed; fifteen cases since the oval). Not "close enough for a game":
 identical, the same standard `test_ball_physics_vectors.py` is held to. So the
 claim that both adapters consume the same core is a test, not an assertion.
 
@@ -353,8 +355,8 @@ below. The two interact, and the interaction caught a bug:
   Nearly twice the disposals and two and a half times the marks in the same
   minute of play, because the AI is chasing the ball instead of a guess.
 
-The oval itself: axis ratio and tumble-dependent bounce are still not in the
-model. That is #694 (ball geometry) territory, and S3 only needed the sphere.
+S3 only needed the sphere. The oval is in the model now - see §"The oval" below -
+but the game still plays the sphere, so none of these numbers moved.
 
 ## S5: the numbers live in the file, and the gates now exist
 
@@ -416,7 +418,7 @@ it. `.github/workflows/sports-ball-parity.yml` closes that:
 | job | proves |
 |---|---|
 | `C model, vectors and parameter files` | the C invariants, the recorded vectors, every shipped parameter file against its constructor, the float32 Python transcription, and the docs contracts |
-| `TypeScript port against the same vectors` | all 600 frames of all twelve cases through the port, the parameter loader, drop prediction, the legacy/shared A/B, plus `tsc --noEmit` and a production build |
+| `TypeScript port against the same vectors` | every frame of all fifteen cases through the port, the parameter loader, drop prediction, the legacy/shared A/B, plus `tsc --noEmit` and a production build |
 
 A parity claim that is not run is a claim. Three implementations now have one job
 whose only purpose is that they agree.
@@ -427,4 +429,73 @@ whose only purpose is that they agree.
   Magnus (Gaelic's decision does not travel to the sliotar; #704 owns that).
 - The Aussie ground behaviour and the exact drop point were decided in favour of
   the shared model on 2026-11-29; §S3 records what that cost.
-- The oval's axis ratio and tumble-dependent bounce are #694, not this issue.
+- The oval's geometry is in the model (§"The oval", v3); what is left of #694 is
+  the mesh, the material and the before/after video, which is renderer work.
+
+## The oval: geometry the model can actually fly (#694, model v3)
+
+A Sherrin is not a sphere, and the two things that make it not one - it tumbles,
+and it is longer than it is wide - are the two things the v2 model had no state
+for. Model v3 adds one number to the state and three to the parameters, and
+nothing else:
+
+| field | what it is | sphere default |
+|---|---|---|
+| `SportsBallState.tumble` | angle between the long axis and the vertical, radians in `[0, 2pi)` | 0, and never written |
+| `axis_ratio` | long:short semi-axis ratio | `1` |
+| `tumble_rate` | radians of tumble per metre travelled | `0` |
+| `point_bounce` | radians the ground impulse tilts by at a shoulder-first landing | `0` |
+
+**Every rule is gated on `axis_ratio > 1` and nothing else.** With the default 1
+the step executes the v2 arithmetic, instruction for instruction: the first
+twelve recorded cases reproduce their v2 frames to the bit, with a zero tumble
+column, and `ball_physics_tests --write` proves it on every run. That is the whole
+compatibility claim, and it is the reason the version went up rather than the
+layout being made "more general".
+
+### The three rules
+
+1. **Tumble advances with distance, not with time** - `tumble += tumble_rate *
+   |v_horizontal| * dt`, wrapped by *subtraction* rather than `fmod`, because
+   three implementations have to land on the same bits. A tumbling oval turns once
+   per so many metres; it does not turn once per so many seconds.
+2. **The frontal area breathes** - `area = sqrt(cos^2(t) + r^2 sin^2(t))`, from 1
+   end-on to `r` side-on, scaling the *quadratic* drag term only. The linear term
+   is the legacy feel knob and not aerodynamics; no shipped ball uses both.
+3. **A shoulder-first landing peels** - the ground supplies the same normal
+   impulse `J = -vy_impact * e` it would have supplied to a point landing, but
+   tilts the direction it acts in by `phi = point_bounce * sin(2*tumble)`, so the
+   ball kicks on when one end catches it and checks back when the other does, and
+   peels by nothing at a flat or nose-first landing. Vertical rebound `J cos(phi)`
+   is never greater than the unpeeled one, and the ball still comes to rest.
+
+### The numbers, and where they come from
+
+`params/ball_aussie_oval.txt` (`sports_ball_params_aussie_oval()` in C,
+`AUSSIE_OVAL_BALL_PARAMS` in TypeScript) is a layer over `ball_aussie.txt`:
+
+| knob | value | law trace |
+|---|---|---|
+| `radius` | `0.0875` | a Sherrin is ~280 mm long, ~175 mm across: the short semi-axis is the height it rests at, and the height the ground solve uses |
+| `axis_ratio` | `1.6` | 280 / 175 |
+| `tumble_rate` | `1.4` rad/m | a drop punt leaves the boot at 200-400 rpm; at the 15-25 m/s it flies, that is one turn every 3-6 m |
+| `point_bounce` | `0.30` rad | ~17 degrees of peel off a shoulder |
+
+Everything else is inherited from `ball_aussie.txt`, which is unchanged.
+
+### What is deliberately *not* switched on
+
+**The game still plays the sphere.** `ball_aussie.txt` names none of the three
+keys, so the shipped Aussie ball is the same ball it was; `ball_aussie_oval.txt`
+is a profile the vectors are recorded on and a renderer can draw from. Moving the
+game onto it changes the resting height from 0.15 m to 0.0875 m, and with it every
+bounce, every roll and every pickup - which is a capture-first change, not a
+number edit.
+
+The vectors grew three cases (12 -> 15) and one column per frame: `tumble`, between
+`in_flight` and the two flags. `aussie_oval_drop_punt_grass`,
+`aussie_oval_drop_punt_hard` and `aussie_oval_tumble_no_peel` are the same kick on
+the two surfaces, plus one with the peel switched off so step 1a and the drag can
+be read on their own. All three are reproduced exactly by the C, the Python
+transcription and the TypeScript port - the same three-way gate the sphere
+already had.

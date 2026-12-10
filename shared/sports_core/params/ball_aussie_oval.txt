@@ -1,0 +1,36 @@
+# The oval, with its real measurements (#694). Separate from ball_aussie.txt on
+# purpose: that file is the ball the shipped game plays with, pinned by
+# ball_physics_tests --params, and moving it onto real dimensions changes every
+# bounce height. This file is the profile the oval tests and the vectors use, and
+# the one the game can be switched onto once a capture says the change is right.
+#
+# Dimensions: a Sherrin is about 280 mm along its long axis and 175 mm across the
+# short one, so the resting height is the short semi-axis, 0.0875 m, and the
+# long:short ratio is 1.60. Everything else is the aussie ball's fitted numbers.
+
+gravity = 9.81
+radius = 0.0875
+axis_ratio = 1.6
+
+drag_linear = 0.06
+drag_quadratic = 0
+magnus = 1.4
+magnus_speed_gain = 0
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.4
+restitution_grass = 0.52
+restitution_hard = 0.62
+friction_grass = 0.8
+friction_hard = 0.86
+spin_bounce = 0.6
+bounce_variation = 0.15
+min_bounce_speed = 0.6
+
+# One revolution per 4.5 m of travel: a drop punt leaves the boot at 200-400 rpm,
+# and at the 15-25 m/s it flies that is one turn every 3-6 m.
+tumble_rate = 1.4
+
+# A landing that catches a shoulder peels by up to 0.30 rad (17 degrees); a flat
+# landing and a nose-first landing peel by nothing.
+point_bounce = 0.30

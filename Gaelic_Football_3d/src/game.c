@@ -250,6 +250,7 @@ static void reset_ball(GameState *game, int team, int player)
     game->ball.velocity_y = 0.0f;
     game->ball.curve = 0.0f;
     game->ball.in_flight = 0;
+    game->ball.tumble = 0.0f;
     game->pickup_delay = 0.0f;
     game->cpu_possession_time = 0.0f;
     game->cpu_tackle_time = 0.0f;
@@ -1027,6 +1028,7 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     game->ball.velocity_x = game->ball.velocity_z = game->ball.velocity_y = 0.0f;
     game->ball.curve = 0.0f;
     game->ball.in_flight = 0;
+    game->ball.tumble = 0.0f;
     game->pickup_delay = 0.0f;
     game->pickup_team = game->pickup_player = -1;
     game->last_touch_team = team;
@@ -3034,6 +3036,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             bs.vz = game->ball.velocity_z;
             bs.spin = game->ball.curve;
             bs.in_flight = game->ball.in_flight;
+            bs.tumble = game->ball.tumble;
             if (bp->bounce_variation > 0.0f) rng01 = frand01(game);
             sports_ball_step(&bs, bp, SPORTS_BALL_SURFACE_GRASS, flight_dt, rng01);
             game->ball.x = bs.x;
@@ -3043,6 +3046,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->ball.velocity_y = bs.vy;
             game->ball.velocity_z = bs.vz;
             game->ball.curve = bs.spin;
+            game->ball.tumble = bs.tumble;
             game->ball.in_flight = bs.in_flight;
         }
 
@@ -3140,6 +3144,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                         game->ball.height = 1.05f;
                         game->ball.velocity_x = game->ball.velocity_y = game->ball.velocity_z = 0.0f;
                         game->ball.in_flight = 0;
+                        game->ball.tumble = 0.0f;
                         game->steps_carried = 0;
                         game->last_was_bounce = 0;
                     } else {
@@ -3480,6 +3485,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->ball.velocity_z = 0.0f;
             game->ball.velocity_y = 0.0f;
             game->ball.in_flight = 0;
+            game->ball.tumble = 0.0f;
             game->ball.curve = 0.0f;
             game->players[catcher_team][catcher_player].jump_time = 0.0f;
             game->last_touch_team = catcher_team;
@@ -3596,6 +3602,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->ball.z = picker->z + picker->facing_z * 0.45f;
             game->ball.height = GAME_BALL_REST;
             game->ball.in_flight = 0;
+            game->ball.tumble = 0.0f;
             game->ball.velocity_x = 0.0f;
             game->ball.velocity_z = 0.0f;
             game->ball.velocity_y = 0.0f;

@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VECTOR_CASES 12
+#define VECTOR_CASES 15
 #define VECTOR_STEPS 60
 #define BOUNCE_STEPS 120
 
@@ -130,37 +130,37 @@ static VectorCase make_case(int index)
         c.name = "gaelic_kick_curve_right";
         c.params = sports_ball_params_gaelic();
         c.dt = 1.0f / 60.0f;
-        c.state = (SportsBallState){ 70.0f, 0.35f, 42.5f, 18.0f, 9.5f, 0.0f, 0.40f, 1 };
+        c.state = (SportsBallState){ 70.0f, 0.35f, 42.5f, 18.0f, 9.5f, 0.0f, 0.40f, 1, 0.0f };
         break;
     case 1:   /* the same kick curving the other way */
         c.name = "gaelic_kick_curve_left";
         c.params = sports_ball_params_gaelic();
         c.dt = 1.0f / 60.0f;
-        c.state = (SportsBallState){ 70.0f, 0.35f, 42.5f, 18.0f, 9.5f, 0.0f, -0.40f, 1 };
+        c.state = (SportsBallState){ 70.0f, 0.35f, 42.5f, 18.0f, 9.5f, 0.0f, -0.40f, 1, 0.0f };
         break;
     case 2:   /* a low handpass: short, flat, no spin */
         c.name = "gaelic_handpass";
         c.params = sports_ball_params_gaelic();
         c.dt = 1.0f / 60.0f;
-        c.state = (SportsBallState){ 60.0f, 1.05f, 30.0f, 12.0f, 1.2f, 0.8f, 0.0f, 1 };
+        c.state = (SportsBallState){ 60.0f, 1.05f, 30.0f, 12.0f, 1.2f, 0.8f, 0.0f, 1, 0.0f };
         break;
     case 3:   /* a ball dropped from a high catch, 30 Hz, with the wind term off */
         c.name = "gaelic_high_ball_30hz";
         c.params = sports_ball_params_gaelic();
         c.dt = 1.0f / 30.0f;
-        c.state = (SportsBallState){ 70.0f, 3.0f, 42.0f, 0.0f, -3.0f, 0.0f, 0.0f, 1 };
+        c.state = (SportsBallState){ 70.0f, 3.0f, 42.0f, 0.0f, -3.0f, 0.0f, 0.0f, 1, 0.0f };
         break;
     case 4:   /* hurling: smaller ball, same flight */
         c.name = "hurling_shot";
         c.params = sports_ball_params_hurling();
         c.dt = 1.0f / 60.0f;
-        c.state = (SportsBallState){ 50.0f, 0.6f, 42.5f, 24.0f, 11.0f, 0.0f, 0.15f, 1 };
+        c.state = (SportsBallState){ 50.0f, 0.6f, 42.5f, 24.0f, 11.0f, 0.0f, 0.15f, 1, 0.0f };
         break;
     case 5:   /* rolling on the ground, not in flight */
         c.name = "gaelic_rolling";
         c.params = sports_ball_params_gaelic();
         c.dt = 1.0f / 60.0f;
-        c.state = (SportsBallState){ 80.0f, 0.11f, 42.5f, 4.0f, 0.0f, 0.5f, 0.0f, 0 };
+        c.state = (SportsBallState){ 80.0f, 0.11f, 42.5f, 4.0f, 0.0f, 0.5f, 0.0f, 0, 0.0f };
         break;
     case 6:   /* Aussie drop punt onto grass: drag, spin and a bounce */
         c.name = "aussie_drop_punt_grass";
@@ -168,21 +168,21 @@ static VectorCase make_case(int index)
         c.dt = 1.0f / 60.0f;
         c.rng = 0.75f;   /* the same sample on both surfaces, so only the surface differs */
         c.steps = BOUNCE_STEPS;
-        c.state = (SportsBallState){ 0.0f, 2.0f, 0.0f, 6.0f, -1.0f, 0.5f, 0.8f, 1 };
+        c.state = (SportsBallState){ 0.0f, 2.0f, 0.0f, 6.0f, -1.0f, 0.5f, 0.8f, 1, 0.0f };
         break;
     case 8:   /* a Gaelic kick with real aerodynamic drag and no spin */
         c.name = "gaelic_kick_drag";
         c.params = sports_ball_params_physical(&(SportsBallShape){ 0.44f, 0.11f, 0.25f, 0.25f, 1.225f });
         c.dt = 1.0f / 60.0f;
         c.steps = BOUNCE_STEPS;
-        c.state = (SportsBallState){ 70.0f, 0.2f, 42.5f, 20.5f, 14.3f, 0.0f, 0.0f, 1 };  /* ~35 deg */
+        c.state = (SportsBallState){ 70.0f, 0.2f, 42.5f, 20.5f, 14.3f, 0.0f, 0.0f, 1, 0.0f };  /* ~35 deg */
         break;
     case 9:   /* the same kick with spin: drag plus the speed-coupled Magnus */
         c.name = "gaelic_free_kick_curve_drag";
         c.params = gaelic_physical();
         c.dt = 1.0f / 60.0f;
         c.steps = BOUNCE_STEPS;
-        c.state = (SportsBallState){ 70.0f, 0.2f, 42.5f, 20.5f, 14.3f, 0.0f, 30.0f, 1 };
+        c.state = (SportsBallState){ 70.0f, 0.2f, 42.5f, 20.5f, 14.3f, 0.0f, 30.0f, 1, 0.0f };
         break;
     case 10:  /* a sliotar: smaller, faster, same coefficients from its own shape */
         c.name = "sliotar_drag_and_spin";
@@ -192,14 +192,41 @@ static VectorCase make_case(int index)
         }
         c.dt = 1.0f / 60.0f;
         c.steps = BOUNCE_STEPS;
-        c.state = (SportsBallState){ 50.0f, 0.4f, 42.5f, 28.0f, 12.0f, 0.0f, -25.0f, 1 };
+        c.state = (SportsBallState){ 50.0f, 0.4f, 42.5f, 28.0f, 12.0f, 0.0f, -25.0f, 1, 0.0f };
         break;
     case 11:  /* a ball falling with drag but no spin: the vertical term only */
         c.name = "gaelic_drop_with_drag";
         c.params = gaelic_physical();
         c.dt = 1.0f / 30.0f;
         c.steps = BOUNCE_STEPS;
-        c.state = (SportsBallState){ 70.0f, 9.0f, 42.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1 };
+        c.state = (SportsBallState){ 70.0f, 9.0f, 42.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1, 0.0f };
+        break;
+    case 12:  /* #694: the oval punt, tumbling, onto grass: a bounce that peels */
+        c.name = "aussie_oval_drop_punt_grass";
+        c.params = sports_ball_params_aussie_oval();
+        c.dt = 1.0f / 60.0f;
+        c.rng = 0.75f;
+        c.steps = BOUNCE_STEPS;
+        c.state = (SportsBallState){ 0.0f, 1.8f, 0.0f, 18.0f, 1.5f, 0.0f, 0.0f, 1, 0.0f };
+        break;
+    case 13:  /* the same kick onto a hard surface: the peel shows up in x */
+        c.name = "aussie_oval_drop_punt_hard";
+        c.params = sports_ball_params_aussie_oval();
+        c.surface = SPORTS_BALL_SURFACE_HARD;
+        c.dt = 1.0f / 60.0f;
+        c.rng = 0.75f;
+        c.steps = BOUNCE_STEPS;
+        c.state = (SportsBallState){ 0.0f, 1.8f, 0.0f, 18.0f, 1.5f, 0.0f, 0.0f, 1, 0.0f };
+        break;
+    case 14:  /* the tumble alone: same ball, no peel, no spin, so only the
+               * frontal area changes and the case isolates step 1a + drag */
+        c.name = "aussie_oval_tumble_no_peel";
+        c.params = sports_ball_params_aussie_oval();
+        c.params.point_bounce = 0.0f;
+        c.dt = 1.0f / 60.0f;
+        c.rng = 0.75f;
+        c.steps = BOUNCE_STEPS;
+        c.state = (SportsBallState){ 0.0f, 1.8f, 0.0f, 18.0f, 1.5f, 0.0f, 0.0f, 1, 0.9f };
         break;
     default:  /* the same drop punt onto a hard surface */
         c.name = "aussie_drop_punt_hard";
@@ -208,7 +235,7 @@ static VectorCase make_case(int index)
         c.dt = 1.0f / 60.0f;
         c.rng = 0.75f;
         c.steps = BOUNCE_STEPS;
-        c.state = (SportsBallState){ 0.0f, 2.0f, 0.0f, 6.0f, -1.0f, 0.5f, 0.8f, 1 };
+        c.state = (SportsBallState){ 0.0f, 2.0f, 0.0f, 6.0f, -1.0f, 0.5f, 0.8f, 1, 0.0f };
         break;
     }
     return c;
@@ -419,7 +446,7 @@ static void report_calibration(void)
     printf("%-18s %8s %8s %8s %8s %8s %8s\n", "model", "touch_m", "touch_s",
            "apex_m", "rest_m", "rest_s", "drift_m");
     for (r = 0; r < 5; r++) {
-        SportsBallState ball = { 0.0f, 0.2f, 0.0f, 20.48f, 14.34f, 0.0f, rows[r].spin, 1 };
+        SportsBallState ball = { 0.0f, 0.2f, 0.0f, 20.48f, 14.34f, 0.0f, rows[r].spin, 1, 0.0f };
         float t = 0.0f, apex = 0.0f;
         float touch_m = -1.0f, touch_t = -1.0f;
         int step;
@@ -569,20 +596,149 @@ static void test_predict_landing(void)
     check_close(travelled, pt, 0.05f, "the predicted time matches the stepping");
 
     {
-        SportsBallState resting = { 10.0f, 0.11f, 20.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0 };
+        SportsBallState resting = { 10.0f, 0.11f, 20.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f };
         sports_ball_predict_landing(&resting, &c.params, 1.0f, &px, &pz, &pt);
         check(pt == 0.0f, "a grounded ball predicts no flight");
         check(px == 10.0f && pz == 20.0f, "a grounded prediction is its own position");
     }
 }
 
+/* ---- the oval (#694) ------------------------------------------------------ */
+
+/* State equality without the orientation, for the questions that are about the
+ * old fields only. */
+static int same_motion(const SportsBallState *a, const SportsBallState *b)
+{
+    return memcmp(&a->x, &b->x, sizeof(float) * 7) == 0 &&
+           a->in_flight == b->in_flight;
+}
+
+/* The oval rules are gated on axis_ratio and nothing else. A sphere with a
+ * tumble rate and a peel set is still a sphere: this is what keeps every ball
+ * that shipped before #694 bit-for-bit identical, including the first twelve
+ * recorded cases of the v3 vectors, which carry a zero tumble column. */
+static void test_oval_is_off_for_a_sphere(void)
+{
+    SportsBallParams dragged = sports_ball_params_aussie();
+    SportsBallState plain, decorated;
+    int step;
+
+    dragged.drag_quadratic = 0.02f;      /* so step 1a's area would have a job */
+    plain = decorated =
+        (SportsBallState){ 0, 2.0f, 0, 12.0f, 4.0f, 1.0f, 2.0f, 1, 0.0f };
+
+    for (step = 0; step < 90; step++) {
+        SportsBallParams loud = dragged;
+        loud.tumble_rate = 9.0f;         /* set, but axis_ratio is still 1 */
+        loud.point_bounce = 1.0f;
+        sports_ball_step(&plain, &dragged, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+        sports_ball_step(&decorated, &loud, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+        check(same_motion(&plain, &decorated),
+              "a sphere with an oval parameter set did not behave like a sphere");
+    }
+    check(decorated.tumble == 0.0f, "a sphere's tumble angle moved");
+}
+
+/* Side on is the frontal area's maximum: at the same speed, an oval whose long
+ * axis is across the airflow must slow faster than one pointing along it. The
+ * linear term is the legacy feel knob and is deliberately not scaled, so this
+ * test runs on the quadratic one. */
+static void test_oval_side_on_drags_more(void)
+{
+    SportsBallParams p = sports_ball_params_aussie_oval();
+    SportsBallState nose = { 0, 2.0f, 0, 20.0f, 0.0f, 0.0f, 0.0f, 1, 0.0f };
+    SportsBallState side = nose;
+    int step;
+
+    p.drag_linear = 0.0f;
+    p.drag_quadratic = 0.02f;
+    p.tumble_rate = 0.0f;                /* hold the orientation: isolate the area */
+    p.point_bounce = 0.0f;
+    nose.tumble = 0.0f;                  /* long axis vertical, nose first */
+    side.tumble = 1.5707963f;            /* long axis horizontal, side on */
+    for (step = 0; step < 30; step++) {
+        sports_ball_step(&nose, &p, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+        sports_ball_step(&side, &p, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+    }
+    check(side.vx < nose.vx, "a side-on oval did not feel more drag than a nose-first one");
+    check(nose.vx > 0.0f && side.vx > 0.0f, "the oval stopped in half a second of flight");
+}
+
+/* Tumbling is what makes the drag breathe, and the angle has to stay in one turn
+ * forever: an angle that creeps would change the drag on a long kick for no
+ * physical reason. */
+static void test_oval_tumble_wraps_and_stays_bounded(void)
+{
+    SportsBallParams p = sports_ball_params_aussie_oval();
+    SportsBallState ball = { 0, 2.0f, 0, 30.0f, 2.0f, 0.0f, 0.0f, 1, 0.0f };
+    int step;
+
+    for (step = 0; step < 600; step++) {
+        sports_ball_step(&ball, &p, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+        if (ball.in_flight) {
+            check(ball.tumble >= 0.0f && ball.tumble < 6.2831855f,
+                  "the tumble angle left [0, 2pi)");
+        }
+    }
+    check(ball.tumble > 0.0f, "the oval never tumbled at all");
+}
+
+/* A peel rotates the rebound, so it can never add energy. And a landing that
+ * catches the point (tumble 0, sin(2t) = 0) must be indistinguishable from a ball
+ * with no peel at all. */
+static void test_oval_peel_rules(void)
+{
+    SportsBallParams p = sports_ball_params_aussie_oval();
+    SportsBallState flat, flat_nopeel, peeled;
+    int step;
+    int bounced = 0;
+
+    p.tumble_rate = 0.0f;                /* hold the angle: the test is about the peel */
+    flat = flat_nopeel = peeled =
+        (SportsBallState){ 0, 1.4f, 0, 14.0f, 0.0f, 0.0f, 0.0f, 1, 0.0f };
+    peeled.tumble = 0.7853982f;          /* 45 degrees: sin(2t) = 1, the full peel */
+
+    for (step = 0; step < 120; step++) {
+        SportsBallParams no_peel = p;
+        SportsBallStepResult r;
+
+        no_peel.point_bounce = 0.0f;
+        sports_ball_step(&flat_nopeel, &no_peel, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+        sports_ball_step(&flat, &p, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+        r = sports_ball_step(&peeled, &p, SPORTS_BALL_SURFACE_GRASS, 1.0f / 60.0f, 0.5f);
+        if (r.bounced && !bounced) {
+            float normal = flat_nopeel.vy;          /* J, the unpeeled rebound */
+            float phi = p.point_bounce;             /* tumble pi/4: sin(2t) = 1 */
+            float along = normal * sinf(phi);
+            bounced = 1;
+            /* The peel tilts the impulse: less up, some along the ground, and the
+             * vertical component is never the larger of the two. */
+            check(peeled.vy < normal, "the peel did not shorten the rebound");
+            check_close(peeled.vy, normal * cosf(phi), 0.01f,
+                        "the peeled rebound was not J*cos(phi)");
+            check_close(peeled.vx - flat.vx, along, 0.01f,
+                        "the peel did not push the ball along the ground");
+            check(flat.vy > 0.0f, "the rebound did not come back up");
+        }
+    }
+    check(bounced == 1, "the oval never landed during the peel test");
+    check(peeled.in_flight == 0, "a peeling oval never came to rest");
+    check(memcmp(&flat, &flat_nopeel, sizeof flat) == 0,
+          "a point landing with a peel set differed from one without");
+}
+
 /* ---- vector recording ----------------------------------------------------- */
 
+/* #694: the frame grew a ninth state value. `tumble` is part of the state the
+ * renderer has to draw, and it is what the drag area and the peel are functions
+ * of, so recording it is what lets the Python and TypeScript ports prove they
+ * reproduce the oval rather than merely the path. */
 static void write_state(FILE *f, const SportsBallState *s)
 {
-    fprintf(f, "%.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %d",
+    fprintf(f, "%.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %.9g, %d, %.9g",
             (double)s->x, (double)s->y, (double)s->z,
-            (double)s->vx, (double)s->vy, (double)s->vz, (double)s->spin, s->in_flight);
+            (double)s->vx, (double)s->vy, (double)s->vz, (double)s->spin, s->in_flight,
+            (double)s->tumble);
 }
 
 static void write_params(FILE *f, const SportsBallParams *p)
@@ -593,7 +749,8 @@ static void write_params(FILE *f, const SportsBallParams *p)
             "\"magnus_altitude_min\": %.9g, \"spin_decay\": %.9g, \"roll_drag\": %.9g, "
             "\"restitution_grass\": %.9g, \"restitution_hard\": %.9g, "
             "\"friction_grass\": %.9g, \"friction_hard\": %.9g, \"spin_bounce\": %.9g, "
-            "\"bounce_variation\": %.9g, \"min_bounce_speed\": %.9g}",
+            "\"bounce_variation\": %.9g, \"min_bounce_speed\": %.9g, "
+            "\"axis_ratio\": %.9g, \"tumble_rate\": %.9g, \"point_bounce\": %.9g}",
             (double)p->gravity, (double)p->radius, (double)p->drag_linear,
             (double)p->drag_quadratic, (double)p->magnus, (double)p->magnus_speed_gain,
             (double)p->magnus_altitude_min, (double)p->spin_decay, (double)p->roll_drag,
@@ -601,7 +758,8 @@ static void write_params(FILE *f, const SportsBallParams *p)
             (double)p->restitution[SPORTS_BALL_SURFACE_HARD],
             (double)p->friction[SPORTS_BALL_SURFACE_GRASS],
             (double)p->friction[SPORTS_BALL_SURFACE_HARD],
-            (double)p->spin_bounce, (double)p->bounce_variation, (double)p->min_bounce_speed);
+            (double)p->spin_bounce, (double)p->bounce_variation, (double)p->min_bounce_speed,
+            (double)p->axis_ratio, (double)p->tumble_rate, (double)p->point_bounce);
 }
 
 static void write_vectors(const char *path)
@@ -670,6 +828,11 @@ static int check_params_dir(const char *dir)
         { "ball_gaelic.txt", sports_ball_params_gaelic, "sports_ball_params_gaelic" },
         { "ball_hurling.txt", sports_ball_params_hurling, "sports_ball_params_hurling" },
         { "ball_aussie.txt", sports_ball_params_aussie, "sports_ball_params_aussie" },
+        /* #694: the oval. Pinned the same way as the shipped profiles, so the
+         * file the vectors are recorded from cannot drift from the constructor
+         * the game would call if it switched onto it. */
+        { "ball_aussie_oval.txt", sports_ball_params_aussie_oval,
+          "sports_ball_params_aussie_oval" },
         /* Not shipped: the pre-S2 ball, which the A/B capture and the legacy
          * equivalence test both read. Pinning it here means the "before" half of
          * that comparison cannot drift while the "after" half is being tuned. */
@@ -782,6 +945,10 @@ int main(int argc, char **argv)
     test_params_parse();
     test_predict_landing();
     test_launch_solver();
+    test_oval_is_off_for_a_sphere();
+    test_oval_side_on_drags_more();
+    test_oval_tumble_wraps_and_stays_bounded();
+    test_oval_peel_rules();
 
     if (failures) {
         fprintf(stderr, "ball physics tests: %d failure(s)\n", failures);

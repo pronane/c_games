@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* 2*pi, as a float: the tumble wrap subtracts this rather than calling fmod so
+ * that the C, Python and TypeScript ports wrap identically. */
+#define SPORTS_BALL_TURN 6.28318530717958647692f
+
 /* #781: the model is specified in ball_physics.h. Keep the statements below in
  * the documented order - the golden vectors and the Python port in
  * tests/test_ball_physics_vectors.py depend on the arithmetic, not just on the
@@ -32,6 +36,11 @@ SportsBallParams sports_ball_params_legacy(float gravity, float radius)
     p.spin_bounce = 1.0f;
     p.bounce_variation = 0.0f;
     p.min_bounce_speed = 0.0f;
+    /* A round ball: no orientation, so the oval rules cost nothing and the
+     * arithmetic is the pre-#694 arithmetic. */
+    p.axis_ratio = 1.0f;
+    p.tumble_rate = 0.0f;
+    p.point_bounce = 0.0f;
     return p;
 }
 
@@ -108,6 +117,34 @@ SportsBallParams sports_ball_params_aussie(void)
     return p;
 }
 
+SportsBallParams sports_ball_params_aussie_oval(void)
+{
+    /* #694: the oval, with the measurements the law can be traced to.
+     *
+     * A Sherrin is about 280 mm along its long axis and 175 mm across the short
+     * one, so the short semi-axis - the height it rests at, and the `radius` the
+     * ground contact solves against - is 0.0875 m, and the long:short ratio is
+     * 1.60. That is a real change from the `ball_aussie.txt` sphere (radius 0.15,
+     * which is close to the *long* semi-axis of a 30 cm ball), which is exactly
+     * why this is a separate profile: the game's ball profile is pinned by
+     * tests, and switching the shipped game onto real dimensions moves every
+     * bounce height, so it needs a capture rather than a commit that "looks
+     * right". The drag, restitutions, friction and spin numbers stay the aussie
+     * ones, because those were fitted to the TS model that shipped.
+     *
+     * tumble_rate 1.4 rad/m is one revolution per 4.5 m of travel: a drop punt
+     * leaves the boot at roughly 200-400 rpm, and at the 15-25 m/s a punt flies
+     * that is one turn every 3-6 m. Point bounce 0.30 rad (17 degrees) is the
+     * peel of a landing that catches a shoulder instead of the point. */
+    SportsBallParams p = sports_ball_params_aussie();
+
+    p.radius = 0.0875f;
+    p.axis_ratio = 1.6f;
+    p.tumble_rate = 1.4f;
+    p.point_bounce = 0.30f;
+    return p;
+}
+
 SportsBallShape sports_ball_shape_gaelic(void)
 {
     SportsBallShape shape;
@@ -144,6 +181,7 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
     SportsBallStepResult result;
     float prev_x, prev_z, prev_vx, prev_vz;
     float restitution;
+    float area = 1.0f;      /* oval frontal area fraction; 1 for a sphere */
 
     result.bounced = 0;
     result.landed = 0;
@@ -158,6 +196,22 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
     prev_z = ball->z;
     prev_vx = ball->vx;
     prev_vz = ball->vz;
+
+    /* 1a. Orientation, only for an oval that is flying. A sphere has no
+     * orientation: skipping this keeps the pre-#694 arithmetic exact, which the
+     * recorded vectors depend on. The tumble advances with distance, and the
+     * wrap is a subtraction rather than fmod so C, Python and TypeScript agree
+     * to the last bit. */
+    if (params->axis_ratio > 1.0f && ball->in_flight) {
+        float hs = sqrtf(ball->vx * ball->vx + ball->vz * ball->vz);
+        float sn, cs;
+        ball->tumble += params->tumble_rate * hs * dt;
+        while (ball->tumble >= SPORTS_BALL_TURN) ball->tumble -= SPORTS_BALL_TURN;
+        while (ball->tumble < 0.0f) ball->tumble += SPORTS_BALL_TURN;
+        sn = sinf(ball->tumble);
+        cs = cosf(ball->tumble);
+        area = sqrtf(cs * cs + params->axis_ratio * params->axis_ratio * sn * sn);
+    }
 
     /* 2. Magnus: spin curves the flight about the vertical. */
     if (ball->in_flight && params->magnus != 0.0f && fabsf(ball->spin) > 0.001f &&
@@ -187,7 +241,9 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
     if (ball->in_flight && params->drag_quadratic > 0.0f) {
         float speed = sqrtf(ball->vx * ball->vx + ball->vy * ball->vy + ball->vz * ball->vz);
         if (speed > 1e-6f) {
-            float k = params->drag_quadratic * speed * dt;
+            /* area is exactly 1.0f for a sphere, and x*1.0f is x, so this line is
+             * the pre-#694 line for every ball that was already round. */
+            float k = params->drag_quadratic * area * speed * dt;
             ball->vx -= ball->vx * k;
             ball->vy -= ball->vy * k;
             ball->vz -= ball->vz * k;
@@ -234,6 +290,22 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
                 ball->vx *= params->friction[surface];
                 ball->vz *= params->friction[surface];
                 ball->spin *= params->spin_bounce;
+                /* An oval that lands off its point peels: the ground's impulse
+                 * is tilted by phi, so part of it goes along the ground instead
+                 * of all of it up - the ball kicks on or checks back depending
+                 * on which end caught it. phi is zero at a flat landing and
+                 * nose-first, so a sphere is untouched. */
+                if (params->axis_ratio > 1.0f && params->point_bounce != 0.0f) {
+                    float hs = sqrtf(ball->vx * ball->vx + ball->vz * ball->vz);
+                    if (hs > 1e-3f) {
+                        float phi = params->point_bounce * sinf(2.0f * ball->tumble);
+                        float rebound = ball->vy;          /* the unpeeled normal impulse */
+                        float along = rebound * sinf(phi);
+                        ball->vy = rebound * cosf(phi);
+                        ball->vx += along * (ball->vx / hs);
+                        ball->vz += along * (ball->vz / hs);
+                    }
+                }
                 ball->y = params->radius;
                 ball->in_flight = 1;
                 result.bounced = 1;
@@ -379,7 +451,10 @@ static int ball_params_apply_key(SportsBallParams *p, const char *key, float val
         { "friction_hard", &p->friction[SPORTS_BALL_SURFACE_HARD] },
         { "spin_bounce", &p->spin_bounce },
         { "bounce_variation", &p->bounce_variation },
-        { "min_bounce_speed", &p->min_bounce_speed }
+        { "min_bounce_speed", &p->min_bounce_speed },
+        { "axis_ratio", &p->axis_ratio },
+        { "tumble_rate", &p->tumble_rate },
+        { "point_bounce", &p->point_bounce }
     };
     size_t i;
 

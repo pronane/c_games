@@ -14,6 +14,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   AUSSIE_BALL_FILE,
+  BALL_AUSSIE_OVAL_TEXT,
   BALL_AUSSIE_TEXT,
   BALL_PARAM_KEYS,
   BallParamError,
@@ -26,8 +27,8 @@ const PARAMS_DIR = new URL('../../shared/sports_core/params/', import.meta.url);
 const EMPTY = Object.fromEntries(BALL_PARAM_KEYS.map((key) => [key, 0])) as typeof AUSSIE_BALL_FILE;
 
 describe('shared ball parameter files (#781 S5)', () => {
-  it('reads 16 keys from the shipped file and nothing else', () => {
-    expect(BALL_PARAM_KEYS).toHaveLength(16);
+  it('reads 19 keys from the shipped file and nothing else', () => {
+    expect(BALL_PARAM_KEYS).toHaveLength(19);
     const values = parseSportsBallParams(BALL_AUSSIE_TEXT, EMPTY);
     const nonZero = Object.entries(values).filter(([, v]) => v !== 0).map(([k]) => k).sort();
     expect(nonZero).toEqual(
@@ -63,6 +64,26 @@ describe('shared ball parameter files (#781 S5)', () => {
     expect(AUSSIE_BALL_PARAMS.dragLinear).toBe(f(0.06));
     expect(AUSSIE_BALL_PARAMS.restitution[0]).toBe(f(0.52));
     expect(AUSSIE_BALL_PARAMS.rollDrag).toBe(f(1.4));
+  });
+
+  it('reads the oval profile as a layer over the shipped ball', () => {
+    // #694: ball_aussie_oval.txt restates the dimensions and the two oval rules
+    // and inherits everything else, which is what "a profile, not a second model"
+    // has to mean if the two are ever to be compared.
+    const oval = parseSportsBallParams(BALL_AUSSIE_OVAL_TEXT, AUSSIE_BALL_FILE);
+    expect(oval.radius).toBeCloseTo(0.0875, 10);
+    expect(oval.axis_ratio).toBeCloseTo(1.6, 10);
+    expect(oval.tumble_rate).toBeCloseTo(1.4, 10);
+    expect(oval.point_bounce).toBeCloseTo(0.3, 10);
+    expect(oval.gravity).toBe(AUSSIE_BALL_FILE.gravity);
+    expect(oval.restitution_grass).toBe(AUSSIE_BALL_FILE.restitution_grass);
+    expect(oval.friction_hard).toBe(AUSSIE_BALL_FILE.friction_hard);
+    // ... and the shipped ball is still a sphere: the file that the game plays
+    // with names none of the three keys.
+    const shipped = parseSportsBallParams(BALL_AUSSIE_TEXT, EMPTY);
+    expect(shipped.axis_ratio).toBe(0);
+    expect(shipped.tumble_rate).toBe(0);
+    expect(shipped.point_bounce).toBe(0);
   });
 
   it('accepts every parameter file the C ships', () => {

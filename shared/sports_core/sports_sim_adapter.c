@@ -350,6 +350,7 @@ void sports_sim_step_ball_flight(float dt, float gravity, float ground_y,
     ball.vz = *vz;
     ball.spin = curve ? *curve : 0.0f;
     ball.in_flight = *in_flight;
+    ball.tumble = 0.0f;
 
     params = sports_ball_params_legacy(gravity, ground_y);
     sports_ball_step(&ball, &params, SPORTS_BALL_SURFACE_GRASS, dt, 0.5f);
