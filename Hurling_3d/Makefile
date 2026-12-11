@@ -78,8 +78,13 @@ $(SIM_LIB): $(SIM_OBJS)
 
 sim-lib: $(SIM_LIB)
 
-test: $(SIM_LIB)
+core-tests: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
+
+fixed-step-tests:
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/fixed_step_tests.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o fixed_step_tests && ./fixed_step_tests
+
+test: core-tests fixed-step-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c -lm -o gaa_tests && ./gaa_tests
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py
@@ -100,6 +105,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png
+	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png
 
-.PHONY: sim-lib run shots test test-motion-model clean
+.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model clean

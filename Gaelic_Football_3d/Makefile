@@ -86,8 +86,13 @@ $(SIM_LIB): $(SIM_OBJS)
 
 sim-lib: $(SIM_LIB)
 
-test: $(SIM_LIB)
+core-tests: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
+
+fixed-step-tests:
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/fixed_step_tests.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o fixed_step_tests && ./fixed_step_tests
+
+test: core-tests fixed-step-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c -lm -o gaa_tests && ./gaa_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ball_physics_tests.c ../shared/sports_core/ball_physics.c -lm -o ball_physics_tests && ./ball_physics_tests --check ../shared/sports_core/contracts/ball_physics_vectors.json && ./ball_physics_tests --params ../shared/sports_core/params
 	python3 ../shared/sports_core/tests/test_ball_physics_vectors.py
@@ -148,6 +153,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_headless motion_headless.exe v2_*.png
+	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_headless motion_headless.exe v2_*.png
 
-.PHONY: sim-lib run shots test test-motion-model clean
+.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model clean

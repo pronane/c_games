@@ -54,10 +54,12 @@ jobs:
           bash docs/architecture/baselines/gaelic_ball_ab.sh "$TRACE_DIR/ball-ab"
           make -C Hurling_3d CC=gcc test
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
+          make -C Gaelic_Football_3d CC=gcc core-tests
+          make -C Gaelic_Football_3d CC=gcc fixed-step-tests
       - working-directory: aussies_rules_3d
         run: |
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
-          npm test -- tests/deterministicBaseline.spec.ts
+          npm test -- tests/deterministicBaseline.spec.ts tests/fixedStepConformance.spec.ts
       - uses: actions/upload-artifact@v4
         with:
           name: sports-baseline-traces

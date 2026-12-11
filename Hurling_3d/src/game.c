@@ -6,6 +6,7 @@
 #include "sports_sim_adapter.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <stddef.h>
 
@@ -3499,11 +3500,20 @@ int game_step_fixed(GameState *game, const GameInput *home_in,
                     const GameInput *away_in, float frame_dt, float *accumulator)
 {
     float local_acc = accumulator ? *accumulator : 0.0f;
-    int dropped = 0;
-    int steps = sports_sim_step_budgeted(&local_acc, frame_dt, 1.0f / 60.0f, 4, 0, &dropped);
-    int i;
+    SportsStepReport report;
+    int steps, i;
+    if (!game) return 0;
+    steps = sports_sim_frame(&local_acc, frame_dt, game->sim_paused, &report);
+    game->sim_last_dropped_steps = report.dropped_steps;
+    if (report.dropped_steps > 0) {
+        char line[160];
+        game->sim_dropped_steps += report.dropped_steps;
+        game->sim_dropped_seconds += report.dropped_seconds;
+        if (sports_sim_overload_line(&report, line, sizeof line) > 0)
+            fprintf(stderr, "%s\n", line);
+    }
     for (i = 0; i < steps; i++)
-        game_update_two(game, home_in, away_in, 1.0f / 60.0f);
+        game_update_two(game, home_in, away_in, SPORTS_FIXED_DT);
     if (accumulator) *accumulator = local_acc;
     return steps;
 }

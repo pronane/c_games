@@ -2602,6 +2602,8 @@ static void test_gaelic_rules_boundary_edge_cases(void)
     assert(game.restart_pending && game.ball_team == 1);
 }
 
+#include "../../shared/sports_core/tests/fixed_step_conformance.h"
+
 int main(void)
 {
     test_initial_state();
@@ -2878,6 +2880,7 @@ int main(void)
             assert(min_lat > 35.0f);
         }
     }
+    test_sports_fixed_step_conformance("gaelic");
     puts("Core game tests passed.");
     return 0;
 }
