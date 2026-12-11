@@ -678,15 +678,12 @@ def ingest_motions(pack, manifest, lic, paths, wire, log):
         if status == "pass" and wire:
             meta = MOVE_META[move]
             desc = prompt
-            for pack_name in ("gaelic", "gaelic_full"):
-                gp = os.path.join(paths["packs"], pack_name + ".json")
-                if os.path.isfile(gp):
-                    _ensure_game_move(gp, move, meta, desc, it["clip_name"])
-                    log("game_packs/%s.json prefers %s" % (pack_name, it["clip_name"]))
-            core = os.path.join(paths["prompts"], "gaelic.json")
+            # The core gaelic pack is the counted 36-move corpus. New clips go on gaelic_full.
+            gp = os.path.join(paths["packs"], "gaelic_full.json")
+            if os.path.isfile(gp):
+                _ensure_game_move(gp, move, meta, desc, it["clip_name"])
+                log("game_packs/gaelic_full.json prefers %s" % it["clip_name"])
             full = os.path.join(paths["prompts"], "gaelic_full.json")
-            if os.path.isfile(core):
-                _ensure_prompt(core, move, meta, prompt, reuse=None)
             if os.path.isfile(full):
                 _ensure_prompt(full, move, meta, prompt, reuse=it["clip_name"])
         rows.append({"move": move, "clip": it["clip_name"], "status": status,
@@ -745,7 +742,16 @@ def write_previews(previews, prop_report, out_dir, log):
     img.save(p, optimize=True)
     paths["prop_scales"] = p
     log("previews -> %s" % out_dir)
-    return paths
+    root = os.path.abspath(HERE)
+    portable = {}
+    for key, path in paths.items():
+        ap = os.path.abspath(path)
+        try:
+            rel = os.path.relpath(ap, root)
+        except ValueError:
+            rel = ap
+        portable[key] = rel if not rel.startswith("..") else ap
+    return portable
 
 
 def ingest_pack(pack_dir, root=None, wire=True, previews=None, log=print):

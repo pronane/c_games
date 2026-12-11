@@ -296,14 +296,15 @@ if shipped:
             continue
         rec = json.load(open(clip, encoding="utf-8"))
         bad = [x for x in CM.check_clip(rec, row["move"]) if x[1] is False]
-        wired = []
-        for pk in ("gaelic", "gaelic_full"):
-            moves = json.load(open(os.path.join(HERE, "game_packs", pk + ".json"), encoding="utf-8"))["moves"]
-            hit = next((m for m in moves if m["name"] == row["move"]), None)
-            wired.append(bool(hit) and row["clip"] in (hit.get("prefer") or []))
-        check("motion %s passes check_motion, is owned, and is preferred by both Gaelic packs" % row["move"],
-              not bad and rec["licence"]["spdx"] == "LicenseRef-Owned-Meshy" and all(wired) and os.path.isfile(bvh),
-              (bad, wired))
+        full = json.load(open(os.path.join(HERE, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]
+        core = json.load(open(os.path.join(HERE, "game_packs", "gaelic.json"), encoding="utf-8"))["moves"]
+        hit = next((m for m in full if m["name"] == row["move"]), None)
+        wired = bool(hit) and row["clip"] in (hit.get("prefer") or [])
+        kept_core = row["move"] not in {m["name"] for m in core} and len(core) == 36
+        check("motion %s passes check_motion, is owned, and is preferred by gaelic_full" % row["move"],
+              not bad and rec["licence"]["spdx"] == "LicenseRef-Owned-Meshy" and wired and kept_core
+              and os.path.isfile(bvh),
+              (bad, wired, kept_core, len(core)))
     # existing clips and soccer maps are untouched
     old_knee = json.load(open(os.path.join(HERE, "motion_library_owned", "mz_gaelic_knee_slide.json"), encoding="utf-8"))
     soccer = json.load(open(SOCCER, encoding="utf-8"))
@@ -312,8 +313,12 @@ if shipped:
           soccer["part"] == "jersey" and "polyester football" in soccer["prompt"]
           and boot["prop"] == "boot" and old_knee["name"] == "mz_gaelic_knee_slide"
           and "Gaelic" not in soccer["prompt"])
-    check("QA previews were written",
-          all(os.path.isfile(p) for p in report["previews"].values()), list(report["previews"]))
+    def _preview(p):
+        if os.path.isabs(p):
+            return p
+        return os.path.join(HERE, p)
+    missing = [p for p in report["previews"].values() if not os.path.isfile(_preview(p))]
+    check("QA previews were written", not missing, missing)
 
 failed = [n for n, ok, _ in R if not ok]
 print("\n%d passed, %d failed" % (len(R) - len(failed), len(failed)))

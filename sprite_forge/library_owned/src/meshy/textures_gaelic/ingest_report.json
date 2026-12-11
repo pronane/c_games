@@ -283,9 +283,9 @@
   }
  ],
  "previews": {
-  "jersey_before_after": "/agent/repos/c_games/sprite_forge/previews/meshy_ingest/jersey_before_after.png",
-  "contact_sheet": "/agent/repos/c_games/sprite_forge/previews/meshy_ingest/texture_contact_sheet.png",
-  "prop_scales": "/agent/repos/c_games/sprite_forge/previews/meshy_ingest/prop_scale_summary.png"
+  "jersey_before_after": "previews/meshy_ingest/jersey_before_after.png",
+  "contact_sheet": "previews/meshy_ingest/texture_contact_sheet.png",
+  "prop_scales": "previews/meshy_ingest/prop_scale_summary.png"
  },
  "motion_failures": [
   "knee_slide_catch"

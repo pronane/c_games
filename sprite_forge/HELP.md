@@ -1125,7 +1125,8 @@ What it writes, all under sprite_forge/:
   game_packs/meshy/textures_gaelic.json        the prompt file the checker accepts.
   motion_library_owned/src/meshy/gaelic/       the raw BVH files.
   motion_library_owned/mz_gaelic_<move>.json   a clip only when check_motion passes.
-                                               Passing clips are added to the Gaelic prefer lists.
+                                               Passing clips are added to game_packs/gaelic_full.json.
+                                               The core 36-move gaelic pack is left as it is.
 
 Texture corrections, from textures_gaelic.json:
   shorts, socks    UVs were scaled up for Meshy. The inverse

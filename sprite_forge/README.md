@@ -219,7 +219,8 @@ python3 forge.py meshy ingest-pack /path/to/meshy_pack
   roughness and masks the head out of the base colour. Boots keep the unwrapped mesh
   (`boots/unwrapped.glb`) because the atlas UVs are a degenerate strip.
 * Motions: raw BVH in `motion_library_owned/src/meshy/gaelic/`. A clip is imported onto the shared
-  skeleton only when `check_motion` passes, and then added to the Gaelic prefer lists.
+  skeleton only when `check_motion` passes, and then added to `game_packs/gaelic_full.json`.
+  The core 36-move `gaelic` pack stays as it is.
 
 ## New in v11.46: the FC 25 player look - Meshy surface maps, hair cards, Meshy boots, budgets and look QA (#546)
 
