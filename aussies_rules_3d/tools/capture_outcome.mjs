@@ -39,11 +39,16 @@ const frames = Number(recording?.frames?.length ?? 0);
 const expected = Number(recording?.expectedFrames ?? 0);
 const complete = recording?.complete === true;
 
+const files = fs.readdirSync(dir);
+const previews = files.filter((f) => /^preview-\d+\.jpg$/.test(f)).sort();
 const summary = JSON.stringify({
   leg,
   complete,
   frames,
   expectedFrames: expected,
+  // Named on purpose: a leg can capture every frame and still publish no preview,
+  // which looks identical to a leg that never ran if all you can see is annotations.
+  previews,
   exitReason: recording?.exitReason ?? 'no recording.json',
   wallSeconds: recording?.wallSeconds ?? null,
 });
