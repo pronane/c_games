@@ -502,6 +502,26 @@ static void clip_trajectory_extraction(void)
     assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 1, 0, 30.0f, 0, &authored));
     assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 4, 0, 0.0f, 0, &authored));
     assert(!am_build_clip_features(full, foot, ip_x, ip_z, NULL, 4, 0, 30.0f, 0, -0.1f, &authored));
+
+    /* Large but finite sampling rates can lose cycle remainder precision.
+     * Fail safely, without touching outputs, rather than indexing outside x/z. */
+    {
+        float x[4] = {0, 1, 2, 3}, z[4] = {0, 0, 0, 0};
+        int failures = 0;
+        for (i = 1; i < 128; ++i) {
+            int j, ok;
+            float fps = ldexpf(1.234567f, i);
+            for (j = 0; j < 15; ++j) traj[j] = 17;
+            authored = 23;
+            ok = am_extract_root_trajectory(traj, x, z, NULL, 4, 0, fps, 1, &authored);
+            if (!ok) {
+                ++failures;
+                assert(authored == 23);
+                for (j = 0; j < 15; ++j) assert(traj[j] == 17);
+            }
+        }
+        assert(failures > 0);
+    }
 }
 
 int main(void) { action_step_events(); features(); matching(); database_contract(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }

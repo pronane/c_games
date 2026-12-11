@@ -275,7 +275,8 @@ int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next);
  *   [0..2]  local root velocity (vx, vz, yaw_rate)
  *   [3..8]  facing-root (dx, dz) at t = +0.2s, +0.4s, +0.6s
  *   [9..14] unit facing (sin(dyaw), cos(dyaw)) at t = +0.2s, +0.4s, +0.6s
- * Returns 0 on invalid/non-finite inputs without mutating outputs. */
+ * Returns 0 without mutating outputs on invalid/non-finite inputs or when
+ * finite inputs yield an unrepresentable sampling position or result. */
 int am_extract_root_trajectory(float out_traj[15],
                                const float *pos_x, const float *pos_z,
                                const float *yaw_rad, int frame_count,

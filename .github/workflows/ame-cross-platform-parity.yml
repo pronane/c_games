@@ -20,6 +20,12 @@ jobs:
           "$RUNNER_TEMP/motion-contract" > "$RUNNER_TEMP/linux-probe.json"
           python3 shared/arena_motion/tests/test_compare_contract_probes.py
           python3 shared/arena_motion/tests/test_parity_vectors.py "$RUNNER_TEMP/motion-contract"
+      - name: Run concrete API tests with address and undefined-behavior sanitizers
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -g -fsanitize=address,undefined,float-cast-overflow \
+            -Ishared/arena_motion shared/arena_motion/tests/arena_motion_tests.c \
+            shared/arena_motion/arena_motion.c -lm -o "$RUNNER_TEMP/motion-sanitized"
+          ASAN_OPTIONS=detect_leaks=0 "$RUNNER_TEMP/motion-sanitized"
       - uses: actions/upload-artifact@v4
         with:
           name: ame-linux-probe
