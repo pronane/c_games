@@ -289,6 +289,18 @@ export class RulesEngine {
         assign(on, allSlots);
       }
     }
+    // Team 1 stands on the half-turn of team 0, including the opening jitter.
+    // The away rng draws above are still consumed so later calls stay in order.
+    for (const home of this.state.players) {
+      if (home.team !== 0 || home.onBench) continue;
+      const away = this.state.players.find((p) => p.team === 1 && p.number === home.number + 20);
+      if (!away) continue;
+      away.x = -home.x;
+      away.z = -home.z;
+      away.vx = 0;
+      away.vz = 0;
+      away.y = 0;
+    }
     // Audit self-check: the placement must satisfy the 6-6-6 law it implements.
     for (const team of [0, 1] as TeamId[]) {
       const check = checkSixSixSix(this.state.players, team);

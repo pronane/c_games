@@ -1,0 +1,15 @@
+# Symmetry gate fixtures (#823). Read by the C gate and the Aussie spec.
+# seeds: CPU-vs-CPU matches, each played and then played mirrored.
+# ticks: fixed 60 Hz steps per match in the statistical gate.
+# eps: metres. Integer scores, possession ticks and fouls must match exactly.
+seeds=200
+ticks=90
+eps=0.001
+curve=0.8
+power=0.75
+wind_x=3.5
+wind_z=-2.25
+loose_x=62
+loose_z=30
+aussie_loose_x=18
+aussie_loose_z=12

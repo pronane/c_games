@@ -29,6 +29,17 @@ void gaa_apply_card_state(int *yellow, int *black, int *off, float *sin_bin,
 const char *gaa_team_name(int team_index);
 const char *gaa_player_role(int player_index);
 void gaa_formation_position(int player_index, float *out_x, float *out_z);
+/* Team 0 keeps the formation table. Team 1 is the 180 degree image (x and z). */
+void gaa_team_formation(int team, int player_index, float *out_x, float *out_z);
+/* +1 when `attacking_team` attacks +x, -1 when it attacks -x. */
+float gaa_attack_dir(int attacking_team);
+/* Lateral offset chosen for team 0. Team 1 takes the negated image. */
+float gaa_lateral_offset(int team, float dz_team0);
+/* Sideline with more space. A tie follows `ref_z`, then attack-left. */
+float gaa_pick_sideline(float space_low, float z_low, float space_high, float z_high,
+                        float ref_z, int team);
+/* Metres toward the more open wing, or 0 when the wings match. */
+float gaa_open_wing_bias(float space_low, float space_high, float metres);
 int gaa_total_score(int goals, int points);
 
 #endif

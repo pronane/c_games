@@ -52,24 +52,24 @@ export function homePosition(
     const centreSlot = (() => {
       switch (slot) {
         case 0: return { x: -dir * 72, z: 0 };
-        case 1: return { x: -dir * 63, z: -13 };
-        case 2: return { x: -dir * 63, z: 13 };
-        case 3: return { x: -dir * 48, z: -26 };
+        case 1: return { x: -dir * 63, z: dir * -13 };
+        case 2: return { x: -dir * 63, z: dir * 13 };
+        case 3: return { x: -dir * 48, z: dir * -26 };
         case 4: return { x: -dir * 48, z: 0 };
-        case 5: return { x: -dir * 48, z: 26 };
-        case 6: return { x: 0, z: -28 };
-        case 7: return { x: 0, z: 28 };
-        case 8: return { x: -dir * 10, z: -8 };
-        case 9: return { x: -dir * 10, z: 8 };
+        case 5: return { x: -dir * 48, z: dir * 26 };
+        case 6: return { x: 0, z: dir * -28 };
+        case 7: return { x: 0, z: dir * 28 };
+        case 8: return { x: -dir * 10, z: dir * -8 };
+        case 9: return { x: -dir * 10, z: dir * 8 };
         case 10: return { x: -dir * 3, z: 0 };
         case 11: return { x: dir * 12, z: 0 };
-        case 12: return { x: dir * 48, z: -26 };
+        case 12: return { x: dir * 48, z: dir * -26 };
         case 13: return { x: dir * 48, z: 0 };
-        case 14: return { x: dir * 48, z: 26 };
-        case 15: return { x: dir * 63, z: -13 };
-        case 16: return { x: dir * 63, z: 13 };
+        case 14: return { x: dir * 48, z: dir * 26 };
+        case 15: return { x: dir * 63, z: dir * -13 };
+        case 16: return { x: dir * 63, z: dir * 13 };
         case 17: return { x: dir * 72, z: 0 };
-        default: return { x: ((slot % 3) - 1) * 14, z: ((slot % 2) * 2 - 1) * 20 };
+        default: return { x: dir * ((slot % 3) - 1) * 14, z: dir * ((slot % 2) * 2 - 1) * 20 };
       }
     })();
     return clampInside(centreSlot.x, centreSlot.z, 6);
@@ -85,36 +85,36 @@ export function homePosition(
     const side = slot % 2 === 1 ? -1 : 1;
     x = -dir * 52 + ballX * 0.26;
     if (dir * x > -10) x = -dir * 10;
-    z = side * 16 + ballZ * 0.22;
+    z = dir * side * 16 + ballZ * 0.22;
   } else if (p.role === 'halfBack') {
     const lane = slot === 3 ? -32 : slot === 4 ? 0 : 32;
     x = -dir * 28 + ballX * 0.36;
-    z = lane + ballZ * 0.24;
+    z = dir * lane + ballZ * 0.24;
   } else if (p.role === 'ruck') {
     x = ballX * 0.62 - dir * 4;
     z = ballZ * 0.42;
   } else if (p.role === 'midfielder') {
     if (slot === 6 || slot === 7) {
       x = ballX * 0.52;
-      z = (slot === 6 ? -36 : 36) + ballZ * 0.22;
+      z = dir * (slot === 6 ? -36 : 36) + ballZ * 0.22;
     } else if (slot === 8 || slot === 9 || slot === 11) {
       const xOff = slot === 8 ? -10 : slot === 9 ? 10 : 0;
       const zOff = slot === 8 ? -14 : slot === 9 ? 14 : 0;
       x = ballX * 0.62 + dir * xOff;
-      z = zOff + ballZ * 0.32;
+      z = dir * zOff + ballZ * 0.32;
     } else {
-      x = ballX * 0.55 + ((slot % 3) - 1) * 12;
-      z = ((slot % 2) * 2 - 1) * 18 + ballZ * 0.25;
+      x = ballX * 0.55 + dir * ((slot % 3) - 1) * 12;
+      z = dir * ((slot % 2) * 2 - 1) * 18 + ballZ * 0.25;
     }
   } else if (p.role === 'halfForward') {
     const lane = slot === 12 ? -32 : slot === 13 ? 0 : 32;
     x = dir * 28 + ballX * 0.36;
-    z = lane + ballZ * 0.24;
+    z = dir * lane + ballZ * 0.24;
   } else if (p.role === 'keyForward') {
     const side = slot % 2 === 1 ? -1 : 1;
     x = dir * 52 + ballX * 0.26;
     if (dir * x < 10) x = dir * 10;
-    z = side * 16 + ballZ * 0.22;
+    z = dir * side * 16 + ballZ * 0.22;
   } else {
     // fullForward
     x = dir * 68 + ballX * 0.16;
