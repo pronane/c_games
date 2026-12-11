@@ -29,7 +29,7 @@ static void conformance_input(unsigned int *rng, GameInput *home, GameInput *awa
     if (sports_rng_f01(rng) < 0.018f) away->tackle = 1;
 }
 
-static void conformance_run(int schedule, uint32_t *hashes)
+static void conformance_run(const char *sport, int schedule, uint32_t *hashes)
 {
     static float frames[SPORTS_SCHED_MAX_FRAMES];
     GameState game;
@@ -55,7 +55,13 @@ static void conformance_run(int schedule, uint32_t *hashes)
             conformance_input(&input_rng, &home, &away);
             game_update_two(&game, &home, &away, SPORTS_FIXED_DT);
             assert(tick < SPORTS_CONFORMANCE_TICKS);
-            hashes[tick++] = game_state_hash(&game);
+            hashes[tick] = game_state_hash(&game);
+            /* Stable lines for the Linux/Windows compare. The timing printf below is not. */
+            if ((tick + 1) % 600 == 0)
+                printf("game_state_hash %s schedule=%s tick=%d hash=%08x\n",
+                       sport, sports_frame_schedule_name(schedule), tick + 1,
+                       (unsigned)hashes[tick]);
+            tick++;
         }
     }
     assert(tick == SPORTS_CONFORMANCE_TICKS);
@@ -116,10 +122,10 @@ static void test_sports_fixed_step_conformance(const char *sport)
     assert(acc == 0.004f);
 
     t0 = clock();
-    conformance_run(SPORTS_SCHED_60, reference);
+    conformance_run(sport, SPORTS_SCHED_60, reference);
     for (id = 0; id < SPORTS_SCHED_COUNT; id++) {
         if (id == SPORTS_SCHED_60) continue;
-        conformance_run(id, got);
+        conformance_run(sport, id, got);
         for (tick = 0; tick < SPORTS_CONFORMANCE_TICKS; tick++) {
             if (got[tick] != reference[tick]) {
                 printf("%s fixed-step divergence at tick %d schedule %s hash %08x vs 60fps %08x\n",

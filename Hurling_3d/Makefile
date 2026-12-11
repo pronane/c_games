@@ -1,11 +1,13 @@
 # make            -> native build (Linux, or MSYS2 UCRT64 shell on Windows)
 # make RAYLIB_DIR=/path/to/raylib   (dir containing include/ and lib/, or raylib/src)
 # make test (rules-engine unit tests) / make run / make shots (headless screenshot run; needs a display or Xvfb)
+# -ffp-contract=off keeps Linux and Windows MSYS2 state hashes comparable (#827). Do not add -ffast-math.
 CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
-CFLAGS := -std=c99 -O2 -Wall -Wextra
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
+FP_CFLAGS := -ffp-contract=off
+CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libhurling_sim.a
 SIM_SRCS := src/game.c src/shared_adapter.c src/motion_bridge.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_season.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c
