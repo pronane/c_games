@@ -555,3 +555,23 @@ Vectors grew two cases (`sliotar_profile_grass`, `sliotar_profile_hard`) so the
 candidate is covered by the same three-way gate as everything else, and
 `sliotar_drag_and_spin` now derives its coefficients from
 `sports_ball_shape_hurling()` rather than an inline copy of the numbers.
+
+### What the renderer does with it (#694, part 2)
+
+The model can say what a ball's orientation is; the Aussie renderer now asks it
+rather than inventing a rate. `advanceTumble()` is exported from the TypeScript
+port as step 1a on its own, and `sharedBallVectors.spec.ts` recomputes every
+recorded `tumble` column through it, so the drawn orientation and the simulated
+one cannot drift.
+
+The drawn ball is a real Sherrin, so it is drawn with the Sherrin's numbers from
+`params/ball_aussie_oval.txt`: one turn per 4.5 m in flight (1.4 rad/m, the
+200-400 rpm a drop punt leaves the boot with) and, on the ground, one turn per
+circumference of the short axis it rolls on. Both replace constants that had been
+tuned to look busy - `(horiz/0.15)*0.45 + |vy|*0.7` capped at 28 rad/s, and
+`horiz/0.15` for the roll. The readability policy's 167 mm "minor diameter" came
+from the same place and is now the profile's 175 mm.
+
+The physics still runs the shipped sphere, which has no orientation at all. That
+is the one number that differs and it differs on purpose: switching the ball moves
+every bounce, drawing it moves nothing.
