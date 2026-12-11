@@ -37,7 +37,7 @@ trap 'rm -rf "$work"' EXIT
 ${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror \
   -IGaelic_Football_3d/src -Ishared/gaa -Ishared/sports_core \
   docs/architecture/baselines/gaelic_trace.c Gaelic_Football_3d/src/game.c \
-  shared/gaa/gaa_common.c shared/sports_core/goal_defence.c \
+  shared/gaa/gaa_common.c shared/gaa/gaa_kernel.c shared/sports_core/goal_defence.c \
   shared/sports_core/gaelic_keeper.c shared/sports_core/sports_sim_adapter.c \
   shared/sports_core/ball_physics.c shared/sports_core/contest_impulse.c \
   -lm -o "$work/trace"

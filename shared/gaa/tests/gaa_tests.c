@@ -1,4 +1,6 @@
 #include "../gaa_common.h"
+#include "../gaa_kernel.h"
+#include "sports_sim_adapter.h"
 #include "../gaa_render_tier.h"
 #include "../gaa_presentation.h"
 #include "../gaa_season.h"
@@ -227,9 +229,215 @@ static void test_season_and_netplay(void)
     assert(h1 == h2);
 }
 
+static void count_tick(void *game, const void *home, const void *away, float dt)
+{
+    int *n = (int *)game;
+    (void)home;
+    (void)away;
+    (void)dt;
+    (*n)++;
+}
+
+static void test_kernel_profile(const GaaSportProfile *profile)
+{
+    float x, z, lx, lz, ox, oz, fx, fz;
+    unsigned int rng = 1u;
+    unsigned int expect_rng = 1u * 1664525u + 1013904223u;
+    float expect = (float)((expect_rng >> 8) & 0xFFFFu) / 65535.0f;
+    GaaAdvantageView adv;
+    GaaAdvantageTick atick;
+    GaaFoulDecision foul;
+    GaaOfficialPose pose;
+    GaaBenchStep bench;
+    GaaSubPatch sub;
+    GaaPossessionTick poss;
+    GaaShootoutTick so;
+    float stam[4] = { 1.0f, 0.9f, 0.2f, 0.1f };
+    int off[4] = { 0, 0, 0, 0 };
+    int ticks = 0, dropped = 0, last = 0;
+    float dropped_s = 0.0f, acc = 0.0f;
+    float half_s, et_s;
+    int minute;
+    const GaaSportProfile *other = profile->sport == GAA_KERNEL_SPORT_GAELIC
+        ? gaa_profile_hurling() : gaa_profile_gaelic();
+
+    assert(profile->sport == GAA_KERNEL_SPORT_GAELIC || profile->sport == GAA_KERNEL_SPORT_HURLING);
+    assert(profile->penalty_distance != other->penalty_distance);
+    assert(profile->ball_rest != other->ball_rest);
+    assert(gaa_clampf(2.0f, 0.0f, 1.0f) == 1.0f);
+    assert(gaa_clampf(-1.0f, 0.0f, 1.0f) == 0.0f);
+    assert(fabsf(gaa_distance_squared(0.0f, 0.0f, 3.0f, 4.0f) - 25.0f) < 1e-5f);
+    assert(fabsf(gaa_segment_closest_fraction(0.0f, 0.0f, 10.0f, 0.0f, 5.0f, 5.0f) - 0.5f) < 1e-5f);
+    assert(gaa_segment_closest_fraction(0.0f, 0.0f, 10.0f, 0.0f, -4.0f, 0.0f) == 0.0f);
+    assert(gaa_segment_closest_fraction(1.0f, 1.0f, 1.0f, 1.0f, 4.0f, 4.0f) == 0.0f);
+    assert(fabsf(gaa_distance_to_goal(profile, 0, profile->pitch_length, profile->pitch_width * 0.5f)) < 1e-4f);
+
+    assert(gaa_lcg01(&rng) == expect && rng == expect_rng);
+
+    gaa_kickout_spot(profile, 0, 1, &x, &z);
+    assert(fabsf(x - (profile->restart_line + profile->kickout_short_m)) < 1e-4f);
+    assert(fabsf(z - profile->kickout_short_z) < 1e-4f);
+    gaa_kickout_spot(profile, 1, 3, &x, &z);
+    assert(fabsf(x - (profile->pitch_length - profile->restart_line - profile->kickout_wing_m)) < 1e-4f);
+    assert(fabsf(z - profile->kickout_wing_z) < 1e-4f);
+    gaa_kickout_origin(profile, 0, &x, &z);
+    assert(fabsf(x - profile->restart_line) < 1e-4f && fabsf(z - profile->pitch_width * 0.5f) < 1e-4f);
+
+    assert(fabsf(gaa_penalty_spot_x(profile, 0) - (profile->pitch_length - profile->penalty_distance)) < 1e-4f);
+    assert(fabsf(gaa_penalty_spot_x(profile, 1) - profile->penalty_distance) < 1e-4f);
+
+    assert(gaa_clearance_push(profile, 40.0f, 20.0f, 40.0f, 20.0f, 13.0f, &ox, &oz) == 1);
+    assert(fabsf(ox - 54.0f) < 1e-4f && fabsf(oz - 20.0f) < 1e-4f);
+    assert(gaa_clearance_push(profile, 40.0f, 20.0f, 80.0f, 20.0f, 13.0f, &ox, &oz) == 0);
+
+    gaa_penalty_keeper_pose(profile, 0, profile->pitch_length, 1, 0.0f, 2, &x, &z, &fx, &fz);
+    if (profile->keeper_rush_max > 0.0f) {
+        assert(fabsf(x - (profile->pitch_length - profile->keeper_rush_max)) < 1e-4f);
+        assert(fabsf(z - (profile->pitch_width * 0.5f + 2.0f * profile->keeper_guess_scale)) < 1e-4f);
+    } else {
+        assert(fabsf(x - profile->pitch_length) < 1e-4f);
+        assert(fabsf(z - profile->pitch_width * 0.5f) < 1e-4f);
+    }
+    assert(fx == -1.0f && fz == 0.0f);
+    assert(fabsf(gaa_penalty_hold_line_x(0, profile->pitch_length, profile->penalty_hold_depth) -
+                 (profile->pitch_length - profile->penalty_hold_depth)) < 1e-4f);
+
+    gaa_ball_landing(profile, 10.0f, 12.0f, profile->ball_rest, 0.0f, 0.0f, 0.0f, &lx, &lz);
+    assert(fabsf(lx - 10.0f) < 1e-4f && fabsf(lz - 12.0f) < 1e-4f);
+
+    gaa_goalside_point(100.0f, 40.0f, profile->pitch_length, profile->pitch_width * 0.5f, 1.8f, &x, &z);
+    assert(x > 100.0f);
+
+    adv.team = 0; adv.time = 2.0f; adv.x = 50.0f; adv.z = 40.0f;
+    gaa_advantage_tick(profile, &adv, 0, 0, 1, 58.0f, 0.016f, &atick);
+    assert(atick.result == GAA_ADV_CLEARED && atick.team == -1);
+    gaa_advantage_tick(profile, &adv, 1, 0, 1, 50.0f, 0.016f, &atick);
+    assert(atick.result == GAA_ADV_CLEARED);
+    adv.time = 0.01f;
+    gaa_advantage_tick(profile, &adv, 0, 1, 0, 0.0f, 0.02f, &atick);
+    assert(atick.result == GAA_ADV_CALLBACK && atick.callback_team == 0);
+    assert(fabsf(atick.callback_x - 50.0f) < 1e-4f);
+    adv.team = -1;
+    gaa_advantage_tick(profile, &adv, 0, 0, 0, 0.0f, 0.016f, &atick);
+    assert(atick.result == GAA_ADV_IDLE);
+
+    gaa_decide_foul(profile, 0, 0, GAA_MATCH_FOUL_PULL_DOWN, 1, 1, 70.0f, 40.0f,
+                    0, -1, -1, 0, &foul);
+    assert(foul.foul == GAA_MATCH_FOUL_TECHNICAL && foul.card == GAA_CARD_NONE && !foul.penalty);
+    gaa_decide_foul(profile, 1, 4, GAA_MATCH_FOUL_TECHNICAL, 3, 0, 70.0f, 40.0f,
+                    0, -1, -1, 0, &foul);
+    assert(foul.card == GAA_CARD_YELLOW && !foul.play_advantage);
+    gaa_decide_foul(profile, 1, 6, GAA_MATCH_FOUL_PULL_DOWN, 1, 0, 125.0f, profile->pitch_width * 0.5f,
+                    0, 0, -1, 0, &foul);
+    assert(foul.card == GAA_CARD_BLACK && foul.penalty == 1);
+    gaa_decide_foul(profile, 0, 5, GAA_MATCH_FOUL_TECHNICAL, 1, 1, 5.0f, profile->pitch_width * 0.5f,
+                    1, 1, -1, 0, &foul);
+    assert(foul.penalty == 1 && foul.play_advantage == 0);
+    gaa_decide_foul(profile, 0, 5, GAA_MATCH_FOUL_TECHNICAL, 1, 1, 70.0f, 40.0f,
+                    1, 1, -1, 0, &foul);
+    assert(foul.play_advantage == 1 && fabsf(foul.spot_x - 70.0f) < 1e-4f);
+    assert(gaa_cynical_foul(0.5f) == GAA_MATCH_FOUL_TECHNICAL);
+    assert(gaa_cynical_foul(0.85f) == GAA_MATCH_FOUL_PULL_DOWN);
+    assert(gaa_cynical_foul(0.95f) == GAA_MATCH_FOUL_TRIP);
+
+    assert(gaa_card_notice(GAA_CARD_YELLOW, 1, 0) == GAA_NOTICE_SECOND);
+    assert(gaa_card_notice(GAA_CARD_YELLOW, 0, 0) == GAA_NOTICE_YELLOW);
+    assert(gaa_card_notice(GAA_CARD_BLACK, 0, 0) == GAA_NOTICE_BLACK);
+    assert(gaa_card_notice(GAA_CARD_BLACK, 0, 1) == GAA_NOTICE_BLACK_PENALTY);
+    assert(gaa_card_notice(GAA_CARD_RED, 0, 0) == GAA_NOTICE_RED);
+    ox = 20.0f; oz = 0.0f;
+    gaa_pull_official(&ox, &oz, 0.0f, 0.0f, 9.0f);
+    assert(fabsf(ox - 9.0f) < 1e-4f && fabsf(oz) < 1e-4f);
+
+    pose.x = 0.0f; pose.z = 0.0f; pose.facing_x = 1.0f; pose.facing_z = 0.0f;
+    pose.movement = 0.0f; pose.signal_time = 0.0f;
+    assert(gaa_referee_step(profile, &pose, 80.0f, 40.0f, 2.0f, 1, 10.0f, 0.0f, 0, 0.1f) == GAA_REF_SHOW_CARD);
+    assert(pose.x > 0.0f && pose.signal_time == 2.0f);
+
+    gaa_bench_step(profile, 0, 3, 1, 70.0f, 40.0f, 0.01f, 0.05f, 0, 0, &bench);
+    assert(bench.returned == 1);
+    assert(fabsf(bench.x - (profile->pitch_length * 0.5f - 3.0f)) < 1e-4f);
+    assert(fabsf(bench.z - 1.0f) < 1e-4f);
+    gaa_bench_step(profile, 1, 2, 2, profile->pitch_length * 0.5f, 40.0f, 0.0f, 0.5f, 0, 0, &bench);
+    assert(bench.returned == 0 && bench.hold_for_card == 0);
+
+    assert(gaa_plan_substitution(profile, 0, 0, 0, 0, 0, GAA_SUB_NORMAL, &sub) == 1);
+    assert(sub.outcome == GAA_SUB_MADE && sub.subs_used == 1 && sub.set_stamina && sub.clear_action);
+    assert(gaa_plan_substitution(profile, 0, 0, profile->max_subs, 0, 0, GAA_SUB_NORMAL, &sub) == 0);
+    assert(gaa_plan_substitution(profile, 0, 0, 0, 0, 0, GAA_SUB_BLOOD, &sub) == 1);
+    assert(sub.outcome == GAA_SUB_BLOOD_ON && sub.event_blood && sub.blood_subs_used == 1);
+    assert(gaa_plan_substitution(profile, 0, 0, 0, 1, 1, GAA_SUB_BLOOD, &sub) == 1);
+    assert(sub.outcome == GAA_SUB_BLOOD_RETURN && !sub.set_stamina);
+    assert(gaa_plan_substitution(profile, 0, 1, 0, 0, 0, GAA_SUB_BLACK_CARD, &sub) == 1);
+    assert(sub.place_on_sideline && sub.facing_x == 1.0f && sub.off == 0);
+    assert(gaa_plan_substitution(profile, 1, 2, 0, 0, 0, GAA_SUB_NORMAL, &sub) == 0);
+
+    assert(gaa_pick_tired(stam, off, 4, 3, 0.5f) == 2);
+    assert(gaa_pick_tired(stam, off, 4, -1, 0.05f) == -1);
+    assert(gaa_stamina_scale(1.0f) == 1.0f);
+    assert(gaa_stamina_scale(0.0f) < 1.0f);
+    assert(gaa_stamina_step(profile, 0.5f, 1, 1, 1.0f, 1.0f, 1.0f) > 0.5f);
+    assert(gaa_stamina_step(profile, 0.2f, 0, 1, 1.0f, 1.0f, 1.0f) < 0.2f);
+    assert(gaa_stamina_step(profile, 0.01f, 0, 1, 1.0f, 1.0f, 10.0f) == profile->stamina_floor);
+    assert(gaa_scores_level(1, 0, 0, 3) == 1);
+    assert(gaa_scores_level(1, 1, 0, 3) == 0);
+    assert(fabsf(gaa_extra_time_stamina_floor(1) - 0.72f) < 1e-6f);
+    assert(fabsf(gaa_extra_time_stamina_floor(2) - 0.65f) < 1e-6f);
+
+    gaa_possession_tick(1.0f, 2.0f, 3.0f, 1, 1, 1, 0.5f, &poss);
+    assert(poss.step_carrier == 1 && fabsf(poss.cpu_time - 1.5f) < 1e-5f);
+    assert(fabsf(poss.team_time[1] - 3.5f) < 1e-5f && poss.team_time[0] == 0.0f);
+    gaa_possession_tick(1.0f, 2.0f, 3.0f, 0, 1, 0, 0.5f, &poss);
+    assert(poss.step_carrier == 0 && poss.cpu_time == 0.0f && poss.team_time[0] == 0.0f);
+
+    gaa_shootout_tick(profile, 0, 0, 2, 0, 2, 3, 1, &so);
+    assert(so.finished && so.winner == 0 && so.score0 == 3 && so.kicks0 == 3 && so.kicks1 == 3);
+    gaa_shootout_tick(profile, 1, 0, 0, 0, 0, 0, 0, &so);
+    assert(!so.finished && so.next_turn == 0 && so.next_round == 1);
+    gaa_shootout_tick(profile, 0, 2, 3, 3, 5, 5, 1, &so);
+    assert(!so.finished && so.kicks0 == 6 && so.next_turn == 1);
+    gaa_shootout_tick(profile, 1, 2, 4, 3, 6, 5, 0, &so);
+    assert(so.finished && so.winner == 0 && so.kicks1 == 6);
+
+    half_s = profile->half_real_seconds;
+    et_s = half_s * (profile->et_match_minutes / profile->half_match_minutes);
+    minute = (int)(0.0f / half_s * 35.0f) + 0;
+    assert(gaa_match_minute(profile, 1, 0.0f) == minute);
+    assert(gaa_match_minute(profile, 2, 0.0f) == 35);
+    assert(gaa_match_minute(profile, 3, 0.0f) == 70);
+    assert(gaa_match_minute(profile, 4, et_s) == 70 + 10 + 10);
+    assert(fabsf(gaa_period_seconds(profile, 1) - 300.0f) < 1e-4f);
+    assert(fabsf(gaa_period_seconds(profile, 3) - (300.0f * 10.0f / 35.0f)) < 1e-4f);
+    assert(fabsf(gaa_sin_bin_real_seconds(profile) - (600.0f * 300.0f / 2100.0f)) < 1e-3f);
+    assert(fabsf(gaa_sin_bin_match_seconds(profile, gaa_sin_bin_real_seconds(profile)) - 600.0f) < 1e-2f);
+    assert(gaa_match_minute(profile, 2, 10.0f) == gaa_match_minute(other, 2, 10.0f));
+
+    acc = 0.0f; ticks = 0; dropped = 0; last = -1; dropped_s = 0.0f;
+    assert(gaa_drive_fixed_step(&ticks, NULL, NULL, SPORTS_FIXED_DT, &acc, 0,
+                                &dropped, &last, &dropped_s, count_tick) == 1);
+    assert(ticks == 1 && last == 0 && dropped == 0);
+    assert(gaa_drive_fixed_step(&ticks, NULL, NULL, SPORTS_FIXED_DT * 2.0f, &acc, 0,
+                                &dropped, &last, &dropped_s, count_tick) == 2);
+    assert(ticks == 3);
+    assert(gaa_drive_fixed_step(&ticks, NULL, NULL, SPORTS_FIXED_DT, &acc, 1,
+                                &dropped, &last, &dropped_s, count_tick) == 0);
+    assert(ticks == 3 && last == 0);
+}
+
+static void test_shared_kernel(void)
+{
+    test_kernel_profile(gaa_profile_gaelic());
+    test_kernel_profile(gaa_profile_hurling());
+    assert(fabsf(gaa_penalty_spot_x(gaa_profile_gaelic(), 0) - 129.0f) < 1e-4f);
+    assert(fabsf(gaa_penalty_spot_x(gaa_profile_hurling(), 0) - 120.0f) < 1e-4f);
+    assert(fabsf(gaa_profile_gaelic()->ball_rest - 0.11f) < 1e-6f);
+    assert(fabsf(gaa_profile_hurling()->ball_rest - 0.0365f) < 1e-6f);
+}
+
 int main(void)
 {
     test_carry_steps_and_ring();
+    test_shared_kernel();
     test_rectangles_zones_and_tackle();
     test_cards_dissent_and_scoring();
     test_render_tiers();
