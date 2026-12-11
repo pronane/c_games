@@ -56,6 +56,7 @@ def build_trace(out_dir):
         TRACE_SRC,
         os.path.join(ROOT, "Gaelic_Football_3d", "src", "game.c"),
         os.path.join(ROOT, "shared", "gaa", "gaa_common.c"),
+        os.path.join(ROOT, "shared", "gaa", "gaa_kernel.c"),
         os.path.join(ROOT, "shared", "sports_core", "goal_defence.c"),
         os.path.join(ROOT, "shared", "sports_core", "gaelic_keeper.c"),
         os.path.join(ROOT, "shared", "sports_core", "sports_sim_adapter.c"),

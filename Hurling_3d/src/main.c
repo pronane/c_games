@@ -7,6 +7,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "gaa_kernel.h"
 #include "sports_contracts.h"
 #include "motion_bridge.h"
 #include "release_visual.h"
@@ -48,14 +49,12 @@ static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
 #define ANIM_FPS 30.0f
-#define HALF_SECONDS 300.0f          /* real seconds per half, shown as 35 min */
-#define ET_HALF_SECONDS (HALF_SECONDS * (10.0f / 35.0f)) /* 10-min extra-time period */
 #define BALL_R GAME_BALL_REST
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
 #define GA_LEG_MAX_REACH 0.97f
 #define GA_LEG_MAX_STRIDE_SCALE 1.75f
-#define SIN_BIN_REAL (600.0f * HALF_SECONDS / 2100.0f)   /* 10 match minutes in real seconds */
+/* Match clock and the 10-minute sin bin live in shared/gaa/gaa_kernel.c (#824). */
 
 /* ---- clips ------------------------------------------------------------- */
 enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
@@ -2430,7 +2429,7 @@ static void drawSinBins(int sw)
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game.players[t][i];
             if (p->off != 1) continue;
-            float gameSecs = p->sin_bin * (2100.0f / HALF_SECONDS);   /* real -> match seconds */
+            float gameSecs = gaa_sin_bin_match_seconds(gaa_profile_hurling(), p->sin_bin);
             int m = (int)(gameSecs / 60), s = (int)gameSecs % 60;
             DrawRectangle(sw - 230, y, 220, 26, (Color){ 0, 0, 0, 170 });
             DrawRectangle(sw - 226, y + 4, 12, 18, t ? (Color){ 200, 20, 40, 255 } : (Color){ 40, 70, 200, 255 });
@@ -2591,9 +2590,7 @@ static void drawHUD(int sw, int sh)
     DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), sx + 34, 44, 22, RAYWHITE);
     if (!training) { drawTeamDiscipline(0, sx + 324, 21); drawTeamDiscipline(1, sx + 324, 48); }
     {
-        int mins = game.half <= 2
-            ? (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0)
-            : 70 + (game.half == 4 ? 10 : 0) + (int)(clockT / ET_HALF_SECONDS * 10.0f);
+        int mins = gaa_match_minute(gaa_profile_hurling(), game.half, clockT);
         const char *halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" :
                               game.half == 3 ? "ET1" : "ET2";
         if (game.shootout_active)
@@ -3436,7 +3433,7 @@ static void newMatch(void)
     seasonRecorded = 0;
     replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
-    game.sin_bin_seconds = SIN_BIN_REAL;
+    game.sin_bin_seconds = gaa_sin_bin_real_seconds(gaa_profile_hurling());
     game.dissent_chance = 0.05f;
     game_start_half(&game, 1);
     clockT = 0; fullTime = 0; celebT = 0;
@@ -5082,7 +5079,7 @@ int main(int argc, char **argv)
                 if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
             }
             if (!training && !game.shootout_active && !onlineActive) clockT += dt;
-            float periodSecs = game.half <= 2 ? HALF_SECONDS : ET_HALF_SECONDS;
+            float periodSecs = gaa_period_seconds(gaa_profile_hurling(), game.half);
             if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
                 if (game.half == 1) {
