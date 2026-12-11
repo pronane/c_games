@@ -392,6 +392,11 @@ typedef struct GameState {
     /* Notification only; ball flight is already authoritative in game state. */
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
+    /* #822 fixed-step diagnostics. Not part of game_state_hash. See shared/sports_core/FIXED_STEP.md. */
+    int sim_paused;
+    int sim_dropped_steps;
+    int sim_last_dropped_steps;
+    float sim_dropped_seconds;
 } GameState;
 
 /* #781 S4: loads contest parameters from the `key = value` data format. Returns

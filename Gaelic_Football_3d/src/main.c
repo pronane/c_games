@@ -9,6 +9,7 @@
 #include "raymath.h"
 #include "game.h"
 #include "ball_physics.h"
+#include "sports_contracts.h"
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
@@ -5196,7 +5197,9 @@ static void drawPerf(int sw)
     DrawText(TextFormat("3D submit    %5.2f ms", pWorld), x + 10, y + 114, 15, LIGHTGRAY);
     DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 132, 15, LIGHTGRAY);
     DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 150, 15, LIGHTGRAY);
-    DrawText(TextFormat("%dx%d (%dx%d 3D)  F3 hide", GetRenderWidth(), GetRenderHeight(), postW > 0 ? postW : GetRenderWidth(), postH > 0 ? postH : GetRenderHeight()), x + 10, y + 170, 13, GRAY);
+    DrawText(TextFormat("%dx%d  drop %d/%.2fs  F3", GetRenderWidth(), GetRenderHeight(),
+                        game.sim_dropped_steps, game.sim_dropped_seconds),
+             x + 10, y + 170, 13, game.sim_dropped_steps ? ORANGE : GRAY);
     if (onlineActive && npClient) {
         const NpState *nst = Np_State(npClient);
         DrawText(TextFormat("net: rtt %.0fms jit %.0fms delay %df", nst->rttMs, nst->jitterMs, nst->delay),
@@ -6613,7 +6616,9 @@ int main(int argc, char **argv)
     int quit = 0;
     while (!WindowShouldClose() && !quit) {
         double frameStart = GetTime();
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : 1.0f / 60.0f) : fminf(GetFrameTime(), 1.0f / 30.0f);
+        /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
+         * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         if (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) dt = 1.0f / kickReviewFps();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0; tMatch = 0;
         frame++;
@@ -6871,6 +6876,7 @@ int main(int argc, char **argv)
         }
 
         int frozen = showControls && state == ST_PLAY && !shots && !shots31 && !shots34;   /* the test screen pauses play */
+        game.sim_paused = paused || frozen || fullTime;
         if (replayActive) {
             replayClock += dt * 0.55f;
             int idx = (int)(replayClock * 60.0f);
@@ -6974,8 +6980,12 @@ int main(int argc, char **argv)
                 } else {
                     GameState pre = game;
                     int steps = game_step_fixed(&game, &in, (local2P && !ai) ? &in2 : NULL, dt, &simAccum);
+                    if (game.sim_last_dropped_steps > 0)
+                        TraceLog(LOG_WARNING, "sports_sim: dropped %d ticks (%.3f s) after %d catch-up steps at %d Hz",
+                                 game.sim_last_dropped_steps, game.sim_last_dropped_steps * SPORTS_FIXED_DT,
+                                 SPORTS_MAX_CATCHUP_STEPS, SPORTS_FIXED_HZ);
                     if (steps > 0) { simPrevGame = pre; simPrevValid = 1; }
-                    simRenderAlpha = simPrevValid ? Clamp(simAccum / (1.0f / 60.0f), 0.0f, 1.0f) : 1.0f;
+                    simRenderAlpha = simPrevValid ? Clamp(simAccum / SPORTS_FIXED_DT, 0.0f, 1.0f) : 1.0f;
                     if (!training && state == ST_PLAY && steps > 0) replayPush();
                 }
                 if (shotsMotion && actionReviewGroup >= 0) {

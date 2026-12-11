@@ -84,7 +84,7 @@ export interface BallStepResult {
   postHit: 'goalPost' | 'behindPost' | null;
 }
 
-export function stepBall(ball: BallState, dt: number, rng: () => number = Math.random): BallStepResult {
+export function stepBall(ball: BallState, dt: number, rng: () => number): BallStepResult {
   const res = makeStepResult(ball);
 
   if (ball.mode === 'held' || ball.mode === 'heldUmpire' || ball.mode === 'dead') {

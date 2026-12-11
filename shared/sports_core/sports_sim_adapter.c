@@ -2,6 +2,7 @@
 #include "ball_physics.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 static int set_report(SportsValidationReport *out, SportsValidationError code, int idx, const char *field)
@@ -65,6 +66,34 @@ static uint64_t fnv1a_u32(uint64_t h, uint32_t v)
 int sports_sim_fixed_steps(float *accumulator, float dt, float fixed_dt, int max_steps)
 {
     return sports_sim_step_budgeted(accumulator, dt, fixed_dt, max_steps, 0, NULL);
+}
+
+int sports_sim_frame(float *accumulator, float frame_dt, int paused, SportsStepReport *report)
+{
+    int dropped = 0;
+    int steps = sports_sim_step_budgeted(accumulator, frame_dt, SPORTS_FIXED_DT,
+                                         SPORTS_MAX_CATCHUP_STEPS, paused, &dropped);
+    if (report) {
+        report->steps = steps;
+        report->dropped_steps = dropped;
+        report->dropped_seconds = (float)dropped * SPORTS_FIXED_DT;
+        report->paused = paused ? 1 : 0;
+        report->accumulator = accumulator ? *accumulator : 0.0f;
+    }
+    return steps;
+}
+
+int sports_sim_overload_line(const SportsStepReport *report, char *buf, size_t cap)
+{
+    int n;
+    if (!buf || cap == 0) return 0;
+    buf[0] = '\0';
+    if (!report || report->dropped_steps <= 0) return 0;
+    n = snprintf(buf, cap,
+                 "sports_sim: dropped %d ticks (%.3f s) after %d catch-up steps at %d Hz",
+                 report->dropped_steps, (double)report->dropped_seconds,
+                 report->steps, SPORTS_FIXED_HZ);
+    return n > 0 ? n : 0;
 }
 
 int sports_sim_step_budgeted(float *accumulator, float dt, float fixed_dt,
