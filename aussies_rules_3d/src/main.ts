@@ -7,6 +7,7 @@ import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
+import { ballCloseupPose } from './render/ballCloseup';
 import { ReleaseVisual } from './render/releaseVisual';
 import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
@@ -67,6 +68,15 @@ const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
+/**
+ * `?ab=1&ballcam=1` puts the capture camera 2.4 m from the ball, side-on to its
+ * travel (#694). Broadcast framing renders a 175 mm ball at about two pixels, so
+ * "does the oval read, does the spin read" cannot be answered from the match
+ * capture at all; this leg exists to answer it. Capture-only: the flag is read
+ * once, nothing in normal play sets it, and the physics is untouched - the same
+ * simulation, the same ball, a different camera.
+ */
+const AB_BALLCAM = AB_MODE && AB_PARAMS?.get('ballcam') === '1';
 const LIVE_TIMING = !AB_MODE && AB_PARAMS?.get('liveTiming') === '1';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
@@ -1103,6 +1113,15 @@ class Game {
       sim.state,
       controlled ? { x: controlled.x, y: 1.0 + (controlled.y ?? 0), z: controlled.z } : null
     );
+    if (AB_BALLCAM) {
+      const pose = ballCloseupPose(
+        { x: this.ballMesh.position.x, y: this.ballMesh.position.y, z: this.ballMesh.position.z },
+        Math.atan2(sim.state.ball.vz, sim.state.ball.vx),
+      );
+      this.world.camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+      this.world.camera.lookAt(pose.target[0], pose.target[1], pose.target[2]);
+      this.world.camera.updateMatrixWorld(true);
+    }
     this.world.update(dt, b);
 
     // HUD

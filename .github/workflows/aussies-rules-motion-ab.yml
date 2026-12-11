@@ -178,12 +178,24 @@ jobs:
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/match \
             --frames 36 --interval-ms 500 --settle-ms 15000 --query 'ab=1&scenario=match&drive=manual' \
             > build/motion-ab/match/electron.log 2>&1
+      - name: Capture ball close-up — the same match, camera 2.4 m from the ball
+        if: ${{ !cancelled() && steps.capture_build.outcome == 'success' }}
+        working-directory: aussies_rules_3d
+        env: { ELECTRON_DISABLE_SANDBOX: '1' }
+        run: |
+          mkdir -p build/motion-ab/ball
+          # Experimental like the rest of this job: a capture failure must not fail
+          # the run, and its absence is visible as the missing 100-series previews.
+          timeout 240 xvfb-run -a -s '-screen 0 1920x1080x24' \
+            node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/ball \
+            --frames 36 --interval-ms 500 --settle-ms 15000 --query 'ab=1&scenario=match&drive=manual&ballcam=1' \
+            > build/motion-ab/ball/electron.log 2>&1 || echo "::warning::ball close-up capture failed"
       - name: Assemble MP4s
         if: always()
         working-directory: aussies_rules_3d
         run: |
           set -e
-          for leg in original lod match; do
+          for leg in original lod match ball; do
             if ls build/motion-ab/$leg/frame-*.png 1>/dev/null 2>&1; then
               ffmpeg -hide_banner -loglevel error -y -framerate 2 \
                 -i build/motion-ab/$leg/frame-%03d.png -vf "scale=1280:-2" -pix_fmt yuv420p \
@@ -234,6 +246,18 @@ jobs:
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/publish_preview.mjs build/motion-ab/match/preview-030.jpg
+      - name: Publish ball close-up frames (#694)
+        if: always()
+        working-directory: aussies_rules_3d
+        run: |
+          # The close-up leg is numbered 000..030 like the match leg, so its
+          # previews are published with an id offset of 100: GAMEPLAY_PREVIEW_100
+          # ..130. Without it the second leg would overwrite the first, because
+          # the annotation transport keys a picture by its id.
+          for frame in build/motion-ab/ball/preview-*.jpg; do
+            [ -e "$frame" ] || continue
+            node tools/publish_preview.mjs --id-offset 100 "$frame"
+          done
       - name: Job summary
         working-directory: aussies_rules_3d
         if: always()

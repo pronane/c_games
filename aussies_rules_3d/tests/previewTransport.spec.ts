@@ -2,9 +2,10 @@ import { it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 type Annotation = { title: string; message: string };
-const { encodePreview, decodePreviews } = require('../tools/preview_transport.cjs') as {
+const { encodePreview, decodePreviews, previewId } = require('../tools/preview_transport.cjs') as {
   encodePreview(id: string, bytes: Buffer): Annotation[];
   decodePreviews(a: Annotation[]): { images: { id: string; bytes: Buffer }[]; errors: { id: string; reason: string }[] };
+  previewId(frameId: string, offset?: number): string;
 };
 function jpeg() {
   const data = Buffer.alloc(9000, 170);
@@ -38,4 +39,19 @@ it('rejects changed content even with an intact JPEG envelope', () => {
 it('refuses legacy unverified annotations and oversize publication', () => {
   expect(decodePreviews([{ title: 'GAMEPLAY_PREVIEW_000', message: jpeg().toString('base64').slice(0, 4096) }]).images).toEqual([]);
   expect(() => encodePreview('000', Buffer.alloc(10001))).toThrow();
+});
+it('keeps a second capture leg from overwriting the first (#694)', () => {
+  // Both legs number their frames 000, 006, ... so the ids have to be moved apart.
+  expect(previewId('000')).toBe('000');
+  expect(previewId('000', 100)).toBe('100');
+  expect(previewId('030', 100)).toBe('130');
+  expect(() => previewId('000', 1000)).toThrow();
+  expect(() => previewId('abc')).toThrow();
+  // ... and the two legs' pictures decode as separate images, not one over the other.
+  const match = encodePreview(previewId('006'), jpeg());
+  const other = jpeg();
+  other[100] ^= 1;   // different pixels, same JPEG envelope
+  const ball = encodePreview(previewId('006', 100), other);
+  const ids = decodePreviews([...match, ...ball]).images.map(i => i.id).sort();
+  expect(ids).toEqual(['006', '106']);
 });

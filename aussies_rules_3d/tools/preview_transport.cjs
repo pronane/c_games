@@ -35,4 +35,18 @@ function decodePreviews(annotations) {
   }
   return { images, errors };
 }
-module.exports = { encodePreview, decodePreviews };
+/**
+ * The annotation id for a capture frame, given the leg's offset (#694).
+ *
+ * Two capture legs number their frames 000, 006, ... independently, and the
+ * transport keys a picture by id, so the second leg would silently replace the
+ * first. The offset is what keeps the match frames and the ball close-up frames
+ * apart in the same run.
+ */
+function previewId(frameId, offset = 0) {
+  if (!/^\d+$/.test(String(frameId))) throw new Error('Invalid preview frame id');
+  const n = Number(frameId) + Number(offset);
+  if (!Number.isInteger(n) || n < 0 || n > 999) throw new Error('Preview id out of range');
+  return String(n).padStart(3, '0');
+}
+module.exports = { encodePreview, decodePreviews, previewId };
