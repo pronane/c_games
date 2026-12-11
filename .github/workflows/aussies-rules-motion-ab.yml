@@ -261,14 +261,12 @@ jobs:
         if: always()
         working-directory: aussies_rules_3d
         run: |
-          # The close-up leg is numbered 000..030 like the match leg, so its
-          # previews are published with an id offset of 100: GAMEPLAY_PREVIEW_100
-          # ..130. Without it the second leg would overwrite the first, because
-          # the annotation transport keys a picture by its id.
-          for frame in build/motion-ab/ball/preview-*.jpg; do
-            [ -e "$frame" ] || continue
-            node tools/publish_preview.mjs --id-offset 100 "$frame"
-          done
+          # The close-up leg numbers its frames 000..030 like the match leg, so it
+          # publishes with an id offset of 100: GAMEPLAY_PREVIEW_100..118. Without
+          # it the second leg would replace the first, since the annotation
+          # transport keys a picture by id. The script reports what it published
+          # as an annotation, because a shell glob that matches nothing is silent.
+          node tools/publish_leg.mjs --id-offset 100 build/motion-ab/ball
       - name: Job summary
         working-directory: aussies_rules_3d
         if: always()
