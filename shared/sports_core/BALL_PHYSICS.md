@@ -148,8 +148,9 @@ and `key = value` diffs readably in review.
   angular velocity, so a curling ball is tuned by feel and not by rad/s. That is
   a decision of its own, and it needs footage to judge.
 - **Drag and bounce in the shipped Hurling file.** The sliotar still uses the
-  legacy flight (no drag, no bounce) pending #704; the shared model supports it
-  the day that issue is picked up.
+  legacy flight (no drag, no bounce). A physical candidate exists (§"The
+  sliotar", #704) and the model can fly it; nothing reads it yet, because
+  switching the hurling ball is an owner decision and needs the report below.
 - **Oval flight and tumble.** The model can fly one (`params/ball_aussie_oval.txt`,
   §"The oval", model v3), but the shipped Aussie ball is still the sphere in
   `params/ball_aussie.txt`: switching is a change to every bounce height, so it
@@ -426,7 +427,8 @@ whose only purpose is that they agree.
 ### Still open
 
 - Hurling still ships `restitution = 0`, `drag_quadratic = 0` and the constant
-  Magnus (Gaelic's decision does not travel to the sliotar; #704 owns that).
+  Magnus (Gaelic's decision does not travel to the sliotar). #704 has a
+  candidate — `params/ball_hurling_sliotar.txt` — and a report to judge it by.
 - The Aussie ground behaviour and the exact drop point were decided in favour of
   the shared model on 2026-11-29; §S3 records what that cost.
 - The oval's geometry is in the model (§"The oval", v3); what is left of #694 is
@@ -499,3 +501,77 @@ the two surfaces, plus one with the peel switched off so step 1a and the drag ca
 be read on their own. All three are reproduced exactly by the C, the Python
 transcription and the TypeScript port - the same three-way gate the sphere
 already had.
+
+## The sliotar: a physical candidate, and a report to judge it (#704)
+
+Hurling's ball is still the legacy flight: `params/ball_hurling.txt` is a small
+football with no air and no bounce. That is not a tuning choice, it is the model
+the game had before `sports_core`, and the honest fix is the same shape of change
+Gaelic got in S2 — a physical ball, a profile, and a measurement.
+
+What is in the model now is the **candidate**, not the shipped ball:
+
+- `sports_ball_shape_hurling()` — 110 g, 72 mm (regulation is 69–72 mm and
+  100–130 g, so this is a real sliotar at the big end of both), Cd 0.35, lift
+  slope 0.22.
+- `sports_ball_params_hurling_sliotar()` — the coefficients
+  `sports_ball_params_physical()` derives from that shape, plus a bounce:
+  e 0.45 on turf, 0.60 off the hard standing, 0.7 of the spin kept, minimum
+  bounce 0.5 m/s, roll decay 1.6.
+- `params/ball_hurling_sliotar.txt` — the same numbers as a data file, pinned
+  against the constructor by `ball_physics_tests --params`.
+
+**Cd 0.35 rather than 0.5.** A sliotar is a sphere with a prominent raised seam.
+The seam trips the boundary layer earlier than a smooth ball's critical Reynolds
+number of about 3.7 × 10^5; at the 40–70 m/s a struck sliotar sees (Re 1.9–3.4 ×
+10^5) it sits at and just past transition, where a seamed ball measures about 0.35
+instead of the 0.5 of a smooth subcritical sphere. That is an estimate from the
+seam's effect, not a wind-tunnel number for this ball — which is exactly why the
+report exists rather than an argument.
+
+### The report: `ball_physics_tests --hurling`
+
+Measured, 60 Hz, struck from 1.0 m, on turf:
+
+| strike | ball | touch_m | touch_s | apex_m | bounces | run_m | rest_s |
+|---|---|---|---|---|---|---|---|
+| 30 m/s, 20° | legacy | 62.01 | 2.20 | 6.37 | 0 | 62.01 | 2.20 |
+| 30 m/s, 20° | candidate | 47.34 | 2.05 | 5.65 | 4 | 63.59 | 3.62 |
+| 45 m/s, 20° | legacy | 136.01 | 3.22 | 13.09 | 0 | 136.01 | 3.22 |
+| 45 m/s, 20° | candidate | 82.76 | 2.80 | 10.10 | 4 | 105.21 | 4.78 |
+| 60 m/s, 20° | legacy | 239.61 | 4.25 | 22.49 | 0 | 239.61 | 4.25 |
+| 60 m/s, 20° | candidate | 115.08 | 3.40 | 14.91 | 5 | 141.71 | 5.82 |
+| 45 m/s, 35° | legacy | 195.98 | 5.32 | 34.99 | 0 | 195.98 | 5.32 |
+| 45 m/s, 35° | candidate | 99.78 | 4.33 | 23.69 | 5 | 122.76 | 7.30 |
+
+The far column is the point: the legacy sliotar is a vacuum ball, and a 60 m/s
+strike carrying 240 m is the model saying so. The candidate carries about half
+that, sits down in four or five bounces instead of never, and keeps rolling
+another 25 m. Whether that is the right hurling ball is a judgement about the
+game, not about the maths — which is why it stays a candidate until the owner
+takes the decision, the way S2 was taken for Gaelic.
+
+Vectors grew two cases (`sliotar_profile_grass`, `sliotar_profile_hard`) so the
+candidate is covered by the same three-way gate as everything else, and
+`sliotar_drag_and_spin` now derives its coefficients from
+`sports_ball_shape_hurling()` rather than an inline copy of the numbers.
+
+### What the renderer does with it (#694, part 2)
+
+The model can say what a ball's orientation is; the Aussie renderer now asks it
+rather than inventing a rate. `advanceTumble()` is exported from the TypeScript
+port as step 1a on its own, and `sharedBallVectors.spec.ts` recomputes every
+recorded `tumble` column through it, so the drawn orientation and the simulated
+one cannot drift.
+
+The drawn ball is a real Sherrin, so it is drawn with the Sherrin's numbers from
+`params/ball_aussie_oval.txt`: one turn per 4.5 m in flight (1.4 rad/m, the
+200-400 rpm a drop punt leaves the boot with) and, on the ground, one turn per
+circumference of the short axis it rolls on. Both replace constants that had been
+tuned to look busy - `(horiz/0.15)*0.45 + |vy|*0.7` capped at 28 rad/s, and
+`horiz/0.15` for the roll. The readability policy's 167 mm "minor diameter" came
+from the same place and is now the profile's 175 mm.
+
+The physics still runs the shipped sphere, which has no orientation at all. That
+is the one number that differs and it differs on purpose: switching the ball moves
+every bounce, drawing it moves nothing.

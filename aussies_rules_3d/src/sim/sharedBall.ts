@@ -102,6 +102,32 @@ function horizontalSpeed(state: SportsBallState): number {
 }
 
 /**
+ * Step 1a of the model, on its own: the orientation after `dt` at
+ * `horizontalSpeed`, for a ball that tumbles at `tumbleRate` radians per metre.
+ *
+ * Exported because the renderer needs the same rule. An oval turns once per so
+ * many metres travelled, so the rate a mesh is drawn at is a property of the ball
+ * and not of the frame rate - and having one function means the drawn orientation
+ * and the simulated one cannot drift apart.
+ *
+ * Wrapped by subtraction rather than a modulo, exactly as the C does, so this
+ * returns the same bits the model would.
+ */
+export function advanceTumble(
+  tumble: number, tumbleRate: number, horizontalSpeedMetresPerSecond: number, dt: number,
+): number {
+  let next = add(f(tumble), mul(mul(f(tumbleRate), f(horizontalSpeedMetresPerSecond)), f(dt)));
+  while (next >= TURN) next = sub(next, TURN);
+  while (next < 0) next = add(next, TURN);
+  return next;
+}
+
+/** The tumble rate of a ball rolling without slipping, radians per metre. */
+export function rollingTumbleRate(rollingRadiusMetres: number): number {
+  return f(1 / f(rollingRadiusMetres));
+}
+
+/**
  * One fixed step of the shared model. Mutates `ball`, as the C does.
  *
  * `rng01` is supplied by the caller: the model never draws its own randomness,
@@ -130,9 +156,7 @@ export function sportsBallStep(
   let area = 1;
   if (p.axisRatio > 1 && ball.inFlight) {
     const hs = horizontalSpeed(ball);
-    ball.tumble = add(ball.tumble, mul(mul(p.tumbleRate, hs), dt));
-    while (ball.tumble >= TURN) ball.tumble = sub(ball.tumble, TURN);
-    while (ball.tumble < 0) ball.tumble = add(ball.tumble, TURN);
+    ball.tumble = advanceTumble(ball.tumble, p.tumbleRate, hs, dt);
     const sn = f(Math.sin(ball.tumble));
     const cs = f(Math.cos(ball.tumble));
     area = sqrtf(add(mul(cs, cs), mul(mul(p.axisRatio, p.axisRatio), mul(sn, sn))));
