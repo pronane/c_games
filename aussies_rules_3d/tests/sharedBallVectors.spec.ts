@@ -18,6 +18,7 @@ import {
   SPORTS_BALL_MODEL_VERSION,
   SportsBallParams,
   SportsBallState,
+  advanceTumble,
   sportsBallStep,
 } from '../src/sim/sharedBall';
 
@@ -137,6 +138,32 @@ describe('shared ball model in TypeScript (#781 S3)', () => {
     // and the oval cases actually tumble and actually peel
     expect(cases.some((c) => (c.params.axis_ratio ?? 1) > 1 && (c.params.tumble_rate ?? 0) > 0)).toBe(true);
     expect(cases.some((c) => (c.params.point_bounce ?? 0) > 0)).toBe(true);
+  });
+
+  it('advances the drawn orientation with the same rule as the model (#694)', () => {
+    // The renderer calls `advanceTumble()` so a drawn oval turns once per so many
+    // metres rather than once per so many frames. That is only honest if the
+    // helper is the model's step 1a, so this recomputes every recorded tumble
+    // column from the helper alone.
+    const f = Math.fround;
+    const divergences: string[] = [];
+    for (const testCase of vectors.cases) {
+      const rate = f(testCase.params.tumble_rate ?? 0);
+      if (rate === 0) continue;
+      const dt = f(testCase.dt);
+      let tumble = f(testCase.initial[8] ?? 0);
+      testCase.frames.forEach((frame, index) => {
+        // the state the step started from, and its horizontal speed in binary32
+        const pre = index === 0 ? testCase.initial : testCase.frames[index - 1];
+        const hs = f(Math.sqrt(f(f(f(pre[3] * pre[3])) + f(f(pre[5] * pre[5])))));
+        tumble = advanceTumble(tumble, rate, hs, dt);
+        const want = f(frame[8]);
+        if (tumble !== want) {
+          divergences.push(`${testCase.name} frame ${index}: ${tumble} vs ${want}`);
+        }
+      });
+    }
+    expect(divergences.slice(0, 3)).toEqual([]);
   });
 
   it('uses the real Sherrin dimensions for the oval profile', () => {
