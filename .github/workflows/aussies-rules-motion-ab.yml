@@ -191,6 +191,16 @@ jobs:
             --timeout-ms 400000 --frames 24 --interval-ms 500 --settle-ms 8000 \
             --query 'ab=1&scenario=match&drive=manual&ballcam=1' \
             > build/motion-ab/ball/electron.log 2>&1 || echo "::warning::ball close-up capture failed"
+      - name: Report every capture leg's outcome as an annotation
+        if: always()
+        working-directory: aussies_rules_3d
+        run: |
+          # console.log and recording.json live in the artifact, which a reviewer
+          # may not be able to download; the annotations are always readable, so a
+          # leg that dies early says why there instead of silently missing frames.
+          for leg in original lod match ball; do
+            node tools/capture_outcome.mjs "build/motion-ab/$leg"
+          done
       - name: Assemble MP4s
         if: always()
         working-directory: aussies_rules_3d
