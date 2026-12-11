@@ -7,7 +7,9 @@ const args = process.argv.slice(2);
 // would otherwise overwrite leg one's frames (#694).
 const offsetIndex = args.indexOf('--id-offset');
 const idOffset = offsetIndex >= 0 ? Number(args[offsetIndex + 1]) : 0;
-const file = args.filter((a, i) => i !== offsetIndex && i !== offsetIndex + 1)[0];
+// The frame path is the one argument that is a .jpg; with --id-offset present its
+// value is a number and must not be mistaken for the file.
+const file = args.find(a => a.endsWith('.jpg'));
 try {
   if (!Number.isInteger(idOffset) || idOffset < 0) throw new Error('--id-offset must be a non-negative integer');
   const frameId = /^preview-(\d+)\.jpg$/.exec(path.basename(file ?? ''))?.[1];

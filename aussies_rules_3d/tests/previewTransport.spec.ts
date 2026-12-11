@@ -1,5 +1,9 @@
 import { it, expect } from 'vitest';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 const require = createRequire(import.meta.url);
 type Annotation = { title: string; message: string };
 const { encodePreview, decodePreviews, previewId } = require('../tools/preview_transport.cjs') as {
@@ -54,4 +58,20 @@ it('keeps a second capture leg from overwriting the first (#694)', () => {
   const ball = encodePreview(previewId('006', 100), other);
   const ids = decodePreviews([...match, ...ball]).images.map(i => i.id).sort();
   expect(ids).toEqual(['006', '106']);
+});
+it('publishes with and without --id-offset (the match leg has no offset)', () => {
+  // The publication script is the only caller, so exercise it as the workflow does:
+  // a plain invocation regressed once when the offset flag was added.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-'));
+  const jpegPath = path.join(dir, 'preview-006.jpg');
+  fs.writeFileSync(jpegPath, jpeg());
+  fs.writeFileSync(path.join(dir, 'state-006.json'), JSON.stringify({ tick: 750, phase: 'live', worldBall: [1, 1, 1] }));
+  const script = path.join(__dirname, '..', 'tools', 'publish_preview.mjs');
+  const plain = execFileSync('node', [script, jpegPath], { encoding: 'utf8' });
+  expect(plain).toContain('GAMEPLAY_PREVIEW_006_PART_0');
+  expect(plain).toContain('GAMEPLAY_STATE_006');
+  const offset = execFileSync('node', [script, '--id-offset', '100', jpegPath], { encoding: 'utf8' });
+  expect(offset).toContain('GAMEPLAY_PREVIEW_106_PART_0');
+  expect(offset).toContain('GAMEPLAY_STATE_106');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
