@@ -233,40 +233,41 @@ jobs:
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/capture_review.mjs build/motion-ab/match
+      # A check run holds 50 annotations in total, and each preview costs about
+      # five of them, so the close-up publishes first: if this job runs out of
+      # annotation budget it is the match tail that loses frames, not the ball.
+      # The close-up leg numbers its frames 000..018 like the match leg, so it
+      # publishes with an id offset of 100: GAMEPLAY_PREVIEW_100..118. Without it
+      # the second leg would replace the first, because the transport keys a
+      # picture by its id.
+      - name: Publish ball close-up 000
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-000.jpg
+      - name: Publish ball close-up 006
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-006.jpg
+      - name: Publish ball close-up 012
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-012.jpg
+      - name: Publish ball close-up 018
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-018.jpg
       - name: Publish integrity-checked gameplay preview 000
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/publish_preview.mjs build/motion-ab/match/preview-000.jpg
-      - name: Publish integrity-checked gameplay preview 006
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs build/motion-ab/match/preview-006.jpg
       - name: Publish integrity-checked gameplay preview 012
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/publish_preview.mjs build/motion-ab/match/preview-012.jpg
-      - name: Publish integrity-checked gameplay preview 018
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs build/motion-ab/match/preview-018.jpg
       - name: Publish integrity-checked gameplay preview 024
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/publish_preview.mjs build/motion-ab/match/preview-024.jpg
-      - name: Publish integrity-checked gameplay preview 030
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs build/motion-ab/match/preview-030.jpg
-      - name: Publish ball close-up frames (#694)
-        if: always()
-        working-directory: aussies_rules_3d
-        run: |
-          # The close-up leg numbers its frames 000..030 like the match leg, so it
-          # publishes with an id offset of 100: GAMEPLAY_PREVIEW_100..118. Without
-          # it the second leg would replace the first, since the annotation
-          # transport keys a picture by id. The script reports what it published
-          # as an annotation, because a shell glob that matches nothing is silent.
-          node tools/publish_leg.mjs --id-offset 100 build/motion-ab/ball
       - name: Job summary
         working-directory: aussies_rules_3d
         if: always()

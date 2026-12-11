@@ -75,19 +75,3 @@ it('publishes with and without --id-offset (the match leg has no offset)', () =>
   expect(offset).toContain('GAMEPLAY_STATE_106');
   fs.rmSync(dir, { recursive: true, force: true });
 });
-it('publishes a whole leg and reports what it published', () => {
-  // The workflow's shell glob was silent when it matched nothing, so the leg
-  // publication says its count in an annotation instead.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-'));
-  for (const frame of ['000', '006']) fs.writeFileSync(path.join(dir, `preview-${frame}.jpg`), jpeg());
-  const script = path.join(__dirname, '..', 'tools', 'publish_leg.mjs');
-  const out = execFileSync('node', [script, '--id-offset', '100', dir], { encoding: 'utf8' });
-  expect(out).toContain('GAMEPLAY_PREVIEW_100_PART_0');
-  expect(out).toContain('GAMEPLAY_PREVIEW_106_PART_0');
-  expect(out).toMatch(/title=CAPTURE_PUBLISH_leg-\w+::\{"published":2,"ids":\["100","106"\]/);
-  // An empty leg reports zero rather than exiting silently.
-  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-'));
-  expect(execFileSync('node', [script, empty], { encoding: 'utf8' })).toContain('"published":0');
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.rmSync(empty, { recursive: true, force: true });
-});

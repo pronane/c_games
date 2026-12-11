@@ -32,4 +32,14 @@ GitHub run `45385258534` (PR) and run `45386185166` (post-merge) had successful 
 
 Detailed logs/video could not be fetched in this environment: GitHub redirected downloads to an artifact host outside the available network access. No captured video has been visually reviewed here, and the cause of the framing-check failure is not yet confirmed.
 
+**The annotation channel has a hard budget too: 50 annotations per check run.** Each
+preview costs about five of them (a state notice and four to five base64 parts), so a
+job can carry roughly eight pictures in total, shared with every other diagnostic the
+workflow emits. Exceeding it does not error — the extra annotations are silently
+dropped, which looks exactly like a publication step that matched no files. Measured
+on runs `150021112150` / `150027976459` / `150045565616`, all exactly 50. That is why
+the close-up publishes before the match previews and why the match leg now publishes
+three frames instead of six: what gets dropped should be the tail of the older
+evidence, not the ball.
+
 **That constraint is permanent for an agent without egress to the artifact host, not a repo defect** — the download 302s to `*.blob.core.windows.net`. The route that does work is the check-run annotation transport (`tools/preview_transport.cjs`): it carries JPEGs through annotations, which are served by `api.github.com`, and the ball close-up leg above is published that way so the ball itself is reviewable without an artifact download. Preview frames are still 10 KB each, so they are evidence for "is the ball centred, is it an oval, is it turning", not for grain, shading or 60 fps feel. The new match leg and diagnostics need a fresh workflow run after these changes are pushed; no success is claimed in advance.
