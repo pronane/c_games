@@ -1,7 +1,8 @@
-"""Sprite Forge Studio - Gaelic tab.
+"""Sprite Forge Studio - Gaelic / Meshy tab.
 
-The same commands as `forge.py gaelic-fit` and `forge.py gaelic-clip`, with the preview image
-beside the form. Nothing here writes the shipped player.
+The same commands as `forge.py gaelic-fit`, `forge.py gaelic-clip` and
+`forge.py meshy ingest-pack`. Ingest calls `sforge.meshy_ingest.ingest_pack`, the same function
+as the command. Fit and merge write scratch files only; ingest installs a pack into the library.
 """
 from __future__ import annotations
 import os, sys, threading
@@ -21,7 +22,8 @@ class GaelicTab:
         self.source = tk.StringVar()
         self.name = tk.StringVar(value="bounce")
         self.clip_out = tk.StringVar(value="/tmp/gf_clip")
-        self.status = tk.StringVar(value="Scratch output only. The shipped player is not modified.")
+        self.pack_dir = tk.StringVar()
+        self.status = tk.StringVar(value="Fit and merge write scratch files. Ingest installs a Meshy pack into the library.")
         self._photo = None
         self._busy = False
         self._ui()
@@ -53,9 +55,16 @@ class GaelicTab:
         ttk.Button(bf, text="Check player", command=self.check).pack(side=tk.LEFT, padx=(0, 4))
         ttk.Button(bf, text="Merge clip", command=self.merge).pack(side=tk.LEFT)
 
-        ttk.Label(left, textvariable=self.status, wraplength=420, foreground="#333").grid(row=14, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Separator(left, orient=tk.HORIZONTAL).grid(row=14, column=0, columnspan=3, sticky="we", pady=8)
+        ttk.Label(left, text="Ingest a Meshy pack", font=("Segoe UI", 11, "bold")).grid(row=15, column=0, columnspan=3, sticky="w")
+        self._row(left, 16, "Pack directory", self.pack_dir, lambda: self._browse_dir(self.pack_dir))
+        ttk.Button(left, text="Ingest Meshy pack", command=self.ingest).grid(row=17, column=1, sticky="w", pady=4)
+        ttk.Label(left, text="Same function as: python forge.py meshy ingest-pack PACK_DIR",
+                  foreground="#555").grid(row=18, column=0, columnspan=3, sticky="w")
+
+        ttk.Label(left, textvariable=self.status, wraplength=420, foreground="#333").grid(row=19, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self.log = tk.Text(left, width=62, height=12, wrap="word")
-        self.log.grid(row=15, column=0, columnspan=3, sticky="we", pady=6)
+        self.log.grid(row=20, column=0, columnspan=3, sticky="we", pady=6)
 
         ttk.Label(right, text="Preview", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         self.view = ttk.Label(right)
@@ -157,3 +166,36 @@ class GaelicTab:
         self._run(["gaelic-clip", "merge", self.player.get(), self.clip.get(),
                    "--source", self.source.get(), "--name", self.name.get(),
                    "--out", self.clip_out.get(), "--provenance", "unspecified"])
+
+    def ingest(self):
+        """Install the chosen pack. Calls meshy_ingest.ingest_pack, not a second copy of the steps."""
+        pack = self.pack_dir.get().strip()
+        if not pack or not os.path.isdir(pack):
+            messagebox.showerror("Meshy ingest", "Choose the unpacked Meshy pack directory (it contains MANIFEST.json).")
+            return
+        if self._busy:
+            self.status.set("Already running.")
+            return
+        self._busy = True
+        self.status.set("Ingesting…")
+        self.log.delete("1.0", tk.END)
+
+        def work():
+            from .meshy_ingest import ingest_pack
+            lines = []
+            image = None
+            try:
+                report = ingest_pack(pack, log=lines.append)
+                text = "\n".join(lines)
+                code = 0
+                image = report.get("preview")
+                fails = report.get("motion_failures") or []
+                if fails:
+                    text += "\nMotion check failed (not wired): %s" % ", ".join(fails)
+            except SystemExit as e:
+                text, code = str(e), 1
+            except Exception as e:
+                text, code = str(e), 1
+            self.root.after(0, lambda: self._done(text, code, image))
+
+        threading.Thread(target=work, daemon=True).start()

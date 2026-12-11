@@ -139,6 +139,16 @@
   "sprint": {
    "reuse": "mz_aussie_sprint",
    "why": "a straight flat-out sprint, the same for every field sport"
+  },
+  "rise_from_slide": {
+   "duration": 3.0,
+   "loop": false,
+   "prompt": "A Gaelic football player kneeling on both knees on the grass, holding the ball against the chest with both hands, plants the right foot forward and pushes up quickly to standing, then breaks into a jog forward still holding the ball at the chest."
+  },
+  "shoulder_barge": {
+   "duration": 2.5,
+   "loop": false,
+   "prompt": "A Gaelic football player jogging beside an opponent leans in and makes a fair side-on shoulder-to-shoulder charge: elbows tucked in, arms close to the body, drives the left shoulder into the opponent's shoulder with one foot on the ground, then regains balance and keeps running."
   }
  }
 }

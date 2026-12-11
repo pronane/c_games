@@ -10,6 +10,9 @@
     forge.py meshy retexture --part jersey,shorts,socks,boots,skin --identity v0,v1 --dry-run
     forge.py meshy prop --name boot --dry-run           # a rigid prop from Text to 3D (#546), refit by lookprops
                                                         Meshy Retexture on our own meshes and UVs (#546)
+    forge.py meshy ingest-pack PACK_DIR                 # install an unpacked Meshy pack (no credits):
+                                                        # hero ref, props, Gaelic textures, motions.
+                                                        # The Studio Gaelic / Meshy tab calls the same ingest_pack.
 
 A catalogue (game_packs/meshy/<sport>_full.json) is a prompt file with "base" (the core pack it extends),
 "also_packs" (core packs that should prefer the same clips) and per-move "category", "library" (fallback) and timing.
@@ -441,6 +444,11 @@ def main(argv=None, client=None):
     pp.add_argument("--dry-run", action="store_true")
     pp.add_argument("--max-credits", type=int)
     pp.add_argument("--force", action="store_true")
+    ig = sub.add_parser("ingest-pack", help="install an unpacked Meshy pack (hero, props, Gaelic textures, motions)")
+    ig.add_argument("pack_dir", help="directory that contains MANIFEST.json")
+    ig.add_argument("--root", help="Sprite Forge directory to write into (default: this install)")
+    ig.add_argument("--no-wire", action="store_true", help="do not add passing clips to Gaelic prefer lists")
+    ig.add_argument("--previews", help="directory for the QA images (default: <root>/previews/meshy_ingest)")
     lb = sub.add_parser("library", help="Meshy's preset animations (free)")
     lb.add_argument("--search")
     rt = sub.add_parser("retexture", help="Meshy Retexture on Sprite Forge's own meshes (#546): PBR maps, original UVs")
@@ -488,6 +496,10 @@ def main(argv=None, client=None):
             return run_retexture(a, client)
         if a.cmd == "prop":
             return run_prop(a, client)
+        if a.cmd == "ingest-pack":
+            from .meshy_ingest import ingest_pack
+            ingest_pack(a.pack_dir, root=a.root, wire=not a.no_wire, previews=a.previews)
+            return 0
         if a.cmd == "pack":
             build_full_pack(load_prompts(a.pack, a.prompts or PROMPTS), a.packs_dir)
             return 0

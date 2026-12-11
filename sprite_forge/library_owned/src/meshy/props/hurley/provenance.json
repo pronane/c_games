@@ -1,0 +1,134 @@
+{
+ "prop": "hurley",
+ "issue": "#701",
+ "binds_to": [
+  "hand_r"
+ ],
+ "task_id": "01a2669e-b819-730b-acc4-2587eb3d244b",
+ "consumed_credits": 30,
+ "prompt": "A traditional Irish hurley (cam\u00e1n) made of ash wood, lying flat, about 90 cm long: a long slim handle with a rubber-taped grip at the top end, curving into a wide flat oval blade (the bas) at the bottom, the bas reinforced with a thin metal band riveted around its edge, visible wood grain. Clean simple sports stick, plain, no text, no markings.",
+ "texture_prompt": "Traditional ash hurley: pale natural ash wood with clear straight grain and a light satin varnish, black rubber grip tape wound around the top of the handle, a thin dull silver metal band riveted around the edge of the bas. Plain, no text, no markings.",
+ "files": {
+  "model": "model.glb",
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "scale": {
+  "original_extents_m": [
+   1.903876,
+   0.116927,
+   0.379939
+  ],
+  "original_longest_m": 1.903876,
+  "centre_m": [
+   -0.000468,
+   -0.001655,
+   -0.000632
+  ],
+  "target_m": 0.9,
+  "factor": 0.47272,
+  "rescaled_extents_m": [
+   0.9,
+   0.055274,
+   0.179605
+  ],
+  "rescaled_longest_m": 0.9
+ },
+ "source_provenance_sha256": "cea25582b6880d5876376f57ab6d5723e501aa6fe47e25b77858a379f8df8ec8",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Text to 3D on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+ },
+ "source": {
+  "item": "hurley",
+  "issue": "#701",
+  "category": "prop",
+  "dir": "props/hurley",
+  "binds_to": [
+   "hand_r"
+  ],
+  "tasks": [
+   {
+    "step": "preview",
+    "tool": "meshy_text_to_3d",
+    "model": "latest (meshy-7.1)",
+    "task_id": "01a2669d-3920-7745-83e0-a7236304f7f5",
+    "params": {
+     "should_remesh": true,
+     "topology": "triangle",
+     "target_polycount": 6000,
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "prompt": "A traditional Irish hurley (cam\u00e1n) made of ash wood, lying flat, about 90 cm long: a long slim handle with a rubber-taped grip at the top end, curving into a wide flat oval blade (the bas) at the bottom, the bas reinforced with a thin metal band riveted around its edge, visible wood grain. Clean simple sports stick, plain, no text, no markings.",
+    "credits": 20
+   },
+   {
+    "step": "refine",
+    "tool": "meshy_text_to_3d_refine",
+    "model": "inherits preview (meshy-7.1)",
+    "task_id": "01a2669e-b819-730b-acc4-2587eb3d244b",
+    "params": {
+     "enable_pbr": true,
+     "texture_resolution": "2k"
+    },
+    "texture_prompt": "Traditional ash hurley: pale natural ash wood with clear straight grain and a light satin varnish, black rubber grip tape wound around the top of the handle, a thin dull silver metal band riveted around the edge of the bas. Plain, no text, no markings.",
+    "credits": 10
+   }
+  ],
+  "credits": 30,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/props/hurley/preview.png",
+  "notes": "Model is ~1.9 units long; rescale to 0.9 m. Bas is ~0.38 wide (20% of length) and ~3.5% thick; Meshy preview is edge-on.",
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/props/hurley/model.glb",
+    "bytes": 6816852,
+    "sha256": "19cc820471894132e2bf3fb43d7bad8fca3e94d868e99132c3bac378ac949672"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurley/preview.png",
+    "bytes": 68765,
+    "sha256": "4ff101c03642edbf36624094cbe2341175eaf05fbc5c25a8de091bd1d008edaa"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurley/model_textures/base_color.png",
+    "bytes": 4774402,
+    "sha256": "1dab55d490a0b0ce6fa7f92796ad8cc041a8dd7404433dd579ef41544d95445c"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurley/model_textures/metallic.png",
+    "bytes": 216597,
+    "sha256": "bef7cf208746134c493ed8d6ce0f6b33c8b11cf2047b47aa22f9a97a632d2b32"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurley/model_textures/normal.png",
+    "bytes": 4052624,
+    "sha256": "e17b1095971b2f7e3247e9c4339ab0bf901eeaaffd7febf4eea8d9882917bdbf"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurley/model_textures/roughness.png",
+    "bytes": 711138,
+    "sha256": "a606468af231fa01b5ea7c80f1fc50880b62e82f899fe4bccda412f5c4c52763"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ }
+}

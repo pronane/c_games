@@ -201,6 +201,26 @@ pushed the web budget.
   * `check_asset_budgets.py --per-identity` gates the model, web file and clips in CI. A squad file caps LOD0
     triangles per identity; the whole-scene caps are for the rendered frames.
 
+## Meshy pack ingest (#725, #829, #701, #645)
+
+`forge.py meshy ingest-pack PACK_DIR` installs an unpacked Meshy pack. It does not call the API.
+The Studio **Gaelic / Meshy** tab button **Ingest Meshy pack** calls the same function,
+`sforge.meshy_ingest.ingest_pack`. `forge.py help meshy` prints the same command.
+
+```bash
+python3 forge.py meshy ingest-pack /path/to/meshy_pack
+```
+
+* Hero reference (not an in-game body): `library_owned/src/meshy/hero_ref/gaelic/`.
+* Rigid props: `library_owned/src/meshy/props/`. Hurley is rescaled to 0.9 m and the sliotar to 70 mm.
+* Gaelic kit and skin maps: `library_owned/src/meshy/textures_gaelic/` (broadcast 4096, laptop 2048).
+  Soccer maps under `textures/` are left as they are. Shorts and socks are remapped with
+  `uv_atlas = uv / scale + offset`. The jersey base colour is desaturated. Skin keeps normal and
+  roughness and masks the head out of the base colour. Boots keep the unwrapped mesh
+  (`boots/unwrapped.glb`) because the atlas UVs are a degenerate strip.
+* Motions: raw BVH in `motion_library_owned/src/meshy/gaelic/`. A clip is imported onto the shared
+  skeleton only when `check_motion` passes, and then added to the Gaelic prefer lists.
+
 ## New in v11.46: the FC 25 player look - Meshy surface maps, hair cards, Meshy boots, budgets and look QA (#546)
 
 Owner review of the close-ups said the players looked blotchy, with frazzled edges. The squad GLB had no normal maps,

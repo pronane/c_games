@@ -1,0 +1,37 @@
+{
+ "clip": "mz_gaelic_rise_from_slide",
+ "move": "rise_from_slide",
+ "status": "pass",
+ "checks": [
+  {
+   "area": "length",
+   "ok": true,
+   "text": "2.97 s, 90 keys"
+  },
+  {
+   "area": "size",
+   "ok": true,
+   "text": "feet to head 1.70 m"
+  },
+  {
+   "area": "floor",
+   "ok": true,
+   "text": "lowest ankle 0.10 m, lowest joint 0.10 m"
+  },
+  {
+   "area": "pops",
+   "ok": true,
+   "text": "fastest hips 0.8 m/s, hand/foot 3.5 m/s"
+  },
+  {
+   "area": "facing",
+   "ok": true,
+   "text": "faces -0 degrees on average"
+  },
+  {
+   "area": "move",
+   "ok": true,
+   "text": "get up: hips 0.42 -> 0.86 m, head above the hips at the end: True"
+  }
+ ]
+}

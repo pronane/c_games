@@ -1,0 +1,293 @@
+{
+ "ok": true,
+ "pack": "meshy_pack_2026-12-11",
+ "licence": "LicenseRef-Owned-Meshy",
+ "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+ "hero": {
+  "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/hero_ref/gaelic",
+  "credits": 39
+ },
+ "props": {
+  "gaelic_gloves": {
+   "scale": null,
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/props/gaelic_gloves"
+  },
+  "shin_guards": {
+   "scale": null,
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/props/shin_guards"
+  },
+  "hurling_helmet": {
+   "scale": null,
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/props/hurling_helmet"
+  },
+  "hurley": {
+   "scale": {
+    "original_extents_m": [
+     1.903876,
+     0.116927,
+     0.379939
+    ],
+    "original_longest_m": 1.903876,
+    "centre_m": [
+     -0.000468,
+     -0.001655,
+     -0.000632
+    ],
+    "target_m": 0.9,
+    "factor": 0.47272,
+    "rescaled_extents_m": [
+     0.9,
+     0.055274,
+     0.179605
+    ],
+    "rescaled_longest_m": 0.9
+   },
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/props/hurley"
+  },
+  "sliotar": {
+   "scale": {
+    "original_extents_m": [
+     1.881834,
+     1.906223,
+     1.881197
+    ],
+    "original_longest_m": 1.906223,
+    "centre_m": [
+     -0.002169,
+     -0.000523,
+     -0.000581
+    ],
+    "target_m": 0.07,
+    "factor": 0.036722,
+    "rescaled_extents_m": [
+     0.069104,
+     0.07,
+     0.069081
+    ],
+    "rescaled_longest_m": 0.07
+   },
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/props/sliotar"
+  }
+ },
+ "textures": {
+  "jersey": {
+   "part": "jersey",
+   "source_sha256": {
+    "base_color": "36bde975c2e651a5815b13cf511e5d300b265b62790cb34e71b2c23f99ef3785",
+    "normal": "c24f142687dcb663cb678ee488866ba3e6c8141d878317713bb4daf086a067af",
+    "roughness": "aa696ffb9e4b407bc45136524045eac4c89f70c8d05a99a53133f59e49ace9c5",
+    "metallic": "b62b555645b513e692b61be9314944dbf7f278eed74a58a66b137b2b230f0958"
+   },
+   "jersey_desaturation": {
+    "max_channel_delta_before": 40,
+    "max_channel_delta_after": 0
+   },
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/textures_gaelic/jersey"
+  },
+  "shorts": {
+   "part": "shorts",
+   "source_sha256": {
+    "base_color": "ab115a8940a628eb481ed072ad0dae0eb5de4dd91fc0ea09b2388f8a7d699747",
+    "normal": "4a983327b85416d3247bd470e71d873ad024e9191b23ef76ad6c8e76dc5dba59",
+    "roughness": "830bdfddfd16f2c9e97e7194cd3067555455a29513db66f58a03b0c4c4d6ea93",
+    "metallic": "bf1addb876010d29cef2a8e68d10e092bf40a6fd8fec4d3872b7632aa4a353fe"
+   },
+   "uv_remap": {
+    "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+    "offset": [
+     0.5516177792938388,
+     0.4583127875717319
+    ],
+    "scale": 3.6479847776464283,
+    "fills": {
+     "base_color": [
+      210,
+      210,
+      210
+     ],
+     "normal": [
+      128,
+      128,
+      255
+     ],
+     "roughness": 170,
+     "metallic": 0
+    }
+   },
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/textures_gaelic/shorts"
+  },
+  "socks": {
+   "part": "socks",
+   "source_sha256": {
+    "base_color": "604ff0ea74c59b9f9dd46e9ae51d361f863c56bf7747df00417b766a79bd1e49",
+    "normal": "b8175250e8b054f0bbb45de1e5274f3a25b4133a24ec7131571623a68f2e8fe0",
+    "roughness": "308d2be953fb8ba44fd88d0e598fc558770bcb1b0f47a2fc3baec82c49a8087f",
+    "metallic": "63dc1e78450d18039e0093dcc06e21544b4e3e58e0bbda8f047c4b4fb024bce1"
+   },
+   "uv_remap": {
+    "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+    "offset": [
+     0.02450778555809235,
+     0.7340237669342634
+    ],
+    "scale": 3.3861410738881412,
+    "fills": {
+     "base_color": [
+      210,
+      210,
+      210
+     ],
+     "normal": [
+      128,
+      128,
+      255
+     ],
+     "roughness": 170,
+     "metallic": 0
+    }
+   },
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/textures_gaelic/socks"
+  },
+  "boots": {
+   "part": "boots",
+   "source_sha256": {
+    "base_color": "61fb93fc0f3fdbc1e7568e5a1d31242f19e9063dad60e7e205bcecaa17de1821",
+    "normal": "b59f2b7c6e6f0faffc5de2363735f96cdfc5646b303a6fa20bf64a35a24b14d3",
+    "roughness": "311b9c64e8f2c0eecb28ca236b7295c94c126c72b654f252719184bee9794add",
+    "metallic": "84c5ef457c4813622b12ac0d601eaccc3ac03fc95d9ae03e34eb706810c8df72"
+   },
+   "boots": {
+    "decision": "unwrapped_mesh",
+    "original_atlas_uv_area": 0.0022096489552141385,
+    "unwrapped_uv_area": 0.6765663895529798,
+    "note": "Original atlas UVs are a degenerate strip, so Meshy unwrapped the boots (enable_original_uv false). Painting that back onto the strip cannot hold a boot. unwrapped.glb carries the new UVs; the maps are in that UV space."
+   },
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/textures_gaelic/boots"
+  },
+  "skin": {
+   "part": "skin",
+   "source_sha256": {
+    "base_color": "f77084bffe4da43541cac89f8a7c5d69750940c2f3e4645cd7c9ee5944c1a506",
+    "normal": "bf86c841f224710fbdf72ee900e8e8068c9362c2eace2e4b47b7fc2d062ef8b7",
+    "roughness": "71555b62e07dde43dacb20bb8b2f877f6bdf0bcd81d057f00683205550ab261d",
+    "metallic": "620abf3119f2634459246c2ad529b04efde6abc7346cd783201aa9ff493e621b"
+   },
+   "skin": {
+    "below_neck_only": true,
+    "keep": [
+     "normal",
+     "roughness"
+    ],
+    "neck_cut_y": 1.4102,
+    "head_vertices": 4787,
+    "head_triangles": 9176,
+    "masked_maps": [
+     "base_color",
+     "metallic"
+    ],
+    "base_fill": [
+     213,
+     147,
+     110
+    ]
+   },
+   "dir": "/agent/repos/c_games/sprite_forge/library_owned/src/meshy/textures_gaelic/skin/v0"
+  }
+ },
+ "motions": [
+  {
+   "move": "knee_slide_catch",
+   "clip": "mz_gaelic_knee_slide_catch",
+   "status": "fail",
+   "problems": [
+    "move: catch: both hands up, in front or overhead, for 0 frames"
+   ],
+   "checks": [
+    {
+     "area": "check",
+     "ok": false,
+     "text": "move: catch: both hands up, in front or overhead, for 0 frames"
+    }
+   ]
+  },
+  {
+   "move": "rise_from_slide",
+   "clip": "mz_gaelic_rise_from_slide",
+   "status": "pass",
+   "problems": [],
+   "checks": [
+    {
+     "area": "length",
+     "ok": true,
+     "text": "2.97 s, 90 keys"
+    },
+    {
+     "area": "size",
+     "ok": true,
+     "text": "feet to head 1.70 m"
+    },
+    {
+     "area": "floor",
+     "ok": true,
+     "text": "lowest ankle 0.10 m, lowest joint 0.10 m"
+    },
+    {
+     "area": "pops",
+     "ok": true,
+     "text": "fastest hips 0.8 m/s, hand/foot 3.5 m/s"
+    },
+    {
+     "area": "facing",
+     "ok": true,
+     "text": "faces -0 degrees on average"
+    },
+    {
+     "area": "move",
+     "ok": true,
+     "text": "get up: hips 0.42 -> 0.86 m, head above the hips at the end: True"
+    }
+   ]
+  },
+  {
+   "move": "shoulder_barge",
+   "clip": "mz_gaelic_shoulder_barge",
+   "status": "pass",
+   "problems": [],
+   "checks": [
+    {
+     "area": "length",
+     "ok": true,
+     "text": "2.47 s, 75 keys"
+    },
+    {
+     "area": "size",
+     "ok": true,
+     "text": "feet to head 1.70 m"
+    },
+    {
+     "area": "floor",
+     "ok": true,
+     "text": "lowest ankle 0.09 m, lowest joint 0.09 m"
+    },
+    {
+     "area": "pops",
+     "ok": true,
+     "text": "fastest hips 2.2 m/s, hand/foot 6.4 m/s"
+    },
+    {
+     "area": "facing",
+     "ok": true,
+     "text": "faces +0 degrees on average"
+    }
+   ]
+  }
+ ],
+ "previews": {
+  "jersey_before_after": "/agent/repos/c_games/sprite_forge/previews/meshy_ingest/jersey_before_after.png",
+  "contact_sheet": "/agent/repos/c_games/sprite_forge/previews/meshy_ingest/texture_contact_sheet.png",
+  "prop_scales": "/agent/repos/c_games/sprite_forge/previews/meshy_ingest/prop_scale_summary.png"
+ },
+ "motion_failures": [
+  "knee_slide_catch"
+ ]
+}
