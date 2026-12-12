@@ -147,14 +147,15 @@ KIT_PARTS = ("jersey", "shorts", "socks", "boots")
 KIT_COLOR = {"jersey": [1, 1, 1], "shorts": [1, 1, 1], "socks": [1, 1, 1], "boots": [1, 1, 1]}
 
 
-def realistic_parts(rig_json, arena_heads, variants=REALISTIC_VARIANTS, log=print):
+def realistic_parts(rig_json, arena_heads, variants=REALISTIC_VARIANTS, log=print, src=None):
     """-> (parts, materials, images, height): every mesh part of each identity, skinned to Arena's bones."""
     import io
     from PIL import Image
     from sforge.glbpack import read_glb, _acc_bytes
     from sforge.bindconform import conform_to_bind as _conform
-    j, buf = read_glb(REALISTIC_SRC)
-    sk = FB.Skeleton.from_glb(REALISTIC_SRC)
+    src = src or REALISTIC_SRC                 # another squad GLB: Sprite Forge synth_squad's synthetic people (#736)
+    j, buf = read_glb(src)
+    sk = FB.Skeleton.from_glb(src)
     skin_names = [j["nodes"][i]["name"] for i in j["skins"][0]["joints"]]
     to_sk = np.array([sk.names.index(n) for n in skin_names], int)
     flip_z = float(sk.p("ball_l")[2] - sk.p("foot_l")[2]) < 0

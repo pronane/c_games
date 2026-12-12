@@ -28,3 +28,61 @@ Rebuilding just `gaelic_squad.py` uses the source template and will not
 reproduce the 65 appended clips. `tools/add_meshy_clips.py` and the Sprite Forge
 catalogues generate them; consult the source records and licence statement
 before redistributing.
+
+## AAA High-Poly & PBR Rebuild (`#690`)
+
+`gaelic_player.glb` and `gaelic_player.parts` were rebuilt using
+`aussies_rules_3d/tools/build_aaa_players.py --sport gaa` while preserving the
+exact 52-joint MakeHuman skeleton, all 97 animation clips (32 original + 65
+`LicenseRef-Owned-Meshy` clips), `v0_`..`v8_` identities, and MakeHuman kit UV
+layout (`kit_home.png`..`kit_umpire.png`, `kit_normal.png`, `kit_rough_ao.png`):
+
+- **Geometry**: Full 26,754-tri MakeHuman body topology restored from
+  `assets/source/makehuman_template.glb`, hidden torso/pelvis/foot triangles
+  culled, Red-Green adaptive curved Loop subdivision applied to coarse limbs
+  and garments (`~42k` tris per look, within `45k` LOD0 budget), tailored
+  short-sleeve athletic jersey + clean level shorts hem (`< 5 mm` L/R symmetry),
+  and real 3D `LicenseRef-Owned-Meshy` laced studded boots
+  (`sprite_forge/library_owned/src/meshy/props/boot/model.glb`).
+- **Surface & Hair/Skin**: 2K `LicenseRef-Owned-Meshy` skin pores/veins/creases
+  (`sprite_forge/library_owned/src/meshy/textures/skin/v0/`) transferred across
+  `v0`..`v8` with 3D-projected groomed stubble/beards, alpha-bled lashes/brows,
+  and dense sculpted strand hair cards (`88` meshes total in `gaelic_player.parts`).
+
+## Photogrammetry-Grade Micro-Structure (#690 follow-up, sforge.photoscan v12)
+
+- **Skin**: polygonal micro-plate relief with pores at plate junctions, oriented
+  micro-wrinkle runs, cavity AO baked into the shared ORM, sebum-aware roughness
+  (crevices glossier, crests matte), per-identity hemoglobin mottle and faint
+  lentigines in every 2K albedo. Deterministic seeds; regenerate with
+  `aussies_rules_3d/tools/build_aaa_players.py --sport gaa`.
+- **Cloth**: the kit parts now carry their skin-tight source's MakeHuman-layout
+  UVs again, so the raylib shader's `kit_*.png` + `kit_normal.png` +
+  `kit_rough_ao.png` sampling works per-texel (it collapsed to a single texel
+  while the UVs were lost). Thread-level scanned weave (knit jersey, twill
+  shorts, ribbed socks) is blended into those runtime maps by
+  `Gaelic_Football_3d/tools/kit_scan_maps.py` (2.84 MB of 4 MB budget).
+
+## Team kit template repaint (owner-supplied white & red kit)
+
+The owner's Meshy reference stills show a white jersey with red trim, red shorts and
+white socks with a red band. The runtime never samples the GLB's own `kit` atlas: the
+character shader swaps in `assets/textures/kit_home.png`, and `applyCountyKit()` in
+`src/main.c` recolours just two regions of that template (blue-dominant texels take the
+county primary, yellow-dominant texels take the county trim). The shorts UV islands sat
+on plain white texels, so every county wore white shorts regardless of its palette, and
+the template's primary region was dark enough that a white primary rendered mid-grey.
+
+`tools/repaint_kit_template.py` fixes both in the template, with no shader or mesh change:
+
+- the `v*_shorts` UV islands (76,910 texels, no overlap with the jersey islands) are
+  repainted with the template's own trim yellow, so shorts follow the county trim:
+  white shirt with red shorts for a white-and-red palette, navy with gold shorts for
+  North Coast, and so on;
+- the primary region is rebalanced so its median luminance is 1.0 instead of 0.52,
+  which keeps the baked shading but lets a bright palette entry render as itself.
+
+North Coast (the default home county) is now white & red, and the default away county
+is River County (royal & white) so the two kits stay distinct. The county crest for
+county 0 is red on white to match. Run `python3 tools/repaint_kit_template.py --check`
+to verify coverage; it is idempotent.

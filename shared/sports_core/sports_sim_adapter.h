@@ -5,8 +5,12 @@
 #include <stddef.h>
 
 /*
- * Portable fixed-step simulation, validation, hashing & snapshot serialization (#283, #284, #286, #310).
+ * Portable fixed-step simulation, validation, hashing & snapshot serialization (#283, #284, #286, #310, #822).
  * Contains zero rendering / raylib dependencies.
+ *
+ * The match tick is SPORTS_FIXED_DT (60 Hz). sports_sim_frame() is the policy
+ * entry: at most SPORTS_MAX_CATCHUP_STEPS ticks per frame, leftover time dropped,
+ * pause discards the frame delta. See FIXED_STEP.md.
  */
 
 #define SPORTS_MAX_SNAPSHOT_PLAYERS 32
@@ -61,9 +65,23 @@ typedef struct SportsSimSnapshot {
     SportsPlayerSnapshot players[SPORTS_MAX_SNAPSHOT_PLAYERS];
 } SportsSimSnapshot;
 
+typedef struct SportsStepReport {
+    int steps;              /* ticks run this frame, 0..SPORTS_MAX_CATCHUP_STEPS */
+    int dropped_steps;      /* ticks discarded so a stall cannot spiral */
+    float dropped_seconds;  /* dropped_steps * SPORTS_FIXED_DT */
+    int paused;             /* 1 when the frame delta was discarded */
+    float accumulator;      /* remainder after the frame, always < SPORTS_FIXED_DT when stepped */
+} SportsStepReport;
+
 int sports_sim_fixed_steps(float *accumulator, float dt, float fixed_dt, int max_steps);
 int sports_sim_step_budgeted(float *accumulator, float dt, float fixed_dt,
                              int max_steps, int paused, int *dropped_steps);
+
+/* 60 Hz frame budget. `paused` discards `frame_dt` and leaves `*accumulator` unchanged. */
+int sports_sim_frame(float *accumulator, float frame_dt, int paused, SportsStepReport *report);
+
+/* One diagnostic line when ticks were dropped. Returns 0 when there is nothing to log. */
+int sports_sim_overload_line(const SportsStepReport *report, char *buf, size_t cap);
 
 int sports_sim_validate_snapshot(const SportsSimSnapshot *snap, SportsValidationReport *out);
 uint64_t sports_sim_snapshot_hash(const SportsSimSnapshot *snap);

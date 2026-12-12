@@ -130,3 +130,149 @@ export function guernseyTexture(spec: GuernseySpec): THREE.CanvasTexture {
   tex.anisotropy = 4;
   return tex;
 }
+
+const ATLAS_SIZE = 1024;
+
+/**
+ * Paint a 1024×1024 AFL guernsey onto the tailor kit-atlas layout
+ * (torso_front: [0..0.5, 0..0.5], torso_back: [0.5..1.0, 0..0.5]) so club
+ * patterns, ribbed collar/armhole trim, fictional crest, and front/back squad
+ * numbers align seamlessly with the Meshy fabric normal & roughness/AO maps.
+ */
+export function guernseyAtlasTexture(spec: GuernseySpec): THREE.CanvasTexture {
+  const S = ATLAS_SIZE;
+  const PW = S / 2;
+  const PH = S / 2;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d')!;
+
+  g.fillStyle = spec.primary;
+  g.fillRect(0, 0, S, S);
+
+  const trim = contrastInk(spec.primary) === '#101010' ? '#141414' : '#f4f4f4';
+  const drawPanel = (ox: number, isBack: boolean): void => {
+    g.save();
+    g.beginPath();
+    g.rect(ox, 0, PW, PH);
+    g.clip();
+
+    g.fillStyle = spec.primary;
+    g.fillRect(ox, 0, PW, PH);
+    const geo = patternGeometry(spec.pattern, PW, PH);
+    g.fillStyle = spec.secondary;
+    if (geo.kind === 'vstripes') {
+      for (const b of geo.bars) g.fillRect(ox + b.x, 0, b.w, PH);
+    } else if (geo.kind === 'hstripes') {
+      for (const hp of geo.hoops) g.fillRect(ox, hp.y, PW, hp.h);
+    } else if (geo.kind === 'sash') {
+      g.save();
+      g.translate(ox + PW / 2, PH / 2);
+      g.rotate(isBack ? -geo.angle : geo.angle);
+      g.fillRect(-PW, -geo.width / 2, PW * 2, geo.width);
+      g.restore();
+    }
+
+    const sideGrad = g.createLinearGradient(ox, 0, ox + PW, 0);
+    sideGrad.addColorStop(0.0, 'rgba(0,0,0,0.16)');
+    sideGrad.addColorStop(0.14, 'rgba(0,0,0,0.0)');
+    sideGrad.addColorStop(0.86, 'rgba(0,0,0,0.0)');
+    sideGrad.addColorStop(1.0, 'rgba(0,0,0,0.16)');
+    g.fillStyle = sideGrad;
+    g.fillRect(ox, 0, PW, PH);
+
+    g.strokeStyle = spec.secondary;
+    g.lineWidth = PW * 0.048;
+    for (const side of [0, 1]) {
+      const sx = ox + side * PW;
+      g.beginPath();
+      g.moveTo(sx, PH * 0.04);
+      g.quadraticCurveTo(ox + (side === 0 ? PW * 0.06 : PW * 0.94), PH * 0.26, sx, PH * 0.50);
+      g.stroke();
+    }
+
+    g.strokeStyle = spec.secondary;
+    g.lineWidth = PH * 0.056;
+    g.beginPath();
+    g.moveTo(ox + PW * 0.24, 0);
+    g.quadraticCurveTo(ox + PW * 0.5, isBack ? PH * 0.09 : PH * 0.17, ox + PW * 0.76, 0);
+    g.stroke();
+    g.strokeStyle = trim;
+    g.lineWidth = PH * 0.014;
+    g.beginPath();
+    g.moveTo(ox + PW * 0.25, PH * 0.008);
+    g.quadraticCurveTo(ox + PW * 0.5, isBack ? PH * 0.072 : PH * 0.145, ox + PW * 0.75, PH * 0.008);
+    g.stroke();
+
+    if (!isBack) {
+      g.strokeStyle = trim;
+      g.lineWidth = PH * 0.012;
+      for (const dy of [0.14, 0.175, 0.21]) {
+        g.beginPath();
+        g.moveTo(ox + PW * 0.47, PH * dy);
+        g.lineTo(ox + PW * 0.53, PH * (dy + 0.022));
+        g.moveTo(ox + PW * 0.53, PH * dy);
+        g.lineTo(ox + PW * 0.47, PH * (dy + 0.022));
+        g.stroke();
+      }
+
+      const cx = ox + PW * 0.67;
+      const cy = PH * 0.41;
+      const cw = PW * 0.11;
+      const ch = PH * 0.13;
+      g.fillStyle = spec.secondary;
+      g.beginPath();
+      g.moveTo(cx - cw / 2, cy - ch / 2);
+      g.lineTo(cx + cw / 2, cy - ch / 2);
+      g.lineTo(cx + cw / 2, cy + ch * 0.1);
+      g.quadraticCurveTo(cx, cy + ch * 0.62, cx, cy + ch * 0.62);
+      g.quadraticCurveTo(cx, cy + ch * 0.62, cx - cw / 2, cy + ch * 0.1);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = trim;
+      g.lineWidth = 3;
+      g.stroke();
+
+      if (spec.number !== null) {
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = '900 58px system-ui, "Arial Black", sans-serif';
+        g.lineJoin = 'round';
+        g.strokeStyle = spec.secondary;
+        g.lineWidth = 6;
+        g.strokeText(String(spec.number), ox + PW * 0.34, PH * 0.43);
+        g.fillStyle = contrastInk(spec.primary);
+        g.fillText(String(spec.number), ox + PW * 0.34, PH * 0.43);
+      }
+    } else if (spec.number !== null) {
+      const ink = contrastInk(spec.primary);
+      const n = String(spec.number);
+      let fontPx = 195;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (;;) {
+        g.font = `900 ${fontPx}px system-ui, "Arial Black", sans-serif`;
+        if (g.measureText(n).width <= PW * 0.62 || fontPx <= 64) break;
+        fontPx -= 10;
+      }
+      g.lineJoin = 'round';
+      g.strokeStyle = spec.secondary;
+      g.lineWidth = fontPx * 0.10;
+      g.strokeText(n, ox + PW * 0.5, PH * 0.53);
+      g.fillStyle = ink;
+      g.fillText(n, ox + PW * 0.5, PH * 0.53);
+    }
+
+    g.restore();
+  };
+
+  drawPanel(0, false);
+  drawPanel(PW, true);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.flipY = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

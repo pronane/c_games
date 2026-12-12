@@ -28,7 +28,12 @@ from PIL import Image, ImageDraw
 from .tailor import Part
 
 STYLE_OF = {"hair_short01": "short", "hair_short02": "short", "hair_short04": "short",
-            "hair_afro01": "afro", "hair_ponytail01": "ponytail"}
+            "hair_afro01": "afro", "hair_ponytail01": "ponytail",
+            # AAA Meshy squad (#690): per-identity card materials keep their groomed style, so
+            # identity_hair regenerates the same cut when the look step is re-run on the shipped GLB
+            # (v0..v2, v7, v8 fall through to the "short" default).
+            "hair_cards_v3": "ponytail", "hair_cards_v4": "buzz", "hair_cards_v5": "buzz",
+            "hair_cards_v6": "afro"}
 ROWS = {"short": 0, "afro": 1, "ponytail": 2, "buzz": 3}
 COLS = 8
 # cards, segments, length (m), width (m), lift at the root and the tip (m) - LOD0 stays within 3k triangles
@@ -304,7 +309,8 @@ def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_
     hv = body.V[np.isin(dom, list(head_joints))]
     centre = np.array([0.0, hv[:, 1].mean(), np.percentile(hv[:, 2], 40)])
     shell = parts.get("hair")
-    style = STYLE_OF.get(shell.material, "short") if shell is not None else "buzz"
+    style = (next((v for k, v in STYLE_OF.items() if shell.material.startswith(k)), "short")   # a per-identity copy
+             if shell is not None else "buzz")                                               # (hair_afro01_v6) too
     out = {}
     # every bit of skin the hair can reach - head, neck, the top of the back and shoulders (a ponytail lies there)
     headf = body.F[body.V[body.F].mean(1)[:, 1] > centre[1] - .30]

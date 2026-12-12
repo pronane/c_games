@@ -41,6 +41,7 @@ ALLOWLIST = {
     "tools/test_look.py",
     "tools/test_lookbuild.py",
     "tools/test_meshy.py",
+    "tools/test_photogrammetry.py",
     "tools/test_pitchside.py",
     "tools/test_skinlod.py",
     "tools/test_skinshade.py",

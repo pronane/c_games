@@ -78,6 +78,35 @@ public partial class Boot : Node3D
         // --exposure X: QA override of the Forward+ tonemap exposure (lighting tuning runs, #368).
         if (Value("--exposure") is string ex && float.TryParse(ex, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float exv))
             RenderProfile.ExposureOverride = exv;
+        // eFootball look QA overrides (#734 / #735)
+        static float? F(string? v) => v != null && float.TryParse(v, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out float x) ? x : null;
+        RenderProfile.AaOverride = Value("--qa-aa");
+        RenderProfile.TonemapOverride = Value("--qa-tonemap");
+        RenderProfile.SaturationOverride = F(Value("--qa-sat"));
+        RenderProfile.AmbientScale = F(Value("--qa-ambient"));
+        RenderProfile.MowOverride = F(Value("--qa-mow"));
+        RenderProfile.TurfNoise = F(Value("--qa-turf-noise"));
+        RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
+        RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
+        RenderProfile.FogScale = F(Value("--qa-fog"));
+        SoccerClipRig.LearnedMotionOn = Has("--lmm");          // #385: Learned Motion Matching drives locomotion
+        RenderProfile.LodScale = F(Value("--qa-lod-scale"));
+        RenderProfile.MipBias = F(Value("--qa-mip-bias"));
+        RenderProfile.Aniso = F(Value("--qa-aniso"));
+        RenderProfile.RoughLimit = F(Value("--qa-rough-limit"));
+        RenderProfile.ShadowBlurOverride = F(Value("--qa-shadow-blur"));
+        RenderProfile.ShadowOpacityOverride = F(Value("--qa-shadow-opacity"));
+        if (F(Value("--qa-cam-h")) is float ch) BroadcastPlan.BroadcastHeight = ch;
+        if (F(Value("--qa-cam-back")) is float cb) BroadcastPlan.BroadcastBack = cb;
+        if (F(Value("--qa-cam-fov")) is float cf) BroadcastPlan.BroadcastFov = cf;
+        RenderProfile.KitVibrance = F(Value("--qa-kit-vib"));
+        RenderProfile.KitRim = F(Value("--qa-kit-rim"));
+        RenderProfile.KitNormalFar = F(Value("--qa-kit-nrm"));
+        RenderProfile.KitAlbedo = F(Value("--qa-kit-alb"));
+        if (Value("--qa-skin-knee")?.Split(',') is [var kn, var sl] && F(kn) is float skinK && F(sl) is float skinS) RenderProfile.SkinKnee = (skinK, skinS);
+        if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
+            RenderProfile.GrassOverride = new Color(gr, gg, gb);
         if (Has("--rigshot"))
         {
             // --rigshot [--rigshot-club N] [--rigshot-player K] [--rigshot-back] [--rigshot-far]

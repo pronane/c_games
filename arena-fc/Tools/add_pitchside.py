@@ -2,7 +2,7 @@
 """Add Sprite Forge's touchline pack (v11.39) to Arena FC.
 
   * the pitch-side clips (sforge.pitchside: subs on the bench, managers, staff, ball kids, photographers),
-    retargeted onto Arena's 18-bone skeleton and appended to Data/models/soccer_player.glb - every clip
+    retargeted onto Arena's 18-bone skeleton and appended to Data/models/soccer_clips.glb - every clip
     already in it is kept;
   * their manifest entries (looping), plus a "pitchside" section with the role looks;
   * the camera prop as Data/models/pitchside_props.glb;
@@ -36,6 +36,7 @@ from sforge import rigrec as RR  # noqa: E402
 import build_soccer_player as BSP  # noqa: E402
 
 GLB = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
+CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")       # the squad's clips (#557): appended here
 PROPS = os.path.join(ARENA, "Data", "models", "pitchside_props.glb")
 GOAL = os.path.join(ARENA, "Data", "models", "goal_soccer.glb")
 MANIFEST = os.path.join(ARENA, "Data", "soccer_player_manifest.json")
@@ -57,8 +58,10 @@ def main() -> int:
         cl, rep = RT.retarget(src, src_rec, name, tgt, tgt_rec, root_motion="inplace", name=name)
         clips[name] = cl
         print("  %-19s %3d frames  dir err %.2f deg" % (name, cl.frames, rep["mean_dir_err_deg"] or 0))
-    n = O.append_clips(GLB, GLB, tgt, clips)
-    print("wrote %s (%.1f MB)" % (GLB, n / 1e6))
+    from sforge import clipsplit as CS
+    O.append_clips(CLIPS, CLIPS, tgt, clips)
+    n = CS.clips_glb(CLIPS, CLIPS)["bytes"]                   # thin + 16-bit the new clips; the rest pass through
+    print("wrote %s (%.1f MB)" % (CLIPS, n / 1e6))
     PS.props_glb(PROPS)
     G.export(GOAL, "soccer")
     print("wrote %s, %s" % (PROPS, GOAL))

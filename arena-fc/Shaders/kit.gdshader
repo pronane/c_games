@@ -32,6 +32,13 @@ uniform vec4 shorts_xf = vec4(1.0, 1.0, 0.0, 0.0);
 uniform vec4 socks_xf = vec4(1.0, 1.0, 0.0, 0.0);
 uniform vec4 boots_xf = vec4(1.0, 1.0, 0.0, 0.0);
 uniform float normal_strength = 1.0;
+// #734 / #735 eFootball look (Forward+, RenderProfile.KitLook): kit colour vibrance; the grazing-angle rim
+// (bright silhouette pixels at broadcast distance); the weave normal map's strength once its texels are smaller
+// than a pixel (it only adds shimmer there)
+uniform float vibrance = 1.0;
+uniform float rim_scale = 1.0;
+uniform float normal_far = 1.0;
+uniform float albedo_scale = 1.0;   // QA / look: real cloth whites sit near 0.8 albedo, not 1.0
 
 uniform vec3 primary : source_color = vec3(0.84, 0.15, 0.24);
 uniform vec3 secondary : source_color = vec3(1.0);
@@ -62,7 +69,7 @@ const vec2 GRID = vec2(8.0, 5.0);
 const float CELL_ASPECT = 96.0 / 144.0;
 // print rectangles (u0, v0, u1, v1)
 const vec4 BACK_NAME = vec4(0.60, 0.075, 0.90, 0.135);
-const vec4 BACK_NUMBER = vec4(0.62, 0.15, 0.88, 0.36);
+const vec4 BACK_NUMBER = vec4(0.58, 0.15, 0.92, 0.42);   // Sprite Forge tailor.PRINT (6 Dec: a third taller, eFootball-size backs)
 const vec4 FRONT_NUMBER = vec4(0.21, 0.17, 0.29, 0.25);
 const vec4 SHORTS_NUMBER = vec4(0.53, 0.60, 0.58, 0.65);   // Sprite Forge tailor.PRINT (v11.46: on the panel, not the gap)
 const vec4 CREST = vec4(0.31, 0.065, 0.37, 0.125);
@@ -184,13 +191,17 @@ void fragment() {
 		col = mix(col, vec3(0.24, 0.30, 0.13), s * 0.55);
 	}
 	col *= 1.0 - wet * 0.22;
+	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	col = clamp(mix(vec3(luma), col, vibrance), 0.0, 1.0);
+	col *= albedo_scale;
 	ALBEDO = col;
 	if (use_maps) {
 		AO = orm.r;
 		AO_LIGHT_AFFECT = 0.25;
 		if (use_normal_maps) {
 			NORMAL_MAP = nrm;
-			NORMAL_MAP_DEPTH = normal_strength;
+			float tpp = max(length(dFdx(UV)), length(dFdy(UV))) * 2048.0;   // atlas texels per pixel
+			NORMAL_MAP_DEPTH = normal_strength * mix(1.0, normal_far, clamp((tpp - 1.0) / 3.0, 0.0, 1.0));
 		}
 	}
 	// specular anti-aliasing: where the surface normal swings within a pixel, raise the roughness so the
@@ -202,6 +213,6 @@ void fragment() {
 	SPECULAR = is_boot ? 0.6 : 0.35;
 	// a sheen at grazing angles reads as knitted polyester under floodlights
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	RIM = is_boot ? 0.1 : 0.35 * fres + 0.1;
+	RIM = (is_boot ? 0.1 : 0.35 * fres + 0.1) * rim_scale;
 	RIM_TINT = 0.5;
 }

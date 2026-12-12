@@ -24,6 +24,7 @@ jobs:
       # limbs attached, one piece, feet present, no flapping, no snaps, no wrong-way knees / elbows
       - run: python tools/test_limbs.py --selftest limbs_selftest
       - run: python tools/test_v8.py
+      - run: python tools/test_jointlimits.py
       # v10: HD Fighter hand-posed frames (attack peaks on frames 1-2, meta.json frame counts) + a full sculpt build
       - run: python tools/test_hd_v10.py kairo
       # v10.1: game-ready 3D character (Gaelic Football player): watertight, budget, UVs, weights, kits, clips kept
@@ -39,6 +40,7 @@ jobs:
       - run: python tools/test_jointtrack.py
       - run: python tools/test_motiontags.py
       - run: python tools/test_models_envs.py
+      - run: python tools/test_refit.py
       # v11.23: rosters, portraits and the engine projects (Godot / Unity / Unreal / raylib / web / pygame)
       - run: python tools/test_engines.py
       # v11.24: distinct roster looks, every move inside its cell on every pack, numbered kits
@@ -53,10 +55,18 @@ jobs:
       - run: python tools/test_bonemap_conventions.py
       # v11.41: Meshy client, Text to Motion -> owned library -> pack (fake API), the shipped Meshy clips
       - run: python tools/test_meshy.py
+      # Meshy pack ingest: hero ref, prop scale, Gaelic texture corrections, motion checks, Studio parity
+      - run: python tools/test_meshy_ingest.py
       # v11.28: textured multi-part GLBs (several identities on one skeleton)
       - run: python tools/test_glb_parts.py
       # v11.30: tailored kits (straight hems, draped cloth, boots without toes) and the kit atlas
       - run: python tools/test_tailor.py
+      # v12: photogrammetry-grade micro-structure (micro-plate skin, cavity/sebum fields, scanned cloth weave)
+      - run: python tools/test_photoscan.py
+      # v13: stadium surface micro-structure (precast concrete, seat shells, roof cladding, turf) + the AFL stadium bake
+      - run: python tools/test_venuescan.py
+        env:
+          VENUESCAN_STADIUM_GLB: ${{ github.workspace }}/aussies_rules_3d/public/assets/stadium.glb
       # v11.31: match officials (signal clips, kits, props, appending clips to a squad GLB)
       - run: python tools/test_officials.py
       # #245: append_clips binds animation channels by bone name (a GLB whose node order is not the skin-joint order)
@@ -72,6 +82,9 @@ jobs:
       - run: python tools/test_skinlod.py
       - run: python tools/test_lookbuild.py
       - run: python tools/test_pitchside.py
+      # #740 photogrammetry for players: 36 synthetic photos round a template head -> COLMAP poses -> aligned
+      # cameras (0.3 deg / 1 cm) -> a multi-view head texture on the game's UVs
+      - run: pip install "pycolmap>=0.6" && python tools/test_photogrammetry.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -100,6 +113,11 @@ jobs:
             Gaelic_Football_3d/assets/models/gaelic_player.glb \
             Hurling_3d/assets/hurler_home.glb \
             Hurling_3d/assets/hurler_away.glb
+          # Arena FC's squad (#557): model, web LOD file and the shared clips, each against its tier
+          python3 sprite_forge/tools/check_asset_budgets.py --per-identity --tier desktop \
+            arena-fc/Data/models/soccer_player.glb arena-fc/Data/models/soccer_clips.glb
+          python3 sprite_forge/tools/check_asset_budgets.py --per-identity --tier web \
+            arena-fc/Data/models/soccer_player_web.glb arena-fc/Data/models/soccer_clips.glb
       - name: Prove isolated split-out copy of sprite_forge/ passes (#413)
         run: |
           cp -r sprite_forge "$RUNNER_TEMP/sf_only"

@@ -1,0 +1,74 @@
+{
+ "source": "efootball27",
+ "frames": 36,
+ "width": 1280,
+ "every_s": 10.0,
+ "note": "reference only - footage never committed or trained on (#732)",
+ "metrics": {
+  "aa_edge_smoothness": {
+   "median": 0.844,
+   "p25": 0.8235,
+   "p75": 0.9136
+  },
+  "detail": {
+   "median": 170.725,
+   "p25": 121.925,
+   "p75": 242.865
+  },
+  "speckle_pct": {
+   "median": 0.914,
+   "p25": 0.6482,
+   "p75": 1.3587
+  },
+  "dynamic_range": {
+   "median": 188.55,
+   "p25": 172.25,
+   "p75": 193.8
+  },
+  "colourfulness": {
+   "median": 48.36,
+   "p25": 45.6075,
+   "p75": 51.7025
+  },
+  "grass_saturation": {
+   "median": 0.6015,
+   "p25": 0.587,
+   "p75": 0.6105
+  },
+  "grass_brightness": {
+   "median": 108.6,
+   "p25": 107.475,
+   "p75": 109.825
+  },
+  "grain_pct": {
+   "median": 0.5195,
+   "p25": 0.335,
+   "p75": 0.6898
+  },
+  "blotch": {
+   "median": 1.5555,
+   "p25": 1.3348,
+   "p75": 1.9635
+  },
+  "player_height_frac": {
+   "median": 0.0363,
+   "p25": 0.0321,
+   "p75": 0.0468
+  },
+  "grass_teal": {
+   "median": 80.0,
+   "p25": 78.0,
+   "p75": 81.0
+  },
+  "aa_pitch": {
+   "median": 0.8863,
+   "p25": 0.8284,
+   "p75": 0.9299
+  },
+  "pitch_top_frac": {
+   "median": 0.1545,
+   "p25": 0.0825,
+   "p75": 0.1582
+  }
+ }
+}

@@ -54,6 +54,27 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.51: synthetic people as squad identities (`synthpeople.squad_parts`, `tools/synth_squad.py`)
+
+A built synthetic person (v11.50) becomes a new identity in a squad GLB: Arena FC and Gaelic Football 3D take their
+players from `gaelic_player.glb`.
+* **Same mesh.** The squad's MakeHuman bodies are MakeHuman's own mesh, plus UV-seam copies, with glTF UVs
+  (u, 1 - v). Each template body vertex is matched to its MakeHuman vertex by UV (exactly, for all 13,380) and moved
+  to the person's fitted shape. Eyes, lashes and hair shells follow their nearest skin vertex.
+* **Template.** The identity whose hair is closest to the person's (`template_for`).
+* **Dropped parts.** Brow strips and beard shells; the portrait painted the person's own brows and beard.
+* **Skin.** v0's clean atlas (hands, torso, no clothes), darkened or tinted to the person on the forehead and
+  cheekbones. Beards made the lower face a bad reference, and brightening a dark template clips. The photographed
+  face is blended in up to the hairline and round to the ears. The scalp is skin for shaved heads, a little darker
+  for buzz cuts, and the person's hair colour otherwise.
+* **Hair shells.** The template's map tinted to the person's hair colour, as this identity's own material.
+* **Eyes.** The squad's eye material for the person's eye colour.
+
+    python3 tools/synth_squad.py SQUAD.glb OUT.glb BUILD_ROOT --people people.json --ids sp003,sp004 [--first 9]
+
+First batch: 10 people became v9-v18 (+0.6 MB of GLB per identity before LODs). The look-QA close-ups show the
+portraits' skin tone, hair colour, facial hair and eye colour.
+
 ## New in v11.50: a face from ONE portrait - synthetic people become rigged, textured characters
 
 `capture_face` fitted MakeHuman's face sliders to a turnaround video (two or more views). For AI-generated people
@@ -148,6 +169,58 @@ Fed back from Arena FC's GPU render of 5 Dec 2026 (Forward+ Ultra on RunPod):
   389 pass `tools/check_motion.py`, most with a foot-slide warning (`forge.py motion clean`). The moves are not
   committed: their redistribution is the owner's call (public repo).
 * Test: `test_matchcapture` 26 (the `ml_training` passthrough, and `unknown` when the footage says nothing).
+
+## New in v11.47: clips as their own file (#557)
+
+The 515 clips no longer sit inside each player model. They took 7.4 of the web file's 24.2 MB, so every new move
+pushed the web budget.
+
+* **`sforge.clipsplit`**: `split` turns a full squad GLB into two files. The model keeps meshes, skins and
+  materials. The clips file keeps the skeleton only (joints and their ancestors, the skin, no meshes) and every
+  clip, with the same node names as the model, so one shared animation library drives every player model.
+  * Keys are thinned so linear playback stays within 0.1° of every original rotation key and 0.5 mm of every
+    position key; 61% of keys remain.
+  * Rotations are stored as normalised 16-bit values, which core glTF allows.
+  * A clip that is already thinned passes through byte for byte, so repeated edits never compound the error.
+  * `join` and `editing()` put the two files back together for tools that want one file.
+* **Arena FC:**
+  * `Data/models/soccer_clips.glb` is 6.3 MB.
+  * `SoccerClipRig` loads it once and attaches the shared library to every player.
+  * The clip tools (Meshy, officials, pitch-side) append to the clips file.
+  * The clip manifest, the asset contracts, `clip_sheet.gd` and the CI check read the clips file.
+  * A rebuild no longer carries clips into the model.
+* **Sizes now:**
+  * Desktop model 64.0 MB (budget 100 for models and textures).
+  * Web model 14.6 MB (budget 20); it was 24.2 MB.
+  * Clips 6.3 MB (budget 15).
+* **Checks:**
+  * In Godot 4.7.2, the clips' track paths match the model on every track of all 515 clips. The worst
+    difference from the old clips is 0.36°, sampled at 12 points per clip.
+  * The re-baked clip manifest moved by at most 0.025 on its 0–1 foot-plant curves, with no change to foot
+    plants or contacts.
+  * `check_asset_budgets.py --per-identity` gates the model, web file and clips in CI. A squad file caps LOD0
+    triangles per identity; the whole-scene caps are for the rendered frames.
+
+## Meshy pack ingest (#725, #829, #701, #645)
+
+`forge.py meshy ingest-pack PACK_DIR` installs an unpacked Meshy pack. It does not call the API.
+The Studio **Gaelic / Meshy** tab button **Ingest Meshy pack** calls the same function,
+`sforge.meshy_ingest.ingest_pack`. `forge.py help meshy` prints the same command.
+
+```bash
+python3 forge.py meshy ingest-pack /path/to/meshy_pack
+```
+
+* Hero reference (not an in-game body): `library_owned/src/meshy/hero_ref/gaelic/`.
+* Rigid props: `library_owned/src/meshy/props/`. Hurley is rescaled to 0.9 m and the sliotar to 70 mm.
+* Gaelic kit and skin maps: `library_owned/src/meshy/textures_gaelic/` (broadcast 4096, laptop 2048).
+  Soccer maps under `textures/` are left as they are. Shorts and socks are remapped with
+  `uv_atlas = uv / scale + offset`. The jersey base colour is desaturated. Skin keeps normal and
+  roughness and masks the head out of the base colour. Boots keep the unwrapped mesh
+  (`boots/unwrapped.glb`) because the atlas UVs are a degenerate strip.
+* Motions: raw BVH in `motion_library_owned/src/meshy/gaelic/`. A clip is imported onto the shared
+  skeleton only when `check_motion` passes, and then added to `game_packs/gaelic_full.json`.
+  The core 36-move `gaelic` pack stays as it is.
 
 ## New in v11.46: the FC 25 player look - Meshy surface maps, hair cards, Meshy boots, budgets and look QA (#546)
 

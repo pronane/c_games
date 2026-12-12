@@ -27,11 +27,100 @@ namespace ArenaFC.GodotGame;
 public sealed partial class SoccerClipRig : Node3D
 {
     public const string GlbPath = "res://Data/models/soccer_player.glb";
+    /// <summary>The squad's clips as their own file (Sprite Forge clipsplit, #557): the skeleton and every clip,
+    /// no meshes.  Its tracks use the same node paths as the player model, so one shared AnimationLibrary drives
+    /// every rig and the web and desktop models alike.  Without it the model's own clips are used.</summary>
+    public const string ClipsPath = "res://Data/models/soccer_clips.glb";
+    private static AnimationLibrary? _clipLibrary;
+    private static bool _clipLibraryTried;
     public const string ManifestPath = "res://Data/soccer_player_manifest.json";
 
     public static bool Available => Godot.FileAccess.FileExists(GlbPath);
 
     public AnimationPlayer? Player;
+
+    // ---- Learned Motion Matching (#385) ---------------------------------------------------------
+    /// <summary>--lmm: the trained networks (Data/models/lmm_v1.bin) drive locomotion poses instead of
+    /// clip playback; actions still play their clips.  Foot lock, IK, lean and look-at run on top.</summary>
+    public static bool LearnedMotionOn;
+    public const string LmmPath = "res://Data/models/lmm_v1.bin";
+    private static ArenaFC.Core.Animation.LearnedMotionModel? s_lmmModel;
+    private static bool s_lmmTried, s_lmmAnnounced;
+    private ArenaFC.Core.Animation.LearnedMotionState? _lmm;
+    private int[]? _lmmBones;
+    private readonly System.Numerics.Quaternion[] _lmmQ = new System.Numerics.Quaternion[18];
+    private float[]? _lmmQueryRef;
+    private bool _lmmActive;
+    private float _lmmRootSpeed;
+    public bool LearnedMotionActive => _lmmActive;
+    public int LearnedMotionSwitches => _lmm?.Switches ?? 0;
+
+    private bool EnsureLearnedMotion()
+    {
+        if (!s_lmmTried)
+        {
+            s_lmmTried = true;
+            try
+            {
+                if (Godot.FileAccess.FileExists(LmmPath))
+                    s_lmmModel = ArenaFC.Core.Animation.LearnedMotionModel.Load(Godot.FileAccess.GetFileAsBytes(LmmPath));
+                GD.Print(s_lmmModel != null ? $"ARENA_FC_LMM loaded ({string.Join(",", s_lmmModel.TrainedOn)})"
+                                            : "ARENA_FC_LMM missing " + LmmPath);
+            }
+            catch (Exception e) { GD.PushWarning("LMM: " + e.Message); s_lmmModel = null; }
+        }
+        if (s_lmmModel == null || Skel == null || s_lmmModel.FeatureMean == null) return false;
+        if (_lmm == null)
+        {
+            string[] names = { "Hips", "Spine", "Chest", "Neck", "Head", "Face", "LUpperArm", "LForearm", "LHand",
+                               "RUpperArm", "RForearm", "RHand", "LThigh", "LShin", "LFoot", "RThigh", "RShin", "RFoot" };
+            _lmmBones = names.Select(n => Skel.FindBone(n)).ToArray();
+            if (_lmmBones.Any(b => b < 0) || s_lmmModel.Bones != names.Length) { s_lmmModel = null; return false; }
+            _lmm = new ArenaFC.Core.Animation.LearnedMotionState(s_lmmModel);
+        }
+        return true;
+    }
+
+    /// <summary>Locomotion from the learned networks: query on each new motion search, step, decode, apply.
+    /// Entering and leaving are smoothed by the rig's own inertialization.</summary>
+    private void UpdateLearnedMotion(bool gait, float speed, float dt)
+    {
+        if (gait && _motionState?.LastQuery != null && EnsureLearnedMotion())
+        {
+            if (!_lmmActive)
+            {
+                _lmm!.Reset();
+                _prevBonePoses.Clear();
+                foreach (var kv in _inertialPrevFramePoses) _prevBonePoses[kv.Key] = kv.Value;
+            }
+            if (!_lmm!.Started || !ReferenceEquals(_motionState.LastQuery, _lmmQueryRef))
+            {
+                _lmm.Query(_motionState.LastQuery);
+                _lmmQueryRef = _motionState.LastQuery;
+            }
+            // play the learned gait at the simulation's ground speed (the clips' playback scale does the same)
+            float scale = speed < .2f ? 1f : Math.Clamp(speed / MathF.Max(.3f, _lmmRootSpeed), .7f, 1.6f);
+            _lmm.Advance(dt * scale);
+            _lmm.Pose(_lmmQ, out var hips, out var rootVel);
+            _lmmRootSpeed = MathF.Sqrt(rootVel.X * rootVel.X + rootVel.Y * rootVel.Y);
+            for (int i = 0; i < _lmmQ.Length; i++)
+            {
+                var q = _lmmQ[i];
+                Skel!.SetBonePoseRotation(_lmmBones![i], new Quaternion(q.X, q.Y, q.Z, q.W));
+            }
+            Skel!.SetBonePosePosition(_lmmBones![0], new Vector3(hips.X, hips.Y, hips.Z));
+            if (!_lmmActive) CaptureInertialTransition();
+            if (!s_lmmAnnounced) { s_lmmAnnounced = true; GD.Print("ARENA_FC_LMM active: learned networks drive locomotion"); }
+            _lmmActive = true;
+        }
+        else if (_lmmActive)
+        {
+            _lmmActive = false;
+            _prevBonePoses.Clear();
+            foreach (var kv in _inertialPrevFramePoses) _prevBonePoses[kv.Key] = kv.Value;
+            CaptureInertialTransition();
+        }
+    }
     public Skeleton3D? Skel;
     public MeshInstance3D? Mesh;
     // Realistic GLB: one mesh node per body part per identity ("v0_body", "v5_hair" ...).
@@ -161,6 +250,7 @@ public sealed partial class SoccerClipRig : Node3D
     // Hypermotion-style inertialization (presentation-only).
     private readonly Dictionary<int, Transform3D> _prevBonePoses = new();
     private readonly Dictionary<int, Transform3D> _inertialPrevFramePoses = new();
+    private Dictionary<int, Transform3D> _inertialPrev2FramePoses = new();
     private readonly List<(int bone, Vector3 posOff, Quaternion rotOff, Vector3 posVel, Vector3 angVel, float halfLife)> _inertialBones = new();
     private bool _inertialActive;
     private float _inertialTime;
@@ -242,6 +332,11 @@ public sealed partial class SoccerClipRig : Node3D
             GD.PrintErr("[SoccerClipRig] GenerateScene returned null");
             return false;
         }
+        // Every player is generated from the same GltfState, and Godot keeps generated names unique across
+        // generations: the second player's bones come out "Hips_2", the third's "Hips_2_2" ...  The shared clip
+        // library (#557) addresses "Skeleton3D:Hips", so all but one player stood in the rest pose.  Give every
+        // copy the canonical names back (skin binds too) before it enters the tree.
+        CanonicalBoneNames(scene);
         AddChild(scene);
         _sceneRoot = scene;
         int h = 17;
@@ -250,6 +345,17 @@ public sealed partial class SoccerClipRig : Node3D
         _styleLean = 0.8f + (Math.Abs(h / 7) % 100) / 100f * 0.4f;
         Player = FindFirst<AnimationPlayer>(scene);
         Skel = FindFirst<Skeleton3D>(scene);
+        var clips = ClipLibrary();
+        if (clips != null)
+        {
+            if (Player == null)
+            {
+                Player = new AnimationPlayer { Name = "AnimationPlayer" };
+                scene.AddChild(Player);                    // root_node ".." = the scene root, as in the clips file
+            }
+            if (Player.HasAnimationLibrary("")) Player.RemoveAnimationLibrary("");
+            Player.AddAnimationLibrary("", clips);
+        }
         _meshes.Clear();
         foreach (var n in scene.FindChildren("*", "MeshInstance3D", true, false))
             if (n is MeshInstance3D mi) _meshes.Add(mi);
@@ -275,6 +381,127 @@ public sealed partial class SoccerClipRig : Node3D
         ApplyBuild(spec);
         CacheBones();
         return true;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex UniqueSuffix = new(@"(_\d+)+$");
+    private static HashSet<string>? s_clipBones;
+
+    /// <summary>Bone names the shared clip library animates (the track sub-names), from its first clips.</summary>
+    private static HashSet<string> ClipBoneNames()
+    {
+        if (s_clipBones != null) return s_clipBones;
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        var lib = ClipLibrary();
+        if (lib != null)
+            foreach (var name in lib.GetAnimationList().Take(8))
+            {
+                var a = lib.GetAnimation(name);
+                for (int t = 0; t < a.GetTrackCount(); t++)
+                {
+                    var path = a.TrackGetPath(t);
+                    if (path.GetSubNameCount() > 0) set.Add(path.GetSubName(0));
+                }
+            }
+        return s_clipBones = set;
+    }
+
+    /// <summary>Renames a generated scene's bones (and its skins' bind names) back to the names the clips use:
+    /// "Hips_2_2" -> "Hips" when "Hips" is a clip bone.  Returns how many bones were renamed.</summary>
+    public static int CanonicalBoneNames(Node scene)
+    {
+        var want = ClipBoneNames();
+        if (want.Count == 0) return 0;
+        int renamed = 0;
+        foreach (var n in scene.FindChildren("*", "Skeleton3D", true, false))
+        {
+            if (n is not Skeleton3D sk) continue;
+            for (int b = 0; b < sk.GetBoneCount(); b++)
+            {
+                string name = sk.GetBoneName(b);
+                if (want.Contains(name)) continue;
+                string bare = UniqueSuffix.Replace(name, "");
+                if (bare != name && want.Contains(bare)) { sk.SetBoneName(b, bare); renamed++; }
+            }
+        }
+        foreach (var n in scene.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (n is not MeshInstance3D mi || mi.Skin == null) continue;
+            var skin = mi.Skin;
+            for (int i = 0; i < skin.GetBindCount(); i++)
+            {
+                string name = skin.GetBindName(i);
+                if (string.IsNullOrEmpty(name) || want.Contains(name)) continue;
+                string bare = UniqueSuffix.Replace(name, "");
+                if (bare != name && want.Contains(bare)) skin.SetBindName(i, bare);
+            }
+        }
+        return renamed;
+    }
+
+    /// <summary>A real neck and head turn about 70 deg from neutral at most.  Whatever the layers add up to
+    /// (clip, look-at, inertialization, face reaction), they are held inside that.</summary>
+    public const float MaxNeckHeadTurn = 1.22f;
+    private void LimitNeckAndHead()
+    {
+        if (Skel == null) return;
+        foreach (var name in new[] { "Neck", "Head" })
+        {
+            int b = Skel.FindBone(name);
+            if (b < 0) continue;
+            var rest = Skel.GetBoneRest(b).Basis.GetRotationQuaternion();
+            var q = Skel.GetBonePoseRotation(b);
+            float ang = rest.AngleTo(q);
+            if (ang > MaxNeckHeadTurn) Skel.SetBonePoseRotation(b, rest.Slerp(q, MaxNeckHeadTurn / ang).Normalized());
+        }
+    }
+
+    private static readonly Dictionary<string, string[]> s_untracked = new(StringComparer.Ordinal);
+
+    /// <summary>Bones a clip does not animate go back to their rest rotation every frame.  Godot drops tracks
+    /// that never leave the rest pose (the video-captured clips' Neck and Head), and the look-at, reach, lean and
+    /// face reactions are applied on top of the current pose - with nothing resetting those bones they
+    /// accumulated frame after frame until heads spun (up to 180 deg, owner report 7 Dec).</summary>
+    private void ResetUntrackedBones(string clip)
+    {
+        if (Skel == null || Player == null || !Player.HasAnimation(clip)) return;
+        if (!s_untracked.TryGetValue(clip, out var bones))
+        {
+            var anim = Player.GetAnimation(clip);
+            var list = new List<string>();
+            for (int b = 0; b < Skel.GetBoneCount(); b++)
+            {
+                string name = Skel.GetBoneName(b);
+                if (anim.FindTrack(new NodePath("Skeleton3D:" + name), Animation.TrackType.Rotation3D) < 0) list.Add(name);
+            }
+            s_untracked[clip] = bones = list.ToArray();
+        }
+        foreach (var name in bones)
+        {
+            int b = Skel.FindBone(name);
+            if (b >= 0) Skel.SetBonePoseRotation(b, Skel.GetBoneRest(b).Basis.GetRotationQuaternion());
+        }
+    }
+
+    /// <summary>The shared clip library, parsed once from <see cref="ClipsPath"/> (null when the file is absent:
+    /// the player model then carries its own clips).</summary>
+    public static AnimationLibrary? ClipLibrary()
+    {
+        if (_clipLibraryTried) return _clipLibrary;
+        _clipLibraryTried = true;
+        if (!Godot.FileAccess.FileExists(ClipsPath)) return null;
+        var doc = new GltfDocument();
+        var st = new GltfState();
+        if (doc.AppendFromFile(ClipsPath, st) != Error.Ok)
+        {
+            GD.PrintErr($"[SoccerClipRig] could not read {ClipsPath}");
+            return null;
+        }
+        if (doc.GenerateScene(st) is not Node scene) return null;
+        var ap = FindFirst<AnimationPlayer>(scene);
+        _clipLibrary = ap != null && ap.HasAnimationLibrary("") ? ap.GetAnimationLibrary("") : null;
+        scene.Free();                                       // the library (a Resource) outlives its scene
+        GD.Print($"[SoccerClipRig] clip library: {(_clipLibrary?.GetAnimationList().Count ?? 0)} clips from {ClipsPath}");
+        return _clipLibrary;
     }
 
     /// <summary>Body build (gap A7): the identities share one body, so the squad's builds came from height
@@ -422,7 +649,7 @@ public sealed partial class SoccerClipRig : Node3D
 
     /// <summary>The identity a player wears: deterministic from his name and number (the same face every
     /// launch - the GUID Id changed each run), and, when the identities' skin tones are known, among the
-    /// three whose skin is closest to his SkinTone.</summary>
+    /// three (a sixth of a bigger squad) whose skin is closest to his SkinTone.</summary>
     public static string VariantFor(CharacterSpec spec, IReadOnlyList<string> prefixes, IReadOnlyDictionary<string, float>? skinLum)
     {
         if (prefixes.Count == 0) return "";
@@ -433,7 +660,7 @@ public sealed partial class SoccerClipRig : Node3D
         {
             var c = CharacterRig.C(spec.SkinHex);
             float want = .2126f * c.R + .7152f * c.G + .0722f * c.B;
-            pool = prefixes.OrderBy(p => Math.Abs(skinLum[p] - want)).Take(3).OrderBy(p => p, StringComparer.Ordinal).ToList();
+            pool = prefixes.OrderBy(p => Math.Abs(skinLum[p] - want)).Take(Math.Max(3, prefixes.Count / 6)).OrderBy(p => p, StringComparer.Ordinal).ToList();
         }
         return pool[(int)((uint)h % (uint)pool.Count)];
     }
@@ -448,7 +675,8 @@ public sealed partial class SoccerClipRig : Node3D
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (!n.EndsWith("_body") || n.Length < 4) continue;
+            string? pre = n.EndsWith("_body") ? IdentityPrefix(n) : null;
+            if (pre == null) continue;
             var mat = mi.Mesh?.SurfaceGetMaterial(0) as BaseMaterial3D;
             var img = mat?.AlbedoTexture?.GetImage();
             if (img == null || img.IsEmpty()) continue;
@@ -462,10 +690,20 @@ public sealed partial class SoccerClipRig : Node3D
                     if (c.A < .5f) continue;
                     sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++;
                 }
-            if (cnt > 0) lum[n[..3]] = sum / cnt;
+            if (cnt > 0) lum[pre] = sum / cnt;
         }
         _skinLum = lum.Count == prefixes.Count ? lum : null;
         return _skinLum;
+    }
+
+    /// <summary>"v12_body" -> "v12_": a squad identity's node prefix (v + digits + underscore), else null.
+    /// Synthetic people (#736) took the squad past nine identities, so the prefix is no longer three characters.</summary>
+    public static string? IdentityPrefix(string node)
+    {
+        if (node.Length < 3 || node[0] != 'v') return null;
+        int i = 1;
+        while (i < node.Length && char.IsDigit(node[i])) i++;
+        return i > 1 && i < node.Length && node[i] == '_' ? node[..(i + 1)] : null;
     }
 
     /// <summary>Realistic GLB: show one identity per player (all ship in the file; hidden ones cost nothing).</summary>
@@ -475,16 +713,16 @@ public sealed partial class SoccerClipRig : Node3D
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (n.Length > 3 && n[0] == 'v' && char.IsDigit(n[1]) && n[2] == '_' && !prefixes.Contains(n[..3])) prefixes.Add(n[..3]);
+            if (IdentityPrefix(n) is string pre && !prefixes.Contains(pre)) prefixes.Add(pre);
         }
-        prefixes.Sort(StringComparer.Ordinal);
+        prefixes.Sort((a, b) => int.Parse(a[1..^1]).CompareTo(int.Parse(b[1..^1])));   // v0_ .. v9_, v10_ ..
         string pick = VariantFor(spec, prefixes, SkinLuminance(prefixes));
         if (pick == "") return;
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
-            if (n.Length > 3 && n[0] == 'v' && n[2] == '_')
-                mi.Visible = n.StartsWith(pick) && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
+            if (IdentityPrefix(n) is string pre)
+                mi.Visible = pre == pick && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
         }
         _pick = pick;
         foreach (var mi in _meshes) if (mi.Visible) { Mesh = mi; break; }
@@ -500,8 +738,9 @@ public sealed partial class SoccerClipRig : Node3D
     public static float[] LodDistances()
     {
         string tier = RenderProfile.Tier switch { RenderTier.Ultra => "ultra", RenderTier.High => "high", _ => "performance" };
-        if (_lodDistances != null && _lodDistances.TryGetValue(tier, out var d) && d.Length >= 2) return d;
-        return new[] { 16f, 36f };
+        float k = RenderProfile.LodScale ?? 1f;
+        if (_lodDistances != null && _lodDistances.TryGetValue(tier, out var d) && d.Length >= 2) return d.Select(x => x * k).ToArray();
+        return new[] { 16f * k, 36f * k };
     }
 
     /// <summary>Visibility ranges on the identity's meshes: each part's base mesh, its _lod1 and _lod2 nodes
@@ -673,14 +912,21 @@ public sealed partial class SoccerClipRig : Node3D
         m.SetShaderParameter("trim", trim);
         m.SetShaderParameter("shorts", CharacterRig.C(spec.ShortsColor));
         m.SetShaderParameter("socks", CharacterRig.C(spec.SocksColor));
-        m.SetShaderParameter("boots", CharacterRig.C(spec.BootsColor));
-        m.SetShaderParameter("boot_detail", Lum(CharacterRig.C(spec.BootsColor)) > .55f ? new Color(.08f, .09f, .12f) : new Color(.93f, .94f, .96f));
-        // print in whichever of the kit colours stands out from the shirt, outlined in the other
-        bool lightShirt = Lum(prim) > .55f;
-        var fill = lightShirt ? (Lum(sec) < .45f ? sec : new Color(.06f, .07f, .1f)) : (Lum(sec) > .55f ? sec : new Color(1, 1, 1));
-        if (spec.KitPattern is "stripes" or "hoops" or "halves" or "quarters" or "pinstripes")
-            fill = lightShirt && Lum(sec) > .55f ? new Color(.06f, .07f, .1f) : new Color(1, 1, 1);
-        var edge = Lum(fill) > .5f ? trim.Darkened(.35f) : new Color(1, 1, 1);
+        // clarity (owner, 6 Dec: numbers, feet and boots read in eFootball): a boot the colour of its sock leaves no foot to read (white on white was most of the pitch);
+        // under 2:1 contrast the boot goes black, eFootball-style dark-on-white
+        var bootCol = CharacterRig.C(spec.BootsColor);
+        if (Contrast(bootCol, CharacterRig.C(spec.SocksColor)) < 2f)
+            bootCol = Contrast(new Color(.07f, .08f, .1f), CharacterRig.C(spec.SocksColor)) >= 2f ? new Color(.07f, .08f, .1f) : new Color(.96f, .96f, .97f);
+        m.SetShaderParameter("boots", bootCol);
+        m.SetShaderParameter("boot_detail", Lum(bootCol) > .55f ? new Color(.08f, .09f, .12f) : new Color(.93f, .94f, .96f));
+        // clarity (owner, 6 Dec: numbers, feet and boots read in eFootball): the number in whichever colour reads best on the shirt (WCAG contrast; eFootball's backs read
+        // at broadcast distance, ours were white on light blue at 1.9:1) - the secondary when it reaches 3:1, so the
+        // club's own colours print - outlined in the opposite extreme
+        var dark = new Color(.06f, .07f, .1f);
+        bool patterned = spec.KitPattern is "stripes" or "hoops" or "halves" or "quarters" or "pinstripes";
+        var fill = !patterned && Contrast(sec, prim) >= 3f ? sec
+                 : Contrast(Colors.White, prim) >= Contrast(dark, prim) ? Colors.White : dark;
+        var edge = Lum(fill) > .5f ? dark : Colors.White;
         m.SetShaderParameter("print_fill", fill);
         m.SetShaderParameter("print_edge", edge);
         m.SetShaderParameter("number", Math.Clamp(spec.Number, 0, 99));   // 0: officials, no number
@@ -691,6 +937,7 @@ public sealed partial class SoccerClipRig : Node3D
         uint seed = (uint)spec.Number * 31u;
         foreach (char ch in spec.DisplayName ?? "") seed = seed * 131u + ch;
         m.SetShaderParameter("flutter_seed", seed % 1000u / 1000f);
+        RenderProfile.ApplyKit(m);
         return m;
     }
 
@@ -717,6 +964,13 @@ public sealed partial class SoccerClipRig : Node3D
     }
 
     private static float Lum(Color c) => .2126f * c.R + .7152f * c.G + .0722f * c.B;
+
+    /// <summary>WCAG contrast ratio of two sRGB colours (1 .. 21).</summary>
+    public static float Contrast(Color a, Color b)
+    {
+        float la = Lum(a.SrgbToLinear()) + .05f, lb = Lum(b.SrgbToLinear()) + .05f;
+        return Math.Max(la, lb) / Math.Min(la, lb);
+    }
 
     private ShaderMaterial? _kit, _kitFar;
     private float _flutter, _flutterSent = -1f;
@@ -1032,6 +1286,23 @@ public sealed partial class SoccerClipRig : Node3D
                         // the detail layer is a normal map only: multiply leaves the colour atlas untouched
                         mat.DetailBlendMode = BaseMaterial3D.BlendModeEnum.Mul;
                     }
+                    // natural skin in sun (#735; owner, 6 Dec: compare fair with fair): fair skin rendered ~1.7x
+                    // brighter than eFootball's and FC 25's fair players at the same grass brightness. A knee on the
+                    // atlas' own luminance compresses only what is above it - darker skin is left as it is
+                    if (fp && RenderProfile.SkinCompression is (float knee, float slope) && slope < 1f && std.AlbedoTexture?.GetImage() is Image sk && !sk.IsEmpty())
+                    {
+                        if (sk.IsCompressed()) sk.Decompress();
+                        sk.Resize(32, 32, Image.Interpolation.Bilinear);
+                        float sum = 0; int cnt = 0;
+                        for (int y = 8; y < 24; y++)
+                            for (int x = 8; x < 24; x++) { var c = sk.GetPixel(x, y); sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++; }
+                        float lum = sum / Math.Max(cnt, 1);
+                        if (lum > knee)
+                        {
+                            float f = (knee + (lum - knee) * slope) / lum;
+                            mat.AlbedoColor = mat.AlbedoColor * new Color(f, f, f, 1f);
+                        }
+                    }
                     if (fp && RenderProfile.Tier >= RenderTier.High)
                     {
                         mat.SubsurfScatterEnabled = true;
@@ -1151,6 +1422,11 @@ public sealed partial class SoccerClipRig : Node3D
                 or PlayerIntent.Shoot or PlayerIntent.Trap or PlayerIntent.Tackle
                 or PlayerIntent.Dive or PlayerIntent.Celebrate or PlayerIntent.Cut;
         }
+        if (p.IsKeeper && !oneShot && p.ActionTimer <= 0f)
+        {
+            string k = KeeperStance(p, speed);
+            if (k.Length > 0 && Player.HasAnimation(k)) { clip = k; motionDriven = false; }
+        }
         if (!Player.HasAnimation(clip)) { motionDriven = false; clip = SelectClip(p, speed, out oneShot); }
         if (!Player.HasAnimation(clip)) clip = "soccer_idle";
         if (!motionDriven && oneShot && _oneShotDone)
@@ -1221,17 +1497,51 @@ public sealed partial class SoccerClipRig : Node3D
             _phase = _motionState.RenderPhase;
         }
         else _phase = (_phase + dt * Player.SpeedScale / clipLen) % 1f;
+        ResetUntrackedBones(clip);
+        // The inertialization's velocity estimate compares this pose with the next frame's: take it from the
+        // animation alone, before lean, look-at, reach and IK are layered on.  Taken after them, every clip change
+        // read those layers as a huge bone velocity and spun heads and arms (owner report 7 Dec).
+        StoreInertialPrevPoses(dt);
 
+        if (LearnedMotionOn)
+            UpdateLearnedMotion(motionDriven && !oneShot
+                                && _motionState!.LastIntent is PlayerIntent.Move or PlayerIntent.Sprint
+                                && Player.GetAnimation(clip).LoopMode != Animation.LoopModeEnum.None, speed, dt);
+
+        bool pr = ProbeOn && (_probeN + 1) % 15 == 0;
+        string st = pr ? $"anim={Tilt():F0}" : "";
         UpdateLean(p, dt, speed);
         UpdateFlutter(speed, dt);
         UpdateLookAt(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
         UpdateReach(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
+        if (pr) st += $" look={Tilt():F0}";
         UpdateInertialization(dt);
+        if (pr) st += $" inert={Tilt():F0}";
         _groundSpeed = speed;
         UpdateFootIk(worldPos, yaw, dt);
-        StoreInertialPrevPoses(dt);
+        if (pr) st += $" ik={Tilt():F0}";
+        LimitNeckAndHead();
+        if (pr) _probeStages = st;
+        if (ProbeOn) Probe(p, clip);
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
+    }
+
+    /// <summary>Ball position (world, metres) for this frame, set by the view before <see cref="Update"/>.</summary>
+    public System.Numerics.Vector3 BallPos;
+
+    /// <summary>Keeper stance (#758: keepers stood like outfield players, arms down, whatever the ball did).
+    /// Ball far up the pitch: relaxed; ball in his half: ready; ball within 25 m: set, knees bent and hands up,
+    /// and side-steps across his goal are a keeper's shuffle, not an outfield strafe.  "" = leave it to
+    /// the locomotion / motion matching (running out, recovering).</summary>
+    internal string KeeperStance(PlayerState p, float speed)
+    {
+        float ball = Mx.FlatDist(p.Pos, BallPos);
+        if (speed < .6f) return ball < 25f ? "soccer_mz_gk_ready" : ball < 50f ? "soccer_idle_ready" : "soccer_keeper_idle";
+        if (speed > 3f || ball > 35f) return "";
+        var vel = Mx.Norm(Mx.Flat(p.Vel));
+        var facing = Mx.Norm(Mx.Flat(p.Facing));
+        return MathF.Abs(vel.X * facing.X + vel.Z * facing.Z) < .6f ? "soccer_mz_gk_shuffle" : "";
     }
 
     /// <summary>Actions with a clip authored for exactly that action (Sprite Forge
@@ -1313,6 +1623,27 @@ public sealed partial class SoccerClipRig : Node3D
         return "soccer_strafe_r";
     }
 
+    private static readonly bool ProbeOn = System.Environment.GetEnvironmentVariable("ARENA_POSE_PROBE") == "1";
+    private int _probeN;
+    private string _probeStages = "";
+    internal float Tilt()
+    {
+        int h = Skel!.FindBone("Hips"), hd = Skel.FindBone("Head");
+        var v = (Skel.GetBoneGlobalPose(hd).Origin - Skel.GetBoneGlobalPose(h).Origin).Normalized();
+        return Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(v.Y, -1, 1)));
+    }
+    private void Probe(PlayerState p, string clip)
+    {
+        if (Skel == null || (++_probeN % 15) != 0) return;
+        int h = Skel.FindBone("Hips"), hd = Skel.FindBone("Head"), lf = Skel.FindBone("LFoot"), rf = Skel.FindBone("RFoot");
+        if (h < 0 || hd < 0) return;
+        var g = Skel.GlobalTransform;
+        Vector3 a = g * Skel.GetBoneGlobalPose(h).Origin, b = g * Skel.GetBoneGlobalPose(hd).Origin;
+        Vector3 l = g * Skel.GetBoneGlobalPose(lf).Origin, r = g * Skel.GetBoneGlobalPose(rf).Origin;
+        var v = (b - a).Normalized();
+        GD.Print($"PROBE {p.Index} {clip} tilt={Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(v.Y, -1, 1))):F0} hipY={a.Y:F2} feetGap={(l - r).Length():F2} lean={_lean:F2} roll={_roll:F2} spd={_groundSpeed:F1} act={p.Action} {_probeStages}");
+    }
+
     private void UpdateLean(PlayerState p, float dt, float speed)
     {
         if (_sceneRoot == null || dt <= 0f) return;
@@ -1343,15 +1674,17 @@ public sealed partial class SoccerClipRig : Node3D
         "upperarm_L", "lowerarm_L", "upperarm_R", "lowerarm_R"
     };
 
+    /// <summary>The bone's pose relative to its parent (what the clip writes).</summary>
+    private Transform3D LocalPose(int b)
+        => new(new Basis(Skel!.GetBonePoseRotation(b)), Skel.GetBonePosePosition(b));
+
+    /// <summary>The outgoing clip's pose: last frame's animation-only pose, the same kind of pose as the
+    /// incoming clip's and as the frame before it (for velocity), so look-at, reach and IK layers - applied
+    /// on top every frame anyway - never read as a pose jump or a bone velocity.</summary>
     private void CaptureInertialOldPoses()
     {
         _prevBonePoses.Clear();
-        if (Skel == null) return;
-        foreach (var name in InertialBoneNames)
-        {
-            int b = FindBoneLoose(Skel, name);
-            if (b >= 0) _prevBonePoses[b] = Skel.GetBoneGlobalPose(b);
-        }
+        foreach (var kv in _inertialPrevFramePoses) _prevBonePoses[kv.Key] = kv.Value;
     }
 
     private void CaptureInertialTransition()
@@ -1366,7 +1699,7 @@ public sealed partial class SoccerClipRig : Node3D
         {
             int b = kv.Key;
             var oldTx = kv.Value;
-            var newTx = Skel.GetBoneGlobalPose(b);
+            var newTx = LocalPose(b);
             Vector3 posOff = oldTx.Origin - newTx.Origin;
             float rawPositionDiscontinuity = posOff.Length();
             if (posOff.Length() > .12f) posOff = posOff.Normalized() * .12f;
@@ -1381,7 +1714,7 @@ public sealed partial class SoccerClipRig : Node3D
             // Velocity-aware capture: estimate old bone velocity from previous frame.
             Vector3 posVel = Vector3.Zero;
             Vector3 angVel = Vector3.Zero;
-            if (_inertialPrevFramePoses.TryGetValue(b, out var prevTx))
+            if (_inertialPrev2FramePoses.TryGetValue(b, out var prevTx))
             {
                 posVel = (oldTx.Origin - prevTx.Origin) / dt;
                 Quaternion prevRot = prevTx.Basis.GetRotationQuaternion();
@@ -1390,7 +1723,7 @@ public sealed partial class SoccerClipRig : Node3D
                 float angle = dq.GetAngle();
                 if (angle > Mathf.Pi) angle -= Mathf.Tau;
                 if (axis.LengthSquared() > 1e-6f) angVel = axis.Normalized() * (angle / dt);
-                if (angVel.Length() > 12f) angVel = angVel.Normalized() * 12f;
+                if (angVel.Length() > MaxInertialAngVel) angVel = angVel.Normalized() * MaxInertialAngVel;
             }
 
             _inertialBones.Add((b, posOff, rotOff, posVel, angVel, 0.18f));
@@ -1398,6 +1731,10 @@ public sealed partial class SoccerClipRig : Node3D
         if (_inertialBones.Count > 0)
             AnimMetrics?.RecordTransitionDiscontinuity(transitionDiscontinuity / _inertialBones.Count);
     }
+
+    /// <summary>Caps for the transition smoothing: bone angular velocity carried over (rad/s) and the offset
+    /// it may build up (rad).  12 rad/s over a 0.18 s half-life integrated to ~180 deg turns.</summary>
+    public const float MaxInertialAngVel = 6f, MaxInertialOffset = .8f;
 
     private void UpdateInertialization(float dt)
     {
@@ -1422,24 +1759,20 @@ public sealed partial class SoccerClipRig : Node3D
                 ib.rotOff = (dq * ib.rotOff).Normalized();
             }
             ib.rotOff = ib.rotOff.Slerp(Quaternion.Identity, 1f - decay).Normalized();
+            if (ib.rotOff.GetAngle() > MaxInertialOffset)                 // never more than a smoothing nudge
+                ib.rotOff = Quaternion.Identity.Slerp(ib.rotOff, MaxInertialOffset / ib.rotOff.GetAngle()).Normalized();
             ib.angVel *= decay;
             _inertialBones[i] = ib;
 
             if (ib.posOff.Length() > 0.0008f || ib.posVel.Length() > 0.001f || ib.angVel.Length() > 0.01f || Mathf.Abs(ib.rotOff.W) < 0.9995f)
             {
                 any = true;
-                // Apply a rotation delta in parent-local space. Independent global
-                // translations on connected bones detach joints and stretch the
-                // skinned mesh. Only the root may receive a positional offset.
-                int parent = Skel.GetBoneParent(ib.bone);
-                Basis parentBasis = parent >= 0 ? Skel.GetBoneGlobalPose(parent).Basis : Basis.Identity;
-                Quaternion parentRotation = parentBasis.Orthonormalized().GetRotationQuaternion().Normalized();
-                Quaternion localOffset = (parentRotation.Inverse() * ib.rotOff * parentRotation).Normalized();
-                Skel.SetBonePoseRotation(ib.bone,
-                    (localOffset * Skel.GetBonePoseRotation(ib.bone)).Normalized());
-                if (parent < 0)
-                    Skel.SetBonePosePosition(ib.bone,
-                        Skel.GetBonePosePosition(ib.bone) + parentBasis.Inverse() * ib.posOff);
+                // Offsets are parent-relative (local), so a spine bone's offset is not stacked on top of the
+                // hips' again: global offsets applied per bone added up down the chain (hips + spine + neck +
+                // head, each up to 0.8 rad) and folded players in half on clip changes (owner report 7 Dec).
+                Skel.SetBonePoseRotation(ib.bone, (ib.rotOff * Skel.GetBonePoseRotation(ib.bone)).Normalized());
+                if (Skel.GetBoneParent(ib.bone) < 0)
+                    Skel.SetBonePosePosition(ib.bone, Skel.GetBonePosePosition(ib.bone) + ib.posOff);
             }
         }
         float energy = 0f;
@@ -1457,11 +1790,12 @@ public sealed partial class SoccerClipRig : Node3D
     {
         if (Skel == null) return;
         _inertialPrevDt = Mathf.Max(0.0001f, dt);
+        _inertialPrev2FramePoses = new Dictionary<int, Transform3D>(_inertialPrevFramePoses);
         _inertialPrevFramePoses.Clear();
         foreach (var name in InertialBoneNames)
         {
             int b = FindBoneLoose(Skel, name);
-            if (b >= 0) _inertialPrevFramePoses[b] = Skel.GetBoneGlobalPose(b);
+            if (b >= 0) _inertialPrevFramePoses[b] = LocalPose(b);
         }
     }
 

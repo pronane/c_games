@@ -1,0 +1,136 @@
+{
+ "role": "hero_reference",
+ "not_an_ingame_body": true,
+ "issue": "#725",
+ "item": "gaelic_hero_ref",
+ "consumed_credits": 39,
+ "files": {
+  "model.glb": "701e12ff74fd42e2f1c56bc88c00f5aeecd2c4afe94ffa8d08e9740312e1425e",
+  "preview.png": "617057e7a3412890467aa71750fa666b59fe17bc067872d3b7fb577df32e919c",
+  "prompts.json": "cb48fdf3538c01f8bbf5bb894ea916fa0932f1938d868b8709b7eaac5d15a5ce",
+  "design_sheet/view_0.png": "499f9e4581dd03e620ba1a13bb9ec186b6542b63065ed16e1faf9ca6417cd956",
+  "design_sheet/view_1.png": "93c1252f3c7581f27d05363641a4bc5cf415d5590ffe9493b2d7905fb8bada13",
+  "design_sheet/view_2.png": "c2a66e348e2b5f41e08de89b03a77d57335a3dfbe4f56bc054c3ac7e3a5fde15",
+  "base_color.png": "d9488a2084c182b2aca1d2eb1466fc4a42a91d77ce2442ed8ce3bf1c4d71a2a7",
+  "normal.png": "6782dc369041134e91133fa1078d55d4a95f9ce4dddc5233f77f71356666995f",
+  "roughness.png": "79ef28c3a229b0e0ccd5052f80b85fa04359c9d7d7e455fae14da3a71ee19021",
+  "metallic.png": "9e9368f0848b64adda6cab936528a0ce344d9ca8e2ae760dd7daf10bd958bd27"
+ },
+ "source_files_not_shipped": {
+  "model.fbx": "0d5144d53623307bf81868439c74a4a4f506ad2b4f47ac956e450868a5f92d68"
+ },
+ "source_provenance_sha256": "12bef99bcaa14a73266aa2fd73f9df153c35b6aa8f9926f63f3cf85405fb68b4",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Image to 3D)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Hero reference and detail bake source for the Gaelic kit (#725). Not an in-game skinned body: bodies, skeleton and skin weights stay Sprite Forge. paid monthly plan (1,442 monthly credits at start of run)"
+ },
+ "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+ "source": {
+  "item": "gaelic_hero_ref",
+  "issue": "#725",
+  "category": "hero_reference",
+  "dir": "gaelic_hero_ref",
+  "tasks": [
+   {
+    "step": "design_sheet",
+    "tool": "meshy_text_to_image",
+    "model": "nano-banana-pro",
+    "task_id": "01a2669d-06c1-73e0-a307-0ce31be94725",
+    "params": {
+     "generate_multi_view": true,
+     "pose_mode": "t-pose"
+    },
+    "prompt": "Full-body character design sheet of a fictional adult male Gaelic football player standing in a clean T-pose, athletic lean build, realistic proportions, neutral synthetic generic face, short dark hair. Kit: plain white short-sleeved polyester jersey with red trim on the collar and cuffs and a single red horizontal hoop across the chest, a plain chest panel with nothing printed on it, the number 8 on the back only; short tight white shorts; red and white hooped socks pulled up to just below the knee; plain white football boots; thin tight-fitting white outfield Gaelic football gloves. Completely plain fabric with no text, no lettering, no emblem, no badge, no markings except the back number 8. Even studio lighting, plain light grey background, sharp fabric detail.",
+    "credits": 9
+   },
+   {
+    "step": "model",
+    "tool": "meshy_multi_image_to_3d",
+    "model": "meshy-7.1 (latest) geometry + meshy-7 texture",
+    "task_id": "01a2669e-4138-7504-a506-8f4276bf1ce2",
+    "params": {
+     "input_task_id": "01a2669d-06c1-73e0-a307-0ce31be94725",
+     "pose_mode": "t-pose",
+     "enable_pbr": true,
+     "texture_resolution": "2k",
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "texture_prompt": "Fictional Gaelic footballer: plain white polyester jersey with red collar, red cuffs and red chest hoops, plain chest with nothing printed, red number 8 on the back only; short white shorts; red and white hooped socks to below the knee; plain white boots; thin white gloves. Realistic generic skin and short dark hair. No text, no emblems, no markings.",
+    "credits": 30
+   }
+  ],
+  "credits": 39,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/gaelic_hero_ref/preview.png",
+  "notes": "Reference/bake source only, not the in-game skinned body (#725). No sponsor, crest or brand; generic synthetic face; #8 on back only. Design sheet came out closer to A-pose; the 3D step forced pose_mode t-pose and the model is a clean T-pose.",
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/model.fbx",
+    "bytes": 30976492,
+    "sha256": "0d5144d53623307bf81868439c74a4a4f506ad2b4f47ac956e450868a5f92d68"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/model.glb",
+    "bytes": 25109436,
+    "sha256": "701e12ff74fd42e2f1c56bc88c00f5aeecd2c4afe94ffa8d08e9740312e1425e"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/preview.png",
+    "bytes": 122868,
+    "sha256": "617057e7a3412890467aa71750fa666b59fe17bc067872d3b7fb577df32e919c"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/design_sheet/view_0.png",
+    "bytes": 185619,
+    "sha256": "499f9e4581dd03e620ba1a13bb9ec186b6542b63065ed16e1faf9ca6417cd956"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/design_sheet/view_1.png",
+    "bytes": 71147,
+    "sha256": "93c1252f3c7581f27d05363641a4bc5cf415d5590ffe9493b2d7905fb8bada13"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/design_sheet/view_2.png",
+    "bytes": 187477,
+    "sha256": "c2a66e348e2b5f41e08de89b03a77d57335a3dfbe4f56bc054c3ac7e3a5fde15"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/model_textures/base_color.png",
+    "bytes": 6542376,
+    "sha256": "d9488a2084c182b2aca1d2eb1466fc4a42a91d77ce2442ed8ce3bf1c4d71a2a7"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/model_textures/metallic.png",
+    "bytes": 25446,
+    "sha256": "9e9368f0848b64adda6cab936528a0ce344d9ca8e2ae760dd7daf10bd958bd27"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/model_textures/normal.png",
+    "bytes": 4931492,
+    "sha256": "6782dc369041134e91133fa1078d55d4a95f9ce4dddc5233f77f71356666995f"
+   },
+   {
+    "path": "/workspace/meshy_pack/gaelic_hero_ref/model_textures/roughness.png",
+    "bytes": 935888,
+    "sha256": "79ef28c3a229b0e0ccd5052f80b85fa04359c9d7d7e455fae14da3a71ee19021"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ }
+}

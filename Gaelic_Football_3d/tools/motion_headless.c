@@ -16,9 +16,11 @@ int main(void)
 #else
 static MMDatabase referenceGait;
 static AMDatabase referenceActions;
-static int releaseCount;
+static int releaseCount, releaseCountOff;
 static void count_release(const GameState *g, int team, int player, int action, void *user)
 { (void)g; (void)team; (void)player; (void)action; (void)user; ++releaseCount; }
+static void count_release_off(const GameState *g, int team, int player, int action, void *user)
+{ (void)g; (void)team; (void)player; (void)action; (void)user; ++releaseCountOff; }
 
 static int same_rows(const AMDatabase *a, const AMDatabase *b)
 {
@@ -56,6 +58,7 @@ static int load_model_animation(const char *path)
     for (int k = 0; k < C_REQUIRED; ++k) if (clipIdx[k] < 0) return 0;
     applyMeshyActions();
     boneFootL = findBone("foot_l"); boneFootR = findBone("foot_r");
+    boneToeL = findBone("ball_l"); boneToeR = findBone("ball_r");
     boneHandL = findBone("hand_l"); boneHandR = findBone("hand_r"); boneHead = findBone("head");
     bonePelvis = findBone("pelvis");
     if (boneFootL < 0 || boneFootR < 0 || boneHandL < 0 || boneHandR < 0 || boneHead < 0 || bonePelvis < 0) return 0;
@@ -65,16 +68,17 @@ static int load_model_animation(const char *path)
 
 /* Check the actual frontend mappings, including missing-clip fallback. This is
  * structural validation, not evidence that the motion or contact looks right. */
-/* #646: the shipped kick is the running kick; the Meshy standing high kick is review-only. */
+/* #646: the shipped kick is the Meshy low driven take; GF_KICK_LEGACY_KICK=1 keeps the running
+ * clip for comparison captures. */
 static int validate_kick_take_policy(void)
 {
-    const char *review = getenv("GF_KICK_REVIEW_MESHY_KICK");
+    const char *legacy = getenv("GF_KICK_LEGACY_KICK");
     const int clip = ACTION_CLIPS[GAME_ACT_KICK].clip;
-    if (!review || !*review) {
-        printf("kick_take policy=running clip=%s\n", CLIP_NAMES[clip]);
+    if (legacy && *legacy) {
+        printf("kick_take policy=legacy clip=%s\n", CLIP_NAMES[clip]);
         return clip == C_KICK_RUN;
     }
-    printf("kick_take policy=review clip=%s\n", CLIP_NAMES[clip]);
+    printf("kick_take policy=meshy clip=%s\n", CLIP_NAMES[clip]);
     return clip >= C_MZ_0;
 }
 
@@ -118,27 +122,113 @@ static int validate_meshy_mappings(void)
     return 1;
 }
 
+/* The support-foot hold is presentation-only, so it must be provable without a
+ * renderer: build a synthetic two-bone leg, apply a kick-like root offset, and
+ * check the world foot does not move. The kickout offset is 1.8 m, further than
+ * any leg can reach, so the hold must clamp and report the residual instead of
+ * pretending the slide is gone. */
+static int validate_contact_ik(void)
+{
+    /* The 0.03 m ceiling is the two-bone solver's own floor at a near-straight
+     * standing leg (it clamps the chain 1 cm short of full extension), not the
+     * slide: the uncorrected kick slide is 0.24 m. */
+    static const struct { float x, z; float yaw; float max_residual; } cases[] = {
+        { 0.00f,  0.00f, 0.62f, 0.0001f },   /* no offset: pose untouched */
+        { 0.24f,  0.00f, 0.00f, 0.0300f },   /* kick */
+        { 0.24f,  0.00f, 0.62f, 0.0300f },
+        { 0.17f,  0.11f, -2.10f, 0.0300f },  /* diagonal */
+        { 0.00f, -1.80f, 0.30f, 1.4000f },   /* kickout: clamped by leg reach */
+    };
+    Transform pose[MAX_BONES];
+    int ok = 1;
+    for (unsigned i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+        Vector3 offset = { cases[i].x, 0.0f, cases[i].z };
+        float residual;
+        memset(pose, 0, sizeof pose);
+        pose[1].translation = (Vector3){ 0.0f, 0.90f, 0.00f };   /* thigh */
+        pose[2].translation = (Vector3){ 0.0f, 0.50f, 0.02f };   /* calf */
+        pose[3].translation = (Vector3){ 0.0f, 0.09f, 0.05f };   /* foot */
+        pose[4].translation = (Vector3){ 0.0f, 0.04f, 0.16f };   /* toe */
+        holdSupportFoot(pose, 1, 2, 3, 4, cases[i].yaw, offset);
+        residual = contactIkDriftAfter;
+        printf("contact_ik offset=%.2f yaw=%.2f drift_before=%.3f residual=%.3f\n",
+               sqrtf(cases[i].x * cases[i].x + cases[i].z * cases[i].z), cases[i].yaw,
+               contactIkDriftBefore, residual);
+        if (!(residual <= cases[i].max_residual)) ok = 0;
+    }
+    return ok;
+}
+
+static const char *action_label(int act)
+{
+    switch (act) {
+    case GAME_ACT_HANDPASS: return "handpass";
+    case GAME_ACT_SOLO: return "solo";
+    case GAME_ACT_KICK: return "kick";
+    case GAME_ACT_FREE_KICK: return "free_kick";
+    case GAME_ACT_KICKOUT: return "kickout";
+    case GAME_ACT_GROUND_KICK: return "ground_kick";
+    default: return "unknown";
+    }
+}
+
+/* Actions whose first frame queues the one simulated release. */
+static int action_releases(int act)
+{
+    return act != GAME_ACT_SOLO;
+}
+
+static void action_input(int act, GameInput *input)
+{
+    if (act == GAME_ACT_SOLO) input->solo = 1;
+    else if (act == GAME_ACT_HANDPASS) input->handpass = 1;
+    else { input->kick = 1; input->power = 0.5f; }
+}
+
 /* Run a normal input through two identical rules states, only one of which
  * drives the presentation matcher. No rendered poses or graphics are involved. */
 static int validate_action(int act, float dt)
 {
     GameState with, without; GameInput input = {0}; AnimState slot = {0};
-    int who, matched = 0, saw = 0; float observedContact = -1, expected;
+    int who, matched = 0, saw = 0, retimed = 0;
+    int releaseFrame = -1, releaseFrameOff = -1;
+    float observedContact = -1, expected, releaseClip = -1, releaseClipOrdinary = -1;
     game_init(&with); with.enforce_three_v_three = 0; who = with.ball_player;
+    if (act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT || act == GAME_ACT_GROUND_KICK) {
+        with.restart_pending = 1;
+        with.restart_type = act == GAME_ACT_FREE_KICK ? GAME_RESTART_FREE :
+                            act == GAME_ACT_KICKOUT ? GAME_RESTART_KICKOUT : GAME_RESTART_PENALTY;
+        with.ball_team = 0; with.ball_player = who;
+    }
     for (int i = 0; i < GAME_TEAM_SIZE; ++i) { with.players[1][i].x = 130; with.players[1][i].z = 75; }
     without = with; with.on_release = count_release; releaseCount = 0;
+    without.on_release = count_release_off; releaseCountOff = 0;
     slot.clip = C_RUN_BALL; slot.t = .2f;
     expected = game_action_contact(act);
     for (int i = 0; i < 50; ++i) {
         int clip; float t;
         memset(&input, 0, sizeof input);
-        if (i == 0) { input.solo = act == GAME_ACT_SOLO; input.handpass = act == GAME_ACT_HANDPASS; }
+        if (i == 0) action_input(act, &input);
+        int releasedBefore = releaseCount, releasedBeforeOff = releaseCountOff;
         game_update(&with, input, dt); game_update(&without, input, dt);
+        /* A release must land on the same tick with the matcher on and off: it is
+         * queued by the rules at the simulated contact, never by the presentation. */
+        if (releaseCount > releasedBefore) releaseFrame = i;
+        if (releaseCountOff > releasedBeforeOff) releaseFrameOff = i;
         GamePlayer *p = &with.players[0][who];
         clip = p->action == act ? ACTION_CLIPS[act].clip : C_RUN_BALL;
         t = p->action == act ? ACTION_CLIPS[act].start + p->action_time * ACTION_CLIPS[act].rate : 0;
-        matchAction(&slot, p, with.ball_team == 0 && with.ball_player == who, &clip, &t);
+        {
+            int ordinaryClip = clip; float ordinaryTime = t;
+            if (i == releaseFrame) releaseClipOrdinary = ordinaryTime;
+            matchAction(&slot, p, with.ball_team == 0 && with.ball_player == who, &clip, &t);
+            /* Informational only: when the search picks the authored entry the
+             * matched timeline is identical to the ordinary one by construction,
+             * so a zero here is not a fallback. The gate is the contact check. */
+            if (clip != ordinaryClip || fabsf(t - ordinaryTime) > 1e-4f) ++retimed;
+        }
         if (p->action == act) saw = 1;
+        if (i == releaseFrame) releaseClip = t;
         if (slot.matchedAction.active) {
             float atContact;
             matched = 1;
@@ -151,9 +241,208 @@ static int validate_action(int act, float dt)
             with.ball.velocity_y != without.ball.velocity_y || with.ball_team != without.ball_team ||
             with.steps_carried != without.steps_carried || with.event != without.event) return 0;
     }
-    printf("action=%s dt=%.4f saw=%d matched=%d deadline=%.4f clip_contact=%.4f releases=%d\n",
-           act == GAME_ACT_HANDPASS ? "handpass" : "solo", dt, saw, matched, expected, observedContact, releaseCount);
-    return saw && matched && (act == GAME_ACT_HANDPASS ? releaseCount == 1 : releaseCount == 0);
+    printf("action=%s dt=%.4f saw=%d matched=%d retimed=%d release_frame=%d release_frame_off=%d "
+           "release_clip=%.4f ordinary_clip=%.4f deadline=%.4f clip_contact=%.4f releases=%d\n",
+           action_label(act), dt, saw, matched, retimed, releaseFrame, releaseFrameOff,
+           releaseClip, releaseClipOrdinary, expected, observedContact, releaseCount);
+    if (!saw || !matched || releaseFrame != releaseFrameOff) return 0;
+    if (!action_releases(act)) return releaseCount == 0 && releaseCountOff == 0;
+    if (releaseCount != 1 || releaseCountOff != 1) return 0;
+    /* On the release tick the drawn clip must already be at the detected contact
+     * pose, within one simulated tick of overshoot. This is the headless
+     * counterpart of the rendered KICK_REVIEW release-frame equality gate.
+     * Where the ordinary selector would be off the contact pose at release, the
+     * matched timeline has to close that gap - otherwise the plan is decorative. */
+    { float tolerance = ACTION_CLIPS[act].rate * dt + 1e-3f;
+      if (releaseClip < 0.0f) return 0;
+      if (fabsf(releaseClip - actionMeta[act].contact) > tolerance) return 0;
+      if (fabsf(releaseClipOrdinary - actionMeta[act].contact) > tolerance &&
+          fabsf(releaseClip - actionMeta[act].contact) > tolerance) return 0; }
+    return 1;
+}
+
+/* #778 S5: the recorded scenarios have to actually resolve, and that can be
+ * checked without a renderer. This mirrors the setup shotScriptActionReview()
+ * uses for catch and pickup - the kick group is already covered by
+ * validate_action() above - so a scenario that stops triggering fails here
+ * instead of quietly recording an empty clip. */
+static int validate_action_review_fixtures(void)
+{
+    int catchStarts = 0, pickupStarts = 0, bounceStarts = 0;
+    {   /* catch: a ball dropped from 3 m, the player goes up for it.
+         * This mirrors shotScriptActionReview() frame for frame - the other 29
+         * players teleported every frame, the ball dropped and the jump pressed
+         * at fps/3, game_update() at 1/30 - so a scenario that will not resolve
+         * in the capture fails here instead. */
+        GameState g; GameInput in = {0};
+        const int fps = 30, drop = fps / 3;
+        /* The capture starts from newMatch(); this fixture cannot call it (it
+         * pulls the renderer's release hook in, and the headless link has no
+         * GetTime), so it starts from a plain game_init and relies on the same
+         * per-frame setup. */
+        game_init(&g); g.enforce_three_v_three = 0;
+        /* newMatch() ends in game_start_half(), and without it the state machine
+         * never reaches ST_PLAY: every frame the ball is handed back to the
+         * selected player and a scripted drop is thrown away. */
+        game_start_half(&g, 1);
+        /* ... and the capture then runs scenarioCarry(), which is what actually
+         * takes the restart out of the state: a pending kickout puts the ball
+         * back in the kicker's hands every frame and swallows the input. */
+        g.restart_pending = 0; g.restart_type = GAME_RESTART_NONE;
+        g.kickout_in_progress = 0; g.card_time = 0.0f;
+        /* newMatch() -> game_start_half() leaves pickup_delay set, and it only
+         * ticks down while the ball is loose - which never happens once the
+         * review hands player 9 the ball. The review clears it at setup for
+         * exactly that reason; without this the catch below never resolves. */
+        g.pickup_delay = 0.0f;
+        game_select_player(&g, 9);
+        g.players[0][9].x = 70.0f; g.players[0][9].z = 42.0f;
+        g.ball_team = 0; g.ball_player = 9; g.ball.in_flight = 0;
+        for (int f = 1; f <= 90; ++f) {
+            for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+                if (t == 0 && i == 9) continue;
+                g.players[t][i].x = 4.0f + i; g.players[t][i].z = t ? 4.0f : 80.0f;
+                g.players[t][i].action = GAME_ACT_NONE;
+            }
+            memset(&in, 0, sizeof in);
+            if (f >= drop && f <= drop + 3) in.high_field = 1;   /* the capture holds it */
+            if (f == drop) {
+                GamePlayer *p = &g.players[0][9];
+                p->facing_x = 1.0f; p->facing_z = 0.0f;
+                g.ball_team = -1; g.ball_player = -1;
+                g.ball.x = p->x + 0.5f; g.ball.z = p->z;
+                g.ball.height = 3.0f;
+                g.ball.velocity_x = g.ball.velocity_z = 0.0f; g.ball.velocity_y = -3.0f;
+                g.ball.in_flight = 1;
+                g.last_touch_team = 1; g.last_release_team = 1; g.last_release_player = 3;
+                p->jump_time = 0.0f;
+            }
+            game_update(&g, in, 1.f / 30.f);
+            if (g.players[0][9].action == GAME_ACT_CATCH) ++catchStarts;
+            if (getenv("GF_FIXTURE_TRACE") && f >= drop && f <= drop + 20)
+                printf("catch_trace f=%d h=%.2f jump=%.2f action=%d team=%d player=%d in_flight=%d event=%s\n",
+                       f, g.ball.height, g.players[0][9].jump_time, g.players[0][9].action,
+                       g.ball_team, g.ball_player, g.ball.in_flight, game_event_text(g.event));
+        }
+    }
+    {   /* pickup: a loose ball four metres ahead, then a bounce */
+        GameState g; GameInput in = {0};
+        int hadBall = 0;
+        game_init(&g); g.enforce_three_v_three = 0;
+        for (int i = 0; i < GAME_TEAM_SIZE; ++i) { g.players[1][i].x = 130; g.players[1][i].z = 75; }
+        game_select_player(&g, 9);
+        g.players[0][9].facing_x = 1.0f; g.players[0][9].facing_z = 0.0f;
+        g.ball_team = -1; g.ball_player = -1;
+        g.ball.x = g.players[0][9].x + 4.0f; g.ball.z = g.players[0][9].z;
+        g.ball.height = GAME_BALL_REST; g.ball.in_flight = 0;
+        g.ball.velocity_x = g.ball.velocity_z = g.ball.velocity_y = 0.0f;
+        g.pickup_delay = 0.0f; g.last_release_team = -1;
+        for (int f = 0; f < 180; ++f) {
+            memset(&in, 0, sizeof in);
+            if (f < 60) in.move_x = 0.55f;
+            if (f >= 20 && f <= 40) in.pickup = 1;   /* the capture presses this too */
+            if (f == 90) in.bounce = 1;
+            game_update(&g, in, 1.f / 30.f);
+            if (g.players[0][9].action == GAME_ACT_PICKUP) ++pickupStarts;
+            if (g.players[0][9].action == GAME_ACT_BOUNCE) ++bounceStarts;
+            if (g.ball_team == 0 && g.ball_player == 9) hadBall = 1;
+            if (getenv("GF_FIXTURE_TRACE") && f % 15 == 0)
+                printf("fixture_trace f=%d px=%.2f pz=%.2f action=%d ball=(%.2f,%.2f,%.2f) team=%d player=%d delay=%.2f\n",
+                       f, g.players[0][9].x, g.players[0][9].z, g.players[0][9].action,
+                       g.ball.x, g.ball.height, g.ball.z, g.ball_team, g.ball_player, g.pickup_delay);
+        }
+        (void)hadBall;
+    }
+    printf("action_review_fixture catch=%d pickup=%d bounce=%d\n", catchStarts, pickupStarts, bounceStarts);
+    return catchStarts > 0 && pickupStarts > 0 && bounceStarts > 0;
+}
+
+/* #778 S5: one numeric gate per action group. The recordings show the moment;
+ * this measures it without a renderer: every frame of the window, pose the clip
+ * the frontend would draw and ask how far the striking limb is from the ball the
+ * frontend would draw there. Both the closest approach and the value on the
+ * release tick are reported, because a placed ball is static while the boot is
+ * still travelling - the release tick alone is a sampling question, the closest
+ * approach is the hand-off question. The pose is the raw clip (no torso shaping,
+ * no contact IK), so this is a bone proxy; the rendered capture keeps its own
+ * 0.20 m gate on the frames it actually draws. */
+static float releaseContactGap(int act, int handLimb, int *releaseFrame, float *releaseGap, float dt)
+{
+    GameState with, saved; GameInput input = {0}; AnimState slot = {0}, drawn;
+    int who, frames = 90;
+    float minGap = 99.0f, preGap = -1.0f;
+    *releaseFrame = -1; *releaseGap = -1.0f;
+    game_init(&with); with.enforce_three_v_three = 0; who = with.ball_player;
+    if (act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT || act == GAME_ACT_GROUND_KICK) {
+        with.restart_pending = 1;
+        with.restart_type = act == GAME_ACT_FREE_KICK ? GAME_RESTART_FREE :
+                            act == GAME_ACT_KICKOUT ? GAME_RESTART_KICKOUT : GAME_RESTART_PENALTY;
+        with.ball_team = 0; with.ball_player = who;
+    }
+    for (int i = 0; i < GAME_TEAM_SIZE; ++i) { with.players[1][i].x = 130; with.players[1][i].z = 75; }
+    with.on_release = count_release; releaseCount = 0;
+    slot.clip = C_RUN_BALL; slot.t = .2f;
+    for (int i = 0; i < frames; ++i) {
+        int releasedBefore = releaseCount;
+        GamePlayer *p;
+        int clip; float t, gap;
+        memset(&input, 0, sizeof input);
+        if (i == 0) action_input(act, &input);
+        game_update(&with, input, dt);
+        p = &with.players[0][who];
+        if (p->action != act && *releaseFrame >= 0) break;   /* the action is over */
+        if (with.ball_team != 0 || with.ball_player != who) {  /* ball in flight: nothing left to carry */
+            if (*releaseFrame < 0 && releaseCount > releasedBefore) { *releaseFrame = i; *releaseGap = preGap; }
+            if (*releaseFrame >= 0) break;
+            continue;
+        }
+        clip = p->action == act ? ACTION_CLIPS[act].clip : C_RUN_BALL;
+        t = p->action == act ? ACTION_CLIPS[act].start + p->action_time * ACTION_CLIPS[act].rate : 0.0f;
+        matchAction(&slot, p, 1, &clip, &t);
+        slot.clip = clip; slot.t = t;
+        memset(&drawn, 0, sizeof drawn);
+        sampleClip(clip, t, drawn.pose);
+        drawn.poseValid = 1; drawn.yawInit = 1; drawn.blend = 1.0f;
+        drawn.bodyYaw = yawOf(p->facing_x, p->facing_z); drawn.speed = 0.0f;
+        /* carriedBall() reads the frontend globals: mirror this state in for the
+         * call, then put the real ones back. */
+        saved = game; game = with;
+        as[who] = drawn;
+        {
+            Vector3 ball = carriedBall(0, who);
+            game = saved;
+            gap = drawnContactGap(&drawn, p, ball, handLimb);
+        }
+        if (gap < 0.0f) continue;
+        if (gap < minGap) minGap = gap;
+        preGap = gap;
+    }
+    return minGap < 99.0f ? minGap : -1.0f;
+}
+
+static int validate_release_contact(int act, float dt)
+{
+    int releaseFrame; float releaseGap;
+    float minGap = releaseContactGap(act, act == GAME_ACT_HANDPASS, &releaseFrame, &releaseGap, dt);
+    float ceiling = releaseContactCeiling(act);
+    int ok = minGap >= 0.0f && minGap <= ceiling && releaseFrame >= 0;
+    printf("release_contact action=%s limb=%s frame=%d min_gap_m=%.4f release_gap_m=%.4f "
+           "target=%.3f ceiling=%.3f result=%s\n",
+           action_label(act), act == GAME_ACT_HANDPASS ? "hand" : "foot", releaseFrame,
+           minGap, releaseGap, 0.200f, ceiling, ok ? (minGap <= 0.200f ? "ok" : "above_target") : "over");
+    return ok;
+}
+
+/* Every releasing action is measured, even when an earlier one is over the
+ * limit: a gate that stops at the first failure hides the rest of the table. */
+static int validate_release_contacts(void)
+{
+    static const int actions[] = { GAME_ACT_HANDPASS, GAME_ACT_KICK, GAME_ACT_FREE_KICK,
+                                   GAME_ACT_KICKOUT, GAME_ACT_GROUND_KICK };
+    int ok = 1;
+    for (size_t i = 0; i < sizeof actions / sizeof actions[0]; ++i)
+        if (!validate_release_contact(actions[i], 1.f / 30.f)) ok = 0;
+    return ok;
 }
 
 typedef struct {
@@ -1086,25 +1375,48 @@ static int validate_authored_trajectory_rows(void)
     return 1;
 }
 
+static int cmp_double(const void *a, const void *b)
+{
+    double x = *(const double *)a, y = *(const double *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /* Worst-case microbenchmark: all 30 players perform an action-entry search AND
  * a gait-entry search each iteration. It does not include game/renderer work. */
 static int benchmark_search(void)
 {
     enum { PLAYERS = 30, ITERATIONS = 1200 }; float feet[8], fallback[2][8], full[AM_DIMENSIONS]; int gaitHits = 0, selected = 0;
-    clock_t start; double ms;
+    static double samples[ITERATIONS];
+    double ms, median, p95, overhead;
     if (!motionFeatures(C_RUN_BALL, 5, feet) ||
         !am_build_features(full, feet, 0.0f, 5.5f, 0.1f, 0.0f, 6.5f, 0.0f, AM_NO_CONTACT) ||
         !motionFeatures(actionMeta[GAME_ACT_SOLO].clip, (int)(actionMeta[GAME_ACT_SOLO].start*ANIM_FPS), fallback[0]) ||
         !motionFeatures(actionMeta[GAME_ACT_HANDPASS].clip, (int)(actionMeta[GAME_ACT_HANDPASS].start*ANIM_FPS), fallback[1])) return 0;
-    start = clock();
-    for (int step = 0; step < ITERATIONS; ++step) for (int i = 0; i < PLAYERS; ++i) {
-        int kind = i & 1, action = kind ? GAME_ACT_HANDPASS : GAME_ACT_SOLO; GAActionState state;
-        selected += ga_action_begin(&state, &actionDb, &actionMeta[action], 0, game_action_contact(action), feet, fallback[kind]);
-        gaitHits += mm_search_trajectory(&motionDb, C_JOG, full) >= 0;
+    /* clock() is not free. Measure a pair of calls and subtract it, so the mean
+     * stays comparable with the single-elapsed measurement this probe used before. */
+    {
+        clock_t t0 = clock();
+        for (int i = 0; i < 200; ++i) { clock(); clock(); }
+        overhead = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC / 200.0;
     }
-    ms = (double)(clock() - start) * 1000.0 / CLOCKS_PER_SEC;
-    printf("synthetic_search=30_gait_plus_30_guarded_action iterations=%d ms_per_iteration=%.4f gait_hits=%d action_selected=%d\n",
-           ITERATIONS, ms / ITERATIONS, gaitHits, selected);
+    for (int step = 0; step < ITERATIONS; ++step) {
+        clock_t start = clock();
+        for (int i = 0; i < PLAYERS; ++i) {
+            int kind = i & 1, action = kind ? GAME_ACT_HANDPASS : GAME_ACT_SOLO; GAActionState state;
+            selected += ga_action_begin(&state, &actionDb, &actionMeta[action], 0, game_action_contact(action), feet, fallback[kind]);
+            gaitHits += mm_search_trajectory(&motionDb, C_JOG, full) >= 0;
+        }
+        samples[step] = (double)(clock() - start) * 1000.0 / CLOCKS_PER_SEC - overhead;
+        if (samples[step] < 0.0) samples[step] = 0.0;
+    }
+    qsort(samples, ITERATIONS, sizeof samples[0], cmp_double);
+    median = samples[ITERATIONS / 2];
+    p95 = samples[(int)ceil(0.95 * ITERATIONS) - 1];
+    ms = 0.0;
+    for (int i = 0; i < ITERATIONS; ++i) ms += samples[i];
+    printf("synthetic_search=30_gait_plus_30_guarded_action iterations=%d ms_per_iteration=%.4f "
+           "median_ms=%.4f p95_ms=%.4f gait_hits=%d action_selected=%d\n",
+           ITERATIONS, ms / ITERATIONS, median, p95, gaitHits, selected);
     return gaitHits == ITERATIONS * PLAYERS && selected > 0;
 }
 
@@ -1242,6 +1554,35 @@ static int write_pose(FILE *f, Transform *pose, int n)
     }
     fputc(']', f); return !ferror(f);
 }
+/* Fixed AME selection followed by the real frontend sampler, with no IK or
+ * renderer. Fixture IDs are Gaelic clip slots, not a universal clip ABI. */
+static int export_contract_pose(const char *asset, const char *out)
+{
+    static AMDatabase db;
+    AMRow row = {0}; AMQuery q; Transform pose[MAX_BONES]; FILE *f; int found;
+    if (!strcmp(asset, out) || !load_model_animation(asset)) return 0;
+    am_init(&db);
+    row.clip = C_IDLE; row.time = .25f;
+    if (!am_add(&db, &row)) return 0;
+    row.clip = C_RUN; row.time = .5f; row.feature[9] = 3.0f;
+    if (!am_add(&db, &row) || !am_finalize(&db)) return 0;
+    am_query_init(&q); q.feature[9] = 2.8f;
+    found = am_search(&db, &q);
+    if (found != 1 || db.rows[found].clip != C_RUN || clipLen(C_RUN) < .5f) return 0;
+    sampleClip(db.rows[found].clip, db.rows[found].time, pose);
+    f = fopen(out, "wb"); if (!f) return 0;
+    fprintf(f, "{\"format\":1,\"row\":%d,\"clip\":", found);
+    write_json_string(f, CLIP_NAMES[db.rows[found].clip]);
+    fprintf(f, ",\"time\":%.9g,\"bones\":[", db.rows[found].time);
+    for (int b = 0; b < model.boneCount; ++b) { if (b) fputc(',', f); write_json_string(f, model.bones[b].name); }
+    fputs("],\"pose\":", f);
+    if (!write_pose(f, pose, model.boneCount)) { fclose(f); return 0; }
+    fputs("}\n", f);
+    if (fclose(f)) return 0;
+    UnloadModelAnimations(anims, animCount);
+    return 1;
+}
+
 static int export_jog_poses(const char *asset, const char *out, float speed, int fps, int apply_ik)
 {
     FILE *f; AnimState *s = &as[9]; GamePlayer *p; int clip; float t;
@@ -1971,6 +2312,10 @@ int main(int argc, char **argv)
 {
     const char *asset, *cache;
     ActionClip legacyKick = ACTION_CLIPS[GAME_ACT_KICK];
+    if (argc == 4 && !strcmp(argv[1], "--export-contract-pose")) {
+        if (!export_contract_pose(argv[2], argv[3])) { fprintf(stderr, "Contract pose export failed\n"); return 1; }
+        return 0;
+    }
     if (argc >= 2 && !strcmp(argv[1], "--capture-harness")) {
         return run_capture_harness_cli(argc, argv);
     }
@@ -2069,17 +2414,49 @@ int main(int argc, char **argv)
         !same_rows(&actionDb, &referenceActions)) { fprintf(stderr, "Cache round trip failed\n"); return 1; }
     printf("model=%s bones=%d clips=%d gait_rows=%d action_rows=%d cache_roundtrip=ok\n",
            asset, model.boneCount, animCount, motionDb.count, actionDb.count);
+    for (int a = 1; a < GAME_ACT_COUNT; ++a) {
+        if (!actionMeta[a].action) continue;
+        printf("action_meta action=%d clip=%s limb=%d start=%.3f contact=%.3f end=%.3f rate=%.3f\n",
+               a, CLIP_NAMES[actionMeta[a].clip], actionMeta[a].limb, actionMeta[a].start,
+               actionMeta[a].contact, actionMeta[a].end, actionMeta[a].rate);
+    }
+    /* Coverage gate: every action that claims matcher support must have an
+     * authored segment, a detected contact and at least one entry row. Without
+     * this the search can quietly fall back to the ordinary selector forever. */
+    for (unsigned i = 0; i < sizeof(motionActions)/sizeof(motionActions[0]); ++i) {
+        int a = motionActions[i], rows = 0;
+        for (int r = 0; r < actionDb.count; ++r) if (actionDb.rows[r].action == a) ++rows;
+        printf("action_coverage action=%s entries=%d meta=%d\n", action_label(a), rows, actionMeta[a].action != 0);
+        if (!actionMeta[a].action || rows <= 0) {
+            fprintf(stderr, "Action coverage failed for %s\n", action_label(a));
+            return 1;
+        }
+    }
+    /* Any action the rules synchronise to a contact must be in the list above.
+     * Trigger-resolved actions (contact 0) are deliberately not: they have no
+     * wind-up to stretch, so they stay on the ordinary selector. */
+    for (int a = 1; a < GAME_ACT_COUNT; ++a) {
+        if (game_action_contact(a) <= 0.0f) continue;
+        if (actionMeta[a].action) continue;
+        fprintf(stderr, "Deadline action %d has no entry metadata\n", a);
+        return 1;
+    }
     if (!validate_jog_playback() || !validate_pose_blend() || !validate_locomotion_transition() || !validate_trajectory_match_ab() || !validate_authored_trajectory_rows() || !report_jog_motion() || !validate_old_cache_fallback(cache) || !validate_late_observation() ||
         !validate_offscreen_release(1.f/60.f, 0) || !validate_offscreen_release(1.f/30.f, 0) ||
         !validate_offscreen_release(1.f/60.f, 1) || !validate_offscreen_release(1.f/30.f, 1) ||
         !validate_action(GAME_ACT_HANDPASS, 1.f/60.f) || !validate_action(GAME_ACT_HANDPASS, 1.f/30.f) ||
         !validate_action(GAME_ACT_SOLO, 1.f/60.f) || !validate_action(GAME_ACT_SOLO, 1.f/30.f) ||
+        !validate_action(GAME_ACT_KICK, 1.f/60.f) || !validate_action(GAME_ACT_KICK, 1.f/30.f) ||
+        !validate_action(GAME_ACT_FREE_KICK, 1.f/60.f) || !validate_action(GAME_ACT_FREE_KICK, 1.f/30.f) ||
+        !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
+        !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
+        !validate_release_contacts() || !validate_action_review_fixtures() ||
         !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
-        !compare_entry_poses(GAME_ACT_SOLO) || !benchmark_search()) {
+        !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
     if (!validate_kick_take_policy()) {
-        fprintf(stderr, "Kick take policy wrong: default must be kick_run (GF_KICK_REVIEW_MESHY_KICK=1 is review-only)\n");
+        fprintf(stderr, "Kick take policy wrong: default must be the Meshy take (GF_KICK_LEGACY_KICK=1 is comparison-only)\n");
         return 1;
     }
     if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||

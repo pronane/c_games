@@ -95,9 +95,9 @@ def archetype_loco(archetype: str):
                 p["air"], p["carry"], p["guard"], p["bounce"])
 
 
-def _soccer_loco(stride, knee, arm, elbow, lean, air, arm_out=-55):
+def _soccer_loco(stride, knee, arm, elbow, lean, air, arm_out=-55, ext=1.0, heel=0.0):
     """Football gait with the upper arms held down/out of the hands-up pose."""
-    base = loco(stride, knee, arm, elbow, lean, air=air)
+    base = loco(stride, knee, arm, elbow, lean, air=air, ext=ext, heel=heel)
     def sample(t):
         pose = base(t)
         for side in ("L", "R"):
@@ -174,12 +174,14 @@ CUSTOM = {
     # swing the upper arms 42-62 degrees and flex the elbows 80-92 degrees.
     # Retargeted to this rig those values lift the hands out beside the head.
     # Keep the arms pumping close to the torso, with a relaxed elbow bend.
+    # Run and sprint: the thigh swings well in front but only ~15-20 deg behind the hip, and the heel comes up
+    # after toe-off (owner, #758: the symmetric swing put the trailing leg out flat - players looked like lunging).
     "soccer_jog": dict(category="Locomotion", desc="compact soccer jog", loop=True,
                         func=_soccer_loco(25, 62, 18, 44, 8, air=0.01)),
     "soccer_run": dict(category="Locomotion", desc="compact soccer run", loop=True,
-                        func=_soccer_loco(35, 78, 22, 48, 11, air=0.025)),
+                        func=_soccer_loco(35, 78, 22, 48, 11, air=0.025, ext=.5, heel=30)),
     "soccer_sprint": dict(category="Locomotion", desc="compact soccer sprint", loop=True,
-                           func=_soccer_loco(46, 98, 26, 52, 15, air=0.06)),
+                           func=_soccer_loco(46, 98, 26, 52, 15, air=0.06, ext=.42, heel=40)),
     # Feet-first slide.  The old keys only reclined the pelvis ~10 deg, so the
     # feet stayed the lowest point and the ground constraint left the player in
     # a crouch with one leg out.  Now the pelvis reclines ~50 deg, the lead leg
@@ -384,14 +386,18 @@ MOCAP_ROHR_DIR = os.path.join(MOCAP_ROOT, "rohr")
 MOCAP_ST_DIR = os.path.join(MOCAP_ROOT, "soccertrack")
 # 100STYLE (CC BY 4.0) locomotion styles via Tools/import_100style.py.
 MOCAP_SS_DIR = os.path.join(MOCAP_ROOT, "100style")
+# Pexels stock football clips (joint angles only, ml_training no) via sforge.matchcapture.
+MOCAP_PX_DIR = os.path.join(MOCAP_ROOT, "pexels")
+# More CMU locomotion: run/jog cycles, veers, turns, stops (Tools/import_cmu_extended.py, 7 Dec 2026).
+MOCAP_CX_DIR = os.path.join(MOCAP_ROOT, "cmu_ext")
 _MOCAP_CATEGORY = {"Kick": "Ball", "Locomotion": "Locomotion", "Cut": "Locomotion", "Recovery": "Locomotion",
                    "Pass": "Ball", "FirstTouch": "Ball", "Dribble": "Ball", "Tackle": "Defence"}
-_MOCAP_SOURCE = {MOCAP_DIR: "CMU take", MOCAP_SC_DIR: "SkillCorner match event", MOCAP_VEO_DIR: "own", MOCAP_ROHR_DIR: "studio", MOCAP_ST_DIR: "SoccerTrack match event", MOCAP_SS_DIR: "100STYLE"}
+_MOCAP_SOURCE = {MOCAP_DIR: "CMU take", MOCAP_SC_DIR: "SkillCorner match event", MOCAP_VEO_DIR: "own", MOCAP_ROHR_DIR: "studio", MOCAP_ST_DIR: "SoccerTrack match event", MOCAP_SS_DIR: "100STYLE", MOCAP_PX_DIR: "Pexels clip", MOCAP_CX_DIR: "CMU take"}
 
 
 def _mocap_takes():
     takes = []
-    for d in (MOCAP_DIR, MOCAP_SC_DIR, MOCAP_VEO_DIR, MOCAP_ROHR_DIR, MOCAP_ST_DIR, MOCAP_SS_DIR):
+    for d in (MOCAP_DIR, MOCAP_SC_DIR, MOCAP_VEO_DIR, MOCAP_ROHR_DIR, MOCAP_ST_DIR, MOCAP_SS_DIR, MOCAP_PX_DIR, MOCAP_CX_DIR):
         path = os.path.join(d, "_import.json")
         if not os.path.isfile(path):
             continue

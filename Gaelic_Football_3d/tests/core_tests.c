@@ -399,7 +399,10 @@ static void test_cpu_can_take_a_point_attempt(void)
     game.ball.z = game.players[1][carrier].z;
     game.has_ball = 0;
 
-    for (frame = 0; frame < 35 && game.team_points[1] == 0 &&
+    /* 60 frames, not 35: since #781 S2 the shipped ball flies through air, so a
+     * 35 m shot takes about 1.72 s instead of 1.60 s and the old window closed
+     * one frame before the ball crossed the line. */
+    for (frame = 0; frame < 60 && game.team_points[1] == 0 &&
          game.team_goals[1] == 0; frame++)
         game_update(&game, input, 0.05f);
 
@@ -1342,7 +1345,12 @@ static void test_release_observer_does_not_drive_physics(void)
         }
         assert(probe.count == 1 && probe.team == 0 && probe.player == who && probe.action == actions[a]);
         assert(fabsf(probe.ball.x - (observed.players[0][who].x + .6f)) < .1f);
-        assert(fabsf(probe.ball.height - .6f) < 1e-6f);
+        /* The observer must see the sim's own hand-off height, whatever it is: a kick is
+         * struck at shin height (0.28 m, #692) while a handpass still leaves at 0.6 m. */
+        {
+            float expect_h = actions[a] == GAME_ACT_KICK ? GAME_BALL_REST + .17f : .6f;
+            assert(fabsf(probe.ball.height - expect_h) < 1e-6f);
+        }
         game_set_action_timing(actions[a], original_contact, original_duration);
     }
 }
@@ -2594,6 +2602,8 @@ static void test_gaelic_rules_boundary_edge_cases(void)
     assert(game.restart_pending && game.ball_team == 1);
 }
 
+#include "../../shared/sports_core/tests/fixed_step_conformance.h"
+
 int main(void)
 {
     test_initial_state();
@@ -2870,6 +2880,7 @@ int main(void)
             assert(min_lat > 35.0f);
         }
     }
+    test_sports_fixed_step_conformance("gaelic");
     puts("Core game tests passed.");
     return 0;
 }

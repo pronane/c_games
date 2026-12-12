@@ -8,13 +8,18 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "gaa_kernel.h"
+#include "ball_physics.h"
+#include "sports_contracts.h"
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
 #include "release_visual.h"
+#include "contact_ik.h"
 #include "capture_harness.h"
 #include "meshy_clips.h"
 #include "gaelic_motion_traj.h"
+#include "gaelic_action_path.h"
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
@@ -51,15 +56,13 @@ static const char *playerGlb = "assets/models/gaelic_player.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
 #define ANIM_FPS 60.0f
-#define HALF_SECONDS 300.0f          /* real seconds per half, shown as 35 min */
-#define ET_HALF_SECONDS (HALF_SECONDS * (10.0f / 35.0f)) /* 10-min extra-time period */
 #define BALL_R GAME_BALL_REST        /* 0.11 m radius: size-5 ball, ~70 cm round */
 /* Presentation-only procedural leg extension limits. */
 #define GA_LEG_MAX_REACH 0.95f
 #define GA_LEG_MAX_STRIDE_SCALE 1.75f
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
-#define SIN_BIN_REAL (600.0f * HALF_SECONDS / 2100.0f)   /* 10 match minutes in real seconds */
+/* Match clock and the 10-minute sin bin live in shared/gaa/gaa_kernel.c (#824). */
 
 /* ---- clips ------------------------------------------------------------- */
 enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
@@ -129,7 +132,7 @@ static ModelAnimation *anims;
 static int animCount;
 static int clipIdx[C_COUNT];
 static int useMeshy = 1;      /* --no-meshy: keep the original clips for every action */
-static int lowKickReview, kickShiftReview, kickStrikeReview;
+static int lowKickReview, kickShiftReview;
 static void initClipNames(void)
 {
     for (int k = C_MZ_0; k < C_COUNT; k++) {
@@ -160,10 +163,12 @@ static int applyMeshyActions(void)
     for (int i = 0; i < MESHY_ACTION_COUNT && C_MZ_0 + i < C_COUNT; i++) {
         const MeshyAction *m = &MESHY_ACTIONS[i];
         if (clipIdx[C_MZ_0 + i] < 0 || m->action <= GAME_ACT_NONE || m->action >= GAME_ACT_COUNT) continue;
-        /* #646: mz_high_kick_pass is a standing high kick; it releases the ball during the
-         * follow-through and reads as kicking out rather than through. Keep the original running
-         * kick until a running take exists. Decided here, not at one call site, so the headless
-         * motion cache bakes exactly what the renderer plays. */
+        /* #646: the take mapped to the kick is now mz_low_kick_pass, a low driven strike (boot
+         * ~5.3 m/s through contact, follow-through to 0.46 m). The old mz_high_kick_pass had the
+         * boot flat at 0.09 m through contact and then scythed up to 1.07 m, which reads as kicking
+         * out rather than through. The shipped kick is still the running clip (applyKickTakePolicy)
+         * until a review signs the Meshy take off. Decided here, not at one call site, so the
+         * headless motion cache bakes exactly what the renderer plays. */
 
         ACTION_CLIPS[m->action] = (ActionClip){ C_MZ_0 + i, m->start, m->end, m->rate, m->contactBy };
         n++;
@@ -180,25 +185,14 @@ static int applyMeshyActions(void)
         ACTION_CLIPS[GAME_ACT_KICK] = (ActionClip){ C_MZ_LAST, 1.20f, 2.20f, 1.0f, 1 };
     return n;
 }
-/* #646: mz_high_kick_pass is a standing high kick: the body never gets over the plant foot and
- * it releases the ball during the follow-through, so it reads as kicking out rather than through.
- * Keep the original running kick until a running take exists; GF_KICK_REVIEW_MESHY_KICK=1 restores
- * the Meshy clip for comparison captures. Both the renderer and the headless cache call this, so
- * the baked motion cache and the played motion stay identical. */
+/* #646: the Meshy kick mapping is mz_low_kick_pass (see applyMeshyActions) and, since the owner
+ * asked to try it, that take is now the shipped kick. GF_KICK_LEGACY_KICK=1 (or --no-meshy, which
+ * never applies the mapping) keeps the running clip for comparison captures. Both the renderer and
+ * the headless cache call this, so the baked motion cache and the played motion stay identical. */
 static void applyKickTakePolicy(void)
 {
     if (!runningKickSaved) return;
-    if (!getenv("GF_KICK_REVIEW_MESHY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
-    /* #646 contact review: in kick_run the strike (lowest kicking foot in the forward
-     * swing) is 0.083 s of clip before the canonical 0.360 s release, so the ball
-     * currently leaves while that foot is ~0.88 m up. Playing the same window 0.083 s
-     * earlier puts the strike on the release. Review-only until the capture is signed
-     * off; tools/kick_release_audit.py --brief measures both windows. */
-    if (kickStrikeReview && ACTION_CLIPS[GAME_ACT_KICK].clip == C_KICK_RUN) {
-        ACTION_CLIPS[GAME_ACT_KICK].start -= 0.083f;
-        if (ACTION_CLIPS[GAME_ACT_KICK].start < 0.0f) ACTION_CLIPS[GAME_ACT_KICK].start = 0.0f;
-        ACTION_CLIPS[GAME_ACT_KICK].end -= 0.083f;
-    }
+    if (getenv("GF_KICK_LEGACY_KICK")) ACTION_CLIPS[GAME_ACT_KICK] = runningKickDefault;
 }
 static int boneFootL = -1, boneFootR = -1, boneHandL = -1, boneHandR = -1, boneHead = -1, boneNeck = -1;
 static int boneSpine = -1, boneSpine1 = -1, boneArmUL = -1, boneArmUR = -1, boneArmLL = -1, boneArmLR = -1;
@@ -214,13 +208,15 @@ enum { KIT_HOME, KIT_AWAY, KIT_GK_HOME, KIT_GK_AWAY, KIT_REF, KIT_UMP, KIT_COUNT
 static const char *KIT_FILES[KIT_COUNT] = { "home", "away", "gk_home", "gk_away", "referee", "umpire" };
 static Texture2D kits[KIT_COUNT];
 typedef struct { Color primary, trim; } CountyColors;
+/* Shirt = primary, collar/cuff/sock hoop/shorts = trim (see applyCountyKit). The default home
+ * county wears the owner-supplied white jersey and red trim/shorts off the Meshy reference set. */
 static const CountyColors COUNTY_COLORS[GAME_TEAM_COUNT] = {
-    { { 24, 58, 152, 255 },  { 238, 198, 38, 255 } },   /* North Coast: navy & gold */
+    { { 246, 247, 250, 255 }, { 186, 32, 44, 255 } },   /* North Coast: white & red */
     { { 26, 108, 214, 255 }, { 244, 244, 248, 255 } },  /* River County: royal & white */
     { { 196, 26, 38, 255 },  { 244, 244, 248, 255 } },  /* Red Valley: red & white */
     { { 24, 134, 58, 255 },  { 238, 198, 38, 255 } }    /* Highland: green & gold */
 };
-static int homeCounty = 0, awayCounty = 2;
+static int homeCounty = 0, awayCounty = 1;
 static int passAssistMode = 0;   /* 0 = Assisted, 1 = Semi, 2 = Manual */
 static float simAccum = 0.0f;
 static float halfTimeBanner = 0.0f;
@@ -327,7 +323,8 @@ static int celebTeam = -1, celebIdx = -1; static float celebT = 0;
 static int showControls = 0;
 static int forceCpuSkin = 0;
 static int skinBanner = 0;          /* big GPU/CPU label on the motion recordings */
-static int probeMeshI = -1, probeVert = -1;
+static int probeMeshI = -1, probeVert = -1, probeLook = -1;
+static float probeWeight = 0.0f;
 #if RAYLIB_VERSION_MAJOR >= 6
 #define MESH_BONE_IDS(m) ((m).boneIndices)
 #else
@@ -338,10 +335,12 @@ static int training = 0;         /* training mode (free play, keeper only) */
 static int trainPoints = 0, trainGoals = 0, trainShots = 0, trainWides = 0;
 /* profiling (F3) */
 static double tSkin, tUpdate, tWorld, tHud, tSwap, tFrame;
+static double tMatch, benchMatchSum;   /* presentation matcher cost: per frame and summed */
 static double pSkin, pUpdate, pWorld, pHud, pSwap, pFrame;  /* smoothed, ms */
 static int showPerf = 0;
 static int benchSkip = 0;        /* --bench-skip N: 1 stadium, 2 characters (profiling) */
 static int benchMode = 0;        /* --bench active: preserve fixed 2-half benchmark timing */
+static int benchNoDraw = 0;      /* --bench-nodraw: sim only, no scene draw (clock/what-if baselines) */
 static int skinnedThisFrame = 0;
 static Camera3D cam;
 
@@ -1693,6 +1692,64 @@ static void lengthenStride(AnimState *s)
     stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale);
     stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale);
 }
+/* ---- support-foot hold (presentation only, #778 S3) --------------------- */
+static float contactIkDriftBefore, contactIkDriftAfter, contactIkWorstBefore, contactIkWorstAfter;
+static int contactIkSamples;
+
+/* Which leg is planted while an action swings the other one. Hand actions use
+ * both feet, so only the four kicks have an unambiguous support side. */
+static int contactIkSupportSide(int action)
+{
+    int bone;
+    if (action != GAME_ACT_KICK && action != GAME_ACT_FREE_KICK &&
+        action != GAME_ACT_KICKOUT && action != GAME_ACT_GROUND_KICK) return -1;
+    bone = actionFoot[action];
+    if (bone == boneFootL && boneCalfR >= 0) return 1;   /* kicking left: hold right */
+    if (bone == boneFootR && boneCalfL >= 0) return 0;
+    return -1;
+}
+
+/* The drawn root gains the action path offset while the pose stays in-place, so
+ * a planted support foot travels with the body. Pull it back by the same offset
+ * (model space), fading out as the foot leaves plant height, and record how much
+ * slide is left. The kicking leg is never touched. */
+static void holdSupportFoot(Transform *pose, int thigh, int calf, int foot, int toe,
+                            float yaw, Vector3 offset)
+{
+    float before[3], target[3], off[3] = { offset.x, 0.0f, offset.z };
+    float weight, L1, L2, reach, dist;
+    Vector3 aim, old, hip;
+    if (thigh < 0 || calf < 0 || foot < 0) return;
+    before[0] = pose[foot].translation.x;
+    before[1] = pose[foot].translation.y;
+    before[2] = pose[foot].translation.z;
+    contactIkDriftBefore = ga_contact_ik_drift(before, before, off, yaw);
+    if (contactIkDriftBefore > contactIkWorstBefore) contactIkWorstBefore = contactIkDriftBefore;
+    if (contactIkDriftBefore < 1e-4f) { contactIkDriftAfter = 0.0f; return; }   /* nothing to hold */
+    weight = ga_contact_ik_weight(before[1]);
+    if (weight <= 0.0f) { contactIkDriftAfter = contactIkDriftBefore; return; }
+    ga_contact_ik_target(before, off, yaw, target);
+    target[0] = before[0] + (target[0] - before[0]) * weight;
+    target[1] = before[1];
+    target[2] = before[2] + (target[2] - before[2]) * weight;
+    hip = pose[thigh].translation;
+    L1 = Vector3Distance(hip, pose[calf].translation);
+    L2 = Vector3Distance(pose[calf].translation, pose[foot].translation);
+    if (L1 < 0.05f || L2 < 0.05f) { contactIkDriftAfter = contactIkDriftBefore; return; }
+    reach = (L1 + L2) * GA_LEG_MAX_REACH;
+    aim = (Vector3){ target[0], target[1], target[2] };
+    dist = Vector3Distance(hip, aim);
+    if (dist > reach) aim = Vector3Add(hip, Vector3Scale(Vector3Subtract(aim, hip), reach / dist));
+    old = pose[foot].translation;
+    solveArm(pose, thigh, calf, foot, -1, aim, legPole(hip, pose[calf].translation, aim), aim);
+    if (toe >= 0)
+        pose[toe].translation = Vector3Add(pose[toe].translation, Vector3Subtract(pose[foot].translation, old));
+    { float after[3] = { pose[foot].translation.x, pose[foot].translation.y, pose[foot].translation.z };
+      contactIkDriftAfter = ga_contact_ik_drift(before, after, off, yaw); }
+    if (contactIkDriftAfter > contactIkWorstAfter) contactIkWorstAfter = contactIkDriftAfter;
+    ++contactIkSamples;
+}
+
 static void plantFeet(AnimState *s, float dt)
 {
     if (s->speed < 0.45f || legBusy(s) || boneThighL < 0) {
@@ -2084,26 +2141,40 @@ static float yawOf(float fx, float fz) { return (fx * fx + fz * fz < 1e-4f) ? 0.
  * Bone origins moving do not prove this vertex moved. */
 static void pickFootProbe(void)
 {
-    int mi, v, k, best = -1;
-    float bestW = 0.2f;
-    Mesh mesh;
+    int mi, v, k, best = -1, bestMesh = -1, first, last;
+    float bestW = 0.0f, bestY = 0.0f;
     if (!haveModel || boneFootL < 0) return;
-    /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only the posed look's vertex buffer. */
-    mi = nParts ? lookFirst[(9 * 7 + 3) % (nLooks > 0 ? nLooks : 1)] : 0;
-    if (mi < 0 || mi >= model.meshCount) return;
-    mesh = model.meshes[mi];
-    if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices) return;
-    for (v = 0; v < mesh.vertexCount; v++) {
-        for (k = 0; k < 4; k++) {
-            if (MESH_BONE_IDS(mesh)[v * 4 + k] == (unsigned char)boneFootL && mesh.boneWeights[v * 4 + k] > bestW) {
-                bestW = mesh.boneWeights[v * 4 + k];
-                best = v;
+    /* Character 9 is the motion-test carrier. Probe his look, not look 0: CPU skinning writes only
+     * the posed look's vertex buffer. Search every mesh of that look, because the foot is not in
+     * the body part: in gaelic_player.glb the body mesh carries foot_l at weight 0.035 while the
+     * boot mesh carries it at 1.000. Looking only at the look's first mesh found nothing above the
+     * old 0.2 threshold and the probe reported "never sampled a posed mesh" on every run. */
+    probeLook = nParts ? (9 * 7 + 3) % (nLooks > 0 ? nLooks : 1) : 0;
+    first = nParts ? lookFirst[probeLook] : 0;
+    last = nParts ? first + lookCount[probeLook] : model.meshCount;
+    if (first < 0) { first = 0; last = model.meshCount; }
+    if (last > model.meshCount) last = model.meshCount;
+    for (mi = first; mi < last; mi++) {
+        Mesh mesh = model.meshes[mi];
+        if (!MESH_BONE_IDS(mesh) || !mesh.boneWeights || !mesh.vertices || mesh.vertexCount <= 0) continue;
+        for (v = 0; v < mesh.vertexCount; v++) {
+            float y = mesh.vertices[v * 3 + 1];
+            for (k = 0; k < 4; k++) {
+                float w;
+                if (MESH_BONE_IDS(mesh)[v * 4 + k] != (unsigned char)boneFootL) continue;
+                w = mesh.boneWeights[v * 4 + k];
+                if (w <= 0.0f) continue;
+                /* Most foot-weighted vertex; between equals take the lower one, i.e. the sole. */
+                if (bestMesh < 0 || w > bestW + 1e-4f || (w > bestW - 1e-4f && y < bestY)) {
+                    bestW = w; best = v; bestMesh = mi; bestY = y;
+                }
             }
         }
     }
-    probeMeshI = mi;
+    probeMeshI = bestMesh;
     probeVert = best;
-    TraceLog(LOG_INFO, "GAME: foot probe mesh %d vert %d weight %.2f", mi, best, bestW);
+    probeWeight = bestW;
+    TraceLog(LOG_INFO, "GAME: foot probe look %d mesh %d vert %d weight %.3f", probeLook, bestMesh, best, bestW);
 }
 /* Raylib leaves SUPPORT_GPU_SKINNING off by default, so UploadMesh never puts bone
  * indices or weights in the VAO. The skin shader then reads the default attribute
@@ -2174,6 +2245,70 @@ static Vector3 boneWorld(const AnimState *s, int bone, float x, float z, float y
     return Vector3Add(W(x, 0, z), p);
 }
 
+/* Presentation-only root path (#692). The Meshy takes are retargeted in place, so the clip reports
+ * 0.00 m of pelvis travel while the source record walked 0.6-2 m through the action. These offsets
+ * walk the drawn model along that path without touching the simulation: possession, ball flight and
+ * the rules engine still read the sim position. Offsets are metres in the character frame, relative
+ * to the root at the contact frame, and fade to zero at both ends so nothing snaps. */
+static int actionPathEnabled = 1;   /* GF_NO_ACTION_PATH=1 disables it for A/B captures */
+
+static const GaelicActionPath *actionPathForClip(int clip)
+{
+    const char *name;
+    int i;
+    if (clip < 0 || clip >= C_COUNT) return NULL;
+    name = CLIP_NAMES[clip];
+    if (!name || !*name) return NULL;
+    for (i = 0; i < GAELIC_ACTION_PATH_COUNT; ++i) {
+        if (GAELIC_ACTION_PATHS[i].clip_name && strcmp(GAELIC_ACTION_PATHS[i].clip_name, name) == 0)
+            return &GAELIC_ACTION_PATHS[i];
+    }
+    return NULL;
+}
+
+static Vector3 actionPathSample(const GaelicActionPath *path, float u)
+{
+    Vector3 out = { 0, 0, 0 };
+    float slot, a;
+    int i, j;
+    if (!path || path->sample_count < 2) return out;
+    if (!(u > 0.0f)) u = 0.0f;
+    if (u > 1.0f) u = 1.0f;
+    slot = u * (float)(path->sample_count - 1);
+    i = (int)slot;
+    if (i >= path->sample_count - 1) i = path->sample_count - 2;
+    j = i + 1;
+    a = slot - (float)i;
+    out.x = path->off_xz[i][0] + (path->off_xz[j][0] - path->off_xz[i][0]) * a;
+    out.z = path->off_xz[i][1] + (path->off_xz[j][1] - path->off_xz[i][1]) * a;
+    return out;
+}
+
+static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
+{
+    const GaelicActionPath *path;
+    const GamePlayer *p;
+    Vector3 local;
+    float span, u, env;
+    int idx;
+    if (!actionPathEnabled || !s) return (Vector3){ 0, 0, 0 };
+    idx = (int)(s - as);
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return (Vector3){ 0, 0, 0 };
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (p->action == GAME_ACT_NONE) return (Vector3){ 0, 0, 0 };
+    path = actionPathForClip(clip);
+    if (!path) return (Vector3){ 0, 0, 0 };
+    span = game_action_duration(p->action);
+    if (!(span > 1e-4f)) return (Vector3){ 0, 0, 0 };
+    u = Clamp(p->action_time / span, 0.0f, 1.0f);
+    env = am_smoothstep(Clamp(u / 0.15f, 0.0f, 1.0f)) *
+          am_smoothstep(Clamp((1.0f - u) / 0.15f, 0.0f, 1.0f));
+    if (env <= 0.0f) return (Vector3){ 0, 0, 0 };
+    local = actionPathSample(path, u);
+    local.x *= env; local.z *= env;
+    return Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw);
+}
+
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
 {
     if (!haveModel) {
@@ -2183,6 +2318,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
         return;
     }
     Vector3 wp = W(x, 0, z);
+    wp = Vector3Add(wp, actionVisualOffset(s, clip, yaw));
     float dist = Vector3Distance(wp, cam.position);
     int charIdx = (int)(s - as);
     int isPlayer = charIdx >= 0 && charIdx < 2 * GAME_TEAM_SIZE;
@@ -2196,6 +2332,14 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                    ((worldDrawSerial + (unsigned)charIdx) & 1u) != 0;
     poseCharacter(s, clip, t, dt);
     poseLodReuse = 0;
+    if (ga_contact_ik_enabled() && isPlayer) {
+        Vector3 visual = Vector3Subtract(wp, W(x, 0, z));
+        if (fabsf(visual.x) + fabsf(visual.z) > 1e-4f) {
+            int support = contactIkSupportSide(game.players[charIdx / GAME_TEAM_SIZE][charIdx % GAME_TEAM_SIZE].action);
+            if (support == 0) holdSupportFoot(s->pose, boneThighL, boneCalfL, boneFootL, boneToeL, yaw, visual);
+            else if (support == 1) holdSupportFoot(s->pose, boneThighR, boneCalfR, boneFootR, boneToeR, yaw, visual);
+        }
+    }
     Model lm = lookModel(lookOf(s));
     int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
     int countyId = isPlayer ? ((kit == KIT_AWAY || kit == KIT_GK_AWAY) ? game.away_team : game.home_team) : -1;
@@ -2276,6 +2420,67 @@ static float poseYaw(const AnimState *s, const GamePlayer *p)
 {
     return s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
 }
+
+/* The release-contact target is 0.20 m for every action group. Two placed-ball
+ * kicks do not meet it today: the drawn ball sits where the contact bone was at
+ * contact, and that bone is an ankle about 0.15 m above a ball resting on the
+ * deck, so the closest the drawn boot gets is ~0.20-0.24 m. They are held at
+ * their measured value instead of being waved through by a wider target, and are
+ * called out in MOTION_MATCHING.md as an open item - moving the drawn ball is a
+ * visible presentation change and needs the owner, not a quiet threshold bump. */
+static float releaseContactCeiling(int action)
+{
+    return (action == GAME_ACT_KICKOUT || action == GAME_ACT_GROUND_KICK) ? 0.25f : 0.200f;
+}
+
+/* Release-contact gap: how far the ball the renderer draws sits from the limb
+ * that is meant to be striking it. This is the numeric half of the per-action
+ * A/B captures (#778 S5) - the recordings show the moment, this measures it.
+ * `handLimb` selects hands (handpass, catch) instead of the kicking foot. */
+/* limb: 0 = the kicking boot, 1 = the hands, 2 = whichever of the four the ball
+ * is nearest (a toe-lift is played by one foot, and which one is the clip's
+ * business, not the gate's). */
+static float drawnContactGap(const AnimState *s, const GamePlayer *p, Vector3 ballWorld, int limb)
+{
+    float yaw = poseYaw(s, p);
+    if (!s->poseValid) return -1.0f;
+    if (limb == 2) {
+        float best = -1.0f;
+        for (int side = 0; side < 2; ++side) {
+            int foot = side ? boneFootR : boneFootL;
+            int toe = side ? boneToeR : boneToeL;
+            float d;
+            if (foot < 0) continue;
+            d = toe >= 0 ? gripSegmentDistance(ballWorld, boneWorld(s, foot, p->x, p->z, yaw),
+                                               boneWorld(s, toe, p->x, p->z, yaw))
+                         : Vector3Distance(boneWorld(s, foot, p->x, p->z, yaw), ballWorld);
+            if (best < 0.0f || d < best) best = d;
+        }
+        for (int side = 0; side < 2; ++side) {
+            int hand = side ? boneHandR : boneHandL;
+            float d;
+            if (hand < 0) continue;
+            d = Vector3Distance(boneWorld(s, hand, p->x, p->z, yaw), ballWorld);
+            if (best < 0.0f || d < best) best = d;
+        }
+        return best;
+    }
+    if (limb == 1) {
+        if (boneHandL < 0 || boneHandR < 0) return -1.0f;
+        return fminf(Vector3Distance(boneWorld(s, boneHandL, p->x, p->z, yaw), ballWorld),
+                     Vector3Distance(boneWorld(s, boneHandR, p->x, p->z, yaw), ballWorld));
+    }
+    /* The boot strikes the ball, not the ankle: measure against the ankle-to-toe
+     * segment so a ball on the deck is not scored as far away as it looks from
+     * the ankle joint alone. */
+    { int foot = kickingFootForState(p, s);
+      int toe = foot == boneFootL ? boneToeL : boneToeR;
+      Vector3 a;
+      if (foot < 0) return -1.0f;
+      a = boneWorld(s, foot, p->x, p->z, yaw);
+      if (toe < 0) return Vector3Distance(a, ballWorld);
+      return gripSegmentDistance(ballWorld, a, boneWorld(s, toe, p->x, p->z, yaw)); }
+}
 static Vector3 handsMid(const AnimState *s, const GamePlayer *p)
 {
     float yaw = poseYaw(s, p);
@@ -2285,7 +2490,17 @@ static Vector3 handsMid(const AnimState *s, const GamePlayer *p)
     return Vector3Add(m, (Vector3){ sinf(yaw) * 0.03f, 0.015f, cosf(yaw) * 0.03f });
 }
 
+static Vector3 carriedBallRaw(int team, int idx);
+/* The carried ball rides the same presentation offset as the body, so holding the ball through an
+ * action does not detach it from the hands. Flight uses the sim position and is untouched. */
 static Vector3 carriedBall(int team, int idx)
+{
+    Vector3 base = carriedBallRaw(team, idx);
+    const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+    const GamePlayer *p = &game.players[team][idx];
+    return Vector3Add(base, actionVisualOffset(s, s->poseClip, poseYaw(s, p)));
+}
+static Vector3 carriedBallRaw(int team, int idx)
 {
     const GamePlayer *p = &game.players[team][idx];
     const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
@@ -2362,11 +2577,20 @@ static Vector3 carriedBall(int team, int idx)
         dropHand.x = Lerp(dropHand.x, foot.x, 0.35f);
         dropHand.z = Lerp(dropHand.z, foot.z, 0.35f);
         dropHand.y = Clamp(dropHand.y - 0.04f, 0.95f, 1.32f);
+        /* #692: land the ball on the instep slightly BEFORE the contact frame. The drop
+         * used to finish exactly on contact, and because the drawn pose and ball are one
+         * frame behind the update, the release frame always caught the ball still in the
+         * air (0.42 m, 0.29 m from the boot). Finishing the drop 60 ms early puts the ball
+         * on the boot for the last frames before the sim launches it. */
+        const float dropLead = 0.06f;
+        float dropEnd = contact - dropLead;
+        if (dropEnd < contact - dropT + 0.02f) dropEnd = contact - dropT + 0.02f;
         if (p->action_time < contact - dropT) {
             float prep = Clamp(p->action_time / fmaxf(contact - dropT, 0.05f), 0.0f, 1.0f);
             return Vector3Lerp(hold, dropHand, prep);
         }
-        u = Clamp((p->action_time - (contact - dropT)) / dropT, 0.0f, 1.0f);
+        if (p->action_time >= dropEnd) return foot;
+        u = Clamp((p->action_time - (contact - dropT)) / (dropEnd - (contact - dropT)), 0.0f, 1.0f);
         return Vector3Lerp(dropHand, foot, u * u);
     }
     case GAME_ACT_PICKUP: {    /* toe-lift off the ground, then into the cradle */
@@ -3340,7 +3564,7 @@ static void drawSinBins(int sw)
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game.players[t][i];
             if (p->off != 1) continue;
-            float gameSecs = p->sin_bin * (2100.0f / HALF_SECONDS);   /* real -> match seconds */
+            float gameSecs = gaa_sin_bin_match_seconds(gaa_profile_gaelic(), p->sin_bin);
             int m = (int)(gameSecs / 60), s = (int)gameSecs % 60;
             DrawRectangle(sw - 230, y, 220, 26, (Color){ 0, 0, 0, 170 });
             DrawRectangle(sw - 226, y + 4, 12, 18, t ? (Color){ 200, 20, 40, 255 } : (Color){ 40, 70, 200, 255 });
@@ -3628,9 +3852,7 @@ static void drawHUD(int sw, int sh)
     }
     if (!training) { drawTeamDiscipline(0, sx + 354, 23); drawTeamDiscipline(1, sx + 354, 49); }
     {
-        int mins = game.half <= 2
-            ? (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0)
-            : 70 + (game.half == 4 ? 10 : 0) + (int)(clockT / ET_HALF_SECONDS * 10.0f);
+        int mins = gaa_match_minute(gaa_profile_gaelic(), game.half, clockT);
         const char *halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" :
                               game.half == 3 ? "ET1" : "ET2";
         if (game.shootout_active)
@@ -4150,7 +4372,9 @@ static void drawWorld(float dt)
             syncPairedContact(s, team, i, &px, &pz, &yaw);
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
-            matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
+            { double matchT0 = benchMode ? GetTime() : 0.0;
+              matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
+              if (benchMode) tMatch += GetTime() - matchT0; }
             if (p->action == GAME_ACT_NONE && p->jump_time <= 0.0f &&
                 !(game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == i))
                 matchGaitTransition(s, clip, &t);
@@ -4494,7 +4718,7 @@ static void newMatch(void)
     seasonRecorded = 0;
     replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
-    game.sin_bin_seconds = SIN_BIN_REAL;
+    game.sin_bin_seconds = gaa_sin_bin_real_seconds(gaa_profile_gaelic());
     game.dissent_chance = 0.05f;
     game_start_half(&game, 1);
     clockT = 0; fullTime = 0; celebT = 0;
@@ -4970,7 +5194,9 @@ static void drawPerf(int sw)
     DrawText(TextFormat("3D submit    %5.2f ms", pWorld), x + 10, y + 114, 15, LIGHTGRAY);
     DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 132, 15, LIGHTGRAY);
     DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 150, 15, LIGHTGRAY);
-    DrawText(TextFormat("%dx%d (%dx%d 3D)  F3 hide", GetRenderWidth(), GetRenderHeight(), postW > 0 ? postW : GetRenderWidth(), postH > 0 ? postH : GetRenderHeight()), x + 10, y + 170, 13, GRAY);
+    DrawText(TextFormat("%dx%d  drop %d/%.2fs  F3", GetRenderWidth(), GetRenderHeight(),
+                        game.sim_dropped_steps, game.sim_dropped_seconds),
+             x + 10, y + 170, 13, game.sim_dropped_steps ? ORANGE : GRAY);
     if (onlineActive && npClient) {
         const NpState *nst = Np_State(npClient);
         DrawText(TextFormat("net: rtt %.0fms jit %.0fms delay %df", nst->rttMs, nst->jitterMs, nst->delay),
@@ -5317,6 +5543,13 @@ static void motionBad(const char *msg)
 /* Real-input review fixture: no action clock scrubbing or forced possession
  * after setup. The normal game_update drives the kick and release callback. */
 static int kickReviewReleases, kickReviewStarted;
+/* #778 S5 action review: one scripted capture per action group. */
+static int actionReviewGroup = -1;      /* 0 kick, 1 catch, 2 pickup */
+static int actionReviewSegments, actionReviewReleases, actionReviewContacts;
+static int actionReviewWatchdog = -1;   /* frame by which the segment must have resolved */
+static int actionReviewSeenBase;        /* events already recorded when the segment began */
+static int actionReviewOver, actionReviewAboveTarget;
+static float actionReviewWorst = 0.0f;
 static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxContact;
 /* Review-only fixed timestep, also used as the encoder frame rate. */
 static int kickReviewFps(void)
@@ -5431,6 +5664,32 @@ static void shotScriptPbrReview(int frame, int *state, int *introDemo)
         fflush(stdout); motionDone = 1;
     }
 }
+/* #778 S5: the input the action review presses, driven by the same clock the
+ * capture runs on so a segment lands in the same place at 30, 60 or 120 fps. */
+static GameInput actionReviewInput(int frame, int fps)
+{
+    GameInput in = { 0 };
+    if (actionReviewGroup == 0) {
+        int seg = (frame - 1) / (2 * fps);
+        int press = seg * 2 * fps + 1 + fps / 2;
+        if (frame == press) { in.kick = 1; in.power = 0.5f; }
+    } else if (actionReviewGroup == 1) {
+        /* A high catch only resolves if the player goes up for it. Hold the press
+         * for a few frames from the drop: the rules ignore a jump request while
+         * the team still has the ball, and that can be true on the frame the ball
+         * is released. The first accepted press wins; the rest are no-ops while
+         * the jump timer is running. */
+        if (frame >= fps / 3 && frame <= fps / 3 + 3) in.high_field = 1;
+    } else if (actionReviewGroup == 2) {
+        /* The review replaces the whole input, so the run has to be part of it:
+         * the pad axis set by the script never reaches the rules. */
+        if (frame > 1 && frame < 2 * fps) in.move_x = 0.55f;
+        /* A loose ball is picked up on the press, not by running near it. */
+        if (frame >= fps / 2 && frame <= fps) in.pickup = 1;
+        if (frame == 3 * fps) in.bounce = 1;
+    }
+    return in;
+}
 static GameInput kickReviewInput(int frame, int fps, int moving)
 {
     GameInput in = {0};
@@ -5503,6 +5762,157 @@ static void shotScriptCarryReview(int frame, int *state, int *introDemo)
         fflush(stdout); motionDone = 1;
     }
 }
+/* #778 S5: one scripted, real-input capture per action group. Each segment sets
+ * the rules state up and presses the input, then lets the game resolve it - the
+ * recordings show the moment, ACTION_REVIEW lines and the 0.20 m gate measure
+ * it. Groups: kick (kick, free kick, kickout, ground kick), catch, pickup
+ * (loose ball picked up, then a bounce). */
+static const char *actionReviewName(void)
+{
+    static const char *names[] = { "kick", "catch", "pickup" };
+    return actionReviewGroup >= 0 && actionReviewGroup < 3 ? names[actionReviewGroup] : "none";
+}
+
+static void actionReviewRecord(const char *kind, int action, const char *limb, float gap, int frame)
+{
+    const GamePlayer *p = &game.players[0][9];
+    const AnimState *s = &as[9];
+    float ceiling = releaseContactCeiling(action);
+    const char *result;
+    if (!(gap >= 0.0f)) gap = -1.0f;
+    if (gap > actionReviewWorst) actionReviewWorst = gap;
+    result = gap < 0.0f ? "unmeasured" : gap <= 0.200f ? "ok" : gap <= ceiling ? "above_target" : "over";
+    if (!strcmp(result, "over")) actionReviewOver = 1;
+    else if (!strcmp(result, "above_target")) actionReviewAboveTarget = 1;
+    if (!strcmp(kind, "release")) ++actionReviewReleases; else ++actionReviewContacts;
+    printf("ACTION_REVIEW %s group=%s action=%s frame=%d action_t=%.3f clip=%d clip_t=%.3f limb=%s "
+           "contact_m=%.4f target=0.200 ceiling=%.3f result=%s video_t=%.4f fps=%d\n",
+           kind, actionReviewName(), action == GAME_ACT_HANDPASS ? "handpass" :
+           action == GAME_ACT_KICK ? "kick" : action == GAME_ACT_FREE_KICK ? "free_kick" :
+           action == GAME_ACT_KICKOUT ? "kickout" : action == GAME_ACT_GROUND_KICK ? "ground_kick" :
+           action == GAME_ACT_CATCH ? "catch" : action == GAME_ACT_PICKUP ? "pickup" :
+           action == GAME_ACT_BOUNCE ? "bounce" : "other",
+           frame, p->action_time, s->poseClip, s->t, limb, gap, ceiling, result,
+           (double)(frame - 1) / (double)kickReviewFps(), kickReviewFps());
+    fflush(stdout);
+}
+
+static void shotScriptActionReview(int frame, int *state, int *introDemo)
+{
+    const int me = 9, fps = kickReviewFps();
+    GamePlayer *p = &game.players[0][me];
+    int press = -1, end = 0;
+    if (actionReviewGroup < 0) return;
+    if (frame == 1) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
+        game.enforce_three_v_three = 0;
+        actionReviewSegments = actionReviewReleases = actionReviewContacts = 0;
+        actionReviewWorst = 0.0f; actionReviewWatchdog = -1;
+        actionReviewOver = actionReviewAboveTarget = 0;
+        scenarioCarry(0, me, 70.0f, 42.0f);
+        /* newMatch() ends in game_start_half(), which places the restart and
+         * leaves pickup_delay set. That timer only ticks down while the ball is
+         * loose, and the capture hands player 9 the ball straight away, so it
+         * would stay above zero for the whole recording - and the high catch and
+         * the foot pickup both refuse to resolve while it is. */
+        game.pickup_delay = 0.0f;
+        printf("ACTION_REVIEW begin group=%s fps=%d\n", actionReviewName(), fps);
+    }
+    for (int t = 0; t < 2; ++t) for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        if (t == 0 && i == me) continue;
+        game.players[t][i].x = 4.0f + i; game.players[t][i].z = t ? 4.0f : 80.0f;
+        game.players[t][i].action = GAME_ACT_NONE;
+    }
+    pad.axis[0] = pad.axis[1] = 0;
+    game_select_player(&game, me);     /* the review plays as player 9, every frame */
+
+    if (actionReviewGroup == 0) {                 /* kick, free kick, kickout, ground kick */
+        static const int restarts[4] = { -1, GAME_RESTART_FREE, GAME_RESTART_KICKOUT, GAME_RESTART_PENALTY };
+        int seg = (frame - 1) / (2 * fps);
+        int segStart = seg * 2 * fps + 1;
+        end = 8 * fps;
+        if (seg > 3) seg = 3;
+        if (frame == segStart) {
+            scenarioCarry(0, me, 70.0f, 42.0f);
+            if (restarts[seg] >= 0) {
+                game.restart_pending = 1; game.restart_type = restarts[seg];
+                game.ball_team = 0; game.ball_player = me;
+            }
+            actionReviewSeenBase = actionReviewReleases + actionReviewContacts;
+            actionReviewWatchdog = segStart + fps + fps / 2;
+            ++actionReviewSegments;
+            printf("ACTION_REVIEW segment group=kick index=%d frame=%d\n", seg, frame);
+        }
+        press = segStart + fps / 2;
+    } else if (actionReviewGroup == 1) {          /* catch: a lofted ball into the hands */
+        end = 4 * fps;
+        /* The match has to be running for a jump press to reach the rules, so the
+         * ball is dropped in a few frames after setup, not on frame 1: the first
+         * frame after newMatch() does not step the sim with input. */
+        if (frame == fps / 3) {
+            /* A ball dropped onto him from above: it has to arrive inside the
+             * segment, so it starts 3 m up and falls at about 3 m/s rather than
+             * being lofted across the pitch and watched. */
+            p->facing_x = 1.0f; p->facing_z = 0.0f;
+            game.ball_team = -1; game.ball_player = -1;
+            game.ball.x = p->x + 0.5f; game.ball.z = p->z;
+            game.ball.height = 3.0f;
+            game.ball.velocity_x = 0.0f; game.ball.velocity_z = 0.0f;
+            game.ball.velocity_y = -3.0f;
+            game.ball.in_flight = 1;
+            game.pickup_delay = 0.0f;
+            game.last_touch_team = 1; game.last_release_team = 1; game.last_release_player = 3;
+            p->jump_time = 0.0f;
+            actionReviewSeenBase = 0; actionReviewWatchdog = fps / 3 + fps;
+            ++actionReviewSegments;
+            printf("ACTION_REVIEW segment group=catch index=0 frame=%d\n", frame);
+        }
+    } else {                                      /* pickup, then a bounce */
+        end = 6 * fps;
+        if (frame == 1) {
+            game.ball_team = -1; game.ball_player = -1;
+            game.ball.x = p->x + 4.0f; game.ball.z = p->z;
+            game.ball.height = GAME_BALL_REST; game.ball.in_flight = 0;
+            game.ball.velocity_x = game.ball.velocity_z = game.ball.velocity_y = 0.0f;
+            game.pickup_delay = 0.0f; game.last_release_team = -1;
+            p->facing_x = 1.0f; p->facing_z = 0.0f;
+            actionReviewSeenBase = 0; actionReviewWatchdog = 2 * fps;
+            ++actionReviewSegments;
+            printf("ACTION_REVIEW segment group=pickup index=0 frame=%d\n", frame);
+        }
+        if (frame > 1 && frame < 2 * fps) pad.axis[0] = 0.55f;
+        if (frame == 3 * fps) {                   /* bounce once he has it */
+            actionReviewSeenBase = actionReviewContacts;
+            actionReviewWatchdog = 4 * fps;
+            ++actionReviewSegments;
+            printf("ACTION_REVIEW segment group=pickup index=1 frame=%d\n", frame);
+        }
+        press = 3 * fps;
+    }
+
+    if (actionReviewGroup > 0 && frame <= 3 * fps && getenv("GF_ACTION_REVIEW_TRACE"))
+        printf("ACTION_REVIEW trace group=%s frame=%d action=%d action_t=%.3f x=%.2f ball=(%.2f,%.2f,%.2f) "
+               "team=%d player=%d jump=%.2f\n",
+               actionReviewName(), frame, p->action, p->action_time, p->x,
+               game.ball.x, game.ball.height, game.ball.z, game.ball_team, game.ball_player, p->jump_time);
+    (void)press;
+    if (actionReviewWatchdog >= 0 && frame == actionReviewWatchdog &&
+        actionReviewReleases + actionReviewContacts <= actionReviewSeenBase)
+        motionBad("action review segment did not resolve");
+    if (frame == end) {
+        int seen = actionReviewReleases + actionReviewContacts;
+        printf("ACTION_REVIEW end group=%s segments=%d releases=%d contacts=%d worst_m=%.4f "
+               "target=0.200 result=%s\n",
+               actionReviewName(), actionReviewSegments, actionReviewReleases, actionReviewContacts,
+               actionReviewWorst, actionReviewOver ? "over" :
+               actionReviewAboveTarget ? "above_target" : "ok");
+        if (seen < actionReviewSegments) motionBad("action review did not capture every segment");
+        if (actionReviewOver) motionBad("action review release contact over its ceiling");
+        fflush(stdout); motionDone = 1;
+    }
+}
+
 static void shotScriptKickReview(int frame, int *state, int *introDemo)
 {
     const int me = 9;
@@ -5513,8 +5923,9 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
         game.enforce_three_v_three = 0;
         scenarioCarry(0, me, 70.0f, 42.0f);
         kickReviewReleases = 0; kickReviewStarted = 0;
+        contactIkWorstBefore = contactIkWorstAfter = 0.0f; contactIkSamples = 0;
         printf("KICK_REVIEW begin selected=%s contact=%.6f duration=%.6f window=%.4f-%.4f rate=%.3f\n",
-               ACTION_CLIPS[GAME_ACT_KICK].clip < C_MZ_0 ? (kickStrikeReview ? "strike" : "legacy") :
+               ACTION_CLIPS[GAME_ACT_KICK].clip < C_MZ_0 ? "legacy" :
                (ACTION_CLIPS[GAME_ACT_KICK].clip == C_MZ_LAST && lowKickReview ? "low" :
                 (kickShiftReview ? "shift" : "meshy")),
                game_action_contact(GAME_ACT_KICK), game_action_duration(GAME_ACT_KICK),
@@ -5530,6 +5941,8 @@ static void shotScriptKickReview(int frame, int *state, int *introDemo)
     if (frame == 5 * kickReviewFps()) {
         if (!kickReviewStarted || kickReviewReleases != 1) motionBad("real-input kick did not start and release exactly once");
         printf("KICK_REVIEW end started=%d releases=%d\n", kickReviewStarted, kickReviewReleases);
+        printf("CONTACT_IK summary samples=%d worst_before=%.3f worst_after=%.3f enabled=%d\n",
+               contactIkSamples, contactIkWorstBefore, contactIkWorstAfter, ga_contact_ik_enabled());
         fflush(stdout); motionDone = 1;
     }
 }
@@ -5646,12 +6059,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
             char why[192];
             printf("MESH foot-vert range skinned %.3f m cpu-buffer %.3f m\n", footHi - footLo, gpuSkin ? -1.0f : bufHi - bufLo);
             /* A probe that never sampled a posed mesh reads 0 forever, which must not be reported as a still leg. */
-            printf("MESH probe mesh %d vert %d boneFootL %d matrices %s samples %d carrier-posed %d\n",
-                   probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none", probeSamples, as[9].poseValid);
+            printf("MESH probe look %d mesh %d vert %d weight %.3f boneFootL %d matrices %s samples %d carrier-posed %d\n",
+                   probeLook, probeMeshI, probeVert, probeWeight, boneFootL, skinMatrices() ? "yes" : "none", probeSamples, as[9].poseValid);
             fflush(stdout);
             if (probeSamples == 0) {
-                snprintf(why, sizeof why, "foot probe never sampled a posed mesh (mesh %d vert %d boneFootL %d matrices %s)",
-                         probeMeshI, probeVert, boneFootL, skinMatrices() ? "yes" : "none");
+                snprintf(why, sizeof why, "foot probe never sampled a posed mesh (look %d mesh %d vert %d weight %.3f boneFootL %d matrices %s)",
+                         probeLook, probeMeshI, probeVert, probeWeight, boneFootL, skinMatrices() ? "yes" : "none");
                 motionBad(why);
             } else if (footHi - footLo < 0.08f) {
                 snprintf(why, sizeof why, "skinned foot vertex did not move through the gait (mesh %d vert %d samples %d)",
@@ -5964,10 +6377,17 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--dump-motion-bind") == 0 && i + 1 < argc) bindDump = argv[++i];
         else if (strcmp(argv[i], "--model") == 0 && i + 1 < argc) playerGlb = argv[++i];
         else if (strcmp(argv[i], "--shots-motion") == 0) shotsMotion = 1, skinBanner = 1, skipIntro = 1;
+        else if (strcmp(argv[i], "--action-review") == 0 && i + 1 < argc) {
+            const char *group = argv[++i];
+            actionReviewGroup = !strcmp(group, "kick") ? 0 : !strcmp(group, "catch") ? 1 : !strcmp(group, "pickup") ? 2 : -1;
+            if (actionReviewGroup < 0) { fprintf(stderr, "--action-review: unknown group '%s'\n", group); return 2; }
+            shotsMotion = 1; skinBanner = 1; skipIntro = 1;
+        }
         else if (strcmp(argv[i], "--record-motion") == 0 && i + 1 < argc) { recordMotion = argv[++i]; shotsMotion = 1; skinBanner = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--bench-nodraw") == 0) benchNoDraw = 1;
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
@@ -5996,6 +6416,64 @@ int main(int argc, char **argv)
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
+    /* #781: ball parameters are data, not a rebuild. The file is opt-in so the
+     * shipped feel is exactly what the golden vectors record; a bad file is a
+     * hard error rather than a half-applied model. */
+    {
+        const char *paramsPath = getenv("GF_BALL_PARAMS");
+        const SportsBallParams *bp = game_ball_params();
+        if (paramsPath && *paramsPath) {
+            char *text = LoadFileText(paramsPath);
+            int applied;
+            if (!text) { fprintf(stderr, "cannot read GF_BALL_PARAMS=%s\n", paramsPath); return 1; }
+            applied = game_set_ball_params_from_text(text);
+            UnloadFileText(text);
+            if (applied < 0) {
+                fprintf(stderr, "GF_BALL_PARAMS=%s is not a valid ball parameter file\n", paramsPath);
+                return 1;
+            }
+            bp = game_ball_params();
+            printf("BALL_PHYSICS source=%s keys=%d\n", paramsPath, applied);
+        } else {
+            printf("BALL_PHYSICS source=default\n");
+        }
+        printf("BALL_PHYSICS model=%u gravity=%.3f radius=%.3f drag_linear=%.4f "
+               "drag_quadratic=%.6f magnus=%.6f speed_gain=%.1f "
+               "restitution=(%.2f,%.2f) variation=%.2f\n",
+               (unsigned)SPORTS_BALL_MODEL_VERSION, bp->gravity, bp->radius,
+               bp->drag_linear, bp->drag_quadratic, bp->magnus, bp->magnus_speed_gain,
+               bp->restitution[SPORTS_BALL_SURFACE_GRASS],
+               bp->restitution[SPORTS_BALL_SURFACE_HARD], bp->bounce_variation);
+    }
+    /* #781 S4: contest impulses, opt-in like every other physics slice. Loading
+     * a parameter file is itself an opt-in, so a tuned file cannot sit in the
+     * repo while the solver is off - which is how a parameter file ends up
+     * looking like it does something. */
+    {
+        const char *path = getenv("GF_CONTEST_PARAMS");
+        const char *enable = getenv("GF_CONTEST_PHYSICS");
+        int on = enable && *enable && strcmp(enable, "0") != 0;
+        if (path && *path) {
+            char *text = LoadFileText(path);
+            int applied;
+            if (!text) { fprintf(stderr, "cannot read GF_CONTEST_PARAMS=%s\n", path); return 1; }
+            applied = game_set_contest_params_from_text(&game, text);
+            UnloadFileText(text);
+            if (applied < 0) {
+                fprintf(stderr, "GF_CONTEST_PARAMS=%s is not a valid contest parameter file\n", path);
+                return 1;
+            }
+            printf("CONTEST_PHYSICS source=%s keys=%d\n", path, applied);
+            on = 1;
+        } else {
+            printf("CONTEST_PHYSICS source=default\n");
+        }
+        game.contest_physics = on;
+        printf("CONTEST_PHYSICS model=%u enabled=%d shoulder_max_impulse=%.1f tackle_max_impulse=%.1f\n",
+               SPORTS_CONTEST_MODEL_VERSION, on,
+               (double)game.contest_params[SPORTS_CONTEST_SHOULDER].max_impulse,
+               (double)game.contest_params[SPORTS_CONTEST_TACKLE].max_impulse);
+    }
     if (cliWeather >= 0) {
         weatherMode = (GaaWeatherMode)cliWeather;
         weatherCfg = gaa_weather_config_for_mode(weatherMode);
@@ -6005,6 +6483,9 @@ int main(int argc, char **argv)
         int lq = ((cliQuality % 3) + 3) % 3;
         applyRenderTier(gaa_render_tier_from_quality(lq), 1);
         gfxQuality = lq;
+    }
+    if (benchNoDraw && !bench) {
+        benchNoDraw = 0; /* --bench-nodraw only means something alongside --bench N */
     }
     unsigned int flags = FLAG_WINDOW_RESIZABLE;
     if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath) flags |= FLAG_VSYNC_HINT;
@@ -6022,8 +6503,9 @@ int main(int argc, char **argv)
     lowKickReview = shotsMotion && getenv("GF_KICK_REVIEW") && lowReview && strcmp(lowReview, "1") == 0;
     const char *shiftReview = getenv("GF_KICK_REVIEW_SHIFT");
     kickShiftReview = shotsMotion && getenv("GF_KICK_REVIEW") && shiftReview && strcmp(shiftReview, "1") == 0;
-    const char *strikeReview = getenv("GF_KICK_REVIEW_STRIKE");
-    kickStrikeReview = shotsMotion && getenv("GF_KICK_REVIEW") && strikeReview && strcmp(strikeReview, "1") == 0;
+    actionPathEnabled = getenv("GF_NO_ACTION_PATH") ? 0 : 1;
+    printf("ACTION_PATH presentation_root_path=%s\n", actionPathEnabled ? "on" : "off");
+    printf("CONTACT_IK support_foot_hold=%s\n", ga_contact_ik_enabled() ? "on" : "off");
     initClipNames();
     for (int i = 0; i < C_COUNT; i++) clipIdx[i] = -1;
     if (FileExists(playerGlb)) {
@@ -6131,9 +6613,11 @@ int main(int argc, char **argv)
     int quit = 0;
     while (!WindowShouldClose() && !quit) {
         double frameStart = GetTime();
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : 1.0f / 60.0f) : fminf(GetFrameTime(), 1.0f / 30.0f);
+        /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
+         * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         if (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) dt = 1.0f / kickReviewFps();
-        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
+        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0; tMatch = 0;
         frame++;
         releaseFlash++;
         stateT += dt;
@@ -6141,7 +6625,8 @@ int main(int argc, char **argv)
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
-        if (shotsMotion && getenv("GF_CARRY_REVIEW")) shotScriptCarryReview(frame, &state, &introDemo);
+        if (shotsMotion && actionReviewGroup >= 0) shotScriptActionReview(frame, &state, &introDemo);
+        else if (shotsMotion && getenv("GF_CARRY_REVIEW")) shotScriptCarryReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_KICK_REVIEW")) shotScriptKickReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_CONTACT_REVIEW")) shotScriptContactReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) shotScriptPbrReview(frame, &state, &introDemo);
@@ -6388,6 +6873,7 @@ int main(int argc, char **argv)
         }
 
         int frozen = showControls && state == ST_PLAY && !shots && !shots31 && !shots34;   /* the test screen pauses play */
+        game.sim_paused = paused || frozen || fullTime;
         if (replayActive) {
             replayClock += dt * 0.55f;
             int idx = (int)(replayClock * 60.0f);
@@ -6444,7 +6930,8 @@ int main(int argc, char **argv)
                 int ai = state != ST_PLAY || introDemo || demo;
                 in = ai ? demoInput() : readInput(dt);
                 if (local2P && !ai) in2 = readInputP2(dt);
-                if (shotsMotion && getenv("GF_CARRY_REVIEW")) in = carryReviewInput(frame);
+                if (shotsMotion && actionReviewGroup >= 0) in = actionReviewInput(frame, kickReviewFps());
+                else if (shotsMotion && getenv("GF_CARRY_REVIEW")) in = carryReviewInput(frame);
                 else if (shotsMotion && getenv("GF_CONTACT_REVIEW")) in = contactReviewInput(frame);
                 else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) in = pbrReviewInput(frame);
                 else if (shotsMotion && getenv("GF_KICK_REVIEW")) {
@@ -6490,17 +6977,77 @@ int main(int argc, char **argv)
                 } else {
                     GameState pre = game;
                     int steps = game_step_fixed(&game, &in, (local2P && !ai) ? &in2 : NULL, dt, &simAccum);
+                    if (game.sim_last_dropped_steps > 0)
+                        TraceLog(LOG_WARNING, "sports_sim: dropped %d ticks (%.3f s) after %d catch-up steps at %d Hz",
+                                 game.sim_last_dropped_steps, game.sim_last_dropped_steps * SPORTS_FIXED_DT,
+                                 SPORTS_MAX_CATCHUP_STEPS, SPORTS_FIXED_HZ);
                     if (steps > 0) { simPrevGame = pre; simPrevValid = 1; }
-                    simRenderAlpha = simPrevValid ? Clamp(simAccum / (1.0f / 60.0f), 0.0f, 1.0f) : 1.0f;
+                    simRenderAlpha = simPrevValid ? Clamp(simAccum / SPORTS_FIXED_DT, 0.0f, 1.0f) : 1.0f;
                     if (!training && state == ST_PLAY && steps > 0) replayPush();
+                }
+                if (shotsMotion && actionReviewGroup >= 0) {
+                    /* One line per resolved segment. A release is measured on the
+                     * tick the ball leaves; a trigger-resolved action (catch,
+                     * pickup, bounce) has no such tick - the limb meets the ball
+                     * somewhere inside it - so it reports the closest the drawn
+                     * limb gets to the drawn ball while the action is drawn, and
+                     * the line is emitted when the action ends. */
+                    GamePlayer *p = &game.players[0][9];
+                    static int trackedAction = GAME_ACT_NONE;
+                    static float trackedMin;
+                    if (releaseFlash == 0 && lastReleaseAction != GAME_ACT_NONE) {
+                        int handLimb = lastReleaseAction == GAME_ACT_HANDPASS;
+                        actionReviewRecord("release", lastReleaseAction, handLimb ? "hand" : "foot",
+                                           drawnContactGap(&as[9], p, ballDrawPos, handLimb ? 1 : 0), frame);
+                    }
+                    if (p->action == GAME_ACT_CATCH || p->action == GAME_ACT_PICKUP ||
+                        p->action == GAME_ACT_BOUNCE) {
+                        /* A bounce is played by the hand, a catch by the hands, a
+                         * toe-lift by whichever foot the clip uses. */
+                        int limb = p->action == GAME_ACT_PICKUP ? 2 : 1;
+                        float gap = drawnContactGap(&as[9], p, ballDrawPos, limb);
+                        if (p->action != trackedAction) { trackedAction = p->action; trackedMin = gap; }
+                        else if (gap >= 0.0f && (trackedMin < 0.0f || gap < trackedMin)) trackedMin = gap;
+                    } else if (trackedAction != GAME_ACT_NONE) {
+                        actionReviewRecord("contact", trackedAction,
+                                           trackedAction == GAME_ACT_PICKUP ? "nearest" : "hand",
+                                           trackedMin, frame);
+                        trackedAction = GAME_ACT_NONE;
+                    }
                 }
                 if (shotsMotion && getenv("GF_KICK_REVIEW")) {
                     GamePlayer *p = &game.players[0][9];
                     if (p->action == GAME_ACT_KICK) kickReviewStarted = 1;
                     if (releaseFlash == 0 && lastReleaseAction == GAME_ACT_KICK) {
                         ++kickReviewReleases;
-                        printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d\n",
-                               frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player);
+                        /* The recording pipes one frame per rendered frame at kickReviewFps(), so the
+                         * release lands at (frame-1)/fps in the video whatever the capture rate.
+                         * Preview cuts centre on it instead of a fixed second (#692). */
+                        const int relFps = kickReviewFps();
+                        printf("KICK_REVIEW release frame=%d action=%d time=%.6f flight=%d team=%d player=%d video_t=%.4f fps=%d\n",
+                               frame, p->action, p->action_time, game.ball.in_flight, game.ball_team, game.ball_player,
+                               (double)(frame - 1) / (double)relFps, relFps);
+                        printf("CONTACT_IK release support=%s drift_before=%.3f drift_after=%.3f weight=%.2f enabled=%d (presentation only)\n",
+                               contactIkSupportSide(GAME_ACT_KICK) == 1 ? "right" : "left",
+                               contactIkDriftBefore, contactIkDriftAfter,
+                               ga_contact_ik_weight(0.08f), ga_contact_ik_enabled());
+                        const AnimState *ks = &as[9];
+                        /* #646/#692: settle the phase question with numbers that cannot be
+                         * confused: the drawn clip time, both feet and the ball height on the
+                         * frame the sim releases. Poses are one frame behind (built at draw
+                         * time), so this is a proxy, but the clip time says exactly which part
+                         * of the animation the player is looking at. */
+                        if (ks->poseValid && boneFootL >= 0 && boneFootR >= 0) {
+                            Vector3 fl = boneWorld(ks, boneFootL, p->x, p->z, poseYaw(ks, p));
+                            Vector3 fr = boneWorld(ks, boneFootR, p->x, p->z, poseYaw(ks, p));
+                            int kick = fl.y >= fr.y ? boneFootL : boneFootR;
+                            Vector3 kp = fl.y >= fr.y ? fl : fr;
+                            printf("KICK_REVIEW pose clip=%d clip_t=%.3f action_t=%.3f foot_l_y=%.3f foot_r_y=%.3f kick_foot=%d kick_foot_y=%.3f ball_y=%.3f ball_to_kick_foot_m=%.3f (previous_frame_proxy)\n",
+                                   ks->poseClip, ks->t, p->action_time, fl.y, fr.y, kick, kp.y,
+                                   ballDrawPos.y, Vector3Distance(kp, ballDrawPos));
+                        } else {
+                            printf("KICK_REVIEW pose unavailable\n");
+                        }
                         fflush(stdout);
                     }
                 }
@@ -6533,7 +7080,7 @@ int main(int argc, char **argv)
                 if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
             }
             if (!training && !game.shootout_active && !onlineActive) clockT += dt;
-            float periodSecs = game.half <= 2 ? HALF_SECONDS : ET_HALF_SECONDS;
+            float periodSecs = gaa_period_seconds(gaa_profile_gaelic(), game.half);
             if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
                 if (game.half == 1) {
@@ -6624,7 +7171,16 @@ int main(int argc, char **argv)
         frameRenderCtx.intro_demo = introDemo;
         frameRenderCtx.state_time = stateT;
         frameRenderCtx.shot_title = shot;
-        render_frame(&game, simRenderAlpha, &renderCfg);
+        if (benchNoDraw) {
+            /* Clock/state baselines do not need the scene: still drive the swap so the
+             * window stays live and the timing samples stay comparable frame-to-frame. */
+            BeginDrawing();
+            ClearBackground(BLACK);
+            EndDrawing();
+            tSwap = GetTime() - frameStart;
+        } else {
+            render_frame(&game, simRenderAlpha, &renderCfg);
+        }
         tFrame = GetTime() - frameStart;
         {
             static double autoWatchSumMs = 0.0;
@@ -6653,20 +7209,26 @@ int main(int argc, char **argv)
                    frame, game.half, fullTime, clockT, game.team_goals[0], game.team_points[0],
                    game.team_goals[1], game.team_points[1], game.event, game.ball_team,
                    game.ball_player, game.ball.x, game.ball.z, game.ball.height);
-            if (frame > 60)
+            if (frame > 60) {
                 printf("BENCH_SAMPLE %d,%.6f,%.6f,%.6f,%.6f,%.6f\n", frame,
                        tUpdate * 1000, tSkin * 1000, tWorld * 1000, tSwap * 1000, tFrame * 1000);
+                /* Matcher cost on its own line, so a motion regression is
+                 * separable from a rendering one. */
+                printf("BENCH_MATCH %d,%.6f\n", frame, tMatch * 1000);
+            }
         }
         if (bench) {
             if (frame == 60) benchT0 = GetTime();
             if (frame > 60) {
                 benchSum[0] += tFrame; benchSum[1] += tUpdate; benchSum[2] += tSkin; benchSum[3] += tWorld; benchSum[4] += tSwap; benchSum[5] += skinnedThisFrame; benchN++;
+                benchMatchSum += tMatch;
             }
             if (frame >= 60 + bench) {
                 double el = GetTime() - benchT0;
-                printf("BENCH tier=%s quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f\n",
+                printf("BENCH tier=%s quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f match=%.3f\n",
                        gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
-                       benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN);
+                       benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN,
+                       benchMatchSum / benchN * 1000);
                 fflush(stdout);
                 break;
             }

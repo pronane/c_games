@@ -1,0 +1,49 @@
+name: AME opaque ABI
+on:
+  pull_request:
+    paths:
+      - 'shared/arena_motion/**'
+      - '.github/workflows/ame-opaque-abi.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  abi-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native opaque ABI and Python fixture checks
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
+            shared/arena_motion/tests/arena_motion_abi_tests.c \
+            shared/arena_motion/arena_motion_abi.c shared/arena_motion/arena_motion.c \
+            -lm -o "$RUNNER_TEMP/ame-abi-tests"
+          "$RUNNER_TEMP/ame-abi-tests"
+          python3 shared/arena_motion/tests/test_opaque_abi.py
+          python3 shared/arena_motion/tests/test_python_parity.py
+          python3 shared/arena_motion/tests/test_search_contract.py
+  abi-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Native opaque ABI checks and DLL export build
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
+            shared/arena_motion/tests/arena_motion_abi_tests.c \
+            shared/arena_motion/arena_motion_abi.c shared/arena_motion/arena_motion.c \
+            -lm -o ame-abi-tests.exe
+          ./ame-abi-tests.exe
+          gcc -std=c99 -Wall -Wextra -Werror -DAMX_BUILD_DLL -shared \
+            shared/arena_motion/arena_motion_abi.c shared/arena_motion/arena_motion.c \
+            -lm -Wl,--out-implib,libarena_motion_abi.dll.a -o arena_motion_abi.dll
+          gcc -std=c99 -Wall -Wextra -Werror -DAMX_USE_DLL -Ishared/arena_motion \
+            shared/arena_motion/tests/arena_motion_abi_tests.c shared/arena_motion/arena_motion.c \
+            -L. -larena_motion_abi -lm -o ame-dll-client.exe
+          ./ame-dll-client.exe

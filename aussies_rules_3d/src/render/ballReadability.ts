@@ -1,7 +1,29 @@
 import * as THREE from 'three';
 import type { BallState, PlayerState } from '../rules/types';
+import { AUSSIE_OVAL_BALL_PARAMS, advanceTumble, rollingTumbleRate } from '../sim/sharedBall';
 
 const BALL_REST_HEIGHT = 0.15;
+
+/**
+ * The spin the mesh is drawn with, in the model's units (#694).
+ *
+ * The renderer draws a real Sherrin, so the rate is the Sherrin's: one turn per
+ * 4.5 m of travel (`tumble_rate` 1.4 rad/m, which is the 200-400 rpm a drop punt
+ * leaves the boot with) and, on the ground, one turn per circumference of the
+ * short axis it rolls on. Both come from `params/ball_aussie_oval.txt` rather
+ * than from a formula tuned to look busy, and both go through the same
+ * `advanceTumble()` the flight model uses - so when the game switches onto the
+ * oval profile, the drawn orientation is already the simulated one.
+ *
+ * The physics still runs the shipped sphere profile (`ball_aussie.txt`), which
+ * has no orientation at all. That is the one number that differs, and it differs
+ * on purpose: switching the ball is a capture-first change, drawing it is not.
+ */
+const OVAL_TUMBLE_RATE = AUSSIE_OVAL_BALL_PARAMS.tumbleRate;
+const OVAL_ROLL_RATE = rollingTumbleRate(AUSSIE_OVAL_BALL_PARAMS.radius);
+
+/** The drawn ball's short axis, metres: 175 mm across, from the same profile. */
+const OVAL_MINOR_DIAMETER = AUSSIE_OVAL_BALL_PARAMS.radius * 2;
 const LOCATOR_THRESHOLD_PX = 5.5;
 const _axisY = new THREE.Vector3(0, 1, 0);
 const _axisZ = new THREE.Vector3(0, 0, 1);
@@ -13,8 +35,15 @@ const _qSpiralX = new THREE.Quaternion();
 /** Presentation only. Never changes physics radius, pickup or scoring. */
 export function ballPresentation(depth: number, fov: number, height: number) {
   const metresPerPixel = 2 * Math.max(0.5, depth) * Math.tan(fov * Math.PI / 360) / Math.max(1, height);
-  const scale = Math.min(2.5, Math.max(1, 6 * metresPerPixel / 0.167));
-  return { scale, minorPixels: 0.167 * scale / metresPerPixel, locatorMetres: metresPerPixel * 14 };
+  // The minor diameter is the part that has to stay readable - an oval seen end-on
+  // is a dot - so the policy is written against the profile's short axis rather
+  // than a number typed in beside it (#694).
+  const scale = Math.min(2.5, Math.max(1, 6 * metresPerPixel / OVAL_MINOR_DIAMETER));
+  return {
+    scale,
+    minorPixels: OVAL_MINOR_DIAMETER * scale / metresPerPixel,
+    locatorMetres: metresPerPixel * 14,
+  };
 }
 
 export class BallReadability {
@@ -70,10 +99,11 @@ export class BallReadability {
    */
   updateTransform(
     ballMesh: THREE.Group,
-    ball: BallState,
+    ball: Pick<BallState, 'mode' | 'holderId' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'spin'>,
     dt: number,
     holder?: Pick<PlayerState, 'x' | 'y' | 'z' | 'facing'> | null,
-    handWorldPos?: { x: number; y: number; z: number } | null
+    handWorldPos?: { x: number; y: number; z: number } | null,
+    looseVisualPos?: { x: number; y: number; z: number } | null,
   ): void {
     if (ball.mode === 'held' && holder) {
       const cosF = Math.cos(holder.facing);
@@ -86,7 +116,7 @@ export class BallReadability {
         Number.isFinite(handWorldPos.x) &&
         Number.isFinite(handWorldPos.y) &&
         Number.isFinite(handWorldPos.z) &&
-        Math.hypot(handWorldPos.x - holder.x, handWorldPos.z - holder.z) < 1.2
+        Math.hypot(handWorldPos.x - holder.x, handWorldPos.z - holder.z) < 1.6
       ) {
         ballMesh.position.set(handWorldPos.x, handWorldPos.y, handWorldPos.z);
       } else {
@@ -101,7 +131,8 @@ export class BallReadability {
       return;
     }
 
-    ballMesh.position.set(ball.x, ball.y, ball.z);
+    const pos = looseVisualPos ?? ball;
+    ballMesh.position.set(pos.x, pos.y, pos.z);
 
     if (ball.mode === 'loose') {
       const horiz = Math.hypot(ball.vx, ball.vz);
@@ -111,12 +142,13 @@ export class BallReadability {
       const airborne = ball.y > BALL_REST_HEIGHT + 0.05;
       if (airborne) {
         // End-over-end drop-punt backspin around local +Z, plus spiral around local +X.
-        const rate = (horiz / BALL_REST_HEIGHT) * 0.45 + Math.abs(ball.vy) * 0.7;
-        this.tumbleAngle += Math.min(28, rate) * dt;
+        // The rate is the ball's, not the frame's: one turn per 4.5 m travelled.
+        this.tumbleAngle = advanceTumble(this.tumbleAngle, OVAL_TUMBLE_RATE, horiz, dt);
         this.spiralAngle += ball.spin * 6.0 * dt;
       } else if (horiz > 0.08) {
-        // Rolling on the turf: forward roll around local +Z.
-        this.tumbleAngle -= (horiz / BALL_REST_HEIGHT) * dt;
+        // Rolling on the turf, on its side: one turn per circumference of the
+        // short axis, which is what rolling without slipping means.
+        this.tumbleAngle = advanceTumble(this.tumbleAngle, -OVAL_ROLL_RATE, horiz, dt);
         this.spiralAngle += ball.spin * 2.5 * dt;
       }
     }

@@ -322,7 +322,9 @@ class Scene:
 # Arena FC's broadcast lens (fed back 5 Dec 2026, Arena PR "telephoto broadcast camera"): 24 m up and 34 m
 # back from the play on a 28 degree vertical lens, at 1920x1080.  "arena_broadcast" renders the 480x270 centre
 # crop of that frame, so a player has exactly the pixels he gets in the game (~8.9% of 1080, ~96 px).
-ARENA_BROADCAST = {"offset": (-4.5, 22.8, 34.0), "look_y": 1.2, "fov": 28.0, "frame_h": 1080}
+# 6 Dec (Arena #733): eFootball 27's angle - 16.5 m up, 42 m back, 23 degrees (was 24 m / 34 m / 26): the stands show
+# above the far touchline and players are 4% of the frame.
+ARENA_BROADCAST = {"offset": (-4.5, 15.3, 42.0), "look_y": 1.2, "fov": 23.0, "frame_h": 1080}
 
 
 def arena_screen_fraction(height_m=1.82, lens=ARENA_BROADCAST):

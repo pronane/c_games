@@ -12,6 +12,7 @@ add_pitchside.py -> this; Tools/rebuild_soccer_player.py runs them all):
   * per identity: 2K skin albedo, its own normal and ORM (the face untouched);
   * hair cards in place of the shells (short, afro, ponytail, buzz), their LODs, the shells' LOD nodes dropped;
   * every _lod2 node on a copy of its material without the normal map;
+  * the model's own clips dropped: Data/models/soccer_clips.glb holds them for every model (#557);
   * Data/models/soccer_player_web.glb, the web LOD file (LOD1 first, maps <= 512, byte weights);
   * the budgets (#546: desktop <= 120 MB, web <= 25 MB, LOD0 <= 45k triangles, hair cards <= 3k) - a breach fails;
   * the manifest: the materials list regenerated from the GLB, the LOD rows for hair / hairinner / boots, "fc25_look".
@@ -41,8 +42,10 @@ from sforge import tailor as T  # noqa: E402
 from sforge.glbpack import read_glb  # noqa: E402
 
 GLB = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
+CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")
 WEB = os.path.join(ARENA, "Data", "models", "soccer_player_web.glb")
 MANIFEST = os.path.join(ARENA, "Data", "soccer_player_manifest.json")
+WEB_IDENTITIES = 9      # the web file ships the nine squad identities; synthetic people (v9_ ...) are desktop only (#736)
 KIT_DETAIL = os.path.join(ARENA, "Data", "textures", "kit", "kit_detail.png")
 SKIN_SRC = os.path.join(ARENA, "Data", "source", "young_lightskinned_male_diffuse.png")
 MESHY = os.path.join(SF, "library_owned", "src", "meshy", "textures")
@@ -75,6 +78,10 @@ def main() -> int:
         look = a.keep_maps or os.path.join(td, "look")
         meta = LB.build_maps(a.glb, look, MESHY, SKIN_SRC, pre, boot_prop=BOOT if os.path.isdir(BOOT) else None)
         styles = LB.apply_look(a.glb, a.glb, look, pre)
+    from sforge import clipsplit as CS
+    if os.path.isfile(CLIPS) and CS.has_clips(a.glb):                 # the clips are their own file (#557)
+        CS.model_glb(a.glb, a.glb)
+        print("dropped the model's own clips: %s holds them" % os.path.basename(CLIPS))
     if os.path.isdir(BOOT) and os.path.isfile(KIT_DETAIL):           # the shader's boot mask for the Meshy layout
         det = np.asarray(Image.open(KIT_DETAIL).convert("RGB")).copy()
         boots = T.read_parts(a.glb, pre[0])["boots"]
@@ -83,7 +90,7 @@ def main() -> int:
         det[y0:, x0:, 1] = (g[y0:, x0:] * 255).astype(np.uint8)
         Image.fromarray(det).save(KIT_DETAIL, optimize=True)
         print("wrote %s (boot mask for the Meshy boot)" % KIT_DETAIL)
-    LB.web_split(a.glb, a.web)
+    LB.web_split(a.glb, a.web, web_identities=WEB_IDENTITIES)
     rep, fails = LB.budgets(a.glb, a.web, pre)
     print("desktop %.1f MB, web %.1f MB, LOD0 max %d tris" % (rep["desktop_mb"], rep["web_mb"], max(rep["lod0_tris"].values())))
     man["materials"] = [m.get("name") for m in read_glb(a.glb)[0].get("materials", [])]

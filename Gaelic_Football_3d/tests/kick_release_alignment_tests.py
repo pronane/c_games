@@ -13,7 +13,6 @@ from kick_release_audit import (  # noqa: E402
     GROUND_TOLERANCE_M,
     run_audit,
     run_brief,
-    strike_window,
 )
 
 TOL = GROUND_TOLERANCE_M
@@ -25,6 +24,10 @@ class KickReleaseAuditTests(unittest.TestCase):
         cls.rep = run_audit(ROOT)
         cls.rows = {r["action"]: r for r in cls.rep["actions"]}
         cls.shipped = run_brief(ROOT)
+
+    def test_clip_generator_is_valid_python(self):
+        path = ROOT / "Gaelic_Football_3d/tools/add_meshy_clips.py"
+        compile(path.read_bytes(), str(path), "exec")
 
     def test_every_kick_take_keeps_the_support_foot_planted(self):
         for action, r in self.rows.items():
@@ -52,36 +55,29 @@ class KickReleaseAuditTests(unittest.TestCase):
         self.assertTrue(self.shipped["checks"]["body_travels_over_the_plant_foot"])
         self.assertTrue(self.shipped["checks"]["hips_rotate_through_the_strike"])
 
-    def test_standing_high_kick_has_rotating_but_parked_hips(self):
-        # Why mz_high_kick_pass is review-only: the hips rotate, but the body
-        # never travels over the plant foot, so it reads as kicking out at the
-        # ball rather than through it.
+    def test_meshy_kick_has_rotating_but_parked_hips(self):
+        # The Meshy takes are retargeted in place: the hips rotate through the strike, but the
+        # clip itself has no travel over the plant foot. The game drives the body forward, and
+        # the strike has to be anchored on the boot passing ball height (see the window above).
         r = self.rows["GAME_ACT_KICK"]
         self.assertLess(r["pelvis_travel_m"], BRIEF["pelvis_travel_m"])
         self.assertGreaterEqual(r["yaw_sweep_deg"], BRIEF["yaw_sweep_deg"])
 
-    def test_shipped_running_kick_releases_as_the_foot_rises(self):
-        # #646 contact gap in the shipped default: at the 0.360 s canonical
-        # release the kicking foot is already ~0.88 m up, i.e. the ball leaves
-        # mid follow-through rather than off the boot. The strike itself happens
-        # ~0.08 s of clip earlier in this window. When a strike-aligned window
-        # lands, flip this to the on-ground invariant above rather than deleting it.
+    def test_clip_sampling_says_the_running_kick_strikes_early(self):
+        # Clip-domain geometry only: sampling the raw kick_run clip at the clip
+        # time the shipped window *should* reach at release (start + release*rate)
+        # puts the kicking foot 0.88 m up, i.e. this model says the strike happens
+        # 0.083 s of clip earlier. The in-engine log disagrees -- the kicked pose
+        # reaches the release frame with the boot at ~0.22 m (KICK_REVIEW strike
+        # foot_y=...), because the played pose is blended and does not advance
+        # clip time the way this sampling assumes. Keep the numbers documented,
+        # but do not retime the shipped window on them: the capture showed the
+        # shift changing the boot height by 2 mm.
         r = self.shipped["metrics"]
         self.assertGreater(r["kick_foot_m_at_release"], TOL)
         self.assertLess(r["kick_foot_m_at_release"], 1.10)
-        self.assertFalse(self.shipped["checks"]["kick_foot_on_ground_at_release"])
-
-    def test_strike_aligned_window_puts_the_strike_on_the_release(self):
-        # The GF_KICK_REVIEW_STRIKE window played 0.083 s earlier: the same take,
-        # same rate and span, but the boot meets the ball when the simulation
-        # releases it. This is the candidate to accept or reject on the capture.
-        spec = strike_window()
-        rep = run_brief(ROOT, spec["clip"], spec["start"], spec["end"], spec["rate"])
-        self.assertTrue(rep["pass"], rep)
-        self.assertLessEqual(rep["metrics"]["kick_foot_m_at_release"], TOL)
-        self.assertGreaterEqual(rep["metrics"]["pelvis_travel_m"], BRIEF["pelvis_travel_m"])
-        self.assertGreaterEqual(rep["metrics"]["yaw_sweep_deg"], BRIEF["yaw_sweep_deg"])
-
+        self.assertEqual(self.shipped["notes"]["clip_domain_kick_foot_m_at_release"],
+                         r["kick_foot_m_at_release"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -659,16 +659,21 @@ static float wrap_angle_pi(float a)
     return a - pi;
 }
 
-static void sample_root_at(const float *pos_x, const float *pos_z, const float *yaw_rad,
+static int sample_root_at(const float *pos_x, const float *pos_z, const float *yaw_rad,
                            int frame_count, float fpos, int loop,
                            float *ox, float *oz, float *oyaw)
 {
     int n = frame_count - 1;
+    if (!isfinite(fpos)) return 0;
     if (loop && n > 0) {
         float cycles = floorf(fpos / (float)n);
         float rem = fpos - cycles * (float)n;
-        int i0 = (int)floorf(rem);
-        int i1 = (i0 + 1 < frame_count) ? i0 + 1 : 0;
+        int i0, i1;
+        /* Float cancellation can leave rem outside the cycle for large fpos.
+         * Check before the conversion and before indexing caller arrays. */
+        if (!isfinite(rem) || rem < 0.0f || (double)rem >= (double)n) return 0;
+        i0 = (int)floorf(rem);
+        i1 = i0 + 1;
         float t = rem - (float)i0;
         float dx_cycle = pos_x[n] - pos_x[0];
         float dz_cycle = pos_z[n] - pos_z[0];
@@ -678,15 +683,15 @@ static void sample_root_at(const float *pos_x, const float *pos_z, const float *
         *ox = pos_x[i0] + (pos_x[i1] - pos_x[i0]) * t + cycles * dx_cycle;
         *oz = pos_z[i0] + (pos_z[i1] - pos_z[i0]) * t + cycles * dz_cycle;
         *oyaw = y0 + wrap_angle_pi(y1 - y0) * t + cycles * dy_cycle;
-        return;
+        return 1;
     }
     if (fpos <= 0.0f || n <= 0) {
         *ox = pos_x[0]; *oz = pos_z[0]; *oyaw = yaw_rad ? yaw_rad[0] : 0.0f;
-        return;
+        return 1;
     }
-    if (fpos >= (float)n) {
+    if ((double)fpos >= (double)n) {
         *ox = pos_x[n]; *oz = pos_z[n]; *oyaw = yaw_rad ? yaw_rad[n] : 0.0f;
-        return;
+        return 1;
     }
     {
         int i0 = (int)floorf(fpos);
@@ -698,6 +703,7 @@ static void sample_root_at(const float *pos_x, const float *pos_z, const float *
         *oz = pos_z[i0] + (pos_z[i1] - pos_z[i0]) * t;
         *oyaw = y0 + wrap_angle_pi(y1 - y0) * t;
     }
+    return 1;
 }
 
 int am_extract_root_trajectory(float out_traj[15],
@@ -745,8 +751,8 @@ int am_extract_root_trajectory(float out_traj[15],
         float sy = sinf(y0), cy = cosf(y0);
         float xb, zb, yb, xa, za, ya, span_s;
         if (loop) {
-            sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx - 1.0f, 1, &xb, &zb, &yb);
-            sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx + 1.0f, 1, &xa, &za, &ya);
+            if (!sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx - 1.0f, 1, &xb, &zb, &yb) ||
+                !sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx + 1.0f, 1, &xa, &za, &ya)) return 0;
             span_s = 2.0f / fps;
         } else {
             int ib = frame_idx > 0 ? frame_idx - 1 : 0;
@@ -764,8 +770,8 @@ int am_extract_root_trajectory(float out_traj[15],
         }
         for (i = 0; i < 3; ++i) {
             float xt, zt, yt, dx, dz, dy;
-            sample_root_at(pos_x, pos_z, yaw_rad, frame_count,
-                           (float)frame_idx + times[i] * fps, loop, &xt, &zt, &yt);
+            if (!sample_root_at(pos_x, pos_z, yaw_rad, frame_count,
+                                (float)frame_idx + times[i] * fps, loop, &xt, &zt, &yt)) return 0;
             dx = xt - x0;
             dz = zt - z0;
             dy = wrap_angle_pi(yt - y0);

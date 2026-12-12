@@ -3,7 +3,7 @@
 
   * the officials' signal clips (whistle, cards, advantage, penalty, free kicks, the assistant's flag
     signals, the fourth official's board), retargeted from the Sprite Forge mannequin onto Arena's
-    18-bone skeleton and appended to Data/models/soccer_player.glb - every clip already in the GLB
+    18-bone skeleton and appended to Data/models/soccer_clips.glb - every clip already in the GLB
     (procedural, CMU, SkillCorner, Veo) is kept;
   * their entries and action aliases in Data/soccer_player_manifest.json;
   * the props (flag, cards, whistle, board) as Data/models/officials_props.glb.
@@ -33,6 +33,7 @@ from sforge import rigrec as RR  # noqa: E402
 import build_soccer_player as BSP  # noqa: E402
 
 GLB = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
+CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")       # the squad's clips (#557): appended here
 PROPS = os.path.join(ARENA, "Data", "models", "officials_props.glb")
 MANIFEST = os.path.join(ARENA, "Data", "soccer_player_manifest.json")
 RIG = os.path.join(ARENA, "Data", "rig_default.json")
@@ -57,8 +58,10 @@ def main() -> int:
         cl, rep = RT.retarget(src, src_rec, name, tgt, tgt_rec, root_motion="inplace", name=name)
         clips[name] = cl
         print("  %-15s %3d frames  dir err %.2f deg" % (name, cl.frames, rep["mean_dir_err_deg"] or 0))
-    n = O.append_clips(GLB, GLB, tgt, clips)
-    print("wrote %s (%.1f MB)" % (GLB, n / 1e6))
+    from sforge import clipsplit as CS
+    O.append_clips(CLIPS, CLIPS, tgt, clips)
+    n = CS.clips_glb(CLIPS, CLIPS)["bytes"]                   # thin + 16-bit the new clips; the rest pass through
+    print("wrote %s (%.1f MB)" % (CLIPS, n / 1e6))
     O.props_glb(PROPS)
     print("wrote %s" % PROPS)
     man = json.load(open(MANIFEST))

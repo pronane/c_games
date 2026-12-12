@@ -2,6 +2,7 @@
 export * from './motionFeatureLayout';
 export * from './clipMeta';
 export * from './motionQuery';
+export * from './contactPhase';
 export {
   MotionDatabase,
   type MotionFeatureRow,
