@@ -86,7 +86,9 @@ def loco(stride, knee, arm, elbow, lean, air=0.0, carry=False, guard=False, boun
     """Cyclic gait.  ``ext`` scales how far the thigh swings *behind* the hip (1.0 = as far as in front, the
     old symmetric swing; real running reaches only ~15-20 deg of hip extension against 60-70 deg of flexion, so a
     symmetric 45 deg swing reads as a lunge with the trailing leg out flat).  ``heel`` adds knee bend while the
-    thigh is behind the hip - the heel coming up after toe-off - instead of a straight trailing leg."""
+    thigh is behind the hip - the heel coming up after toe-off - instead of a straight trailing leg.  Only on the
+    swinging leg: bending the standing leg in late stance dropped the hips and the whole body bobbed (17 cm a
+    stride against mocap's 8-10)."""
     def hip(x):
         return stride * x * (ext if x < 0 else 1.0) + stride * 0.15
 
@@ -97,8 +99,8 @@ def loco(stride, knee, arm, elbow, lean, air=0.0, carry=False, guard=False, boun
             hips=(lean * 0.5, -arm * 0.08 * s, 0), spine=(lean * 0.3, arm * 0.12 * s, 0),
             chest=(lean * 0.2, arm * 0.1 * s, 0), neck=(-lean * 0.9, -arm * 0.1 * s, 0),
             leg_L=(hip(s), 3, 0), leg_R=(hip(-s), 3, 0),
-            knee_L=8 + knee * max(0.0, c) ** 1.2 + knee * 0.15 + heel * max(0.0, -s),
-            knee_R=8 + knee * max(0.0, -c) ** 1.2 + knee * 0.15 + heel * max(0.0, s),
+            knee_L=8 + knee * max(0.0, c) ** 1.2 + knee * 0.15 + heel * max(0.0, -s) * min(1.0, 3.0 * max(0.0, c)),
+            knee_R=8 + knee * max(0.0, -c) ** 1.2 + knee * 0.15 + heel * max(0.0, s) * min(1.0, 3.0 * max(0.0, -c)),
             ankle_L=10 * max(0.0, -s), ankle_R=10 * max(0.0, s),
             arm_L=(-arm * s + arm * 0.15, 10, 0), arm_R=(arm * s + arm * 0.15, 10, 0),
             elbow_L=elbow + elbow * 0.25 * s, elbow_R=elbow - elbow * 0.25 * s,
