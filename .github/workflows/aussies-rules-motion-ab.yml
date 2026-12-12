@@ -12,6 +12,11 @@ name: Aussies Rules Motion A/B
 #                 gaelic-motion-visual.yml, adapted for the web build). This leg
 #                 runs with hardware acceleration off; it is marked experimental
 #                 and must not block merges.
+#   ball-peel   — #694's ground interaction: the oval profile in a capture-only
+#                 fixture, dropped on its point so the peel has something to show,
+#                 with the model's numbers published beside the frames. It is its
+#                 own job because a check run holds 50 annotations and visual-ab
+#                 spends all of them on the match and close-up legs.
 on:
   workflow_dispatch:
     inputs:
@@ -309,6 +314,74 @@ jobs:
           path: aussies_rules_3d/build/motion-ab/
           if-no-files-found: warn
           retention-days: 14
+
+  ball-peel:
+    # #694: the peel is modelled and nothing showed it. A sphere has no point, so the
+    # only way to photograph it is a capture-only leg on the oval profile - and it gets
+    # its own job because annotation budget is per check run (50), which visual-ab
+    # already spends on the match and close-up legs.
+    if: github.event_name != 'workflow_dispatch' || inputs.review_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true   # experimental: SwiftShader WebGL on a GPU-less runner
+    permissions:
+      contents: read
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: aussies_rules_3d/package-lock.json
+      - name: Install software-render + electron dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1
+      - name: Install JS dependencies
+        working-directory: aussies_rules_3d
+        env: { ELECTRON_DISABLE_SANDBOX: '1' }
+        run: npm ci
+      - name: Build the production bundle
+        id: peel_build
+        working-directory: aussies_rules_3d
+        run: npm run build
+      - name: Capture the ball landing on its point — oval profile, close-up camera
+        if: ${{ !cancelled() && steps.peel_build.outcome == 'success' }}
+        working-directory: aussies_rules_3d
+        env: { ELECTRON_DISABLE_SANDBOX: '1' }
+        run: |
+          mkdir -p build/ball-peel
+          # 4 sim ticks per frame puts the contact (about 0.73 s after the drop)
+          # between previews 206 and 212, so the deflection is bracketed by frames.
+          timeout 420 xvfb-run -a -s '-screen 0 1920x1080x24' \
+            node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/ball-peel \
+            --timeout-ms 400000 --frames 24 --ticks-per-frame 4 --interval-ms 200 --settle-ms 6000 \
+            --query 'ab=1&scenario=match&drive=manual&fixture=ball-peel&ball=oval&ballcam=1' \
+            > build/ball-peel/electron.log 2>&1 || echo "::warning::ball peel capture failed"
+      - name: Report what the peel did, beside the frames
+        if: always()
+        working-directory: aussies_rules_3d
+        run: |
+          node tools/capture_outcome.mjs build/ball-peel
+          node tools/peel_report.mjs build/ball-peel
+      - name: Publish peel frame 200
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-000.jpg
+      - name: Publish peel frame 206
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-006.jpg
+      - name: Publish peel frame 212
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-012.jpg
+      - name: Publish peel frame 218
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-018.jpg
 
   republish-capture-evidence:
     if: github.event_name == 'workflow_dispatch' && inputs.review_run != ''

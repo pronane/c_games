@@ -10,7 +10,11 @@ import { BallReadability } from './render/ballReadability';
 import { ballCloseupPose } from './render/ballCloseup';
 import BALL_RENDER from './render/ballRender.json';
 import { ReleaseVisual } from './render/releaseVisual';
-import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
+import {
+  captureIntent, isPressureFixture, setupPressureFixture, pressureIntent,
+  isBallFixture, setupBallPeelFixture,
+} from './sim/captureScenario';
+import { BALL_PROFILES, setBallParams } from './sim/ball';
 /**
  * Aussie Rules 3D — entry point and game loop.
  *
@@ -70,6 +74,15 @@ const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
+/**
+ * `?ab=1&ball=oval` steps the ball with the oval profile (#694).
+ *
+ * Capture-only, and load-bearing for the question of whether to switch the shipped
+ * ball at all: the peel is a property of an oval, so there is no way to photograph it
+ * with a sphere. Nothing outside a capture sets this, and the shipped default is
+ * pinned by test.
+ */
+const AB_BALL = AB_MODE ? AB_PARAMS?.get('ball') ?? '' : '';
 
 /** One stored seed for a live match. The sim then reads only that seed. */
 let matchSeedSerial = 0x822;
@@ -286,8 +299,13 @@ class Game {
           position: this.world.camera.position.toArray() };
       }
       this.startMatch();
+      if (AB_BALL === 'oval') {
+        setBallParams(BALL_PROFILES.oval);
+        console.log('AB_BALL_PROFILE oval (capture only; the shipped ball is a sphere)');
+      }
       if (AB_MATCH && isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
       if (AB_MATCH && isAerialFixture(AB_FIXTURE)) setupAerialFixture(this.sim!, AB_FIXTURE);
+      if (AB_MATCH && isBallFixture(AB_FIXTURE)) setupBallPeelFixture(this.sim!);
     }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
@@ -402,8 +420,11 @@ class Game {
           ballMinorPixels: this.ballReadability.minorPixels,
           heading: cp?.facing, velocity: cp ? [cp.vx, cp.vz] : null,
           // #694: the orientation the ball is drawn in, published with the frame so a
-          // reviewer can tell a still ball from a spinning one without guessing.
-          tumble: b.tumble, ballSpin: b.spin, crowd5,
+          // reviewer can tell a still ball from a spinning one without guessing - and
+          // the ball's velocity, which is what the peel changes at contact.
+          tumble: b.tumble, ballSpin: b.spin,
+          ballVelocity: [b.vx, b.vy, b.vz],
+          ballProfile: AB_BALL || 'shipped', crowd5,
           camera: { ...this.broadcast.diagnostics }, sim: this.sim!.diagnostics };
         console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
         return state;
@@ -1007,7 +1028,7 @@ class Game {
         switchPlayer: i === 0 ? intent.switchPlayer : false,
       };
       const updateStart = timing ? performance.now() : 0;
-      const events = sim.update(SPORTS_FIXED_DT, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
+      const events = sim.update(SPORTS_FIXED_DT, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) || isBallFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
       if (timing) timing.update += performance.now() - updateStart;
       if (!AB_MATCH) this.replayBuffer.push(sim.state);
       if (AB_MATCH) {
