@@ -40,3 +40,4 @@ arena-fc/Data/models/soccer_player.src.glb
 /sfvenv/
 # Gaelic player-derived motion caches (rebuild locally)
 Gaelic_Football_3d/**/*.gfmotion
+.lfs-assets-id

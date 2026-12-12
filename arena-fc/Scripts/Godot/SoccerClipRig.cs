@@ -1297,11 +1297,13 @@ public sealed partial class SoccerClipRig : Node3D
                         for (int y = 8; y < 24; y++)
                             for (int x = 8; x < 24; x++) { var c = sk.GetPixel(x, y); sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++; }
                         float lum = sum / Math.Max(cnt, 1);
-                        if (lum > knee)
-                        {
-                            float f = (knee + (lum - knee) * slope) / lum;
-                            mat.AlbedoColor = mat.AlbedoColor * new Color(f, f, f, 1f);
-                        }
+                        // a scale, not a knee: fair skins all come down by the same factor, so a paler player stays
+                        // paler than his team-mate (owner, 6 Dec: "some white players will be whiter than others");
+                        // it fades in over [knee - .1, knee + .05] so brown and black skin are left as they are
+                        float ramp = Math.Clamp((lum - (knee - .1f)) / .15f, 0f, 1f);
+                        ramp = ramp * ramp * (3f - 2f * ramp);
+                        float f = 1f - (1f - slope) * ramp;
+                        if (f < .999f) mat.AlbedoColor = mat.AlbedoColor * new Color(f, f, f, 1f);
                     }
                     if (fp && RenderProfile.Tier >= RenderTier.High)
                     {

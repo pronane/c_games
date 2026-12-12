@@ -31,8 +31,8 @@ public static class Clubs
 {
     public static readonly ClubInfo[] All =
     {
-        new() { Name="Harrow Lions",       Short="HAR", Primary="#d7263d", Secondary="#ffffff", Shorts="#14213d", Socks="#ffffff", Strength=.78f, AwayPrimary="#ffffff", AwaySecondary="#d7263d", ThirdPrimary="#14213d", Stadium="Lions Den", LeagueId=0, Style="Attacking" },
-        new() { Name="Northgate United",   Short="NOR", Primary="#1d4ed8", Secondary="#f8fafc", Shorts="#1e3a8a", Socks="#f8fafc", Strength=.82f, AwayPrimary="#f8fafc", AwaySecondary="#1d4ed8", ThirdPrimary="#dc2626", Stadium="Northgate Arena", LeagueId=0, Style="Possession" },
+        new() { Name="Harrow Lions",       Short="HAR", Primary="#d7263d", Secondary="#ffffff", Shorts="#14213d", Socks="#d7263d", Strength=.78f, AwayPrimary="#ffffff", AwaySecondary="#d7263d", ThirdPrimary="#14213d", Stadium="Lions Den", LeagueId=0, Style="Attacking" },
+        new() { Name="Northgate United",   Short="NOR", Primary="#1d4ed8", Secondary="#f8fafc", Shorts="#1e3a8a", Socks="#1e3a8a", Strength=.82f, AwayPrimary="#f8fafc", AwaySecondary="#1d4ed8", ThirdPrimary="#dc2626", Stadium="Northgate Arena", LeagueId=0, Style="Possession" },
         new() { Name="Riverport City",     Short="RIV", Primary="#38bdf8", Secondary="#0f172a", Shorts="#e2e8f0", Socks="#0ea5e9", Strength=.76f, AwayPrimary="#0f172a", AwaySecondary="#38bdf8", ThirdPrimary="#f59e0b", Stadium="Riverport Stadium", LeagueId=0, Style="Balanced" },
         new() { Name="Kingsford FC",       Short="KIN", Primary="#7f1d3a", Secondary="#60a5fa", Shorts="#f8fafc", Socks="#1e3a8a", Strength=.74f, AwayPrimary="#60a5fa", AwaySecondary="#7f1d3a", ThirdPrimary="#ffffff", Stadium="Kingsford Park", LeagueId=0, Style="Defensive" },
         new() { Name="Val Verde Athletic", Short="VVA", Primary="#15803d", Secondary="#111827", Shorts="#111827", Socks="#166534", Strength=.72f, AwayPrimary="#111827", AwaySecondary="#15803d", ThirdPrimary="#fbbf24", Stadium="Estadio Verde", LeagueId=1, Style="Counter" },
