@@ -1584,6 +1584,15 @@ static void stadiumInit(void)
         ballModel = LoadModel("assets/sliotar.glb");
         haveSliotar = ballModel.meshCount > 0;
         if (!haveSliotar) TraceLog(LOG_WARNING, "GAME: could not load assets/sliotar.glb; using a plain sphere");
+        /* #704: the ball the game draws is a real file now, built by
+           tools/build_sliotar.py at the size the game plays it, and measured against
+           GAME_BALL_REST by shared/sports_capture/ball_assets.py. Logged as MESH so
+           the CI motion review surfaces whether the asset or the fallback was used:
+           the fallback is a beige sphere and nobody should have to guess which one
+           they are looking at. */
+        if (haveSliotar) TraceLog(LOG_INFO, "MESH sliotar.glb: %d mesh(es), %d material(s)", ballModel.meshCount, ballModel.materialCount);
+    } else {
+        TraceLog(LOG_WARNING, "MESH sliotar.glb missing: drawing a plain sphere for the ball");
     }
     if (!haveSliotar) ballModel = LoadModelFromMesh(GenMeshSphere(BALL_R, 24, 32));
     if (haveLit) for (int m = 0; m < ballModel.materialCount; m++) ballModel.materials[m].shader = litShader;
@@ -1786,7 +1795,9 @@ static void drawBallLit(Vector3 p)
 {
     if (haveSliotar) DrawModel(ballModel, p, 1.0f, WHITE);
     else DrawSphere(p, BALL_R, (Color){ 238, 232, 214, 255 });
-    DrawSphereWires(p, BALL_R * 1.01f, 6, 8, (Color){ 120, 110, 90, 90 });
+    /* The wireframe was the whole of the fallback sphere's detail; over a real sliotar
+       it would draw a faint cage through the seam the mesh already has. */
+    if (!haveSliotar) DrawSphereWires(p, BALL_R * 1.01f, 6, 8, (Color){ 120, 110, 90, 90 });
     /* shadow along the sun direction */
     float k = (p.y - 0.02f) / -sunDir.y;
     Vector3 s = { p.x + sunDir.x * k, 0.03f, p.z + sunDir.z * k };
