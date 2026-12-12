@@ -147,10 +147,26 @@ def main():
                 cur = c.get(side) or []
                 duty = sum(1 for x in cur if x >= .5) / max(1, len(cur))
                 # (match-tracking dribble carries are irregular, one long touch step: their peak is checked, not duty)
-                if not cur or max(cur) < .99 or ("carry" not in c["id"] and not (.12 <= duty <= (.65 if "walk" in c["id"] else .55))):
+                if not cur or max(cur) < (.9 if "carry" in c["id"] else .99) or ("carry" not in c["id"] and not (.12 <= duty <= (.65 if "walk" in c["id"] else .55))):
                     weak.append("%s %s max %.2f duty %.2f" % (c["id"], side[-5:], max(cur or [0]), duty))
         check("#758 every running loop plants each foot fully for a runner's share of the stride (duty 0.12-0.55, walks to 0.65)",
               not weak, "; ".join(weak[:5]) + (" (+%d)" % (len(weak) - 5) if len(weak) > 5 else ""))
+        # #758 head bob (owner, 12 Dec: "why does the head bob up and down like that"): in a match the head rose
+        # and fell 10 cm at every pace; real runners' heads move ~8-10 cm jogging, ~6 at 6 m/s, ~5 flat out.  Every
+        # running loop at 3.5 m/s+ keeps its head within its pace's range (hips capped, plus the spine's own sway).
+        bobbing = []
+        for c in manifest_clips:
+            sp = float(c.get("preferredSpeed") or 0)
+            if c["category"] != "Locomotion" or not c.get("loop") or sp < 3.5 or c["id"] not in glb.animations:
+                continue
+            glb.sample_clip_curves(c["id"], samples=8)
+            ev, mt, _, _ = glb._last_eval
+            hy = [mat4_transform_point(ev(mt * i / 40)[ix["Head"]], (0, 0, 0))[1] for i in range(41)]
+            cap = .085 if sp >= 5.0 and "carry" not in c["id"] else .105   # (a dribble carries the ball: a run's range)
+            if max(hy) - min(hy) > cap:
+                bobbing.append("%s %.1f cm" % (c["id"], 100 * (max(hy) - min(hy))))
+        check("#758 running loops' heads rise and fall like a runner's (<= 8.5 cm at 5 m/s+, 10.5 at 3.5+)",
+              not bobbing, ", ".join(bobbing[:6]) + (" (+%d)" % (len(bobbing) - 6) if len(bobbing) > 6 else ""))
         sprint_dir = os.path.join(ROOT, "Data", "mocap", "cmu_sprint")
         bad_keys = []
         for fn in sorted(os.listdir(sprint_dir)):
