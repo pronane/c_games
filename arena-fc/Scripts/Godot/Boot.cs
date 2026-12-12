@@ -90,6 +90,7 @@ public partial class Boot : Node3D
         RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
         RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         RenderProfile.FogScale = F(Value("--qa-fog"));
+        SoccerClipRig.LearnedMotionOn = Has("--lmm");          // #385: Learned Motion Matching drives locomotion
         RenderProfile.LodScale = F(Value("--qa-lod-scale"));
         RenderProfile.MipBias = F(Value("--qa-mip-bias"));
         RenderProfile.Aniso = F(Value("--qa-aniso"));
@@ -206,8 +207,22 @@ public partial class Boot : Node3D
             int size = ArgInt("--size", 5); if (size != 7 && size != 11) size = 5;
             // --weather rain|windy|snow|fog for QA of the weather visuals/physics.
             var (wx, wind) = Presentation.WeatherFor(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Value("--weather") ?? "clear"));
-            view.Init(new MatchOptions { TeamSize = size, Seed = ArgInt("--seed", 2026), TimeSpeed = 15f, Weather = wx, WindSpeed = wind,
-                Lighting = (Value("--light") ?? "day").ToLowerInvariant() }, null, () => GetTree().Quit());
+            var mo = new MatchOptions { TeamSize = size, Seed = ArgInt("--seed", 2026), TimeSpeed = 15f, Weather = wx, WindSpeed = wind,
+                Lighting = (Value("--light") ?? "day").ToLowerInvariant() };
+            // --qa-white-home: the home side in an all-white kit (white shirt, shorts and socks, navy-gold trim) - the
+            // like-for-like check against an all-white side in eFootball / FC 25 footage (owner, 6 Dec)
+            if (Has("--qa-white-home"))
+            {
+                var home = Clubs.CreateRoster(mo.HomeClub, mo.TeamSize, mo.Seed);
+                foreach (var p in home)
+                {
+                    if (p.IsKeeper) continue;
+                    p.KitPrimary = "#f5f5f3"; p.KitSecondary = "#1c2a4a"; p.ShortsColor = "#f5f5f3"; p.SocksColor = "#f5f5f3";
+                    p.KitTrim = "#c9a227"; p.KitPattern = "plain";
+                }
+                mo.CustomHome = home;
+            }
+            view.Init(mo, null, () => GetTree().Quit());
             AddChild(view);
             _view = view;
             // --officials-shot K: a QA camera that follows official K (0 ref, 1/2 assistants, 3 fourth)

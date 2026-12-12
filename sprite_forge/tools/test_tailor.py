@@ -79,7 +79,9 @@ def main():
         u = np.unique(c)
         rm = -np.ones(len(src.V), int); rm[u] = np.arange(len(u))
         before = max(loop_spread(src.V[u], rm[c[src.F]]) or [0])
-        p = T.cut_garment(src, g, None if g.name != "jersey" else float(np.percentile(parts["shorts"].V[:, 1], 99)) - .022)
+        # an extended opening (knee-high socks) reaches past its skin-tight source: cut it with the body, as tailor does
+        p = T.cut_garment(src, g, None if g.name != "jersey" else float(np.percentile(parts["shorts"].V[:, 1], 99)) - .022,
+                          body=parts["body"] if (g.top_extend or g.hem_extend) else None)
         core = p.F[(p.F < p.extras["n_core"]).all(1)]
         after = max(loop_spread(p.V, core) or [1])
         rec("hems straight: %s" % g.name, after < .003, "spread %.1f mm -> %.2f mm" % (before * 1e3, after * 1e3))
@@ -89,6 +91,7 @@ def main():
         sd = ((p.V[:n] - src.V[i]) * src.N[i]).sum(1)
         # skip the stretch an opening was extended past the source
         on = (p.V[:n, 1] <= src.V[:, 1].max()) & (p.V[:n, 1] >= src.V[:, 1].min())
+
         # 7 mm: smoothing pulls the crotch of the shorts in a little; the thighs there are under the cloth
         rec("cloth stands off: %s" % g.name, .003 <= np.median(d) <= .025 and np.percentile(sd[on], 5) > -.007,
             "median %.1f mm, 5th pct signed %.1f mm" % (np.median(d) * 1e3, np.percentile(sd[on], 5) * 1e3))

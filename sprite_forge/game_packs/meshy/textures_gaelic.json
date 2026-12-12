@@ -1,0 +1,96 @@
+{
+ "version": 1,
+ "issue": "https://github.com/pronane/c_games/issues/725",
+ "ai_model": "latest",
+ "texture_resolution": "8k",
+ "source_glb": "Gaelic_Football_3d/assets/models/gaelic_player.glb (identity v0)",
+ "notes": "Meshy Retexture prompts for gaelic_player.glb parts (enable_pbr, 8K base colour; PBR maps come back at 4K). Kit fabrics are neutral light grey so the base colour works as a greyscale detail map for runtime county tint (#546/#725). No sponsor, brand, real crest or real player in any prompt; no image_style_url.",
+ "rules": {
+  "forbid_terms": [
+   "sponsor",
+   "crest",
+   "mcaleer",
+   "rushe",
+   "o'neills",
+   "oneills",
+   "nike",
+   "adidas",
+   "puma",
+   "tyrone gaa",
+   "logo",
+   "brand"
+  ],
+  "image_style_url": "never"
+ },
+ "parts": {
+  "jersey": {
+   "mesh": "v0_jersey",
+   "resolution": "8k",
+   "prompt": "A modern Gaelic football jersey in technical polyester: fine breathable mesh weave, raglan seams, ribbed collar and cuffs, double-stitched hems, soft fabric folds at the waist, under the arms and across the back from the high catch. Plain undyed neutral light-grey fabric, a single even colour so it can be tinted to any county, no text, no numbers, no stripes, no hoops, no markings.",
+   "enable_original_uv": true,
+   "enable_pbr": true,
+   "task_id": "01a2669d-8999-75b9-acdc-95aac8bc202e"
+  },
+  "shorts": {
+   "mesh": "v0_shorts",
+   "resolution": "8k",
+   "prompt": "Short, tight-fitting Gaelic football shorts in light technical fabric: side seams, elastic drawstring waistband, stitched hems, soft tension folds at the hips and thighs. Plain undyed neutral light-grey fabric, a single even colour so it can be tinted to any county, no text, no numbers, no stripes, no markings.",
+   "enable_original_uv": true,
+   "enable_pbr": true,
+   "task_id": "01a2669f-e911-73bc-9242-f693381854ed",
+   "uv_normalize": {
+    "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+    "offset": [
+     0.5516177792938388,
+     0.4583127875717319
+    ],
+    "scale": 3.6479847776464283,
+    "uv_area_after": 2.3552,
+    "glb": "shorts_uvnorm.glb",
+    "sha256": "6e0a1a475c2aa7784836fc058b0237225f4f63c572d21952666a6db0286d052c"
+   }
+  },
+  "socks": {
+   "mesh": "v0_socks",
+   "resolution": "8k",
+   "prompt": "Gaelic football socks pulled up to just below the knee: fine ribbed knit running down the leg, a cushioned turn-down band at the top, slight gathering at the ankle. Plain undyed neutral light-grey knit, a single even colour so it can be tinted to any county, no text, no hoops, no stripes, no markings.",
+   "enable_original_uv": true,
+   "enable_pbr": true,
+   "task_id": "01a2669f-f3ec-7568-829e-99fea91274d4",
+   "uv_normalize": {
+    "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+    "offset": [
+     0.02450778555809235,
+     0.7340237669342634
+    ],
+    "scale": 3.3861410738881412,
+    "uv_area_after": 0.454,
+    "glb": "socks_uvnorm.glb",
+    "sha256": "0b20cdcac4be48476ba76f776eee7cfce031c06217163f55eee80c5eb3eb9d05"
+   }
+  },
+  "boots": {
+   "mesh": "v0_boots",
+   "resolution": "8k",
+   "prompt": "Football boots for grass: smooth synthetic upper with a light textured grip pattern, stitched toe box, flat laces, padded heel counter, moulded stud plate underneath, slight creasing over the toes. Plain off-white upper and matte grey sole, a single even colour, no text, no stripes, no markings.",
+   "enable_original_uv": false,
+   "enable_pbr": true,
+   "task_id": "01a2669f-fab8-77b9-a0a2-570f575f1f55",
+   "uv_note": "original atlas UVs are a degenerate strip (UV area 0.0022); sent with enable_original_uv=false so Meshy unwraps; output GLB carries new UVs that must be re-baked/projected onto the atlas"
+  },
+  "skin": {
+   "mesh": "v0_body",
+   "resolution": "8k",
+   "prompt": "Realistic athletic human skin for a generic adult: fine pores, subtle creases over the knees, elbows and knuckles, faint veins on the forearms, natural even fair tone, no tattoos, no body hair, no clothing, no makeup, no scars.",
+   "enable_original_uv": true,
+   "enable_pbr": true,
+   "task_id": "01a2669d-b554-73d7-939f-c1c7d9736c3b",
+   "per_identity": true,
+   "below_neck_only": true,
+   "keep": [
+    "normal",
+    "roughness"
+   ]
+  }
+ }
+}

@@ -63,8 +63,8 @@ def main():
         import soccer_motions as SM
         check("motion library validates", SM.validate() == [], str(SM.validate()))
         nmz = len(SM.MESHY_CLIPS)          # v11.42: Meshy Text to Motion clips (161 when sprite_forge has them all)
-        check("458 soccer clips (71 + 15 Sprite Forge field-sport + 19 CMU + 176 SkillCorner (84 desktop-only) + 25 own match video + 126 SoccerTrack + 21 100STYLE + 5 Pexels) + %d Meshy" % nmz,
-              len(SM.ALL_CLIPS) == 458 + nmz and nmz in (0, 161), str(len(SM.ALL_CLIPS)))
+        check("513 soccer clips (71 + 15 Sprite Forge field-sport + 19 CMU + 55 CMU extended + 176 SkillCorner (84 desktop-only) + 25 own match video + 126 SoccerTrack + 21 100STYLE + 5 Pexels) + %d Meshy" % nmz,
+              len(SM.ALL_CLIPS) == 513 + nmz and nmz in (0, 161), str(len(SM.ALL_CLIPS)))
         check("98 action aliases + one per Meshy move without an action (%d)" % (len(SM.ACTION_ALIASES) - 98),
               len(SM.BASE_ACTIONS) == 98 and len(SM.ACTION_ALIASES) == 98 + len(SM.MESHY_NEW_ACTIONS)
               and all(SM.ACTION_ALIASES[a].startswith("soccer_mz_") for a in SM.MESHY_NEW_ACTIONS),
@@ -139,8 +139,8 @@ def main():
         check("the clips file has the model's skeleton (same joint names, no meshes)",
               [cnames[i] for i in jc["skins"][0]["joints"]] == joints and not jc.get("meshes"))
         anims = [a["name"] for a in jc.get("animations", [])]
-        check("the clips file carries 479 clips (458 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
-              len(anims) in (479, 479 + 161), str(len(anims)))
+        check("the clips file carries 534 clips (513 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
+              len(anims) in (534, 534 + 161), str(len(anims)))
         check("every clip animates every bone",
               bool(anims) and all(len(a["channels"]) >= 18 for a in jc["animations"]),
               str(min((len(a["channels"]) for a in jc["animations"]), default=0)))
@@ -210,7 +210,7 @@ def main():
         check("rig JSON bakes the clip keyframes", "clips" in d)
         if "clips" in d:
             clips = d["clips"]
-            check("baked clips cover the manifest", set(clips) == set(man["clips"]) if "man" in dir() else len(clips) == 458)
+            check("baked clips cover the manifest", set(clips) == set(man["clips"]) if "man" in dir() else len(clips) == 513)
             loco = ("soccer_idle", "soccer_walk", "soccer_jog", "soccer_run",
                     "soccer_sprint", "soccer_dribble", "soccer_run_ball")
             check("baked locomotion clips loop",

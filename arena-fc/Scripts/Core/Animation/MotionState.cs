@@ -23,6 +23,9 @@ public sealed class MotionState
     public int MotionMatchRowIndex = -1;
     /// <summary>Seconds since the last motion-matching search (locomotion re-queries ~10x/s).</summary>
     public float SinceQuery;
+    /// <summary>The raw 24-feature query of the last search (a new array each search), for
+    /// Learned Motion Matching (#385), which projects the same query through its own networks.</summary>
+    public float[]? LastQuery;
     /// <summary>The pose shown on the previous update (survives a one-shot reset), so
     /// the next search starts from where the body actually is.</summary>
     public string LastPoseClipId = "";

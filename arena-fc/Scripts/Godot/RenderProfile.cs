@@ -36,6 +36,8 @@ public static class RenderProfile
     // GPU ms per frame the benchmark allows (11v11, full crowd, broadcast camera).  60 fps is 16.7 ms; keep
     // headroom for busier moments (goalmouth scrambles, replays, night games).
     public const float UltraBudgetMs = 11.5f, HighBudgetMs = 16f;
+    /// <summary>Ultra's 3D render scale (supersampling, filtered down): crisp player and kit edges.</summary>
+    public const float UltraSupersample = 1.5f;
 
     public static bool ForwardPlus => RenderingServer.GetCurrentRenderingMethod() is "forward_plus" or "mobile";
     public static bool Headless => DisplayServer.GetName() == "headless";
@@ -200,6 +202,11 @@ public static class RenderProfile
             vp.UseTaa = false;
             vp.Msaa3D = Viewport.Msaa.Msaa4X;
             vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Smaa;
+            // Ultra also supersamples (#730): the 3D scene at 1.5x, filtered down to the screen - cleaner
+            // silhouettes and kit edges without TAA's smear (2.25x the pixels; the first-launch benchmark
+            // moves a GPU that can't hold it to High).
+            vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+            vp.Scaling3DScale = UltraSupersample;
             vp.UseDebanding = true;
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
             RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftHigh);
@@ -252,7 +259,7 @@ public static class RenderProfile
     public static float? ShadowOpacityOverride;
     /// <summary>--qa-kit-vib / --qa-kit-rim / --qa-kit-nrm / --qa-kit-alb: kit.gdshader vibrance, rim_scale, normal_far, albedo_scale</summary>
     public static float? KitVibrance, KitRim, KitNormalFar, KitAlbedo;
-    /// <summary>--qa-skin-knee K,S: skin atlases brighter than luminance K are compressed above it by slope S (#735)</summary>
+    /// <summary>--qa-skin-knee K,S: skin atlases brighter than luminance K are scaled by S (faded in from K - .1)</summary>
     public static (float Knee, float Slope)? SkinKnee;
     public static (float Knee, float Slope) SkinCompression => SkinKnee ?? SkinLook;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
@@ -260,11 +267,13 @@ public static class RenderProfile
     /// the frame's colour (kits are a small share of it) but keeps them from looking washed out.
     /// 6 Dec (owner: "compare fair with fair", eFootball 27 and FC 25 at the same grass brightness): whites washed out
     /// (p95 253, 10% clipped against 225-240) and the bright rim haloed the silhouettes - albedo .75 (real white cloth
-    /// is ~.8), rim .15: clipped kit pixels 10% -> 0%, deeper kit colours.
-    public static readonly (float Vibrance, float Rim, float NormalFar, float Albedo) KitLook = (1.15f, .15f, 1f, .75f);
-    /// Skin atlases brighter than the knee are compressed above it (fair skin 186 -> 141 against eFootball 103 /
-    /// FC 25 110 on the A40; brown and black skin, below or near the knee, barely move). Forward+ only.
-    public static readonly (float Knee, float Slope) SkinLook = (.2f, .4f);
+    /// is ~.8), rim .15: clipped kit pixels 10% -> 0%, deeper kit colours. White against white (all-white kit, A40,
+    /// owner 6 Dec): at .75 our white shirts sat at 223-234 (p95 247) against eFootball's Real Madrid 213-215 (p95 235)
+    /// and FC 25's 198 (p95 225) - .65 puts them between the two.
+    public static readonly (float Vibrance, float Rim, float NormalFar, float Albedo) KitLook = (1.15f, .15f, 1f, .65f);
+    /// Skin atlases brighter than the knee are scaled by the second value (a scale keeps fair players' differences;
+    /// eFootball's fair skin 103, FC 25's 110, ours 186 before #753). Brown and black skin stay as they are. Forward+.
+    public static readonly (float Knee, float Slope) SkinLook = (.55f, .55f);
 
     public static void ApplyKit(ShaderMaterial m)
     {
@@ -341,8 +350,8 @@ public static class RenderProfile
         env.GlowIntensity = night ? .55f : .25f;
         env.GlowBloom = night ? .1f : 0f;
         // (the threshold is tested after exposure: a white sock, albedo ~.8, square to the 1.35
-        // sun is ~1.1 linear, ~2.4 exposed; 3.0 keeps all lit fabric and skin out of the glow)
-        env.GlowHdrThreshold = night ? 1.1f : 3.0f;
+        // sun is ~1.1 linear, ~3.1 at the day exposure of 2.8; 3.6 keeps all lit fabric and skin out of the glow)
+        env.GlowHdrThreshold = night ? 1.1f : 3.6f;
         if (Tier == RenderTier.Ultra)
         {
             env.SsilEnabled = true;            // grass-green bounce on legs, kit colour on the turf

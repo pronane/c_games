@@ -1,0 +1,114 @@
+{
+ "prop": "hurling_helmet",
+ "issue": "#701",
+ "binds_to": [
+  "head"
+ ],
+ "task_id": "01a2669e-ac44-759f-9f19-f35bdddd2308",
+ "consumed_credits": 30,
+ "prompt": "A modern Irish hurling helmet with a metal faceguard, three-quarter front view: smooth rounded hard plastic shell with ventilation slots on top, padded inner lining, adjustable chin strap, and a full welded steel wire faceguard of vertical and horizontal bars attached at the sides, with gaps narrow enough to stop a small ball. Clean simple sports helmet, plain, no text, no markings.",
+ "texture_prompt": "Hurling helmet: smooth matte white hard plastic shell, black foam inner padding, black nylon chin strap with a plastic buckle, faceguard of brushed stainless steel wire bars with a slight metallic sheen. Plain, no text, no markings.",
+ "files": {
+  "model": "model.glb",
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "scale": null,
+ "source_provenance_sha256": "0c001fa1341e33042f5de6ecd0cbb4e6231f914721d5b8e8c5a9d9830efc781b",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Text to 3D on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+ },
+ "source": {
+  "item": "hurling_helmet",
+  "issue": "#701",
+  "category": "prop",
+  "dir": "props/hurling_helmet",
+  "binds_to": [
+   "head"
+  ],
+  "tasks": [
+   {
+    "step": "preview",
+    "tool": "meshy_text_to_3d",
+    "model": "latest (meshy-7.1)",
+    "task_id": "01a2669d-2f3b-77b5-8c4f-85985765bfb4",
+    "params": {
+     "should_remesh": true,
+     "topology": "triangle",
+     "target_polycount": 12000,
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "prompt": "A modern Irish hurling helmet with a metal faceguard, three-quarter front view: smooth rounded hard plastic shell with ventilation slots on top, padded inner lining, adjustable chin strap, and a full welded steel wire faceguard of vertical and horizontal bars attached at the sides, with gaps narrow enough to stop a small ball. Clean simple sports helmet, plain, no text, no markings.",
+    "credits": 20
+   },
+   {
+    "step": "refine",
+    "tool": "meshy_text_to_3d_refine",
+    "model": "inherits preview (meshy-7.1)",
+    "task_id": "01a2669e-ac44-759f-9f19-f35bdddd2308",
+    "params": {
+     "enable_pbr": true,
+     "texture_resolution": "2k"
+    },
+    "texture_prompt": "Hurling helmet: smooth matte white hard plastic shell, black foam inner padding, black nylon chin strap with a plastic buckle, faceguard of brushed stainless steel wire bars with a slight metallic sheen. Plain, no text, no markings.",
+    "credits": 10
+   }
+  ],
+  "credits": 30,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/props/hurling_helmet/preview.png",
+  "notes": "",
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/props/hurling_helmet/model.glb",
+    "bytes": 7058208,
+    "sha256": "3fe3202280a98b1e1fcb66dc08e6d0550d47dcbc2c72c8bfbb1150b7e99e6543"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurling_helmet/preview.png",
+    "bytes": 195380,
+    "sha256": "6d61adeebf7b0aa3cad77870aee2f5cce121542012482c127cd3de3a7ff5ddd5"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurling_helmet/model_textures/base_color.png",
+    "bytes": 4230260,
+    "sha256": "aace95b5dcb372764da8ba6e574f4bdb7ba3b20fe6c0ef0becb868932cea699c"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurling_helmet/model_textures/metallic.png",
+    "bytes": 344631,
+    "sha256": "7b71b519b93409ef2b334c0e5dd7eef59499ec410e205122c4c37bdd2b53732b"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurling_helmet/model_textures/normal.png",
+    "bytes": 3657338,
+    "sha256": "864f09c44d0239f65f2deb38c48d8fc641e31065f4030f10a24714aa5aaecd7e"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/hurling_helmet/model_textures/roughness.png",
+    "bytes": 1287007,
+    "sha256": "eb2f1fae0ca41df7a67189bb4c55d269c43ebb5e70c2a82e35f3dec9bd81aedd"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ }
+}
