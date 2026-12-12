@@ -1,0 +1,17 @@
+{
+ "id": "01a2669d-6ee6-70c9-ac4b-5b4a70b57cc2",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "prompt": "A Gaelic football player running forward drops onto both knees and slides along the grass on the knees, upper body upright, both arms reaching forward to catch a low ball against the chest with both hands, holding it tight as the slide stops.",
+ "duration": 3,
+ "mode": "swift",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to Motion)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Swift BVH. Prime was unavailable in the generation region."
+ }
+}

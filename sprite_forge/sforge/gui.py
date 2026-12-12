@@ -173,7 +173,7 @@ class Studio:
         self.nb.add(buildtab, text=" Build (advanced)  ", image=tk_icon("build"), compound=tk.LEFT)
         self.nb.add(self.libtab_frame, text=" Library  ", image=tk_icon("library"), compound=tk.LEFT)
         self.gaelictab = ttk.Frame(self.nb)
-        self.nb.add(self.gaelictab, text=" Gaelic  ", image=tk_icon("build"), compound=tk.LEFT)
+        self.nb.add(self.gaelictab, text=" Gaelic / Meshy  ", image=tk_icon("build"), compound=tk.LEFT)
         from .gui_gaelic import GaelicTab
         self.gaelic = GaelicTab(self, self.gaelictab)
         self.nb.add(helptab, text=" Help  ", image=tk_icon("help"), compound=tk.LEFT)
