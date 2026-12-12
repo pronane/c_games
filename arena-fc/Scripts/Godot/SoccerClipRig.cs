@@ -1432,6 +1432,7 @@ public sealed partial class SoccerClipRig : Node3D
         // to 25 cm from where the lock had pinned them, and lean, gaze and IK mostly never reached the screen.
         if (Player.CallbackModeProcess != AnimationMixer.AnimationCallbackModeProcess.Manual)
             Player.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
+        if (_reachAge++ > 0) _reachW = 0f;   // a reach set before the last update and not renewed lapses
         // Paused: freeze animation playback so players don't run on the spot.
         if (dt <= 0f)
         {
@@ -1789,6 +1790,26 @@ public sealed partial class SoccerClipRig : Node3D
         lHeel = g * (lp * bl.HeelLocal) + up; lToe = g * (lp * bl.ToeLocal) + up;
         rHeel = g * (rp * br.HeelLocal) + up; rToe = g * (rp * br.ToeLocal) + up;
         return true;
+    }
+
+    /// <summary>Furthest a boot is moved off its clip position to reach a ball (m).</summary>
+    public const float MaxFootReach = .4f;
+    /// <summary>Lowest a swinging boot's sole goes over the grass (m).</summary>
+    public const float SwingClearance = .025f;
+    private Vector3 _reachPoint; private float _reachW; private bool _reachLeft; private int _reachAge;
+
+    /// <summary>This frame, reach the nearer boot to where it meets a ball centred at ballWorld (weight 0..1).
+    /// Lapses unless called again next frame.</summary>
+    public void SetFootReach(Vector3 ballWorld, float weight)
+    {
+        if (!BootSegments(out var lh, out var lt, out var rh, out var rt)) return;
+        Vector3 lm = (lh + lt) * .5f, rm = (rh + rt) * .5f;
+        _reachLeft = (lm - ballWorld).LengthSquared() <= (rm - ballWorld).LengthSquared();
+        Vector3 boot = _reachLeft ? lm : rm;
+        var dir = new Vector3(ballWorld.X - boot.X, 0, ballWorld.Z - boot.Z);
+        // the sole point (BootSegments is raised 5 cm to the laces) that puts the instep against the ball
+        _reachPoint = ballWorld - (dir.LengthSquared() > 1e-6f ? dir.Normalized() : Vector3.Zero) * .13f - new Vector3(0, .1f, 0);
+        _reachW = Mathf.Clamp(weight, 0f, 1f); _reachAge = 0;
     }
 
     private static readonly bool ProbeFeetOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE") == "1";
@@ -2267,6 +2288,17 @@ public sealed partial class SoccerClipRig : Node3D
                 target = new Vector3(footWorld.X, Mathf.Max(footWorld.Y, groundY + 0.035f), footWorld.Z);
             }
 
+            // #758 loose-ball pickups: the leg reaches for a ball the player is about to collect (MatchView sets it each
+            // frame he closes on one; it lapses unless refreshed).  Never a planted foot, at most MaxFootReach off the clip.
+            if (_reachW > 0f && !fl.Active && isLeft == ((_reachLeft ? _lockL.Active : _lockR.Active) ? !_reachLeft : _reachLeft))
+            {
+                Vector3 from = target ?? animated;
+                Vector3 want = _reachPoint - from;
+                want.Y = Mathf.Max(groundY + .035f, _reachPoint.Y) - from.Y;
+                if (want.Length() > MaxFootReach) want = want.Normalized() * MaxFootReach;
+                target = from + want * _reachW;
+            }
+
             if (target is Vector3 tw)
             {
                 Vector3 beforeWorld = skelGlobal * (footPose * (b.HasSoleGeometry ? b.SoleLocal : Vector3.Zero));
@@ -2283,8 +2315,12 @@ public sealed partial class SoccerClipRig : Node3D
                     // the whole sole, not one point of it, stays out of the grass
                     float low = Mathf.Min((skelGlobal * (ankleTarget + footBasis * b.HeelLocal)).Y,
                                           (skelGlobal * (ankleTarget + footBasis * b.ToeLocal)).Y);
-                    if (low < groundY + .004f)
-                        ankleTarget = skelInv * ((skelGlobal * ankleTarget) + new Vector3(0, groundY + .004f - low, 0));
+                    // #758: a foot in mid-swing (not locked, clip plant weight ~0) keeps its toe SwingClearance off the
+                    // grass - pressed to 4 mm it dragged along the ground at running speed (12 Dec: a quarter of all
+                    // on-grass foot frames were swing feet skimming the turf at 2-9 m/s)
+                    float clearance = !fl.Active && !fl.Restep && pw < .1f && _reachW <= 0f ? SwingClearance : .004f;
+                    if (low < groundY + clearance)
+                        ankleTarget = skelInv * ((skelGlobal * ankleTarget) + new Vector3(0, groundY + clearance - low, 0));
                 }
                 SolveTwoBone(b.Thigh, b.Shin, b.Foot, ankleTarget, yaw);
                 SetFootGlobalBasis(b.Foot, footBasis);

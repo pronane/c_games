@@ -211,6 +211,8 @@ public partial class Boot : Node3D
             var (wx, wind) = Presentation.WeatherFor(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Value("--weather") ?? "clear"));
             var mo = new MatchOptions { TeamSize = size, Seed = ArgInt("--seed", 2026), TimeSpeed = 15f, Weather = wx, WindSpeed = wind,
                 Lighting = (Value("--light") ?? "day").ToLowerInvariant() };
+            // --pace real: the RealFootball locomotion profile (QA / comparison; the default stays FC 25 pace)
+            if (string.Equals(Value("--pace"), "real", StringComparison.OrdinalIgnoreCase)) mo.Pace = PaceProfile.RealFootball;
             // --qa-white-home: the home side in an all-white kit (white shirt, shorts and socks, navy-gold trim) - the
             // like-for-like check against an all-white side in eFootball / FC 25 footage (owner, 6 Dec)
             if (Has("--qa-white-home"))
