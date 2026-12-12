@@ -47,10 +47,26 @@ public static class BroadcastPlan
 
     /// <summary>Weighted midpoint of the ball and the controlled player.  The
     /// renderer keeps this in a dead zone instead of chasing it every frame.</summary>
-    public static Vector3 Focus(Vector3 ball, Vector3 player)
+    public static Vector3 Focus(Vector3 ball, Vector3 player) => Focus(ball, player, Vector3.Zero);
+
+    /// <summary>How much the ball alone should own the shot (0..1, #758 "camera not following the ball into the
+    /// goal"): a hard-struck ball (12 -> 22 m/s) or a ball in and around a penalty area (inside 20 m of a goal
+    /// line, fully inside 12 m).</summary>
+    public static float BallUrgency(Vector3 ball, Vector3 ballVel)
     {
+        float speed = new Vector2(ballVel.X, ballVel.Z).Length();
+        float struck = Mx.Clamp((speed - 12f) / 10f, 0f, 1f);
+        float nearGoal = Mx.Clamp((MathF.Abs(ball.X) - (Mx.HalfLength - 20f)) / 8f, 0f, 1f);
+        return MathF.Max(struck, nearGoal);
+    }
+
+    /// <summary>Weighted midpoint of the ball and the controlled player (55/45), sliding to the ball itself as
+    /// <see cref="BallUrgency"/> rises - a shot and the ball in the net stay in frame.</summary>
+    public static Vector3 Focus(Vector3 ball, Vector3 player, Vector3 ballVel)
+    {
+        float playerW = .45f * (1f - BallUrgency(ball, ballVel));
         Vector3 focus = Vector3.Lerp(new Vector3(ball.X, 0f, ball.Z),
-                                     new Vector3(player.X, 0f, player.Z), .45f);
+                                     new Vector3(player.X, 0f, player.Z), playerW);
         return ClampPitch(focus, 4f, 4f);
     }
 
@@ -60,13 +76,19 @@ public static class BroadcastPlan
     /// move the camera at all; a breakaway eases toward the desired focus but keeps
     /// it one dead-zone radius behind so the shot never snaps.</summary>
     public static Vector3 AdvanceFocus(Vector3 previous, Vector3 desired, float dt, int mode)
+        => AdvanceFocus(previous, desired, dt, mode, 0f);
+
+    /// <summary>As above; with ball urgency the dead zone shrinks (3.5 -> 1.5 m) and the camera catches up
+    /// faster (1.8 -> 5/s), so it follows a shot instead of drifting after it.</summary>
+    public static Vector3 AdvanceFocus(Vector3 previous, Vector3 desired, float dt, int mode, float urgency)
     {
-        float dead = FocusDeadzone(mode);
+        urgency = Mx.Clamp(urgency, 0f, 1f);
+        float dead = FocusDeadzone(mode) * (1f - .57f * urgency);
         Vector3 delta = desired - previous;
         float d = delta.Length();
         if (d <= dead || d < 1e-5f) return previous;
         Vector3 destination = previous + delta * ((d - dead) / d);
-        float rate = mode == 4 ? 1.1f : 1.8f;
+        float rate = (mode == 4 ? 1.1f : 1.8f) + 3.2f * urgency;
         float k = 1f - MathF.Exp(-dt * rate);
         return Vector3.Lerp(previous, destination, k);
     }

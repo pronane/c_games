@@ -28,6 +28,19 @@ FILES = [CLIPS] if os.path.exists(CLIPS) else [os.path.join(ARENA, "Data", "mode
 RIG_JSON = os.path.join(ARENA, "Data", "soccer_rig.json")
 
 
+# Studio marker capture measured the feet: a runner's toe-off really reaches 40-45 degrees.  The clamp is for
+# video-pose clips (they cannot see toes, 6 Dec), so studio clips keep their ankles (7 Dec, CMU extended pick).
+STUDIO = ("soccer_mocap_", "soccer_cx_", "soccer_ss_", "mocap_", "cx_", "ss_")
+
+
+# kneeling and leaning pitch-side poses point the foot on purpose (never clamped on main either)
+POSES = ("photographer_kneel", "sub_lean")
+
+
+def _video(clip):
+    return not str(clip).startswith(STUDIO) and not str(clip).endswith(POSES)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-post", action="store_true", help="skip the clip manifest and motion features")
@@ -35,11 +48,11 @@ def main(argv=None) -> int:
     for f in FILES:
         if os.path.exists(f):
             JL.clamp_rotations(f, JL.ANKLE_LIMITS, log=lambda m, f=f: print(os.path.basename(f) + " strikes: " + m),
-                               only=JL.is_strike)
+                               only=lambda c: _video(c) and JL.is_strike(c))
             JL.clamp_rotations(f, JL.ANKLE_LIMITS_GAIT, log=lambda m, f=f: print(os.path.basename(f) + " gait: " + m),
-                               only=lambda c: not JL.is_strike(c))
-    JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS, only=JL.is_strike)
-    JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS_GAIT, only=lambda c: not JL.is_strike(c))
+                               only=lambda c: _video(c) and not JL.is_strike(c))
+    JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS, only=lambda c: _video(c) and JL.is_strike(c))
+    JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS_GAIT, only=lambda c: _video(c) and not JL.is_strike(c))
     if not a.no_post:
         for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_clips.glb"],
                     ["Tools/build_motion_features.py"]):

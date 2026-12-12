@@ -2,9 +2,22 @@
 #define ARENA_MOTION_H
 
 /* Engine- and sport-independent motion matching. Coordinates are supplied by
- * the caller in its own consistent facing-root XZ basis, metres and seconds. */
+ * the caller in its own consistent facing-root XZ basis, metres and seconds.
+ * Caller owns all structs and buffers; the core does not allocate or free them.
+ * Concurrent searches of a finalized, unchanged database are safe; synchronize
+ * writes, finalization, lifetime, and stateful helpers with other accesses.
+ * Most int-returning validators return 1 on success and 0 on invalid input;
+ * search returns a row index or -1. Consult each function's documented contract.
+ * Public structs are concrete C layouts, not an independently versioned wire
+ * format. Bindings must use the matching header and compatible C ABI. For an
+ * opaque, separately versioned database FFI see arena_motion_abi.h. */
 #define AM_API_VERSION 2u
 #define AM_FEATURE_SCHEMA_VERSION 1u
+/* Version of the bytes a client cache stores for this core: the row layout, the feature layout it
+ * embeds and the action-row fields. Bump it whenever any of those change, so a cache written by an
+ * older core is rejected and rebuilt instead of being read with the wrong meaning. A client's own
+ * container revision is separate and must bump when its framing changes. */
+#define AM_CACHE_VERSION 1u
 #define AM_DIMENSIONS 24
 #define AM_MAX_ROWS 4096
 #define AM_ANY (-1)
@@ -27,30 +40,50 @@ typedef struct {
     float feature[AM_DIMENSIONS];
 } AMQuery;
 
+/* Initialize caller-owned storage, clearing rows and setting default weights;
+ * a NULL pointer is a no-op. Reinitializing discards all existing rows. */
 void am_init(AMDatabase *db);
+/* Copy one row into the database. Returns 1 on success, 0 on invalid input or
+ * capacity exhaustion. IDs and time must be nonnegative; time and features
+ * must be finite. Success invalidates finalization; failure leaves db intact. */
 int am_add(AMDatabase *db, const AMRow *row);
+/* Compute per-dimension normalization scales for a nonempty database.
+ * Returns 1 on success. Returns 0 for invalid input, weights or scales; a
+ * failure after validation begins can clear ready and modify some scales. */
 int am_finalize(AMDatabase *db);
 /* Returns an index or -1; equal costs resolve in insertion order. All specified
  * filters are hard constraints. No game simulation or renderer state is touched. */
 int am_search(const AMDatabase *db, const AMQuery *query);
-/* Optional pure predicate for additional candidate constraints, e.g. an
- * action whose remaining wind-up fits an authoritative deadline. */
+/* Optional predicate for additional candidate constraints; nonzero accepts the
+ * row. The row pointer is borrowed for the call and must not be mutated. A
+ * NULL predicate accepts every candidate that passes the query filters. The
+ * caller must synchronize any predicate context used across threads. */
 typedef int (*AMRowPredicate)(const AMRow *row, void *context);
 int am_search_if(const AMDatabase *db, const AMQuery *query, AMRowPredicate predicate, void *context);
+/* Initialize features to zero and all four filters to AM_ANY; NULL is a no-op. */
 void am_query_init(AMQuery *query);
 /* Foot positions/velocities in the first 8 values; root velocity, yaw rate,
- * damped-pursuit future positions/facings, then time to contact. */
+ * damped-pursuit future positions/facings, then time to contact. Inputs must
+ * be finite and time_to_contact nonnegative. Returns 1 on success, 0 on
+ * invalid or nonfinite result; out may have been modified on failure. */
 int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
                       float vx, float vz, float yaw_rate,
                       float desired_vx, float desired_vz, float desired_yaw_rate,
                       float time_to_contact);
-/* Map a simulation action clock to a clip time while preserving its contact
- * deadline. After contact the original rate resumes. Returns 0 for invalid input. */
+/* Map elapsed simulation seconds to clip seconds. Before deadline, linearly
+ * interpolate entry to contact; at deadline use contact; afterward advance at
+ * rate_after until clip_end. All inputs must be finite, elapsed >= 0, deadline
+ * > 0, 0 <= entry <= contact <= clip_end, and rate_after >= 0. Returns 1 on
+ * success, 0 for invalid input; invalid arguments leave clip_time unchanged.
+ * This only computes presentation time: the caller owns simulation events. */
 int am_action_time(float elapsed, float deadline, float entry, float contact,
                    float rate_after, float clip_end, float *clip_time);
-/* Diagnostic for a monotonic sampled action clock. Reports whether this
- * update crosses an event and/or the action end; both can occur in one step.
- * Does not trigger events or imply a rendered pose. Outputs unchanged on error. */
+/* Diagnostic for a monotonic sampled action clock. Sets AM_STEP_EVENT when
+ * before < event <= after and AM_STEP_END when before < end <= after; both
+ * may be set. A threshold equal to before is not crossed, including event=0.
+ * Finite inputs must satisfy 0 <= before <= after, 0 <= event <= end, end > 0.
+ * Returns 1 on success or 0 on invalid input, leaving events unchanged on error.
+ * This does not trigger simulation events or imply a rendered pose. */
 #define AM_STEP_EVENT 1
 #define AM_STEP_END 2
 int am_action_step_events(float before, float after, float event, float end, int *events);
@@ -130,10 +163,15 @@ typedef struct {
     float max_scale;
     unsigned long memory_bytes;
 } AMDatabaseStats;
+/* Copy diagnostic fields to caller storage. Returns 0 for NULL pointers, an
+ * invalid count, or a nonfinite scale in a ready database. On a late failure
+ * (invalid scale), out has already been partially written. An unready or empty
+ * database reports zero scale bounds. memory_bytes is sizeof(AMDatabase). */
 int am_database_stats(const AMDatabase *db, AMDatabaseStats *out);
 
-/* #300: Critically-damped spring inertialisation (C1 velocity-continuous,
- * frame-rate-independent transitions). Fail-closed on invalid/non-finite inputs. */
+/* #300: Critically-damped spring inertialisation. State and outputs are
+ * caller-owned, mutable, and require external synchronization. Callers must
+ * bound magnitudes and validate state; finite inputs can still overflow. */
 typedef struct {
     float offset;
     float velocity;
@@ -147,12 +185,29 @@ typedef struct {
     int active;
 } AMInertialQuat;
 
+/* Set offset=src_val-dst_val and velocity=src_vel-dst_vel, mark active.
+ * Returns 0 for NULL state or nonfinite inputs without writing the state.
+ * Finite subtraction can overflow; success does not guarantee finite state. */
 int am_inertial_start(AMInertialState *state, float src_val, float src_vel,
                       float dst_val, float dst_vel);
+/* Advance against dst_val; dt >= 0 and half_life_s > 1e-5 are required.
+ * Inactive or nonfinite offset/velocity reset state and return dst_val.
+ * Invalid arguments return 0 without writes. In the positive-dt path, a
+ * nonfinite output returns 0 after state/output writes; dt=0 returns 1 after
+ * adding offset even if that sum overflows. Check output for finiteness. */
 int am_inertial_advance(AMInertialState *state, float dst_val, float dt,
                         float half_life_s, float *out_val);
+/* Normalize xyzw input rotations and initialize angular error. ang_vel is an
+ * optional 3-vector (NULL means zero); if it contains nonfinite values the
+ * function returns 0 after writing axis/angle. A failure does not guarantee
+ * state is unchanged. Do not reuse failed state without reinitializing it. */
 int am_inertial_quat_start(AMInertialQuat *state, const float src_rot[4],
                            const float dst_rot[4], const float ang_vel[3]);
+/* Advance angular error and output an xyzw quaternion. dt >= 0 and
+ * half_life_s > 1e-5; destination must be finite and nondegenerate. An
+ * inactive state, or nonfinite angle/velocity, resets to the destination.
+ * State can be changed before failure; callers must keep the axis valid and
+ * check output finiteness. This function does not validate every state field. */
 int am_inertial_quat_advance(AMInertialQuat *state, const float dst_rot[4],
                              float dt, float half_life_s, float out_rot[4]);
 
@@ -173,8 +228,16 @@ typedef struct {
     float duration_s;
 } AMPairedContact;
 
+/* Evaluate normalized phase and contact flag. NULL required pointers return 0
+ * without writes. Otherwise invalid/inactive timing clears both outputs and
+ * returns 0; valid input returns 1. The caller owns synchronization and event
+ * dispatch; this helper does not modify the paired-contact structure. */
 int am_paired_sync_eval(const AMPairedContact *pair, float elapsed_s,
                         float *out_phase, int *out_in_contact);
+/* Transform a local offset/yaw into the shared anchor space. Returns 0 for
+ * NULL pointers, inactive/unready pair or nonfinite inputs without writes.
+ * Returns 1 after writing outputs; callers must bound magnitudes and verify
+ * output finiteness because finite inputs can overflow. */
 int am_paired_participant_pose(const AMPairedContact *pair,
                                const float local_offset[3], float local_yaw_rad,
                                float out_pos[3], float *out_yaw_rad);
@@ -194,9 +257,15 @@ typedef struct {
     int max_full_rigs;
 } AMLodConfig;
 
+/* Fill caller-owned thresholds (22/26 m full, 68/74 m reduced, 14 full rigs);
+ * NULL is a no-op. */
 void am_lod_config_default(AMLodConfig *cfg);
+/* Invisible, negative or nonfinite distance returns CULLED. NULL cfg uses
+ * defaults; nonpositive max_full_rigs means no capacity limit. The previous
+ * tier controls entry/exit thresholds. Custom cfg values are not validated. */
 AMLodTier am_lod_select(const AMLodConfig *cfg, AMLodTier prev,
                         float dist_m, int visible, int full_used);
+/* Returns 1 only when transitioning from CULLED to a non-CULLED tier. */
 int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next);
 
 /* #645: Production root-trajectory extraction in facing_root_xz basis.
@@ -206,7 +275,8 @@ int am_lod_needs_reentry_blend(AMLodTier prev, AMLodTier next);
  *   [0..2]  local root velocity (vx, vz, yaw_rate)
  *   [3..8]  facing-root (dx, dz) at t = +0.2s, +0.4s, +0.6s
  *   [9..14] unit facing (sin(dyaw), cos(dyaw)) at t = +0.2s, +0.4s, +0.6s
- * Returns 0 on invalid/non-finite inputs without mutating outputs. */
+ * Returns 0 without mutating outputs on invalid/non-finite inputs or when
+ * finite inputs yield an unrepresentable sampling position or result. */
 int am_extract_root_trajectory(float out_traj[15],
                                const float *pos_x, const float *pos_z,
                                const float *yaw_rad, int frame_count,

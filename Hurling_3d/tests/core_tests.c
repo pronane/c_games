@@ -1906,6 +1906,35 @@ static void test_hurling_jab_vs_roll_lift_and_ground_pull(void)
     assert(game.ball.velocity_x > 25.0f);
 }
 
+static void test_render_rate_30_vs_60(void)
+{
+    /* Same 30 Hz vs 60 Hz parity Gaelic already locks in core_tests.c (#640, #822). */
+    GameState a, b;
+    GameInput p1 = {0}, p2 = {0};
+    float acc30 = 0.0f, acc60 = 0.0f;
+    int p1StartX, p2StartX;
+    int s;
+    game_init(&a);
+    game_init(&b);
+    game_set_teams(&a, 0, 2, 9);
+    game_set_teams(&b, 0, 2, 9);
+    a.team_selected[0] = b.team_selected[0] = 9;
+    a.team_selected[1] = b.team_selected[1] = 10;
+    p1StartX = (int)roundf(a.players[0][9].x * 100.0f);
+    p2StartX = (int)roundf(a.players[1][10].x * 100.0f);
+    p1.move_x = 1.0f; p1.sprint = 1;
+    p2.move_x = -1.0f; p2.sprint = 1;
+    for (s = 0; s < 30; s++)
+        game_step_fixed(&a, &p1, &p2, 1.0f / 30.0f, &acc30);
+    for (s = 0; s < 60; s++)
+        game_step_fixed(&b, &p1, &p2, 1.0f / 60.0f, &acc60);
+    assert(game_state_hash(&a) == game_state_hash(&b));
+    assert((int)roundf(a.players[0][9].x * 100.0f) > p1StartX + 100);
+    assert((int)roundf(a.players[1][10].x * 100.0f) < p2StartX - 100);
+}
+
+#include "../../shared/sports_core/tests/fixed_step_conformance.h"
+
 int main(void)
 {
     test_initial_state();
@@ -2013,6 +2042,8 @@ int main(void)
         game_update(&a, (GameInput){0}, 1.0f / 60.0f);
         assert(a.team_goals[0] == 1 && a.player_goals[0][13] == 1);
     }
+    test_render_rate_30_vs_60();
+    test_sports_fixed_step_conformance("hurling");
     puts("Core game tests passed.");
     return 0;
 }

@@ -81,7 +81,7 @@ describe('AFL goal-line and scoring-post behaviour (#321)', () => {
       vx: 20,
       vy: 0,
     });
-    const res = stepBall(ball, 0.02);
+    const res = stepBall(ball, 0.02, () => 0.5);
     expect(res.postHit).toBe('behindPost');
     expect(ball.vx).toBeLessThan(0);
   });

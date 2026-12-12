@@ -90,6 +90,7 @@ public partial class Boot : Node3D
         RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
         RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         RenderProfile.FogScale = F(Value("--qa-fog"));
+        SoccerClipRig.LearnedMotionOn = Has("--lmm");          // #385: Learned Motion Matching drives locomotion
         RenderProfile.LodScale = F(Value("--qa-lod-scale"));
         RenderProfile.MipBias = F(Value("--qa-mip-bias"));
         RenderProfile.Aniso = F(Value("--qa-aniso"));

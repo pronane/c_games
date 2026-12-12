@@ -435,6 +435,21 @@ Check("a breakaway eases the camera but keeps a framing margin",
       (focus2 - focus0).Length() > 1f
       && (breakaway - focus2).Length() > BroadcastPlan.FocusDeadzone(0) - .1f,
       $"moved={(focus2 - focus0).Length():F2} margin={(breakaway - focus2).Length():F2}");
+// #758: a shot into the net with the controlled player 40 m upfield - the camera follows the ball
+var netBall = new Vector3(Mx.HalfLength + .8f, .5f, 1f);
+var farPlayer = new Vector3(Mx.HalfLength - 40f, 0f, -5f);
+var shotFocus = BroadcastPlan.Focus(netBall, farPlayer, new Vector3(24f, 0f, 0f));
+Check("a shot into the net puts the camera focus on the ball, not between it and a far player",
+      new Vector2(shotFocus.X - netBall.X, shotFocus.Z - netBall.Z).Length() < 1.5f,
+      $"off={new Vector2(shotFocus.X - netBall.X, shotFocus.Z - netBall.Z).Length():F2}");
+var camAt = BroadcastPlan.Focus(new Vector3(Mx.HalfLength - 30f, 0f, 0f), farPlayer);
+var followed = camAt;
+for (int f = 0; f < 30; f++)
+    followed = BroadcastPlan.AdvanceFocus(followed, shotFocus, 1f / 30f, 0, BroadcastPlan.BallUrgency(netBall, new Vector3(24f, 0f, 0f)));
+Check("within a second of the shot the camera is within 6 m of the ball", (followed - shotFocus).Length() < 6f,
+      $"gap={(followed - shotFocus).Length():F1} m");
+Check("ordinary midfield play keeps the calm 55/45 framing (no urgency)",
+      BroadcastPlan.BallUrgency(new Vector3(0f, 0f, 0f), new Vector3(5f, 0f, 0f)) == 0f);
 bool fixedModes = true;
 foreach (int mode in new[] { 0, 1, 3, 4 })
 {
@@ -466,7 +481,7 @@ var manifestClips = ClipManifestLoader.Parse(File.ReadAllText("Data/clips/clip_m
 var manifestEngine = new MotionEngine();
 manifestEngine.LoadClips(manifestClips);
 Check("shared Sprite Forge clip manifest loads all 18-bone clips",
-      manifestEngine.ClipCount == 458 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
+      manifestEngine.ClipCount == 513 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
       && runMeta.BoneCount == 18 && runMeta.Loop && runMeta.FootPlantFrames.Length == 2
       && runMeta.FootPlantSides.Length == 2 && runMeta.FootPlantSides[1] == FootSide.Right,
       $"clips={manifestEngine.ClipCount}");
@@ -475,14 +490,16 @@ Check("shared Sprite Forge clip manifest loads all 18-bone clips",
 string[] gait = { "soccer_backpedal", "soccer_dribble", "soccer_jockey", "soccer_jog", "soccer_run",
     "soccer_run_ball", "soccer_sidestep", "soccer_sprint", "soccer_strafe_l", "soccer_strafe_r", "soccer_walk" };
 // (Motion-captured gait cycles - CMU runs and jogs, SkillCorner match dribble loops, run loops from
-// our own match video, Pexels clip run loops - are gaits too.)
+// our own match video, Pexels clip run loops, the CMU extended cycles - are gaits too.)
 bool IsGait(string id) => gait.Contains(id) || id.StartsWith("soccer_mocap_run") || id.StartsWith("soccer_mocap_jog")
                           || (id.StartsWith("soccer_sc_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_scd_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_vo_run_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_st_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_ss_") && manifestClips.First(c => c.Id == id).Loop)
-                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop);
+                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop)
+                          // CMU extended pick (7 Dec): run, jog and walk cycles
+                          || (id.StartsWith("soccer_cx_") && manifestClips.First(c => c.Id == id).Loop);
 var locoIds = manifestClips.Where(c => c.Category == ClipCategory.Locomotion).Select(c => c.Id).OrderBy(x => x).ToArray();
 Check("clip manifest: Locomotion holds only gait cycles", locoIds.All(IsGait) && gait.All(g => locoIds.Contains(g)),
       string.Join(",", locoIds.Where(x => !IsGait(x))));
@@ -595,6 +612,14 @@ if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_tes
     Check("an LMM character projects, steps 30 frames in a second and decodes a finite, repeatable pose",
           steps == 30 && qa.SequenceEqual(qb) && qa.All(q => float.IsFinite(q.X + q.Y + q.Z + q.W) && MathF.Abs(q.Length() - 1f) < 1e-3f)
           && float.IsFinite(hta.X + rva.X), $"steps={steps}");
+    // --lmm runtime: the first query snaps, a repeat of the same query keeps playing, and a switch is smoothed
+    var lq = new LearnedMotionState(lmm);
+    var rawQ = lmmRow.Features.Span.ToArray();
+    bool firstSnap = lq.Query(rawQ);
+    lq.Advance(.1f);
+    bool repeatSwitched = lq.Query(rawQ);
+    Check("LMM runtime: the first query snaps, an unchanged query keeps the pose playing (no re-snap)",
+          firstSnap && !repeatSwitched && lq.Switches == 0, $"first={firstSnap} repeat={repeatSwitched} switches={lq.Switches}");
     // cost: 22 players x (one stepper + one decompressor) per 30 Hz frame, information only
     for (int k = 0; k < 2000; k++) { la.Advance(1f / 30f); la.Pose(qa, out _, out _); }   // warm the JIT
     var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -2606,6 +2631,35 @@ Section("M4 authoritative action contracts");
     }
     Check("M4 action contract persists across ticks", persistenceSaw && persistenceOk, persistenceDetail);
     Check("M4 persistent action BallContactTime does not increase", !persistenceSaw || contactTimeOk, persistenceDetail);
+}
+
+Section("#758 AI carriers sprint into open space");
+{
+    bool CarrierSprints(bool defenderAhead)
+    {
+        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = 758, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+        var s = e.State; s.Phase = Phase.Play; s.Controlled = -1;
+        int sg = e.SideSign(0);
+        var me = s.Players.Where(q => q.Team == 0 && q.Role == Role.Midfielder).OrderBy(q => MathF.Abs(q.Pos.Z)).First();
+        me.Pos = new Vector3(sg * 2f, 0, 0); me.Facing = new Vector3(sg, 0, 0); me.Stamina = 1f;
+        // the opposition well behind or far wide; optionally one defender 6 m straight ahead
+        int k = 0;
+        foreach (var q in s.Players.Where(q => q.Team == 1 && !q.IsKeeper))
+            q.Pos = new Vector3(sg * -25f, 0, -30f + 6f * k++);
+        if (defenderAhead) s.Players.First(q => q.Team == 1 && !q.IsKeeper).Pos = new Vector3(sg * 8f, 0, 0);
+        s.Ball.Owner = me.Index; s.Ball.HasPending = false;
+        s.Ball.Pos = me.Pos + me.Facing * .5f + new Vector3(0, Mx.BallRadius, 0);
+        bool sprinted = false;
+        for (int t = 0; t < 40; t++)
+        {
+            s.Controlled = -1; e.Step(MatchEngine.Dt, PlayerCommand.None);
+            if (s.Ball.Owner != me.Index) break;
+            if (t >= 10) sprinted |= me.Sprinting;        // after the carrier decision has replaced his formation target
+        }
+        return sprinted;
+    }
+    Check("an AI carrier on the halfway line with open grass ahead sprints into it", CarrierSprints(false));
+    Check("with a defender 6 m in his path he does not sprint at him", !CarrierSprints(true));
 }
 
 Section("M2 perception uses real capabilities");

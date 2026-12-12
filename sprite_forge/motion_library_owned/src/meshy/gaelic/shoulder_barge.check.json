@@ -1,0 +1,32 @@
+{
+ "clip": "mz_gaelic_shoulder_barge",
+ "move": "shoulder_barge",
+ "status": "pass",
+ "checks": [
+  {
+   "area": "length",
+   "ok": true,
+   "text": "2.47 s, 75 keys"
+  },
+  {
+   "area": "size",
+   "ok": true,
+   "text": "feet to head 1.70 m"
+  },
+  {
+   "area": "floor",
+   "ok": true,
+   "text": "lowest ankle 0.09 m, lowest joint 0.09 m"
+  },
+  {
+   "area": "pops",
+   "ok": true,
+   "text": "fastest hips 2.2 m/s, hand/foot 6.4 m/s"
+  },
+  {
+   "area": "facing",
+   "ok": true,
+   "text": "faces +0 degrees on average"
+  }
+ ]
+}

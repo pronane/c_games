@@ -58,6 +58,12 @@ export class Hud {
     }
   }
 
+  /** Fixed-step overload (#822). Empty hides the line. */
+  setSimDebug(text: string): void {
+    const el = document.getElementById('simDebug');
+    if (el) el.textContent = text;
+  }
+
   update(dt: number, state: MatchState, homeName: string, awayName: string): void {
     const scores = state.scores;
     $('homeName').textContent = homeName.toUpperCase();

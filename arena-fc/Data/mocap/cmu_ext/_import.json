@@ -1,0 +1,565 @@
+{
+ "source": "CMU Graphics Lab Motion Capture Database (extended pick, 7 Dec 2026)",
+ "licence": {
+  "spdx": "custom",
+  "custom_text": "CMU Graphics Lab Motion Capture Database: free for all uses; may be included in commercially-sold products; the data may not be resold directly, even in converted form.",
+  "author": "Carnegie Mellon University Graphics Lab",
+  "source_url": "http://mocap.cs.cmu.edu/",
+  "redistribution": "yes",
+  "ml_training": "yes",
+  "attribution": "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.",
+  "notes": "BVH conversion by B. Hahne (cgspeed), mirrored at github.com/meshula/cmu-mocap."
+ },
+ "takes": [
+  {
+   "name": "cx_run_0903",
+   "take": "09_03",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 1.7239,
+   "projection_m": 0.0003
+  },
+  {
+   "name": "cx_run_0904",
+   "take": "09_04",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 1.9547,
+   "projection_m": 0.0003
+  },
+  {
+   "name": "cx_run_0905",
+   "take": "09_05",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 1.9597,
+   "projection_m": 0.0003
+  },
+  {
+   "name": "cx_run_0907",
+   "take": "09_07",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 1.9819,
+   "projection_m": 0.0002
+  },
+  {
+   "name": "cx_run_0908",
+   "take": "09_08",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 1.8046,
+   "projection_m": 0.0003
+  },
+  {
+   "name": "cx_run_0909",
+   "take": "09_09",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 2.0228,
+   "projection_m": 0.0003
+  },
+  {
+   "name": "cx_run_0910",
+   "take": "09_10",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 1.9711,
+   "projection_m": 0.0003
+  },
+  {
+   "name": "cx_run_0911",
+   "take": "09_11",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 1.8498,
+   "projection_m": 0.0002
+  },
+  {
+   "name": "cx_jog_1645",
+   "take": "16_45",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7,
+   "keys": 22,
+   "retarget_err_deg": 1.7915,
+   "projection_m": 0.002
+  },
+  {
+   "name": "cx_jog_1646",
+   "take": "16_46",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.6667,
+   "keys": 21,
+   "retarget_err_deg": 1.792,
+   "projection_m": 0.0019
+  },
+  {
+   "name": "cx_jog_1656",
+   "take": "16_56",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.6333,
+   "keys": 20,
+   "retarget_err_deg": 1.8384,
+   "projection_m": 0.0021
+  },
+  {
+   "name": "cx_jog_3517",
+   "take": "35_17",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 1.7646,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_jog_3518",
+   "take": "35_18",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7667,
+   "keys": 24,
+   "retarget_err_deg": 1.9568,
+   "projection_m": 0.0015
+  },
+  {
+   "name": "cx_jog_3519",
+   "take": "35_19",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 2.1126,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_jog_3520",
+   "take": "35_20",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 2.0055,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_jog_3521",
+   "take": "35_21",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 2.1029,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_jog_3522",
+   "take": "35_22",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 1.9728,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_jog_3523",
+   "take": "35_23",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 1.8202,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_jog_3524",
+   "take": "35_24",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7333,
+   "keys": 23,
+   "retarget_err_deg": 2.0929,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_jog_3525",
+   "take": "35_25",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7,
+   "keys": 22,
+   "retarget_err_deg": 1.9332,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_jog_3526",
+   "take": "35_26",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.7,
+   "keys": 22,
+   "retarget_err_deg": 1.8946,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_walk_0701",
+   "take": "07_01",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 1.0667,
+   "keys": 33,
+   "retarget_err_deg": 1.9467,
+   "projection_m": 0.0023
+  },
+  {
+   "name": "cx_walk_0706",
+   "take": "07_06",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 1.1667,
+   "keys": 36,
+   "retarget_err_deg": 1.7389,
+   "projection_m": 0.0022
+  },
+  {
+   "name": "cx_walk_0712",
+   "take": "07_12",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 0.8667,
+   "keys": 27,
+   "retarget_err_deg": 1.6805,
+   "projection_m": 0.0022
+  },
+  {
+   "name": "cx_walk_0801",
+   "take": "08_01",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 1.0,
+   "keys": 31,
+   "retarget_err_deg": 0.8893,
+   "projection_m": 0.0007
+  },
+  {
+   "name": "cx_walk_0805",
+   "take": "08_05",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 1.1333,
+   "keys": 35,
+   "retarget_err_deg": 1.0777,
+   "projection_m": 0.0008
+  },
+  {
+   "name": "cx_walk_1615",
+   "take": "16_15",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 1.1667,
+   "keys": 36,
+   "retarget_err_deg": 1.6134,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_walk_1621",
+   "take": "16_21",
+   "loop": true,
+   "category": "Locomotion",
+   "duration": 1.0,
+   "keys": 31,
+   "retarget_err_deg": 1.6596,
+   "projection_m": 0.0015
+  },
+  {
+   "name": "cx_runturn_1637",
+   "take": "16_37",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.4667,
+   "keys": 45,
+   "retarget_err_deg": 1.6372,
+   "projection_m": 0.0019
+  },
+  {
+   "name": "cx_runturn_1638",
+   "take": "16_38",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.3333,
+   "keys": 41,
+   "retarget_err_deg": 1.8829,
+   "projection_m": 0.0019
+  },
+  {
+   "name": "cx_runturn_1639",
+   "take": "16_39",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.1667,
+   "keys": 36,
+   "retarget_err_deg": 1.9786,
+   "projection_m": 0.0019
+  },
+  {
+   "name": "cx_runturn_1640",
+   "take": "16_40",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.5667,
+   "keys": 48,
+   "retarget_err_deg": 1.7194,
+   "projection_m": 0.0018
+  },
+  {
+   "name": "cx_runturn_1642",
+   "take": "16_42",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.6667,
+   "keys": 51,
+   "retarget_err_deg": 1.9736,
+   "projection_m": 0.0018
+  },
+  {
+   "name": "cx_runturn_1644",
+   "take": "16_44",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.7333,
+   "keys": 53,
+   "retarget_err_deg": 1.9877,
+   "projection_m": 0.002
+  },
+  {
+   "name": "cx_runturn_1648",
+   "take": "16_48",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.0,
+   "keys": 31,
+   "retarget_err_deg": 2.1229,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_runturn_1649",
+   "take": "16_49",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.0,
+   "keys": 31,
+   "retarget_err_deg": 1.8933,
+   "projection_m": 0.0017
+  },
+  {
+   "name": "cx_runturn_1650",
+   "take": "16_50",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.0333,
+   "keys": 32,
+   "retarget_err_deg": 1.8617,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_runturn_1652",
+   "take": "16_52",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.4,
+   "keys": 43,
+   "retarget_err_deg": 2.4734,
+   "projection_m": 0.0012
+  },
+  {
+   "name": "cx_runturn_1654",
+   "take": "16_54",
+   "loop": false,
+   "category": "Cut",
+   "duration": 1.1,
+   "keys": 34,
+   "retarget_err_deg": 2.1842,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_walkturn_1611",
+   "take": "16_11",
+   "loop": false,
+   "category": "Cut",
+   "duration": 4.4,
+   "keys": 133,
+   "retarget_err_deg": 1.7741,
+   "projection_m": 0.0015
+  },
+  {
+   "name": "cx_walkturn_1613",
+   "take": "16_13",
+   "loop": false,
+   "category": "Cut",
+   "duration": 3.6333,
+   "keys": 110,
+   "retarget_err_deg": 1.7365,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_walkturn_1617",
+   "take": "16_17",
+   "loop": false,
+   "category": "Cut",
+   "duration": 4.2667,
+   "keys": 129,
+   "retarget_err_deg": 1.7862,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_walkturn_1618",
+   "take": "16_18",
+   "loop": false,
+   "category": "Cut",
+   "duration": 4.2667,
+   "keys": 129,
+   "retarget_err_deg": 1.7113,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_walkturn_1619",
+   "take": "16_19",
+   "loop": false,
+   "category": "Cut",
+   "duration": 3.3667,
+   "keys": 102,
+   "retarget_err_deg": 1.8713,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_walkturn_1620",
+   "take": "16_20",
+   "loop": false,
+   "category": "Cut",
+   "duration": 4.1333,
+   "keys": 125,
+   "retarget_err_deg": 1.8545,
+   "projection_m": 0.0016
+  },
+  {
+   "name": "cx_walkturn_6920",
+   "take": "69_20",
+   "loop": false,
+   "category": "Cut",
+   "duration": 4.5,
+   "keys": 136,
+   "retarget_err_deg": 2.436,
+   "projection_m": 0.0021
+  },
+  {
+   "name": "cx_walkturn_6924",
+   "take": "69_24",
+   "loop": false,
+   "category": "Cut",
+   "duration": 3.5,
+   "keys": 106,
+   "retarget_err_deg": 2.503,
+   "projection_m": 0.002
+  },
+  {
+   "name": "cx_walkturn_6928",
+   "take": "69_28",
+   "loop": false,
+   "category": "Cut",
+   "duration": 3.8,
+   "keys": 115,
+   "retarget_err_deg": 2.3807,
+   "projection_m": 0.002
+  },
+  {
+   "name": "cx_walkturn_6931",
+   "take": "69_31",
+   "loop": false,
+   "category": "Cut",
+   "duration": 3.0333,
+   "keys": 92,
+   "retarget_err_deg": 2.409,
+   "projection_m": 0.0021
+  },
+  {
+   "name": "cx_turnspot_6916",
+   "take": "69_16",
+   "loop": false,
+   "category": "Cut",
+   "duration": 9.3333,
+   "keys": 281,
+   "retarget_err_deg": 2.3795,
+   "projection_m": 0.0021
+  },
+  {
+   "name": "cx_turnspot_6918",
+   "take": "69_18",
+   "loop": false,
+   "category": "Cut",
+   "duration": 8.7333,
+   "keys": 263,
+   "retarget_err_deg": 2.3898,
+   "projection_m": 0.002
+  },
+  {
+   "name": "cx_backturn_6934",
+   "take": "69_34",
+   "loop": false,
+   "category": "Cut",
+   "duration": 39.7,
+   "keys": 1192,
+   "retarget_err_deg": 3.1299,
+   "projection_m": 0.0013
+  },
+  {
+   "name": "cx_backturn_6936",
+   "take": "69_36",
+   "loop": false,
+   "category": "Cut",
+   "duration": 38.2667,
+   "keys": 1149,
+   "retarget_err_deg": 3.1974,
+   "projection_m": 0.0013
+  },
+  {
+   "name": "cx_stop_1633",
+   "take": "16_33",
+   "loop": false,
+   "category": "Recovery",
+   "duration": 2.3333,
+   "keys": 71,
+   "retarget_err_deg": 1.5904,
+   "projection_m": 0.0015
+  },
+  {
+   "name": "cx_stop_1634",
+   "take": "16_34",
+   "loop": false,
+   "category": "Recovery",
+   "duration": 2.8333,
+   "keys": 86,
+   "retarget_err_deg": 1.6001,
+   "projection_m": 0.0016
+  }
+ ]
+}

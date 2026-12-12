@@ -31,17 +31,23 @@ static const char *LIT_VS =
 "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\n"
 "uniform float uTime; uniform float uExcite; uniform int uCrowdStride;\n"
 "out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal; out float fragEmissive;\n"
-"out vec3 fragLocalPos; out vec3 fragLocalNormal; out float fragHandWeight;\n"
+"out vec3 fragLocalPos; out vec3 fragLocalNormal; out float fragHandWeight; out float fragSurf;\n"
 "void main(){\n"
 "  vec3 p = vertexPosition; vec4 c = vertexColor;\n"
-"  fragEmissive = 0.0;\n"
+"  fragEmissive = 0.0; fragSurf = 0.0;\n"
 "  if (abs(c.a - 253.0/255.0) < 0.002) {            /* floodlight bank */\n"
 "    fragEmissive = 1.0; c.a = 1.0;\n"
+"  } else if (abs(c.a - 252.0/255.0) < 0.002) {     /* venue scan: precast concrete */\n"
+"    fragSurf = 1.0; c.a = 1.0;\n"
+"  } else if (abs(c.a - 251.0/255.0) < 0.002) {     /* venue scan: moulded seat shell */\n"
+"    fragSurf = 2.0; c.a = 1.0;\n"
+"  } else if (abs(c.a - 250.0/255.0) < 0.002) {     /* venue scan: corrugated roof cladding */\n"
+"    fragSurf = 3.0; c.a = 1.0;\n"
 "  } else if (abs(c.a - 254.0/255.0) < 0.002) {     /* crowd figure: bob / jump with excitement */\n"
 "    int cid = int(floor(p.x*2.0 + 512.0)) + int(floor(p.z*2.0 + 512.0));\n"
 "    if (uCrowdStride > 1 && (cid - (cid/uCrowdStride)*uCrowdStride) != 0) {\n"
 "      fragPosition = vec3(0.0); fragTexCoord = vec2(0.0); fragColor = vec4(0.0); fragNormal = vec3(0.0,1.0,0.0);\n"
-"      fragLocalPos = vec3(0.0); fragLocalNormal = vec3(0.0,1.0,0.0); fragHandWeight = 0.0;\n"
+"      fragLocalPos = vec3(0.0); fragLocalNormal = vec3(0.0,1.0,0.0); fragHandWeight = 0.0; fragSurf = 0.0;\n"
 "      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n"
 "      return;\n"
 "    }\n"
@@ -62,7 +68,7 @@ static const char *LIT_VS =
 static const char *LIT_FS =
 "#version 330\n"
 "in vec3 fragPosition; in vec2 fragTexCoord; in vec4 fragColor; in vec3 fragNormal; in float fragEmissive;\n"
-"in vec3 fragLocalPos; in vec3 fragLocalNormal; in float fragHandWeight;\n"
+"in vec3 fragLocalPos; in vec3 fragLocalNormal; in float fragHandWeight; in float fragSurf;\n"
 "uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
 "uniform vec3 lightDir; uniform vec3 sunColor; uniform vec3 skyColor; uniform vec3 groundColor; uniform vec3 hazeColor;\n"
 "uniform vec3 viewPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform int useShadow; uniform float shadowTexel;\n"
@@ -75,6 +81,12 @@ static const char *LIT_FS =
 "uniform int uKitPart; uniform int uGloveMode;\n"
 "out vec4 finalColor;\n"
 "const float PI_VAL = 3.14159265;\n"
+"float vhash(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }\n"
+"float vnoise(vec2 q){\n"
+"  vec2 i = floor(q); vec2 f = fract(q); f = f*f*(3.0 - 2.0*f);\n"
+"  return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), f.x),\n"
+"             mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), f.x), f.y);\n"
+"}\n"
 "float dGGX(float ndh, float rough){\n"
 "  float a = max(rough * rough, 0.025);\n"
 "  float a2 = a * a;\n"
@@ -197,6 +209,41 @@ static const char *LIT_FS =
 "  }\n"
 "  float matAo = 1.0;\n"
 "  float kitRough = 0.78;\n"
+"  float stadRough = -1.0;\n"
+"  if (fragSurf > 0.5 && effRole == 0) {           /* venue scan micro-structure (sforge venuescan v13) */\n"
+"    vec3 an = abs(n);\n"
+"    vec2 tp = an.y > 0.6 ? fragPosition.xz : (an.x > an.z ? fragPosition.zy : fragPosition.xy);\n"
+"    vec3 tUpS = an.y < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);\n"
+"    vec3 tXS = normalize(cross(tUpS, n));\n"
+"    vec3 tYS = cross(n, tXS);\n"
+"    float dAmp = uPbrTier >= 1 ? 1.0 : 0.55;\n"
+"    if (fragSurf < 1.5) {                          /* precast concrete: aggregate + joints + rain streaks */\n"
+"      float agg = vnoise(tp*14.0) - 0.5;\n"
+"      float agg2 = vnoise(tp*34.0 + vec2(7.3, 2.1)) - 0.5;\n"
+"      vec2 jd = abs(fract(tp/3.0 + 0.5) - 0.5) * 3.0;\n"
+"      float joint = 1.0 - smoothstep(0.015, 0.05, min(jd.x, jd.y));\n"
+"      float streak = an.y < 0.6 ? pow(vnoise(vec2(tp.x*2.1, tp.y*0.13)), 2.0) : 0.0;\n"
+"      n = normalize(n + (tXS*agg + tYS*agg2) * 0.20 * dAmp);\n"
+"      tex.rgb *= 1.0 - 0.15*joint - 0.10*streak + 0.07*agg;\n"
+"      stadRough = clamp(0.80 + 0.10*agg2 + 0.10*streak, 0.62, 0.95);\n"
+"    } else if (fragSurf < 2.5) {                   /* moulded seat shell: orange-peel + sun fade */\n"
+"      float peel = vnoise(tp*46.0) - 0.5;\n"
+"      float peel2 = vnoise(tp*46.0 + vec2(9.7, 3.3)) - 0.5;\n"
+"      float fade = vnoise(tp*0.55 + vec2(3.1, 8.2));\n"
+"      n = normalize(n + (tXS*peel + tYS*peel2) * 0.10 * dAmp);\n"
+"      tex.rgb = mix(tex.rgb, vec3(dot(tex.rgb, vec3(0.299, 0.587, 0.114))) * 1.3 + vec3(0.05), 0.15*fade);\n"
+"      stadRough = clamp(0.52 + 0.12*peel + 0.16*fade, 0.40, 0.80);\n"
+"    } else {                                       /* corrugated cladding: ridges + seams + weathering */\n"
+"      float ph = dot(fragPosition, tXS) * 52.36;   /* 2pi / 0.12 m ridge pitch */\n"
+"      float ridge = sin(ph);\n"
+"      vec2 sd = abs(fract(tp/0.72 + 0.5) - 0.5) * 0.72;\n"
+"      float seam = 1.0 - smoothstep(0.008, 0.03, min(sd.x, sd.y));\n"
+"      float wst = pow(vnoise(vec2(tp.x*1.7, tp.y*0.11)), 2.0);\n"
+"      n = normalize(n + tXS * cos(ph) * 0.26 * dAmp);\n"
+"      tex.rgb *= 1.0 - 0.10*seam - 0.08*wst + 0.035*ridge;\n"
+"      stadRough = clamp(0.40 + 0.06*(1.0 - ridge) + 0.28*wst, 0.32, 0.80);\n"
+"    }\n"
+"  }\n"
 "  if (effRole == 6) {\n"
 "    if (uHasNormalMap >= 1) {\n"
 "      vec3 bn = texture(uNormalMap, fragTexCoord).xyz * 2.0 - 1.0;\n"
@@ -279,7 +326,7 @@ static const char *LIT_FS =
 "        vec3 crestCol = mix(uKitPrimary*0.65, uKitTrim, step(0.0, cuv.x*cuv.y));\n"
 "        if (uCountyId == 0) {\n"
 "          float castle = (abs(cuv.x + 0.38) < 0.14 || abs(cuv.x) < 0.14 || abs(cuv.x - 0.38) < 0.14) && cuv.y > -0.35 && cuv.y < 0.40 ? 1.0 : 0.0;\n"
-"          crestCol = mix(vec3(0.10, 0.26, 0.62), vec3(0.95, 0.84, 0.24), castle);\n"
+"          crestCol = mix(vec3(0.94, 0.95, 0.97), vec3(0.73, 0.13, 0.18), castle);\n"
 "        } else if (uCountyId == 1) {\n"
 "          float crown = (abs(cuv.y - 0.22) < 0.16 && abs(cuv.x) < 0.55) || (abs(cuv.x) + abs(cuv.y + 0.25) < 0.42) ? 1.0 : 0.0;\n"
 "          crestCol = mix(vec3(0.08, 0.42, 0.18), vec3(0.96, 0.82, 0.20), crown);\n"
@@ -413,6 +460,7 @@ static const char *LIT_FS =
 "      if (uGloveMode >= 1 && fragHandWeight > 0.50) { rough = kitRough; F0 = vec3(0.045); }\n"
 "      else { rough = mix(0.68, 0.44, uWetness); F0 = vec3(0.028); }\n"
 "    } else if (effRole == 3) { rough = 0.42; F0 = vec3(0.045); }\n"
+"    else if (stadRough > 0.0) { rough = stadRough; F0 = fragSurf > 2.5 ? vec3(0.07) : vec3(0.04); }\n"
 "    else if (effRole == 4) { rough = 0.10; F0 = vec3(0.060); }\n"
 "    else if (isTurf) { rough = mix(0.84, 0.28, uWetness); F0 = vec3(0.030); }\n"
 "    if (effRole != 4) rough = mix(rough, max(0.14, rough * 0.55), uWetness * (isTurf ? 0.85 : 0.45));\n"
@@ -624,7 +672,7 @@ SKIN_BONE_DECL \
 static const char *SKIN_VS = SKIN_COMMON
 "uniform float uTime; uniform float uClothFlutter; uniform int uKitPart;\n"
 "out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal; out float fragEmissive;\n"
-"out vec3 fragLocalPos; out vec3 fragLocalNormal; out float fragHandWeight;\n"
+"out vec3 fragLocalPos; out vec3 fragLocalNormal; out float fragHandWeight; out float fragSurf;\n"
 "void main(){\n"
 "  vec3 lp = vertexPosition;\n"
 "  vec3 ln = normalize(vertexNormal);\n"
@@ -701,7 +749,7 @@ static const char *SKIN_VS = SKIN_COMMON
 "  fragLocalNormal = ln;\n"
 "  fragPosition = vec3(matModel*p); fragTexCoord = vertexTexCoord; fragColor = vertexColor;\n"
 "  fragNormal = normalize(vec3(matNormal*vec4(n,0.0)));\n"
-"  fragEmissive = 0.0;\n"
+"  fragEmissive = 0.0; fragSurf = 0.0;\n"
 "  gl_Position = mvp*p;\n"
 "}\n";
 static const char *FLAT_SKIN_VS = SKIN_COMMON
@@ -842,9 +890,9 @@ static Color crowdColor(unsigned int a, unsigned int b, int scheme)
 static Color seatColor(int scheme, int row, int seg, int tier)
 {
     switch (scheme) {
-    case SEATS_CROKE: return tier == 1 ? (Color){ 24, 52, 128, 255 } : (Color){ 30, 66, 150, 255 };
-    case SEATS_COUNTY: return ((seg / 6) + (row / 7)) % 2 ? (Color){ 232, 196, 30, 255 } : (Color){ 28, 70, 165, 255 };
-    default: return (Color){ 150, 148, 140, 255 };
+    case SEATS_CROKE: return tier == 1 ? (Color){ 24, 52, 128, 251 } : (Color){ 30, 66, 150, 251 };
+    case SEATS_COUNTY: return ((seg / 6) + (row / 7)) % 2 ? (Color){ 232, 196, 30, 251 } : (Color){ 28, 70, 165, 251 };
+    default: return (Color){ 150, 148, 140, 252 };
     }
 }
 
@@ -854,7 +902,7 @@ static Color seatColor(int scheme, int row, int seg, int tier)
 static void buildStand(MB *m, const PathPt *path, int np, const Tier *tiers, int nt, int scheme,
                        float fill, int standing, int aisleEvery, unsigned int seed)
 {
-    Color concrete = { 150, 148, 140, 255 };
+    Color concrete = { 150, 148, 140, 252 };
     for (int ti = 0; ti < nt; ti++) {
         const Tier *T = &tiers[ti];
         /* tier front wall */
@@ -864,10 +912,10 @@ static void buildStand(MB *m, const PathPt *path, int np, const Tier *tiers, int
             float yb = ti == 0 ? 0.0f : T->y0 - 2.6f;
             Vector3 face = Vector3Negate(path[i].out);
             mbQuad(m, (Vector3){ a.x, yb, a.z }, (Vector3){ b.x, yb, b.z }, (Vector3){ b.x, T->y0, b.z }, (Vector3){ a.x, T->y0, a.z }, face,
-                   ti == 0 ? (Color){ 40, 90, 60, 255 } : (Color){ 210, 210, 205, 255 });
+                   ti == 0 ? (Color){ 40, 90, 60, 255 } : (Color){ 210, 210, 205, 252 });
             if (ti > 0) {   /* soffit under the tier front */
                 Vector3 a2 = Vector3Add(a, Vector3Scale(path[i].out, 6.0f)), b2 = Vector3Add(b, Vector3Scale(path[i + 1].out, 6.0f));
-                mbQuad(m, (Vector3){ a.x, yb, a.z }, (Vector3){ b.x, yb, b.z }, (Vector3){ b2.x, yb, b2.z }, (Vector3){ a2.x, yb, a2.z }, (Vector3){ 0, -1, 0 }, (Color){ 120, 120, 125, 255 });
+                mbQuad(m, (Vector3){ a.x, yb, a.z }, (Vector3){ b.x, yb, b.z }, (Vector3){ b2.x, yb, b2.z }, (Vector3){ a2.x, yb, a2.z }, (Vector3){ 0, -1, 0 }, (Color){ 120, 120, 125, 252 });
             }
         }
         for (int r = 0; r < T->rows; r++) {
@@ -879,7 +927,7 @@ static void buildStand(MB *m, const PathPt *path, int np, const Tier *tiers, int
                 Vector3 a1 = Vector3Add(path[i].p, Vector3Scale(o0, d1)), b1 = Vector3Add(path[i + 1].p, Vector3Scale(o1, d1));
                 int aisle = aisleEvery > 0 && (i % aisleEvery) == 0;
                 Color sc = aisle ? concrete : seatColor(scheme, r, i, ti);
-                if (standing && !aisle) sc = (r % 2) ? (Color){ 140, 138, 132, 255 } : (Color){ 156, 154, 148, 255 };
+                if (standing && !aisle) sc = (r % 2) ? (Color){ 140, 138, 132, 252 } : (Color){ 156, 154, 148, 252 };
                 a0.y = b0.y = a1.y = b1.y = y;
                 mbQuad(m, a0, b0, b1, a1, (Vector3){ 0, 1, 0 }, sc);
                 Vector3 ra = { a0.x, yPrev, a0.z }, rb = { b0.x, yPrev, b0.z };
@@ -926,7 +974,7 @@ static void buildStand(MB *m, const PathPt *path, int np, const Tier *tiers, int
                 float d0 = T->start + r * T->depth, d1 = d0 + T->depth, y = T->y0 + (r + 1) * T->rise;
                 Vector3 a = Vector3Add(pp->p, Vector3Scale(pp->out, d0)), b = Vector3Add(pp->p, Vector3Scale(pp->out, d1));
                 float yb = ti == 0 ? 0.0f : T->y0 - 2.6f;
-                mbQuad(m, (Vector3){ a.x, yb, a.z }, (Vector3){ b.x, yb, b.z }, (Vector3){ b.x, y, b.z }, (Vector3){ a.x, y, a.z }, along, (Color){ 175, 172, 165, 255 });
+                mbQuad(m, (Vector3){ a.x, yb, a.z }, (Vector3){ b.x, yb, b.z }, (Vector3){ b.x, y, b.z }, (Vector3){ a.x, y, a.z }, along, (Color){ 175, 172, 165, 252 });
             }
         }
     }
@@ -945,7 +993,7 @@ static void buildBand(MB *m, const PathPt *path, int np, float d, float y0, floa
 static void buildRoof(MB *m, const PathPt *path, int np, float dFront, float dBack, float yFront, float yBack,
                       int columns, float colD, int translucentEdge)
 {
-    Color top = { 175, 178, 182, 255 }, under = { 92, 96, 104, 255 }, fascia = { 225, 228, 230, 255 };
+    Color top = { 175, 178, 182, 250 }, under = { 92, 96, 104, 255 }, fascia = { 225, 228, 230, 255 };
     for (int i = 0; i + 1 < np; i++) {
         Vector3 o0 = path[i].out, o1 = path[i + 1].out;
         Vector3 f0 = Vector3Add(path[i].p, Vector3Scale(o0, dFront)), f1 = Vector3Add(path[i + 1].p, Vector3Scale(o1, dFront));
@@ -957,7 +1005,7 @@ static void buildRoof(MB *m, const PathPt *path, int np, float dFront, float dBa
         mbQuad(m, f0u, f1u, k1u, k0u, (Vector3){ 0, -1, 0 }, under);
         mbQuad(m, f0u, f1u, f1, f0, Vector3Negate(o0), fascia);
         /* back facade down to the ground */
-        mbQuad(m, (Vector3){ k0.x, 0, k0.z }, (Vector3){ k1.x, 0, k1.z }, k1, k0, o0, (i % 2) ? (Color){ 160, 162, 168, 255 } : (Color){ 150, 152, 158, 255 });
+        mbQuad(m, (Vector3){ k0.x, 0, k0.z }, (Vector3){ k1.x, 0, k1.z }, k1, k0, o0, (i % 2) ? (Color){ 160, 162, 168, 252 } : (Color){ 150, 152, 158, 252 });
         if (translucentEdge) {
             Vector3 e0 = Vector3Add(f0, Vector3Scale(o0, -5.0f)), e1 = Vector3Add(f1, Vector3Scale(o1, -5.0f));
             e0.y = e1.y = yFront - 0.4f;
@@ -1297,7 +1345,7 @@ static void buildStadium(void)
         np = pathLine(pp, 4096, (Vector3){ ex, 0, fz + rc }, (Vector3){ ex, 0, HW + 6.0f }, (Vector3){ 1, 0, 0 }, 1.2f);
         buildStand(&m, pp, np, hill, 1, SEATS_HILL, 0.9f, 1, 15, 5);
         /* back wall + big screen in the corner */
-        buildBand(&m, pp, np, 19.1f, 0.0f, 12.0f, (Color){ 120, 118, 112, 255 });
+        buildBand(&m, pp, np, 19.1f, 0.0f, 12.0f, (Color){ 120, 118, 112, 252 });
         mbBox(&m, (Vector3){ ex + 14, 13, -38 }, (Vector3){ ex + 15, 22, -22 }, (Color){ 25, 25, 30, 255 });
         mbBox(&m, (Vector3){ ex + 14.6f, 0, -31 }, (Vector3){ ex + 15.2f, 13, -29 }, (Color){ 90, 90, 95, 255 });
         addStatic(&m);

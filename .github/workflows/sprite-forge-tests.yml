@@ -41,6 +41,7 @@ jobs:
       - run: python tools/test_jointtrack.py
       - run: python tools/test_motiontags.py
       - run: python tools/test_models_envs.py
+      - run: python tools/test_refit.py
       # v11.23: rosters, portraits and the engine projects (Godot / Unity / Unreal / raylib / web / pygame)
       - run: python tools/test_engines.py
       # v11.24: distinct roster looks, every move inside its cell on every pack, numbered kits
@@ -55,10 +56,18 @@ jobs:
       - run: python tools/test_bonemap_conventions.py
       # v11.41: Meshy client, Text to Motion -> owned library -> pack (fake API), the shipped Meshy clips
       - run: python tools/test_meshy.py
+      # Meshy pack ingest: hero ref, prop scale, Gaelic texture corrections, motion checks, Studio parity
+      - run: python tools/test_meshy_ingest.py
       # v11.28: textured multi-part GLBs (several identities on one skeleton)
       - run: python tools/test_glb_parts.py
       # v11.30: tailored kits (straight hems, draped cloth, boots without toes) and the kit atlas
       - run: python tools/test_tailor.py
+      # v12: photogrammetry-grade micro-structure (micro-plate skin, cavity/sebum fields, scanned cloth weave)
+      - run: python tools/test_photoscan.py
+      # v13: stadium surface micro-structure (precast concrete, seat shells, roof cladding, turf) + the AFL stadium bake
+      - run: python tools/test_venuescan.py
+        env:
+          VENUESCAN_STADIUM_GLB: ${{ github.workspace }}/aussies_rules_3d/public/assets/stadium.glb
       # v11.31: match officials (signal clips, kits, props, appending clips to a squad GLB)
       - run: python tools/test_officials.py
       # #245: append_clips binds animation channels by bone name (a GLB whose node order is not the skin-joint order)

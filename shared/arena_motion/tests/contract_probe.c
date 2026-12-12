@@ -17,7 +17,7 @@ int main(void)
     const float feet[8] = { .1f, .2f, .3f, .4f, .5f, .6f, .7f, .8f };
     const float zero_feet[8] = { 0 };
     float f[AM_DIMENSIONS], f_clamped[AM_DIMENSIONS], f_zero[AM_DIMENSIONS], f_neg[AM_DIMENSIONS];
-    float contact, missing = -1.0f;
+    float contact, missing = -1.0f, selected_clip_time;
     const float ik_root[3] = { 0.0f, 0.9f, 0.0f };
     const float ik_target[3] = { 0.0f, 0.15f, 0.2f };
     const float ik_pole[3] = { 0.0f, 0.5f, 0.3f };
@@ -33,8 +33,10 @@ int main(void)
     assert(neg_ttc_ok == 0 && f_neg[23] == -999.0f);
 
     am_init(&db);
+    row.time = .125f;
     assert(am_add(&db, &row));
     row.clip = 1;
+    row.time = .625f;
     row.feature[9] = 3;
     assert(am_add(&db, &row));
     assert(am_finalize(&db));
@@ -44,6 +46,10 @@ int main(void)
     q.category = 0;
     q.feature[9] = 2.8f;
     int match = am_search(&db, &q);
+    assert(match >= 0);
+    int selected_clip = db.rows[match].clip;
+    float selected_entry = db.rows[match].time;
+    assert(am_action_time(.2f, .4f, selected_entry, .75f, 1, 1, &selected_clip_time));
     q.category = 1;
     int miss = am_search(&db, &q);
     assert(am_action_time(.4f, .4f, .1f, .5f, 1, 1, &contact));
@@ -55,13 +61,13 @@ int main(void)
 
     printf("{\"api_version\":%u,\"feature_schema_version\":%u,\"dimensions\":%d,"
            "\"no_contact\":%.9g,\"stats\":{\"count\":%d,\"ready\":%d},"
-           "\"match\":%d,\"miss\":%d,\"contact\":%.9g,\"invalid_contact\":%.9g,"
+           "\"match\":%d,\"miss\":%d,\"selected_clip\":%d,\"selected_entry\":%.9g,\"selected_clip_time\":%.9g,\"contact\":%.9g,\"invalid_contact\":%.9g,"
            "\"neg_ttc_ok\":%d,\"smooth_step\":%.9g,\"smooth_guard\":%.9g,"
            "\"ik_mid\":[%.9g,%.9g,%.9g],\"ik_end\":[%.9g,%.9g,%.9g],"
            "\"features\":",
            stats.api_version, stats.schema_version, AM_DIMENSIONS,
            (double)AM_NO_CONTACT, stats.count, stats.ready,
-           match, miss, contact, missing, neg_ttc_ok, smooth_step, smooth_guard,
+           match, miss, selected_clip, selected_entry, selected_clip_time, contact, missing, neg_ttc_ok, smooth_step, smooth_guard,
            ik_mid[0], ik_mid[1], ik_mid[2], ik_end[0], ik_end[1], ik_end[2]);
     print_f24(f);
     printf(",\"clamped_features\":");

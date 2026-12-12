@@ -177,14 +177,60 @@ public sealed class Mlp
 public sealed class LearnedMotionState
 {
     private readonly LearnedMotionModel _m;
-    private readonly float[] _xz, _tmp, _y;
+    private readonly float[] _xz, _tmp, _y, _off, _shown, _q, _proj;
     private float _carry;
+    private bool _started;
+    /// <summary>A new match must cost less than SwitchGain x carrying on, minus SwitchMargin (same rule as
+    /// Tools/lmm/ab_eval.py), so the pose keeps playing forward instead of re-snapping on every query.</summary>
+    public const float SwitchGain = .9f, SwitchMargin = .05f;
+    /// <summary>Half-life (s) of the offset that smooths a switch (inertialization in pose space).</summary>
+    public const float SmoothHalfLife = .1f;
+    public int Switches { get; private set; }
     public LearnedMotionState(LearnedMotionModel model)
     {
         _m = model;
         _xz = new float[model.Features + model.Latent];
         _tmp = new float[_xz.Length];
         _y = new float[model.PoseSize];
+        _off = new float[model.PoseSize];
+        _shown = new float[model.PoseSize];
+        _q = new float[model.Features];
+        _proj = new float[_xz.Length];
+    }
+    public bool Started => _started;
+
+    /// <summary>Forget the current pose (the character left locomotion); the next Query snaps.</summary>
+    public void Reset() { _started = false; Array.Clear(_off); _carry = 0f; }
+
+    /// <summary>The game's motion query (raw MotionFeatureLayout values, MotionState.LastQuery).  Its foot
+    /// features are replaced by this character's own current ones (it is where the body is now); the
+    /// projector proposes a new spot and it is taken only when clearly better than carrying on.
+    /// Returns true when the pose switched (smoothed over SmoothHalfLife).</summary>
+    public bool Query(ReadOnlySpan<float> rawQuery)
+    {
+        _m.NormalizeFeatures(rawQuery, _q);
+        if (_started) for (int d = 0; d < 8; d++) _q[d] = _xz[d];
+        _m.Projector.Evaluate(_q, _proj);
+        float cur = 0f, nw = 0f;
+        for (int d = 0; d < _m.Features; d++)
+        {
+            float a = _xz[d] - _q[d], b = _proj[d] - _q[d];
+            cur += a * a; nw += b * b;
+        }
+        if (_started && !(nw < SwitchGain * cur - SwitchMargin)) return false;
+        if (_started)
+        {
+            // keep showing what was on screen: offset = shown - new, decaying away
+            _m.Decompressor.Evaluate(_xz, _y);
+            for (int i = 0; i < _y.Length; i++) _off[i] += _y[i];
+            Array.Copy(_proj, _xz, _xz.Length);
+            _m.Decompressor.Evaluate(_xz, _y);
+            for (int i = 0; i < _y.Length; i++) _off[i] -= _y[i];
+            Switches++;
+        }
+        else Array.Copy(_proj, _xz, _xz.Length);
+        _started = true; _carry = 0f;
+        return true;
     }
     public ReadOnlySpan<float> FeaturesAndLatent => _xz;
 
@@ -194,6 +240,8 @@ public sealed class LearnedMotionState
     /// <summary>Advances by dt seconds in whole stepper frames (1/fps); returns the frames taken.</summary>
     public int Advance(float dt)
     {
+        float k = MathF.Exp(-MathF.Log(2f) / SmoothHalfLife * MathF.Max(0f, dt));
+        for (int i = 0; i < _off.Length; i++) _off[i] *= k;
         _carry += dt * _m.Fps;
         int n = 0;
         while (_carry >= 1f)
@@ -210,9 +258,10 @@ public sealed class LearnedMotionState
     public void Pose(Span<Quaternion> local, out Vector3 hipsTranslation, out Vector3 rootVelocity)
     {
         _m.Decompressor.Evaluate(_xz, _y);
+        for (int i = 0; i < _y.Length; i++) _shown[i] = _y[i] + _off[i];
         int nb = _m.Bones;
-        for (int i = 0; i < nb; i++) local[i] = FromSixD(_y.AsSpan(i * 6, 6));
-        hipsTranslation = new Vector3(_y[nb * 6], _y[nb * 6 + 1], _y[nb * 6 + 2]);
+        for (int i = 0; i < nb; i++) local[i] = FromSixD(_shown.AsSpan(i * 6, 6));
+        hipsTranslation = new Vector3(_shown[nb * 6], _shown[nb * 6 + 1], _shown[nb * 6 + 2]);
         rootVelocity = new Vector3(_y[nb * 6 + 3], _y[nb * 6 + 4], _y[nb * 6 + 5]);
     }
 

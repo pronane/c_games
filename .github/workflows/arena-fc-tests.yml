@@ -124,7 +124,9 @@ jobs:
         run: python3 Tools/test_pads.py
       - name: Sprite Forge soccer player checks
         working-directory: arena-fc
-        run: python3 Tools/test_soccer_forge.py
+        run: |
+          python3 -m pip install -q numpy   # the identity joint-fit check (sforge.refit) needs it
+          python3 Tools/test_soccer_forge.py
       # Advisory, never failing: core systems nobody calls are invisible features.
       - name: Dead core report
         if: always()

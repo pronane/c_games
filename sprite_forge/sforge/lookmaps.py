@@ -512,10 +512,12 @@ HEAD_RELIEF = .6      # v11.52: the face's own relief (photo faces: synthpeople)
 
 
 def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, size=SKIN_SIZE, uv_mask=None, dds=False,
-              head_relief=HEAD_RELIEF):
+              head_relief=HEAD_RELIEF, scan=False):
     """One identity's skin: 2K albedo (JPEG q95), its own 2K normal and ORM (PNG), DDS mip chains.  The head keeps
-    its albedo; from v11.52 it gets its own relief too (head_relief; 0 = the old flat normal).  ident_rgb: the identity's own skin (any size);
-    source_rgb: the 2K MakeHuman source in the same UV layout."""
+    its albedo; from v11.52 it gets its own relief too (head_relief; 0 = the old flat normal).  ident_rgb: the
+    identity's own skin (any size); source_rgb: the 2K MakeHuman source in the same UV layout.  scan (v12, opt-in):
+    True or a photoscan.skin_scan bundle - swaps the impulse pores for photogrammetry-grade micro-plates,
+    cavity-aware AO/roughness and a hemoglobin mottle in the albedo; False keeps the long-standing look."""
     os.makedirs(out_dir, exist_ok=True)
     W = H = size
     idl = srgb_to_lin(np.asarray(Image.fromarray((np.clip(ident_rgb, 0, 1) * 255).astype(np.uint8)).resize((W, H), Image.LANCZOS),
@@ -531,7 +533,15 @@ def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, s
     covered = uv_mask if uv_mask is not None else np.ones((H, W), bool)
     body_w = (1 - np.clip(feather, 0, 1)) * edge_feather(covered, 6)   # relief only on the mesh, off its seams
     alb = idl * (1 + (ratio[..., None] - 1) * body_w[..., None])
-    hgt = pore_height((W, H), seed) * body_w
+    bundle = None
+    if scan:
+        from . import photoscan as PS
+        bundle = scan if isinstance(scan, dict) else PS.skin_scan((W, H), seed)
+        alb = alb * (1 + (bundle["tint"] - 1) * body_w[..., None]) \
+                  * (1 - .30 * (bundle["cavity"] * body_w)[..., None])
+        hgt = bundle["height"] * body_w
+    else:
+        hgt = pore_height((W, H), seed) * body_w
     own = srgb_to_lin(np.asarray(Image.fromarray((lin_to_srgb(alb) * 255).astype(np.uint8)), np.float32) / 255).mean(-1)
     hp = blur(own, 1.0) - blur(own, 4)              # its own knuckle / knee creases, band-limited (no 1-px grain)
     hgt += np.clip(hp * 6, -.6, .6) * body_w
@@ -542,10 +552,15 @@ def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, s
     nrm = height_to_normal(hgt, 1.6)
     if head_relief <= 0:
         nrm[head] = (0, 0, 1)
-    rough = np.clip(.52 + (-hgt) * .08, .4, .7)
+    if bundle is not None:
+        rough = np.clip(bundle["rough"] + (-hgt) * .04, .35, .75)
+        ao = np.clip(1 - .22 * bundle["cavity"] * body_w, .8, 1)
+    else:
+        rough = np.clip(.52 + (-hgt) * .08, .4, .7)
+        ao = np.clip(1 + hgt * .08, .85, 1)
     if head_relief <= 0:
         rough[head] = .5
-    orm = np.stack([np.clip(1 + hgt * .08, .85, 1), rough, np.zeros_like(rough)], -1)
+    orm = np.stack([ao, rough, np.zeros_like(rough)], -1)
     nrm_e = dilate(encode_normal(nrm), covered, 4)
     a_srgb = lin_to_srgb(alb)
     files = {"albedo": save(os.path.join(out_dir, name + "_albedo.jpg"), a_srgb, jpeg_quality=95),

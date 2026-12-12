@@ -81,9 +81,10 @@ func render(sfx: String) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	match sfx:
 		"kick":
-			out = _mix([_tone(130.0, 0.14, 0.7, 40.0), _noise(0.03, 0.3, 4000.0, 1)])
+			# a struck leather ball: a sharp bright crack and a short, fast-dying body (not a drum's long low tone)
+			out = _mix([_noise(0.018, 0.9, 6000.0, 1), _tone(260.0, 0.05, 0.6, 90.0), _tone(140.0, 0.07, 0.35, 60.0)])
 		"pass":
-			out = _mix([_tone(170.0, 0.09, 0.45, 30.0), _noise(0.02, 0.2, 3000.0, 2)])
+			out = _mix([_noise(0.014, 0.6, 5000.0, 2), _tone(300.0, 0.04, 0.45, 110.0), _tone(160.0, 0.05, 0.22, 70.0)])
 		"tackle":
 			out = _mix([_noise(0.2, 0.55, 700.0, 3), _tone(62.0, 0.2, 0.5, 20.0)])
 		"whistle":
@@ -126,11 +127,12 @@ func render(sfx: String) -> PackedFloat32Array:
 				parts2.append(_tone(freq * 1.5, 0.5, 0.15, 1.0))
 			out = _concat(parts2)
 		"boot_grass":
-			out = _mix([_noise(0.05, 0.4, 800.0, 10), _tone(90.0, 0.06, 0.3, 30.0)])
+			# a stud into grass: a soft, short crunch with no low thump (the old 90 Hz tone read as a kick)
+			out = _noise(0.035, 0.3, 2500.0, 10)
 		"boot_turf":
-			out = _mix([_noise(0.04, 0.3, 1500.0, 11), _tone(110.0, 0.05, 0.25, 40.0)])
+			out = _noise(0.03, 0.3, 3500.0, 11)
 		"boot_mud":
-			out = _mix([_noise(0.08, 0.5, 500.0, 12), _tone(70.0, 0.08, 0.4, 20.0)])
+			out = _mix([_noise(0.06, 0.35, 900.0, 12), _tone(80.0, 0.04, 0.08, 60.0)])
 		"voice_excited":
 			# Excited commentary voice: rising formant.
 			out = _mix([
@@ -254,12 +256,15 @@ func play_crowd_reaction(intensity: float) -> void:
 func play_chant() -> void: _play("chant", 0.5, 2000)
 func play_pa() -> void: _play("pa", 0.4, 3000)
 func play_music() -> void: _play("music", 0.3, 0)
-func play_boot(surface: String = "grass") -> void:
+## Footsteps are quiet on a broadcast: gain (0..1) comes from how close and fast the player is (MotionAudio).
+func play_boot(surface: String = "grass", gain: float = 1.0) -> void:
+	var g := clampf(gain, 0.0, 1.0) * 0.18
+	if g < 0.01:
+		return
 	match surface:
-		"grass": _play("boot_grass", 0.6, 50)
-		"turf": _play("boot_turf", 0.5, 50)
-		"mud": _play("boot_mud", 0.7, 50)
-		_: _play("boot_grass", 0.6, 50)
+		"turf": _play("boot_turf", g, 70)
+		"mud": _play("boot_mud", g, 70)
+		_: _play("boot_grass", g, 70)
 func play_voice_cue(kind: String = "excited") -> void:
 	match kind:
 		"excited": _play("voice_excited", 0.5, 500)

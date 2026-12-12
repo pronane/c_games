@@ -1,0 +1,168 @@
+{
+ "part": "shorts",
+ "identity": null,
+ "issue": "#725",
+ "task_id": "01a2669f-e911-73bc-9242-f693381854ed",
+ "consumed_credits": 15,
+ "prompt": "Short, tight-fitting Gaelic football shorts in light technical fabric: side seams, elastic drawstring waistband, stitched hems, soft tension folds at the hips and thighs. Plain undyed neutral light-grey fabric, a single even colour so it can be tinted to any county, no text, no numbers, no stripes, no markings.",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "source_resolution": "8k",
+ "tiers": {
+  "broadcast": {
+   "px": 4096,
+   "path": "."
+  },
+  "laptop": {
+   "px": 2048,
+   "path": "laptop"
+  }
+ },
+ "maps": {
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "source_sha256": {
+  "base_color": "ab115a8940a628eb481ed072ad0dae0eb5de4dd91fc0ea09b2388f8a7d699747",
+  "normal": "4a983327b85416d3247bd470e71d873ad024e9191b23ef76ad6c8e76dc5dba59",
+  "roughness": "830bdfddfd16f2c9e97e7194cd3067555455a29513db66f58a03b0c4c4d6ea93",
+  "metallic": "bf1addb876010d29cef2a8e68d10e092bf40a6fd8fec4d3872b7632aa4a353fe"
+ },
+ "source_provenance_sha256": "7cfe4ff963a91504a4608af8465521cc9d4835c6513dadd4b646ffd4e1a73a49",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own Gaelic mesh. Broadcast is 4K and laptop is 2K, from the 8K source whose sha256 is recorded here. Soccer textures are a different directory."
+ },
+ "source": {
+  "item": "retexture_shorts",
+  "issue": "#725",
+  "category": "texture_8k",
+  "dir": "textures_8k/shorts",
+  "input_mesh": {
+   "mesh": "v0_shorts",
+   "triangles": 3166,
+   "verts": 1643,
+   "glb_bytes": 91716,
+   "datauri_bytes": 122325,
+   "sha256": "ca7b8698c14247b2c1128d857c8f0a580a874fec7094d954f9b5fbfaeb4aaa76",
+   "uv_normalize": {
+    "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+    "offset": [
+     0.5516177792938388,
+     0.4583127875717319
+    ],
+    "scale": 3.6479847776464283,
+    "uv_area_after": 2.3552,
+    "glb": "shorts_uvnorm.glb",
+    "sha256": "6e0a1a475c2aa7784836fc058b0237225f4f63c572d21952666a6db0286d052c"
+   }
+  },
+  "tasks": [
+   {
+    "step": "attempt1",
+    "tool": "meshy_retexture",
+    "task_id": "01a2669d-9458-71f6-94b2-0ee45eafa22d",
+    "status": "FAILED model_insufficient_uv (input rejected, 0 credits)",
+    "credits": 0
+   },
+   {
+    "step": "retexture",
+    "tool": "meshy_retexture",
+    "model": "latest (meshy-7)",
+    "task_id": "01a2669f-e911-73bc-9242-f693381854ed",
+    "params": {
+     "texture_resolution": "8k",
+     "enable_pbr": true,
+     "enable_original_uv": true,
+     "model_url": "GLB data URI of _input_parts/shorts_uvnorm.glb"
+    },
+    "prompt": "Short, tight-fitting Gaelic football shorts in light technical fabric: side seams, elastic drawstring waistband, stitched hems, soft tension folds at the hips and thighs. Plain undyed neutral light-grey fabric, a single even colour so it can be tinted to any county, no text, no numbers, no stripes, no markings.",
+    "credits": 15
+   }
+  ],
+  "credits": 15,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/textures_8k/shorts/preview.png",
+  "maps": {
+   "base_color": "8192x8192",
+   "normal": "4096",
+   "roughness": "4096",
+   "metallic": "4096"
+  },
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/textures_8k/shorts/model.glb",
+    "bytes": 7621004,
+    "sha256": "c66062e2c8ed30fbf761bf3f0ded4d1d89d91a3b55e6488562d4cbce4e0133af"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/shorts/preview.png",
+    "bytes": 127058,
+    "sha256": "8910c82ad9a201e742c6b08f3c6bccac27c75518fdc68f3637f1edc25344740c"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/shorts/preview_base_color.png",
+    "bytes": 67626,
+    "sha256": "0970352f12e257c1cb81b5cee4de7280b878e42814a84a526897a58f6cb05fe3"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/shorts/model_textures/base_color.png",
+    "bytes": 10294188,
+    "sha256": "ab115a8940a628eb481ed072ad0dae0eb5de4dd91fc0ea09b2388f8a7d699747"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/shorts/model_textures/metallic.png",
+    "bytes": 858610,
+    "sha256": "bf1addb876010d29cef2a8e68d10e092bf40a6fd8fec4d3872b7632aa4a353fe"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/shorts/model_textures/normal.png",
+    "bytes": 1513132,
+    "sha256": "4a983327b85416d3247bd470e71d873ad024e9191b23ef76ad6c8e76dc5dba59"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/shorts/model_textures/roughness.png",
+    "bytes": 1824105,
+    "sha256": "830bdfddfd16f2c9e97e7194cd3067555455a29513db66f58a03b0c4c4d6ea93"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ },
+ "uv_remap": {
+  "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+  "offset": [
+   0.5516177792938388,
+   0.4583127875717319
+  ],
+  "scale": 3.6479847776464283,
+  "fills": {
+   "base_color": [
+    210,
+    210,
+    210
+   ],
+   "normal": [
+    128,
+    128,
+    255
+   ],
+   "roughness": 170,
+   "metallic": 0
+  }
+ }
+}

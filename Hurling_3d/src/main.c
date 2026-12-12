@@ -7,6 +7,8 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "gaa_kernel.h"
+#include "sports_contracts.h"
 #include "motion_bridge.h"
 #include "release_visual.h"
 #include "capture_harness.h"
@@ -47,14 +49,12 @@ static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
 #define ANIM_FPS 30.0f
-#define HALF_SECONDS 300.0f          /* real seconds per half, shown as 35 min */
-#define ET_HALF_SECONDS (HALF_SECONDS * (10.0f / 35.0f)) /* 10-min extra-time period */
 #define BALL_R GAME_BALL_REST
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
 #define GA_LEG_MAX_REACH 0.97f
 #define GA_LEG_MAX_STRIDE_SCALE 1.75f
-#define SIN_BIN_REAL (600.0f * HALF_SECONDS / 2100.0f)   /* 10 match minutes in real seconds */
+/* Match clock and the 10-minute sin bin live in shared/gaa/gaa_kernel.c (#824). */
 
 /* ---- clips ------------------------------------------------------------- */
 enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
@@ -2429,7 +2429,7 @@ static void drawSinBins(int sw)
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game.players[t][i];
             if (p->off != 1) continue;
-            float gameSecs = p->sin_bin * (2100.0f / HALF_SECONDS);   /* real -> match seconds */
+            float gameSecs = gaa_sin_bin_match_seconds(gaa_profile_hurling(), p->sin_bin);
             int m = (int)(gameSecs / 60), s = (int)gameSecs % 60;
             DrawRectangle(sw - 230, y, 220, 26, (Color){ 0, 0, 0, 170 });
             DrawRectangle(sw - 226, y + 4, 12, 18, t ? (Color){ 200, 20, 40, 255 } : (Color){ 40, 70, 200, 255 });
@@ -2590,9 +2590,7 @@ static void drawHUD(int sw, int sh)
     DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), sx + 34, 44, 22, RAYWHITE);
     if (!training) { drawTeamDiscipline(0, sx + 324, 21); drawTeamDiscipline(1, sx + 324, 48); }
     {
-        int mins = game.half <= 2
-            ? (int)(clockT / HALF_SECONDS * 35.0f) + (game.half == 2 ? 35 : 0)
-            : 70 + (game.half == 4 ? 10 : 0) + (int)(clockT / ET_HALF_SECONDS * 10.0f);
+        int mins = gaa_match_minute(gaa_profile_hurling(), game.half, clockT);
         const char *halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" :
                               game.half == 3 ? "ET1" : "ET2";
         if (game.shootout_active)
@@ -3435,7 +3433,7 @@ static void newMatch(void)
     seasonRecorded = 0;
     replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
-    game.sin_bin_seconds = SIN_BIN_REAL;
+    game.sin_bin_seconds = gaa_sin_bin_real_seconds(gaa_profile_hurling());
     game.dissent_chance = 0.05f;
     game_start_half(&game, 1);
     clockT = 0; fullTime = 0; celebT = 0;
@@ -3898,7 +3896,9 @@ static void drawPerf(int sw)
     DrawText(TextFormat("3D submit    %5.2f ms", pWorld), x + 10, y + 114, 15, LIGHTGRAY);
     DrawText(TextFormat("HUD          %5.2f ms", pHud), x + 10, y + 132, 15, LIGHTGRAY);
     DrawText(TextFormat("GPU+swap     %5.2f ms", pSwap), x + 10, y + 150, 15, LIGHTGRAY);
-    DrawText(TextFormat("%dx%d (%dx%d 3D)  F3 hide", GetRenderWidth(), GetRenderHeight(), postW > 0 ? postW : GetRenderWidth(), postH > 0 ? postH : GetRenderHeight()), x + 10, y + 170, 13, GRAY);
+    DrawText(TextFormat("%dx%d  drop %d/%.2fs  F3", GetRenderWidth(), GetRenderHeight(),
+                        game.sim_dropped_steps, game.sim_dropped_seconds),
+             x + 10, y + 170, 13, game.sim_dropped_steps ? ORANGE : GRAY);
 }
 
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
@@ -4723,7 +4723,9 @@ int main(int argc, char **argv)
     int quit = 0;
     while (!WindowShouldClose() && !quit) {
         double frameStart = GetTime();
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : 1.0f / 60.0f) : fminf(GetFrameTime(), 1.0f / 30.0f);
+        /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
+         * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -4976,6 +4978,7 @@ int main(int argc, char **argv)
         }
 
         int frozen = showControls && state == ST_PLAY && !shots && !shots31 && !shots34;   /* the test screen pauses play */
+        game.sim_paused = paused || frozen || fullTime;
         if (replayActive) {
             replayClock += dt * 0.55f;
             int idx = (int)(replayClock * 60.0f);
@@ -5039,8 +5042,12 @@ int main(int argc, char **argv)
                 } else {
                     GameState pre = game;
                     int steps = game_step_fixed(&game, &in, (local2P && !ai) ? &in2 : NULL, dt, &simAccum);
+                    if (game.sim_last_dropped_steps > 0)
+                        TraceLog(LOG_WARNING, "sports_sim: dropped %d ticks (%.3f s) after %d catch-up steps at %d Hz",
+                                 game.sim_last_dropped_steps, game.sim_last_dropped_steps * SPORTS_FIXED_DT,
+                                 SPORTS_MAX_CATCHUP_STEPS, SPORTS_FIXED_HZ);
                     if (steps > 0) { simPrevGame = pre; simPrevValid = 1; }
-                    simRenderAlpha = simPrevValid ? Clamp(simAccum / (1.0f / 60.0f), 0.0f, 1.0f) : 1.0f;
+                    simRenderAlpha = simPrevValid ? Clamp(simAccum / SPORTS_FIXED_DT, 0.0f, 1.0f) : 1.0f;
                     if (!training && state == ST_PLAY && steps > 0) replayPush();
                 }
                 if (state == ST_PLAY && !ai && !training && !shots34 && !shotsMotion) autoSwitch(dt);
@@ -5072,7 +5079,7 @@ int main(int argc, char **argv)
                 if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
             }
             if (!training && !game.shootout_active && !onlineActive) clockT += dt;
-            float periodSecs = game.half <= 2 ? HALF_SECONDS : ET_HALF_SECONDS;
+            float periodSecs = gaa_period_seconds(gaa_profile_hurling(), game.half);
             if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
                 if (game.half == 1) {

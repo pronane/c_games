@@ -39,13 +39,21 @@ int main(int argc, char **argv)
     assert(mm_search_trajectory(&loaded, 4, traj) == mm_search_trajectory(&source, 4, traj));
     assert(!mm_cache_load(cache, other, 0x050500, &loaded, &loadedActions) && loaded.count == 0 && !loaded.ready);
     assert(!mm_cache_load(cache, model, 0x060000, &loaded, &loadedActions));
-    corrupt(cache, 8); /* unsupported schema */
+    corrupt(cache, 8); /* unsupported container version */
+    assert(!mm_cache_load(cache, model, 0x050500, &loaded, &loadedActions));
+    /* A cache whose rows were written for a different AM_CACHE_VERSION must not be read: the row
+     * layout, not just the framing, decides what those bytes mean. */
+    assert(mm_cache_save(cache, model, 0x050500, &source, &actions));
+    corrupt(cache, 40);
     assert(!mm_cache_load(cache, model, 0x050500, &loaded, &loadedActions));
     assert(mm_cache_save(cache, model, 0x050500, &source, &actions));
-    corrupt(cache, 40 + 8); /* changed feature, checksum catches it */
+    corrupt(cache, 44); /* reserved word must stay zero */
     assert(!mm_cache_load(cache, model, 0x050500, &loaded, &loadedActions));
     assert(mm_cache_save(cache, model, 0x050500, &source, &actions));
-    corrupt(cache, 40 + 2*(8 + 4*AM_DIMENSIONS) + 20); /* action pose corruption */
+    corrupt(cache, MM_CACHE_HEADER_SIZE + 8); /* changed feature, checksum catches it */
+    assert(!mm_cache_load(cache, model, 0x050500, &loaded, &loadedActions));
+    assert(mm_cache_save(cache, model, 0x050500, &source, &actions));
+    corrupt(cache, MM_CACHE_HEADER_SIZE + 2*(8 + 4*AM_DIMENSIONS) + 20); /* action pose corruption */
     assert(!mm_cache_load(cache, model, 0x050500, &loaded, &loadedActions));
     assert(mm_cache_save(cache, model, 0x050500, &source, &actions));
     f = fopen(cache, "ab"); assert(f && fputc(0, f) != EOF && !fclose(f));
