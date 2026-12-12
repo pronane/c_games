@@ -118,11 +118,13 @@ def main(argv=None) -> int:
     player = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
     if os.path.exists(player):
         jp, _ = SKF.read_glb(player)
-        offsets = SKF.rest_offsets(jp, {jp["nodes"][i]["name"] for i in jp["skins"][0]["joints"]})
+        wpl = SKF.world_rest(jp)
+        wpl = {jp["nodes"][i]["name"]: wpl[jp["nodes"][i]["name"]] for i in jp["skins"][0]["joints"]}
         for f in FILES:
             if os.path.exists(f):
                 jc, bc = SKF.read_glb(f)
-                if SKF.set_rest_offsets(jc, offsets):
+                # world positions, not node offsets: the HD player (sforge.hdskel) parents the upper arm on a clavicle
+                if SKF.set_rest_offsets(jc, SKF.offsets_matching(jc, wpl)):
                     SKF.write_glb(f, jc, bc)
                     print(os.path.basename(f) + ": skeleton synced to the player model's fitted joints")
     if not a.no_post:
