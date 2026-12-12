@@ -109,7 +109,9 @@ def main():
             mean = lambda v: sum(v) / len(v)
             check("%s elbows ride at the runner's sides, not across the belly" % name, .17 <= mean(eo) <= .30,
                   "elbows %.2f m out" % mean(eo))
-            check("%s hands swing about the hip at waist height" % name, mean(hf) <= .26 and .08 <= mean(hu) <= .26,
+            # (12 Dec: hands no longer pinned at the hip - the upper arm swings forward as well as back, so the hands
+            # ride a little further forward on average; they stay below the chest)
+            check("%s hands swing about the hip at waist height" % name, mean(hf) <= .34 and .08 <= mean(hu) <= .30,
                   "hands %.2f m forward, %.2f m up" % (mean(hf), mean(hu)))
             check("%s hips rise and fall no more than 12 cm a stride" % name, max(hy) - min(hy) <= .12,
                   "%.3f m" % (max(hy) - min(hy)))
@@ -175,16 +177,20 @@ def main():
                 if abs(keys[-1][0] - 1.0) > 1e-6 or keys[0][0] != 0:
                     bad_keys.append("%s %.3f-%.3f" % (fn, keys[0][0], keys[-1][0]))
         check("#758 warped sprint keys span the whole cycle (phase 0 to 1)", not bad_keys, ", ".join(bad_keys))
-        # Hand reach, per frame the leading hand (as a camera sees it): real runners (CMU) carry it ~0.27 m ahead
-        # of the hips; at 0.31-0.34 the swing crossed the face in the close-up camera (12 Dec render).
-        for name in ("soccer_run", "soccer_sprint"):
+        # #758 (owner, 12 Dec: "arms outstretched at 90 degree angles and the elbows tucked into their side"): the
+        # running clips swung the upper arm only behind the body (0 to -50 deg), so the bent forearm stuck out level
+        # in front of an elbow pinned at the side.  A runner's upper arm swings forward as well as back, more with
+        # pace: forward peak +10 deg or more, range 45+ jogging and 60+ running (world frame).
+        for name, rng_min in (("soccer_jog", 42), ("soccer_run", 55), ("soccer_sprint", 60)):
             glb.sample_clip_curves(name, samples=8)
             ev, mt, _, _ = glb._last_eval
-            lead = sorted(max(mat4_transform_point(ev(mt * i / 59)[ix[sd + "Hand"]], (0, 0, 0))[2]
-                              - mat4_transform_point(ev(mt * i / 59)[ix["Hips"]], (0, 0, 0))[2] for sd in "LR")
-                          for i in range(60))
-            check("#758 %s leading hand stays within 0.30 m of the hips (real runners ~0.27)" % name, lead[30] <= .30,
-                  "%.2f m" % lead[30])
+            pitch = []
+            for i in range(40):
+                w = ev(mt * i / 40)
+                sh = mat4_transform_point(w[ix["LUpperArm"]], (0, 0, 0)); el = mat4_transform_point(w[ix["LForearm"]], (0, 0, 0))
+                pitch.append(math.degrees(math.atan2(el[2] - sh[2], -(el[1] - sh[1]))))
+            check("#758 %s upper arm swings forward and back (peak +10 deg or more, range %d+)" % (name, rng_min),
+                  max(pitch) >= 10 and max(pitch) - min(pitch) >= rng_min, "%+.0f..%+.0f deg" % (max(pitch), min(pitch)))
         # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
         # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
         for name in ("soccer_run", "soccer_sprint"):
