@@ -33,6 +33,25 @@ This is a centre-point framing constraint, not an occlusion test or a guarantee 
   the velocity either side). What the leg proves is that the peel happens and is
   visible at close-up scale when the profile is requested - it does not show what the
   shipped game looks like, because the shipped game still has a sphere.
+- The peel leg captures **two ticks a frame** (`--ticks-per-frame 2`, 33 ms, about
+  17 cm of ball travel per frame) with a preview for every frame (`--preview-every 1`),
+  and `tools/publish_peel.mjs` publishes four consecutive frames chosen from the contact
+  it finds in the state files: two of the descent, the contact, the rebound (`200`..`203`,
+  one step each). Its first version published every sixth frame at four ticks each,
+  which bracketed the bounce by 0.4 s on a 0.45 s flight: the frames showed an oval in
+  the air and an oval near the ground and left the deflection entirely between them. The
+  window is chosen by contact, not by frame number, so a drift of a frame or two in where
+  the ball lands does not publish the wrong moment.
+- **A step's annotations are what gets truncated, not the run's.** A nine-frame version of
+  this window, published from a single step, arrived as three complete pictures and half
+  of a fourth - 19 annotations, 32.7 KB - and every step reported success, so the loss
+  looked like frames that were never captured. The same run's other leg, publishing four
+  frames from four steps, arrived at 21 annotations and 34.8 KB intact. The window is
+  therefore four frames, one step per frame, and the ids are labelled by position in the
+  window rather than by frame number (`PEEL_WINDOW` publishes the map). Four frames is not
+  a judgement about how the peel looks - it is what fits inside the transport; the dense
+  ladder settles "which frame is the bounce", and the numbers in `PEEL_FRAMES` still carry
+  how far it went.
 - Attract captures exercise **ball only**. A third `match` leg uses `?ab=1&scenario=match`, a fixed seed, the LOD candidate, and a live controlled player with neutral input. This exercises real match/camera code but is not scripted human movement or exhaustive gameplay coverage. Its check requires observed player samples; n/a fails rather than silently passing.
 - Visibility is emitted every two seconds even on very slow software renderers (previously it required 30 frames per sample). Hidden-window background throttling is disabled for capture. Both are capture robustness improvements, not a confirmed diagnosis of the earlier failure.
 - The checker requires at least two samples per log and emits GitHub error annotations containing failing values or missing-sample diagnostics. All three legs are included in summaries, video assembly and artifacts.
