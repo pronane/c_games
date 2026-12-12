@@ -371,17 +371,28 @@ jobs:
         run: |
           node tools/capture_outcome.mjs build/ball-peel
           node tools/peel_report.mjs build/ball-peel
-      - name: Publish the frames either side of the contact
+          node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --list
+      # One frame per step, on purpose. A step's annotations share a budget: a nine-frame
+      # window published from a single step arrived as three and a half pictures, and the
+      # overflow is silent. Four steps of four annotations each is what has been seen to
+      # survive, so the window is four frames (two of the descent, the contact, one of the
+      # rebound) and each one is its own step.
+      - name: Publish the contact window — frame 200, before the bounce
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_peel.mjs build/ball-peel --radius 4 --id-offset 200
-      - name: Publish the drop, for context
-        # One frame: the window above shows the deflection, this shows what it fell
-        # from. A check run accepts 50 annotations and the nine-frame window spends
-        # 36 of them - overflow is silently dropped and looks like a step that never ran.
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 0 --id-offset 200
+      - name: Publish the contact window — frame 201, about to land
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs --id-offset 240 build/ball-peel/preview-000.jpg
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 1 --id-offset 200
+      - name: Publish the contact window — frame 202, the contact
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 2 --id-offset 200
+      - name: Publish the contact window — frame 203, after the bounce
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 3 --id-offset 200
 
   republish-capture-evidence:
     if: github.event_name == 'workflow_dispatch' && inputs.review_run != ''

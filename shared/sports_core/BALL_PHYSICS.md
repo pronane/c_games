@@ -648,7 +648,7 @@ spinning one instead of inferring it from two frames that happen to look differe
 sin(2 * tumble)` is zero for a flat landing, zero nose-first, and largest at
 `tumble = pi/4` — so a fixture that drops the ball at that angle is the only one
 that shows anything. The `ball-peel` capture leg does exactly that on the oval
-profile, publishes nine consecutive close-up frames centred on the contact - two
+profile, publishes four consecutive close-up frames chosen from the contact - two
 simulation ticks apart, so the bounce is bracketed to within one frame - and
 `tools/peel_report.mjs` prints the tumble at contact, the angle the model derives from
 it, and the position and velocity of every frame in that window, so the deflection can
