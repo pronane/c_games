@@ -134,7 +134,9 @@ def manifest_rows(speeds_from_stride=False) -> int:
                    tags=sorted(set((prev.get("tags") or []) + ["mocap", "cmu", "cmu_ext", "studio"])))
         row.setdefault("footPlantFrames", []); row.setdefault("footPlantSides", [])
         man["clips"].append(row)
-    json.dump(man, open(MANIFEST, "w"), indent=2)
+    with open(MANIFEST, "w") as f:
+        json.dump(man, f, indent=2)
+        f.write("\n")              # the bake writes one; --check compares byte for byte
     print("clip manifest: %d cx rows%s" % (len(imp["takes"]), " (speeds from stride)" if speeds_from_stride else ""))
     return 0
 
