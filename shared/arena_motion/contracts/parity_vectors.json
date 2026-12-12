@@ -24,6 +24,15 @@
       12.0
     ]
   },
+  "c_search_contract": {
+    "scale": "max(population_standard_deviation, floor)",
+    "variance_divisor": "row_count",
+    "floor_dimensions_0_to_3": 0.05,
+    "floor_dimensions_4_to_23": 0.2,
+    "distance": "sum(weight[j] * ((query[j] - row[j]) / scale[j])^2)",
+    "filter": "all specified ids must match; -1 is wildcard",
+    "tie_break": "first inserted matching row"
+  },
   "versions": {
     "c_api_version": 2,
     "c_feature_schema_version": 1,
@@ -101,7 +110,17 @@
   "search_case": {
     "row1_dim9": 3.0,
     "query_dim9": 2.8,
+    "row0_time_s": 0.125,
+    "row1_time_s": 0.625,
     "expected_match_index": 1,
+    "expected_clip_id": 1,
+    "expected_entry_time_s": 0.625,
+    "playback_elapsed_s": 0.2,
+    "playback_deadline_s": 0.4,
+    "playback_contact_s": 0.75,
+    "playback_rate_after": 1.0,
+    "playback_clip_end_s": 1.0,
+    "expected_clip_time_s": 0.6875,
     "c_miss_sentinel": -1,
     "ts_miss_sentinel": null
   },

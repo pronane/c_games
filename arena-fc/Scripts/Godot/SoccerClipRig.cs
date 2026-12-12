@@ -250,6 +250,7 @@ public sealed partial class SoccerClipRig : Node3D
     // Hypermotion-style inertialization (presentation-only).
     private readonly Dictionary<int, Transform3D> _prevBonePoses = new();
     private readonly Dictionary<int, Transform3D> _inertialPrevFramePoses = new();
+    private Dictionary<int, Transform3D> _inertialPrev2FramePoses = new();
     private readonly List<(int bone, Vector3 posOff, Quaternion rotOff, Vector3 posVel, Vector3 angVel, float halfLife)> _inertialBones = new();
     private bool _inertialActive;
     private float _inertialTime;
@@ -1421,6 +1422,11 @@ public sealed partial class SoccerClipRig : Node3D
                 or PlayerIntent.Shoot or PlayerIntent.Trap or PlayerIntent.Tackle
                 or PlayerIntent.Dive or PlayerIntent.Celebrate or PlayerIntent.Cut;
         }
+        if (p.IsKeeper && !oneShot && p.ActionTimer <= 0f)
+        {
+            string k = KeeperStance(p, speed);
+            if (k.Length > 0 && Player.HasAnimation(k)) { clip = k; motionDriven = false; }
+        }
         if (!Player.HasAnimation(clip)) { motionDriven = false; clip = SelectClip(p, speed, out oneShot); }
         if (!Player.HasAnimation(clip)) clip = "soccer_idle";
         if (!motionDriven && oneShot && _oneShotDone)
@@ -1502,16 +1508,40 @@ public sealed partial class SoccerClipRig : Node3D
                                 && _motionState!.LastIntent is PlayerIntent.Move or PlayerIntent.Sprint
                                 && Player.GetAnimation(clip).LoopMode != Animation.LoopModeEnum.None, speed, dt);
 
+        bool pr = ProbeOn && (_probeN + 1) % 15 == 0;
+        string st = pr ? $"anim={Tilt():F0}" : "";
         UpdateLean(p, dt, speed);
         UpdateFlutter(speed, dt);
         UpdateLookAt(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
         UpdateReach(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
+        if (pr) st += $" look={Tilt():F0}";
         UpdateInertialization(dt);
+        if (pr) st += $" inert={Tilt():F0}";
         _groundSpeed = speed;
         UpdateFootIk(worldPos, yaw, dt);
+        if (pr) st += $" ik={Tilt():F0}";
         LimitNeckAndHead();
+        if (pr) _probeStages = st;
+        if (ProbeOn) Probe(p, clip);
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
+    }
+
+    /// <summary>Ball position (world, metres) for this frame, set by the view before <see cref="Update"/>.</summary>
+    public System.Numerics.Vector3 BallPos;
+
+    /// <summary>Keeper stance (#758: keepers stood like outfield players, arms down, whatever the ball did).
+    /// Ball far up the pitch: relaxed; ball in his half: ready; ball within 25 m: set, knees bent and hands up,
+    /// and side-steps across his goal are a keeper's shuffle, not an outfield strafe.  "" = leave it to
+    /// the locomotion / motion matching (running out, recovering).</summary>
+    internal string KeeperStance(PlayerState p, float speed)
+    {
+        float ball = Mx.FlatDist(p.Pos, BallPos);
+        if (speed < .6f) return ball < 25f ? "soccer_mz_gk_ready" : ball < 50f ? "soccer_idle_ready" : "soccer_keeper_idle";
+        if (speed > 3f || ball > 35f) return "";
+        var vel = Mx.Norm(Mx.Flat(p.Vel));
+        var facing = Mx.Norm(Mx.Flat(p.Facing));
+        return MathF.Abs(vel.X * facing.X + vel.Z * facing.Z) < .6f ? "soccer_mz_gk_shuffle" : "";
     }
 
     /// <summary>Actions with a clip authored for exactly that action (Sprite Forge
@@ -1593,6 +1623,27 @@ public sealed partial class SoccerClipRig : Node3D
         return "soccer_strafe_r";
     }
 
+    private static readonly bool ProbeOn = System.Environment.GetEnvironmentVariable("ARENA_POSE_PROBE") == "1";
+    private int _probeN;
+    private string _probeStages = "";
+    internal float Tilt()
+    {
+        int h = Skel!.FindBone("Hips"), hd = Skel.FindBone("Head");
+        var v = (Skel.GetBoneGlobalPose(hd).Origin - Skel.GetBoneGlobalPose(h).Origin).Normalized();
+        return Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(v.Y, -1, 1)));
+    }
+    private void Probe(PlayerState p, string clip)
+    {
+        if (Skel == null || (++_probeN % 15) != 0) return;
+        int h = Skel.FindBone("Hips"), hd = Skel.FindBone("Head"), lf = Skel.FindBone("LFoot"), rf = Skel.FindBone("RFoot");
+        if (h < 0 || hd < 0) return;
+        var g = Skel.GlobalTransform;
+        Vector3 a = g * Skel.GetBoneGlobalPose(h).Origin, b = g * Skel.GetBoneGlobalPose(hd).Origin;
+        Vector3 l = g * Skel.GetBoneGlobalPose(lf).Origin, r = g * Skel.GetBoneGlobalPose(rf).Origin;
+        var v = (b - a).Normalized();
+        GD.Print($"PROBE {p.Index} {clip} tilt={Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(v.Y, -1, 1))):F0} hipY={a.Y:F2} feetGap={(l - r).Length():F2} lean={_lean:F2} roll={_roll:F2} spd={_groundSpeed:F1} act={p.Action} {_probeStages}");
+    }
+
     private void UpdateLean(PlayerState p, float dt, float speed)
     {
         if (_sceneRoot == null || dt <= 0f) return;
@@ -1623,15 +1674,17 @@ public sealed partial class SoccerClipRig : Node3D
         "upperarm_L", "lowerarm_L", "upperarm_R", "lowerarm_R"
     };
 
+    /// <summary>The bone's pose relative to its parent (what the clip writes).</summary>
+    private Transform3D LocalPose(int b)
+        => new(new Basis(Skel!.GetBonePoseRotation(b)), Skel.GetBonePosePosition(b));
+
+    /// <summary>The outgoing clip's pose: last frame's animation-only pose, the same kind of pose as the
+    /// incoming clip's and as the frame before it (for velocity), so look-at, reach and IK layers - applied
+    /// on top every frame anyway - never read as a pose jump or a bone velocity.</summary>
     private void CaptureInertialOldPoses()
     {
         _prevBonePoses.Clear();
-        if (Skel == null) return;
-        foreach (var name in InertialBoneNames)
-        {
-            int b = FindBoneLoose(Skel, name);
-            if (b >= 0) _prevBonePoses[b] = Skel.GetBoneGlobalPose(b);
-        }
+        foreach (var kv in _inertialPrevFramePoses) _prevBonePoses[kv.Key] = kv.Value;
     }
 
     private void CaptureInertialTransition()
@@ -1646,7 +1699,7 @@ public sealed partial class SoccerClipRig : Node3D
         {
             int b = kv.Key;
             var oldTx = kv.Value;
-            var newTx = Skel.GetBoneGlobalPose(b);
+            var newTx = LocalPose(b);
             Vector3 posOff = oldTx.Origin - newTx.Origin;
             float rawPositionDiscontinuity = posOff.Length();
             if (posOff.Length() > .12f) posOff = posOff.Normalized() * .12f;
@@ -1661,7 +1714,7 @@ public sealed partial class SoccerClipRig : Node3D
             // Velocity-aware capture: estimate old bone velocity from previous frame.
             Vector3 posVel = Vector3.Zero;
             Vector3 angVel = Vector3.Zero;
-            if (_inertialPrevFramePoses.TryGetValue(b, out var prevTx))
+            if (_inertialPrev2FramePoses.TryGetValue(b, out var prevTx))
             {
                 posVel = (oldTx.Origin - prevTx.Origin) / dt;
                 Quaternion prevRot = prevTx.Basis.GetRotationQuaternion();
@@ -1714,18 +1767,12 @@ public sealed partial class SoccerClipRig : Node3D
             if (ib.posOff.Length() > 0.0008f || ib.posVel.Length() > 0.001f || ib.angVel.Length() > 0.01f || Mathf.Abs(ib.rotOff.W) < 0.9995f)
             {
                 any = true;
-                // Apply a rotation delta in parent-local space. Independent global
-                // translations on connected bones detach joints and stretch the
-                // skinned mesh. Only the root may receive a positional offset.
-                int parent = Skel.GetBoneParent(ib.bone);
-                Basis parentBasis = parent >= 0 ? Skel.GetBoneGlobalPose(parent).Basis : Basis.Identity;
-                Quaternion parentRotation = parentBasis.Orthonormalized().GetRotationQuaternion().Normalized();
-                Quaternion localOffset = (parentRotation.Inverse() * ib.rotOff * parentRotation).Normalized();
-                Skel.SetBonePoseRotation(ib.bone,
-                    (localOffset * Skel.GetBonePoseRotation(ib.bone)).Normalized());
-                if (parent < 0)
-                    Skel.SetBonePosePosition(ib.bone,
-                        Skel.GetBonePosePosition(ib.bone) + parentBasis.Inverse() * ib.posOff);
+                // Offsets are parent-relative (local), so a spine bone's offset is not stacked on top of the
+                // hips' again: global offsets applied per bone added up down the chain (hips + spine + neck +
+                // head, each up to 0.8 rad) and folded players in half on clip changes (owner report 7 Dec).
+                Skel.SetBonePoseRotation(ib.bone, (ib.rotOff * Skel.GetBonePoseRotation(ib.bone)).Normalized());
+                if (Skel.GetBoneParent(ib.bone) < 0)
+                    Skel.SetBonePosePosition(ib.bone, Skel.GetBonePosePosition(ib.bone) + ib.posOff);
             }
         }
         float energy = 0f;
@@ -1743,11 +1790,12 @@ public sealed partial class SoccerClipRig : Node3D
     {
         if (Skel == null) return;
         _inertialPrevDt = Mathf.Max(0.0001f, dt);
+        _inertialPrev2FramePoses = new Dictionary<int, Transform3D>(_inertialPrevFramePoses);
         _inertialPrevFramePoses.Clear();
         foreach (var name in InertialBoneNames)
         {
             int b = FindBoneLoose(Skel, name);
-            if (b >= 0) _inertialPrevFramePoses[b] = Skel.GetBoneGlobalPose(b);
+            if (b >= 0) _inertialPrevFramePoses[b] = LocalPose(b);
         }
     }
 

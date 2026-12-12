@@ -110,6 +110,17 @@ body {
   min-height: 11px;
 }
 
+#simDebug {
+  font-size: 9px;
+  letter-spacing: 0.4px;
+  color: #ffb020;
+  min-height: 0;
+}
+
+#simDebug:empty {
+  display: none;
+}
+
 #callout {
   position: absolute;
   top: 22%;

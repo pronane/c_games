@@ -336,6 +336,11 @@ typedef struct GameState {
     int player_points[2][GAME_TEAM_SIZE];
     void (*on_release)(struct GameState *game, int team, int player, int action, void *user);
     void *user;
+    /* #822 fixed-step diagnostics. Not part of game_state_hash. See shared/sports_core/FIXED_STEP.md. */
+    int sim_paused;
+    int sim_dropped_steps;
+    int sim_last_dropped_steps;
+    float sim_dropped_seconds;
 } GameState;
 
 HurlingRoleProfile game_role_profile(int player_index);

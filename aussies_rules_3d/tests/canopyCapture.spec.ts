@@ -22,10 +22,8 @@ it('reports unavailable action region rather than projecting through near plane'
   expect(()=>createCanopyCapture(new Group())).toThrow('Missing');
 });
 it('initializes from the real stadium through GLTFLoader name sanitization',async()=>{
-  const { readFileSync }=await import('node:fs');
-  const { GLTFLoader }=await import('three/addons/loaders/GLTFLoader.js');
-  const bytes=readFileSync('public/assets/stadium.glb');
-  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  const { loadStadiumGeometry }=await import('./stadiumGeometry');
+  const gltf=await loadStadiumGeometry();
   const names: string[]=[];gltf.scene.traverse(obj=>{if(obj.userData.name?.startsWith('BenchCanopy.'))names.push(obj.name);});
   expect(names).toHaveLength(2);expect(names.every(name=>!name.includes('.'))).toBe(true);
   const measure=createCanopyCapture(gltf.scene);

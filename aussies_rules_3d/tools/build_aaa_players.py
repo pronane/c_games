@@ -36,6 +36,7 @@ from sforge import haircards as HC
 from sforge import lookbuild as LB
 from sforge import lookmaps as LM
 from sforge import lookprops as LP
+from sforge import photoscan as PS
 from sforge import skinlod as SL
 from sforge import tailor as T
 from sforge.glbpack import _acc_bytes, read_glb
@@ -510,10 +511,16 @@ def tailor_athletic(parts: dict[str, T.Part], bones: dict, jnames: list[str], sp
     if sport == "afl":
         tailored = T.tailor(src_map, bones, garments=specs, joint_names=jnames, log=lambda m: None)
     else:
+        from scipy.spatial import cKDTree
         tailored = {}
         for g in specs:
             tuck = float(np.percentile(src_map[g.tuck_into].V[:, 1], 99)) - 0.022 if g.tuck_into else None
             p = T.cut_garment(src_map[g.source], g, tuck, src_map["body"])
+            # carry the skin-tight source's MakeHuman-layout UVs onto the cut cloth: the raylib
+            # runtime samples kit_*.png + kit_normal/kit_rough_ao with these coordinates (#690)
+            src_g = src_map[g.source]
+            _, ii = cKDTree(src_g.V).query(p.V)
+            p.UV = np.asarray(src_g.UV, float)[ii]
             tailored[g.name] = p
     tailored["jersey"] = add_ribbed_collar_trim(tailored["jersey"], ease_collar=0.0022)
 
@@ -643,17 +650,21 @@ def build_aaa_skins(body_part: T.Part, head_j: tuple[int, ...], out_dir: Path) -
     uvm, _ = LM.raster(np.c_[body_part.UV[:, 0] * S, body_part.UV[:, 1] * S], body_part.F, (S, S))
     beard_masks = _beard_uv_masks(body_part, S)
 
-    pore_h = LM.pore_height((S, S), seed=77, density=1.0 / 180.0, r=(1.3, 2.2))
+    # photogrammetry-grade micro-structure (sforge.photoscan, v12): polygonal micro-plates with
+    # pores at plate junctions, oriented micro-wrinkle runs, cavity AO and sebum-aware roughness
+    scan = PS.skin_scan((S, S), seed=77, plate_px=7.0, wrinkle_wavelength=22.0)
     feather_edge = LM.edge_feather(uvm, 6)
-    pore_nrm = LM.height_to_normal(pore_h * np.where(head_m, 0.30, 0.65) * feather_edge, 1.1)
-    shared_nrm = LM.blend_normals(m_nrm, pore_nrm)
+    region_w = np.where(head_m, 0.35, 0.70) * feather_edge
+    scan_nrm = LM.height_to_normal(scan["height"] * region_w, 1.35)
+    shared_nrm = LM.blend_normals(m_nrm, scan_nrm)
 
-    rough = np.clip(0.62 + (m_rgh - 0.5) * 0.24, 0.54, 0.74)
+    cav = scan["cavity"] * feather_edge
+    rough = np.clip(scan["rough"] + (m_rgh - 0.5) * 0.20, 0.48, 0.78)
     yy, xx = np.mgrid[0:S, 0:S]
     u, v = xx / float(S), yy / float(S)
     tzone = np.exp(-(((u - 0.885) / 0.055) ** 2 + ((v - 0.50) / 0.045) ** 2))
-    rough = np.clip(rough - 0.05 * tzone, 0.52, 0.74)
-    ao = np.clip(1.0 + pore_h * 0.05, 0.88, 1.0)
+    rough = np.clip(rough - 0.05 * tzone, 0.46, 0.78)
+    ao = np.clip(1.0 - 0.22 * cav, 0.80, 1.0)
     shared_orm = np.stack([ao, rough, np.zeros_like(rough)], -1)
 
     shared_nrm_p = out_dir / "skin_shared_normal.png"
@@ -667,11 +678,19 @@ def build_aaa_skins(body_part: T.Part, head_j: tuple[int, ...], out_dir: Path) -
         "_shared_normal": shared_nrm_p.read_bytes(),
         "_shared_orm": shared_orm_p.read_bytes(),
     }
+    body_only = np.where(head_m, 0.0, 1.0) * feather_edge
+    shade = 1.0 - 0.28 * cav * region_w                      # scanner-baked crevice darkening
     for i, spec in enumerate(IDENTITY_SPEC):
         ident = f"v{i}"
         tone = np.array(spec["tone"], np.float32)
         tone_lin = np.power(np.clip(tone, 0.05, 1.4), 2.1)
         alb_lin = m_lin * tone_lin[None, None, :]
+        # scanned-skin life per identity: hemoglobin mottle, crevice shading, faint lentigines
+        mottle = PS.hemoglobin_mottle((S, S), seed=900 + i, strength=0.05)
+        alb_lin = alb_lin * (1.0 + (mottle - 1.0) * region_w[..., None]) * shade[..., None]
+        if float(tone.sum()) > 2.55:                         # freckles read only on lighter tones
+            fr = PS.freckles((S, S), seed=1200 + i, density=1 / 3200.0, strength=0.30)
+            alb_lin = alb_lin * (1.0 - (1.0 - fr) * body_only)[..., None]
         alb_lin, _ = _paint_groomed_beard(alb_lin, shared_nrm, spec["beard"], spec["hair_col"], beard_masks, seed=500 + i)
 
         alb_srgb = LM.lin_to_srgb(alb_lin)
@@ -804,6 +823,30 @@ def build_kit_boot_images(work_dir: Path, sample_parts: dict[str, T.Part]) -> tu
         sizes={"jersey": 1024, "shorts": 1024, "socks": 1024, "boots": 1024},
         log=lambda m: print(" ", m),
     )
+
+    # photogrammetry cloth (sforge.photoscan): thread-level weave blended into each garment's
+    # normal / roughness / detail - knit jersey, twill shorts, ribbed socks (boots keep Meshy scans)
+    for g, (kind, tp) in {"jersey": ("knit", 5.0), "shorts": ("twill", 6.0), "socks": ("rib", 7.0)}.items():
+        gm = kit_meta["garments"].get(g)
+        if not gm:
+            continue
+        files = gm["files"]
+        n_p = kit_dir / files["normal"]
+        n_arr = LM.decode_normal(np.asarray(Image.open(n_p).convert("RGB"), np.float32) / 255.0)
+        fs = PS.fabric_scan((n_arr.shape[1], n_arr.shape[0]), seed=400 + len(g), kind=kind, thread_px=tp)
+        weave_nrm = LM.height_to_normal(fs["height"] * 0.55, 1.0)
+        Image.fromarray((np.clip(LM.encode_normal(LM.blend_normals(n_arr, weave_nrm)), 0, 1) * 255 + 0.5)
+                        .astype(np.uint8)).save(n_p, optimize=True)
+        o_p = kit_dir / files["orm"]
+        o_arr = np.asarray(Image.open(o_p).convert("RGB"), np.float32) / 255.0
+        o_arr[..., 1] = np.clip(o_arr[..., 1] + fs["rough_delta"], 0.25, 0.95)
+        o_arr[..., 0] = np.clip(o_arr[..., 0] - 0.10 * np.clip(-fs["height"], 0, 1), 0.75, 1.0)
+        Image.fromarray((o_arr * 255 + 0.5).astype(np.uint8)).save(o_p, optimize=True)
+        d_p = kit_dir / files["detail"]
+        d_arr = np.asarray(Image.open(d_p).convert("L"), np.float32) / 255.0
+        d_arr = np.clip(d_arr * (1.0 + fs["height"] * 0.10), 0.0, 1.0)
+        Image.fromarray((d_arr * 255 + 0.5).astype(np.uint8), "L").save(d_p, optimize=True)
+        print(f"  fabric scan {g}: {kind} thread={tp}px")
 
     boot_base = Image.open(MESHY_BOOT / "base_color.png").convert("RGB")
     boot_rect = LM.garment_rect("boots")
@@ -953,6 +996,7 @@ def build(sport: str, src_glb: Path, out_glb: Path, work_dir: Path) -> None:
         nm = im.get("name", "")
         if nm.startswith("skin_v") and nm in [f"skin_v{i}" for i in range(9)]:
             return skin_meta[nm.replace("skin_", "")]["albedo"]
+
         if nm.startswith("eyelashes_"):
             return fix_alpha_bleed_rgba(raw, tint=(0.18, 0.14, 0.12), soften_alpha=0.90)
         if nm.startswith("eyebrows_"):

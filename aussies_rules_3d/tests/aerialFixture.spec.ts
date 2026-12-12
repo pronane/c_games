@@ -16,8 +16,14 @@ for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture},
   };
   const a=run();expect(a).toEqual(run());
   if(fixture==='aerial-contest') {
-    expect(a.events.find(e=>e.type==='mark')?.tick).toBe(123);
-    expect(a.samples.filter(s=>s.tick<123).every(s=>s.ball.holderId===null)).toBe(true);
+    // #781 S5 decided (2026-11-29): the AI aims at the ball's true drop point, so
+    // the contest moves a few ticks later than the tick 123 the drag-fudged
+    // prediction produced (127 for seed 42, 125 for the other) and the players are
+    // placed where the ball actually crosses catching height, not short of it.
+    // The mark survives, which is the point of the fixture.
+    const mark=a.events.find(e=>e.type==='mark');
+    expect(mark?.tick).toBe(seed===42?127:125);
+    expect(a.samples.filter(s=>s.tick<mark!.tick).every(s=>s.ball.holderId===null)).toBe(true);
   }
   if(fixture==='aerial-ground') {
     expect(a.samples.some(s=>s.ball.bounced)).toBe(true);

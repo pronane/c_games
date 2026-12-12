@@ -47,19 +47,30 @@ jobs:
           { git rev-parse HEAD; cc --version; node --version; } > "$TRACE_DIR/build.txt"
           python3 shared/arena_motion/budget_audit.py --json > "$TRACE_DIR/budget_audit.json"
           bash docs/architecture/baselines/gaelic_trace.sh
+          # #781 S2: the same scenarios played with each candidate ball, so the
+          # drag/bounce decision is reviewed from numbers and a chart rather than
+          # from a description of them.
+          python3 docs/architecture/baselines/test_ball_ab.py
+          bash docs/architecture/baselines/gaelic_ball_ab.sh "$TRACE_DIR/ball-ab"
           make -C Hurling_3d CC=gcc test
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
+          make -C Gaelic_Football_3d CC=gcc core-tests
+          make -C Gaelic_Football_3d CC=gcc fixed-step-tests
       - working-directory: aussies_rules_3d
         run: |
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
-          npm test -- tests/deterministicBaseline.spec.ts
+          npm test -- tests/deterministicBaseline.spec.ts tests/fixedStepConformance.spec.ts
       - uses: actions/upload-artifact@v4
         with:
           name: sports-baseline-traces
           path: ${{ runner.temp }}/sports-traces
+      - name: Check Python ctypes and C motion fixture parity
+        run: python3 shared/arena_motion/tests/test_python_parity.py
       - name: Check native and TypeScript motion contract subset
         run: |
           cc -std=c99 -Wall -Wextra -Werror -Ishared/arena_motion \
             shared/arena_motion/tests/contract_probe.c shared/arena_motion/arena_motion.c -lm -o "$RUNNER_TEMP/motion-contract"
+          # The recorded goldens, not just C-vs-TS agreement: both ports could be wrong together.
+          python3 shared/arena_motion/tests/test_parity_vectors.py "$RUNNER_TEMP/motion-contract"
           cd aussies_rules_3d
           MOTION_CONTRACT_PROBE="$RUNNER_TEMP/motion-contract" npm test -- tests/motionParity.spec.ts

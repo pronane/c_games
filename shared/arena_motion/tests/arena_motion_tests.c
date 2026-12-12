@@ -56,6 +56,41 @@ static void matching(void)
     r.action = AM_ANY; assert(!am_add(&db, &r));
 }
 
+static int match_clip(const AMRow *row, void *context)
+{
+    return row->clip == *(const int *)context;
+}
+
+/* Verify the documented lifecycle and borrowed-predicate behavior. */
+static void database_contract(void)
+{
+    AMRow row = {0}; AMQuery query; int clip = 7;
+    float old_scale;
+    am_init(NULL); am_query_init(NULL);
+    am_init(&db);
+    assert(!am_finalize(&db));
+    row.clip = clip;
+    assert(am_add(&db, &row));
+    row.clip = 9; /* add copied the caller's row */
+    assert(am_finalize(&db));
+    am_query_init(&query);
+    assert(query.clip == AM_ANY && query.category == AM_ANY &&
+           query.ball == AM_ANY && query.action == AM_ANY);
+    assert(am_search_if(&db, &query, match_clip, &clip) == 0);
+    clip = 9;
+    assert(am_search_if(&db, &query, match_clip, &clip) == -1);
+    assert(am_search_if(&db, &query, NULL, NULL) == 0);
+    row.feature[0] = NAN;
+    assert(!am_add(&db, &row));
+    assert(db.count == 1 && db.ready && db.rows[0].clip == 7);
+    old_scale = db.scale[0];
+    db.weight[1] = -1;
+    assert(!am_finalize(&db));
+    assert(!db.ready && db.scale[0] == old_scale);
+    am_init(&db);
+    assert(db.count == 0 && !db.ready);
+}
+
 static void timing(void)
 {
     float t = -1;
@@ -68,6 +103,13 @@ static void timing(void)
     assert(!am_action_time(0, 0, .1f, .5f, 1, 1, &t));
     assert(!am_action_time(0, 1, .6f, .5f, 1, 1, &t));
     assert(!am_action_time(0, 1, .1f, .5f, 1, .4f, &t));
+    t = 42;
+    assert(!am_action_time(-1, 1, 0, .5f, 1, 1, &t) && t == 42);
+    assert(!am_action_time(0, 1, 0, .5f, -1, 1, &t) && t == 42);
+    assert(!am_action_time(0, 1, 0, NAN, 1, 1, &t) && t == 42);
+    assert(am_action_time(1, 1, .5f, .5f, 0, 1, &t) && t == .5f);
+    assert(am_action_time(10, 1, .5f, .5f, 0, 1, &t) && t == .5f);
+    assert(!am_action_time(0, 1, 0, .5f, 1, 1, NULL));
 }
 static void smoothing(void)
 {
@@ -229,6 +271,9 @@ static void action_step_events(void)
     assert(am_action_step_events(.8f,1.f,.9f,.95f,&flags) && flags == (AM_STEP_EVENT | AM_STEP_END));
     assert(am_action_step_events(.9f,.95f,.9f,.95f,&flags) && flags == AM_STEP_END);
     assert(am_action_step_events(.95f,1.f,.9f,.95f,&flags) && flags == 0);
+    assert(am_action_step_events(0,1,0,1,&flags) && flags == AM_STEP_END);
+    assert(am_action_step_events(0,1,1,1,&flags) && flags == (AM_STEP_EVENT | AM_STEP_END));
+    assert(am_action_step_events(.5f,.5f,.5f,1,&flags) && flags == 0);
     flags = 42;
     assert(!am_action_step_events(1,0,.9f,.95f,&flags) && flags == 42);
     assert(!am_action_step_events(0,1,NAN,.95f,&flags) && flags == 42);
@@ -287,6 +332,8 @@ static void database_stats_and_versioning(void)
            st.min_scale > 0.0f && st.max_scale >= st.min_scale &&
            st.memory_bytes == sizeof(*d));
     assert(!am_database_stats(NULL, &st) && !am_database_stats(d, NULL));
+    st.count = -10; d->scale[1] = NAN;
+    assert(!am_database_stats(d, &st) && st.count == 1 && st.api_version == AM_API_VERSION);
     free(d);
 }
 
@@ -327,6 +374,19 @@ static void inertialisation_transitions(void)
     assert(!am_inertial_advance(&s30, 1, -0.01f, 0.1f, &v30));
     assert(!am_inertial_advance(&s30, 1, 0.01f, 0.0f, &v30));
     assert(!am_inertial_quat_advance(&q, q_dst, NAN, 0.1f, q_out));
+
+    /* Documented reset and failure semantics, not a blanket finiteness claim. */
+    s30.active = 1; s30.offset = NAN; s30.velocity = 1; v30 = 42;
+    assert(am_inertial_advance(&s30, 3, .1f, .1f, &v30));
+    assert(v30 == 3 && !s30.active && s30.offset == 0 && s30.velocity == 0);
+    v30 = 42;
+    assert(!am_inertial_advance(&s30, 3, -1, .1f, &v30) && v30 == 42);
+    {
+        AMInertialQuat partial = {{9, 9, 9}, 9, 9, 0};
+        float invalid_velocity[3] = {NAN, 0, 0};
+        assert(!am_inertial_quat_start(&partial, q_src, q_dst, invalid_velocity));
+        assert(partial.angle != 9 && partial.angular_velocity == 9 && !partial.active);
+    }
 }
 
 static void two_bone_ik_math(void)
@@ -384,8 +444,17 @@ static void paired_interaction_and_lod(void)
     assert(near(pos[0], 10.0f) && near(pos[2], 19.45f) && near(yaw, 3.1415926f));
 
     pair.partner_ready = 0;
-    assert(!am_paired_sync_eval(&pair, 1.40f, &phase, &in_contact) && in_contact == 0);
+    phase = 7; in_contact = 7;
+    assert(!am_paired_sync_eval(&pair, 1.40f, &phase, &in_contact) && phase == 0 && in_contact == 0);
+    phase = 7; in_contact = 7;
+    assert(!am_paired_sync_eval(NULL, 1.40f, &phase, &in_contact) && phase == 7 && in_contact == 7);
+    pos[0] = pos[1] = pos[2] = yaw = 7;
+    assert(!am_paired_participant_pose(&pair, offset, 0, pos, &yaw));
+    assert(pos[0] == 7 && pos[1] == 7 && pos[2] == 7 && yaw == 7);
 
+    am_lod_config_default(NULL);
+    assert(am_lod_select(NULL, AM_LOD_REDUCED, 10, 1, 0) == AM_LOD_FULL);
+    assert(am_lod_select(NULL, AM_LOD_FULL, NAN, 1, 0) == AM_LOD_CULLED);
     am_lod_config_default(&cfg);
     t = am_lod_select(&cfg, AM_LOD_FULL, 24.0f, 1, 2);
     assert(t == AM_LOD_FULL); /* hysteresis keeps FULL until 26m */
@@ -433,6 +502,26 @@ static void clip_trajectory_extraction(void)
     assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 1, 0, 30.0f, 0, &authored));
     assert(!am_extract_root_trajectory(traj, ip_x, ip_z, NULL, 4, 0, 0.0f, 0, &authored));
     assert(!am_build_clip_features(full, foot, ip_x, ip_z, NULL, 4, 0, 30.0f, 0, -0.1f, &authored));
+
+    /* Large but finite sampling rates can lose cycle remainder precision.
+     * Fail safely, without touching outputs, rather than indexing outside x/z. */
+    {
+        float x[4] = {0, 1, 2, 3}, z[4] = {0, 0, 0, 0};
+        int failures = 0;
+        for (i = 1; i < 128; ++i) {
+            int j, ok;
+            float fps = ldexpf(1.234567f, i);
+            for (j = 0; j < 15; ++j) traj[j] = 17;
+            authored = 23;
+            ok = am_extract_root_trajectory(traj, x, z, NULL, 4, 0, fps, 1, &authored);
+            if (!ok) {
+                ++failures;
+                assert(authored == 23);
+                for (j = 0; j < 15; ++j) assert(traj[j] == 17);
+            }
+        }
+        assert(failures > 0);
+    }
 }
 
-int main(void) { action_step_events(); features(); matching(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }
+int main(void) { action_step_events(); features(); matching(); database_contract(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }

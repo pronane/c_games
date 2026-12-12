@@ -1,0 +1,8 @@
+{
+ "preview": {
+  "prompt": "A pair of modern outfield Gaelic football gloves, left and right side by side, palms facing up: thin tight-fitting athletic gloves with full fingers, textured silicone grip pattern on the palms and fingers, a short elasticated wrist cuff with a hook-and-loop strap, slim fit for catching and fist-passing the ball. Clean simple sports gloves, plain, no text, no markings."
+ },
+ "refine": {
+  "texture_prompt": "Thin athletic gloves: white stretch fabric backs with fine knit texture and stitched seams, palms and fingers covered in a light grey tacky silicone grip pattern of small raised dots, black elastic wrist cuff with a hook-and-loop strap. Plain, no text, no markings."
+ }
+}

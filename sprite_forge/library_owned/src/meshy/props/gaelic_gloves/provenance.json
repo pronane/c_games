@@ -1,0 +1,116 @@
+{
+ "prop": "gaelic_gloves",
+ "issue": "#725",
+ "binds_to": [
+  "hand_l",
+  "hand_r"
+ ],
+ "task_id": "01a2669e-9643-75cb-812e-9921bc47c7e1",
+ "consumed_credits": 30,
+ "prompt": "A pair of modern outfield Gaelic football gloves, left and right side by side, palms facing up: thin tight-fitting athletic gloves with full fingers, textured silicone grip pattern on the palms and fingers, a short elasticated wrist cuff with a hook-and-loop strap, slim fit for catching and fist-passing the ball. Clean simple sports gloves, plain, no text, no markings.",
+ "texture_prompt": "Thin athletic gloves: white stretch fabric backs with fine knit texture and stitched seams, palms and fingers covered in a light grey tacky silicone grip pattern of small raised dots, black elastic wrist cuff with a hook-and-loop strap. Plain, no text, no markings.",
+ "files": {
+  "model": "model.glb",
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "scale": null,
+ "source_provenance_sha256": "b1d10d816c7b5fad0df1354ec44dbbc15e298a161944a1f6b48a06c680dfb065",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Text to 3D on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+ },
+ "source": {
+  "item": "gaelic_gloves",
+  "issue": "#725",
+  "category": "prop",
+  "dir": "props/gaelic_gloves",
+  "binds_to": [
+   "hand_l",
+   "hand_r"
+  ],
+  "tasks": [
+   {
+    "step": "preview",
+    "tool": "meshy_text_to_3d",
+    "model": "latest (meshy-7.1)",
+    "task_id": "01a2669d-160e-7753-ba5a-5b91872cab27",
+    "params": {
+     "should_remesh": true,
+     "topology": "triangle",
+     "target_polycount": 8000,
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "prompt": "A pair of modern outfield Gaelic football gloves, left and right side by side, palms facing up: thin tight-fitting athletic gloves with full fingers, textured silicone grip pattern on the palms and fingers, a short elasticated wrist cuff with a hook-and-loop strap, slim fit for catching and fist-passing the ball. Clean simple sports gloves, plain, no text, no markings.",
+    "credits": 20
+   },
+   {
+    "step": "refine",
+    "tool": "meshy_text_to_3d_refine",
+    "model": "inherits preview (meshy-7.1)",
+    "task_id": "01a2669e-9643-75cb-812e-9921bc47c7e1",
+    "params": {
+     "enable_pbr": true,
+     "texture_resolution": "2k"
+    },
+    "texture_prompt": "Thin athletic gloves: white stretch fabric backs with fine knit texture and stitched seams, palms and fingers covered in a light grey tacky silicone grip pattern of small raised dots, black elastic wrist cuff with a hook-and-loop strap. Plain, no text, no markings.",
+    "credits": 10
+   }
+  ],
+  "credits": 30,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/props/gaelic_gloves/preview.png",
+  "notes": "",
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/props/gaelic_gloves/model.glb",
+    "bytes": 10482540,
+    "sha256": "435c358c772dc3e4016440778164ebbc2e7dfaf2c1c568753bab00e6980c6e5f"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/gaelic_gloves/preview.png",
+    "bytes": 207305,
+    "sha256": "89aed48dc2d4fd0f6d3ff450b136e5c4165887de91505e258aeb470fe8aaf2c1"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/gaelic_gloves/model_textures/base_color.png",
+    "bytes": 6374405,
+    "sha256": "9d95ebaadda70f7e4774b258c01232dec102d06bf0881e2ba185aec1f2caff0e"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/gaelic_gloves/model_textures/metallic.png",
+    "bytes": 26740,
+    "sha256": "f63c23122b6cd4958e47c6bbfd9794e7d843a0a38e605cc58f5b1e7b13532e40"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/gaelic_gloves/model_textures/normal.png",
+    "bytes": 6312848,
+    "sha256": "840b86f1ce380d4688eb7ef7ab6c2e6e942381ec8b686354ca4eb687bf0588d0"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/gaelic_gloves/model_textures/roughness.png",
+    "bytes": 1167207,
+    "sha256": "18bd0d72584fac8985fafc0dd7b17ea38f75a396e1a676b607db5e769b3a6a1d"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ }
+}

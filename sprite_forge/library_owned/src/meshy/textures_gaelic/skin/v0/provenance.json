@@ -1,0 +1,142 @@
+{
+ "part": "skin",
+ "identity": "v0",
+ "issue": "#725",
+ "task_id": "01a2669d-b554-73d7-939f-c1c7d9736c3b",
+ "consumed_credits": 15,
+ "prompt": "Realistic athletic human skin for a generic adult: fine pores, subtle creases over the knees, elbows and knuckles, faint veins on the forearms, natural even fair tone, no tattoos, no body hair, no clothing, no makeup, no scars.",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "source_resolution": "8k",
+ "tiers": {
+  "broadcast": {
+   "px": 4096,
+   "path": "."
+  },
+  "laptop": {
+   "px": 2048,
+   "path": "laptop"
+  }
+ },
+ "maps": {
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "source_sha256": {
+  "base_color": "f77084bffe4da43541cac89f8a7c5d69750940c2f3e4645cd7c9ee5944c1a506",
+  "normal": "bf86c841f224710fbdf72ee900e8e8068c9362c2eace2e4b47b7fc2d062ef8b7",
+  "roughness": "71555b62e07dde43dacb20bb8b2f877f6bdf0bcd81d057f00683205550ab261d",
+  "metallic": "620abf3119f2634459246c2ad529b04efde6abc7346cd783201aa9ff493e621b"
+ },
+ "source_provenance_sha256": "637b418cba0433a2a4cfb6fcf1c96abcb07cee73a7824004e964a503f37d6e31",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own Gaelic mesh. Broadcast is 4K and laptop is 2K, from the 8K source whose sha256 is recorded here. Soccer textures are a different directory."
+ },
+ "source": {
+  "item": "retexture_skin",
+  "issue": "#725",
+  "category": "texture_8k",
+  "dir": "textures_8k/skin",
+  "input_mesh": {
+   "mesh": "v0_body",
+   "triangles": 21184,
+   "verts": 11507,
+   "glb_bytes": 623584,
+   "datauri_bytes": 831485,
+   "sha256": "1bc4b52baccbb198368fbbe40f0ce58caabfc57f15c00afec84885386db75141"
+  },
+  "tasks": [
+   {
+    "step": "retexture",
+    "tool": "meshy_retexture",
+    "model": "latest (meshy-7)",
+    "task_id": "01a2669d-b554-73d7-939f-c1c7d9736c3b",
+    "params": {
+     "texture_resolution": "8k",
+     "enable_pbr": true,
+     "enable_original_uv": true,
+     "model_url": "GLB data URI of _input_parts/skin.glb"
+    },
+    "prompt": "Realistic athletic human skin for a generic adult: fine pores, subtle creases over the knees, elbows and knuckles, faint veins on the forearms, natural even fair tone, no tattoos, no body hair, no clothing, no makeup, no scars.",
+    "credits": 15
+   }
+  ],
+  "credits": 15,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/textures_8k/skin/preview_base_color.png",
+  "maps": {
+   "base_color": "8192x8192",
+   "normal": "4096",
+   "roughness": "4096",
+   "metallic": "4096"
+  },
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/textures_8k/skin/model.glb",
+    "bytes": 20788384,
+    "sha256": "06a583ed24adca3e342780e87d821f2e9cb24158f2e1463709c9a21406c90baf"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/skin/preview_base_color.png",
+    "bytes": 228455,
+    "sha256": "9fb43c33fef3f67288138ed488c739a9735fbe06d6e9908000379b9bb777e249"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/skin/model_textures/base_color.png",
+    "bytes": 31280864,
+    "sha256": "f77084bffe4da43541cac89f8a7c5d69750940c2f3e4645cd7c9ee5944c1a506"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/skin/model_textures/metallic.png",
+    "bytes": 734102,
+    "sha256": "620abf3119f2634459246c2ad529b04efde6abc7346cd783201aa9ff493e621b"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/skin/model_textures/normal.png",
+    "bytes": 6384671,
+    "sha256": "bf86c841f224710fbdf72ee900e8e8068c9362c2eace2e4b47b7fc2d062ef8b7"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/skin/model_textures/roughness.png",
+    "bytes": 1911220,
+    "sha256": "71555b62e07dde43dacb20bb8b2f877f6bdf0bcd81d057f00683205550ab261d"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ },
+ "skin": {
+  "below_neck_only": true,
+  "keep": [
+   "normal",
+   "roughness"
+  ],
+  "neck_cut_y": 1.4102,
+  "head_vertices": 4787,
+  "head_triangles": 9176,
+  "masked_maps": [
+   "base_color",
+   "metallic"
+  ],
+  "base_fill": [
+   213,
+   147,
+   110
+  ]
+ }
+}

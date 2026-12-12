@@ -14,7 +14,15 @@
  */
 
 #define SPORTS_CONTRACTS_VERSION 1u
+
+/*
+ * Fixed-step clock shared by Gaelic Football 3D, Hurling 3D and Aussie Rules 3D (#822).
+ * The full overload, pause and render-rate rules are in FIXED_STEP.md.
+ * Arena FC is a separate sim and does not use this clock.
+ */
+#define SPORTS_FIXED_HZ 60
 #define SPORTS_FIXED_DT (1.0f / 60.0f)
+#define SPORTS_MAX_CATCHUP_STEPS 4
 
 typedef enum SportsSportId {
     SPORTS_ID_GAELIC_FOOTBALL = 1,
