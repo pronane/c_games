@@ -556,6 +556,50 @@ candidate is covered by the same three-way gate as everything else, and
 `sliotar_drag_and_spin` now derives its coefficients from
 `sports_ball_shape_hurling()` rather than an inline copy of the numbers.
 
+### What the games draw, and what it must measure (#694)
+
+The physics here describes a ball. Two GLBs draw it, and until this section existed
+nothing in the repository read either one: the AFL Sherrin could have been replaced by
+a sphere — which is exactly the bug that opened #694 — and every test would still have
+passed, because the shape lived in a mesh nobody measured and a scale constant in
+`aussies_rules_3d/src/main.ts`.
+
+`shared/sports_capture/ball_assets.py` reads both shipped GLBs with no dependencies and
+checks the drawn ball against the simulated one. It measures the **body primitive** —
+the largest by bounding volume — so a seam band standing proud of the leather is a
+surface feature and not a fourth dimension of the ball. Measured today:
+
+| | drawn | profile | source of the profile |
+|---|---|---|---|
+| AFL Sherrin, long axis | 0.2755 m | 0.2800 m | `params/ball_aussie_oval.txt`, `radius` x `axis_ratio` |
+| AFL Sherrin, minor axis | 0.1672 m | 0.1750 m | `params/ball_aussie_oval.txt`, `radius` |
+| AFL Sherrin, long:short | 1.648 | 1.600 | `axis_ratio` |
+| Gaelic ball, diameter | 0.2200 m | 0.2200 m | `GAME_BALL_REST` in `Gaelic_Football_3d/src/game.h` |
+| Gaelic ball, bounding ratio | 1.000 | 1.05 or under | it must be a sphere |
+
+The drawn Sherrin is 1.6% short of the profile's length and 4.5% small across the minor
+axis: the GLB is modelled independently and brought to world size by the render scale
+in `aussies_rules_3d/src/render/ballRender.json`, which is why that number and the
+runtime leather colour live in data — the contract reads the same file the game does,
+so the two cannot drift apart quietly.
+
+Three further checks make "distinct" testable rather than a claim: the oval's ratio
+must be 1.35 or more, the round ball's 1.05 or less, and the two must stay 0.40 apart;
+and each ball must be more than one flat colour — an accent material that differs from
+the body by 0.20 in some channel, or a texture. The Sherrin's bands stand 1.16x proud
+of the leather, the laces 1.05x, and the Gaelic ball carries a panel texture.
+
+`python3 shared/sports_capture/ball_assets.py` prints the table and exits non-zero on
+any violation; `sports-ball-parity.yml` runs it with its tests, and the tests include
+the negative cases — a sphere offered as the Sherrin, the Sherrin offered as the Gaelic
+ball, and a ball drawn at twice its size all have to fail.
+
+What this does **not** prove: that either ball looks good. It is arithmetic on the
+shipped geometry and materials. Shading, small-scale detail, and whether the seam reads
+at broadcast distance are visual questions, and the evidence for them is a captured
+frame — `aussies_rules_3d/docs/CAMERA_FRAMING.md` describes the close-up leg that now
+puts the ball at a tenth of the frame height instead of two pixels.
+
 ### What the renderer does with it (#694, part 2)
 
 The model can say what a ball's orientation is; the Aussie renderer now asks it

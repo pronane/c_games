@@ -1,0 +1,5 @@
+{
+  "_comment": "How the drawn Sherrin is sized and coloured. Kept in data because the asset contract (shared/sports_capture/ball_assets.py) measures the shipped GLB against the simulated oval using exactly these numbers: if the scale changes here, the contract re-checks the ball at the new size instead of silently drifting away from the 280 mm profile.",
+  "scale": 0.19,
+  "leatherColor": "#f1ce32"
+}
