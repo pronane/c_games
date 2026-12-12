@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Learned Motion Matching (#385), step 2: train, evaluate and export.
 
-    python3 Tools/lmm/train.py --data /tmp/lmm_data.npz --out Data/models/lmm_v1.bin [--iters 60000]
+    python3 Tools/lmm/train.py --data /tmp/lmm_data.npz --out Data/models/lmm_v2.bin [--iters 60000]
 
 An original implementation of the method in Holden, Kanoun, Perepichka & Popa, "Learned Motion
 Matching" (SIGGRAPH 2020): it makes no claim to reproduce any game's internals.
@@ -130,7 +130,7 @@ def export(path, nets, meta):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="/tmp/lmm_data.npz")
-    ap.add_argument("--out", default="Data/models/lmm_v1.bin")
+    ap.add_argument("--out", default="Data/models/lmm_v2.bin")
     ap.add_argument("--report", default=None)
     ap.add_argument("--iters", type=int, default=60000)
     ap.add_argument("--batch", type=int, default=64)

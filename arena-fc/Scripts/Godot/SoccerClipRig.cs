@@ -40,10 +40,10 @@ public sealed partial class SoccerClipRig : Node3D
     public AnimationPlayer? Player;
 
     // ---- Learned Motion Matching (#385) ---------------------------------------------------------
-    /// <summary>--lmm: the trained networks (Data/models/lmm_v1.bin) drive locomotion poses instead of
+    /// <summary>--lmm: the trained networks (Data/models/lmm_v2.bin) drive locomotion poses instead of
     /// clip playback; actions still play their clips.  Foot lock, IK, lean and look-at run on top.</summary>
     public static bool LearnedMotionOn;
-    public const string LmmPath = "res://Data/models/lmm_v1.bin";
+    public const string LmmPath = "res://Data/models/lmm_v2.bin";
     private static ArenaFC.Core.Animation.LearnedMotionModel? s_lmmModel;
     private static bool s_lmmTried, s_lmmAnnounced;
     private ArenaFC.Core.Animation.LearnedMotionState? _lmm;
