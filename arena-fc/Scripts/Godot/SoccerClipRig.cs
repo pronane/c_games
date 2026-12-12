@@ -1777,6 +1777,20 @@ public sealed partial class SoccerClipRig : Node3D
         Player.Advance(dt);
     }
 
+    /// <summary>Each boot as a segment, heel to toe, raised to the height a ball meets it (the instep / laces,
+    /// ~5 cm above the sole) - for measuring whether the boot is at the ball when it is struck (#758).</summary>
+    public bool BootSegments(out Vector3 lHeel, out Vector3 lToe, out Vector3 rHeel, out Vector3 rToe)
+    {
+        lHeel = lToe = rHeel = rToe = Vector3.Zero;
+        if (Skel == null || !_bones.TryGetValue("L", out var bl) || !_bones.TryGetValue("R", out var br) || !bl.HasHeelToe || !br.HasHeelToe)
+            return false;
+        var g = Skel.GlobalTransform; var up = new Vector3(0, .05f, 0);
+        var lp = Skel.GetBoneGlobalPose(bl.Foot); var rp = Skel.GetBoneGlobalPose(br.Foot);
+        lHeel = g * (lp * bl.HeelLocal) + up; lToe = g * (lp * bl.ToeLocal) + up;
+        rHeel = g * (rp * br.HeelLocal) + up; rToe = g * (rp * br.ToeLocal) + up;
+        return true;
+    }
+
     private static readonly bool ProbeFeetOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE") == "1";
     private static readonly bool ProbeDrawOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE_DRAW") == "1";
     private PlayerState? _probeP; private string _probeClip = ""; private bool _drawHooked;
