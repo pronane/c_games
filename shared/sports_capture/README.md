@@ -14,3 +14,17 @@ Validate: `python3 shared/sports_capture/validate.py CAPTURE_DIR`.
 
 Separate shared-engine review required. No AFL rules, C/TS runtime dependency or
 measurement thresholds are introduced here. This is tooling, not AME behaviour.
+
+## Ball asset contract (`ball_assets.py`)
+
+Adjacent to the capture validator and separate from it: this reads the two shipped
+balls — `aussies_rules_3d/public/assets/ball.glb` and
+`Gaelic_Football_3d/assets/models/gaelic_ball.glb` — and measures the *drawn* ball
+against the *simulated* one, using the profile files rather than copies of their
+numbers. It is arithmetic on geometry and materials, not a quality judgement: it says
+the Sherrin is 1.648 times longer than it is wide and the Gaelic ball is a 0.22 m
+sphere, and it fails if a sphere is offered as the Sherrin, or the Sherrin as the
+Gaelic ball, or either ball is drawn at the wrong size, or a ball is one flat colour.
+
+Run: `python3 shared/sports_capture/ball_assets.py` (exit 1 on a violation).
+Tests: `python3 -m unittest discover -s shared/sports_capture/tests`.

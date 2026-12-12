@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BallState, PlayerState } from '../rules/types';
+import BALL_RENDER from './ballRender.json';
 import { AUSSIE_OVAL_BALL_PARAMS, advanceTumble, rollingTumbleRate } from '../sim/sharedBall';
 
 const BALL_REST_HEIGHT = 0.15;
@@ -86,7 +87,11 @@ export class BallReadability {
         const materials = Array.isArray(node.material) ? node.material : [node.material];
         for (const mat of materials) {
           if (mat.name === 'leather' && 'color' in mat) {
-            (mat as THREE.MeshStandardMaterial).color.set('#f1ce32');
+            // The authored leather is a red Sherrin; the shipped game paints it
+            // yellow so it reads against grass at broadcast distance. The colour
+            // lives in ballRender.json with the render scale, so the asset
+            // contract can check the bands still read against it.
+            (mat as THREE.MeshStandardMaterial).color.set(BALL_RENDER.leatherColor);
           }
         }
       }
@@ -163,7 +168,7 @@ export class BallReadability {
     camera.updateMatrixWorld(true);
     const view = ball.position.clone().applyMatrix4(camera.matrixWorldInverse);
     const policy = ballPresentation(-view.z, camera.fov, height);
-    ball.scale.setScalar(0.19 * policy.scale);
+    ball.scale.setScalar(BALL_RENDER.scale * policy.scale);
     this.minorPixels = policy.minorPixels;
     // Show locator only when tiny (< 5.5 px) so normal views show the unobstructed 3D oval ball.
     this.locator.visible = active && view.z < -camera.near && policy.minorPixels < LOCATOR_THRESHOLD_PX;
