@@ -482,6 +482,27 @@ frame timing can still cause visible discrepancies: these need graphics testing.
 
 ## Validation and remaining work
 
+### Clip metadata inventory
+
+Run `python3 tools/motion_coverage.py` from this game directory to print a JSON
+inventory of every animation name in the shipped GLB, any name-matched shared
+Gaelic manifest records and their trajectory sample counts and contact values,
+and the independently recorded Meshy contact value. It also lists shared
+manifest IDs and Meshy names without a matching GLB name. The mapping uses the same Meshy name
+conversion as the trajectory generator; it does not guess aliases for other
+clips. Missing contact metadata is not automatically a defect: not every clip
+has a ball event. A reported value is not evidence that contact is correctly
+labelled, consumed at runtime, or visually aligned; differing sources remain
+visible rather than being silently reconciled. The inventory does not measure
+root motion or establish that a trajectory is correct.
+
+For the current checked-in assets, 28 of 97 GLB names match a shared manifest
+record; 69 do not, and 8 manifest IDs have no matching GLB name under this
+mapping. These counts describe the mapping, not full runtime coverage. Re-run
+the tool after asset or manifest changes rather than treating them as a gate.
+Human review, full action and clip coverage, and target-device timing remain
+open under #692 and #778.
+
 - `make test` covers the rules, release interruptions, cache round trips and
   corruption, action tags, feasible entry selection, deadline alignment,
   presentation-only correction, gait adapter, portable core, and the
