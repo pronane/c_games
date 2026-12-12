@@ -1,7 +1,7 @@
 /** Ball physics for an oval Sherrin-style football. */
 import { BallState, FIELD } from '../rules/types';
 import { isOutOfBounds } from '../rules/field';
-import { AUSSIE_BALL_PARAMS, SportsBallState, sportsBallStep } from './sharedBall';
+import { AUSSIE_BALL_PARAMS, SportsBallParams, SportsBallState, sportsBallStep } from './sharedBall';
 
 export const BALL_RADIUS = 0.15;
 const GRAVITY = 9.81;
@@ -57,10 +57,13 @@ function makeStepResult(ball: BallState): BallStepResult {
  * then does the collision work) and by `predictDrop`, which must not care about
  * the boundary. Returns true if the ball bounced this step.
  */
-function stepFlight(ball: BallState, dt: number, rng: () => number): boolean {
+function stepFlight(
+  ball: BallState, dt: number, rng: () => number,
+  params: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS,
+): boolean {
   const res = makeStepResult(ball);
   if (ballModel === 'shared') {
-    stepFlightShared(ball, dt, rng, res);
+    stepFlightShared(ball, dt, rng, res, params);
   } else {
     stepFlightLegacy(ball, dt, rng, res);
   }
@@ -84,14 +87,17 @@ export interface BallStepResult {
   postHit: 'goalPost' | 'behindPost' | null;
 }
 
-export function stepBall(ball: BallState, dt: number, rng: () => number): BallStepResult {
+export function stepBall(
+  ball: BallState, dt: number, rng: () => number,
+  params: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS,
+): BallStepResult {
   const res = makeStepResult(ball);
 
   if (ball.mode === 'held' || ball.mode === 'heldUmpire' || ball.mode === 'dead') {
     return res;
   }
 
-  if (stepFlight(ball, dt, rng)) res.bounced = true;
+  if (stepFlight(ball, dt, rng, params)) res.bounced = true;
 
   // post collisions (padded posts sit on the goal line, loaded from validated FIELD data)
   const nearGoalLine = Math.abs(Math.abs(ball.x) - FIELD.goalLineX) < 0.35;
@@ -180,7 +186,10 @@ function stepFlightLegacy(ball: BallState, dt: number, rng: () => number, res: B
  * the ground and not moving vertically means rolling, and the shared step's
  * rolling branch then applies the identical decay.
  */
-function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: BallStepResult): void {
+function stepFlightShared(
+  ball: BallState, dt: number, rng: () => number, res: BallStepResult,
+  params: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS,
+): void {
   const rolling = ball.y <= BALL_RADIUS + 0.02 && Math.abs(ball.vy) < 0.3;
   const state: SportsBallState = {
     x: Math.fround(ball.x),
@@ -191,19 +200,19 @@ function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: B
     vz: Math.fround(ball.vz),
     spin: Math.fround(ball.spin),
     inFlight: !rolling,
-    // #694: the shipped profile is a sphere, so the oval rules never fire and
-    // this is identically zero. Switching `AUSSIE_BALL_PARAMS` to the oval
-    // profile means carrying the tumble on `BallState` instead of starting it
-    // from zero every step - `sharedBallVectors.spec.ts` pins the shipped ball
-    // as a sphere so that switch cannot be made by accident.
-    tumble: 0,
+    // #694: the orientation is state, so it goes into the step and comes back out.
+    // The shared model advances it only for an oval ball (`axisRatio > 1`), which
+    // is why the shipped sphere profile leaves it untouched - but restarting it
+    // from zero every step, as this used to, would restart the oval's drag area
+    // and its peel every frame the moment the profile changed.
+    tumble: Math.fround(ball.tumble),
   };
   // The model never draws randomness itself; the match RNG supplies the sample.
   // Sampled only when bounce variation is switched on, which is the convention
   // Gaelic uses, so a parameter set with deterministic bounces consumes no
   // randomness at all and replays identically from the same seed.
-  const rng01 = AUSSIE_BALL_PARAMS.bounceVariation > 0 ? rng() : 0.5;
-  const result = sportsBallStep(state, AUSSIE_BALL_PARAMS, 0, Math.fround(dt), rng01);
+  const rng01 = params.bounceVariation > 0 ? rng() : 0.5;
+  const result = sportsBallStep(state, params, 0, Math.fround(dt), rng01);
   ball.x = state.x;
   ball.y = state.y;
   ball.z = state.z;
@@ -211,6 +220,7 @@ function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: B
   ball.vy = state.vy;
   ball.vz = state.vz;
   ball.spin = state.spin;
+  ball.tumble = state.tumble;
   // A bounce ends the flight, exactly as the legacy flag did: the rules engine
   // clears kickDistance and stops allowing a mark.
   if (result.bounced) res.bounced = true;

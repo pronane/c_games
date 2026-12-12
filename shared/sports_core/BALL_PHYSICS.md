@@ -619,3 +619,27 @@ from the same place and is now the profile's 175 mm.
 The physics still runs the shipped sphere, which has no orientation at all. That
 is the one number that differs and it differs on purpose: switching the ball moves
 every bounce, drawing it moves nothing.
+
+**Part 3: the orientation is state, not a renderer variable (#694).** `tumble` now
+lives on the game's own `BallState` next to `spin`, is carried into the shared step
+and copied back out. Two things were wrong before and neither showed while the ball
+is a sphere:
+
+- the game rebuilt the shared state with `tumble: 0` on every step, so the oval's
+  frontal area and its peel would have restarted every frame the moment the profile
+  changed. `tests/ballTumble.spec.ts` steps the same ball twice and requires the
+  second step to continue rather than repeat.
+- the renderer kept its own angle, so the drawn ball would have been a lookalike of
+  the simulated one. With an oval profile in flight the drawn angle is now
+  `ball.tumble` exactly - the same test asserts equality, not closeness, across a
+  30-step flight.
+
+The renderer integrates in exactly two cases, both deliberate: a *sphere* profile,
+where the simulation has no long axis to turn (this is what draws the shipped game,
+unchanged), and a ball **rolling**, because the shared model advances the tumble only
+in flight. That second one is a gap in the model rather than a drawing choice, and it
+is recorded here so the next slice starts from a known place rather than a surprise.
+
+The captured frame now carries it: `state-NNN.json` and the `GAMEPLAY_STATE_NNN`
+annotation gain `tumble` and `ballSpin`, so a reviewer can tell a still ball from a
+spinning one instead of inferring it from two frames that happen to look different.
