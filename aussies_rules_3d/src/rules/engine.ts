@@ -158,6 +158,7 @@ export class RulesEngine {
       x: 0, y: 0.3, z: 0,
       vx: 0, vy: 0, vz: 0,
       spin: 0,
+      tumble: 0,
       mode: 'dead',
       holderId: null,
       kickedById: null,

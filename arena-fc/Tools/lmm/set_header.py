@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rewrite an LMM1 file's JSON header (weights untouched): adds feature_norm from a dataset npz.
 
-    python3 Tools/lmm/set_header.py Data/models/lmm_v1.bin --data /tmp/lmm_data.npz
+    python3 Tools/lmm/set_header.py Data/models/lmm_v2.bin --data /tmp/lmm_data.npz
 """
 import argparse, json, struct
 import numpy as np

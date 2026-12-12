@@ -14,7 +14,7 @@ import { BallState, FIELD, PlayerState } from '../src/rules/types';
 
 function ball(over: Partial<BallState> = {}): BallState {
   return {
-    x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0,
+    x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, tumble: 0,
     mode: 'held', holderId: 1,
     kickedById: 2, kickedFromX: 40, kickedFromZ: 5,
     kickDistance: 35, kickedAt: 0,

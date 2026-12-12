@@ -571,10 +571,10 @@ Check("same fixed inputs produce the same clip and normalized phase",
       && MathF.Abs(deterministicA.RenderPhase - deterministicB.RenderPhase) < 1e-6f);
 
 Section("Learned Motion Matching (#385): C# inference matches the trained networks");
-if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_testvectors.json"))
+if (File.Exists("Data/models/lmm_v2.bin") && File.Exists("Data/models/lmm_v2_testvectors.json"))
 {
-    var lmm = LearnedMotionModel.Load(File.ReadAllBytes("Data/models/lmm_v1.bin"));
-    using var tvDoc = JsonDocument.Parse(File.ReadAllText("Data/models/lmm_v1_testvectors.json"));
+    var lmm = LearnedMotionModel.Load(File.ReadAllBytes("Data/models/lmm_v2.bin"));
+    using var tvDoc = JsonDocument.Parse(File.ReadAllText("Data/models/lmm_v2_testvectors.json"));
     float worst = 0f;
     foreach (var (net, name) in new[] { (lmm.Decompressor, "decompressor"), (lmm.Stepper, "stepper"), (lmm.Projector, "projector") })
     {
@@ -628,7 +628,7 @@ if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_tes
     Console.WriteLine($"  info  LMM: one second of 22 players at 30 Hz took {sw.Elapsed.TotalMilliseconds:F1} ms of one core "
                       + $"(decompressor {lmm.Decompressor.Parameters} + stepper {lmm.Stepper.Parameters} + projector {lmm.Projector.Parameters} parameters)");
 }
-else Check("LMM weights are committed (Data/models/lmm_v1.bin)", false, "missing");
+else Check("LMM weights are committed (Data/models/lmm_v2.bin)", false, "missing");
 var q6 = Quaternion.Normalize(new Quaternion(.2f, -.4f, .1f, .88f));
 var m6 = Matrix4x4.CreateFromQuaternion(q6);
 var lmmBack = LearnedMotionState.FromSixD(new[] { m6.M11, m6.M12, m6.M13, m6.M21, m6.M22, m6.M23 });

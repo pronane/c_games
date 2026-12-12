@@ -28,6 +28,8 @@ export interface ReplayBallSnapshot {
   vy: number;
   vz: number;
   spin: number;
+  /** #694: the orientation the ball was drawn in, so a replay draws it as it was. */
+  tumble: number;
   mode: BallMode;
   holderId: number | null;
 }
@@ -65,6 +67,7 @@ export function snapshotMatchState(state: MatchState): ReplayFrame {
       vy: state.ball.vy,
       vz: state.ball.vz,
       spin: state.ball.spin,
+      tumble: state.ball.tumble,
       mode: state.ball.mode,
       holderId: state.ball.holderId,
     },

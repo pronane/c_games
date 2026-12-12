@@ -400,7 +400,10 @@ class Game {
           modelYaw: cp ? this.views.get(cp.id)?.root.rotation.y : null,
           mode: this.broadcast.mode, tick: this.captureTick, seed: this.settings.seed, phase: this.sim!.state.phase,
           ballMinorPixels: this.ballReadability.minorPixels,
-          heading: cp?.facing, velocity: cp ? [cp.vx, cp.vz] : null, crowd5,
+          heading: cp?.facing, velocity: cp ? [cp.vx, cp.vz] : null,
+          // #694: the orientation the ball is drawn in, published with the frame so a
+          // reviewer can tell a still ball from a spinning one without guessing.
+          tumble: b.tumble, ballSpin: b.spin, crowd5,
           camera: { ...this.broadcast.diagnostics }, sim: this.sim!.diagnostics };
         console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
         return state;

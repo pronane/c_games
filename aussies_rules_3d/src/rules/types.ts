@@ -83,6 +83,18 @@ export interface BallState {
   vy: number;
   vz: number;
   spin: number;
+  /**
+   * #694: the orientation the ball is drawn in, radians in [0, 2pi) - the angle
+   * between the Sherrin's long axis and the vertical. The simulation owns it: the
+   * shared model advances it from the distance travelled, and reads it back for the
+   * oval's frontal area and for the peel when it lands on a point. Identically zero
+   * while the shipped profile is a sphere, which has no long axis to turn.
+   *
+   * It lives on the ball state because the drawn orientation has to survive a step.
+   * Starting it from zero every step - which is what the renderer did while it kept
+   * its own copy - would restart the drag area and the peel every frame.
+   */
+  tumble: number;
   mode: BallMode;
   /** Player currently holding the ball (when mode === 'held'). */
   holderId: number | null;

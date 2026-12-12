@@ -25,6 +25,7 @@ function makeBall(over: Partial<BallState> = {}): BallState {
     vy: 0,
     vz: 0,
     spin: 0,
+    tumble: 0,
     mode: 'held',
     holderId: 1,
     kickedById: 2,
