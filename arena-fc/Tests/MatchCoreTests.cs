@@ -481,7 +481,7 @@ var manifestClips = ClipManifestLoader.Parse(File.ReadAllText("Data/clips/clip_m
 var manifestEngine = new MotionEngine();
 manifestEngine.LoadClips(manifestClips);
 Check("shared Sprite Forge clip manifest loads all 18-bone clips",
-      manifestEngine.ClipCount == 458 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
+      manifestEngine.ClipCount == 513 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
       && runMeta.BoneCount == 18 && runMeta.Loop && runMeta.FootPlantFrames.Length == 2
       && runMeta.FootPlantSides.Length == 2 && runMeta.FootPlantSides[1] == FootSide.Right,
       $"clips={manifestEngine.ClipCount}");
@@ -490,14 +490,16 @@ Check("shared Sprite Forge clip manifest loads all 18-bone clips",
 string[] gait = { "soccer_backpedal", "soccer_dribble", "soccer_jockey", "soccer_jog", "soccer_run",
     "soccer_run_ball", "soccer_sidestep", "soccer_sprint", "soccer_strafe_l", "soccer_strafe_r", "soccer_walk" };
 // (Motion-captured gait cycles - CMU runs and jogs, SkillCorner match dribble loops, run loops from
-// our own match video, Pexels clip run loops - are gaits too.)
+// our own match video, Pexels clip run loops, the CMU extended cycles - are gaits too.)
 bool IsGait(string id) => gait.Contains(id) || id.StartsWith("soccer_mocap_run") || id.StartsWith("soccer_mocap_jog")
                           || (id.StartsWith("soccer_sc_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_scd_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_vo_run_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_st_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_ss_") && manifestClips.First(c => c.Id == id).Loop)
-                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop);
+                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop)
+                          // CMU extended pick (7 Dec): run, jog and walk cycles
+                          || (id.StartsWith("soccer_cx_") && manifestClips.First(c => c.Id == id).Loop);
 var locoIds = manifestClips.Where(c => c.Category == ClipCategory.Locomotion).Select(c => c.Id).OrderBy(x => x).ToArray();
 Check("clip manifest: Locomotion holds only gait cycles", locoIds.All(IsGait) && gait.All(g => locoIds.Contains(g)),
       string.Join(",", locoIds.Where(x => !IsGait(x))));

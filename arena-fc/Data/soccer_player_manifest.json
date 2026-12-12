@@ -12138,6 +12138,1217 @@
     "hit_start": -1,
     "hit_end": -1
    }
+  },
+  {
+   "name": "soccer_cx_run_0903",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0903",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     12
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_run_0904",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0904",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     2,
+     13
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_run_0905",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0905",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     15
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_run_0907",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0907",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     9,
+     20
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_run_0908",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0908",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     15
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_run_0909",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0909",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     16
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_run_0910",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0910",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     16
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_run_0911",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_run_0911",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     6,
+     19
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_1645",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_1645",
+   "frames": 22,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     15
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_1646",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_1646",
+   "frames": 21,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     11
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_1656",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_1656",
+   "frames": 20,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     7,
+     17
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3517",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3517",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     2,
+     13
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3518",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3518",
+   "frames": 24,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     11,
+     22
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3519",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3519",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     9,
+     20
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3520",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3520",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     10,
+     21
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3521",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3521",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     12
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3522",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3522",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     16
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3523",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3523",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     11
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3524",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3524",
+   "frames": 23,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     12
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3525",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3525",
+   "frames": 22,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     10,
+     20
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_jog_3526",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_jog_3526",
+   "frames": 22,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     8,
+     19
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walk_0701",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_walk_0701",
+   "frames": 33,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     7,
+     9,
+     22
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walk_0706",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_walk_0706",
+   "frames": 36,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     9,
+     24
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walk_0712",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_walk_0712",
+   "frames": 27,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     14
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walk_0801",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_walk_0801",
+   "frames": 31,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     7,
+     23
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walk_0805",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_walk_0805",
+   "frames": 35,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     7,
+     19,
+     24
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walk_1615",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_walk_1615",
+   "frames": 36,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     16,
+     30
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walk_1621",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_walk_1621",
+   "frames": 31,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     19,
+     23
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1637",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1637",
+   "frames": 45,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     6,
+     15,
+     26,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1638",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1638",
+   "frames": 41,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     15,
+     27,
+     30,
+     38
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1639",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1639",
+   "frames": 36,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     3,
+     13,
+     24,
+     34
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1640",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1640",
+   "frames": 48,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     13,
+     25,
+     35,
+     46
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1642",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1642",
+   "frames": 51,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     2,
+     5,
+     9,
+     13,
+     22,
+     35,
+     45
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1644",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1644",
+   "frames": 53,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     3,
+     7,
+     13,
+     23,
+     34,
+     44
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1648",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1648",
+   "frames": 31,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     2,
+     10,
+     14,
+     17,
+     26
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1649",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1649",
+   "frames": 31,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     6,
+     14,
+     22,
+     29
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1650",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1650",
+   "frames": 32,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     2,
+     10,
+     19,
+     27
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1652",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1652",
+   "frames": 43,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     4,
+     7,
+     10,
+     18,
+     28,
+     34
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_runturn_1654",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_runturn_1654",
+   "frames": 34,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     5,
+     6,
+     12,
+     22,
+     30
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_1611",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_1611",
+   "frames": 133,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     6,
+     11,
+     24,
+     28,
+     41,
+     59,
+     62,
+     75,
+     93,
+     96,
+     110,
+     115,
+     128
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_1613",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_1613",
+   "frames": 110,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     12,
+     15,
+     27,
+     33,
+     49,
+     61,
+     66,
+     79,
+     83,
+     96,
+     101
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_1617",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_1617",
+   "frames": 129,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     15,
+     29,
+     46,
+     50,
+     62,
+     80,
+     82,
+     96,
+     117,
+     119
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_1618",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_1618",
+   "frames": 129,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     12,
+     16,
+     29,
+     45,
+     50,
+     64,
+     83,
+     85,
+     98,
+     104,
+     117,
+     120
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_1619",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_1619",
+   "frames": 102,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     15,
+     32,
+     50,
+     71,
+     75,
+     88
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_1620",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_1620",
+   "frames": 125,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     10,
+     15,
+     32,
+     48,
+     70,
+     83,
+     85,
+     103,
+     106,
+     119
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_6920",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_6920",
+   "frames": 136,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     8,
+     25,
+     66,
+     102,
+     106
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_6924",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_6924",
+   "frames": 106,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     8,
+     13,
+     26,
+     64,
+     80,
+     98,
+     101
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_6928",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_6928",
+   "frames": 115,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     10,
+     47,
+     83
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_walkturn_6931",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_walkturn_6931",
+   "frames": 92,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     12,
+     15,
+     32,
+     47,
+     50,
+     64,
+     68,
+     83
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_turnspot_6916",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_turnspot_6916",
+   "frames": 281,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_turnspot_6918",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_turnspot_6918",
+   "frames": 263,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_backturn_6934",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_backturn_6934",
+   "frames": 1192,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     49,
+     66,
+     83,
+     100,
+     118,
+     141,
+     154,
+     156,
+     191,
+     206,
+     222,
+     286,
+     317,
+     333,
+     349,
+     364,
+     366,
+     380,
+     429,
+     444,
+     463,
+     478,
+     494,
+     510,
+     545,
+     576,
+     591,
+     607,
+     617,
+     621,
+     671,
+     703,
+     716,
+     735,
+     750,
+     761,
+     797,
+     823,
+     827,
+     858,
+     869,
+     885,
+     917,
+     949,
+     981,
+     996,
+     1011,
+     1028,
+     1060,
+     1075,
+     1090,
+     1105,
+     1121,
+     1135,
+     1152
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_backturn_6936",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_backturn_6936",
+   "frames": 1149,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     18,
+     21,
+     34,
+     39,
+     57,
+     73,
+     96,
+     111,
+     124,
+     129,
+     146,
+     162,
+     176,
+     178,
+     195,
+     212,
+     227,
+     236,
+     243,
+     258,
+     271,
+     274,
+     304,
+     334,
+     350,
+     365,
+     381,
+     417,
+     447,
+     448,
+     464,
+     479,
+     514,
+     542,
+     546,
+     563,
+     577,
+     589,
+     591,
+     608,
+     641,
+     656,
+     672,
+     687,
+     703,
+     735,
+     769,
+     782,
+     799,
+     833,
+     866,
+     881,
+     895,
+     909,
+     959,
+     988,
+     1004,
+     1021,
+     1054,
+     1083,
+     1101,
+     1117,
+     1132
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_stop_1633",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_stop_1633",
+   "frames": 71,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     2,
+     18,
+     31,
+     36,
+     48
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_stop_1634",
+   "loop": false,
+   "category": "Locomotion",
+   "source": "mocap:cx_stop_1634",
+   "frames": 86,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     10,
+     13,
+     25,
+     30,
+     42,
+     47
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
   }
  ],
  "action_aliases": {
