@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BallState, PlayerState } from '../rules/types';
 import BALL_RENDER from './ballRender.json';
-import { AUSSIE_OVAL_BALL_PARAMS, advanceTumble, rollingTumbleRate } from '../sim/sharedBall';
+import { AUSSIE_BALL_PARAMS, AUSSIE_OVAL_BALL_PARAMS, advanceTumble, rollingTumbleRate } from '../sim/sharedBall';
 
 const BALL_REST_HEIGHT = 0.15;
 
@@ -19,6 +19,10 @@ const BALL_REST_HEIGHT = 0.15;
  * The physics still runs the shipped sphere profile (`ball_aussie.txt`), which
  * has no orientation at all. That is the one number that differs, and it differs
  * on purpose: switching the ball is a capture-first change, drawing it is not.
+ *
+ * Where the simulated ball *does* carry an orientation - an oval profile in flight -
+ * `stepTumble()` below returns the simulation's own angle instead of integrating a
+ * second one here, so the drawn ball is the simulated ball rather than a lookalike.
  */
 const OVAL_TUMBLE_RATE = AUSSIE_OVAL_BALL_PARAMS.tumbleRate;
 const OVAL_ROLL_RATE = rollingTumbleRate(AUSSIE_OVAL_BALL_PARAMS.radius);
@@ -32,6 +36,37 @@ const _axisX = new THREE.Vector3(1, 0, 0);
 const _qYaw = new THREE.Quaternion();
 const _qSpinZ = new THREE.Quaternion();
 const _qSpiralX = new THREE.Quaternion();
+
+/**
+ * The drawn orientation after `dt` (#694).
+ *
+ * Three cases, in order:
+ *
+ * 1. The simulation carries an orientation and the ball is in flight - an oval
+ *    profile - so the angle drawn is `ball.tumble`, exactly. The renderer stops
+ *    integrating: one owner, not two.
+ * 2. A sphere profile: the simulation has no long axis to turn, so the drawn spin
+ *    is integrated here from the profile's tumble rate. This is what draws today's
+ *    ball and it is unchanged.
+ * 3. Rolling: the shared model advances the tumble only in flight, so a ball on the
+ *    turf is integrated here from the roll rate - one turn per circumference of the
+ *    short axis - which is a known gap in the model rather than a drawing choice.
+ */
+export function stepTumble(
+  angle: number,
+  ball: Pick<BallState, 'y' | 'vx' | 'vz' | 'tumble'>,
+  dt: number,
+  profile: Readonly<{ axisRatio: number }> = AUSSIE_BALL_PARAMS,
+): number {
+  const horiz = Math.hypot(ball.vx, ball.vz);
+  const airborne = ball.y > BALL_REST_HEIGHT + 0.05;
+  if (airborne) {
+    if (profile.axisRatio > 1) return ball.tumble;
+    return advanceTumble(angle, OVAL_TUMBLE_RATE, horiz, dt);
+  }
+  if (horiz > 0.08) return advanceTumble(angle, -OVAL_ROLL_RATE, horiz, dt);
+  return angle;
+}
 
 /** Presentation only. Never changes physics radius, pickup or scoring. */
 export function ballPresentation(depth: number, fov: number, height: number) {
@@ -104,7 +139,7 @@ export class BallReadability {
    */
   updateTransform(
     ballMesh: THREE.Group,
-    ball: Pick<BallState, 'mode' | 'holderId' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'spin'>,
+    ball: Pick<BallState, 'mode' | 'holderId' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'spin' | 'tumble'>,
     dt: number,
     holder?: Pick<PlayerState, 'x' | 'y' | 'z' | 'facing'> | null,
     handWorldPos?: { x: number; y: number; z: number } | null,
@@ -144,18 +179,14 @@ export class BallReadability {
       if (horiz > 0.2) {
         this.heading = Math.atan2(ball.vz, ball.vx);
       }
+      // End-over-end drop-punt backspin around local +Z, plus spiral around local +X.
+      // The angle comes from the simulation when the simulation has one (see
+      // stepTumble); otherwise it is integrated from the ball's own rate, not the
+      // frame rate.
+      this.tumbleAngle = stepTumble(this.tumbleAngle, ball, dt);
       const airborne = ball.y > BALL_REST_HEIGHT + 0.05;
-      if (airborne) {
-        // End-over-end drop-punt backspin around local +Z, plus spiral around local +X.
-        // The rate is the ball's, not the frame's: one turn per 4.5 m travelled.
-        this.tumbleAngle = advanceTumble(this.tumbleAngle, OVAL_TUMBLE_RATE, horiz, dt);
-        this.spiralAngle += ball.spin * 6.0 * dt;
-      } else if (horiz > 0.08) {
-        // Rolling on the turf, on its side: one turn per circumference of the
-        // short axis, which is what rolling without slipping means.
-        this.tumbleAngle = advanceTumble(this.tumbleAngle, -OVAL_ROLL_RATE, horiz, dt);
-        this.spiralAngle += ball.spin * 2.5 * dt;
-      }
+      if (airborne) this.spiralAngle += ball.spin * 6.0 * dt;
+      else if (horiz > 0.08) this.spiralAngle += ball.spin * 2.5 * dt;
     }
 
     _qYaw.setFromAxisAngle(_axisY, -this.heading);

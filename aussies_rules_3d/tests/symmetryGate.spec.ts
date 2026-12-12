@@ -32,7 +32,7 @@ function near(actual: number, expected: number, eps = fx.eps ?? 0.001): void {
 
 function blankBall(): BallState {
   return {
-    x: 0, y: 1.15, z: 0, vx: 0, vy: 0, vz: 0, spin: 0,
+    x: 0, y: 1.15, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, tumble: 0,
     mode: 'dead', holderId: null, kickedById: null,
     kickedFromX: 0, kickedFromZ: 0, kickDistance: 0, kickedAt: 0,
     touched: false, bounced: false, lastDisposal: 'none', handballedById: null,

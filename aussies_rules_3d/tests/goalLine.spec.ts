@@ -35,6 +35,7 @@ function makeBall(overrides: Partial<BallState> = {}): BallState {
     vy: 4,
     vz: 0,
     spin: 0,
+    tumble: 0,
     mode: 'loose',
     holderId: null,
     kickedById: null,
