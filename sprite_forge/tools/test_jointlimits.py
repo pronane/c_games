@@ -34,5 +34,31 @@ rec("each key keeps its own hemisphere (no sign flips between keys)", ((q4 * qq)
 rec("strikes of the ball may point the foot further than gait",
     JL.is_strike("soccer_sc_shot_01") and JL.is_strike("soccer_volley") and not JL.is_strike("soccer_sc_carry_01")
     and not JL.is_strike("soccer_run") and JL.ANKLE_LIMITS["LFoot"]["x"][0] < JL.ANKLE_LIMITS_GAIT["LFoot"]["x"][0])
-print("%d checks, %d failed" % (5, len(fails)))
+import json as _json, tempfile as _tf, os as _os
+_d = {"clips": {"run": {"bones": {"Hips": {"t": [v for k in range(20) for v in (0, .95 + .1 * np.sin(k / 3.18), 0)]}}},
+                "jump": {"bones": {"Hips": {"t": [v for k in range(20) for v in (0, .95 + .3 * np.sin(k / 3.18), 0)]}}}}}
+_f = _os.path.join(_tf.mkdtemp(), "rig.json"); _json.dump(_d, open(_f, "w"))
+JL.damp_vertical_rig_json(_f, "Hips", .10, log=None, only=lambda c: c == "run")
+_o = _json.load(open(_f))["clips"]
+_ry = np.array(_o["run"]["bones"]["Hips"]["t"]).reshape(-1, 3)[:, 1]
+_jy = np.array(_o["jump"]["bones"]["Hips"]["t"]).reshape(-1, 3)[:, 1]
+rec("a bouncing run loop's hip height is damped to 10 cm about its mean; other clips untouched",
+    abs((_ry.max() - _ry.min()) - .10) < 1e-3 and abs(_ry.mean() - (.95 + .1 * np.sin(np.arange(20) / 3.18)).mean()) < 1e-3
+    and _jy.max() - _jy.min() > .5, (_ry.max() - _ry.min(), _jy.max() - _jy.min()))
+# smooth_vertical: a two-step cycle whose height falls in a V at each foot change becomes a rise and fall
+_n = 41
+_u = np.arange(_n) / (_n - 1)
+_v = .95 - .08 * np.abs(np.sin(2 * np.pi * _u))           # a cusp at each step (|sin|), closed loop
+_s = JL._smooth_periodic(_v, 4)
+_jerk = lambda y: np.abs(np.diff(y, 2)).max()
+rec("a V-shaped step bob is smoothed (peak jolt at least halved) and the loop stays closed",
+    _jerk(_s) < .5 * _jerk(_v) and abs(_s[-1] - _s[0]) < 1e-9, (_jerk(_v), _jerk(_s)))
+_c = .95 + .04 * np.cos(4 * np.pi * _u)                    # already smooth: two rises a cycle
+rec("a smooth step bob is kept as it is", np.allclose(JL._smooth_periodic(_c, 4), _c, atol=1e-6))
+_d2 = {"clips": {"sprint": {"bones": {"Hips": {"t": [x for y in _v for x in (0, float(y), 0)]}}}}}
+_f2 = _os.path.join(_tf.mkdtemp(), "rig.json"); _json.dump(_d2, open(_f2, "w"))
+JL.smooth_vertical_rig_json(_f2, "Hips", 4, log=None)
+_sy = np.array(_json.load(open(_f2))["clips"]["sprint"]["bones"]["Hips"]["t"]).reshape(-1, 3)[:, 1]
+rec("smooth_vertical_rig_json smooths a rig JSON clip's hip height", _jerk(_sy) < .5 * _jerk(_v))
+print("%d checks, %d failed" % (9, len(fails)))
 sys.exit(1 if fails else 0)

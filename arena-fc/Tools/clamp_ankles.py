@@ -5,6 +5,7 @@ Video-pose moves (SkillCorner, stock footage, the older st_/vo_ sets and the bas
 line with the shin - 80 to 130 degrees of plantar flexion in a jog - so feet read as pointed paddles at broadcast
 distance (owner, 6 Dec 2026). The foot's rotation is clamped to 35 degrees down in gait (55 in strikes of the ball) and 25 up (25 / 20 off-axis); ankle
 positions are unchanged. Then the clip manifest and motion features are rebuilt (the features use the toes).
+Video-pose running loops also get their hip rise-and-fall damped to 10 cm a stride (12 Dec).
 Idempotent; Tools/add_capture_clips.py runs it on new moves.
 
     python3 Tools/clamp_ankles.py [--no-post]
@@ -21,6 +22,7 @@ ARENA = os.path.dirname(HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(ARENA, "..", "sprite_forge")))
 
 from sforge import jointlimits as JL  # noqa: E402
+from sforge import skinfit as SKF  # noqa: E402
 
 CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")        # the clips are their own file (#557)
 FILES = [CLIPS] if os.path.exists(CLIPS) else [os.path.join(ARENA, "Data", "models", n)
@@ -35,6 +37,30 @@ STUDIO = ("soccer_mocap_", "soccer_cx_", "soccer_ss_", "mocap_", "cx_", "ss_")
 
 # kneeling and leaning pitch-side poses point the foot on purpose (never clamped on main either)
 POSES = ("photographer_kneel", "sub_lean")
+
+
+BOB_MAX_M = 0.10
+MANIFEST = os.path.join(ARENA, "Data", "clips", "clip_manifest.json")
+
+
+def _locomotion_loops():
+    import json
+    try:
+        return {c["id"]: float(c.get("preferredSpeed") or 0) for c in json.load(open(MANIFEST))["clips"]
+                if c.get("category") == "Locomotion" and c.get("loop")}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+# Runners rise and fall less the faster they go (vertical oscillation ~8-10 cm jogging, ~6 cm at 6 m/s,
+# ~5 cm flat out: Cavanagh & Kram 1989, Morin et al. 2005).  12 Dec: in a match the head bobbed 10 cm at every
+# pace (p90 14-19) - the hand-built sprint, a third of all running, bobbed 9.6.  Every running loop, studio and
+# hand-built included, is held to its pace's range; walks and jogs keep the 10 cm video cap.
+BOB_BY_PACE = ((5.5, 0.065), (3.5, 0.08))     # (preferred speed at or above, max hip range m)
+
+
+def _bob_max(speed):
+    return next((m for v, m in BOB_BY_PACE if speed >= v), BOB_MAX_M)
 
 
 def _video(clip):
@@ -53,6 +79,37 @@ def main(argv=None) -> int:
                                only=lambda c: _video(c) and not JL.is_strike(c))
     JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS, only=lambda c: _video(c) and JL.is_strike(c))
     JL.clamp_rig_json(RIG_JSON, JL.ANKLE_LIMITS_GAIT, only=lambda c: _video(c) and not JL.is_strike(c))
+    # Video-pose running loops bounced the hips 14-22 cm a stride (mocap: 8-10) - owner, 12 Dec, "the head bobs
+    # up and down".  Their hip height range is damped to 10 cm; jumps, headers and falls are not loops.
+    loops = _locomotion_loops()
+    # hand-built and warped cycles (not studio or video capture) rose and fell in a V at each foot change: smooth
+    # their height to the step and its first overtone before the pace cap
+    built = lambda c: c in loops and (not str(c).startswith(("soccer_mocap_", "soccer_cx_jog", "soccer_cx_run", "soccer_vo_", "soccer_sc_", "soccer_st_"))
+                                      or str(c).startswith("soccer_cx_sprint_"))
+    for f in FILES:
+        if os.path.exists(f):
+            JL.smooth_vertical(f, "Hips", 4, only=built, log=lambda m, f=f: print(os.path.basename(f) + " bob: " + m))
+    JL.smooth_vertical_rig_json(RIG_JSON, "Hips", 4, only=built)
+    groups = [(BOB_MAX_M, lambda c: _video(c) and c in loops and _bob_max(loops[c]) == BOB_MAX_M)]
+    groups += [(m, lambda c, m=m: c in loops and _bob_max(loops[c]) == m) for _, m in BOB_BY_PACE]
+    for cap, bob in groups:
+        for f in FILES:
+            if os.path.exists(f):
+                JL.damp_vertical(f, "Hips", cap, only=bob, log=lambda m, f=f: print(os.path.basename(f) + " bob: " + m))
+        JL.damp_vertical_rig_json(RIG_JSON, "Hips", cap, only=bob)
+    # #758 (owner, 12 Dec: forearms that came away from the upper arm): the player model's skeleton is fitted to
+    # where its mesh bends (sforge.skinfit); the clips file carries the same skeleton so the bake (strides, plant
+    # curves) measures the body the game draws - a clip import rebuilds that file from Arena's procedural rig
+    player = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
+    if os.path.exists(player):
+        jp, _ = SKF.read_glb(player)
+        offsets = SKF.rest_offsets(jp, {jp["nodes"][i]["name"] for i in jp["skins"][0]["joints"]})
+        for f in FILES:
+            if os.path.exists(f):
+                jc, bc = SKF.read_glb(f)
+                if SKF.set_rest_offsets(jc, offsets):
+                    SKF.write_glb(f, jc, bc)
+                    print(os.path.basename(f) + ": skeleton synced to the player model's fitted joints")
     if not a.no_post:
         for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_clips.glb"],
                     ["Tools/build_motion_features.py"]):

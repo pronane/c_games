@@ -90,6 +90,10 @@ public static class SelfTest
                 if (r.Load(new CharacterSpec { DisplayName = "P" + i })) rigs.Add(r); else r.QueueFree();
             }
             Check("three players load from the GLB", rigs.Count == 3, $"loaded={rigs.Count}");
+            // #758 "the head disappears near the touchline": hair handed over to a _lod2 no identity has, so
+            // every far-side player went bald past the second switch distance.
+            var gaps = rigs.SelectMany(r => r.LodGaps()).Distinct().ToList();
+            Check("no part of a player vanishes at any camera distance (LOD hand-overs)", gaps.Count == 0, string.Join(", ", gaps));
             int moving = 0, badBinds = 0;
             string names = "";
             foreach (var r in rigs)
@@ -111,6 +115,11 @@ public static class SelfTest
             Check("every player's legs move when a shared clip plays (not just the first)", moving == rigs.Count && rigs.Count > 0,
                   $"moving={moving}/{rigs.Count} bone0={names}");
             Check("every skin bind names a bone of its skeleton", badBinds == 0, $"unbound={badBinds}");
+            // 12 Dec: Neck, Face and the hands kept "Neck_2_2..." on every player but the first, so the neck's clip
+            // motion, the look-at and the neck limit skipped them.
+            var suffixed = rigs.Where(r => r.Skel != null).SelectMany(r => Enumerable.Range(0, r.Skel!.GetBoneCount())
+                .Select(i => r.Skel.GetBoneName(i))).Where(nm => System.Text.RegularExpressions.Regex.IsMatch(nm, @"_\d+$")).Distinct().ToList();
+            Check("every player's bones keep their own names (no Neck_2_2 copies)", suffixed.Count == 0, string.Join(",", suffixed.Take(6)));
             foreach (var r in rigs) r.QueueFree();
         }
 
@@ -151,6 +160,94 @@ public static class SelfTest
                 }
             }
             Check("torso stays within 60 deg of upright through repeated clip changes", worst is > 0f and < 60f, $"worst={worst:F0} deg");
+            r.QueueFree();
+        }
+        {
+            // #758 (12 Dec): Godot's idle-step AnimationPlayer wrote the raw clip over every bone after the match
+            // update, just before drawing - the foot lock, IK, gaze and lean never reached the screen (drawn feet were
+            // 13 cm, up to 47 cm, from where the lock pinned them).  A match-driven rig advances its player itself.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            bool manual = false, advancing = false;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null && r.Player != null)
+            {
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1), Vel = new System.Numerics.Vector3(0, 0, 4f) };
+                double first = -1, last = -1;
+                for (int f = 0; f < 40; f++)
+                {
+                    p.Pos += p.Vel / 60f;
+                    r.Update(p, 1f / 60f);
+                    if (f == 10) first = r.Player.CurrentAnimationPosition;
+                    last = r.Player.CurrentAnimationPosition;
+                }
+                manual = r.Player.CallbackModeProcess == AnimationMixer.AnimationCallbackModeProcess.Manual;
+                advancing = first >= 0 && Math.Abs(last - first) > 1e-3;
+            }
+            Check("#758 a match rig drives its own AnimationPlayer (manual mode), so the corrected pose is the one drawn",
+                  manual);
+            Check("#758 the clip still plays on in manual mode", advancing);
+            r.QueueFree();
+        }
+        {
+            // #758 turning (12 Dec): runners turned bolt upright - the bank was capped at 7 deg and reached it in nearly
+            // every sharp turn.  A player cutting round at 5 m/s, 2.6 rad/s (~13 m/s^2 inwards) banks 12-20 deg, and
+            // towards the inside of the turn: the head is further in than the hips.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            float bankDeg = 0f, inward = 0f;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var p = new PlayerState();
+                float heading = 0f, w = 2.6f, v = 5f;
+                for (int f = 0; f < 60; f++)
+                {
+                    heading += w / 60f;
+                    var dir = new System.Numerics.Vector3(MathF.Sin(heading), 0, MathF.Cos(heading));
+                    p.Vel = dir * v; p.Facing = dir; p.Pos += p.Vel / 60f;
+                    r.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
+                    r.Rotation = new Vector3(0, heading, 0);   // as MatchView: the rig faces +Z, yaw = atan2(facing.x, facing.z)
+                    r.Update(p, 1f / 60f);
+                }
+                bankDeg = Mathf.RadToDeg(Mathf.Abs(r.Bank));
+                // centre of the turn: perpendicular to the velocity, on the side the heading is turning to
+                var vel = new Vector3(MathF.Sin(heading), 0, MathF.Cos(heading));
+                var toCentre = new Vector3(MathF.Cos(heading), 0, -MathF.Sin(heading));   // d(vel)/d(heading)
+                int hd = r.Skel.FindBone("Head"), hp = r.Skel.FindBone("Hips");
+                if (hd < 0) hd = Enumerable.Range(0, r.Skel.GetBoneCount()).FirstOrDefault(i => r.Skel.GetBoneName(i).Contains("Head"));
+                if (hp < 0) hp = Enumerable.Range(0, r.Skel.GetBoneCount()).FirstOrDefault(i => r.Skel.GetBoneName(i).Contains("Hips"));
+                var g = r.Skel.GlobalTransform;
+                inward = ((g * r.Skel.GetBoneGlobalPose(hd).Origin) - (g * r.Skel.GetBoneGlobalPose(hp).Origin)).Dot(toCentre);
+            }
+            Check("#758 a player cutting at 5 m/s banks 12-20 deg into the turn (was capped at 7)", bankDeg is >= 12f and <= 20f,
+                  $"{bankDeg:F1} deg");
+            Check("#758 ... towards the inside: head further in than the hips", inward > .02f, $"{inward:F3} m");
+            r.QueueFree();
+        }
+        {
+            // #758 loose-ball pickups: the leg reaches for a ball the player is about to collect, and lets go when the
+            // match stops asking.  (Loose balls met a boot 0 times in 28 before; with the reach and the ball drawn onto
+            // the boot, 22 of 35.)
+            var r = new SoccerClipRig(); root.AddChild(r);
+            float before = 9f, reached = 9f, after = 9f;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 20; f++) r.Update(p, 1f / 60f);
+                r.BootSegments(out var lh, out var lt, out var rh, out var rt);
+                Vector3 lm = (lh + lt) * .5f;
+                var ball = lm + new Vector3(.12f, .06f, .38f);          // ~0.35 m ahead of the left boot, on the grass
+                float Gap()
+                {
+                    r.BootSegments(out var a, out var b, out var c, out var d);
+                    return Mathf.Min(((a + b) * .5f - ball).Length(), ((c + d) * .5f - ball).Length());
+                }
+                before = Gap();
+                for (int f = 0; f < 6; f++) { r.SetFootReach(ball, 1f); r.Update(p, 1f / 60f); }
+                reached = Gap();
+                for (int f = 0; f < 6; f++) r.Update(p, 1f / 60f);
+                after = Gap();
+            }
+            Check("#758 a boot reaches for a loose ball the player is collecting (gap closes by 0.2 m+)",
+                  before - reached > .2f, $"{before:F2} -> {reached:F2} m");
+            Check("#758 ... and lets go when the reach is no longer asked for", after - reached > .15f, $"{reached:F2} -> {after:F2} m");
             r.QueueFree();
         }
 
