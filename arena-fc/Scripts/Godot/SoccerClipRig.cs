@@ -1794,6 +1794,7 @@ public sealed partial class SoccerClipRig : Node3D
     private static readonly bool ProbeFeetOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE") == "1";
     private static readonly bool ProbeDrawOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE_DRAW") == "1";
     private PlayerState? _probeP; private string _probeClip = ""; private bool _drawHooked;
+    private int _relL, _relR;   // probe: this frame's lock release, 1 = plant window ended, 2 = stretched out
     private long _feetFrame;
     /// <summary>Every frame: each boot's ground-plane position and whether the foot lock holds it (#758 "the leg is
     /// getting stuck": a foot held on one spot while its player runs on).</summary>
@@ -1813,7 +1814,7 @@ public sealed partial class SoccerClipRig : Node3D
         }
         Vector3 l = Sole("L", lf), r = Sole("R", rf);
         GD.Print(System.FormattableString.Invariant(
-            $"FEET {p.Index} {_feetFrame++} {clip} {_groundSpeed:F2} {l.X:F3} {l.Y:F3} {l.Z:F3} {r.X:F3} {r.Y:F3} {r.Z:F3} {(_lockL.Active ? 1 : 0)} {(_lockR.Active ? 1 : 0)} {(_lastMotionDriven ? 1 : 0)} {(_motionState?.RenderPhase ?? -1f):F3} {(_motionState?.PlantWeightLeft ?? -1f):F2} {(_motionState?.PlaybackScale ?? -1f):F2}"));
+            $"FEET {p.Index} {_feetFrame++} {clip} {_groundSpeed:F2} {l.X:F3} {l.Y:F3} {l.Z:F3} {r.X:F3} {r.Y:F3} {r.Z:F3} {(_lockL.Active ? 1 : 0)} {(_lockR.Active ? 1 : 0)} {(_lastMotionDriven ? 1 : 0)} {(_motionState?.RenderPhase ?? -1f):F3} {(_motionState?.PlantWeightLeft ?? -1f):F2} {(_motionState?.PlaybackScale ?? -1f):F2} {Mathf.RadToDeg(Mathf.Atan2(p.Facing.X, p.Facing.Z)):F1} {p.Vel.X:F2} {p.Vel.Z:F2} {Mathf.RadToDeg(GlobalRotation.Y):F1} {_relL} {_relR} {Mathf.RadToDeg(_roll):F1}")); _relL = _relR = 0;
     }
 
     private void Probe2(PlayerState p, string clip)
@@ -1855,6 +1856,11 @@ public sealed partial class SoccerClipRig : Node3D
         GD.Print($"PROBE2 {p.Index} {clip} gaze={gaze:F0} gazeP={gazePitch:F0} spd={_groundSpeed:F2} rate={Player.SpeedScale:F2} md={(_lastMotionDriven ? 1 : 0)} headY={head.Y:F3} hipY={hips.Y:F3} neck={neckFlex:F0} torso={torso:F0} handF={handF:F2} handY={handY:F2} handHi={handHi:F2} sole={sole:F3} lean={Mathf.RadToDeg(_lean):F0}");
     }
 
+    /// <summary>Share of the balancing lean (atan(lateral accel / g)) a turning player banks by, and its cap (rad, 19 deg).</summary>
+    public const float TurnBankGain = .55f, MaxTurnBank = .33f;
+    /// <summary>Body bank (roll, rad) this frame: + leans to the player's right.</summary>
+    public float Bank => _roll;
+
     private void UpdateLean(PlayerState p, float dt, float speed)
     {
         if (_sceneRoot == null || dt <= 0f) return;
@@ -1869,9 +1875,12 @@ public sealed partial class SoccerClipRig : Node3D
         // This tilts the whole body about the boots, so it is only for acceleration and braking: the clips already
         // carry each gait's forward lean (jog 6, run 9, sprint 12 deg, as the mocap runs).  Leaning for speed on
         // top - up to 20 deg - read as players falling forward (owner, 12 Dec); a body tilted from the feet is
-        // capped at 6 deg forward, 3 back, and 7 into a turn.
+        // capped at 6 deg forward and 3 back.
         float leanT = Math.Clamp(fwdAccel * 0.012f * _styleLean, -0.05f, 0.10f) + _archetypeLean * .25f;
-        float rollT = Math.Clamp(-latAccel * 0.015f, -0.12f, 0.12f) + _archetypeRoll * .3f;
+        // Into a turn the body banks towards the inside, as a runner leans to turn (#758 turning, 12 Dec: 7 deg at most,
+        // the cap was reached in nearly every sharp turn and players turned bolt upright).  A fraction of the lean that
+        // balances the turn (atan(a/g)), capped at MaxTurnBank: ~10 deg in a gentle curve, ~19 in a cut.
+        float rollT = Math.Clamp(-MathF.Atan(latAccel / 9.81f) * TurnBankGain, -MaxTurnBank, MaxTurnBank) + _archetypeRoll * .3f;
         float k = Math.Min(1f, dt * 6f);
         _lean += (leanT - _lean) * k;
         _roll += (rollT - _roll) * k;
@@ -2214,6 +2223,7 @@ public sealed partial class SoccerClipRig : Node3D
                 var stretch = new Vector2(animated.X - fl.Anchor.X, animated.Z - fl.Anchor.Z).Length();
                 if (!wantLock || stretch > MaxLockStretch)
                 {
+                    if (isLeft) _relL = wantLock ? 2 : 1; else _relR = wantLock ? 2 : 1;
                     fl.Active = false;
                     fl.Consumed = wantLock;            // stretched out: step, then lock again (below)
                     fl.Restep = wantLock;

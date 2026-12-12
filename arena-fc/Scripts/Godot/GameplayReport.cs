@@ -110,6 +110,9 @@ public sealed class GameplayReport
 
     /// <summary>A pass or shot left a player: was the drawn ball at his boot (within 3 cm) on that frame?</summary>
     public void Kick(bool onBoot) { _kicks++; if (onBoot) _kicksOnBoot++; }
+    private int _pickups, _pickupsOnBoot;
+    /// <summary>A running player collected a loose ball: was the drawn ball at his boot on the frame before?</summary>
+    public void Pickup(bool onBoot) { _pickups++; if (onBoot) _pickupsOnBoot++; }
 
     public void Write(MatchEngine engine, CharacterRig[] rigs, ArenaFC.Core.Animation.AnimationMetrics metrics)
     {
@@ -167,6 +170,8 @@ public sealed class GameplayReport
             ["avg_contact_frame_error"] = Math.Round(metrics.AvgContactFrameError, 3),
             ["kicks"] = _kicks,
             ["kick_boot_contact_fraction"] = _kicks > 0 ? Math.Round((double)_kicksOnBoot / _kicks, 3) : 1.0,
+            ["pickups"] = _pickups,
+            ["pickup_boot_contact_fraction"] = _pickups > 0 ? Math.Round((double)_pickupsOnBoot / _pickups, 3) : 1.0,
             ["sole_skating_fraction"] = _soleGroundFrames > 0 ? Math.Round((double)_soleSkateFrames / _soleGroundFrames, 3) : 0.0,
             ["gait_clip_changes_per_s"] = _movingFrames > 0 ? Math.Round(_clipChanges / (_movingFrames * Math.Max(1e-6, seconds / Math.Max(1, _frames))), 2) : 0.0,
             ["sim_step_ms_p50"] = Math.Round(P(_stepMs, .5), 3),
