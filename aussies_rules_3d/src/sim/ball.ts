@@ -1,7 +1,9 @@
 /** Ball physics for an oval Sherrin-style football. */
 import { BallState, FIELD } from '../rules/types';
 import { isOutOfBounds } from '../rules/field';
-import { AUSSIE_BALL_PARAMS, SportsBallParams, SportsBallState, sportsBallStep } from './sharedBall';
+import {
+  AUSSIE_BALL_PARAMS, AUSSIE_OVAL_BALL_PARAMS, SportsBallParams, SportsBallState, sportsBallStep,
+} from './sharedBall';
 
 export const BALL_RADIUS = 0.15;
 const GRAVITY = 9.81;
@@ -29,6 +31,33 @@ const ROLL_FRICTION = 1.4; // per-second decay of rolling speed
 export type BallModel = 'legacy' | 'shared';
 
 let ballModel: BallModel = 'shared';
+
+/**
+ * The profile the ball is stepped with (#694).
+ *
+ * The shipped game plays `AUSSIE_BALL_PARAMS`: a sphere at `ball_aussie.txt`'s
+ * numbers. Switching games onto a profile is an owner decision - it moves every
+ * bounce - so the default stays where it is, and the *capture* that would justify a
+ * switch is the only thing allowed to change it. `setBallParams` is that door, and
+ * `tests/ballTumble.spec.ts` pins the default so it cannot be walked through by
+ * accident.
+ */
+let ballParams: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS;
+
+export function activeBallParams(): Readonly<SportsBallParams> {
+  return ballParams;
+}
+
+/** Capture-only. Nothing in the shipped game calls this. */
+export function setBallParams(params: Readonly<SportsBallParams>): void {
+  ballParams = params;
+}
+
+/** The oval profile, named so a capture leg can ask for it by intent. */
+export const BALL_PROFILES = {
+  shipped: AUSSIE_BALL_PARAMS,
+  oval: AUSSIE_OVAL_BALL_PARAMS,
+} as const;
 
 export function activeBallModel(): BallModel {
   return ballModel;
@@ -59,7 +88,7 @@ function makeStepResult(ball: BallState): BallStepResult {
  */
 function stepFlight(
   ball: BallState, dt: number, rng: () => number,
-  params: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS,
+  params: Readonly<SportsBallParams> = activeBallParams(),
 ): boolean {
   const res = makeStepResult(ball);
   if (ballModel === 'shared') {
@@ -89,7 +118,7 @@ export interface BallStepResult {
 
 export function stepBall(
   ball: BallState, dt: number, rng: () => number,
-  params: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS,
+  params: Readonly<SportsBallParams> = activeBallParams(),
 ): BallStepResult {
   const res = makeStepResult(ball);
 
@@ -188,7 +217,7 @@ function stepFlightLegacy(ball: BallState, dt: number, rng: () => number, res: B
  */
 function stepFlightShared(
   ball: BallState, dt: number, rng: () => number, res: BallStepResult,
-  params: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS,
+  params: Readonly<SportsBallParams> = activeBallParams(),
 ): void {
   const rolling = ball.y <= BALL_RADIUS + 0.02 && Math.abs(ball.vy) < 0.3;
   const state: SportsBallState = {
