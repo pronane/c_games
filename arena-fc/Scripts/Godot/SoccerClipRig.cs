@@ -1778,7 +1778,11 @@ public sealed partial class SoccerClipRig : Node3D
         if (_bones.TryGetValue("L", out var bl) && _bones.TryGetValue("R", out var br) && bl.HasHeelToe && br.HasHeelToe)
             sole = new[] { bl.HeelLocal, bl.ToeLocal }.Select(q => (g * (Skel.GetBoneGlobalPose(bl.Foot) * q)).Y)
                 .Concat(new[] { br.HeelLocal, br.ToeLocal }.Select(q => (g * (Skel.GetBoneGlobalPose(br.Foot) * q)).Y)).Min();
-        GD.Print($"PROBE2 {p.Index} {clip} spd={_groundSpeed:F2} rate={Player.SpeedScale:F2} md={(_lastMotionDriven ? 1 : 0)} headY={head.Y:F3} hipY={hips.Y:F3} neck={neckFlex:F0} torso={torso:F0} handF={handF:F2} handY={handY:F2} sole={sole:F3} lean={Mathf.RadToDeg(_lean):F0}");
+        Vector3 gazeF = (Pt(hd, restHead + new Vector3(0, 0, 1)) - head).Normalized();
+        Vector3 toB = new Vector3(BallPos.X, BallPos.Y, BallPos.Z) - head;
+        float gaze = toB.Length() > .5f ? Mathf.RadToDeg(gazeF.AngleTo(toB.Normalized())) : -1f;
+        float gazePitch = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(gazeF.Y, -1f, 1f)));
+        GD.Print($"PROBE2 {p.Index} {clip} gaze={gaze:F0} gazeP={gazePitch:F0} spd={_groundSpeed:F2} rate={Player.SpeedScale:F2} md={(_lastMotionDriven ? 1 : 0)} headY={head.Y:F3} hipY={hips.Y:F3} neck={neckFlex:F0} torso={torso:F0} handF={handF:F2} handY={handY:F2} sole={sole:F3} lean={Mathf.RadToDeg(_lean):F0}");
     }
 
     private void UpdateLean(PlayerState p, float dt, float speed)
@@ -2549,16 +2553,22 @@ public sealed partial class SoccerClipRig : Node3D
         _reach = Mathf.Clamp(1f - (dist - .4f) / 1.2f, 0f, 1f);
     }
 
+    // The rig faces +Z (glTF), not Godot's -Z, so a turn about the parent's Up / Right axes is mirrored: with
+    // +1 players turned their heads *away* from the ball (median 103 deg off it) and nodded up when the ball
+    // was below them (owner, 12 Dec: heads looking skywards).  Measured: -1/-1 -> median 29 deg off the ball.
+    internal const float LookYawSign = -1f, LookPitchSign = -1f;
+
     private void ApplyLookAndReach()
     {
         if (!_bones.TryGetValue("L", out var b)) return;
         if (b.Neck >= 0 && b.Head >= 0 && (Mathf.Abs(_lookYaw) > .001f || Mathf.Abs(_lookPitch) > .001f))
         {
-            var neckQ = new Quaternion(Vector3.Up, _lookYaw) *
-                        new Quaternion(Vector3.Right, _lookPitch);
+            float sy = LookYawSign, sp = LookPitchSign;
+            var neckQ = new Quaternion(Vector3.Up, sy * _lookYaw) *
+                        new Quaternion(Vector3.Right, sp * _lookPitch);
             Skel.SetBonePoseRotation(b.Neck, (neckQ * Skel.GetBonePoseRotation(b.Neck)).Normalized());
-            var headQ = new Quaternion(Vector3.Up, _lookYaw * .5f) *
-                        new Quaternion(Vector3.Right, _lookPitch * .5f);
+            var headQ = new Quaternion(Vector3.Up, sy * _lookYaw * .5f) *
+                        new Quaternion(Vector3.Right, sp * _lookPitch * .5f);
             Skel.SetBonePoseRotation(b.Head, (headQ * Skel.GetBonePoseRotation(b.Head)).Normalized());
         }
         if (_reach > .01f)
