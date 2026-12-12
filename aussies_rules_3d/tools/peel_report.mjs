@@ -32,6 +32,9 @@ export function summarisePeel(dir, pointBounce) {
   const frames = states.map((state) => ({
     index: state.index,
     tick: state.tick,
+    // x as well as y: the peel is a sideways push, so the path it leaves is the
+    // evidence, and a table with only heights cannot show one.
+    x: state.worldBall?.[0] ?? null,
     y: state.worldBall?.[1] ?? null,
     vx: state.ballVelocity?.[0] ?? null,
     vy: state.ballVelocity?.[1] ?? null,
@@ -91,8 +94,12 @@ if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
     } else {
       const { framesTable, ...summary } = report;
       console.log(`::notice title=PEEL_CONTACT_${report.leg}::${JSON.stringify(summary).slice(0, 3000)}`);
-      const table = framesTable
-        .map((f) => `${f.index} t=${f.tick} y=${f.y?.toFixed(3)} vy=${f.vy?.toFixed(2)} vx=${f.vx?.toFixed(2)} tumble=${f.tumble?.toFixed(3)}`)
+      // The frames around the contact, not all of them: a leg captures 90 and an
+      // annotation holds 3000 characters, so a whole-leg table would be cut off in
+      // exactly the place that matters.
+      const near = framesTable.filter((f) => Math.abs(f.tick - report.contact.tick) <= 16);
+      const table = near
+        .map((f) => `${f.index} t=${f.tick} x=${f.x?.toFixed(3)} y=${f.y?.toFixed(3)} vx=${f.vx?.toFixed(2)} vy=${f.vy?.toFixed(2)} tumble=${f.tumble?.toFixed(3)}`)
         .join(' | ');
       console.log(`::notice title=PEEL_FRAMES_${report.leg}::${table.slice(0, 3000)}`);
     }
