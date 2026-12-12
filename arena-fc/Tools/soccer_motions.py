@@ -95,14 +95,19 @@ def archetype_loco(archetype: str):
                 p["air"], p["carry"], p["guard"], p["bounce"])
 
 
-def _soccer_loco(stride, knee, arm, elbow, lean, air, arm_out=-55, ext=1.0, heel=0.0):
-    """Football gait with the upper arms held down/out of the hands-up pose."""
+def _soccer_loco(stride, knee, arm, elbow, lean, air, arm_out=5, ext=1.0, heel=0.0, arm_pitch=-14, elbow_add=45):
+    """Football gait.  Arm carriage matched to the CMU / 100STYLE mocap runs (owner, 12 Dec: "the arms are sticking
+    out from their stomachs"): with the old arm_out=-55 the elbows sat 2 cm from the body's centre line, the upper
+    arms crossing in front of the belly; mocap runners carry them 21-27 cm out to the side.  arm_out=5 puts the
+    elbows at 22 cm, arm_pitch=-14 centres the swing on the hip (hands 0.18 m forward on average, as mocap) and
+    elbow_add=45 bends the elbow so the hands ride at the waist, not hanging."""
+    elbow = elbow + elbow_add
     base = loco(stride, knee, arm, elbow, lean, air=air, ext=ext, heel=heel)
     def sample(t):
         pose = base(t)
         for side in ("L", "R"):
             f, _out, twist = pose["arm_" + side]
-            pose["arm_" + side] = (f, arm_out, twist)
+            pose["arm_" + side] = (f + arm_pitch, arm_out, twist)
         return pose
     return sample
 
@@ -121,8 +126,10 @@ def _strafe(side: int):
         p = loco(12, 54, 34, 66, 6, 0.0, 0.0, 0.0, 0.05)(t)
         s = math.sin(2 * math.pi * t)
         # Lateral weight shift + arms out for balance.
+        # arms a little out for balance, hands by the hips (were 44 deg out and 30 forward: hands 0.48 m wide
+        # and 0.35 m in front of the belly - owner, 12 Dec)
         p.update(hips=(4, side * 6 * s, side * 4), chest=(2, side * 4 * s, 0),
-                 arm_L=(30, 44, 0), arm_R=(30, 44, 0), elbow_L=58, elbow_R=58)
+                 arm_L=(8, 22, 0), arm_R=(8, 22, 0), elbow_L=38, elbow_R=38)
         return p
     return f
 
@@ -138,11 +145,13 @@ def _jockey(t: float):
     """Defensive jockey: low, wide stance, short choppy steps, arms ready."""
     s = math.sin(2 * math.pi * t)
     p = P(CROUCH)
+    # Side-on and balanced, not squatting: knees ~60 deg, torso ~15 deg, arms out for balance at hip height
+    # (owner, 12 Dec: the 30 deg / 96 deg-knee squat put the boots into the grass and read as falling forward).
     p.update(
-        hips=(18, 0, side_sign(s) * 4), spine=(8, 0, 0), chest=(4, 0, 0),
-        neck=(-12, 0, 0),
-        leg_L=(38, 14, 0), leg_R=(38, -14, 0), knee_L=96, knee_R=96,
-        arm_L=(52, 30, 0), arm_R=(52, 30, 0), elbow_L=70, elbow_R=70,
+        hips=(9, 0, side_sign(s) * 3), spine=(4, 0, 0), chest=(2, 0, 0),
+        neck=(-8, 0, 0),
+        leg_L=(26, 14, 0), leg_R=(26, -14, 0), knee_L=60, knee_R=60,
+        arm_L=(14, 28, 0), arm_R=(14, 28, 0), elbow_L=40, elbow_R=40,
         flat=1.0,
     )
     return p
@@ -153,8 +162,12 @@ def side_sign(x: float) -> int:
 
 
 CUSTOM = {
+    # Ready stance: knees soft, chest up, hands by the hips (owner, 12 Dec: players looked hunched, arms out in
+    # front - READY's 22 deg torso and forward arms read as falling forward on a football pitch).
     "soccer_idle_ready": dict(category="Soccer", desc="athletic ready stance", loop=True,
-                              func=idle_func(P(READY, knee_L=30, knee_R=28), 0.8)),
+                              func=idle_func(P(READY, hips=(6, 0, 0), spine=(3, 0, 0), chest=(2, 0, 0), neck=(-8, 0, 0),
+                                               leg_L=(18, 6, 0), leg_R=(14, 6, 0), knee_L=26, knee_R=22,
+                                               arm_L=(6, 16, 0), arm_R=(6, 16, 0), elbow_L=32, elbow_R=32), 0.8)),
     "soccer_keeper_ready": dict(category="Goalkeeper", desc="keeper set stance", loop=True,
                                 func=_keeper_ready),
     "soccer_dribble": dict(category="Ball", desc="close-control dribble loop", loop=True,
@@ -179,9 +192,9 @@ CUSTOM = {
     "soccer_jog": dict(category="Locomotion", desc="compact soccer jog", loop=True,
                         func=_soccer_loco(25, 62, 18, 44, 8, air=0.01)),
     "soccer_run": dict(category="Locomotion", desc="compact soccer run", loop=True,
-                        func=_soccer_loco(35, 78, 22, 48, 11, air=0.025, ext=.5, heel=30)),
+                        func=_soccer_loco(35, 78, 22, 48, 11, air=0.012, ext=.5, heel=30)),
     "soccer_sprint": dict(category="Locomotion", desc="compact soccer sprint", loop=True,
-                           func=_soccer_loco(46, 98, 26, 52, 15, air=0.06, ext=.42, heel=40)),
+                           func=_soccer_loco(46, 98, 26, 52, 15, air=0.03, ext=.42, heel=40)),
     # Feet-first slide.  The old keys only reclined the pelvis ~10 deg, so the
     # feet stayed the lowest point and the ground constraint left the player in
     # a crouch with one leg out.  Now the pelvis reclines ~50 deg, the lead leg

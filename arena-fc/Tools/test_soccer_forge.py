@@ -86,15 +86,34 @@ def main():
 
         run_poses = [pose for name in ("soccer_jog", "soccer_run", "soccer_sprint")
                      for pose in sampled(name)]
-        arm_swing = max(abs(pose.get(side, (0,))[0])
-                        for pose in run_poses for side in ("arm_L", "arm_R"))
-        elbow_bend = max(abs(pose.get(side, 0))
-                         for pose in run_poses for side in ("elbow_L", "elbow_R"))
-        arm_out = max(pose.get(side, (0, 0, 0))[1]
-                      for pose in run_poses for side in ("arm_L", "arm_R"))
-        check("running arms stay compact", arm_swing <= 34, "max swing %.1f deg" % arm_swing)
-        check("running arms stay lowered", arm_out <= -50, "max out angle %.1f deg" % arm_out)
-        check("running elbows stay relaxed", elbow_bend <= 66, "max bend %.1f deg" % elbow_bend)
+        # Arm carriage and body motion of the baked run cycles against the studio mocap runs (CMU, 100STYLE):
+        # elbows 21-27 cm out from the body's centre line, hands at the waist and centred on the hip, hips rising
+        # and falling 8-10 cm a stride, 10 deg of lean.  (Owner, 12 Dec: "arms sticking out from their stomachs",
+        # "the head bobs", "falling forward" - the old checks held the arms *in* front of the belly.)
+        import math
+        from bake_clip_manifest_v2 import GlbAnimations, mat4_transform_point
+        glb = GlbAnimations(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"))
+        ix = glb.node_name_to_idx
+        for name in ("soccer_jog", "soccer_run", "soccer_sprint"):
+            glb.sample_clip_curves(name, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            hy, lean, hf, hu, eo = [], [], [], [], []
+            for i in range(48):
+                w = ev(mt * i / 47)
+                P = lambda b: mat4_transform_point(w[ix[b]], (0, 0, 0))
+                hip, nk = P("Hips"), P("Neck")
+                hy.append(hip[1]); lean.append(math.degrees(math.atan2(nk[2] - hip[2], nk[1] - hip[1])))
+                for sd in "LR":
+                    h, e = P(sd + "Hand"), P(sd + "Forearm")
+                    hf.append(h[2] - hip[2]); hu.append(h[1] - hip[1]); eo.append(abs(e[0] - hip[0]))
+            mean = lambda v: sum(v) / len(v)
+            check("%s elbows ride at the runner's sides, not across the belly" % name, .17 <= mean(eo) <= .30,
+                  "elbows %.2f m out" % mean(eo))
+            check("%s hands swing about the hip at waist height" % name, mean(hf) <= .26 and .08 <= mean(hu) <= .26,
+                  "hands %.2f m forward, %.2f m up" % (mean(hf), mean(hu)))
+            check("%s hips rise and fall no more than 12 cm a stride" % name, max(hy) - min(hy) <= .12,
+                  "%.3f m" % (max(hy) - min(hy)))
+            check("%s leans like a runner, not a faller" % name, mean(lean) <= 13, "%.1f deg" % mean(lean))
         # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
         # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
         for name in ("soccer_run", "soccer_sprint"):

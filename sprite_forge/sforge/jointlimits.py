@@ -15,6 +15,7 @@ foot's own orientation changes.
 from __future__ import annotations
 
 import json
+import os
 import struct
 
 import numpy as np
@@ -122,6 +123,72 @@ def clamp_rotations(path, limits=ANKLE_LIMITS, log=print, only=None):
         log("jointlimits: %d of %d clips clamped (%s), largest correction %.0f deg" % (
             len(report), len(j.get("animations", [])), ", ".join(sorted(limits)), max(report.values(), default=0)))
     return report
+
+
+def damp_vertical(path, node="Hips", max_range=0.10, loops_only=True, log=print, only=None):
+    """Video-pose capture exaggerates the body's rise and fall (a single camera cannot separate depth from
+    height): running loops lifted from match video bounced the hips 14-22 cm a stride where studio mocap runners
+    move 8-10 cm.  Scales each clip's `node` translation height about its mean so the range is at most
+    `max_range` metres, in place.  Only float translation keys; `only` is a predicate on the clip name.
+    -> {clip: (old range, new range)}"""
+    data = bytearray(open(path, "rb").read())
+    j, bo = _chunks(bytes(data))
+    names = {i: n.get("name") for i, n in enumerate(j["nodes"])}
+    done, report = set(), {}
+    for a in j.get("animations", []):
+        nm = a.get("name", "")
+        if only is not None and not only(nm):
+            continue
+        for ch in a["channels"]:
+            nd = ch["target"].get("node")
+            if ch["target"]["path"] != "translation" or names.get(nd) != node:
+                continue
+            acc_i = a["samplers"][ch["sampler"]]["output"]
+            acc = j["accessors"][acc_i]
+            if acc["componentType"] != 5126 or acc_i in done:
+                continue
+            bv = j["bufferViews"][acc["bufferView"]]
+            off = bo + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            if bv.get("byteStride", 12) != 12:
+                continue
+            v = np.frombuffer(bytes(data[off:off + 12 * acc["count"]]), np.float32).reshape(-1, 3).astype(np.float64)
+            y = v[:, 1]
+            rng = float(y.max() - y.min()) if len(y) else 0.0
+            if rng > max_range:
+                mean = float(y.mean())
+                v[:, 1] = mean + (y - mean) * (max_range / rng)
+                data[off:off + 12 * acc["count"]] = np.asarray(v, np.float32).tobytes()
+                report[nm] = (rng, max_range)
+            done.add(acc_i)
+    open(path, "wb").write(bytes(data))
+    if log:
+        log("jointlimits: %d of %d clips' %s height range damped to %.2f m (largest was %.2f)" % (
+            len(report), len(j.get("animations", [])), node, max_range, max((r[0] for r in report.values()), default=0)))
+    return report
+
+
+def damp_vertical_rig_json(path, node="Hips", max_range=0.10, log=print, only=None):
+    """damp_vertical on a flat rig JSON (clips[name].bones[node].t = flat xyz keys)."""
+    d = json.load(open(path))
+    n = 0
+    for name, c in d.get("clips", {}).items():
+        if only is not None and not only(name):
+            continue
+        t = c.get("bones", {}).get(node, {}).get("t")
+        if not t or len(t) < 6:
+            continue
+        v = np.asarray(t, float).reshape(-1, 3)
+        rng = float(v[:, 1].max() - v[:, 1].min())
+        if rng > max_range:
+            mean = float(v[:, 1].mean())
+            v[:, 1] = mean + (v[:, 1] - mean) * (max_range / rng)
+            c["bones"][node]["t"] = [round(float(x), 5) for x in v.reshape(-1)]
+            n += 1
+    with open(path, "w") as f:
+        json.dump(d, f, separators=(",", ":"))
+    if log:
+        log("jointlimits: %s - %d clips' %s height damped to %.2f m" % (os.path.basename(path), n, node, max_range))
+    return n
 
 
 def clamp_rig_json(path, limits=ANKLE_LIMITS, rest=None, log=print, only=None):
