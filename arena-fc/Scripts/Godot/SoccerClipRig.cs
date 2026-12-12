@@ -280,13 +280,44 @@ public sealed partial class SoccerClipRig : Node3D
         ["soccer_jockey"] = 0.66f,
     };
 
+    /// <summary>Fastest anyone side-steps or backpedals; past it they turn and run (#758).</summary>
+    internal const float SideStepMaxSpeed = 3f;
+    private bool _runAlongVel;
+    private float _yawOff;
+
+    private static Dictionary<string, float>? _strides;
+    /// <summary>Ground covered per second of clip at 1x: the clip manifest's GLB-baked stride speed (the one the
+    /// motion engine stride-matches with), else the old hand table.  The table read 1/3 of the baked strides, so
+    /// players off the motion engine (keepers, fallbacks) cycled their legs ~2-3x too fast for their speed (#758).</summary>
+    private static bool StrideFor(string clip, out float stride)
+    {
+        if (_strides == null)
+        {
+            _strides = new Dictionary<string, float>();
+            try
+            {
+                const string path = "res://Data/clips/clip_manifest.json";
+                if (Godot.FileAccess.FileExists(path))
+                    foreach (var m in ClipManifestLoader.Parse(Godot.FileAccess.GetFileAsString(path)))
+                        if (m.StrideSpeed > .2f) _strides[m.Id] = m.StrideSpeed;
+            }
+            catch (Exception e) { GD.PushWarning($"clip strides: {e.Message}"); }
+        }
+        if (_strides.TryGetValue(clip, out stride)) return true;
+        return NaturalRate.TryGetValue(clip, out stride) && stride > 0.01f;
+    }
+
+    /// <summary>Fastest a one-shot may play to meet its contact time (#758: traps at 10-14x).</summary>
+    internal const float MaxOneShotRate = 1.8f;
+    private float _oneShotOffset;
+
     private static readonly Dictionary<string, float> MaxRate = new()
     {
         ["soccer_walk"] = 2.2f, ["soccer_jog"] = 2.6f, ["soccer_run"] = 2.6f,
         ["soccer_sprint"] = 2.8f, ["soccer_dribble"] = 1.8f,
         ["soccer_run_ball"] = 2.6f, ["soccer_shield"] = 1.2f,
-        ["soccer_turn"] = 1.6f, ["soccer_strafe_l"] = 1.6f,
-        ["soccer_strafe_r"] = 1.6f, ["soccer_backpedal"] = 1.6f,
+        ["soccer_turn"] = 1.6f, ["soccer_strafe_l"] = 2.3f,             // side-steps and backpedal keep up to
+        ["soccer_strafe_r"] = 2.3f, ["soccer_backpedal"] = 2.3f,        // ~2.5 m/s (#758: defenders slid sideways)
         ["soccer_jockey"] = 1.8f,
     };
 
@@ -1407,6 +1438,7 @@ public sealed partial class SoccerClipRig : Node3D
 
         // One-shots (actions) take priority over locomotion.
         string clip = SelectClip(p, speed, out bool oneShot);
+        _runAlongVel = false;
         bool motionDriven = _motionState != null && _motionState.RenderClipId.Length > 0;
         // An engine one-shot with its own clip (foul -> trip, catch, parry, header,
         // throw-in ...) wins over plain locomotion: the motion engine has no intent
@@ -1424,6 +1456,13 @@ public sealed partial class SoccerClipRig : Node3D
                 or PlayerIntent.Shoot or PlayerIntent.Trap or PlayerIntent.Tackle
                 or PlayerIntent.Dive or PlayerIntent.Celebrate or PlayerIntent.Cut;
         }
+        // #758 "sliding": nobody side-steps at 3+ m/s - the feet can't keep up (they covered 40-60% of the
+        // ground).  Past that a player or official turns his hips and runs, head still on the play.
+        if (!oneShot && speed >= SideStepMaxSpeed && (clip.Contains("strafe") || clip.Contains("backpedal")))
+        {
+            motionDriven = false;
+            clip = SelectLocomotion(p, speed);
+        }
         if (p.IsKeeper && !oneShot && p.ActionTimer <= 0f)
         {
             string k = KeeperStance(p, speed);
@@ -1436,6 +1475,7 @@ public sealed partial class SoccerClipRig : Node3D
             clip = SelectLocomotion(p, speed);
             oneShot = false;
         }
+        bool justStarted = false;
         if (clip != _current)
         {
             CaptureInertialOldPoses();
@@ -1446,6 +1486,7 @@ public sealed partial class SoccerClipRig : Node3D
             _current = clip;
             _oneShotDone = false;
             _blend = 0f;
+            justStarted = true;
             CaptureInertialTransition();
         }
         _blend = Mathf.Min(_blend + dt / .18f, 1f);
@@ -1454,6 +1495,7 @@ public sealed partial class SoccerClipRig : Node3D
         if (oneShot)
         {
             float scale = 1f;
+            if (justStarted) _oneShotOffset = 0f;
             // Align ball actions to their contact frame. Other one-shots, such as
             // slide tackles, should still finish inside the engine action window.
             if (_clipDuration.TryGetValue(clip, out float clipDur)
@@ -1461,7 +1503,17 @@ public sealed partial class SoccerClipRig : Node3D
             {
                 if (_contactFrac.TryGetValue(clip, out float frac) && frac > 0f
                     && p.ActionContactAt > 0f)
+                {
                     scale = ActionTiming.ContactAlignedPlaybackScale(clipDur, frac, p.ActionContactAt);
+                    // #758 "pedalling": a trap or thigh control squeezed into a short action window played at
+                    // 10-14x - the feet whirred.  Cap the speed-up and cut into the clip later instead, so
+                    // the contact frame still lands on the touch.
+                    if (scale > MaxOneShotRate)
+                    {
+                        _oneShotOffset = Mathf.Max(0f, frac * clipDur - MaxOneShotRate * p.ActionContactAt);
+                        scale = MaxOneShotRate;
+                    }
+                }
                 else
                     scale = Math.Clamp(clipDur / p.ActionDuration, 0.6f, 1.8f);
             }
@@ -1470,9 +1522,11 @@ public sealed partial class SoccerClipRig : Node3D
         else
         {
             float target = 1f;
-            if (NaturalRate.TryGetValue(clip, out float nat) && nat > 0.01f)
+            if (StrideFor(clip, out float nat))
             {
                 float max = MaxRate.TryGetValue(clip, out float mr) ? mr : 2.6f;
+                float len = (float)Player.GetAnimation(clip).Length;
+                if (len > .05f) max = Mathf.Min(max, MotionEngine.MaxCyclesPerSecond * len);   // no pedalling
                 target = Math.Clamp(speed / (nat * _styleStride * _archetypeStride), 0.55f, max);
                 target *= _archetypeCadence;
             }
@@ -1488,7 +1542,7 @@ public sealed partial class SoccerClipRig : Node3D
             // With contact-aligned SpeedScale, this lands exactly on the authored
             // ball_contact frame when ActionDuration - ActionTimer == ActionContactAt.
             float actionElapsed = Math.Clamp(p.ActionDuration - p.ActionTimer, 0f, p.ActionDuration);
-            Player.Seek(Math.Clamp(actionElapsed * Player.SpeedScale, 0f, clipLen), true);
+            Player.Seek(Math.Clamp(_oneShotOffset + actionElapsed * Player.SpeedScale, 0f, clipLen), true);
         }
         if (motionDriven)
         {
@@ -1512,18 +1566,26 @@ public sealed partial class SoccerClipRig : Node3D
 
         bool pr = ProbeOn && (_probeN + 1) % 15 == 0;
         string st = pr ? $"anim={Tilt():F0}" : "";
+        {
+            float target = 0f;
+            var v = Mx.Flat(p.Vel);
+            if (_runAlongVel && v.Length() > .5f)
+                target = Mathf.Clamp(Mathf.AngleDifference(yaw, Mathf.Atan2(-v.X, -v.Z)), -1.7f, 1.7f);
+            _yawOff = Mathf.LerpAngle(_yawOff, target, Mathf.Min(1f, dt * 8f));
+        }
         UpdateLean(p, dt, speed);
         UpdateFlutter(speed, dt);
-        UpdateLookAt(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
-        UpdateReach(worldPos, yaw, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
+        UpdateLookAt(worldPos, yaw + _yawOff, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
+        UpdateReach(worldPos, yaw + _yawOff, hasBall ? worldPos + Vector3.Forward * .4f : Vector3.Zero);
         if (pr) st += $" look={Tilt():F0}";
         UpdateInertialization(dt);
         if (pr) st += $" inert={Tilt():F0}";
         _groundSpeed = speed;
-        UpdateFootIk(worldPos, yaw, dt);
+        UpdateFootIk(worldPos, yaw + _yawOff, dt);
         if (pr) st += $" ik={Tilt():F0}";
         LimitNeckAndHead();
         if (pr) _probeStages = st;
+        _lastMotionDriven = motionDriven;
         if (ProbeOn) Probe(p, clip);
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
@@ -1597,8 +1659,12 @@ public sealed partial class SoccerClipRig : Node3D
             float headingOff = (float)Math.Atan2(vh.X * facing.Z - vh.Z * facing.X,
                                                  vh.X * facing.X + vh.Z * facing.Z);
             float a = Math.Abs(headingOff);
-            if (a > 2.6f) return "soccer_backpedal";
-            if (a > 0.5f) return headingOff > 0f ? "soccer_strafe_l" : "soccer_strafe_r";
+            if (speed < SideStepMaxSpeed)
+            {
+                if (a > 2.6f) return "soccer_backpedal";
+                if (a > 0.5f) return headingOff > 0f ? "soccer_strafe_l" : "soccer_strafe_r";
+            }
+            else if (a > 0.5f) _runAlongVel = true;   // faster than a side-step: turn the hips and run
         }
         // Hysteresis bands.
         string cur = _current;
@@ -1627,6 +1693,7 @@ public sealed partial class SoccerClipRig : Node3D
 
     private static readonly bool ProbeOn = System.Environment.GetEnvironmentVariable("ARENA_POSE_PROBE") == "1";
     private int _probeN;
+    private bool _lastMotionDriven;
     private string _probeStages = "";
     internal float Tilt()
     {
@@ -1643,7 +1710,7 @@ public sealed partial class SoccerClipRig : Node3D
         Vector3 a = g * Skel.GetBoneGlobalPose(h).Origin, b = g * Skel.GetBoneGlobalPose(hd).Origin;
         Vector3 l = g * Skel.GetBoneGlobalPose(lf).Origin, r = g * Skel.GetBoneGlobalPose(rf).Origin;
         var v = (b - a).Normalized();
-        GD.Print($"PROBE {p.Index} {clip} tilt={Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(v.Y, -1, 1))):F0} hipY={a.Y:F2} feetGap={(l - r).Length():F2} lean={_lean:F2} roll={_roll:F2} spd={_groundSpeed:F1} act={p.Action} {_probeStages}");
+        GD.Print($"PROBE {p.Index} {clip} tilt={Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(v.Y, -1, 1))):F0} hipY={a.Y:F2} feetGap={(l - r).Length():F2} lean={_lean:F2} roll={_roll:F2} spd={_groundSpeed:F1} act={p.Action} drib={(p.Dribbling ? 1 : 0)} ball={Mx.FlatDist(p.Pos, BallPos):F1} md={(_lastMotionDriven ? 1 : 0)} rate={Player.SpeedScale:F2} {_probeStages}");
     }
 
     private void UpdateLean(PlayerState p, float dt, float speed)
@@ -1663,7 +1730,7 @@ public sealed partial class SoccerClipRig : Node3D
         float k = Math.Min(1f, dt * 6f);
         _lean += (leanT - _lean) * k;
         _roll += (rollT - _roll) * k;
-        _sceneRoot.Rotation = new Vector3(_lean, 0, _roll);
+        _sceneRoot.Rotation = new Vector3(_lean, _yawOff, _roll);
     }
 
 

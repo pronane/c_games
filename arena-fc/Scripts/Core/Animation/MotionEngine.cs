@@ -346,11 +346,19 @@ public sealed class MotionEngine
 
     /// <summary>Playback rate of a locomotion loop at a ground speed: stride-matched when the
     /// clip's stride speed is baked (planted feet stay put), else relative to PreferredSpeed.</summary>
+    /// <summary>Fastest a locomotion loop may cycle (two steps a cycle): 2.3 = 4.6 steps a second.</summary>
+    public const float MaxCyclesPerSecond = 2.3f;
+
     public static float LocomotionPlaybackScale(ClipMeta clip, float speed)
     {
         if (!IsLocomotion(clip.Category)) return 1f;
         float basis = clip.StrideSpeed > .2f ? clip.StrideSpeed : clip.PreferredSpeed;
-        return basis > .1f ? Math.Clamp(speed / basis, .45f, 2.8f) : 1f;
+        // #758 "pedalling": a short close-control carry loop (0.64-0.72 s) stride-matched to a 5.5 m/s run
+        // cycled 2.7 times a second - 5.4 steps a second, faster than a sprinter's legs turn over.  No loop
+        // plays faster than MaxCyclesPerSecond (4.6 steps/s); past that the stride is too short for the speed
+        // and the database should be choosing a longer-striding clip.
+        float max = clip.Duration > .05f ? MathF.Min(2.8f, MaxCyclesPerSecond * clip.Duration) : 2.8f;
+        return basis > .1f ? Math.Clamp(speed / basis, .45f, MathF.Max(.45f, max)) : 1f;
     }
 
     private void CommitTransition(MotionState state)

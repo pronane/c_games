@@ -2806,6 +2806,10 @@ Section("M6 clip manifest provenance/root velocity");
                   MathF.Abs(MotionEngine.LocomotionPlaybackScale(run, run.StrideSpeed * 1.2f) - 1.2f) < 1e-4f);
         var noStride = new ClipMeta { Id = "t", Category = ClipCategory.Locomotion, PreferredSpeed = 4f };
         Check("M6 playback falls back to preferredSpeed", MathF.Abs(MotionEngine.LocomotionPlaybackScale(noStride, 2f) - .5f) < 1e-4f);
+        var shortCarry = new ClipMeta { Id = "c", Category = ClipCategory.Locomotion, StrideSpeed = 2.86f, Duration = .72f };
+        float sc = MotionEngine.LocomotionPlaybackScale(shortCarry, 5.5f);
+        Check("#758 a short carry loop never cycles faster than 4.6 steps a second (no pedalling)",
+              sc / shortCarry.Duration <= MotionEngine.MaxCyclesPerSecond + 1e-4f, $"scale={sc:F2} cycles/s={sc / shortCarry.Duration:F2}");
         Check("M6 non-locomotion clips play at 1x",
               MotionEngine.LocomotionPlaybackScale(new ClipMeta { Id = "k", Category = ClipCategory.Kick, StrideSpeed = 3f }, 6f) == 1f);
     }
