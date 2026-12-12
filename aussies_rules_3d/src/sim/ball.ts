@@ -191,12 +191,7 @@ function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: B
     vz: Math.fround(ball.vz),
     spin: Math.fround(ball.spin),
     inFlight: !rolling,
-    // #694: the shipped profile is a sphere, so the oval rules never fire and
-    // this is identically zero. Switching `AUSSIE_BALL_PARAMS` to the oval
-    // profile means carrying the tumble on `BallState` instead of starting it
-    // from zero every step - `sharedBallVectors.spec.ts` pins the shipped ball
-    // as a sphere so that switch cannot be made by accident.
-    tumble: 0,
+    tumble: Math.fround(ball.tumble ?? 0),
   };
   // The model never draws randomness itself; the match RNG supplies the sample.
   // Sampled only when bounce variation is switched on, which is the convention
@@ -211,6 +206,7 @@ function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: B
   ball.vy = state.vy;
   ball.vz = state.vz;
   ball.spin = state.spin;
+  ball.tumble = state.tumble;
   // A bounce ends the flight, exactly as the legacy flag did: the rules engine
   // clears kickDistance and stops allowing a mark.
   if (result.bounced) res.bounced = true;

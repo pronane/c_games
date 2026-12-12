@@ -172,8 +172,9 @@ describe('shared ball model in TypeScript (#781 S3)', () => {
     expect(AUSSIE_OVAL_BALL_PARAMS.axisRatio).toBe(Math.fround(1.6));
     expect(AUSSIE_OVAL_BALL_PARAMS.tumbleRate).toBe(Math.fround(1.4));
     expect(AUSSIE_OVAL_BALL_PARAMS.pointBounce).toBe(Math.fround(0.3));
-    // ... and the shipped game's ball is still the sphere it was.
-    expect(AUSSIE_BALL_PARAMS.axisRatio).toBe(1);
+    // Shipped game's ball is now the oval (flipped in #694 follow-up).
+    expect(AUSSIE_BALL_PARAMS.axisRatio).toBe(Math.fround(1.6));
+    expect(AUSSIE_BALL_PARAMS.radius).toBe(Math.fround(0.0875));
   });
 
   it('ships the oval ball as a parameter set, not as constants in the step', () => {

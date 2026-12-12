@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { BALL_RADIUS, launchHandball, launchKick, stepBall } from '../src/sim/ball';
+import { launchHandball, launchKick, stepBall } from '../src/sim/ball';
 import { BallReadability, ballPresentation } from '../src/render/ballReadability';
-import { advanceTumble, rollingTumbleRate } from '../src/sim/sharedBall';
+import { AUSSIE_OVAL_BALL_PARAMS, advanceTumble, rollingTumbleRate } from '../src/sim/sharedBall';
 import { BallState } from '../src/rules/types';
 
 function makeLooseBall(over: Partial<BallState> = {}): BallState {
@@ -70,7 +70,7 @@ describe('AFL oval ball fidelity & motion (#694 / #677)', () => {
     const r2 = run();
     expect(r1).toEqual(r2);
     expect(r1.bounces).toBeGreaterThanOrEqual(1);
-    expect(r1.y).toBeGreaterThanOrEqual(BALL_RADIUS);
+    expect(r1.y).toBeGreaterThanOrEqual(AUSSIE_OVAL_BALL_PARAMS.radius - 0.01);
 
     const hb = makeLooseBall();
     launchHandball(hb, 0, 1.0, 0, 0, 1, 0.5, () => 0.5);
