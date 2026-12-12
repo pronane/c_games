@@ -103,11 +103,11 @@ def take_path(cmu: str, take: str) -> str:
 MANIFEST = os.path.join(ARENA, "Data", "clips", "clip_manifest.json")
 
 
-def manifest_rows(speeds_from_stride=False) -> int:
+def manifest_rows(speeds_from_stride=False, folder=None) -> int:
     """clip-manifest rows for the cx_* takes (from _import.json; no BVH needed).  Speeds start at 0 and, after
     Tools/bake_clip_manifest_v2.py has measured each clip's stride, `--manifest --speeds` copies that stride speed
     into preferredSpeed / rootVelocityZ (stops keep preferredSpeed 0) - the same fields the first CMU pick uses."""
-    imp = json.load(open(os.path.join(OUT, "_import.json")))
+    imp = json.load(open(os.path.join(folder or OUT, "_import.json")))
     man = json.load(open(MANIFEST))
     stride = {}
     if speeds_from_stride:
@@ -120,7 +120,8 @@ def manifest_rows(speeds_from_stride=False) -> int:
             v = glb.stride_speed("soccer_" + t["name"])
             stride["soccer_" + t["name"]] = float(v) if v and v > 0.2 else 0.0
     old = {c["id"]: c for c in man["clips"]}
-    man["clips"] = [c for c in man["clips"] if not c["id"].startswith("soccer_cx_")]
+    ids = {"soccer_" + t["name"] for t in imp["takes"]}
+    man["clips"] = [c for c in man["clips"] if c["id"] not in ids]
     for t in imp["takes"]:
         cid = "soccer_" + t["name"]
         prev = old.get(cid, {})
@@ -146,10 +147,12 @@ def main() -> int:
     ap.add_argument("--cmu", help="folder of the cmu-mocap BVH mirror (has data/NNN/NN_NN.bvh)")
     ap.add_argument("--manifest", action="store_true", help="write the cx_* clip-manifest rows (after add_capture_clips)")
     ap.add_argument("--speeds", action="store_true", help="with --manifest: speeds from the baked stride")
+    ap.add_argument("--dir", default=None, help="with --manifest: another folder of CMU-derived takes (e.g. "
+                    "Data/mocap/cmu_sprint from Tools/warp_sprint.py)")
     ap.add_argument("--only", nargs="*", help="import just these names")
     args = ap.parse_args()
     if args.manifest:
-        return manifest_rows(args.speeds)
+        return manifest_rows(args.speeds, args.dir)
     if not args.cmu:
         ap.error("--cmu is required to import")
     from sforge import motionlib as ML
