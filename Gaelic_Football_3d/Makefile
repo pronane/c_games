@@ -112,6 +112,8 @@ test: core-tests fixed-step-tests
 	python3 ../shared/arena_motion/tests/test_manifest.py
 	python3 tools/gen_gaelic_motion_traj.py --check
 	python3 tests/motion_coverage_tests.py
+	python3 tests/contact_provenance_tests.py
+	python3 tests/contact_pose_compare_tests.py
 	python3 tools/gen_action_root_path.py --check
 	python3 ../shared/arena_motion/tests/test_parity_vectors.py
 	python3 ../shared/arena_motion/tests/test_corpus_audit.py

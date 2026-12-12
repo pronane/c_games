@@ -501,7 +501,8 @@ record; 69 do not, and 8 manifest IDs have no matching GLB name under this
 mapping. These counts describe the mapping, not full runtime coverage. Re-run
 the tool after asset or manifest changes rather than treating them as a gate.
 Human review, full action and clip coverage, and target-device timing remain
-open under #692 and #778.
+open under #692 and #778. [The contact metadata audit](CONTACT_METADATA_AUDIT.md)
+traces the differing pack, Meshy heuristic and runtime contact clocks.
 
 - `make test` covers the rules, release interruptions, cache round trips and
   corruption, action tags, feasible entry selection, deadline alignment,
