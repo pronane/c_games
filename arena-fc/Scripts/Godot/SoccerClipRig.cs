@@ -1774,6 +1774,7 @@ public sealed partial class SoccerClipRig : Node3D
         float torso = Mathf.RadToDeg(Mathf.Atan2((neck - hips).Dot(fwd), (neck - hips).Y));          // + = leaning forward
         float handF = Mathf.Max((W(lh) - hips).Dot(fwd), (W(rh) - hips).Dot(fwd));
         float handY = Mathf.Min(W(lh).Y, W(rh).Y) - hips.Y;
+        float handHi = Mathf.Max(W(lh).Y, W(rh).Y) - W(nk).Y;   // > 0: a hand above the neck
         float sole = Mathf.Min(Mathf.Min(toeL.Y, toeR.Y), Mathf.Min(heelL.Y, heelR.Y));
         if (_bones.TryGetValue("L", out var bl) && _bones.TryGetValue("R", out var br) && bl.HasHeelToe && br.HasHeelToe)
             sole = new[] { bl.HeelLocal, bl.ToeLocal }.Select(q => (g * (Skel.GetBoneGlobalPose(bl.Foot) * q)).Y)
@@ -1782,7 +1783,7 @@ public sealed partial class SoccerClipRig : Node3D
         Vector3 toB = new Vector3(BallPos.X, BallPos.Y, BallPos.Z) - head;
         float gaze = toB.Length() > .5f ? Mathf.RadToDeg(gazeF.AngleTo(toB.Normalized())) : -1f;
         float gazePitch = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(gazeF.Y, -1f, 1f)));
-        GD.Print($"PROBE2 {p.Index} {clip} gaze={gaze:F0} gazeP={gazePitch:F0} spd={_groundSpeed:F2} rate={Player.SpeedScale:F2} md={(_lastMotionDriven ? 1 : 0)} headY={head.Y:F3} hipY={hips.Y:F3} neck={neckFlex:F0} torso={torso:F0} handF={handF:F2} handY={handY:F2} sole={sole:F3} lean={Mathf.RadToDeg(_lean):F0}");
+        GD.Print($"PROBE2 {p.Index} {clip} gaze={gaze:F0} gazeP={gazePitch:F0} spd={_groundSpeed:F2} rate={Player.SpeedScale:F2} md={(_lastMotionDriven ? 1 : 0)} headY={head.Y:F3} hipY={hips.Y:F3} neck={neckFlex:F0} torso={torso:F0} handF={handF:F2} handY={handY:F2} handHi={handHi:F2} sole={sole:F3} lean={Mathf.RadToDeg(_lean):F0}");
     }
 
     private void UpdateLean(PlayerState p, float dt, float speed)
