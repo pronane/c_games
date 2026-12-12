@@ -90,6 +90,10 @@ public static class SelfTest
                 if (r.Load(new CharacterSpec { DisplayName = "P" + i })) rigs.Add(r); else r.QueueFree();
             }
             Check("three players load from the GLB", rigs.Count == 3, $"loaded={rigs.Count}");
+            // #758 "the head disappears near the touchline": hair handed over to a _lod2 no identity has, so
+            // every far-side player went bald past the second switch distance.
+            var gaps = rigs.SelectMany(r => r.LodGaps()).Distinct().ToList();
+            Check("no part of a player vanishes at any camera distance (LOD hand-overs)", gaps.Count == 0, string.Join(", ", gaps));
             int moving = 0, badBinds = 0;
             string names = "";
             foreach (var r in rigs)
