@@ -95,7 +95,7 @@ def main() -> int:
     print("desktop %.1f MB, web %.1f MB, LOD0 max %d tris" % (rep["desktop_mb"], rep["web_mb"], max(rep["lod0_tris"].values())))
     man["materials"] = [m.get("name") for m in read_glb(a.glb)[0].get("materials", [])]
     rows = man.setdefault("lod", {}).setdefault("parts", {})
-    rows.update({"hair": [1, 1], "hairinner": [1, 1], "boots": [1, 1]})
+    rows.update({"hair": [1, 0], "hairinner": [1, 1], "boots": [1, 1]})   # hair cards: one reduced level (no _lod2)
     man["fc25_look"] = {"sprite_forge": "v11.46 sforge.lookmaps / haircards / lookprops / lookbuild", "issue": 546,
                         "hair_styles": {k.rstrip("_"): v for k, v in styles.items()}, "web_glb": os.path.relpath(a.web, os.path.join(ARENA, "Data")),
                         "boot_prop": "meshy" if meta.get("boot_prop") else "tailored",
