@@ -8,6 +8,7 @@ const { advancePresentedState } = require('./capture_presentation.cjs');
  * then saves N frames + a console-error log for A/B comparison.
  *
  *   electron tools/ci_capture.cjs --out build/motion-ab/original [--frames 30] [--interval-ms 600] [--settle-ms 15000]
+ *          [--ticks-per-frame 30] [--preview-every 6]
  *
  * Software WebGL: hardware acceleration is disabled on purpose (CI runners
  * have no GPU); Chrome needs --enable-unsafe-swiftshader for software WebGL.
@@ -37,6 +38,11 @@ for (const pair of QUERY_RAW.split('&').filter(Boolean)) {
 }
 const TICKS_PER_FRAME = Number(take('--ticks-per-frame', '30'));
 if (!Number.isInteger(TICKS_PER_FRAME) || TICKS_PER_FRAME < 1 || TICKS_PER_FRAME > 600) throw new Error('Invalid ticks-per-frame');
+// Which frames also get a JPEG small enough for the annotation transport. Legs that
+// need a specific moment (the peel, #694) set it to 1 and publish a window of their own
+// choosing; the other legs keep the sparse default and publish by frame number.
+const PREVIEW_EVERY = Number(take('--preview-every', '6'));
+if (!Number.isInteger(PREVIEW_EVERY) || PREVIEW_EVERY < 1 || PREVIEW_EVERY > 600) throw new Error('Invalid preview-every');
 const budget = captureBudget(Number(take('--timeout-ms', '220000')), Number(take('--stall-ms', '60000')));
 const started = Date.now();
 let lastProgress = started;
@@ -123,7 +129,7 @@ async function capture(win, i) {
           imageSha256: digest(path.basename(file)), stateSha256: digest(stateFile) });
       }
       // A small set of game-only JPEGs can also travel through check annotations.
-      if (QUERY.drive === 'manual' && i % 6 === 0) {
+      if (QUERY.drive === 'manual' && i % PREVIEW_EVERY === 0) {
         let preview = img.resize({ width: 480 }).toJPEG(35);
         if (preview.length > 10000) preview = img.resize({ width: 400 }).toJPEG(25);
         if (preview.length > 10000) preview = img.resize({ width: 320 }).toJPEG(15);

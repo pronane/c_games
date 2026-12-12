@@ -3,6 +3,7 @@ export function readPointBounce(file: string): number;
 export interface PeelFrame {
   index: string;
   tick: number;
+  x: number | null;
   y: number | null;
   vx: number | null;
   vy: number | null;
