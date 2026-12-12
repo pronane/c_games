@@ -12,7 +12,7 @@ This labels a tested subset of the existing implementations; it is not a new fil
 
 ## Compatibility and evidence
 
-C computes database scales and breaks equal costs by insertion order. TS reads baked normalization, supports temporal/switch penalties and applies client eligibility rules. The conformance subset does not require identical costs, ties, policy or baked data. A native/TS/WASM toolchain is not prescribed here. Gaelic cache v3 and Aussie feature schema 2 remain independent; any new format must separately version its layout, units, missing-data representation and asset provenance.
+C computes database scales and breaks equal costs by insertion order. TS reads baked normalization, supports temporal/switch penalties and applies client eligibility rules. The conformance subset does not require identical costs, ties, policy or baked data. A native/TS/WASM toolchain is not prescribed here. Gaelic cache container v5 (`AM_CACHE_VERSION` 1) and Aussie feature schema 2 remain independent; any new format must separately version its layout, units, missing-data representation and asset provenance.
 
 `shared/arena_motion/tests/contract_probe.c` and `aussies_rules_3d/tests/motionParity.spec.ts` compare all 24 query dimensions within absolute `1e-5`, verify a non-tied nearest match and no eligible category, and check native contact mapping and invalid-deadline rejection. CI builds the C probe and passes its path to Vitest via `MOTION_CONTRACT_PROBE`. Run the `Check native and TypeScript motion contract subset` step in `.github/workflows/sports-baseline-traces.yml` to reproduce. This is one renderer-free fixture, not production-corpus or cross-platform parity.
 

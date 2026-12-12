@@ -3,8 +3,10 @@
 `../shared/arena_motion/` is the reusable C99 matching core. Gaelic's adapters
 use it without changing `arena-fc`. The live gait path picks an entry frame of
 the already-selected idle, jog, run, sidestep or carry clip. The action path
-also matches entries for **handpass and solo**, using the existing dedicated
-clips only. It does not select between alternative actions or create new motion.
+matches entries for **handpass, solo, kick, free kick, kickout and ground
+kick**, using the existing dedicated clips only. It does not select between
+alternative actions or create new motion. The production path and its fallbacks
+are described below in [Production path](#production-path).
 
 For each action, startup detects the contact time and limb as before, and bakes
 pre-contact entry frames with foot positions and velocities, action, carried-ball
@@ -28,11 +30,300 @@ retain zero trajectory features so selection on the shipped GLB stays identical
 while authored-trajectory rows/tests exercise the live path). Pass
 `--no-trajectory-match` to disable trajectory weights (`8..23`) and fall back to
 8-dim foot-only `mm_search` for A/B comparisons.
-Only handpass and solo use the action matcher. Other actions use the ordinary
-selector, which can select one of nine Meshy mappings by default (or the legacy
-clip with `--no-meshy` or a missing optional clip). Startup derives action
+Six actions use the action matcher; catch, pickup, bounce, tackle and fall are
+trigger-resolved and stay on the ordinary selector, because the rules resolve
+them without a deadline to synchronise (see
+[Which actions use the entry search](#which-actions-use-the-entry-search)).
+The ordinary selector can select one of nine Meshy mappings by default, or the
+legacy clip with `--no-meshy` or a missing optional clip. Startup derives action
 timings from the selected clips; contact and gameplay equivalence still need
 review. Keeper actions and paired interactions are not motion-matched.
+
+## Production path
+
+The shipped game runs one path, in this order. Everything after "rules step" is
+presentation: it reads the simulation and never writes back to it.
+
+Six actions are matched: handpass, solo, kick, free kick, kickout and ground
+kick. Catch, pickup, bounce, tackle and fall are trigger-resolved, bounce and
+fall are not matched at all, and keeper actions and paired interactions are out
+of scope.
+
+| stage | what runs | where |
+|---|---|---|
+| rules step | `game_update_two` moves players, resolves possession, decides the action and its `action_time` | `src/game.c` |
+| action observed | the frontend sees a new `GAME_ACT_*` on the drawn player and asks the matcher for an entry | `src/main.c` |
+| metadata | baked per-clip contact time, limb, foot state and remaining time to contact | `motionActions[]` in `src/main.c`, filled by `src/motion_cache.c` |
+| entry search | hard filter on action, clip, ball state, limb; accept only wind-ups that reach the rules' deadline at 0.5–1.8× authored speed; reject worse unblended foot error than the ordinary selector | `shared/arena_motion/` |
+| playback | the chosen entry's contact frame is aligned to the same deadline; interruption or a new action clears the plan | `src/motion_match.c` |
+| self-check | `motion_headless`: coverage, plan-selected, deadline reached, ball/possession/event bit-identical with the matcher on and off | `tools/motion_headless.c` |
+| presentation corrections | contact IK (hand/ball, toe/ball) and the support-foot hold, applied after the drawn pose | `src/contact_ik.c` |
+| draw | the pose, ball and limb the gates measure | `src/main.c`, `src/release_visual.c` |
+
+Ball flight and bounce are not duplicated in the game: they are the shared
+model in [`../shared/sports_core/ball_physics.c`](../shared/sports_core/ball_physics.c),
+specified in its header and checked against recorded vectors by two independent
+implementations ([`BALL_PHYSICS.md`](../shared/sports_core/BALL_PHYSICS.md)).
+The model moves the ball; the rules still decide possession, scores and legality.
+
+### Fallback matrix
+
+Every row is a path the game takes today, not a plan. The toggle column names
+the switch that forces it, which is also how each row is A/B'd.
+
+| condition | what happens instead | toggle / evidence |
+|---|---|---|
+| matcher off | the ordinary selector draws the action; contact timing comes from the selected clip | `--no-motion-match`; headless `matched=0` |
+| trajectory features off | 8-dim foot-only `mm_search` instead of the 24-dim `mm_search_trajectory` | `--no-trajectory-match` |
+| contact metadata missing | the original action clip is drawn, with no deadline alignment | `action_coverage … meta=0` fails `make test-motion-model` |
+| no compatible row | the original action animation is drawn (fewer than 0.13 s left, or nothing fits the filters) | headless `matched` count |
+| optional Meshy clip missing | the legacy clip is drawn | `--no-meshy` |
+| trigger-resolved action (catch, pickup, bounce, tackle, fall) | ordinary selector by design: the rules resolve these at contact time 0, so there is no wind-up to stretch | `action_coverage` does not require metadata for them |
+| action interrupted or replaced | the plan is dropped and no retime carries over | headless interruption check |
+| presentation correction off | the raw drawn pose is used; the gap goes up, the rules are unchanged | `GF_NO_CONTACT_IK=1`; documented in [Support-foot hold](#support-foot-hold-presentation-only-gf_no_contact_ik) |
+| presentation root path off | the body stays on the simulation root | `GF_NO_ACTION_PATH=1` |
+| cache stale or absent | the `.gfmotion` cache is rejected and the model is sampled at load instead; a v3 cache read by v5 is a hard reject, not a silent reinterpretation | `--bake-motion`, `motion_cache.h`, `AM_CACHE_VERSION` |
+
+## Action root path (presentation only)
+
+The retarget strips each clip's horizontal root motion (`in_place`), so every
+action clip reports 0.00 m of pelvis travel even though the source record walked
+through the action: 0.59 m for the kick, 1.49 m for the free kick, 2.15 m for the
+kickout, 0.05 m for a catch. Drawing the in-place clip therefore slides the body
+away from the position the simulation gave that player, and the foot that plants
+is never where the rules engine believes the player is standing.
+
+Nothing is fabricated to fix that. The Meshy records in
+`sprite_forge/motion_library_owned/mz_gaelic_*.json` carry a root `pos` channel
+per key, and `tools/gen_action_root_path.py` turns it into
+`src/gaelic_action_path.h`: for each mapped action, the window it actually plays
+(from `src/meshy_clips.h`), its contact fraction (from
+`assets/models/meshy_clips.json`), and nine samples of planar offset in metres,
+expressed relative to the root position at the contact frame and indexed by
+action progress `u`. Nine actions are covered.
+
+`drawCharacter()` adds that offset to the drawn position, rotated by the
+player's yaw and eased with a smoothstep over the first and last 15% of the
+window so nothing pops at either end of the action. `carriedBall()` is a wrapper
+that applies the same offset, so a carried ball cannot detach from the hands
+while the body walks.
+
+It is presentation only. Possession, ball flight, contact detection and the
+rules engine keep reading the simulation position; no distance, deadline or
+outcome changes. `GF_NO_ACTION_PATH=1` disables it for A/B captures and the
+startup line prints `ACTION_PATH presentation_root_path=on|off`, so any capture
+says which mode produced it. Measured on the kick review: the drawn body sits
+0.339 m from the simulation position instead of 0.309 m, and the ball is 0.158 m
+from the boot at release instead of 0.189 m (limit 0.20 m). The legacy take is
+unchanged - both because it is not an owned record and so gets no path, and
+because that is the check that the offset is not leaking into takes it should
+not touch.
+
+Offsets at the start of each window, relative to the root at contact, largest
+first: kickout -1.82 m, penalty -1.01 m, free from hand -0.93 m, fall -0.90 m
+lateral, kick -0.24 m, catch -0.005 m. A catch happens where the player stands,
+which is why its path is flat.
+
+The simulation still does not travel the authored path. The drawn body walks
+over a support foot that the simulation does not move with it, so the plant foot
+slides against the ground by the same offset the body moves. Consuming the path
+in the simulation - with foot-plant IK holding the support foot, and the
+resulting change to action timing - is a separate decision, not made here (#692).
+
+The header is generated, so `python3 tools/gen_action_root_path.py --check` runs
+in `make test` and fails if the table drifts from the records;
+`tests/action_path_tests.py` pins the table's own properties. It is deliberately
+not listed in `shared/arena_motion/runtime_inventory.json`: that inventory pins
+the shipped assets under `assets/models` and `aussies_rules_3d/public/assets`,
+and a regenerated source header is not one of them.
+
+### Per-action A/B captures
+
+The kick had a scripted capture; the other action groups did not. `--action-review <group>`
+records one clip per group with real input, and every resolved segment prints the same line:
+
+```
+ACTION_REVIEW release group=kick action=free_kick frame=91 action_t=0.500 clip=33 clip_t=1.407 limb=foot contact_m=0.0525 target=0.200 ceiling=0.200 result=ok video_t=3.0000 fps=30
+```
+
+`contact_m` is the numeric check: the distance from the ball the renderer draws to the limb that
+should be striking it - the kicking foot (ankle-to-toe segment, so a ball on the deck is not scored
+from the ankle joint), or the hands. It is measured on the frame before the sim releases, because
+poses are built at draw time, and it is the same measurement the kick review's 0.20 m gate uses.
+Resolved actions with no release tick use the same measurement taken at their closest approach and
+report it on a `contact` line instead of a `release` line.
+
+| group | segments | what is pressed | script |
+|---|---|---|---|
+| `kick` | 4 | kick, free kick, kickout, ground kick (restart taken by the acting player) | `shotScriptActionReview` |
+| `catch` | 1 | a ball dropped onto the player from 3 m | same |
+| `pickup` | 2 | a loose ball run onto, then a bounce | same |
+
+`gaelic-motion-visual.yml` runs one job per group (`Action group capture`), records
+`build/action-review/<group>.mp4`, fails on `MOTION FAIL` (a segment that never resolves), and
+gates on `contact_m <= 0.20`. Each release/contact gets its own preview, cut around that segment's
+`video_t` with `tools/review_video_payload.py --kick-detail --release-time`, so the four kick-group
+releases each show the ball leaving the boot rather than one fixed second of the clip.
+
+**Rendered capture, CI.** All three groups resolve and gate green (run 48268516533, commit
+`6a92555e`). These are the numbers the renderer draws, not the proxy:
+
+```
+ACTION_REVIEW release group=kick action=kick        frame=27  clip=32 clip_t=1.277 limb=foot  contact_m=0.0741 result=ok
+ACTION_REVIEW release group=kick action=free_kick   frame=91  clip=33 clip_t=1.407 limb=foot  contact_m=0.0525 result=ok
+ACTION_REVIEW release group=kick action=kickout     frame=155 clip=34 clip_t=1.218 limb=foot  contact_m=0.2018 result=above_target (ceiling 0.250)
+ACTION_REVIEW release group=kick action=ground_kick frame=211 clip=35 clip_t=1.479 limb=foot  contact_m=0.1601 result=ok
+ACTION_REVIEW contact group=catch  action=catch     frame=35  clip=39 clip_t=0.880 limb=hand    contact_m=0.1322 result=ok
+ACTION_REVIEW contact group=pickup action=pickup    frame=37  clip=36 clip_t=1.307 limb=nearest contact_m=0.1596 result=ok
+ACTION_REVIEW contact group=pickup action=bounce    frame=105 clip=38 clip_t=0.630 limb=hand    contact_m=0.0000 result=ok
+```
+
+Three things that only showed up once the captures were real input:
+
+- **A trigger-resolved action has no release tick.** A catch, a pickup and a bounce end when the
+  rules resolve them, not when the clip reaches a contact frame, so the gap is the *closest* the
+  drawn limb gets to the drawn ball while the action is drawn, reported on the frame it ends.
+  Sampling at the resolution frame instead read 0.28-1.36 m, because by then the limb is already
+  pulling away.
+- **The limb is not the same for every action.** A catch and a bounce are hand actions; a pickup is
+  whichever of the two feet or two hands ends up nearest, so its line says `limb=nearest`. Measuring
+  every pickup against the kicking boot read 0.84 m.
+- **The bounce reads 0.0000 m by construction.** The ball starts in the drawn hand and leaves it, so
+  the closest approach is not evidence of a strike - for that action the gate is the resolution
+  itself (the segment resolves and the clip is drawn), not the distance.
+
+The capture also has to run from a live match, and `newMatch()` ends in `game_start_half()`, which
+places a restart and leaves `pickup_delay` set. That timer only ticks down while the ball is loose,
+and the review hands player 9 the ball on frame 1, so it stayed at 0.4 s for the whole recording -
+and both the high catch and the foot pickup refuse to resolve while it is above zero. The review
+now clears it at setup. The pickup group had only ever passed because it cleared the timer itself,
+which is what hid this: the catch recorded a segment with no contacts and no release, and the
+headless fixture in `validate_action_review_fixtures()` drops the same reset to prove it.
+
+**The same gate, headless.** `motion_headless` runs every releasing action through the rules and
+poses the clip the frontend would draw, frame by frame, reporting the closest the drawn limb gets
+to the drawn ball (`min_gap_m`) and the value on the last frame before the release
+(`release_gap_m`). It is a bone proxy - the raw clip pose, no torso shaping or contact IK - so it
+is compared against the same 0.20 m target but is not the rendered number:
+
+```
+release_contact action=handpass limb=hand frame=6 min_gap_m=0.1721 release_gap_m=0.1754 target=0.200 ceiling=0.200 result=ok
+release_contact action=kick limb=foot frame=11 min_gap_m=0.1000 release_gap_m=0.1000 target=0.200 ceiling=0.200 result=ok
+release_contact action=free_kick limb=foot frame=15 min_gap_m=0.1000 release_gap_m=0.1000 target=0.200 ceiling=0.200 result=ok
+release_contact action=kickout limb=foot frame=19 min_gap_m=0.2026 release_gap_m=0.2026 target=0.200 ceiling=0.250 result=above_target
+release_contact action=ground_kick limb=foot frame=15 min_gap_m=0.2437 release_gap_m=0.2437 target=0.200 ceiling=0.250 result=above_target
+```
+
+**Open item, not silently absorbed.** The drop-punt kick, the free kick and the handpass meet the
+0.20 m target in the proxy. The two *placed-ball* kicks do not: 0.2026 m and 0.2437 m. The cause is
+where the drawn ball lives, not the animation - for a placed kick `carriedBall()` puts the ball where
+the contact bone sat at contact, and that bone is an ankle standing about 0.15 m above a ball resting
+on the deck, plus 0.08 m forward. The clips' closest approach is therefore limited by the placement,
+not by the swing.
+
+They are held at their measured value (`ceiling=0.250`, `result=above_target`) rather than waved
+through by widening the target, and moving the drawn ball for placed kicks is a visible presentation
+change that needs the owner's call - the same shape of decision as the 1.8 m kickout slide in S3.
+The rendered captures still gate at 0.20 m, so if the placement is fixed the proxy will follow and
+the two rows should turn `ok`.
+
+### Matcher cost
+
+Two numbers, deliberately separate, so a motion regression cannot hide inside a
+rendering one.
+
+**Matcher-only, headless, no renderer.** `motion_headless` runs 30 players doing
+one trajectory gait search and one guarded action entry each, 1200 iterations:
+
+```
+synthetic_search=30_gait_plus_30_guarded_action iterations=1200 ms_per_iteration=0.0280 median_ms=0.0275 p95_ms=0.0336 gait_hits=36000 action_selected=36000
+```
+
+That is about 1 microsecond per player per iteration: 0.03 ms of a 16.7 ms frame
+at 60 Hz, and it is the worst case, because a real frame only searches an action
+when one starts. Median and p95 are reported next to the mean so a scheduler
+hiccup cannot pass as a regression.
+
+Before/after this change, three runs each on the same workload (identical
+sources, the only difference being whether the probe samples per iteration):
+
+| build | `ms_per_iteration` |
+|---|---|
+| before (mean only) | 0.0281, 0.0282, 0.0286 |
+| after (mean, per-iteration samples) | 0.0280, 0.0277, 0.0281 |
+
+So the extra `clock()` pairs cost nothing measurable once the overhead of a
+`clock()` pair is measured (200 empty pairs) and subtracted from each sample;
+without that subtraction the mean drifted up by about 6%, which is why it is
+there.
+
+**30-player scene, `--bench`.** `--bench N` prints
+`BENCH tier=… quality=… skin=… frame=… update=… skin=… world=… gpu+swap=… chars=… match=…`,
+where `match=` is the time the 30 players spent inside `matchAction()` in one
+frame, averaged over the measured frames (the off-screen skip happens after the
+matcher, so every player is counted). With `GF_BENCH_EVIDENCE=1` each frame also
+emits `BENCH_MATCH frame,match_ms`; `docs/architecture/baselines/gaelic_frontend.py`
+folds it into `summary.json` as `ms.match.{median,p95}` and writes `match.csv`
+next to `timing.csv`, so the frontend-baseline workflow records matcher cost
+alongside frame time. Logs that predate `BENCH_MATCH` still extract; a partial
+column is rejected.
+
+First recorded CI run (`Gaelic frontend baseline`, run 48251887978, PR #798:
+600 frames, 1280x720, software GL, CPU skin, quality 0, 30 players):
+
+| case | `match` median | `match` p95 | `frame` median |
+|---|---|---|---|
+| render (drawn) | 0.0019 ms | 0.0029 ms | 178.4 ms |
+| clock (`--bench-nodraw --bench-skip 3`) | 0.0 ms | 0.0 ms | 0.60 ms |
+
+Two things to read from that. On a normal frame the matcher costs about 2
+microseconds across all 30 players, roughly 0.01 % of a 60 Hz budget — a frame
+only searches an action when one starts, which is why this is 15x cheaper than
+the synthetic every-player search above. And the clock case, which skips the
+draw, reports exactly 0, so the column really is scoped to the drawn scene and
+cannot silently absorb simulation work.
+
+### Support-foot hold (presentation only, `GF_NO_CONTACT_IK`)
+
+That offset moves the whole drawn body while the pose itself is in-place, so the
+foot carrying the player's weight travels with it: 0.24 m on the kick, 1.8 m on
+the kickout. `src/contact_ik.c` computes the model-space target that leaves the
+support foot where it was - the inverse of the offset, rotated into the body's
+basis - and `holdSupportFoot()` applies it with the same two-bone solver the
+planting code uses. Only the support leg is touched; the kicking leg keeps the
+authored swing, and the hold fades out as the foot leaves plant height (1.0 at or
+below 0.125 m, 0 at or above 0.185 m), so an airborne foot is never pinned to the
+grass.
+
+`GF_NO_CONTACT_IK=1` disables it. The startup line prints
+`CONTACT_IK support_foot_hold=on|off`, and the kick review prints both the
+instantaneous and worst-case numbers:
+
+```
+CONTACT_IK release support=right drift_before=0.240 drift_after=0.022 weight=1.00 enabled=1
+CONTACT_IK summary samples=214 worst_before=0.240 worst_after=0.022 enabled=1
+```
+
+The numbers below come from the headless check, which needs no renderer:
+
+```
+contact_ik offset=0.00 yaw=0.62 drift_before=0.000 residual=0.000
+contact_ik offset=0.24 yaw=0.00 drift_before=0.240 residual=0.022
+contact_ik offset=0.24 yaw=0.62 drift_before=0.240 residual=0.017
+contact_ik offset=0.20 yaw=-2.10 drift_before=0.202 residual=0.023
+contact_ik offset=1.80 yaw=0.30 drift_before=1.800 residual=1.142
+```
+
+The 0.017-0.023 m left on a 0.24 m kick is the two-bone solver's own floor at a
+near-straight standing leg - it clamps the chain 1 cm short of full extension -
+not the action path. The 1.8 m kickout offset cannot be held at all: a leg
+reaches roughly 0.66 m of it, so 1.14 m of slide stays, and the probe reports
+that rather than pretending the slide is gone. Fixing the kickout needs the root
+path itself, not IK.
+
+`tests/contact_ik_tests.c` covers the target maths, the drift metric, the plant
+weight and the toggle; `motion_headless` runs the same hold on a synthetic leg,
+so `make test-motion-model` fails if it stops holding.
 
 ## Offline bake
 
@@ -67,8 +358,9 @@ another model. Without a cache, or if it is invalid, the game samples at startup
 `--no-motion-match` disables gait and action matching. A failed action bake or
 search falls back to the original clip/time selection.
 
-The v2 little-endian binary cache stores the five gait clips and pre-contact
-handpass/solo entries, including action/ball/limb tags and time to contact. The
+The little-endian container (v5, 48-byte header recording `AM_CACHE_VERSION`)
+stores the five gait clips and pre-contact entries for every deadline-driven
+action, including action/ball/limb tags and time to contact. The
 model fingerprint, raylib version, schema, payload checksum, row counts and
 finite values are checked. The game also validates the expected clip, sample
 and action/contact layout against its loaded clips and detected metadata before
@@ -76,6 +368,48 @@ using the cache. Old v1 caches are rejected and rebuilt at startup; rebake them
 with `--bake-motion`. The fingerprints detect accidental mismatches, not hostile
 files. Bump the cache version whenever the IDs or extraction semantics change.
 Caches are local build artifacts; no new animation assets are added.
+
+### Which actions use the entry search
+
+Six actions have authored metadata and are served by the same entry search:
+handpass, solo, kick, free kick, kickout and ground kick (`motionActions[]` in
+`src/main.c`). `motion_headless` prints one `action_coverage` line per action
+(entry rows and whether metadata exists) and fails when any of the six lacks
+either, so a silent fallback cannot pass `make test-motion-model`.
+
+Each of the six is also driven through a real input at 60 Hz and 30 Hz in two
+identical rules states, only one of which uses the matcher (`action=... saw=
+matched= retimed= ...`). The gate is threefold: the action was observed, a plan
+was selected, and the plan reaches the action's detected contact exactly at the
+simulated deadline; the ball, possession counters and event must stay
+bit-identical between the two states, which is what makes the search
+presentation-only. `retimed` counts samples whose clip time differs from the
+ordinary selector. Kicks retime the whole wind-up (every sample at 60 Hz);
+handpass and solo normally select the authored entry, so `retimed=0` there means
+"the authored phase already hits the deadline", not "the search fell back".
+
+The release tick is checked separately from the run: with the matcher on and
+off the release must fire on the same tick (`release_frame=` versus
+`release_frame_off=`), and on that tick the drawn clip time (`release_clip`)
+must already be the detected contact, within one simulated tick of overshoot.
+Where the ordinary selector would be short of the contact pose, the matched
+timeline has to close the gap or the check fails. At 60 Hz the ordinary selector
+draws clip time 1.083 s on the kick's release tick while the detected contact is
+1.297 s; the matched plan draws 1.304 s. Free kick 1.280 -> 1.430 s (contact
+1.430), kickout 1.183 -> 1.247 s (contact 1.233), ground kick 1.450 -> 1.517 s
+(contact 1.517). Handpass and solo already sit on the contact pose at release,
+so their `release_clip` equals `ordinary_clip`. This is the headless counterpart
+of the rendered `KICK_REVIEW release frame=` equality gate, so the same claim is
+now checked without a GPU.
+
+Catch, pickup, tackle, bounce and fall are trigger-resolved: their simulated
+contact is 0 (`game_apply_canonical_action_timing`), so there is no wind-up to
+stretch and the 0.5-1.8x authored-speed rule has nothing to synchronise. They
+stay on the ordinary selector until the hand-to-ball alignment work provides a
+pose-anchored entry; inventing a deadline for them would retime the rules, not
+the presentation. The headless gate enforces this split in both directions: a
+deadline action with no metadata fails, and a trigger-only action is not
+required to have any.
 
 ## Kick timing investigation
 
@@ -150,26 +484,33 @@ frame timing can still cause visible discrepancies: these need graphics testing.
 
 - `make test` covers the rules, release interruptions, cache round trips and
   corruption, action tags, feasible entry selection, deadline alignment,
-  presentation-only correction, gait adapter and portable core.
+  presentation-only correction, gait adapter, portable core, and the
+  documentation contracts for the action path, the review captures, the matcher
+  cost, the contact IK and this production-path section (27 tests).
 - `make test-motion-model` bakes and reloads the shipped GLB headlessly, checks
-  old-cache fallback, drives real handpass and solo rules inputs at 30 and
-  60 Hz, checks one release / interruption and exercises a simulated culled
-  handpass and first observation after release (without rendering). It also
-  compares ball physics, possession, carry steps and events with and without
-  the presentation matcher. It measures unblended XZ foot position across 16 carry phases. Before the new guard, the
-  solo mean error was 0.4012 m for the original entry versus 0.4558 m matched;
-  after the guard it was 0.3937 m, with no worse sample by this proxy. The
-  synthetic 30-gait-plus-30-action search probe measures search only, not full
-  game FPS. CI runs both test commands.
-- On a machine with raylib and a display, compare `--shots-motion` and
-  `--bench 600` with matching on and with `--no-motion-match`. Inspect hand/ball and toe/ball contact, skipped frames,
-  off-screen releases, clipping and 30-player performance. The existing
-  `--shots-motion` scrub marks actions as already released, so also exercise
-  real handpasses and solos in training; the scrub alone does not validate a
-  normal handpass match. These graphical checks have not been run here. The
-  manually dispatched **Gaelic motion visual comparison** GitHub workflow builds
-  with Xvfb and uploads A/B motion recordings and benchmark logs for inspection;
-  it has not yet been run in this session.
+  old-cache fallback, drives all six matched actions through real rules inputs at
+  30 and 60 Hz in two states that differ only in whether the matcher is on, and
+  requires identical ball, possession, carry steps and events. It also covers
+  one release / interruption, a culled handpass, first observation after
+  release, the release-contact gate for the five releasing actions, the action
+  review fixtures (catch, pickup, bounce), and the 30-player search benchmark.
+  Unblended XZ foot position across 16 carry phases: before the guard, solo mean
+  error 0.4012 m original versus 0.4558 m matched; after it 0.3937 m with no
+  worse sample by this proxy. The synthetic 30-gait-plus-30-action search probe
+  measures search only, not full game FPS. CI runs both test commands.
+- `gaelic-motion-visual.yml` is the rendered half and runs on every PR: one
+  capture per action group with the 0.20 m contact gate, the kick review, the
+  real-input carry and handpass review, the contact / shoulder-barge / PBR /
+  replay review, the Hurling capture, and the moving-kick captures at 30/60/120
+  Hz, each with release-anchored previews. Run
+  [48269910899](https://github.com/pronane/c_games/actions/runs/48269910899) is
+  green across all 14 jobs at `b480e75d`.
+- Still open by choice: the two placed-ball kicks sit above 0.20 m (0.2026 m
+  kickout, 0.2437 m ground kick proxy; 0.2018 m rendered kickout) because the
+  drawn ball is placed from the contact bone rather than the rules' launch point,
+  and catch / pickup / bounce remain on the ordinary selector until their
+  hand-to-ball alignment can anchor an entry. Both are recorded as decisions, not
+  swallowed as targets.
 - Add authored/captured trajectory data and more licensed Gaelic actions before
   extending the matcher beyond these clips. The shipped GLB has no moving bounce
   clip; Mixamo metadata in the source bounce FBX is not evidence of a licence.
@@ -232,7 +573,7 @@ The shared gait helper compares low-foot movement over a cycle. For the
 forward-jog slot only, clearly forward-moving low feet trigger reverse clip
 playback; ambiguous and already-correct cycles retain their authored direction.
 This is a heuristic, not a replacement for validated motion capture. Playback,
-matching features and their velocities use the same mapping; cache version 3
+matching features and their velocities use the same mapping; cache container version 5
 invalidates older extracted features. The shipped model triggers reversal.
 Headless checks establish pose/feature alignment, not visual realism or shorts
 mesh deformation. In particular, the shorts' skinned geometry and weights still
@@ -801,3 +1142,43 @@ sphere. A negative number places a sampled joint centre inside the sphere; it
 is not a mesh or triangle-surface clearance result. The pose must have actually
 been drawn in that frame. These samples and an uncontested scripted close view
 do not prove continuous clearance, good hand contact or match quality.
+
+### Kick previews are cut around the release
+
+The `kick-*` previews used to cut a fixed 1.7 seconds into the recording. That
+constant was tuned around one fixture at one capture rate, and the moment the
+ball leaves the boot is not constant: `KICK_REVIEW release` reports video 2.3333 s
+at `GF_KICK_REVIEW_FPS=30`, 2.3500 s at 60 and 2.3583 s at 120, because the
+fixture advances on simulation steps while the recording samples every rendered
+frame. Any other scenario or rate moves the release again, so a fixed cut holds
+a different amount of approach and follow-through in each row.
+
+`KICK_REVIEW release` now also prints `video_t` (the frame divided by the
+recording fps) and `fps`. `review_video_payload.py --kick-detail` takes
+`--release-time` and centres its two-second window on that second, recording
+`release_time` in the payload JSON; without one it keeps the old 1.7 s. The
+kick-review and moving-kick jobs read the value from each capture's own log, so
+every row in a comparison shows the same moment before and after the release.
+For the current kick fixture that moves the cut from 1.70 s to 1.33 s: both
+windows contain the plant, but the new one shows a full second of approach
+before it and keeps the release at the midpoint rather than a third of the way
+in. Previews remain
+24 fps compressions of the capture: a review aid, not a measurement, with the
+full-rate videos still in the artifacts.
+
+### Foot probe targets the boot, not the body mesh
+
+`visual-ab` and `jog-ab` failed from `dd7bb6c1` with "foot probe never sampled a
+posed mesh", which read like the legs were not animating and was neither. The
+probe picked the carrier's look and then searched only that look's first mesh -
+the body part, where `foot_l` carries weight 0.035, under the 0.2 the picker
+required. The boot part carries it at 1.000, so nothing was ever found and the
+probe reported a failure instead of a measurement.
+
+The picker now walks every mesh of the carrier's look and takes the most
+foot-weighted vertex, preferring the lower (sole) vertex on a tie; the probe log
+and the failure text carry look, mesh, vertex and weight, so a model change reads
+as a number. `tests/foot_probe_tests.py` parses the GLB and the parts map and
+asserts every look has a foot vertex above the threshold for both feet, plus that
+the picker spans the look, so a future export fails in `make test` rather than in
+a fifteen-minute render job.

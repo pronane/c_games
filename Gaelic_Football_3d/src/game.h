@@ -3,6 +3,7 @@
 
 #include "gaa_rules.h"
 #include "gaa_presentation.h"
+#include "contest_impulse.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
 #define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
@@ -257,6 +258,9 @@ typedef struct GameBall {
     float velocity_y;
     float curve;
     int in_flight;
+    float tumble;   /* #694: orientation, radians; 0 for the round ball, which is
+                     * all Gaelic has ever been - the oval rules never fire for
+                     * it, so this stays 0 and the flight is bit-for-bit the same */
 } GameBall;
 
 typedef struct GameState {
@@ -345,6 +349,11 @@ typedef struct GameState {
     int two_v_two_throw_in;     /* 1 = 2v2 midfield throw-in contest */
     int keeper_sweeper;         /* 1 = keeper sweeps loose balls inside 20 m */
     int shoulder_barge;         /* 1 = legal shoulder barge & stumble physics */
+    /* #781 S4: contest impulses from shared/sports_core/contest_impulse.c.
+     * Off in the deterministic baseline, like every other physics slice: the
+     * solver suggests, and only this flag lets it change what a player does. */
+    int contest_physics;        /* 1 = barge/bump strength from the shared solver */
+    SportsContestParams contest_params[3]; /* indexed by SportsContestKind */
     /* #585/#586 referee advantage window & penalty keeper rush state (0 off in baseline) */
     int advantage_enabled;      /* 1 = technical fouls play advantage before whistle */
     int advantage_team;         /* -1 none, 0/1 team currently playing advantage */
@@ -383,7 +392,16 @@ typedef struct GameState {
     /* Notification only; ball flight is already authoritative in game state. */
     void (*on_release)(const struct GameState *game, int team, int player, int action, void *user);
     void *user;
+    /* #822 fixed-step diagnostics. Not part of game_state_hash. See shared/sports_core/FIXED_STEP.md. */
+    int sim_paused;
+    int sim_dropped_steps;
+    int sim_last_dropped_steps;
+    float sim_dropped_seconds;
 } GameState;
+
+/* #781 S4: loads contest parameters from the `key = value` data format. Returns
+ * the number of keys applied, or -1 leaving the parameters untouched. */
+int game_set_contest_params_from_text(GameState *game, const char *text);
 
 void game_init(GameState *game);
 void game_set_tactical_shape(GameState *game, int team, int shape);
@@ -418,6 +436,12 @@ void game_update_two(GameState *game, const GameInput *home_in,
                      const GameInput *away_in, float delta_time);
 int game_step_fixed(GameState *game, const GameInput *home_in,
                     const GameInput *away_in, float frame_dt, float *accumulator);
+/* #781: the shared ball model's parameters. Gaelic ships the set that
+ * reproduces its previous flight exactly; a data file can override it. */
+struct SportsBallParams;
+const struct SportsBallParams *game_ball_params(void);
+int game_set_ball_params_from_text(const char *text);
+
 const char *game_event_text(GameEvent event);
 int game_players_on(const GameState *game, int team);
 void game_force_foul(GameState *game, int off_team, int off_idx, int foul);  /* scripted scenes */

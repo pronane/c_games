@@ -1,0 +1,30 @@
+# Candidate, not the default: Gaelic with real air, Cd 0.20 (#781 S2).
+#
+# The same derivation as ball_gaelic_drag.txt - sports_ball_params_physical() on
+# a 0.44 kg football of radius 0.11 m, C_L' 0.25, sea-level air - with the drag
+# coefficient set to 0.20 instead of 0.25:
+#   drag_quadratic = 0.5*rho*Cd*A/m = 0.0105832 1/m
+#
+# Cd for a size-5 ball is about 0.25 below ~12 m/s and falls towards ~0.15 by
+# 25 m/s, so 0.20 is the middle of the range a kicked ball actually sees. It is
+# the middle column of the S2 capture: the same kick, roughly a third less
+# shortening than Cd 0.25. Spin is the shipped constant, as in
+# ball_gaelic_drag.txt (see the note there); the shipped file still flies in
+# vacuum.
+
+gravity = 9.8
+radius = 0.11
+drag_linear = 0
+drag_quadratic = 0.0105832
+magnus = 6
+magnus_speed_gain = 0
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.8
+restitution_grass = 0
+restitution_hard = 0
+friction_grass = 1
+friction_hard = 1
+spin_bounce = 1
+bounce_variation = 0
+min_bounce_speed = 0

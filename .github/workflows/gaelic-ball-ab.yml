@@ -1,0 +1,106 @@
+name: Gaelic ball A/B capture
+# #781 S2: the same kick recorded once per candidate ball, side by side, so the
+# drag and bounce decisions are made by looking at the game rather than at a
+# parameter table. Workflow-dispatch only: this produces evidence for a human,
+# it does not gate anything.
+on:
+  workflow_dispatch:
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install renderer and recording dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg fonts-dejavu-core \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build bundled raylib and Gaelic football
+        run: |
+          make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
+          make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Record the same kick with each candidate ball
+        working-directory: Gaelic_Football_3d
+        run: |
+          set -o pipefail
+          mkdir -p build/ball-ab
+          for pair in shipped:ball_gaelic.txt \
+                      drag_cd025:ball_gaelic_drag.txt \
+                      drag_cd020:ball_gaelic_drag_cd020.txt \
+                      bounce:ball_gaelic_bounce.txt \
+                      drag_bounce:ball_gaelic_drag_bounce.txt; do
+            name=${pair%%:*}
+            file=../shared/sports_core/params/${pair#*:}
+            echo "::group::$name ($file)"
+            GF_KICK_REVIEW=1 GF_BALL_PARAMS="$file" \
+              timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' \
+              ./gaelic_football --cpu-skin --record-motion "build/ball-ab/$name.mp4" \
+              > "build/ball-ab/$name.log" 2>&1 || {
+                echo "::error title=Capture failed::$name exited non-zero"
+                tail -40 "build/ball-ab/$name.log"
+                exit 1
+              }
+            if [ ! -s "build/ball-ab/$name.mp4" ]; then
+              echo "::error title=No recording::$name produced no video; the log follows"
+              tail -40 "build/ball-ab/$name.log"
+              exit 1
+            fi
+            # The parameter file has to be the one that was actually loaded: a
+            # typo in the loop would otherwise quietly compare the default twice.
+            grep -F "BALL_PHYSICS source=$file keys=" "build/ball-ab/$name.log" \
+              || { echo "::error title=Wrong ball::$name did not load $file"; tail -20 "build/ball-ab/$name.log"; exit 1; }
+            grep -F "BALL_PHYSICS model=2" "build/ball-ab/$name.log" \
+              || { echo "::error title=Wrong model::$name is not running model 2"; exit 1; }
+            # And the kick review has to have actually struck the ball: an empty
+            # 5 second clip of a player standing still would otherwise pass as a
+            # recording of a kick and quietly say nothing.
+            grep -q 'KICK_REVIEW end started=1 releases=1' "build/ball-ab/$name.log" \
+              || { echo "::error title=No kick::$name did not complete a kick"; tail -20 "build/ball-ab/$name.log"; exit 1; }
+            grep -F "BALL_PHYSICS model=" "build/ball-ab/$name.log" | sed 's/^/::notice title=Ball parameters::/'
+            echo "::endgroup::"
+          done
+      - name: Compose the side-by-side grid
+        run: |
+          set -o pipefail
+          # The job log is not always readable by whoever is reviewing this, so a
+          # failure has to explain itself in an annotation or it explains nothing.
+          if ! bash docs/architecture/baselines/ball_ab_video.sh Gaelic_Football_3d/build/ball-ab \
+                 > compose.log 2>&1; then
+            diag=$(tail -c 3000 compose.log)
+            diag=${diag//%/%25}
+            diag=${diag//$'\r'/%0D}
+            diag=${diag//$'\n'/%0A}
+            printf '::error title=Compose failed::%s\n' "$diag"
+            exit 1
+          fi
+          cat compose.log
+          ffmpeg -hide_banner -version | head -1
+          ls -l Gaelic_Football_3d/build/ball-ab/
+      - name: Report the numbers next to the video
+        if: always()
+        run: |
+          # Paths are from the repo root here: gaelic_ball_ab.sh resolves its own
+          # root, so writing to a relative path from a different cwd puts the
+          # report somewhere the artifact does not look.
+          bash docs/architecture/baselines/gaelic_ball_ab.sh Gaelic_Football_3d/build/ball-ab/traces \
+            || { echo "::error title=A/B numbers failed::the trace A/B did not run"; exit 1; }
+          cp Gaelic_Football_3d/build/ball-ab/traces/ball-ab.md Gaelic_Football_3d/build/ball-ab/ball-ab.md
+          cp Gaelic_Football_3d/build/ball-ab/traces/ball-ab.png Gaelic_Football_3d/build/ball-ab/ball-ab.png
+          # Surface the headline in the run itself: artifact access is not
+          # guaranteed to whoever is reviewing this.
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          report = Path("Gaelic_Football_3d/build/ball-ab/ball-ab.md").read_text().splitlines()
+          for line in report:
+              if "STRIKE 25 M/S" in line or line.startswith("| scenario"):
+                  print("::notice title=Ball A/B::" + line.replace("%", "%25"))
+          PYCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gaelic-ball-ab
+          path: Gaelic_Football_3d/build/ball-ab/
+          if-no-files-found: warn

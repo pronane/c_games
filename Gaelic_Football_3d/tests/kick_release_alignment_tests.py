@@ -25,6 +25,10 @@ class KickReleaseAuditTests(unittest.TestCase):
         cls.rows = {r["action"]: r for r in cls.rep["actions"]}
         cls.shipped = run_brief(ROOT)
 
+    def test_clip_generator_is_valid_python(self):
+        path = ROOT / "Gaelic_Football_3d/tools/add_meshy_clips.py"
+        compile(path.read_bytes(), str(path), "exec")
+
     def test_every_kick_take_keeps_the_support_foot_planted(self):
         for action, r in self.rows.items():
             with self.subTest(action=action):
@@ -51,10 +55,10 @@ class KickReleaseAuditTests(unittest.TestCase):
         self.assertTrue(self.shipped["checks"]["body_travels_over_the_plant_foot"])
         self.assertTrue(self.shipped["checks"]["hips_rotate_through_the_strike"])
 
-    def test_standing_high_kick_has_rotating_but_parked_hips(self):
-        # Why mz_high_kick_pass is review-only: the hips rotate, but the body
-        # never travels over the plant foot, so it reads as kicking out at the
-        # ball rather than through it.
+    def test_meshy_kick_has_rotating_but_parked_hips(self):
+        # The Meshy takes are retargeted in place: the hips rotate through the strike, but the
+        # clip itself has no travel over the plant foot. The game drives the body forward, and
+        # the strike has to be anchored on the boot passing ball height (see the window above).
         r = self.rows["GAME_ACT_KICK"]
         self.assertLess(r["pelvis_travel_m"], BRIEF["pelvis_travel_m"])
         self.assertGreaterEqual(r["yaw_sweep_deg"], BRIEF["yaw_sweep_deg"])

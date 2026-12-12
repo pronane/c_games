@@ -1,0 +1,8 @@
+{
+ "preview": {
+  "prompt": "A pair of football shin guards, left and right standing upright side by side: slim curved hard shell shaped to the front of the lower leg, soft foam padding on the inside, small ventilation holes, a moulded ridge down the centre, rounded edges. Clean simple athletic shin guards, plain, no text, no markings."
+ },
+ "refine": {
+  "texture_prompt": "Shin guards: glossy white hard polypropylene outer shell with small ventilation holes and a moulded centre ridge, soft black EVA foam padding on the inside edge, neat stitched fabric binding around the rim. Plain, no text, no markings."
+ }
+}

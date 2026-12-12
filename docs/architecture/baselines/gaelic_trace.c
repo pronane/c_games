@@ -1,5 +1,6 @@
 /* Headless #280 fixture; intentionally records a projection, not a save. */
 #include "game.h"
+#include "ball_physics.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -13,15 +14,60 @@ int main(int argc, char **argv)
 {
     GameState g;
     int tick;
-    int kickout = argc == 2 && !strcmp(argv[1], "kickout");
-    if (argc != 2) return 2;
-    int open = !strcmp(argv[1], "open-play");
-    int contest = !strcmp(argv[1], "high-field");
-    int tackle = !strcmp(argv[1], "tackle");
-    int score = !strcmp(argv[1], "goal");
+    /* #781 S2: the same scenario, played with a different ball. Without the
+     * option the trace is byte-identical to what the S0/S1 baselines record, so
+     * a candidate ball can be compared against the shipped one without the
+     * comparison itself changing the reference. */
+    const char *scenario = NULL, *paramsPath = NULL, *paramsName = NULL;
+    int i;
+    for (i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--ball-params") && i + 1 < argc) {
+            paramsPath = argv[++i];
+            paramsName = strrchr(paramsPath, '/');
+            paramsName = paramsName ? paramsName + 1 : paramsPath;
+        } else if (!scenario) {
+            scenario = argv[i];
+        } else {
+            return 2;
+        }
+    }
+    if (!scenario) return 2;
+    int kickout = !strcmp(scenario, "kickout");
+    int open = !strcmp(scenario, "open-play");
+    int contest = !strcmp(scenario, "high-field");
+    int tackle = !strcmp(scenario, "tackle");
+    int score = !strcmp(scenario, "goal");
+    /* #781 S2: a strike with nobody on the pitch, so two ball parameter files
+     * are compared under identical conditions. The gameplay scenarios answer
+     * "what does a different ball do to the match"; these two answer "what does
+     * it do to the flight", which is the question the parameter file is. */
+    int strike = !strcmp(scenario, "strike");
+    int strikeCurve = !strcmp(scenario, "strike-curve");
     int observed = 0;
-    if (!kickout && !open && !contest && !tackle && !score) return 2;
+    if (!kickout && !open && !contest && !tackle && !score && !strike && !strikeCurve) return 2;
     game_init(&g);
+    if (paramsPath) {
+        char text[8192];
+        size_t got;
+        FILE *f = fopen(paramsPath, "rb");
+        const SportsBallParams *bp;
+        if (!f) { fprintf(stderr, "gaelic_trace: cannot read %s\n", paramsPath); return 2; }
+        got = fread(text, 1, sizeof(text) - 1, f);
+        fclose(f);
+        text[got] = '\0';
+        if (got == sizeof(text) - 1 || game_set_ball_params_from_text(text) < 0) {
+            fprintf(stderr, "gaelic_trace: %s is not a ball parameter file\n", paramsPath);
+            return 2;
+        }
+        bp = game_ball_params();
+        /* Provenance row, hex like everything else: the report quotes what it
+         * was actually given rather than trusting the file name. */
+        printf("ball-params,name=%s,drag_linear=%a,drag_quadratic=%a,magnus=%a,"
+               "speed_gain=%a,restitution_grass=%a,min_bounce_speed=%a\n",
+               paramsName, bp->drag_linear, bp->drag_quadratic, bp->magnus,
+               bp->magnus_speed_gain, bp->restitution[SPORTS_BALL_SURFACE_GRASS],
+               bp->min_bounce_speed);
+    }
     g.rng = 11;
     g.on_release = release;
     g.user = &tick;
@@ -47,9 +93,30 @@ int main(int argc, char **argv)
         g.ball_player = 0;
         g.ball.x = selected->x;
         g.ball.z = selected->z;
+    } else if (strike || strikeCurve) {
+        int team, id;
+        /* 25 m/s at 35 degrees from 0.2 m: the kick ball_physics_tests.c
+         * calibrates with, so the trace and the calibration table agree. */
+        for (team = 0; team < 2; ++team)
+            for (id = 0; id < GAME_TEAM_SIZE; ++id) g.players[team][id].off = 1;
+        g.has_ball = 0;
+        g.ball_team = g.ball_player = -1;
+        g.ball.in_flight = 1;
+        g.ball.x = 20.0f;
+        g.ball.z = GAME_PITCH_WIDTH * .5f;
+        g.ball.height = 0.2f;
+        g.ball.velocity_x = 20.4788f;   /* 25*cos(35 deg) */
+        g.ball.velocity_z = 0.0f;
+        g.ball.velocity_y = 14.3394f;   /* 25*sin(35 deg) */
+        /* curve is the game's own unit: a normalised -1..+1 nudge (game.c
+         * clamps release_curve), not an angular velocity, so 1.0 is full curve. */
+        g.ball.curve = strikeCurve ? 1.0f : 0.0f;
+        /* The ball was struck on tick 0 by nobody: record it as a kick so the
+         * report measures it as one instead of as a loose ball. */
+        printf("release,0,-1,-1,%d\n", GAME_ACT_KICK);
     }
-    printf("gaelic-trace-v1,scenario=%s,seed=11,hz=60,team-size=%d\n", argv[1], GAME_TEAM_SIZE);
-    for (tick = 0; tick < (open || kickout ? 1800 : 180); ++tick) {
+    printf("gaelic-trace-v1,scenario=%s,seed=11,hz=60,team-size=%d\n", scenario, GAME_TEAM_SIZE);
+    for (tick = 0; tick < (open || kickout ? 1800 : (strike || strikeCurve ? 480 : 180)); ++tick) {
         GameInput in = {0};
         if (kickout && !tick) { in.kick = 1; in.kickout_plan = 1; }
         in.high_field = contest && !tick;
@@ -63,6 +130,12 @@ int main(int argc, char **argv)
             in.tackle = tick % 90 == 30;
         }
         game_update(&g, in, 1.0f / 60.0f);
+        /* A strike probe ends when the ball has settled: with nobody on the
+         * pitch there is nothing else to observe, and running on would let the
+         * out-of-play restart kick a second ball and pollute the measurement. */
+        if ((strike || strikeCurve) && tick > 30 && !g.ball.in_flight &&
+            g.ball.velocity_x * g.ball.velocity_x +
+            g.ball.velocity_z * g.ball.velocity_z < 1.0f) break;
         if ((contest && g.event == GAME_EVENT_HIGH_FIELD && g.ball_team == 0 &&
              g.ball_player == g.selected_player && !g.ball.in_flight) ||
             (tackle && g.event == GAME_EVENT_TACKLE && g.ball_team == 0 &&
@@ -82,8 +155,8 @@ int main(int argc, char **argv)
         }
         putchar('\n');
     }
-    if (!(open || kickout || observed)) {
-        fprintf(stderr, "%s: expected outcome not observed\n", argv[1]);
+    if (!(open || kickout || strike || strikeCurve || observed)) {
+        fprintf(stderr, "%s: expected outcome not observed\n", scenario);
         return 1;
     }
     return ferror(stdout) != 0;
