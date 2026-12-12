@@ -22,20 +22,23 @@ import { readPointBounce, summarisePeel } from './peel_report.mjs';
  * Nothing here is a new source of truth: the window comes from `summarisePeel`, which
  * reads the capture's own state files.
  */
-export function peelWindow(frames, contactTick, before, after) {
+export function peelWindow(frames, contactTick, before, after, stride = 1) {
   for (const [name, count] of [['before', before], ['after', after]]) {
     if (!Number.isInteger(count) || count < 0) throw new Error(`${name} must be a non-negative integer`);
   }
+  if (!Number.isInteger(stride) || stride < 1) throw new Error('stride must be a positive integer');
   const contact = frames.findIndex((frame) => frame.tick === contactTick);
   if (contact < 0) return [];
   const first = Math.max(0, contact - before);
   const last = Math.min(frames.length - 1, contact + after);
-  return frames.slice(first, last + 1).map((frame, k) => ({ ...frame, offset: first + k - contact }));
+  const picked = [];
+  for (let i = first; i <= last; i += stride) picked.push({ ...frames[i], offset: i - contact });
+  return picked;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
-  const flagsWithValues = new Set(['--before', '--after', '--id-offset', '--profile', '--slot']);
+  const flagsWithValues = new Set(['--before', '--after', '--stride', '--id-offset', '--profile', '--slot']);
   const parsed = new Map();
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
@@ -45,6 +48,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const before = Number(parsed.get('--before') ?? 2);
   const after = Number(parsed.get('--after') ?? 1);
   const idOffset = Number(parsed.get('--id-offset') ?? 200);
+  const stride = Number(parsed.get('--stride') ?? 1);
   const slot = parsed.has('--slot') ? Number(parsed.get('--slot')) : null;
   const list = parsed.has('--list');
   const profileFile = parsed.get('--profile')
@@ -54,9 +58,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     if (!report.contact) {
       console.log(`::warning title=PEEL_WINDOW_${report.leg}::no contact found, so no window to publish`);
     } else {
-      const window = peelWindow(report.framesTable, report.contact.tick, before, after);
+      const window = peelWindow(report.framesTable, report.contact.tick, before, after, stride);
       const lines = window.map((frame) => ({
-        id: String(idOffset + frame.offset + before).padStart(3, '0'),
+        id: String(idOffset + window.indexOf(frame)).padStart(3, '0'),
         frame: frame.index,
         tick: frame.tick,
         x: frame.x,
@@ -68,14 +72,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         // somewhere a reviewer will read it.
         console.log(`::notice title=PEEL_WINDOW_${report.leg}::${JSON.stringify({ contact: report.contact, window: lines }).slice(0, 3000)}`);
       } else {
-        const chosen = slot === null ? window : window.filter((frame) => frame.offset + before === slot);
+        const chosen = slot === null ? window : window.filter((frame) => window.indexOf(frame) === slot);
         if (slot !== null && chosen.length === 0) throw new Error(`no frame at slot ${slot}`);
         for (const frame of chosen) {
           const file = path.join(dir, `preview-${frame.index}.jpg`);
           if (!fs.existsSync(file)) { console.log(`::warning title=PEEL_MISSING_${frame.index}::no preview written for frame ${frame.index}`); continue; }
           // Labelled by position in the window, so the ids do not move when the contact
           // frame does: 200 is always the first frame before the bounce shown here.
-          publishPreview(file, idOffset, String(frame.offset + before));
+          publishPreview(file, idOffset, String(window.indexOf(frame)));
         }
       }
     }

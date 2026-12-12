@@ -371,28 +371,32 @@ jobs:
         run: |
           node tools/capture_outcome.mjs build/ball-peel
           node tools/peel_report.mjs build/ball-peel
-          node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --list
+          node tools/publish_peel.mjs build/ball-peel --before 2 --after 8 --stride 3 --list
       # One frame per step, on purpose. A step's annotations share a budget: a nine-frame
       # window published from a single step arrived as three and a half pictures, and the
       # overflow is silent. Four steps of four annotations each is what has been seen to
-      # survive, so the window is four frames (two of the descent, the contact, one of the
-      # rebound) and each one is its own step.
-      - name: Publish the contact window — frame 200, before the bounce
+      # survive, so the window is four frames and each one is its own step.
+      #
+      # The frames are strided, not consecutive: the trail carries the path continuously,
+      # so what a frame has to add is *distance along it*. Two frames of the descent, then
+      # the bounce and two of the rise - about 0.28 s after the contact - is where a kink
+      # becomes a kink rather than a straight line ending at the floor.
+      - name: Publish the contact window — frame 200, on the way down
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 0 --id-offset 200
-      - name: Publish the contact window — frame 201, about to land
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 8 --stride 3 --slot 0 --id-offset 200
+      - name: Publish the contact window — frame 201, just after the bounce
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 1 --id-offset 200
-      - name: Publish the contact window — frame 202, the contact
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 8 --stride 3 --slot 1 --id-offset 200
+      - name: Publish the contact window — frame 202, 0.13 s later
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 2 --id-offset 200
-      - name: Publish the contact window — frame 203, after the bounce
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 8 --stride 3 --slot 2 --id-offset 200
+      - name: Publish the contact window — frame 203, 0.27 s later
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 1 --slot 3 --id-offset 200
+        run: node tools/publish_peel.mjs build/ball-peel --before 2 --after 8 --stride 3 --slot 3 --id-offset 200
 
   republish-capture-evidence:
     if: github.event_name == 'workflow_dispatch' && inputs.review_run != ''

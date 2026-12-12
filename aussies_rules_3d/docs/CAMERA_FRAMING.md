@@ -53,8 +53,11 @@ This is a centre-point framing constraint, not an occlusion test or a guarantee 
   ladder settles "which frame is the bounce", and the numbers in `PEEL_FRAMES` still carry
   how far it went.
 - `?trace=1` draws a **dotted trail of the ball's recent path** (`src/render/ballTrace.ts`):
-  one `THREE.Points`, cyan, 5 cm dots, sampled once per simulated tick and thinned so a
-  dot is never the previous dot twice, capped at 120 dots (two seconds of flight). The
+  one `THREE.Points`, magenta, 9 cm dots, `toneMapped: false` so the colour survives the
+  scene's tone mapping, sampled once per simulated tick and thinned so a dot is never the
+  previous dot twice, capped at 120 dots (two seconds of flight). The first capture ran it
+  cyan at 5 cm and the dots washed out to specks at preview size - a trail has to be read,
+  not admired. The
   peel leg uses it, because the peel is a 12-degree deflection that moves the ball about
   4 cm across the capture window - a number, not a picture, however tight the frames are.
   The cells above settle *which* frame is the bounce; the trail is what lets a reviewer
@@ -62,6 +65,11 @@ This is a centre-point framing constraint, not an occlusion test or a guarantee 
   instrument, not part of how the game looks, and the shipped frames are unchanged.
   `traceDots` is published with each capture state so a frame that shows no trail cannot
   be mistaken for a trail that was too short.
+- Given a continuous trail, the four published frames are **strided** (`--before 2
+  --after 8 --stride 3`: the descent, the bounce, and 0.13 s and 0.27 s after it) rather
+  than consecutive. Consecutive frames differ by 3 cm of path and by nothing else; the
+  thing a reviewer has to see is the kink, which only exists once there is post-bounce
+  path in the same frame.
 - Attract captures exercise **ball only**. A third `match` leg uses `?ab=1&scenario=match`, a fixed seed, the LOD candidate, and a live controlled player with neutral input. This exercises real match/camera code but is not scripted human movement or exhaustive gameplay coverage. Its check requires observed player samples; n/a fails rather than silently passing.
 - Visibility is emitted every two seconds even on very slow software renderers (previously it required 30 frames per sample). Hidden-window background throttling is disabled for capture. Both are capture robustness improvements, not a confirmed diagnosis of the earlier failure.
 - The checker requires at least two samples per log and emits GitHub error annotations containing failing values or missing-sample diagnostics. All three legs are included in summaries, video assembly and artifacts.

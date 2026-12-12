@@ -64,7 +64,7 @@ export class BallTraceHistory {
 
 export interface BallTraceOptions {
   color?: number;
-  /** Dot diameter in metres; the ball is 0.28 m long, so 0.05 reads beside it. */
+  /** Dot diameter in metres; the ball is 0.28 m long, so 0.09 reads as a dot of path. */
   size?: number;
   capacity?: number;
   minSpacing?: number;
@@ -82,17 +82,21 @@ export class BallTrace {
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     geometry.setDrawRange(0, 0);
     const material = new THREE.PointsMaterial({
-      // Cyan, because the field already has white lines and the trail has to read as
-      // something drawn over the game rather than as marking on the grass.
-      color: options.color ?? 0x00e5ff,
-      size: options.size ?? 0.05,
+      // Magenta, because the field already has white lines and the trail has to read as
+      // something drawn over the game rather than as marking on the grass. The first
+      // capture ran cyan at 5 cm and the dots washed out to specks at preview size.
+      color: options.color ?? 0xff2bd1,
+      size: options.size ?? 0.09,
+      // Lit lighting and tone mapping both flatten a saturated overlay colour; an
+      // instrument drawn to be read is not part of the scene being lit.
+      toneMapped: false,
       sizeAttenuation: true,
       // Dots behind the ball or the turf stay behind it: a trail drawn through the
       // ground would read as a path on the grass rather than a path through the air.
       depthTest: true,
       depthWrite: false,
       transparent: true,
-      opacity: 0.9,
+      opacity: 1,
     });
     this.points = new THREE.Points(geometry, material);
     this.points.frustumCulled = false;

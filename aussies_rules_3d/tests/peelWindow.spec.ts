@@ -44,6 +44,18 @@ describe('peel window', () => {
     expect(() => peelWindow(frames([2, 4]), 4, -1, 1)).toThrow();
   });
 
+  it('strides, so a fixed annotation budget can buy distance instead of density', () => {
+    const ticks = Array.from({ length: 20 }, (_, i) => i * 2);
+    const window = peelWindow(frames(ticks), 20, 2, 8, 3);
+    // contact at tick 20 (index 10); -2, +1, +4, +7 frames out.
+    expect(window.map((f) => f.tick)).toEqual([16, 22, 28, 34]);
+    expect(window.map((f) => f.offset)).toEqual([-2, 1, 4, 7]);
+  });
+
+  it('rejects a stride of zero rather than publishing one frame four times', () => {
+    expect(() => peelWindow(frames([2, 4, 6]), 4, 1, 1, 0)).toThrow();
+  });
+
   it('finds the window in a real capture leg, from its own state files', async () => {
     // Two frames of descent, the contact, and a rebound - the shape the leg publishes.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peel-pub-'));
