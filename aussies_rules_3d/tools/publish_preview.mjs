@@ -8,7 +8,7 @@ import transport from './preview_transport.cjs';
 const STATE_KEYS = [
   'tick', 'phase', 'mode', 'view', 'cameraOutsideBroadcastSide', 'worldBall', 'ballNdc',
   'groundNdc', 'cameraPosition', 'heading', 'velocity', 'tumble', 'ballSpin',
-  'ballVelocity', 'ballProfile', 'clip',
+  'ballVelocity', 'ballProfile', 'traceDots', 'clip',
 ];
 
 /**
