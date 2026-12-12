@@ -138,20 +138,17 @@ SportsBallParams sports_ball_params_hurling_sliotar(void)
 
 SportsBallParams sports_ball_params_aussie(void)
 {
-    /* Oval Sherrin, expressed in this parameter set from the TS model that
-     * shipped in aussies_rules_3d/src/sim/ball.ts: its `AIR_DRAG * speed` term
-     * reduces to linear drag, so that is what the number becomes here; spin 1.4
-     * becomes `magnus`, restitution
-     * 0.52 with a +/-15% variation, ground friction 0.8, roll decay 1.4. These
-     * numbers are a target for the port, not a claim that the feel is already
-     * identical - that is S3. */
+    /* Oval Sherrin 280×175 mm — now the shipped ball (#694 follow-up) */
     SportsBallParams p;
     int s;
 
     memset(&p, 0, sizeof p);
     p.version = SPORTS_BALL_MODEL_VERSION;
     p.gravity = 9.81f;
-    p.radius = 0.15f;
+    p.radius = 0.0875f;
+    p.axis_ratio = 1.6f;
+    p.tumble_rate = 1.4f;
+    p.point_bounce = 0.30f;
     p.drag_linear = 0.06f;
     p.magnus = 1.4f;
     p.magnus_altitude_min = 0.0f;
