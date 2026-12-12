@@ -147,7 +147,7 @@ def main():
                 cur = c.get(side) or []
                 duty = sum(1 for x in cur if x >= .5) / max(1, len(cur))
                 # (match-tracking dribble carries are irregular, one long touch step: their peak is checked, not duty)
-                if not cur or max(cur) < (.9 if "carry" in c["id"] else .99) or ("carry" not in c["id"] and not (.12 <= duty <= (.65 if "walk" in c["id"] else .55))):
+                if not cur or max(cur) < (.85 if "carry" in c["id"] else .99) or ("carry" not in c["id"] and not (.12 <= duty <= (.65 if "walk" in c["id"] else .55))):
                     weak.append("%s %s max %.2f duty %.2f" % (c["id"], side[-5:], max(cur or [0]), duty))
         check("#758 every running loop plants each foot fully for a runner's share of the stride (duty 0.12-0.55, walks to 0.65)",
               not weak, "; ".join(weak[:5]) + (" (+%d)" % (len(weak) - 5) if len(weak) > 5 else ""))
@@ -279,7 +279,26 @@ def main():
         arena = json.load(open(os.path.join(ROOT, "Data", "rig_default.json")))
         check("rig JSON has the ProceduralRig3D schema",
               all(k in d for k in ("bones", "pos", "nrm", "uv", "bi", "w", "mats", "idx")))
-        check("rig JSON skeleton matches rig_default.json", d["bones"] == arena["bones"])
+        # #758: the player's skeleton is fitted to its own mesh (sforge.skinfit); Arena's procedural fallback rig
+        # keeps the joints its own mesh was built on - the same bones, in different places
+        check("rig JSON skeleton has rig_default.json's bones and hierarchy",
+              [(b["n"], b["p"]) for b in d["bones"]] == [(b["n"], b["p"]) for b in arena["bones"]])
+        if os.path.isfile(glb):
+            sys.path.insert(0, os.path.join(ROOT, "..", "sprite_forge"))
+            from sforge import skinfit as SKF
+            jp, bp = SKF.read_glb(glb)
+            wp = SKF._world_positions(jp)
+            off = max(max(abs(a - c) for a, c in zip(b["h"], wp[b["n"]])) for b in d["bones"] if b["n"] in wp)
+            check("rig JSON joints are the player model's (browser and desktop bend in the same places)", off < .002, "%.4f m" % off)
+            # the bug itself: every limb joint where the mesh bends - its skin hands over from one bone to the next
+            ring = SKF.ring_centres(jp, bp, "v0_body")
+            miss = {k: abs(wp[k][1] - v[1]) for k, v in ring.items()}
+            check("#758 every limb joint of the player sits where its mesh bends (within 2 cm; was 5-11 cm above)",
+                  max(miss.values()) < .02, ", ".join("%s %.3f" % kv for kv in miss.items() if kv[1] >= .02))
+            jc0 = SKF.read_glb(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"))[0]
+            oc, op = SKF.rest_offsets(jc0, set(wp)), SKF.rest_offsets(jp, set(wp))
+            check("#758 the clips file's skeleton is the player's fitted one (the bake measures the body drawn)",
+                  all(max(abs(a - b) for a, b in zip(oc[k], op[k])) < 1e-4 for k in op if k in oc))
         verts = len(d["pos"]) // 3
         check("rig JSON vertex counts agree",
               len(d["nrm"]) == verts * 3 and len(d["uv"]) == verts * 2

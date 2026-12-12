@@ -22,6 +22,7 @@ ARENA = os.path.dirname(HERE)
 sys.path.insert(0, os.path.abspath(os.path.join(ARENA, "..", "sprite_forge")))
 
 from sforge import jointlimits as JL  # noqa: E402
+from sforge import skinfit as SKF  # noqa: E402
 
 CLIPS = os.path.join(ARENA, "Data", "models", "soccer_clips.glb")        # the clips are their own file (#557)
 FILES = [CLIPS] if os.path.exists(CLIPS) else [os.path.join(ARENA, "Data", "models", n)
@@ -96,6 +97,19 @@ def main(argv=None) -> int:
             if os.path.exists(f):
                 JL.damp_vertical(f, "Hips", cap, only=bob, log=lambda m, f=f: print(os.path.basename(f) + " bob: " + m))
         JL.damp_vertical_rig_json(RIG_JSON, "Hips", cap, only=bob)
+    # #758 (owner, 12 Dec: forearms that came away from the upper arm): the player model's skeleton is fitted to
+    # where its mesh bends (sforge.skinfit); the clips file carries the same skeleton so the bake (strides, plant
+    # curves) measures the body the game draws - a clip import rebuilds that file from Arena's procedural rig
+    player = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
+    if os.path.exists(player):
+        jp, _ = SKF.read_glb(player)
+        offsets = SKF.rest_offsets(jp, {jp["nodes"][i]["name"] for i in jp["skins"][0]["joints"]})
+        for f in FILES:
+            if os.path.exists(f):
+                jc, bc = SKF.read_glb(f)
+                if SKF.set_rest_offsets(jc, offsets):
+                    SKF.write_glb(f, jc, bc)
+                    print(os.path.basename(f) + ": skeleton synced to the player model's fitted joints")
     if not a.no_post:
         for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_clips.glb"],
                     ["Tools/build_motion_features.py"]):

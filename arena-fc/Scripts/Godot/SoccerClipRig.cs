@@ -1273,7 +1273,7 @@ public sealed partial class SoccerClipRig : Node3D
                 bool kit = layer is "jersey" or "shorts" or "socks";
                 mat.Roughness = layer is "boots" ? .34f : kit ? .68f : mat.Roughness;
                 mat.MetallicSpecular = .38f;
-                mat.RimEnabled = kit || layer == "skin";
+                mat.RimEnabled = kit;                     // (not skin: a halo round the head, #758)
                 mat.Rim = .22f;
                 mat.RimTint = .30f;
                 if (kit || layer is "skin" or "boots") mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
@@ -1308,7 +1308,10 @@ public sealed partial class SoccerClipRig : Node3D
                 case "skin":
                     mat.Roughness = .52f;
                     mat.MetallicSpecular = .35f;
-                    mat.RimEnabled = true; mat.Rim = .18f; mat.RimTint = .5f;
+                    // no rim light on skin (owner, 12 Dec: "a glow around the head of the player"): Godot's rim adds a
+                    // lit fresnel band all round the silhouette, a halo round faces against the stands; skin keeps
+                    // its sheen from specular and subsurface
+                    mat.RimEnabled = false;
                     // #547: a v11.46 identity carries its own band-limited 2K normal map (pores >= 3 px), so the
                     // tiling 4 cm pore tile - the per-pixel skin speckle at match distance - is only the fallback
                     // for older GLBs.  LOD2 copies (no normal map, extras.lod2_of) get no pores at all.
