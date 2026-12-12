@@ -49,7 +49,7 @@ def warp(take):
             q["elbow_" + s] = q["elbow_" + s] + ELBOW_SHIFT
         sp = list(q["spine"]); sp[0] += SPINE_LEAN; q["spine"] = sp
         hp = list(q["hips"]); hp[0] += HIPS_LEAN; q["hips"] = hp
-        out.append([round(t * CADENCE, 4), q])
+        out.append([t, q])   # key times are phase (0..1): the cycle is shortened by duration alone
     w = dict(take)
     w["name"] = take["name"].replace("cx_run_", "cx_sprint_")
     w["desc"] = "sprint warped from CMU running take %s (Tools/warp_sprint.py)" % take["source"].split(":")[-1]

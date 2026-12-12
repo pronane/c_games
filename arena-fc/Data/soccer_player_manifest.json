@@ -13233,42 +13233,6 @@
    }
   },
   {
-   "name": "soccer_run",
-   "loop": true,
-   "category": "Locomotion",
-   "source": "soccer_motions.CUSTOM",
-   "frames": 31,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     8,
-     22
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
-   "name": "soccer_sprint",
-   "loop": true,
-   "category": "Locomotion",
-   "source": "soccer_motions.CUSTOM",
-   "frames": 31,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     8,
-     22
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_idle_ready",
    "loop": true,
    "category": "Soccer",
@@ -13284,9 +13248,9 @@
    }
   },
   {
-   "name": "soccer_jockey",
+   "name": "soccer_dribble",
    "loop": true,
-   "category": "Defence",
+   "category": "Ball",
    "source": "soccer_motions.CUSTOM",
    "frames": 31,
    "fps": 30.0,
@@ -13338,24 +13302,6 @@
    }
   },
   {
-   "name": "soccer_dribble",
-   "loop": true,
-   "category": "Ball",
-   "source": "soccer_motions.CUSTOM",
-   "frames": 31,
-   "fps": 30.0,
-   "events": {
-    "ball_contact": -1,
-    "ball_contact_frac": -1.0,
-    "footsteps": [
-     8,
-     22
-    ],
-    "hit_start": -1,
-    "hit_end": -1
-   }
-  },
-  {
    "name": "soccer_cx_sprint_0903",
    "loop": true,
    "category": "Locomotion",
@@ -13367,7 +13313,7 @@
     "ball_contact_frac": -1.0,
     "footsteps": [
      1,
-     8
+     9
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -13384,8 +13330,8 @@
     "ball_contact": -1,
     "ball_contact_frac": -1.0,
     "footsteps": [
-     1,
-     9
+     2,
+     11
     ],
     "hit_start": -1,
     "hit_end": -1
@@ -13403,7 +13349,61 @@
     "ball_contact_frac": -1.0,
     "footsteps": [
      3,
-     9
+     12
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_run",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "soccer_motions.CUSTOM",
+   "frames": 31,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     8,
+     22
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_sprint",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "soccer_motions.CUSTOM",
+   "frames": 31,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     8,
+     22
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_jockey",
+   "loop": true,
+   "category": "Defence",
+   "source": "soccer_motions.CUSTOM",
+   "frames": 31,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     8,
+     22
     ],
     "hit_start": -1,
     "hit_end": -1

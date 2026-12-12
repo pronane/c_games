@@ -85,8 +85,13 @@ public sealed class MotionEngine
                               desiredLocalVelocity, secondsUntilContact, forcedClipId);
                 if (m != null && _clips.TryGetValue(m.Value.Row.ClipId, out var mc))
                 {
-                    bool sameSpot = string.Equals(mc.Id, motion.RenderClipId, StringComparison.Ordinal)
-                                    && CircularDistance(motion.RenderPhase, m.Value.Row.Phase) < .15f;
+                    bool sameClip = string.Equals(mc.Id, motion.RenderClipId, StringComparison.Ordinal);
+                    // #758 "the leg run is getting stuck" (owner, 12 Dec): a locomotion loop must never be re-entered
+                    // at another point of itself.  The search kept answering phase ~0.81 of a sprint, so every wrap
+                    // past 1.0 jumped back to 0.81 - the legs replayed the same fifth of a stride, both boots in the
+                    // air, while the body ran on (6% of running frames).  A loop that still matches just plays on.
+                    bool sameSpot = sameClip && (mc.Loop && IsLocomotion(mc.Category)
+                                                 || CircularDistance(motion.RenderPhase, m.Value.Row.Phase) < .15f);
                     if (!sameSpot || switching) { selected = mc; matchedPhase = m.Value.Row.Phase; }
                     motion.MotionMatchRowIndex = m.Value.RowIndex;
                 }
@@ -194,8 +199,14 @@ public sealed class MotionEngine
         motion.LastQuery = features;
         string? forced = forcedClipId != null && _clips.ContainsKey(forcedClipId) ? forcedClipId
                        : selected.Dedicated ? selected.Id : null;
+        float speed = motion.Speed;
         var query = new MotionQuery(features, selected.Category, ball, intent, styleTag,
-            selected.Loop ? motion.RenderClipId : null, motion.RenderPhase, forcedClipId: forced);
+            selected.Loop ? motion.RenderClipId : null, motion.RenderPhase, forcedClipId: forced)
+        {
+            ClipCost = forced == null && IsLocomotion(selected.Category) && speed >= .8f
+                ? id => _clips.TryGetValue(id, out var c) ? SearchCadencePenalty(CadenceCost(c, speed)) : 0f
+                : null,
+        };
         return Database!.TrySearch(query, out var m) ? m : null;
     }
 
@@ -321,7 +332,8 @@ public sealed class MotionEngine
             float rootError = MathF.Abs(c.RootVelocityAvg.Length() - speed) * .15f;
             float tagBonus = styleTag != null && Array.Exists(c.Tags, t =>
                 string.Equals(t, styleTag, StringComparison.OrdinalIgnoreCase)) ? -.1f : 0f;
-            float score = speedError + turnError + rootError + tagBonus;
+            float score = speedError + turnError + rootError + tagBonus
+                + (IsLocomotion(c.Category) ? CadenceCost(c, speed) * CadenceWeight : 0f);
             if (approachWeight > 0.05f)
             {
                 score += BallApproach.ContactTimingCost(c, timeToBallContact) * approachWeight;
@@ -348,6 +360,10 @@ public sealed class MotionEngine
     /// clip's stride speed is baked (planted feet stay put), else relative to PreferredSpeed.</summary>
     /// <summary>Fastest a locomotion loop may cycle (two steps a cycle): 2.3 = 4.6 steps a second.</summary>
     public const float MaxCyclesPerSecond = 2.3f;
+    /// <summary>Weight of CadenceCost in clip selection (1.0 ~ a 1 m/s preferred-speed miss per e-fold of cadence error).</summary>
+    public const float CadenceWeight = 2.5f;
+    /// <summary>Weight of CadenceCost in the motion-database search (its costs are normalised feature distances).</summary>
+    public const float SearchCadenceWeight = 1f;
 
     public static float LocomotionPlaybackScale(ClipMeta clip, float speed)
     {
@@ -358,7 +374,51 @@ public sealed class MotionEngine
         // plays faster than MaxCyclesPerSecond (4.6 steps/s); past that the stride is too short for the speed
         // and the database should be choosing a longer-striding clip.
         float max = clip.Duration > .05f ? MathF.Min(2.8f, MaxCyclesPerSecond * clip.Duration) : 2.8f;
-        return basis > .1f ? Math.Clamp(speed / basis, .45f, MathF.Max(.45f, max)) : 1f;
+        if (basis <= .1f) return 1f;
+        float rate = Math.Clamp(speed / basis, .45f, MathF.Max(.45f, max));
+        return CadenceBand(rate, clip.Duration, speed);
+    }
+
+    /// <summary>Steps a second a real footballer takes at a ground speed (m/s): ~1.8 walking, ~2.7 jogging,
+    /// ~3.1 at 6 m/s, ~4.3 flat out (Cavanagh &amp; Kram 1989; Weyand et al. 2000; Nummela et al. 2007).</summary>
+    public static float RealCadence(float speed)
+    {
+        ReadOnlySpan<float> v = stackalloc float[] { 0f, 1f, 1.5f, 2.2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f };
+        ReadOnlySpan<float> c = stackalloc float[] { 1.5f, 1.8f, 1.95f, 2.45f, 2.65f, 2.78f, 2.92f, 3.1f, 3.38f, 3.75f, 4.25f, 4.6f };
+        if (speed <= v[0]) return c[0];
+        for (int i = 1; i < v.Length; i++)
+            if (speed <= v[i]) return c[i - 1] + (c[i] - c[i - 1]) * (speed - v[i - 1]) / (v[i] - v[i - 1]);
+        return c[^1];
+    }
+
+    /// <summary>How far a loop's leg turnover may stray from a real runner's at that speed (±).</summary>
+    public const float CadenceTolerance = .30f;
+
+    /// <summary>#758 (owner, 12 Dec: "players sometimes glide without moving"): stride-matching alone let a long-striding
+    /// clip at a jog step at 0.7x a real runner's rate (gliding) and a short-striding one at 1.3-1.8x (whirling legs).
+    /// A loop (two steps a cycle) now turns over within ±CadenceTolerance of RealCadence(speed); the clip choice
+    /// (see CadenceCost) keeps the stride that is left to make up small.</summary>
+    public static float CadenceBand(float rate, float duration, float speed)
+    {
+        if (duration <= .05f || speed < .8f) return rate;
+        float real = RealCadence(speed) * .5f * duration;   // playback rate at which the loop steps like a person
+        return Math.Clamp(rate, real * (1f - CadenceTolerance), real * (1f + CadenceTolerance));
+    }
+
+    /// <summary>Stride-matched turnover further than this from a real runner's (as |ln ratio|: ln 1.3) rules a loop
+    /// out of the search whenever another loop fits: its features (a sprint's long trajectory) can otherwise beat
+    /// every jog row at 3.5 m/s, and the legs bound along at 0.7x a person's step rate (#758 "gliding").</summary>
+    public const float CadenceRuleOut = .2624f;
+
+    private static float SearchCadencePenalty(float cadenceCost) =>
+        cadenceCost * SearchCadenceWeight + (cadenceCost > CadenceRuleOut ? 100f : 0f);
+
+    /// <summary>Selection cost of a loop whose stride-matched turnover differs from a real runner's: |ln ratio|.</summary>
+    public static float CadenceCost(ClipMeta clip, float speed)
+    {
+        if (!clip.Loop || clip.Duration <= .05f || clip.StrideSpeed <= .2f || speed < .8f) return 0f;
+        float real = RealCadence(speed) * .5f * clip.Duration;
+        return MathF.Abs(MathF.Log(speed / clip.StrideSpeed / real));
     }
 
     private void CommitTransition(MotionState state)
