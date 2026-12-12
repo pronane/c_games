@@ -225,6 +225,12 @@ public sealed class MotionDatabase
         for (int d = 0; d < dims; d++) qn[d] = (q[d] - _mean[d]) / _stdDev[d];
         bool hasCurrent = query.CurrentClipId.Length > 0;
         int currentClip = hasCurrent && _clipIds.TryGetValue(query.CurrentClipId, out int cc) ? cc : -1;
+        float[]? clipCost = null;
+        if (query.ClipCost != null)
+        {
+            clipCost = new float[_clipIds.Count];
+            Array.Fill(clipCost, float.NaN);
+        }
         foreach (int rowIndex in catRows)
         {
             var row = _rows[rowIndex];
@@ -232,6 +238,13 @@ public sealed class MotionDatabase
             if (exactStyle && !string.Equals(row.StyleTag, query.StyleTag, StringComparison.OrdinalIgnoreCase)) continue;
 
             float cost = 0f;
+            if (clipCost != null)
+            {
+                int ci = _clipIndex[rowIndex];
+                if (float.IsNaN(clipCost[ci])) clipCost[ci] = MathF.Max(0f, query.ClipCost!(row.ClipId));
+                cost = clipCost[ci];   // starts the sum: still >= 0, so the early exit below stays exact
+                if (cost >= bestCost) continue;
+            }
             int o = rowIndex * dims;
             // Early exit: every term is >= 0 (and so are the penalties below), so once the partial cost passes the
             // best row's it cannot win.  Same sums in the same order: the chosen row is exactly the full search's.

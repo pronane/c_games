@@ -123,7 +123,7 @@ def _soccer_loco(stride, knee, arm, elbow, lean, air, arm_out=5, ext=1.0, heel=0
 def _strafe(side: int):
     """Sideways shuffle: body faces forward, feet step laterally."""
     def f(t: float):
-        p = loco(12, 54, 34, 66, 6, 0.0, 0.0, 0.0, 0.05)(t)
+        p = loco(21, 54, 34, 66, 6, 0.0, 0.0, 0.0, 0.05)(t)
         s = math.sin(2 * math.pi * t)
         # Lateral weight shift + arms out for balance.
         # arms a little out for balance, hands by the hips (were 44 deg out and 30 forward: hands 0.48 m wide
@@ -150,7 +150,10 @@ def _jockey(t: float):
     p.update(
         hips=(9, 0, side_sign(s) * 3), spine=(4, 0, 0), chest=(2, 0, 0),
         neck=(-8, 0, 0),
-        leg_L=(26, 14, 0), leg_R=(26, -14, 0), knee_L=60, knee_R=60,
+        # short choppy steps (owner, 12 Dec: "the leg run is getting stuck" - this loop had become one held pose, so
+        # a jockeying defender slid along on frozen legs): each foot lifts a few cm and reaches ~10 cm in turn
+        leg_L=(26 + 9 * s, 14, 0), leg_R=(26 - 9 * s, -14, 0),
+        knee_L=60 + 26 * max(0.0, s), knee_R=60 + 26 * max(0.0, -s),
         arm_L=(14, 28, 0), arm_R=(14, 28, 0), elbow_L=40, elbow_R=40,
         flat=1.0,
     )
@@ -192,9 +195,9 @@ CUSTOM = {
     "soccer_jog": dict(category="Locomotion", desc="compact soccer jog", loop=True,
                         func=_soccer_loco(25, 62, 18, 44, 8, air=0.01)),
     "soccer_run": dict(category="Locomotion", desc="compact soccer run", loop=True,
-                        func=_soccer_loco(35, 78, 22, 48, 11, air=0.012, ext=.5, heel=30)),
+                        func=_soccer_loco(40, 83, 19, 49, 11, air=0.013, ext=.47, heel=33)),
     "soccer_sprint": dict(category="Locomotion", desc="compact soccer sprint", loop=True,
-                           func=_soccer_loco(46, 98, 26, 52, 15, air=0.03, ext=.42, heel=40)),
+                           func=_soccer_loco(46, 98, 21, 52, 15, air=0.03, ext=.42, heel=40)),
     # Feet-first slide.  The old keys only reclined the pelvis ~10 deg, so the
     # feet stayed the lowest point and the ground constraint left the player in
     # a crouch with one leg out.  Now the pelvis reclines ~50 deg, the lead leg

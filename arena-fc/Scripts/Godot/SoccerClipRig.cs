@@ -1543,6 +1543,8 @@ public sealed partial class SoccerClipRig : Node3D
                 if (len > .05f) max = Mathf.Min(max, MotionEngine.MaxCyclesPerSecond * len);   // no pedalling
                 target = Math.Clamp(speed / (nat * _styleStride * _archetypeStride), 0.55f, max);
                 target *= _archetypeCadence;
+                // #758: off the motion engine too, legs turn over like a person's (±15%, a little wider for archetypes).
+                target = MotionEngine.CadenceBand(target, len, speed);
             }
             _speedScale = Math.Abs(target - _speedScale) < 0.001f ? target
                 : _speedScale + (target - _speedScale) * Math.Min(1f, dt * 8f);
@@ -1617,6 +1619,7 @@ public sealed partial class SoccerClipRig : Node3D
         _lastMotionDriven = motionDriven;
         if (ProbeOn) Probe(p, clip);
         if (Probe2On) { _probeN2++; if (_probeN2 % 3 == 0) Probe2(p, clip); }
+        if (ProbeFeetOn) ProbeFeet(p, clip);
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
     }
@@ -1747,6 +1750,21 @@ public sealed partial class SoccerClipRig : Node3D
 
     /// <summary>ARENA_POSE_PROBE=2: body-mechanics numbers every 3 frames (owner review 12 Dec: head bob, arms out
     /// in front, feet in the grass, falling forward, gliding).  World metres / degrees.</summary>
+    private static readonly bool ProbeFeetOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE") == "1";
+    private long _feetFrame;
+    /// <summary>Every frame: each boot's ground-plane position and whether the foot lock holds it (#758 "the leg is
+    /// getting stuck": a foot held on one spot while its player runs on).</summary>
+    private void ProbeFeet(PlayerState p, string clip)
+    {
+        if (Skel == null) return;
+        int lf = FindBoneLoose(Skel, "LFoot"), rf = FindBoneLoose(Skel, "RFoot");
+        if (lf < 0 || rf < 0) return;
+        var g = Skel.GlobalTransform;
+        Vector3 l = g * Skel.GetBoneGlobalPose(lf).Origin, r = g * Skel.GetBoneGlobalPose(rf).Origin;
+        GD.Print(System.FormattableString.Invariant(
+            $"FEET {p.Index} {_feetFrame++} {clip} {_groundSpeed:F2} {l.X:F3} {l.Y:F3} {l.Z:F3} {r.X:F3} {r.Y:F3} {r.Z:F3} {(_lockL.Active ? 1 : 0)} {(_lockR.Active ? 1 : 0)} {(_lastMotionDriven ? 1 : 0)} {(_motionState?.RenderPhase ?? -1f):F3} {(_motionState?.PlantWeightLeft ?? -1f):F2} {(_motionState?.PlaybackScale ?? -1f):F2}"));
+    }
+
     private void Probe2(PlayerState p, string clip)
     {
         if (Skel == null) return;
