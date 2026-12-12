@@ -26,6 +26,7 @@ jobs:
       - run: python tools/test_limbs.py --selftest limbs_selftest
       - run: python tools/test_v8.py
       - run: python tools/test_jointlimits.py
+      - run: python tools/test_skinfit.py
       # v10: HD Fighter hand-posed frames (attack peaks on frames 1-2, meta.json frame counts) + a full sculpt build
       - run: python tools/test_hd_v10.py kairo
       # v10.1: game-ready 3D character (Gaelic Football player): watertight, budget, UVs, weights, kits, clips kept
