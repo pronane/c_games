@@ -1,0 +1,77 @@
+name: Sports ball parity
+
+# #781 S5: the one job that proves the shared ball model is shared.
+#
+# The C implementation, the Python transcription and the TypeScript port are three
+# separate codebases that are required to agree. Until this job existed, only the
+# first two were checked anywhere in CI, and the TypeScript port - the one the
+# Aussie game actually runs - was checked only on a developer's machine. A parity
+# claim that is not run is a claim.
+
+on:
+  pull_request:
+    paths:
+      - 'shared/sports_core/**'
+      - 'aussies_rules_3d/src/**'
+      - 'aussies_rules_3d/tests/**'
+      - 'aussies_rules_3d/vite.config.ts'
+      - 'Gaelic_Football_3d/src/game.c'
+      - 'Gaelic_Football_3d/Makefile'
+      - '.github/workflows/sports-ball-parity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  c-and-python:
+    name: C model, vectors and parameter files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the model's own tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Ishared/sports_core \
+            shared/sports_core/tests/ball_physics_tests.c shared/sports_core/ball_physics.c \
+            -lm -o "$RUNNER_TEMP/ball_physics_tests"
+          "$RUNNER_TEMP/ball_physics_tests" --check shared/sports_core/contracts/ball_physics_vectors.json
+          # Each shipped .txt must equal the parameters the games build in code.
+          "$RUNNER_TEMP/ball_physics_tests" --params shared/sports_core/params
+      - name: Build and run the contest solver's tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Ishared/sports_core \
+            shared/sports_core/tests/contest_impulse_tests.c shared/sports_core/contest_impulse.c \
+            -lm -o "$RUNNER_TEMP/contest_impulse_tests"
+          "$RUNNER_TEMP/contest_impulse_tests" --check shared/sports_core/contracts/contest_impulse_vectors.json
+          "$RUNNER_TEMP/contest_impulse_tests" --params shared/sports_core/params/contest_gaelic.txt
+      - name: Second implementation (float32 Python) against the same vectors
+        run: python3 shared/sports_core/tests/test_ball_physics_vectors.py
+      - name: Docs contracts pinning the model
+        run: python3 Gaelic_Football_3d/tests/docs_contract_tests.py
+
+  typescript-port:
+    name: TypeScript port against the same vectors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install
+        working-directory: aussies_rules_3d
+        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
+      - name: Vectors, parameter file, prediction and the model A/B
+        working-directory: aussies_rules_3d
+        run: |
+          npx vitest run \
+            tests/sharedBallVectors.spec.ts \
+            tests/ballParams.spec.ts \
+            tests/dropPrediction.spec.ts \
+            tests/ballModelAb.spec.ts \
+            tests/ballFidelity.spec.ts \
+            tests/goalLine.spec.ts
+      - name: Type-check and build the game that runs it
+        working-directory: aussies_rules_3d
+        run: |
+          npx tsc --noEmit
+          npm run build

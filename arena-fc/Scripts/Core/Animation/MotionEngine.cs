@@ -191,6 +191,7 @@ public sealed class MotionEngine
         float ttc = secondsUntilContact > 0f ? secondsUntilContact : MotionFeatureLayout.NoContact;
         var features = MotionQuery.BuildFeatures(pose, localVel.X, localVel.Y, turnRate,
             desiredVel.X, desiredVel.Y, turnRate, ttc);
+        motion.LastQuery = features;
         string? forced = forcedClipId != null && _clips.ContainsKey(forcedClipId) ? forcedClipId
                        : selected.Dedicated ? selected.Id : null;
         var query = new MotionQuery(features, selected.Category, ball, intent, styleTag,

@@ -95,6 +95,12 @@ def main():
         check("running arms stay compact", arm_swing <= 34, "max swing %.1f deg" % arm_swing)
         check("running arms stay lowered", arm_out <= -50, "max out angle %.1f deg" % arm_out)
         check("running elbows stay relaxed", elbow_bend <= 66, "max bend %.1f deg" % elbow_bend)
+        # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
+        # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
+        for name in ("soccer_run", "soccer_sprint"):
+            hip = [pose[side][0] for pose in sampled(name) for side in ("leg_L", "leg_R")]
+            check("%s thigh swings further in front of the hip than behind it" % name,
+                  -min(hip) <= .5 * max(hip), "front %.0f deg, behind %.0f deg" % (max(hip), -min(hip)))
 
         slide = SM.LIB["soccer_slide_tackle"].sample(0.5)[0]
         hips = slide.get("hips", (0, 0, 0))
@@ -356,6 +362,20 @@ def main():
     # Phase 3.9: ML blend weights.
     check("C# blend learner", "BlendLearner" in open(os.path.join(ROOT, "Scripts", "Core", "BlendLearner.cs")).read())
     check("builder exists", os.path.isfile(os.path.join(ROOT, "Tools", "build_soccer_player.py")))
+
+    # 7 Dec: identities built at other heights bent their arms, neck and torso away from the shared skeleton's joints
+    # ("arms unusually long or awkward when running").  Every identity's bend points must sit on v0's (sforge.refit).
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "..", "sprite_forge"))
+        from sforge import refit as RF
+        from sforge.glbpack import read_glb as _rg
+        jj, bb = _rg(os.path.join(ROOT, "Data", "models", "soccer_player.glb"))
+        rings, _, _, _ = RF.measure(jj, bb)
+        worst = {k: max(RF.offsets_cm(v, rings["v0"]).values() or [0]) for k, v in rings.items()}
+        bad = {k: round(v, 1) for k, v in worst.items() if v > 3.5}
+        check("every identity's joints sit within 3.5 cm of v0's (no stretched limbs when animated)", not bad, str(bad))
+    except ImportError as e:
+        print("  SKIP  identity joint-fit check (%s)" % e)
 
     print("\nRESULT: %d passed, %d failed" % (PASS, FAIL))
     return 0 if FAIL == 0 else 1

@@ -1,0 +1,34 @@
+# The sliotar as a physical ball (#704). A candidate, not the shipped ball:
+# params/ball_hurling.txt is still what the game would read, and switching is an
+# owner decision taken against the `--hurling` report in ball_physics_tests.
+#
+# Regulation sliotar: 69-72 mm across, 100-130 g. This is 72 mm and 110 g, at the
+# big end of both ranges.
+#
+# drag_quadratic and magnus are not taste: they are what
+# sports_ball_params_physical() computes from the dimensions above, so
+#   A = pi * r^2 = 4.0715e-3 m^2
+#   k = 0.5 * rho * Cd * A / m      with Cd 0.35, rho 1.225, m 0.110
+#   magnus = 0.5 * rho * A * r * C_L' / m   with C_L' 0.22, and speed gain 1
+# Cd 0.35 because a sliotar's raised seam trips the boundary layer earlier than a
+# smooth sphere's Re of ~3.7e5; at the 40-70 m/s a struck sliotar sees it sits at
+# and just past transition, where a seamed ball measures about 0.35.
+#
+# The bounce numbers are the first estimate the report exists to test.
+
+gravity = 9.8
+radius = 0.036
+drag_linear = 0
+drag_quadratic = 0.00793480594
+magnus = 0.000179553317
+magnus_speed_gain = 1
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.6
+restitution_grass = 0.45
+restitution_hard = 0.6
+friction_grass = 0.7
+friction_hard = 0.85
+spin_bounce = 0.7
+bounce_variation = 0
+min_bounce_speed = 0.5

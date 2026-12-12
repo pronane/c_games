@@ -178,12 +178,35 @@ jobs:
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/match \
             --frames 36 --interval-ms 500 --settle-ms 15000 --query 'ab=1&scenario=match&drive=manual' \
             > build/motion-ab/match/electron.log 2>&1
+      - name: Capture ball close-up — the same match, camera 2.4 m from the ball
+        if: ${{ !cancelled() && steps.capture_build.outcome == 'success' }}
+        working-directory: aussies_rules_3d
+        env: { ELECTRON_DISABLE_SANDBOX: '1' }
+        run: |
+          mkdir -p build/motion-ab/ball
+          # Experimental like the rest of this job: a capture failure must not fail
+          # the run, and its absence is visible as the missing 100-series previews.
+          timeout 420 xvfb-run -a -s '-screen 0 1920x1080x24' \
+            node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/motion-ab/ball \
+            --timeout-ms 400000 --frames 24 --interval-ms 500 --settle-ms 8000 \
+            --query 'ab=1&scenario=match&drive=manual&ballcam=1' \
+            > build/motion-ab/ball/electron.log 2>&1 || echo "::warning::ball close-up capture failed"
+      - name: Report every capture leg's outcome as an annotation
+        if: always()
+        working-directory: aussies_rules_3d
+        run: |
+          # console.log and recording.json live in the artifact, which a reviewer
+          # may not be able to download; the annotations are always readable, so a
+          # leg that dies early says why there instead of silently missing frames.
+          for leg in original lod match ball; do
+            node tools/capture_outcome.mjs "build/motion-ab/$leg"
+          done
       - name: Assemble MP4s
         if: always()
         working-directory: aussies_rules_3d
         run: |
           set -e
-          for leg in original lod match; do
+          for leg in original lod match ball; do
             if ls build/motion-ab/$leg/frame-*.png 1>/dev/null 2>&1; then
               ffmpeg -hide_banner -loglevel error -y -framerate 2 \
                 -i build/motion-ab/$leg/frame-%03d.png -vf "scale=1280:-2" -pix_fmt yuv420p \
@@ -210,30 +233,41 @@ jobs:
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/capture_review.mjs build/motion-ab/match
+      # A check run holds 50 annotations in total, and each preview costs about
+      # five of them, so the close-up publishes first: if this job runs out of
+      # annotation budget it is the match tail that loses frames, not the ball.
+      # The close-up leg numbers its frames 000..018 like the match leg, so it
+      # publishes with an id offset of 100: GAMEPLAY_PREVIEW_100..118. Without it
+      # the second leg would replace the first, because the transport keys a
+      # picture by its id.
+      - name: Publish ball close-up 000
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-000.jpg
+      - name: Publish ball close-up 006
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-006.jpg
+      - name: Publish ball close-up 012
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-012.jpg
+      - name: Publish ball close-up 018
+        if: always()
+        working-directory: aussies_rules_3d
+        run: node tools/publish_preview.mjs --id-offset 100 build/motion-ab/ball/preview-018.jpg
       - name: Publish integrity-checked gameplay preview 000
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/publish_preview.mjs build/motion-ab/match/preview-000.jpg
-      - name: Publish integrity-checked gameplay preview 006
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs build/motion-ab/match/preview-006.jpg
       - name: Publish integrity-checked gameplay preview 012
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/publish_preview.mjs build/motion-ab/match/preview-012.jpg
-      - name: Publish integrity-checked gameplay preview 018
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs build/motion-ab/match/preview-018.jpg
       - name: Publish integrity-checked gameplay preview 024
         if: always()
         working-directory: aussies_rules_3d
         run: node tools/publish_preview.mjs build/motion-ab/match/preview-024.jpg
-      - name: Publish integrity-checked gameplay preview 030
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs build/motion-ab/match/preview-030.jpg
       - name: Job summary
         working-directory: aussies_rules_3d
         if: always()

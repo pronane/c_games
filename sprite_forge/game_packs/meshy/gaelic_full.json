@@ -283,6 +283,22 @@
    "loop": false,
    "library": "wave",
    "prompt": "A Gaelic football player applauds the supporters, clapping above the head."
+  },
+  "rise_from_slide": {
+   "category": "Contact",
+   "duration": 3.0,
+   "loop": false,
+   "library": "get_up",
+   "reuse": "mz_gaelic_rise_from_slide",
+   "prompt": "A Gaelic football player kneeling on both knees on the grass, holding the ball against the chest with both hands, plants the right foot forward and pushes up quickly to standing, then breaks into a jog forward still holding the ball at the chest."
+  },
+  "shoulder_barge": {
+   "category": "Contact",
+   "duration": 2.5,
+   "loop": false,
+   "library": "walk",
+   "reuse": "mz_gaelic_shoulder_barge",
+   "prompt": "A Gaelic football player jogging beside an opponent leans in and makes a fair side-on shoulder-to-shoulder charge: elbows tucked in, arms close to the body, drives the left shoulder into the opponent's shoulder with one foot on the ground, then regains balance and keeps running."
   }
  }
 }

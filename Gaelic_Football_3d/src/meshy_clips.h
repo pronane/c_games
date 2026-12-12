@@ -5,7 +5,7 @@
 #define MESHY_CLIPS_H
 typedef struct { int action; const char *clip; float start, end, rate; int contactBy; } MeshyAction;
 static const MeshyAction MESHY_ACTIONS[] = {
-    { GAME_ACT_KICK, "mz_high_kick_pass", 0.450f, 1.950f, 1.000f, 1 },
+    { GAME_ACT_KICK, "mz_low_kick_pass", 0.680f, 2.176f, 1.100f, 1 },
     { GAME_ACT_FREE_KICK, "mz_free_from_hand", 0.780f, 2.050f, 1.000f, 1 },
     { GAME_ACT_KICKOUT, "mz_kickout_long", 0.550f, 1.900f, 1.000f, 1 },
     { GAME_ACT_GROUND_KICK, "mz_penalty_kick", 0.950f, 1.950f, 1.000f, 1 },

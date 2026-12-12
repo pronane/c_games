@@ -544,7 +544,9 @@ public partial class BroadcastCamera : Camera3D
     public void Cycle() { Mode = (Mode + 1) % ModeCount; }
     public string ModeName => BroadcastPlan.ModeName(Mode);
 
-    public void UpdateCamera(Vector3 ball, Vector3 player, Vector3 facing, float dt)
+    public void UpdateCamera(Vector3 ball, Vector3 player, Vector3 facing, float dt) => UpdateCamera(ball, player, facing, dt, Vector3.Zero);
+
+    public void UpdateCamera(Vector3 ball, Vector3 player, Vector3 facing, float dt, Vector3 ballVel)
     {
         // The recording showed a camera that spun with every stick direction.
         // Damp the heading over ~0.7 s before it is allowed to place the camera.
@@ -559,15 +561,16 @@ public partial class BroadcastCamera : Camera3D
         // Hold a dead-zone focus point: tiny ball/player jitter no longer drags
         // the whole stadium around every frame.  A genuine breakaway still eases
         // the camera across the pitch.
-        var desiredFocus = BroadcastPlan.Focus(Gx(ball), Gx(player));
+        var desiredFocus = BroadcastPlan.Focus(Gx(ball), Gx(player), Gx(ballVel));
+        float urgency = BroadcastPlan.BallUrgency(Gx(ball), Gx(ballVel));
         if (!_init) _focus = MxToG(desiredFocus);
-        else _focus = MxToG(BroadcastPlan.AdvanceFocus(Gx(_focus), desiredFocus, dt, Mode));
+        else _focus = MxToG(BroadcastPlan.AdvanceFocus(Gx(_focus), desiredFocus, dt, Mode, urgency));
 
         var plan = BroadcastPlan.Compute(Mode, Gx(ball), Gx(player), Gx(_heading), Gx(_focus));
         Vector3 target = MxToG(plan.Target), look = MxToG(plan.Look), up = MxToG(plan.Up);
         if (!_init) { _pos = target; _look = look; _init = true; }
         // Smooth mode changes too: the old Cycle() snapped to a new position.
-        float k = 1f - Mathf.Exp(-dt * 2.0f);
+        float k = 1f - Mathf.Exp(-dt * (2.0f + 2.5f * urgency));    // and the dolly keeps up with it
         _pos = _pos.Lerp(target, k);
         _look = _look.Lerp(look, k);
         Position = _pos;
@@ -586,7 +589,7 @@ public static class RigAnimator
     {
         if (rig.Skeleton == null) return;
         // Sprite Forge soccer player: clips drive the bones, not the gait curve.
-        if (rig.Soccer != null) { rig.Soccer.Update(p, dt); return; }
+        if (rig.Soccer != null) { rig.Soccer.BallPos = ballPos; rig.Soccer.Update(p, dt); return; }
         float speed = Mx.Flat(p.Vel).Length();
         // Close control has visible quick feet even when the player is standing.
         if (p.Dribbling) speed = MathF.Max(speed, 2.4f);

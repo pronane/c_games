@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { BALL_RADIUS, launchHandball, launchKick, stepBall } from '../src/sim/ball';
 import { BallReadability, ballPresentation } from '../src/render/ballReadability';
+import { advanceTumble, rollingTumbleRate } from '../src/sim/sharedBall';
 import { BallState } from '../src/rules/types';
 
 function makeLooseBall(over: Partial<BallState> = {}): BallState {
@@ -77,6 +78,14 @@ describe('AFL oval ball fidelity & motion (#694 / #677)', () => {
     expect(hb.spin).toBe(0);
   });
 
+  it('sizes the readability policy from the ball profile, not from a typed-in diameter (#694)', () => {
+    // 175 mm across, from params/ball_aussie_oval.txt.
+    const policy = ballPresentation(30, 46, 720);
+    const metresPerPixel = 2 * 30 * Math.tan((46 * Math.PI) / 360) / 720;
+    expect(policy.minorPixels).toBeCloseTo((0.175 * policy.scale) / metresPerPixel, 6);
+    expect(policy.minorPixels / (0.167 * policy.scale / metresPerPixel)).toBeCloseTo(0.175 / 0.167, 6);
+  });
+
   it('hides the round locator sprite in normal views so the oval mesh reads cleanly, showing it only when tiny', () => {
     const scene = new THREE.Scene();
     const ballMesh = new THREE.Group();
@@ -99,6 +108,44 @@ describe('AFL oval ball fidelity & motion (#694 / #677)', () => {
     expect(ballPresentation(150, 46, 720).minorPixels).toBeLessThan(5.5);
     readability.update(ballMesh, camera, 720, true);
     expect(readability.locator.visible).toBe(true);
+  });
+
+  it('spins the drawn oval at the ball\'s tumble rate, not at a frame-rate guess (#694)', () => {
+    const scene = new THREE.Scene();
+    const ballMesh = new THREE.Group();
+    const readability = new BallReadability(scene, ballMesh);
+    const dt = 1 / 60;
+
+    // One turn per 4.5 m of travel: at 20 m/s that is 1.4 * 20 / 60 rad per frame.
+    // spin 0 so the only rotation is the tumble, which makes the angle readable.
+    const flying = makeLooseBall({ y: 3, vx: 20, vy: 4, vz: 0, spin: 0 });
+    readability.updateTransform(ballMesh, flying, dt);
+    const before = ballMesh.quaternion.clone();
+    readability.updateTransform(ballMesh, flying, dt);
+    const swept = before.angleTo(ballMesh.quaternion);
+    expect(swept).toBeCloseTo(advanceTumble(0, 1.4, 20, dt), 5);
+    expect(swept).toBeGreaterThan(0.4);   // 4.5 turns a second is visible spin
+    expect(swept).toBeLessThan(0.6);
+
+    // ... and it is not aliased by the frame rate: half the dt is half the angle.
+    const fast = new THREE.Group();
+    readability.updateTransform(fast, flying, dt / 2);
+    const half = fast.quaternion.clone();
+    readability.updateTransform(fast, flying, dt / 2);
+    expect(half.angleTo(fast.quaternion)).toBeCloseTo(swept / 2, 4);
+  });
+
+  it('rolls the drawn oval once per circumference of the short axis', () => {
+    const scene = new THREE.Scene();
+    const ballMesh = new THREE.Group();
+    const readability = new BallReadability(scene, ballMesh);
+    // On the ground and travelling: the rolling branch. Short semi-axis 0.0875 m,
+    // so 2 m/s is 2 / 0.0875 = 22.9 rad/s, i.e. one turn per 0.55 m.
+    const rolling = makeLooseBall({ y: 0.15, vx: 2, vy: 0, vz: 0, spin: 0 });
+    readability.updateTransform(ballMesh, rolling, 1 / 60);
+    const a = ballMesh.quaternion.clone();
+    readability.updateTransform(ballMesh, rolling, 1 / 60);
+    expect(a.angleTo(ballMesh.quaternion)).toBeCloseTo(rollingTumbleRate(0.0875) * 2 / 60, 4);
   });
 
   it('orients and tumbles the oval ball along flight velocity (including +Z kicks) and in carrier hands', () => {

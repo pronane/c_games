@@ -1,0 +1,168 @@
+{
+ "part": "socks",
+ "identity": null,
+ "issue": "#725",
+ "task_id": "01a2669f-f3ec-7568-829e-99fea91274d4",
+ "consumed_credits": 15,
+ "prompt": "Gaelic football socks pulled up to just below the knee: fine ribbed knit running down the leg, a cushioned turn-down band at the top, slight gathering at the ankle. Plain undyed neutral light-grey knit, a single even colour so it can be tinted to any county, no text, no hoops, no stripes, no markings.",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "source_resolution": "8k",
+ "tiers": {
+  "broadcast": {
+   "px": 4096,
+   "path": "."
+  },
+  "laptop": {
+   "px": 2048,
+   "path": "laptop"
+  }
+ },
+ "maps": {
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "source_sha256": {
+  "base_color": "604ff0ea74c59b9f9dd46e9ae51d361f863c56bf7747df00417b766a79bd1e49",
+  "normal": "b8175250e8b054f0bbb45de1e5274f3a25b4133a24ec7131571623a68f2e8fe0",
+  "roughness": "308d2be953fb8ba44fd88d0e598fc558770bcb1b0f47a2fc3baec82c49a8087f",
+  "metallic": "63dc1e78450d18039e0093dcc06e21544b4e3e58e0bbda8f047c4b4fb024bce1"
+ },
+ "source_provenance_sha256": "54c32ba5df4e20de7b64a59824d4500a78760569d05625a357bf3276fa5071d5",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own Gaelic mesh. Broadcast is 4K and laptop is 2K, from the 8K source whose sha256 is recorded here. Soccer textures are a different directory."
+ },
+ "source": {
+  "item": "retexture_socks",
+  "issue": "#725",
+  "category": "texture_8k",
+  "dir": "textures_8k/socks",
+  "input_mesh": {
+   "mesh": "v0_socks",
+   "triangles": 2280,
+   "verts": 1197,
+   "glb_bytes": 66812,
+   "datauri_bytes": 89121,
+   "sha256": "c123bb65c79d2719b7e32f6842c36be62ae64a95231d6d32934a788b5dc5f6eb",
+   "uv_normalize": {
+    "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+    "offset": [
+     0.02450778555809235,
+     0.7340237669342634
+    ],
+    "scale": 3.3861410738881412,
+    "uv_area_after": 0.454,
+    "glb": "socks_uvnorm.glb",
+    "sha256": "0b20cdcac4be48476ba76f776eee7cfce031c06217163f55eee80c5eb3eb9d05"
+   }
+  },
+  "tasks": [
+   {
+    "step": "attempt1",
+    "tool": "meshy_retexture",
+    "task_id": "01a2669d-a196-745e-adb1-f312a44d58d6",
+    "status": "FAILED model_insufficient_uv (input rejected, 0 credits)",
+    "credits": 0
+   },
+   {
+    "step": "retexture",
+    "tool": "meshy_retexture",
+    "model": "latest (meshy-7)",
+    "task_id": "01a2669f-f3ec-7568-829e-99fea91274d4",
+    "params": {
+     "texture_resolution": "8k",
+     "enable_pbr": true,
+     "enable_original_uv": true,
+     "model_url": "GLB data URI of _input_parts/socks_uvnorm.glb"
+    },
+    "prompt": "Gaelic football socks pulled up to just below the knee: fine ribbed knit running down the leg, a cushioned turn-down band at the top, slight gathering at the ankle. Plain undyed neutral light-grey knit, a single even colour so it can be tinted to any county, no text, no hoops, no stripes, no markings.",
+    "credits": 15
+   }
+  ],
+  "credits": 15,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/textures_8k/socks/preview.png",
+  "maps": {
+   "base_color": "8192x8192",
+   "normal": "4096",
+   "roughness": "4096",
+   "metallic": "4096"
+  },
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/textures_8k/socks/model.glb",
+    "bytes": 21491164,
+    "sha256": "97ff89b97cb0e53600001034b79de38922834f74b66a237791e4c242398b5dab"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/socks/preview.png",
+    "bytes": 144413,
+    "sha256": "a2a402d09fddb0debd50505bbc039ce61ff0597c171ec2bdb7fd42d0eb2aa03f"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/socks/preview_base_color.png",
+    "bytes": 197563,
+    "sha256": "36317cc96c5f61a0d5a5ebe3e40b0fcf8784192f79f013a30d23fad7f85aa06b"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/socks/model_textures/base_color.png",
+    "bytes": 25029833,
+    "sha256": "604ff0ea74c59b9f9dd46e9ae51d361f863c56bf7747df00417b766a79bd1e49"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/socks/model_textures/metallic.png",
+    "bytes": 264552,
+    "sha256": "63dc1e78450d18039e0093dcc06e21544b4e3e58e0bbda8f047c4b4fb024bce1"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/socks/model_textures/normal.png",
+    "bytes": 6519116,
+    "sha256": "b8175250e8b054f0bbb45de1e5274f3a25b4133a24ec7131571623a68f2e8fe0"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/socks/model_textures/roughness.png",
+    "bytes": 1093195,
+    "sha256": "308d2be953fb8ba44fd88d0e598fc558770bcb1b0f47a2fc3baec82c49a8087f"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ },
+ "uv_remap": {
+  "formula": "uv_meshy = (uv_atlas - offset) * scale ; uv_atlas = uv_meshy / scale + offset",
+  "offset": [
+   0.02450778555809235,
+   0.7340237669342634
+  ],
+  "scale": 3.3861410738881412,
+  "fills": {
+   "base_color": [
+    210,
+    210,
+    210
+   ],
+   "normal": [
+    128,
+    128,
+    255
+   ],
+   "roughness": 170,
+   "metallic": 0
+  }
+ }
+}

@@ -28,18 +28,25 @@ jobs:
         run: |
           mkdir -p build/frontend-baseline
           { git rev-parse HEAD; uname -a; lscpu; cc --version; } > build/frontend-baseline/runner.txt
+          # The clock case validates the match state trace only (stadium and characters skipped), so it
+          # does not draw the scene: 36600 software-GL frames left it inside 15 minutes of a 15 minute
+          # limit and any per-frame cost landed on it. The render case is the timing baseline and keeps
+          # the full draw. --bench-nodraw keeps the window and swap live, so state and frame pacing behave.
           for case in clock render; do
             if [[ $case == clock ]]; then
               frames=36600
-              flags=(--bench-skip 3)
-              validate=(--full-match)
+              flags=(--bench-skip 3 --bench-nodraw)
+              validate=(--full-match --no-draw)
+              limit=600
             else
               frames=600
               flags=()
               validate=()
+              limit=900
             fi
-            printf '%s\n' "1280x720 software GL, CPU skin, quality 0, bench=$frames ${flags[*]}" > "build/frontend-baseline/$case.settings"
-            timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football \
+            draw=on; [[ $case == clock ]] && draw=off
+            printf '%s\n' "1280x720 software GL, CPU skin, quality 0, bench=$frames draw=$draw ${flags[*]}" > "build/frontend-baseline/$case.settings"
+            timeout "$limit" xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football \
               --cpu-skin --quality 0 --bench "$frames" "${flags[@]}" > "build/frontend-baseline/$case.log" 2>&1
             python3 ../docs/architecture/baselines/gaelic_frontend.py "build/frontend-baseline/$case.log" \
               "build/frontend-baseline/$case" --frames "$frames" "${validate[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

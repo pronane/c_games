@@ -95,9 +95,9 @@ def archetype_loco(archetype: str):
                 p["air"], p["carry"], p["guard"], p["bounce"])
 
 
-def _soccer_loco(stride, knee, arm, elbow, lean, air, arm_out=-55):
+def _soccer_loco(stride, knee, arm, elbow, lean, air, arm_out=-55, ext=1.0, heel=0.0):
     """Football gait with the upper arms held down/out of the hands-up pose."""
-    base = loco(stride, knee, arm, elbow, lean, air=air)
+    base = loco(stride, knee, arm, elbow, lean, air=air, ext=ext, heel=heel)
     def sample(t):
         pose = base(t)
         for side in ("L", "R"):
@@ -174,12 +174,14 @@ CUSTOM = {
     # swing the upper arms 42-62 degrees and flex the elbows 80-92 degrees.
     # Retargeted to this rig those values lift the hands out beside the head.
     # Keep the arms pumping close to the torso, with a relaxed elbow bend.
+    # Run and sprint: the thigh swings well in front but only ~15-20 deg behind the hip, and the heel comes up
+    # after toe-off (owner, #758: the symmetric swing put the trailing leg out flat - players looked like lunging).
     "soccer_jog": dict(category="Locomotion", desc="compact soccer jog", loop=True,
                         func=_soccer_loco(25, 62, 18, 44, 8, air=0.01)),
     "soccer_run": dict(category="Locomotion", desc="compact soccer run", loop=True,
-                        func=_soccer_loco(35, 78, 22, 48, 11, air=0.025)),
+                        func=_soccer_loco(35, 78, 22, 48, 11, air=0.025, ext=.5, heel=30)),
     "soccer_sprint": dict(category="Locomotion", desc="compact soccer sprint", loop=True,
-                           func=_soccer_loco(46, 98, 26, 52, 15, air=0.06)),
+                           func=_soccer_loco(46, 98, 26, 52, 15, air=0.06, ext=.42, heel=40)),
     # Feet-first slide.  The old keys only reclined the pelvis ~10 deg, so the
     # feet stayed the lowest point and the ground constraint left the player in
     # a crouch with one leg out.  Now the pelvis reclines ~50 deg, the lead leg

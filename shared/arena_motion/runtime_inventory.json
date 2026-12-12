@@ -3,7 +3,7 @@
   "assets": {
     "Gaelic_Football_3d/assets/models/gaelic_player.glb": {
       "role": "Shipped AAA squad model with embedded motion",
-      "sha256": "83b5aa49a19164c278f11b7974e343d234ff1e232d4cb37e904a8c890d4c558f",
+      "sha256": "807fe22e37ab24e5d2a8a99f08ba69b65735bd9775c8b1634fe1dff8d43c8ef8",
       "status": "evidence-recorded",
       "licence_status": "Producer records per-clip & Meshy texture/boot ownership; no new combined-asset clearance asserted",
       "new_derived_use": "blocked",
@@ -26,7 +26,7 @@
     },
     "Gaelic_Football_3d/assets/models/meshy_clips.json": {
       "role": "Per-clip producer/source ledger",
-      "sha256": "6ee8d014949d8ba589f8c263f1f1eb2d99eaa22b476cf7e446f4553122b4c7c9",
+      "sha256": "5f5949ea1cdb634e2c3047baf63b790225016f5e85c36a199b869d36bbc0fab2",
       "status": "evidence-recorded",
       "licence_status": "Records declarations; does not grant permission",
       "new_derived_use": "blocked",
@@ -48,7 +48,7 @@
     },
     "aussies_rules_3d/public/assets/afl_player.glb": {
       "role": "AAA Aussie Rules squad model with embedded motion and PBR textures",
-      "sha256": "cb08058864a41673cfda48670f21295eed2eeb3528d306440c1788754bc18745",
+      "sha256": "ed11a80bb70973ac466a26cd7a5f86418adc08df426e634cf31fc0e58f897870",
       "status": "evidence-recorded",
       "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
       "new_derived_use": "blocked",
@@ -121,11 +121,13 @@
     },
     "aussies_rules_3d/public/assets/stadium.glb": {
       "role": "Non-player scene model",
-      "sha256": "ba7ca303ea3ea1f42837a7c9572d52ead634ede30a00f3224e5856b45e18ec8e",
+      "sha256": "f88a40023293a82c5766a9c9671921593fa1fcc8305e3f2154686ee4e90329f1",
       "status": "non-motion",
       "licence_status": "Not verified for new derived use",
       "new_derived_use": "blocked",
-      "evidence": [],
+      "evidence": [
+        "aussies_rules_3d/docs/AFL_STADIUM_AAA.md"
+      ],
       "rig": null
     }
   }

@@ -1,0 +1,32 @@
+# Candidate, not the default: real air and a bouncing ball together (#781 S2).
+#
+# The combination is what a football actually does, and the reason it is listed
+# separately is that drag and bounce are not independent: drag removes speed, so
+# the ball arrives slower, bounces lower and settles sooner. Judging them apart
+# and assuming the sum is the sum of the parts is how a tuning pass goes wrong.
+# Flight values are ball_gaelic_drag.txt (Cd 0.25); bounce values are
+# ball_gaelic_bounce.txt.
+# Spin is deliberately the shipped one: magnus 6 with speed_gain 0. The game
+# feeds `curve` as a normalised -1..+1 nudge (game.c clamps release_curve), not
+# as angular velocity, so the physical magnus from sports_ball_params_physical()
+# cannot be switched on without first deciding what curve means. S1's first draft
+# of this file assumed rad/s, which would have turned a 6 m/s^2 sideways nudge
+# into 0.04 m/s^2 - curve deleted from the game by a parameter file. That is a
+# separate decision (see BALL_PHYSICS.md, "what spin is") and not part of S2.
+
+gravity = 9.8
+radius = 0.11
+drag_linear = 0
+drag_quadratic = 0.013229
+magnus = 6
+magnus_speed_gain = 0
+magnus_altitude_min = 0
+spin_decay = 0.35
+roll_drag = 1.8
+restitution_grass = 0.5
+restitution_hard = 0.65
+friction_grass = 0.7
+friction_hard = 0.86
+spin_bounce = 0.7
+bounce_variation = 0
+min_bounce_speed = 0.6

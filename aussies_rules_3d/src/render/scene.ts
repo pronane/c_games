@@ -231,8 +231,12 @@ function makeGrass(scene: THREE.Scene): void {
 }
 
 // ------------------------------------------------------------------- crowd
-
-function makeCrowd(scene: THREE.Scene): THREE.InstancedMesh {
+// ISSUE 673: BoxGeometry crowd placeholder produced prominent block artifacts
+// (floating coloured blocks over the field at wide/broadcast angles). Disabled
+// by default pending AAA crowd pipeline (#691). Enable with ?crowd=1 for debug.
+function makeCrowd(scene: THREE.Scene): THREE.InstancedMesh | null {
+  const crowdParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('crowd') : null;
+  if (crowdParam !== '1') return null as unknown as THREE.InstancedMesh;
   const rows: { x: number; y: number; z: number; ry: number }[] = [];
   const segs = 190;
 
@@ -478,7 +482,7 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
   });
   scene.add(stadium);
 
-  makeCrowd(scene);
+  makeCrowd(scene); // no-op unless ?crowd=1 (673 block fix)
   const screens = makeScreens(stadium);
   const led = makeLedBoards(scene);
 

@@ -21,3 +21,12 @@ Per-player triangle & map budgets (`v0_`..`v8_`):
 - **LOD1 (`22m <= dist < 48m`)**: ~24k tris simplified meshes + hair cards.
 - **LOD2 (`dist >= 48m`)**: ~10k tris simplified meshes, normal maps stripped.
 - **Textures**: 9 × 2048×2048 JPEG skin albedos (`skin_v0`..`skin_v8`), shared 1024px skin pore/crease normal & 512px ORM maps, 1024px Meshy kit normal/ORM/detail maps, 1024px two-tone boot albedo/normal/ORM, and 1024px coverage-balanced strand hair card atlas.
+
+## Photogrammetry pass (sforge.photoscan v12)
+
+The shared skin normal/ORM and all nine albedos now carry scan-grade micro-structure
+(micro-plate pores, cavity AO, sebum roughness, hemoglobin mottle, lentigines), and the
+guernsey/shorts/socks kit maps carry thread-level scanned weave (knit/twill/rib) in their
+normal, ORM and detail channels. All deterministic, from `sforge/photoscan.py`
+(gated by `sprite_forge/tools/test_photoscan.py`); rebuild with
+`aussies_rules_3d/tools/build_aaa_players.py --sport afl`.

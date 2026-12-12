@@ -1,3 +1,4 @@
+import { createStadiumCutaway } from './render/stadiumCutaway';
 import { resizeViewport } from './render/viewport';
 import { createCanopyCapture } from './render/canopyCapture';
 import { isAerialFixture, setupAerialFixture, aerialObservation } from './sim/aerialFixture';
@@ -6,12 +7,13 @@ import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
+import { ballCloseupPose } from './render/ballCloseup';
 import { ReleaseVisual } from './render/releaseVisual';
 import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
  * Aussie Rules 3D — entry point and game loop.
  *
- * Fixed-timestep simulation (the laws engine + physics run at 60 Hz),
+ * Fixed-timestep simulation (60 Hz, shared/sports_core/FIXED_STEP.md),
  * variable-rate rendering, broadcast camera, synthesized audio, HUD and
  * menus — playable with keyboard, gamepad or touch on any device.
  */
@@ -19,6 +21,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadMotionAssets, type MotionAssets } from './render/motionBinding';
 import { MatchSim, HumanIntent, emptyHumanIntent } from './sim/match';
+import { SPORTS_FIXED_DT, sportsSimFrame, sportsSimOverloadLine } from './sim/fixedStep';
 import type { PlayerState } from './rules/types';
 import { RulesEngine } from './rules/engine';
 import { AFL_SETTINGS, FIELD, MatchEvent, MatchSettings, scoreString } from './rules/types';
@@ -66,6 +69,29 @@ const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
+
+/** One stored seed for a live match. The sim then reads only that seed. */
+let matchSeedSerial = 0x822;
+function freshMatchSeed(): number {
+  const webCrypto = globalThis.crypto;
+  if (webCrypto?.getRandomValues) {
+    const buf = new Uint32Array(1);
+    webCrypto.getRandomValues(buf);
+    const seed = buf[0] >>> 0;
+    if (seed !== 0) return seed;
+  }
+  matchSeedSerial = (matchSeedSerial + 0x9e3779b9) >>> 0;
+  return (Date.now() ^ matchSeedSerial) >>> 0 || 1;
+}
+/**
+ * `?ab=1&ballcam=1` puts the capture camera 2.4 m from the ball, side-on to its
+ * travel (#694). Broadcast framing renders a 175 mm ball at about two pixels, so
+ * "does the oval read, does the spin read" cannot be answered from the match
+ * capture at all; this leg exists to answer it. Capture-only: the flag is read
+ * once, nothing in normal play sets it, and the physics is untouched - the same
+ * simulation, the same ball, a different camera.
+ */
+const AB_BALLCAM = AB_MODE && AB_PARAMS?.get('ballcam') === '1';
 const LIVE_TIMING = !AB_MODE && AB_PARAMS?.get('liveTiming') === '1';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
@@ -106,6 +132,15 @@ class Game {
   private prevBallY = 0.15;
   private captureTick = 0;
   private menuHistory: { ticks: number; view: string; position: number[] } | null = null;
+  private stadiumCutaway?: ReturnType<typeof createStadiumCutaway>;
+  private updateStadiumCutaway = () => {
+    if (!this.stadiumCutaway || !this.sim || (AB_MODE && AB_PARAMS?.get('cutaway') === 'off')) return;
+    const ball = this.sim.state.ball;
+    const player = this.sim.controlled();
+    this.stadiumCutawayMeshes = this.stadiumCutaway(this.world.camera,
+      [ball, ...(player ? [{x: player.x, y: 1, z: player.z}] : [])]);
+  };
+  private stadiumCutawayMeshes: string[] = [];
   private canopyCapture?: ReturnType<typeof createCanopyCapture>;
   private capturePresentationReady = false;
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
@@ -132,9 +167,12 @@ class Game {
     ...AFL_SETTINGS,
     quarterSeconds: 300,
     difficulty: 'afl',
-    seed: (Math.random() * 1e9) | 0,
+    seed: 1,
   };
   private accum = 0;
+  private simDroppedSteps = 0;
+  private simDroppedSeconds = 0;
+  private dropResumeDt = false;
   private lastTime = 0;
   private celebrationTimer = 0;
   private scoreboardTimer = 0;
@@ -177,6 +215,7 @@ class Game {
     if (AB_MODE) console.log('AB_BOOT world');
     this.menus.setLoading(0.1, 'Building the Melbourne arena…');
     this.world = await createWorld($('game') as HTMLCanvasElement);
+    this.stadiumCutaway = createStadiumCutaway(this.world.stadium);
     if (AB_MANUAL) this.canopyCapture = createCanopyCapture(this.world.stadium);
     this.broadcast = new BroadcastCamera(this.world.camera);
 
@@ -288,6 +327,7 @@ class Game {
             this.stepAttract(1 / 60);
           }
           this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
+          this.updateStadiumCutaway();
           this.world.renderer.render(this.world.scene, this.world.camera);
           const b = this.demoSim!.state.ball;
           const ballNdc = new THREE.Vector3(b.x, Math.max(b.y, 0.15), b.z).project(this.world.camera);
@@ -303,6 +343,7 @@ class Game {
             this.world.renderer.domElement.clientWidth, this.world.renderer.domElement.clientHeight],
           cameraProjection: this.world.camera.projectionMatrix.toArray(),
           cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          stadiumCutawayMeshes: this.stadiumCutawayMeshes,
           canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick), fov: this.world.camera.fov,
             camera: { ...this.broadcast.diagnostics } };
           console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
@@ -310,6 +351,7 @@ class Game {
         }
         for (let i = 0; i < Math.min(600, Math.max(0, ticks)); i++) this.stepMatch(1 / 60);
         this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
+        this.updateStadiumCutaway();
         this.world.renderer.render(this.world.scene, this.world.camera);
         const cp = this.sim?.controlled();
         const b = this.sim!.state.ball;
@@ -340,6 +382,7 @@ class Game {
             this.world.renderer.domElement.clientWidth, this.world.renderer.domElement.clientHeight],
           cameraProjection: this.world.camera.projectionMatrix.toArray(),
           cameraWorldInverse: this.world.camera.matrixWorldInverse.toArray(),
+          stadiumCutawayMeshes: this.stadiumCutawayMeshes,
           canopy: this.canopyCapture?.(this.world.camera, b, this.captureTick),
           tracePose: cp && this.views.get(cp.id) ? {
             pose_drawn: this.views.get(cp.id)!.root.visible,
@@ -441,7 +484,8 @@ class Game {
     this.teams.away = teamOverride ? { ...teamOverride.away } : { ...CLUBS[ai] };
     this.settings.difficulty = (($('sel-difficulty') as HTMLSelectElement).value as MatchSettings['difficulty']) ?? 'afl';
     this.settings.quarterSeconds = Number(( $('sel-quarters') as HTMLSelectElement).value) || 300;
-    this.settings.seed = (AB_MODE || LIVE_TIMING) ? 0x5eed5eed : (Math.random() * 1e9) | 0;
+    this.settings.seed = (AB_MODE || LIVE_TIMING) ? 0x5eed5eed : freshMatchSeed();
+    console.info(`aussie match seed ${this.settings.seed.toString(16)}`);
     this.applyGraphicsQuality(($('sel-graphics') as HTMLSelectElement | null)?.value);
     this.audio.setEnabled(($('chk-sound') as HTMLInputElement).checked);
     this.audio.init();
@@ -466,6 +510,9 @@ class Game {
     this.menus.hideAll();
     this.phase = 'playing';
     this.accum = 0;
+    this.simDroppedSteps = 0;
+    this.simDroppedSeconds = 0;
+    this.hud.setSimDebug('');
     this.captureTick = 0;
     this.motionProbe = new MotionProbe();
     this.celebrationTimer = 0;
@@ -487,7 +534,7 @@ class Game {
   private startAttract(): void {
     for (const v of this.demoViews.values()) this.world.scene.remove(v.root);
     this.demoViews.clear();
-    const seed = AB_MODE ? 0x5eed5eed : (Math.random() * 1e9) | 0;
+    const seed = AB_MODE ? 0x5eed5eed : 0xA77AC701;
     const sim = new MatchSim(
       { ...AFL_SETTINGS, quarterSeconds: 300, difficulty: 'afl', seed },
       'afl',
@@ -512,12 +559,10 @@ class Game {
     const sim = this.demoSim;
     if (!sim) return;
     const empty = emptyHumanIntent();
-    const simDt = 1 / 60;
-    this.demoAccum = Math.min(this.demoAccum + dt, 0.2);
-    while (this.demoAccum >= simDt) {
-      sim.update(simDt, empty);
-      this.demoAccum -= simDt;
-    }
+    const budget = sportsSimFrame(this.demoAccum, dt, false);
+    this.demoAccum = budget.accumulator;
+    this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
+    for (let i = 0; i < budget.steps; i++) sim.update(SPORTS_FIXED_DT, empty);
     this.demoTime += dt;
     if (sim.state.phase === 'matchEnd' || this.demoTime > 110) {
       this.startAttract();
@@ -706,6 +751,14 @@ class Game {
     }
   }
 
+  private noteSimOverload(droppedSteps: number, droppedSeconds: number, line: string | null): void {
+    if (droppedSteps <= 0) return;
+    this.simDroppedSteps += droppedSteps;
+    this.simDroppedSeconds += droppedSeconds;
+    if (line) console.warn(line);
+    this.hud.setSimDebug(`sim drop ${this.simDroppedSteps} ticks (${this.simDroppedSeconds.toFixed(2)}s)`);
+  }
+
   pause(): void {
     if (this.phase !== 'playing') return;
     this.phase = 'paused';
@@ -717,6 +770,7 @@ class Game {
     this.phase = 'playing';
     this.menus.hideAll();
     this.audio.resume();
+    this.dropResumeDt = true;
   }
 
   quitToMenu(): void {
@@ -740,8 +794,13 @@ class Game {
     const timing = LIVE_TIMING && this.phase === 'playing' && this.timingSamples.length < TIMING_FRAMES
       ? { update: 0, pose: 0, renderSubmit: 0, frameWork: 0, rafInterval: now - this.lastTime } : undefined;
     const frameStart = timing ? performance.now() : 0;
-    const wallDt = Math.max(1e-4, (now - this.lastTime) / 1000);
-    const dt = AB_MATCH ? 1 / 30 : Math.min(0.1, wallDt);
+    let wallDt = Math.max(1e-4, (now - this.lastTime) / 1000);
+    if (this.dropResumeDt) {
+      wallDt = SPORTS_FIXED_DT;
+      this.dropResumeDt = false;
+    }
+    // AB capture feeds a fixed 30 Hz frame clock through the same 60 Hz budget.
+    const dt = AB_MATCH ? 1 / 30 : wallDt;
     this.lastTime = now;
 
     if (this.phase === 'playing' && this.sim) {
@@ -756,6 +815,7 @@ class Game {
 
     this.ballReadability.update(this.ballMesh, this.world.camera,
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
+    this.updateStadiumCutaway();
     const renderStart = timing ? performance.now() : 0;
     this.world.renderer.render(this.world.scene, this.world.camera);
     if (timing && this.phase === 'playing' && this.sim) {
@@ -928,19 +988,19 @@ class Game {
     };
     this.prevBallY = prevBallY;
     const intent = toHumanIntent(frame);
-    const simDt = 1 / 60;
-    this.accum = Math.min(this.accum + dt, 0.2);
-    let first = true;
+    const budget = sportsSimFrame(this.accum, dt, false);
+    this.accum = budget.accumulator;
+    this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
     const stepEvents: MatchEvent[] = [];
-    while (this.accum >= simDt) {
+    for (let i = 0; i < budget.steps; i++) {
       const sub: HumanIntent = {
         ...intent,
-        kickReleased: first ? intent.kickReleased : false,
-        handball: first ? intent.handball : false,
-        switchPlayer: first ? intent.switchPlayer : false,
+        kickReleased: i === 0 ? intent.kickReleased : false,
+        handball: i === 0 ? intent.handball : false,
+        switchPlayer: i === 0 ? intent.switchPlayer : false,
       };
       const updateStart = timing ? performance.now() : 0;
-      const events = sim.update(simDt, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
+      const events = sim.update(SPORTS_FIXED_DT, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
       if (timing) timing.update += performance.now() - updateStart;
       if (!AB_MATCH) this.replayBuffer.push(sim.state);
       if (AB_MATCH) {
@@ -949,8 +1009,6 @@ class Game {
       }
       stepEvents.push(...events);
       this.handleEvents(events);
-      this.accum -= simDt;
-      first = false;
     }
     if (
       prevBallMode !== 'held' &&
@@ -1087,6 +1145,15 @@ class Game {
       sim.state,
       controlled ? { x: controlled.x, y: 1.0 + (controlled.y ?? 0), z: controlled.z } : null
     );
+    if (AB_BALLCAM) {
+      const pose = ballCloseupPose(
+        { x: this.ballMesh.position.x, y: this.ballMesh.position.y, z: this.ballMesh.position.z },
+        Math.atan2(sim.state.ball.vz, sim.state.ball.vx),
+      );
+      this.world.camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+      this.world.camera.lookAt(pose.target[0], pose.target[1], pose.target[2]);
+      this.world.camera.updateMatrixWorld(true);
+    }
     this.world.update(dt, b);
 
     // HUD
