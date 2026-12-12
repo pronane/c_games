@@ -20,6 +20,19 @@ This is a centre-point framing constraint, not an occlusion test or a guarantee 
   be answered from the match capture at all. Its previews are published with an id
   offset of 100 (`GAMEPLAY_PREVIEW_100`..`130`) so that both legs' frames survive the
   annotation transport, which keys a picture by id.
+- A fifth `ball-peel` leg (#694) captures the ground interaction: `?ab=1&scenario=match&drive=manual&fixture=ball-peel&ball=oval&ballcam=1`.
+  Every player is parked 60 m away, a loose ball is dropped at an angle, and the leg
+  is its own workflow job because a check run holds 50 annotations and the match and
+  close-up legs already spend all of them. Two capture-only switches make it possible
+  at all: `fixture=ball-peel` (`setupBallPeelFixture`, tumble fixed at the model's
+  maximum-peel angle) and `ball=oval`, which steps the ball with
+  `BALL_PROFILES.oval` through `setBallParams`. Both are read from the capture URL
+  only; the shipped default is still the sphere and a test pins it. The frames show
+  the deflection, `tools/peel_report.mjs` publishes the numbers that say what it
+  should have been (`phi = point_bounce * sin(2 * tumble)`, the tumble at contact and
+  the velocity either side). What the leg proves is that the peel happens and is
+  visible at close-up scale when the profile is requested - it does not show what the
+  shipped game looks like, because the shipped game still has a sphere.
 - Attract captures exercise **ball only**. A third `match` leg uses `?ab=1&scenario=match`, a fixed seed, the LOD candidate, and a live controlled player with neutral input. This exercises real match/camera code but is not scripted human movement or exhaustive gameplay coverage. Its check requires observed player samples; n/a fails rather than silently passing.
 - Visibility is emitted every two seconds even on very slow software renderers (previously it required 30 frames per sample). Hidden-window background throttling is disabled for capture. Both are capture robustness improvements, not a confirmed diagnosis of the earlier failure.
 - The checker requires at least two samples per log and emits GitHub error annotations containing failing values or missing-sample diagnostics. All three legs are included in summaries, video assembly and artifacts.

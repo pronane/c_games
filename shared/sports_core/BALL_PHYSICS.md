@@ -643,3 +643,12 @@ is recorded here so the next slice starts from a known place rather than a surpr
 The captured frame now carries it: `state-NNN.json` and the `GAMEPLAY_STATE_NNN`
 annotation gain `tumble` and `ballSpin`, so a reviewer can tell a still ball from a
 spinning one instead of inferring it from two frames that happen to look different.
+
+**The peel is now captured, not just modelled (#694).** `phi = point_bounce *
+sin(2 * tumble)` is zero for a flat landing, zero nose-first, and largest at
+`tumble = pi/4` — so a fixture that drops the ball at that angle is the only one
+that shows anything. The `ball-peel` capture leg does exactly that on the oval
+profile, publishes four close-up frames, and `tools/peel_report.mjs` prints the
+tumble at contact, the angle the model derives from it, and the velocity either side
+so the deflection can be told apart from an ordinary bounce. It proves the peel
+exists and is visible; the shipped ball is still a sphere and still does not peel.

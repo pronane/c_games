@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { BallState, PlayerState } from '../rules/types';
 import BALL_RENDER from './ballRender.json';
-import { AUSSIE_BALL_PARAMS, AUSSIE_OVAL_BALL_PARAMS, advanceTumble, rollingTumbleRate } from '../sim/sharedBall';
+import { AUSSIE_OVAL_BALL_PARAMS, advanceTumble, rollingTumbleRate } from '../sim/sharedBall';
+import { activeBallParams } from '../sim/ball';
 
 const BALL_REST_HEIGHT = 0.15;
 
@@ -56,7 +57,7 @@ export function stepTumble(
   angle: number,
   ball: Pick<BallState, 'y' | 'vx' | 'vz' | 'tumble'>,
   dt: number,
-  profile: Readonly<{ axisRatio: number }> = AUSSIE_BALL_PARAMS,
+  profile: Readonly<{ axisRatio: number }> = activeBallParams(),
 ): number {
   const horiz = Math.hypot(ball.vx, ball.vz);
   const airborne = ball.y > BALL_REST_HEIGHT + 0.05;
@@ -183,7 +184,9 @@ export class BallReadability {
       // The angle comes from the simulation when the simulation has one (see
       // stepTumble); otherwise it is integrated from the ball's own rate, not the
       // frame rate.
-      this.tumbleAngle = stepTumble(this.tumbleAngle, ball, dt);
+      // The profile the simulation is actually stepping with, so a capture that asks
+      // for the oval draws the oval's angle instead of integrating a sphere's.
+      this.tumbleAngle = stepTumble(this.tumbleAngle, ball, dt, activeBallParams());
       const airborne = ball.y > BALL_REST_HEIGHT + 0.05;
       if (airborne) this.spiralAngle += ball.spin * 6.0 * dt;
       else if (horiz > 0.08) this.spiralAngle += ball.spin * 2.5 * dt;
