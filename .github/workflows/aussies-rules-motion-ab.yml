@@ -363,7 +363,7 @@ jobs:
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/ball-peel \
             --timeout-ms 400000 --frames 90 --ticks-per-frame 2 --preview-every 1 \
             --interval-ms 200 --settle-ms 6000 \
-            --query 'ab=1&scenario=match&drive=manual&fixture=ball-peel&ball=oval&ballcam=1' \
+            --query 'ab=1&scenario=match&drive=manual&fixture=ball-peel&ball=oval&ballcam=1&trace=1' \
             > build/ball-peel/electron.log 2>&1 || echo "::warning::ball peel capture failed"
       - name: Report what the peel did, beside the frames
         if: always()

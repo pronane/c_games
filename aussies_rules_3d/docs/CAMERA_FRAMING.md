@@ -52,6 +52,16 @@ This is a centre-point framing constraint, not an occlusion test or a guarantee 
   a judgement about how the peel looks - it is what fits inside the transport; the dense
   ladder settles "which frame is the bounce", and the numbers in `PEEL_FRAMES` still carry
   how far it went.
+- `?trace=1` draws a **dotted trail of the ball's recent path** (`src/render/ballTrace.ts`):
+  one `THREE.Points`, cyan, 5 cm dots, sampled once per simulated tick and thinned so a
+  dot is never the previous dot twice, capped at 120 dots (two seconds of flight). The
+  peel leg uses it, because the peel is a 12-degree deflection that moves the ball about
+  4 cm across the capture window - a number, not a picture, however tight the frames are.
+  The cells above settle *which* frame is the bounce; the trail is what lets a reviewer
+  see the kink at the floor. It is capture-only and off by default: it is a review
+  instrument, not part of how the game looks, and the shipped frames are unchanged.
+  `traceDots` is published with each capture state so a frame that shows no trail cannot
+  be mistaken for a trail that was too short.
 - Attract captures exercise **ball only**. A third `match` leg uses `?ab=1&scenario=match`, a fixed seed, the LOD candidate, and a live controlled player with neutral input. This exercises real match/camera code but is not scripted human movement or exhaustive gameplay coverage. Its check requires observed player samples; n/a fails rather than silently passing.
 - Visibility is emitted every two seconds even on very slow software renderers (previously it required 30 frames per sample). Hidden-window background throttling is disabled for capture. Both are capture robustness improvements, not a confirmed diagnosis of the earlier failure.
 - The checker requires at least two samples per log and emits GitHub error annotations containing failing values or missing-sample diagnostics. All three legs are included in summaries, video assembly and artifacts.

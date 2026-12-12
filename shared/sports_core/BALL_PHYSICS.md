@@ -657,3 +657,11 @@ numbers. What the frames settle is *which* frame is the bounce and that the ball
 falling rather than placed; how far it was pushed is a number, because a 12-degree
 peel on a ball doing 5 m/s is not something a still picture can carry on its own. The
 shipped ball is still a sphere and still does not peel.
+
+**The path, since the pose will not carry it (#694).** The capture window is tight
+enough to say which frame is the bounce, but a 0.30 rad peel on a ball doing 5 m/s
+moves it about 4 cm across that window - a still cannot show it, and more stills will
+not make it so. The `ball-peel` leg now draws the ball's recent path as a dotted trail
+(`?trace=1`, `src/render/ballTrace.ts`), sampled once per simulated tick from the drawn
+position. That is the one thing the peel changes: a straight line becomes a line with a
+kink at the floor. The trail is a capture instrument and is off in the shipped game.

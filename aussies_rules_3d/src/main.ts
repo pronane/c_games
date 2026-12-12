@@ -7,6 +7,7 @@ import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
+import { BallTrace } from './render/ballTrace';
 import { ballCloseupPose } from './render/ballCloseup';
 import BALL_RENDER from './render/ballRender.json';
 import { ReleaseVisual } from './render/releaseVisual';
@@ -106,6 +107,16 @@ function freshMatchSeed(): number {
  * simulation, the same ball, a different camera.
  */
 const AB_BALLCAM = AB_MODE && AB_PARAMS?.get('ballcam') === '1';
+/**
+ * `?ab=1&trace=1` draws a dotted trail of where the ball has been (#694).
+ *
+ * The peel is a twelve-degree deflection on a ball doing five metres a second: over the
+ * capture window it moves the ball about four centimetres, which no still picture can
+ * carry. The trail is the one thing the deflection changes, so it is drawn for the legs
+ * that have to show a path rather than a pose. Capture-only and off by default: it is a
+ * review instrument, not part of how the game looks.
+ */
+const AB_TRACE = AB_MODE && AB_PARAMS?.get('trace') === '1';
 const LIVE_TIMING = !AB_MODE && AB_PARAMS?.get('liveTiming') === '1';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
@@ -160,6 +171,8 @@ class Game {
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
   private motionProbe = new MotionProbe();
   ballShadow!: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
+  /** Capture-only ball trail (#694); null unless the URL asks for it. */
+  private ballTrace: BallTrace | null = null;
   broadcast!: BroadcastCamera;
   private replayBuffer = new ReplayBuffer(300);
   private replayDirector = new ReplayDirector();
@@ -258,6 +271,10 @@ class Game {
     this.ballMesh.scale.setScalar(BALL_RENDER.scale);
     this.world.scene.add(this.ballMesh);
     this.ballReadability = new BallReadability(this.world.scene, this.ballMesh);
+    if (AB_TRACE) {
+      this.ballTrace = new BallTrace(this.world.scene);
+      console.log('AB_BALL_TRACE on (capture only)');
+    }
     // soft blob under the ball — reads at broadcast distance, survives flight
     const cnv = document.createElement('canvas');
     cnv.width = 64;
@@ -305,7 +322,11 @@ class Game {
       }
       if (AB_MATCH && isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
       if (AB_MATCH && isAerialFixture(AB_FIXTURE)) setupAerialFixture(this.sim!, AB_FIXTURE);
-      if (AB_MATCH && isBallFixture(AB_FIXTURE)) setupBallPeelFixture(this.sim!);
+      if (AB_MATCH && isBallFixture(AB_FIXTURE)) {
+        setupBallPeelFixture(this.sim!);
+        // The trail belongs to the drop, not to whatever ran before it.
+        this.ballTrace?.clear();
+      }
     }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
@@ -424,7 +445,10 @@ class Game {
           // the ball's velocity, which is what the peel changes at contact.
           tumble: b.tumble, ballSpin: b.spin,
           ballVelocity: [b.vx, b.vy, b.vz],
-          ballProfile: AB_BALL || 'shipped', crowd5,
+          ballProfile: AB_BALL || 'shipped',
+          // How much path the frame is showing, so nobody has to guess whether the
+          // trail was on or just too short to see (#694).
+          traceDots: this.ballTrace?.length ?? 0, crowd5,
           camera: { ...this.broadcast.diagnostics }, sim: this.sim!.diagnostics };
         console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
         return state;
@@ -1167,6 +1191,9 @@ class Game {
     const air = Math.max(0, this.ballMesh.position.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
     this.ballShadow.scale.setScalar(1 + air * 0.08);
+    // The trail samples the drawn ball once per simulated tick, so a capture steps
+    // it exactly as far as the ball moved and no further (#694).
+    this.ballTrace?.push(this.ballMesh.position);
 
     this.broadcast.update(
       dt,
