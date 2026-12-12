@@ -20,7 +20,7 @@
  * never that one is "close enough".
  */
 
-import { AUSSIE_BALL_FILE, AUSSIE_OVAL_BALL_FILE } from './ballParams';
+import { AUSSIE_OVAL_BALL_FILE } from './ballParams';
 
 export const SPORTS_BALL_MODEL_VERSION = 3;
 
@@ -289,23 +289,23 @@ export function sportsBallStep(
  * drift from the C on the first multiply.
  */
 export const AUSSIE_BALL_PARAMS: Readonly<SportsBallParams> = Object.freeze({
-  gravity: f(AUSSIE_BALL_FILE.gravity),
-  radius: f(AUSSIE_BALL_FILE.radius),
-  dragLinear: f(AUSSIE_BALL_FILE.drag_linear),
-  dragQuadratic: f(AUSSIE_BALL_FILE.drag_quadratic),
-  magnus: f(AUSSIE_BALL_FILE.magnus),
-  magnusSpeedGain: f(AUSSIE_BALL_FILE.magnus_speed_gain),
-  magnusAltitudeMin: f(AUSSIE_BALL_FILE.magnus_altitude_min),
-  spinDecay: f(AUSSIE_BALL_FILE.spin_decay),
-  rollDrag: f(AUSSIE_BALL_FILE.roll_drag),
-  restitution: [f(AUSSIE_BALL_FILE.restitution_grass), f(AUSSIE_BALL_FILE.restitution_hard)] as [number, number],
-  friction: [f(AUSSIE_BALL_FILE.friction_grass), f(AUSSIE_BALL_FILE.friction_hard)] as [number, number],
-  spinBounce: f(AUSSIE_BALL_FILE.spin_bounce),
-  bounceVariation: f(AUSSIE_BALL_FILE.bounce_variation),
-  minBounceSpeed: f(AUSSIE_BALL_FILE.min_bounce_speed),
-  axisRatio: f(AUSSIE_BALL_FILE.axis_ratio),
-  tumbleRate: f(AUSSIE_BALL_FILE.tumble_rate),
-  pointBounce: f(AUSSIE_BALL_FILE.point_bounce),
+  gravity: f(AUSSIE_OVAL_BALL_FILE.gravity),
+  radius: f(AUSSIE_OVAL_BALL_FILE.radius),
+  dragLinear: f(AUSSIE_OVAL_BALL_FILE.drag_linear),
+  dragQuadratic: f(AUSSIE_OVAL_BALL_FILE.drag_quadratic),
+  magnus: f(AUSSIE_OVAL_BALL_FILE.magnus),
+  magnusSpeedGain: f(AUSSIE_OVAL_BALL_FILE.magnus_speed_gain),
+  magnusAltitudeMin: f(AUSSIE_OVAL_BALL_FILE.magnus_altitude_min),
+  spinDecay: f(AUSSIE_OVAL_BALL_FILE.spin_decay),
+  rollDrag: f(AUSSIE_OVAL_BALL_FILE.roll_drag),
+  restitution: [f(AUSSIE_OVAL_BALL_FILE.restitution_grass), f(AUSSIE_OVAL_BALL_FILE.restitution_hard)] as [number, number],
+  friction: [f(AUSSIE_OVAL_BALL_FILE.friction_grass), f(AUSSIE_OVAL_BALL_FILE.friction_hard)] as [number, number],
+  spinBounce: f(AUSSIE_OVAL_BALL_FILE.spin_bounce),
+  bounceVariation: f(AUSSIE_OVAL_BALL_FILE.bounce_variation),
+  minBounceSpeed: f(AUSSIE_OVAL_BALL_FILE.min_bounce_speed),
+  axisRatio: f(AUSSIE_OVAL_BALL_FILE.axis_ratio),
+  tumbleRate: f(AUSSIE_OVAL_BALL_FILE.tumble_rate),
+  pointBounce: f(AUSSIE_OVAL_BALL_FILE.point_bounce),
 });
 
 /**

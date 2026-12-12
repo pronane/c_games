@@ -83,6 +83,7 @@ export interface BallState {
   vy: number;
   vz: number;
   spin: number;
+  tumble?: number;
   mode: BallMode;
   /** Player currently holding the ball (when mode === 'held'). */
   holderId: number | null;

@@ -14,6 +14,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   AUSSIE_BALL_FILE,
+  AUSSIE_OVAL_BALL_FILE,
   BALL_AUSSIE_OVAL_TEXT,
   BALL_AUSSIE_TEXT,
   BALL_PARAM_KEYS,
@@ -39,11 +40,10 @@ describe('shared ball parameter files (#781 S5)', () => {
   });
 
   it('is what the model actually runs', () => {
-    // The one place the file and the model meet. If someone edits ball_aussie.txt
-    // and forgets the model, or edits the model and forgets the file, this fails.
+    // The one place the file and the model meet. Oval is now the shipped ball.
     const f = Math.fround;
-    expect(AUSSIE_BALL_PARAMS.gravity).toBe(f(AUSSIE_BALL_FILE.gravity));
-    expect(AUSSIE_BALL_PARAMS.radius).toBe(f(AUSSIE_BALL_FILE.radius));
+    expect(AUSSIE_BALL_PARAMS.gravity).toBe(f(AUSSIE_OVAL_BALL_FILE.gravity));
+    expect(AUSSIE_BALL_PARAMS.radius).toBe(f(AUSSIE_OVAL_BALL_FILE.radius));
     expect(AUSSIE_BALL_PARAMS.dragLinear).toBe(f(AUSSIE_BALL_FILE.drag_linear));
     expect(AUSSIE_BALL_PARAMS.dragQuadratic).toBe(f(AUSSIE_BALL_FILE.drag_quadratic));
     expect(AUSSIE_BALL_PARAMS.magnus).toBe(f(AUSSIE_BALL_FILE.magnus));
