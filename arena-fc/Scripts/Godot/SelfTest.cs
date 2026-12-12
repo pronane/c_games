@@ -158,6 +158,31 @@ public static class SelfTest
             Check("torso stays within 60 deg of upright through repeated clip changes", worst is > 0f and < 60f, $"worst={worst:F0} deg");
             r.QueueFree();
         }
+        {
+            // #758 (12 Dec): Godot's idle-step AnimationPlayer wrote the raw clip over every bone after the match
+            // update, just before drawing - the foot lock, IK, gaze and lean never reached the screen (drawn feet were
+            // 13 cm, up to 47 cm, from where the lock pinned them).  A match-driven rig advances its player itself.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            bool manual = false, advancing = false;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null && r.Player != null)
+            {
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1), Vel = new System.Numerics.Vector3(0, 0, 4f) };
+                double first = -1, last = -1;
+                for (int f = 0; f < 40; f++)
+                {
+                    p.Pos += p.Vel / 60f;
+                    r.Update(p, 1f / 60f);
+                    if (f == 10) first = r.Player.CurrentAnimationPosition;
+                    last = r.Player.CurrentAnimationPosition;
+                }
+                manual = r.Player.CallbackModeProcess == AnimationMixer.AnimationCallbackModeProcess.Manual;
+                advancing = first >= 0 && Math.Abs(last - first) > 1e-3;
+            }
+            Check("#758 a match rig drives its own AnimationPlayer (manual mode), so the corrected pose is the one drawn",
+                  manual);
+            Check("#758 the clip still plays on in manual mode", advancing);
+            r.QueueFree();
+        }
 
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };

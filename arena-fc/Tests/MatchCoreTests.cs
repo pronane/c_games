@@ -824,6 +824,28 @@ Check("event-driven one-shots never enter motion database search",
             }
         Check("#758 easing from a sprint to a jog leaves the long sprint stride for a jogging one",
               decelRuled <= decelFrames / 50, $"{decelRuled}/{decelFrames}");
+        // Clip churn: the rule selector's gait pick and the search's differed, and each difference counted as a
+        // switch - 9 clip changes a second while running, half of them lasting 1-3 frames (12 Dec).  Speed wanders
+        // 3-7 m/s like a match player's; a person changes gait a couple of times a second at most.
+        int churnChanges = 0, churnShort = 0, churnFrames = 0;
+        foreach (int seed in new[] { 1, 2, 3 })
+        {
+            var st = new MotionState();
+            string cur = ""; int len = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                float v = 5f + 2f * MathF.Sin(i / 60f * (0.7f + .2f * seed)) + .3f * MathF.Sin(i * .37f * seed);
+                mm.Update(st, v, .2f * MathF.Sin(i / 45f), ArenaFC.Core.Animation.BallState.None, v > 6f ? PlayerIntent.Sprint : PlayerIntent.Move,
+                          1f / 60f, localVelocity: new System.Numerics.Vector2(0, v), desiredLocalVelocity: new System.Numerics.Vector2(0, v + 1f));
+                if (i < 30) { cur = st.RenderClipId; continue; }
+                churnFrames++;
+                if (st.RenderClipId != cur) { churnChanges++; if (len <= 3) churnShort++; cur = st.RenderClipId; len = 0; }
+                len++;
+            }
+        }
+        float perSecond = churnChanges / (churnFrames / 60f);
+        Check("#758 running players change gait clip at most ~2.5 times a second, never for a frame or two",
+              perSecond <= 2.5f && churnShort == 0, $"{perSecond:0.0}/s, {churnShort} clips of <= 3 frames");
         Check("#758 a running loop is never re-entered at another point of itself (the 'stuck leg' replay)",
               backJumps == 0, $"{backJumps}/{frames}:{worst}");
         Check("#758 legs turn over within ±30% of a real runner's step rate at every speed (no gliding, no whirring)",

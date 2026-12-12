@@ -72,7 +72,44 @@ public sealed class GameplayReport
         }
         foreach (var r in rigs)
             if (r?.Soccer != null && r.Soccer.CurrentClip.Length > 0) _clips.Add(r.Soccer.CurrentClip);
+        // #758 regression measures (owner, 12 Dec: gliding feet, kicks that never touch the ball)
+        if (_lastClip.Length != rigs.Length) { _lastClip = new string[rigs.Length]; _lastSole = new Godot.Vector3[rigs.Length * 2]; _hasSole = new bool[rigs.Length]; }
+        for (int i = 0; i < rigs.Length && i < s.Players.Length; i++)
+        {
+            var sr = rigs[i]?.Soccer; if (sr == null) continue;
+            float v = Mx.Flat(s.Players[i].Vel).Length();
+            if (v >= 2f)
+            {
+                _movingFrames++;
+                if (_lastClip[i] != null && sr.CurrentClip != _lastClip[i]) _clipChanges++;
+            }
+            _lastClip[i] = sr.CurrentClip;
+            if (!sr.BootSegments(out var lh, out var lt, out var rh, out var rt)) { _hasSole[i] = false; continue; }
+            var up = new Godot.Vector3(0, .05f, 0);
+            Godot.Vector3 sl = (lh + lt) * .5f - up, sR = (rh + rt) * .5f - up;
+            float lY = Math.Min(lh.Y, lt.Y) - .05f, rY = Math.Min(rh.Y, rt.Y) - .05f;
+            if (_hasSole[i] && v >= 2f && frameDelta > 0)
+            {
+                foreach (var (now, prev, y) in new[] { (sl, _lastSole[2 * i], lY), (sR, _lastSole[2 * i + 1], rY) })
+                {
+                    if (y > .03f) continue;
+                    _soleGroundFrames++;
+                    float sp = new Godot.Vector2(now.X - prev.X, now.Z - prev.Z).Length() / (float)frameDelta;
+                    if (sp > .5f) _soleSkateFrames++;
+                }
+            }
+            _lastSole[2 * i] = sl; _lastSole[2 * i + 1] = sR; _hasSole[i] = true;
+        }
     }
+
+    private string[] _lastClip = Array.Empty<string>();
+    private Godot.Vector3[] _lastSole = Array.Empty<Godot.Vector3>();
+    private bool[] _hasSole = Array.Empty<bool>();
+    private long _movingFrames, _clipChanges, _soleGroundFrames, _soleSkateFrames;
+    private int _kicks, _kicksOnBoot;
+
+    /// <summary>A pass or shot left a player: was the drawn ball at his boot (within 3 cm) on that frame?</summary>
+    public void Kick(bool onBoot) { _kicks++; if (onBoot) _kicksOnBoot++; }
 
     public void Write(MatchEngine engine, CharacterRig[] rigs, ArenaFC.Core.Animation.AnimationMetrics metrics)
     {
@@ -128,6 +165,10 @@ public sealed class GameplayReport
             ["avg_transition_discontinuity"] = Math.Round(metrics.AvgTransitionDiscontinuity, 4),
             ["contact_events"] = metrics.ContactEvents,
             ["avg_contact_frame_error"] = Math.Round(metrics.AvgContactFrameError, 3),
+            ["kicks"] = _kicks,
+            ["kick_boot_contact_fraction"] = _kicks > 0 ? Math.Round((double)_kicksOnBoot / _kicks, 3) : 1.0,
+            ["sole_skating_fraction"] = _soleGroundFrames > 0 ? Math.Round((double)_soleSkateFrames / _soleGroundFrames, 3) : 0.0,
+            ["gait_clip_changes_per_s"] = _movingFrames > 0 ? Math.Round(_clipChanges / (_movingFrames * Math.Max(1e-6, seconds / Math.Max(1, _frames))), 2) : 0.0,
             ["sim_step_ms_p50"] = Math.Round(P(_stepMs, .5), 3),
             ["sim_step_ms_p95"] = Math.Round(P(_stepMs, .95), 3),
             ["sim_step_ms_max"] = Math.Round(P(_stepMs, 1), 3),
