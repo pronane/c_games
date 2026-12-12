@@ -230,8 +230,16 @@ export function launchKick(
 ): void {
   const dist = 8 + power * 52; // 8..60 metres target
   const noise = (1 - accuracy) * 0.16;
-  const ang = Math.atan2(dirZ, dirX) + (rng() - 0.5) * noise * 2;
-  const loft = 0.22 + power * 0.32 + (rng() - 0.5) * noise;
+  let angleNoise = (rng() - 0.5) * noise * 2;
+  const loftNoise = (rng() - 0.5) * noise;
+  let spin = (rng() - 0.5) * 1.2;
+  // A kick aimed to -z is the reflection of the same kick aimed to +z.
+  if (dirZ < 0) {
+    angleNoise = -angleNoise;
+    spin = -spin;
+  }
+  const ang = Math.atan2(dirZ, dirX) + angleNoise;
+  const loft = 0.22 + power * 0.32 + loftNoise;
   // projectile range solve v = sqrt(g·R / sin(2θ)), with 15% headroom for drag
   const speed = Math.sqrt((dist * GRAVITY) / Math.max(0.35, Math.sin(2 * loft))) * 1.15;
   ball.mode = 'loose';
@@ -242,7 +250,7 @@ export function launchKick(
   ball.vx = Math.cos(ang) * speed * Math.cos(loft);
   ball.vz = Math.sin(ang) * speed * Math.cos(loft);
   ball.vy = speed * Math.sin(loft);
-  ball.spin = (rng() - 0.5) * 1.2;
+  ball.spin = spin;
 }
 
 /** Handball: lower, shorter, faster release. */
@@ -258,7 +266,9 @@ export function launchHandball(
 ): void {
   const dist = 4 + power * 16;
   const speed = 7 + power * 15;
-  const ang = Math.atan2(dirZ, dirX) + (rng() - 0.5) * 0.12;
+  let angleNoise = (rng() - 0.5) * 0.12;
+  if (dirZ < 0) angleNoise = -angleNoise;
+  const ang = Math.atan2(dirZ, dirX) + angleNoise;
   ball.mode = 'loose';
   ball.holderId = null;
   ball.x = fromX;

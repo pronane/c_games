@@ -302,8 +302,14 @@ int gaa_referee_step(const GaaSportProfile *profile, GaaOfficialPose *pose,
     const GaaSportProfile *p = profile_or_gaelic(profile);
     float tx, tz, dx, dz, d;
     if (!pose) return GAA_REF_FOLLOW;
-    tx = ball_x - 6.0f * (ball_x > p->pitch_length * 0.5f ? 1.0f : -1.0f);
-    tz = ball_z + (ball_z < p->pitch_width * 0.5f ? 11.0f : -11.0f);
+    {
+        /* A ball on the centre line has no side. Off to one side, stand 6 m / 11 m
+         * back toward the other side - the same rule reflected (#823 symmetry gate). */
+        float half_x = p->pitch_length * 0.5f, half_z = p->pitch_width * 0.5f;
+        float dx_ball = ball_x - half_x, dz_ball = ball_z - half_z;
+        tx = fabsf(dx_ball) <= 0.05f ? half_x : ball_x - (dx_ball > 0.0f ? 6.0f : -6.0f);
+        tz = fabsf(dz_ball) <= 0.05f ? half_z : ball_z + (dz_ball < 0.0f ? 11.0f : -11.0f);
+    }
     if (card_time > 0.0f && has_offender) {
         dx = offender_x - pose->x;
         dz = offender_z - pose->z;
@@ -324,8 +330,11 @@ int gaa_referee_step(const GaaSportProfile *profile, GaaOfficialPose *pose,
         return GAA_REF_SHOW_CARD;
     }
     if (throw_in_contest) {
+        float half_z = p->pitch_width * 0.5f;
         tx = pose->x;
-        tz = pose->z + 1.0f;
+        if (pose->z > half_z + 0.05f) tz = pose->z + 1.0f;
+        else if (pose->z < half_z - 0.05f) tz = pose->z - 1.0f;
+        else tz = pose->z;
     }
     dx = tx - pose->x;
     dz = tz - pose->z;

@@ -39,6 +39,25 @@ static void test_rectangles_zones_and_tackle(void)
     assert(gaa_tackle_call(50.0f, 40.0f, 1.0f, 0.0f, 49.0f, 41.5f, 1.0f, -0.2f) == GAA_TACKLE_SHOULDER);
 }
 
+static void test_symmetry_helpers(void)
+{
+    float x = 0.0f, z = 0.0f;
+    gaa_team_formation(0, 1, &x, &z);
+    assert(fabsf(x - 18.0f) < 1e-4f && fabsf(z - 17.0f) < 1e-4f);
+    gaa_team_formation(1, 1, &x, &z);
+    assert(fabsf(x - (GAA_PITCH_LENGTH - 18.0f)) < 1e-4f);
+    assert(fabsf(z - (GAA_PITCH_WIDTH - 17.0f)) < 1e-4f);
+    assert(gaa_attack_dir(0) == 1.0f && gaa_attack_dir(1) == -1.0f);
+    assert(gaa_lateral_offset(0, 1.8f) == 1.8f);
+    assert(gaa_lateral_offset(1, 1.8f) == -1.8f);
+    /* More space on the low wing wins; a centred tie is attack-left. */
+    assert(fabsf(gaa_pick_sideline(9.0f, 12.0f, 3.0f, 73.0f, 42.5f, 0) - 12.0f) < 1e-4f);
+    assert(fabsf(gaa_pick_sideline(4.0f, 12.0f, 4.0f, 73.0f, 42.5f, 0) - 73.0f) < 1e-4f);
+    assert(fabsf(gaa_pick_sideline(4.0f, 12.0f, 4.0f, 73.0f, 42.5f, 1) - 12.0f) < 1e-4f);
+    assert(gaa_open_wing_bias(4.0f, 4.0f, 4.0f) == 0.0f);
+    assert(gaa_open_wing_bias(2.0f, 8.0f, 4.0f) == 4.0f);
+}
+
 static void test_cards_dissent_and_scoring(void)
 {
     int y = 0, b = 0, off = 0, actual = 0, second = 0;
@@ -437,6 +456,7 @@ static void test_shared_kernel(void)
 int main(void)
 {
     test_carry_steps_and_ring();
+    test_symmetry_helpers();
     test_shared_kernel();
     test_rectangles_zones_and_tackle();
     test_cards_dissent_and_scoring();
