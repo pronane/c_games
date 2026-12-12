@@ -353,11 +353,16 @@ jobs:
         env: { ELECTRON_DISABLE_SANDBOX: '1' }
         run: |
           mkdir -p build/ball-peel
-          # 4 sim ticks per frame puts the contact (about 0.73 s after the drop)
-          # between previews 206 and 212, so the deflection is bracketed by frames.
+          # Two ticks a frame (33 ms) with a preview for every frame. The first run of
+          # this leg published every sixth frame at 4 ticks each, so the bounce and the
+          # 0.3 s after it - where the peel shows as a change of path - were two
+          # pictures 0.4 s apart. At two ticks the ball moves about 17 cm between
+          # frames, which reads; which frame is the contact is decided afterwards from
+          # the state files rather than guessed here (tools/publish_peel.mjs).
           timeout 420 xvfb-run -a -s '-screen 0 1920x1080x24' \
             node_modules/.bin/electron --no-sandbox tools/ci_capture.cjs --out build/ball-peel \
-            --timeout-ms 400000 --frames 24 --ticks-per-frame 4 --interval-ms 200 --settle-ms 6000 \
+            --timeout-ms 400000 --frames 90 --ticks-per-frame 2 --preview-every 1 \
+            --interval-ms 200 --settle-ms 6000 \
             --query 'ab=1&scenario=match&drive=manual&fixture=ball-peel&ball=oval&ballcam=1' \
             > build/ball-peel/electron.log 2>&1 || echo "::warning::ball peel capture failed"
       - name: Report what the peel did, beside the frames
@@ -366,22 +371,17 @@ jobs:
         run: |
           node tools/capture_outcome.mjs build/ball-peel
           node tools/peel_report.mjs build/ball-peel
-      - name: Publish peel frame 200
+      - name: Publish the frames either side of the contact
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-000.jpg
-      - name: Publish peel frame 206
+        run: node tools/publish_peel.mjs build/ball-peel --radius 4 --id-offset 200
+      - name: Publish the drop, for context
+        # One frame: the window above shows the deflection, this shows what it fell
+        # from. A check run accepts 50 annotations and the nine-frame window spends
+        # 36 of them - overflow is silently dropped and looks like a step that never ran.
         if: always()
         working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-006.jpg
-      - name: Publish peel frame 212
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-012.jpg
-      - name: Publish peel frame 218
-        if: always()
-        working-directory: aussies_rules_3d
-        run: node tools/publish_preview.mjs --id-offset 200 build/ball-peel/preview-018.jpg
+        run: node tools/publish_preview.mjs --id-offset 240 build/ball-peel/preview-000.jpg
 
   republish-capture-evidence:
     if: github.event_name == 'workflow_dispatch' && inputs.review_run != ''
