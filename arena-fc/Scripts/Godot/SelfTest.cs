@@ -183,6 +183,40 @@ public static class SelfTest
             Check("#758 the clip still plays on in manual mode", advancing);
             r.QueueFree();
         }
+        {
+            // #758 turning (12 Dec): runners turned bolt upright - the bank was capped at 7 deg and reached it in nearly
+            // every sharp turn.  A player cutting round at 5 m/s, 2.6 rad/s (~13 m/s^2 inwards) banks 12-20 deg, and
+            // towards the inside of the turn: the head is further in than the hips.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            float bankDeg = 0f, inward = 0f;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var p = new PlayerState();
+                float heading = 0f, w = 2.6f, v = 5f;
+                for (int f = 0; f < 60; f++)
+                {
+                    heading += w / 60f;
+                    var dir = new System.Numerics.Vector3(MathF.Sin(heading), 0, MathF.Cos(heading));
+                    p.Vel = dir * v; p.Facing = dir; p.Pos += p.Vel / 60f;
+                    r.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
+                    r.Rotation = new Vector3(0, heading, 0);   // as MatchView: the rig faces +Z, yaw = atan2(facing.x, facing.z)
+                    r.Update(p, 1f / 60f);
+                }
+                bankDeg = Mathf.RadToDeg(Mathf.Abs(r.Bank));
+                // centre of the turn: perpendicular to the velocity, on the side the heading is turning to
+                var vel = new Vector3(MathF.Sin(heading), 0, MathF.Cos(heading));
+                var toCentre = new Vector3(MathF.Cos(heading), 0, -MathF.Sin(heading));   // d(vel)/d(heading)
+                int hd = r.Skel.FindBone("Head"), hp = r.Skel.FindBone("Hips");
+                if (hd < 0) hd = Enumerable.Range(0, r.Skel.GetBoneCount()).FirstOrDefault(i => r.Skel.GetBoneName(i).Contains("Head"));
+                if (hp < 0) hp = Enumerable.Range(0, r.Skel.GetBoneCount()).FirstOrDefault(i => r.Skel.GetBoneName(i).Contains("Hips"));
+                var g = r.Skel.GlobalTransform;
+                inward = ((g * r.Skel.GetBoneGlobalPose(hd).Origin) - (g * r.Skel.GetBoneGlobalPose(hp).Origin)).Dot(toCentre);
+            }
+            Check("#758 a player cutting at 5 m/s banks 12-20 deg into the turn (was capped at 7)", bankDeg is >= 12f and <= 20f,
+                  $"{bankDeg:F1} deg");
+            Check("#758 ... towards the inside: head further in than the hips", inward > .02f, $"{inward:F3} m");
+            r.QueueFree();
+        }
 
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };

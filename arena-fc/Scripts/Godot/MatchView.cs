@@ -615,6 +615,7 @@ public partial class MatchView : Node3D
 
     private static readonly bool BallProbeOn = System.Environment.GetEnvironmentVariable("ARENA_BALL_PROBE") == "1";
     private int _bpPrevOwner = -1, _bpFrame, _bpPrevLastTouch = -1;
+    private System.Numerics.Vector3 _bpPrevBall; private Vector3 _bpPrevDrawn; private float _bpPrevVel;
     private readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<float>> _bpGap = new();
     private readonly System.Collections.Generic.List<(int player, int frame, string kind, string clip)> _bpEvents = new();
 
@@ -645,8 +646,12 @@ public partial class MatchView : Node3D
         bool released = _bpPrevOwner >= 0 && b.Owner < 0 && Mx.Flat(b.Vel).Length() > 2f;
         bool taken = b.Owner >= 0 && _bpPrevOwner != b.Owner;
         if (released) _bpEvents.Add((_bpPrevOwner, _bpFrame, Mx.Flat(b.Vel).Length() > 14f ? "shot" : "pass", players[_bpPrevOwner].Action));
-        else if (taken) _bpEvents.Add((b.Owner, _bpFrame, "take", players[b.Owner].Action));
-        _bpPrevOwner = b.Owner; _bpPrevLastTouch = b.LastTouch;
+        else if (taken)
+        {
+            _bpEvents.Add((b.Owner, _bpFrame, "take", players[b.Owner].Action));
+            GD.Print(System.FormattableString.Invariant($"TAKEDIST {b.Owner} {players[b.Owner].Action} sim {Mx.FlatDist(players[b.Owner].Pos, _bpPrevBall):F2} drawnPrev {(G(players[b.Owner].Pos) - _bpPrevDrawn).Length():F2} keeper {players[b.Owner].IsKeeper} prevOwner {_bpPrevOwner} ballH {_bpPrevBall.Y:F2} ballV {_bpPrevVel:F1}"));
+        }
+        _bpPrevOwner = b.Owner; _bpPrevLastTouch = b.LastTouch; _bpPrevBall = b.Pos; _bpPrevDrawn = _ballDrawn; _bpPrevVel = Mx.Flat(b.Vel).Length();
         for (int e = _bpEvents.Count - 1; e >= 0; e--)
         {
             var ev = _bpEvents[e];
@@ -674,6 +679,7 @@ public partial class MatchView : Node3D
     /// (or arrives at) the boot, then eases back onto the simulation's ball.</summary>
     private Vector3 StrikeBlend(BallState b, Vector3 drawn)
     {
+        if (!b.HasPending && b.Owner < 0) return PickupBlend(b, drawn);
         if (!b.HasPending || b.PendingFrom < 0 || b.PendingFrom >= Rigs.Length || (b.PendingKind != 1 && b.PendingKind != 2)) return drawn;
         // (the weight of the last blend stays set through the touch frame, which StrikeBlend no longer sees as pending)
         var actor = Engine.State.Players[b.PendingFrom];
@@ -689,7 +695,38 @@ public partial class MatchView : Node3D
         return drawn.Lerp(contact, w);
     }
 
+    /// <summary>A loose ball a running player collects takes no action in the simulation: he gets it once he is within
+    /// about 1 m (a third of all takes, 12 Dec - and the ball was drawn 0.6-1 m from his boots when he did).  As a
+    /// player closes on a low loose ball the drawn ball is drawn onto his nearer boot, fully by PickupNear.</summary>
+    public const float PickupFar = 1.7f, PickupNear = 1.0f;
+    /// <summary>The simulation hands a loose ball over ~1 m from the body, 0.5-0.8 m from the boots: a pickup may draw it
+    /// further than a kick (it is rolling into the stride anyway), and the take then pushes it on to the carry spot.</summary>
+    public const float MaxPickupPull = .7f;
+
+    private Vector3 PickupBlend(BallState b, Vector3 drawn)
+    {
+        if (b.Pos.Y > .35f || Mx.Flat(b.Vel).Length() > 9f) { _strikeW = 0f; return drawn; }
+        var players = Engine.State.Players;
+        int best = -1; float bestD = PickupFar;
+        for (int i = 0; i < players.Length && i < Rigs.Length; i++)
+        {
+            var p = players[i];
+            if (p.IsKeeper || p.SentOff) continue;
+            float d = Mx.FlatDist(p.Pos, b.Pos);
+            if (d >= bestD) continue;
+            var to = Mx.FlatDir(p.Pos, b.Pos);
+            var rel = Mx.Flat(p.Vel) - Mx.Flat(b.Vel);
+            if (rel.X * to.X + rel.Z * to.Z < .5f) continue;      // not closing on it
+            best = i; bestD = d;
+        }
+        if (best < 0 || !BootContact(best, drawn, out var contact, MaxPickupPull)) { _strikeW = 0f; return drawn; }
+        float w = Mathf.Clamp((PickupFar - bestD) / (PickupFar - PickupNear), 0f, 1f); w = w * w * (3f - 2f * w);
+        _strikeBy = best; _strikeW = w;
+        return drawn.Lerp(contact, w);
+    }
+
     private int _strikeBy = -1, _qaPrevOwner = -1;
+    private Vector3 _qaPrevDrawn;
     private float _strikeW;
 
     /// <summary>Where the ball's centre sits touching player i's nearer boot (laces / instep), from the ball's side.</summary>
@@ -793,7 +830,18 @@ public partial class MatchView : Node3D
                 }
                 _gameplay.Kick(Mathf.Min(Seg(_ballDrawn, klh, klt), Seg(_ballDrawn, krh, krt)) - .11f < .03f);
             }
-            _qaPrevOwner = b.Owner;
+            bool tookNow = _qaPrevOwner < 0 && b.Owner >= 0 && !b.HasPending && b.Owner < Rigs.Length
+                           && Engine.State.Players[b.Owner].Action is "run" or "sprint" or "jog" or "idle" or "walk";
+            if (tookNow && Rigs[b.Owner].Soccer is { } pr && pr.BootSegments(out var plh, out var plt, out var prh, out var prt))
+            {
+                static float Seg2(Vector3 p, Vector3 a, Vector3 c)
+                {
+                    var ab = c - a; float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(1e-6f, ab.LengthSquared()), 0f, 1f);
+                    return (p - (a + ab * t)).Length();
+                }
+                _gameplay.Pickup(Mathf.Min(Seg2(_qaPrevDrawn, plh, plt), Seg2(_qaPrevDrawn, prh, prt)) - .11f < .03f);
+            }
+            _qaPrevOwner = b.Owner; _qaPrevDrawn = _ballDrawn;
         }
         float shadowHeight = Math.Clamp(b.Pos.Y, 0f, 8f);
         float shadowRadius = .62f + shadowHeight * .045f;
