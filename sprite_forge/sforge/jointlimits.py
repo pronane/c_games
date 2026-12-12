@@ -167,6 +167,75 @@ def damp_vertical(path, node="Hips", max_range=0.10, loops_only=True, log=print,
     return report
 
 
+def _smooth_periodic(y, harmonics):
+    """Keep a loop's height curve up to `harmonics` cycles per loop (a two-step stride: 2 = one rise and fall
+    per step).  The last key of a closed loop repeats the first and is restored after."""
+    y = np.asarray(y, np.float64)
+    closed = len(y) > 2 and abs(y[-1] - y[0]) < 1e-4
+    core = y[:-1] if closed else y
+    if len(core) < 2 * harmonics + 2:
+        return y
+    f = np.fft.rfft(core)
+    f[harmonics + 1:] = 0
+    out = np.fft.irfft(f, len(core))
+    return np.append(out, out[0]) if closed else out
+
+
+def smooth_vertical(path, node="Hips", harmonics=4, log=print, only=None):
+    """A hand-built running cycle's height came from grounding the lower foot, so it fell in a V at each foot
+    change: a jolt, not a rise and fall - 12 Dec, the head jerked 8+ cm between 50 ms samples in 6% of running
+    (owner: "the head bobs up and down ... completely unnatural").  Keeps each loop's `node` height up to
+    `harmonics` cycles per loop (4 = the step and its first overtone), in place.  -> clips smoothed"""
+    data = bytearray(open(path, "rb").read())
+    j, bo = _chunks(bytes(data))
+    names = {i: n.get("name") for i, n in enumerate(j["nodes"])}
+    done, n = set(), 0
+    for a in j.get("animations", []):
+        nm = a.get("name", "")
+        if only is not None and not only(nm):
+            continue
+        for ch in a["channels"]:
+            if ch["target"]["path"] != "translation" or names.get(ch["target"].get("node")) != node:
+                continue
+            acc_i = a["samplers"][ch["sampler"]]["output"]
+            acc = j["accessors"][acc_i]
+            if acc["componentType"] != 5126 or acc_i in done:
+                continue
+            bv = j["bufferViews"][acc["bufferView"]]
+            if bv.get("byteStride", 12) != 12:
+                continue
+            off = bo + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            v = np.frombuffer(bytes(data[off:off + 12 * acc["count"]]), np.float32).reshape(-1, 3).astype(np.float64)
+            v[:, 1] = _smooth_periodic(v[:, 1], harmonics)
+            data[off:off + 12 * acc["count"]] = np.asarray(v, np.float32).tobytes()
+            done.add(acc_i); n += 1
+    open(path, "wb").write(bytes(data))
+    if log:
+        log("jointlimits: %d clips' %s height smoothed to %d harmonics" % (n, node, harmonics))
+    return n
+
+
+def smooth_vertical_rig_json(path, node="Hips", harmonics=4, log=print, only=None):
+    """smooth_vertical on a flat rig JSON (clips[name].bones[node].t = flat xyz keys)."""
+    d = json.load(open(path))
+    n = 0
+    for name, c in d.get("clips", {}).items():
+        if only is not None and not only(name):
+            continue
+        t = c.get("bones", {}).get(node, {}).get("t")
+        if not t or len(t) < 6:
+            continue
+        v = np.asarray(t, float).reshape(-1, 3)
+        v[:, 1] = _smooth_periodic(v[:, 1], harmonics)
+        c["bones"][node]["t"] = [round(float(x), 5) for x in v.reshape(-1)]
+        n += 1
+    with open(path, "w") as f:
+        json.dump(d, f, separators=(",", ":"))
+    if log:
+        log("jointlimits: %s - %d clips' %s height smoothed" % (os.path.basename(path), n, node))
+    return n
+
+
 def damp_vertical_rig_json(path, node="Hips", max_range=0.10, log=print, only=None):
     """damp_vertical on a flat rig JSON (clips[name].bones[node].t = flat xyz keys)."""
     d = json.load(open(path))

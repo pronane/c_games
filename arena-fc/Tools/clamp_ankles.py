@@ -45,9 +45,21 @@ MANIFEST = os.path.join(ARENA, "Data", "clips", "clip_manifest.json")
 def _locomotion_loops():
     import json
     try:
-        return {c["id"] for c in json.load(open(MANIFEST))["clips"] if c.get("category") == "Locomotion" and c.get("loop")}
+        return {c["id"]: float(c.get("preferredSpeed") or 0) for c in json.load(open(MANIFEST))["clips"]
+                if c.get("category") == "Locomotion" and c.get("loop")}
     except (OSError, ValueError, KeyError):
-        return set()
+        return {}
+
+
+# Runners rise and fall less the faster they go (vertical oscillation ~8-10 cm jogging, ~6 cm at 6 m/s,
+# ~5 cm flat out: Cavanagh & Kram 1989, Morin et al. 2005).  12 Dec: in a match the head bobbed 10 cm at every
+# pace (p90 14-19) - the hand-built sprint, a third of all running, bobbed 9.6.  Every running loop, studio and
+# hand-built included, is held to its pace's range; walks and jogs keep the 10 cm video cap.
+BOB_BY_PACE = ((5.5, 0.065), (3.5, 0.08))     # (preferred speed at or above, max hip range m)
+
+
+def _bob_max(speed):
+    return next((m for v, m in BOB_BY_PACE if speed >= v), BOB_MAX_M)
 
 
 def _video(clip):
@@ -69,11 +81,21 @@ def main(argv=None) -> int:
     # Video-pose running loops bounced the hips 14-22 cm a stride (mocap: 8-10) - owner, 12 Dec, "the head bobs
     # up and down".  Their hip height range is damped to 10 cm; jumps, headers and falls are not loops.
     loops = _locomotion_loops()
-    bob = lambda c: _video(c) and c in loops
+    # hand-built and warped cycles (not studio or video capture) rose and fell in a V at each foot change: smooth
+    # their height to the step and its first overtone before the pace cap
+    built = lambda c: c in loops and (not str(c).startswith(("soccer_mocap_", "soccer_cx_jog", "soccer_cx_run", "soccer_vo_", "soccer_sc_", "soccer_st_"))
+                                      or str(c).startswith("soccer_cx_sprint_"))
     for f in FILES:
         if os.path.exists(f):
-            JL.damp_vertical(f, "Hips", BOB_MAX_M, only=bob, log=lambda m, f=f: print(os.path.basename(f) + " bob: " + m))
-    JL.damp_vertical_rig_json(RIG_JSON, "Hips", BOB_MAX_M, only=bob)
+            JL.smooth_vertical(f, "Hips", 4, only=built, log=lambda m, f=f: print(os.path.basename(f) + " bob: " + m))
+    JL.smooth_vertical_rig_json(RIG_JSON, "Hips", 4, only=built)
+    groups = [(BOB_MAX_M, lambda c: _video(c) and c in loops and _bob_max(loops[c]) == BOB_MAX_M)]
+    groups += [(m, lambda c, m=m: c in loops and _bob_max(loops[c]) == m) for _, m in BOB_BY_PACE]
+    for cap, bob in groups:
+        for f in FILES:
+            if os.path.exists(f):
+                JL.damp_vertical(f, "Hips", cap, only=bob, log=lambda m, f=f: print(os.path.basename(f) + " bob: " + m))
+        JL.damp_vertical_rig_json(RIG_JSON, "Hips", cap, only=bob)
     if not a.no_post:
         for cmd in (["Tools/bake_clip_manifest_v2.py", "Data/clips/clip_manifest.json", "Data/models/soccer_clips.glb"],
                     ["Tools/build_motion_features.py"]):
