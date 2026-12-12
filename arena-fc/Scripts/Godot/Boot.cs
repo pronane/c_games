@@ -30,6 +30,8 @@ public partial class Boot : Node3D
     private Camera3D? _touchCam;
     private int _playerShot = -1;
     private bool _playerShotFace;
+    private bool _playerCamPrimed;
+    private Vector3 _playerCamPos, _playerCamAt;
     private Camera3D? _playerCam;
     private int _shotFrame = 24;
     private int _frames;
@@ -333,9 +335,20 @@ public partial class Boot : Node3D
             // posed player stands lower than his spec height, and the spec guess framed the hairline
             if (_playerShotFace && r.Soccer?.Skel is Skeleton3D sk && SoccerClipRig.FindBoneLoose(sk, "head") is int hb && hb >= 0)
                 at = sk.GlobalTransform * sk.GetBoneGlobalPose(hb).Origin + new Vector3(0, .09f, 0);
-            _playerCam.Position = _playerShotFace ? at + f * 1.25f + side * .3f + new Vector3(0, .02f, 0)
-                                                  : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
-            _playerCam.LookAt(at, Vector3.Up);
+            var camPos = _playerShotFace ? at + f * 1.25f + side * .3f + new Vector3(0, .02f, 0)
+                                         : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
+            // A camera operator follows the player, not every stride: locked to the head bone, each step's
+            // 5-10 cm rise and fall became a bounce of the whole picture (owner, 12 Dec: "the head bobs up and
+            // down").  Height follows with ~0.35 s of lag, across-the-pitch movement more tightly.
+            float dt = (float)GetProcessDeltaTime();
+            if (!_playerCamPrimed) { _playerCamPos = camPos; _playerCamAt = at; _playerCamPrimed = true; }
+            float kh = 1f - Mathf.Exp(-dt / .35f), kp = 1f - Mathf.Exp(-dt / .12f);
+            _playerCamPos = new Vector3(Mathf.Lerp(_playerCamPos.X, camPos.X, kp), Mathf.Lerp(_playerCamPos.Y, camPos.Y, kh),
+                                        Mathf.Lerp(_playerCamPos.Z, camPos.Z, kp));
+            _playerCamAt = new Vector3(Mathf.Lerp(_playerCamAt.X, at.X, kp), Mathf.Lerp(_playerCamAt.Y, at.Y, kh),
+                                       Mathf.Lerp(_playerCamAt.Z, at.Z, kp));
+            _playerCam.Position = _playerCamPos;
+            _playerCam.LookAt(_playerCamAt, Vector3.Up);
             _playerCam.MakeCurrent();
         }
 

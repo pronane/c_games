@@ -111,6 +111,11 @@ public static class SelfTest
             Check("every player's legs move when a shared clip plays (not just the first)", moving == rigs.Count && rigs.Count > 0,
                   $"moving={moving}/{rigs.Count} bone0={names}");
             Check("every skin bind names a bone of its skeleton", badBinds == 0, $"unbound={badBinds}");
+            // 12 Dec: Neck, Face and the hands kept "Neck_2_2..." on every player but the first, so the neck's clip
+            // motion, the look-at and the neck limit skipped them.
+            var suffixed = rigs.Where(r => r.Skel != null).SelectMany(r => Enumerable.Range(0, r.Skel!.GetBoneCount())
+                .Select(i => r.Skel.GetBoneName(i))).Where(nm => System.Text.RegularExpressions.Regex.IsMatch(nm, @"_\d+$")).Distinct().ToList();
+            Check("every player's bones keep their own names (no Neck_2_2 copies)", suffixed.Count == 0, string.Join(",", suffixed.Take(6)));
             foreach (var r in rigs) r.QueueFree();
         }
 
