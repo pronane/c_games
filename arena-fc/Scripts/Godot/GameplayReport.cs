@@ -96,6 +96,7 @@ public sealed class GameplayReport
                     _soleGroundFrames++;
                     float sp = new Godot.Vector2(now.X - prev.X, now.Z - prev.Z).Length() / (float)frameDelta;
                     if (sp > .5f) _soleSkateFrames++;
+                    if (y <= .015f) { _soleTurfFrames++; if (sp > .5f) _soleTurfSkateFrames++; }
                 }
             }
             _lastSole[2 * i] = sl; _lastSole[2 * i + 1] = sR; _hasSole[i] = true;
@@ -105,7 +106,7 @@ public sealed class GameplayReport
     private string[] _lastClip = Array.Empty<string>();
     private Godot.Vector3[] _lastSole = Array.Empty<Godot.Vector3>();
     private bool[] _hasSole = Array.Empty<bool>();
-    private long _movingFrames, _clipChanges, _soleGroundFrames, _soleSkateFrames;
+    private long _movingFrames, _clipChanges, _soleGroundFrames, _soleSkateFrames, _soleTurfFrames, _soleTurfSkateFrames;
     private int _kicks, _kicksOnBoot;
 
     /// <summary>A pass or shot left a player: was the drawn ball at his boot (within 3 cm) on that frame?</summary>
@@ -172,6 +173,7 @@ public sealed class GameplayReport
             ["kick_boot_contact_fraction"] = _kicks > 0 ? Math.Round((double)_kicksOnBoot / _kicks, 3) : 1.0,
             ["pickups"] = _pickups,
             ["pickup_boot_contact_fraction"] = _pickups > 0 ? Math.Round((double)_pickupsOnBoot / _pickups, 3) : 1.0,
+            ["turf_skim_fraction"] = _soleTurfFrames > 0 ? Math.Round((double)_soleTurfSkateFrames / _soleTurfFrames, 3) : 0.0,
             ["sole_skating_fraction"] = _soleGroundFrames > 0 ? Math.Round((double)_soleSkateFrames / _soleGroundFrames, 3) : 0.0,
             ["gait_clip_changes_per_s"] = _movingFrames > 0 ? Math.Round(_clipChanges / (_movingFrames * Math.Max(1e-6, seconds / Math.Max(1, _frames))), 2) : 0.0,
             ["sim_step_ms_p50"] = Math.Round(P(_stepMs, .5), 3),

@@ -217,6 +217,35 @@ public static class SelfTest
             Check("#758 ... towards the inside: head further in than the hips", inward > .02f, $"{inward:F3} m");
             r.QueueFree();
         }
+        {
+            // #758 loose-ball pickups: the leg reaches for a ball the player is about to collect, and lets go when the
+            // match stops asking.  (Loose balls met a boot 0 times in 28 before; with the reach and the ball drawn onto
+            // the boot, 22 of 35.)
+            var r = new SoccerClipRig(); root.AddChild(r);
+            float before = 9f, reached = 9f, after = 9f;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 20; f++) r.Update(p, 1f / 60f);
+                r.BootSegments(out var lh, out var lt, out var rh, out var rt);
+                Vector3 lm = (lh + lt) * .5f;
+                var ball = lm + new Vector3(.12f, .06f, .38f);          // ~0.35 m ahead of the left boot, on the grass
+                float Gap()
+                {
+                    r.BootSegments(out var a, out var b, out var c, out var d);
+                    return Mathf.Min(((a + b) * .5f - ball).Length(), ((c + d) * .5f - ball).Length());
+                }
+                before = Gap();
+                for (int f = 0; f < 6; f++) { r.SetFootReach(ball, 1f); r.Update(p, 1f / 60f); }
+                reached = Gap();
+                for (int f = 0; f < 6; f++) r.Update(p, 1f / 60f);
+                after = Gap();
+            }
+            Check("#758 a boot reaches for a loose ball the player is collecting (gap closes by 0.2 m+)",
+                  before - reached > .2f, $"{before:F2} -> {reached:F2} m");
+            Check("#758 ... and lets go when the reach is no longer asked for", after - reached > .15f, $"{reached:F2} -> {after:F2} m");
+            r.QueueFree();
+        }
 
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };

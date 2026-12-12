@@ -719,9 +719,11 @@ public partial class MatchView : Node3D
             if (rel.X * to.X + rel.Z * to.Z < .5f) continue;      // not closing on it
             best = i; bestD = d;
         }
-        if (best < 0 || !BootContact(best, drawn, out var contact, MaxPickupPull)) { _strikeW = 0f; return drawn; }
+        if (best < 0) { _strikeW = 0f; return drawn; }
         float w = Mathf.Clamp((PickupFar - bestD) / (PickupFar - PickupNear), 0f, 1f); w = w * w * (3f - 2f * w);
-        _strikeBy = best; _strikeW = w;
+        Rigs[best].Soccer?.SetFootReach(drawn, w);   // the leg reaches for it (from the next frame) ...
+        if (!BootContact(best, drawn, out var contact, MaxPickupPull)) { _strikeW = 0f; return drawn; }
+        _strikeBy = best; _strikeW = w;               // ... and the ball is drawn onto the boot
         return drawn.Lerp(contact, w);
     }
 
