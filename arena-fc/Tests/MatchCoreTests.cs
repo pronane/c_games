@@ -694,6 +694,40 @@ var shotQuery = new MotionQuery(zeroFeatures, ClipCategory.Locomotion,
     ArenaFC.Core.Animation.BallState.None, PlayerIntent.Shoot);
 Check("event-driven one-shots never enter motion database search",
       !fixtureDb.TrySearch(shotQuery, out _));
+// #758 "the leg run is getting stuck": a feature table whose best row for every query is 0.8 of the way through a
+// run loop.  The engine used to jump back there each time the loop wrapped, so the legs replayed one fifth of a
+// stride while the body ran on.  A loop that is still the best clip just plays on.
+{
+    var loopRows = Enumerable.Range(0, 10).Select(k =>
+    {
+        var f = new float[MotionFeatureLayout.Dimensions]; f[9] = k == 8 ? 3.5f : 0f;   // only row 8 runs at the query's 3.5 m/s
+        return new { clipId = "loop", frameIndex = k, phase = k / 10f, category = "Locomotion", ballState = "None", styleTag = "", features = f };
+    }).ToArray();
+    var loopJson = JsonSerializer.Serialize(new
+    {
+        version = MotionDatabase.CurrentVersion, featureSchemaVersion = MotionFeatureLayout.SchemaVersion,
+        dimensions = MotionFeatureLayout.Dimensions, space = "facing_root_xz", layout = MotionFeatureLayout.Names,
+        trajectoryTimes = MotionFeatureLayout.TrajectoryTimes,
+        normalization = new { method = "zscore", mean = new float[MotionFeatureLayout.Dimensions], stdDev = Enumerable.Repeat(1f, MotionFeatureLayout.Dimensions).ToArray() },
+        weights = MotionFeatureLayout.GroupWeights, rows = loopRows,
+    });
+    var loopEngine = new MotionEngine();
+    loopEngine.LoadClips(new[] { new ClipMeta { Id = "loop", Category = ClipCategory.Locomotion, Loop = true, Duration = .7f,
+        PreferredSpeed = 3.5f, StrideSpeed = 2.6f, BallState = ArenaFC.Core.Animation.BallState.None, BoneCount = 18,
+        FootPlantFrames = new[] { .2f, .7f } } });
+    loopEngine.Database = MotionDatabase.Parse(loopJson);
+    var ls = new MotionState();
+    var seen = new bool[10]; int back = 0; float prev = -1f;
+    for (int i = 0; i < 180; i++)
+    {
+        loopEngine.Update(ls, 3.5f, 0f, ArenaFC.Core.Animation.BallState.None, PlayerIntent.Move, 1f / 60f,
+                          localVelocity: new System.Numerics.Vector2(0, 3.5f), desiredLocalVelocity: new System.Numerics.Vector2(0, 3.5f));
+        if (i > 5) { float d = ls.RenderPhase - prev; if (d < -.02f && d > -.8f) back++; seen[Math.Clamp((int)(ls.RenderPhase * 10f), 0, 9)] = true; }
+        prev = ls.RenderPhase;
+    }
+    Check("#758 a run loop the search keeps answering mid-stride still plays through its whole cycle (no stuck leg)",
+          back == 0 && seen.All(x => x), $"back-jumps {back}, phase tenths reached {seen.Count(x => x)}/10");
+}
 // Step 1 of the HyperMotion-style roadmap: pose-level matching drives live selection.
 {
     var mm = new MotionEngine();
@@ -742,6 +776,61 @@ Check("event-driven one-shots never enter motion database search",
           && mm.TryGetClip(slow, out var sm) && mm.TryGetClip(fast, out var fm) && sm.PreferredSpeed < fm.PreferredSpeed,
           $"{slow} vs {fast}");
     Check("matching is deterministic", Gait(8f) == fast && Shot(.1f).RenderPhase == late.RenderPhase);
+    // #758 (owner, 12 Dec): "players sometimes glide without moving" / "the leg run is getting stuck".  Run the
+    // real clip set and feature table for 8 s at each speed, with the query a match sends (desired velocity
+    // ahead of the actual one while accelerating), and hold the legs to what a person does.
+    {
+        int backJumps = 0, frames = 0, outOfBand = 0, ruledOut = 0;
+        var worst = new System.Text.StringBuilder();
+        foreach (float v in new[] { 2.6f, 3.2f, 3.8f, 4.5f, 5.5f, 6.5f, 7.5f, 8.5f })
+            foreach (float desired in new[] { v, MathF.Min(8f, v * 1.8f) })
+            {
+                var st = new MotionState();
+                string lastClip = ""; float lastPhase = 0f;
+                for (int i = 0; i < 480; i++)
+                {
+                    mm.Update(st, v, 0f, ArenaFC.Core.Animation.BallState.None, v > 6f ? PlayerIntent.Sprint : PlayerIntent.Move,
+                              1f / 60f, localVelocity: new System.Numerics.Vector2(0, v),
+                              desiredLocalVelocity: new System.Numerics.Vector2(0, desired));
+                    if (i < 30 || !mm.TryGetClip(st.RenderClipId, out var c) || !c.Loop) { lastClip = st.RenderClipId; lastPhase = st.RenderPhase; continue; }
+                    frames++;
+                    // same loop, phase went backwards by more than a frame's worth (not a wrap): re-entered itself
+                    float d = st.RenderPhase - lastPhase;
+                    if (st.RenderClipId == lastClip && d < -.02f && d > -.8f)
+                    { backJumps++; if (worst.Length < 120) worst.Append($" {c.Id}@{v}:{lastPhase:0.00}->{st.RenderPhase:0.00}"); }
+                    float cad = 2f * st.PlaybackScale / c.Duration / MotionEngine.RealCadence(v);
+                    if (cad < 1f - MotionEngine.CadenceTolerance - .01f || cad > 1f + MotionEngine.CadenceTolerance + .01f) outOfBand++;
+                    if (MotionEngine.CadenceCost(c, v) > MotionEngine.CadenceRuleOut + .05f) ruledOut++;
+                    lastClip = st.RenderClipId; lastPhase = st.RenderPhase;
+                }
+            }
+        // Easing off from a sprint to a jog (the match's commonest case): the sprint's own pose kept matching and the
+        // legs bounded along at 0.7x a person's step rate.
+        int decelFrames = 0, decelRuled = 0;
+        foreach (float jog in new[] { 2.8f, 3.2f, 3.6f, 4.0f })
+            foreach (float desired in new[] { jog, 8f })
+            {
+                var st = new MotionState();
+                for (int i = 0; i < 300; i++)
+                {
+                    float v = i < 90 ? 7.5f : jog;
+                    mm.Update(st, v, 0f, ArenaFC.Core.Animation.BallState.None, i < 90 ? PlayerIntent.Sprint : PlayerIntent.Move,
+                              1f / 60f, localVelocity: new System.Numerics.Vector2(0, v),
+                              desiredLocalVelocity: new System.Numerics.Vector2(0, i < 90 ? 7.5f : desired));
+                    if (i < 150 || !mm.TryGetClip(st.RenderClipId, out var c) || !c.Loop) continue;
+                    decelFrames++;
+                    if (MotionEngine.CadenceCost(c, v) > MotionEngine.CadenceRuleOut + .05f) decelRuled++;
+                }
+            }
+        Check("#758 easing from a sprint to a jog leaves the long sprint stride for a jogging one",
+              decelRuled <= decelFrames / 50, $"{decelRuled}/{decelFrames}");
+        Check("#758 a running loop is never re-entered at another point of itself (the 'stuck leg' replay)",
+              backJumps == 0, $"{backJumps}/{frames}:{worst}");
+        Check("#758 legs turn over within ±30% of a real runner's step rate at every speed (no gliding, no whirring)",
+              outOfBand == 0, $"{outOfBand}/{frames}");
+        Check("#758 the search never picks a loop whose stride would need the legs to turn over >30% off a person's",
+              ruledOut <= frames / 50, $"{ruledOut}/{frames}");
+    }
     // Real motion capture (CMU, SkillCorner, SoccerTrack ...) sits in the same table: some
     // shot contexts pick a captured kick over the hand-keyed ones.
     bool mocapKick = false;
@@ -2810,6 +2899,29 @@ Section("M6 clip manifest provenance/root velocity");
         float sc = MotionEngine.LocomotionPlaybackScale(shortCarry, 5.5f);
         Check("#758 a short carry loop never cycles faster than 4.6 steps a second (no pedalling)",
               sc / shortCarry.Duration <= MotionEngine.MaxCyclesPerSecond + 1e-4f, $"scale={sc:F2} cycles/s={sc / shortCarry.Duration:F2}");
+        // #758 step rate: the reference curve, the band, and the clip set's strides against it.
+        Check("#758 RealCadence follows running biomechanics (2.6-2.8 steps/s jogging, 3.0-3.2 at 6 m/s, 4+ flat out)",
+              MotionEngine.RealCadence(3f) is > 2.5f and < 2.8f && MotionEngine.RealCadence(4f) is > 2.65f and < 2.9f
+              && MotionEngine.RealCadence(6f) is > 2.95f and < 3.25f && MotionEngine.RealCadence(9f) > 4f
+              && Enumerable.Range(1, 40).All(i => MotionEngine.RealCadence(i * .25f) >= MotionEngine.RealCadence((i - 1) * .25f)));
+        var longStride = new ClipMeta { Id = "ls", Category = ClipCategory.Locomotion, Loop = true, StrideSpeed = 6f, Duration = .6f };
+        float slowRate = MotionEngine.LocomotionPlaybackScale(longStride, 3f);
+        float slowCad = 2f * slowRate / longStride.Duration / MotionEngine.RealCadence(3f);
+        Check("#758 a long-striding loop at a jog still steps within the band (was 0.5x a person's rate: gliding)",
+              slowCad >= 1f - MotionEngine.CadenceTolerance - 1e-3f, $"cadence {slowCad:0.00}x");
+        var shortStride = new ClipMeta { Id = "ss", Category = ClipCategory.Locomotion, Loop = true, StrideSpeed = 1f, Duration = 1.0333f };
+        float fastCad = 2f * MotionEngine.LocomotionPlaybackScale(shortStride, 2.9f) / shortStride.Duration / MotionEngine.RealCadence(2.9f);
+        Check("#758 a short-striding loop never whirls past the band (side-steps ran at 1.75x)",
+              fastCad <= 1f + MotionEngine.CadenceTolerance + 1e-3f, $"cadence {fastCad:0.00}x");
+        // Data: every hand-built gait stride lets it step like a person at its preferred speed (the old run cycle
+        // covered 2.04 m a cycle at 3.8 m/s: 1.31x a runner's step rate; the side-steps 1.8x).
+        var badStride = metas.Where(m => m.Loop && m.Category == ClipCategory.Locomotion && m.StrideSpeed > .2f
+                                         && m.PreferredSpeed >= 2f && m.Id is "soccer_jog" or "soccer_run" or "soccer_sprint"
+                                             or "soccer_strafe_l" or "soccer_strafe_r" || m.Id.StartsWith("soccer_cx_sprint_"))
+            .Where(m => MotionEngine.CadenceCost(m, m.PreferredSpeed) > .2f)
+            .Select(m => $"{m.Id} {MathF.Exp(MotionEngine.CadenceCost(m, m.PreferredSpeed)):0.00}x").ToArray();
+        Check("#758 jog / run / sprint / side-step strides step within 1.22x of a person at their own speed",
+              badStride.Length == 0, string.Join(", ", badStride));
         Check("M6 non-locomotion clips play at 1x",
               MotionEngine.LocomotionPlaybackScale(new ClipMeta { Id = "k", Category = ClipCategory.Kick, StrideSpeed = 3f }, 6f) == 1f);
     }

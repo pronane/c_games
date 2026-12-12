@@ -114,6 +114,45 @@ def main():
             check("%s hips rise and fall no more than 12 cm a stride" % name, max(hy) - min(hy) <= .12,
                   "%.3f m" % (max(hy) - min(hy)))
             check("%s leans like a runner, not a faller" % name, mean(lean) <= 13, "%.1f deg" % mean(lean))
+        # #758 (owner, 12 Dec: "the leg run is getting stuck"): the warped CMU sprints held their last key for the
+        # final fifth of every cycle (key times are phase, and were scaled with the duration), and the jockey had
+        # become one held pose - both made legs freeze while the body moved.  Every gait loop's feet must keep moving
+        # through the end of the cycle and over the cycle as a whole.
+        manifest_clips = json.load(open(os.path.join(ROOT, "Data", "clips", "clip_manifest.json")))["clips"]
+        frozen = []
+        for c in manifest_clips:
+            if c["category"] != "Locomotion" or not c.get("loop") or c["id"] not in glb.animations:
+                continue
+            glb.sample_clip_curves(c["id"], samples=8)
+            ev, mt, _, _ = glb._last_eval
+            feet = []
+            for i in range(41):
+                w = ev(mt * i / 40)
+                feet.append([mat4_transform_point(w[ix[b]], (0, 0, 0)) for b in ("LFoot", "RFoot")])
+            tail = max(math.dist(f[k], feet[34][k]) for f in feet[34:] for k in (0, 1))      # last 15%
+            whole = max(math.dist(f[k], feet[0][k]) for f in feet for k in (0, 1))
+            if tail < .01 or whole < .04:
+                frozen.append("%s (tail %.3f, cycle %.3f m)" % (c["id"], tail, whole))
+        check("#758 every gait loop moves its feet to the end of the cycle (no frozen tail, no held pose)",
+              not frozen, ", ".join(frozen[:6]))
+        sprint_dir = os.path.join(ROOT, "Data", "mocap", "cmu_sprint")
+        bad_keys = []
+        for fn in sorted(os.listdir(sprint_dir)):
+            if fn.startswith("cx_sprint_") and fn.endswith(".json"):
+                keys = json.load(open(os.path.join(sprint_dir, fn)))["keys"]
+                if abs(keys[-1][0] - 1.0) > 1e-6 or keys[0][0] != 0:
+                    bad_keys.append("%s %.3f-%.3f" % (fn, keys[0][0], keys[-1][0]))
+        check("#758 warped sprint keys span the whole cycle (phase 0 to 1)", not bad_keys, ", ".join(bad_keys))
+        # Hand reach, per frame the leading hand (as a camera sees it): real runners (CMU) carry it ~0.27 m ahead
+        # of the hips; at 0.31-0.34 the swing crossed the face in the close-up camera (12 Dec render).
+        for name in ("soccer_run", "soccer_sprint"):
+            glb.sample_clip_curves(name, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            lead = sorted(max(mat4_transform_point(ev(mt * i / 59)[ix[sd + "Hand"]], (0, 0, 0))[2]
+                              - mat4_transform_point(ev(mt * i / 59)[ix["Hips"]], (0, 0, 0))[2] for sd in "LR")
+                          for i in range(60))
+            check("#758 %s leading hand stays within 0.30 m of the hips (real runners ~0.27)" % name, lead[30] <= .30,
+                  "%.2f m" % lead[30])
         # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
         # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
         for name in ("soccer_run", "soccer_sprint"):
