@@ -18,6 +18,8 @@ public sealed class MotionEngine
 
     public MotionDatabase? Database { get; set; }
     public const float LocomotionQueryInterval = .1f;
+    /// <summary>Shortest time a gait loop shows before the search may swap it for another (about one step).</summary>
+    public const float MinGaitDwell = .3f;
 
     public void LoadClips(IEnumerable<ClipMeta> clips)
     {
@@ -76,12 +78,21 @@ public sealed class MotionEngine
         motion.SinceQuery += dt;
         if (selected != null && Database != null)
         {
-            bool switching = !string.Equals(selected.Id, motion.RenderClipId, StringComparison.Ordinal);
             bool gait = selected.Loop && IsLocomotion(selected.Category);
+            // #758 (12 Dec, 9 clip changes a second while running, half of them lasting 1-3 frames): the rule
+            // selector's gait pick and the search's gait pick differ most of the time, and the old test treated that
+            // difference as a switch - so the engine searched every frame and flipped between the two picks.  While
+            // a gait loop is showing, another gait loop is the same motion: keep it, search on the interval, and
+            // change loops no sooner than MinGaitDwell.
+            ClipMeta rule = selected;
+            ClipMeta? showing = _clips.TryGetValue(motion.RenderClipId, out var rc) && rc.Loop && IsLocomotion(rc.Category) ? rc : null;
+            bool gaitShowing = gait && showing != null && showing.Category == rule.Category;
+            bool switching = !gaitShowing && !string.Equals(rule.Id, motion.RenderClipId, StringComparison.Ordinal);
+            if (gaitShowing) selected = showing!;
             if (switching || (gait && motion.SinceQuery >= LocomotionQueryInterval))
             {
                 motion.SinceQuery = 0f;
-                var m = Match(motion, selected, ball, intent, turnRate, styleTag, localVelocity,
+                var m = Match(motion, rule, ball, intent, turnRate, styleTag, localVelocity,
                               desiredLocalVelocity, secondsUntilContact, forcedClipId);
                 if (m != null && _clips.TryGetValue(m.Value.Row.ClipId, out var mc))
                 {
@@ -92,7 +103,8 @@ public sealed class MotionEngine
                     // air, while the body ran on (6% of running frames).  A loop that still matches just plays on.
                     bool sameSpot = sameClip && (mc.Loop && IsLocomotion(mc.Category)
                                                  || CircularDistance(motion.RenderPhase, m.Value.Row.Phase) < .15f);
-                    if (!sameSpot || switching) { selected = mc; matchedPhase = m.Value.Row.Phase; }
+                    bool dwell = gaitShowing && !sameClip && motion.TimeInRenderClip < MinGaitDwell;
+                    if ((!sameSpot || switching) && !dwell) { selected = mc; matchedPhase = m.Value.Row.Phase; }
                     motion.MotionMatchRowIndex = m.Value.RowIndex;
                 }
             }
@@ -181,6 +193,8 @@ public sealed class MotionEngine
         motion.InContactWindow = visible.HasContactWindow
             ? (visiblePhase >= visible.ContactWindowStart && visiblePhase <= visible.ContactWindowEnd)
             : (visible.HasContact && CircularDistance(visiblePhase, visible.ContactFraction) < 0.08f);
+        if (string.Equals(motion.RenderClipId, motion.LastPoseClipId, StringComparison.Ordinal)) motion.TimeInRenderClip += dt;
+        else motion.TimeInRenderClip = 0f;
         motion.LastPoseClipId = motion.RenderClipId;
         motion.LastPosePhase = motion.RenderPhase;
     }

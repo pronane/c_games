@@ -23,7 +23,13 @@
     "max_planted_foot_slide_mps": 0.8,
     "min_planted_foot_slide_samples": 200,
     "min_plant_window_lock_coverage": 0.3,
-    "max_avg_contact_frame_error": 4.0
+    "max_avg_contact_frame_error": 4.0,
+    "min_kick_boot_contact_fraction": 0.7,
+    "_kick_boot_contact_fraction": "#758: drawn ball within 3 cm of the kicker's boot on the frame a pass or shot leaves (12 Dec: 33% before the strike blend, 97% after)",
+    "max_sole_skating_fraction": 0.5,
+    "_sole_skating_fraction": "#758: share of running foot frames with the sole on the grass (< 3 cm) that move > 0.5 m/s (12 Dec: 0.61 -> 0.38)",
+    "max_gait_clip_changes_per_s": 3.5,
+    "_gait_clip_changes_per_s": "#758: clip changes per second per moving player (12 Dec: 9.0 -> 2.0; real players change gait a couple of times a second at most)"
   },
   "performance": {
     "max_sim_step_ms_p95": 4.0,

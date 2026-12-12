@@ -135,6 +135,22 @@ def main():
                 frozen.append("%s (tail %.3f, cycle %.3f m)" % (c["id"], tail, whole))
         check("#758 every gait loop moves its feet to the end of the cycle (no frozen tail, no held pose)",
               not frozen, ", ".join(frozen[:6]))
+        # #758 (12 Dec): the plant curves read a stance foot as moving - in an in-place cycle it slides back at the
+        # stride speed - so running curves peaked at 0.65-0.7 and the foot lock (>= 0.5) held each foot for half its
+        # real ground time; the rest skated.  Each gait loop's foot is now fully planted for a runner's share of
+        # the cycle (real duty ~0.22 sprinting to ~0.4 jogging).
+        weak = []
+        for c in manifest_clips:
+            if c["category"] != "Locomotion" or not c.get("loop") or (c.get("strideSpeed") or 0) < 1.5:
+                continue
+            for side in ("plantCurveLeft", "plantCurveRight"):
+                cur = c.get(side) or []
+                duty = sum(1 for x in cur if x >= .5) / max(1, len(cur))
+                # (match-tracking dribble carries are irregular, one long touch step: their peak is checked, not duty)
+                if not cur or max(cur) < .99 or ("carry" not in c["id"] and not (.12 <= duty <= (.65 if "walk" in c["id"] else .55))):
+                    weak.append("%s %s max %.2f duty %.2f" % (c["id"], side[-5:], max(cur or [0]), duty))
+        check("#758 every running loop plants each foot fully for a runner's share of the stride (duty 0.12-0.55, walks to 0.65)",
+              not weak, "; ".join(weak[:5]) + (" (+%d)" % (len(weak) - 5) if len(weak) > 5 else ""))
         sprint_dir = os.path.join(ROOT, "Data", "mocap", "cmu_sprint")
         bad_keys = []
         for fn in sorted(os.listdir(sprint_dir)):

@@ -146,6 +146,9 @@ def main(argv=None):
     lim("animation", "planted_foot_slide_samples", "planted-foot samples")
     lim("animation", "plant_window_lock_coverage", "foot-lock coverage of plant windows")
     lim("animation", "avg_contact_frame_error", "ball-contact timing error (frames)")
+    lim("animation", "kick_boot_contact_fraction", "kicks where the boot meets the ball (#758)")
+    lim("animation", "sole_skating_fraction", "running soles skating on the grass (#758)")
+    lim("animation", "gait_clip_changes_per_s", "gait clip changes per moving player-second (#758)")
     lim("performance", "sim_step_ms_p95", "simulation step p95 (ms)")
     lim("performance", "rig_sync_ms_p95", "rig sync p95 (ms, 22 rigs)")
     if a.log and os.path.exists(a.log):

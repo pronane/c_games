@@ -30,6 +30,8 @@ public sealed class MotionState
     /// the next search starts from where the body actually is.</summary>
     public string LastPoseClipId = "";
     public float LastPosePhase;
+    /// <summary>Seconds the visible clip has been showing (#758 gait dwell).</summary>
+    public float TimeInRenderClip;
     public float Speed;
     public float TurnRate;
     public BallState Ball;
