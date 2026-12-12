@@ -13354,6 +13354,60 @@
     "hit_start": -1,
     "hit_end": -1
    }
+  },
+  {
+   "name": "soccer_cx_sprint_0903",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_sprint_0903",
+   "frames": 19,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     8
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_sprint_0904",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_sprint_0904",
+   "frames": 19,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     1,
+     9
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
+  },
+  {
+   "name": "soccer_cx_sprint_0905",
+   "loop": true,
+   "category": "Locomotion",
+   "source": "mocap:cx_sprint_0905",
+   "frames": 19,
+   "fps": 30.0,
+   "events": {
+    "ball_contact": -1,
+    "ball_contact_frac": -1.0,
+    "footsteps": [
+     3,
+     9
+    ],
+    "hit_start": -1,
+    "hit_end": -1
+   }
   }
  ],
  "action_aliases": {

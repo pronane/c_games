@@ -403,14 +403,17 @@ MOCAP_SS_DIR = os.path.join(MOCAP_ROOT, "100style")
 MOCAP_PX_DIR = os.path.join(MOCAP_ROOT, "pexels")
 # More CMU locomotion: run/jog cycles, veers, turns, stops (Tools/import_cmu_extended.py, 7 Dec 2026).
 MOCAP_CX_DIR = os.path.join(MOCAP_ROOT, "cmu_ext")
+# Sprint loops warped from CMU running takes (Tools/warp_sprint.py, 12 Dec 2026).
+MOCAP_CS_DIR = os.path.join(MOCAP_ROOT, "cmu_sprint")
 _MOCAP_CATEGORY = {"Kick": "Ball", "Locomotion": "Locomotion", "Cut": "Locomotion", "Recovery": "Locomotion",
                    "Pass": "Ball", "FirstTouch": "Ball", "Dribble": "Ball", "Tackle": "Defence"}
-_MOCAP_SOURCE = {MOCAP_DIR: "CMU take", MOCAP_SC_DIR: "SkillCorner match event", MOCAP_VEO_DIR: "own", MOCAP_ROHR_DIR: "studio", MOCAP_ST_DIR: "SoccerTrack match event", MOCAP_SS_DIR: "100STYLE", MOCAP_PX_DIR: "Pexels clip", MOCAP_CX_DIR: "CMU take"}
+_MOCAP_SOURCE = {MOCAP_DIR: "CMU take", MOCAP_SC_DIR: "SkillCorner match event", MOCAP_VEO_DIR: "own", MOCAP_ROHR_DIR: "studio", MOCAP_ST_DIR: "SoccerTrack match event", MOCAP_SS_DIR: "100STYLE", MOCAP_PX_DIR: "Pexels clip", MOCAP_CX_DIR: "CMU take", MOCAP_CS_DIR: "CMU take (sprint warp)"}
 
 
 def _mocap_takes():
     takes = []
-    for d in (MOCAP_DIR, MOCAP_SC_DIR, MOCAP_VEO_DIR, MOCAP_ROHR_DIR, MOCAP_ST_DIR, MOCAP_SS_DIR, MOCAP_PX_DIR, MOCAP_CX_DIR):
+    for d in (MOCAP_DIR, MOCAP_SC_DIR, MOCAP_VEO_DIR, MOCAP_ROHR_DIR, MOCAP_ST_DIR, MOCAP_SS_DIR, MOCAP_PX_DIR, MOCAP_CX_DIR,
+              MOCAP_CS_DIR):
         path = os.path.join(d, "_import.json")
         if not os.path.isfile(path):
             continue
