@@ -750,6 +750,7 @@ public sealed partial class SoccerClipRig : Node3D
         if (_lodParts == null || pick == "") return;
         var dist = LodDistances();
         float At(int level) => level <= 0 ? 0f : level - 1 < dist.Length ? dist[level - 1] : float.MaxValue;
+        var present = new HashSet<string>(_meshes.Select(m => m.Name.ToString()));
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
@@ -760,7 +761,15 @@ public sealed partial class SoccerClipRig : Node3D
             if (at > 0 && int.TryParse(rest[(at + 4)..], out int k)) { level = k; rest = rest[..at]; }
             if (!_lodParts.TryGetValue(rest, out var row)) continue;
             int next = -1;
-            for (int m = level + 1; m <= row.Length; m++) if (row[m - 1] != 0) { next = m; break; }
+            // The next level that this identity actually has a mesh for.  The table says hair has a _lod2, but
+            // no identity's GLB carries one: hair_lod1 ended at the second switch and every far-side player's
+            // hair vanished (#758: "the head disappears near the touchline").  A level marked dropped (-1)
+            // still ends the part there.
+            for (int m = level + 1; m <= row.Length; m++)
+            {
+                if (row[m - 1] < 0) { next = m; break; }
+                if (row[m - 1] != 0 && present.Contains($"{pick}{rest}_lod{m}")) { next = m; break; }
+            }
             mi.VisibilityRangeBegin = At(level);
             mi.VisibilityRangeBeginMargin = level > 0 ? 1.5f : 0f;
             mi.VisibilityRangeEnd = next > 0 ? At(next) : 0f;          // 0 = no end
@@ -769,6 +778,30 @@ public sealed partial class SoccerClipRig : Node3D
         if (!_lodLogged) { _lodLogged = true; GD.Print($"ARENA_FC_LOD tier={RenderProfile.Tier} switch={dist[0]}m/{dist[1]}m parts={_lodParts.Count}"); }
     }
     private static bool _lodLogged;
+
+    /// <summary>Parts of the shown identity that vanish at some camera distance up to 150 m: a level ends
+    /// and nothing takes over (dropped levels, -1 in the table, excepted).  Self-test.</summary>
+    internal List<string> LodGaps()
+    {
+        var gaps = new List<string>();
+        if (_lodParts == null || _pick == "") return gaps;
+        var byPart = new Dictionary<string, List<MeshInstance3D>>();
+        foreach (var mi in _meshes)
+        {
+            string n = mi.Name.ToString();
+            if (!n.StartsWith(_pick) || !mi.Visible) continue;
+            string rest = n[_pick.Length..];
+            int at = rest.LastIndexOf("_lod", StringComparison.Ordinal);
+            if (at > 0) rest = rest[..at];
+            if (!_lodParts.TryGetValue(rest, out var row) || row.Any(r => r < 0)) continue;
+            (byPart.TryGetValue(rest, out var l) ? l : byPart[rest] = new()).Add(mi);
+        }
+        foreach (var (part, list) in byPart)
+            for (float d = 1f; d < 150f; d += 1f)
+                if (!list.Any(m => d >= m.VisibilityRangeBegin && (m.VisibilityRangeEnd <= 0f || d < m.VisibilityRangeEnd)))
+                { gaps.Add($"{part}@{d:F0}m"); break; }
+        return gaps;
+    }
 
     /// <summary>Optional garments (Sprite Forge tailor.keeper_garments / staff_garments): the long-sleeved base
     /// layer, gloves and trousers ride along in every identity, hidden unless the role wears them.</summary>
