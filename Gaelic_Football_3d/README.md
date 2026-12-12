@@ -7,15 +7,40 @@ brought over from `legacy/` and extended), with a raylib 3D frontend in `src/mai
 ## Build & run on Windows (MSYS2 UCRT64)
 1. In an **MSYS2 UCRT64** shell, once:
    `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-raylib mingw-w64-ucrt-x86_64-glfw`
-2. Double-click `build_release.bat`. It builds `gaelic_football.exe` from the sources in `src/` and `../shared/arena_motion/`,
-   linking `-lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -static-libgcc`. It then copies `glfw3.dll`,
+2. Double-click `build_release.bat`. It builds `gaelic_football.exe` from the sources in `src/`,
+   `../shared/arena_motion/`, `../shared/sports_core/` and `../shared/gaa/`,
+   linking `-lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lwinhttp -static-libgcc`
+   with `-ffp-contract=off` (no `-ffast-math`). It then copies `glfw3.dll`,
    `libwinpthread-1.dll` and `libraylib.dll` from `%RAYLIB_DIR%\bin` and starts the game.
+   `build_release.bat build` links and exits without opening a window.
    Set `MSYS2_ROOT` or `RAYLIB_DIR` if MSYS2 is installed somewhere else.
    You can also build in the UCRT64 shell with `make && ./gaelic_football.exe`.
 3. `make test` builds and runs the rules and motion tests (requires Python 3 for temporary cache fixtures).
 
 Works with raylib 5.5 and 6.x. Run the game from this folder, because `assets/` is loaded
 relative to the exe.
+
+## CI matrix
+
+Workflow `.github/workflows/gaa-windows.yml` (not Arena FC) runs on changes under this
+game, Hurling, `shared/gaa/`, `shared/sports_core/` and `shared/arena_motion/`.
+
+| Row | Toolchain | Raylib | What must pass |
+| --- | --- | --- | --- |
+| Windows source | MSYS2 UCRT64 gcc | 5.5, vendored `TurboTumble64/deps/raylib-5.5`, external GLFW | `make`, `make test`, `make test-motion-model`, `--sim-hash` |
+| Windows source | MSYS2 UCRT64 gcc | 6.2 (tag `6.2`), external GLFW | `make`, `make test`, `--sim-hash` |
+| Windows pacman | MSYS2 UCRT64 gcc | `mingw-w64-ucrt-x86_64-raylib` (the job records the resolved version) | `build_release.bat build`. The artifact zip holds the exe, the DLLs it loads, `assets/`, `build_release.bat` and a version file. The log reports the zip size. |
+| Linux | ubuntu gcc | vendored 5.5, plus a 6.2 compile | frontend link, `make core-tests`, `--sim-hash`, a short xvfb `--bench` |
+
+`game_state_hash` lines from the seeded fixed-step conformance run (seed `0x822`) and
+from `--sim-hash` (seed `0x827`) are compared between Linux and Windows. Any drift fails
+the run. The sim is built with `-ffp-contract=off` and without `-ffast-math`.
+
+A 5.5-only field such as `model.boneCount` (it is `model.skeleton.boneCount` on 6.x)
+fails the 6.2 row. `UpdateModelAnimationEx` fails the 5.5 row. Each row compiles the
+frontend against that raylib, so the unguarded call fails only the row that cannot
+see it. `make test-motion-model` stays on the 5.5 row: that tool links the vendored
+raylib 5.5 animation loader and does not open a window.
 
 ## v3.4: weight, defending, and the Sprite Forge footballer
 
@@ -106,6 +131,7 @@ Launch options:
 - `--quality 0|1|2`
 - `--cpu-skin`
 - `--bench [frames]` (AI v AI, uncapped; prints average fps and a ms breakdown)
+- `--sim-hash [ticks]` (default 180, cap 3600) runs that many 60 Hz steps from seed `0x827` and prints `game_state_hash` lines. It does not open a window.
 - `--screenshots` / `--shots31` / `--shots32` (scripted test scenes that write `v3_*.png` / `v31_*.png` / `v32_*.png`; the shots31/32 scripts drive a simulated pad)
 - `--shots-motion` (stand, walk, jog, sprint, turn, stop, carry, solo, bounce, fist, kick, catch, keeper). `--record-motion FILE.mp4` writes that scene with ffmpeg
 - `--model PATH` loads a candidate GLB instead of `assets/models/gaelic_player.glb`

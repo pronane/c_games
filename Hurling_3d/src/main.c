@@ -9,6 +9,7 @@
 #include "game.h"
 #include "gaa_kernel.h"
 #include "sports_contracts.h"
+#include "sim_hash_dump.h"
 #include "motion_bridge.h"
 #include "release_visual.h"
 #include "capture_harness.h"
@@ -34,13 +35,13 @@ extern int pclose(FILE *stream);
 #define ANIM_FRAMES(a) ((a).keyframeCount)
 #define ANIM_POSES(a) ((a).keyframePoses)
 #define MODEL_BONES(m) ((m).skeleton.bones)
-#define MODEL_BONECOUNT(m) ((m).skeleton.boneCount)
+#define MODEL_BONECOUNT(m) ((int)(m).skeleton.boneCount)
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (float)(f))
 #else
 #define ANIM_FRAMES(a) ((a).frameCount)
 #define ANIM_POSES(a) ((a).framePoses)
 #define MODEL_BONES(m) ((m).bones)
-#define MODEL_BONECOUNT(m) ((m).boneCount)
+#define MODEL_BONECOUNT(m) ((int)(m).boneCount)
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (int)(f))
 #endif
 
@@ -4555,7 +4556,7 @@ static void render_frame(const GameState *sim, float alpha, const GaaRenderConfi
 
 int main(int argc, char **argv)
 {
-    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    int shots = 0, skipIntro = 0, bench = 0, simHashTicks = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
@@ -4566,6 +4567,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
+        else if (strcmp(argv[i], "--sim-hash") == 0) simHashTicks = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 180;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
             GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
@@ -4589,6 +4591,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--no-intro") == 0) skipIntro = 1;
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
     }
+    if (simHashTicks > 0) return gaa_dump_sim_hash("hurling", simHashTicks);
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();

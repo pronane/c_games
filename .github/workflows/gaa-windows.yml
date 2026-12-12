@@ -1,0 +1,445 @@
+name: GAA Windows raylib matrix
+
+# Gaelic Football 3D and Hurling 3D on Windows MSYS2 UCRT64 (raylib 5.5 and 6.2)
+# and Linux hash parity. Arena FC is not part of this workflow.
+on:
+  pull_request:
+    paths:
+      - 'Gaelic_Football_3d/**'
+      - 'Hurling_3d/**'
+      - 'shared/gaa/**'
+      - 'shared/sports_core/**'
+      - 'shared/arena_motion/**'
+      - 'shared/netplay/c/**'
+      - 'TurboTumble64/deps/raylib-5.5/**'
+      - '.github/workflows/gaa-windows.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: gaa-windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-hash:
+    name: Linux build and sim hashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: X11 / GL headers
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev xvfb xauth
+      - name: Build vendored raylib 5.5
+        run: make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j"$(nproc)"
+      - name: Compile both games against raylib 5.5
+        run: |
+          set -euo pipefail
+          make -C Gaelic_Football_3d clean
+          make -C Gaelic_Football_3d RAYLIB_DIR="$PWD/TurboTumble64/deps/raylib-5.5/src"
+          make -C Hurling_3d clean
+          make -C Hurling_3d RAYLIB_DIR="$PWD/TurboTumble64/deps/raylib-5.5/src"
+          bash -s "$PWD/TurboTumble64/deps/raylib-5.5/src" 5 <<'PROBE'
+          set -euo pipefail
+          src="$1"; major="$2"
+          cat > "$RUNNER_TEMP/raylib-probe.c" <<EOF
+          #include "raylib.h"
+          #include <stdio.h>
+          #if RAYLIB_VERSION_MAJOR != $major
+          #error wrong raylib major for this CI row
+          #endif
+          #if RAYLIB_VERSION_MAJOR >= 6
+          static void row_probe(Model m, ModelAnimation a, ModelAnimation b) {
+              UpdateModelAnimationEx(m, a, 0.0f, b, 1.0f, 0.5f);
+              (void)m.skeleton.boneCount;
+          }
+          #else
+          static void row_probe(Model m, ModelAnimation a) {
+              UpdateModelAnimation(m, a, 0);
+              (void)m.boneCount;
+              (void)a.frameCount;
+          }
+          #endif
+          int main(void) {
+              void *p = (void *)row_probe;
+              printf("%s %p\\n", RAYLIB_VERSION, p);
+              return 0;
+          }
+          EOF
+          gcc -std=c99 -Wall -Wextra -Werror -I"$src" "$RUNNER_TEMP/raylib-probe.c" -c -o "$RUNNER_TEMP/raylib-probe.o"
+          echo "raylib probe major $major ok ($src)"
+          PROBE
+      - name: Seeded game_state_hash lines
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          : > build/ci-hashes-linux.txt
+          make -C Gaelic_Football_3d core-tests > build/gaelic-core.txt
+          make -C Hurling_3d core-tests > build/hurling-core.txt
+          (cd Gaelic_Football_3d && ./gaelic_football --sim-hash 180 > ../build/gaelic-sim.txt)
+          (cd Hurling_3d && ./hurling_3d --sim-hash 180 > ../build/hurling-sim.txt)
+          grep '^game_state_hash ' build/gaelic-core.txt build/hurling-core.txt build/gaelic-sim.txt build/hurling-sim.txt \
+            | sed 's/^[^:]*://' > build/ci-hashes-linux.txt
+          grep -c '^game_state_hash gaelic ' build/ci-hashes-linux.txt
+          grep -c '^game_state_hash hurling ' build/ci-hashes-linux.txt
+          grep -q 'schedule=60fps' build/ci-hashes-linux.txt
+          grep -q 'schedule=sim-hash' build/ci-hashes-linux.txt
+      - name: Headless bench smoke
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          (cd Gaelic_Football_3d && timeout 180 xvfb-run -a -s '-screen 0 1280x720x24' \
+            ./gaelic_football --cpu-skin --quality 0 --bench 5 --bench-nodraw --bench-skip 3 \
+            > ../build/gaelic-bench.txt)
+          grep -q '^BENCH ' build/gaelic-bench.txt
+          (cd Hurling_3d && timeout 240 xvfb-run -a -s '-screen 0 1280x720x24' \
+            ./hurling_3d --cpu-skin --quality 0 --bench 5 \
+            > ../build/hurling-bench.txt)
+          grep -q '^BENCH ' build/hurling-bench.txt
+      - name: Compile both games against raylib 6.2
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 6.2 https://github.com/raysan5/raylib.git "$RUNNER_TEMP/raylib-6.2"
+          make -C "$RUNNER_TEMP/raylib-6.2/src" PLATFORM=PLATFORM_DESKTOP -j"$(nproc)"
+          bash -s "$RUNNER_TEMP/raylib-6.2/src" 6 <<'PROBE'
+          set -euo pipefail
+          src="$1"; major="$2"
+          cat > "$RUNNER_TEMP/raylib-probe.c" <<EOF
+          #include "raylib.h"
+          #include <stdio.h>
+          #if RAYLIB_VERSION_MAJOR != $major
+          #error wrong raylib major for this CI row
+          #endif
+          #if RAYLIB_VERSION_MAJOR >= 6
+          static void row_probe(Model m, ModelAnimation a, ModelAnimation b) {
+              UpdateModelAnimationEx(m, a, 0.0f, b, 1.0f, 0.5f);
+              (void)m.skeleton.boneCount;
+          }
+          #else
+          static void row_probe(Model m, ModelAnimation a) {
+              UpdateModelAnimation(m, a, 0);
+              (void)m.boneCount;
+              (void)a.frameCount;
+          }
+          #endif
+          int main(void) {
+              void *p = (void *)row_probe;
+              printf("%s %p\\n", RAYLIB_VERSION, p);
+              return 0;
+          }
+          EOF
+          gcc -std=c99 -Wall -Wextra -Werror -I"$src" "$RUNNER_TEMP/raylib-probe.c" -c -o "$RUNNER_TEMP/raylib-probe.o"
+          echo "raylib probe major $major ok ($src)"
+          PROBE
+          make -C Gaelic_Football_3d clean
+          make -C Gaelic_Football_3d RAYLIB_DIR="$RUNNER_TEMP/raylib-6.2/src"
+          make -C Hurling_3d clean
+          make -C Hurling_3d RAYLIB_DIR="$RUNNER_TEMP/raylib-6.2/src"
+          (cd Gaelic_Football_3d && ./gaelic_football --sim-hash 180 > ../build/gaelic-sim-6.txt)
+          (cd Hurling_3d && ./hurling_3d --sim-hash 180 > ../build/hurling-sim-6.txt)
+          grep '^game_state_hash ' build/gaelic-sim-6.txt > build/ci-hashes-linux-6.txt
+          grep '^game_state_hash ' build/hurling-sim-6.txt >> build/ci-hashes-linux-6.txt
+          # The sim does not link raylib, so 5.5 and 6.2 exes must hash the same.
+          grep 'schedule=sim-hash' build/ci-hashes-linux.txt | sort > build/linux-sim-5.txt
+          sort build/ci-hashes-linux-6.txt > build/linux-sim-6.txt
+          diff -u build/linux-sim-5.txt build/linux-sim-6.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaa-hash-linux
+          path: build/ci-hashes-linux.txt
+          if-no-files-found: error
+
+  windows-matrix:
+    name: ${{ matrix.sport }} raylib ${{ matrix.raylib_label }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - game: Gaelic_Football_3d
+            sport: gaelic
+            exe: gaelic_football.exe
+            raylib_label: "5.5"
+            raylib_major: 5
+            source: vendored
+          - game: Gaelic_Football_3d
+            sport: gaelic
+            exe: gaelic_football.exe
+            raylib_label: "6.2"
+            raylib_major: 6
+            source: tag
+          - game: Hurling_3d
+            sport: hurling
+            exe: hurling_3d.exe
+            raylib_label: "5.5"
+            raylib_major: 5
+            source: vendored
+          - game: Hurling_3d
+            sport: hurling
+            exe: hurling_3d.exe
+            raylib_label: "6.2"
+            raylib_major: 6
+            source: tag
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          cache: true
+          install: >-
+            make
+            git
+            python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-glfw
+      - name: Build raylib ${{ matrix.raylib_label }}
+        run: |
+          set -euo pipefail
+          export OS=Windows_NT
+          mkdir -p "$GITHUB_WORKSPACE/build/bin"
+          ln -sfn "$(command -v gcc)" "$GITHUB_WORKSPACE/build/bin/cc.exe"
+          export PATH="$GITHUB_WORKSPACE/build/bin:$PATH"
+          if [ "${{ matrix.source }}" = "vendored" ]; then
+            src="$GITHUB_WORKSPACE/TurboTumble64/deps/raylib-5.5/src"
+          else
+            src="$GITHUB_WORKSPACE/build/raylib-${{ matrix.raylib_label }}"
+            git clone --depth 1 --branch ${{ matrix.raylib_label }} https://github.com/raysan5/raylib.git "$src"
+            src="$src/src"
+          fi
+          make -C "$src" PLATFORM=PLATFORM_DESKTOP USE_EXTERNAL_GLFW=TRUE RAYLIB_LIBTYPE=STATIC -j"$(nproc)"
+          printf '%s\n' "$src" > "$GITHUB_WORKSPACE/build/raylib-src.path"
+          bash -s "$src" ${{ matrix.raylib_major }} <<'PROBE'
+          set -euo pipefail
+          src="$1"; major="$2"
+          cat > "$GITHUB_WORKSPACE/build/raylib-probe.c" <<EOF
+          #include "raylib.h"
+          #include <stdio.h>
+          #if RAYLIB_VERSION_MAJOR != $major
+          #error wrong raylib major for this CI row
+          #endif
+          #if RAYLIB_VERSION_MAJOR >= 6
+          static void row_probe(Model m, ModelAnimation a, ModelAnimation b) {
+              UpdateModelAnimationEx(m, a, 0.0f, b, 1.0f, 0.5f);
+              (void)m.skeleton.boneCount;
+          }
+          #else
+          static void row_probe(Model m, ModelAnimation a) {
+              UpdateModelAnimation(m, a, 0);
+              (void)m.boneCount;
+              (void)a.frameCount;
+          }
+          #endif
+          int main(void) {
+              void *p = (void *)row_probe;
+              printf("%s %p\\n", RAYLIB_VERSION, p);
+              return 0;
+          }
+          EOF
+          gcc -std=c99 -Wall -Wextra -Werror -I"$src" "$GITHUB_WORKSPACE/build/raylib-probe.c" -c -o "$GITHUB_WORKSPACE/build/raylib-probe.o"
+          echo "raylib probe major $major ok ($src)"
+          PROBE
+          grep '#define RAYLIB_VERSION ' "$src/raylib.h" | tee "$GITHUB_WORKSPACE/build/raylib-version.txt"
+      - name: make, make test, headless sim hash
+        working-directory: ${{ matrix.game }}
+        run: |
+          set -euo pipefail
+          export OS=Windows_NT
+          mkdir -p "$GITHUB_WORKSPACE/build/bin"
+          ln -sfn "$(command -v gcc)" "$GITHUB_WORKSPACE/build/bin/cc.exe"
+          export PATH="$GITHUB_WORKSPACE/build/bin:$PATH"
+          src=$(cat "$GITHUB_WORKSPACE/build/raylib-src.path")
+          command -v python3
+          command -v cc
+          python3 --version
+          make clean
+          make RAYLIB_DIR="$src"
+          test -f ${{ matrix.exe }}
+          make test 2>&1 | tee "$GITHUB_WORKSPACE/build/test-${{ matrix.sport }}-${{ matrix.raylib_label }}.log"
+          grep '^game_state_hash ' "$GITHUB_WORKSPACE/build/test-${{ matrix.sport }}-${{ matrix.raylib_label }}.log" \
+            > "$GITHUB_WORKSPACE/build/ci-hashes-${{ matrix.sport }}-${{ matrix.raylib_label }}.txt"
+          ./${{ matrix.exe }} --sim-hash 180 | tee -a "$GITHUB_WORKSPACE/build/ci-hashes-${{ matrix.sport }}-${{ matrix.raylib_label }}.txt"
+          grep -q 'schedule=60fps' "$GITHUB_WORKSPACE/build/ci-hashes-${{ matrix.sport }}-${{ matrix.raylib_label }}.txt"
+          grep -q 'schedule=sim-hash' "$GITHUB_WORKSPACE/build/ci-hashes-${{ matrix.sport }}-${{ matrix.raylib_label }}.txt"
+      - name: test-motion-model on the raylib 5.5 loader
+        if: matrix.raylib_label == '5.5'
+        working-directory: ${{ matrix.game }}
+        run: |
+          set -euo pipefail
+          export OS=Windows_NT
+          make test-motion-model
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaa-hash-windows-${{ matrix.sport }}-${{ matrix.raylib_label }}
+          path: build/ci-hashes-${{ matrix.sport }}-${{ matrix.raylib_label }}.txt
+          if-no-files-found: error
+
+  windows-release:
+    name: Pacman raylib release zips
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          cache: true
+          install: >-
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-raylib
+            mingw-w64-ucrt-x86_64-glfw
+      - name: Record the pacman raylib version
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          {
+            echo "msystem=$MSYSTEM"
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-raylib mingw-w64-ucrt-x86_64-glfw
+            pacman -Qi mingw-w64-ucrt-x86_64-raylib
+          } | tee build/raylib-version.txt
+          {
+            echo "### MSYS2 UCRT64 pacman raylib"
+            echo '```'
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-raylib mingw-w64-ucrt-x86_64-glfw
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: build_release.bat build and package
+        run: |
+          set -euo pipefail
+          export OS=Windows_NT
+          root=$(cygpath -m /)
+          mkdir -p build/hashes
+          package() {
+            local dir="$1" exe="$2" sport="$3" zip_name="$4"
+            local stage="build/stage/$dir"
+            rm -rf "$stage"
+            mkdir -p "$stage"
+            (cd "$dir" && cmd //c "set MSYS2_ROOT=${root}&& build_release.bat build")
+            test -f "$dir/$exe"
+            (cd "$dir" && ./$exe --sim-hash 180 > "$GITHUB_WORKSPACE/build/hashes/$sport.txt")
+            grep -q 'schedule=sim-hash' "build/hashes/$sport.txt"
+            cp "$dir/$exe" "$dir/build_release.bat" build/raylib-version.txt "$stage/"
+            cp -a "$dir/assets" "$stage/assets"
+            : > "$stage/dll-list.txt"
+            : > "$stage/dll-queue.txt"
+            objdump -p "$dir/$exe" | awk '/DLL Name:/{print $3}' >> "$stage/dll-queue.txt"
+            while [ -s "$stage/dll-queue.txt" ]; do
+              name=$(head -n 1 "$stage/dll-queue.txt")
+              tail -n +2 "$stage/dll-queue.txt" > "$stage/dll-queue.next"
+              mv "$stage/dll-queue.next" "$stage/dll-queue.txt"
+              [ -n "$name" ] || continue
+              case "$name" in
+                api-ms-*|ext-ms-*) continue ;;
+              esac
+              if grep -qx "$name" "$stage/dll-list.txt"; then
+                continue
+              fi
+              if [ -f "/ucrt64/bin/$name" ]; then
+                cp "/ucrt64/bin/$name" "$stage/$name"
+                echo "$name" >> "$stage/dll-list.txt"
+                objdump -p "$stage/$name" | awk '/DLL Name:/{print $3}' >> "$stage/dll-queue.txt"
+              elif [ -f "/c/Windows/System32/$name" ] || [ -f "/c/Windows/SysWOW64/$name" ]; then
+                :
+              else
+                echo "missing runtime DLL $name" >&2
+                exit 1
+              fi
+            done
+            rm -f "$stage/dll-queue.txt" "$stage/dll-queue.next"
+            test -s "$stage/dll-list.txt"
+            grep -qi 'raylib' "$stage/dll-list.txt"
+            (cd build/stage && zip -r -q "../$zip_name" "$dir")
+            local bytes
+            bytes=$(stat -c%s "build/$zip_name")
+            echo "$zip_name $bytes bytes"
+            echo "- \`$zip_name\`: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+            unzip -l "build/$zip_name" > "build/$zip_name.list"
+            grep -q "$exe" "build/$zip_name.list"
+            grep -q 'build_release.bat' "build/$zip_name.list"
+            grep -q 'assets/' "build/$zip_name.list"
+            grep -q 'dll-list.txt' "build/$zip_name.list"
+            grep -q 'raylib-version.txt' "build/$zip_name.list"
+          }
+          package Gaelic_Football_3d gaelic_football.exe gaelic gaelic-windows-ucrt64.zip
+          package Hurling_3d hurling_3d.exe hurling hurling-windows-ucrt64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaa-windows-gaelic-ucrt64
+          path: build/gaelic-windows-ucrt64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaa-windows-hurling-ucrt64
+          path: build/hurling-windows-ucrt64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaa-hash-windows-release-gaelic
+          path: build/hashes/gaelic.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaa-hash-windows-release-hurling
+          path: build/hashes/hurling.txt
+          if-no-files-found: error
+
+  compare:
+    name: Linux vs Windows state hashes
+    needs: [linux-hash, windows-matrix, windows-release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gaa-hash-*
+          path: hashes
+      - name: Fail on any hash drift
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          root = pathlib.Path("hashes")
+          def lines(path):
+              text = path.read_text(encoding="utf-8", errors="replace").replace("\r", "")
+              return [ln for ln in text.splitlines() if ln.startswith("game_state_hash ")]
+          linux_path = root / "gaa-hash-linux" / "ci-hashes-linux.txt"
+          linux = lines(linux_path)
+          if not linux:
+              sys.exit("linux hash file is empty")
+          failed = False
+          for path in sorted(root.glob("gaa-hash-windows-*/*.txt")):
+              got = lines(path)
+              name = path.parent.name
+              if "release" in name:
+                  sport = "gaelic" if name.endswith("gaelic") else "hurling"
+                  want = [ln for ln in linux if ln.startswith(f"game_state_hash {sport} ") and "schedule=sim-hash" in ln]
+                  got = [ln for ln in got if "schedule=sim-hash" in ln]
+              else:
+                  parts = name.split("-")
+                  sport = parts[3]
+                  want = [ln for ln in linux if ln.startswith(f"game_state_hash {sport} ")]
+              if want != got:
+                  failed = True
+                  print(f"DRIFT {name}: linux {len(want)} lines, windows {len(got)} lines")
+                  ws, gs = set(want), set(got)
+                  for ln in sorted(ws - gs):
+                      print(f"  linux-only {ln}")
+                  for ln in sorted(gs - ws):
+                      print(f"  windows-only {ln}")
+              else:
+                  print(f"OK {name}: {len(got)} lines")
+          if failed:
+              sys.exit(1)
+          PY

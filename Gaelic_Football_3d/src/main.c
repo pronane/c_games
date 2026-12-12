@@ -11,6 +11,7 @@
 #include "gaa_kernel.h"
 #include "ball_physics.h"
 #include "sports_contracts.h"
+#include "sim_hash_dump.h"
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
@@ -42,13 +43,13 @@ extern int pclose(FILE *stream);
 #define ANIM_FRAMES(a) ((a).keyframeCount)
 #define ANIM_POSES(a) ((a).keyframePoses)
 #define MODEL_BONES(m) ((m).skeleton.bones)
-#define MODEL_BONECOUNT(m) ((m).skeleton.boneCount)
+#define MODEL_BONECOUNT(m) ((int)(m).skeleton.boneCount)
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (float)(f))
 #else
 #define ANIM_FRAMES(a) ((a).frameCount)
 #define ANIM_POSES(a) ((a).framePoses)
 #define MODEL_BONES(m) ((m).bones)
-#define MODEL_BONECOUNT(m) ((m).boneCount)
+#define MODEL_BONECOUNT(m) ((int)(m).boneCount)
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (int)(f))
 #endif
 
@@ -1452,13 +1453,13 @@ static void diagnosticGrip(AnimState *s, int clip, Vector3 offset, float follow,
 {
     Transform original[MAX_BONES]; Vector3 baseWrist, delta;
     if (follow <= 0) { cradleBallWithSprintOffset(s,clip,offset); return; }
-    memcpy(original,s->pose,sizeof(Transform)*(size_t)model.boneCount);
+    memcpy(original,s->pose,sizeof(Transform)*(size_t)MODEL_BONECOUNT(model));
     cradleBallWithSprintOffset(s,clip,(Vector3){0,0,0});
     baseWrist=s->pose[boneHandR].translation;
-    memcpy(s->pose,original,sizeof(Transform)*(size_t)model.boneCount);
+    memcpy(s->pose,original,sizeof(Transform)*(size_t)MODEL_BONECOUNT(model));
     cradleBallWithSprintOffset(s,clip,offset);
     delta=Vector3Scale(Vector3Subtract(s->pose[boneHandR].translation,baseWrist),follow);
-    for (int b=0;b<model.boneCount;++b)
+    for (int b=0;b<MODEL_BONECOUNT(model);++b)
         if (b!=boneHandR && boneUnder(b,boneHandR))
             s->pose[b].translation=Vector3Add(s->pose[b].translation,delta);
     if (replant && s->cradleValid) {
@@ -6359,7 +6360,7 @@ static void render_frame(const GameState *sim, float alpha, const GaaRenderConfi
 
 int main(int argc, char **argv)
 {
-    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    int shots = 0, skipIntro = 0, bench = 0, simHashTicks = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL, *motionCache = NULL, *motionBake = NULL, *bindDump = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
@@ -6389,6 +6390,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench-nodraw") == 0) benchNoDraw = 1;
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
+        else if (strcmp(argv[i], "--sim-hash") == 0) simHashTicks = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 180;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
             GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
@@ -6412,6 +6414,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--no-intro") == 0) skipIntro = 1;
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
     }
+    if (simHashTicks > 0) return gaa_dump_sim_hash("gaelic", simHashTicks);
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
