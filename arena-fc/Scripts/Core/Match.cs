@@ -1962,7 +1962,11 @@ public sealed partial class MatchEngine
                                : dBall < 1.9f ? .06f                       // impatience
                                : 0f;
                     else if (tac?.Role == "cover" && exposed && dBall < 2.0f) perSec = .14f;
-                    if (front < -.3f) perSec *= .30f;                     // from behind: hold off
+                    if (front < -.3f) perSec *= .15f;                     // from behind: hold off (#772 follow-up: was .30)
+                    // A defender still sprinting back alongside or behind the carrier runs on to get goal-side
+                    // and jockeys there, rather than lunging at full speed through the back of him (#772:
+                    // recovery sprints took real-pace fouls from 16 to 40 a match)
+                    if (front < .6f && Mx.Flat(p.Vel).Length() > 3.5f) perSec *= .1f;
                     // #348: at FC 25 pace defenders reach the carrier more often; the same
                     // per-second rate then meant ~46 tackles and ~33 fouls a match.
                     if (Options.Pace == PaceProfile.Fc25) perSec *= .62f;
