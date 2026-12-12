@@ -8,6 +8,7 @@ import { MotionProbe } from './render/motionProbe';
 import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
 import { ballCloseupPose } from './render/ballCloseup';
+import BALL_RENDER from './render/ballRender.json';
 import { ReleaseVisual } from './render/releaseVisual';
 import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
 /**
@@ -237,8 +238,11 @@ class Game {
     this.menus.setLoading(0.75, 'Inflating the Sherrin…');
     const ballGltf = await loader.loadAsync('./assets/ball.glb');
     this.ballMesh = ballGltf.scene;
-    // AFL Sherrin is ~27 cm long — the raw GLB is modelled ~1.45 m, scale it down.
-    this.ballMesh.scale.setScalar(0.19);
+    // AFL Sherrin is ~28 cm long — the raw GLB is modelled ~1.45 m, scale it down.
+    // The number lives in ballRender.json because the asset contract
+    // (shared/sports_capture/ball_assets.py) measures the drawn ball against the
+    // simulated oval with it; two copies of 0.19 would drift.
+    this.ballMesh.scale.setScalar(BALL_RENDER.scale);
     this.world.scene.add(this.ballMesh);
     this.ballReadability = new BallReadability(this.world.scene, this.ballMesh);
     // soft blob under the ball — reads at broadcast distance, survives flight
