@@ -255,7 +255,7 @@ class GlbAnimations:
         s = tuple(float(x) for x in n.get("scale", [1, 1, 1]))
         return t, q_norm(r), s
 
-    def sample_clip_curves(self, clip_name: str, samples: int = SAMPLES) -> Optional[dict]:
+    def sample_clip_curves(self, clip_name: str, samples: int = SAMPLES, gait_loop: bool = False) -> Optional[dict]:
         anim = self.animations.get(clip_name)
         if anim is None:
             return None
@@ -363,8 +363,19 @@ class GlbAnimations:
             r_h_w = clamp01(1.0 - rh / 0.06)
             l_v_w = clamp01(1.0 - lspeed / 0.55)
             r_v_w = clamp01(1.0 - rspeed / 0.55)
-            l_curve.append(round(clamp01(l_h_w * (0.65 + 0.35 * l_v_w)), 6))
-            r_curve.append(round(clamp01(r_h_w * (0.65 + 0.35 * r_v_w)), 6))
+            if gait_loop:
+                # An in-place gait cycle: the foot on the ground slides *backwards* at the stride speed (2-6 m/s), so
+                # the "low speed" weight below was ~0 all through stance - running curves peaked at 0.65-0.7 and the
+                # foot lock (>= 0.5) held each foot for half its real ground time; the rest skated (#758, 12 Dec:
+                # 61% of on-grass foot frames in a match moved > 0.5 m/s).  Stance here = within ~1.5 cm of the
+                # foot's lowest and not swinging forward.
+                l_g = clamp01(1.0 - max(0.0, lh - 0.015) / 0.03) * (1.0 if lvz <= 0.3 else 0.0)
+                r_g = clamp01(1.0 - max(0.0, rh - 0.015) / 0.03) * (1.0 if rvz <= 0.3 else 0.0)
+                l_curve.append(round(l_g, 6))
+                r_curve.append(round(r_g, 6))
+            else:
+                l_curve.append(round(clamp01(l_h_w * (0.65 + 0.35 * l_v_w)), 6))
+                r_curve.append(round(clamp01(r_h_w * (0.65 + 0.35 * r_v_w)), 6))
 
         # Root velocity samples from hips XZ delta (model-space; manifest treats as facing-local XZ).
         rv = []
@@ -465,7 +476,8 @@ def enrich_clip(c, glb: Optional[GlbAnimations], stats: Dict[str, int]):
     sampled = None
     if glb is not None and clip_id:
         try:
-            sampled = glb.sample_clip_curves(clip_id, SAMPLES)
+            sampled = glb.sample_clip_curves(clip_id, SAMPLES,
+                                             gait_loop=bool(c.get("loop")) and c.get("category") == "Locomotion")
         except Exception:
             sampled = None
 

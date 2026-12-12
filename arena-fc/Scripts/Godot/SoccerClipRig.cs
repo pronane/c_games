@@ -1426,6 +1426,12 @@ public sealed partial class SoccerClipRig : Node3D
     public void Update(PlayerState p, float dt)
     {
         if (Player == null) return;
+        // #758 (12 Dec): a match-driven rig advances its AnimationPlayer itself, inside this update and before the
+        // foot lock, IK, look-at and lean are layered on.  Left in Godot's idle step, the player advanced *after*
+        // this physics-tick update and wrote the raw clip over every bone just before drawing: the drawn feet were up
+        // to 25 cm from where the lock had pinned them, and lean, gaze and IK mostly never reached the screen.
+        if (Player.CallbackModeProcess != AnimationMixer.AnimationCallbackModeProcess.Manual)
+            Player.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
         // Paused: freeze animation playback so players don't run on the spot.
         if (dt <= 0f)
         {
@@ -1490,6 +1496,7 @@ public sealed partial class SoccerClipRig : Node3D
             oneShot = false;
         }
         bool justStarted = false;
+        bool changedClip = false;
         if (clip != _current)
         {
             CaptureInertialOldPoses();
@@ -1498,6 +1505,7 @@ public sealed partial class SoccerClipRig : Node3D
             Player.Play(clip, oneShot ? .08f : .12f);
             Player.Seek(startPhase * Player.GetAnimation(clip).Length, true);
             _current = clip;
+            changedClip = true;
             _oneShotDone = false;
             _blend = 0f;
             justStarted = true;
@@ -1569,6 +1577,7 @@ public sealed partial class SoccerClipRig : Node3D
             _phase = _motionState.RenderPhase;
         }
         else _phase = (_phase + dt * Player.SpeedScale / clipLen) % 1f;
+        AdvanceAnimation(dt, seeked: motionDriven || changedClip || (!motionDriven && oneShot && p.ActionTimer > 0f && p.ActionDuration > 1e-4f));
         ResetUntrackedBones(clip);
         // The inertialization's velocity estimate compares this pose with the next frame's: take it from the
         // animation alone, before lean, look-at, reach and IK are layered on.  Taken after them, every clip change
@@ -1620,6 +1629,8 @@ public sealed partial class SoccerClipRig : Node3D
         if (ProbeOn) Probe(p, clip);
         if (Probe2On) { _probeN2++; if (_probeN2 % 3 == 0) Probe2(p, clip); }
         if (ProbeFeetOn) ProbeFeet(p, clip);
+        _probeP = p; _probeClip = clip;
+        if (ProbeDrawOn && !_drawHooked) { _drawHooked = true; RenderingServer.FramePreDraw += () => { if (IsInstanceValid(this) && _probeP != null) ProbeFeet(_probeP, "DRAW:" + _probeClip); }; }
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
     }
@@ -1750,7 +1761,25 @@ public sealed partial class SoccerClipRig : Node3D
 
     /// <summary>ARENA_POSE_PROBE=2: body-mechanics numbers every 3 frames (owner review 12 Dec: head bob, arms out
     /// in front, feet in the grass, falling forward, gliding).  World metres / degrees.</summary>
+    /// <summary>Move the (manual-mode) AnimationPlayer on by dt: blends and loops advance; a clip seeked this update
+    /// still lands exactly on the seeked time (it is set back one step, then advanced).</summary>
+    private void AdvanceAnimation(float dt, bool seeked)
+    {
+        if (Player == null || Player.CallbackModeProcess != AnimationMixer.AnimationCallbackModeProcess.Manual) return;
+        if (seeked && Player.IsPlaying())
+        {
+            double len = Player.CurrentAnimationLength, pos = Player.CurrentAnimationPosition;
+            double back = pos - dt * Player.SpeedScale;
+            bool loop = Player.GetAnimation(Player.CurrentAnimation)?.LoopMode != Animation.LoopModeEnum.None;
+            if (back < 0) back = loop && len > 1e-4 ? back + len : 0;
+            Player.Seek(back, false);
+        }
+        Player.Advance(dt);
+    }
+
     private static readonly bool ProbeFeetOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE") == "1";
+    private static readonly bool ProbeDrawOn = System.Environment.GetEnvironmentVariable("ARENA_FEET_PROBE_DRAW") == "1";
+    private PlayerState? _probeP; private string _probeClip = ""; private bool _drawHooked;
     private long _feetFrame;
     /// <summary>Every frame: each boot's ground-plane position and whether the foot lock holds it (#758 "the leg is
     /// getting stuck": a foot held on one spot while its player runs on).</summary>
@@ -1760,7 +1789,15 @@ public sealed partial class SoccerClipRig : Node3D
         int lf = FindBoneLoose(Skel, "LFoot"), rf = FindBoneLoose(Skel, "RFoot");
         if (lf < 0 || rf < 0) return;
         var g = Skel.GlobalTransform;
-        Vector3 l = g * Skel.GetBoneGlobalPose(lf).Origin, r = g * Skel.GetBoneGlobalPose(rf).Origin;
+        // the boot's sole: heel-toe midpoint, at the height of its lowest point; else the ankle
+        Vector3 Sole(string side, int bone)
+        {
+            var pose = g * Skel.GetBoneGlobalPose(bone);
+            if (!_bones.TryGetValue(side, out var b) || !b.HasHeelToe) return pose.Origin;
+            Vector3 h = g * (Skel.GetBoneGlobalPose(bone) * b.HeelLocal), t = g * (Skel.GetBoneGlobalPose(bone) * b.ToeLocal);
+            var mid = (h + t) * .5f; return new Vector3(mid.X, Mathf.Min(h.Y, t.Y), mid.Z);   // ball of the foot, lowest point's height
+        }
+        Vector3 l = Sole("L", lf), r = Sole("R", rf);
         GD.Print(System.FormattableString.Invariant(
             $"FEET {p.Index} {_feetFrame++} {clip} {_groundSpeed:F2} {l.X:F3} {l.Y:F3} {l.Z:F3} {r.X:F3} {r.Y:F3} {r.Z:F3} {(_lockL.Active ? 1 : 0)} {(_lockR.Active ? 1 : 0)} {(_lastMotionDriven ? 1 : 0)} {(_motionState?.RenderPhase ?? -1f):F3} {(_motionState?.PlantWeightLeft ?? -1f):F2} {(_motionState?.PlaybackScale ?? -1f):F2}"));
     }
