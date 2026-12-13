@@ -58,6 +58,29 @@ player is a bug, not a feature. `F8` toggles it.
 through the same `onGameEvent` call the match uses and writes a PNG two frames after
 each cut. That is evidence of the presentation path, not a mock of it.
 
+## In the gaelic football game
+
+The same policy, a different vocabulary. `Gaelic_Football_3d/src/main.c` maps its own
+events onto `BcEventKind` and supplies its own camera geometry; the shared module sees
+none of it. That mapping is the whole of requirement six - the rule that "a goal outranks
+a wide" is shared, the fact that a two-pointer from outside the arc counts as the score
+that changes the game is the sport's:
+
+| Gaelic football event | Shared kind |
+|---|---|
+| goal, two-pointer (outside the arc) | `BC_EVENT_GOAL` |
+| point | `BC_EVENT_SCORE` |
+| wide, off the post | `BC_EVENT_WIDE` |
+| keeper save, penalty saved | `BC_EVENT_SAVE` |
+| yellow / black / red / second yellow / black+penalty | `BC_EVENT_CARD` |
+| free, foul, kick-out, 45, sideline, penalty, throw-in, square ball, four steps, double bounce, advantage called back, dissent | `BC_EVENT_SET_PIECE` |
+| high field, advanced mark, kick-out mark, breaking ball, tackle | `BC_EVENT_CONTEST` |
+
+Direction is on by default for an AI-vs-AI (`--demo`) match and off in a played one;
+`F8` toggles it. `./gaelic_football --shot-director DIR` photographs a goal, a black
+card, a high catch and a point through the same `onGameEvent` call the match uses, and
+CI checks the log for each cut by name.
+
 ## Instant replay
 
 The ring buffer records the last 210 frames of match state; what a viewer reads is the
