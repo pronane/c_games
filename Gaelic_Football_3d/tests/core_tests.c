@@ -1446,6 +1446,58 @@ static void test_release_subtick_flight_rate_independence(void)
     game_set_action_timing(GAME_ACT_KICK, old_contact, old_duration);
 }
 
+/* Human-controlled away players must not be assigned off-ball AI jobs. */
+static void test_away_human_support_respects_control(void)
+{
+    GameState g;
+    GameInput idle = {0};
+    game_init(&g);
+    g.ai_support = 1;
+    g.enforce_three_v_three = 0;
+    g.team_selected[1] = 8;
+    g.ball_team = 1; g.ball_player = 9; g.has_ball = 0;
+    g.players[1][9].x = 70.0f; g.players[1][9].z = 42.0f;
+    g.ball.x = 70.0f; g.ball.z = 42.0f;
+    for (int t = 0; t < 2; ++t)
+        for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+            if (t == 1 && i == 9) continue;
+            g.players[t][i].x = t ? 120.0f : 10.0f;
+            g.players[t][i].z = 10.0f + (float)i * 4.0f;
+        }
+    g.players[1][8].x = 75.0f; g.players[1][8].z = 42.0f;
+    g.players[1][7].x = 80.0f; g.players[1][7].z = 42.0f;
+    GameState cpu = g;
+    game_update_two(&g, &idle, &idle, 1.0f / 60.0f);
+    assert(g.players[1][8].x == 75.0f && g.players[1][8].z == 42.0f);
+    assert(g.players[1][8].ai_intent != GAME_AI_SUPPORT_CLOSE);
+    assert(g.players[1][7].ai_intent == GAME_AI_SUPPORT_CLOSE);
+    game_update_two(&cpu, &idle, NULL, 1.0f / 60.0f);
+    assert(cpu.players[1][8].ai_intent == GAME_AI_SUPPORT_CLOSE);
+}
+
+static void test_away_human_half_cover_respects_control(void)
+{
+    GameState g;
+    GameInput idle = {0};
+    int covers = 0;
+    game_init(&g);
+    g.ai_support = 1;
+    g.enforce_three_v_three = 1;
+    g.team_selected[1] = 8;
+    g.ball_team = 0; g.ball_player = 9; g.has_ball = 0;
+    for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+        g.players[0][i].x = 5.0f; g.players[0][i].z = 2.0f + i * 5.0f;
+        g.players[1][i].x = 50.0f; g.players[1][i].z = 2.0f + i * 5.0f;
+    }
+    g.players[1][8].x = 72.0f; g.players[1][8].z = 42.0f;
+    g.ball.x = g.players[0][9].x; g.ball.z = g.players[0][9].z;
+    game_update_two(&g, &idle, &idle, 1.0f / 60.0f);
+    assert(g.players[1][8].x == 72.0f && g.players[1][8].z == 42.0f);
+    for (int i = 1; i < GAME_TEAM_SIZE; ++i)
+        if (g.players[1][i].ai_intent == GAME_AI_CARRY_HOLD_HALF) ++covers;
+    assert(covers > 0);
+}
+
 static void test_tactical_ai_shape_and_support(void)
 {
     GameState g;
@@ -2658,6 +2710,8 @@ int main(void)
     test_solo_rhythm_helper_is_off();
     test_over_shoulder_tackle_is_a_free();
     test_release_subtick_flight_rate_independence();
+    test_away_human_support_respects_control();
+    test_away_human_half_cover_respects_control();
     test_tactical_ai_shape_and_support();
     test_tactical_ai_mirror_symmetry();
     test_tactical_human_override_preserves_shape();
