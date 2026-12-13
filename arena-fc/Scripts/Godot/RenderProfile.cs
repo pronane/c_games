@@ -279,7 +279,11 @@ public static class RenderProfile
     public static readonly (float Vibrance, float Rim, float NormalFar, float Albedo) KitLook = (1.15f, .15f, 1f, .65f);
     /// Skin atlases brighter than the knee are scaled by the second value (a scale keeps fair players' differences;
     /// eFootball's fair skin 103, FC 25's 110, ours 186 before #753). Brown and black skin stay as they are. Forward+.
-    public static readonly (float Knee, float Slope) SkinLook = (.55f, .55f);
+    /// 13 Dec (owner: "the black player ... does not look natural" - he was our palest identity): at .55 the scale,
+    /// under AgX and a .9 grade, turned fair faces grey-brown and ashy on the GPU.  A40 face check of every identity
+    /// (skin scale x AO x SSIL x subsurface x specular): only the scale mattered; .85 with fair skin's specular at
+    /// .6 (SkinToneShading) gives warm, natural fair faces without the chalk of no scale at all.
+    public static readonly (float Knee, float Slope) SkinLook = (.55f, .85f);
 
     public static void ApplyKit(ShaderMaterial m)
     {

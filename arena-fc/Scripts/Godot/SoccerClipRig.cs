@@ -1487,12 +1487,12 @@ public sealed partial class SoccerClipRig : Node3D
     public const float EyeWhite = .78f;
 
     /// <summary>(roughness multiplier, specular, subsurface strength) for a skin atlas of mean luminance
-    /// <paramref name="lum"/>: fair skin as before (1, .35, .28); deep skin (lum .23) smoother and warmer
-    /// (.78, .5, .42), blended in between.</summary>
+    /// <paramref name="lum"/>: fair skin (1, .21, .28) - the sky's reflection at .35 laid a white-grey film on fair
+    /// faces (A40 face check, 13 Dec); deep skin (lum .23) smoother and warmer (.78, .5, .42), blended in between.</summary>
     public static (float roughMul, float spec, float sss) SkinToneShading(float lum)
     {
         float t = Mathf.SmoothStep(.5f, .25f, lum);      // 0 fair .. 1 deep
-        return (Mathf.Lerp(1f, .78f, t), Mathf.Lerp(.35f, .5f, t), Mathf.Lerp(.28f, .42f, t));
+        return (Mathf.Lerp(1f, .78f, t), Mathf.Lerp(.21f, .5f, t), Mathf.Lerp(.28f, .42f, t));
     }
 
     private static readonly Dictionary<ulong, float> _atlasLum = new();
