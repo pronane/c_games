@@ -69,5 +69,13 @@ rec("a behind-only arm swing is re-centred and widened (forward +22, back -38)",
     abs(_p2.max() - 22) < .5 and abs(_p2.min() + 38) < .5 and abs(_old[0]) < .5 and abs(_old[1] + 40) < .5, (_old, _new))
 _q3, _, _ = JL.restyle_swing(_q2, [0, -1, 0], -8, 60)
 rec("re-centring is idempotent (a second pass changes nothing)", np.allclose(np.abs((_q3 * _q2).sum(1)), 1, atol=1e-6))
-print("%d checks, %d failed" % (11, len(fails)))
+# compress_bend: a 130 deg knee eased under the 115 cap, 90 left alone, the hinge axis kept
+_ang = np.radians([90.0, 105.0, 130.0, 160.0])
+_qk = np.stack([np.sin(_ang / 2), 0 * _ang, 0 * _ang, np.cos(_ang / 2)], 1)
+_qk2, _o, _n = JL.compress_bend(_qk)
+_a2 = np.degrees(2 * np.arccos(np.abs(_qk2[:, 3])))
+rec("knee bend soft-capped: 90 kept, 105 barely touched, 130 and 160 under 115, order kept",
+    abs(_a2[0] - 90) < 1e-6 and 100 < _a2[1] <= 105 and _a2[2] < 115 and _a2[3] < 115 and np.all(np.diff(_a2) > 0), _a2)
+rec("... about the same hinge axis", np.allclose(_qk2[:, 1:3], 0) and np.all(_qk2[:, 0] > 0))
+print("%d checks, %d failed" % (13, len(fails)))
 sys.exit(1 if fails else 0)
