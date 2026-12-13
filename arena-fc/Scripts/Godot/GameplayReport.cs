@@ -101,6 +101,21 @@ public sealed class GameplayReport
             }
             _lastSole[2 * i] = sl; _lastSole[2 * i + 1] = sR; _hasSole[i] = true;
         }
+        // #758 arm swing (owner, 13 Dec: arms not moving / stuck out in front while running)
+        for (int i = 0; i < rigs.Length && i < s.Players.Length; i++)
+        {
+            var sr = rigs[i]?.Soccer; if (sr == null) continue;
+            float v = Mx.Flat(s.Players[i].Vel).Length();
+            var a = sr.TrackArms((float)frameDelta, v >= 3f);
+            if (a is not (float rl, float rr, float corr)) continue;
+            _armFrames++;
+            bool still = Math.Min(rl, rr) < 20f, unison = corr > .3f, stuck = sr.LastForearmSweep < 45f;
+            if (stuck) _armStuck++;
+            if (still) _armStill++;
+            if (unison) _armUnison++;
+            if (still || unison || stuck) { _armBadByClip.TryGetValue(sr.CurrentClip, out var c); _armBadByClip[sr.CurrentClip] = c + 1; }
+            _armClipFrames.TryGetValue(sr.CurrentClip, out var cf); _armClipFrames[sr.CurrentClip] = cf + 1;
+        }
         // #758 pose audit (owner, 13 Dec: odd poses found by eye in renders) - every player, every frame
         for (int i = 0; i < rigs.Length && i < s.Players.Length; i++)
         {
@@ -124,6 +139,8 @@ public sealed class GameplayReport
         }
     }
 
+    private long _armFrames, _armStill, _armUnison, _armStuck;
+    private readonly Dictionary<string, int> _armBadByClip = new(), _armClipFrames = new();
     private static readonly string? AuditPath = System.Environment.GetEnvironmentVariable("ARENA_POSE_AUDIT");
     private long _auditFrames;
     private readonly long[] _auditFaults = new long[7];
@@ -202,6 +219,11 @@ public sealed class GameplayReport
             ["pickup_boot_contact_fraction"] = _pickups > 0 ? Math.Round((double)_pickupsOnBoot / _pickups, 3) : 1.0,
             ["turf_skim_fraction"] = _soleTurfFrames > 0 ? Math.Round((double)_soleTurfSkateFrames / _soleTurfFrames, 3) : 0.0,
             ["pose_audit_frames"] = _auditFrames,
+            ["arm_still_fraction"] = _armFrames > 0 ? Math.Round((double)_armStill / _armFrames, 3) : 0.0,
+            ["arm_forearm_stuck_fraction"] = _armFrames > 0 ? Math.Round((double)_armStuck / _armFrames, 3) : 0.0,
+            ["arm_unison_fraction"] = _armFrames > 0 ? Math.Round((double)_armUnison / _armFrames, 3) : 0.0,
+            ["arm_bad_clips"] = _armBadByClip.OrderByDescending(kv => kv.Value).Take(12)
+                .ToDictionary(kv => kv.Key, kv => (object)$"{kv.Value}/{_armClipFrames.GetValueOrDefault(kv.Key)}"),
             ["pose_hand_in_torso_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[0] / _auditFrames, 4) : 0.0,
             ["pose_leg_clash_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[1] / _auditFrames, 4) : 0.0,
             ["pose_knee_backward_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[2] / _auditFrames, 4) : 0.0,

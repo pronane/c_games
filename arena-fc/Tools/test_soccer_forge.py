@@ -181,6 +181,29 @@ def main():
         # running clips swung the upper arm only behind the body (0 to -50 deg), so the bent forearm stuck out level
         # in front of an elbow pinned at the side.  A runner's upper arm swings forward as well as back, more with
         # pace: forward peak +10 deg or more, range 45+ jogging and 60+ running (world frame).
+        # #758 (owner, 13 Dec: "arms stuck out in front ... a bit too stiff"): the procedural gait loops' elbows close
+        # as the arm comes forward (the forearm sweeps from by the hip to the chest), and the trunk turns and drops
+        for _g in ("soccer_sprint", "soccer_run", "soccer_jog", "soccer_dribble"):
+            glb.sample_clip_curves(_g, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            _A, _FA, _E, _SY, _HR = [], [], [], [], []
+            for i in range(40):
+                w = ev(mt * i / 40)
+                P_ = lambda n: mat4_transform_point(w[ix[n]], (0, 0, 0))
+                sh_, el_, wr_ = P_("LUpperArm"), P_("LForearm"), P_("LHand")
+                _A.append(math.degrees(math.atan2(el_[2] - sh_[2], -(el_[1] - sh_[1]))))
+                _FA.append(math.degrees(math.atan2(wr_[2] - el_[2], -(wr_[1] - el_[1]))))
+                ls_, rs_, lh_, rh_ = P_("LUpperArm"), P_("RUpperArm"), P_("LThigh"), P_("RThigh")
+                _SY.append(math.degrees(math.atan2(rs_[2] - ls_[2], rs_[0] - ls_[0])))
+                _HR.append(math.degrees(math.atan2(rh_[1] - lh_[1], rh_[0] - lh_[0])))
+            _ma, _mf = sum(_A) / len(_A), sum(_FA) / len(_FA)
+            _cov = sum((a_ - _ma) * (f_ - _mf) for a_, f_ in zip(_A, _FA))
+            _sweep = max(_FA) - min(_FA)
+            check("#758 %s: the forearm sweeps with the arm swing (hand by the hip behind, at the chest in front), not held level" % _g,
+                  _cov > 0 and _sweep >= 55, "forearm %+.0f..%+.0f deg" % (max(_FA), min(_FA)))
+            check("#758 %s: shoulders turn 15+ deg and the pelvis drops 4+ deg a stride (not a square, rigid trunk)" % _g,
+                  max(_SY) - min(_SY) >= 15 and max(_HR) - min(_HR) >= 4,
+                  "shoulders %.0f deg, pelvis drop %.1f deg" % (max(_SY) - min(_SY), max(_HR) - min(_HR)))
         # #758 (owner, 13 Dec: "where is the player on the right left leg?"): the sprint kicked the heel up to a
         # track sprinter's 127 deg of knee bend, so from behind the shin vanished.  Every running loop keeps its
         # knee at 116 deg or less, and the sprint still recovers high (105+, it is a sprint).

@@ -39,7 +39,11 @@
     "max_pose_elbow_backward_fraction": 0.002,
     "max_pose_heel_tuck_fraction": 0.002,
     "max_pose_foot_under_turf_fraction": 0.002,
-    "max_pose_head_twist_fraction": 0.002
+    "max_pose_head_twist_fraction": 0.002,
+    "_arm_swing": "#758 (owner, 13 Dec: 'run without their arms moving ... arms stuck out in front'): share of running (3+ m/s) player frames whose arms, over the last 0.7 s, swing under 20 deg (still), swing together (unison, L-R correlation > 0.3) or keep the forearm within a 45 deg arc (stuck out in front). Seed 2026, 13 Dec: forearm stuck 0.359 -> 0.018 with the elbow coupled to the shoulder swing; still 0.014, unison 0.006",
+    "max_arm_forearm_stuck_fraction": 0.08,
+    "max_arm_still_fraction": 0.05,
+    "max_arm_unison_fraction": 0.05
   },
   "performance": {
     "max_sim_step_ms_p95": 4.0,
