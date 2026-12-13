@@ -4074,7 +4074,7 @@ static void shotScript32(int frame, int *state, float *stateT, int *introDemo)
  */
 static void shotScriptBall(int frame, int *state, float *stateT, int *introDemo)
 {
-    static int shot = -1;
+    static int shot = 0;   /* 0..BALL_SHOT_COUNT-1; frame at = 10 + shot * 14 */
     (void)stateT;
     if (frame == 2) {
         newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;

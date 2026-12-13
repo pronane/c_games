@@ -26,7 +26,12 @@ const dir = args.find((arg, i) => !arg.startsWith('--') && i !== offsetAt + 1);
 try {
   if (!dir) throw new Error('usage: publish_sliotar_shot.mjs DIR [--id-offset N]');
   const files = fs.readdirSync(dir).filter((name) => /^preview-\d+\.jpg$/.test(name)).sort();
-  if (files.length === 0) throw new Error(`no preview-NNN.jpg in ${dir}`);
+  if (files.length === 0) {
+    // Not an error: the capture step is what decides whether there is a picture, and a
+    // missing frame is a fact about the run, not a broken publisher.
+    console.log(`::warning title=SLIOTAR_SHOTS::no preview-NNN.jpg in ${dir}`);
+    process.exit(0);
+  }
   const published = [];
   files.forEach((name, index) => {
     const file = path.join(dir, name);

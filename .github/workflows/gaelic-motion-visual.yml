@@ -698,10 +698,20 @@ jobs:
         working-directory: Hurling_3d
         run: |
           mkdir -p build/sliotar-shots
-          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --shot-ball build/sliotar-shots > build/sliotar-shots/ball.log 2>&1 \
-            || echo "::warning::sliotar close-up run failed"
-          grep -E 'MESH sliotar|SHOT sliotar' build/sliotar-shots/ball.log >> build/sliotar-shots/shot.log 2>&1 || echo "::warning::no sliotar shot lines in the log"
-          ls -l build/sliotar-shots || true
+          dir="$PWD/build/sliotar-shots"
+          rc=0
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --shot-ball "$dir" > "$dir/ball.log" 2>&1 || rc=$?
+          # One annotation is the only readable channel off a runner: the artifact host is
+          # a 302 from anywhere this review happens and the raw job log lives in the same
+          # place. So the exit code, the frame count and the tail of the game's log travel
+          # in the check run, and a silent failure is not silent.
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          tail_line=$(tail -c 700 "$dir/ball.log" 2>/dev/null | tr '\n' '~' | tr -s ' ' | cut -c1-600)
+          if [ "$n" -gt 0 ]; then
+            echo "::notice title=SLIOTAR_RUN::exit $rc, $n png, log tail: $tail_line"
+          else
+            echo "::warning title=SLIOTAR_RUN::exit $rc, no shot-*.png in $dir, log tail: $tail_line"
+          fi
       - name: Shrink the shots for the annotation transport
         # A check run accepts about 32 KB of annotations per step, so the frames have to
         # fit: 480 px wide at q6, then smaller and rougher until each JPEG is under 10 KB.
