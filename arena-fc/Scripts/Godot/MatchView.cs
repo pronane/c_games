@@ -307,6 +307,9 @@ public partial class MatchView : Node3D
     /// <summary>Draw the match without stepping it (see --freeze-sim in Boot).</summary>
     public bool FreezeSim;
 
+    private int _netHitsSeen;
+    private bool _netPushing;
+
     public override void _PhysicsProcess(double delta)
     {
         if (!_built) return;
@@ -518,6 +521,20 @@ public partial class MatchView : Node3D
 
     private void PlayEventSounds()
     {
+        // #758: the ball has hit the back netting - bulge it there
+        if (Engine.State.NetHits != _netHitsSeen)
+        {
+            _netHitsSeen = Engine.State.NetHits;
+            var st = Engine.State;
+            GetNodeOrNull<Stadium>("Stadium")?.NetImpactAt(new Vector3(st.NetHitPos.X, st.NetHitPos.Y, st.NetHitPos.Z),
+                new Vector3(st.NetHitVel.X, st.NetHitVel.Y, st.NetHitVel.Z), st.NetGive);
+        }
+        if (Engine.State.NetPush > 0f || _netPushing)
+        {
+            var bp = Engine.State.Ball.Pos;
+            GetNodeOrNull<Stadium>("Stadium")?.NetPush(new Vector3(bp.X, bp.Y, bp.Z), Engine.State.NetPush);
+            _netPushing = Engine.State.NetPush > 0f;
+        }
         var events = Engine.Events;
         if (events.Count == 0) return;
         var newest = events[events.Count - 1];
@@ -541,8 +558,7 @@ public partial class MatchView : Node3D
             {
                 var stadium = GetNodeOrNull<Stadium>("Stadium");
                 stadium?.CelebrateCrowd(5f);
-                var bp = Engine.State.Ball.Pos;
-                stadium?.NetImpact(new Vector3(bp.X, bp.Y, bp.Z), new Vector3(Engine.State.Ball.Vel.X, Engine.State.Ball.Vel.Y, Engine.State.Ball.Vel.Z));
+                // (#758: the net now bulges when the ball actually reaches it - NetHits, below)
                 Pitchside?.OnGoal(evt.Side);
                 // Update commentary context with score.
                 _commentaryCtx.HomeScore = Engine.State.Score[0];
