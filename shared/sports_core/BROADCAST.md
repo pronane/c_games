@@ -120,12 +120,31 @@ Each restart gets its moment, and the moment is a duration, so it is `set_piece.
 `./hurling_3d --shot-setpiece DIR` photographs all six, spaced far enough apart that each
 also leaves before the next one begins.
 
+## Half-time and full-time
+
+The break panel used to be one block of text for 3.5 seconds. A sequence is a schedule, and
+`period_break.c` owns it:
+
+- **Half-time 6 s** (in 0.5, hold 4.5, out 1.0) and **full-time 9 s** (in 0.6, hold 7.4,
+  out 1.0): the result is what a viewer stayed for, so it gets the longer read.
+- Six lines arrive 0.35 s apart - title, home score, away score, headline, cards, and the
+  note ("Second half to come", "Cork win!", "Match drawn") - and a line is never visible
+  before its own start.
+- **The headline is computed**, not typed: "Cork lead by 2 points", "Level at half-time on
+  7 points", "No score yet". Those are asserts in the tests.
+- The sequence clears itself when its time is up, and the permanent full-time summary panel
+  is what remains afterwards for reading the cards and the fouls.
+- Nothing here resumes the match. The whistle and the clock are the game's; this is a
+  picture of the break, drawn over a dimmed pitch.
+
+`./hurling_3d --shot-breaks DIR` photographs a break with only its first line up, the same
+break complete, and the full-time sequence twice.
+
 ## What this does not do
 
 - It does not make the pictures look like broadcast. It chooses shots; whether a shot is
   a good one is a human judgement, and the acceptance on #705 is a human acceptance.
 - It is not a tracker. There is no smoothing, no prediction and no operator leaning on
   a joystick mid-cut; the shots are fixed placements around the ball.
-- It says nothing about half-time and full-time sequences. Those are the last open piece
-  of #705, and this file and its modules are deliberately only cuts, replay, the cards
-  that name people and the set-piece caption.
+- It says nothing about the commentary, the scorebug or the crowd. Those predate #705 and
+  are the game's, not this presentation layer's.
