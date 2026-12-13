@@ -3606,5 +3606,35 @@ Section("#758 ball carries on into the net after a goal (owner, 12 Dec: 'the bal
     }
 }
 
+Section("#758 dribble touch prediction (owner, 13 Dec: ball and legs out of sync on the dribble)");
+{
+    // BallState.TouchIn lets the view reach a boot to the ball before the touch: it must say when the touch comes
+    var e = new MatchEngine(new MatchOptions { Seed = 2026 });
+    var S = e.State;
+    int checkedN = 0, good = 0; float worst = 0f;
+    int predOwner = -1; float predAt = -1f; float clock = 0f; int lastTouches = e.DribbleTouches;
+    for (int t = 0; t < 60 * 90; t++)
+    {
+        e.Step(1f / 60f, PlayerCommand.None);
+        clock += 1f / 60f;
+        var b = S.Ball;
+        if (e.DribbleTouches != lastTouches)
+        {
+            if (predOwner == b.Owner && predAt > 0f)
+            {
+                checkedN++; float err = MathF.Abs(clock - predAt); worst = MathF.Max(worst, err);
+                if (err <= 2.5f / 60f) good++;
+            }
+            predOwner = -1; predAt = -1f; lastTouches = e.DribbleTouches;
+        }
+        if (b.Owner >= 0 && b.TouchIn > .1f && b.TouchIn < .3f && predOwner < 0)
+        { predOwner = b.Owner; predAt = clock + b.TouchIn; }
+        if (b.Owner < 0) { predOwner = -1; predAt = -1f; }
+    }
+    Check("#758 dribble: touches to check", checkedN >= 20, $"{checkedN}");
+    Check("#758 dribble: TouchIn predicts the touch to within 2.5 ticks (most of the time; direction changes move it)",
+          checkedN > 0 && good >= .8f * checkedN, $"{good}/{checkedN}, worst {worst:F3} s");
+}
+
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

@@ -158,6 +158,9 @@ public sealed class GameplayReport
     private int _pickups, _pickupsOnBoot;
     /// <summary>A running player collected a loose ball: was the drawn ball at his boot on the frame before?</summary>
     public void Pickup(bool onBoot) { _pickups++; if (onBoot) _pickupsOnBoot++; }
+    /// <summary>#758: a dribble touch, with the gap (m) between the drawn ball and the nearer boot.</summary>
+    public void DribbleTouch(float gap) => _dribbleGaps.Add(gap);
+    private readonly List<float> _dribbleGaps = new();
 
     public void Write(MatchEngine engine, CharacterRig[] rigs, ArenaFC.Core.Animation.AnimationMetrics metrics)
     {
@@ -219,6 +222,9 @@ public sealed class GameplayReport
             ["pickup_boot_contact_fraction"] = _pickups > 0 ? Math.Round((double)_pickupsOnBoot / _pickups, 3) : 1.0,
             ["turf_skim_fraction"] = _soleTurfFrames > 0 ? Math.Round((double)_soleTurfSkateFrames / _soleTurfFrames, 3) : 0.0,
             ["pose_audit_frames"] = _auditFrames,
+            ["dribble_touches"] = _dribbleGaps.Count,
+            ["dribble_touch_contact_fraction"] = _dribbleGaps.Count > 0 ? Math.Round((double)_dribbleGaps.Count(g => g < .05f) / _dribbleGaps.Count, 3) : 0.0,
+            ["dribble_touch_gap_median_m"] = _dribbleGaps.Count > 0 ? Math.Round(_dribbleGaps.OrderBy(g => g).ElementAt(_dribbleGaps.Count / 2), 3) : 0.0,
             ["arm_still_fraction"] = _armFrames > 0 ? Math.Round((double)_armStill / _armFrames, 3) : 0.0,
             ["arm_forearm_stuck_fraction"] = _armFrames > 0 ? Math.Round((double)_armStuck / _armFrames, 3) : 0.0,
             ["arm_unison_fraction"] = _armFrames > 0 ? Math.Round((double)_armUnison / _armFrames, 3) : 0.0,

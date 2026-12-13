@@ -307,6 +307,7 @@ public partial class MatchView : Node3D
     /// <summary>Draw the match without stepping it (see --freeze-sim in Boot).</summary>
     public bool FreezeSim;
 
+    private float _qaPrevSince;
     private int _netHitsSeen;
     private bool _netPushing;
 
@@ -696,6 +697,7 @@ public partial class MatchView : Node3D
     private Vector3 StrikeBlend(BallState b, Vector3 drawn)
     {
         if (!b.HasPending && b.Owner < 0) return PickupBlend(b, drawn);
+        if (!b.HasPending && b.Owner >= 0) return DribbleBlend(b, drawn);
         if (!b.HasPending || b.PendingFrom < 0 || b.PendingFrom >= Rigs.Length || (b.PendingKind != 1 && b.PendingKind != 2)) return drawn;
         // (the weight of the last blend stays set through the touch frame, which StrikeBlend no longer sees as pending)
         var actor = Engine.State.Players[b.PendingFrom];
@@ -718,6 +720,31 @@ public partial class MatchView : Node3D
     /// <summary>The simulation hands a loose ball over ~1 m from the body, 0.5-0.8 m from the boots: a pickup may draw it
     /// further than a kick (it is rolling into the stride anyway), and the take then pushes it on to the carry spot.</summary>
     public const float MaxPickupPull = .7f;
+
+    /// <summary>#758 (owner 13 Dec: "not fully convinced on the ball and leg movement in sync"): the simulation plays
+    /// a dribble touch when the rolling ball is back at the striking foot (BallState.TouchIn says when), without
+    /// knowing where the animated boots are - a boot was on the ball at 18-36% of touches (median gap 13-24 cm).  Over
+    /// the last DribbleReachTime the free leg reaches for where the ball will be, and around the touch the drawn ball
+    /// meets the boot (at most DribblePull), so every touch is a foot playing the ball.</summary>
+    public const float DribbleReachTime = .28f, DribbleAfterTime = .08f, DribblePull = .22f;
+
+    private Vector3 DribbleBlend(BallState b, Vector3 drawn)
+    {
+        int o = b.Owner;
+        if (o >= Rigs.Length || b.TouchIn < 0f || Rigs[o].Soccer is not { } sr) return drawn;
+        var p = Engine.State.Players[o];
+        float pre = b.TouchIn < DribbleReachTime ? 1f - b.TouchIn / DribbleReachTime : 0f;
+        float post = b.SinceTouch < DribbleAfterTime ? 1f - b.SinceTouch / DribbleAfterTime : 0f;
+        float w = Mathf.Max(pre * pre * (3f - 2f * pre), post);
+        if (w <= 0f) return drawn;
+        // where the ball will be at the touch: his spot then, TouchLead along his run
+        var dir = Mx.Flat(p.Vel); dir = dir.LengthSquared() > .01f ? Mx.Norm(dir) : Mx.Norm(Mx.Flat(p.Facing));
+        var at = p.Pos + p.Vel * Math.Max(0f, b.TouchIn) + dir * b.TouchLead;
+        sr.SetFootReach(pre > post ? new Vector3(at.X, .11f, at.Z) : drawn, w);
+        float pull = Mathf.Max(b.TouchIn < .08f ? 1f - b.TouchIn / .08f : 0f, post);
+        if (pull <= 0f || !BootContact(o, drawn, out var contact, DribblePull)) return drawn;
+        return drawn.Lerp(contact, pull);
+    }
 
     private Vector3 PickupBlend(BallState b, Vector3 drawn)
     {
@@ -859,6 +886,20 @@ public partial class MatchView : Node3D
                 }
                 _gameplay.Pickup(Mathf.Min(Seg2(_qaPrevDrawn, plh, plt), Seg2(_qaPrevDrawn, prh, prt)) - .11f < .03f);
             }
+            // #758 (owner 13 Dec: "not fully convinced on the ball and leg movement in sync"): each dribble touch
+            // (the carry's touch clock restarting while he runs with it) - is a boot on the ball when it is played?
+            bool touchNow = b.Owner >= 0 && b.Owner == _qaPrevOwner && b.SinceTouch + .05f < _qaPrevSince
+                            && b.Owner < Rigs.Length && Mx.Flat(Engine.State.Players[b.Owner].Vel).Length() > 1.5f;
+            if (touchNow && Rigs[b.Owner].Soccer is { } dr && dr.BootSegments(out var dlh, out var dlt, out var drh, out var drt))
+            {
+                static float Seg3(Vector3 p, Vector3 a, Vector3 c)
+                {
+                    var ab = c - a; float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(1e-6f, ab.LengthSquared()), 0f, 1f);
+                    return (p - (a + ab * t)).Length();
+                }
+                _gameplay.DribbleTouch(Mathf.Max(0f, Mathf.Min(Seg3(_ballDrawn, dlh, dlt), Seg3(_ballDrawn, drh, drt)) - .11f));
+            }
+            _qaPrevSince = b.SinceTouch;
             _qaPrevOwner = b.Owner; _qaPrevDrawn = _ballDrawn;
         }
         float shadowHeight = Math.Clamp(b.Pos.Y, 0f, 8f);

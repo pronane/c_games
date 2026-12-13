@@ -210,6 +210,12 @@ public sealed class BallState
     /// <summary>While carried, where the ball really is in its touch cycle (drawn by the
     /// view). Pos holds the carrier's close-control spot for the rest of the simulation.</summary>
     public Vector3 CarryPos;
+    /// <summary>#758 (owner 13 Dec: ball and legs out of sync on the dribble): seconds until the carrier's next
+    /// touch and where the ball will be then (relative to him, along his run), or -1 when no touch is coming (held,
+    /// not carried, or a client that has not simulated it).  The view reaches a boot to the ball for it.  Not
+    /// networked.</summary>
+    public float TouchIn = -1f;
+    public float TouchLead;
     /// <summary>Carry touch cycle: the ball's lead ahead of the carrier at the last touch
     /// (m) and how much faster than him it left his foot (m/s).</summary>
     public float CarryLead, CarryGap;
@@ -3858,6 +3864,7 @@ public sealed partial class MatchEngine
             b.CarryGap = 0f; b.SinceTouch = 0f;
             lead = b.CarryLead;
             relVel = Vector3.Zero;
+            b.TouchIn = -1f;
         }
         else
         {
@@ -3889,6 +3896,14 @@ public sealed partial class MatchEngine
                 DribbleTouches++;
             }
             relVel = dir * gNow;
+            // when the ball, rolling ahead and slowing, is back at the striking foot: the later root of
+            // lead(t) = touchAt (or now, if it is already there)
+            {
+                float c = b.CarryLead - touchAt, disc = b.CarryGap * b.CarryGap + 2f * decel * c;
+                float tTouch = decel > 1e-4f && disc >= 0f ? (b.CarryGap + MathF.Sqrt(disc)) / decel : 9f;
+                b.TouchIn = MathF.Max(0f, tTouch - b.SinceTouch);
+                b.TouchLead = touchAt;
+            }
             if (RecordDribbleSamples && planar > 5.5f) SprintCarryDistances.Add(Mx.FlatDist(b.CarryPos, owner.Pos));
             // Lost it: a heavy touch ran too far, or an opponent got to the ball first.
             if (lead > 4.2f) { PlaceCarried(owner, dir, lead, relVel); LoseCarry(owner); return; }
@@ -3960,6 +3975,7 @@ public sealed partial class MatchEngine
     private void LoseCarry(PlayerState owner)
     {
         var b = State.Ball;
+        b.TouchIn = -1f;
         b.Owner = -1;
         b.Pos = b.CarryPos;
         b.Vel = b.CarryVel;
