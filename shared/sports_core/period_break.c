@@ -3,8 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PB_BEAT_GAP 0.35f
-#define PB_BEAT_FADE 0.35f
+/* The fade is shorter than the gap between lines, so each line finishes arriving before
+   the next one starts: a viewer reads one thing at a time instead of watching a paragraph
+   materialise. */
+#define PB_BEAT_GAP 0.40f
+#define PB_BEAT_FADE 0.20f
 
 static void pb_copy(char *dst, size_t size, const char *src)
 {

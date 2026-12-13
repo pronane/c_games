@@ -4819,7 +4819,7 @@ static void shotScriptBreaks(int frame, int *state, float *stateT, int *introDem
 {
     /* t = 0.6 s: the first line is fully in and the second has not started, which is the
        frame that proves the sequence arrives rather than appearing all at once. */
-    static const int shotAt[4] = { 46, 140, 436, 560 };
+    static const int shotAt[4] = { 34, 140, 424, 560 };
     static int shot;
     (void)stateT;
     if (frame == 2) {
