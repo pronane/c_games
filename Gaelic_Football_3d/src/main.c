@@ -12,6 +12,7 @@
 #include "ball_physics.h"
 #include "sports_contracts.h"
 #include "broadcast_director.h"
+#include "lower_third.h"
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
@@ -3852,13 +3853,81 @@ static void drawControls(int sw, int sh)
     DrawText("Press F1 / Back / Esc to close", x + w - 300, y + h - 26, 16, GRAY);
 }
 
+/* ---- lower-thirds (#695) --------------------------------------------------------
+ * A broadcast names people. The envelope and the text buffers are in
+ * shared/sports_core/lower_third.c with their own tests; this decides whose name and
+ * what the card says, and draws it. The scorer of a score is the last player who
+ * released the ball - event_team is the kick-out side, as the commentary knows -
+ * while a card names the player the referee is holding it up to. */
+static LtCard lowerThird;
+static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
+
+static void lowerThirdEvent(GameEvent ev)
+{
+    int team = -1, player = -1;
+    const char *what = NULL;
+    int t = game.event_team >= 0 ? game.event_team : 0;
+    int kt = game.last_release_team >= 0 ? game.last_release_team : t, kp = game.last_release_player;
+    switch (ev) {
+    case GAME_EVENT_GOAL:            team = kt; player = kp; what = "GOAL"; break;
+    case GAME_EVENT_TWO_POINT:       team = kt; player = kp; what = "TWO POINTS - OUTSIDE THE ARC"; break;
+    case GAME_EVENT_POINT:           team = kt; player = kp; what = "POINT"; break;
+    case GAME_EVENT_YELLOW_CARD:     team = game.card_team; player = game.card_player; what = "YELLOW CARD"; break;
+    case GAME_EVENT_BLACK_CARD:      team = game.card_team; player = game.card_player; what = "BLACK CARD - SIN BIN"; break;
+    case GAME_EVENT_BLACK_PENALTY:   team = game.card_team; player = game.card_player; what = "BLACK CARD + PENALTY"; break;
+    case GAME_EVENT_RED_CARD:        team = game.card_team; player = game.card_player; what = "RED CARD"; break;
+    case GAME_EVENT_SECOND_YELLOW:   team = game.card_team; player = game.card_player; what = "SECOND YELLOW - OFF"; break;
+    case GAME_EVENT_SUBSTITUTION:    team = game.event_team; player = game.ball_player; what = "SUBSTITUTION"; break;
+    case GAME_EVENT_BLOOD_SUB:       team = game.event_team; player = game.ball_player; what = "BLOOD SUB"; break;
+    default: return;
+    }
+    if (team < 0 || team >= GAME_TEAM_COUNT) return;
+    char title[LT_TITLE_MAX], subtitle[LT_SUBTITLE_MAX], footer[LT_FOOTER_MAX];
+    if (player >= 0 && player < GAME_TEAM_SIZE)
+        snprintf(title, sizeof title, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+    else
+        snprintf(title, sizeof title, "%s", game_team_name(team));
+    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, game_team_name(team));
+    snprintf(footer, sizeof footer, "%d-%02d (%d)", game.team_goals[team], game.team_points[team],
+             game.team_goals[team] * 3 + game.team_points[team]);
+    int accent = team == game.home_team ? 0 : team == game.away_team ? 1 : 2;
+    lt_show(&lowerThird, LT_KIND_EVENT, title, subtitle, footer, accent);
+    TraceLog(LOG_INFO, "LOWER title=\"%s\" sub=\"%s\" shown=%u", title, subtitle, lowerThird.shown);
+}
+
+static void drawLowerThird(int sw, int sh)
+{
+    (void)sw;
+    if (!lt_visible(&lowerThird)) return;
+    float e = Clamp(lt_envelope(&lowerThird), 0.0f, 1.0f);
+    float slide = 1.0f - (1.0f - e) * (1.0f - e);          /* ease out of the slide */
+    const int w = 470, h = 84;
+    int x = (int)Lerp(-(float)w - 24.0f, 24.0f, slide);
+    int y = sh - h - 96;
+    Color accent = lowerThird.accent == 1 ? COUNTY_COLORS[game.away_team].primary :
+                   lowerThird.accent == 0 ? COUNTY_COLORS[game.home_team].primary :
+                                           (Color){ 200, 205, 215, 255 };
+    DrawRectangle(x, y, w, h, (Color){ 8, 12, 20, 228 });
+    DrawRectangle(x, y, 6, h, accent);
+    DrawRectangleLines(x, y, w, h, (Color){ 120, 140, 180, 165 });
+    DrawText(lowerThird.title, x + 18, y + 10, 28, RAYWHITE);
+    DrawText(lowerThird.subtitle, x + 18, y + 46, 18, (Color){ 236, 226, 176, 255 });
+    if (lowerThird.footer[0]) {
+        int fw = MeasureText(lowerThird.footer, 16);
+        DrawText(lowerThird.footer, x + w - fw - 16, y + 12, 16, (Color){ 190, 205, 225, 235 });
+    }
+}
+
 static void drawCommentary(int sw, int sh)
 {
     (void)sw;
+    /* A lower-third owns the bottom-left corner. Rather than print one over the other,
+       the captions step above the card while it is up. */
+    int bottom = sh - 120 - (lt_visible(&lowerThird) ? 96 : 0);
     for (int i = 0; i < COMM_LINES; i++) {
         if (commAge[i] > 7.0f || !commLine[i][0]) continue;
         float a = Clamp(7.0f - commAge[i], 0, 1) * (i == 0 ? 1.0f : 0.7f);
-        int y = sh - 120 - i * 26;
+        int y = bottom - i * 26;
         int w = MeasureText(commLine[i], 19);
         DrawRectangle(12, y - 3, w + 16, 25, Fade(BLACK, 0.55f * a));
         DrawText(commLine[i], 20, y, 19, Fade(i == 0 ? RAYWHITE : LIGHTGRAY, a));
@@ -4197,6 +4266,7 @@ static void drawHUD(int sw, int sh)
         DrawText(ft, cx + cw / 2 - MeasureText(ft, 17) / 2, cy + 136, 17, LIGHTGRAY);
     }
     drawCommentary(sw, sh);
+    drawLowerThird(sw, sh);
     drawTacticalRadar(sw, sh);
     {
         static const char *PASS_MODES[3] = { "Assist", "Semi", "Manual" };
@@ -4679,6 +4749,7 @@ static const char *teamName(int t) { return game_team_name(t == 0 ? game.home_te
 static void onGameEvent(GameEvent ev)
 {
     directorEvent(ev);
+    if (!training) lowerThirdEvent(ev);
     if (training) {
         if (ev == GAME_EVENT_POINT) trainPoints++, trainShots++;
         else if (ev == GAME_EVENT_TWO_POINT) trainPoints += 2, trainShots++;
@@ -5448,6 +5519,103 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
         }
     }
     if (frame > at[DIRECTOR_SHOT_COUNT - 1] + 40) { CloseWindow(); exit(0); }
+}
+
+#define LOWER_SHOT_COUNT 4
+
+/* ---- --shot-lower: the lower-third cards ----------------------------------------- *
+ *
+ * Two frames of one card (mid-slide and settled) and two more events: a yellow card
+ * after the goal card has gone, and a substitution fired *while* the yellow card is
+ * still on screen - the takeover is a rule of the module, so it gets a picture rather
+ * than a sentence in a commit message.
+ */
+static int lowerShotMode;
+static const char *lowerShotDir;
+static void lowerShotTake(int idx)
+{
+    char path[64];
+    snprintf(path, sizeof path, "shot-%03d.png", idx);
+    TakeScreenshot(path);
+    TraceLog(LOG_INFO, "LOWER shot %s title=\"%s\" sub=\"%s\" env=%.2f shown=%u interrupted=%u",
+              path, lowerThird.title, lowerThird.subtitle, lt_envelope(&lowerThird),
+              lowerThird.shown, lowerThird.interrupted);
+}
+static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo)
+{
+    /* The cards and the shots are timed against the module's own envelope, not against
+       frame numbers: under software GL the renderer does not run at sixty frames a
+       second, and a card whose evidence depends on the frame rate is not evidence. */
+    static int phase, wait;
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 0;
+        game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+        MakeDirectory(lowerShotDir);
+        if (!ChangeDirectory(lowerShotDir))
+            TraceLog(LOG_WARNING, "LOWER cannot enter %s, frames go beside the binary", lowerShotDir);
+        TraceLog(LOG_INFO, "LOWER shots -> %s", GetWorkingDirectory());
+        phase = 0; wait = 0;
+    }
+    /* Hold the scene: the tick moves the carrier, and a card is evidence either way,
+       but a stable frame makes the two shots of one card comparable. Positions go into
+       simPrevGame as well, because that is what the renderer interpolates from. */
+    game.sim_paused = 1;
+    game.ball_team = 0; game.ball_player = 9;
+    game.last_release_team = 0; game.last_release_player = 9;
+    /* At midfield, because the capture camera is the broadcast side view and it looks
+       at the middle of the pitch: play at the goal line would be off the bottom of the
+       frame and the card would hang over empty grass. */
+    game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f; game.ball.height = BALL_R;
+    game.ball.in_flight = 0;
+    game.players[0][9].x = game.ball.x - 0.5f; game.players[0][9].z = game.ball.z;
+    simPrevGame.players[0][9].x = game.players[0][9].x; simPrevGame.players[0][9].z = game.players[0][9].z;
+    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+        for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
+            if (team == 0 && slot == 9) continue;
+            simPrevGame.players[team][slot].x = game.players[team][slot].x;
+            simPrevGame.players[team][slot].z = game.players[team][slot].z;
+        }
+    simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
+    simPrevGame.ball.height = game.ball.height;
+    game.card_team = 1; game.card_player = 4;
+    game.event_team = 0;
+    switch (phase) {
+    case 0:                        /* the goal card */
+        if (++wait >= 12) {
+            TraceLog(LOG_INFO, "LOWER fire event=%s", bc_event_name(directorKind(GAME_EVENT_GOAL)));
+            onGameEvent(GAME_EVENT_GOAL); phase = 1; wait = 0;
+        }
+        break;
+    case 1:                        /* shot 0: mid-slide, leaving the left edge */
+        if (lt_envelope(&lowerThird) >= 0.45f) { lowerShotTake(0); phase = 2; wait = 0; }
+        break;
+    case 2:                        /* shot 1: the same card settled */
+        if (lt_envelope(&lowerThird) >= 1.0f && ++wait >= 6) { lowerShotTake(1); phase = 3; wait = 0; }
+        break;
+    case 3:                        /* a yellow card, once the goal card has gone */
+        if (!lt_visible(&lowerThird) && ++wait >= 20) {
+            TraceLog(LOG_INFO, "LOWER fire event=%s", bc_event_name(directorKind(GAME_EVENT_YELLOW_CARD)));
+            onGameEvent(GAME_EVENT_YELLOW_CARD); phase = 4; wait = 0;
+        }
+        break;
+    case 4:                        /* shot 2: the yellow card settled */
+        if (lt_envelope(&lowerThird) >= 1.0f && ++wait >= 6) { lowerShotTake(2); phase = 5; wait = 0; }
+        break;
+    case 5:                        /* the takeover: a substitution while the yellow is up */
+        if (lt_visible(&lowerThird) && ++wait >= 2) {
+            TraceLog(LOG_INFO, "LOWER fire event=%s", bc_event_name(directorKind(GAME_EVENT_SUBSTITUTION)));
+            onGameEvent(GAME_EVENT_SUBSTITUTION); phase = 6; wait = 0;
+        }
+        break;
+    case 6:                        /* shot 3: the replacement card, still arriving */
+        if (lt_envelope(&lowerThird) >= 0.35f || ++wait >= 10) { lowerShotTake(3); phase = 7; wait = 0; }
+        break;
+    default:
+        if (++wait >= 20) { CloseWindow(); exit(0); }
+        break;
+    }
 }
 
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
@@ -6655,6 +6823,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--no-intro") == 0) skipIntro = 1;
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
         else if (strcmp(argv[i], "--shot-director") == 0 && i + 1 < argc) { directorShotDir = argv[++i]; directorShotMode = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--shot-lower") == 0 && i + 1 < argc) { lowerShotDir = argv[++i]; lowerShotMode = 1; skipIntro = 1; }
     }
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
@@ -6842,10 +7011,11 @@ int main(int argc, char **argv)
     if (state == ST_PLAY) introDemo = 0;
     if (bench) { demo = 1; camMode = 0; }
     bc_director_init(&director);
+    lt_init(&lowerThird);
     /* A capture script owns the camera; so does a player playing a match. An AI-vs-AI
        match is watched rather than played, so it gets direction by default - F8 turns
        it off. */
-    directorLock = shots || shots31 || shots34 || shotsMotion || directorShotMode || recordPath;
+    directorLock = shots || shots31 || shots34 || shotsMotion || directorShotMode || lowerShotMode || recordPath;
     directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     const int benchEvidence = bench && getenv("GF_BENCH_EVIDENCE") != NULL;
@@ -6873,6 +7043,7 @@ int main(int argc, char **argv)
         stateT += dt;
         padUpdate();
         if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
+        if (lowerShotMode) shotScriptLower(frame, &state, &stateT, &introDemo);
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
@@ -7417,6 +7588,7 @@ int main(int argc, char **argv)
         /* The director's holds run out on the frame clock whether or not it owns the
            camera this frame; this is the frame tick of the same call the events use. */
         directorShot = bc_director_update(&director, BC_EVENT_NONE, dt, directorAllowCut());
+        lt_update(&lowerThird, dt);
 
         const char *shot = NULL;
         if (state == ST_INTRO) shot = introCamera(stateT, dt);

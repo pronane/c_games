@@ -81,6 +81,13 @@ Direction is on by default for an AI-vs-AI (`--demo`) match and off in a played 
 card, a high catch and a point through the same `onGameEvent` call the match uses, and
 CI checks the log for each cut by name.
 
+The cards name the people: a scorer (the last player who released the ball, because
+`event_team` is the kick-out side), a player booked - the sin bin card says so - and a
+substitution. A two-pointer from outside the arc gets its own card.
+`./gaelic_football --shot-lower DIR` photographs a card mid-slide, the same card
+settled, a yellow card, and a substitution fired while the yellow card is still on
+screen: the takeover is a rule of `lower_third.c`, so it gets a picture.
+
 ## Instant replay
 
 The ring buffer records the last 210 frames of match state; what a viewer reads is the
