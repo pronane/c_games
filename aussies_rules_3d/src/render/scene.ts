@@ -14,10 +14,15 @@ export interface World {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  fill: THREE.DirectionalLight;
+  skyMaterial: THREE.ShaderMaterial;
   stadium: THREE.Group;
   screens: { mesh: THREE.Mesh; texture: THREE.CanvasTexture; canvas: HTMLCanvasElement }[];
   led: LedBoards;
   post: PostStack | null;
+  timeOfDay: TimeOfDay;
+  setTimeOfDay(preset: TimeOfDay): void;
   update(dt: number, ball: { x: number; y: number; z: number }): void;
 }
 
@@ -37,36 +42,80 @@ export interface LedBoards {
   clock: string;
 }
 
-export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+export type TimeOfDay = 'midday' | 'golden' | 'overcast' | 'dusk';
+
+export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, {
+  sunDir: [number, number, number];
+  sunIntensity: number;
+  sunColor: number;
+  hemiSky: number; hemiGround: number; hemiIntensity: number;
+  fillIntensity: number;
+  skyTop: number; skyHorizon: number; skyBottom: number;
+  fogNear: number; fogFar: number; fogColor: number;
+  exposure: number;
+}> = {
+  midday: {
+    sunDir: [0.45, 0.68, -0.55], sunIntensity: 2.6, sunColor: 0xfff2dd,
+    hemiSky: 0xbcd8f2, hemiGround: 0x2e4d2c, hemiIntensity: 0.85, fillIntensity: 0.55,
+    skyTop: 0x2a5aa0, skyHorizon: 0xbcd3e8, skyBottom: 0xd8e2ea,
+    fogNear: 320, fogFar: 880, fogColor: 0xbcd3e8, exposure: 1.02,
+  },
+  golden: {
+    sunDir: [0.72, 0.38, -0.32], sunIntensity: 2.1, sunColor: 0xffd8a0,
+    hemiSky: 0xffcdb2, hemiGround: 0x4a2e1a, hemiIntensity: 0.75, fillIntensity: 0.42,
+    skyTop: 0x3a5aa0, skyHorizon: 0xffc88a, skyBottom: 0xffe4c9,
+    fogNear: 280, fogFar: 780, fogColor: 0xe8c9a8, exposure: 1.08,
+  },
+  overcast: {
+    sunDir: [0.30, 0.72, -0.42], sunIntensity: 1.3, sunColor: 0xe8e8e8,
+    hemiSky: 0xc8d3e0, hemiGround: 0x2e3a3a, hemiIntensity: 0.95, fillIntensity: 0.35,
+    skyTop: 0x6a7a8a, skyHorizon: 0xb8c4d0, skyBottom: 0xd0d8e0,
+    fogNear: 220, fogFar: 680, fogColor: 0xb8c4d0, exposure: 0.96,
+  },
+  dusk: {
+    sunDir: [0.82, 0.22, -0.18], sunIntensity: 1.7, sunColor: 0xff7a3a,
+    hemiSky: 0x8a6a9a, hemiGround: 0x1a1a2e, hemiIntensity: 0.60, fillIntensity: 0.25,
+    skyTop: 0x1a2a4a, skyHorizon: 0xff7a4a, skyBottom: 0x2a1a3a,
+    fogNear: 260, fogFar: 720, fogColor: 0x6a4a5a, exposure: 1.05,
+  },
+};
+
+export function parseTimeOfDay(v: string | null | undefined): TimeOfDay {
+  return v === 'golden' || v === 'overcast' || v === 'dusk' ? v : 'midday';
+}
+
+export function createRenderer(canvas: HTMLCanvasElement, tier: 'ultra' | 'high' | 'performance' = 'high'): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  const caps = tier === 'ultra' ? 2.0 : tier === 'performance' ? 1.0 : 1.75;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, caps));
   const viewport = initialViewport(window.innerWidth, window.innerHeight);
   renderer.setSize(viewport.width, viewport.height);
-  renderer.shadowMap.enabled = true;
-  // PCFSoftShadowMap was removed in three r187 and silently became PCFShadowMap.
+  const shadows = tier !== 'performance';
+  renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = TIME_OF_DAY_PRESETS.midday.exposure;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   return renderer;
 }
 
 // --------------------------------------------------------------------- sky
 
-function makeSky(scene: THREE.Scene): void {
+function makeSky(scene: THREE.Scene, preset: TimeOfDay = 'midday'): THREE.ShaderMaterial {
+  const p = TIME_OF_DAY_PRESETS[preset];
   const geo = new THREE.SphereGeometry(900, 32, 18);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x2a5aa0) },
-      horizonColor: { value: new THREE.Color(0xbcd3e8) },
-      bottomColor: { value: new THREE.Color(0xd8e2ea) },
-      sunDir: { value: new THREE.Vector3(0.45, 0.55, -0.55).normalize() },
+      topColor: { value: new THREE.Color(p.skyTop) },
+      horizonColor: { value: new THREE.Color(p.skyHorizon) },
+      bottomColor: { value: new THREE.Color(p.skyBottom) },
+      sunDir: { value: new THREE.Vector3(...p.sunDir).normalize() },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -93,9 +142,12 @@ function makeSky(scene: THREE.Scene): void {
     `,
   });
   const sky = new THREE.Mesh(geo, mat);
+  sky.name = '__sky';
   sky.frustumCulled = false;
+  (sky as any).userData.skyMaterial = mat;
   scene.add(sky);
-  scene.fog = new THREE.Fog(0xbcd3e8, 320, 880);
+  scene.fog = new THREE.Fog(p.fogColor, p.fogNear, p.fogFar);
+  return mat;
 }
 
 // -------------------------------------------------------------------- grass
@@ -142,6 +194,40 @@ export function makeGrassTexture(): THREE.CanvasTexture {
     const y = Math.random() * H;
     g.fillStyle = `rgba(${Math.random() > 0.5 ? '255,255,255' : '0,0,0'},0.03)`;
     g.fillRect(x, y, 26, 3);
+  }
+  // wear: high-traffic patches — centre, goal squares, and the corridor between goals.
+  // Boot wear desaturates and slightly darkens grass; painted as translucent brown overlays.
+  const wearPatches: { x: number; z: number; rx: number; rz: number; alpha: number }[] = [
+    { x: 0, z: 0, rx: 18, rz: 18, alpha: 0.10 }, // centre bounce
+    { x: 0, z: 0, rx: 42, rz: 14, alpha: 0.06 }, // centre corridor (east-west)
+    { x: FIELD.goalLineX - 4, z: 0, rx: 16, rz: 12, alpha: 0.12 }, // goal squares
+    { x: -FIELD.goalLineX + 4, z: 0, rx: 16, rz: 12, alpha: 0.12 },
+    { x: FIELD.goalLineX * 0.55, z: 0, rx: 28, rz: 9, alpha: 0.07 },
+    { x: -FIELD.goalLineX * 0.55, z: 0, rx: 28, rz: 9, alpha: 0.07 },
+  ];
+  for (const patch of wearPatches) {
+    const cxp = mx(patch.x); const czp = my(patch.z);
+    const rxp = patch.rx * px; const rzp = patch.rz * py;
+    const grad = g.createRadialGradient(cxp, czp, 0, cxp, czp, Math.max(rxp, rzp));
+    grad.addColorStop(0, `rgba(60, 52, 24, ${patch.alpha})`);
+    grad.addColorStop(0.6, `rgba(70, 58, 30, ${patch.alpha * 0.55})`);
+    grad.addColorStop(1, 'rgba(70,58,30,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.ellipse(cxp, czp, rxp, rzp, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // micro streaks along play direction for close-camera readability
+  g.strokeStyle = 'rgba(0,0,0,0.04)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 260; i++) {
+    const x = (Math.random() - 0.5) * FIELD.boundaryA * 1.6;
+    const z = (Math.random() - 0.5) * FIELD.boundaryB * 1.4;
+    const len = 12 + Math.random() * 28;
+    g.beginPath();
+    g.moveTo(mx(x), my(z));
+    g.lineTo(mx(x + len * 0.12), my(z + (Math.random() - 0.5) * 2));
+    g.stroke();
   }
 
   // ---- markings (white) ----
@@ -217,19 +303,35 @@ export function makeGrassTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function makeGrass(scene: THREE.Scene): void {
+function makeGrassRoughnessTexture(): THREE.CanvasTexture {
+  const W = 1024, H = 880;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#a0a0a0'; g.fillRect(0,0,W,H);
+  // variation stripes mirror diffuse
+  for (let i=0;i<22;i++){ g.fillStyle = i%2===0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'; g.fillRect((i*W)/22,0,W/22+1,H); }
+  // wear is slightly smoother (lower roughness)
+  for(let i=0;i<800;i++){ const x=Math.random()*W, y=Math.random()*H; g.fillStyle=`rgba(0,0,0,${0.02+Math.random()*0.03})`; g.fillRect(x,y,18,2); }
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.NoColorSpace; tex.wrapS=tex.wrapT=THREE.RepeatWrapping; return tex;
+}
+
+function makeGrass(scene: THREE.Scene): THREE.Mesh {
   const tex = makeGrassTexture();
+  const roughMap = makeGrassRoughnessTexture();
   const size = 2 * (FIELD.boundaryA + 6);
-  const geo = new THREE.PlaneGeometry(size, 2 * (FIELD.boundaryB + 6));
+  const geo = new THREE.PlaneGeometry(size, 2 * (FIELD.boundaryB + 6), 1, 1);
   const mat = new THREE.MeshStandardMaterial({
     map: tex,
-    roughness: 0.92,
+    roughnessMap: roughMap,
+    roughness: 0.88,
     metalness: 0.0,
   });
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = '__grass';
   mesh.rotation.x = -Math.PI / 2;
   mesh.receiveShadow = true;
   scene.add(mesh);
+  return mesh;
 }
 
 // ------------------------------------------------------------------- crowd
@@ -426,8 +528,15 @@ function makeLedBoards(scene: THREE.Scene): LedBoards {
 
 // -------------------------------------------------------------------- world
 
-export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
-  const renderer = createRenderer(canvas);
+export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ultra'|'high'|'performance', timeOfDay?: TimeOfDay }): Promise<World> {
+  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const tierHint = (opts?.tier ?? (urlParams?.get('lod') as 'ultra'|'high'|'performance'|null)) as 'ultra'|'high'|'performance'|null;
+  const tier: 'ultra'|'high'|'performance' = tierHint === 'performance' ? 'performance' : tierHint === 'ultra' ? 'ultra' : 'high';
+  const tod = parseTimeOfDay(opts?.timeOfDay ?? urlParams?.get('tod') ?? urlParams?.get('timeOfDay') ?? 'midday');
+  const preset = TIME_OF_DAY_PRESETS[tod];
+
+  const renderer = createRenderer(canvas, tier);
+  renderer.toneMappingExposure = preset.exposure;
   // Image-based lighting from a generated room environment: gives the PBR
   // materials (skin, boots, kit sheen, screens) something to reflect. The
   // PMREM is generated once at startup — no runtime cost, no HDR asset.
@@ -437,7 +546,7 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
 
   const scene = new THREE.Scene();
   scene.environment = envMap;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = tod === 'dusk' ? 0.32 : tod === 'overcast' ? 0.52 : 0.45;
   const camera = new THREE.PerspectiveCamera(
     46,
     renderer.domElement.width / renderer.domElement.height,
@@ -447,14 +556,16 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
   camera.position.set(-30, 30, 96);
   camera.lookAt(0, 0, 0);
 
-  makeSky(scene);
+  const skyMaterial = makeSky(scene, tod);
   makeGrass(scene);
 
-  // sun + fill
-  const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
-  sun.position.set(120, 150, -110);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  // sun + fill — preset-driven, tier-aware soft shadows
+  const sun = new THREE.DirectionalLight(preset.sunColor, preset.sunIntensity);
+  const sd = preset.sunDir;
+  sun.position.set(sd[0]*180, sd[1]*180, sd[2]*180);
+  sun.castShadow = tier !== 'performance';
+  const shSize: 2048|1024|512 = tier === 'ultra' ? 2048 : tier === 'high' ? 1024 : 512;
+  sun.shadow.mapSize.set(shSize, shSize);
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 520;
   const S = 130;
@@ -462,13 +573,16 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
   sun.shadow.camera.right = S;
   sun.shadow.camera.top = S;
   sun.shadow.camera.bottom = -S;
-  sun.shadow.bias = -0.0006;
+  sun.shadow.bias = -0.00055;
+  sun.shadow.radius = tier === 'ultra' ? 4 : tier === 'high' ? 2.5 : 1;
+  // PCF kernel softness via normalBias for low-angle golden/dusk
+  (sun.shadow as any).normalBias = tod === 'golden' || tod === 'dusk' ? 0.45 : 0.25;
   scene.add(sun);
   scene.add(sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xbcd8f2, 0x2e4d2c, 0.85);
+  const hemi = new THREE.HemisphereLight(preset.hemiSky, preset.hemiGround, preset.hemiIntensity);
   scene.add(hemi);
-  const fill = new THREE.DirectionalLight(0xa8c4e8, 0.55);
+  const fill = new THREE.DirectionalLight(0xa8c4e8, preset.fillIntensity);
   fill.position.set(-90, 80, 120);
   scene.add(fill);
 
@@ -490,22 +604,39 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
   // post stack gated by tier — created after renderer sizing, disabled for ?post=0 or performance
   const postParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('post') : null;
   const postDisabled = postParam === '0';
-  const tierHint = (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lod') : null) as 'ultra' | 'high' | 'performance' | null;
-  const post = postDisabled ? null : createPostStack(renderer, scene, camera, tierHint === 'performance' ? 'performance' : tierHint === 'ultra' ? 'ultra' : 'high');
+  const post = postDisabled ? null : createPostStack(renderer, scene, camera, tier);
+
+  function applyTimeOfDay(p: TimeOfDay): void {
+    const pr = TIME_OF_DAY_PRESETS[p];
+    sun.color.setHex(pr.sunColor); sun.intensity = pr.sunIntensity;
+    const d = pr.sunDir; sun.position.set(d[0]*180, d[1]*180, d[2]*180);
+    hemi.color.setHex(pr.hemiSky); hemi.groundColor.setHex(pr.hemiGround); hemi.intensity = pr.hemiIntensity;
+    fill.intensity = pr.fillIntensity;
+    renderer.toneMappingExposure = pr.exposure;
+    skyMaterial.uniforms.topColor.value.setHex(pr.skyTop);
+    skyMaterial.uniforms.horizonColor.value.setHex(pr.skyHorizon);
+    skyMaterial.uniforms.bottomColor.value.setHex(pr.skyBottom);
+    skyMaterial.uniforms.sunDir.value.set(d[0], d[1], d[2]).normalize();
+    scene.environmentIntensity = p === 'dusk' ? 0.32 : p === 'overcast' ? 0.52 : 0.45;
+    if (scene.fog) { (scene.fog as THREE.Fog).color.setHex(pr.fogColor); (scene.fog as THREE.Fog).near = pr.fogNear; (scene.fog as THREE.Fog).far = pr.fogFar; }
+  }
 
   const world: World = {
     renderer,
     scene,
     camera,
-    sun,
+    sun, hemi, fill, skyMaterial,
     stadium,
     screens,
     led,
     post,
+    timeOfDay: tod,
+    setTimeOfDay: applyTimeOfDay,
     update(dt: number, ball: { x: number; y: number; z: number }) {
-      // keep the shadow frustum around the action
+      // keep the shadow frustum around the action (sun offset follows preset direction)
+      const dir = TIME_OF_DAY_PRESETS[world.timeOfDay].sunDir;
       sun.target.position.set(ball.x, 0, ball.z);
-      sun.position.set(ball.x + 120, 150, ball.z - 110);
+      sun.position.set(ball.x + dir[0]*120, 150, ball.z + dir[2]*110);
       // rotate the LED ribbon sponsor on a fixed cadence
       led.time += dt;
       if (led.time >= LED_ROTATE_SECONDS) {
@@ -516,6 +647,11 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
     },
   };
   return world;
+}
+
+export function applyTimeOfDayToWorld(world: World, preset: TimeOfDay): void {
+  world.setTimeOfDay(preset);
+  world.timeOfDay = preset;
 }
 
 /** Refresh the LED ribbon's live scorebug (call wherever the scoreboard redraws). */

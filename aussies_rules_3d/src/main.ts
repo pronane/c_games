@@ -49,6 +49,7 @@ import { InputManager } from './input/input';
 import { InputFrame } from './input/mappings';
 import { MatchAudio } from './audio/audio';
 import { LOD_DISTANCES, pickLodQuality, resolveGraphicsProfile, type LodQuality } from './render/lod';
+import { parseTimeOfDay } from './render/scene';
 import {
   SeasonState,
   addCustomClubToSeason,
@@ -506,6 +507,17 @@ class Game {
     ($('sel-graphics') as HTMLSelectElement).addEventListener('change', (e) => {
       this.applyGraphicsQuality((e.target as HTMLSelectElement).value);
     });
+    const selTod = $('sel-tod') as HTMLSelectElement | null;
+    if (selTod) {
+      selTod.addEventListener('change', (e) => this.applyTimeOfDay((e.target as HTMLSelectElement).value));
+      // initialise from URL param so captures can set ?tod=golden
+      const urlTod = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tod') : null;
+      if (urlTod) selTod.value = urlTod;
+    } else {
+      // no UI yet — still honour URL param via world
+      const urlTod = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tod') : null;
+      if (urlTod && this.world) this.applyTimeOfDay(urlTod);
+    }
     $('btn-controls').addEventListener('click', () => this.menus.show('controls'));
     $('btn-settings-back').addEventListener('click', () => this.menus.show('title'));
     $('btn-controls-back').addEventListener('click', () => {
@@ -1412,8 +1424,17 @@ class Game {
       this.world.renderer.setPixelRatio(Math.min(dpr, profile.pixelRatioCap));
       this.world.renderer.shadowMap.enabled = profile.shadows;
       this.world.sun.castShadow = profile.shadows;
+      this.world.sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
+      (this.world.sun.shadow as any).radius = profile.tier === 'ultra' ? 4 : profile.tier === 'high' ? 2.5 : 1;
       if (this.world.post) this.world.post.setSize(this.world.renderer.domElement.width, this.world.renderer.domElement.height);
     }
+  }
+
+  private applyTimeOfDay(value: string | undefined): void {
+    if (!this.world) return;
+    const tod = parseTimeOfDay(value ?? null);
+    this.world.setTimeOfDay(tod);
+    this.world.timeOfDay = tod;
   }
 
   private loadSeason(): SeasonState {
