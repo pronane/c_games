@@ -775,6 +775,44 @@ jobs:
         if: always()
         run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/director-shots --id-offset 400 --label DIRECTOR_SHOTS
 
+      - name: Photograph the replay (#705)
+        # The ring records the match, so the capture plays two seconds of hurling and
+        # then replays it: one frame per angle, and a fourth at quarter speed with the
+        # angle locked. "Slow-mo works" and "the angles are pickable" are separate
+        # claims and each gets its own picture; the log lines are checked by name.
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/replay-shots
+          dir="$PWD/build/replay-shots"
+          rc=0
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --shot-replay "$dir" > "$dir/replay.log" 2>&1 || rc=$?
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          tail_line=$(grep -E 'REPLAY|MESH replay' "$dir/replay.log" 2>/dev/null | tail -c 600 | tr '\n' '~' | cut -c1-520)
+          echo "::notice title=REPLAY_RUN::exit $rc, $n png, log: $tail_line"
+          for want in "angle=behind-posts" "angle=touchline" "angle=high-wide" "speed=x0.25"; do
+            grep -q "$want" "$dir/replay.log" || echo "::error title=REPLAY_STATE::no $want in the replay log"
+          done
+      - name: Shrink the replay frames for the annotation transport
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          n=0
+          for f in build/replay-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/replay-shots/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the replay frames
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/replay-shots --id-offset 500 --label REPLAY_SHOTS
+
       - name: Report Hurling motion observations
         if: always()
         working-directory: Hurling_3d
@@ -804,6 +842,7 @@ jobs:
             Hurling_3d/build/hurling-motion/
             Hurling_3d/build/sliotar-shots/
             Hurling_3d/build/director-shots/
+            Hurling_3d/build/replay-shots/
           if-no-files-found: warn
 
   gaelic-contact-pbr-review:
