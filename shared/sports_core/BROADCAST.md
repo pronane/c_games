@@ -58,11 +58,32 @@ player is a bug, not a feature. `F8` toggles it.
 through the same `onGameEvent` call the match uses and writes a PNG two frames after
 each cut. That is evidence of the presentation path, not a mock of it.
 
+## Instant replay
+
+The ring buffer records the last 210 frames of match state; what a viewer reads is the
+presentation around it, which is `replay_presentation.c`:
+
+- **Three angles**, cycled by the automatic cut every 1.8 s of wall time: behind the
+  posts, low on the touchline, high and wide. The cut counts wall time, not replay time,
+  so a slow-motion replay does not spend four times as long on each angle.
+- **Slow motion** at x1, x0.5 and x0.25, opening at x0.5 — the replay clock advances at
+  the chosen speed, so x0.25 is fourteen seconds of wall time for 3.5 s of match.
+- **The operator owns the angle** once they pick one: the automatic cut stands down
+  rather than fighting for the camera, and handing it back restarts the timer instead of
+  firing at once.
+- A change of angle is a **cut**, not a pan. Easing inside an angle is fine; swinging
+  fifty metres through the stands between two angles is not.
+
+Keys during a replay: `R` speed, `V` angle, `B` hand the angle back, `Space` skip.
+
+`./hurling_3d --shot-replay DIR` plays two seconds of hurling, replays it, and
+photographs one frame per angle plus one at quarter speed with the angle locked.
+
 ## What this does not do
 
 - It does not make the pictures look like broadcast. It chooses shots; whether a shot is
   a good one is a human judgement, and the acceptance on #705 is a human acceptance.
 - It is not a tracker. There is no smoothing, no prediction and no operator leaning on
   a joystick mid-cut; the shots are fixed placements around the ball.
-- It says nothing about replay, lower-thirds or set-piece ceremony. Those are still open
-  on #705, and this module is deliberately only the cut policy.
+- It says nothing about lower-thirds or set-piece ceremony. Those are still open on
+  #705, and this file and its modules are deliberately only cuts and replay.
