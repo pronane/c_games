@@ -2826,10 +2826,13 @@ static void drawLowerThird(int sw, int sh)
 static void drawCommentary(int sw, int sh)
 {
     (void)sw;
+    /* A lower-third owns the bottom-left corner. Rather than print one over the other,
+       the captions step above the card while it is up. */
+    int bottom = sh - 120 - (lt_visible(&lowerThird) ? 96 : 0);
     for (int i = 0; i < COMM_LINES; i++) {
         if (commAge[i] > 7.0f || !commLine[i][0]) continue;
         float a = Clamp(7.0f - commAge[i], 0, 1) * (i == 0 ? 1.0f : 0.7f);
-        int y = sh - 120 - i * 26;
+        int y = bottom - i * 26;
         int w = MeasureText(commLine[i], 19);
         DrawRectangle(12, y - 3, w + 16, 25, Fade(BLACK, 0.55f * a));
         DrawText(commLine[i], 20, y, 19, Fade(i == 0 ? RAYWHITE : LIGHTGRAY, a));
@@ -4563,10 +4566,23 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
         TraceLog(LOG_INFO, "MESH lower shots -> %s", GetWorkingDirectory());
     }
     /* Hold the scene: the tick moves the carrier, and a card is evidence either way,
-       but a stable frame makes the two shots of one card comparable. */
+       but a stable frame makes the two shots of one card comparable. Positions go into
+       simPrevGame as well, because that is what the renderer interpolates from. */
     game.sim_paused = 1;
     game.ball_team = 0; game.ball_player = 9;
-    game.players[0][9].x = 2.0f * HL - 18.4f; game.players[0][9].z = HW + 0.3f;
+    game.ball.x = 2.0f * HL - 16.0f; game.ball.z = HW + 2.0f; game.ball.height = BALL_R;
+    game.ball.in_flight = 0;
+    for (int t = 0; t < 2 * GAME_TEAM_SIZE; ++t) {
+        int team = t < GAME_TEAM_SIZE ? 0 : 1, slot = team ? t - GAME_TEAM_SIZE : t;
+        float ox = (float)((slot % 6) - 3) * 2.6f, oz = (float)((slot / 6) - 2) * 3.4f;
+        float px = game.ball.x + ox, pz = game.ball.z + oz;
+        game.players[team][slot].x = px; game.players[team][slot].z = pz;
+        simPrevGame.players[team][slot].x = px; simPrevGame.players[team][slot].z = pz;
+    }
+    game.players[0][9].x = game.ball.x - 0.5f; game.players[0][9].z = game.ball.z;
+    simPrevGame.players[0][9].x = game.players[0][9].x; simPrevGame.players[0][9].z = game.players[0][9].z;
+    simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
+    simPrevGame.ball.height = game.ball.height;
     game.card_team = 1; game.card_player = 4;
     game.event_team = 0;
     for (int i = 0; i < 3; ++i)
