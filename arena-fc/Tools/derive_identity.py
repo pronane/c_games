@@ -49,6 +49,7 @@ def main(argv=None) -> int:
     ap.add_argument("--tone", default="v5_", help="identity whose skin undertone and spread to take")
     ap.add_argument("--lightness", type=float, help="Lab L* of the new skin (default: the tone identity's)")
     ap.add_argument("--hair", default="keep", choices=["keep", "coils"])
+    ap.add_argument("--eyes", default="eyes_brown", help="eye material (deep-skinned identities: dark brown irises)")
     a = ap.parse_args(argv)
     src, dst = a.src, a.dst
     sid, did = src.rstrip("_"), dst.rstrip("_")
@@ -80,6 +81,8 @@ def main(argv=None) -> int:
             q.material = skin_img
         elif p.material == "hair_cards_" + sid:
             q.material = "hair_cards_" + did
+        elif p.material.startswith("eyes_") and a.eyes:
+            q.material = a.eyes
         add[name] = q
     replace_parts(a.glb, a.glb, {dst: add}, images={skin_img: (b.getvalue(), "image/jpeg")})
 

@@ -261,6 +261,10 @@ public static class RenderProfile
     public static float? KitVibrance, KitRim, KitNormalFar, KitAlbedo;
     /// <summary>--qa-skin-knee K,S: skin atlases brighter than luminance K are scaled by S (faded in from K - .1)</summary>
     public static (float Knee, float Slope)? SkinKnee;
+    /// <summary>--qa-ssao X: SSAO intensity scale (0 = off); --qa-ssil 0: no SSIL; --qa-sss 0: no skin subsurface
+    /// (#758 face QA: which part of the Forward+ stack turns a pale face brown and ashy)</summary>
+    public static float? SsaoScale;
+    public static bool NoSsil, NoSss;
     public static (float Knee, float Slope) SkinCompression => SkinKnee ?? SkinLook;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
     /// A40, 6 Dec: rim 0.3 lifted the pitch edge score .827 -> .837 (bright silhouette pixels); vibrance barely moves
@@ -342,6 +346,7 @@ public static class RenderProfile
         env.SsaoPower = 1.5f;
         env.SsaoDetail = .6f;
         env.SsaoLightAffect = .15f;
+        if (SsaoScale is float ss) { env.SsaoIntensity *= ss; env.SsaoEnabled = ss > 0f; }
         env.GlowEnabled = true;
         // GPU run 5 Dec: at exposure 2.2 a red shirt or white sock in sunlight passed the 1.1
         // threshold and glowed (a halo round kits and boots in close-ups).  By day only real
@@ -357,6 +362,7 @@ public static class RenderProfile
             env.SsilEnabled = true;            // grass-green bounce on legs, kit colour on the turf
             env.SsilIntensity = .8f;
             env.SsilRadius = 4f;
+            if (NoSsil) env.SsilEnabled = false;
             env.SsrEnabled = true;             // wet pitch, boots, LED boards
             env.SsrMaxSteps = 48;
             env.SsrFadeIn = .2f;

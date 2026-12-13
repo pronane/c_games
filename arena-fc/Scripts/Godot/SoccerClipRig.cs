@@ -1431,7 +1431,7 @@ public sealed partial class SoccerClipRig : Node3D
                     var (roughMul, spec, sss) = SkinToneShading(AtlasLuminance(std.AlbedoTexture));
                     mat.Roughness *= roughMul;
                     mat.MetallicSpecular = spec;
-                    if (fp && RenderProfile.Tier >= RenderTier.High)
+                    if (fp && RenderProfile.Tier >= RenderTier.High && !RenderProfile.NoSss)
                     {
                         mat.SubsurfScatterEnabled = true;
                         mat.SubsurfScatterStrength = sss;

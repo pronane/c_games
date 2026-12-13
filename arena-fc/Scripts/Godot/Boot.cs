@@ -110,6 +110,9 @@ public partial class Boot : Node3D
         RenderProfile.KitRim = F(Value("--qa-kit-rim"));
         RenderProfile.KitNormalFar = F(Value("--qa-kit-nrm"));
         RenderProfile.KitAlbedo = F(Value("--qa-kit-alb"));
+        if (F(Value("--qa-ssao")) is float ssao) RenderProfile.SsaoScale = ssao;
+        if (Value("--qa-ssil") == "0") RenderProfile.NoSsil = true;
+        if (Value("--qa-sss") == "0") RenderProfile.NoSss = true;
         if (Value("--qa-skin-knee")?.Split(',') is [var kn, var sl] && F(kn) is float skinK && F(sl) is float skinS) RenderProfile.SkinKnee = (skinK, skinS);
         if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
             RenderProfile.GrassOverride = new Color(gr, gg, gb);
