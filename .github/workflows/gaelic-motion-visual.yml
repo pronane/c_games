@@ -713,8 +713,9 @@ jobs:
             echo "::warning title=SLIOTAR_RUN::exit $rc, no shot-*.png in $dir, log tail: $tail_line"
           fi
       - name: Shrink the shots for the annotation transport
-        # A check run accepts about 32 KB of annotations per step, so the frames have to
-        # fit: 480 px wide at q6, then smaller and rougher until each JPEG is under 10 KB.
+        # A step's annotation budget is about ten items, and a preview costs one per 2800
+        # base64 characters, so 3800 bytes is what keeps each frame to two. That is why
+        # the last run's fourth frame never arrived: it was published, then dropped.
         if: always()
         working-directory: Hurling_3d
         run: |
@@ -722,11 +723,11 @@ jobs:
           for f in build/sliotar-shots/shot-*.png; do
             [ -e "$f" ] || continue
             out=$(printf 'build/sliotar-shots/preview-%03d.jpg' "$n")
-            for spec in "480 6" "400 12" "320 18"; do
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
               set -- $spec
               ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
               size=$(stat -c%s "$out" 2>/dev/null || echo 0)
-              if [ "$size" -gt 0 ] && [ "$size" -le 10000 ]; then break; fi
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
             done
             echo "$out $(stat -c%s "$out" 2>/dev/null || echo 0) bytes"
             n=$((n + 1))

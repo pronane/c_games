@@ -32,15 +32,18 @@ try {
     console.log(`::warning title=SLIOTAR_SHOTS::no preview-NNN.jpg in ${dir}`);
     process.exit(0);
   }
-  const published = [];
-  files.forEach((name, index) => {
-    const file = path.join(dir, name);
+  // The summary goes first, not last. A step has a fixed annotation budget and GitHub
+  // keeps the ones it saw first: the previous run published four frames, the tail was
+  // dropped, and the summary - the one line that would have said so - went with it.
+  const planned = files.map((name, index) => ({ name, index, size: fs.statSync(path.join(dir, name)).size }));
+  console.log(`::notice title=SLIOTAR_SHOTS::${JSON.stringify({
+    frames: planned.map((f) => `${idOffset + f.index}<-${f.name} (${f.size} B)`),
+  }).slice(0, 3000)}`);
+  planned.forEach(({ name, index }) => {
     // Labelled by position, not by file number: the ids stay 300.. while the frame a
     // page shows the seam at may move from run to run.
-    const id = publishPreview(file, idOffset, String(index));
-    published.push(`${id}<-${name} (${fs.statSync(file).size} B)`);
+    publishPreview(path.join(dir, name), idOffset, String(index));
   });
-  console.log(`::notice title=SLIOTAR_SHOTS::${JSON.stringify({ frames: published }).slice(0, 3000)}`);
 } catch (error) {
   console.log(`::error title=SLIOTAR_SHOTS::${String(error.message ?? error).slice(0, 500)}`);
   process.exitCode = 1;
