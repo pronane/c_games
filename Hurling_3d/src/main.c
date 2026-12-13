@@ -2294,9 +2294,40 @@ static Vector3 smoothDamp3(Vector3 cur, Vector3 tgt, Vector3 *vel, float smoothT
 }
 
 static int camHands;   /* tight shot on the carrier's hands */
+/* #704: --shot-ball photographs the sliotar itself. The ball is 73 mm, so at any
+   distance the game is normally seen from it is nine pixels: a close range shot is the
+   only way to look at the seam a reviewer can actually judge. Capture-only. */
+static int ballShot;              /* 1 while --shot-ball is running */
+static const char *ballShotDir;   /* where the PNGs go */
+static float ballShotRoll;        /* seam angle for the current shot */
+static void interpBallPos(float *ox, float *oh, float *oz);   /* defined below */
+/* Where the ball is *drawn*, which is not always where the match state says it is: the
+   renderer interpolates between ticks and then applies the release visual offset. */
+static Vector3 ballDrawnPos(void)
+{
+    float bx, bh, bz;
+    interpBallPos(&bx, &bh, &bz);
+    return W(bx, fmaxf(bh, BALL_R), bz);
+}
 static void updateCamera(float dt)
 {
     Vector3 b = W(game.ball.x, 0, game.ball.z);
+    if (ballShot) {
+        /* 0.36 m out, a 24 degree lens: the 73 mm ball fills about 45% of the frame height,
+           so the 5.2 mm seam is roughly 23 px of a 720-line shot - the whole reason this
+           mode exists (#704). Slightly above the ball's centre, on the pitch, so the seam
+           reads as a band and the grass gives the silhouette an edge to sit on.
+
+           The aim point is the drawn position, not game.ball: the first attempt framed the
+           spot the ball had been *put*, and photographed an empty patch of grass 1.1 m
+           above the ball that gravity had already dropped. */
+        Vector3 c = ballDrawnPos();
+        float a = 0.9f + ballShotRoll * 0.25f;
+        cam.position = (Vector3){ c.x + sinf(a) * 0.34f, c.y + 0.12f, c.z + cosf(a) * 0.34f };
+        cam.target = c;
+        cam.fovy = 24.0f;
+        return;
+    }
     if (camHands && game.ball_team >= 0 && game.ball_player >= 0) {
         GamePlayer *c = &game.players[game.ball_team][game.ball_player];
         float yaw = yawOf(c->facing_x, c->facing_z);
@@ -4041,6 +4072,70 @@ static void shotScript32(int frame, int *state, float *stateT, int *introDemo)
     #undef LOG
 }
 
+#define BALL_SHOT_COUNT 4
+
+/* ---- --shot-ball: close-ups of the drawn sliotar (#704) ---------------------
+ *
+ * The rumour that the hurling ball has a raised seam was, until the asset existed,
+ * only a line in the README. It is a 73 mm ball, so at the fifteen metres the game is
+ * played from it is about nine pixels and no reviewer can judge it there. This parks
+ * the ball, puts a 24 degree lens 0.38 m away, turns it to four different angles and
+ * writes a PNG of each, through the game's own renderer - post, shadows, lighting.
+ *
+ * Frames are taken two after the pose is set, because TakeScreenshot reads the frame
+ * that was drawn, not the one being built (the same reason SHOT() in the other
+ * scripts waits two frames).
+ */
+static void shotScriptBall(int frame, int *state, float *stateT, int *introDemo)
+{
+    static int shot = 0;   /* 0..BALL_SHOT_COUNT-1; frame at = 10 + shot * 14 */
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        showPerf = 0; gfxQuality = 1;
+        game.restart_type = GAME_RESTART_NONE; game.restart_pending = 0;
+        for (int t = 0; t < 2; t++)
+            for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+                game.players[t][i].x = t ? 55.0f : -55.0f;
+                game.players[t][i].z = 30.0f + i * 0.5f;
+            }
+        MakeDirectory(ballShotDir);
+        /* raylib's TakeScreenshot keeps only the file name - a path's directory is dropped
+           and the frame lands in the working directory. Rather than pretend otherwise, the
+           shot mode moves into the directory and asks for bare names. */
+        if (!ChangeDirectory(ballShotDir))
+            TraceLog(LOG_WARNING, "MESH sliotar cannot enter %s, frames go beside the binary", ballShotDir);
+        TraceLog(LOG_INFO, "MESH sliotar shots -> %s", GetWorkingDirectory());
+    }
+    /* Held every frame, not just at setup: the match tick runs after this script and
+       gravity would drop a ball placed in the air, which is exactly what the first
+       attempt photographed. At rest on the centre spot it cannot drift. */
+    game.ball.in_flight = 0;
+    game.ball.x = 0.0f; game.ball.z = 0.0f;
+    game.ball.height = 0.0f;
+    game.ball.velocity_x = game.ball.velocity_y = game.ball.velocity_z = 0.0f;
+    game.ball_team = -1; game.ball_player = -1;
+    if (frame >= 10 && shot < BALL_SHOT_COUNT) {
+        int at = 10 + shot * 14;
+        if (frame == at) {
+            ballShotRoll = shot * (PI / 2.0f);
+            stadiumSetBallRoll(ballShotRoll);
+            TraceLog(LOG_INFO, "SHOT sliotar %d roll %.3f rad", shot, ballShotRoll);
+        }
+        if (frame == at + 2) {
+            char path[512];
+            snprintf(path, sizeof(path), "shot-%03d.png", shot);
+            TakeScreenshot(path);
+            Vector3 drawn = ballDrawnPos();
+            TraceLog(LOG_INFO, "MESH sliotar shot %s (dist %.2f m, fovy %.0f, ball %.3f %.3f %.3f)",
+                      path, Vector3Distance(cam.position, cam.target), cam.fovy,
+                      drawn.x, drawn.y, drawn.z);
+            shot++;
+        }
+    }
+    if (frame > 10 + BALL_SHOT_COUNT * 14 + 4) { CloseWindow(); exit(0); }
+}
+
 /* v3.4 verification scenes: character, jockey, step ring, mark, kick-out, high ball, aim, stamina. */
 static void checkHold(const char *tag);
 static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
@@ -4513,7 +4608,7 @@ static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const Gaa
     else if (fc->screen_state == ST_MENU) drawMenu(fc->sw, fc->sh);
     else if (fc->screen_state == ST_ONLINE) drawOnlineLobby(fc->sw, fc->sh);
     else if (fc->screen_state == ST_SEASON) drawSeasonHub(fc->sw, fc->sh);
-    else { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
+    else if (!ballShot) { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
     if (showControls) drawControls(fc->sw, fc->sh);
     if (fc->paused && fc->screen_state == ST_PLAY) DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
     if (skinBanner) {
@@ -4581,6 +4676,7 @@ int main(int argc, char **argv)
             if (gaa_weather_parse(argv[++i], &pw)) cliWeather = (int)pw;
         } else if (strcmp(argv[i], "--auto-tier") == 0) { tierAutoMode = 1; tierUserLocked = 0; }
         else if (strcmp(argv[i], "--no-post") == 0) noPostFx = 1;
+        else if (strcmp(argv[i], "--shot-ball") == 0 && i + 1 < argc) { ballShotDir = argv[++i]; ballShot = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
@@ -4725,7 +4821,7 @@ int main(int argc, char **argv)
         double frameStart = GetTime();
         /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
          * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -4735,6 +4831,7 @@ int main(int argc, char **argv)
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
         if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
+        if (ballShot) shotScriptBall(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
