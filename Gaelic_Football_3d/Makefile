@@ -8,8 +8,8 @@ CFLAGS := -std=c99 -O2 -Wall -Wextra
 SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libgaelic_sim.a
-SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h src/gaelic_motion_traj.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
-SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_kernel.o build/sim/gaa_season.o build/sim/arena_motion.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/contest_impulse.o
+SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h src/gaelic_motion_traj.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/broadcast_director.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
+SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_kernel.o build/sim/gaa_season.o build/sim/arena_motion.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/contest_impulse.o build/sim/broadcast_director.o
 NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
 
 ifneq ($(RAYLIB_DIR),)
@@ -68,6 +68,9 @@ build/sim/arena_motion.o: ../shared/arena_motion/arena_motion.c $(SIM_HDRS) | bu
 
 build/sim/capture_harness.o: ../shared/arena_motion/capture_harness.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/arena_motion/capture_harness.c -o $@
+
+build/sim/broadcast_director.o: ../shared/sports_core/broadcast_director.c $(SIM_HDRS) | build/sim
+	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/broadcast_director.c -o $@
 
 build/sim/goal_defence.o: ../shared/sports_core/goal_defence.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/goal_defence.c -o $@
