@@ -2329,39 +2329,61 @@ static int directorCamera(Vector3 *pos, Vector3 *target, float *fovy)
         *fovy = 46.0f;
         return 1;
     case BC_SHOT_CLOSE: {
-        /* Tight on whoever won it, falling back to the ball when nobody has it. */
-        Vector3 subject = b;
-        if (game.ball_team >= 0 && game.ball_player >= 0) {
-            GamePlayer *p = &game.players[game.ball_team][game.ball_player];
-            subject = W(p->x, 0.95f, p->z);
+        /* Tight on whoever won it. Framing the ball is a shot of grass - it is 73 mm -
+           which is exactly what the first run photographed. So: the nearest player to
+           the ball, and the ball only when nobody is within twenty metres, because a
+           camera that invents a subject is worse than one that admits there is none. */
+        GamePlayer *nearest = NULL;
+        float best = 20.0f * 20.0f;
+        for (int t = 0; t < 2; ++t)
+            for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+                GamePlayer *p = &game.players[t][i];
+                float dx = p->x - b.x, dz = p->z - b.z;
+                float d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; nearest = p; }
+            }
+        if (nearest) {
+            Vector3 chest = W(nearest->x, 1.15f, nearest->z);
+            *pos = (Vector3){ chest.x + 1.7f, 1.85f, chest.z + 2.9f };
+            *target = chest;
+            *fovy = 34.0f;
+        } else {
+            *pos = (Vector3){ b.x + 1.2f, 1.5f, b.z + 2.6f };
+            *target = b;
         }
-        *pos = (Vector3){ subject.x + 1.5f, subject.y + 0.85f, subject.z + 2.6f };
-        *target = subject;
-        *fovy = 30.0f;
         return 1;
     }
     case BC_SHOT_GOAL_LINE: {
+        /* Low and off to the side of the goal the play is at, looking back at the ball
+           with the posts in shot: the angle a point or a save is seen from. The first
+           attempt stood a metre outside the line and looked up the pitch, which put
+           the goal behind the camera and photographed the far stand. */
         float s = b.x >= 0.0f ? 1.0f : -1.0f;
-        *pos = (Vector3){ s * (HL + 1.5f), 2.2f, b.z * 0.5f + 4.0f };
-        *target = (Vector3){ s * HL * 0.92f, 1.1f, b.z * 0.85f };
-        *fovy = 42.0f;
-        return 1;
-    }
-    case BC_SHOT_BEHIND_GOAL: {
-        float s = b.x >= 0.0f ? 1.0f : -1.0f;
-        *pos = (Vector3){ s * (HL + 8.0f), 6.0f, b.z * 0.35f };
-        *target = (Vector3){ s * HL * 0.85f, 1.0f, b.z * 0.8f };
+        *pos = (Vector3){ s * (HL - 2.0f), 1.8f, b.z + 8.0f };
+        *target = (Vector3){ b.x, 1.0f, b.z };
         *fovy = 40.0f;
         return 1;
     }
+    case BC_SHOT_BEHIND_GOAL: {
+        /* Behind the posts, looking through the goal at the ball. Ten metres back and
+           five and a half up puts the 6.5 m mouth across a 42 degree frame instead of
+           just under it, which is what the first run showed: grass and a stand. */
+        float s = b.x >= 0.0f ? 1.0f : -1.0f;
+        *pos = (Vector3){ s * (HL + 10.0f), 5.5f, b.z * 0.5f };
+        *target = (Vector3){ b.x, 1.0f, b.z };
+        *fovy = 42.0f;
+        return 1;
+    }
     case BC_SHOT_REFEREE: {
-        Vector3 r = W(game.referee.x, 0, game.referee.z);
+        /* Beside the referee, on the player they are talking to. The first attempt was
+           eight metres away and the figures were twenty pixels tall. */
+        Vector3 r = W(game.referee.x, 1.3f, game.referee.z);
         if (game.card_team >= 0 && game.card_player >= 0)
-            r = Vector3Lerp(r, W(game.players[game.card_team][game.card_player].x, 0,
+            r = Vector3Lerp(r, W(game.players[game.card_team][game.card_player].x, 1.3f,
                                  game.players[game.card_team][game.card_player].z), 0.5f);
-        *pos = (Vector3){ r.x + 2.5f, 2.6f, r.z + 7.5f };
-        *target = (Vector3){ r.x, 1.3f, r.z };
-        *fovy = 38.0f;
+        *pos = (Vector3){ r.x + 1.7f, 2.3f, r.z + 4.8f };
+        *target = r;
+        *fovy = 34.0f;
         return 1;
     }
     default:
@@ -4314,10 +4336,24 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
         showPerf = 0; gfxQuality = 1; camMode = 0;
         directorOn = 1; directorLock = 0; directorReset();
         game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
-        /* A passage worth cutting on: the ball twenty metres from a goal. */
-        game.ball.x = HL - 20.0f; game.ball.z = 2.0f; game.ball.height = BALL_R;
+        /* A passage worth cutting on: the ball twelve metres from a goal, with the
+           players who would be around it, and the referee with them - otherwise the
+           close and referee shots have nothing to frame but grass. */
+        game.ball.x = HL - 12.0f; game.ball.z = 2.0f; game.ball.height = BALL_R;
         game.ball.in_flight = 0;
         game.ball_team = -1; game.ball_player = -1;
+        game.players[0][9].x = game.ball.x - 1.4f;  game.players[0][9].z = game.ball.z + 0.8f;
+        game.players[0][10].x = game.ball.x - 3.2f; game.players[0][10].z = game.ball.z - 1.6f;
+        game.players[1][4].x = game.ball.x + 1.1f;  game.players[1][4].z = game.ball.z - 1.2f;
+        game.players[1][5].x = game.ball.x + 2.6f;  game.players[1][5].z = game.ball.z + 2.4f;
+        for (int t = 0; t < 2; ++t)
+            for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+                if (game.players[t][i].x == 0.0f && game.players[t][i].z == 0.0f) continue;
+                game.players[t][i].facing_x = 0.0f;
+                game.players[t][i].facing_z = 1.0f;
+            }
+        game.referee.x = game.ball.x - 2.4f; game.referee.z = game.ball.z - 2.0f;
+        game.card_team = 0; game.card_player = 9;
         MakeDirectory(directorShotDir);
         if (!ChangeDirectory(directorShotDir))
             TraceLog(LOG_WARNING, "MESH director cannot enter %s, frames go beside the binary", directorShotDir);
