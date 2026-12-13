@@ -5532,12 +5532,21 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
  */
 static int lowerShotMode;
 static const char *lowerShotDir;
+static void lowerShotTake(int idx)
+{
+    char path[64];
+    snprintf(path, sizeof path, "shot-%03d.png", idx);
+    TakeScreenshot(path);
+    TraceLog(LOG_INFO, "LOWER shot %s title=\"%s\" sub=\"%s\" env=%.2f shown=%u interrupted=%u",
+              path, lowerThird.title, lowerThird.subtitle, lt_envelope(&lowerThird),
+              lowerThird.shown, lowerThird.interrupted);
+}
 static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo)
 {
-    static const GameEvent events[3] = { GAME_EVENT_GOAL, GAME_EVENT_YELLOW_CARD, GAME_EVENT_SUBSTITUTION };
-    static const int fireAt[3] = { 12, 120, 210 };
-    static const int shotAt[LOWER_SHOT_COUNT] = { 18, 34, 128, 216 };
-    static int shot;
+    /* The cards and the shots are timed against the module's own envelope, not against
+       frame numbers: under software GL the renderer does not run at sixty frames a
+       second, and a card whose evidence depends on the frame rate is not evidence. */
+    static int phase, wait;
     (void)stateT;
     if (frame == 2) {
         newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
@@ -5547,6 +5556,7 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
         if (!ChangeDirectory(lowerShotDir))
             TraceLog(LOG_WARNING, "LOWER cannot enter %s, frames go beside the binary", lowerShotDir);
         TraceLog(LOG_INFO, "LOWER shots -> %s", GetWorkingDirectory());
+        phase = 0; wait = 0;
     }
     /* Hold the scene: the tick moves the carrier, and a card is evidence either way,
        but a stable frame makes the two shots of one card comparable. Positions go into
@@ -5571,21 +5581,41 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
     simPrevGame.ball.height = game.ball.height;
     game.card_team = 1; game.card_player = 4;
     game.event_team = 0;
-    for (int i = 0; i < 3; ++i)
-        if (frame == fireAt[i]) {
-            TraceLog(LOG_INFO, "LOWER fire event=%s", bc_event_name(directorKind(events[i])));
-            onGameEvent(events[i]);
+    switch (phase) {
+    case 0:                        /* the goal card */
+        if (++wait >= 12) {
+            TraceLog(LOG_INFO, "LOWER fire event=%s", bc_event_name(directorKind(GAME_EVENT_GOAL)));
+            onGameEvent(GAME_EVENT_GOAL); phase = 1; wait = 0;
         }
-    if (shot < LOWER_SHOT_COUNT && frame == shotAt[shot]) {
-        char path[64];
-        snprintf(path, sizeof path, "shot-%03d.png", shot);
-        TakeScreenshot(path);
-        TraceLog(LOG_INFO, "LOWER shot %s title=\"%s\" sub=\"%s\" env=%.2f shown=%u interrupted=%u",
-                  path, lowerThird.title, lowerThird.subtitle, lt_envelope(&lowerThird),
-                  lowerThird.shown, lowerThird.interrupted);
-        shot++;
+        break;
+    case 1:                        /* shot 0: mid-slide, leaving the left edge */
+        if (lt_envelope(&lowerThird) >= 0.45f) { lowerShotTake(0); phase = 2; wait = 0; }
+        break;
+    case 2:                        /* shot 1: the same card settled */
+        if (lt_envelope(&lowerThird) >= 1.0f && ++wait >= 6) { lowerShotTake(1); phase = 3; wait = 0; }
+        break;
+    case 3:                        /* a yellow card, once the goal card has gone */
+        if (!lt_visible(&lowerThird) && ++wait >= 20) {
+            TraceLog(LOG_INFO, "LOWER fire event=%s", bc_event_name(directorKind(GAME_EVENT_YELLOW_CARD)));
+            onGameEvent(GAME_EVENT_YELLOW_CARD); phase = 4; wait = 0;
+        }
+        break;
+    case 4:                        /* shot 2: the yellow card settled */
+        if (lt_envelope(&lowerThird) >= 1.0f && ++wait >= 6) { lowerShotTake(2); phase = 5; wait = 0; }
+        break;
+    case 5:                        /* the takeover: a substitution while the yellow is up */
+        if (lt_visible(&lowerThird) && ++wait >= 2) {
+            TraceLog(LOG_INFO, "LOWER fire event=%s", bc_event_name(directorKind(GAME_EVENT_SUBSTITUTION)));
+            onGameEvent(GAME_EVENT_SUBSTITUTION); phase = 6; wait = 0;
+        }
+        break;
+    case 6:                        /* shot 3: the replacement card, still arriving */
+        if (lt_envelope(&lowerThird) >= 0.35f || ++wait >= 10) { lowerShotTake(3); phase = 7; wait = 0; }
+        break;
+    default:
+        if (++wait >= 20) { CloseWindow(); exit(0); }
+        break;
     }
-    if (frame > 250) { CloseWindow(); exit(0); }
 }
 
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
