@@ -112,6 +112,12 @@ def main(argv=None) -> int:
             n = sum(x * x for x in v) ** .5
             dirs[b["n"]] = [x / n for x in v]
     JL.restyle_running_arms_rig_json(RIG_JSON, runs, dirs)
+    # #758 (owner, 13 Dec: "where is the player on the right left leg?"): the sprint's heel recovery reached a track
+    # sprinter's 127 deg of knee bend, so from behind the shin vanished behind the body; a footballer's stays lower
+    for f in FILES:
+        if os.path.exists(f):
+            JL.cap_running_knees(f, runs, log=lambda m, f=f: print(os.path.basename(f) + " knees: " + m))
+    JL.cap_running_knees_rig_json(RIG_JSON, runs)
     # #758 (owner, 12 Dec: forearms that came away from the upper arm): the player model's skeleton is fitted to
     # where its mesh bends (sforge.skinfit); the clips file carries the same skeleton so the bake (strides, plant
     # curves) measures the body the game draws - a clip import rebuilds that file from Arena's procedural rig
