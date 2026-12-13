@@ -385,6 +385,104 @@ def restyle_running_arms_rig_json(path, speeds, bone_dirs, log=print):
     return n
 
 
+KNEE_BONES = ("LShin", "RShin")
+KNEE_SOFT_FROM, KNEE_CAP = 100.0, 115.0
+
+
+def compress_bend(q, soft_from=KNEE_SOFT_FROM, cap=KNEE_CAP):
+    """Soft-cap a hinge's bend (the key's rotation angle from rest, deg): untouched up to soft_from, then eased
+    so it never passes cap (tanh knee, no flat plateau).  -> (keys, old max deg, new max deg)"""
+    q = np.asarray(q, float)
+    w = np.clip(np.abs(q[:, 3]), 0, 1)
+    ang = np.degrees(2 * np.arccos(w))
+    span = cap - soft_from
+    new = np.where(ang > soft_from, soft_from + span * np.tanh((ang - soft_from) / span), ang)
+    s = np.ones_like(ang)
+    m = ang > 1e-6
+    s[m] = new[m] / ang[m]
+    half_new = np.radians(new) / 2
+    sinh_old = np.sqrt(np.maximum(1 - w * w, 0))
+    axis = np.zeros((len(q), 3))
+    axis[m] = q[m, :3] * np.sign(q[m, 3:4] + 1e-12) / sinh_old[m, None]
+    q2 = np.concatenate([axis * np.sin(half_new)[:, None], np.cos(half_new)[:, None]], 1)
+    q2[~m] = q[~m]
+    q2 *= np.where((q2 * q).sum(1) < 0, -1.0, 1.0)[:, None]
+    return q2, float(ang.max()), float(new.max())
+
+
+def _edit_rotation_tracks(path, clips, bones, fn):
+    """Apply fn(name, bone, keys) -> keys to the rotation tracks of `bones` in `clips` of a GLB, in place."""
+    data = bytearray(open(path, "rb").read())
+    j, bo = _chunks(bytes(data))
+    names = {i: n.get("name") for i, n in enumerate(j["nodes"])}
+    done, n = set(), 0
+    for a in j.get("animations", []):
+        nm = a.get("name", "")
+        if nm not in clips:
+            continue
+        for ch in a["channels"]:
+            nd = ch["target"].get("node")
+            if ch["target"]["path"] != "rotation" or names.get(nd) not in bones:
+                continue
+            acc_i = a["samplers"][ch["sampler"]]["output"]
+            if acc_i in done:
+                continue
+            acc = j["accessors"][acc_i]
+            short = acc["componentType"] == 5122 and acc.get("normalized")
+            bv = j["bufferViews"][acc["bufferView"]]
+            off = bo + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            size = 8 if short else 16
+            raw = bytes(data[off:off + size * acc["count"]])
+            q = (np.maximum(np.frombuffer(raw, np.int16).reshape(-1, 4) / 32767.0, -1.0) if short
+                 else np.frombuffer(raw, np.float32).reshape(-1, 4)).astype(np.float64)
+            q2 = fn(nm, names[nd], q)
+            enc = (np.clip(np.round(q2 * 32767.0), -32767, 32767).astype(np.int16).tobytes() if short
+                   else np.asarray(q2, np.float32).tobytes())
+            data[off:off + size * acc["count"]] = enc
+            done.add(acc_i)
+            n += 1
+    open(path, "wb").write(bytes(data))
+    return n
+
+
+def cap_running_knees(path, clips, soft_from=KNEE_SOFT_FROM, cap=KNEE_CAP, log=print):
+    """compress_bend on both knees of every clip in `clips`, in place.  A footballer's heel recovery stays lower
+    than a track sprinter's (knee ~110-120 deg, not 125-130): the ball stays close and the foot gets back down
+    sooner.  -> {clip: (old max, new max)} for the left knee"""
+    report = {}
+
+    def fn(nm, bone, q):
+        q2, old, new = compress_bend(q, soft_from, cap)
+        if bone == "LShin":
+            report[nm] = (old, new)
+        return q2
+    _edit_rotation_tracks(path, set(clips), KNEE_BONES, fn)
+    if log:
+        log("jointlimits: %d running loops' knee bend capped at %.0f deg" % (len(report), cap))
+    return report
+
+
+def cap_running_knees_rig_json(path, clips, soft_from=KNEE_SOFT_FROM, cap=KNEE_CAP, log=print):
+    """The same on a flat rig JSON."""
+    d = json.load(open(path))
+    n = 0
+    for name, c in d.get("clips", {}).items():
+        if name not in clips:
+            continue
+        for bone in KNEE_BONES:
+            b = c.get("bones", {}).get(bone)
+            if not b or "r" not in b:
+                continue
+            q2, _, _ = compress_bend(np.array(b["r"], float).reshape(-1, 4), soft_from, cap)
+            b["r"] = [round(float(x), 4) for x in q2.reshape(-1)]
+            n += 1
+    with open(path, "w") as f:
+        json.dump(d, f, separators=(",", ":"))
+    if log:
+        log("jointlimits: %s - %d knee tracks capped" % (os.path.basename(path), n))
+    return n
+
+
 def clamp_rig_json(path, limits=ANKLE_LIMITS, rest=None, log=print, only=None):
     """The same limits on a flat rig JSON (Arena's soccer_rig.json: clips[name].bones[bone].r = flat xyzw keys)."""
     d = json.load(open(path))

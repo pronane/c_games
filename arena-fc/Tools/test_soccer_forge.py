@@ -181,6 +181,31 @@ def main():
         # running clips swung the upper arm only behind the body (0 to -50 deg), so the bent forearm stuck out level
         # in front of an elbow pinned at the side.  A runner's upper arm swings forward as well as back, more with
         # pace: forward peak +10 deg or more, range 45+ jogging and 60+ running (world frame).
+        # #758 (owner, 13 Dec: "where is the player on the right left leg?"): the sprint kicked the heel up to a
+        # track sprinter's 127 deg of knee bend, so from behind the shin vanished.  Every running loop keeps its
+        # knee at 116 deg or less, and the sprint still recovers high (105+, it is a sprint).
+        def _knee_max(nm):
+            glb.sample_clip_curves(nm, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            best = 0.0
+            for i in range(60):
+                w = ev(mt * i / 60)
+                for s_ in "LR":
+                    h_ = mat4_transform_point(w[ix[s_ + "Thigh"]], (0, 0, 0)); k_ = mat4_transform_point(w[ix[s_ + "Shin"]], (0, 0, 0))
+                    a_ = mat4_transform_point(w[ix[s_ + "Foot"]], (0, 0, 0))
+                    u_ = [k_[c] - h_[c] for c in range(3)]; v_ = [a_[c] - k_[c] for c in range(3)]
+                    cs = sum(u_[c] * v_[c] for c in range(3)) / (math.sqrt(sum(x * x for x in u_)) * math.sqrt(sum(x * x for x in v_)))
+                    best = max(best, math.degrees(math.acos(max(-1.0, min(1.0, cs)))))
+            return best
+        _runs = [c["id"] for c in manifest_clips if c.get("category") == "Locomotion" and c.get("loop")
+                 and (c.get("preferredSpeed") or 0) >= 2.0
+                 and not any(k in c["id"] for k in ("strafe", "back", "jockey", "walk", "idle", "shuffle"))]
+        _km = {n: _knee_max(n) for n in _runs[:40] + [n for n in ("soccer_sprint", "soccer_run") if n not in _runs[:40]]}
+        _worst = max(_km.items(), key=lambda kv: kv[1])
+        check("#758 running loops keep a footballer's heel recovery (knee bend 116 deg or less)", _worst[1] <= 116.0,
+              "%s %.0f deg" % _worst)
+        check("#758 ... and the sprint still kicks the heel up (knee bend 105+ deg)", _km["soccer_sprint"] >= 105.0,
+              "%.0f deg" % _km["soccer_sprint"])
         for name, rng_min in (("soccer_jog", 42), ("soccer_run", 55), ("soccer_sprint", 60)):
             glb.sample_clip_curves(name, samples=8)
             ev, mt, _, _ = glb._last_eval
