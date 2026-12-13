@@ -4827,6 +4827,19 @@ static void shotScriptBroadcastDemo(int frame, double sinceStart, int *state, fl
         showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 1;
         TraceLog(LOG_INFO, "BROADCAST demo start seconds=%.0f", BROADCAST_DEMO_SECONDS);
     }
+    /* A 45-second passage may contain no goal, and the replay is half of what this video
+       exists to show, so the demo asks for one at 20 s and 36 s if the match has not given
+       it one. That is a presentation choice about a recording, not a rule of the game: it
+       starts a replay, it does not change the match. */
+    {
+        static int asked;
+        double at = asked == 0 ? 20.0 : asked == 1 ? 36.0 : 1e9;
+        if (sinceStart >= at && !replayActive) {
+            replayStart();
+            TraceLog(LOG_INFO, "BROADCAST demo asks for replay %d at t=%.1f", asked + 1, sinceStart);
+            asked++;
+        }
+    }
     if (frame % 300 == 0 && frame) {
         TraceLog(LOG_INFO, "BROADCAST demo t=%.1f half=%d score=%d-%02d v %d-%02d cuts=%u",
                  sinceStart, game.half, game.team_goals[0], game.team_points[0],
