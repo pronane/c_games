@@ -2881,7 +2881,9 @@ static void drawControls(int sw, int sh)
 static void drawSetPiece(int sw, int sh)
 {
     (void)sh;
-    if (!sp_active(&setPiece)) return;
+    /* A break sequence owns the screen: a restart caption printed across the half-time
+       panel is the kind of thing that reads as a bug rather than as a broadcast. */
+    if (pb_active(&periodSeq) || !sp_active(&setPiece)) return;
     float a = Clamp(sp_alpha(&setPiece), 0.0f, 1.0f);
     const char *title = sp_title(setPiece.kind);
     Color accent = setPiece.team == game.away_team ? COUNTY_COLORS[game.away_team].primary :
@@ -2940,7 +2942,7 @@ static void drawPeriodBreak(int sw, int sh)
 static void drawLowerThird(int sw, int sh)
 {
     (void)sw;
-    if (!lt_visible(&lowerThird)) return;
+    if (pb_active(&periodSeq) || !lt_visible(&lowerThird)) return;
     float e = Clamp(lt_envelope(&lowerThird), 0.0f, 1.0f);
     float slide = 1.0f - (1.0f - e) * (1.0f - e);          /* ease out of the slide */
     const int w = 470, h = 84;
