@@ -1907,7 +1907,7 @@ static int ai_free(const GameState *game, int team, int player, const int *chase
 {
     const GamePlayer *m = &game->players[team][player];
     if (m->off || player == 0 || ai_handled[team][player]) return 0;
-    if (team == 0 && player == game->selected_player) return 0;
+    if (team == 0 && game->human_team[0] && player == game->selected_player) return 0;
     if (team == 1 && game->human_team[1] && player == game->team_selected[1]) return 0;
     if (player == chasers[team]) return 0;
     if (game->ball_team == team && game->ball_player == player) return 0;
@@ -2224,7 +2224,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                 member->jump_time -= delta_time;
                 if (member->jump_time < 0.0f) member->jump_time = 0.0f;
             }
-            if (team == 0 && player == game->selected_player) continue;
+            if (team == 0 && game->human_team[0] && player == game->selected_player) continue;
             if (game->human_team[team] && player == game->team_selected[team]) continue;
             member->ai_intent = GAME_AI_NONE;
             member->ai_reason = NULL;
@@ -2509,7 +2509,7 @@ static void enforce_three_v_three_cover(GameState *game, float delta_time)
                 if (player >= 12) need_opp--;
                 continue;
             }
-            elig = !(team == 0 && player == game->selected_player) &&
+            elig = !(team == 0 && game->human_team[0] && player == game->selected_player) &&
                    !(team == 1 && game->human_team[1] && player == game->team_selected[1]) &&
                    !(game->ball_team == team && game->ball_player == player) &&
                    !(game->pickup_team == team && game->pickup_player == player) &&
