@@ -4831,16 +4831,21 @@ static void shotScriptBreaks(int frame, int *state, float *stateT, int *introDem
         game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f;
         simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
         MakeDirectory(breakShotDir);
-        if (!ChangeDirectory(breakShotDir))
-            TraceLog(LOG_WARNING, "MESH breaks cannot enter %s, frames go beside the binary", breakShotDir);
     }
     game.sim_paused = 1;
     if (frame == 10) startPeriodBreak(PB_HALF_TIME);
     if (frame == 400) startPeriodBreak(PB_FULL_TIME);
     if (shot < 4 && frame == shotAt[shot]) {
+        /* Export the frame to a path of our choosing. TakeScreenshot keeps only the file
+           name and writes into raylib's base path, which is how a run that thought it had
+           photographed four breaks published none. */
         char path[512];
-        snprintf(path, sizeof path, "shot-%03d.png", shot);
-        TakeScreenshot(path);
+        snprintf(path, sizeof path, "%s/shot-%03d.png", breakShotDir, shot);
+        {
+            Image img = LoadImageFromScreen();
+            ExportImage(img, path);
+            UnloadImage(img);
+        }
         TraceLog(LOG_INFO, "MESH period shot %s exists=%d kind=%s t=%.2f alpha=%.2f headline=\"%s\"",
                   path, (int)FileExists(path), pb_kind_name(periodSeq.kind), periodSeq.t,
                   pb_alpha(&periodSeq), periodSeq.headline);
