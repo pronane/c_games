@@ -731,7 +731,18 @@ public sealed partial class SoccerClipRig : Node3D
         {
             var c = CharacterRig.C(spec.SkinHex);
             float want = .2126f * c.R + .7152f * c.G + .0722f * c.B;
-            pool = prefixes.OrderBy(p => Math.Abs(skinLum[p] - want)).Take(Math.Max(3, prefixes.Count / 6)).OrderBy(p => p, StringComparer.Ordinal).ToList();
+            // #758 (owner, 13 Dec): the three nearest tones were a lottery - the squad's darkest player wore a mid-brown
+            // face.  Now only identities within SkinMatchTolerance of the nearest tone are candidates (variety among
+            // near tones, never a different complexion)
+            // the atlases' luminance runs on its own scale (the palest atlas measures .77, the palette's palest .85):
+            // the player's tone is placed on the identities' range first, so the palest player gets the palest faces
+            // (not the same balding face every time) and the darkest the darkest
+            float pMin = CharacterSpec.SkinPalette.Select(Lum709).Min(), pMax = CharacterSpec.SkinPalette.Select(Lum709).Max();
+            float iMin = prefixes.Min(p => skinLum[p]), iMax = prefixes.Max(p => skinLum[p]);
+            if (pMax - pMin > .05f && iMax - iMin > .05f)
+                want = iMin + (Math.Clamp(want, pMin, pMax) - pMin) / (pMax - pMin) * (iMax - iMin);
+            float best = prefixes.Min(p => Math.Abs(skinLum[p] - want));
+            pool = prefixes.Where(p => Math.Abs(skinLum[p] - want) <= best + SkinMatchTolerance).OrderBy(p => p, StringComparer.Ordinal).ToList();
         }
         return pool[(int)((uint)h % (uint)pool.Count)];
     }
@@ -1463,6 +1474,11 @@ public sealed partial class SoccerClipRig : Node3D
         mi.SetSurfaceOverrideMaterial(surface, mat);
         return true;
     }
+
+    private static float Lum709(string hex) { var c = CharacterRig.C(hex); return .2126f * c.R + .7152f * c.G + .0722f * c.B; }
+
+    /// <summary>How much further (atlas luminance) than the nearest identity's skin a candidate may be (#758).</summary>
+    public const float SkinMatchTolerance = .1f;
 
     /// <summary>QA (--rigshot-identity v5_): every rig wears this identity (face and skin checks per identity).</summary>
     public static string? ForceIdentity;

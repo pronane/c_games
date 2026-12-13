@@ -3635,6 +3635,24 @@ Section("#758 the face close-up steps round other players (owner, 13 Dec: it wen
           CameraClearance.BestOrbit(at, dir, dist, .02f, new List<Vector3> { new(-1f, 1.75f, 0) }) == 0f);
 }
 
+Section("#758 hair colour follows the complexion (owner, 13 Dec)");
+{
+    int deep = 0, ginger = 0, deepDark = 0;
+    for (int c = 0; c < Clubs.All.Length; c++)
+        foreach (var sp in Clubs.CreateRoster(c, 11))
+        {
+            if (sp.SkinTone < 3) continue;
+            deep++;
+            var h = sp.HairColor.TrimStart('#');
+            float lum = (.2126f * Convert.ToInt32(h[..2], 16) + .7152f * Convert.ToInt32(h[2..4], 16) + .0722f * Convert.ToInt32(h[4..6], 16)) / 255f;
+            if (lum < .14f) deepDark++;
+            if (sp.HairColor == "#b06b2c") ginger++;
+        }
+    Check("#758 brown and deep-skinned players have black or very dark brown hair (no ginger)", deep > 10 && deepDark == deep && ginger == 0,
+          $"{deepDark}/{deep} dark, {ginger} ginger");
+    Check("#758 fair players keep the full range", Clubs.HairColorFor(0, 2) == "#b06b2c" && Clubs.HairColorFor(6, 2) != "#b06b2c");
+}
+
 Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers celebrated behind the goal line)");
 {
     foreach (var (name, from) in new[] { ("tap-in from behind the line", new Vector3(Mx.HalfLength + .6f, 0, 1.5f)),

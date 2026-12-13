@@ -36,6 +36,8 @@ STYLE_OF = {"hair_short01": "short", "hair_short02": "short", "hair_short04": "s
             # identity_hair regenerates the same cut when the look step is re-run on the shipped GLB
             # (v0..v2, v7, v8 fall through to the "short" default).
             "hair_cards_v3": "ponytail", "hair_cards_v4": "buzz", "hair_cards_v5": "coils",
+            # #758 deep-skinned identities derived by arena-fc/Tools/derive_identity.py (v15 keeps v9's afro)
+            "hair_cards_v15": "afro", "hair_cards_v16": "coils", "hair_cards_v17": "coils",
             "hair_cards_v6": "afro"}
 ROWS = {"short": 0, "afro": 1, "ponytail": 2, "buzz": 3}
 COLS = 8
@@ -318,13 +320,25 @@ def painted_hair(body, atlas, faces, dark=.55):
         x = np.clip((uv[:, 0] % 1) * W, 0, W - 1).astype(int)
         y = np.clip((uv[:, 1] % 1) * H, 0, H - 1).astype(int)
         return lum[y, x]
-    head_uv = body.UV[np.unique(faces)]
-    ref = float(np.median(at(head_uv)))
+    ref = float(np.median(at(body.UV[body.F].mean(1))))           # the body's skin, not the (painted) scalp
 
     def ok(p, face, bary):
         uv = (body.UV[faces[face]] * bary[:, :, None]).sum(1)
         return at(uv) < dark * ref
     return ok
+
+
+def painted_share(body, atlas, faces, dark=.55):
+    """Share of the scalp cap's faces with hair painted on the atlas (UV centre darker than `dark` x the body's skin)."""
+    lum = atlas[..., :3] @ np.array([.2126, .7152, .0722], np.float32)
+    H, W = lum.shape
+    def at(uv):
+        x = np.clip((uv[:, 0] % 1) * W, 0, W - 1).astype(int)
+        y = np.clip((uv[:, 1] % 1) * H, 0, H - 1).astype(int)
+        return lum[y, x]
+    v = at(body.UV[faces].mean(1))
+    ref = float(np.median(at(body.UV[body.F].mean(1))))           # the body's skin
+    return float((v < dark * ref).mean()) if len(v) else 0.0
 
 
 def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_tris=1500, skin_atlas=None):
@@ -345,9 +359,14 @@ def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_
         F = scalp_cap(body, head_joints, centre)
         surf = Surface(body.V, F, centre, seed=seed)
         # coils follow the hair painted on the skin atlas when it is given (its own hairline)
-        root_ok = painted_hair(body, skin_atlas, F) if (style == "coils" and skin_atlas is not None) else None
+        # coils follow the hair painted on the skin atlas when there is some (its own hairline); a scalp with none
+        # painted takes the whole cap (and the caller tints it, scalp_tint)
+        use_paint = style == "coils" and skin_atlas is not None and painted_share(body, skin_atlas, F) > .1
+        root_ok = painted_hair(body, skin_atlas, F) if use_paint else None
         eyes = parts.get("eyes")
-        if root_ok is not None and eyes is not None:
+        if style == "coils" and root_ok is None:
+            root_ok = lambda p, face, bary: np.ones(len(p), bool)  # noqa: E731
+        if style == "coils" and eyes is not None:
             # the brows are painted dark too: nothing grows in front of the head below 3 cm over the eyes
             e = eyes.V
             brow_y, front_z, half_x = e[:, 1].max() + .03, e[:, 2].min() - .02, np.abs(e[:, 0]).max() + .01

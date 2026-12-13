@@ -61,7 +61,12 @@ def main(argv=None) -> int:
     sm = next(m for m in j["materials"] if m["name"] == skin_name)
     done = sm.get("extras", {}).get("scalp_tint")
     tinted = {}
-    if a.tint and not done:
+    dom0 = body.J[np.arange(len(body.J)), body.W.argmax(1)]
+    hv0 = body.V[np.isin(dom0, list(heads))]
+    cap0 = H.scalp_cap(body, heads, np.array([0.0, hv0[:, 1].mean(), np.percentile(hv0[:, 2], 40)]))
+    share = H.painted_share(body, alb, cap0)
+    print("%s: %.0f%% of the scalp has hair painted on" % (pre, 100 * share))
+    if (a.tint or share <= .1) and not done:
         dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
         hv = body.V[np.isin(dom, list(heads))]
         centre = np.array([0.0, hv[:, 1].mean(), np.percentile(hv[:, 2], 40)])
