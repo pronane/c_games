@@ -4575,15 +4575,17 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
        and the card would hang over empty grass. */
     game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f; game.ball.height = BALL_R;
     game.ball.in_flight = 0;
-    for (int t = 0; t < 2 * GAME_TEAM_SIZE; ++t) {
-        int team = t < GAME_TEAM_SIZE ? 0 : 1, slot = team ? t - GAME_TEAM_SIZE : t;
-        float ox = (float)((slot % 6) - 3) * 2.6f, oz = (float)((slot / 6) - 2) * 3.4f;
-        float px = game.ball.x + ox, pz = game.ball.z + oz;
-        game.players[team][slot].x = px; game.players[team][slot].z = pz;
-        simPrevGame.players[team][slot].x = px; simPrevGame.players[team][slot].z = pz;
-    }
+    /* Everyone else stands where the kick-off formation put them: a pitch of players in
+       the shape they were told to take is a picture of hurling, and a lattice invented by
+       a capture script is a picture of a capture script. */
     game.players[0][9].x = game.ball.x - 0.5f; game.players[0][9].z = game.ball.z;
     simPrevGame.players[0][9].x = game.players[0][9].x; simPrevGame.players[0][9].z = game.players[0][9].z;
+    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+        for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
+            if (team == 0 && slot == 9) continue;
+            simPrevGame.players[team][slot].x = game.players[team][slot].x;
+            simPrevGame.players[team][slot].z = game.players[team][slot].z;
+        }
     simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
     simPrevGame.ball.height = game.ball.height;
     game.card_team = 1; game.card_player = 4;
