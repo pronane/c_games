@@ -305,6 +305,16 @@ public static class SelfTest
             r.QueueFree();
         }
 
+        Section("Skin and eyes (#758, owner 13 Dec: 'the hair and skin ... does not look natural')");
+        {
+            Check("#758 eye whites sit in the lids' shadow (0.7-0.85), not white-hot", SoccerClipRig.EyeWhite is >= .7f and <= .85f);
+            var fair = SoccerClipRig.SkinToneShading(.7f); var deep = SoccerClipRig.SkinToneShading(.23f);
+            Check("#758 fair skin shades as before (roughness x1, specular .35, scatter .28)",
+                  Mathf.IsEqualApprox(fair.roughMul, 1f) && Mathf.IsEqualApprox(fair.spec, .35f) && Mathf.IsEqualApprox(fair.sss, .28f));
+            Check("#758 deep skin gets a tighter, brighter sheen and warmer scatter (not a broad grey film)",
+                  deep.roughMul < .85f && deep.spec > .45f && deep.sss > .38f, $"{deep}");
+        }
+
         Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");
         {
             Check("#758 ball is drawn at its real size (it was 1.6x and sank into the grass)", Mathf.Abs(BallFactory.VisualRadius - Mx.BallRadius) < 1e-6f);

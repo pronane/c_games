@@ -29,6 +29,7 @@ public partial class Boot : Node3D
     private int _touchShot = -1;
     private Camera3D? _touchCam;
     private int _playerShot = -1;
+    private bool _shotLogged;
     private bool _playerShotFace;
     private float _playerCamOrbit, _playerCamOrbitTarget;
     /// <summary>Whether the face shot's last frame had a clear line to the face (QA, #758).</summary>
@@ -143,6 +144,7 @@ public partial class Boot : Node3D
             });
             RenderProfile.ApplyEnvironment(env, "day", sun);
             var spec = new CharacterSpec { KitPrimary = "#d7263d", KitSecondary = "#ffffff", ShortsColor = "#14213d" };
+            if (Value("--rigshot-identity") is string rid) SoccerClipRig.ForceIdentity = rid;   // face QA per identity (#758)
             if (Has("--rigshot-club"))
             {
                 var squad = Clubs.CreateRoster(ArgInt("--rigshot-club", 0), 11);
@@ -331,6 +333,7 @@ public partial class Boot : Node3D
         if (_playerCam != null && _view != null && _view.Rigs.Length > 0)
         {
             int k = Math.Min(_playerShot, _view.Rigs.Length - 1);
+            if (!_shotLogged) { _shotLogged = true; GD.Print($"PLAYER_SHOT {k} {_view.Engine.State.Players[k].Spec.Name} #{_view.Engine.State.Players[k].Spec.Number}"); }
             var r = _view.Rigs[k];
             float h = _view.Engine.State.Players[k].Spec.Height;
             var f = new Vector3(Mathf.Sin(r.GlobalRotation.Y), 0, Mathf.Cos(r.GlobalRotation.Y));
