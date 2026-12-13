@@ -67,5 +67,19 @@ if os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         low = h.V[h.V[:, 1] < e[:, 1].max() + .01]
         front = low[(low[:, 2] > e[:, 2].min() - .005) & (np.abs(low[:, 0]) < np.abs(e[:, 0]).max())] if len(low) else low
         rec("... none of it over the brows or eyes (it came down there off the geometric cap)", len(front) == 0, len(front))
-print("%d checks, %d failed" % (10, len(fails)))
+    # #758: the squad has deep-skinned faces to give dark-skinned players (it had one)
+    from sforge import lookmaps as LM
+    from PIL import Image
+    imgs = LM.glb_images(glb)
+    lums = {}
+    for k, raw in imgs.items():
+        if k.startswith("skin_v") and not k.endswith(("_normal", "_orm")):
+            a = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB").resize((32, 32), Image.BILINEAR), np.float32)[8:24, 8:24] / 255
+            lums[k] = float((a @ np.array([.2126, .7152, .0722])).mean())
+    deep = sorted(k for k, v in lums.items() if v < .3)
+    rec("4+ deep-skinned identities in the squad", len(deep) >= 4, deep)
+    rec("... and every derived identity wears its own skin and hair material",
+        all(read_parts(glb, v + "_")["body"].material == "skin_" + v and read_parts(glb, v + "_")["hair"].material == "hair_cards_" + v
+            for v in ("v15", "v16", "v17")))
+print("%d checks, %d failed" % (12, len(fails)))
 sys.exit(1 if fails else 0)

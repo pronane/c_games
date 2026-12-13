@@ -87,7 +87,8 @@ def retone(rgb, target_mean, target_std, lightness=None, cover=None):
     w = np.clip((lab[..., 0] - (lo - 12)) / 12, 0, 1)[..., None]
     w = w * w * (3 - 2 * w)
     dark = lab * np.array([tm[0] / max(mu[0], 1e-6), 1.0, 1.0])
-    dark[..., 1:] = dark[..., 1:] * .5 + tm[1:] * .15        # hair: neutral, a touch of the skin's warmth
+    # hair: neutral, with a touch of the skin's warmth in proportion to its (low) lightness
+    dark[..., 1:] = dark[..., 1:] * .5 + tm[1:] * .15 * np.clip(dark[..., :1] / max(tm[0], 1e-6), 0, 1)
     out = w * out + (1 - w) * dark
     return np.clip(lab_to_rgb(out), 0, 1).astype(np.float32)
 
