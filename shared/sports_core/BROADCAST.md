@@ -147,10 +147,13 @@ clock, three caption schedules and the strings they build when an event fires. M
 the same calls in the same order the game makes them, over 200,000 frames:
 
 ```
-presentation cost: 0.122 us/frame over 200000 frames
-  replay requested: 0.028 us/frame, captions and breaks: 0.033 us/frame
+presentation cost: 0.098 us/frame over 200000 frames      (CI runner)
+  replay requested: 0.023 us/frame, captions and breaks: 0.027 us/frame
   budget: 50.0 us/frame (0.30% of a 16.6 ms frame)
 ```
+
+The sandbox that wrote this measured 0.12-0.16 us/frame; the order of magnitude is the
+claim, not the last digit.
 
 That is a thousandth of one percent of a 60 Hz frame, on the CI machine, with an event every
 90 frames and a replay in progress one frame in seven. `make -C Hurling_3d presentation-cost`
