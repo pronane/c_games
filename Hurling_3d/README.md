@@ -26,6 +26,8 @@ A playable 3D hurling prototype built with C and raylib. The game uses a 15-play
 
   Every restart is named before the ball is struck (#705): puck-out, free, 65, sideline, penalty and throw-in each get a caption with the taker, held for as long as the game's own restart delay and never longer - the caption reads the restart state and never gates it. `./hurling_3d --shot-setpiece build/setpiece-shots` photographs all six.
 
+  Half-time and full-time are sequences, not blocks of text (#705): six lines arrive one after another over a dimmed pitch, the headline is computed from the score ("Cork lead by 2 points"), and the sequence clears itself while the permanent summary panel stays for reading the cards. `./hurling_3d --shot-breaks build/break-shots` photographs a break mid-arrival and complete.
+
   To look at the ball: `./hurling_3d --shot-ball build/sliotar-shots` parks the ball at the centre spot, puts a 24° lens 0.38 m from it, turns the seam to four angles and writes `shot-000.png` … `shot-003.png` through the game's own renderer (post, lighting, shadows). At a hurling camera's distance the ball is nine pixels, so this is the only view in which the seam can be judged at all; the numbers behind that claim are in `shared/sports_capture/ball_assets.py`.
 
 This is a playable simulation, not a certified rules implementation. Competition-specific playing time, substitution, disciplinary, and local-rule variations may differ; the official rule book takes precedence.
