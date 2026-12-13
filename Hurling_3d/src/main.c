@@ -4570,7 +4570,10 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
        simPrevGame as well, because that is what the renderer interpolates from. */
     game.sim_paused = 1;
     game.ball_team = 0; game.ball_player = 9;
-    game.ball.x = 2.0f * HL - 16.0f; game.ball.z = HW + 2.0f; game.ball.height = BALL_R;
+    /* At midfield, because the capture camera is the broadcast side view and it looks at
+       the middle of the pitch: play at the goal line would be off the bottom of the frame
+       and the card would hang over empty grass. */
+    game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f; game.ball.height = BALL_R;
     game.ball.in_flight = 0;
     for (int t = 0; t < 2 * GAME_TEAM_SIZE; ++t) {
         int team = t < GAME_TEAM_SIZE ? 0 : 1, slot = team ? t - GAME_TEAM_SIZE : t;
