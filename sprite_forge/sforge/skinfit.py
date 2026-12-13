@@ -26,7 +26,7 @@ LIMB_JOINTS = ("LUpperArm", "LForearm", "LHand", "RUpperArm", "RForearm", "RHand
                "LThigh", "LShin", "LFoot", "RThigh", "RShin", "RFoot")
 CHAIN_ROOTS = ("UpperArm", "Thigh")
 _NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
-_DT = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}
+_DT = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32, 5122: np.int16, 5120: np.int8}
 
 
 def read_glb(path):

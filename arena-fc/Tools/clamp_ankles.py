@@ -44,6 +44,12 @@ BOB_MAX_M = 0.10
 MANIFEST = os.path.join(ARENA, "Data", "clips", "clip_manifest.json")
 
 
+# Sprite Forge's procedural gait loops (soccer_motions): the elbow / trunk styling applies to these only - the
+# motion-captured loops already move like runners
+PROCEDURAL_GAITS = ("soccer_sprint", "soccer_run", "soccer_jog", "soccer_dribble")
+PROCEDURAL_GAIT_SPEEDS = {"soccer_sprint": 5.3, "soccer_run": 3.8, "soccer_jog": 2.4, "soccer_dribble": 1.8}
+
+
 def _locomotion_loops():
     import json
     try:
@@ -112,12 +118,28 @@ def main(argv=None) -> int:
             n = sum(x * x for x in v) ** .5
             dirs[b["n"]] = [x / n for x in v]
     JL.restyle_running_arms_rig_json(RIG_JSON, runs, dirs)
+    dirs_ua = dict(dirs)
     # #758 (owner, 13 Dec: "where is the player on the right left leg?"): the sprint's heel recovery reached a track
     # sprinter's 127 deg of knee bend, so from behind the shin vanished behind the body; a footballer's stays lower
     for f in FILES:
         if os.path.exists(f):
             JL.cap_running_knees(f, runs, log=lambda m, f=f: print(os.path.basename(f) + " knees: " + m))
     JL.cap_running_knees_rig_json(RIG_JSON, runs)
+    # #758 (owner, 13 Dec: "arms stuck out in front ... a bit too stiff"): Sprite Forge's procedural run cycles held
+    # the forearm level (the elbow opened as the arm swung forward) and the trunk square; couple the elbow to the
+    # shoulder swing and give them a runner's pelvis turn and drop, shoulder counter-turn and lean rock
+    from sforge import transplant as TP
+    gaits = {c: v for c, v in loops.items() if c in PROCEDURAL_GAITS}
+    gaits.update({c: s for c, s in PROCEDURAL_GAIT_SPEEDS.items() if c not in gaits})
+    for f in FILES:
+        if os.path.exists(f):
+            TP.couple_elbows(f, gaits, log=lambda m, f=f: print(os.path.basename(f) + " elbows: " + m))
+            TP.liven_trunk(f, gaits, log=lambda m, f=f: print(os.path.basename(f) + " trunk: " + m))
+    TP.couple_elbows_rig_json(RIG_JSON, gaits, dirs_ua)
+    jcl, _ = SKF.read_glb(FILES[0])
+    strikes = {a["name"]: a["extras"]["trunk_orig"]["t0"] for a in jcl.get("animations", [])
+               if a.get("name") in gaits and "trunk_orig" in a.get("extras", {})}
+    TP.liven_trunk_rig_json(RIG_JSON, gaits, strikes)
     # #758 (owner, 12 Dec: forearms that came away from the upper arm): the player model's skeleton is fitted to
     # where its mesh bends (sforge.skinfit); the clips file carries the same skeleton so the bake (strides, plant
     # curves) measures the body the game draws - a clip import rebuilds that file from Arena's procedural rig

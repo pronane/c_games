@@ -171,7 +171,8 @@ public sealed partial class SoccerClipRig
     internal Quaternion ChainRotation(int b)
     {
         var q = Quaternion.Identity;
-        for (int i = b; i >= 0; i = Skel!.GetBoneParent(i)) q = Skel.GetBonePoseRotation(i) * q;
+        // (animation keys are not exactly unit length; Godot's quaternion * vector throws on an unnormalised one)
+        for (int i = b; i >= 0; i = Skel!.GetBoneParent(i)) q = (Skel.GetBonePoseRotation(i).Normalized() * q).Normalized();
         return q;
     }
 
@@ -234,6 +235,62 @@ public sealed partial class SoccerClipRig
             Skel.SetBonePoseRotation(fa, (new Quaternion(v, target) * qe).Normalized());
             GuardElbow++;
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Arm swing tracker (#758, owner 13 Dec: "the players run without their arms moving sometimes it's just their
+    // arms stuck out in front").  Per frame, each upper arm's forward pitch in the chest's frame (+ in front) and
+    // each elbow's bend; over the last ArmWindow seconds of running a real runner's arms swing 30+ deg each, in
+    // opposition (left forward while right back).
+    // ---------------------------------------------------------------------------------------------------------
+    public const float ArmWindow = .7f;
+    private readonly Queue<(float t, float l, float r, float fl, float fr)> _armHist = new();
+    private float _armClock;
+
+    /// <summary>Upper arm forward pitch (deg) in the chest's frame, from the local chain (never stale).</summary>
+    internal float UpperArmPitch(string side)
+    {
+        int ch = Skel!.FindBone("Chest"), ua = Skel.FindBone(side + "UpperArm"), fa = Skel.FindBone(side + "Forearm");
+        if (ch < 0 || ua < 0 || fa < 0) return 0f;
+        var d = ChainRotation(ch).Inverse() * (ChainRotation(ua) * Skel.GetBoneRest(fa).Origin);
+        return Mathf.RadToDeg(Mathf.Atan2(d.Z, -d.Y));
+    }
+
+    /// <summary>Forearm forward pitch (deg) in the chest's frame: 0 hanging down, 90 level in front.</summary>
+    internal float ForearmPitch(string side)
+    {
+        int ch = Skel!.FindBone("Chest"), fa = Skel.FindBone(side + "Forearm"), hd = Skel.FindBone(side + "Hand");
+        if (ch < 0 || fa < 0 || hd < 0) return 0f;
+        var d = ChainRotation(ch).Inverse() * (ChainRotation(fa) * Skel.GetBoneRest(hd).Origin);
+        return Mathf.RadToDeg(Mathf.Atan2(d.Z, -d.Y));
+    }
+
+    /// <summary>Smaller forearm sweep (deg) of the two arms over the last window (see TrackArms).</summary>
+    public float LastForearmSweep { get; private set; }
+
+    /// <summary>Feed one frame (only while running); -> (range L, range R, L-R correlation) over the window, or
+    /// null until the window is full.</summary>
+    public (float rangeL, float rangeR, float corr)? TrackArms(float dt, bool running)
+    {
+        if (Skel == null) return null;
+        if (!running) { _armHist.Clear(); return null; }
+        _armClock += dt;
+        _armHist.Enqueue((_armClock, UpperArmPitch("L"), UpperArmPitch("R"), ForearmPitch("L"), ForearmPitch("R")));
+        while (_armHist.Count > 0 && _armHist.Peek().t < _armClock - ArmWindow) _armHist.Dequeue();
+        if (_armHist.Count < 12 || _armClock - _armHist.Peek().t < ArmWindow * .9f) return null;
+        float minL = 999, maxL = -999, minR = 999, maxR = -999, sl = 0, sr = 0;
+        float fminL = 999, fmaxL = -999, fminR = 999, fmaxR = -999;
+        foreach (var (_, l, r, fl, fr) in _armHist)
+        {
+            minL = Mathf.Min(minL, l); maxL = Mathf.Max(maxL, l); minR = Mathf.Min(minR, r); maxR = Mathf.Max(maxR, r); sl += l; sr += r;
+            fminL = Mathf.Min(fminL, fl); fmaxL = Mathf.Max(fmaxL, fl); fminR = Mathf.Min(fminR, fr); fmaxR = Mathf.Max(fmaxR, fr);
+        }
+        LastForearmSweep = Mathf.Min(fmaxL - fminL, fmaxR - fminR);
+        int n = _armHist.Count; sl /= n; sr /= n;
+        float cov = 0, vl = 0, vr = 0;
+        foreach (var (_, l, r, _, _) in _armHist) { cov += (l - sl) * (r - sr); vl += (l - sl) * (l - sl); vr += (r - sr) * (r - sr); }
+        float corr = vl > 1e-3f && vr > 1e-3f ? cov / Mathf.Sqrt(vl * vr) : 1f;
+        return (maxL - minL, maxR - minR, corr);
     }
 
     /// <summary>Every bone's world transform as JSON (name, 12 numbers: basis columns then origin), for drawing a
