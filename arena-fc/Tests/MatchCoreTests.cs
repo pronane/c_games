@@ -894,7 +894,7 @@ Check("event-driven one-shots never enter motion database search",
         string g = Gait(v);
         if (g.StartsWith("soccer_vo_run_") || g.StartsWith("soccer_mocap_jog") || g.StartsWith("soccer_mocap_run") || g.StartsWith("soccer_jog") || g.StartsWith("soccer_run")) ownRuns.Add(g);
     }
-    Check("run loops from our own match video are picked when jogging", ownRuns.Count > 0, string.Join(",", ownRuns));
+    Check("run loops from our own match video are picked when jogging", ownRuns.Count > 0, string.Join(",", ownRuns) + " picked: " + string.Join(",", new[] { 1.5f, 2f, 2.5f, 3f, 3.5f, 4f }.Select(Gait)));
 }
 var dribbleA = new DribbleState { TouchTimer = 0f };
 var dribbleB = new DribbleState { TouchTimer = 0f };

@@ -201,6 +201,13 @@ public sealed partial class SoccerClipRig : Node3D
     private readonly Dictionary<string, BoneData> _bones = new();
     // Latched plant anchors and independent previous corrected poses for velocity measurement.
     /// <summary>Frames a foot was in the clip's plant window, and of those how many it was locked.</summary>
+    /// <summary>Whether a foot is locked to its plant anchor this frame (QA, #758 skating breakdown).</summary>
+    public bool FootLocked(bool left) => left ? _lockL.Active : _lockR.Active;
+    /// <summary>This frame's leg-solve miss (m) per foot: how far the ankle ended from its target (QA).</summary>
+    public float AnkleResidual(bool left) => left ? _resL : _resR;
+    private float _resL, _resR;
+    /// <summary>Where a locked foot's sole is pinned (QA).</summary>
+    public Vector3 LockAnchor(bool left) => left ? _lockL.Anchor : _lockR.Anchor;
     public int PlantFrames { get; private set; }
     public int LockedPlantFrames { get; private set; }
     // Diagnostics (reporting only): plant-window frames the lock missed, by clip and by why -
@@ -1634,6 +1641,7 @@ public sealed partial class SoccerClipRig : Node3D
             _phase = _motionState.RenderPhase;
         }
         else _phase = (_phase + dt * Player.SpeedScale / clipLen) % 1f;
+        UpdateStrideWarp(p, clip, oneShot, speed, dt);
         AdvanceAnimation(dt, seeked: motionDriven || changedClip || (!motionDriven && oneShot && p.ActionTimer > 0f && p.ActionDuration > 1e-4f));
         ResetUntrackedBones(clip);
         // The inertialization's velocity estimate compares this pose with the next frame's: take it from the
@@ -1860,6 +1868,14 @@ public sealed partial class SoccerClipRig : Node3D
     /// were swing boots skimming it at 2-10 m/s), easing to the 4 mm planted height as the foot comes down, so it
     /// lands without a drop.</summary>
     public static float SwingClearanceFor(float pw) => Mathf.Lerp(SwingClearance, .004f, Mathf.SmoothStep(0f, .5f, Mathf.Clamp(pw, 0f, 1f)));
+    /// <summary>... and a foot still sweeping across the ground keeps clear of it whatever the plant weight says
+    /// (#758 13 Dec): a real foot comes down, it does not skim in along the grass.</summary>
+    public static float SwingClearanceFor(float pw, float footSpeed) =>
+        Mathf.Max(SwingClearanceFor(pw), Mathf.Lerp(.004f, SwingClearance, Mathf.SmoothStep(LockEngageSpeed, LockEngageSpeed + 2f, footSpeed)));
+    /// <summary>Fastest (m/s, across the ground) a foot can be going and still lock to its plant.</summary>
+    public const float LockEngageSpeed = 1.5f;
+    private Vector3 _prevAnimL, _prevAnimR;
+    private float _prevPwL, _prevPwR;
     private Vector3 _reachPoint; private float _reachW; private bool _reachLeft; private int _reachAge;
 
     /// <summary>This frame, reach the nearer boot to where it meets a ball centred at ballWorld (weight 0..1).
@@ -2249,6 +2265,32 @@ public sealed partial class SoccerClipRig : Node3D
         return t;
     }
 
+    // #758 stride warping (owner, 12-13 Dec: feet that glide): a person's cadence only stretches so far (CadenceBand),
+    // so between clips' natural speeds the clip's feet travelled slower or faster than the ground went by - a pinned
+    // foot was outrun and re-stepped along the grass (12% of a sprint's plant frames).  As in HyperMotion / Motion
+    // Matching stride warping, the feet's fore-aft distance from the body is scaled so they pass at ground speed.
+    public const float StrideWarpMin = .87f, StrideWarpMax = 1.15f;
+    private float _strideWarp = 1f;
+    private Vector3 _strideDir;
+    /// <summary>Stride scale (fore-aft) applied to the feet this frame (QA).</summary>
+    public float StrideWarp => _strideWarp;
+
+    /// <summary>The fore-aft stride scale that makes the clip's feet pass at ground speed.</summary>
+    public static float StrideWarpFor(float groundSpeed, float clipFootSpeed) =>
+        groundSpeed < 1.5f || clipFootSpeed < .3f ? 1f : Math.Clamp(groundSpeed / clipFootSpeed, StrideWarpMin, StrideWarpMax);
+
+    private void UpdateStrideWarp(PlayerState p, string clip, bool oneShot, float speed, float dt)
+    {
+        float want = 1f;
+        var v = new Vector3(p.Vel.X, 0, p.Vel.Z);
+        if (!oneShot && v.LengthSquared() > 1f && StrideFor(clip, out float nat) && Player.SpeedScale > .05f)
+        {
+            want = StrideWarpFor(speed, nat * _styleStride * _archetypeStride * Player.SpeedScale);
+            _strideDir = v.Normalized();
+        }
+        _strideWarp += (want - _strideWarp) * (1f - Mathf.Exp(-dt / .15f));
+    }
+
     private void UpdateFootIk(Vector3 worldPos, float yaw, float dt)
     {
         if (Skel == null || _bones.Count == 0) return;
@@ -2284,7 +2326,25 @@ public sealed partial class SoccerClipRig : Node3D
             var ground = SampleGround(worldPos, footWorld);
             if (isLeft) _groundNormalL = ground.normal; else _groundNormalR = ground.normal;
             float groundY = ground.hit ? ground.y : worldPos.Y;
+            bool warped = MathF.Abs(_strideWarp - 1f) > .01f && _strideDir.LengthSquared() > .5f;
+            if (warped)
+            {
+                float along = (footWorld - worldPos).Dot(_strideDir);
+                // a longer stride reaches further in front; behind, at push-off, the leg is already near straight -
+                // stretched there it lifts the toe off the grass - so the back half is warped by half as much
+                float k = along >= 0f || _strideWarp < 1f ? _strideWarp : 1f + (_strideWarp - 1f) * .5f;
+                footWorld += _strideDir * along * (k - 1f);
+            }
             Vector3 animated = new Vector3(footWorld.X, footWorld.Y, footWorld.Z);
+            // how fast the clip's foot is crossing the ground (world, horizontal)
+            ref Vector3 prevAnim = ref (isLeft ? ref _prevAnimL : ref _prevAnimR);
+            float footSpeed = dt > 1e-4f && prevAnim != Vector3.Zero
+                ? new Vector2(animated.X - prevAnim.X, animated.Z - prevAnim.Z).Length() / dt : 0f;
+            prevAnim = animated;
+            ref float prevPw = ref (isLeft ? ref _prevPwL : ref _prevPwR);
+            bool ahead = _strideDir.LengthSquared() > .5f && (animated - worldPos).Dot(_strideDir) > 0f;
+            bool landing = (pw >= prevPw - 1e-4f && pw < .999f) || ahead;
+            prevPw = pw;
 
             // Foot lock (HyperMotion-style plant lock):
             //  - it engages when the clip's plant weight crosses MotionEngine.PlantEdgeThreshold
@@ -2297,7 +2357,11 @@ public sealed partial class SoccerClipRig : Node3D
             //    snapping, which is what the slide metric used to count as metres-per-second.
             bool wantLock = contractPlanted && pw >= MotionEngine.PlantEdgeThreshold;
             if (!contractPlanted) fl.Consumed = false;
-            if (wantLock && !fl.Active && !fl.Consumed && !fl.Restep)
+            // #758 (13 Dec, touchdown skids: 45% of the on-grass sliding frames were feet pinned while still sweeping
+            // forward at 3-13 m/s, the clip's plant weight rising before the foot had come down): a foot locks once it
+            // has all but stopped crossing the ground, or the clip is fully planted
+            bool settled = footSpeed < LockEngageSpeed || pw >= .95f;
+            if (wantLock && !fl.Active && !fl.Consumed && !fl.Restep && settled)
             {
                 fl.Active = true;
                 fl.Anchor = new Vector3(footWorld.X, groundY + 0.006f, footWorld.Z);
@@ -2363,6 +2427,8 @@ public sealed partial class SoccerClipRig : Node3D
                 target = from + want * _reachW;
             }
 
+            bool warpOnly = target == null && warped;
+            if (warpOnly) target = footWorld;          // the warped swing foot, too (its own orientation)
             if (target is Vector3 tw)
             {
                 Vector3 beforeWorld = skelGlobal * (footPose * (b.HasSoleGeometry ? b.SoleLocal : Vector3.Zero));
@@ -2372,7 +2438,7 @@ public sealed partial class SoccerClipRig : Node3D
                 // solved.  Orienting the foot before the solve (as this used to) let the
                 // shin rotation carry the foot round afterwards and the sole point missed
                 // its target, through the ground on slopes.
-                Basis footBasis = FootBasisOnGround(footPose.Basis, ground.normal, skelInv, fl.Active ? 1f : .5f);
+                Basis footBasis = warpOnly ? footPose.Basis : FootBasisOnGround(footPose.Basis, ground.normal, skelInv, fl.Active ? 1f : .5f);
                 Vector3 ankleTarget = (skelInv * tw) - footBasis * (b.HasSoleGeometry ? b.SoleLocal : Vector3.Zero);
                 if (b.HasHeelToe)
                 {
@@ -2382,13 +2448,16 @@ public sealed partial class SoccerClipRig : Node3D
                     // #758: a foot in mid-swing (not locked, clip plant weight ~0) keeps its toe SwingClearance off the
                     // grass - pressed to 4 mm it dragged along the ground at running speed (12 Dec: a quarter of all
                     // on-grass foot frames were swing feet skimming the turf at 2-9 m/s)
-                    float clearance = !fl.Active && !fl.Restep && _reachW <= 0f ? SwingClearanceFor(pw) : .004f;
+                    // (the sweep rule is for a foot coming down - plant weight rising - not the push-off, whose toe
+                    // stays on the grass as the heel lifts)
+                    float clearance = !fl.Active && !fl.Restep && _reachW <= 0f ? SwingClearanceFor(pw, landing ? footSpeed : 0f) : .004f;
                     if (low < groundY + clearance)
                         ankleTarget = skelInv * ((skelGlobal * ankleTarget) + new Vector3(0, groundY + clearance - low, 0));
                 }
                 SolveTwoBone(b.Thigh, b.Shin, b.Foot, ankleTarget, yaw);
                 SetFootGlobalBasis(b.Foot, footBasis);
                 float ankleResidual = Skel.GetBoneGlobalPose(b.Foot).Origin.DistanceTo(ankleTarget);
+                if (isLeft) _resL = ankleResidual; else _resR = ankleResidual;
                 _ankleResidualAccum += ankleResidual;
                 _ankleResidualSamples++;
                 MaxAnkleTargetResidual = Mathf.Max(MaxAnkleTargetResidual, ankleResidual);

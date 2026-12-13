@@ -74,6 +74,41 @@ def _video(clip):
     return not str(clip).startswith(STUDIO) and not str(clip).endswith(POSES)
 
 
+
+def trunk_ranges(glb_path, clips, samples=32):
+    """{clip: (shoulder-vs-hip turn range, pelvic roll range)} in deg over one cycle, from the world pose."""
+    import math
+    from bake_clip_manifest_v2 import GlbAnimations, mat4_transform_point
+    g = GlbAnimations(glb_path)
+    ix = g.node_name_to_idx
+    out = {}
+    for c in clips:
+        try:
+            g.sample_clip_curves(c, samples=8)
+        except Exception:
+            continue
+        ev, mt, _, _ = g._last_eval
+        sh, rl = [], []
+        for i in range(samples):
+            w = ev(mt * i / samples)
+            P = lambda n: mat4_transform_point(w[ix[n]], (0, 0, 0))
+            l, r, a, b = P("LThigh"), P("RThigh"), P("LUpperArm"), P("RUpperArm")
+            yh = math.degrees(math.atan2(l[2] - r[2], l[0] - r[0]))
+            ys = math.degrees(math.atan2(a[2] - b[2], a[0] - b[0]))
+            sh.append(((ys - yh + 180) % 360) - 180)
+            rl.append(math.degrees(math.atan2(l[1] - r[1], math.hypot(l[0] - r[0], l[2] - r[2]))))
+        out[c] = (max(sh) - min(sh), max(rl) - min(rl))
+    return out
+
+
+def _trunk_gains(glb_path, runs, gaits):
+    """Gains for the running loops not yet measured (a loop's first gain is kept in its extras)."""
+    from sforge import transplant as TP
+    j, _ = SKF.read_glb(glb_path)
+    todo = [a["name"] for a in j.get("animations", []) if a.get("name") in runs and a.get("name") not in gaits
+            and "trunk_gain" not in a.get("extras", {})]
+    return {c: TP.trunk_gains(runs[c], *r) for c, r in trunk_ranges(glb_path, todo).items()}
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-post", action="store_true", help="skip the clip manifest and motion features")
@@ -135,15 +170,22 @@ def main(argv=None) -> int:
     # gets a footballer's elbow; only the procedural ones get the trunk motion)
     elbows = dict(runs)
     elbows.update(gaits)
+    # (13 Dec, owner: "they don't run as stiff as that"): the other running loops get the share of the trunk motion
+    # they are short of (Sprite Forge trunk_gains), measured on each loop before anything is added
+    trunks = dict(runs)
+    trunks.update(gaits)
     for f in FILES:
         if os.path.exists(f):
             TP.couple_elbows(f, elbows, log=lambda m, f=f: print(os.path.basename(f) + " elbows: " + m))
-            TP.liven_trunk(f, gaits, log=lambda m, f=f: print(os.path.basename(f) + " trunk: " + m))
+            TP.liven_trunk(f, trunks, gains=_trunk_gains(f, runs, gaits),
+                           log=lambda m, f=f: print(os.path.basename(f) + " trunk: " + m))
     TP.couple_elbows_rig_json(RIG_JSON, elbows, dirs_ua)
     jcl, _ = SKF.read_glb(FILES[0])
     strikes = {a["name"]: a["extras"]["trunk_orig"]["t0"] for a in jcl.get("animations", [])
-               if a.get("name") in gaits and "trunk_orig" in a.get("extras", {})}
-    TP.liven_trunk_rig_json(RIG_JSON, gaits, strikes)
+               if a.get("name") in trunks and "trunk_orig" in a.get("extras", {})}
+    tgains = {a["name"]: a["extras"]["trunk_gain"] for a in jcl.get("animations", [])
+              if a.get("name") in trunks and "trunk_gain" in a.get("extras", {})}
+    TP.liven_trunk_rig_json(RIG_JSON, trunks, strikes, gains=tgains)
     # #758 (owner, 12 Dec: forearms that came away from the upper arm): the player model's skeleton is fitted to
     # where its mesh bends (sforge.skinfit); the clips file carries the same skeleton so the bake (strides, plant
     # curves) measures the body the game draws - a clip import rebuilds that file from Arena's procedural rig

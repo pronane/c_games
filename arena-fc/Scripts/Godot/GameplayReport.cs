@@ -90,15 +90,34 @@ public sealed class GameplayReport
             float lY = Math.Min(lh.Y, lt.Y) - .05f, rY = Math.Min(rh.Y, rt.Y) - .05f;
             if (_hasSole[i] && v >= 2f && frameDelta > 0)
             {
-                foreach (var (now, prev, y) in new[] { (sl, _lastSole[2 * i], lY), (sR, _lastSole[2 * i + 1], rY) })
+                foreach (var (now, prev, y, left) in new[] { (sl, _lastSole[2 * i], lY, true), (sR, _lastSole[2 * i + 1], rY, false) })
                 {
                     if (y > .03f) continue;
                     _soleGroundFrames++;
                     float sp = new Godot.Vector2(now.X - prev.X, now.Z - prev.Z).Length() / (float)frameDelta;
                     if (sp > .5f) _soleSkateFrames++;
+                    int band = Math.Min(SkateBands.Length - 1, (int)((v - 2f) / 1f));
+                    _skateBand[band, 0]++; if (sp > .5f) _skateBand[band, 1]++;
+                    if (sp > .5f) { if (sr.FootLocked(left)) { _skateLocked++; if (sr.AnkleResidual(left) > .02f) _skateLockedShort++;
+                        var an = sr.LockAnchor(left); var nw = now + up; _skateLockedOff += new Godot.Vector2(nw.X - an.X, nw.Z - an.Z).Length(); }
+                        else if (y > .012f) _skateSkim++; else _skateDrag++; }
+                    var ck = sr.CurrentClip;
+                    _skateClip.TryGetValue(ck, out var cc); cc.g++; if (sp > .5f) cc.s++; _skateClip[ck] = cc;
                     if (y <= .015f) { _soleTurfFrames++; if (sp > .5f) _soleTurfSkateFrames++; }
                 }
             }
+            // the point of the boot actually on the grass (heel or toe, whichever is lower) - a planted foot rolling
+            // from heel to toe moves its middle forward without sliding; this is the contact that must not slide
+            Godot.Vector3 cl = lh.Y <= lt.Y ? lh : lt, cr = rh.Y <= rt.Y ? rh : rt;
+            if (_hasSole[i] && v >= 2f && frameDelta > 0 && _lastContact.Length == _lastSole.Length)
+                foreach (var (now, prev, y) in new[] { (cl, _lastContact[2 * i], lY), (cr, _lastContact[2 * i + 1], rY) })
+                {
+                    if (y > .03f) continue;
+                    _contactGround++;
+                    if (new Godot.Vector2(now.X - prev.X, now.Z - prev.Z).Length() / (float)frameDelta > .5f) _contactSkate++;
+                }
+            if (_lastContact.Length != _lastSole.Length) _lastContact = new Godot.Vector3[_lastSole.Length];
+            _lastContact[2 * i] = cl; _lastContact[2 * i + 1] = cr;
             _lastSole[2 * i] = sl; _lastSole[2 * i + 1] = sR; _hasSole[i] = true;
         }
         // #758 arm swing (owner, 13 Dec: arms not moving / stuck out in front while running)
@@ -151,6 +170,13 @@ public sealed class GameplayReport
     private Godot.Vector3[] _lastSole = Array.Empty<Godot.Vector3>();
     private bool[] _hasSole = Array.Empty<bool>();
     private long _movingFrames, _clipChanges, _soleGroundFrames, _soleSkateFrames, _soleTurfFrames, _soleTurfSkateFrames;
+    // sole skating by player speed (2-3, 3-4, 4-5, 5-6, 6+ m/s) and by clip - where the feet slide (#758)
+    private static readonly string[] SkateBands = { "2-3", "3-4", "4-5", "5-6", "6+" };
+    private readonly long[,] _skateBand = new long[5, 2];
+    private long _skateLocked, _skateLockedShort, _skateSkim, _skateDrag, _contactGround, _contactSkate;
+    private double _skateLockedOff;
+    private Godot.Vector3[] _lastContact = System.Array.Empty<Godot.Vector3>();
+    private readonly Dictionary<string, (long g, long s)> _skateClip = new();
     private int _kicks, _kicksOnBoot;
 
     /// <summary>A pass or shot left a player: was the drawn ball at his boot (within 3 cm) on that frame?</summary>
@@ -246,6 +272,12 @@ public sealed class GameplayReport
             ["pose_audit_worst_clips"] = Enumerable.Range(0, 7).ToDictionary(k => SoccerClipRig.PoseFaultNames[k],
                 k => (object)_auditByClip[k].OrderByDescending(kv => kv.Value).Take(5).ToDictionary(kv => kv.Key, kv => kv.Value)),
             ["sole_skating_fraction"] = _soleGroundFrames > 0 ? Math.Round((double)_soleSkateFrames / _soleGroundFrames, 3) : 0.0,
+            ["contact_skating_fraction"] = _contactGround > 0 ? Math.Round((double)_contactSkate / _contactGround, 3) : 0.0,
+            ["sole_skating_kind"] = new Dictionary<string, long> { ["locked_foot"] = _skateLocked, ["locked_leg_short"] = _skateLockedShort, ["locked_mean_cm_off_anchor"] = (long)(100 * _skateLockedOff / Math.Max(1, _skateLocked)), ["swing_skim_12_30mm"] = _skateSkim, ["on_turf_unlocked"] = _skateDrag },
+            ["sole_skating_by_speed"] = Enumerable.Range(0, SkateBands.Length).ToDictionary(b => SkateBands[b],
+                b => _skateBand[b, 0] > 0 ? $"{(double)_skateBand[b, 1] / _skateBand[b, 0]:0.00} of {_skateBand[b, 0]}" : "-"),
+            ["sole_skating_worst_clips"] = _skateClip.Where(kv => kv.Value.g >= 200).OrderByDescending(kv => kv.Value.s)
+                .Take(12).ToDictionary(kv => kv.Key, kv => $"{(double)kv.Value.s / kv.Value.g:0.00} of {kv.Value.g}"),
             ["gait_clip_changes_per_s"] = _movingFrames > 0 ? Math.Round(_clipChanges / (_movingFrames * Math.Max(1e-6, seconds / Math.Max(1, _frames))), 2) : 0.0,
             ["sim_step_ms_p50"] = Math.Round(P(_stepMs, .5), 3),
             ["sim_step_ms_p95"] = Math.Round(P(_stepMs, .95), 3),

@@ -347,6 +347,62 @@ TRUNK_STYLE = {   # speed -> (pelvis yaw, shoulder counter-turn, pelvic drop, le
 }
 
 
+# 13 Dec (owner: footballers "don't run as stiff as that"): the motion-captured running loops vary - some already
+# turn the shoulders against the hips and drop the pelvis like a footballer, a third are square and upright.  Each
+# loop gets only what it is short of these (whole-cycle range, deg): shoulder line against the hip line, and pelvic
+# roll (hip line tilt).  Measured from the clip's own world pose before anything is added (see Arena's clamp_ankles).
+TRUNK_TARGET = {   # speed -> (shoulder-vs-hip turn range, pelvic roll range)
+    5.0: (26.0, 6.0),
+    3.5: (24.0, 5.5),
+    0.0: (22.0, 5.0),
+}
+
+
+def trunk_gains(speed, turn_range, roll_range):
+    """(turn gain, drop gain) in [0, 1]: the share of trunk_style's motion a loop needs to reach TRUNK_TARGET.
+    trunk_style adds a shoulder-vs-hip range of about 2*(2*yaw + turn) and a roll range of 2*drop."""
+    tt, rt = next(TRUNK_TARGET[s] for s in sorted(TRUNK_TARGET, reverse=True) if speed >= s)
+    yaw, turn, drop, _ = trunk_style(speed)
+    gt = (tt - turn_range) / (2.0 * (2 * yaw + turn))
+    gd = (rt - roll_range) / (2.0 * drop)
+    return (float(min(1.0, max(0.0, gt))), float(min(1.0, max(0.0, gd))))
+
+
+def _roll_signal(quats):
+    """Tilt (deg) of each Hips rotation's X axis (the hip line) out of the horizontal."""
+    out = []
+    for q in quats:
+        q = np.asarray(q, float); q = q / np.linalg.norm(q)
+        x, y, z, w = q
+        vx, vy, vz = 1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)
+        out.append(np.degrees(np.arctan2(vy, np.hypot(vx, vz))))
+    return np.array(out)
+
+
+def drop_phase(hips_orig, t0, dur, times):
+    """Phase shift (rad) for the added pelvic drop so it reinforces the clip's own roll instead of cancelling it
+    (motion-captured loops roll their pelvis with their own timing).  0 when the clip has no roll to speak of."""
+    times = np.asarray(times, float)
+    own = _roll_signal(hips_orig)
+    ph = 2 * np.pi * (((times - t0) / dur) % 1.0)
+    add = _roll_signal([_qmul(np.asarray(q, float), _q_axis([0, 0, 1], -np.sin(p + np.pi / 4))) for q, p in zip(hips_orig, ph)]) - own
+    e = np.exp(-2j * np.pi * times / dur)
+    fo, fa = np.sum((own - own.mean()) * e), np.sum((add - add.mean()) * e)
+    if abs(fo) < .25 * len(times) or abs(fa) < 1e-6:
+        return 0.0
+    return float(np.angle(fa) - np.angle(fo))
+
+
+def _scaled_style(speed, gain):
+    yaw, turn, drop, rock = trunk_style(speed)
+    if gain is None:
+        return yaw, turn, drop, rock
+    gt, gd = gain[0], gain[1]
+    # a captured loop keeps its own pelvis yaw (the gait search reads the hips' turn as the body's turning rate):
+    # the whole counter-turn it is short of goes into the shoulders
+    return 0.0, (2 * yaw + turn) * gt, drop * gd, rock * gt
+
+
 def trunk_style(speed):
     for s in sorted(TRUNK_STYLE, reverse=True):
         if speed >= s:
@@ -403,8 +459,10 @@ def _prune(a):
         c["sampler"] = remap[c["sampler"]]
 
 
-def liven_trunk(path, speeds, fps=30.0, log=print, out=None):
+def liven_trunk(path, speeds, fps=30.0, log=print, out=None, gains=None):
     """Add pelvis turn and drop, shoulder counter-turn and lean rock to each {clip: speed} loop (see above).
+    gains: optional {clip: (turn gain, drop gain)} (trunk_gains) - a loop given one gets only that share; the
+    first gain given is kept in extras["trunk_gain"], so re-running (on the livened clip) does not re-measure.
     Idempotent: the motion is added to the clip's original trunk keys, which are kept in extras."""
     j, binc = SF.read_glb(path)
     idx = {n.get("name"): i for i, n in enumerate(j["nodes"]) if n.get("name")}
@@ -426,14 +484,20 @@ def liven_trunk(path, speeds, fps=30.0, log=print, out=None):
             orig["t0"] = heel_strike_time(j, clip)
             ex["trunk_orig"] = orig
         t0 = orig["t0"]
-        yaw, turn, drop, rock = trunk_style(speeds[nm])
+        gain = ex.get("trunk_gain")
+        if gain is None and gains and nm in gains:
+            g = [float(x) for x in gains[nm]][:2]
+            g.append(drop_phase(orig["Hips"], t0, clip.dur, times))
+            gain = ex["trunk_gain"] = g
+        yaw, turn, drop, rock = _scaled_style(speeds[nm], gain)
+        psi = gain[2] if gain is not None and len(gain) > 2 else 0.0
         mine = ex.get("trunk_keys", {})
         tracks = {b: [] for b in ("Hips", "Spine", "Chest", "LThigh", "RThigh")}
         for i, t in enumerate(times):
             ph = 2 * np.pi * (((t - t0) / clip.dur) % 1.0)
             # pelvis: left side forward at left heel strike (+yaw turns the right side back); right side drops in
             # early left stance (-roll), and the mirror half a stride later
-            dh = _qmul(_q_axis([0, 1, 0], yaw * np.cos(ph)), _q_axis([0, 0, 1], -drop * np.sin(ph + np.pi / 4)))
+            dh = _qmul(_q_axis([0, 1, 0], yaw * np.cos(ph)), _q_axis([0, 0, 1], -drop * np.sin(ph + np.pi / 4 - psi)))
             # shoulders the other way, split over spine and chest; the trunk leans in at each mid-stance
             ds = _qmul(_q_axis([0, 1, 0], -(yaw + turn) * .4 * np.cos(ph)), _q_axis([1, 0, 0], rock * np.cos(2 * ph - .6)))
             dc = _q_axis([0, 1, 0], -(yaw + turn) * .6 * np.cos(ph))
@@ -456,8 +520,9 @@ def liven_trunk(path, speeds, fps=30.0, log=print, out=None):
     return done
 
 
-def liven_trunk_rig_json(path, speeds, strikes, log=print):
-    """liven_trunk on a flat rig JSON; strikes: {clip: left heel strike time (s)} from the GLB (its extras)."""
+def liven_trunk_rig_json(path, speeds, strikes, log=print, gains=None):
+    """liven_trunk on a flat rig JSON; strikes: {clip: left heel strike time (s)} and gains: {clip: (turn, drop)}
+    from the GLB (its extras)."""
     import json
     d = json.load(open(path))
     n = 0
@@ -469,14 +534,16 @@ def liven_trunk_rig_json(path, speeds, strikes, log=print):
             continue
         orig = d.setdefault("trunk_orig", {}).setdefault(name, {k: list(b[k]["r"]) for k in ("Hips", "Spine", "Chest", "LThigh", "RThigh")})
         fps = float(c.get("fps", 30.0))
-        yaw, turn, drop, rock = trunk_style(speeds[name])
+        gain = (gains or {}).get(name)
+        yaw, turn, drop, rock = _scaled_style(speeds[name], gain)
+        psi = gain[2] if gain is not None and len(gain) > 2 else 0.0
         Q = {k: np.array(v, float).reshape(-1, 4) for k, v in orig.items()}
         nk = len(Q["Hips"])
         dur = nk / fps
         out = {k: [] for k in Q}
         for i in range(nk):
             ph = 2 * np.pi * (((i / fps - strikes[name]) / dur) % 1.0)
-            dh = _qmul(_q_axis([0, 1, 0], yaw * np.cos(ph)), _q_axis([0, 0, 1], -drop * np.sin(ph + np.pi / 4)))
+            dh = _qmul(_q_axis([0, 1, 0], yaw * np.cos(ph)), _q_axis([0, 0, 1], -drop * np.sin(ph + np.pi / 4 - psi)))
             ds = _qmul(_q_axis([0, 1, 0], -(yaw + turn) * .4 * np.cos(ph)), _q_axis([1, 0, 0], rock * np.cos(2 * ph - .6)))
             dc = _q_axis([0, 1, 0], -(yaw + turn) * .6 * np.cos(ph))
             hinv = _qinv(dh)
