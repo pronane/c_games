@@ -3580,18 +3580,27 @@ Section("#758 ball carries on into the net after a goal (owner, 12 Dec: 'the bal
         int t = 0;
         while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
         Check($"#758 net {netName}: it is a goal", S.Phase == Phase.Goal && S.Score[0] == 1, $"phase {S.Phase}");
-        float lineX = b.Pos.X, maxX = lineX; bool inside = true; float r = Mx.BallRadius;
+        float lineX = b.Pos.X, maxX = lineX, maxGive = -9f; bool inside = true; float r = Mx.BallRadius; int hits0 = S.NetHits;
         for (int k = 0; k < 150 && S.Phase == Phase.Goal; k++)
         {
             e.Step(1f / 60f, PlayerCommand.None);
             maxX = MathF.Max(maxX, b.Pos.X);
-            inside &= b.Pos.X >= Mx.HalfLength && b.Pos.X <= Mx.HalfLength + MatchEngine.NetDepth + .01f
+            maxGive = MathF.Max(maxGive, (b.Pos.X - Mx.HalfLength) - MatchEngine.NetBackAt(b.Pos.Y));
+            inside &= b.Pos.X >= Mx.HalfLength && b.Pos.X - Mx.HalfLength <= MatchEngine.NetBackAt(b.Pos.Y) + .5f
                       && MathF.Abs(b.Pos.Z) <= Mx.GoalHalfWidth + .01f && b.Pos.Y <= Mx.GoalHeight + .01f && b.Pos.Y >= r - .02f;
         }
         bool fast = netVel.X > 10f;
         Check($"#758 net {netName}: the ball goes on into the net, not stopping on the line", maxX - lineX > (fast ? 1.2f : .2f),
               $"travelled {maxX - lineX:0.00} m past where the goal was given");
-        Check($"#758 net {netName}: it stays inside the net (back, sides, roof)", inside, $"{b.Pos}");
+        Check($"#758 net {netName}: it stays inside the net (sloping back + the net's give, sides, roof)", inside, $"{b.Pos}");
+        if (fast)
+        {
+            Check($"#758 net {netName}: the hit is reported to the view (the net bulges where and as hard as it is hit)",
+                  S.NetHits == hits0 + 1 && S.NetGive >= .12f && S.NetGive <= .45f && MathF.Abs(S.NetHitPos.X) > Mx.HalfLength + .5f,
+                  $"hits {S.NetHits - hits0} give {S.NetGive:F2} at {S.NetHitPos}");
+            Check($"#758 net {netName}: the ball sinks into the net by about its give, then comes back (not a dead stop)",
+                  maxGive > .5f * S.NetGive - Mx.BallRadius && maxGive < S.NetGive + .1f, $"sank {maxGive + Mx.BallRadius:F2} m, give {S.NetGive:F2}");
+        }
         Check($"#758 net {netName}: it ends near the ground and nearly still", b.Pos.Y < .4f && b.Vel.Length() < 3f,
               $"y {b.Pos.Y:0.00} speed {b.Vel.Length():0.0}");
     }

@@ -373,6 +373,19 @@ public static class SelfTest
             r.QueueFree();
         }
 
+        Section("Goal net gives (#758, owner 13 Dec: 'the net is too rigid')");
+        {
+            var sh = GD.Load<Shader>("res://Shaders/goal_net.gdshader");
+            var names = new System.Collections.Generic.HashSet<string>();
+            if (sh != null) foreach (var u in sh.GetShaderUniformList()) names.Add((string)((Godot.Collections.Dictionary)u)["name"]);
+            Check("#758 the goal net shader bulges at the hit and pockets round the ball (impact, strength, since, push, push_at)",
+                  names.Contains("impact") && names.Contains("strength") && names.Contains("since") && names.Contains("push") && names.Contains("push_at"),
+                  string.Join(",", names));
+            float give = (float)typeof(ArenaFC.Core.MatchEngine).GetMethod("NetBackAt")!.Invoke(null, new object[] { 0f })!;
+            Check("#758 the match's net is the net drawn: 2 m deep at the ground, 1 m under the bar",
+                  Mathf.Abs(give - 2f) < 1e-4f && Mathf.Abs(ArenaFC.Core.MatchEngine.NetBackAt(Mx.GoalHeight) - 1f) < 1e-4f);
+        }
+
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };
         spec.SetBoneRotation("LThigh", 22f, 0, 0);

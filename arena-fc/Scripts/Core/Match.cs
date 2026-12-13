@@ -265,6 +265,15 @@ public sealed class MatchState
     public Vector3 RestartPos;
     public string Commentary = "Kick off!";
     public int GoalScorer = -1;
+    /// <summary>#758 (owner 13 Dec: "the net is too rigid"): counts the ball's hits on the back netting after a
+    /// goal; NetHitPos / NetHitVel / NetGive describe the latest (where, how fast, how far the net gives).  The view
+    /// bulges the net from them.  Presentation only, not networked.</summary>
+    public int NetHits;
+    public Vector3 NetHitPos, NetHitVel;
+    public float NetGive;
+    /// <summary>How far (m) the ball is pressing into the back netting right now (0 when it is not): the view
+    /// pushes the net out under the ball so the ball never shows through it.</summary>
+    public float NetPush;
     // Penalty shootout state (Mode == 3).
     public int ShootoutKicksHome, ShootoutKicksAway;
     public int ShootoutTakerSide;
@@ -1197,8 +1206,18 @@ public sealed partial class MatchEngine
         ClampAll();
     }
 
-    /// <summary>Net depth behind the goal line (matches the net drawn in World3D).</summary>
-    public const float NetDepth = 2.0f;
+    /// <summary>Net depth behind the goal line at the ground (m); the back slopes up to NetDepthTop under the
+    /// crossbar (Sprite Forge sforge.goalnet: 2.0 / 1.0 m, the net the game draws).</summary>
+    public const float NetDepth = 2.0f, NetDepthTop = 1.0f;
+
+    /// <summary>Distance (m) behind the goal line of the back netting at height y.</summary>
+    public static float NetBackAt(float y) =>
+        NetDepthTop + (NetDepth - NetDepthTop) * (1f - Math.Clamp(y / Mx.GoalHeight, 0f, 1f));
+
+    // the back netting's give: the ball sinks into the net on a damped spring (stiffness from the hit speed so
+    // the net gives NetGive), then the net pushes it back and it drops
+    private float _netOmega;
+    private bool _inNetBack;
 
     /// <summary>After a goal the ball carries on into the net: it flies on, the net (back, sides and roof)
     /// soaks up its pace, and it drops and rolls to rest inside the goal.  No random wobble, so the match's
@@ -1210,14 +1229,38 @@ public sealed partial class MatchEngine
         float sx = MathF.Sign(b.Pos.X); if (sx == 0) return;
         ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, ref b.Roll, dt,
             Weather.Raining, Weather.WindX, Weather.WindZ, () => 0f);
-        float r = Mx.BallRadius, x = MathF.Abs(b.Pos.X), vx = b.Vel.X * sx;
-        float back = Mx.HalfLength + NetDepth - r, line = Mx.HalfLength + .02f;
-        if (x > back && vx > 0)
+        float r = Mx.BallRadius;
+        // the back netting slopes from NetDepth at the ground to NetDepthTop under the bar: outward normal (x, y)
+        float slope = (NetDepth - NetDepthTop) / Mx.GoalHeight;
+        var n = new Vector3(sx, slope, 0) / MathF.Sqrt(1 + slope * slope);
+        float depth = MathF.Abs(b.Pos.X) - Mx.HalfLength;                     // behind the line
+        float pen = (depth - NetBackAt(b.Pos.Y) + r) / MathF.Sqrt(1 + slope * slope);   // into the netting (m)
+        float vn = Vector3.Dot(b.Vel, n);
+        State.NetPush = Math.Max(0f, pen);
+        if (pen > 0f)
         {
-            // the net gives and drops the ball: most of the pace is soaked up
-            b.Pos.X = sx * back; b.Vel.X = -sx * vx * .12f; b.Vel.Y *= .5f; b.Vel.Z *= .5f; b.Spin *= .3f;
+            if (!_inNetBack && vn > 0f)
+            {
+                // first touch: the net gives more the harder it is hit (12-45 cm), a critically damped spring
+                _inNetBack = true;
+                State.NetGive = Math.Clamp(vn / 40f, .12f, .45f);
+                _netOmega = vn / (MathF.E * State.NetGive);
+                State.NetHits++; State.NetHitPos = b.Pos; State.NetHitVel = b.Vel;
+                b.Spin *= .3f;
+            }
+            if (_inNetBack)
+            {
+                // semi-implicit (stable at any hit speed): v' = (v - w^2 pen dt) / (1 + 2 w dt)
+                float vn2 = (vn - _netOmega * _netOmega * pen * dt) / (1f + 2f * _netOmega * dt);
+                b.Vel += n * (vn2 - vn);
+                var tang = b.Vel - n * Vector3.Dot(b.Vel, n);
+                b.Vel -= tang * Math.Min(1f, 6f * dt);                        // the mesh grips the ball
+            }
+            else if (vn > 0f) b.Vel -= n * vn * 1.1f;                          // a slow ball resting against it
         }
-        else if (x < line && vx < 0) { b.Pos.X = sx * line; b.Vel.X = sx * -vx * .2f; }
+        else _inNetBack = false;
+        float line = Mx.HalfLength + .02f, vx = b.Vel.X * sx;
+        if (MathF.Abs(b.Pos.X) < line && vx < 0) { b.Pos.X = sx * line; b.Vel.X = sx * -vx * .2f; }
         float side = Mx.GoalHalfWidth - r;
         if (MathF.Abs(b.Pos.Z) > side && b.Vel.Z * MathF.Sign(b.Pos.Z) > 0)
         { b.Pos.Z = MathF.Sign(b.Pos.Z) * side; b.Vel.Z *= -.2f; b.Vel.X *= .7f; }
@@ -4303,6 +4346,7 @@ public sealed partial class MatchEngine
         // #758 (owner, 12 Dec: "the ball getting stuck in the goal after a shot"): the ball used to stop dead
         // on the goal line for the whole celebration.  It now carries on into the net (BallInNet).
         if (IsSkill || IsTraining) State.Ball.Vel = Vector3.Zero;
+        _inNetBack = false; State.NetPush = 0f;
         State.Ball.Owner = -1;
         State.Ball.HasPending = false; State.Ball.PendingKind = 0; State.Ball.PendingFrom = -1;
         foreach (var p in State.Players)

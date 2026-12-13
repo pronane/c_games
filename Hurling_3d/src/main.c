@@ -10,6 +10,7 @@
 #include "gaa_kernel.h"
 #include "sports_contracts.h"
 #include "broadcast_director.h"
+#include "replay_presentation.h"
 #include "motion_bridge.h"
 #include "release_visual.h"
 #include "capture_harness.h"
@@ -154,6 +155,12 @@ static float p2SwitchFlash = 0.0f;
 static GameState replayBuf[REPLAY_CAP];
 static int replayHead = 0, replayCount = 0;
 static int replayActive = 0, replayStartIdx = 0, replayPending = 0, replayAutoAllowed = 1;
+/* #705: which angle, at what speed, and who owns the angle - the presentation half of
+   the replay. The ring and the camera geometry are the game's; see
+   shared/sports_core/replay_presentation.h. */
+static RpReplay replayState;
+static int replayShownAngle = -1;
+static float replayShownSpeed = -1.0f;
 static float replayClock = 0.0f, replayDelay = 0.0f;
 static GameState replaySavedGame;
 static GameState simPrevGame;
@@ -2506,7 +2513,7 @@ static void updateCamera(float dt)
     }
     if (replayActive) {
         Vector3 bt = W(game.ball.x, fmaxf(0.8f, game.ball.height * 0.55f), game.ball.z);
-        int cut = (int)(replayClock / 1.8f) % 3;
+        int cut = replayState.angle;
         Vector3 rp;
         float fovy = 34.0f;
         if (cut == 0) {
@@ -2521,7 +2528,13 @@ static void updateCamera(float dt)
             rp = (Vector3){ bt.x * 0.85f, 16.0f, bt.z - 22.0f };
             fovy = 36.0f;
         }
-        cam.position = Vector3Lerp(cam.position, rp, fminf(1.0f, dt * 8.0f));
+        /* A change of angle is a cut, not a pan: ease inside an angle, jump between
+           them. The old code lerped both, so every angle change was a fifty-metre
+           swing through the stands. */
+        static int lastAngle = -1;
+        float snap = (cut != lastAngle) ? 1.0f : fminf(1.0f, dt * 8.0f);
+        lastAngle = cut;
+        cam.position = Vector3Lerp(cam.position, rp, snap);
         cam.target = Vector3Lerp(cam.target, bt, fminf(1.0f, dt * 10.0f));
         cam.fovy = fovy;
         return;
@@ -2982,11 +2995,23 @@ static void drawHUD(int sw, int sh)
         }
     }
     if (replayActive) {
-        const char *rt = "INSTANT REPLAY  0.55x  (F6 / Space to skip)";
+        /* The banner has to say the two things a viewer needs to trust a replay: which
+           angle they are watching and how slow it is. A progress bar says how much of
+           the passage is left, because a replay that ends without warning looks like
+           the game dropping a frame. */
+        const char *rt = TextFormat("INSTANT REPLAY   %s   %s%s", rp_speed_label(replayState.speed),
+                                    rp_angle_name(replayState.angle), replayState.locked ? " (locked)" : "");
         int rw = MeasureText(rt, 20);
-        DrawRectangle(sw - rw - 32, 16, rw + 20, 32, (Color){ 165, 24, 30, 220 });
-        DrawRectangleLines(sw - rw - 32, 16, rw + 20, 32, GOLD);
+        DrawRectangle(sw - rw - 32, 16, rw + 20, 44, (Color){ 165, 24, 30, 220 });
+        DrawRectangleLines(sw - rw - 32, 16, rw + 20, 44, GOLD);
         DrawText(rt, sw - rw - 22, 22, 20, RAYWHITE);
+        {
+            float total = replayCount > 0 ? (float)replayCount / 60.0f : 1.0f;
+            float frac = Clamp(replayClock / (total > 0.01f ? total : 1.0f), 0.0f, 1.0f);
+            DrawRectangle(sw - rw - 22, 46, rw, 6, (Color){ 60, 12, 16, 220 });
+            DrawRectangle(sw - rw - 22, 46, (int)(rw * frac), 6, GOLD);
+        }
+        DrawText("R speed   V angle   B auto   Space skip", sw - rw - 22, 58, 14, (Color){ 255, 220, 190, 235 });
     }
     drawCommentary(sw, sh);
     {
@@ -3601,6 +3626,11 @@ static void replayStart(void)
     replayPending = 0;
     replayClock = 0.0f;
     replayStartIdx = (replayHead - replayCount + REPLAY_CAP) % REPLAY_CAP;
+    rp_init(&replayState);
+    replayShownAngle = replayState.angle;
+    replayShownSpeed = replayState.speed;
+    TraceLog(LOG_INFO, "REPLAY start frames=%d angle=%s speed=%s",
+             replayCount, rp_angle_name(replayState.angle), rp_speed_label(replayState.speed));
 }
 
 static void replayStop(void)
@@ -4385,6 +4415,59 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
     if (frame > at[DIRECTOR_SHOT_COUNT - 1] + 40) { CloseWindow(); exit(0); }
 }
 
+#define REPLAY_SHOT_COUNT 4
+
+/* ---- --shot-replay: what the replay puts on screen -------------------------------
+ *
+ * The ring records the match, so this plays two seconds of hurling first and then
+ * replays it: one frame per angle at the automatic speed, and a fourth at quarter
+ * speed once the angle is locked, because "slow-mo works" and "the angles are
+ * pickable" are two different claims and each deserves a picture.
+ */
+static int replayShotMode;
+static const char *replayShotDir;
+static void shotScriptReplay(int frame, int *state, float *stateT, int *introDemo)
+{
+    static int shot;
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 0;
+        replayAutoAllowed = 0;
+        game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+        game.ball.x = 2.0f * HL - 22.0f; game.ball.z = HW; game.ball.height = BALL_R;
+        game.ball.in_flight = 0; game.ball_team = -1; game.ball_player = -1;
+        game.players[0][9].x = game.ball.x - 1.2f; game.players[0][9].z = game.ball.z + 0.8f;
+        game.players[1][4].x = game.ball.x + 1.6f; game.players[1][4].z = game.ball.z - 0.7f;
+        MakeDirectory(replayShotDir);
+        if (!ChangeDirectory(replayShotDir))
+            TraceLog(LOG_WARNING, "MESH replay cannot enter %s, frames go beside the binary", replayShotDir);
+        TraceLog(LOG_INFO, "MESH replay shots -> %s", GetWorkingDirectory());
+    }
+    if (frame == 140 && !replayActive) {
+        replayStart();
+        TraceLog(LOG_INFO, "MESH replay start ring=%d frames", replayCount);
+    }
+    if (replayActive && shot < REPLAY_SHOT_COUNT) {
+        int at = 146 + shot * 10;
+        if (frame == at) {
+            if (shot > 0) rp_next_angle(&replayState);
+            if (shot == 3) rp_cycle_speed(&replayState);   /* x0.5 -> x0.25 */
+        }
+        if (frame == at + 2) {
+            char path[64];
+            snprintf(path, sizeof path, "shot-%03d.png", shot);
+            TakeScreenshot(path);
+            TraceLog(LOG_INFO, "MESH replay shot %s angle=%s speed=%s locked=%d cuts=%u t=%.2f cam %.1f %.1f %.1f",
+                      path, rp_angle_name(replayState.angle), rp_speed_label(replayState.speed),
+                      replayState.locked, replayState.angleCuts, replayState.elapsed,
+                      cam.position.x, cam.position.y, cam.position.z);
+            shot++;
+        }
+    }
+    if (frame > 200) { CloseWindow(); exit(0); }
+}
+
 /* v3.4 verification scenes: character, jockey, step ring, mark, kick-out, high ball, aim, stamina. */
 static void checkHold(const char *tag);
 static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
@@ -4927,6 +5010,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--no-post") == 0) noPostFx = 1;
         else if (strcmp(argv[i], "--shot-ball") == 0 && i + 1 < argc) { ballShotDir = argv[++i]; ballShot = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-director") == 0 && i + 1 < argc) { directorShotDir = argv[++i]; directorShotMode = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--shot-replay") == 0 && i + 1 < argc) { replayShotDir = argv[++i]; replayShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
@@ -5045,7 +5129,7 @@ int main(int argc, char **argv)
     rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
-    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
+    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL || replayShotMode);
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
     cam.position = (Vector3){ 0, 15, 30 };
@@ -5058,7 +5142,7 @@ int main(int argc, char **argv)
     /* A capture script owns the camera; so does a player who picked a camera mode.
        An AI-vs-AI match is watched rather than played, so it gets direction by
        default - F8 turns it off. */
-    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot;
+    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot || replayShotMode;
     directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     double benchT0 = 0, benchSum[6] = { 0 }; int benchN = 0;
@@ -5077,7 +5161,7 @@ int main(int argc, char **argv)
         double frameStart = GetTime();
         /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
          * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || directorShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || directorShotMode || replayShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -5257,6 +5341,9 @@ int main(int argc, char **argv)
         }
         if (state == ST_PLAY) {
             if (replayActive && IsKeyPressed(KEY_SPACE)) replayStop();
+            if (replayActive && IsKeyPressed(KEY_R)) rp_cycle_speed(&replayState);
+            if (replayActive && IsKeyPressed(KEY_V)) rp_next_angle(&replayState);
+            if (replayActive && IsKeyPressed(KEY_B)) rp_release_angle(&replayState);
             if (IsKeyPressed(KEY_C)) camMode = (camMode + 1) % CAM_COUNT;
             if (!(game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT)) {
                 if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP)) camMode = (camMode + 1) % CAM_COUNT;
@@ -5341,7 +5428,19 @@ int main(int argc, char **argv)
            silently change which cut a frame shows. */
         game.sim_paused = paused || frozen || fullTime || directorShotMode;
         if (replayActive) {
-            replayClock += dt * 0.55f;
+            /* Wall time in, replay time out: the clock runs at the chosen speed, the
+               automatic angle cut counts wall time. */
+            rp_advance(&replayState, dt, 1);
+            replayClock = replayState.elapsed;
+            if (replayState.angle != replayShownAngle) {
+                replayShownAngle = replayState.angle;
+                TraceLog(LOG_INFO, "REPLAY angle=%s cut=%u t=%.2f", rp_angle_name(replayState.angle),
+                         replayState.angleCuts, replayState.elapsed);
+            }
+            if (replayState.speed != replayShownSpeed) {
+                replayShownSpeed = replayState.speed;
+                TraceLog(LOG_INFO, "REPLAY speed=%s", rp_speed_label(replayState.speed));
+            }
             int idx = (int)(replayClock * 60.0f);
             if (idx >= replayCount) replayStop();
             else game = replayBuf[(replayStartIdx + idx) % REPLAY_CAP];
@@ -5517,6 +5616,7 @@ int main(int argc, char **argv)
         /* The director capture runs after the match tick: it holds the scene the shots
            are framed on, and holding it before the tick let the tick move it again. */
         if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
+        if (replayShotMode) shotScriptReplay(frame, &state, &stateT, &introDemo);
         directorShot = bc_director_update(&director, BC_EVENT_NONE, dt, directorAllowCut());
         const char *shot = NULL;
         if (state == ST_INTRO) shot = introCamera(stateT, dt);
