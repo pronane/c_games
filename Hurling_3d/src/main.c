@@ -2357,9 +2357,10 @@ static int directorCamera(Vector3 *pos, Vector3 *target, float *fovy)
         /* The low reverse: standing just behind the goal line at 1.6 m, looking up the
            pitch at the play. Deliberately *not* the goal - the goal is behind this
            camera - because a shot and a save are read from how the players are standing
-           and how low the ball is, not from the posts. */
+           and how low the ball is, not from the posts. Seven and a half metres off the
+           line: at three, the near post filled a third of the frame as a red slab. */
         float s = b.x >= 0.0f ? 1.0f : -1.0f;
-        *pos = (Vector3){ s * (HL + 1.5f), 1.6f, b.z + 3.0f };
+        *pos = (Vector3){ s * (HL + 1.5f), 1.9f, b.z + 7.5f };
         *target = (Vector3){ b.x, 1.0f, b.z };
         *fovy = 40.0f;
         return 1;
