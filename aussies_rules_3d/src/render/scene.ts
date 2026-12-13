@@ -1,4 +1,5 @@
 import { initialViewport } from './viewport';
+import { createPostStack, type PostStack } from './post';
 /**
  * The 3D world: renderer, sky, sun, the MCG-scale oval with painted grass
  * markings, the Blender-built stadium, and the animated crowd.
@@ -16,6 +17,7 @@ export interface World {
   stadium: THREE.Group;
   screens: { mesh: THREE.Mesh; texture: THREE.CanvasTexture; canvas: HTMLCanvasElement }[];
   led: LedBoards;
+  post: PostStack | null;
   update(dt: number, ball: { x: number; y: number; z: number }): void;
 }
 
@@ -485,6 +487,11 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
   makeCrowd(scene); // no-op unless ?crowd=1 (673 block fix)
   const screens = makeScreens(stadium);
   const led = makeLedBoards(scene);
+  // post stack gated by tier — created after renderer sizing, disabled for ?post=0 or performance
+  const postParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('post') : null;
+  const postDisabled = postParam === '0';
+  const tierHint = (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lod') : null) as 'ultra' | 'high' | 'performance' | null;
+  const post = postDisabled ? null : createPostStack(renderer, scene, camera, tierHint === 'performance' ? 'performance' : tierHint === 'ultra' ? 'ultra' : 'high');
 
   const world: World = {
     renderer,
@@ -494,6 +501,7 @@ export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
     stadium,
     screens,
     led,
+    post,
     update(dt: number, ball: { x: number; y: number; z: number }) {
       // keep the shadow frustum around the action
       sun.target.position.set(ball.x, 0, ball.z);

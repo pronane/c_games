@@ -371,7 +371,7 @@ class Game {
           }
           this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
           this.updateStadiumCutaway();
-          this.world.renderer.render(this.world.scene, this.world.camera);
+          if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
           const b = this.demoSim!.state.ball;
           const ballNdc = new THREE.Vector3(b.x, Math.max(b.y, 0.15), b.z).project(this.world.camera);
           console.log(captureVisibilityLine(ballNdc.toArray(), null));
@@ -395,7 +395,7 @@ class Game {
         for (let i = 0; i < Math.min(600, Math.max(0, ticks)); i++) this.stepMatch(1 / 60);
         this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
         this.updateStadiumCutaway();
-        this.world.renderer.render(this.world.scene, this.world.camera);
+        if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
         const cp = this.sim?.controlled();
         const b = this.sim!.state.ball;
         const crowd5 = this.sim!.state.players.filter(p => !p.onBench && Math.hypot(p.x - b.x, p.z - b.z) < 5).length;
@@ -869,7 +869,7 @@ class Game {
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
     this.updateStadiumCutaway();
     const renderStart = timing ? performance.now() : 0;
-    this.world.renderer.render(this.world.scene, this.world.camera);
+    if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
     if (timing && this.phase === 'playing' && this.sim) {
       const end = performance.now();
       timing.renderSubmit = end - renderStart;
@@ -1401,6 +1401,7 @@ class Game {
 
   private onResize(): void {
     resizeViewport(this.world.camera, this.world.renderer, window.innerWidth, window.innerHeight);
+    if (this.world?.post) this.world.post.setSize(this.world.renderer.domElement.width, this.world.renderer.domElement.height);
   }
 
   private applyGraphicsQuality(value: string | undefined): void {
@@ -1411,6 +1412,7 @@ class Game {
       this.world.renderer.setPixelRatio(Math.min(dpr, profile.pixelRatioCap));
       this.world.renderer.shadowMap.enabled = profile.shadows;
       this.world.sun.castShadow = profile.shadows;
+      if (this.world.post) this.world.post.setSize(this.world.renderer.domElement.width, this.world.renderer.domElement.height);
     }
   }
 
