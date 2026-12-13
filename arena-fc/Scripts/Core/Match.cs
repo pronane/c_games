@@ -1266,14 +1266,100 @@ public sealed partial class MatchEngine
         { b.Pos.Z = MathF.Sign(b.Pos.Z) * side; b.Vel.Z *= -.2f; b.Vel.X *= .7f; }
         float roof = Mx.GoalHeight - r;
         if (b.Pos.Y > roof && b.Vel.Y > 0) { b.Pos.Y = roof; b.Vel.Y *= -.2f; b.Vel.X *= .7f; }
+        // #758 (owner, 13 Dec: the ball came to rest in the side-netting corner and looked as if it were outside
+        // the goal): the net's skirt lies along the ground bar and curls up to the side netting, so a ball on the
+        // ground against it rolls back off towards the middle of the goal rather than sitting tucked in the corner.
+        float near = MathF.Abs(b.Pos.Z) - (side - NetSkirt);
+        if (near > 0f && b.Pos.Y < r + .05f) b.Vel.Z -= MathF.Sign(b.Pos.Z) * NetSkirtPush * (near / NetSkirt) * dt;
     }
+
+    /// <summary>Width (m) of the side net's skirt on the ground, and the push (m/s^2) at the netting.</summary>
+    public const float NetSkirt = .45f, NetSkirtPush = 4f;
 
     private void AnimateOnly(float dt)
     {
+        if (State.Phase == Phase.Goal && _goalSide >= 0 && !IsSkill && !IsTraining && Options.Mode != 3) { GoalCelebrationStep(dt); return; }
         foreach (var p in State.Players)
         {
             p.AnimPhase += dt * (p.Action == "run" ? 8f : 2f);
             p.Vel *= .9f;
+        }
+    }
+
+    // #758 (owner, 13 Dec: scorers celebrated behind the goal line, frozen wherever the shot left them).
+    // Now, as in eFootball / FC: the scorer wheels away to a spot inside the pitch towards the corner flag,
+    // team-mates within 30 m run in to him, and anyone left past a goal line walks back onto the pitch.
+    private int _goalSide = -1, _celebrant = -1;
+    private Vector3 _celebSpot;
+    public const float CelebrationRun = 6.0f, CelebrationJoin = 6.8f, CelebrationWalkBack = 2.0f;
+
+    /// <summary>Where the scorer runs to: about 12 m from where he scored, towards the corner flag on his
+    /// side, kept 2.5 m inside the goal line and 3 m inside the touchline.</summary>
+    public static Vector3 CelebrationSpot(Vector3 from, int attack)
+    {
+        float cx = attack * (Mx.HalfLength - 6f), cz = (from.Z >= 0 ? 1 : -1) * (Mx.HalfWidth - 3f);
+        var to = new Vector3(cx, 0, cz) - new Vector3(from.X, 0, from.Z);
+        float d = to.Length();
+        var spot = d > 12f ? new Vector3(from.X, 0, from.Z) + to / d * 12f : new Vector3(cx, 0, cz);
+        spot.X = Mx.Clamp(spot.X, -(Mx.HalfLength - 2.5f), Mx.HalfLength - 2.5f);
+        spot.Z = Mx.Clamp(spot.Z, -(Mx.HalfWidth - 3f), Mx.HalfWidth - 3f);
+        return spot;
+    }
+
+    private void StartCelebration(int side)
+    {
+        _goalSide = side;
+        int attack = SideSign(side);
+        var S = State;
+        _celebrant = S.GoalScorer >= 0 && S.Players[S.GoalScorer].Team == side ? S.GoalScorer : -1;
+        if (_celebrant < 0)
+        {   // own goal: the attacker nearest the ball takes the celebration
+            float bd = float.MaxValue;
+            foreach (var p in S.Players)
+                if (p.Team == side && !p.IsKeeper && IsActive(p) && Mx.FlatDist2(p.Pos, S.Ball.Pos) < bd) { bd = Mx.FlatDist2(p.Pos, S.Ball.Pos); _celebrant = p.Index; }
+        }
+        if (_celebrant >= 0) _celebSpot = CelebrationSpot(S.Players[_celebrant].Pos, attack);
+    }
+
+    private void GoalCelebrationStep(float dt)
+    {
+        var S = State;
+        var star = _celebrant >= 0 ? S.Players[_celebrant] : null;
+        int ring = 0;
+        foreach (var p in S.Players)
+        {
+            Vector3? target = null; float speed = 0f, stopAt = .3f;
+            bool active = IsActive(p);
+            if (active && star != null && p == star) { target = _celebSpot; speed = CelebrationRun; }
+            else if (active && star != null && p.Team == _goalSide && !p.IsKeeper && Mx.FlatDist2(p.Pos, star.Pos) < 30f * 30f)
+            {   // a loose ring round the scorer, one slot each
+                float a = 2.4f * ring++;
+                target = star.Pos + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * 1.6f; speed = CelebrationJoin; stopAt = .5f;
+            }
+            if (MathF.Abs(p.Pos.X) > Mx.HalfLength - .3f && (target == null || MathF.Abs(target.Value.X) > Mx.HalfLength - .3f))
+            {   // nobody stays in the net or behind the goal line
+                target = new Vector3(MathF.Sign(p.Pos.X) * (Mx.HalfLength - 1.5f), 0, p.Pos.Z); speed = MathF.Max(speed, CelebrationWalkBack);
+            }
+            if (target is not { } t)
+            {
+                p.AnimPhase += dt * (p.Action == "run" ? 8f : 2f);
+                p.Vel *= .9f;
+                continue;
+            }
+            var to = new Vector3(t.X - p.Pos.X, 0, t.Z - p.Pos.Z);
+            float d = to.Length();
+            // arrive: slow over the last couple of metres rather than stop dead
+            float want = d <= stopAt ? 0f : MathF.Min(speed, MathF.Sqrt(2f * 7f * MathF.Max(0f, d - stopAt)));
+            var targetVel = d > 1e-4f ? to / d * want : Vector3.Zero;
+            p.Vel = Mx.MoveTowards(Mx.Flat(p.Vel), targetVel, 9f * dt);
+            p.Pos += p.Vel * dt; p.Pos.Y = 0f;
+            float v = p.Vel.Length();
+            if (v > .3f) p.Facing = p.Vel / v;
+            else if (star != null && p != star) { var f = Mx.Flat(star.Pos - p.Pos); if (f.LengthSquared() > .01f) p.Facing = Mx.Norm(f); }
+            // running to the spot is a run; on arrival the scorer and those with him celebrate
+            if (v > 1.2f) { if (p.Action != "run") { p.Action = "run"; p.ActionTimer = 0f; } }
+            else if (p.Team == _goalSide && p.Action != "celebrate") SetAction(p, "celebrate", MathF.Max(.8f, S.PhaseTimer), .5f);
+            p.AnimPhase += dt * (v > 1.2f ? 8f : 2f);
         }
     }
 
@@ -4353,6 +4439,7 @@ public sealed partial class MatchEngine
         {
             SetAction(p, p.Team == side ? "celebrate" : "idle", 2.5f, .50f);
         }
+        if (!IsSkill && !IsTraining && Options.Mode != 3) StartCelebration(side); else _goalSide = -1;
     }
 
     private void TryPossession(float dt)

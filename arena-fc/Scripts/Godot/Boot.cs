@@ -30,6 +30,9 @@ public partial class Boot : Node3D
     private Camera3D? _touchCam;
     private int _playerShot = -1;
     private bool _playerShotFace;
+    private float _playerCamOrbit, _playerCamOrbitTarget;
+    /// <summary>Whether the face shot's last frame had a clear line to the face (QA, #758).</summary>
+    public static bool LastFaceShotClear = true;
     private bool _playerCamPrimed;
     private Vector3 _playerCamPos, _playerCamAt;
     private Camera3D? _playerCam;
@@ -339,6 +342,26 @@ public partial class Boot : Node3D
                 at = sk.GlobalTransform * sk.GetBoneGlobalPose(hb).Origin + new Vector3(0, .09f, 0);
             var camPos = _playerShotFace ? at + f * 1.25f + side * .3f + new Vector3(0, .02f, 0)
                                          : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
+            if (_playerShotFace)
+            {
+                // #758 (owner, 13 Dec: the face shot went through another player's head): step round anyone who
+                // comes between the camera and the face, by the nearest clear angle, and swing there smoothly
+                var S = _view.Engine.State; var heads = new List<System.Numerics.Vector3>();
+                for (int i = 0; i < S.Players.Length && i < _view.Rigs.Length; i++)
+                    if (i != k && _view.Rigs[i].Visible)
+                        heads.Add(new System.Numerics.Vector3(S.Players[i].Pos.X, S.Players[i].Spec.Height * .93f, S.Players[i].Pos.Z));
+                var off = camPos - at; float dist = new Vector2(off.X, off.Z).Length();
+                var dirN = new System.Numerics.Vector3(off.X / dist, 0, off.Z / dist);
+                var atN = new System.Numerics.Vector3(at.X, at.Y, at.Z);
+                float want = CameraClearance.BestOrbit(atN, dirN, dist, off.Y, heads, _playerCamOrbitTarget);
+                _playerCamOrbitTarget = want;
+                _playerCamOrbit = Mathf.Lerp(_playerCamOrbit, want, 1f - Mathf.Exp(-(float)GetProcessDeltaTime() / .18f));
+                // never through a head mid-swing: if the eased angle is blocked, cut to the clear one
+                if (!CameraClearance.Clear(CameraClearance.Place(atN, dirN, dist, _playerCamOrbit, off.Y), atN, heads)) _playerCamOrbit = want;
+                var p2 = CameraClearance.Place(atN, dirN, dist, _playerCamOrbit, off.Y);
+                camPos = new Vector3(p2.X, p2.Y, p2.Z);
+                LastFaceShotClear = CameraClearance.Clear(p2, atN, heads);
+            }
             // A camera operator follows the player, not every stride: locked to the head bone, each step's
             // 5-10 cm rise and fall became a bounce of the whole picture (owner, 12 Dec: "the head bobs up and
             // down").  Height follows with ~0.35 s of lag.

@@ -140,6 +140,39 @@ The break panel used to be one block of text for 3.5 seconds. A sequence is a sc
 `./hurling_3d --shot-breaks DIR` photographs a break with only its first line up, the same
 break complete, and the full-time sequence twice.
 
+## One continuous passage
+
+Stills cannot show a cut, a replay and a caption arriving in sequence, so there is a mode
+for that: `--broadcast-demo` plays a real match with the director cutting, automatic replays
+after scores, the cards and the restart captions, and the control legend hidden because it is
+a broadcast and not a screenshot. CI records it with ffmpeg over the X server, keeps the mp4
+in the `hurling-motion-review` artifact, and publishes a twelve-frame storyboard through the
+same annotation transport the stills use. The mode logs what it showed at the end
+(`BROADCAST demo end ... cuts= replays= cards= restarts=`), so the run's own record says
+whether the passage contained the things the acceptance asks for.
+
+## What it costs
+
+The presentation is a per-frame logic cost, not a rendering one: a cut policy, a replay
+clock, three caption schedules and the strings they build when an event fires. Measured with
+the same calls in the same order the game makes them, over 200,000 frames:
+
+```
+presentation cost: 0.098 us/frame over 200000 frames      (CI runner)
+  replay requested: 0.023 us/frame, captions and breaks: 0.027 us/frame
+  budget: 50.0 us/frame (0.30% of a 16.6 ms frame)
+```
+
+The sandbox that wrote this measured 0.12-0.16 us/frame; the order of magnitude is the
+claim, not the last digit.
+
+That is a thousandth of one percent of a 60 Hz frame, on the CI machine, with an event every
+90 frames and a replay in progress one frame in seven. `make -C Hurling_3d presentation-cost`
+reproduces it and fails above 50 us/frame, which is the point of the number: it is a
+measurement with a guard, not a claim. What it does **not** cover is the drawing of the
+overlays - those are a handful of rectangles and a line of text each, and the `--bench`
+frame-time benchmark is where rendering cost belongs.
+
 ## What this does not do
 
 - It does not make the pictures look like broadcast. It chooses shots; whether a shot is
