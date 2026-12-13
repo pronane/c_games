@@ -185,6 +185,39 @@ def rest_offsets(j, joints=None):
             if n.get("name") and (joints is None or n["name"] in joints)}
 
 
+def world_rest(j):
+    """{named node: rest world position} through the node chain (translations only, as this module assumes)."""
+    par = _parents(j)
+    out = {}
+    for i, n in enumerate(j["nodes"]):
+        if not n.get("name"):
+            continue
+        p, k = np.zeros(3), i
+        while k is not None:
+            p = p + np.array(j["nodes"][k].get("translation", [0, 0, 0]), float)
+            k = par.get(k)
+        out[n["name"]] = p
+    return out
+
+
+def offsets_matching(j, world):
+    """Rest translations that put j's named nodes at these world positions under j's OWN hierarchy - for carrying
+    a skeleton to a GLB whose hierarchy differs (an HD player, sforge.hdskel, has a clavicle between the chest and
+    the upper arm; the clips file does not).  Only nodes named in `world` whose parent is too (or the root)."""
+    par = _parents(j)
+    out = {}
+    for i, n in enumerate(j["nodes"]):
+        nm = n.get("name")
+        if nm not in world:
+            continue
+        pi = par.get(i)
+        if pi is None:
+            out[nm] = [float(x) for x in world[nm]]
+        elif j["nodes"][pi].get("name") in world:
+            out[nm] = [float(x) for x in (np.asarray(world[nm]) - np.asarray(world[j["nodes"][pi]["name"]]))]
+    return out
+
+
 def set_rest_offsets(j, offsets):
     """Give an animation GLB's skeleton nodes these rest translations (rotation clips are unaffected; a
     translation channel on one of these joints would fight it, so that is refused).  -> nodes changed"""

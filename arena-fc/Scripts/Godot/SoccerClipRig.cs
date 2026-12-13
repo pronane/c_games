@@ -402,6 +402,7 @@ public sealed partial class SoccerClipRig : Node3D
             return false;
         }
         GD.Print("[SoccerClipRig] GLB loaded OK");
+        SetupHd();
         foreach (var name in Player.GetAnimationList())
         {
             var anim = Player.GetAnimation(name);
@@ -1661,6 +1662,7 @@ public sealed partial class SoccerClipRig : Node3D
         UpdateFootIk(worldPos, yaw + _yawOff, dt);
         if (pr) st += $" ik={Tilt():F0}";
         LimitNeckAndHead();
+        DriveHdBones(p, speed, dt);
         if (pr) _probeStages = st;
         _lastMotionDriven = motionDriven;
         if (ProbeOn) Probe(p, clip);
@@ -2671,7 +2673,7 @@ public sealed partial class SoccerClipRig : Node3D
 
     // ---- Phase 1.5 look-at + reach --------------------------------------
 
-    private float _lookYawS, _lookPitchS, _glanceT;
+    private float _lookYawS, _lookPitchS, _glanceT, _lookYawRaw, _lookPitchRaw;
 
     /// <summary>A dribbler looks up the pitch and drops his eyes to the ball for about a third of a second
     /// every 1.2 s.  0 = looking ahead, 1 = at the ball.</summary>
@@ -2683,15 +2685,17 @@ public sealed partial class SoccerClipRig : Node3D
 
     private void UpdateLookAt(Vector3 worldPos, float yaw, Vector3 ballWorld)
     {
-        if (ballWorld == Vector3.Zero || Skel == null) { _lookYaw = 0f; _lookPitch = 0f; return; }
+        if (ballWorld == Vector3.Zero || Skel == null) { _lookYaw = 0f; _lookPitch = 0f; _lookYawRaw = 0f; _lookPitchRaw = 0f; return; }
         var toBall = ballWorld - (worldPos + Vector3.Up * 1.6f);
         float dist = toBall.Length();
         if (dist < .01f) return;
         float ballYaw = Mathf.Atan2(-toBall.X, -toBall.Z);
         float yawDiff = Mathf.AngleDifference(ballYaw, yaw);
+        _lookYawRaw = yawDiff;
         _lookYaw = Mathf.Clamp(yawDiff, -.9f, .9f);
         // a player looks down with his eyes and a nod, not his whole neck: 20 deg down, 15 up from the neck
-        _lookPitch = Mathf.Clamp(Mathf.Atan2(toBall.Y, new Vector2(toBall.X, toBall.Z).Length()), -.35f, .26f);
+        _lookPitchRaw = Mathf.Atan2(toBall.Y, new Vector2(toBall.X, toBall.Z).Length());
+        _lookPitch = Mathf.Clamp(_lookPitchRaw, -.35f, .26f);
         // eased so the head turns, it does not snap to the ball
         _lookYawS = Mathf.Lerp(_lookYawS, _lookYaw, .15f);
         _lookPitchS = Mathf.Lerp(_lookPitchS, _lookPitch, .15f);

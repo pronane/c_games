@@ -123,15 +123,36 @@ def identity_prefixes(j):
     return out
 
 
-def measure(j, buf):
-    """prefix -> (rings, par) for every identity body."""
+def core_map(joints, par, core):
+    """joint index -> its nearest ancestor (or itself) named in `core`; -1 when none.  Lets the bend points of
+    an HD skeleton (sforge.hdskel: fingers, twists, clavicles ...) be measured as the core skeleton's."""
+    out = []
+    for i in range(len(joints)):
+        k = i
+        while k >= 0 and joints[k] not in core:
+            k = par[k]
+        out.append(k)
+    return np.array(out, int)
+
+
+def measure(j, buf, core=None):
+    """prefix -> (rings, par) for every identity body.  core: only these joints, the others' weights counted
+    as their nearest core ancestor's (an HD skeleton's rings measured on its core bones)."""
     joints, par, children = _skeleton(j)
+    cmap = None
+    if core:
+        cmap = core_map(joints, par, set(core))
+        mpar = [int(cmap[par[i]]) if par[i] >= 0 else -1 for i in range(len(joints))]
+        mpar = [p if joints[i] in core else -1 for i, p in enumerate(mpar)]
     res = {}
     for n in j["nodes"]:
         m = re.match(r"^(v\d+)_body$", n.get("name", ""))
         if m and "mesh" in n:
             P, J, W = _attr(j, buf, j["meshes"][n["mesh"]]["primitives"][0])
-            res[m.group(1)] = joint_rings(P, J, W, par)
+            if cmap is not None:
+                res[m.group(1)] = joint_rings(P, cmap[J], W, mpar)
+            else:
+                res[m.group(1)] = joint_rings(P, J, W, par)
     return res, joints, par, children
 
 

@@ -225,7 +225,10 @@ def main():
         joints = [names[i] for i in j["skins"][0]["joints"]]
         arena = json.load(open(os.path.join(ROOT, "Data", "rig_default.json")))
         arena_bones = [b["n"] for b in arena["bones"]]
-        check("GLB skeleton is Arena's 18 bones", joints == arena_bones, str(joints))
+        # #758 (owner, 12 Dec: "the proper game skeleton"): Arena's 18 bones, in order, then sforge.hdskel's 45
+        from sforge import hdskel as _HD
+        check("GLB skeleton is Arena's 18 bones then the HD game skeleton's 45 (63)",
+              joints[:18] == arena_bones and joints[18:] == [b for b, _ in _HD.hd_bone_list()], str(joints))
         # The clips live in their own file (#557), shared by the desktop and web models.
         clips = os.path.join(ROOT, "Data", "models", "soccer_clips.glb")
         check("soccer_clips.glb exists and the model carries no clips of its own",
@@ -233,7 +236,7 @@ def main():
         jc = read_glb(clips)[0] if os.path.isfile(clips) else {"animations": [], "nodes": [], "skins": [{"joints": []}]}
         cnames = [n.get("name", "?") for n in jc["nodes"]]
         check("the clips file has the model's skeleton (same joint names, no meshes)",
-              [cnames[i] for i in jc["skins"][0]["joints"]] == joints and not jc.get("meshes"))
+              [cnames[i] for i in jc["skins"][0]["joints"]] == joints[:18] and not jc.get("meshes"))
         anims = [a["name"] for a in jc.get("animations", [])]
         check("the clips file carries 537 clips (516 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
               len(anims) in (537, 537 + 161), str(len(anims)))
@@ -302,9 +305,9 @@ def main():
             check("#758 every limb joint of the player sits where its mesh bends (within 2 cm; was 5-11 cm above)",
                   max(miss.values()) < .02, ", ".join("%s %.3f" % kv for kv in miss.items() if kv[1] >= .02))
             jc0 = SKF.read_glb(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"))[0]
-            oc, op = SKF.rest_offsets(jc0, set(wp)), SKF.rest_offsets(jp, set(wp))
+            oc, op = SKF.world_rest(jc0), SKF.world_rest(jp)
             check("#758 the clips file's skeleton is the player's fitted one (the bake measures the body drawn)",
-                  all(max(abs(a - b) for a, b in zip(oc[k], op[k])) < 1e-4 for k in op if k in oc))
+                  all(max(abs(a - b) for a, b in zip(oc[k], op[k])) < 1e-4 for k in wp if k in oc))
         verts = len(d["pos"]) // 3
         check("rig JSON vertex counts agree",
               len(d["nrm"]) == verts * 3 and len(d["uv"]) == verts * 2
@@ -485,7 +488,8 @@ def main():
         from sforge import refit as RF
         from sforge.glbpack import read_glb as _rg
         jj, bb = _rg(os.path.join(ROOT, "Data", "models", "soccer_player.glb"))
-        rings, _, _, _ = RF.measure(jj, bb)
+        from sforge import hdskel as _HD2
+        rings, _, _, _ = RF.measure(jj, bb, core=_HD2.CORE)   # the core bones' bend points (HD bones are split from them)
         worst = {k: max(RF.offsets_cm(v, rings["v0"]).values() or [0]) for k, v in rings.items()}
         bad = {k: round(v, 1) for k, v in worst.items() if v > 3.5}
         check("every identity's joints sit within 3.5 cm of v0's (no stretched limbs when animated)", not bad, str(bad))
