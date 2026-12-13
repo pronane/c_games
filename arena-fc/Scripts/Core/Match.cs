@@ -1290,6 +1290,8 @@ public sealed partial class MatchEngine
     // Now, as in eFootball / FC: the scorer wheels away to a spot inside the pitch towards the corner flag,
     // team-mates within 30 m run in to him, and anyone left past a goal line walks back onto the pitch.
     private int _goalSide = -1, _celebrant = -1;
+    /// <summary>The player taking the goal celebration while it runs, else -1 (the broadcast camera goes to him).</summary>
+    public int Celebrant => State.Phase == Phase.Goal && _goalSide >= 0 ? _celebrant : -1;
     private Vector3 _celebSpot;
     public const float CelebrationRun = 6.0f, CelebrationJoin = 6.8f, CelebrationWalkBack = 2.0f;
 
