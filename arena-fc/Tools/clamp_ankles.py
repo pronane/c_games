@@ -13,6 +13,7 @@ Idempotent; Tools/add_capture_clips.py runs it on new moves.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -97,6 +98,20 @@ def main(argv=None) -> int:
             if os.path.exists(f):
                 JL.damp_vertical(f, "Hips", cap, only=bob, log=lambda m, f=f: print(os.path.basename(f) + " bob: " + m))
         JL.damp_vertical_rig_json(RIG_JSON, "Hips", cap, only=bob)
+    # #758 (owner, 12 Dec: "arms outstretched at 90 degree angles and the elbows tucked into their side"): every
+    # running loop swung the upper arm only behind the body; re-centre the swing (forward and back) by pace
+    runs = {c: v for c, v in loops.items() if v >= 2.0 and not any(k in c for k in ("strafe", "back", "jockey", "walk", "idle", "shuffle"))}
+    for f in FILES:
+        if os.path.exists(f):
+            JL.restyle_running_arms(f, runs, log=lambda m, f=f: print(os.path.basename(f) + " arms: " + m))
+    rj = json.load(open(RIG_JSON))
+    dirs = {}
+    for b in rj["bones"]:
+        if b["n"] in JL.SWING_BONES:
+            v = [b["t"][k] - b["h"][k] for k in range(3)]
+            n = sum(x * x for x in v) ** .5
+            dirs[b["n"]] = [x / n for x in v]
+    JL.restyle_running_arms_rig_json(RIG_JSON, runs, dirs)
     # #758 (owner, 12 Dec: forearms that came away from the upper arm): the player model's skeleton is fitted to
     # where its mesh bends (sforge.skinfit); the clips file carries the same skeleton so the bake (strides, plant
     # curves) measures the body the game draws - a clip import rebuilds that file from Arena's procedural rig
