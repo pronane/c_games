@@ -101,7 +101,34 @@ public sealed class GameplayReport
             }
             _lastSole[2 * i] = sl; _lastSole[2 * i + 1] = sR; _hasSole[i] = true;
         }
+        // #758 pose audit (owner, 13 Dec: odd poses found by eye in renders) - every player, every frame
+        for (int i = 0; i < rigs.Length && i < s.Players.Length; i++)
+        {
+            var sr = rigs[i]?.Soccer; if (sr == null) continue;
+            _auditFrames++;
+            var fault = sr.AuditPose(out var detail);
+            if (fault == PoseFault.None) continue;
+            for (int k = 0; k < _auditFaults.Length; k++)
+                if (((int)fault & (1 << k)) != 0)
+                {
+                    _auditFaults[k]++;
+                    _auditByClip[k].TryGetValue(sr.CurrentClip, out var c); _auditByClip[k][sr.CurrentClip] = c + 1;
+                    if (AuditPath != null && _auditDumped[k] < 25 && _frames % 7 == 0)
+                    {
+                        _auditDumped[k]++;
+                        var p = s.Players[i];
+                        System.IO.File.AppendAllText(AuditPath, System.FormattableString.Invariant(
+                            $"{{\"fault\":\"{SoccerClipRig.PoseFaultNames[k]}\",\"frame\":{_frames},\"player\":{i},\"clip\":\"{sr.CurrentClip}\",\"speed\":{Mx.Flat(p.Vel).Length():F2},\"action\":\"{p.Action}\",\"detail\":\"{detail.Trim()}\",\"bones\":{sr.PoseJson()}}}\n"));
+                    }
+                }
+        }
     }
+
+    private static readonly string? AuditPath = System.Environment.GetEnvironmentVariable("ARENA_POSE_AUDIT");
+    private long _auditFrames;
+    private readonly long[] _auditFaults = new long[7];
+    private readonly int[] _auditDumped = new int[7];
+    private readonly Dictionary<string, int>[] _auditByClip = Enumerable.Range(0, 7).Select(_ => new Dictionary<string, int>()).ToArray();
 
     private string[] _lastClip = Array.Empty<string>();
     private Godot.Vector3[] _lastSole = Array.Empty<Godot.Vector3>();
@@ -174,6 +201,22 @@ public sealed class GameplayReport
             ["pickups"] = _pickups,
             ["pickup_boot_contact_fraction"] = _pickups > 0 ? Math.Round((double)_pickupsOnBoot / _pickups, 3) : 1.0,
             ["turf_skim_fraction"] = _soleTurfFrames > 0 ? Math.Round((double)_soleTurfSkateFrames / _soleTurfFrames, 3) : 0.0,
+            ["pose_audit_frames"] = _auditFrames,
+            ["pose_hand_in_torso_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[0] / _auditFrames, 4) : 0.0,
+            ["pose_leg_clash_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[1] / _auditFrames, 4) : 0.0,
+            ["pose_knee_backward_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[2] / _auditFrames, 4) : 0.0,
+            ["pose_elbow_backward_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[3] / _auditFrames, 4) : 0.0,
+            ["pose_heel_tuck_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[4] / _auditFrames, 4) : 0.0,
+            ["pose_foot_under_turf_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[5] / _auditFrames, 4) : 0.0,
+            ["pose_head_twist_fraction"] = _auditFrames > 0 ? Math.Round((double)_auditFaults[6] / _auditFrames, 4) : 0.0,
+            ["pose_guard_corrections_per_s"] = new Dictionary<string, object>
+            {
+                ["knee_plane"] = _clock > 0 ? Math.Round(SoccerClipRig.GuardKnee / _clock, 2) : 0.0,
+                ["shin_gap"] = _clock > 0 ? Math.Round(SoccerClipRig.GuardShins / _clock, 2) : 0.0,
+                ["elbow"] = _clock > 0 ? Math.Round(SoccerClipRig.GuardElbow / _clock, 2) : 0.0,
+            },
+            ["pose_audit_worst_clips"] = Enumerable.Range(0, 7).ToDictionary(k => SoccerClipRig.PoseFaultNames[k],
+                k => (object)_auditByClip[k].OrderByDescending(kv => kv.Value).Take(5).ToDictionary(kv => kv.Key, kv => kv.Value)),
             ["sole_skating_fraction"] = _soleGroundFrames > 0 ? Math.Round((double)_soleSkateFrames / _soleGroundFrames, 3) : 0.0,
             ["gait_clip_changes_per_s"] = _movingFrames > 0 ? Math.Round(_clipChanges / (_movingFrames * Math.Max(1e-6, seconds / Math.Max(1, _frames))), 2) : 0.0,
             ["sim_step_ms_p50"] = Math.Round(P(_stepMs, .5), 3),

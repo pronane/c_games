@@ -305,6 +305,65 @@ public static class SelfTest
             r.QueueFree();
         }
 
+        Section("Pose audit and pose guard (#758, owner 13 Dec: odd poses - 'tested and gated for regression')");
+        {
+            Check("#758 audit: segment distance (crossing shins 0, parallel 0.1 m apart 0.1)",
+                  Mathf.Abs(SoccerClipRig.SegDist(new Vector3(-.1f, 0, 0), new Vector3(.1f, 0, 0), new Vector3(0, -.1f, 0), new Vector3(0, .1f, 0))) < 1e-5f
+                  && Mathf.Abs(SoccerClipRig.SegDist(Vector3.Zero, Vector3.Up, new Vector3(.1f, 0, 0), new Vector3(.1f, 1, 0)) - .1f) < 1e-5f);
+            Check("#758 audit: a point at the belly is inside the torso, one 20 cm in front is not",
+                  SoccerClipRig.InTorso(new Vector3(0, 1.2f, .03f), new Vector3(0, 1f, 0), new Vector3(0, 1.5f, 0), Basis.Identity)
+                  && !SoccerClipRig.InTorso(new Vector3(0, 1.2f, .2f), new Vector3(0, 1f, 0), new Vector3(0, 1.5f, 0), Basis.Identity));
+            Check("#758 guard: a knee plane 90 deg off is turned back to the 35 deg tolerance; one 20 deg off is left",
+                  Mathf.Abs(Mathf.Abs(SoccerClipRig.KneePlaneCorrection(Vector3.Down, new Vector3(0, 0, 1), Vector3.Right, .61f)) - (Mathf.Pi / 2 - .61f)) < 1e-3f
+                  && SoccerClipRig.KneePlaneCorrection(Vector3.Down, new Vector3(Mathf.Cos(.35f), 0, Mathf.Sin(.35f)), Vector3.Right, .61f) == 0f);
+            var r = new SoccerClipRig(); root.AddChild(r);
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var sk = r.Skel;
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 30; f++) r.Update(p, 1f / 60f);
+                void Rest() { for (int b = 0; b < sk.GetBoneCount(); b++) sk.SetBonePoseRotation(b, Quaternion.Identity); sk.ForceUpdateAllBoneTransforms(); }
+                PoseFault Audit() { sk.ForceUpdateAllBoneTransforms(); return r.AuditPose(out _); }
+                Rest();
+                Check("#758 audit: the rest pose has no faults", Audit() == PoseFault.None, Audit().ToString());
+                // elbow bent 30 deg backwards
+                sk.SetBonePoseRotation(sk.FindBone("LForearm"), new Quaternion(Vector3.Right, .52f));
+                bool flagged = (Audit() & PoseFault.ElbowBackward) != 0;
+                r.PoseGuard();
+                Check("#758 audit flags an elbow bent 30 deg backwards; the guard brings it to 10 deg",
+                      flagged && (Audit() & PoseFault.ElbowBackward) == 0
+                      && Mathf.Abs(sk.GetBonePoseRotation(sk.FindBone("LForearm")).GetAngle() - .17f) < .02f);
+                // knee pointing sideways: thigh twisted 90 deg, knee bent 60
+                Rest();
+                sk.SetBonePoseRotation(sk.FindBone("RThigh"), new Quaternion(Vector3.Down, 1.57f));
+                sk.SetBonePoseRotation(sk.FindBone("RShin"), new Quaternion(Vector3.Right, 1.05f));
+                flagged = (Audit() & PoseFault.KneeBackward) != 0;
+                r.PoseGuard();
+                Check("#758 audit flags a knee pointing sideways; the guard turns it back", flagged && (Audit() & PoseFault.KneeBackward) == 0);
+                // shins crossed
+                Rest();
+                sk.SetBonePoseRotation(sk.FindBone("LThigh"), new Quaternion(new Vector3(0, 0, 1), .2f));
+                sk.SetBonePoseRotation(sk.FindBone("RThigh"), new Quaternion(new Vector3(0, 0, 1), -.2f));
+                sk.SetBonePoseRotation(sk.FindBone("RShin"), new Quaternion(Vector3.Right, .15f));   // its foot a little up: the free leg
+                sk.ForceUpdateAllBoneTransforms(); r.AuditPose(out var before);
+                flagged = (Audit() & PoseFault.LegClash) != 0;
+                for (int k = 0; k < 4; k++) r.PoseGuard();
+                sk.ForceUpdateAllBoneTransforms(); r.AuditPose(out var after);
+                Check("#758 audit flags shins passing through each other; the guard swings the free leg clear",
+                      flagged && (Audit() & PoseFault.LegClash) == 0, $"before:{before} after:{after}");
+                // head turned round past what a neck does
+                Rest();
+                sk.SetBonePoseRotation(sk.FindBone("Neck"), new Quaternion(Vector3.Up, .9f));
+                sk.SetBonePoseRotation(sk.FindBone("Head"), new Quaternion(Vector3.Up, .9f));
+                flagged = (Audit() & PoseFault.HeadTwist) != 0;
+                r.LimitNeckAndHead();
+                Check("#758 audit flags a head turned 103 deg from the chest; the neck limit brings it under 80",
+                      flagged && (Audit() & PoseFault.HeadTwist) == 0);
+            }
+            else Check("#758 pose audit rig loads", false);
+            r.QueueFree();
+        }
+
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };
         spec.SetBoneRotation("LThigh", 22f, 0, 0);

@@ -31,7 +31,15 @@
     "max_gait_clip_changes_per_s": 3.5,
     "_gait_clip_changes_per_s": "#758: clip changes per second per moving player (12 Dec: 9.0 -> 2.0; real players change gait a couple of times a second at most)",
     "max_turf_skim_fraction": 0.35,
-    "_turf_skim_fraction": "#758: share of running foot frames with the sole on the turf (< 1.5 cm) that move > 0.5 m/s - a swinging toe dragged along the grass (12 Dec: 0.40 -> 0.22 with a 2.5 cm swing clearance)"
+    "_turf_skim_fraction": "#758: share of running foot frames with the sole on the turf (< 1.5 cm) that move > 0.5 m/s - a swinging toe dragged along the grass (12 Dec: 0.40 -> 0.22 with a 2.5 cm swing clearance)",
+    "_pose_audit": "#758 (owner, 13 Dec: odd poses found by eye - 'make sure whatever you've done is tested and gated'): share of player frames whose drawn pose has the fault (SoccerClipRig.AuditPose). Seed 2026, 60 s, 13 Dec: hand_in_torso 0.0001, leg_clash 0.003, knee_backward 0.0028, elbow_backward 0 (was 0.0003), heel_tuck 0 (127 deg sprint knee would fail), foot_under_turf 0, head_twist 0 (was 0.0002)",
+    "max_pose_hand_in_torso_fraction": 0.002,
+    "max_pose_leg_clash_fraction": 0.01,
+    "max_pose_knee_backward_fraction": 0.01,
+    "max_pose_elbow_backward_fraction": 0.002,
+    "max_pose_heel_tuck_fraction": 0.002,
+    "max_pose_foot_under_turf_fraction": 0.002,
+    "max_pose_head_twist_fraction": 0.002
   },
   "performance": {
     "max_sim_step_ms_p95": 4.0,
