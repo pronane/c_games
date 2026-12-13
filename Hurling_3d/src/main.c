@@ -4092,7 +4092,12 @@ static void shotScriptBall(int frame, int *state, float *stateT, int *introDemo)
                 game.players[t][i].z = 30.0f + i * 0.5f;
             }
         MakeDirectory(ballShotDir);
-        TraceLog(LOG_INFO, "MESH sliotar shots -> %s", ballShotDir);
+        /* raylib's TakeScreenshot keeps only the file name - a path's directory is dropped
+           and the frame lands in the working directory. Rather than pretend otherwise, the
+           shot mode moves into the directory and asks for bare names. */
+        if (!ChangeDirectory(ballShotDir))
+            TraceLog(LOG_WARNING, "MESH sliotar cannot enter %s, frames go beside the binary", ballShotDir);
+        TraceLog(LOG_INFO, "MESH sliotar shots -> %s", GetWorkingDirectory());
     }
     if (frame >= 10 && shot < BALL_SHOT_COUNT) {
         int at = 10 + shot * 14;
@@ -4103,7 +4108,7 @@ static void shotScriptBall(int frame, int *state, float *stateT, int *introDemo)
         }
         if (frame == at + 2) {
             char path[512];
-            snprintf(path, sizeof(path), "%s/shot-%03d.png", ballShotDir, shot);
+            snprintf(path, sizeof(path), "shot-%03d.png", shot);
             TakeScreenshot(path);
             TraceLog(LOG_INFO, "MESH sliotar shot %s (dist %.2f m, fovy %.0f)", path,
                       Vector3Distance(cam.position, cam.target), cam.fovy);
