@@ -4356,6 +4356,11 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
     game.players[1][5].x = game.ball.x + 2.6f;  game.players[1][5].z = game.ball.z + 2.4f;
     game.referee.x = game.ball.x - 1.8f; game.referee.z = game.ball.z - 1.3f;
     game.card_team = 0; game.card_player = 9;
+    /* The renderer interpolates between the last two ticks, and the last tick ran
+       before this script did. Making the snapshot agree is what actually puts the
+       subject where the camera looks: without it the camera aimed at the spot this
+       script chose while the picture showed the spot the tick had left behind. */
+    simPrevGame = game;
 
     if (shot < DIRECTOR_SHOT_COUNT) {
         if (frame == at[shot]) {
