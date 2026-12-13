@@ -109,7 +109,9 @@ def main():
             mean = lambda v: sum(v) / len(v)
             check("%s elbows ride at the runner's sides, not across the belly" % name, .17 <= mean(eo) <= .30,
                   "elbows %.2f m out" % mean(eo))
-            check("%s hands swing about the hip at waist height" % name, mean(hf) <= .26 and .08 <= mean(hu) <= .26,
+            # (12 Dec: hands no longer pinned at the hip - the upper arm swings forward as well as back, so the hands
+            # ride a little further forward on average; they stay below the chest)
+            check("%s hands swing about the hip at waist height" % name, mean(hf) <= .34 and .08 <= mean(hu) <= .30,
                   "hands %.2f m forward, %.2f m up" % (mean(hf), mean(hu)))
             check("%s hips rise and fall no more than 12 cm a stride" % name, max(hy) - min(hy) <= .12,
                   "%.3f m" % (max(hy) - min(hy)))
@@ -175,16 +177,20 @@ def main():
                 if abs(keys[-1][0] - 1.0) > 1e-6 or keys[0][0] != 0:
                     bad_keys.append("%s %.3f-%.3f" % (fn, keys[0][0], keys[-1][0]))
         check("#758 warped sprint keys span the whole cycle (phase 0 to 1)", not bad_keys, ", ".join(bad_keys))
-        # Hand reach, per frame the leading hand (as a camera sees it): real runners (CMU) carry it ~0.27 m ahead
-        # of the hips; at 0.31-0.34 the swing crossed the face in the close-up camera (12 Dec render).
-        for name in ("soccer_run", "soccer_sprint"):
+        # #758 (owner, 12 Dec: "arms outstretched at 90 degree angles and the elbows tucked into their side"): the
+        # running clips swung the upper arm only behind the body (0 to -50 deg), so the bent forearm stuck out level
+        # in front of an elbow pinned at the side.  A runner's upper arm swings forward as well as back, more with
+        # pace: forward peak +10 deg or more, range 45+ jogging and 60+ running (world frame).
+        for name, rng_min in (("soccer_jog", 42), ("soccer_run", 55), ("soccer_sprint", 60)):
             glb.sample_clip_curves(name, samples=8)
             ev, mt, _, _ = glb._last_eval
-            lead = sorted(max(mat4_transform_point(ev(mt * i / 59)[ix[sd + "Hand"]], (0, 0, 0))[2]
-                              - mat4_transform_point(ev(mt * i / 59)[ix["Hips"]], (0, 0, 0))[2] for sd in "LR")
-                          for i in range(60))
-            check("#758 %s leading hand stays within 0.30 m of the hips (real runners ~0.27)" % name, lead[30] <= .30,
-                  "%.2f m" % lead[30])
+            pitch = []
+            for i in range(40):
+                w = ev(mt * i / 40)
+                sh = mat4_transform_point(w[ix["LUpperArm"]], (0, 0, 0)); el = mat4_transform_point(w[ix["LForearm"]], (0, 0, 0))
+                pitch.append(math.degrees(math.atan2(el[2] - sh[2], -(el[1] - sh[1]))))
+            check("#758 %s upper arm swings forward and back (peak +10 deg or more, range %d+)" % (name, rng_min),
+                  max(pitch) >= 10 and max(pitch) - min(pitch) >= rng_min, "%+.0f..%+.0f deg" % (max(pitch), min(pitch)))
         # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
         # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
         for name in ("soccer_run", "soccer_sprint"):
@@ -219,7 +225,10 @@ def main():
         joints = [names[i] for i in j["skins"][0]["joints"]]
         arena = json.load(open(os.path.join(ROOT, "Data", "rig_default.json")))
         arena_bones = [b["n"] for b in arena["bones"]]
-        check("GLB skeleton is Arena's 18 bones", joints == arena_bones, str(joints))
+        # #758 (owner, 12 Dec: "the proper game skeleton"): Arena's 18 bones, in order, then sforge.hdskel's 45
+        from sforge import hdskel as _HD
+        check("GLB skeleton is Arena's 18 bones then the HD game skeleton's 45 (63)",
+              joints[:18] == arena_bones and joints[18:] == [b for b, _ in _HD.hd_bone_list()], str(joints))
         # The clips live in their own file (#557), shared by the desktop and web models.
         clips = os.path.join(ROOT, "Data", "models", "soccer_clips.glb")
         check("soccer_clips.glb exists and the model carries no clips of its own",
@@ -227,7 +236,7 @@ def main():
         jc = read_glb(clips)[0] if os.path.isfile(clips) else {"animations": [], "nodes": [], "skins": [{"joints": []}]}
         cnames = [n.get("name", "?") for n in jc["nodes"]]
         check("the clips file has the model's skeleton (same joint names, no meshes)",
-              [cnames[i] for i in jc["skins"][0]["joints"]] == joints and not jc.get("meshes"))
+              [cnames[i] for i in jc["skins"][0]["joints"]] == joints[:18] and not jc.get("meshes"))
         anims = [a["name"] for a in jc.get("animations", [])]
         check("the clips file carries 537 clips (516 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
               len(anims) in (537, 537 + 161), str(len(anims)))
@@ -296,9 +305,9 @@ def main():
             check("#758 every limb joint of the player sits where its mesh bends (within 2 cm; was 5-11 cm above)",
                   max(miss.values()) < .02, ", ".join("%s %.3f" % kv for kv in miss.items() if kv[1] >= .02))
             jc0 = SKF.read_glb(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"))[0]
-            oc, op = SKF.rest_offsets(jc0, set(wp)), SKF.rest_offsets(jp, set(wp))
+            oc, op = SKF.world_rest(jc0), SKF.world_rest(jp)
             check("#758 the clips file's skeleton is the player's fitted one (the bake measures the body drawn)",
-                  all(max(abs(a - b) for a, b in zip(oc[k], op[k])) < 1e-4 for k in op if k in oc))
+                  all(max(abs(a - b) for a, b in zip(oc[k], op[k])) < 1e-4 for k in wp if k in oc))
         verts = len(d["pos"]) // 3
         check("rig JSON vertex counts agree",
               len(d["nrm"]) == verts * 3 and len(d["uv"]) == verts * 2
@@ -479,7 +488,8 @@ def main():
         from sforge import refit as RF
         from sforge.glbpack import read_glb as _rg
         jj, bb = _rg(os.path.join(ROOT, "Data", "models", "soccer_player.glb"))
-        rings, _, _, _ = RF.measure(jj, bb)
+        from sforge import hdskel as _HD2
+        rings, _, _, _ = RF.measure(jj, bb, core=_HD2.CORE)   # the core bones' bend points (HD bones are split from them)
         worst = {k: max(RF.offsets_cm(v, rings["v0"]).values() or [0]) for k, v in rings.items()}
         bad = {k: round(v, 1) for k, v in worst.items() if v > 3.5}
         check("every identity's joints sit within 3.5 cm of v0's (no stretched limbs when animated)", not bad, str(bad))

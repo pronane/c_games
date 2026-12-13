@@ -266,7 +266,9 @@ def main():
         rots = [jc["accessors"][s["output"]] for a in jc["animations"] for c, s in ((c, a["samplers"][c["sampler"]]) for c in a["channels"])
                 if c["target"]["path"] == "rotation"]
         rec("clips file: the model's skeleton, no meshes, 16-bit rotations",
-            [cn[i] for i in jc["skins"][0]["joints"]] == [mn[i] for i in jm["skins"][0]["joints"]] and not jc.get("meshes")
+            # (an HD model - sforge.hdskel - adds bones after the core ones; clips animate the core skeleton)
+            [cn[i] for i in jc["skins"][0]["joints"]] == [mn[i] for i in jm["skins"][0]["joints"]][:len(jc["skins"][0]["joints"])]
+            and len(jc["skins"][0]["joints"]) >= 18 and not jc.get("meshes")
             and all(r["componentType"] == CS.SHORT and r.get("normalized") for r in rots) and len(jc["animations"]) >= 354,
             len(jc["animations"]))
         rng = np.random.default_rng(5)

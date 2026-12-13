@@ -17,6 +17,10 @@ So this is the contract, in numbers a reviewer can check:
   both   the ball is not one flat colour: either an accent material that differs from
          the body by a visible margin, or a texture with panels in it
   apart  the two silhouettes cannot be confused: ratio >= 1.35 against <= 1.05
+  sliotar  the Hurling ball is a 73 mm sphere (GAME_BALL_REST in Hurling_3d/src/game.h)
+         with a raised seam whose material differs from the leather by a visible
+         margin, and the contract reports how close a viewer has to be for that seam
+         to be more than a smudge on screen (#704)
 
 It is dependency-free and reads only the shipped files, so it runs anywhere python3
 does - no renderer, no GPU, no captured frame. It measures the *body* primitive for
@@ -33,6 +37,7 @@ Exit code 0 when every check passes, 1 otherwise.
 from __future__ import annotations
 
 import json
+import math
 import re
 import struct
 import sys
@@ -46,6 +51,8 @@ GAELIC_GLB = "Gaelic_Football_3d/assets/models/gaelic_ball.glb"
 AUSSIE_RENDER = "aussies_rules_3d/src/render/ballRender.json"
 AUSSIE_PROFILE = "shared/sports_core/params/ball_aussie_oval.txt"
 GAELIC_HEADER = "Gaelic_Football_3d/src/game.h"
+HURLING_GLB = "Hurling_3d/assets/sliotar.glb"
+HURLING_HEADER = "Hurling_3d/src/game.h"
 
 # Tolerances. The two GLBs are modelled independently of the physics profiles and
 # brought to world size by a render scale, so they cannot be expected to agree to the
@@ -59,6 +66,20 @@ OVAL_RATIO_MIN = 1.35
 SEPARATION_MIN = 0.40
 # Minimum channel difference for "these two materials read as different colours".
 COLOUR_SEPARATION_MIN = 0.20
+# A sliotar's seam is stitched and stands proud of the leather; a painted line would
+# not catch the light low down, which is most of the time a hurling ball is seen.
+SLIOTAR_SEAM_PROUD_MIN = 1.03
+# Two balls are different balls. A sliotar is 73 mm and a Gaelic football 220 mm, so
+# there is no honest way to confuse them by size; this is the assertion that says so.
+SLIOTAR_DIAMETER_SEPARATION_MIN = 2.0
+# Where the seam has to survive as a line on screen, and how many pixels that is.
+# The hurling camera runs 30-40 degrees vertical over 720 lines in the CI capture
+# (Hurling_3d/src/main.c), and a reviewer can get within about 3 m of the ball in a
+# close shot - which is the only place a 5 mm ridge can be judged at all.
+SEAM_READ_DISTANCE_M = 3.0
+SEAM_READ_MIN_PX = 1.5
+REFERENCE_FOVY_DEG = 36.0
+REFERENCE_LINES = 720
 
 IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
 
@@ -197,13 +218,18 @@ def read_key_values(path):
     return values
 
 
-def read_gaelic_radius(path=GAELIC_HEADER):
+def read_ball_rest(path):
+    """`GAME_BALL_REST` from a game header: the radius the game rests the ball on."""
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
     match = re.search(r"#define\s+GAME_BALL_REST\s+([0-9.]+)f", text)
     if not match:
         raise ValueError(f"{path}: GAME_BALL_REST not found")
     return float(match.group(1))
+
+
+def read_gaelic_radius(path=GAELIC_HEADER):
+    return read_ball_rest(path)
 
 
 def read_render(path=AUSSIE_RENDER):
@@ -341,7 +367,89 @@ def check_round(measurement, radius):
     return violations, facts
 
 
-def check_apart(oval_facts, round_facts):
+def pixels_for(width_m, distance_m, fovy_deg=REFERENCE_FOVY_DEG, lines=REFERENCE_LINES):
+    """How many pixels `width_m` covers at `distance_m` on a `lines`-high frame."""
+    m_per_px = 2 * distance_m * math.tan(math.radians(fovy_deg) / 2) / lines
+    return width_m / m_per_px
+
+
+def readable_distance(width_m, target_px, fovy_deg=REFERENCE_FOVY_DEG, lines=REFERENCE_LINES):
+    """The furthest distance at which `width_m` still covers `target_px`."""
+    return width_m * lines / (2 * target_px * math.tan(math.radians(fovy_deg) / 2))
+
+
+def check_sliotar(measurement, radius):
+    """Checks for the Hurling sliotar (#704). Returns (violations, facts).
+
+    Round, the size the game plays it at, and with a seam that is a different colour
+    from the leather and stands proud of it. The seam's pixels at distance are reported
+    rather than asserted: a 5 mm ridge on a 73 mm ball cannot read at fifteen metres,
+    and a contract that pretended otherwise would be the same mistake as claiming a
+    capture proved a look.
+    """
+    body = body_primitive(measurement)
+    high, low = max(body["size"]), min(body["size"])
+    ratio = high / low
+    expected = 2 * radius
+    violations = []
+    if ratio > SPHERE_RATIO_MAX:
+        violations.append(f"sliotar is not round: bounding ratio {ratio:.3f} > {SPHERE_RATIO_MAX}")
+    if abs(high - expected) / expected > ROUND_TOLERANCE:
+        violations.append(
+            f"sliotar diameter {_fmt(high)} m is not the game's {_fmt(expected)} m "
+            f"(tolerance {ROUND_TOLERANCE:.0%}, GAME_BALL_REST)"
+        )
+
+    leather = body["base_colour"]
+    accents = [p for p in measurement["primitives"] if p["material"] != body["material"]]
+    seams = [
+        p
+        for p in accents
+        if p["base_colour"] is not None
+        and leather is not None
+        and max(abs(leather[i] - p["base_colour"][i]) for i in range(3)) >= COLOUR_SEPARATION_MIN
+    ]
+    if not seams:
+        violations.append(
+            "the sliotar has no seam that reads against its leather: no accent material "
+            f"differs from it by {COLOUR_SEPARATION_MIN} of a channel and no texture carries one"
+        )
+    facts = {
+        "body_material": body["material"],
+        "drawn_diameter_m": round(high, 4),
+        "expected_diameter_m": round(expected, 4),
+        "drawn_ratio": round(ratio, 3),
+        "seam": None,
+    }
+    if seams:
+        seam = max(seams, key=lambda p: p["volume"])
+        proud = proud_of_body(seam, body)
+        width_m = min(seam["size"])
+        if proud < SLIOTAR_SEAM_PROUD_MIN:
+            violations.append(
+                f"sliotar seam stands only {proud:.3f}x the leather radius; "
+                f"a {SLIOTAR_SEAM_PROUD_MIN:.2f}x ridge is what catches the light"
+            )
+        at_distance = pixels_for(width_m, SEAM_READ_DISTANCE_M)
+        if at_distance < SEAM_READ_MIN_PX:
+            violations.append(
+                f"sliotar seam is {_fmt(width_m * 1000)} mm wide, which is {at_distance:.2f} px at "
+                f"{SEAM_READ_DISTANCE_M:.0f} m - under the {SEAM_READ_MIN_PX} px that makes a line"
+            )
+        facts["seam"] = {
+            "material": seam["material"],
+            "colour": [round(c, 3) for c in seam["base_colour"]],
+            "proud_of_body": proud,
+            "width_mm": round(width_m * 1000, 2),
+            "pixels_at_3m": round(at_distance, 2),
+            "pixels_at_6m": round(pixels_for(width_m, 6.0), 2),
+            "pixels_at_10m": round(pixels_for(width_m, 10.0), 2),
+            "reads_to_m": round(readable_distance(width_m, SEAM_READ_MIN_PX), 2),
+        }
+    return violations, facts
+
+
+def check_apart(oval_facts, round_facts, sliotar_facts=None):
     violations = []
     separation = oval_facts["drawn_ratio"] - round_facts["drawn_ratio"]
     if separation < SEPARATION_MIN:
@@ -353,6 +461,16 @@ def check_apart(oval_facts, round_facts):
         violations.append("the AFL ball is not oval enough to be told from the round one")
     if round_facts["drawn_ratio"] > SPHERE_RATIO_MAX:
         violations.append("the Gaelic ball is not round enough to be told from the oval one")
+    if sliotar_facts is not None:
+        # Both are spheres; what tells them apart is size, and by three times over.
+        size_separation = round_facts["drawn_diameter_m"] / sliotar_facts["drawn_diameter_m"]
+        if size_separation < SLIOTAR_DIAMETER_SEPARATION_MIN:
+            violations.append(
+                f"the Gaelic ball is only {size_separation:.2f}x the sliotar across, less than "
+                f"the {SLIOTAR_DIAMETER_SEPARATION_MIN}x that keeps two spheres apart"
+            )
+        if sliotar_facts["drawn_ratio"] > SPHERE_RATIO_MAX:
+            violations.append("the sliotar is not round enough to be a sliotar")
     return violations
 
 
@@ -368,6 +486,8 @@ def main(argv):
     parser.add_argument("--aussie-profile", default=AUSSIE_PROFILE)
     parser.add_argument("--aussie-render", default=AUSSIE_RENDER)
     parser.add_argument("--gaelic-header", default=GAELIC_HEADER)
+    parser.add_argument("--sliotar", default=HURLING_GLB)
+    parser.add_argument("--hurling-header", default=HURLING_HEADER)
     parser.add_argument("--json", action="store_true", help="print the measurements as JSON")
     args = parser.parse_args(argv)
 
@@ -378,20 +498,29 @@ def main(argv):
             return 1
     render = read_render(args.aussie_render)
     gaelic_radius = read_gaelic_radius(args.gaelic_header)
+    hurling_radius = read_ball_rest(args.hurling_header)
 
     oval = measure(args.aussie)
     round_ball = measure(args.gaelic)
+    sliotar_ball = measure(args.sliotar)
     oval_violations, oval_facts = check_oval(oval, profile, render)
     round_violations, round_facts = check_round(round_ball, gaelic_radius)
-    apart_violations = check_apart(oval_facts, round_facts)
+    sliotar_violations, sliotar_facts = check_sliotar(sliotar_ball, hurling_radius)
+    apart_violations = check_apart(oval_facts, round_facts, sliotar_facts)
     violations = (
         [f"oval: {v}" for v in oval_violations]
         + [f"round: {v}" for v in round_violations]
+        + [f"sliotar: {v}" for v in sliotar_violations]
         + [f"apart: {v}" for v in apart_violations]
     )
 
     if args.json:
-        print(json.dumps({"oval": oval_facts, "round": round_facts, "violations": violations}, indent=2))
+        print(
+            json.dumps(
+                {"oval": oval_facts, "round": round_facts, "sliotar": sliotar_facts, "violations": violations},
+                indent=2,
+            )
+        )
     else:
         print(f"oval   {args.aussie}")
         print(
@@ -412,6 +541,23 @@ def main(argv):
             f" {round_facts['textures']} texture(s))"
         )
         print(f"  profile diameter {round_facts['expected_diameter_m']:.4f} m  (GAME_BALL_REST)")
+        print(f"sliotar {args.sliotar}")
+        print(
+            f"  drawn   diameter {sliotar_facts['drawn_diameter_m']:.4f} m"
+            f"  ratio {sliotar_facts['drawn_ratio']:.3f}  ({sliotar_facts['body_material']})"
+        )
+        seam = sliotar_facts["seam"]
+        if seam:
+            print(
+                f"  seam    {seam['material']}: {seam['width_mm']:.1f} mm wide, proud by"
+                f" {seam['proud_of_body']:.3f}x, {seam['pixels_at_3m']:.2f} px at 3 m,"
+                f" {seam['pixels_at_10m']:.2f} px at 10 m (reads to {seam['reads_to_m']:.1f} m)"
+            )
+        else:
+            print("  seam    none")
+        print(
+            f"  profile diameter {sliotar_facts['expected_diameter_m']:.4f} m  (GAME_BALL_REST, Hurling_3d)"
+        )
         if violations:
             for violation in violations:
                 print(f"FAIL {violation}")

@@ -885,6 +885,7 @@ public sealed partial class MatchEngine
         {
             S.PhaseTimer -= dt;
             UpdateVar(dt);                      // VAR reviews at the stoppage
+            if (S.Phase == Phase.Goal && !IsSkill && !IsTraining) BallInNet(dt);
             if (S.PhaseTimer > 0) { AnimateOnly(dt); return; }
             // Training: a goal or the ball going out just resets the drill.
             if (IsTraining) { SetupDrill(Drill); return; }
@@ -1188,6 +1189,34 @@ public sealed partial class MatchEngine
         UpdateVar(dt);
         PopulateBaselineContracts();
         ClampAll();
+    }
+
+    /// <summary>Net depth behind the goal line (matches the net drawn in World3D).</summary>
+    public const float NetDepth = 2.0f;
+
+    /// <summary>After a goal the ball carries on into the net: it flies on, the net (back, sides and roof)
+    /// soaks up its pace, and it drops and rolls to rest inside the goal.  No random wobble, so the match's
+    /// random stream is the same as before.</summary>
+    private void BallInNet(float dt)
+    {
+        var b = State.Ball;
+        if (b.Owner >= 0) return;
+        float sx = MathF.Sign(b.Pos.X); if (sx == 0) return;
+        ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, ref b.Roll, dt,
+            Weather.Raining, Weather.WindX, Weather.WindZ, () => 0f);
+        float r = Mx.BallRadius, x = MathF.Abs(b.Pos.X), vx = b.Vel.X * sx;
+        float back = Mx.HalfLength + NetDepth - r, line = Mx.HalfLength + .02f;
+        if (x > back && vx > 0)
+        {
+            // the net gives and drops the ball: most of the pace is soaked up
+            b.Pos.X = sx * back; b.Vel.X = -sx * vx * .12f; b.Vel.Y *= .5f; b.Vel.Z *= .5f; b.Spin *= .3f;
+        }
+        else if (x < line && vx < 0) { b.Pos.X = sx * line; b.Vel.X = sx * -vx * .2f; }
+        float side = Mx.GoalHalfWidth - r;
+        if (MathF.Abs(b.Pos.Z) > side && b.Vel.Z * MathF.Sign(b.Pos.Z) > 0)
+        { b.Pos.Z = MathF.Sign(b.Pos.Z) * side; b.Vel.Z *= -.2f; b.Vel.X *= .7f; }
+        float roof = Mx.GoalHeight - r;
+        if (b.Pos.Y > roof && b.Vel.Y > 0) { b.Pos.Y = roof; b.Vel.Y *= -.2f; b.Vel.X *= .7f; }
     }
 
     private void AnimateOnly(float dt)
@@ -4255,7 +4284,10 @@ public sealed partial class MatchEngine
         State.Phase = Phase.Goal;
         State.PhaseTimer = 3.4f;
         if (IsSkill) { SkillGoal(side); State.PhaseTimer = 1.4f; }
-        State.Ball.Vel = Vector3.Zero;
+        // #758 (owner, 12 Dec: "the ball getting stuck in the goal after a shot"): the ball used to stop dead
+        // on the goal line for the whole celebration.  It now carries on into the net (BallInNet).
+        if (IsSkill || IsTraining) State.Ball.Vel = Vector3.Zero;
+        State.Ball.Owner = -1;
         State.Ball.HasPending = false; State.Ball.PendingKind = 0; State.Ball.PendingFrom = -1;
         foreach (var p in State.Players)
         {

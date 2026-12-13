@@ -260,6 +260,131 @@ def damp_vertical_rig_json(path, node="Hips", max_range=0.10, log=print, only=No
     return n
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Running arm swing.  Arena FC's running clips (hand-built and retargeted mocap alike) swung the upper arm only
+# behind the body - from about straight down to 40-60 deg back - so with the elbow bent ~85 deg the forearm stuck
+# out level in front while the elbow stayed tucked at the side (owner, 12 Dec: "arms outstretched at 90 degree
+# angles and the elbows tucked into their side").  A runner's upper arm swings both ways about a point a little
+# behind vertical: forward ~20-35 deg, back ~40-50 deg, more the faster he runs (Mann & Hagy 1980; Hinrichs 1987).
+# ---------------------------------------------------------------------------------------------------------------
+SWING_BONES = ("LUpperArm", "RUpperArm")
+
+
+def _qmul(a, b):
+    ax, ay, az, aw = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    bx, by, bz, bw = b[..., 0], b[..., 1], b[..., 2], b[..., 3]
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], -1)
+
+
+def _qrot(q, v):
+    return _quat_to_mat(np.asarray(q, float).reshape(-1, 4)) @ np.asarray(v, float)
+
+
+def swing_pitch(q, bone_dir):
+    """Forward pitch (deg) of a bone pointing along bone_dir (its rest direction, parent space) under each
+    rotation key: + = in front of the joint (+Z, the clips' facing), - = behind."""
+    d = _qrot(q, bone_dir)
+    return np.degrees(np.arctan2(d[:, 2], -d[:, 1]))
+
+
+def restyle_swing(q, bone_dir, mid_deg=-8.0, min_range_deg=0.0):
+    """Re-centre a loop's arm swing on mid_deg (and widen it to at least min_range_deg), changing only the
+    forward/back pitch: each key is turned about the parent's side-to-side axis.  -> (keys, (old fwd, old back),
+    (new fwd, new back))"""
+    q = np.asarray(q, float)
+    p = swing_pitch(q, bone_dir)
+    lo, hi = float(p.min()), float(p.max())
+    mid, rng = (lo + hi) / 2, hi - lo
+    k = max(1.0, min_range_deg / rng) if rng > 1e-6 else 1.0
+    want = mid_deg + (p - mid) * k
+    delta = np.radians(want - p)
+    rx = np.stack([-np.sin(delta / 2), np.zeros_like(delta), np.zeros_like(delta), np.cos(delta / 2)], -1)
+    q2 = _qmul(rx, q)
+    q2 /= np.linalg.norm(q2, axis=1, keepdims=True)
+    q2 *= np.where((q2 * q).sum(1) < 0, -1.0, 1.0)[:, None]          # keep each key's hemisphere
+    return q2, (hi, lo), (float(want.max()), float(want.min()))
+
+
+def _swing_targets(speed):
+    """(mid, min range) of the upper-arm swing for a running loop at its preferred speed (m/s)."""
+    # measured on the arm's own parent (the chest); the clips' chests carry them a few degrees further back in the
+    # world, so these sit a little forward of the world-frame figures above
+    if speed >= 5.0:
+        return 0.0, 80.0
+    if speed >= 3.5:
+        return -2.0, 65.0
+    return -4.0, 50.0
+
+
+def restyle_running_arms(path, speeds, log=print):
+    """restyle_swing on both upper arms of every clip in `speeds` ({clip: preferred speed m/s}), in place.
+    -> {clip: ((old fwd, old back), (new fwd, new back))} for the left arm"""
+    data = bytearray(open(path, "rb").read())
+    j, bo = _chunks(bytes(data))
+    names = {i: n.get("name") for i, n in enumerate(j["nodes"])}
+    kids = {}
+    for i, n in enumerate(j["nodes"]):
+        for c in n.get("children", []):
+            kids.setdefault(i, []).append(c)
+    done, report = set(), {}
+    for a in j.get("animations", []):
+        nm = a.get("name", "")
+        if nm not in speeds:
+            continue
+        mid, rng = _swing_targets(speeds[nm])
+        for ch in a["channels"]:
+            nd = ch["target"].get("node")
+            if ch["target"]["path"] != "rotation" or names.get(nd) not in SWING_BONES:
+                continue
+            acc_i = a["samplers"][ch["sampler"]]["output"]
+            if acc_i in done:
+                continue
+            acc = j["accessors"][acc_i]
+            short = acc["componentType"] == 5122 and acc.get("normalized")
+            bv = j["bufferViews"][acc["bufferView"]]
+            off = bo + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            size = 8 if short else 16
+            raw = bytes(data[off:off + size * acc["count"]])
+            q = (np.maximum(np.frombuffer(raw, np.int16).reshape(-1, 4) / 32767.0, -1.0) if short
+                 else np.frombuffer(raw, np.float32).reshape(-1, 4)).astype(np.float64)
+            child = next((c for c in kids.get(nd, []) if names.get(c, "").endswith("Forearm")), None)
+            bone_dir = np.array(j["nodes"][child].get("translation", [0, -1, 0]), float) if child is not None else np.array([0, -1.0, 0])
+            q2, old, new = restyle_swing(q, bone_dir / np.linalg.norm(bone_dir), mid, rng)
+            enc = (np.clip(np.round(q2 * 32767.0), -32767, 32767).astype(np.int16).tobytes() if short
+                   else np.asarray(q2, np.float32).tobytes())
+            data[off:off + size * acc["count"]] = enc
+            done.add(acc_i)
+            if names.get(nd) == "LUpperArm":
+                report[nm] = (old, new)
+    open(path, "wb").write(bytes(data))
+    if log:
+        log("jointlimits: %d running loops' arm swing re-centred" % len(report))
+    return report
+
+
+def restyle_running_arms_rig_json(path, speeds, bone_dirs, log=print):
+    """The same on a flat rig JSON (clips[name].bones[bone].r = flat xyzw keys); bone_dirs: {bone: rest dir}."""
+    d = json.load(open(path))
+    n = 0
+    for name, c in d.get("clips", {}).items():
+        if name not in speeds:
+            continue
+        mid, rng = _swing_targets(speeds[name])
+        for bone in SWING_BONES:
+            b = c.get("bones", {}).get(bone)
+            if not b or "r" not in b:
+                continue
+            q2, _, _ = restyle_swing(np.array(b["r"], float).reshape(-1, 4), bone_dirs[bone], mid, rng)
+            b["r"] = [round(float(x), 4) for x in q2.reshape(-1)]
+            n += 1
+    with open(path, "w") as f:
+        json.dump(d, f, separators=(",", ":"))
+    if log:
+        log("jointlimits: %s - %d arm tracks re-centred" % (os.path.basename(path), n))
+    return n
+
+
 def clamp_rig_json(path, limits=ANKLE_LIMITS, rest=None, log=print, only=None):
     """The same limits on a flat rig JSON (Arena's soccer_rig.json: clips[name].bones[bone].r = flat xyzw keys)."""
     d = json.load(open(path))

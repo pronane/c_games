@@ -60,5 +60,14 @@ _f2 = _os.path.join(_tf.mkdtemp(), "rig.json"); _json.dump(_d2, open(_f2, "w"))
 JL.smooth_vertical_rig_json(_f2, "Hips", 4, log=None)
 _sy = np.array(_json.load(open(_f2))["clips"]["sprint"]["bones"]["Hips"]["t"]).reshape(-1, 3)[:, 1]
 rec("smooth_vertical_rig_json smooths a rig JSON clip's hip height", _jerk(_sy) < .5 * _jerk(_v))
-print("%d checks, %d failed" % (9, len(fails)))
+# restyle_swing: an arm that only swung behind the body (0 to -40 deg) swings both ways about -8, at least 60 wide
+_ps = np.radians(np.linspace(0, 40, 9))
+_qa = np.stack([np.sin(_ps / 2), 0 * _ps, 0 * _ps, np.cos(_ps / 2)], 1)
+_q2, _old, _new = JL.restyle_swing(_qa, [0, -1, 0], -8, 60)
+_p2 = JL.swing_pitch(_q2, [0, -1, 0])
+rec("a behind-only arm swing is re-centred and widened (forward +22, back -38)",
+    abs(_p2.max() - 22) < .5 and abs(_p2.min() + 38) < .5 and abs(_old[0]) < .5 and abs(_old[1] + 40) < .5, (_old, _new))
+_q3, _, _ = JL.restyle_swing(_q2, [0, -1, 0], -8, 60)
+rec("re-centring is idempotent (a second pass changes nothing)", np.allclose(np.abs((_q3 * _q2).sum(1)), 1, atol=1e-6))
+print("%d checks, %d failed" % (11, len(fails)))
 sys.exit(1 if fails else 0)

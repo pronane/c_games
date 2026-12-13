@@ -701,6 +701,11 @@ jobs:
               text = ' | '.join(lines[-25:]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
               level = 'error' if any('FAIL' in l or 'ERROR' in l for l in lines) else 'notice'
               print(f'::{level} title=Hurling motion review::{text}')
+              # #704: whether the ball drawn in this run was the sliotar asset or the
+              # plain-sphere fallback. Separate annotation, because the motion lines
+              # above can crowd a startup line out of the 25-line window.
+              mesh = [l for l in all_lines if l.startswith('MESH')]
+              print('::notice title=Hurling sliotar asset::' + (' | '.join(mesh[-5:]) or 'no MESH line in the log'))
           PY
       - uses: actions/upload-artifact@v4
         if: always()

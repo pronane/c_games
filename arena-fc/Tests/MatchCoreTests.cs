@@ -3560,5 +3560,42 @@ Section("M6 clip manifest provenance/root velocity");
     Check("#517 block: a shot 5 m wide of him never is", lawBlockedWide == 0, $"{lawBlockedWide}/20");
 }
 
+Section("#758 ball carries on into the net after a goal (owner, 12 Dec: 'the ball getting stuck in the goal')");
+{
+    // shots: low drive, rising shot into the roof, angled shot into the side netting, slow roller
+    var shots = new (string netName, Vector3 netPos, Vector3 netVel)[]
+    {
+        ("low drive",      new Vector3(Mx.HalfLength - .3f, .3f, 0f),  new Vector3(26f, .5f, 0f)),
+        ("into the roof",  new Vector3(Mx.HalfLength - .3f, 2.1f, 1f), new Vector3(22f, 4f, 0f)),
+        ("side netting",   new Vector3(Mx.HalfLength - .3f, .5f, 2.5f), new Vector3(18f, 1f, 9f)),
+        ("slow roller",    new Vector3(Mx.HalfLength - .3f, Mx.BallRadius, -1f), new Vector3(3f, 0f, 0f)),
+    };
+    foreach (var (netName, netPos, netVel) in shots)
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 5 });
+        var S = e.State; var b = S.Ball;
+        S.Phase = Phase.Play; b.Owner = -1; b.HasPending = false; b.FreeTime = 1f; b.LastTouch = 9; b.LastTouchSide = 0; b.PassReceiver = -1;
+        foreach (var q in S.Players) q.Pos = new Vector3(0, 0, q.Pos.Z);   // nobody near the goal
+        b.Pos = netPos; b.Vel = netVel;
+        int t = 0;
+        while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
+        Check($"#758 net {netName}: it is a goal", S.Phase == Phase.Goal && S.Score[0] == 1, $"phase {S.Phase}");
+        float lineX = b.Pos.X, maxX = lineX; bool inside = true; float r = Mx.BallRadius;
+        for (int k = 0; k < 150 && S.Phase == Phase.Goal; k++)
+        {
+            e.Step(1f / 60f, PlayerCommand.None);
+            maxX = MathF.Max(maxX, b.Pos.X);
+            inside &= b.Pos.X >= Mx.HalfLength && b.Pos.X <= Mx.HalfLength + MatchEngine.NetDepth + .01f
+                      && MathF.Abs(b.Pos.Z) <= Mx.GoalHalfWidth + .01f && b.Pos.Y <= Mx.GoalHeight + .01f && b.Pos.Y >= r - .02f;
+        }
+        bool fast = netVel.X > 10f;
+        Check($"#758 net {netName}: the ball goes on into the net, not stopping on the line", maxX - lineX > (fast ? 1.2f : .2f),
+              $"travelled {maxX - lineX:0.00} m past where the goal was given");
+        Check($"#758 net {netName}: it stays inside the net (back, sides, roof)", inside, $"{b.Pos}");
+        Check($"#758 net {netName}: it ends near the ground and nearly still", b.Pos.Y < .4f && b.Vel.Length() < 3f,
+              $"y {b.Pos.Y:0.00} speed {b.Vel.Length():0.0}");
+    }
+}
+
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

@@ -576,6 +576,8 @@ surface feature and not a fourth dimension of the ball. Measured today:
 | AFL Sherrin, long:short | 1.648 | 1.600 | `axis_ratio` |
 | Gaelic ball, diameter | 0.2200 m | 0.2200 m | `GAME_BALL_REST` in `Gaelic_Football_3d/src/game.h` |
 | Gaelic ball, bounding ratio | 1.000 | 1.05 or under | it must be a sphere |
+| Hurling sliotar, diameter | 0.0730 m | 0.0730 m | `GAME_BALL_REST` in `Hurling_3d/src/game.h` |
+| Hurling sliotar, seam | 5.2 mm wide, 1.071x proud | red against white leather | it must read as stitching, not a painted line |
 
 The drawn Sherrin is 1.6% short of the profile's length and 4.5% small across the minor
 axis: the GLB is modelled independently and brought to world size by the render scale
@@ -593,6 +595,25 @@ of the leather, the laces 1.05x, and the Gaelic ball carries a panel texture.
 any violation; `sports-ball-parity.yml` runs it with its tests, and the tests include
 the negative cases — a sphere offered as the Sherrin, the Sherrin offered as the Gaelic
 ball, and a ball drawn at twice its size all have to fail.
+
+**The sliotar was the same bug, one game further out (#704).** `Hurling_3d` has looked
+for `assets/sliotar.glb` since it was written and fallen back to a bare sphere when the
+file was not there — and it never was, so the hurling ball has always been a beige ball
+with a faint wireframe over it, while `Hurling_3d/README.md` claimed a raised seam. The
+asset now exists, built by `Hurling_3d/tools/build_sliotar.py` (a 73 mm sphere of
+leather plus one raised seam, as a glTF binary, no dependencies) and measured by the
+same contract: 0.0730 m across, round to 1.000, seam 5.2 mm wide standing 1.071x proud,
+red thread against white leather at 0.31 of a channel. The game loads it through the
+hole it already had; the faint wireframe is now drawn only by the fallback.
+
+The seam's readability is reported rather than asserted, because it cannot be asserted
+honestly: 5.2 mm on a 720-line frame at 36 degrees is **1.92 px at 3 m** and **0.58 px
+at 10 m**, so it reads to about 3.8 m. In normal play a hurling ball is ten or fifteen
+metres away, where what reads is the silhouette — a 73 mm sphere is 9 px there — and the
+seam is a close-range detail. Making it read at distance would mean a seam wide enough
+to be wrong, so the honest answer is that the asset gives the ball stitching and gives a
+reviewer somewhere to look at it from. That, too, is arithmetic on geometry: it says
+nothing about whether the result looks like a sliotar.
 
 What this does **not** prove: that either ball looks good. It is arithmetic on the
 shipped geometry and materials. Shading, small-scale detail, and whether the seam reads

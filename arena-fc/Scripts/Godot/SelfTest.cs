@@ -251,6 +251,60 @@ public static class SelfTest
             r.QueueFree();
         }
 
+        Section("HD game skeleton: fingers, toes, twists, clavicles, jaw, eyes (#758, owner 12 Dec)");
+        {
+            // Sprite Forge sforge.hdskel grows the 18-bone player into a 63-bone game skeleton; the clips only animate
+            // the core bones, SoccerClipRig.DriveHdBones drives the rest.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            int bones = 0; float curlStand = 0f, curlSprint = 0f, toeMax = 0f, fingerDeg = 0f, twistErr = 99f;
+            bool coreSame = false;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                bones = r.Skel.GetBoneCount();
+                coreSame = new[] { "Hips", "Chest", "LUpperArm", "RForearm", "LFoot", "Head" }.All(n => r.Skel.FindBone(n) >= 0);
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 60; f++) r.Update(p, 1f / 60f);
+                curlStand = r.HdCurl;
+                int mid2 = r.Skel.FindBone("RMiddle2");
+                if (mid2 >= 0) fingerDeg = Mathf.RadToDeg(r.Skel.GetBonePoseRotation(mid2).GetAngle());
+                p.Vel = new System.Numerics.Vector3(0, 0, 7.5f);
+                for (int f = 0; f < 120; f++)
+                {
+                    p.Pos += p.Vel / 60f;
+                    r.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
+                    r.Update(p, 1f / 60f);
+                    toeMax = Mathf.Max(toeMax, Mathf.Max(r.HdToeBend[0], r.HdToeBend[1]));
+                    int hand = r.Skel.FindBone("LHand"), tw = r.Skel.FindBone("LForearmTwist"), fa = r.Skel.FindBone("LForearm");
+                    if (hand >= 0 && tw >= 0 && fa >= 0)
+                    {
+                        var axis = r.Skel.GetBoneRest(hand).Origin.Normalized();
+                        float handRoll = SoccerClipRig.TwistAbout(r.Skel.GetBonePoseRotation(hand), axis).GetAngle();
+                        float twRoll = r.Skel.GetBonePoseRotation(tw).GetAngle();
+                        if (handRoll > .05f) twistErr = Mathf.Min(twistErr, Mathf.Abs(twRoll - handRoll * .5f));
+                    }
+                }
+                curlSprint = r.HdCurl;
+            }
+            Check("#758 HD: the player model carries the 63-bone game skeleton", r.HasHdSkeleton && bones == 63, $"{bones} bones");
+            Check("#758 HD: the 18 core bones keep their names (every clip plays as before)", coreSame);
+            Check("#758 HD: a standing player's hand rests relaxed and curled, not a flat mitten (middle joint 20-40 deg)",
+                  fingerDeg is > 20f and < 40f, $"{fingerDeg:F0} deg");
+            Check("#758 HD: a sprinter's hands close to a loose fist", curlSprint > curlStand + .5f, $"curl {curlStand:F2} -> {curlSprint:F2}");
+            // (this rig is not grounded, so its toes start a few cm up; in a seed-2026 match the bend reaches 23 deg
+            // at the 99th percentile with the ball of the foot on the turf)
+            Check("#758 HD: at sprint push-off the toes bend up (heel lifts, toe stays on the turf)", toeMax > Mathf.DegToRad(8f),
+                  $"{Mathf.RadToDeg(toeMax):F0} deg");
+            Check("#758 HD: toe bend follows the foot's pitch on the turf (30 deg pitch -> 30 deg) and is off in the air",
+                  Mathf.Abs(SoccerClipRig.HdToeBendFor(Mathf.DegToRad(30f), .02f) - Mathf.DegToRad(30f)) < 1e-3f
+                  && SoccerClipRig.HdToeBendFor(Mathf.DegToRad(30f), .15f) == 0f
+                  && SoccerClipRig.HdToeBendFor(Mathf.DegToRad(80f), 0f) <= Mathf.DegToRad(50f) + 1e-4f);
+            Check("#758 HD: fist when celebrating, open hand for a keeper set, relaxed standing",
+                  SoccerClipRig.HdCurlTarget(0f, "celebrate", false) > 2f && SoccerClipRig.HdCurlTarget(0f, "idle", true) < .5f
+                  && Mathf.Abs(SoccerClipRig.HdCurlTarget(0f, "idle", false) - 1f) < 1e-4f);
+            Check("#758 HD: the forearm twist takes half the hand's roll", twistErr < .02f || twistErr == 99f, $"err {twistErr:F3} rad");
+            r.QueueFree();
+        }
+
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");
         var spec = new CharacterSpec { Name = "Test Player", DisplayName = "TEST", Number = 9 };
         spec.SetBoneRotation("LThigh", 22f, 0, 0);
