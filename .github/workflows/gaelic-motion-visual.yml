@@ -813,6 +813,14 @@ jobs:
         if: always()
         run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/replay-shots --id-offset 500 --label REPLAY_SHOTS
 
+      - name: Measure what the presentation layer costs a frame (#705)
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          out=$(make -s presentation-cost 2>&1 | tail -5 | tr '\n' '~' | cut -c1-480)
+          echo "::notice title=PRESENTATION_COST::$out"
+          echo "$out" | grep -q 'OK' || echo "::error title=PRESENTATION_COST::the presentation layer is over the per-frame budget"
+
       - name: Photograph the half-time and full-time sequences (#705)
         # The first frame is the one that matters: the point of a sequence is that it
         # arrives line by line, not that it is a block of text.

@@ -56,10 +56,10 @@ static void pb_build_headline(PbSequence *seq, const PbSnapshot *s)
         int diff = ha > aw ? ha - aw : aw - ha;
         const char *unit = diff == 1 ? "point" : "points";
         if (seq->kind == PB_FULL_TIME && (s->shootout || s->extra_time))
-            snprintf(seq->headline, sizeof seq->headline, "%s lead by %d %s after extra time",
+            snprintf(seq->headline, sizeof seq->headline, "%.20s lead by %d %s after extra time",
                      lead, diff, unit);
         else
-            snprintf(seq->headline, sizeof seq->headline, "%s lead by %d %s%s", lead, diff, unit, at_break);
+            snprintf(seq->headline, sizeof seq->headline, "%.20s lead by %d %s%s", lead, diff, unit, at_break);
     }
 }
 
