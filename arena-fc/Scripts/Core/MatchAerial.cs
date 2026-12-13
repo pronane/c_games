@@ -110,7 +110,7 @@ public sealed partial class MatchEngine
             if (header) inp.Finishing = MathF.Max(p.Spec.Shooting, p.Spec.Defending) * .85f;
             var plan = ShotModel.Plan(inp, Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next());
             LastShotPlan = plan;
-            ShotsByKind[(int)kind]++; _lastShotKind = (int)kind;
+            ShotsByKind[(int)kind]++; _lastShotKind = (int)kind; _lastShotFrom = p.Pos;
             target = plan.Target;
             S.Shots[p.Team]++;
         }

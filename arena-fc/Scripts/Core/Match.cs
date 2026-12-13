@@ -1320,8 +1320,24 @@ public sealed partial class MatchEngine
             foreach (var p in S.Players)
                 if (p.Team == side && !p.IsKeeper && IsActive(p) && Mx.FlatDist2(p.Pos, S.Ball.Pos) < bd) { bd = Mx.FlatDist2(p.Pos, S.Ball.Pos); _celebrant = p.Index; }
         }
-        if (_celebrant >= 0) _celebSpot = CelebrationSpot(S.Players[_celebrant].Pos, attack);
+        if (_celebrant < 0) return;
+        // #758 (owner, 13 Dec): the celebration fits the goal - CelebrationDirector scores the options
+        var star = S.Players[_celebrant];
+        var from = S.GoalScorer == _celebrant && Mx.FlatDist(_lastShotFrom, star.Pos) < 40f ? _lastShotFrom : star.Pos;
+        Celebration = CelebrationDirector.Plan(new CelebrationContext(from, S.Ball.Pos, attack, FansSideOf(side),
+            S.Clock / 60f, 2f * Options.HalfMinutes, S.Score[side], S.Score[1 - side], _celebrant * 31 + S.Score[0] + S.Score[1]));
+        _celebSpot = Celebration.Value.Run == ArenaFC.Core.CelebrationRun.BackToCentre ? Vector3.Zero : Celebration.Value.Spot;
+        _celebFinished = false;
+        S.PhaseTimer = Celebration.Value.Duration;
     }
+
+    /// <summary>The goal celebration being played (null outside one) - QA and the camera.</summary>
+    public CelebrationPlan? Celebration { get; private set; }
+    private bool _celebFinished;
+
+    /// <summary>Which touchline a team's supporters fill: the home side's along +Z (the main stand), the visitors'
+    /// along -Z.</summary>
+    public static int FansSideOf(int team) => team == 0 ? 1 : -1;
 
     private void GoalCelebrationStep(float dt)
     {
@@ -1332,11 +1348,14 @@ public sealed partial class MatchEngine
         {
             Vector3? target = null; float speed = 0f, stopAt = .3f;
             bool active = IsActive(p);
+            var plan = Celebration;
+            bool backToCentre = plan?.Run == ArenaFC.Core.CelebrationRun.BackToCentre;
             if (active && star != null && p == star) { target = _celebSpot; speed = CelebrationRun; }
-            else if (active && star != null && p.Team == _goalSide && !p.IsKeeper && Mx.FlatDist2(p.Pos, star.Pos) < 30f * 30f)
-            {   // a loose ring round the scorer, one slot each
+            else if (active && star != null && !backToCentre && p.Team == _goalSide && !p.IsKeeper && Mx.FlatDist2(p.Pos, star.Pos) < 30f * 30f)
+            {   // a loose ring round the scorer, one slot each - a tight one when they pile on
                 float a = 2.4f * ring++;
-                target = star.Pos + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * 1.6f; speed = CelebrationJoin; stopAt = .5f;
+                float rr = plan?.PileOn == true ? .55f + .15f * (ring % 3) : 1.6f;
+                target = star.Pos + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * rr; speed = CelebrationJoin; stopAt = plan?.PileOn == true ? .25f : .5f;
             }
             if (MathF.Abs(p.Pos.X) > Mx.HalfLength - .3f && (target == null || MathF.Abs(target.Value.X) > Mx.HalfLength - .3f))
             {   // nobody stays in the net or behind the goal line
@@ -1360,7 +1379,15 @@ public sealed partial class MatchEngine
             else if (star != null && p != star) { var f = Mx.Flat(star.Pos - p.Pos); if (f.LengthSquared() > .01f) p.Facing = Mx.Norm(f); }
             // running to the spot is a run; on arrival the scorer and those with him celebrate
             if (v > 1.2f) { if (p.Action != "run") { p.Action = "run"; p.ActionTimer = 0f; } }
-            else if (p.Team == _goalSide && p.Action != "celebrate") SetAction(p, "celebrate", MathF.Max(.8f, S.PhaseTimer), .5f);
+            else if (backToCentre) { if (p.Action != "idle") SetAction(p, "idle", .5f, 0f); }
+            else if (p == star && !_celebFinished && plan is { } pl)
+            {   // he gets there: the planned finish (on his knees / on the ground for a big goal), then he celebrates
+                _celebFinished = true;
+                SetAction(p, pl.Finish, pl.Finish == "slide" ? 1.2f : MathF.Max(.8f, S.PhaseTimer), .5f);
+            }
+            else if (p == star && p.Action == "slide" && (p.ActionTimer = MathF.Max(0f, p.ActionTimer - dt)) > 0f) { }
+            else if (p.Team == _goalSide && !p.Action.StartsWith("celebrate"))
+                SetAction(p, plan?.PileOn == true && p != star ? "celebrate_jump" : "celebrate", MathF.Max(.8f, S.PhaseTimer), .5f);
             p.AnimPhase += dt * (v > 1.2f ? 8f : 2f);
         }
     }
@@ -2890,7 +2917,7 @@ public sealed partial class MatchEngine
         var plan = ShotModel.Plan(ShotInputFor(p, KindOf(shotType), shotPress, timingQuality, aim),
                                   Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next());
         LastShotPlan = plan;
-        ShotsByKind[(int)KindOf(shotType)]++; _lastShotKind = (int)KindOf(shotType);
+        ShotsByKind[(int)KindOf(shotType)]++; _lastShotKind = (int)KindOf(shotType); _lastShotFrom = p.Pos;
         target = plan.Target;
         if (shotType == ShotType.Chip) target.Y = MathF.Max(target.Y, Mx.GoalHeight * .7f);
         Vector3 dir = Mx.FlatDir(b.Pos, target);
@@ -4824,6 +4851,7 @@ public sealed partial class MatchEngine
     /// <summary>#517: FC 25 pace - scale on the shot error spread (cleaner strikes, more on target).</summary>
     public const float FcShotSpread = .6f;
     private int _lastShotKind = -1;
+    private Vector3 _lastShotFrom;
 
     private static ShotKind KindOf(ShotType t) => t switch
     {
