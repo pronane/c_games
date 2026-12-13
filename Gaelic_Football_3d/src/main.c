@@ -650,10 +650,10 @@ static void matchGaitTransition(AnimState *s, int clip, float *time)
     s->runPhase = *time;
 }
 
-/* Find the contact moment inside an action's segment from the bones:
- * kicks - the frame where the kicking foot moves fastest (true contact),
- * passes - the hand's highest point, hook - hand furthest from the pelvis,
- * head hit - head furthest forward. */
+/* Estimate a presentation contact moment inside an action segment from bones:
+ * kicks - fastest qualifying foot, passes - highest hand, hook - hand furthest
+ * from pelvis, head hit - head furthest forward. These are proxies, not proof
+ * of ball contact; the rules use canonical simulation deadlines. */
 static void detectContacts(void)
 {
     const float df = 1.0f / ANIM_FPS;
@@ -697,8 +697,8 @@ static void detectContacts(void)
     }
 }
 
-/* Build action-only entry rows. Contact detection above remains the sole source
- * of the simulation deadline and limb; these tags only constrain presentation. */
+/* Build action-only entry rows. The detection above supplies the presentation
+ * clip contact and limb; simulation deadlines remain canonical in game.c. */
 static void initActionMetadata(void)
 {
     memset(actionMeta, 0, sizeof actionMeta);
