@@ -49,6 +49,8 @@ import { InputManager } from './input/input';
 import { InputFrame } from './input/mappings';
 import { MatchAudio } from './audio/audio';
 import { LOD_DISTANCES, pickLodQuality, resolveGraphicsProfile, type LodQuality } from './render/lod';
+import { parseTimeOfDay } from './render/scene';
+import { GpuFrameHarness } from './render/gpuHarness';
 import {
   SeasonState,
   addCustomClubToSeason,
@@ -73,6 +75,7 @@ const AB_PARAMS = typeof window !== 'undefined' ? new URLSearchParams(window.loc
 const AB_MODE = !!AB_PARAMS?.has('ab');
 const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
+const GPU_HARNESS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('gpuHarness');
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
 /**
@@ -219,6 +222,7 @@ class Game {
   private timingSamples: TimingSample[] = [];
   private timingAsset = '';
   private abFrameTimes: number[] = [];
+  private gpuHarness: GpuFrameHarness | null = GPU_HARNESS ? new GpuFrameHarness('high') : null;
   // camera subject visibility accounting (AB mode — framing regression tripwire)
   private abCamFrames = 0;
   private abCamBallIn = 0;
@@ -506,6 +510,17 @@ class Game {
     ($('sel-graphics') as HTMLSelectElement).addEventListener('change', (e) => {
       this.applyGraphicsQuality((e.target as HTMLSelectElement).value);
     });
+    const selTod = $('sel-tod') as HTMLSelectElement | null;
+    if (selTod) {
+      selTod.addEventListener('change', (e) => this.applyTimeOfDay((e.target as HTMLSelectElement).value));
+      // initialise from URL param so captures can set ?tod=golden
+      const urlTod = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tod') : null;
+      if (urlTod) selTod.value = urlTod;
+    } else {
+      // no UI yet — still honour URL param via world
+      const urlTod = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tod') : null;
+      if (urlTod && this.world) this.applyTimeOfDay(urlTod);
+    }
     $('btn-controls').addEventListener('click', () => this.menus.show('controls'));
     $('btn-settings-back').addEventListener('click', () => this.menus.show('title'));
     $('btn-controls-back').addEventListener('click', () => {
@@ -870,6 +885,11 @@ class Game {
     this.updateStadiumCutaway();
     const renderStart = timing ? performance.now() : 0;
     if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
+    if (this.gpuHarness) {
+      this.gpuHarness.tier = this.lodQuality;
+      this.gpuHarness.record(wallDt * 1000, this.world.renderer);
+      this.gpuHarness.maybeLog(now, this.world.renderer, LOD_DISTANCES[this.lodQuality], false);
+    }
     if (timing && this.phase === 'playing' && this.sim) {
       const end = performance.now();
       timing.renderSubmit = end - renderStart;
@@ -1258,6 +1278,7 @@ class Game {
           this.hud.callout('GOAL!!', `${team} · ${scoreString(sim.state.scores[e.team!])}`, '#ffd23f');
           this.audio.goalHorn();
           this.audio.cheer(1);
+          this.world.pulseCrowd(1.0);
           this.celebrationTimer = 3.6;
           this.broadcast.setMode('celebration');
           this.input.rumble(0, 0.8, 0.5, 320);
@@ -1268,6 +1289,7 @@ class Game {
           this.hud.callout('BEHIND', '', '#cfe3ff');
           this.playWhistle(false);
           this.audio.cheer(0.25);
+          this.world.pulseCrowd(0.45);
           this.redrawScoreboards();
           break;
         }
@@ -1412,8 +1434,17 @@ class Game {
       this.world.renderer.setPixelRatio(Math.min(dpr, profile.pixelRatioCap));
       this.world.renderer.shadowMap.enabled = profile.shadows;
       this.world.sun.castShadow = profile.shadows;
+      this.world.sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
+      (this.world.sun.shadow as any).radius = profile.tier === 'ultra' ? 4 : profile.tier === 'high' ? 2.5 : 1;
       if (this.world.post) this.world.post.setSize(this.world.renderer.domElement.width, this.world.renderer.domElement.height);
     }
+  }
+
+  private applyTimeOfDay(value: string | undefined): void {
+    if (!this.world) return;
+    const tod = parseTimeOfDay(value ?? null);
+    this.world.setTimeOfDay(tod);
+    this.world.timeOfDay = tod;
   }
 
   private loadSeason(): SeasonState {
