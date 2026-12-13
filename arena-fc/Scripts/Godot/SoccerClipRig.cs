@@ -486,7 +486,7 @@ public sealed partial class SoccerClipRig : Node3D
     /// <summary>A real neck and head turn about 70 deg from neutral at most.  Whatever the layers add up to
     /// (clip, look-at, inertialization, face reaction), they are held inside that.</summary>
     public const float MaxNeckHeadTurn = .6f;   // each of neck and head: ~70 deg combined (was 70 each)
-    private void LimitNeckAndHead()
+    internal void LimitNeckAndHead()
     {
         if (Skel == null) return;
         foreach (var name in new[] { "Neck", "Head" })
@@ -498,7 +498,26 @@ public sealed partial class SoccerClipRig : Node3D
             float ang = rest.AngleTo(q);
             if (ang > MaxNeckHeadTurn) Skel.SetBonePoseRotation(b, rest.Slerp(q, MaxNeckHeadTurn / ang).Normalized());
         }
+        // #758 pose audit (13 Dec): a clip's own neck turn plus the look-at could still take the head 92 deg round
+        // from the chest (a receive looking over the shoulder).  A neck turns ~80 deg: scale neck and head back.
+        int chest = Skel.FindBone("Chest"), head = Skel.FindBone("Head"), neck = Skel.FindBone("Neck");
+        if (chest < 0 || head < 0 || neck < 0) return;
+        // in the chest's frame (rest rotations are identity): the head's forward under neck x head
+        var hz = (Skel.GetBonePoseRotation(neck) * Skel.GetBonePoseRotation(head)) * new Vector3(0, 0, 1);
+        float yaw = Mathf.Abs(Mathf.Atan2(hz.X, hz.Z));
+        if (yaw > MaxHeadYawFromChest)
+        {
+            float k = MaxHeadYawFromChest / yaw;
+            foreach (int b in new[] { neck, head })
+            {
+                var rest = Skel.GetBoneRest(b).Basis.GetRotationQuaternion();
+                Skel.SetBonePoseRotation(b, rest.Slerp(Skel.GetBonePoseRotation(b), k).Normalized());
+            }
+        }
     }
+
+    /// <summary>Most the head turns from the chest (neck and head together), rad (~78 deg).</summary>
+    public const float MaxHeadYawFromChest = 1.36f;
 
     private static readonly Dictionary<string, string[]> s_untracked = new(StringComparer.Ordinal);
 
@@ -1659,6 +1678,7 @@ public sealed partial class SoccerClipRig : Node3D
         UpdateInertialization(dt);
         if (pr) st += $" inert={Tilt():F0}";
         _groundSpeed = speed;
+        PoseGuard();
         UpdateFootIk(worldPos, yaw + _yawOff, dt);
         if (pr) st += $" ik={Tilt():F0}";
         LimitNeckAndHead();
@@ -1833,7 +1853,13 @@ public sealed partial class SoccerClipRig : Node3D
     /// <summary>Furthest a boot is moved off its clip position to reach a ball (m).</summary>
     public const float MaxFootReach = .4f;
     /// <summary>Lowest a swinging boot's sole goes over the grass (m).</summary>
-    public const float SwingClearance = .025f;
+    public const float SwingClearance = .04f;
+
+    /// <summary>#758 (13 Dec, foot skating): the swinging boot's lowest point over the grass for the clip's plant
+    /// weight pw - SwingClearance in mid-swing (2.5 cm before: a fifth of all running foot frames near the grass
+    /// were swing boots skimming it at 2-10 m/s), easing to the 4 mm planted height as the foot comes down, so it
+    /// lands without a drop.</summary>
+    public static float SwingClearanceFor(float pw) => Mathf.Lerp(SwingClearance, .004f, Mathf.SmoothStep(0f, .5f, Mathf.Clamp(pw, 0f, 1f)));
     private Vector3 _reachPoint; private float _reachW; private bool _reachLeft; private int _reachAge;
 
     /// <summary>This frame, reach the nearer boot to where it meets a ball centred at ballWorld (weight 0..1).
@@ -2356,7 +2382,7 @@ public sealed partial class SoccerClipRig : Node3D
                     // #758: a foot in mid-swing (not locked, clip plant weight ~0) keeps its toe SwingClearance off the
                     // grass - pressed to 4 mm it dragged along the ground at running speed (12 Dec: a quarter of all
                     // on-grass foot frames were swing feet skimming the turf at 2-9 m/s)
-                    float clearance = !fl.Active && !fl.Restep && pw < .1f && _reachW <= 0f ? SwingClearance : .004f;
+                    float clearance = !fl.Active && !fl.Restep && _reachW <= 0f ? SwingClearanceFor(pw) : .004f;
                     if (low < groundY + clearance)
                         ankleTarget = skelInv * ((skelGlobal * ankleTarget) + new Vector3(0, groundY + clearance - low, 0));
                 }
@@ -2594,6 +2620,22 @@ public sealed partial class SoccerClipRig : Node3D
 
         var fwdWorld = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
         var fwd = (Skel.GlobalTransform.Basis.Inverse() * fwdWorld).Normalized();
+        // #758 pose audit (13 Dec): the knee used to be bent towards the player's facing, whatever the pelvis did -
+        // a clip run with the hips turned (soccer_scd_carry_01) came out with its knees pointing sideways.  Bend it
+        // the way the clip (after PoseGuard) already bends it; the facing only when the leg is nearly straight.
+        // The pelvis' forward, not the facing: a clip may run with its hips turned from where the player faces.
+        int hipsBone = Skel.GetBoneParent(thigh);
+        if (hipsBone >= 0)
+        {
+            var pf = ChainRotation(hipsBone) * new Vector3(0, 0, 1);
+            pf -= dir * pf.Dot(dir);
+            if (pf.LengthSquared() > 1e-4f) fwd = pf.Normalized();
+        }
+        var kneeNow = ChainRotation(thigh) * Skel.GetBoneRest(shin).Origin;   // from local poses: never stale
+        var pole = kneeNow - dir * kneeNow.Dot(dir);
+        // (never towards a knee the clip bends backwards: then the pelvis' forward)
+        if (pole.LengthSquared() > .0004f && pole.Normalized().Dot(fwd) > .1f)
+            fwd = fwd.Slerp(pole.Normalized(), Mathf.Clamp(pole.Length() / .06f, 0f, 1f));
         var axis = dir.Cross(fwd);
         if (axis.LengthSquared() < 1e-6f) axis = Vector3.Right;
         axis = axis.Normalized();
