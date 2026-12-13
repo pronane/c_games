@@ -12,6 +12,7 @@
 #include "broadcast_director.h"
 #include "replay_presentation.h"
 #include "lower_third.h"
+#include "set_piece.h"
 #include "motion_bridge.h"
 #include "release_visual.h"
 #include "capture_harness.h"
@@ -2321,6 +2322,50 @@ static void directorEvent(GameEvent ev)
  * shared/sports_core/lower_third.c with their own tests; this decides whose name and
  * what the card says, and draws it. */
 static LtCard lowerThird;
+
+/* ---- set-piece presentation (#705) ---------------------------------------------
+ * The caption names the restart and the taker for as long as the game's own restart
+ * delay lasts, and leaves when the ball is struck. It reads the sim; it never gates it:
+ * `sp_end` is called from the simulator's state, not the other way round. */
+static SpCeremony setPiece;
+static int lastRestartType = GAME_RESTART_NONE;
+static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
+
+static SpKind spKindForRestart(int type)
+{
+    switch (type) {
+    case GAME_RESTART_KICKOUT:  return SP_PUCK_OUT;
+    case GAME_RESTART_FREE:     return SP_FREE;
+    case GAME_RESTART_SIDELINE: return SP_SIDELINE;
+    case GAME_RESTART_65M:      return SP_65;
+    case GAME_RESTART_PENALTY:  return SP_PENALTY;
+    case GAME_RESTART_THROW_IN: return SP_THROW_IN;
+    default:                    return SP_NONE;
+    }
+}
+
+static void setPieceWatch(void)
+{
+    int type = game.restart_pending ? game.restart_type : GAME_RESTART_NONE;
+    if (type != lastRestartType) {
+        lastRestartType = type;
+        if (type == GAME_RESTART_NONE) {
+            sp_end(&setPiece);          /* struck, or the referee waved it on */
+        } else {
+            int team = game.ball_team >= 0 ? game.ball_team : game.event_team;
+            int player = game.ball_player;
+            char taker[SP_TAKER_MAX];
+            if (team >= 0 && team < GAME_TEAM_COUNT && player >= 0 && player < GAME_TEAM_SIZE)
+                snprintf(taker, sizeof taker, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+            else
+                taker[0] = '\0';
+            sp_begin(&setPiece, spKindForRestart(type), team, taker);
+            TraceLog(LOG_INFO, "SETPIECE kind=%s team=%d taker=\"%s\" hold=%.1f",
+                     sp_name(setPiece.kind), team, taker, setPiece.hold);
+        }
+    }
+    sp_update(&setPiece, (float)1.0 / 60.0);
+}
 static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
 
 static void lowerThirdEvent(GameEvent ev)
@@ -2800,6 +2845,36 @@ static void drawControls(int sw, int sh)
     DrawText("Press F1 / Back / Esc to close", x + w - 300, y + h - 26, 16, GRAY);
 }
 
+static void drawSetPiece(int sw, int sh)
+{
+    (void)sh;
+    if (!sp_active(&setPiece)) return;
+    float a = Clamp(sp_alpha(&setPiece), 0.0f, 1.0f);
+    const char *title = sp_title(setPiece.kind);
+    Color accent = setPiece.team == game.away_team ? COUNTY_COLORS[game.away_team].primary :
+                   setPiece.team == game.home_team ? COUNTY_COLORS[game.home_team].primary :
+                                                    (Color){ 220, 190, 90, 255 };
+    int tw = MeasureText(title, 34);
+    int w = tw + 40;
+    if (setPiece.taker[0]) {
+        int nw = MeasureText(setPiece.taker, 20);
+        if (nw + 30 > w) w = nw + 30;
+    }
+    const int h = 74;
+    int x = sw / 2 - w / 2;
+    int y = 86;
+    DrawRectangle(x, y, w, h, Fade((Color){ 8, 12, 20, 235 }, a));
+    DrawRectangle(x, y, w, 4, Fade(accent, a));
+    DrawRectangleLines(x, y, w, h, Fade((Color){ 120, 140, 180, 170 }, a));
+    DrawText(title, x + w / 2 - tw / 2, y + 10, 34, Fade(RAYWHITE, a));
+    if (setPiece.taker[0]) {
+        int nw = MeasureText(setPiece.taker, 20);
+        DrawText(setPiece.taker, x + w / 2 - nw / 2, y + 48, 20, Fade((Color){ 236, 226, 176, 255 }, a));
+    }
+    /* How long the caption has left, so it does not vanish without warning. */
+    DrawRectangle(x, y + h - 5, (int)(w * (1.0f - sp_progress(&setPiece))), 3, Fade(accent, a * 0.85f));
+}
+
 static void drawLowerThird(int sw, int sh)
 {
     (void)sw;
@@ -3079,6 +3154,7 @@ static void drawHUD(int sw, int sh)
     }
     drawCommentary(sw, sh);
     drawLowerThird(sw, sh);
+    drawSetPiece(sw, sh);
     {
         static const char *PASS_SHORT[3] = { "Assist", "Semi", "Manual" };
         DrawText(TextFormat("Cam %d: %s   Pass: %s (F5)   F6 Replay   F7 %s   F2 %s",
@@ -4607,6 +4683,64 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
     if (frame > 250) { CloseWindow(); exit(0); }
 }
 
+/* ---- --shot-setpiece: the six restarts, one frame each ---------------------------
+ *
+ * Spaced far enough apart that each caption also *leaves* before the next one begins: a
+ * picture of a caption that is still up proves it was shown, not that it goes away.
+ */
+static int setPieceShotMode;
+static const char *setPieceShotDir;
+static void shotScriptSetPiece(int frame, int *state, float *stateT, int *introDemo)
+{
+    static const int types[6] = { GAME_RESTART_FREE, GAME_RESTART_65M, GAME_RESTART_SIDELINE,
+                                  GAME_RESTART_PENALTY, GAME_RESTART_KICKOUT, GAME_RESTART_THROW_IN };
+    static const int shotAt[6] = { 40, 170, 300, 430, 560, 690 };
+    const int first = 10, gap = 130;
+    static int shot;
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 0;
+        MakeDirectory(setPieceShotDir);
+        if (!ChangeDirectory(setPieceShotDir))
+            TraceLog(LOG_WARNING, "MESH setpiece cannot enter %s", setPieceShotDir);
+    }
+    game.sim_paused = 1;
+    game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f; game.ball.height = BALL_R;
+    game.ball_team = 0; game.ball_player = 5;
+    simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
+    simPrevGame.ball.height = game.ball.height;
+    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+        for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
+            simPrevGame.players[team][slot].x = game.players[team][slot].x;
+            simPrevGame.players[team][slot].z = game.players[team][slot].z;
+        }
+    /* The restart the game reports is what the caption follows: the capture only sets
+       the state the game would have set, it does not call the caption directly. */
+    if (frame >= first) {
+        int idx = (frame - first) / gap;
+        if (idx < 6) {
+            game.restart_pending = 1;
+            game.restart_type = types[idx];
+            game.restart_time = 1.2f;
+        } else {
+            game.restart_pending = 0;
+            game.restart_type = GAME_RESTART_NONE;
+        }
+    }
+    setPieceWatch();
+    if (shot < 6 && frame == shotAt[shot]) {
+        char path[64];
+        snprintf(path, sizeof path, "shot-%03d.png", shot);
+        TakeScreenshot(path);
+        TraceLog(LOG_INFO, "MESH setpiece shot %s kind=%s title=%s taker=\"%s\" alpha=%.2f shown=%u",
+                  path, sp_name(setPiece.kind), sp_title(setPiece.kind), setPiece.taker,
+                  sp_alpha(&setPiece), setPiece.shown);
+        shot++;
+    }
+    if (frame > 740) { CloseWindow(); exit(0); }
+}
+
 /* v3.4 verification scenes: character, jockey, step ring, mark, kick-out, high ball, aim, stamina. */
 static void checkHold(const char *tag);
 static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
@@ -5151,6 +5285,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--shot-director") == 0 && i + 1 < argc) { directorShotDir = argv[++i]; directorShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-replay") == 0 && i + 1 < argc) { replayShotDir = argv[++i]; replayShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-lower") == 0 && i + 1 < argc) { lowerShotDir = argv[++i]; lowerShotMode = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--shot-setpiece") == 0 && i + 1 < argc) { setPieceShotDir = argv[++i]; setPieceShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
@@ -5269,7 +5404,7 @@ int main(int argc, char **argv)
     rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
-    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL || replayShotMode || lowerShotMode);
+    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL || replayShotMode || lowerShotMode || setPieceShotMode);
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
     cam.position = (Vector3){ 0, 15, 30 };
@@ -5280,10 +5415,11 @@ int main(int argc, char **argv)
     if (bench) { demo = 1; camMode = 0; }
     bc_director_init(&director);
     lt_init(&lowerThird);
+    sp_init(&setPiece);
     /* A capture script owns the camera; so does a player who picked a camera mode.
        An AI-vs-AI match is watched rather than played, so it gets direction by
        default - F8 turns it off. */
-    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot || replayShotMode || lowerShotMode;
+    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot || replayShotMode || lowerShotMode || setPieceShotMode;
     directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     double benchT0 = 0, benchSum[6] = { 0 }; int benchN = 0;
@@ -5302,7 +5438,7 @@ int main(int argc, char **argv)
         double frameStart = GetTime();
         /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
          * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || directorShotMode || replayShotMode || lowerShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || directorShotMode || replayShotMode || lowerShotMode || setPieceShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -5759,8 +5895,10 @@ int main(int argc, char **argv)
         if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         if (replayShotMode) shotScriptReplay(frame, &state, &stateT, &introDemo);
         if (lowerShotMode) shotScriptLower(frame, &state, &stateT, &introDemo);
+        if (setPieceShotMode) shotScriptSetPiece(frame, &state, &stateT, &introDemo);
         directorShot = bc_director_update(&director, BC_EVENT_NONE, dt, directorAllowCut());
         lt_update(&lowerThird, dt);
+        if (!replayActive) setPieceWatch();
         const char *shot = NULL;
         if (state == ST_INTRO) shot = introCamera(stateT, dt);
         else if (state == ST_MENU) { float a = stateT * 0.05f; cam.position = (Vector3){ sinf(a) * 120.0f, 45.0f, cosf(a) * 95.0f }; cam.target = (Vector3){ 0, 3, 0 }; cam.fovy = 50; }

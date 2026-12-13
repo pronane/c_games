@@ -102,11 +102,30 @@ colour as the accent bar, and their current score in the corner. Every card logs
 `./hurling_3d --shot-lower DIR` photographs one card mid-slide, the same card settled, a
 yellow card, and a substitution fired while that card is still up.
 
+## Set pieces
+
+Each restart gets its moment, and the moment is a duration, so it is `set_piece.c`:
+
+- **Puck-out 1.6 s, free 2.0, 65 2.2, sideline 2.0, penalty 3.0, throw-in 2.4** - a
+  penalty is the longest because it is the one a viewer expects to see the taker walk up
+  to, and a throw-in opens a half.
+- The caption fades in over a fifth of the hold and out over the last fifth, carries the
+  taker's number and name and the county's colour, and shows a bar for how long it has
+  left.
+- **It never gates the ball.** `sp_end` is called when the simulator says the ball was
+  struck, so the caption can be shorter than its hold but never longer; the presentation
+  layer reads the restart state and does not write it. That is the line that keeps "the
+  replay and the overlays changed nothing" true.
+
+`./hurling_3d --shot-setpiece DIR` photographs all six, spaced far enough apart that each
+also leaves before the next one begins.
+
 ## What this does not do
 
 - It does not make the pictures look like broadcast. It chooses shots; whether a shot is
   a good one is a human judgement, and the acceptance on #705 is a human acceptance.
 - It is not a tracker. There is no smoothing, no prediction and no operator leaning on
   a joystick mid-cut; the shots are fixed placements around the ball.
-- It says nothing about set-piece ceremony. That is still open on #705, and this file and
-  its modules are deliberately only cuts, replay and the cards that name people.
+- It says nothing about half-time and full-time sequences. Those are the last open piece
+  of #705, and this file and its modules are deliberately only cuts, replay, the cards
+  that name people and the set-piece caption.
