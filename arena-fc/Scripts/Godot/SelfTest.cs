@@ -312,6 +312,15 @@ public static class SelfTest
             Check("#758 ... easing down to the 4 mm planted height as the plant weight comes up, without a step",
                   c0 > cMid && cMid > c1 && Mathf.Abs(c1 - .004f) < 1e-5f && Mathf.Abs(SoccerClipRig.SwingClearanceFor(.26f) - cMid) < .002f,
                   $"{c0:F3} {cMid:F3} {c1:F3}");
+            // 13 Dec eve: touchdown skids - a planted-weight foot still sweeping across the grass keeps its clearance
+            float sweep = SoccerClipRig.SwingClearanceFor(1f, 6f), still = SoccerClipRig.SwingClearanceFor(1f, .5f);
+            Check("#758 a foot still sweeping across the grass at 6 m/s keeps 4 cm clear even as the clip plants it", Mathf.Abs(sweep - .04f) < 1e-4f, $"{sweep}");
+            Check("#758 ... and a foot that has stopped comes down to 4 mm", Mathf.Abs(still - .004f) < 1e-5f, $"{still}");
+            // stride warping: the feet pass at ground speed, within a person's range
+            Check("#758 stride warp: feet at 4 m/s for a 4.4 m/s run are stretched to match", Mathf.Abs(SoccerClipRig.StrideWarpFor(4.4f, 4f) - 1.1f) < 1e-4f);
+            Check("#758 stride warp: never past 0.87-1.15 of the clip's stride, and off when walking",
+                  SoccerClipRig.StrideWarpFor(9f, 3f) == SoccerClipRig.StrideWarpMax && SoccerClipRig.StrideWarpFor(2f, 5f) == SoccerClipRig.StrideWarpMin
+                  && SoccerClipRig.StrideWarpFor(1f, 3f) == 1f);
         }
 
         Section("Pose audit and pose guard (#758, owner 13 Dec: odd poses - 'tested and gated for regression')");

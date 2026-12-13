@@ -11,6 +11,7 @@
 #include "gaa_kernel.h"
 #include "ball_physics.h"
 #include "sports_contracts.h"
+#include "broadcast_director.h"
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
@@ -3417,6 +3418,159 @@ static Vector3 smoothDamp3(Vector3 cur, Vector3 tgt, Vector3 *vel, float smoothT
 static int camHands;   /* tight shot on the carrier's hands */
 static int camJogCloseup; /* scripted motion test only */
 static int camGripReview; /* opposite side of the carrier, scripted review only */
+/* ---- broadcast director (#695) -------------------------------------------------
+ * Television cuts on the event, not on the clock: a goal from behind the posts, a
+ * card beside the referee, a high catch tight on the player who won it. The decision
+ * table lives in shared/sports_core/broadcast_director.c with its own tests; this is
+ * the camera and the wiring. See shared/sports_core/BROADCAST.md. */
+static BcDirector director;
+static int directorOn;            /* F8; on by default for a demo match */
+static int directorLock;          /* a capture script owns the camera */
+static BcShot directorShot = BC_SHOT_PLAY;
+
+static int directorAllowCut(void)
+{
+    return directorOn && !training && !replayActive && !onlineActive && !directorLock;
+}
+
+/* The mapping from the gaelic football vocabulary onto the shared neutral one. Where
+ * each event lands is a per-sport decision - a two-pointer from outside the arc earns
+ * the goal shot, a kick-out earns the set-piece shot - and the policy that reacts to
+ * the mapping lives in shared/sports_core with its own tests. */
+static BcEventKind directorKind(GameEvent ev)
+{
+    switch (ev) {
+    case GAME_EVENT_GOAL:            return BC_EVENT_GOAL;
+    case GAME_EVENT_TWO_POINT:       return BC_EVENT_GOAL;   /* outside the arc: the score that changes the game */
+    case GAME_EVENT_POINT:           return BC_EVENT_SCORE;
+    case GAME_EVENT_WIDE:
+    case GAME_EVENT_POST_HIT:        return BC_EVENT_WIDE;
+    case GAME_EVENT_KEEPER_SAVE:
+    case GAME_EVENT_PENALTY_SAVED:   return BC_EVENT_SAVE;
+    case GAME_EVENT_YELLOW_CARD:
+    case GAME_EVENT_BLACK_CARD:
+    case GAME_EVENT_RED_CARD:
+    case GAME_EVENT_SECOND_YELLOW:
+    case GAME_EVENT_BLACK_PENALTY:   return BC_EVENT_CARD;
+    case GAME_EVENT_FREE:
+    case GAME_EVENT_FOUL_TACKLE:
+    case GAME_EVENT_SIDELINE:
+    case GAME_EVENT_FORTY_FIVE:
+    case GAME_EVENT_KICKOUT:
+    case GAME_EVENT_SHORT_KICKOUT:
+    case GAME_EVENT_KICKOUT_SHORT:
+    case GAME_EVENT_KICKOUT_TOUCHED:
+    case GAME_EVENT_PENALTY:
+    case GAME_EVENT_THROW_IN:
+    case GAME_EVENT_SQUARE_BALL:
+    case GAME_EVENT_TACKLE_BEHIND:
+    case GAME_EVENT_TACKLE_SHOULDER:
+    case GAME_EVENT_FOUR_STEPS:
+    case GAME_EVENT_ILLEGAL_BOUNCE:
+    case GAME_EVENT_ADVANTAGE_CALLBACK:
+    case GAME_EVENT_DISSENT:         return BC_EVENT_SET_PIECE;
+    case GAME_EVENT_HIGH_FIELD:
+    case GAME_EVENT_ADVANCED_MARK:
+    case GAME_EVENT_KICKOUT_MARK:
+    case GAME_EVENT_BREAKING_BALL:
+    case GAME_EVENT_TACKLE:          return BC_EVENT_CONTEST;
+    default:                         return BC_EVENT_NONE;
+    }
+}
+
+/* Offer an event to the director now and log what it decided. A refusal is logged
+ * too: "the director chose not to cut" is a decision, not an absence. */
+static void directorEvent(GameEvent ev)
+{
+    BcEventKind kind = directorKind(ev);
+    if (kind == BC_EVENT_NONE) return;
+    BcShot was = director.shot;
+    bc_director_update(&director, kind, 0.0f, directorAllowCut());
+    directorShot = director.shot;
+    if (director.shot != was)
+        TraceLog(LOG_INFO, "DIRECTOR cut shot=%s event=%s hold=%.1f cuts=%u",
+                 bc_shot_name(director.shot), bc_event_name(kind), director.holdGiven, director.cuts);
+    else
+        TraceLog(LOG_INFO, "DIRECTOR keep shot=%s event=%s refused=%u",
+                 bc_shot_name(director.shot), bc_event_name(kind), director.refused);
+}
+
+/* Where each shot the director can choose puts the camera. The pitch is 140 x 85,
+ * the goal mouth is 6.5 m, and the placements are tuned so the mouth subtends its
+ * angle at the lens that frames it: six metres behind the line and 4.2 m up holds the
+ * goal and the ball in one 48 degree frame. Every cut is a hard cut - a cut that
+ * eases in is a pan. */
+static int directorCamera(Vector3 *pos, Vector3 *target, float *fovy)
+{
+    if (directorShot == BC_SHOT_PLAY) return 0;
+    Vector3 b = W(game.ball.x, fmaxf(game.ball.height, 0.4f), game.ball.z);
+    *fovy = 40.0f;
+    switch (directorShot) {
+    case BC_SHOT_WIDE:
+        /* High and side-on: the shape of the passage, not the ball. */
+        *pos = (Vector3){ b.x * 0.55f, 13.0f, b.z + 22.0f };
+        *target = (Vector3){ b.x, 1.2f, b.z };
+        *fovy = 46.0f;
+        return 1;
+    case BC_SHOT_CLOSE: {
+        /* Tight on whoever won it. Framing the ball alone is a shot of grass; the
+           nearest player within twenty metres is the subject, and when nobody is
+           there the ball is - a camera that invents a subject is worse than one that
+           admits there is none. */
+        GamePlayer *nearest = NULL;
+        float best = 20.0f * 20.0f;
+        for (int t = 0; t < 2; ++t)
+            for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+                GamePlayer *p = &game.players[t][i];
+                float dx = p->x - game.ball.x, dz = p->z - game.ball.z;
+                float d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; nearest = p; }
+            }
+        if (nearest) {
+            Vector3 chest = W(nearest->x, 1.15f, nearest->z);
+            *pos = (Vector3){ chest.x + 1.7f, 1.85f, chest.z + 2.9f };
+            *target = chest;
+            *fovy = 34.0f;
+        } else {
+            *pos = (Vector3){ b.x + 1.2f, 1.5f, b.z + 2.6f };
+            *target = b;
+        }
+        return 1;
+    }
+    case BC_SHOT_GOAL_LINE: {
+        /* The low reverse: just behind the goal line at 1.9 m, looking up the pitch
+           at the play - the goal is behind this camera, so a shot and a save are read
+           from how the players stand, not from the posts. */
+        float s = b.x >= 0.0f ? 1.0f : -1.0f;
+        *pos = (Vector3){ s * (HL + 1.5f), 1.9f, b.z + 7.5f };
+        *target = (Vector3){ b.x, 1.0f, b.z };
+        *fovy = 40.0f;
+        return 1;
+    }
+    case BC_SHOT_BEHIND_GOAL: {
+        /* Behind the posts, looking through the goal at the ball. */
+        float s = b.x >= 0.0f ? 1.0f : -1.0f;
+        *pos = (Vector3){ s * (HL + 6.0f), 4.2f, b.z * 0.3f };
+        *target = (Vector3){ b.x, 1.0f, b.z };
+        *fovy = 48.0f;
+        return 1;
+    }
+    case BC_SHOT_REFEREE: {
+        /* Beside the referee, on the player they are talking to. */
+        Vector3 r = W(game.referee.x, 1.3f, game.referee.z);
+        if (game.card_team >= 0 && game.card_player >= 0)
+            r = Vector3Lerp(r, W(game.players[game.card_team][game.card_player].x, 1.3f,
+                                 game.players[game.card_team][game.card_player].z), 0.5f);
+        *pos = (Vector3){ r.x + 1.7f, 2.3f, r.z + 4.8f };
+        *target = r;
+        *fovy = 34.0f;
+        return 1;
+    }
+    default:
+        return 0;
+    }
+}
+
 static void updateCamera(float dt)
 {
     Vector3 b = W(game.ball.x, 0, game.ball.z);
@@ -3459,6 +3613,16 @@ static void updateCamera(float dt)
         cam.target = Vector3Lerp(cam.target, (Vector3){ bPos.x, 0.8f + game.ball.height * 0.35f, bPos.z }, fminf(1.0f, dt * 10.0f));
         cam.fovy = fovy;
         return;
+    }
+    {
+        Vector3 dpos, dtgt;
+        float dfovy;
+        if (!replayActive && directorCamera(&dpos, &dtgt, &dfovy)) {
+            cam.position = dpos;
+            cam.target = dtgt;
+            cam.fovy = dfovy;
+            return;
+        }
     }
     GamePlayer *h = &game.players[0][game.selected_player];
     Vector3 hp = W(h->x, 0, h->z);
@@ -3849,6 +4013,16 @@ static void drawHUD(int sw, int sh)
         if (cut < 0 || cut > 2) cut = 0;
         DrawRectangle(10, 82, 430, 32, (Color){ 170, 24, 24, 225 });
         DrawText(TextFormat("INSTANT REPLAY 0.55x [%s] (Space: skip)", REPLAY_CUT_NAMES[cut]), 20, 89, 17, RAYWHITE);
+    }
+    /* #695: name the shot the director has taken. Only ever visible when direction is
+     * on (a demo match, F8, or the director capture), never in a played match - and
+     * never under the replay banner, which owns the same row. */
+    if (directorOn && !replayActive && directorShot != BC_SHOT_PLAY) {
+        const char *lbl = TextFormat("DIRECTOR  %s", bc_shot_name(directorShot));
+        int w = MeasureText(lbl, 17);
+        DrawRectangle(10, 82, w + 30, 26, (Color){ 24, 12, 34, 210 });
+        DrawRectangleLines(10, 82, w + 30, 26, (Color){ 200, 170, 255, 200 });
+        DrawText(lbl, 25, 86, 17, (Color){ 230, 220, 255, 255 });
     }
     if (!training) { drawTeamDiscipline(0, sx + 354, 23); drawTeamDiscipline(1, sx + 354, 49); }
     {
@@ -4504,6 +4678,7 @@ static const char *teamName(int t) { return game_team_name(t == 0 ? game.home_te
 
 static void onGameEvent(GameEvent ev)
 {
+    directorEvent(ev);
     if (training) {
         if (ev == GAME_EVENT_POINT) trainPoints++, trainShots++;
         else if (ev == GAME_EVENT_TWO_POINT) trainPoints += 2, trainShots++;
@@ -5205,6 +5380,74 @@ static void drawPerf(int sw)
                             nst->peerHeld ? "PEER HOLD" : nst->slow ? "SLOW PEER" : nst->waiting ? "WAIT INPUT" : "LOCKED 60Hz"),
                  x + 10, y + 208, 14, (nst->slow || nst->peerHeld) ? ORANGE : LIME);
     }
+}
+
+/* ---- --shot-director: what the director puts on screen for each kind of event -- *
+ *
+ * The shots are taken two frames after the event, because TakeScreenshot reads the
+ * frame that was drawn. The events are fired through onGameEvent - the same call the
+ * match makes when the sim emits one - so what is being photographed is the real
+ * presentation path, not a mock of it. They are spaced further apart than the
+ * director's holds, so each cut is a new decision rather than a refusal, and the
+ * scene is re-asserted every frame so a real score cannot land between two scripted
+ * ones.
+ */
+#define DIRECTOR_SHOT_COUNT 4
+static int directorShotMode;
+static const char *directorShotDir;
+static void shotScriptDirector(int frame, int *state, float *stateT, int *introDemo)
+{
+    static const GameEvent events[ DIRECTOR_SHOT_COUNT ] = {
+        GAME_EVENT_GOAL, GAME_EVENT_BLACK_CARD, GAME_EVENT_HIGH_FIELD, GAME_EVENT_POINT
+    };
+    static const int at[ DIRECTOR_SHOT_COUNT ] = { 10, 270, 500, 640 };
+    static int shot;
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0;
+        directorOn = 1; directorLock = 0; bc_director_init(&director); directorShot = BC_SHOT_PLAY;
+        MakeDirectory(directorShotDir);
+        if (!ChangeDirectory(directorShotDir))
+            TraceLog(LOG_WARNING, "DIRECTOR cannot enter %s, frames go beside the binary", directorShotDir);
+        TraceLog(LOG_INFO, "DIRECTOR shots -> %s", GetWorkingDirectory());
+    }
+    /* The scene, held every frame. The match tick keeps writing the ball, so the
+       layout the shots frame is re-asserted here, after the tick and before the
+       camera is computed. Game coordinates run 0..2HL across the pitch and W()
+       subtracts HL to reach the world, so the goal line is game x = 2HL. */
+    game.ball.x = 2.0f * HL - 12.0f; game.ball.z = HW; game.ball.height = BALL_R;
+    game.ball.velocity_x = game.ball.velocity_y = game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 0; game.ball_team = -1; game.ball_player = -1;
+    game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+    game.players[0][9].x = game.ball.x - 0.9f;  game.players[0][9].z = game.ball.z + 0.7f;
+    game.players[0][10].x = game.ball.x - 3.2f; game.players[0][10].z = game.ball.z - 1.6f;
+    game.players[1][4].x = game.ball.x + 1.2f;  game.players[1][4].z = game.ball.z - 0.9f;
+    game.players[1][5].x = game.ball.x + 2.6f;  game.players[1][5].z = game.ball.z + 2.4f;
+    game.referee.x = game.ball.x - 1.8f; game.referee.z = game.ball.z - 1.3f;
+    game.card_team = 0; game.card_player = 9;
+    /* The renderer interpolates between the last two ticks, and the last tick ran
+       before this script did. Making the snapshot agree is what puts the subject
+       where the camera looks. */
+    simPrevGame = game;
+
+    if (shot < DIRECTOR_SHOT_COUNT) {
+        if (frame == at[shot]) {
+            TraceLog(LOG_INFO, "DIRECTOR fire event=%s", bc_event_name(directorKind(events[shot])));
+            onGameEvent(events[shot]);
+        }
+        if (frame == at[shot] + 2) {
+            char path[64];
+            snprintf(path, sizeof path, "shot-%03d.png", shot);
+            TakeScreenshot(path);
+            TraceLog(LOG_INFO, "DIRECTOR shot %s shot=%s cuts=%u refused=%u cam %.1f %.1f %.1f -> %.1f %.1f %.1f fovy %.0f",
+                      path, bc_shot_name(director.shot), director.cuts, director.refused,
+                      cam.position.x, cam.position.y, cam.position.z,
+                      cam.target.x, cam.target.y, cam.target.z, cam.fovy);
+            shot++;
+        }
+    }
+    if (frame > at[DIRECTOR_SHOT_COUNT - 1] + 40) { CloseWindow(); exit(0); }
 }
 
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
@@ -6411,6 +6654,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--server") == 0 && i + 1 < argc) snprintf(onlineServerUrl, sizeof onlineServerUrl, "%s", argv[++i]);
         else if (strcmp(argv[i], "--no-intro") == 0) skipIntro = 1;
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
+        else if (strcmp(argv[i], "--shot-director") == 0 && i + 1 < argc) { directorShotDir = argv[++i]; directorShotMode = 1; skipIntro = 1; }
     }
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
@@ -6597,6 +6841,12 @@ int main(int argc, char **argv)
     int introDemo = 1;                         /* AI v AI during intro and menu */
     if (state == ST_PLAY) introDemo = 0;
     if (bench) { demo = 1; camMode = 0; }
+    bc_director_init(&director);
+    /* A capture script owns the camera; so does a player playing a match. An AI-vs-AI
+       match is watched rather than played, so it gets direction by default - F8 turns
+       it off. */
+    directorLock = shots || shots31 || shots34 || shotsMotion || directorShotMode || recordPath;
+    directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     const int benchEvidence = bench && getenv("GF_BENCH_EVIDENCE") != NULL;
     double benchT0 = 0, benchSum[6] = { 0 }; int benchN = 0;
@@ -6622,6 +6872,7 @@ int main(int argc, char **argv)
         releaseFlash++;
         stateT += dt;
         padUpdate();
+        if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
@@ -6649,6 +6900,11 @@ int main(int argc, char **argv)
             else replayStart();
         }
         if (IsKeyPressed(KEY_F7)) cycleWeather(1, 1);
+        if (IsKeyPressed(KEY_F8) && !directorLock) {
+            directorOn = !directorOn;
+            if (!directorOn) { bc_director_init(&director); directorShot = BC_SHOT_PLAY; }
+            commentarySay(GAME_EVENT_NONE, "Broadcast direction %s", directorOn ? "on" : "off");
+        }
 
         if (state == ST_INTRO && (stateT >= INTRO_SECONDS || (confirm && !rec))) {
             if (rec) break;
@@ -7157,6 +7413,10 @@ int main(int argc, char **argv)
             for (int i = 0; i < n; i++) { short v = (short)(Clamp(buf[i], -1, 1) * 32000); fwrite(&v, 2, 1, recWav); }
             wavSamples += n;
         }
+
+        /* The director's holds run out on the frame clock whether or not it owns the
+           camera this frame; this is the frame tick of the same call the events use. */
+        directorShot = bc_director_update(&director, BC_EVENT_NONE, dt, directorAllowCut());
 
         const char *shot = NULL;
         if (state == ST_INTRO) shot = introCamera(stateT, dt);
