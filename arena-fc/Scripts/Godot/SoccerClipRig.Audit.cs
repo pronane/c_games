@@ -171,7 +171,8 @@ public sealed partial class SoccerClipRig
     internal Quaternion ChainRotation(int b)
     {
         var q = Quaternion.Identity;
-        for (int i = b; i >= 0; i = Skel!.GetBoneParent(i)) q = Skel.GetBonePoseRotation(i) * q;
+        // (animation keys are not exactly unit length; Godot's quaternion * vector throws on an unnormalised one)
+        for (int i = b; i >= 0; i = Skel!.GetBoneParent(i)) q = (Skel.GetBonePoseRotation(i).Normalized() * q).Normalized();
         return q;
     }
 
