@@ -79,11 +79,34 @@ Keys during a replay: `R` speed, `V` angle, `B` hand the angle back, `Space` ski
 `./hurling_3d --shot-replay DIR` plays two seconds of hurling, replays it, and
 photographs one frame per angle plus one at quarter speed with the angle locked.
 
+## Lower-thirds
+
+A broadcast names people, and the card that does it is a timing envelope with content in
+it, so it is `lower_third.c`:
+
+- **Envelope**: slides in over 0.35 s, holds 3.2 s, slides out over 0.45 s, then stops
+  existing and the content is cleared. `lt_envelope` is monotonic in each phase, so a card
+  never flickers mid-slide, and `lt_visible` is "there is a card" from the first frame -
+  the envelope says how far in it has come.
+- **A later card takes the screen at once** rather than queueing: on television the event
+  the viewer has not seen is the one worth showing, and two cards in a queue is how a
+  score gets named three seconds after the restart.
+- Text is copied with `snprintf`, so an over-long name truncates inside the buffers
+  instead of overrunning a HUD string.
+
+In the game, a goal, point, yellow/black/red card, second yellow and substitution each
+raise a card: the player's number and name, what happened and for whom, the county's
+colour as the accent bar, and their current score in the corner. Every card logs
+`LOWER title="..." sub="..." shown=N`.
+
+`./hurling_3d --shot-lower DIR` photographs one card mid-slide, the same card settled, a
+yellow card, and a substitution fired while that card is still up.
+
 ## What this does not do
 
 - It does not make the pictures look like broadcast. It chooses shots; whether a shot is
   a good one is a human judgement, and the acceptance on #705 is a human acceptance.
 - It is not a tracker. There is no smoothing, no prediction and no operator leaning on
   a joystick mid-cut; the shots are fixed placements around the ball.
-- It says nothing about lower-thirds or set-piece ceremony. Those are still open on
-  #705, and this file and its modules are deliberately only cuts and replay.
+- It says nothing about set-piece ceremony. That is still open on #705, and this file and
+  its modules are deliberately only cuts, replay and the cards that name people.

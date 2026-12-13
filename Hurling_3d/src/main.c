@@ -11,6 +11,7 @@
 #include "sports_contracts.h"
 #include "broadcast_director.h"
 #include "replay_presentation.h"
+#include "lower_third.h"
 #include "motion_bridge.h"
 #include "release_visual.h"
 #include "capture_harness.h"
@@ -2315,6 +2316,43 @@ static void directorEvent(GameEvent ev)
                  bc_shot_name(director.shot), bc_event_name(kind), director.refused);
 }
 
+/* ---- lower-thirds (#705) ------------------------------------------------------
+ * A broadcast names people. The envelope and the text buffers are in
+ * shared/sports_core/lower_third.c with their own tests; this decides whose name and
+ * what the card says, and draws it. */
+static LtCard lowerThird;
+static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
+
+static void lowerThirdEvent(GameEvent ev)
+{
+    int team = -1, player = -1;
+    const char *what = NULL;
+    switch (ev) {
+    case GAME_EVENT_GOAL:            team = game.ball_team >= 0 ? game.ball_team : game.event_team;
+                                     player = game.ball_player; what = "GOAL"; break;
+    case GAME_EVENT_POINT:           team = game.ball_team >= 0 ? game.ball_team : game.event_team;
+                                     player = game.ball_player; what = "POINT"; break;
+    case GAME_EVENT_YELLOW_CARD:     team = game.card_team; player = game.card_player; what = "YELLOW CARD"; break;
+    case GAME_EVENT_BLACK_CARD:      team = game.card_team; player = game.card_player; what = "BLACK CARD - SIN BIN"; break;
+    case GAME_EVENT_RED_CARD:        team = game.card_team; player = game.card_player; what = "RED CARD"; break;
+    case GAME_EVENT_SECOND_YELLOW:   team = game.card_team; player = game.card_player; what = "SECOND YELLOW - OFF"; break;
+    case GAME_EVENT_SUBSTITUTION:    team = game.event_team; player = game.ball_player; what = "SUBSTITUTION"; break;
+    default: return;
+    }
+    if (team < 0 || team >= GAME_TEAM_COUNT) return;
+    char title[LT_TITLE_MAX], subtitle[LT_SUBTITLE_MAX], footer[LT_FOOTER_MAX];
+    if (player >= 0 && player < GAME_TEAM_SIZE)
+        snprintf(title, sizeof title, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+    else
+        snprintf(title, sizeof title, "%s", game_team_name(team));
+    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, game_team_name(team));
+    snprintf(footer, sizeof footer, "%d-%02d (%d)", game.team_goals[team], game.team_points[team],
+             game.team_goals[team] * 3 + game.team_points[team]);
+    int accent = team == game.home_team ? 0 : team == game.away_team ? 1 : 2;
+    lt_show(&lowerThird, LT_KIND_EVENT, title, subtitle, footer, accent);
+    TraceLog(LOG_INFO, "LOWER title=\"%s\" sub=\"%s\" shown=%u", title, subtitle, lowerThird.shown);
+}
+
 static void directorReset(void)
 {
     bc_director_init(&director);
@@ -2762,13 +2800,39 @@ static void drawControls(int sw, int sh)
     DrawText("Press F1 / Back / Esc to close", x + w - 300, y + h - 26, 16, GRAY);
 }
 
+static void drawLowerThird(int sw, int sh)
+{
+    (void)sw;
+    if (!lt_visible(&lowerThird)) return;
+    float e = Clamp(lt_envelope(&lowerThird), 0.0f, 1.0f);
+    float slide = 1.0f - (1.0f - e) * (1.0f - e);          /* ease out of the slide */
+    const int w = 470, h = 84;
+    int x = (int)Lerp(-(float)w - 24.0f, 24.0f, slide);
+    int y = sh - h - 96;
+    Color accent = lowerThird.accent == 1 ? COUNTY_COLORS[game.away_team].primary :
+                   lowerThird.accent == 0 ? COUNTY_COLORS[game.home_team].primary :
+                                           (Color){ 200, 205, 215, 255 };
+    DrawRectangle(x, y, w, h, (Color){ 8, 12, 20, 228 });
+    DrawRectangle(x, y, 6, h, accent);
+    DrawRectangleLines(x, y, w, h, (Color){ 120, 140, 180, 165 });
+    DrawText(lowerThird.title, x + 18, y + 10, 28, RAYWHITE);
+    DrawText(lowerThird.subtitle, x + 18, y + 46, 18, (Color){ 236, 226, 176, 255 });
+    if (lowerThird.footer[0]) {
+        int fw = MeasureText(lowerThird.footer, 16);
+        DrawText(lowerThird.footer, x + w - fw - 16, y + 12, 16, (Color){ 190, 205, 225, 235 });
+    }
+}
+
 static void drawCommentary(int sw, int sh)
 {
     (void)sw;
+    /* A lower-third owns the bottom-left corner. Rather than print one over the other,
+       the captions step above the card while it is up. */
+    int bottom = sh - 120 - (lt_visible(&lowerThird) ? 96 : 0);
     for (int i = 0; i < COMM_LINES; i++) {
         if (commAge[i] > 7.0f || !commLine[i][0]) continue;
         float a = Clamp(7.0f - commAge[i], 0, 1) * (i == 0 ? 1.0f : 0.7f);
-        int y = sh - 120 - i * 26;
+        int y = bottom - i * 26;
         int w = MeasureText(commLine[i], 19);
         DrawRectangle(12, y - 3, w + 16, 25, Fade(BLACK, 0.55f * a));
         DrawText(commLine[i], 20, y, 19, Fade(i == 0 ? RAYWHITE : LIGHTGRAY, a));
@@ -3014,6 +3078,7 @@ static void drawHUD(int sw, int sh)
         DrawText("R speed   V angle   B auto   Space skip", sw - rw - 22, 58, 14, (Color){ 255, 220, 190, 235 });
     }
     drawCommentary(sw, sh);
+    drawLowerThird(sw, sh);
     {
         static const char *PASS_SHORT[3] = { "Assist", "Semi", "Manual" };
         DrawText(TextFormat("Cam %d: %s   Pass: %s (F5)   F6 Replay   F7 %s   F2 %s",
@@ -3403,6 +3468,7 @@ static const char *teamName(int t) { return game_team_name(t == 0 ? game.home_te
 static void onGameEvent(GameEvent ev)
 {
     directorEvent(ev);
+    if (!training) lowerThirdEvent(ev);
     if (training) {
         if (ev == GAME_EVENT_POINT) trainPoints++, trainShots++;
         else if (ev == GAME_EVENT_GOAL) trainGoals++, trainShots++;
@@ -4468,6 +4534,79 @@ static void shotScriptReplay(int frame, int *state, float *stateT, int *introDem
     if (frame > 200) { CloseWindow(); exit(0); }
 }
 
+#define LOWER_SHOT_COUNT 4
+
+/* ---- --shot-lower: the lower-third cards -----------------------------------------
+ *
+ * Two frames of one card (mid-slide and settled) and two more events: a yellow card
+ * after the goal card has gone, and a substitution fired *while* the yellow card is
+ * still on screen - the takeover is a rule of the module, so it gets a picture rather
+ * than a sentence in a commit message.
+ */
+static int lowerShotMode;
+static const char *lowerShotDir;
+static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo)
+{
+    static const GameEvent events[3] = { GAME_EVENT_GOAL, GAME_EVENT_YELLOW_CARD, GAME_EVENT_SUBSTITUTION };
+    static const int fireAt[3] = { 12, 120, 210 };
+    static const int shotAt[LOWER_SHOT_COUNT] = { 18, 34, 128, 216 };
+    static int shot;
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 0;
+        game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+        game.ball.x = 2.0f * HL - 18.0f; game.ball.z = HW; game.ball.height = BALL_R;
+        game.ball.in_flight = 0;
+        game.ball_team = 0; game.ball_player = 9;
+        game.players[0][9].x = game.ball.x - 0.4f; game.players[0][9].z = game.ball.z + 0.3f;
+        MakeDirectory(lowerShotDir);
+        if (!ChangeDirectory(lowerShotDir))
+            TraceLog(LOG_WARNING, "MESH lower cannot enter %s, frames go beside the binary", lowerShotDir);
+        TraceLog(LOG_INFO, "MESH lower shots -> %s", GetWorkingDirectory());
+    }
+    /* Hold the scene: the tick moves the carrier, and a card is evidence either way,
+       but a stable frame makes the two shots of one card comparable. Positions go into
+       simPrevGame as well, because that is what the renderer interpolates from. */
+    game.sim_paused = 1;
+    game.ball_team = 0; game.ball_player = 9;
+    /* At midfield, because the capture camera is the broadcast side view and it looks at
+       the middle of the pitch: play at the goal line would be off the bottom of the frame
+       and the card would hang over empty grass. */
+    game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f; game.ball.height = BALL_R;
+    game.ball.in_flight = 0;
+    /* Everyone else stands where the kick-off formation put them: a pitch of players in
+       the shape they were told to take is a picture of hurling, and a lattice invented by
+       a capture script is a picture of a capture script. */
+    game.players[0][9].x = game.ball.x - 0.5f; game.players[0][9].z = game.ball.z;
+    simPrevGame.players[0][9].x = game.players[0][9].x; simPrevGame.players[0][9].z = game.players[0][9].z;
+    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+        for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
+            if (team == 0 && slot == 9) continue;
+            simPrevGame.players[team][slot].x = game.players[team][slot].x;
+            simPrevGame.players[team][slot].z = game.players[team][slot].z;
+        }
+    simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
+    simPrevGame.ball.height = game.ball.height;
+    game.card_team = 1; game.card_player = 4;
+    game.event_team = 0;
+    for (int i = 0; i < 3; ++i)
+        if (frame == fireAt[i]) {
+            TraceLog(LOG_INFO, "MESH lower fire event=%s", bc_event_name(directorKind(events[i])));
+            onGameEvent(events[i]);
+        }
+    if (shot < LOWER_SHOT_COUNT && frame == shotAt[shot]) {
+        char path[64];
+        snprintf(path, sizeof path, "shot-%03d.png", shot);
+        TakeScreenshot(path);
+        TraceLog(LOG_INFO, "MESH lower shot %s title=\"%s\" sub=\"%s\" env=%.2f shown=%u interrupted=%u",
+                  path, lowerThird.title, lowerThird.subtitle, lt_envelope(&lowerThird),
+                  lowerThird.shown, lowerThird.interrupted);
+        shot++;
+    }
+    if (frame > 250) { CloseWindow(); exit(0); }
+}
+
 /* v3.4 verification scenes: character, jockey, step ring, mark, kick-out, high ball, aim, stamina. */
 static void checkHold(const char *tag);
 static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
@@ -5011,6 +5150,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--shot-ball") == 0 && i + 1 < argc) { ballShotDir = argv[++i]; ballShot = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-director") == 0 && i + 1 < argc) { directorShotDir = argv[++i]; directorShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-replay") == 0 && i + 1 < argc) { replayShotDir = argv[++i]; replayShotMode = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--shot-lower") == 0 && i + 1 < argc) { lowerShotDir = argv[++i]; lowerShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
@@ -5129,7 +5269,7 @@ int main(int argc, char **argv)
     rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
-    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL || replayShotMode);
+    replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL || replayShotMode || lowerShotMode);
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
     cam.position = (Vector3){ 0, 15, 30 };
@@ -5139,10 +5279,11 @@ int main(int argc, char **argv)
     if (state == ST_PLAY) introDemo = 0;
     if (bench) { demo = 1; camMode = 0; }
     bc_director_init(&director);
+    lt_init(&lowerThird);
     /* A capture script owns the camera; so does a player who picked a camera mode.
        An AI-vs-AI match is watched rather than played, so it gets direction by
        default - F8 turns it off. */
-    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot || replayShotMode;
+    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot || replayShotMode || lowerShotMode;
     directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     double benchT0 = 0, benchSum[6] = { 0 }; int benchN = 0;
@@ -5161,7 +5302,7 @@ int main(int argc, char **argv)
         double frameStart = GetTime();
         /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
          * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || directorShotMode || replayShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || directorShotMode || replayShotMode || lowerShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -5617,7 +5758,9 @@ int main(int argc, char **argv)
            are framed on, and holding it before the tick let the tick move it again. */
         if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         if (replayShotMode) shotScriptReplay(frame, &state, &stateT, &introDemo);
+        if (lowerShotMode) shotScriptLower(frame, &state, &stateT, &introDemo);
         directorShot = bc_director_update(&director, BC_EVENT_NONE, dt, directorAllowCut());
+        lt_update(&lowerThird, dt);
         const char *shot = NULL;
         if (state == ST_INTRO) shot = introCamera(stateT, dt);
         else if (state == ST_MENU) { float a = stateT * 0.05f; cam.position = (Vector3){ sinf(a) * 120.0f, 45.0f, cosf(a) * 95.0f }; cam.target = (Vector3){ 0, 3, 0 }; cam.fovy = 50; }

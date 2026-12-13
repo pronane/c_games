@@ -22,6 +22,8 @@ A playable 3D hurling prototype built with C and raylib. The game uses a 15-play
 
   Instant replays carry their own presentation (#705): three angles with an automatic cut every 1.8 s, slow motion at x1 / x0.5 / x0.25 opening at half speed, `R` to change speed, `V` to pick the next angle (which takes the angle off the automatic cut), `B` to hand it back, `Space` to skip. `./hurling_3d --shot-replay build/replay-shots` photographs each angle and the quarter-speed case.
 
+  Goals, points, cards and substitutions raise a lower-third card naming the player (#705): it slides in, holds for three seconds and leaves, and a later card takes the screen rather than queueing behind it. `./hurling_3d --shot-lower build/lower-shots` photographs one mid-slide, one settled, and a card taken over by the next event.
+
   To look at the ball: `./hurling_3d --shot-ball build/sliotar-shots` parks the ball at the centre spot, puts a 24° lens 0.38 m from it, turns the seam to four angles and writes `shot-000.png` … `shot-003.png` through the game's own renderer (post, lighting, shadows). At a hurling camera's distance the ball is nine pixels, so this is the only view in which the seam can be judged at all; the numbers behind that claim are in `shared/sports_capture/ball_assets.py`.
 
 This is a playable simulation, not a certified rules implementation. Competition-specific playing time, substitution, disciplinary, and local-rule variations may differ; the official rule book takes precedence.

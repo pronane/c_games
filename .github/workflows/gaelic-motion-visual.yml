@@ -813,6 +813,41 @@ jobs:
         if: always()
         run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/replay-shots --id-offset 500 --label REPLAY_SHOTS
 
+      - name: Photograph the lower-thirds (#705)
+        # One card mid-slide and one settled, then a substitution fired while the card
+        # before it is still on screen: the takeover is a rule of the module, so it gets
+        # a picture rather than a sentence in a commit message.
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/lower-shots
+          dir="$PWD/build/lower-shots"
+          rc=0
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --shot-lower "$dir" > "$dir/lower.log" 2>&1 || rc=$?
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          tail_line=$(grep -E 'LOWER|MESH lower' "$dir/lower.log" 2>/dev/null | tail -c 600 | tr '\n' '~' | cut -c1-520)
+          echo "::notice title=LOWER_RUN::exit $rc, $n png, log: $tail_line"
+          grep -q 'interrupted=1' "$dir/lower.log" || echo "::error title=LOWER_CARD::no card took the screen over"
+      - name: Shrink the lower-third frames for the annotation transport
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          n=0
+          for f in build/lower-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/lower-shots/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the lower-thirds
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/lower-shots --id-offset 600 --label LOWER_SHOTS
+
       - name: Report Hurling motion observations
         if: always()
         working-directory: Hurling_3d
@@ -843,6 +878,7 @@ jobs:
             Hurling_3d/build/sliotar-shots/
             Hurling_3d/build/director-shots/
             Hurling_3d/build/replay-shots/
+            Hurling_3d/build/lower-shots/
           if-no-files-found: warn
 
   gaelic-contact-pbr-review:
