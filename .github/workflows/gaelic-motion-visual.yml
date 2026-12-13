@@ -813,6 +813,59 @@ jobs:
         if: always()
         run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/replay-shots --id-offset 500 --label REPLAY_SHOTS
 
+      - name: Record one continuous broadcast passage (#705)
+        # The acceptance asks for a continuous passage showing the cuts, a replay and the
+        # overlays in sequence, which no still can prove. ffmpeg grabs the X server while
+        # the game plays a real match with the director on.
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/broadcast-video
+          rc=0
+          Xvfb :99 -screen 0 1280x720x24 > /dev/null 2>&1 &
+          xvfb=$!
+          sleep 2
+          DISPLAY=:99 ./hurling_3d --broadcast-demo > build/broadcast-video/demo.log 2>&1 &
+          game=$!
+          sleep 3
+          ffmpeg -y -loglevel error -f x11grab -video_size 1280x720 -framerate 30 -i :99 \
+            -t 42 -pix_fmt yuv420p -c:v libx264 -preset veryfast -crf 30 \
+            build/broadcast-video/broadcast.mp4 || rc=$?
+          wait $game 2>/dev/null || true
+          kill $xvfb 2>/dev/null || true
+          size=$(stat -c%s build/broadcast-video/broadcast.mp4 2>/dev/null || echo 0)
+          secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 build/broadcast-video/broadcast.mp4 2>/dev/null || echo 0)
+          cuts=$(grep -c 'DIRECTOR cut' build/broadcast-video/demo.log || true)
+          replays=$(grep -c 'REPLAY start' build/broadcast-video/demo.log || true)
+          cards=$(grep -c 'LOWER title' build/broadcast-video/demo.log || true)
+          restarts=$(grep -c 'SETPIECE kind' build/broadcast-video/demo.log || true)
+          echo "::notice title=BROADCAST_VIDEO::exit $rc, ${size} B, ${secs}s, cuts=$cuts replays=$replays cards=$cards restarts=$restarts"
+          grep -E 'BROADCAST demo (start|end)' build/broadcast-video/demo.log | tr '\n' '~' | cut -c1-400
+          test "$size" -gt 200000 || echo "::error title=BROADCAST_VIDEO::no video"
+          test "$cuts" -gt 2 || echo "::error title=BROADCAST_VIDEO::the director did not cut"
+      - name: Storyboard the passage
+        # Twelve frames across the video, through the same annotation transport the stills
+        # use: the mp4 is in the artifact, the storyboard is what a reviewer can see.
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/broadcast-video/preview
+          n=0
+          for t in 6 10 14 18 22 26 30 36; do
+            out=$(printf 'build/broadcast-video/preview/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -ss "$t" -i build/broadcast-video/broadcast.mp4 \
+                -frames:v 1 -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the passage storyboard
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/broadcast-video/preview --id-offset 900 --label BROADCAST_STORY
+
       - name: Measure what the presentation layer costs a frame (#705)
         if: always()
         working-directory: Hurling_3d
@@ -964,6 +1017,7 @@ jobs:
             Hurling_3d/build/lower-shots/
             Hurling_3d/build/setpiece-shots/
             Hurling_3d/build/break-shots/
+            Hurling_3d/build/broadcast-video/
           if-no-files-found: warn
 
   gaelic-contact-pbr-review:

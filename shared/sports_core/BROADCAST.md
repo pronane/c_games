@@ -140,6 +140,17 @@ The break panel used to be one block of text for 3.5 seconds. A sequence is a sc
 `./hurling_3d --shot-breaks DIR` photographs a break with only its first line up, the same
 break complete, and the full-time sequence twice.
 
+## One continuous passage
+
+Stills cannot show a cut, a replay and a caption arriving in sequence, so there is a mode
+for that: `--broadcast-demo` plays a real match with the director cutting, automatic replays
+after scores, the cards and the restart captions, and the control legend hidden because it is
+a broadcast and not a screenshot. CI records it with ffmpeg over the X server, keeps the mp4
+in the `hurling-motion-review` artifact, and publishes a twelve-frame storyboard through the
+same annotation transport the stills use. The mode logs what it showed at the end
+(`BROADCAST demo end ... cuts= replays= cards= restarts=`), so the run's own record says
+whether the passage contained the things the acceptance asks for.
+
 ## What it costs
 
 The presentation is a per-frame logic cost, not a rendering one: a cut policy, a replay
