@@ -50,6 +50,7 @@ import { InputFrame } from './input/mappings';
 import { MatchAudio } from './audio/audio';
 import { LOD_DISTANCES, pickLodQuality, resolveGraphicsProfile, type LodQuality } from './render/lod';
 import { parseTimeOfDay } from './render/scene';
+import { GpuFrameHarness } from './render/gpuHarness';
 import {
   SeasonState,
   addCustomClubToSeason,
@@ -74,6 +75,7 @@ const AB_PARAMS = typeof window !== 'undefined' ? new URLSearchParams(window.loc
 const AB_MODE = !!AB_PARAMS?.has('ab');
 const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
+const GPU_HARNESS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('gpuHarness');
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
 /**
@@ -220,6 +222,7 @@ class Game {
   private timingSamples: TimingSample[] = [];
   private timingAsset = '';
   private abFrameTimes: number[] = [];
+  private gpuHarness: GpuFrameHarness | null = GPU_HARNESS ? new GpuFrameHarness('high') : null;
   // camera subject visibility accounting (AB mode — framing regression tripwire)
   private abCamFrames = 0;
   private abCamBallIn = 0;
@@ -882,6 +885,11 @@ class Game {
     this.updateStadiumCutaway();
     const renderStart = timing ? performance.now() : 0;
     if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
+    if (this.gpuHarness) {
+      this.gpuHarness.tier = this.lodQuality;
+      this.gpuHarness.record(wallDt * 1000, this.world.renderer);
+      this.gpuHarness.maybeLog(now, this.world.renderer, LOD_DISTANCES[this.lodQuality], false);
+    }
     if (timing && this.phase === 'playing' && this.sim) {
       const end = performance.now();
       timing.renderSubmit = end - renderStart;
