@@ -4346,7 +4346,10 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
        made once at setup had been moved to the sideline by the time the first shot was
        taken - so the ball, the players the shots frame and the referee are re-asserted
        here, after the tick and before the camera is computed. */
-    game.ball.x = HL - 12.0f; game.ball.z = 2.0f; game.ball.height = BALL_R;
+    /* Game coordinates run 0..2HL across the pitch and W() subtracts HL to reach the
+       world, so the goal line is game x = 2HL, not game x = HL: placing the ball at
+       HL - 12 put it on the centre spot and made every goal shot a shot of midfield. */
+    game.ball.x = 2.0f * HL - 12.0f; game.ball.z = HW; game.ball.height = BALL_R;
     game.ball.velocity_x = game.ball.velocity_y = game.ball.velocity_z = 0.0f;
     game.ball.in_flight = 0; game.ball_team = -1; game.ball_player = -1;
     game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
