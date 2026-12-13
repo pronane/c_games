@@ -116,7 +116,7 @@ jobs:
           rc=0
           timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --shot-setpiece "$dir" > "$dir/setpiece.log" 2>&1 || rc=$?
           n=$(find "$dir" -name 'shot-*.png' | wc -l)
-          shown=$(grep -c 'SETPIECE shot' "$dir/setpiece.log" 2>/dev/null || true)
+          shown=$(grep -c 'SETPIECE shot shot-' "$dir/setpiece.log" 2>/dev/null || true)
           tail_line=$(tail -c 500 "$dir/setpiece.log" 2>/dev/null | tr '\n' '~' | tr -s ' ' | cut -c1-420)
           echo "::notice title=SETPIECE_RUN::exit $rc, $n png, ${shown:-0} captions, log tail: $tail_line"
           grep -q 'title=KICK-OUT' "$dir/setpiece.log" || echo "::error title=SETPIECE_NAME::no KICK-OUT caption"
@@ -153,12 +153,12 @@ jobs:
           rc=0
           timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --shot-breaks "$dir" > "$dir/breaks.log" 2>&1 || rc=$?
           n=$(find "$dir" -name 'shot-*.png' | wc -l)
-          shown=$(grep -c 'PERIOD shot' "$dir/breaks.log" 2>/dev/null || true)
+          shown=$(grep -c 'PERIOD shot shot-' "$dir/breaks.log" 2>/dev/null || true)
           tail_line=$(tail -c 500 "$dir/breaks.log" 2>/dev/null | tr '\n' '~' | tr -s ' ' | cut -c1-420)
           echo "::notice title=PERIOD_RUN::exit $rc, $n png, ${shown:-0} frames, log tail: $tail_line"
-          grep -q 'kind=half-time' "$dir/breaks.log" || echo "::error title=PERIOD_HALF::no half-time sequence"
-          grep -q 'kind=full-time' "$dir/breaks.log" || echo "::error title=PERIOD_FULL::no full-time sequence"
-          grep -q 'headline=' "$dir/breaks.log" || echo "::error title=PERIOD_HEADLINE::no computed headline"
+          grep -q 'PERIOD half-time' "$dir/breaks.log" || echo "::error title=PERIOD_HALF::no half-time sequence"
+          grep -q 'PERIOD full-time' "$dir/breaks.log" || echo "::error title=PERIOD_FULL::no full-time sequence"
+          grep -q 'headline="' "$dir/breaks.log" || echo "::error title=PERIOD_HEADLINE::no computed headline"
       - name: Shrink the period break shots for the annotation transport
         if: always()
         working-directory: Gaelic_Football_3d

@@ -5824,10 +5824,10 @@ static void shotScriptSetPiece(int frame, int *state, float *stateT, int *introD
         }
         break;
     default:                       /* struck: the caption leaves before the next begins */
-        if (phase == 2) { game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE; phase = 3; }
-        if (!sp_active(&setPiece) && ++shot >= 6) {
+        if (phase == 2) { game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE; phase = 3; shot = 0; }
+        else if (phase == 3 && !sp_active(&setPiece) && ++shot >= 6) {
             if (++idx >= 6) { phase = 4; shot = 0; }
-            else phase = 0, shot = 0;
+            else { phase = 0; shot = 0; }
         }
         break;
     }
@@ -5867,10 +5867,13 @@ static void shotScriptBreaks(int frame, int *state, float *stateT, int *introDem
     game.sim_paused = 1;
     if (stage == 0 && frame >= 10) { startPeriodBreak(PB_HALF_TIME); stage = 1; }
     if (stage == 2 && !pb_active(&periodSeq)) { startPeriodBreak(PB_FULL_TIME); stage = 3; }
-    /* shot 0 and 2: the first line fully in, the second not started. shot 1 and 3:
+    /* shot 0 and 2: the first line up and the second not started. The window is the
+       gap between two beats - wide enough to observe at any frame rate, unlike "the
+       first line is fully faded in and the second has not begun", which is narrower
+       than one frame of a software renderer and never fires at all. shot 1 and 3:
        every line up. */
     {
-        int firstAlone = pb_beat_alpha(&periodSeq, 0) >= 1.0f && !pb_beat_started(&periodSeq, 1);
+        int firstAlone = pb_beat_started(&periodSeq, 0) && !pb_beat_started(&periodSeq, 1);
         int allUp = pb_beat_started(&periodSeq, PB_BEATS - 1) &&
                     pb_beat_alpha(&periodSeq, PB_BEATS - 1) >= 0.9f;
         if ((stage == 1 || stage == 3) && ((shot % 2 == 0 && firstAlone) || (shot % 2 == 1 && allUp))) {
