@@ -312,6 +312,8 @@ public static class SelfTest
             Check("#758 ... easing down to the 4 mm planted height as the plant weight comes up, without a step",
                   c0 > cMid && cMid > c1 && Mathf.Abs(c1 - .004f) < 1e-5f && Mathf.Abs(SoccerClipRig.SwingClearanceFor(.26f) - cMid) < .002f,
                   $"{c0:F3} {cMid:F3} {c1:F3}");
+        }
+
         Section("Pose audit and pose guard (#758, owner 13 Dec: odd poses - 'tested and gated for regression')");
         {
             Check("#758 audit: segment distance (crossing shins 0, parallel 0.1 m apart 0.1)",
