@@ -670,6 +670,9 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: '1'
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
       - name: Install renderer and recording dependencies
         run: |
           sudo apt-get update
@@ -686,6 +689,42 @@ jobs:
           test -s build/hurling-motion/hurling-motion.mp4
           grep -q 'MOTION contact solo-bas' build/hurling-motion/hurling-motion.log
           grep -q 'MOTION OK' build/hurling-motion/hurling-motion.log
+      - name: Photograph the sliotar close up (#704)
+        # The ball is 73 mm, so at the fifteen metres hurling is played from it is about
+        # nine pixels and "does the seam read" cannot be answered from the motion clip at
+        # all. --shot-ball puts a 24 degree lens 0.38 m from the ball and writes four PNGs
+        # at four seam angles, through the game's own renderer.
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/sliotar-shots
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --shot-ball build/sliotar-shots > build/sliotar-shots/ball.log 2>&1 \
+            || echo "::warning::sliotar close-up run failed"
+          grep -E 'MESH sliotar|SHOT sliotar' build/sliotar-shots/ball.log >> build/sliotar-shots/shot.log 2>&1 || echo "::warning::no sliotar shot lines in the log"
+          ls -l build/sliotar-shots || true
+      - name: Shrink the shots for the annotation transport
+        # A check run accepts about 32 KB of annotations per step, so the frames have to
+        # fit: 480 px wide at q6, then smaller and rougher until each JPEG is under 10 KB.
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          n=0
+          for f in build/sliotar-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/sliotar-shots/preview-%03d.jpg' "$n")
+            for spec in "480 6" "400 12" "320 18"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 10000 ]; then break; fi
+            done
+            echo "$out $(stat -c%s "$out" 2>/dev/null || echo 0) bytes"
+            n=$((n + 1))
+          done
+      - name: Publish the sliotar close-ups
+        if: always()
+        run: node Hurling_3d/tools/publish_sliotar_shot.mjs Hurling_3d/build/sliotar-shots --id-offset 300
+
       - name: Report Hurling motion observations
         if: always()
         working-directory: Hurling_3d
@@ -711,7 +750,9 @@ jobs:
         if: always()
         with:
           name: hurling-motion-review
-          path: Hurling_3d/build/hurling-motion/
+          path: |
+            Hurling_3d/build/hurling-motion/
+            Hurling_3d/build/sliotar-shots/
           if-no-files-found: warn
 
   gaelic-contact-pbr-review:
