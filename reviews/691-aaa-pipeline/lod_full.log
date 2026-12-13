@@ -1,0 +1,14 @@
+uv-injected 11 primitive(s) -> /home/user/c_games/aussies_rules_3d/tools/out/gaelic_player.uvfix.glb (21.2 MB)
+  v0_ 36934 -> 18242 / 12292 tris (37s)
+  v1_ 41437 -> 22075 / 14244 tris (73s)
+  v2_ 36805 -> 18915 / 12721 tris (14370s)
+  v3_ 40956 -> 21554 / 15626 tris (14408s)
+  v4_ 30240 -> 14752 / 8816 tris (14438s)
+  v5_ 33087 -> 16577 / 10177 tris (14468s)
+  v6_ 34636 -> 17270 / 11332 tris (14500s)
+  v7_ 32092 -> 15968 / 10002 tris (14531s)
+  v8_ 32352 -> 16146 / 10250 tris (14561s)
+stripped 83 placeholder UV accessor(s) from untextured primitives
+bufferView.target restored on 232 view(s)
+candidate OK: aussies_rules_3d/tools/out/gaelic_player.lod.glb (32.0 MB), 52 joints, 49 clips (49 runtime required), 142 LOD nodes
+report -> aussies_rules_3d/tools/out/lod_report.json

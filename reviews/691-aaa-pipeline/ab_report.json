@@ -1,0 +1,251 @@
+{
+ "original": {
+  "path": "/home/user/c_games/aussies_rules_3d/public/assets/gaelic_player.glb",
+  "file": "gaelic_player.glb",
+  "size_mb": 19.99,
+  "buffer_mb": 19.46,
+  "meshes": 62,
+  "nodes": 148,
+  "materials": 26,
+  "images": 25,
+  "skins": 1,
+  "joints": 52,
+  "clips": [
+   "catch",
+   "celebrate_jump",
+   "dive_high",
+   "dive_roll",
+   "dive_save",
+   "drop_kick",
+   "get_up",
+   "hand_pass",
+   "head_hit",
+   "hit_react",
+   "hook",
+   "idle",
+   "jog",
+   "keeper_high_catch",
+   "keeper_idle",
+   "keeper_ready",
+   "keeper_scoop",
+   "kick_out",
+   "kick_place",
+   "kick_run",
+   "knocked_down",
+   "mz_aussie_bounce",
+   "mz_aussie_celebrate",
+   "mz_aussie_drop_punt",
+   "mz_aussie_fall",
+   "mz_aussie_get_up",
+   "mz_aussie_handball",
+   "mz_aussie_mark",
+   "mz_aussie_pick_up",
+   "mz_aussie_ruck_tap",
+   "mz_aussie_set_shot",
+   "mz_aussie_shepherd",
+   "mz_aussie_sidestep",
+   "mz_aussie_smother",
+   "mz_aussie_snap",
+   "mz_aussie_speccy",
+   "mz_aussie_sprint",
+   "mz_aussie_tackle",
+   "pickup",
+   "pushed",
+   "run",
+   "run_ball",
+   "sidestep",
+   "solo",
+   "solo_left",
+   "stumble",
+   "tackle_reach",
+   "toe_lift",
+   "trip"
+  ],
+  "tris_base": 318539,
+  "tris_lod1": 0,
+  "tris_lod2": 0,
+  "lod_nodes": 0,
+  "per_variant": {
+   "v0_": {
+    "base": 36934,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 36934
+   },
+   "v1_": {
+    "base": 41437,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 41437
+   },
+   "v2_": {
+    "base": 36805,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 36805
+   },
+   "v3_": {
+    "base": 40956,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 40956
+   },
+   "v4_": {
+    "base": 30240,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 30240
+   },
+   "v5_": {
+    "base": 33087,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 33087
+   },
+   "v6_": {
+    "base": 34636,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 34636
+   },
+   "v7_": {
+    "base": 32092,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 32092
+   },
+   "v8_": {
+    "base": 32352,
+    "lod1": 0,
+    "lod2": 0,
+    "full": 32352
+   }
+  }
+ },
+ "candidate": {
+  "path": "/home/user/c_games/aussies_rules_3d/tools/out/gaelic_player.lod.glb",
+  "file": "gaelic_player.lod.glb",
+  "size_mb": 30.53,
+  "buffer_mb": 29.83,
+  "meshes": 237,
+  "nodes": 290,
+  "materials": 26,
+  "images": 25,
+  "skins": 1,
+  "joints": 52,
+  "clips": [
+   "catch",
+   "celebrate_jump",
+   "dive_high",
+   "dive_roll",
+   "dive_save",
+   "drop_kick",
+   "get_up",
+   "hand_pass",
+   "head_hit",
+   "hit_react",
+   "hook",
+   "idle",
+   "jog",
+   "keeper_high_catch",
+   "keeper_idle",
+   "keeper_ready",
+   "keeper_scoop",
+   "kick_out",
+   "kick_place",
+   "kick_run",
+   "knocked_down",
+   "mz_aussie_bounce",
+   "mz_aussie_celebrate",
+   "mz_aussie_drop_punt",
+   "mz_aussie_fall",
+   "mz_aussie_get_up",
+   "mz_aussie_handball",
+   "mz_aussie_mark",
+   "mz_aussie_pick_up",
+   "mz_aussie_ruck_tap",
+   "mz_aussie_set_shot",
+   "mz_aussie_shepherd",
+   "mz_aussie_sidestep",
+   "mz_aussie_smother",
+   "mz_aussie_snap",
+   "mz_aussie_speccy",
+   "mz_aussie_sprint",
+   "mz_aussie_tackle",
+   "pickup",
+   "pushed",
+   "run",
+   "run_ball",
+   "sidestep",
+   "solo",
+   "solo_left",
+   "stumble",
+   "tackle_reach",
+   "toe_lift",
+   "trip"
+  ],
+  "tris_base": 318539,
+  "tris_lod1": 150231,
+  "tris_lod2": 95920,
+  "lod_nodes": 142,
+  "per_variant": {
+   "v0_": {
+    "base": 36934,
+    "lod1": 16990,
+    "lod2": 11232,
+    "full": 65156
+   },
+   "v1_": {
+    "base": 41437,
+    "lod1": 20823,
+    "lod2": 13184,
+    "full": 75444
+   },
+   "v2_": {
+    "base": 36805,
+    "lod1": 17663,
+    "lod2": 11661,
+    "full": 66129
+   },
+   "v3_": {
+    "base": 40956,
+    "lod1": 20302,
+    "lod2": 14566,
+    "full": 75824
+   },
+   "v4_": {
+    "base": 30240,
+    "lod1": 13500,
+    "lod2": 7756,
+    "full": 51496
+   },
+   "v5_": {
+    "base": 33087,
+    "lod1": 15325,
+    "lod2": 9117,
+    "full": 57529
+   },
+   "v6_": {
+    "base": 34636,
+    "lod1": 16018,
+    "lod2": 10272,
+    "full": 60926
+   },
+   "v7_": {
+    "base": 32092,
+    "lod1": 14716,
+    "lod2": 8942,
+    "full": 55750
+   },
+   "v8_": {
+    "base": 32352,
+    "lod1": 14894,
+    "lod2": 9190,
+    "full": 56436
+   }
+  }
+ },
+ "required_runtime_clips": 49,
+ "failures": [],
+ "notes": []
+}
