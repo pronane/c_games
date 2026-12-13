@@ -77,5 +77,13 @@ _a2 = np.degrees(2 * np.arccos(np.abs(_qk2[:, 3])))
 rec("knee bend soft-capped: 90 kept, 105 barely touched, 130 and 160 under 115, order kept",
     abs(_a2[0] - 90) < 1e-6 and 100 < _a2[1] <= 105 and _a2[2] < 115 and _a2[3] < 115 and np.all(np.diff(_a2) > 0), _a2)
 rec("... about the same hinge axis", np.allclose(_qk2[:, 1:3], 0) and np.all(_qk2[:, 0] > 0))
-print("%d checks, %d failed" % (13, len(fails)))
+# 13 Dec (owner: footballers are not sprinters): a sprinter's 80 deg arm swing is narrowed to a footballer's 55
+_pw = np.radians(np.linspace(-60, 20, 9))
+_qw = np.stack([-np.sin(_pw / 2), 0 * _pw, 0 * _pw, np.cos(_pw / 2)], 1)
+_qn, _, _ = JL.restyle_swing(_qw, [0, -1, 0], -4, 45, 55)
+_pn = JL.swing_pitch(_qn, [0, -1, 0])
+rec("restyle_swing narrows a sprinter's 80 deg swing to a footballer's 55, about the new centre",
+    abs(np.ptp(_pn) - 55) < .5 and abs((_pn.max() + _pn.min()) / 2 + 4) < .5, (np.ptp(_pn), _pn.max(), _pn.min()))
+rec("footballer swing targets: short, growing with pace", JL._swing_targets(6)[2] <= 62 and JL._swing_targets(6)[1] > JL._swing_targets(2)[1])
+print("%d checks, %d failed" % (15, len(fails)))
 sys.exit(1 if fails else 0)

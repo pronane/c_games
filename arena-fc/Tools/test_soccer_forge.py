@@ -109,9 +109,9 @@ def main():
             mean = lambda v: sum(v) / len(v)
             check("%s elbows ride at the runner's sides, not across the belly" % name, .17 <= mean(eo) <= .30,
                   "elbows %.2f m out" % mean(eo))
-            # (12 Dec: hands no longer pinned at the hip - the upper arm swings forward as well as back, so the hands
-            # ride a little further forward on average; they stay below the chest)
-            check("%s hands swing about the hip at waist height" % name, mean(hf) <= .34 and .08 <= mean(hu) <= .30,
+            # (13 Dec, owner: footballers don't run like sprinters - measured on eFootball 27 / FC 25 close-ups the
+            # hands ride low, from the hip to the waist, a little in front; never up at the chest)
+            check("%s hands swing low, from the hip to the waist, a little in front" % name, mean(hf) <= .30 and -.06 <= mean(hu) <= .18,
                   "hands %.2f m forward, %.2f m up" % (mean(hf), mean(hu)))
             check("%s hips rise and fall no more than 12 cm a stride" % name, max(hy) - min(hy) <= .12,
                   "%.3f m" % (max(hy) - min(hy)))
@@ -199,8 +199,8 @@ def main():
             _ma, _mf = sum(_A) / len(_A), sum(_FA) / len(_FA)
             _cov = sum((a_ - _ma) * (f_ - _mf) for a_, f_ in zip(_A, _FA))
             _sweep = max(_FA) - min(_FA)
-            check("#758 %s: the forearm sweeps with the arm swing (hand by the hip behind, at the chest in front), not held level" % _g,
-                  _cov > 0 and _sweep >= 55, "forearm %+.0f..%+.0f deg" % (max(_FA), min(_FA)))
+            check("#758 %s: the forearm sweeps with the arm swing (hand behind the hip, then in front of it), not held level" % _g,
+                  _cov > 0 and _sweep >= 45, "forearm %+.0f..%+.0f deg" % (max(_FA), min(_FA)))
             check("#758 %s: shoulders turn 15+ deg and the pelvis drops 4+ deg a stride (not a square, rigid trunk)" % _g,
                   max(_SY) - min(_SY) >= 15 and max(_HR) - min(_HR) >= 4,
                   "shoulders %.0f deg, pelvis drop %.1f deg" % (max(_SY) - min(_SY), max(_HR) - min(_HR)))
@@ -229,7 +229,9 @@ def main():
               "%s %.0f deg" % _worst)
         check("#758 ... and the sprint still kicks the heel up (knee bend 105+ deg)", _km["soccer_sprint"] >= 105.0,
               "%.0f deg" % _km["soccer_sprint"])
-        for name, rng_min in (("soccer_jog", 42), ("soccer_run", 55), ("soccer_sprint", 60)):
+        # 13 Dec (owner: "footballers running or sprinting don't run like sprinters with arms up and down"): the
+        # swing is a footballer's - forward of the shoulder and back, but short: 30-62 deg, not a sprinter's 70-90
+        for name, rng_min, rng_max in (("soccer_jog", 28, 48), ("soccer_run", 34, 56), ("soccer_sprint", 40, 62)):
             glb.sample_clip_curves(name, samples=8)
             ev, mt, _, _ = glb._last_eval
             pitch = []
@@ -237,8 +239,28 @@ def main():
                 w = ev(mt * i / 40)
                 sh = mat4_transform_point(w[ix["LUpperArm"]], (0, 0, 0)); el = mat4_transform_point(w[ix["LForearm"]], (0, 0, 0))
                 pitch.append(math.degrees(math.atan2(el[2] - sh[2], -(el[1] - sh[1]))))
-            check("#758 %s upper arm swings forward and back (peak +10 deg or more, range %d+)" % (name, rng_min),
-                  max(pitch) >= 10 and max(pitch) - min(pitch) >= rng_min, "%+.0f..%+.0f deg" % (max(pitch), min(pitch)))
+            check("#758 %s upper arm swings forward and back, a footballer's short swing (forward +3 deg or more, range %d-%d)" % (name, rng_min, rng_max),
+                  max(pitch) >= 3 and rng_min <= max(pitch) - min(pitch) <= rng_max, "%+.0f..%+.0f deg" % (max(pitch), min(pitch)))
+        # ... and every running loop keeps the hands low: the forward hand peaks below 0.55 of the way from the hip to
+        # the shoulder (eFootball 27 replay close-ups: median 0.26, p90 0.52; the track-runner mocap reached 0.9)
+        _hi = []
+        for c in manifest_clips:
+            if not (c.get("category") == "Locomotion" and c.get("loop") and (c.get("preferredSpeed") or 0) >= 2.0
+                    and not any(k in c["id"] for k in ("strafe", "back", "jockey", "walk", "idle", "shuffle"))):
+                continue
+            glb.sample_clip_curves(c["id"], samples=8)
+            ev, mt, _, _ = glb._last_eval
+            top = -9.0
+            for i in range(24):
+                w = ev(mt * i / 24)
+                P_ = lambda n: mat4_transform_point(w[ix[n]], (0, 0, 0))
+                hy = (P_("LThigh")[1] + P_("RThigh")[1]) / 2; sy = (P_("LUpperArm")[1] + P_("RUpperArm")[1]) / 2
+                top = max(top, (max(P_("LHand")[1], P_("RHand")[1]) - hy) / (sy - hy))
+            _hi.append((top, c["id"]))
+        _worst = max(_hi)
+        _over = [n for v, n in _hi if v > .55]
+        check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",
+              _worst[0] <= .65 and len(_over) <= .05 * len(_hi), "worst %s %.2f; over 0.55: %s" % (_worst[1], _worst[0], _over))
         # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
         # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
         for name in ("soccer_run", "soccer_sprint"):

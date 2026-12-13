@@ -218,10 +218,12 @@ def transplant_upper_rig_json(path, pairs, bones=UPPER_BONES, log=print):
 # --------------------------------------------------------------------------------------------------------------
 
 ELBOW_STYLE = {   # preferred speed (m/s) -> (mean elbow flexion deg, flexion per deg of upper-arm pitch)
-    5.0: (92.0, .45),
-    3.5: (88.0, .42),
-    2.0: (95.0, .35),
-    0.0: (98.0, .25),
+    # 13 Dec (owner: footballers don't run like sprinters): measured on eFootball 27 / FC 25 replay close-ups,
+    # a footballer's elbow stays fairly open (50-80 deg) and the hand low, not a sprinter's 90-110 deg pump
+    5.0: (72.0, .30),
+    3.5: (66.0, .28),
+    2.0: (60.0, .22),
+    0.0: (60.0, .18),
 }
 
 
