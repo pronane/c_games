@@ -828,7 +828,9 @@ jobs:
           echo "::notice title=BREAKS_RUN::exit $rc, $n png, log: $tail_line"
           grep -q 'kind=half-time' "$dir/breaks.log" || echo "::error title=BREAKS_MISSING::no half-time sequence"
           grep -q 'kind=full-time' "$dir/breaks.log" || echo "::error title=BREAKS_MISSING::no full-time sequence"
-          grep -q 'exists=0' "$dir/breaks.log" && echo "::error title=BREAKS_MISSING::a frame was photographed and not written"
+          if grep -q 'exists=0' "$dir/breaks.log"; then
+            echo "::error title=BREAKS_MISSING::a frame was photographed and not written"
+          fi
       - name: Shrink the break frames for the annotation transport
         if: always()
         working-directory: Hurling_3d

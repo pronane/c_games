@@ -2920,7 +2920,7 @@ static void drawPeriodBreak(int sw, int sh)
     DrawRectangleLines(x, y, w, h, Fade(GOLD, a));
     DrawRectangle(x, y, w, 4, Fade(GOLD, a));
 
-    static const int sizes[PB_BEATS] = { 30, 24, 24, 22, 16, 20 };
+    static const int sizes[PB_BEATS] = { 30, 24, 24, 22, 18, 20 };
     static const int ys[PB_BEATS] = { 16, 62, 92, 130, 168, 208 };
     for (int i = 0; i < PB_BEATS; ++i) {
         const char *line = pb_line(&periodSeq, i);
@@ -4817,7 +4817,9 @@ static int breakShotMode;
 static const char *breakShotDir;
 static void shotScriptBreaks(int frame, int *state, float *stateT, int *introDemo)
 {
-    static const int shotAt[4] = { 24, 140, 414, 560 };
+    /* t = 0.6 s: the first line is fully in and the second has not started, which is the
+       frame that proves the sequence arrives rather than appearing all at once. */
+    static const int shotAt[4] = { 46, 140, 436, 560 };
     static int shot;
     (void)stateT;
     if (frame == 2) {
