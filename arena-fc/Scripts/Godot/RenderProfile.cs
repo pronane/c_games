@@ -265,6 +265,8 @@ public static class RenderProfile
     /// (#758 face QA: which part of the Forward+ stack turns a pale face brown and ashy)</summary>
     public static float? SsaoScale;
     public static bool NoSsil, NoSss;
+    /// <summary>--qa-skin-spec X: skin specular multiplier (sky reflections on skin read as a grey film)</summary>
+    public static float? SkinSpecScale;
     public static (float Knee, float Slope) SkinCompression => SkinKnee ?? SkinLook;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
     /// A40, 6 Dec: rim 0.3 lifted the pitch edge score .827 -> .837 (bright silhouette pixels); vibrance barely moves
