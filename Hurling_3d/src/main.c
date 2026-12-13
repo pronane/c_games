@@ -4337,41 +4337,27 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
         newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
         showPerf = 0; gfxQuality = 1; camMode = 0;
         directorOn = 1; directorLock = 0; directorReset();
-        game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
-        /* A passage worth cutting on: the ball twelve metres from a goal, with the
-           players who would be around it, and the referee with them - otherwise the
-           close and referee shots have nothing to frame but grass. */
-        game.ball.x = HL - 12.0f; game.ball.z = 2.0f; game.ball.height = BALL_R;
-        game.ball.in_flight = 0;
-        game.ball_team = -1; game.ball_player = -1;
-        game.players[0][9].x = game.ball.x - 1.4f;  game.players[0][9].z = game.ball.z + 0.8f;
-        game.players[0][10].x = game.ball.x - 3.2f; game.players[0][10].z = game.ball.z - 1.6f;
-        game.players[1][4].x = game.ball.x + 1.1f;  game.players[1][4].z = game.ball.z - 1.2f;
-        game.players[1][5].x = game.ball.x + 2.6f;  game.players[1][5].z = game.ball.z + 2.4f;
-        for (int t = 0; t < 2; ++t)
-            for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
-                if (game.players[t][i].x == 0.0f && game.players[t][i].z == 0.0f) continue;
-                game.players[t][i].facing_x = 0.0f;
-                game.players[t][i].facing_z = 1.0f;
-            }
-        game.referee.x = game.ball.x - 2.4f; game.referee.z = game.ball.z - 2.0f;
-        game.card_team = 0; game.card_player = 9;
         MakeDirectory(directorShotDir);
         if (!ChangeDirectory(directorShotDir))
             TraceLog(LOG_WARNING, "MESH director cannot enter %s, frames go beside the binary", directorShotDir);
         TraceLog(LOG_INFO, "MESH director shots -> %s", GetWorkingDirectory());
     }
+    /* The scene, held every frame. The match tick keeps writing the ball - a placement
+       made once at setup had been moved to the sideline by the time the first shot was
+       taken - so the ball, the players the shots frame and the referee are re-asserted
+       here, after the tick and before the camera is computed. */
+    game.ball.x = HL - 12.0f; game.ball.z = 2.0f; game.ball.height = BALL_R;
+    game.ball.velocity_x = game.ball.velocity_y = game.ball.velocity_z = 0.0f;
+    game.ball.in_flight = 0; game.ball_team = -1; game.ball_player = -1;
+    game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+    game.players[0][9].x = game.ball.x - 0.9f;  game.players[0][9].z = game.ball.z + 0.7f;
+    game.players[0][10].x = game.ball.x - 3.2f; game.players[0][10].z = game.ball.z - 1.6f;
+    game.players[1][4].x = game.ball.x + 1.2f;  game.players[1][4].z = game.ball.z - 0.9f;
+    game.players[1][5].x = game.ball.x + 2.6f;  game.players[1][5].z = game.ball.z + 2.4f;
+    game.referee.x = game.ball.x - 1.8f; game.referee.z = game.ball.z - 1.3f;
+    game.card_team = 0; game.card_player = 9;
+
     if (shot < DIRECTOR_SHOT_COUNT) {
-        /* Put the subject where the shot will look, two frames before the cut: a close
-           shot with nobody near the ball, or a card shot with the referee elsewhere, is
-           a photograph of grass and it is not evidence of anything. */
-        if (frame == at[shot] - 2) {
-            game.players[0][9].x = game.ball.x - 0.9f;  game.players[0][9].z = game.ball.z + 0.7f;
-            game.players[1][4].x = game.ball.x + 1.2f;  game.players[1][4].z = game.ball.z - 0.9f;
-            game.referee.x = game.ball.x - 1.8f;        game.referee.z = game.ball.z - 1.3f;
-            game.card_team = 0; game.card_player = 9;
-            game.ball_team = -1; game.ball_player = -1;
-        }
         if (frame == at[shot]) {
             TraceLog(LOG_INFO, "DIRECTOR fire event=%s", bc_event_name(directorKind(events[shot])));
             onGameEvent(events[shot]);
@@ -5093,7 +5079,6 @@ int main(int argc, char **argv)
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
         if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
         if (ballShot) shotScriptBall(frame, &state, &stateT, &introDemo);
-        if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
@@ -5520,6 +5505,9 @@ int main(int argc, char **argv)
             wavSamples += n;
         }
 
+        /* The director capture runs after the match tick: it holds the scene the shots
+           are framed on, and holding it before the tick let the tick move it again. */
+        if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         directorShot = bc_director_update(&director, BC_EVENT_NONE, dt, directorAllowCut());
         const char *shot = NULL;
         if (state == ST_INTRO) shot = introCamera(stateT, dt);
