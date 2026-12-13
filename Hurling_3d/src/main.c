@@ -2354,24 +2354,26 @@ static int directorCamera(Vector3 *pos, Vector3 *target, float *fovy)
         return 1;
     }
     case BC_SHOT_GOAL_LINE: {
-        /* Low and off to the side of the goal the play is at, looking back at the ball
-           with the posts in shot: the angle a point or a save is seen from. The first
-           attempt stood a metre outside the line and looked up the pitch, which put
-           the goal behind the camera and photographed the far stand. */
+        /* The low reverse: standing just behind the goal line at 1.6 m, looking up the
+           pitch at the play. Deliberately *not* the goal - the goal is behind this
+           camera - because a shot and a save are read from how the players are standing
+           and how low the ball is, not from the posts. */
         float s = b.x >= 0.0f ? 1.0f : -1.0f;
-        *pos = (Vector3){ s * (HL - 2.0f), 1.8f, b.z + 8.0f };
+        *pos = (Vector3){ s * (HL + 1.5f), 1.6f, b.z + 3.0f };
         *target = (Vector3){ b.x, 1.0f, b.z };
         *fovy = 40.0f;
         return 1;
     }
     case BC_SHOT_BEHIND_GOAL: {
-        /* Behind the posts, looking through the goal at the ball. Ten metres back and
-           five and a half up puts the 6.5 m mouth across a 42 degree frame instead of
-           just under it, which is what the first run showed: grass and a stand. */
+        /* Behind the posts, looking through the goal at the ball. Six metres back and
+           4.2 up: the 6.5 m mouth subtends 28 degrees at that range, so a 48 degree lens
+           holds it with the posts inside the frame. The earlier 10 m placement was
+           inside the end stand - its front edge is exactly HL + 10 - which is why the
+           frame was a wall of terraces. */
         float s = b.x >= 0.0f ? 1.0f : -1.0f;
-        *pos = (Vector3){ s * (HL + 10.0f), 5.5f, b.z * 0.5f };
+        *pos = (Vector3){ s * (HL + 6.0f), 4.2f, b.z * 0.3f };
         *target = (Vector3){ b.x, 1.0f, b.z };
-        *fovy = 42.0f;
+        *fovy = 48.0f;
         return 1;
     }
     case BC_SHOT_REFEREE: {
@@ -4360,6 +4362,16 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
         TraceLog(LOG_INFO, "MESH director shots -> %s", GetWorkingDirectory());
     }
     if (shot < DIRECTOR_SHOT_COUNT) {
+        /* Put the subject where the shot will look, two frames before the cut: a close
+           shot with nobody near the ball, or a card shot with the referee elsewhere, is
+           a photograph of grass and it is not evidence of anything. */
+        if (frame == at[shot] - 2) {
+            game.players[0][9].x = game.ball.x - 0.9f;  game.players[0][9].z = game.ball.z + 0.7f;
+            game.players[1][4].x = game.ball.x + 1.2f;  game.players[1][4].z = game.ball.z - 0.9f;
+            game.referee.x = game.ball.x - 1.8f;        game.referee.z = game.ball.z - 1.3f;
+            game.card_team = 0; game.card_player = 9;
+            game.ball_team = -1; game.ball_player = -1;
+        }
         if (frame == at[shot]) {
             TraceLog(LOG_INFO, "DIRECTOR fire event=%s", bc_event_name(directorKind(events[shot])));
             onGameEvent(events[shot]);
@@ -4368,8 +4380,10 @@ static void shotScriptDirector(int frame, int *state, float *stateT, int *introD
             char path[64];
             snprintf(path, sizeof path, "shot-%03d.png", shot);
             TakeScreenshot(path);
-            TraceLog(LOG_INFO, "MESH director shot %s shot=%s cuts=%u refused=%u", path,
-                      bc_shot_name(director.shot), director.cuts, director.refused);
+            TraceLog(LOG_INFO, "MESH director shot %s shot=%s cuts=%u refused=%u cam %.1f %.1f %.1f -> %.1f %.1f %.1f fovy %.0f",
+                      path, bc_shot_name(director.shot), director.cuts, director.refused,
+                      cam.position.x, cam.position.y, cam.position.z,
+                      cam.target.x, cam.target.y, cam.target.z, cam.fovy);
             shot++;
         }
     }
