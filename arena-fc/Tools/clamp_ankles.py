@@ -131,11 +131,15 @@ def main(argv=None) -> int:
     from sforge import transplant as TP
     gaits = {c: v for c, v in loops.items() if c in PROCEDURAL_GAITS}
     gaits.update({c: s for c, s in PROCEDURAL_GAIT_SPEEDS.items() if c not in gaits})
+    # (13 Dec: every running loop - motion-captured ones were captured from track runners, hands at the chest -
+    # gets a footballer's elbow; only the procedural ones get the trunk motion)
+    elbows = dict(runs)
+    elbows.update(gaits)
     for f in FILES:
         if os.path.exists(f):
-            TP.couple_elbows(f, gaits, log=lambda m, f=f: print(os.path.basename(f) + " elbows: " + m))
+            TP.couple_elbows(f, elbows, log=lambda m, f=f: print(os.path.basename(f) + " elbows: " + m))
             TP.liven_trunk(f, gaits, log=lambda m, f=f: print(os.path.basename(f) + " trunk: " + m))
-    TP.couple_elbows_rig_json(RIG_JSON, gaits, dirs_ua)
+    TP.couple_elbows_rig_json(RIG_JSON, elbows, dirs_ua)
     jcl, _ = SKF.read_glb(FILES[0])
     strikes = {a["name"]: a["extras"]["trunk_orig"]["t0"] for a in jcl.get("animations", [])
                if a.get("name") in gaits and "trunk_orig" in a.get("extras", {})}

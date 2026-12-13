@@ -288,15 +288,15 @@ def swing_pitch(q, bone_dir):
     return np.degrees(np.arctan2(d[:, 2], -d[:, 1]))
 
 
-def restyle_swing(q, bone_dir, mid_deg=-8.0, min_range_deg=0.0):
-    """Re-centre a loop's arm swing on mid_deg (and widen it to at least min_range_deg), changing only the
-    forward/back pitch: each key is turned about the parent's side-to-side axis.  -> (keys, (old fwd, old back),
-    (new fwd, new back))"""
+def restyle_swing(q, bone_dir, mid_deg=-8.0, min_range_deg=0.0, max_range_deg=1e9):
+    """Re-centre a loop's arm swing on mid_deg, widened to at least min_range_deg and narrowed to at most
+    max_range_deg, changing only the forward/back pitch: each key is turned about the parent's side-to-side axis.
+    -> (keys, (old fwd, old back), (new fwd, new back))"""
     q = np.asarray(q, float)
     p = swing_pitch(q, bone_dir)
     lo, hi = float(p.min()), float(p.max())
     mid, rng = (lo + hi) / 2, hi - lo
-    k = max(1.0, min_range_deg / rng) if rng > 1e-6 else 1.0
+    k = min(max_range_deg / rng, max(1.0, min_range_deg / rng)) if rng > 1e-6 else 1.0
     want = mid_deg + (p - mid) * k
     delta = np.radians(want - p)
     rx = np.stack([-np.sin(delta / 2), np.zeros_like(delta), np.zeros_like(delta), np.cos(delta / 2)], -1)
@@ -307,14 +307,18 @@ def restyle_swing(q, bone_dir, mid_deg=-8.0, min_range_deg=0.0):
 
 
 def _swing_targets(speed):
-    """(mid, min range) of the upper-arm swing for a running loop at its preferred speed (m/s)."""
-    # measured on the arm's own parent (the chest); the clips' chests carry them a few degrees further back in the
-    # world, so these sit a little forward of the world-frame figures above
+    """(mid, min range, max range) of the upper-arm swing (deg, in the chest's frame) for a running loop at its
+    preferred speed (m/s).
+
+    13 Dec (owner: "footballers running or sprinting don't run like sprinters with arms up and down"): measured
+    on the owner's eFootball 27 / FC 25 replay close-ups, a footballer's arms swing low and short - hands at the
+    hips to the waist, never up at the chest - where a track sprinter's pump 70-90 deg.  So the swing is held to
+    40-60 deg about a point a little behind vertical (it was widened to 50-80 on 12 Dec, a sprinter's)."""
     if speed >= 5.0:
-        return 0.0, 80.0
+        return -4.0, 45.0, 58.0
     if speed >= 3.5:
-        return -2.0, 65.0
-    return -4.0, 50.0
+        return -5.0, 40.0, 50.0
+    return -6.0, 32.0, 42.0
 
 
 def restyle_running_arms(path, speeds, log=print):
@@ -332,7 +336,7 @@ def restyle_running_arms(path, speeds, log=print):
         nm = a.get("name", "")
         if nm not in speeds:
             continue
-        mid, rng = _swing_targets(speeds[nm])
+        mid, rng, rmax = _swing_targets(speeds[nm])
         for ch in a["channels"]:
             nd = ch["target"].get("node")
             if ch["target"]["path"] != "rotation" or names.get(nd) not in SWING_BONES:
@@ -350,7 +354,7 @@ def restyle_running_arms(path, speeds, log=print):
                  else np.frombuffer(raw, np.float32).reshape(-1, 4)).astype(np.float64)
             child = next((c for c in kids.get(nd, []) if names.get(c, "").endswith("Forearm")), None)
             bone_dir = np.array(j["nodes"][child].get("translation", [0, -1, 0]), float) if child is not None else np.array([0, -1.0, 0])
-            q2, old, new = restyle_swing(q, bone_dir / np.linalg.norm(bone_dir), mid, rng)
+            q2, old, new = restyle_swing(q, bone_dir / np.linalg.norm(bone_dir), mid, rng, rmax)
             enc = (np.clip(np.round(q2 * 32767.0), -32767, 32767).astype(np.int16).tobytes() if short
                    else np.asarray(q2, np.float32).tobytes())
             data[off:off + size * acc["count"]] = enc
@@ -370,12 +374,12 @@ def restyle_running_arms_rig_json(path, speeds, bone_dirs, log=print):
     for name, c in d.get("clips", {}).items():
         if name not in speeds:
             continue
-        mid, rng = _swing_targets(speeds[name])
+        mid, rng, rmax = _swing_targets(speeds[name])
         for bone in SWING_BONES:
             b = c.get("bones", {}).get(bone)
             if not b or "r" not in b:
                 continue
-            q2, _, _ = restyle_swing(np.array(b["r"], float).reshape(-1, 4), bone_dirs[bone], mid, rng)
+            q2, _, _ = restyle_swing(np.array(b["r"], float).reshape(-1, 4), bone_dirs[bone], mid, rng, rmax)
             b["r"] = [round(float(x), 4) for x in q2.reshape(-1)]
             n += 1
     with open(path, "w") as f:
