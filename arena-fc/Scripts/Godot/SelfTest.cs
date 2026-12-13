@@ -305,6 +305,17 @@ public static class SelfTest
             r.QueueFree();
         }
 
+        Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");
+        {
+            Check("#758 ball is drawn at its real size (it was 1.6x and sank into the grass)", Mathf.Abs(BallFactory.VisualRadius - Mx.BallRadius) < 1e-6f);
+            var sh = GD.Load<Shader>("res://Shaders/ball.gdshader");
+            Check("#758 ball shader is the 32-panel football (pentagons and hexagons) with a spin smear", sh != null
+                  && sh.Code.Contains("2.32744") && sh.Code.Contains("2.26728") && sh.Code.Contains("spin_blur"));
+            Check("#758 a rolling ball keeps its panels, a struck ball spinning past the frame rate smears",
+                  MatchView.BallSpinBlur(5f, 1f / 60f) == 0f && MatchView.BallSpinBlur(180f, 1f / 30f) == 1f
+                  && MatchView.BallSpinBlur(25f, 1f / 30f) is > 0f and < 1f);
+        }
+
         Section("Swing clearance (#758, 13 Dec: foot skating)");
         {
             float c0 = SoccerClipRig.SwingClearanceFor(0f), cMid = SoccerClipRig.SwingClearanceFor(.25f), c1 = SoccerClipRig.SwingClearanceFor(.5f);

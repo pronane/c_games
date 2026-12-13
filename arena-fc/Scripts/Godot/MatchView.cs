@@ -78,6 +78,11 @@ public partial class MatchView : Node3D
     }
 
     private static Vector3 G(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>How far the ball's panels smear (0-1) for a spin of <paramref name="radPerSec"/> drawn every
+    /// <paramref name="dt"/> s: none below 20 deg a frame, fully smeared from 60 deg (#758).</summary>
+    public static float BallSpinBlur(float radPerSec, float dt) =>
+        Mathf.SmoothStep(Mathf.DegToRad(20f), Mathf.DegToRad(60f), radPerSec * Mathf.Max(dt, 1f / 120f));
     private Vector3 _ballDrawn, _ballDrawOffset;
     private bool _ballWasCarried;
 
@@ -903,7 +908,7 @@ public partial class MatchView : Node3D
             _qaPrevOwner = b.Owner; _qaPrevDrawn = _ballDrawn;
         }
         float shadowHeight = Math.Clamp(b.Pos.Y, 0f, 8f);
-        float shadowRadius = .62f + shadowHeight * .045f;
+        float shadowRadius = (.62f + shadowHeight * .045f) * (BallFactory.VisualRadius / (Mx.BallRadius * 1.6f));   // sized for the real ball
         BallShadow.Position = new Vector3(_ballDrawn.X, .022f, _ballDrawn.Z);
         BallShadow.Scale = new Vector3(shadowRadius, shadowRadius, shadowRadius);
         if (BallShadow.MaterialOverride is StandardMaterial3D shadowMaterial)
@@ -919,6 +924,8 @@ public partial class MatchView : Node3D
             var q = new Quaternion(w / wl, wl * dt) * Ball.Quaternion;
             Ball.Quaternion = q.Normalized();
         }
+        // #758: past ~20 deg a frame the eye (and a broadcast camera) sees a smeared ball, not strobing panels
+        if (Ball.MaterialOverride is ShaderMaterial bm) bm.SetShaderParameter("spin_blur", BallSpinBlur(wl, dt));
 
         // Ball, ball owner, controlled player and nearest opponent each get a
         // distinct, always-on marker.  The thin single ring was unreadable in
