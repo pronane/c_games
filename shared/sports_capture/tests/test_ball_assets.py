@@ -14,6 +14,8 @@ AUSSIE_GLB = ROOT / "aussies_rules_3d/public/assets/ball.glb"
 GAELIC_GLB = ROOT / "Gaelic_Football_3d/assets/models/gaelic_ball.glb"
 AUSSIE_PROFILE = ROOT / "shared/sports_core/params/ball_aussie_oval.txt"
 GAELIC_HEADER = ROOT / "Gaelic_Football_3d/src/game.h"
+SLIOTAR_GLB = ROOT / "Hurling_3d/assets/sliotar.glb"
+HURLING_HEADER = ROOT / "Hurling_3d/src/game.h"
 
 
 def glb(primitives, textures=0):
@@ -67,6 +69,7 @@ class BallAssetTests(unittest.TestCase):
         self.profile = m.read_key_values(AUSSIE_PROFILE)
         self.render = m.read_render(ROOT / m.AUSSIE_RENDER)
         self.gaelic_radius = m.read_gaelic_radius(GAELIC_HEADER)
+        self.hurling_radius = m.read_ball_rest(HURLING_HEADER)
 
     def write(self, name, data):
         path = self.root / name
@@ -130,6 +133,88 @@ class BallAssetTests(unittest.TestCase):
         )
         self.assertTrue(any("apart" in v for v in violations), violations)
         self.assertEqual(m.check_apart({"drawn_ratio": 1.65}, {"drawn_ratio": 1.0}), [])
+
+
+    # ---------------------------------------------------------------- sliotar (#704)
+
+    def sliotar_glb(self, body_size=(0.073, 0.073, 0.073), seam_size=(0.0782, 0.0052, 0.0782),
+                    seam_colour=(0.62, 0.11, 0.10)):
+        return glb([
+            {"material": "leather", "size": body_size, "colour": (0.933, 0.910, 0.839), "vertices": 1617},
+            {"material": "seam", "size": seam_size, "colour": seam_colour, "vertices": 1261},
+        ])
+
+    def test_the_shipped_sliotar_satisfies_the_contract(self):
+        # The Hurling game looked for assets/sliotar.glb and never found it, so for the
+        # whole life of the project it drew a plain sphere - and nothing measured the
+        # file that was never there. These are the numbers it has now.
+        violations, facts = m.check_sliotar(m.measure(str(SLIOTAR_GLB)), self.hurling_radius)
+        self.assertEqual(violations, [])
+        self.assertAlmostEqual(facts["drawn_diameter_m"], 0.0730, places=4)
+        self.assertAlmostEqual(facts["drawn_ratio"], 1.0, places=3)
+        self.assertAlmostEqual(facts["seam"]["width_mm"], 5.2, places=2)
+        self.assertAlmostEqual(facts["seam"]["proud_of_body"], 1.071, places=3)
+        # The number that keeps the claim honest: the seam reads at arm's length and
+        # not at the distance a hurling ball is normally seen from.
+        self.assertGreaterEqual(facts["seam"]["pixels_at_3m"], 1.5)
+        self.assertLess(facts["seam"]["pixels_at_10m"], 1.0)
+
+    def test_a_sliotar_with_no_seam_is_a_plain_ball(self):
+        path = self.write("plain.glb", glb([{"material": "leather", "size": (0.073, 0.073, 0.073),
+                                             "colour": (0.933, 0.910, 0.839)}]))
+        violations, facts = m.check_sliotar(m.measure(str(path)), self.hurling_radius)
+        self.assertIsNone(facts["seam"])
+        self.assertTrue(any("no seam" in v for v in violations), violations)
+
+    def test_a_seam_the_same_colour_as_the_leather_does_not_read(self):
+        # Stitching the same colour as the ball is a seam you cannot see, which is the
+        # state this slice found the hurling ball in (a plain sphere with no seam at all).
+        path = self.write("painted.glb", self.sliotar_glb(seam_colour=(0.90, 0.88, 0.81)))
+        violations, facts = m.check_sliotar(m.measure(str(path)), self.hurling_radius)
+        self.assertIsNone(facts["seam"])
+        self.assertTrue(any("no seam" in v for v in violations), violations)
+
+    def test_a_seam_that_sits_flat_on_the_leather_does_not_read(self):
+        path = self.write("flat.glb", self.sliotar_glb(seam_size=(0.073, 0.0052, 0.073)))
+        violations, facts = m.check_sliotar(m.measure(str(path)), self.hurling_radius)
+        self.assertAlmostEqual(facts["seam"]["proud_of_body"], 1.0, places=3)
+        self.assertTrue(any("stands only" in v for v in violations), violations)
+
+    def test_a_seam_too_thin_to_be_a_line_is_caught(self):
+        # Half a millimetre of stitching is 0.18 px at three metres: present in the file,
+        # invisible on the screen, and exactly the kind of thing an asset can hide.
+        path = self.write("thin.glb", self.sliotar_glb(seam_size=(0.0782, 0.0005, 0.0782)))
+        violations, _ = m.check_sliotar(m.measure(str(path)), self.hurling_radius)
+        self.assertTrue(any("under the" in v for v in violations), violations)
+
+    def test_the_sliotar_is_played_at_the_games_size(self):
+        path = self.write("big.glb", self.sliotar_glb(body_size=(0.146, 0.146, 0.146)))
+        violations, _ = m.check_sliotar(m.measure(str(path)), self.hurling_radius)
+        self.assertTrue(any("diameter" in v for v in violations), violations)
+
+    def test_the_sliotar_cannot_stand_in_for_either_football(self):
+        sliotar = m.measure(str(SLIOTAR_GLB))
+        round_v, _ = m.check_round(sliotar, self.gaelic_radius)
+        self.assertTrue(any("diameter" in v for v in round_v), round_v)
+        oval_v, oval_f = m.check_oval(sliotar, self.profile, self.render)
+        self.assertEqual(oval_f["drawn_ratio"], 1.0)
+        self.assertTrue(any("axis_ratio" in v for v in oval_v), oval_v)
+
+    def test_two_round_balls_have_to_be_different_sizes(self):
+        # A sliotar and a Gaelic football are both spheres, so size is the only thing
+        # telling them apart - which it does by three times, and has to keep doing.
+        _, round_f = m.check_round(m.measure(str(GAELIC_GLB)), self.gaelic_radius)
+        _, sliotar_f = m.check_sliotar(m.measure(str(SLIOTAR_GLB)), self.hurling_radius)
+        self.assertEqual(m.check_apart({"drawn_ratio": 1.648}, round_f, sliotar_f), [])
+        same_size = dict(sliotar_f, drawn_diameter_m=round_f["drawn_diameter_m"])
+        violations = m.check_apart({"drawn_ratio": 1.648}, round_f, same_size)
+        self.assertTrue(any("apart" in v or "only" in v for v in violations), violations)
+
+    def test_the_seam_pixel_summary_is_geometry_not_a_guess(self):
+        # Two pixels on a 720-line frame at 36 degrees: the maths has to be the maths.
+        self.assertAlmostEqual(m.pixels_for(0.0052, 3.0), 1.920, places=3)
+        self.assertGreater(m.pixels_for(0.0052, 2.0), m.pixels_for(0.0052, 4.0))
+        self.assertAlmostEqual(m.readable_distance(0.0052, m.pixels_for(0.0052, 2.0)), 2.0, places=6)
 
     def test_it_reports_rather_than_crashes_on_a_bad_file(self):
         path = self.write("broken.glb", b"not a glb at all")
