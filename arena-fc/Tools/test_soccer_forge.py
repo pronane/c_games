@@ -261,6 +261,19 @@ def main():
         _over = [n for v, n in _hi if v > .55]
         check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",
               _worst[0] <= .65 and len(_over) <= .05 * len(_hi), "worst %s %.2f; over 0.55: %s" % (_worst[1], _worst[0], _over))
+        # 13 Dec (owner: footballers "don't run as stiff as that"): every running loop turns its shoulders against
+        # its hips and rolls its pelvis - a third of the motion-captured loops were square and upright
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from clamp_ankles import trunk_ranges
+        _runs = [c["id"] for c in manifest_clips
+                 if c.get("category") == "Locomotion" and c.get("loop") and (c.get("preferredSpeed") or 0) >= 2.0
+                 and not any(k in c["id"] for k in ("strafe", "back", "jockey", "walk", "idle", "shuffle"))]
+        _tr = trunk_ranges(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"), _runs)
+        _stiff = sorted((round(t), round(r, 1), c) for c, (t, r) in _tr.items() if t < 19 or r < 4)
+        _wild = sorted((round(t), round(r, 1), c) for c, (t, r) in _tr.items() if t > 60 or r > 18)
+        check("#758 every running loop has a loose trunk: shoulders turn 19+ deg against the hips, pelvis rolls 4+ deg",
+              len(_tr) == len(_runs) and not _stiff, "%d loops; stiff: %s" % (len(_tr), _stiff[:6]))
+        check("#758 ... and none overdoes it (turn under 60 deg, roll under 18 deg)", not _wild, str(_wild[:6]))
         # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
         # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
         for name in ("soccer_run", "soccer_sprint"):

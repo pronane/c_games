@@ -988,7 +988,8 @@ public partial class MatchView : Node3D
                 SetText(PressureName, "OPP");
                 PressureName.Position = new Vector3(q.Pos.X, 2.85f, q.Pos.Z);
             }
-            Cam.UpdateCamera(G(b.Pos), new Vector3(c.Pos.X, 0, c.Pos.Z), G(c.Facing), dt, G(b.Owner >= 0 ? b.CarryVel : b.Vel));
+            if (Engine.Celebrant is int sc and >= 0) CameraOnCelebration(sc, dt);
+            else Cam.UpdateCamera(G(b.Pos), new Vector3(c.Pos.X, 0, c.Pos.Z), G(c.Facing), dt, G(b.Owner >= 0 ? b.CarryVel : b.Vel));
         }
         else
         {
@@ -997,8 +998,18 @@ public partial class MatchView : Node3D
             ControlName.Visible = false;
             PressureRing.Visible = false;
             PressureName.Visible = false;
-            Cam.UpdateCamera(G(b.Pos), G(b.Pos), new Vector3(1, 0, 0), dt);
+            if (Engine.Celebrant is int sc and >= 0) CameraOnCelebration(sc, dt);
+            else Cam.UpdateCamera(G(b.Pos), G(b.Pos), new Vector3(1, 0, 0), dt);
         }
+    }
+
+    // #758 (13 Dec render review): after a goal the camera stayed on the empty net while the scorer wheeled away out
+    // of shot; as in eFootball / FC it now follows the scorer and the team-mates running to him.
+    private void CameraOnCelebration(int scorer, float dt)
+    {
+        var s = Engine.State.Players[scorer];
+        var at = new Vector3(s.Pos.X, 0, s.Pos.Z);
+        Cam.UpdateCamera(at + new Vector3(0, 1f, 0), at, G(s.Facing), dt, G(s.Vel));
     }
 
     /// <summary>Used by the headless self-test to drive the whole 3D match pipeline without a render loop.</summary>

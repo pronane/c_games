@@ -894,7 +894,7 @@ Check("event-driven one-shots never enter motion database search",
         string g = Gait(v);
         if (g.StartsWith("soccer_vo_run_") || g.StartsWith("soccer_mocap_jog") || g.StartsWith("soccer_mocap_run") || g.StartsWith("soccer_jog") || g.StartsWith("soccer_run")) ownRuns.Add(g);
     }
-    Check("run loops from our own match video are picked when jogging", ownRuns.Count > 0, string.Join(",", ownRuns));
+    Check("run loops from our own match video are picked when jogging", ownRuns.Count > 0, string.Join(",", ownRuns) + " picked: " + string.Join(",", new[] { 1.5f, 2f, 2.5f, 3f, 3.5f, 4f }.Select(Gait)));
 }
 var dribbleA = new DribbleState { TouchTimer = 0f };
 var dribbleB = new DribbleState { TouchTimer = 0f };
@@ -3653,6 +3653,7 @@ Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers cele
         int t = 0;
         while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
         Check($"#758 celebration ({name}): it is a goal", S.Phase == Phase.Goal, $"phase {S.Phase}");
+        Check($"#758 celebration ({name}): the camera is told who is celebrating", e.Celebrant == star.Index, $"{e.Celebrant} vs {star.Index}");
         var start = star.Pos; float maxSpeed = 0f; bool ran = false;
         while (S.Phase == Phase.Goal && t++ < 600)
         {

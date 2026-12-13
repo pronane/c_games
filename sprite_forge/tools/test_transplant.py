@@ -158,5 +158,20 @@ with tempfile.TemporaryDirectory() as td:
 
 rec("elbow and trunk styles grow with pace", TP.elbow_style(6)[1] >= TP.elbow_style(3)[1] >= TP.elbow_style(1)[1]
     and TP.trunk_style(6)[1] >= TP.trunk_style(3)[1] >= TP.trunk_style(1)[1])
-print("%d checks, %d failed" % (11, len(fails)))
+# 13 Dec (owner: "they don't run as stiff as that"): loops get only the trunk motion they are short of
+_y, _t, _d, _ = TP.trunk_style(5.5); _gs = TP.trunk_gains(5.5, 0.0, 0.0)
+rec("trunk_gains: a square, upright loop gets enough to reach the footballer targets", _gs[0] * 2 * (2 * _y + _t) >= 25.9 and _gs[1] * 2 * _d >= 5.9, _gs)
+rec("trunk_gains: a loop already loose gets none", TP.trunk_gains(3.0, 35.0, 9.0) == (0.0, 0.0))
+_g = TP.trunk_gains(3.0, 16.0, 6.0)
+rec("trunk_gains: a loop short of shoulder turn only gets turn, not drop", 0 < _g[0] < 1 and _g[1] == 0.0, _g)
+# the added pelvic drop is lined up with a clip's own roll, so it adds to it rather than cancelling it
+_T = np.linspace(0, 1.0, 31)[:-1]
+for _lag in (0.0, 1.3, 2.6):
+    _own = [TP._q_axis([0, 0, 1], 3.0 * np.sin(2 * np.pi * t + _lag)) for t in _T]
+    _psi = TP.drop_phase(_own, 0.0, 1.0, _T)
+    _ph = 2 * np.pi * _T
+    _new = [TP._qmul(q, TP._q_axis([0, 0, 1], -2.0 * np.sin(p + np.pi / 4 - _psi))) for q, p in zip(_own, _ph)]
+    _r0, _r1 = np.ptp(TP._roll_signal(_own)), np.ptp(TP._roll_signal(_new))
+    rec("drop_phase: added drop reinforces the clip's own roll (own lag %.1f rad)" % _lag, _r1 > _r0 + 3.5, (_r0, _r1))
+print("%d checks, %d failed" % (17, len(fails)))
 sys.exit(1 if fails else 0)
