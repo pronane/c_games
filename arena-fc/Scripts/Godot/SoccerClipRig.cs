@@ -1833,7 +1833,13 @@ public sealed partial class SoccerClipRig : Node3D
     /// <summary>Furthest a boot is moved off its clip position to reach a ball (m).</summary>
     public const float MaxFootReach = .4f;
     /// <summary>Lowest a swinging boot's sole goes over the grass (m).</summary>
-    public const float SwingClearance = .025f;
+    public const float SwingClearance = .04f;
+
+    /// <summary>#758 (13 Dec, foot skating): the swinging boot's lowest point over the grass for the clip's plant
+    /// weight pw - SwingClearance in mid-swing (2.5 cm before: a fifth of all running foot frames near the grass
+    /// were swing boots skimming it at 2-10 m/s), easing to the 4 mm planted height as the foot comes down, so it
+    /// lands without a drop.</summary>
+    public static float SwingClearanceFor(float pw) => Mathf.Lerp(SwingClearance, .004f, Mathf.SmoothStep(0f, .5f, Mathf.Clamp(pw, 0f, 1f)));
     private Vector3 _reachPoint; private float _reachW; private bool _reachLeft; private int _reachAge;
 
     /// <summary>This frame, reach the nearer boot to where it meets a ball centred at ballWorld (weight 0..1).
@@ -2356,7 +2362,7 @@ public sealed partial class SoccerClipRig : Node3D
                     // #758: a foot in mid-swing (not locked, clip plant weight ~0) keeps its toe SwingClearance off the
                     // grass - pressed to 4 mm it dragged along the ground at running speed (12 Dec: a quarter of all
                     // on-grass foot frames were swing feet skimming the turf at 2-9 m/s)
-                    float clearance = !fl.Active && !fl.Restep && pw < .1f && _reachW <= 0f ? SwingClearance : .004f;
+                    float clearance = !fl.Active && !fl.Restep && _reachW <= 0f ? SwingClearanceFor(pw) : .004f;
                     if (low < groundY + clearance)
                         ankleTarget = skelInv * ((skelGlobal * ankleTarget) + new Vector3(0, groundY + clearance - low, 0));
                 }
