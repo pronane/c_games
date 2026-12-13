@@ -3603,6 +3603,72 @@ Section("#758 ball carries on into the net after a goal (owner, 12 Dec: 'the bal
         }
         Check($"#758 net {netName}: it ends near the ground and nearly still", b.Pos.Y < .4f && b.Vel.Length() < 3f,
               $"y {b.Pos.Y:0.00} speed {b.Vel.Length():0.0}");
+        // owner, 13 Dec: a ball tucked into the side-netting corner looked as if it were outside the goal
+        Check($"#758 net {netName}: it does not end tucked against the side netting (30 cm+ clear of it)",
+              MathF.Abs(b.Pos.Z) + Mx.BallRadius <= Mx.GoalHalfWidth - .3f, $"z {b.Pos.Z:0.00}");
+    }
+}
+
+Section("#758 the face close-up steps round other players (owner, 13 Dec: it went through another player's head)");
+{
+    var at = new Vector3(0, 1.72f, 0); var dir = new Vector3(1, 0, 0); float dist = 1.27f;
+    var none = new List<Vector3>();
+    Check("#758 face shot: with nobody near it keeps the framing asked for", CameraClearance.BestOrbit(at, dir, dist, .02f, none) == 0f);
+    // a player standing half way between the camera and the face, and one right at the camera
+    foreach (var (nm, other) in new[] { ("between camera and face", new Vector3(.65f, 1.75f, .05f)), ("at the camera", new Vector3(1.2f, 1.8f, -.1f)) })
+    {
+        var heads = new List<Vector3> { other };
+        Check($"#758 face shot ({nm}): the straight shot is blocked", !CameraClearance.Clear(CameraClearance.Place(at, dir, dist, 0f, .02f), at, heads));
+        float o = CameraClearance.BestOrbit(at, dir, dist, .02f, heads);
+        var cam = CameraClearance.Place(at, dir, dist, o, .02f);
+        Check($"#758 face shot ({nm}): it moves to a clear angle, as near the asked-for one as it can", o != 0f && MathF.Abs(o) <= 1.1f && CameraClearance.Clear(cam, at, heads),
+              $"orbit {o:0.00} rad");
+        Check($"#758 face shot ({nm}): the camera stays the same distance from the face", MathF.Abs(Vector3.Distance(new Vector3(cam.X, at.Y, cam.Z), at) - dist) < .01f);
+    }
+    // a crowd round him: still a clear line if there is one, and steady (keeps a clear current angle)
+    var crowd = new List<Vector3> { new(.7f, 1.75f, 0), new(.6f, 1.75f, .45f), new(-.1f, 1.75f, .8f) };
+    float oc = CameraClearance.BestOrbit(at, dir, dist, .02f, crowd);
+    Check("#758 face shot (three players round him): finds a clear line", CameraClearance.Clear(CameraClearance.Place(at, dir, dist, oc, .02f), at, crowd), $"orbit {oc:0.00}");
+    Check("#758 face shot: holds a clear angle rather than hunting back", CameraClearance.BestOrbit(at, dir, dist, .02f, crowd, oc) == oc);
+    // a player a metre behind the subject is not in the way
+    Check("#758 face shot: a player behind the subject does not move the camera",
+          CameraClearance.BestOrbit(at, dir, dist, .02f, new List<Vector3> { new(-1f, 1.75f, 0) }) == 0f);
+}
+
+Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers celebrated behind the goal line)");
+{
+    foreach (var (name, from) in new[] { ("tap-in from behind the line", new Vector3(Mx.HalfLength + .6f, 0, 1.5f)),
+                                         ("shot from the edge of the box", new Vector3(Mx.HalfLength - 17f, 0, -6f)) })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 5 });
+        var S = e.State; var b = S.Ball;
+        S.Phase = Phase.Play; b.Owner = -1; b.HasPending = false; b.FreeTime = 1f; b.PassReceiver = -1;
+        var star = S.Players.First(q => q.Team == 0 && !q.IsKeeper);
+        foreach (var q in S.Players) q.Pos = new Vector3(q.Team == 0 ? 20f : -20f, 0, q.Pos.Z);
+        star.Pos = from; star.Vel = Vector3.Zero;
+        var mate = S.Players.First(q => q.Team == 0 && !q.IsKeeper && q != star);
+        mate.Pos = new Vector3(Mx.HalfLength + .4f, 0, -2f);                    // a team-mate who followed it into the net
+        b.LastTouch = star.Index; b.LastTouchSide = 0;
+        b.Pos = new Vector3(Mx.HalfLength - .3f, .3f, 0f); b.Vel = new Vector3(20f, 0, 0);
+        int t = 0;
+        while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
+        Check($"#758 celebration ({name}): it is a goal", S.Phase == Phase.Goal, $"phase {S.Phase}");
+        var start = star.Pos; float maxSpeed = 0f; bool ran = false;
+        while (S.Phase == Phase.Goal && t++ < 600)
+        {
+            e.Step(1f / 60f, PlayerCommand.None);
+            maxSpeed = MathF.Max(maxSpeed, star.Vel.Length()); ran |= star.Action == "run";
+            if (S.Phase == Phase.Goal && S.PhaseTimer < .1f) break;
+        }
+        Check($"#758 celebration ({name}): the scorer wheels away (runs 5 m+ at a run's pace)",
+              Mx.FlatDist(start, star.Pos) > 5f && maxSpeed > 4f && ran, $"moved {Mx.FlatDist(start, star.Pos):0.0} m, top {maxSpeed:0.0} m/s");
+        Check($"#758 celebration ({name}): he ends on the pitch, inside the goal line and touchline",
+              MathF.Abs(star.Pos.X) < Mx.HalfLength - 1f && MathF.Abs(star.Pos.Z) < Mx.HalfWidth, $"{star.Pos}");
+        Check($"#758 celebration ({name}): nobody is left behind a goal line", S.Players.All(q => MathF.Abs(q.Pos.X) <= Mx.HalfLength),
+              string.Join(" ", S.Players.Where(q => MathF.Abs(q.Pos.X) > Mx.HalfLength).Select(q => $"{q.Index}@{q.Pos.X:0.0}")));
+        Check($"#758 celebration ({name}): the scorer celebrates once he gets there", star.Action == "celebrate" && star.Vel.Length() < 1.2f,
+              $"{star.Action} {star.Vel.Length():0.0} m/s");
+        Check($"#758 celebration ({name}): a team-mate joins him", Mx.FlatDist(mate.Pos, star.Pos) < 4f, $"{Mx.FlatDist(mate.Pos, star.Pos):0.0} m apart");
     }
 }
 
