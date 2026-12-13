@@ -606,6 +606,14 @@ same contract: 0.0730 m across, round to 1.000, seam 5.2 mm wide standing 1.071x
 red thread against white leather at 0.31 of a channel. The game loads it through the
 hole it already had; the faint wireframe is now drawn only by the fallback.
 
+**Where it can be looked at (#704).** `./hurling_3d --shot-ball DIR` is a capture mode,
+not a game mode: it parks the ball, puts a 24° lens 0.38 m away and writes four PNGs with
+the seam turned to four angles, through the same renderer the game uses. Frames from CI
+travel back as check-run annotations, the same transport the AFL captures use, because
+the artifact host is unreachable from where the review happens. The game itself still
+does not spin its ball — that drawing is unchanged — so this is evidence about the
+asset, not a change to how play looks.
+
 The seam's readability is reported rather than asserted, because it cannot be asserted
 honestly: 5.2 mm on a 720-line frame at 36 degrees is **1.92 px at 3 m** and **0.58 px
 at 10 m**, so it reads to about 3.8 m. In normal play a hurling ball is ten or fifteen

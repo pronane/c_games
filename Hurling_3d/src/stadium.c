@@ -1791,10 +1791,25 @@ static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
     mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = kc;
 }
 
+/* Capture-only roll of the drawn sliotar (#704). The game does not spin its ball, and
+   for a sphere that was invisible; with a raised seam, a ball that never turns shows
+   the same belt from every angle. Set by --shot-ball so the seam can be photographed
+   from more than one side. Stays 0 in play, which is the drawing that shipped. */
+static float ballModelRoll;
+
+void stadiumSetBallRoll(float radians)
+{
+    ballModelRoll = radians;
+}
+
 static void drawBallLit(Vector3 p)
 {
-    if (haveSliotar) DrawModel(ballModel, p, 1.0f, WHITE);
-    else DrawSphere(p, BALL_R, (Color){ 238, 232, 214, 255 });
+    if (haveSliotar) {
+        ballModel.transform = MatrixMultiply(MatrixRotateZ(ballModelRoll), MatrixRotateY(ballModelRoll * 0.5f));
+        DrawModel(ballModel, p, 1.0f, WHITE);
+    } else {
+        DrawSphere(p, BALL_R, (Color){ 238, 232, 214, 255 });
+    }
     /* The wireframe was the whole of the fallback sphere's detail; over a real sliotar
        it would draw a faint cage through the seam the mesh already has. */
     if (!haveSliotar) DrawSphereWires(p, BALL_R * 1.01f, 6, 8, (Color){ 120, 110, 90, 90 });
