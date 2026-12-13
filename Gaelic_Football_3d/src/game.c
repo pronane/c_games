@@ -1908,6 +1908,7 @@ static int ai_free(const GameState *game, int team, int player, const int *chase
     const GamePlayer *m = &game->players[team][player];
     if (m->off || player == 0 || ai_handled[team][player]) return 0;
     if (team == 0 && player == game->selected_player) return 0;
+    if (team == 1 && game->human_team[1] && player == game->team_selected[1]) return 0;
     if (player == chasers[team]) return 0;
     if (game->ball_team == team && game->ball_player == player) return 0;
     if (game->pickup_team == team && game->pickup_player == player) return 0;
@@ -2509,6 +2510,7 @@ static void enforce_three_v_three_cover(GameState *game, float delta_time)
                 continue;
             }
             elig = !(team == 0 && player == game->selected_player) &&
+                   !(team == 1 && game->human_team[1] && player == game->team_selected[1]) &&
                    !(game->ball_team == team && game->ball_player == player) &&
                    !(game->pickup_team == team && game->pickup_player == player) &&
                    !player_busy(cp);
