@@ -813,6 +813,42 @@ jobs:
         if: always()
         run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/replay-shots --id-offset 500 --label REPLAY_SHOTS
 
+      - name: Photograph the half-time and full-time sequences (#705)
+        # The first frame is the one that matters: the point of a sequence is that it
+        # arrives line by line, not that it is a block of text.
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          mkdir -p build/break-shots
+          dir="$PWD/build/break-shots"
+          rc=0
+          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --shot-breaks "$dir" > "$dir/breaks.log" 2>&1 || rc=$?
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          tail_line=$(grep -E 'PERIOD|MESH period' "$dir/breaks.log" 2>/dev/null | tail -c 600 | tr '\n' '~' | cut -c1-520)
+          echo "::notice title=BREAKS_RUN::exit $rc, $n png, log: $tail_line"
+          grep -q 'kind=half-time' "$dir/breaks.log" || echo "::error title=BREAKS_MISSING::no half-time sequence"
+          grep -q 'kind=full-time' "$dir/breaks.log" || echo "::error title=BREAKS_MISSING::no full-time sequence"
+          grep -q 'exists=0' "$dir/breaks.log" && echo "::error title=BREAKS_MISSING::a frame was photographed and not written"
+      - name: Shrink the break frames for the annotation transport
+        if: always()
+        working-directory: Hurling_3d
+        run: |
+          n=0
+          for f in build/break-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/break-shots/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the break sequences
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/break-shots --id-offset 800 --label BREAK_SHOTS
+
       - name: Photograph the lower-thirds (#705)
         # One card mid-slide and one settled, then a substitution fired while the card
         # before it is still on screen: the takeover is a rule of the module, so it gets
@@ -884,42 +920,6 @@ jobs:
       - name: Publish the set pieces
         if: always()
         run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/setpiece-shots --id-offset 700 --label SETPIECE_SHOTS
-
-      - name: Photograph the half-time and full-time sequences (#705)
-        # The first frame is the one that matters: the point of a sequence is that it
-        # arrives line by line, not that it is a block of text.
-        if: always()
-        working-directory: Hurling_3d
-        run: |
-          mkdir -p build/break-shots
-          dir="$PWD/build/break-shots"
-          rc=0
-          timeout 400 xvfb-run -a -s '-screen 0 1280x720x24' ./hurling_3d --shot-breaks "$dir" > "$dir/breaks.log" 2>&1 || rc=$?
-          n=$(find "$dir" -name 'shot-*.png' | wc -l)
-          tail_line=$(grep -E 'PERIOD|MESH period' "$dir/breaks.log" 2>/dev/null | tail -c 600 | tr '\n' '~' | cut -c1-520)
-          echo "::notice title=BREAKS_RUN::exit $rc, $n png, log: $tail_line"
-          grep -q 'kind=half-time' "$dir/breaks.log" || echo "::error title=BREAKS_MISSING::no half-time sequence"
-          grep -q 'kind=full-time' "$dir/breaks.log" || echo "::error title=BREAKS_MISSING::no full-time sequence"
-          grep -q 'exists=0' "$dir/breaks.log" && echo "::error title=BREAKS_MISSING::a frame was photographed and not written"
-      - name: Shrink the break frames for the annotation transport
-        if: always()
-        working-directory: Hurling_3d
-        run: |
-          n=0
-          for f in build/break-shots/shot-*.png; do
-            [ -e "$f" ] || continue
-            out=$(printf 'build/break-shots/preview-%03d.jpg' "$n")
-            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
-              set -- $spec
-              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
-              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
-              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
-            done
-            n=$((n + 1))
-          done
-      - name: Publish the break sequences
-        if: always()
-        run: node Hurling_3d/tools/publish_hurling_shots.mjs Hurling_3d/build/break-shots --id-offset 800 --label BREAK_SHOTS
 
       - name: Report Hurling motion observations
         if: always()
