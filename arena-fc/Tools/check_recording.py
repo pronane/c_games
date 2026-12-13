@@ -155,6 +155,9 @@ def main(argv=None):
                      ("heel_tuck", "heel kicked up to the hip (the shin vanishes)"), ("foot_under_turf", "a boot into the grass"),
                      ("head_twist", "head turned past 85 deg from the chest")):
         lim("animation", "pose_%s_fraction" % _k, "pose audit: %s (#758)" % _lbl)
+    lim("animation", "arm_forearm_stuck_fraction", "running arms: forearm stuck out in front (#758)")
+    lim("animation", "arm_still_fraction", "running arms: not swinging (#758)")
+    lim("animation", "arm_unison_fraction", "running arms: swinging together (#758)")
     lim("performance", "sim_step_ms_p95", "simulation step p95 (ms)")
     lim("performance", "rig_sync_ms_p95", "rig sync p95 (ms, 22 rigs)")
     if a.log and os.path.exists(a.log):
