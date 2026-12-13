@@ -12,6 +12,8 @@ uniform vec3 impact_dir = vec3(1.0, 0.0, 0.0);
 uniform float strength = 0.0;          // metres of bulge at the hit
 uniform float since = 10.0;            // seconds since the hit
 uniform float wind = 0.0;
+uniform vec3 push_at = vec3(1.6, 0.5, 0.0);   // #758: where the ball is pressing into the net now (goal local)
+uniform float push = 0.0;                     // ... and how far (m)
 
 void vertex() {
 	float free = UV2.x;
@@ -19,9 +21,15 @@ void vertex() {
 	float d = length(p - impact);
 	float t = since;
 	float env = (1.0 - exp(-t * 28.0)) * exp(-t * 1.8);
-	float bulge = strength * free * exp(-d * d / 0.36) * env * (0.75 + 0.25 * cos(t * 9.0));
-	float ring = strength * 0.22 * free * env * sin(t * 13.0 - d * 8.0) * exp(-d * 0.9);
+	// #758 (owner 13 Dec: "the net is too rigid"): a wider pocket that swings back and forth as it settles, and
+	// a ripple that runs right across the net
+	float bulge = strength * free * exp(-d * d / 0.55) * env * (0.7 + 0.3 * cos(t * 8.0));
+	float ring = strength * 0.35 * free * env * sin(t * 12.0 - d * 7.0) * exp(-d * 0.6);
 	VERTEX += impact_dir * bulge + NORMAL * ring;
+	// the ball itself pressing into the net: a pocket around it, as deep as it has sunk (plus its radius, so the
+	// mesh wraps round the ball instead of the ball showing through)
+	float dp = length(p - push_at);
+	VERTEX += impact_dir * free * push * exp(-dp * dp / 0.12);
 	VERTEX += NORMAL * free * (0.006 + wind * 0.02) * sin(TIME * 1.6 + p.z * 1.1 + p.y * 0.7);
 }
 

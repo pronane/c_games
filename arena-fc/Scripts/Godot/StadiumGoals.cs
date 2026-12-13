@@ -118,6 +118,51 @@ public partial class Stadium
         _netSince[k] = 0f;
     }
 
+    /// <summary>#758 (owner 13 Dec: "the net is too rigid. It should move a bit when a goal goes in"): the ball
+    /// has reached the back netting (MatchEngine NetHits): bulge it right there, along the ball's line, as deep as the
+    /// match lets the ball sink in (give), and let the ripple run out over the net.</summary>
+    public void NetImpactAt(Vector3 ball, Vector3 vel, float give)
+    {
+        int k = ball.X < 0 ? 0 : 1;
+        var g = _goalRoots[k];
+        var mat = _netMats[k];
+        if (g == null || mat == null) return;
+        var local = g.ToLocal(GlobalTransform * ball);
+        var dir = g.GlobalTransform.Basis.Inverse() * vel;
+        if (dir.LengthSquared() < .01f) dir = new Vector3(1, 0, 0);
+        dir = dir.Normalized();
+        if (dir.X < .35f) dir = new Vector3(.35f, dir.Y, dir.Z).Normalized();
+        var hit = new Vector3(Math.Max(local.X, .8f), Math.Clamp(local.Y, .15f, Mx.GoalHeight - .1f),
+                              Math.Clamp(local.Z, -Mx.GoalHalfWidth + .25f, Mx.GoalHalfWidth - .25f));
+        mat.SetShaderParameter("impact", hit);
+        mat.SetShaderParameter("impact_dir", dir);
+        mat.SetShaderParameter("strength", Math.Clamp(give * 1.15f, .15f, .6f));
+        _netSince[k] = 0f;
+        NetImpacts++;
+    }
+
+    /// <summary>#758: every frame, how far the ball is pressing into a net (0 releases it): the net is pushed out
+    /// around the ball so it never shows through.</summary>
+    public void NetPush(Vector3 ball, float depth)
+    {
+        int k = ball.X < 0 ? 0 : 1;
+        for (int i = 0; i < 2; i++)
+        {
+            var mat = _netMats[i];
+            if (mat == null) continue;
+            if (i != k || depth <= 0f) { if (_pushing[i]) { mat.SetShaderParameter("push", 0f); _pushing[i] = false; } continue; }
+            var g = _goalRoots[i];
+            if (g == null) continue;
+            mat.SetShaderParameter("push_at", g.ToLocal(GlobalTransform * ball));
+            mat.SetShaderParameter("push", Math.Min(depth + .05f, .6f));
+            _pushing[i] = true;
+        }
+    }
+    private readonly bool[] _pushing = new bool[2];
+
+    /// <summary>Net bulges started (QA).</summary>
+    public int NetImpacts { get; private set; }
+
     private void UpdateNets(float dt)
     {
         // the match sets the weather after the ground is built: follow its wind
