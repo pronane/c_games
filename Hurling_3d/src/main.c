@@ -4702,8 +4702,6 @@ static void shotScriptSetPiece(int frame, int *state, float *stateT, int *introD
         newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
         showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 0;
         MakeDirectory(setPieceShotDir);
-        if (!ChangeDirectory(setPieceShotDir))
-            TraceLog(LOG_WARNING, "MESH setpiece cannot enter %s", setPieceShotDir);
     }
     game.sim_paused = 1;
     game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f; game.ball.height = BALL_R;
@@ -4730,12 +4728,14 @@ static void shotScriptSetPiece(int frame, int *state, float *stateT, int *introD
     }
     setPieceWatch();
     if (shot < 6 && frame == shotAt[shot]) {
-        char path[64];
-        snprintf(path, sizeof path, "shot-%03d.png", shot);
+        /* The full path, not a name relative to the working directory: the run that
+           produced no files at all is what this line is here to stop happening again. */
+        char path[512];
+        snprintf(path, sizeof path, "%s/shot-%03d.png", setPieceShotDir, shot);
         TakeScreenshot(path);
-        TraceLog(LOG_INFO, "MESH setpiece shot %s kind=%s title=%s taker=\"%s\" alpha=%.2f shown=%u",
-                  path, sp_name(setPiece.kind), sp_title(setPiece.kind), setPiece.taker,
-                  sp_alpha(&setPiece), setPiece.shown);
+        TraceLog(LOG_INFO, "MESH setpiece shot %s exists=%d kind=%s title=%s taker=\"%s\" alpha=%.2f shown=%u",
+                  path, (int)FileExists(path), sp_name(setPiece.kind), sp_title(setPiece.kind),
+                  setPiece.taker, sp_alpha(&setPiece), setPiece.shown);
         shot++;
     }
     if (frame > 740) { CloseWindow(); exit(0); }
