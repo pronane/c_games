@@ -1278,6 +1278,7 @@ class Game {
           this.hud.callout('GOAL!!', `${team} · ${scoreString(sim.state.scores[e.team!])}`, '#ffd23f');
           this.audio.goalHorn();
           this.audio.cheer(1);
+          this.world.pulseCrowd(1.0);
           this.celebrationTimer = 3.6;
           this.broadcast.setMode('celebration');
           this.input.rumble(0, 0.8, 0.5, 320);
@@ -1288,6 +1289,7 @@ class Game {
           this.hud.callout('BEHIND', '', '#cfe3ff');
           this.playWhistle(false);
           this.audio.cheer(0.25);
+          this.world.pulseCrowd(0.45);
           this.redrawScoreboards();
           break;
         }

@@ -18,11 +18,13 @@ export interface World {
   fill: THREE.DirectionalLight;
   skyMaterial: THREE.ShaderMaterial;
   stadium: THREE.Group;
+  crowd: THREE.InstancedMesh | null;
   screens: { mesh: THREE.Mesh; texture: THREE.CanvasTexture; canvas: HTMLCanvasElement }[];
   led: LedBoards;
   post: PostStack | null;
   timeOfDay: TimeOfDay;
   setTimeOfDay(preset: TimeOfDay): void;
+  pulseCrowd(intensity?: number): void;
   update(dt: number, ball: { x: number; y: number; z: number }): void;
 }
 
@@ -335,18 +337,19 @@ function makeGrass(scene: THREE.Scene): THREE.Mesh {
 }
 
 // ------------------------------------------------------------------- crowd
-// ISSUE 673: BoxGeometry crowd placeholder produced prominent block artifacts
-// (floating coloured blocks over the field at wide/broadcast angles). Disabled
-// by default pending AAA crowd pipeline (#691). Enable with ?crowd=1 for debug.
+// Upgraded from BoxGeometry (#673) to capsule impostors — readable at broadcast distance
+// without block artifacts. Enabled by default for ultra/high, perf skips, ?crowd=0 to disable.
 function makeCrowd(scene: THREE.Scene): THREE.InstancedMesh | null {
-  const crowdParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('crowd') : null;
-  if (crowdParam !== '1') return null as unknown as THREE.InstancedMesh;
-  const rows: { x: number; y: number; z: number; ry: number }[] = [];
-  const segs = 190;
+  const urlCrowd = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('crowd') : null;
+  if (urlCrowd === '0') return null as unknown as THREE.InstancedMesh;
+  const tierParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lod') : null;
+  if (tierParam === 'performance') return null as unknown as THREE.InstancedMesh;
+  const rows: { x: number; y: number; z: number; ry: number; scale: number }[] = [];
+  const segs = 168;
 
   const tiers: { start: number; rows: number; depth: number; rise: number; z0: number }[] = [
-    { start: 8.5, rows: 13, depth: 1.64, rise: 0.84, z0: 3.2 },
-    { start: 34, rows: 11, depth: 1.72, rise: 1.04, z0: 31.0 },
+    { start: 8.5, rows: 12, depth: 1.72, rise: 0.84, z0: 3.2 },
+    { start: 32, rows: 10, depth: 1.85, rise: 1.04, z0: 31.0 },
   ];
 
   for (const tier of tiers) {
@@ -359,15 +362,15 @@ function makeCrowd(scene: THREE.Scene): THREE.InstancedMesh | null {
         const s = Math.sin(t);
         const x = Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * (FIELD.boundaryA + 2.2 + off);
         const z = Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * (FIELD.boundaryB + 2.2 + off);
-        if ((i + r) % 2 === 0 || Math.random() > 0.12) {
-          rows.push({ x, y, z, ry: -t + Math.PI / 2 });
+        if ((i + r) % 2 === 0 || Math.random() > 0.14) {
+          rows.push({ x, y, z, ry: -t + Math.PI / 2, scale: 0.92 + Math.random() * 0.22 });
         }
       }
     }
   }
 
-  const geo = new THREE.BoxGeometry(0.62, 1.15, 0.55);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+  const geo = new THREE.CapsuleGeometry(0.30, 0.62, 6, 12);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0.0 });
   const inst = new THREE.InstancedMesh(geo, mat, rows.length);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -380,11 +383,15 @@ function makeCrowd(scene: THREE.Scene): THREE.InstancedMesh | null {
     const row = rows[i];
     dummy.position.set(row.x, row.y, row.z);
     dummy.rotation.y = row.ry;
-    const h = 0.94 + Math.random() * 0.18;
-    dummy.scale.set(1, h, 1);
+    dummy.scale.set(1, row.scale, 1);
+    // slight random lean for organic crowd, not rigid boxes
+    dummy.rotation.z = (Math.random() - 0.5) * 0.07;
+    dummy.rotation.x = (Math.random() - 0.5) * 0.04;
     dummy.updateMatrix();
     inst.setMatrixAt(i, dummy.matrix);
     color.setHex(palette[Math.floor(Math.random() * palette.length)]);
+    // occasional hi-vis speck for liveliness
+    if (Math.random() > 0.985) color.lerp(new THREE.Color(0xffd84a), 0.35);
     inst.setColorAt(i, color);
   }
   inst.instanceMatrix.needsUpdate = true;
@@ -586,7 +593,7 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
   fill.position.set(-90, 80, 120);
   scene.add(fill);
 
-  // stadium (Blender-built)
+  // stadium (Blender-built) — PBR pass for AAA readability
   const loader = new GLTFLoader();
   const gltf = await loader.loadAsync('./assets/stadium.glb');
   const stadium = gltf.scene;
@@ -594,11 +601,22 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = false;
       obj.receiveShadow = true;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats as THREE.MeshStandardMaterial[]) {
+        if (!mat) continue;
+        // keep authored roughness but lift env response for IBL readability
+        if (mat.roughness !== undefined) mat.roughness = Math.min(0.92, Math.max(0.35, mat.roughness ?? 0.78));
+        if ((mat as any).envMapIntensity !== undefined) (mat as any).envMapIntensity = 0.65;
+        // concrete/steel should not be glossy; roof fabric a touch smoother
+        const n = (mat.name ?? obj.name ?? '').toLowerCase();
+        if (n.includes('roof') || n.includes('fabric')) mat.roughness = 0.62;
+        if (n.includes('metal') || n.includes('steel')) { mat.metalness = 0.22; mat.roughness = 0.48; }
+      }
     }
   });
   scene.add(stadium);
 
-  makeCrowd(scene); // no-op unless ?crowd=1 (673 block fix)
+  const crowd = makeCrowd(scene); // instanced capsules, ?crowd=0 to disable for perf
   const screens = makeScreens(stadium);
   const led = makeLedBoards(scene);
   // post stack gated by tier — created after renderer sizing, disabled for ?post=0 or performance
@@ -621,22 +639,33 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
     if (scene.fog) { (scene.fog as THREE.Fog).color.setHex(pr.fogColor); (scene.fog as THREE.Fog).near = pr.fogNear; (scene.fog as THREE.Fog).far = pr.fogFar; }
   }
 
+  let crowdPulse = 0;
   const world: World = {
     renderer,
     scene,
     camera,
     sun, hemi, fill, skyMaterial,
     stadium,
+    crowd,
     screens,
     led,
     post,
     timeOfDay: tod,
     setTimeOfDay: applyTimeOfDay,
+    pulseCrowd(intensity = 1) { crowdPulse = Math.max(crowdPulse, intensity); },
     update(dt: number, ball: { x: number; y: number; z: number }) {
       // keep the shadow frustum around the action (sun offset follows preset direction)
       const dir = TIME_OF_DAY_PRESETS[world.timeOfDay].sunDir;
       sun.target.position.set(ball.x, 0, ball.z);
       sun.position.set(ball.x + dir[0]*120, 150, ball.z + dir[2]*110);
+      // crowd reaction: brief swell on score
+      if (crowd && crowdPulse > 0) {
+        crowdPulse = Math.max(0, crowdPulse - dt * 0.9);
+        const s = 1 + crowdPulse * 0.06;
+        crowd.scale.set(s, s, s);
+      } else if (crowd) {
+        crowd.scale.set(1,1,1);
+      }
       // rotate the LED ribbon sponsor on a fixed cadence
       led.time += dt;
       if (led.time >= LED_ROTATE_SECONDS) {
