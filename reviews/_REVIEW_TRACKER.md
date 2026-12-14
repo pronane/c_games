@@ -1,6 +1,6 @@
 # Review Tracker — active branch `arena/137e2d3e-c-games` (from `a18906d8`)
 
-Updated: 2026-12-14 21:50Z — branch at `09873905` (am_viable_playback_rate) (main `add7ebb5`)
+Updated: 2026-12-14 22:00Z — branch at `f61958dd` (stationary in_place exempt → 0) (main `add7ebb5`)
 
 ## PRs needing review / merge
 
@@ -34,8 +34,8 @@ Parent #690 #278 — pipeline documented via #888
 - [ ] AC6 Respects #777 contracts (no game types in core)
 
 **Coverage headline (from `coverage.json`):**
-- gaelic 36 clips: 17 with contact (hold/carry exempt), 11 with footsteps (+4), 28 authored_planar — misses: `in_place_no_planar` 7, `missing_in_glb` 7 only (all contact/hit/meshy/footsteps cleared)
-- aussie 21: 9 with contact, 20 authored_planar — misses: `missing_in_glb` 2 (`hit` only; walk/run fixed), `in_place_no_planar` 0
+- gaelic 36 clips: 17 with contact (hold/carry exempt), 11 with footsteps, 28 authored_planar — misses: `missing_in_glb` 7 only (in_place 0, contact 0, hit 0, meshy 0, footsteps 0)
+- aussie 21: 9 with contact, 20 authored_planar — misses: `missing_in_glb` 2 only (in_place 0)
 - hurling 21: 8 with contact, 16 authored_planar — `missing_in_glb` 17 (16-clip GLB vs 21-clip manifest, expected)
 - `afl_corpus 49 clips 1707 rows 15 with_contact`, `gaelic_meshy 65/29 with_contact` — see `reviews/692-motion-fidelity/coverage.json: manifests.*.clips[].missing`
 
