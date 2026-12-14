@@ -1442,6 +1442,10 @@ public sealed partial class SoccerClipRig : Node3D
                 case "beard":
                     mat.Roughness = kind == "hair" ? .38f : .55f;
                     mat.MetallicSpecular = .5f;
+                    // owner, 14 Dec (GPU face clip): the close-cropped cuts grown on the scalp (Sprite Forge
+                    // SCALP_STYLES - many small cards at every angle) glittered with white sun glints.  Short hair is
+                    // matte; long groomed cards keep their sheen
+                    if (ScalpCropHair.Contains(layer)) { mat.Roughness = .72f; mat.MetallicSpecular = .25f; }
                     // alpha-to-coverage strands: smooth with 4 MSAA samples (High, desktop GL - RenderProfile), and
                     // TAA on Ultra.  (Blending the cards instead lost the strands into a glossy helmet, #547.)
                     mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
@@ -1482,6 +1486,10 @@ public sealed partial class SoccerClipRig : Node3D
 
     /// <summary>QA (--rigshot-identity v5_): every rig wears this identity (face and skin checks per identity).</summary>
     public static string? ForceIdentity;
+
+    /// <summary>Card materials of the close crops grown on the scalp (Sprite Forge haircards.SCALP_STYLES: v4 buzz,
+    /// v5 and v16 coils, v14 crop) - shaded matte.</summary>
+    public static readonly HashSet<string> ScalpCropHair = new() { "hair_cards_v4", "hair_cards_v5", "hair_cards_v14", "hair_cards_v16" };
 
     /// <summary>Eye-white brightness (albedo multiplier) - in the lids' shadow, not white-hot.</summary>
     public const float EyeWhite = .78f;
