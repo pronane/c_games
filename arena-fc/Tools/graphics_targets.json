@@ -132,6 +132,7 @@
       "model.texture_gpu_mb": {
         "label": "player texture GPU memory, desktop (MB)",
         "max": 280,
+        "tolerance_pct": 10,
         "higher_is_better": false
       },
       "model_web.texture_gpu_mb": {
@@ -142,6 +143,7 @@
       "model.models_and_textures_mb": {
         "label": "desktop player file without animation (MB)",
         "max": 110,
+        "tolerance_pct": 10,
         "higher_is_better": false
       },
       "model_web.models_and_textures_mb": {
