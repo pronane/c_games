@@ -313,8 +313,14 @@ public static class SelfTest
                   Mathf.IsEqualApprox(fair.roughMul, 1f) && Mathf.IsEqualApprox(fair.spec, .21f) && Mathf.IsEqualApprox(fair.sss, .28f));
             Check("#758 fair skin is toned down gently (x0.85 - at x0.55 fair faces came out grey-brown on the GPU)",
                   RenderProfile.SkinLook.Slope >= .8f && RenderProfile.SkinLook.Slope <= .9f, $"{RenderProfile.SkinLook}");
-            Check("#758 deep skin gets a tighter, brighter sheen and warmer scatter (not a broad grey film)",
-                  deep.roughMul < .85f && deep.spec > .45f && deep.sss > .38f, $"{deep}");
+            Check("#758 deep skin: a little smoother and warmer than fair, not glossy (owner 14 Dec: plastic at x.78 / .5)",
+                  deep.roughMul is >= .85f and < 1f && deep.spec is > .3f and <= .42f && deep.spec > fair.spec && deep.sss > .38f, $"{deep}");
+            Check("#758 eyes: one catch-light, not a mirror of the sky (brown irises read blue-grey at coat 1)",
+                  SoccerClipRig.EyeClearcoat <= .5f && SoccerClipRig.EyeSpecular <= .35f);
+            Check("#758 eyelashes are matte (the flat lower lash strip mirrored the sky: brown eyes read blue)",
+                  SoccerClipRig.LashSpecular <= .1f && SoccerClipRig.LashRoughness >= .8f);
+            Check("#758 beards and brows are matte (a glossy beard read blue-grey on deep skin)",
+                  SoccerClipRig.BeardSpecular <= .15f && SoccerClipRig.BeardRoughness >= .8f);
         }
 
         Section("Faces match skin tone (#758, owner 13 Dec: dark-skinned players wore mid-brown faces)");
@@ -342,8 +348,9 @@ public static class SelfTest
         {
             Check("#758 close-ups carry a soft front fill that does not reach the stadium (energy .4-1, reach under 6 m)",
                   Boot.CloseUpFillEnergy is > .4f and <= 1f && Boot.CloseUpFillRange < 6f);
-            Check("#758 the close crops grown on the scalp are shaded matte (no glitter)",
-                  SoccerClipRig.ScalpCropHair.Contains("hair_cards_v14") && SoccerClipRig.ScalpCropHair.Contains("hair_cards_v5"));
+            Check("#758 short cuts are Sprite Forge hair shells, shaded matte (no glitter)",
+                  SoccerClipRig.IsShortHairShell("hair_shell_v14") && SoccerClipRig.IsShortHairShell("hair_shell_v5")
+                  && !SoccerClipRig.IsShortHairShell("hair_cards_v0"));
         }
 
         Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");

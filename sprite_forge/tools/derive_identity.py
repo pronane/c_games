@@ -5,10 +5,12 @@ players got mid-brown faces - only one of 13 identities had deep skin).
 The source's geometry (head, body, kit, eyes, lashes, beard) is copied under a new prefix; its skin atlas is moved to
 the tone of a reference identity with Sprite Forge's Lab colour transfer (sforge.skintone.retone) at a chosen
 lightness, and wired with the source's normal and ORM maps (same geometry, same detail).  Hair is either the
-source's own cards and base shell, or Sprite Forge's coiled crop grown on the painted hairline (regrow_hair.py).
+source's own cards and base shell, or a short cut drawn as a Sprite Forge hair shell (regrow_hair.py, sforge.hairshell).
+Moved from the game's tools (owner, 14 Dec: feed every change back into Sprite Forge).
 Idempotent: a prefix that already exists is left alone.
 
-    python3 arena-fc/Tools/derive_identity.py --src v9_ --dst v15_ --tone v5_ --lightness 24 [--hair keep|coils]
+    python3 sprite_forge/tools/derive_identity.py --glb GAME/Data/models/soccer_player.glb --src v9_ --dst v15_ --tone v5_ \
+        --lightness 24 [--hair keep|coils]
 """
 from __future__ import annotations
 
@@ -23,15 +25,14 @@ import sys
 import numpy as np
 from PIL import Image
 
-ARENA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.abspath(os.path.join(ARENA, "..", "sprite_forge")))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
 from sforge import lookmaps as LM  # noqa: E402
 from sforge import skintone as ST  # noqa: E402
 from sforge.glbpack import read_glb  # noqa: E402
 from sforge.lookbuild import patch_glb  # noqa: E402
 from sforge.tailor import read_parts, replace_parts  # noqa: E402
 
-GLB = os.path.join(ARENA, "Data", "models", "soccer_player.glb")
 
 
 def atlas(glb, name, size=None):
@@ -43,7 +44,7 @@ def atlas(glb, name, size=None):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--glb", default=GLB)
+    ap.add_argument("--glb", required=True)
     ap.add_argument("--src", required=True)
     ap.add_argument("--dst", required=True)
     ap.add_argument("--tone", default="v5_", help="identity whose skin undertone and spread to take")
@@ -123,7 +124,7 @@ def main(argv=None) -> int:
                     pr["material"] = lod2_twin
     patch_glb(a.glb, wire)
     if a.hair == "coils":
-        r = subprocess.run([sys.executable, os.path.join(ARENA, "Tools", "regrow_hair.py"), "--glb", a.glb, "--prefix", dst], text=True, capture_output=True)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "regrow_hair.py"), "--glb", a.glb, "--prefix", dst, "--style", "coils"], text=True, capture_output=True)
         print(r.stdout.strip() or r.stderr.strip())
         if r.returncode:
             return r.returncode
