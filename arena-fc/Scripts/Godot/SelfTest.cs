@@ -319,6 +319,12 @@ public static class SelfTest
                   SoccerClipRig.EyeClearcoat <= .5f && SoccerClipRig.EyeSpecular <= .35f);
             Check("#758 eyelashes are matte (the flat lower lash strip mirrored the sky: brown eyes read blue)",
                   SoccerClipRig.LashSpecular <= .1f && SoccerClipRig.LashRoughness >= .8f);
+            Check("#758 Sprite Forge facial hair (beard_vN) takes the player's hair colour",
+                  SoccerClipRig.TintHexFor("beard_v14", new CharacterSpec { HairColor = "#2a1a10" }) == "#2a1a10");
+            Check("#758 short-hair shells blend over a depth pre-pass (smooth fades and hairlines, solid hair still sorted)",
+                  SoccerClipRig.ShortHairTransparency == BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass);
+            Check("#758 Sprite Forge facial hair is blended on the skin (stubble a shadow, not specks); old shells are not",
+                  SoccerClipRig.IsFacialHairLayer("beard_v14") && !SoccerClipRig.IsFacialHairLayer("beard_shell"));
             Check("#758 beards and brows are matte (a glossy beard read blue-grey on deep skin)",
                   SoccerClipRig.BeardSpecular <= .15f && SoccerClipRig.BeardRoughness >= .8f);
         }

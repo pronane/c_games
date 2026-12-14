@@ -66,7 +66,8 @@ def _jpg(a, size=None, q=90):
     return b.getvalue()
 
 
-def regrow(glb, pre, cut_name, seed=16, log=print):
+def regrow(glb, pre, cut_name, seed=16, log=print, part_name="hair"):
+    """Grow cut `cut_name` on identity `pre` as part `part_name` ("hair", or "hairalt" for the face's second cut)."""
     c = HC.cut(cut_name)
     parts = {k: v for k, v in read_parts(glb, pre).items() if "_lod" not in k}
     body, eyes = parts["body"], parts.get("eyes")
@@ -74,18 +75,20 @@ def regrow(glb, pre, cut_name, seed=16, log=print):
         raise SystemExit("%s: no eyes - the hairline is set from them" % pre)
     heads = LM.head_joints(glb)
     tag = pre.rstrip("_")
-    mat_name, img_name = "hair_shell_" + tag, "hair_shell_" + tag
-    shell, _ = HS.shell_part(body, heads, eyes.V, c, material=mat_name)
+    mat_name = img_name = "hair_shell_" + tag + ("" if part_name == "hair" else "_alt")
+    shell, _ = HS.shell_part(body, heads, eyes.V, c, name=part_name, material=mat_name)
     rgba, nrm, orm = HS.shell_texture(c, shell, seed=seed, maps=True)
     cov = HS.coverage(shell, rgba)
     log("%s: %s, %d tris, coverage %s" % (pre, c["name"], len(shell.F), {k: round(v, 2) for k, v in cov.items()}))
     lods = SL.lod_parts({"hair": shell})
-    add = {"hair": shell}
+    add = {part_name: shell}
     for k in (1, 2):
-        add["hair_lod%d" % k] = lods["hair"][k - 1] if "hair" in lods else None
-        if add["hair_lod%d" % k] is not None:
-            add["hair_lod%d" % k].material = mat_name
-    materials = {mat_name: {"color": [.8, .8, .8], "roughness": .75, "image": img_name, "alpha": "MASK", "cutoff": .45}}
+        lp = lods["hair"][k - 1] if "hair" in lods else None
+        if lp is not None:
+            lp.name = "%s_lod%d" % (part_name, k)
+            lp.material = mat_name
+        add["%s_lod%d" % (part_name, k)] = lp
+    materials = {mat_name: {"color": [.8, .8, .8], "roughness": .75, "image": img_name, "alpha": "BLEND"}}
     # colour keeps its alpha (PNG); the normal map as a fine JPEG, the near-flat ORM at half size (file size, #557)
     new = {img_name: (HS.png_bytes(rgba), "image/png"), img_name + "_normal": (_jpg(nrm, q=92), "image/jpeg"),
            img_name + "_orm": (_jpg(orm, size=512), "image/jpeg")}
@@ -111,8 +114,11 @@ def regrow(glb, pre, cut_name, seed=16, log=print):
                 m["normalTexture"] = {"index": tex(img_name + "_normal")}
                 m.setdefault("pbrMetallicRoughness", {})["metallicRoughnessTexture"] = {"index": tex(img_name + "_orm")}
                 m["occlusionTexture"] = {"index": tex(img_name + "_orm")}
+                m["alphaMode"] = "BLEND"                  # the game draws it blended over a depth pre-pass
+                m.pop("alphaCutoff", None)
                 ex = m.setdefault("extras", {})
-                ex.update({"alpha_to_coverage": True, "hair_shell": True, "hair_cut": c["name"], "hair_style": c["name"],
+                ex.pop("alpha_to_coverage", None)
+                ex.update({"hair_shell": True, "hair_cut": c["name"], "hair_style": c["name"],
                            "sprite_forge": "hairshell+haircuts", "issue": 758})
     patch_glb(glb, mark)
     return cov
@@ -143,10 +149,13 @@ def main(argv=None) -> int:
         todo = {a.prefix: a.cut or todo.get(a.prefix) or "crew_cut_taper"}
     for pre, name in sorted(todo.items()):
         regrow(a.glb, pre, a.cut or name, seed=a.seed)
+        alt = HC.IDENTITY_ALT_CUTS.get(pre.rstrip("_"))
+        if alt and not a.cut:
+            regrow(a.glb, pre, alt, seed=a.seed + 1, part_name="hairalt")
     if a.web:
         from sforge import lookbuild as LB
         LB.web_split(a.glb, a.web, web_identities=9)
-        HS.flatten_shell_maps(a.web)
+        HS.web_tier(a.web)
     return 0
 
 
