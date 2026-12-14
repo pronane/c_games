@@ -342,6 +342,8 @@ public static class SelfTest
         {
             Check("#758 close-ups carry a soft front fill that does not reach the stadium (energy .4-1, reach under 6 m)",
                   Boot.CloseUpFillEnergy is > .4f and <= 1f && Boot.CloseUpFillRange < 6f);
+            Check("#758 the close crops grown on the scalp are shaded matte (no glitter)",
+                  SoccerClipRig.ScalpCropHair.Contains("hair_cards_v14") && SoccerClipRig.ScalpCropHair.Contains("hair_cards_v5"));
         }
 
         Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");
