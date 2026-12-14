@@ -152,6 +152,12 @@ float am_smooth(float current, float target, float dt, float response);
 /* Smooth, bounded axial counter-rotation in radians from forward leg lead
  * (e.g. left thigh minus right thigh forward offset). Returns 0 on invalid input. */
 float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radians);
+/* #692 polish: weight-transfer and look-at helpers (pure math, no game types).
+ * weight_transfer returns lateral hip shift in metres for ball-carry side bias;
+ * look_at_weight returns 0..1 blend for head turn toward target direction.
+ * Both return 0 on invalid input and are safe to call per frame. */
+float am_polish_weight_transfer(float ball_hand_bias, float max_shift_m);
+float am_polish_look_at_weight(const float viewer_fwd[3], const float to_target[3], float limit_rad, float blend);
 
 /* #297: Versioned database diagnostics (row count, finalized flag, scale bounds, bytes). */
 typedef struct {

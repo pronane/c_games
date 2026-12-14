@@ -354,6 +354,23 @@ float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radian
     return (u >= 0.0f ? 1.0f : -1.0f) * max_radians * mag;
 }
 
+float am_polish_weight_transfer(float ball_hand_bias, float max_shift_m)
+{
+    if (!isfinite(ball_hand_bias) || !isfinite(max_shift_m) || max_shift_m <= 0.0f) return 0.0f;
+    if (ball_hand_bias < -1.0f) ball_hand_bias = -1.0f;
+    if (ball_hand_bias > 1.0f) ball_hand_bias = 1.0f;
+    return ball_hand_bias * max_shift_m * am_smoothstep(fabsf(ball_hand_bias));
+}
+
+float am_polish_look_at_weight(const float viewer_fwd[3], const float to_target[3], float limit_rad, float blend)
+{
+    float angle, w;
+    if (!viewer_fwd || !to_target || !isfinite(limit_rad) || !isfinite(blend) || limit_rad <= 0.0f) return 0.0f;
+    if (!am_direction_angle(viewer_fwd, to_target, &angle)) return 0.0f;
+    w = am_bounded_rotation_weight(angle, limit_rad, blend);
+    return w * am_smoothstep(1.0f - angle / limit_rad);
+}
+
 int am_database_stats(const AMDatabase *db, AMDatabaseStats *out)
 {
     int j;
