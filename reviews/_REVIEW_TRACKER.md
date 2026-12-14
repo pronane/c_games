@@ -1,6 +1,6 @@
 # Review Tracker — active branch `arena/137e2d3e-c-games` (from `a18906d8`)
 
-Updated: 2026-12-14 22:10Z — branch at `41a2d987` (video+GPU doc) (main `add7ebb5`)
+Updated: 2026-12-14 22:20Z — branch at `b89bfeba` (clip library pipeline) (main `add7ebb5`)
 
 ## PRs needing review / merge
 
@@ -41,6 +41,8 @@ Parent #690 #278 — pipeline documented via #888
 
 **Polish layer shipped:** `am_polish_weight_transfer` + `am_polish_look_at_weight` in core (pure C), Gaelic headers regenerated, `make test` green — see `polish.md`.
 **Event-synced API shipped:** `AMAuthoredWindow` + `am_viable_playback_rate()` pure C (0.5–1.8×, 15 ms min) — Gaelic `viable()` now delegates to core, proving language-agnostic query API.
+
+**Clip library pipeline shipped:** `reviews/692-motion-fidelity/clip_pipeline.md` (Sprite Forge → tagged clips + contact + root traj, versioned manifests v1 pure JSON + C99 ABI, walk/run 28/20/18 + hold/carry+stationary exempts, meshy contacts, block hit, footsteps — corpus_audit pass).
 
 **Continuous video + GPU doc shipped:** `reviews/692-motion-fidelity/video.md` (capture matrix, exact ci_capture.cjs + workflow commands, GPU_HARNESS + am_contact_drift diagnostics, AC2/AC4 mapping).
 
