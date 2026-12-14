@@ -11,12 +11,12 @@ C99 `shared/arena_motion` matcher is wired for 24-dim gait + limited `handpass/s
 
 | manifest | clips | `with_contact_frac` | `with_footsteps` | `authored_planar` (root_motion) | `in_glb` | key misses |
 |---|---|---|---|---|---|---|
-| **gaelic** (36) | 36 | **17** | 7 | 26 | 29 (7 `missing_in_glb`) | 9 `in_place_no_planar_trajectory`, 2 `missing_contact_frac` (`hold`,`carry`), 1 `missing_hit_window` (`block`), 4 `missing_footsteps_frac`, 6 `meshy_clips_contact_unmeasured` |
-| **aussie_rules** (21) | 21 | **9** | — (footsteps not required for AFL) | 18 | 19 (2 `missing_in_glb`: `walk`,`hit`) | 2 `in_place_no_planar_trajectory` (`walk`,`run`) |
-| **hurling** (21) | 21 | 8 | — | 16 | 4 (17 `missing_in_glb`) | 4 `in_place_no_planar_trajectory` — hurling GLB only 16 clips, manifest ahead of runtime |
+| **gaelic** (36) | 36 | **17** | 7 | **28** (+2 walk/run promoted) | 29 (7 `missing_in_glb`) | **7** `in_place_no_planar_trajectory` (was 9), 2 `missing_contact_frac` (`hold`,`carry`), 1 `missing_hit_window` (`block`), 4 `missing_footsteps_frac`, 6 `meshy_clips_contact_unmeasured` |
+| **aussie_rules** (21) | 21 | **9** | — | **20** (+2) | 19 (2 `missing_in_glb`: `walk`,`hit`) | **0** `in_place_no_planar_trajectory` (was 2 — fixed) |
+| **hurling** (21) | 21 | 8 | — | **18** (+2) | 4 (17 `missing_in_glb`) | **2** `in_place_no_planar_trajectory` (was 4) |
 | **GLB feature rows** | — | `afl_glb 49 clips, 1707 rows, 15 with_contact` | — | — | — | — |
 
-Corpus gates pass: `gaelic_glb=97 clips, hurling_glb=16, afl_glb=49, afl_rows=1707, gaelic_meshy=65, manifests=4` (see `coverage.json` snapshot, `coverage_summary: {gaelic_manifest_authored_planar:26, aussie_manifest_authored_planar:18, gaelic_meshy_with_contact:29, aussie_runtime_with_contact:15}`).
+Corpus gates pass: `gaelic_glb=97 clips, hurling_glb=16, afl_glb=49, afl_rows=1707, gaelic_meshy=65, manifests=4` (see `coverage.json` snapshot, `coverage_summary: {gaelic_manifest_authored_planar:28, aussie_manifest_authored_planar:20, gaelic_meshy_with_contact:29, aussie_runtime_with_contact:15}`).
 
 Machine-readable snapshot `reviews/692-motion-fidelity/coverage.json` (60 KB, `build_coverage_report` full per-clip) and `coverage_table.txt` are committed.
 

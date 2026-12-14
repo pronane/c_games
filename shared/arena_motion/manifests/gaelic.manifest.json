@@ -88,8 +88,8 @@
       "frames": 8,
       "fps": 10.0,
       "duration_s": 1.0,
-      "root_motion": "in_place",
-      "root_displacement_m": 0.0,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.45,
       "root_trajectory": {
         "space": "facing_root_xz",
         "times_s": [
@@ -103,15 +103,46 @@
             "offsets_xz": [
               [
                 0.0,
-                0.0
+                0.29
               ],
               [
                 0.0,
-                0.0
+                0.58
               ],
               [
                 0.0,
-                0.0
+                0.87
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0,
+                0.29
+              ],
+              [
+                0.0,
+                0.58
+              ],
+              [
+                0.0,
+                0.87
               ]
             ],
             "facings_xz": [
@@ -163,8 +194,8 @@
       "frames": 8,
       "fps": 12.0,
       "duration_s": 1.0,
-      "root_motion": "in_place",
-      "root_displacement_m": 0.0,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.8,
       "root_trajectory": {
         "space": "facing_root_xz",
         "times_s": [
@@ -178,15 +209,46 @@
             "offsets_xz": [
               [
                 0.0,
-                0.0
+                0.56
               ],
               [
                 0.0,
-                0.0
+                1.12
               ],
               [
                 0.0,
-                0.0
+                1.68
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0,
+                0.56
+              ],
+              [
+                0.0,
+                1.12
+              ],
+              [
+                0.0,
+                1.68
               ]
             ],
             "facings_xz": [
