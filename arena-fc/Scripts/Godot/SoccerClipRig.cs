@@ -800,14 +800,18 @@ public sealed partial class SoccerClipRig : Node3D
         prefixes.Sort((a, b) => int.Parse(a[1..^1]).CompareTo(int.Parse(b[1..^1])));   // v0_ .. v9_, v10_ ..
         string pick = ForceIdentity is string fi && prefixes.Contains(fi) ? fi : VariantFor(spec, prefixes, SkinLuminance(prefixes));
         if (pick == "") return;
+        // a face with two haircuts (Sprite Forge "hair" / "hairalt"): each player wears one, stable per player
+        bool hasAlt = _meshes.Any(m => m.Name.ToString() == pick + "hairalt");
+        bool alt = hasAlt && HairCut.UseAlternate(spec.Name ?? "", spec.Number);
         foreach (var mi in _meshes)
         {
             string n = mi.Name.ToString();
             if (IdentityPrefix(n) is string pre)
-                mi.Visible = pre == pick && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
+                mi.Visible = pre == pick && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false)
+                             && (!hasAlt || HairCut.PartShown(n[pick.Length..], alt));
         }
         _pick = pick;
-        if (System.Environment.GetEnvironmentVariable("ARENA_IDENTITY_DBG") == "1") GD.Print($"IDENTITY {spec.Name}#{spec.Number} skin={spec.SkinHex} -> {pick}");
+        if (System.Environment.GetEnvironmentVariable("ARENA_IDENTITY_DBG") == "1") GD.Print($"IDENTITY {spec.Name}#{spec.Number} skin={spec.SkinHex} -> {pick}{(alt ? " (alternative cut)" : "")}");
         foreach (var mi in _meshes) if (mi.Visible) { Mesh = mi; break; }
         ApplyLods(pick);
     }
@@ -964,7 +968,8 @@ public sealed partial class SoccerClipRig : Node3D
             case "trousers": return spec.ShortsColor;    // staff trousers (pitch-side roles)
             case "gloves": return spec.GlovesColor;
         }
-        if (layer.StartsWith("hair_") || layer.StartsWith("eyebrows_") || layer.StartsWith("eyelashes_")) return spec.HairColor;
+        // beard_vN: Sprite Forge facial hair (sforge.facialhair recipes) - the player's hair colour, like the scalp
+        if (layer.StartsWith("hair_") || layer.StartsWith("beard_") || layer.StartsWith("eyebrows_") || layer.StartsWith("eyelashes_")) return spec.HairColor;
         return null;
     }
 
@@ -1366,7 +1371,7 @@ public sealed partial class SoccerClipRig : Node3D
     {
         string kind = layer.StartsWith("skin_") ? "skin" : layer.StartsWith("hair_") ? "hair"
             : layer.StartsWith("eyes_") ? "eyes" : layer.StartsWith("eyelashes") ? "lashes"
-            : layer is "beard_shell" or "facial_hair" || layer.StartsWith("eyebrows") ? "beard" : "";
+            : layer is "beard_shell" or "facial_hair" || layer.StartsWith("beard_") || layer.StartsWith("eyebrows") ? "beard" : "";
         if (kind == "") return false;
         // shared per source material and tint (hair cards are grey, coloured with each player's hair colour)
         string key = std.GetInstanceId() + "|" + (tint ?? "");
@@ -1456,6 +1461,22 @@ public sealed partial class SoccerClipRig : Node3D
                     mat.AlphaScissorThreshold = kind == "hair" ? .45f : .35f;
                     mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage;
                     mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                    // Sprite Forge facial hair (beard_vN) lies on the skin: blended, so stubble is a soft shadow of fine
+                    // dots and a beard's edge feathers (owner, 14 Dec: alpha-tested stubble read as specks of dirt)
+                    // Sprite Forge short-hair shells: blended over a depth pre-pass - solid hair stays solid and sorted,
+                    // the fade and hairline blend smoothly (owner, 14 Dec: choppy hairline, abrupt fade)
+                    if (shell)
+                    {
+                        mat.Transparency = ShortHairTransparency;
+                        mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.Off;
+                        mat.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                    }
+                    if (IsFacialHairLayer(layer))
+                    {
+                        mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+                        mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.Off;
+                        mat.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                    }
                     // anisotropic highlights run along the cards' strands; a shell's UV runs round the crown, so none
                     if (fp && !shell) { mat.AnisotropyEnabled = true; mat.Anisotropy = kind == "hair" ? .6f : .3f; }
                     break;
@@ -1501,6 +1522,13 @@ public sealed partial class SoccerClipRig : Node3D
     /// <summary>A short cut drawn as a Sprite Forge hair shell (hair_shell_v4 buzz, _v5/_v16 coils, _v14 crop):
     /// shaded matte, no anisotropy.</summary>
     public static bool IsShortHairShell(string layer) => layer.StartsWith("hair_shell_");
+
+    /// <summary>How the short-hair shells are drawn: blended over a depth pre-pass.</summary>
+    public const BaseMaterial3D.TransparencyEnum ShortHairTransparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+
+    /// <summary>A Sprite Forge facial-hair layer (sforge.facialhair: beard_v1, beard_v14 ...), drawn blended on the skin;
+    /// not the old painted "beard_shell".</summary>
+    public static bool IsFacialHairLayer(string layer) => layer.StartsWith("beard_") && layer != "beard_shell";
 
     /// <summary>Eyelash roughness and specular: matte, so the flat lower lash strip does not mirror the sky.</summary>
     public const float LashRoughness = .9f, LashSpecular = .05f;

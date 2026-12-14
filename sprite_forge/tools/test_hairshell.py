@@ -162,8 +162,8 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         rec("shipped %s: hair is a shell (hair_shell_%s), under 1000 triangles" % (v, v),
             h is not None and h.material == "hair_shell_" + v and len(h.F) < 1000, None if h is None else (h.material, len(h.F)))
         m = mats.get("hair_shell_" + v, {})
-        rec("shipped %s: shell material is alpha-tested with its own texture" % v,
-            m.get("alphaMode") == "MASK" and "hair_shell_" + v in imgs and m.get("extras", {}).get("hair_shell"), m)
+        rec("shipped %s: shell material is blended (the game: over a depth pre-pass) with its own texture" % v,
+            m.get("alphaMode") == "BLEND" and "hair_shell_" + v in imgs and m.get("extras", {}).get("hair_shell"), m)
         rec("shipped %s: shell has its normal and ORM maps" % v,
             "normalTexture" in m and "metallicRoughnessTexture" in m.get("pbrMetallicRoughness", {}), m)
         sk = mats.get("skin_" + v, {}).get("extras", {}).get("scalp_tint", {})
@@ -187,6 +187,17 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
             lods = [read_parts(glb, v + "_").get("hair_lod%d" % k) for k in (1, 2)]
             rec("shipped %s: LOD1 and LOD2 are shells too" % v, all(x is not None and x.material == "hair_shell_" + v for x in lods),
                 [None if x is None else x.material for x in lods])
+# each short-haired face carries a second cut (players sharing a face need not share a haircut)
+if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
+    for v, alt in HC.IDENTITY_ALT_CUTS.items():
+        pa = read_parts(glb, v + "_")
+        ha = pa.get("hairalt")
+        m = mats.get("hair_shell_%s_alt" % v, {})
+        rec("shipped %s: its second cut (%s) is there, with LODs" % (v, alt),
+            ha is not None and ha.material == "hair_shell_%s_alt" % v and m.get("extras", {}).get("hair_cut") == alt
+            and all(pa.get("hairalt_lod%d" % k) is not None for k in (1, 2)), None if ha is None else (ha.material, m.get("extras")))
+        rec("shipped %s: the second cut differs from the first" % v, alt != HC.IDENTITY_CUTS.get(v))
+
 # the web tier keeps the shells with flat detail maps (web texture budget)
 web = sys.argv[2] if len(sys.argv) > 2 else ""
 if web and os.path.exists(web):

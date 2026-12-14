@@ -4,6 +4,7 @@
 #include "../gaa_render_tier.h"
 #include "../gaa_presentation.h"
 #include "../gaa_season.h"
+#include "../gaa_match_settings.h"
 #include "../gaa_netplay.h"
 
 #include <assert.h>
@@ -443,6 +444,113 @@ static void test_kernel_profile(const GaaSportProfile *profile)
     assert(ticks == 3 && last == 0);
 }
 
+static int settings_equal(const GaaMatchSettings *a, const GaaMatchSettings *b)
+{
+    return a->version == b->version && a->seed == b->seed &&
+           a->difficulty == b->difficulty && a->assists == b->assists &&
+           a->match_minutes == b->match_minutes && a->wind == b->wind &&
+           a->referee_strictness == b->referee_strictness &&
+           a->camera_preset == b->camera_preset &&
+           a->hook_block_assist == b->hook_block_assist;
+}
+
+static void test_match_settings(void)
+{
+    GaaMatchSettings s, t;
+    gaa_match_settings_default(&s);
+    /* The default tier is today's behaviour: afl, Standard assists, 35-minute
+       halves, wind off, normal referee. (#825 non-goals: not tuned here.) */
+    assert(s.version == GAA_MATCH_SETTINGS_VERSION);
+    assert(s.difficulty == GAA_DIFFICULTY_AFL);
+    assert(s.assists == GAA_ASSISTS_STANDARD);
+    assert(s.match_minutes == 35 && s.wind == 0 && s.referee_strictness == 1);
+    assert(s.camera_preset == 0 && s.hook_block_assist == 0);
+
+    /* Names match the aussie rules game's UI strings. */
+    assert(strcmp(gaa_difficulty_name(GAA_DIFFICULTY_ROOKIE), "rookie") == 0);
+    assert(strcmp(gaa_difficulty_name(GAA_DIFFICULTY_CLUB), "club") == 0);
+    assert(strcmp(gaa_difficulty_name(GAA_DIFFICULTY_AFL), "afl") == 0);
+    assert(strcmp(gaa_assist_profile_name(GAA_ASSISTS_ARCADE), "Arcade") == 0);
+    assert(strcmp(gaa_assist_profile_name(GAA_ASSISTS_STANDARD), "Standard") == 0);
+    assert(strcmp(gaa_assist_profile_name(GAA_ASSISTS_SIMULATION), "Simulation") == 0);
+
+    /* The default tier is the identity; harder tiers never out-scale it. */
+    const GaaDifficultyTuning *rookie = gaa_difficulty_tuning(GAA_DIFFICULTY_ROOKIE);
+    const GaaDifficultyTuning *club = gaa_difficulty_tuning(GAA_DIFFICULTY_CLUB);
+    const GaaDifficultyTuning *afl = gaa_difficulty_tuning(GAA_DIFFICULTY_AFL);
+    assert(afl->reaction == 1.0f && afl->tackle_commit == 1.0f && afl->error == 1.0f &&
+           afl->pressing == 1.0f && afl->stamina_drain == 1.0f);
+    assert(rookie->reaction > club->reaction && club->reaction > afl->reaction);
+    assert(rookie->tackle_commit > club->tackle_commit && club->tackle_commit > afl->tackle_commit);
+    assert(rookie->error > club->error && club->error > afl->error);
+    assert(rookie->pressing < club->pressing && club->pressing < afl->pressing);
+    assert(rookie->stamina_drain >= club->stamina_drain && club->stamina_drain >= afl->stamina_drain);
+
+    /* Hash: equality is exact and any field matters. */
+    t = s;
+    assert(gaa_match_settings_hash(&s) == gaa_match_settings_hash(&t));
+    t.difficulty = GAA_DIFFICULTY_ROOKIE;
+    assert(gaa_match_settings_hash(&s) != gaa_match_settings_hash(&t));
+    t = s;
+    t.seed = 42u;
+    assert(gaa_match_settings_hash(&s) != gaa_match_settings_hash(&t));
+
+    /* Standalone round trip. */
+    s.difficulty = GAA_DIFFICULTY_CLUB;
+    s.assists = GAA_ASSISTS_ARCADE;
+    s.seed = 42u;
+    s.match_minutes = 20;
+    s.wind = 1;
+    s.referee_strictness = 2;
+    s.camera_preset = 3;
+    s.hook_block_assist = 1;
+    {
+        char buf[512];
+        assert(gaa_match_settings_save_text(&s, buf, sizeof buf));
+        assert(gaa_match_settings_load_text(&t, buf));
+        assert(settings_equal(&s, &t));
+        assert(gaa_match_settings_hash(&s) == gaa_match_settings_hash(&t));
+    }
+
+    /* A partial (older) blob migrates: known keys overlay, the rest default. */
+    GaaMatchSettings part;
+    assert(gaa_match_settings_load_text(&part,
+        "gaa_match_settings_v1=1\ndifficulty=0\nseed=7\n"));
+    gaa_match_settings_default(&t);
+    t.difficulty = GAA_DIFFICULTY_ROOKIE;
+    t.seed = 7u;
+    assert(settings_equal(&part, &t));
+}
+
+static void test_season_settings_migration(void)
+{
+    /* An old season save has no match_settings key: it loads with defaults. */
+    const char *old_save =
+        "gaa_season_v1=1\n"
+        "sport=1\nuser_county=2\nactive_mode=1\nrng=99\n"
+        "league_round=3\n";
+    GaaSeasonState s;
+    assert(gaa_season_load_text(&s, old_save));
+    GaaMatchSettings d;
+    gaa_match_settings_default(&d);
+    assert(settings_equal(&s.match_settings, &d));
+    assert(s.rng == 99u && s.league_round == 3);
+
+    /* A new save round-trips the settings. */
+    s.match_settings.difficulty = GAA_DIFFICULTY_ROOKIE;
+    s.match_settings.assists = GAA_ASSISTS_ARCADE;
+    s.match_settings.wind = 1;
+    {
+        char buf[8192];
+        assert(gaa_season_save_text(&s, buf, sizeof buf));
+        GaaSeasonState t;
+        assert(gaa_season_load_text(&t, buf));
+        assert(settings_equal(&t.match_settings, &s.match_settings));
+        assert(gaa_match_settings_hash(&t.match_settings) ==
+               gaa_match_settings_hash(&s.match_settings));
+    }
+}
+
 static void test_shared_kernel(void)
 {
     test_kernel_profile(gaa_profile_gaelic());
@@ -463,6 +571,8 @@ int main(void)
     test_render_tiers();
     test_presentation_abi();
     test_season_and_netplay();
+    test_match_settings();
+    test_season_settings_migration();
     puts("Shared GAA rules tests passed.");
     return 0;
 }
