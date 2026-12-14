@@ -250,3 +250,8 @@ neutral events and time, and that each game's director is fed from its own event
 vocabularies and asserts the shared policy makes identical decisions from both; and
 `aussies_rules_3d/tests/presentationIsolation.spec.ts` proves the aussie director imports
 no simulation engine. If a future change leaks a rule into the shared layer, these fail.
+
+A continuous passage is recorded, not claimed: each game's `--broadcast-demo` plays a real
+match with the director cutting live (hurling for #705, gaelic football for #695), CI
+grabs it with ffmpeg and publishes a storyboard beside the mp4, and the run record counts
+the cuts, replays, cards and restarts the passage actually showed.

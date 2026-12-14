@@ -321,6 +321,7 @@ static int paused = 0;
 static float clockT = 0.0f;
 static int fullTime = 0;
 static int demo = 0;
+static int broadcastDemoMode = 0;   /* --broadcast-demo: a recorded passage hides the legend */
 static int releaseFlash = 0;     /* frames since the last release (for screenshots) */
 static int lastReleaseAction = 0;
 static int celebTeam = -1, celebIdx = -1; static float celebT = 0;
@@ -4440,12 +4441,14 @@ static void drawHUD(int sw, int sh)
         int gw = MeasureText(g, 22);
         DrawText(g, sw / 2 - gw / 2, 132, 22, game.contest_grade == 2 ? LIME : game.contest_grade == 4 ? ORANGE : YELLOW);
     }
-    if (padId >= 0)
-        DrawText("PAD: A pass/pickup  B solo/tackle  X kick  L2+X chip  L1+pass 1-2  L2 shield/jockey  F5 pass-assist  F6 replay",
-                 10, sh - 22, 15, RAYWHITE);
-    else
-        DrawText("WASD move  Shift sprint  Ctrl shield/jockey/1-2  SPACE/F/Alt+SPACE kick/low/chip  E pass  R/B solo/bounce  F5 assist  F6 replay  F1 help",
-                 10, sh - 22, 15, RAYWHITE);
+    if (!broadcastDemoMode) {
+        if (padId >= 0)
+            DrawText("PAD: A pass/pickup  B solo/tackle  X kick  L2+X chip  L1+pass 1-2  L2 shield/jockey  F5 pass-assist  F6 replay",
+                     10, sh - 22, 15, RAYWHITE);
+        else
+            DrawText("WASD move  Shift sprint  Ctrl shield/jockey/1-2  SPACE/F/Alt+SPACE kick/low/chip  E pass  R/B solo/bounce  F5 assist  F6 replay  F1 help",
+                     10, sh - 22, 15, RAYWHITE);
+    }
 }
 
 /* ---- per-frame render of everything ---------------------------------------- */
@@ -5069,6 +5072,7 @@ static void replayStart(void)
     replayPending = 0;
     replayClock = 0.0f;
     replayStartIdx = (replayHead - replayCount + REPLAY_CAP) % REPLAY_CAP;
+    TraceLog(LOG_INFO, "REPLAY start idx=%d count=%d", replayStartIdx, replayCount);
 }
 
 static void replayStop(void)
@@ -5605,6 +5609,53 @@ static void drawPerf(int sw)
         DrawText(TextFormat("sim frame %d  %s", nst->frame,
                             nst->peerHeld ? "PEER HOLD" : nst->slow ? "SLOW PEER" : nst->waiting ? "WAIT INPUT" : "LOCKED 60Hz"),
                  x + 10, y + 208, 14, (nst->slow || nst->peerHeld) ? ORANGE : LIME);
+    }
+}
+
+/* ---- --broadcast-demo: one continuous passage, for the video --------------------- *
+ *
+ * #695's acceptance asks for a continuous passage showing the cuts, a replay and the
+ * overlays in sequence. None of that can be proved by a still, so this mode just plays
+ * gaelic football: a real match, the director cutting on the events the match produces,
+ * automatic replays after scores, the lower-thirds and the restart and break captions,
+ * with the control legend hidden because this is a broadcast and not a screenshot. The
+ * recording itself is ffmpeg over an X server in CI; the game only has to be watchable
+ * and to say, at the end, what it showed.
+ */
+#define BROADCAST_DEMO_SECONDS 45.0
+
+static void shotScriptBroadcastDemo(int frame, double sinceStart, int *state, float *stateT, int *introDemo)
+{
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 1;
+        TraceLog(LOG_INFO, "BROADCAST demo start seconds=%.0f", BROADCAST_DEMO_SECONDS);
+    }
+    /* A 45-second passage may contain no goal, and the replay is half of what this
+       video exists to show, so the demo asks for one at 20 s and 36 s if the match has
+       not given it one. That is a presentation choice about a recording, not a rule of
+       the game: it starts a replay, it does not change the match. */
+    {
+        static int asked;
+        double at = asked == 0 ? 20.0 : asked == 1 ? 36.0 : 1e9;
+        if (sinceStart >= at && !replayActive) {
+            replayStart();
+            TraceLog(LOG_INFO, "BROADCAST demo asks for replay %d at t=%.1f", asked + 1, sinceStart);
+            asked++;
+        }
+    }
+    if (frame % 120 == 0 && frame) {
+        TraceLog(LOG_INFO, "BROADCAST demo t=%.1f half=%d score=%d-%02d v %d-%02d cuts=%u",
+                 sinceStart, game.half, game.team_goals[0], game.team_points[0],
+                 game.team_goals[1], game.team_points[1], director.cuts);
+    }
+    if (sinceStart >= BROADCAST_DEMO_SECONDS) {
+        TraceLog(LOG_INFO, "BROADCAST demo end t=%.1f cuts=%u shown_cards=%u shown_restarts=%u shown_breaks=%u",
+                 sinceStart, director.cuts, lowerThird.shown, setPiece.shown, periodSeq.shown);
+        TraceLog(LOG_INFO, "BROADCAST demo fulltime=%d", fullTime);
+        CloseWindow();
+        exit(0);
     }
 }
 
@@ -7099,6 +7150,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--shot-lower") == 0 && i + 1 < argc) { lowerShotDir = argv[++i]; lowerShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-setpiece") == 0 && i + 1 < argc) { setPieceShotDir = argv[++i]; setPieceShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-breaks") == 0 && i + 1 < argc) { breakShotDir = argv[++i]; breakShotMode = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--broadcast-demo") == 0) { broadcastDemoMode = 1; skipIntro = 1; }
     }
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
@@ -7324,6 +7376,7 @@ int main(int argc, char **argv)
         if (lowerShotMode) shotScriptLower(frame, &state, &stateT, &introDemo);
         if (setPieceShotMode) shotScriptSetPiece(frame, &state, &stateT, &introDemo);
         if (breakShotMode) shotScriptBreaks(frame, &state, &stateT, &introDemo);
+        if (broadcastDemoMode) shotScriptBroadcastDemo(frame, (double)GetTime(), &state, &stateT, &introDemo);
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
