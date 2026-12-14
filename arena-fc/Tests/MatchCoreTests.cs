@@ -3715,6 +3715,18 @@ Section("#758 hair colour follows the complexion (owner, 13 Dec)");
     Check("#758 fair players keep the full range", Clubs.HairColorFor(0, 2) == "#b06b2c" && Clubs.HairColorFor(6, 2) != "#b06b2c");
 }
 
+Section("#758 the fouled player's reaction ends while the free kick is set up (owner, 14 Dec: he held his arms up)");
+{
+    var e = new MatchEngine(new MatchOptions { Seed = 9 });
+    var S = e.State;
+    var fouled = S.Players.First(q => q.Team == 0 && !q.IsKeeper);
+    fouled.Action = "foul"; fouled.ActionTimer = 1.1f;
+    S.Phase = Phase.FreeKick; S.RestartSide = 0; S.RestartPos = fouled.Pos; S.PhaseTimer = 4f;
+    for (int i = 0; i < 90; i++) e.Step(1f / 60f, PlayerCommand.None);         // 1.5 s of the stoppage
+    Check("#758 the fouled player stands normally again before the free kick (no held reaction pose)",
+          fouled.Action != "foul" && S.Phase == Phase.FreeKick, $"{fouled.Action} {fouled.ActionTimer:0.00} {S.Phase}");
+}
+
 Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers celebrated behind the goal line)");
 {
     foreach (var (name, from) in new[] { ("tap-in from behind the line", new Vector3(Mx.HalfLength + .6f, 0, 1.5f)),

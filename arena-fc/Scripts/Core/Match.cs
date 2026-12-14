@@ -1283,6 +1283,14 @@ public sealed partial class MatchEngine
         {
             p.AnimPhase += dt * (p.Action == "run" ? 8f : 2f);
             p.Vel *= .9f;
+            // owner, 14 Dec: after a free kick was given the fouled player stood holding his arms up - his reaction
+            // was kept through the stoppage with its clock stopped, so the clip's arms-up pose never ended.  It now
+            // runs out and he stands normally while the free kick is set up.
+            if (p.Action is "foul" or "fall" or "stumble" && p.ActionTimer > 0f)
+            {
+                p.ActionTimer = MathF.Max(0f, p.ActionTimer - dt);
+                if (p.ActionTimer <= 0f) { p.Action = "idle"; p.ActionTimer = 0f; }
+            }
         }
     }
 
