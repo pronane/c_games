@@ -116,6 +116,24 @@ def check_director_surface() -> None:
         print(f"  ok    {seen} prototypes, every parameter and return is Bc* or a primitive")
 
 
+def check_rules_physics_pure() -> None:
+    print("difficulty scales the CPU only - rules and physics never see it:")
+    token = re.compile(r"cpu_tune|GaaDifficultyTuning|gaa_difficulty_tuning|gaa_match_settings")
+    clean = True
+    for rel in (
+        "shared/gaa/gaa_kernel.c", "shared/gaa/gaa_kernel.h",
+        "shared/gaa/gaa_rules.h", "shared/gaa/gaa_common.c", "shared/gaa/gaa_common.h",
+        "shared/sports_core/ball_physics.c", "shared/sports_core/contest_impulse.c",
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+        m = token.search(text)
+        if m:
+            fail(f"{rel}: references difficulty identifier {m.group(0)!r}")
+            clean = False
+    if clean:
+        print("  ok    no rules or physics source references the difficulty tuning")
+
+
 def check_consumers() -> None:
     print("each game's director is fed from its own event stream:")
     for game, rel in (
@@ -148,6 +166,7 @@ def check_consumers() -> None:
 def main() -> int:
     check_shared_modules()
     check_director_surface()
+    check_rules_physics_pure()
     check_consumers()
     if failures:
         print(f"\n{len(failures)} rule-leakage failure(s).")

@@ -2,6 +2,7 @@
 #define HURLING_GAME_H
 
 #include "gaa_rules.h"
+#include "gaa_match_settings.h"
 #include "gaa_presentation.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
@@ -293,6 +294,10 @@ typedef struct GameState {
     float contest_time;
     /* CPU defender closing from behind: 0 not chosen, 1 dive in, 2 get in front. */
     int cpu_tackle_plan;
+    /* #825 difficulty: per-team CPU scaling (reaction, tackle commit, error,
+     * pressing budget, stamina drain). Identity = today's behaviour; rules and
+     * physics never read this. */
+    GaaDifficultyTuning cpu_tuning[2];
     /* #404/#310 rollback switch: 1 = shared/sports_core contracts, 0 = legacy inline path. */
     int use_shared_contracts;
     /* County/role attribute scaling (off in default unit tests, on in match mode). */
