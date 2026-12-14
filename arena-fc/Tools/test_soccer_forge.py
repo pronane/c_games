@@ -263,6 +263,11 @@ def main():
                              os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
         check("#758 Sprite Forge hair/skin checks pass on the shipped squad (coils, 3+ deep-skinned faces)", _r.returncode == 0,
               (_r.stdout + _r.stderr)[-400:])
+        # owner, 14 Dec: the short cuts are Sprite Forge hair shells - even, symmetric, off the face, no crack
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_hairshell.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+        check("#758 Sprite Forge hair-shell checks pass on the shipped squad (v4, v5, v14, v16 short cuts)", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
         _worst = max(_hi)
         _over = [n for v, n in _hi if v > .55]
         check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",

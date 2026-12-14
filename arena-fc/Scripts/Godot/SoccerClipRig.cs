@@ -1442,17 +1442,19 @@ public sealed partial class SoccerClipRig : Node3D
                 case "beard":
                     mat.Roughness = kind == "hair" ? .38f : .55f;
                     mat.MetallicSpecular = .5f;
-                    // owner, 14 Dec (GPU face clip): the close-cropped cuts grown on the scalp (Sprite Forge
-                    // SCALP_STYLES - many small cards at every angle) glittered with white sun glints.  Short hair is
-                    // matte; long groomed cards keep their sheen
-                    if (ScalpCropHair.Contains(layer)) { mat.Roughness = .72f; mat.MetallicSpecular = .25f; }
+                    // owner, 14 Dec (GPU face clip): close-cropped hair glittered with white sun glints.  Short hair is
+                    // matte; long groomed cards keep their sheen.  The crops are Sprite Forge hair shells now
+                    // (sforge.hairshell: one textured layer over the scalp - the cards read as ragged flakes)
+                    bool shell = IsShortHairShell(layer);
+                    if (shell) { mat.Roughness = .75f; mat.MetallicSpecular = .2f; }
                     // alpha-to-coverage strands: smooth with 4 MSAA samples (High, desktop GL - RenderProfile), and
                     // TAA on Ultra.  (Blending the cards instead lost the strands into a glossy helmet, #547.)
                     mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
                     mat.AlphaScissorThreshold = kind == "hair" ? .45f : .35f;
                     mat.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage;
                     mat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
-                    if (fp) { mat.AnisotropyEnabled = true; mat.Anisotropy = kind == "hair" ? .6f : .3f; }
+                    // anisotropic highlights run along the cards' strands; a shell's UV runs round the crown, so none
+                    if (fp && !shell) { mat.AnisotropyEnabled = true; mat.Anisotropy = kind == "hair" ? .6f : .3f; }
                     break;
                 case "eyes":
                     // owner, 13 Dec (face close-up: a staring, glowing look): the whites were drawn at full brightness
@@ -1460,9 +1462,11 @@ public sealed partial class SoccerClipRig : Node3D
                     // specular, so they glowed out of the face - grey-blue irises, white-hot sclera.  A real eye white
                     // sits in the lids' shadow: a neutral 0.78, brown irises left brown, one wet catch-light (clearcoat)
                     mat.AlbedoColor = new Color(EyeWhite, EyeWhite, EyeWhite);
-                    mat.Roughness = .12f;
-                    mat.MetallicSpecular = .5f;
-                    if (fp) { mat.ClearcoatEnabled = true; mat.Clearcoat = 1f; mat.ClearcoatRoughness = .02f; }
+                    // owner, 14 Dec (A40 faces): brown irises read blue-grey - a mirror coat reflected the sky over the
+                    // whole iris.  A dimmer, slightly soft coat keeps one catch-light and lets the iris colour through
+                    mat.Roughness = .25f;
+                    mat.MetallicSpecular = EyeSpecular;
+                    if (fp) { mat.ClearcoatEnabled = true; mat.Clearcoat = EyeClearcoat; mat.ClearcoatRoughness = .08f; }
                     break;
                 case "lashes":
                     mat.Roughness = .6f;
@@ -1487,20 +1491,25 @@ public sealed partial class SoccerClipRig : Node3D
     /// <summary>QA (--rigshot-identity v5_): every rig wears this identity (face and skin checks per identity).</summary>
     public static string? ForceIdentity;
 
-    /// <summary>Card materials of the close crops grown on the scalp (Sprite Forge haircards.SCALP_STYLES: v4 buzz,
-    /// v5 and v16 coils, v14 crop) - shaded matte.</summary>
-    public static readonly HashSet<string> ScalpCropHair = new() { "hair_cards_v4", "hair_cards_v5", "hair_cards_v14", "hair_cards_v16" };
+    /// <summary>A short cut drawn as a Sprite Forge hair shell (hair_shell_v4 buzz, _v5/_v16 coils, _v14 crop):
+    /// shaded matte, no anisotropy.</summary>
+    public static bool IsShortHairShell(string layer) => layer.StartsWith("hair_shell_");
+
+    /// <summary>Eye specular and clear-coat strength: a catch-light without mirroring the sky over the iris.</summary>
+    public const float EyeSpecular = .3f, EyeClearcoat = .35f;
 
     /// <summary>Eye-white brightness (albedo multiplier) - in the lids' shadow, not white-hot.</summary>
     public const float EyeWhite = .78f;
 
     /// <summary>(roughness multiplier, specular, subsurface strength) for a skin atlas of mean luminance
     /// <paramref name="lum"/>: fair skin (1, .21, .28) - the sky's reflection at .35 laid a white-grey film on fair
-    /// faces (A40 face check, 13 Dec); deep skin (lum .23) smoother and warmer (.78, .5, .42), blended in between.</summary>
+    /// faces (A40 face check, 13 Dec); deep skin (lum .23) a little smoother and warmer (.9, .38, .42), blended in between.</summary>
     public static (float roughMul, float spec, float sss) SkinToneShading(float lum)
     {
         float t = Mathf.SmoothStep(.5f, .25f, lum);      // 0 fair .. 1 deep
-        return (Mathf.Lerp(1f, .78f, t), Mathf.Lerp(.21f, .5f, t), Mathf.Lerp(.28f, .42f, t));
+        // deep end (owner, 14 Dec: deep skin read slightly plastic on the A40 - forehead and nose too glossy):
+        // roughness x.9 and specular .38, was x.78 / .5
+        return (Mathf.Lerp(1f, .9f, t), Mathf.Lerp(.21f, .38f, t), Mathf.Lerp(.28f, .42f, t));
     }
 
     private static readonly Dictionary<ulong, float> _atlasLum = new();

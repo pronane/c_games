@@ -97,7 +97,11 @@
   "skin_v15",
   "skin_v16",
   "hair_cards_v16",
-  "skin_v16"
+  "skin_v16",
+  "hair_shell_v14",
+  "hair_shell_v16",
+  "hair_shell_v4",
+  "hair_shell_v5"
  ],
  "look": "realistic",
  "variants": [
