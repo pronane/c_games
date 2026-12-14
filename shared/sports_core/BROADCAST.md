@@ -223,3 +223,20 @@ frame-time benchmark is where rendering cost belongs.
   a joystick mid-cut; the shots are fixed placements around the ball.
 - It says nothing about the commentary, the scorebug or the crowd. Those predate #705 and
   are the game's, not this presentation layer's.
+
+## Both sports, no shared rule leakage
+
+The layer presents sport words; it never invents them. Each game supplies its own vocabulary
+from its own rules, and the shared modules stay ignorant of both codes (this is the req-6
+contract of #695):
+
+- **Hurling / Gaelic football** (`shared/sports_core/set_piece.h`, `period_break.h`): the
+  ceremony carries no names — the game maps its own (`spTitleFor`: SP_PUCK_OUT→"KICK-OUT",
+  SP_65→"45"; gaelic draws its own KICK-OUT/45/FREE/SIDELINE/PENALTY/THROW-IN table and its
+  own cards line). Restart enums come from the game's rules header, not the presentation.
+- **Aussie rules** (`aussies_rules_3d`): the game's event stream carries its own words
+  (goal/behind/mark/free/rush/stoppage/quarterEnd/siren); `BroadcastDirector` maps them to
+  cards and cuts, the score bug shows the game's own interchange rotations
+  (`formatInterchange`), and the siren is presented by the game's clock rule: folded into
+  the score card when a score beats it, "THE FINAL SIREN" at full time. No shared module
+  knows what a behind is.
