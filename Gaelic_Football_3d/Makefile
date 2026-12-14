@@ -101,6 +101,9 @@ $(SIM_LIB): $(SIM_OBJS)
 
 sim-lib: $(SIM_LIB)
 
+team-spacing-probe: $(SIM_LIB)
+	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tools/team_spacing_probe.c $(SIM_LIB) -lm -o team_spacing_probe
+
 core-tests: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
 
@@ -172,6 +175,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_headless motion_headless.exe v2_*.png
+	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_headless motion_headless.exe team_spacing_probe team_spacing_probe.exe v2_*.png
 
-.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model clean
+.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean
