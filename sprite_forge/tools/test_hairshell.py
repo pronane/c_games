@@ -103,6 +103,21 @@ sm = HS.smooth_loop(notched)
 rr = np.linalg.norm(sm, axis=1)
 rec("hairline outline smoothed: notches gone, size kept", rr.std() < .01 and abs(rr.mean() - 1.03) < .05, (rr.std(), rr.mean()))
 
+# eyes (owner, 14 Dec: brown irises read blue-grey): the cornea shell samples one corner of the eye map; MakeHuman's
+# "brown" map had it lavender.  clear_cornea_patch blacks it out, keeps the iris, and is idempotent
+import io  # noqa: E402
+from PIL import Image  # noqa: E402
+from sforge import skinshade as SS  # noqa: E402
+eye = np.full((128, 128, 3), 180, np.uint8)
+eye[40:60, 40:60] = (90, 60, 40)                                   # a brown iris
+eye[115:125, 115:125] = (182, 195, 255)                            # the lavender cornea patch
+b = io.BytesIO(); Image.fromarray(eye).save(b, "PNG")
+fixed = SS.clear_cornea_patch(b.getvalue())
+fa = np.asarray(Image.open(io.BytesIO(fixed)).convert("RGB"))
+rec("eyes: the cornea patch is cleared to black, the iris kept", SS.cornea_patch_mean(fixed).max() < .01 and tuple(fa[50, 50]) == (90, 60, 40),
+    (SS.cornea_patch_mean(fixed), fa[50, 50]))
+rec("eyes: clearing is idempotent", SS.clear_cornea_patch(fixed) == fixed)
+
 # a game's squad GLB, when given
 glb = sys.argv[1] if len(sys.argv) > 1 else ""
 if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
@@ -113,6 +128,9 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     mats = {m["name"]: m for m in j["materials"]}
     imgs = LM.glb_images(glb)
     heads = LM.head_joints(glb)
+    eyemaps = {k: SS.cornea_patch_mean(v).max() for k, v in imgs.items() if k.startswith("eyes_")}
+    rec("shipped: every eye map's cornea patch is dark (a lavender one turned brown irises blue)",
+        eyemaps and max(eyemaps.values()) < .05, eyemaps)
     for v in ("v4", "v5", "v14", "v16"):
         p = read_parts(glb, v + "_")
         h = p.get("hair")
