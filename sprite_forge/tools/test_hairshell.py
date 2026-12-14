@@ -187,5 +187,15 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
             lods = [read_parts(glb, v + "_").get("hair_lod%d" % k) for k in (1, 2)]
             rec("shipped %s: LOD1 and LOD2 are shells too" % v, all(x is not None and x.material == "hair_shell_" + v for x in lods),
                 [None if x is None else x.material for x in lods])
+# the web tier keeps the shells with flat detail maps (web texture budget)
+web = sys.argv[2] if len(sys.argv) > 2 else ""
+if web and os.path.exists(web):
+    from sforge import lookmaps as LM
+    from PIL import Image
+    import io
+    wi = LM.glb_images(web)
+    maps = {k: Image.open(io.BytesIO(v)).size for k, v in wi.items() if k.startswith("hair_shell_") and k.endswith(("_normal", "_orm"))}
+    rec("web: the shells' normal/ORM maps are flat 4x4 (web texture budget)", maps and all(sz == (4, 4) for sz in maps.values()), maps)
+    rec("web: the shells' colour textures are there", any(k.startswith("hair_shell_") and not k.endswith(("_normal", "_orm")) for k in wi))
 print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)

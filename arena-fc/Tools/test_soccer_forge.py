@@ -265,7 +265,8 @@ def main():
               (_r.stdout + _r.stderr)[-400:])
         # owner, 14 Dec: the short cuts are Sprite Forge hair shells - even, symmetric, off the face, no crack
         _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_hairshell.py"),
-                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player_web.glb")], capture_output=True, text=True)
         check("#758 Sprite Forge hair-shell checks pass on the shipped squad (v4, v5, v14, v16 short cuts)", _r.returncode == 0,
               (_r.stdout + _r.stderr)[-400:])
         _worst = max(_hi)

@@ -11,6 +11,7 @@ face picker reads).  Re-running replaces the shell and its textures in place.
     python3 sprite_forge/tools/regrow_hair.py --glb GAME/Data/models/soccer_player.glb --all
     python3 sprite_forge/tools/regrow_hair.py --glb ... --prefix v14_ --cut french_crop_high_fade
     python3 sprite_forge/tools/regrow_hair.py --list                 # the catalogue
+    python3 sprite_forge/tools/regrow_hair.py --glb ... --all --web GAME/Data/models/soccer_player_web.glb
 
 Moved from the game's tools (owner, 14 Dec: feed every change back into Sprite Forge).
 """
@@ -126,6 +127,8 @@ def main(argv=None) -> int:
     g.add_argument("--list", action="store_true")
     ap.add_argument("--cut", choices=sorted(HC.CUTS), help="haircut recipe (default: the identity's assignment)")
     ap.add_argument("--seed", type=int, default=16)
+    ap.add_argument("--web", help="also re-split this web-tier GLB from --glb (lookbuild.web_split, 9 identities) "
+                                   "with the shells' detail maps flat (web texture budget)")
     a = ap.parse_args(argv)
     if a.list:
         for k, v in HC.CUTS.items():
@@ -140,6 +143,10 @@ def main(argv=None) -> int:
         todo = {a.prefix: a.cut or todo.get(a.prefix) or "crew_cut_taper"}
     for pre, name in sorted(todo.items()):
         regrow(a.glb, pre, a.cut or name, seed=a.seed)
+    if a.web:
+        from sforge import lookbuild as LB
+        LB.web_split(a.glb, a.web, web_identities=9)
+        HS.flatten_shell_maps(a.web)
     return 0
 
 

@@ -365,3 +365,25 @@ def coverage(part, rgba, cutoff=.45):
     for k, m in regions.items():
         out[k] = float((am[m] * area[m]).sum() / max(area[m].sum(), 1e-12))
     return out
+
+
+def flatten_shell_maps(glb, log=print):
+    """Web tier (#557 web texture budget; owner, 14 Dec approved +0.2 MB for the shells on web): every shell's normal
+    and ORM map becomes a 4x4 flat map (the shape and strand colour stay; the relief is a desktop close-up detail).
+    Idempotent.  Returns the image names flattened."""
+    from .lookmaps import glb_images
+    from .tailor import replace_parts
+    imgs = glb_images(glb)
+    names = [k for k in imgs if k.startswith("hair_shell_") and (k.endswith("_normal") or k.endswith("_orm"))]
+
+    def flat(name):
+        col = (128, 128, 255) if name.endswith("_normal") else (255, 242, 0)     # up normal / AO 1, rough .95
+        b = io.BytesIO()
+        Image.new("RGB", (4, 4), col).save(b, "PNG")
+        return b.getvalue()
+    todo = {k: flat(k) for k in names if Image.open(io.BytesIO(imgs[k])).size != (4, 4)}
+    if todo:
+        replace_parts(glb, glb, {}, image_filter=lambda i, im, raw: todo.get(im.get("name")))
+        log("flattened %d shell maps for the web tier" % len(todo))
+    return sorted(todo)
+
