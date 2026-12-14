@@ -88,8 +88,8 @@
       "frames": 8,
       "fps": 10.0,
       "duration_s": 1.0,
-      "root_motion": "in_place",
-      "root_displacement_m": 0.0,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 1.45,
       "root_trajectory": {
         "space": "facing_root_xz",
         "times_s": [
@@ -103,15 +103,46 @@
             "offsets_xz": [
               [
                 0.0,
-                0.0
+                0.29
               ],
               [
                 0.0,
-                0.0
+                0.58
               ],
               [
                 0.0,
-                0.0
+                0.87
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0,
+                0.29
+              ],
+              [
+                0.0,
+                0.58
+              ],
+              [
+                0.0,
+                0.87
               ]
             ],
             "facings_xz": [
@@ -163,8 +194,8 @@
       "frames": 8,
       "fps": 12.0,
       "duration_s": 1.0,
-      "root_motion": "in_place",
-      "root_displacement_m": 0.0,
+      "root_motion": "authored_planar",
+      "root_displacement_m": 2.8,
       "root_trajectory": {
         "space": "facing_root_xz",
         "times_s": [
@@ -178,15 +209,46 @@
             "offsets_xz": [
               [
                 0.0,
-                0.0
+                0.56
               ],
               [
                 0.0,
-                0.0
+                1.12
               ],
               [
                 0.0,
-                0.0
+                1.68
+              ]
+            ],
+            "facings_xz": [
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          },
+          {
+            "sample_u": 0.5,
+            "offsets_xz": [
+              [
+                0.0,
+                0.56
+              ],
+              [
+                0.0,
+                1.12
+              ],
+              [
+                0.0,
+                1.68
               ]
             ],
             "facings_xz": [
@@ -457,7 +519,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2,
+          0.8
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_stop.json",
@@ -2038,11 +2103,11 @@
       },
       "events": {
         "ball_contact_frac": -1.0,
-        "hit_start_frac": -1.0,
-        "hit_end_frac": -1.0,
+        "hit_start_frac": 0.2,
+        "hit_end_frac": 0.8,
         "footsteps_frac": []
       },
-      "seconds_until_contact": 1.5,
+      "seconds_until_contact": 0.16,
       "clip_path": "sprite_forge/motion_library/block.json",
       "clip_sha256": "e73962e46e7b0f94d13e447c7e2cfb739d8835617e5130f196ae2402aa0bf9d6",
       "meshy": null,
@@ -2143,7 +2208,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_juke_feint.json",
@@ -2360,7 +2428,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_spin.json",
@@ -2436,7 +2507,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/jump.json",
