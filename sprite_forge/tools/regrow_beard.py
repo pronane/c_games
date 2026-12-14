@@ -98,7 +98,8 @@ def regrow(glb, pre, name, seed=21, log=print):
     body2 = read_parts(glb, pre)["body"]
     faces = body2.F[FH.face_rows(body2, FH.face_joints(glb), eyes.V, b)]
     SC.clean_identity(glb, pre, faces, log=log,
-                      forehead_faces=body2.F[HS.forehead_faces(body2, LM.head_joints(glb), eyes.V)])
+                      forehead_faces=body2.F[HS.forehead_faces(body2, LM.head_joints(glb), eyes.V)],
+                      outer_faces=body2.F[HS.head_skin_faces(body2, LM.head_neck_joints(glb), eyes.V)])
 
 
 def bearded(glb):

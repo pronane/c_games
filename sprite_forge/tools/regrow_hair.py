@@ -141,7 +141,9 @@ def clean_under_cuts(glb, pre, cuts, log=print):
     # the cuts' own footprints and the whole scalp region round them (paint below a shorter new hairline shows too)
     faces = np.concatenate([body.F[HS.hairline_faces(body, heads, eyes.V, HC.cut(c))] for c in cuts]
                            + [body.F[HS.scalp_region_faces(body, heads, eyes.V)]])
-    return SC.clean_identity(glb, pre, faces, log=log, forehead_faces=body.F[HS.forehead_faces(body, heads, eyes.V)])
+    # and strong paint on the rest of the head and neck: the strip hair that hid it is gone (v1's ginger temples)
+    return SC.clean_identity(glb, pre, faces, log=log, forehead_faces=body.F[HS.forehead_faces(body, heads, eyes.V)],
+                             outer_faces=body.F[HS.head_skin_faces(body, LM.head_neck_joints(glb), eyes.V)])
 
 
 def main(argv=None) -> int:

@@ -20,6 +20,8 @@ from .skintone import lab_to_rgb, rgb_to_lab, uv_mask
 SHAVED = .93          # a shaved scalp / jaw is a touch darker than the face
 DETAIL = .35          # share of the original's fine detail kept on the cleaned skin
 FEATHER_PX = 3.0
+OUTER_DL = 18.0       # 'outer' mode (the rest of the head and neck): only paint this much darker than the face...
+OUTER_DC = 14.0       # ...or this far off its colour - natural shading at the nape and jaw stays (v4/v5: 5-10 L)
 
 
 def footprint(shape, body, faces, grow_px=4):
@@ -42,10 +44,12 @@ def skin_reference(lab, body):
     return s.mean(0), s.std(0)
 
 
-def painted_mask(rgb, body, foot, k=2.6, min_dl=11.0, min_dc=9.0, max_dhue=9.0, ref=None):
+def painted_mask(rgb, body, foot, k=2.6, min_dl=11.0, min_dc=9.0, max_dhue=9.0, ref=None, outer=False):
     """Pixels inside `foot` whose colour is not the face's skin: lightness off by more than max(min_dl, k*std),
     chroma (a*, b*) off by more than max(min_dc, k*std), or - for blond paint, close to fair skin in lightness and
-    distance - a hue more than max_dhue degrees from the skin's (v4: skin 62 deg, painted blond scalp 76 deg)."""
+    distance - a hue more than max_dhue degrees from the skin's (v4: skin 62 deg, painted blond scalp 76 deg).
+    outer=True (the rest of the head and neck, away from the hair): only strong paint - OUTER_DL darker or OUTER_DC
+    off in colour; never lighter (v1 ginger: 26-35 darker, 19 off; the natural nape and jaw shading: 5-10)."""
     lab = rgb_to_lab(rgb)
     mu, sd = skin_reference(lab, body)
     if ref is not None:
@@ -54,20 +58,22 @@ def painted_mask(rgb, body, foot, k=2.6, min_dl=11.0, min_dc=9.0, max_dhue=9.0, 
     dc = np.hypot(lab[..., 1] - mu[1], lab[..., 2] - mu[2])
     hue = np.degrees(np.arctan2(lab[..., 2], lab[..., 1]))
     dhue = np.abs((hue - np.degrees(np.arctan2(mu[2], mu[1])) + 180) % 360 - 180)
+    if outer:
+        return foot & (((lab[..., 0] - mu[0]) < -OUTER_DL) | (dc > OUTER_DC))
     chroma = np.hypot(lab[..., 1], lab[..., 2])
     off = (dl > max(min_dl, k * sd[0])) | (dc > max(min_dc, k * float(np.hypot(sd[1], sd[2])))) \
         | ((dhue > max_dhue) & (chroma > 15))
     return foot & off
 
 
-def painted_share(rgb, body, faces, forehead_faces=None):
+def painted_share(rgb, body, faces, forehead_faces=None, outer=False):
     """Share of the footprint of `faces` that is painted hair, judged against the face's own skin (the shipped-squad
     check: under and round generated hair it must be ~0)."""
     foot = footprint(rgb.shape, body, faces, grow_px=0)
     if not foot.any():
         return 0.0
     ref = face_target(rgb, body, forehead_faces) if forehead_faces is not None else None
-    return float(painted_mask(rgb, body, foot, ref=ref).sum() / foot.sum())
+    return float(painted_mask(rgb, body, foot, ref=ref, outer=outer).sum() / foot.sum())
 
 
 def face_target(rgb, body, forehead_faces):
@@ -84,25 +90,25 @@ def face_target(rgb, body, forehead_faces):
     return med if abs(med[0] - mu[0]) < 25 else mu
 
 
-def clean(rgb, body, faces, log=None, passes=3, target=.01, fill=None):
+def clean(rgb, body, faces, log=None, passes=3, target=.01, fill=None, outer=False):
     """(rgb cleaned, mask) - painted hair under `faces` replaced by the face's skin, repeated (up to `passes`) until
     under `target` of the footprint is left: large dark paint leaves residue at the feathered borders after one
     pass.  rgb: (H, W, 3) floats 0-1."""
-    out, mask = _clean_once(rgb, body, faces, log, fill)
+    out, mask = _clean_once(rgb, body, faces, log, fill, outer)
     total = mask.copy()
     foot = footprint(rgb.shape, body, faces, grow_px=0)
     for _ in range(passes - 1):
-        if not foot.any() or painted_mask(out, body, foot, ref=fill).sum() / foot.sum() < target:
+        if not foot.any() or painted_mask(out, body, foot, ref=fill, outer=outer).sum() / foot.sum() < target:
             break
-        out, m2 = _clean_once(out, body, faces, None, fill)
+        out, m2 = _clean_once(out, body, faces, None, fill, outer)
         total |= m2
     return out, total
 
 
-def _clean_once(rgb, body, faces, log=None, fill=None):
+def _clean_once(rgb, body, faces, log=None, fill=None, outer=False):
     from scipy.ndimage import gaussian_filter, binary_dilation
     foot = footprint(rgb.shape, body, faces)
-    mask = painted_mask(rgb, body, foot, ref=fill)
+    mask = painted_mask(rgb, body, foot, ref=fill, outer=outer)
     if not mask.any():
         return rgb, mask
     mask = binary_dilation(mask, iterations=2) & foot
@@ -122,8 +128,9 @@ def _clean_once(rgb, body, faces, log=None, fill=None):
     return res, mask
 
 
-def clean_identity(glb, pre, faces, log=print, forehead_faces=None):
-    """Clean painted hair under `faces` (rows of the identity's body.F) on identity `pre`'s skin atlas in `glb`.
+def clean_identity(glb, pre, faces, log=print, forehead_faces=None, outer_faces=None):
+    """Clean painted hair under `faces` (rows of the identity's body.F) on identity `pre`'s skin atlas in `glb`,
+    then strong paint anywhere under `outer_faces` (hairshell.head_skin_faces: the rest of the head and neck).
     The guard that stops a repeat (#758): the skin material must carry its stored tone before its atlas changes -
     if it has none, the tone is stored from the atlas as it is now, first.  Returns the share cleaned."""
     import io
@@ -151,7 +158,11 @@ def clean_identity(glb, pre, faces, log=print, forehead_faces=None):
     im = Image.open(io.BytesIO(imgs[name]))
     fmt = (im.format or "PNG").upper()
     rgb = np.asarray(im.convert("RGB"), np.float32) / 255
-    out, mask = clean(rgb, body, faces, fill=face_target(rgb, body, forehead_faces))
+    fill = face_target(rgb, body, forehead_faces)
+    out, mask = clean(rgb, body, faces, fill=fill)
+    if outer_faces is not None and len(outer_faces):
+        out, m2 = clean(out, body, outer_faces, fill=fill, outer=True)
+        mask = mask | m2
     if not mask.any():
         return 0.0
     b = io.BytesIO()

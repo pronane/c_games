@@ -460,6 +460,22 @@ def scalp_region_faces(body, head_joints, eyes_V, margin=.022, front_margin=.008
     return np.nonzero(sel)[0]
 
 
+def head_skin_faces(body, head_neck_joints, eyes_V):
+    """Rows of body.F for the whole head and neck except the eyes (lids, sockets), nose and lips: where old painted
+    hair can be once the cards that hid it go (owner, 14 Dec renders: v1's ginger temples and nape, v2's dark sides,
+    v14's painted sideburns - all outside the new hair's own footprint).  Brows are their own mesh, not the atlas.
+    sforge.scalpclean cleans it in its 'outer' mode (only strong paint: much darker or much more coloured)."""
+    ey, O = eye_frame(eyes_V)
+    dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
+    hn = np.isin(dom[body.F], list(head_neck_joints)).sum(1) >= 2
+    fc = body.V[body.F].mean(1)
+    rel = fc - O
+    y = fc[:, 1] - ey
+    az = np.abs(np.degrees(np.arctan2(rel[:, 0], rel[:, 2])))
+    features = ((az < 30) & (y > -.02) & (y < .012)) | ((az < 28) & (y > -.105) & (y <= -.02))
+    return np.nonzero(hn & ~features)[0]
+
+
 def forehead_faces(body, head_joints, eyes_V):
     """Rows of body.F on the forehead between the brows and the hairline (2.8-4.5 cm over the eyes, in front): the
     face's own skin colour for a cleaned scalp (sforge.scalpclean.face_target)."""

@@ -48,6 +48,20 @@ rec("blond painted hair is found (close to fair skin; told apart by hue)", m[25:
 rec("plain skin with natural variation is left alone", m[80:150, 20:150].mean() < .02, m[80:150, 20:150].mean())
 rec("nothing outside the footprint is touched", not m[:, 170:].any() and not m[170:, :].any())
 
+# 'outer' mode, the rest of the head and neck: strong paint only (owner, 14 Dec: v1's ginger temples and nape)
+lab2 = np.tile(skin_lab, (S, S, 1)) + rng.normal(0, [2.5, 1.2, 1.5], (S, S, 3))
+lab2[20:60, 20:60] = [38, 22, 40]                           # ginger paint (v1: ~30 darker, ~19 off in colour)
+lab2[20:60, 100:140] = [20, 4, 8]                           # dark paint (v2)
+lab2[100:140, 20:60] = skin_lab + [-8, 1, 1]                # natural shading at the nape / under the jaw
+lab2[100:140, 100:140] = skin_lab + [20, -3, -6]            # lighter skin (v14's pale nape)
+rgb2 = np.clip(lab_to_rgb(lab2), 0, 1).astype(np.float32)
+mo = SC.painted_mask(rgb2, body, np.ones((S, S), bool), ref=skin_lab, outer=True)
+rec("outer mode finds ginger paint", mo[25:55, 25:55].mean() > .95, mo[25:55, 25:55].mean())
+rec("outer mode finds dark paint", mo[25:55, 105:135].mean() > .95, mo[25:55, 105:135].mean())
+rec("outer mode leaves natural shading alone", mo[105:135, 25:55].mean() < .02, mo[105:135, 25:55].mean())
+rec("outer mode leaves lighter skin alone", mo[105:135, 105:135].mean() < .02, mo[105:135, 105:135].mean())
+rec("outer mode leaves plain skin alone", mo[170:250, 170:250].mean() < .01, mo[170:250, 170:250].mean())
+
 
 out, mask = SC.clean(rgb, body, body.F)          # the whole flat body is under the hair here
 # clean() over the whole flat body: both patches become skin, the plain skin keeps its look
@@ -98,5 +112,9 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         atlas = np.asarray(Image.open(io.BytesIO(imgs["skin_" + v])).convert("RGB"), np.float32) / 255
         share = SC.painted_share(atlas, body_v, np.concatenate(rows), forehead_faces=body_v.F[HS.forehead_faces(body_v, heads, eyes)])
         rec("shipped %s: no painted hair under or round its generated hair (%.1f%%)" % (v, 100 * share), share < .03, share)
+        # the rest of the head and neck: nothing hides old paint there now (owner, 14 Dec: v1's ginger temples)
+        rest = SC.painted_share(atlas, body_v, body_v.F[HS.head_skin_faces(body_v, LM.head_neck_joints(glb), eyes)],
+                                forehead_faces=body_v.F[HS.forehead_faces(body_v, heads, eyes)], outer=True)
+        rec("shipped %s: no strong painted hair anywhere on the head or neck (%.1f%%)" % (v, 100 * rest), rest < .02, rest)
 print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)
