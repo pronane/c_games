@@ -7,7 +7,10 @@ the head like shingles, combed along a flow field:
   short     from the crown outwards and down (hair_short01/02/04)
   afro      short curled clumps at random angles, lifted off the shell for volume (hair_afro01)
   ponytail  over the head towards the tie point, then down the tail (hair_ponytail01)
-  buzz      stubble flecks on the scalp of an identity without hair (v4, v5)
+  buzz      stubble flecks on the scalp of an identity without hair (v4)
+  coils     a short, tightly coiled crop (v5; owner, 13 Dec: the black player's buzz flecks read as a bald head with
+            a painted band): dense curled clumps over the whole scalp cap, on a scalp tinted to the hair colour
+            (scalp_tint) so the head reads as a full head of short hair at every distance, LOD2 included
 
 Every card is rooted on the identity's *own* shell (or scalp) where the shell's texture says there is hair, so
 the hairline and parting stay what they were; it takes the skin weights of the nearest shell vertex, so it moves
@@ -32,7 +35,9 @@ STYLE_OF = {"hair_short01": "short", "hair_short02": "short", "hair_short04": "s
             # AAA Meshy squad (#690): per-identity card materials keep their groomed style, so
             # identity_hair regenerates the same cut when the look step is re-run on the shipped GLB
             # (v0..v2, v7, v8 fall through to the "short" default).
-            "hair_cards_v3": "ponytail", "hair_cards_v4": "buzz", "hair_cards_v5": "buzz",
+            "hair_cards_v3": "ponytail", "hair_cards_v4": "buzz", "hair_cards_v5": "coils",
+            # #758 deep-skinned identities derived by a game's identity tool (v15 keeps v9's afro)
+            "hair_cards_v15": "afro", "hair_cards_v16": "coils",
             "hair_cards_v6": "afro"}
 ROWS = {"short": 0, "afro": 1, "ponytail": 2, "buzz": 3}
 COLS = 8
@@ -40,7 +45,10 @@ COLS = 8
 PLAN = {"short": dict(n=440, segs=3, length=.045, width=.020, lift=(.001, .004)),
         "afro": dict(n=700, segs=2, length=.026, width=.022, lift=(.002, .009)),
         "ponytail": dict(n=470, segs=3, length=.070, width=.022, lift=(.001, .003)),
-        "buzz": dict(n=1100, segs=1, length=.008, width=.010, lift=(.0012, .0016))}
+        "buzz": dict(n=1100, segs=1, length=.008, width=.010, lift=(.0012, .0016)),
+        # within the 3k-triangle budget: 1450 single-segment clumps, wide enough to overlap on the tinted scalp
+        "coils": dict(n=1450, segs=1, length=.016, width=.024, lift=(.0015, .005))}
+SCALP_STYLES = ("buzz", "coils")                  # grown on the scalp cap, not on a shell
 MAX_TRIS = 3000
 
 
@@ -106,7 +114,7 @@ def strand_atlas(size=1024, seed=7):
 
 def cell_uv(style, col):
     """(u0, v0, u1, v1) of a variant's cell; v0 is the root edge."""
-    r = ROWS[style]
+    r = ROWS[style if style in ROWS else "afro"]           # coils use the afro row's curled clumps
     return col / COLS, r / len(ROWS), (col + 1) / COLS, (r + 1) / len(ROWS)
 
 
@@ -173,7 +181,7 @@ def hair_colour(tex):
 # ------------------------------------------------------------------------------------------------ flow
 def flow_field(style, P, N, centre, tie=None, rng=None):
     """Unit tangent directions at points P (normals N) for a style."""
-    if style == "afro":
+    if style in ("afro", "coils"):
         a = rng.normal(size=P.shape)
         d = a
     elif style == "ponytail" and tie is not None:
@@ -301,7 +309,39 @@ def make_cards(style, surf: Surface, J, W, centre, root_ok=None, seed=0, n=None,
                 extras={"hair_style": style, "cards": int(len(roots))})
 
 
-def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_tris=1500):
+def painted_hair(body, atlas, faces, dark=.55):
+    """root_ok for scalp styles: a root is kept where the skin atlas has hair painted on (darker than `dark` x the
+    head's median skin), so the cards follow the identity's own hairline - the geometric scalp cap alone reached
+    down to the brows on some heads."""
+    lum = atlas[..., :3] @ np.array([.2126, .7152, .0722], np.float32)
+    H, W = lum.shape
+
+    def at(uv):
+        x = np.clip((uv[:, 0] % 1) * W, 0, W - 1).astype(int)
+        y = np.clip((uv[:, 1] % 1) * H, 0, H - 1).astype(int)
+        return lum[y, x]
+    ref = float(np.median(at(body.UV[body.F].mean(1))))           # the body's skin, not the (painted) scalp
+
+    def ok(p, face, bary):
+        uv = (body.UV[faces[face]] * bary[:, :, None]).sum(1)
+        return at(uv) < dark * ref
+    return ok
+
+
+def painted_share(body, atlas, faces, dark=.55):
+    """Share of the scalp cap's faces with hair painted on the atlas (UV centre darker than `dark` x the body's skin)."""
+    lum = atlas[..., :3] @ np.array([.2126, .7152, .0722], np.float32)
+    H, W = lum.shape
+    def at(uv):
+        x = np.clip((uv[:, 0] % 1) * W, 0, W - 1).astype(int)
+        y = np.clip((uv[:, 1] % 1) * H, 0, H - 1).astype(int)
+        return lum[y, x]
+    v = at(body.UV[faces].mean(1))
+    ref = float(np.median(at(body.UV[body.F].mean(1))))           # the body's skin
+    return float((v < dark * ref).mean()) if len(v) else 0.0
+
+
+def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_tris=1500, skin_atlas=None):
     """{'hair': cards, 'hairinner': simplified base shell (or absent for buzz)}, the style and the hair colour
     for one identity's parts (tailor.read_parts) and the GLB's images ({name: bytes})."""
     body = parts["body"]
@@ -315,10 +355,27 @@ def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_
     # every bit of skin the hair can reach - head, neck, the top of the back and shoulders (a ponytail lies there)
     headf = body.F[body.V[body.F].mean(1)[:, 1] > centre[1] - .30]
     skin = Surface(body.V, headf, centre, n_samples=30000, seed=seed + 1)
-    if style == "buzz":
+    if style in SCALP_STYLES:
         F = scalp_cap(body, head_joints, centre)
         surf = Surface(body.V, F, centre, seed=seed)
-        out["hair"] = make_cards("buzz", surf, body.J, body.W, centre, seed=seed, skin=skin)
+        # coils follow the hair painted on the skin atlas when it is given (its own hairline)
+        # coils follow the hair painted on the skin atlas when there is some (its own hairline); a scalp with none
+        # painted takes the whole cap (and the caller tints it, scalp_tint)
+        use_paint = style == "coils" and skin_atlas is not None and painted_share(body, skin_atlas, F) > .1
+        root_ok = painted_hair(body, skin_atlas, F) if use_paint else None
+        eyes = parts.get("eyes")
+        if style == "coils" and root_ok is None:
+            root_ok = lambda p, face, bary: np.ones(len(p), bool)  # noqa: E731
+        if style == "coils" and eyes is not None:
+            # the brows are painted dark too: nothing grows in front of the head below 3 cm over the eyes
+            e = eyes.V
+            brow_y, front_z, half_x = e[:, 1].max() + .03, e[:, 2].min() - .02, np.abs(e[:, 0]).max() + .01
+            painted = root_ok
+
+            def root_ok(p, face, bary, painted=painted):
+                brow = (p[:, 1] < brow_y) & (p[:, 2] > front_z) & (np.abs(p[:, 0]) < half_x)
+                return painted(p, face, bary) & ~brow
+        out["hair"] = make_cards(style, surf, body.J, body.W, centre, root_ok=root_ok, seed=seed, skin=skin)
         colour = np.array([.8, .8, .8])          # grey like the shells: the game tints hair per player (HairColor)
     else:
         tex = _texture_alpha(images.get(shell.image or shell.material) if images else None)
@@ -343,6 +400,28 @@ def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_
             b = simplify(inner, ratio) if ratio < 1 else inner
             out["hairinner"] = Part("hairinner", b.V, b.N, b.UV, b.J, b.W, b.F, material=inner.material, image=inner.image)
     return out, style, colour
+
+
+def scalp_tint(albedo, body, cap_faces, colour, strength=.85, feather_px=None):
+    """Albedo (H, W, 3 floats 0-1) with the scalp under short hair coloured towards `colour`: the cap's faces drawn
+    into a mask in the body's UV space, feathered so the hairline is soft, and dilated a few pixels past UV seams.
+    Real short hair hides the scalp - without this the gaps between cards show bare skin and the head reads bald."""
+    from PIL import ImageFilter
+    H, W = albedo.shape[:2]
+    ss = 2
+    m = Image.new("L", (W * ss, H * ss), 0)
+    d = ImageDraw.Draw(m)
+    uv = body.UV
+    for f in cap_faces:
+        pts = [(float(uv[k, 0]) * W * ss, float(uv[k, 1]) * H * ss) for k in f]
+        d.polygon(pts, fill=255)
+    m = m.resize((W, H), Image.BOX)
+    m = m.filter(ImageFilter.MaxFilter(5))                                   # past the UV seams
+    fp = feather_px or max(2, W // 256)
+    m = m.filter(ImageFilter.GaussianBlur(fp))
+    a = (np.asarray(m, np.float32) / 255.0)[:, :, None] * strength
+    c = np.asarray(colour, np.float32)[None, None, :3]
+    return albedo * (1 - a) + c * a, a[:, :, 0]
 
 
 def card_material(name, colour, image_name="hair_cards"):

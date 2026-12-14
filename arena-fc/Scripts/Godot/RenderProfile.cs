@@ -261,6 +261,12 @@ public static class RenderProfile
     public static float? KitVibrance, KitRim, KitNormalFar, KitAlbedo;
     /// <summary>--qa-skin-knee K,S: skin atlases brighter than luminance K are scaled by S (faded in from K - .1)</summary>
     public static (float Knee, float Slope)? SkinKnee;
+    /// <summary>--qa-ssao X: SSAO intensity scale (0 = off); --qa-ssil 0: no SSIL; --qa-sss 0: no skin subsurface
+    /// (#758 face QA: which part of the Forward+ stack turns a pale face brown and ashy)</summary>
+    public static float? SsaoScale;
+    public static bool NoSsil, NoSss;
+    /// <summary>--qa-skin-spec X: skin specular multiplier (sky reflections on skin read as a grey film)</summary>
+    public static float? SkinSpecScale;
     public static (float Knee, float Slope) SkinCompression => SkinKnee ?? SkinLook;
     /// <summary>Kit look on Forward+ (#734 / #735), tuned on the GPU against eFootball 27; QA overrides win.</summary>
     /// A40, 6 Dec: rim 0.3 lifted the pitch edge score .827 -> .837 (bright silhouette pixels); vibrance barely moves
@@ -273,7 +279,11 @@ public static class RenderProfile
     public static readonly (float Vibrance, float Rim, float NormalFar, float Albedo) KitLook = (1.15f, .15f, 1f, .65f);
     /// Skin atlases brighter than the knee are scaled by the second value (a scale keeps fair players' differences;
     /// eFootball's fair skin 103, FC 25's 110, ours 186 before #753). Brown and black skin stay as they are. Forward+.
-    public static readonly (float Knee, float Slope) SkinLook = (.55f, .55f);
+    /// 13 Dec (owner: "the black player ... does not look natural" - he was our palest identity): at .55 the scale,
+    /// under AgX and a .9 grade, turned fair faces grey-brown and ashy on the GPU.  A40 face check of every identity
+    /// (skin scale x AO x SSIL x subsurface x specular): only the scale mattered; .85 with fair skin's specular at
+    /// .6 (SkinToneShading) gives warm, natural fair faces without the chalk of no scale at all.
+    public static readonly (float Knee, float Slope) SkinLook = (.55f, .85f);
 
     public static void ApplyKit(ShaderMaterial m)
     {
@@ -342,6 +352,7 @@ public static class RenderProfile
         env.SsaoPower = 1.5f;
         env.SsaoDetail = .6f;
         env.SsaoLightAffect = .15f;
+        if (SsaoScale is float ss) { env.SsaoIntensity *= ss; env.SsaoEnabled = ss > 0f; }
         env.GlowEnabled = true;
         // GPU run 5 Dec: at exposure 2.2 a red shirt or white sock in sunlight passed the 1.1
         // threshold and glowed (a halo round kits and boots in close-ups).  By day only real
@@ -357,6 +368,7 @@ public static class RenderProfile
             env.SsilEnabled = true;            // grass-green bounce on legs, kit colour on the turf
             env.SsilIntensity = .8f;
             env.SsilRadius = 4f;
+            if (NoSsil) env.SsilEnabled = false;
             env.SsrEnabled = true;             // wet pitch, boots, LED boards
             env.SsrMaxSteps = 48;
             env.SsrFadeIn = .2f;

@@ -29,6 +29,7 @@ public partial class Boot : Node3D
     private int _touchShot = -1;
     private Camera3D? _touchCam;
     private int _playerShot = -1;
+    private bool _shotLogged;
     private bool _playerShotFace;
     private float _playerCamOrbit, _playerCamOrbitTarget;
     /// <summary>Whether the face shot's last frame had a clear line to the face (QA, #758).</summary>
@@ -109,6 +110,10 @@ public partial class Boot : Node3D
         RenderProfile.KitRim = F(Value("--qa-kit-rim"));
         RenderProfile.KitNormalFar = F(Value("--qa-kit-nrm"));
         RenderProfile.KitAlbedo = F(Value("--qa-kit-alb"));
+        if (F(Value("--qa-ssao")) is float ssao) RenderProfile.SsaoScale = ssao;
+        if (Value("--qa-ssil") == "0") RenderProfile.NoSsil = true;
+        if (Value("--qa-sss") == "0") RenderProfile.NoSss = true;
+        if (F(Value("--qa-skin-spec")) is float sspec) RenderProfile.SkinSpecScale = sspec;
         if (Value("--qa-skin-knee")?.Split(',') is [var kn, var sl] && F(kn) is float skinK && F(sl) is float skinS) RenderProfile.SkinKnee = (skinK, skinS);
         if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
             RenderProfile.GrassOverride = new Color(gr, gg, gb);
@@ -143,6 +148,7 @@ public partial class Boot : Node3D
             });
             RenderProfile.ApplyEnvironment(env, "day", sun);
             var spec = new CharacterSpec { KitPrimary = "#d7263d", KitSecondary = "#ffffff", ShortsColor = "#14213d" };
+            if (Value("--rigshot-identity") is string rid) SoccerClipRig.ForceIdentity = rid;   // face QA per identity (#758)
             if (Has("--rigshot-club"))
             {
                 var squad = Clubs.CreateRoster(ArgInt("--rigshot-club", 0), 11);
@@ -331,6 +337,7 @@ public partial class Boot : Node3D
         if (_playerCam != null && _view != null && _view.Rigs.Length > 0)
         {
             int k = Math.Min(_playerShot, _view.Rigs.Length - 1);
+            if (!_shotLogged) { _shotLogged = true; GD.Print($"PLAYER_SHOT {k} {_view.Engine.State.Players[k].Spec.Name} #{_view.Engine.State.Players[k].Spec.Number}"); }
             var r = _view.Rigs[k];
             float h = _view.Engine.State.Players[k].Spec.Height;
             var f = new Vector3(Mathf.Sin(r.GlobalRotation.Y), 0, Mathf.Cos(r.GlobalRotation.Y));
