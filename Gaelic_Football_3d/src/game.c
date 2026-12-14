@@ -2410,7 +2410,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                         }
                         if (roll > miss_at) {
                             separate_contact_pair(carrier_mut, who, GAME_PLAYER_MIN_SEP, 0.45f);
-                            return;    /* tackle missed */
+                            goto position_off_ball; /* missed: possession and play continue */
                         }
                         swung = 1;
                     }
@@ -2467,6 +2467,7 @@ static void update_cpu_players(GameState *game, float delta_time)
         game->team_tackle_plan[0] = game->team_tackle_plan[1] = 0;
     }
 
+position_off_ball:
     if (!game->ai_support && !game->tactical_ai && game->ball_team == 1 && game->ball_player >= 0) {
         static const int support_players[3] = {7, 8, 12};
         int support;
