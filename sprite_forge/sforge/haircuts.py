@@ -33,7 +33,7 @@ CUTS = {
     # one guard all over, the nape and round the ears tapered
     "buzz_low_taper": dict(texture="straight", top_len=.006, top_thick=.0016, side_thick=.0012,
                            fade="low", skin=False, fringe=0.0, fringe_style="none", line_up=False,
-                           coverage=.6, blond_ok=True),
+                           coverage=1.0, blond_ok=True),     # opaque: gaps showed the painted scalp (blond on v4)
     # the most worn footballer cut: short textured crop, clean mid fade, short fringe just over the hairline
     "textured_crop_mid_fade": dict(texture="straight", top_len=.04, top_thick=.009, side_thick=.003,
                                    fade="mid", skin=True, fringe=.012, fringe_style="textured", line_up=False,

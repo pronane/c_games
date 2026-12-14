@@ -245,7 +245,7 @@ def _edge(c):
     if c.get("line_up"):
         return .0022, .0010, 2.0
     if c.get("fringe_style") == "textured":
-        return .005, .0045, 5.0
+        return .004, .0022, 2.5          # GPU check 14 Dec: 4.5 mm at 5 texels cut the fringe into big notches
     if c.get("fringe_style") == "blunt":
         return .003, .0012, 3.0
     return FADE, JITTER, 2.5
@@ -320,13 +320,17 @@ def shell_texture(c, part, dist=None, seed=0, size=SIZE, maps=False):
     jit = np.clip(jit, -2 * rag, 2 * rag)                         # ragged, never a stray tuft a centimetre out
     edge = _smoothstep(0, 1, (field + jit) / soft)
     # density: the fade x the hairline; where it is below full, strands drop out and the skin shows through
-    density = np.clip(edge * fd_f, 0, 1)
-    if c["coverage"] >= 1:
-        keep = _smoothstep(1 - density - .12, 1 - density + .12, strand) * _smoothstep(0, .15, density)
-        alpha = np.where(density > .985, 1.0, keep)
-        grey = grey * (.45 + .55 * strand)                        # gaps between strands are shadow, not scalp
-    else:
-        alpha = np.clip(strand * c["coverage"] * 1.6, 0, 1) * density
+    density = np.clip(edge * fd_f * c["coverage"], 0, 1)
+    # thinning is a fine stipple at texel scale (stubble), not whole strands dropping out: the GPU check (14 Dec)
+    # showed strand-sized drop-outs as black flakes on skin in the fades and the buzz
+    stip = gaussian_filter(rng.random((size, size)).astype(np.float32), .6)
+    stip = (stip - stip.min()) / max(float(np.ptp(stip)), 1e-6)
+    stip = np.argsort(np.argsort(stip.ravel())).reshape(size, size).astype(np.float32) / (size * size)   # uniform 0..1
+    # dots on skin read darker than their share (half the texels dark already looks like hair): squaring spreads the
+    # visible gradient over the fade's whole height instead of the bottom centimetre
+    keep = (stip < density * density).astype(np.float32) * _smoothstep(0, .08, density)
+    alpha = np.where(density > .985, 1.0, keep)
+    grey = grey * (.45 + .55 * strand)                            # gaps between strands are shadow, not scalp
     grey = grey * (.75 + .25 * fd_f)                              # the fade's short hair reads darker, thinner
     rgb = np.clip(grey * .9, 0, 1)
     rgba = (np.dstack([rgb, rgb, rgb, np.clip(alpha, 0, 1)]) * 255 + .5).astype(np.uint8)
