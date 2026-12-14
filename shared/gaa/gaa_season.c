@@ -161,6 +161,7 @@ void gaa_season_init(GaaSeasonState *s, int sport, int user_county, unsigned int
     s->user_county = ((user_county % GAA_TEAM_COUNT) + GAA_TEAM_COUNT) % GAA_TEAM_COUNT;
     s->active_mode = GAA_SEASON_CHAMPIONSHIP;
     s->rng = seed ? seed : 202607u;
+    gaa_match_settings_default(&s->match_settings);
     for (int c = 0; c < GAA_TEAM_COUNT; c++) {
         for (int j = 0; j < GAA_TEAM_SIZE; j++) {
             GaaScorerStat *st = &s->scorers[c * GAA_TEAM_SIZE + j];
@@ -503,6 +504,12 @@ int gaa_season_save_text(const GaaSeasonState *s, char *buf, size_t cap)
     EMIT("gaa_season_v1=1\n");
     EMIT("sport=%d\nuser_county=%d\nactive_mode=%d\nrng=%u\n",
          s->sport, s->user_county, (int)s->active_mode, s->rng);
+    EMIT("match_settings=%d,%u,%d,%d,%d,%d,%d,%d,%d\n",
+         s->match_settings.version, s->match_settings.seed,
+         (int)s->match_settings.difficulty, (int)s->match_settings.assists,
+         s->match_settings.match_minutes, s->match_settings.wind,
+         s->match_settings.referee_strictness, s->match_settings.camera_preset,
+         s->match_settings.hook_block_assist);
     EMIT("league_round=%d\nleague_champion=%d\n", s->league_round, s->league_champion);
     EMIT("champ_round=%d\nchamp_eliminated=%d\nprov_champion=%d\nchamp_champion=%d\n",
          s->champ_round, s->champ_eliminated, s->prov_champion, s->champ_champion);
@@ -561,6 +568,18 @@ int gaa_season_load_text(GaaSeasonState *s, const char *text)
         else if (sscanf(line, "user_county=%d", &a) == 1) tmp.user_county = ((a % GAA_TEAM_COUNT) + GAA_TEAM_COUNT) % GAA_TEAM_COUNT;
         else if (sscanf(line, "active_mode=%d", &a) == 1) tmp.active_mode = a ? GAA_SEASON_CHAMPIONSHIP : GAA_SEASON_LEAGUE;
         else if (sscanf(line, "rng=%u", &u) == 1) tmp.rng = u ? u : 1u;
+        else if (sscanf(line, "match_settings=%d,%u,%d,%d,%d,%d,%d,%d,%d",
+                        &a, &u, &b, &c, &d, &e, &f, &g, &h) == 9) {
+            tmp.match_settings.version = a;
+            tmp.match_settings.seed = u;
+            if (b >= 0 && b < GAA_DIFFICULTY_COUNT) tmp.match_settings.difficulty = (GaaDifficulty)b;
+            if (c >= 0 && c < GAA_ASSISTS_COUNT) tmp.match_settings.assists = (GaaAssistProfile)c;
+            tmp.match_settings.match_minutes = d;
+            tmp.match_settings.wind = e ? 1 : 0;
+            tmp.match_settings.referee_strictness = f;
+            tmp.match_settings.camera_preset = g;
+            tmp.match_settings.hook_block_assist = h ? 1 : 0;
+        }
         else if (sscanf(line, "league_round=%d", &a) == 1) tmp.league_round = a;
         else if (sscanf(line, "league_champion=%d", &a) == 1) tmp.league_champion = a;
         else if (sscanf(line, "champ_round=%d", &a) == 1) tmp.champ_round = a;
