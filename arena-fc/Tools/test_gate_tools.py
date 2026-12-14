@@ -101,6 +101,12 @@ def main():
     code, out = run([gb, "compare", "--base", fbase, "--head", write(d, "gf95.json", faces(95, 17.4, 6.9))])
     expect("graphics: desktop GPU texture memory over 1536 MB is caught", code, out, True,
            ["player texture GPU memory, desktop (MB) budget", "value=1653"])
+    # web texture memory (owner, 14 Dec): up to +5% per change, never past 64 MB
+    wb = write(d, "gw0.json", {"model_web": {"texture_gpu_mb": 6.8}})
+    code, out = run([gb, "compare", "--base", wb, "--head", write(d, "gw1.json", {"model_web": {"texture_gpu_mb": 7.0}})])
+    expect("graphics: web texture memory +3% (hair shells) passes", code, out, False)
+    code, out = run([gb, "compare", "--base", wb, "--head", write(d, "gw2.json", {"model_web": {"texture_gpu_mb": 7.6}})])
+    expect("graphics: web texture memory +12% is caught", code, out, True, ["texture GPU memory, web"])
     code, out = run([gb, "compare", "--base", fbase, "--head", write(d, "gf160.json", faces(160, 9.0, 6.9))])
     expect("graphics: desktop player file over 1024 MB is caught", code, out, True,
            ["desktop player file without animation (MB) budget", "value=1104"])

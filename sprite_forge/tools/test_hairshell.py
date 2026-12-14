@@ -58,53 +58,87 @@ def sphere_head(R=.1, centre=(0, 1.65, 0), nlat=24, nlon=36):
 
 body, eyes = sphere_head()
 heads = {0}
-for style in ("crop", "coils", "buzz"):
-    shell, dist = HS.shell_part(body, heads, eyes, style, material="hair_shell_t")
-    ey, O = HS.eye_frame(eyes)
+from sforge import haircuts as HC  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+from scipy.ndimage import binary_dilation  # noqa: E402
+ey, O = HS.eye_frame(eyes)
+for name in HC.CUTS:
+    c = HC.cut(name)
+    shell, dist = HS.shell_part(body, heads, eyes, name, material="hair_shell_t")
     # 1. no crack: the seam's two copies stay together after the lift
-    rep = weld(body.V[np.unique(body.F[HS.hairline_faces(body, heads, eyes)])])
+    rep = weld(body.V[np.unique(body.F[HS.hairline_faces(body, heads, eyes, c)])])
     gap = np.linalg.norm(shell.V - shell.V[rep], axis=1).max()
-    rec("%s: the lifted shell has no crack down the back seam (copies %.2f mm apart)" % (style, gap * 1e3), gap < 1e-6, gap)
-    # 2. lifted off the skin by the style's lift, everywhere
+    rec("%s: no crack down the back seam (copies %.2f mm apart)" % (name, gap * 1e3), gap < 1e-6, gap)
+    # 2. no bowl (owner, 14 Dec): no step at the hairline, fuller on top than at the sides, never off the cut's range
     r = np.linalg.norm(shell.V - np.array([0, 1.65, 0]), axis=1) - .1
-    rec("%s: shell sits %.1f mm off the skin, all round" % (style, HS.STYLES[style]["lift"] * 1e3),
-        np.all(r > HS.STYLES[style]["lift"] * .7) and np.all(r < HS.STYLES[style]["lift"] * 1.3), (r.min(), r.max()))
-    # 3. nothing over the face: in front of the head, no hair below the forehead line
+    at_edge = r[dist < 1e-6]
+    top = r[shell.N[:, 1] > .9]
+    side = r[(np.abs(shell.N[:, 1]) < .3) & (dist > .025)]
+    rec("%s: no step at the hairline (lift there %.1f mm)" % (name, at_edge.max() * 1e3), at_edge.max() <= .001, at_edge.max())
+    rec("%s: lift between the hairline's and the top's (%.1f..%.1f mm)" % (name, r.min() * 1e3, r.max() * 1e3),
+        r.min() > 0 and r.max() <= c["top_thick"] * 1.05, (r.min(), r.max()))
+    if c["top_thick"] >= 2 * c["side_thick"]:
+        rec("%s: fuller on top than at the sides (%.1f vs %.1f mm), not one even cap" % (name, top.mean() * 1e3, side.mean() * 1e3),
+            len(top) and len(side) and top.mean() > 1.6 * side.mean(), (top.mean(), side.mean() if len(side) else None))
+    # 3. nothing over the face: in front of the head no hair below the face floor (a fringe may come down to it)
     front = shell.V[(shell.V[:, 2] - O[2] > .07)]
-    rec("%s: no hair on the brows or face (front vertices at least 4 cm over the eyes)" % style,
-        len(front) == 0 or front[:, 1].min() > ey + .04, None if not len(front) else front[:, 1].min() - ey)
+    floor = HS._face_floor(c)
+    rec("%s: no hair on the brows or face (front at least %.1f cm over the eyes)" % (name, floor * 100),
+        len(front) == 0 or front[:, 1].min() > ey + floor - .002, None if not len(front) else front[:, 1].min() - ey)
     # 4. one hairline: a single outline (the seam is not an edge)
     loops = boundary_loops(weld(shell.V)[shell.F])
-    rec("%s: one hairline, the back seam is not an edge" % style, len(loops) == 1, [len(l) for l in loops])
-    # 5. even and symmetric coverage, nothing outside the hairline
-    rgba = HS.shell_texture(style, shell, seed=3, size=512)
+    rec("%s: one hairline, the back seam is not an edge" % name, len(loops) == 1, [len(l) for l in loops])
+    # 5. coverage: symmetric, full on top for a full cut, nothing outside the hairline
+    rgba = HS.shell_texture(name, shell, seed=3, size=512)
     cov = HS.coverage(shell, rgba)
-    lo = {"buzz": .45, "crop": .6, "coils": .65}[style]
-    rec("%s: covered all round (front, back, sides, top >= %.2f)" % (style, lo), min(cov.values()) >= lo, cov)
-    rec("%s: left and right within 0.06 of each other (the cards left one side bald)" % style,
-        abs(cov["left"] - cov["right"]) <= .06, cov)
+    tol = .06 if c["coverage"] >= 1 else .08            # a see-through buzz scatters a little more on a coarse head
+    rec("%s: left and right within %.2f of each other (the cards left one side bald)" % (name, tol),
+        abs(cov["left"] - cov["right"]) <= tol, cov)
+    rec("%s: the top is covered (>= %.2f)" % (name, .95 if c["coverage"] >= 1 else .6),
+        cov["top"] >= (.95 if c["coverage"] >= 1 else .6), cov)
     a = rgba[..., 3]
-    from PIL import Image, ImageDraw
     mk = Image.new("L", (512, 512), 0)
     ImageDraw.Draw(mk).polygon([(u * 512, v * 512) for u, v in shell.extras["hairline_uv"]], fill=255)
     inside = np.asarray(mk) > 127
-    from scipy.ndimage import binary_dilation
     near = binary_dilation(inside, iterations=int(3 * HS.JITTER / (shell.extras["m_per_uv"] / 512)) + 2)
-    rec("%s: no strands outside the hairline (a few mm of ragged edge at most)" % style, int((a[~near] > 0).sum()) == 0,
+    rec("%s: no strands outside the hairline (a few mm of ragged edge at most)" % name, int((a[~near] > 0).sum()) == 0,
         int((a[~near] > 0).sum()))
-    if HS.STYLES[style]["solid"]:
-        from scipy.ndimage import binary_erosion
-        core = binary_erosion(inside, iterations=int(2 * HS.FADE / (shell.extras["m_per_uv"] / 512)) + 2)
-        rec("%s: opaque inside the hairline (strands in colour, no alpha holes to flicker or show scalp)" % style,
-            core.any() and (a[core] >= 250).mean() > .99, float((a[core] >= 250).mean()) if core.any() else None)
-    rgba2, nrm, orm = HS.shell_texture(style, shell, seed=3, size=256, maps=True)
-    rec("%s: normal and ORM maps come with the colour (strand relief, occluded gaps)" % style,
+    # 6. the fade: a skin fade leaves the low sides thinner than the top; a full cut is opaque on top
+    S = shell.V
+    low_side = (np.abs(S[:, 0]) > .07) & (S[:, 1] < ey + .0)
+    if c["fade"] != "none" and c["skin"] and low_side.any():
+        uvp = np.clip((shell.UV[low_side] * 512).astype(int), 0, 511)
+        uvt = np.clip((shell.UV[shell.N[:, 1] > .9] * 512).astype(int), 0, 511)
+        lo_a = (a[uvp[:, 1], uvp[:, 0]] > 114).mean()
+        hi_a = (a[uvt[:, 1], uvt[:, 0]] > 114).mean()
+        rec("%s: the %s skin fade thins the low sides (%.2f) below the top (%.2f)" % (name, c["fade"], lo_a, hi_a),
+            lo_a < hi_a - .2, (lo_a, hi_a))
+    if c["coverage"] >= 1:
+        uvt = np.clip((shell.UV[shell.N[:, 1] > .8] * 512).astype(int), 0, 511)
+        rec("%s: opaque on top (strands in colour, no alpha holes to flicker)" % name,
+            (a[uvt[:, 1], uvt[:, 0]] >= 250).mean() > .97, (a[uvt[:, 1], uvt[:, 0]] >= 250).mean())
+    rgba2, nrm, orm = HS.shell_texture(name, shell, seed=3, size=256, maps=True)
+    rec("%s: normal and ORM maps come with the colour (strand relief, occluded gaps)" % name,
         nrm.shape == (256, 256, 3) and orm.shape == (256, 256, 3) and nrm[..., 2].min() > 127 and nrm[..., :2].std() > 2,
         (nrm[..., :2].std(),))
 
-# hairline: high at the forehead, low at the nape, over the ear at the side
-h = HS.hairline_height(np.array([0.0, 90.0, 180.0]))
-rec("hairline: forehead > side > nape", h[0] > h[1] > h[2] and h[0] > .04 and h[2] < -.05, h)
+# fringes come down onto the forehead; others stay up
+fr = HS.hairline_height(np.array([0.0]), HC.cut("french_crop_high_fade"))[0]
+no = HS.hairline_height(np.array([0.0]), HC.cut("crew_cut_taper"))[0]
+rec("a fringe brings the front hairline down (%.1f vs %.1f cm over the eyes), never onto the brows" % (fr * 100, no * 100),
+    fr < no - .01 and fr + 0 >= HS._face_floor(HC.cut("french_crop_high_fade")) - .01, (fr, no))
+# the fade heights follow barbers' convention: low (above the ear) < mid (brow level) < high (temples)
+rec("fade heights: low < mid < high", HC.FADE_TOP["low"] < HC.FADE_TOP["mid"] < HC.FADE_TOP["high"], HC.FADE_TOP)
+# every recipe is complete
+need = {"texture", "top_len", "top_thick", "side_thick", "fade", "skin", "fringe", "fringe_style", "line_up", "coverage"}
+rec("every haircut recipe is complete", all(need <= set(v) for v in HC.CUTS.values()),
+    {k: sorted(need - set(v)) for k, v in HC.CUTS.items() if not need <= set(v)})
+rec("the squad's short cuts are in the catalogue", all(v in HC.CUTS for v in HC.IDENTITY_CUTS.values()), HC.IDENTITY_CUTS)
+
+# hairline: high at the forehead, a sideburn in front of the ear, over the ear, low at the nape (no bowl)
+h = HS.hairline_height(np.array([0.0, 76.0, 92.0, 180.0]))
+rec("hairline: forehead > over the ear > sideburn, and the nape lowest at the back",
+    h[0] > h[2] > h[1] and h[3] < -.05 and h[0] > .04, h)
 # the smoothed outline keeps its size (no shrink of more than 5%) and loses the 1 cm notches
 t = np.linspace(0, 2 * np.pi, 96, endpoint=False)
 notched = np.c_[np.cos(t), np.sin(t)] * (1 + .06 * (np.arange(96) % 2))[:, None]
@@ -139,16 +173,29 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
             e = p["eyes"].V
             ey, O = HS.eye_frame(e)
             front = h.V[h.V[:, 2] - O[2] > .07]
-            rec("shipped %s: no hair on the brows or face" % v, len(front) == 0 or front[:, 1].min() > ey + .04)
+            ex = mats["hair_shell_" + v].get("extras", {})
+            rec("shipped %s: no hair on the brows or face" % v,
+                len(front) == 0 or front[:, 1].min() > ey + HS._face_floor(HC.cut(ex.get("hair_cut", "crew_cut_taper"))) - .002)
+            rec("shipped %s: wears its catalogue cut (%s)" % (v, HC.IDENTITY_CUTS.get(v)), ex.get("hair_cut") == HC.IDENTITY_CUTS.get(v), ex)
             from PIL import Image
             import io
             rgba = np.asarray(Image.open(io.BytesIO(imgs["hair_shell_" + v])).convert("RGBA"))
-            shell, _ = HS.shell_part(p["body"], heads, e, mats["hair_shell_" + v]["extras"]["hair_style"])
+            shell, _ = HS.shell_part(p["body"], heads, e, ex.get("hair_cut", "crew_cut_taper"))
             cov = HS.coverage(shell, rgba)
             rec("shipped %s: even cover, left/right within 0.06, every side >= 0.45" % v,
                 min(cov.values()) >= .45 and abs(cov["left"] - cov["right"]) <= .06, cov)
             lods = [read_parts(glb, v + "_").get("hair_lod%d" % k) for k in (1, 2)]
             rec("shipped %s: LOD1 and LOD2 are shells too" % v, all(x is not None and x.material == "hair_shell_" + v for x in lods),
                 [None if x is None else x.material for x in lods])
+# the web tier keeps the shells with flat detail maps (web texture budget)
+web = sys.argv[2] if len(sys.argv) > 2 else ""
+if web and os.path.exists(web):
+    from sforge import lookmaps as LM
+    from PIL import Image
+    import io
+    wi = LM.glb_images(web)
+    maps = {k: Image.open(io.BytesIO(v)).size for k, v in wi.items() if k.startswith("hair_shell_") and k.endswith(("_normal", "_orm"))}
+    rec("web: the shells' normal/ORM maps are flat 4x4 (web texture budget)", maps and all(sz == (4, 4) for sz in maps.values()), maps)
+    rec("web: the shells' colour textures are there", any(k.startswith("hair_shell_") and not k.endswith(("_normal", "_orm")) for k in wi))
 print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)
