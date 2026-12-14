@@ -38,6 +38,7 @@ jobs:
           python3 shared/arena_motion/tests/test_budget_audit.py
           python3 shared/arena_motion/budget_audit.py
           python3 shared/sports_core/tests/audit_side_checks.py
+          python3 shared/sports_core/tests/check_no_rule_leakage.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

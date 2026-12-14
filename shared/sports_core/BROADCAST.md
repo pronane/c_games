@@ -240,3 +240,13 @@ contract of #695):
   (`formatInterchange`), and the siren is presented by the game's clock rule: folded into
   the score card when a score beats it, "THE FINAL SIREN" at full time. No shared module
   knows what a behind is.
+
+This contract is machine-checked, not just documented:
+`tests/check_no_rule_leakage.py` (run from the repo root, in `make test` for both C games
+and in CI) proves the shared presentation modules include only each other and the C
+standard library, that `broadcast_director`'s public surface takes only policy state,
+neutral events and time, and that each game's director is fed from its own event stream;
+`tests/broadcast_director_tests.c` runs one passage of play through two sports'
+vocabularies and asserts the shared policy makes identical decisions from both; and
+`aussies_rules_3d/tests/presentationIsolation.spec.ts` proves the aussie director imports
+no simulation engine. If a future change leaks a rule into the shared layer, these fail.
