@@ -33,7 +33,9 @@ from sforge.lookbuild import patch_glb  # noqa: E402
 from sforge.tailor import read_parts, replace_parts  # noqa: E402
 
 TINT = (.06, .045, .035)          # the scalp under a crop: near-black brown (the shell itself is tinted per player)
-TINT_STRENGTH = {"buzz": 0.0, "crop": .6, "coils": .75}   # a buzz shows its own scalp (v4 is blond)
+# no scalp tint (14 Dec): crop and coils shells are opaque inside the hairline, and a tint changed the skin atlas the
+# game reads each face's tone from (the face picker moved players onto other faces).  A buzz shows its own scalp.
+TINT_STRENGTH = {"buzz": 0.0, "crop": 0.0, "coils": 0.0}
 
 
 def scalp_identities(glb):
@@ -65,7 +67,7 @@ def regrow(glb, pre, style, seed=16, log=print):
     tag = pre.rstrip("_")
     mat_name, img_name = "hair_shell_" + tag, "hair_shell_" + tag
     shell, _ = HS.shell_part(body, heads, eyes.V, style, material=mat_name)
-    rgba = HS.shell_texture(style, shell, seed=seed)
+    rgba, nrm, orm = HS.shell_texture(style, shell, seed=seed, maps=True)
     cov = HS.coverage(shell, rgba)
     log("%s: %s shell, %d tris, coverage %s" % (pre, style, len(shell.F), {k: round(v, 2) for k, v in cov.items()}))
     lods = SL.lod_parts({"hair": shell})
@@ -88,15 +90,37 @@ def regrow(glb, pre, style, seed=16, log=print):
         tinted[skin_name] = b.getvalue()
         log("%s: scalp tinted over %.1f%% of the atlas" % (skin_name, 100 * float((mask > .1).mean())))
     materials = {mat_name: {"color": [.8, .8, .8], "roughness": .75, "image": img_name, "alpha": "MASK", "cutoff": .45}}
-    images = {img_name: (HS.png_bytes(rgba), "image/png")}
+    from PIL import Image as _I
+
+    def _jpg(a, size=None, q=90):
+        im = _I.fromarray(a)
+        if size:
+            im = im.resize((size, size), _I.LANCZOS)
+        b = io.BytesIO(); im.save(b, "JPEG", quality=q); return b.getvalue()
+    # colour keeps its alpha (PNG); the normal map as a fine JPEG, the near-flat ORM at half size (file size, #557)
+    images = {img_name: (HS.png_bytes(rgba), "image/png"), img_name + "_normal": (_jpg(nrm, q=92), "image/jpeg"),
+              img_name + "_orm": (_jpg(orm, size=512), "image/jpeg")}
 
     def swap(i, im, raw):
         return tinted.get(im.get("name"))
     replace_parts(glb, glb, {pre: add}, materials=materials, images=images, image_filter=swap if tinted else None)
 
     def mark(jj):
+        # the shell's normal and ORM maps (the images replace_parts added): textures and the material's slots
+        ix = {im.get("name"): k for k, im in enumerate(jj.get("images", []))}
+        texs = jj.setdefault("textures", [])
+
+        def tex(name):
+            for k, t in enumerate(texs):
+                if t.get("source") == ix[name]:
+                    return k
+            texs.append({"source": ix[name], "sampler": 0})
+            return len(texs) - 1
         for m in jj["materials"]:
             if m["name"] == mat_name:
+                m["normalTexture"] = {"index": tex(img_name + "_normal")}
+                m.setdefault("pbrMetallicRoughness", {})["metallicRoughnessTexture"] = {"index": tex(img_name + "_orm")}
+                m["occlusionTexture"] = {"index": tex(img_name + "_orm")}
                 m.setdefault("extras", {}).update({"alpha_to_coverage": True, "hair_shell": True, "hair_style": style,
                                                    "sprite_forge": "hairshell", "issue": 758})
             if m["name"] == skin_name and tinted:

@@ -25,13 +25,17 @@ from PIL import Image
 from .tailor import Part, boundary_loops, weld
 
 # lift off the skin (m), strand length (texels at 1024), strokes, opacity, curl
-STYLES = {"buzz": dict(lift=.0009, length=(4, 8), strokes=70000, opacity=.55, curl=0.0, width=1.0),
-          "crop": dict(lift=.0014, length=(10, 22), strokes=90000, opacity=.75, curl=0.0, width=1.2),
-          "coils": dict(lift=.0022, length=(5, 9), strokes=110000, opacity=.85, curl=1.0, width=1.4)}
+# solid: the shell is opaque inside its hairline - strands are drawn in colour (darker gaps between them), not as
+# alpha holes, so nothing flickers at a distance and no scalp tint is needed under it (a tint changed the skin atlas the
+# game reads a face's tone from).  A buzz cut shows its scalp: alpha holes.
+STYLES = {"buzz": dict(lift=.0009, length=(4, 8), strokes=70000, opacity=.55, curl=0.0, width=1.0, solid=False),
+          "crop": dict(lift=.0014, length=(10, 22), strokes=90000, opacity=1.0, curl=0.0, width=1.2, solid=True),
+          "coils": dict(lift=.0022, length=(5, 9), strokes=110000, opacity=1.0, curl=1.0, width=1.4, solid=True)}
 SIZE = 1024
 FADE = .006                      # m: hairline fade width
 JITTER = .004                    # m: how ragged the hairline is
 THETA_MAX = np.radians(150.0)    # UV disc radius: polar angle from the crown
+NORMAL_STRENGTH = 3.0            # strand relief in the normal map
 
 
 def eye_frame(eyes_V):
@@ -139,9 +143,11 @@ def _splat(acc, x, y, w):
         np.add.at(acc, (yi, xi), w * ww)
 
 
-def shell_texture(style, part, dist=None, seed=0, size=SIZE):
+def shell_texture(style, part, dist=None, seed=0, size=SIZE, maps=False):
     """RGBA uint8 (size, size, 4): grey strands (root darker, tips lighter) in the shell's crown UV, alpha = coverage
-    faded over FADE metres inside a hairline made ragged by JITTER."""
+    faded over FADE metres inside a hairline made ragged by JITTER.  maps=True -> (rgba, normal RGB, ORM RGB): the
+    strands' relief as a tangent-space normal map (light catches each strand, the gaps shade) and an ORM with the gaps
+    occluded - a shell lit flat read as a painted cap."""
     pl = STYLES[style]
     rng = np.random.default_rng(seed)
     cov = np.zeros((size, size), np.float32)
@@ -167,9 +173,13 @@ def shell_texture(style, part, dist=None, seed=0, size=SIZE):
         _splat(cov, x, y, w)
         _splat(lum, x, y, w * shade * (.7 + .3 * t))            # root darker than the tip
     grey = np.where(cov > 1e-6, lum / np.maximum(cov, 1e-6), .8)
-    alpha = 1 - np.exp(-cov * 2.2)                                # overlapping strands saturate to full coverage
-    alpha *= pl["opacity"] / max(float(np.percentile(alpha, 50)), 1e-3)
-    alpha = np.clip(alpha, 0, 1)
+    dense = 1 - np.exp(-cov * 2.2)                                # overlapping strands saturate to full coverage
+    if pl["solid"]:
+        # gaps between strands are shadow, not scalp: darker, opaque
+        grey = grey * (.45 + .55 * np.clip(dense / max(float(np.percentile(dense, 50)), 1e-3), 0, 1))
+        alpha = np.ones_like(dense)
+    else:
+        alpha = np.clip(dense * pl["opacity"] / max(float(np.percentile(dense, 50)), 1e-3), 0, 1)
     # the hairline: each texel's distance to the shell's outline in UV (metres along the meridians), made ragged
     from scipy.ndimage import distance_transform_edt, gaussian_filter
     from PIL import ImageDraw
@@ -189,7 +199,16 @@ def shell_texture(style, part, dist=None, seed=0, size=SIZE):
     alpha *= fade
     rgb = np.clip(grey * .9, 0, 1)
     out = np.dstack([rgb, rgb, rgb, alpha])
-    return (out * 255 + .5).astype(np.uint8)
+    rgba = (out * 255 + .5).astype(np.uint8)
+    if not maps:
+        return rgba
+    from .skinshade import height_to_normal
+    h = gaussian_filter(np.clip(dense / max(float(np.percentile(dense, 90)), 1e-3), 0, 1), .8)
+    nrm = height_to_normal(h, strength=NORMAL_STRENGTH)
+    nrm_u8 = ((nrm * .5 + .5) * 255 + .5).astype(np.uint8)
+    ao = .55 + .45 * h                                             # the gaps between strands are occluded
+    orm = np.dstack([ao, np.full_like(h, .95), np.zeros_like(h)])  # roughness ~1 x the game's matte value
+    return rgba, nrm_u8, (np.clip(orm, 0, 1) * 255 + .5).astype(np.uint8)
 
 
 def png_bytes(rgba):

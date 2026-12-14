@@ -92,6 +92,15 @@ for style in ("crop", "coils", "buzz"):
     near = binary_dilation(inside, iterations=int(3 * HS.JITTER / (shell.extras["m_per_uv"] / 512)) + 2)
     rec("%s: no strands outside the hairline (a few mm of ragged edge at most)" % style, int((a[~near] > 0).sum()) == 0,
         int((a[~near] > 0).sum()))
+    if HS.STYLES[style]["solid"]:
+        from scipy.ndimage import binary_erosion
+        core = binary_erosion(inside, iterations=int(2 * HS.FADE / (shell.extras["m_per_uv"] / 512)) + 2)
+        rec("%s: opaque inside the hairline (strands in colour, no alpha holes to flicker or show scalp)" % style,
+            core.any() and (a[core] >= 250).mean() > .99, float((a[core] >= 250).mean()) if core.any() else None)
+    rgba2, nrm, orm = HS.shell_texture(style, shell, seed=3, size=256, maps=True)
+    rec("%s: normal and ORM maps come with the colour (strand relief, occluded gaps)" % style,
+        nrm.shape == (256, 256, 3) and orm.shape == (256, 256, 3) and nrm[..., 2].min() > 127 and nrm[..., :2].std() > 2,
+        (nrm[..., :2].std(),))
 
 # hairline: high at the forehead, low at the nape, over the ear at the side
 h = HS.hairline_height(np.array([0.0, 90.0, 180.0]))
@@ -121,6 +130,11 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         m = mats.get("hair_shell_" + v, {})
         rec("shipped %s: shell material is alpha-tested with its own texture" % v,
             m.get("alphaMode") == "MASK" and "hair_shell_" + v in imgs and m.get("extras", {}).get("hair_shell"), m)
+        rec("shipped %s: shell has its normal and ORM maps" % v,
+            "normalTexture" in m and "metallicRoughnessTexture" in m.get("pbrMetallicRoughness", {}), m)
+        sk = mats.get("skin_" + v, {}).get("extras", {}).get("scalp_tint", {})
+        rec("shipped %s: the shell left the skin atlas alone (a tint moved the face picker's tone reading)" % v,
+            not (isinstance(sk, dict) and str(sk.get("sprite_forge", "")).startswith("hairshell")), sk)
         if h is not None and h.material == "hair_shell_" + v:
             e = p["eyes"].V
             ey, O = HS.eye_frame(e)
