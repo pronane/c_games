@@ -1,0 +1,70 @@
+{
+  "asset": "afl_player.glb",
+  "size_mb": 45.47,
+  "nodes": 265,
+  "meshes": 203,
+  "materials": 59,
+  "images": 41,
+  "skins": 1,
+  "joints": 52,
+  "clips": 49,
+  "variants": ["v0","v1","v2","v3","v4","v5","v6","v7","v8"],
+  "pipeline": "aussies_rules_3d/tools/build_aaa_players.py --sport afl",
+  "tool_versions": {
+    "sprite_forge": "9.0.0",
+    "skinlod": "11.38",
+    "python": "3.11.2",
+    "pillow": "13.0.0"
+  },
+  "sources": [
+    {
+      "component": "body_template",
+      "source": "Gaelic_Football_3d/assets/source/makehuman_template.glb",
+      "upstream": "MakeHuman 1.3.x community mesh (14517 verts, 26754 tris full)",
+      "license": "CC0 on exported mesh (MakeHuman AGPL app, assets CC0 per export exception)",
+      "redistribution": "yes",
+      "notes": "load_full_body_faces() restores 26754-tri full body; restore_full_body() welds chest/collarbone/shoulder/neck quads"
+    },
+    {
+      "component": "skin_albedo_2k",
+      "source": "Gaelic_Football_3d/assets/source/young_lightskinned_male_diffuse.png",
+      "upstream": "MakeHuman community skin + Meshy AI 2K synthesis (sprite_forge/library_owned/src/meshy/textures/skin/)",
+      "license": "CC0 (base) + LicenseRef-Owned-Meshy (synthesized layers)",
+      "redistribution": "yes",
+      "notes": "2K pores/veins/creases + facial micro-normal + ORM, eliminates washed-out chalk skin and v7/v8 face glitches"
+    },
+    {
+      "component": "kit_textures",
+      "source": "sprite_forge/library_owned/src/meshy/textures/{jersey,shorts,socks}/",
+      "upstream": "Meshy AI Text-to-Texture (paid plan, owner-held rights)",
+      "license": "LicenseRef-Owned-Meshy",
+      "redistribution": "yes",
+      "notes": "Procedural PBR via sforge.lookmaps / photoscan (seeded, tileable, band-limited); no real club logos that require licence — fictional guernseys via src/render/guernsey.ts"
+    },
+    {
+      "component": "boots",
+      "source": "sprite_forge/library_owned/src/meshy/props/boot",
+      "upstream": "Meshy AI Text-to-3D (paid plan)",
+      "license": "LicenseRef-Owned-Meshy",
+      "redistribution": "yes",
+      "notes": "Real 3D laced studded football boots, PBR"
+    },
+    {
+      "component": "hair",
+      "source": "sforge.haircards",
+      "upstream": "Sprite Forge haircards.py — dense multi-layer strand cards + LOD0/1/2",
+      "license": "Project-owned (MIT-style via repo LICENSE)",
+      "redistribution": "yes"
+    },
+    {
+      "component": "garments",
+      "source": "sforge.tailor",
+      "upstream": "Tailored sleeveless AFL guernsey / fitted shorts / ribbed socks (rolled collar/hem lips, hidden body cull)",
+      "license": "Project-owned",
+      "redistribution": "yes"
+    }
+  ],
+  "provenance_verified": "2026-12-13",
+  "branch": "arena/137e2d3e-c-games at 9b0769fe (PR #877 merged)",
+  "license_summary": "CC0 + owned synthetic assets; fictional likenesses only; redistributable in repo and builds (see repo LICENSE + afl_owned_motion_sources.json)"
+}
