@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 /* #705: the direction policy is a decision table, so it is tested as one - which
  * event earns which shot, when a cut is refused, and when a cut may interrupt. */
@@ -197,6 +198,74 @@ static void test_a_long_run_keeps_its_bookkeeping(void)
     printf("director run: %u events, %u cuts, %u refused\n", eventCount, d.cuts, d.refused);
 }
 
+/* #695 requirement 6 in test form: both sports drive the same policy from
+ * shared event data. Two vocabularies - one hurling, one aussie rules - map
+ * their own words onto BcEventKind exactly as each game's mapping does, and the
+ * same passage of play earns the same cuts from both. The director never sees
+ * the words; it sees only the shared events they map to. */
+typedef struct {
+    const char *word;
+    BcEventKind ev;
+} Vocabulary;
+
+static BcEventKind lookup(const Vocabulary *v, const char *word)
+{
+    for (; v->word != NULL; ++v)
+        if (strcmp(v->word, word) == 0) return v->ev;
+    return BC_EVENT_NONE;
+}
+
+static void test_two_sports_one_policy(void)
+{
+    static const Vocabulary hurling[] = {
+        { "high catch", BC_EVENT_CONTEST },
+        { "point",      BC_EVENT_SCORE },
+        { "puck out",   BC_EVENT_SET_PIECE },
+        { "wide",       BC_EVENT_WIDE },
+        { "goal",       BC_EVENT_GOAL },
+        { "save",       BC_EVENT_SAVE },
+        { "black card", BC_EVENT_CARD },
+        { NULL, BC_EVENT_NONE },
+    };
+    static const Vocabulary aussie[] = {
+        { "mark",         BC_EVENT_CONTEST },
+        { "behind",       BC_EVENT_SCORE },
+        { "ball-up",      BC_EVENT_SET_PIECE },
+        { "rush",         BC_EVENT_WIDE },
+        { "goal",         BC_EVENT_GOAL },
+        { "saved behind", BC_EVENT_SAVE },
+        { "report",       BC_EVENT_CARD },
+        { NULL, BC_EVENT_NONE },
+    };
+    /* The same passage of play, once in each sport's words. */
+    static const char *hurling_passage[] = {
+        "high catch", "point", "puck out", "wide", "goal", "save", "black card",
+    };
+    static const char *aussie_passage[] = {
+        "mark", "behind", "ball-up", "rush", "goal", "saved behind", "report",
+    };
+
+    BcDirector h = fresh();
+    BcDirector a = fresh();
+    const int n = (int)(sizeof hurling_passage / sizeof hurling_passage[0]);
+    for (int i = 0; i < n; ++i) {
+        BcEventKind hev = lookup(hurling, hurling_passage[i]);
+        BcEventKind aev = lookup(aussie, aussie_passage[i]);
+        /* The words differ; the shared events they map to do not. */
+        assert(hev == aev && hev != BC_EVENT_NONE);
+        /* Identical passage time between events, identical camera ownership. */
+        bc_director_update(&h, BC_EVENT_NONE, 5.0f, 1);
+        bc_director_update(&a, BC_EVENT_NONE, 5.0f, 1);
+        BcShot hs = bc_director_update(&h, hev, 0.0f, 1);
+        BcShot as = bc_director_update(&a, aev, 0.0f, 1);
+        assert(hs == as);
+        assert(h.cuts == a.cuts && h.refused == a.refused);
+        assert(fabsf(h.hold - a.hold) < 1e-5f);
+    }
+    assert(h.cuts > 0);
+    printf("two sports, one policy: %u cuts from %d shared events\n", h.cuts, n);
+}
+
 int main(void)
 {
     test_events_map_to_shots();
@@ -208,6 +277,7 @@ int main(void)
     test_nothing_cuts_while_the_game_owns_the_camera();
     test_time_only_moves_forward();
     test_a_long_run_keeps_its_bookkeeping();
+    test_two_sports_one_policy();
     puts("Broadcast director tests passed.");
     return 0;
 }
