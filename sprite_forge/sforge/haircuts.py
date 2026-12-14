@@ -63,6 +63,9 @@ CUTS = {
 
 # the squad's short cuts (identity -> cut); the old shell styles map onto a cut each
 IDENTITY_CUTS = {"v4": "buzz_low_taper", "v5": "curly_taper", "v14": "textured_crop_mid_fade", "v16": "waves_low_fade"}
+# a second cut per short-haired face, so players sharing a face need not share a haircut (owner, 14 Dec); the game
+# picks one of the two per player (Core HairCut.UseAlternate)
+IDENTITY_ALT_CUTS = {"v4": "french_crop_high_fade", "v5": "temple_fade", "v14": "crew_cut_taper", "v16": "curly_taper"}
 STYLE_CUT = {"buzz": "buzz_low_taper", "crop": "textured_crop_mid_fade", "coils": "curly_taper"}
 
 

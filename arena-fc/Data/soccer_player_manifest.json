@@ -101,7 +101,15 @@
   "hair_shell_v14",
   "hair_shell_v16",
   "hair_shell_v4",
-  "hair_shell_v5"
+  "hair_shell_v5",
+  "hair_shell_v14_alt",
+  "hair_shell_v16_alt",
+  "hair_shell_v4_alt",
+  "hair_shell_v5_alt",
+  "beard_v14",
+  "beard_v1",
+  "beard_v2",
+  "beard_v5"
  ],
  "look": "realistic",
  "variants": [
@@ -13803,6 +13811,10 @@
     1
    ],
    "hair": [
+    1,
+    0
+   ],
+   "hairalt": [
     1,
     0
    ],

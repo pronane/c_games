@@ -243,12 +243,12 @@ def _edge(c):
     """(hairline softness, raggedness, raggedness scale in texels) - a line-up is crisp; a textured fringe is cut
     into pieces; a blunt fringe is straight."""
     if c.get("line_up"):
-        return .0022, .0010, 2.0
+        return .0022, .0008, 2.0
     if c.get("fringe_style") == "textured":
-        return .004, .0022, 2.5          # GPU check 14 Dec: 4.5 mm at 5 texels cut the fringe into big notches
+        return .0045, .0015, 2.0         # GPU checks 14 Dec: coarser raggedness cut the fringe into notches
     if c.get("fringe_style") == "blunt":
-        return .003, .0012, 3.0
-    return FADE, JITTER, 2.5
+        return .003, .0010, 3.0
+    return FADE, .0022, 2.0              # owner, 14 Dec: the buzz's front hairline was choppy
 
 
 def shell_texture(c, part, dist=None, seed=0, size=SIZE, maps=False):
@@ -321,15 +321,12 @@ def shell_texture(c, part, dist=None, seed=0, size=SIZE, maps=False):
     edge = _smoothstep(0, 1, (field + jit) / soft)
     # density: the fade x the hairline; where it is below full, strands drop out and the skin shows through
     density = np.clip(edge * fd_f * c["coverage"], 0, 1)
-    # thinning is a fine stipple at texel scale (stubble), not whole strands dropping out: the GPU check (14 Dec)
-    # showed strand-sized drop-outs as black flakes on skin in the fades and the buzz
-    stip = gaussian_filter(rng.random((size, size)).astype(np.float32), .6)
-    stip = (stip - stip.min()) / max(float(np.ptp(stip)), 1e-6)
-    stip = np.argsort(np.argsort(stip.ravel())).reshape(size, size).astype(np.float32) / (size * size)   # uniform 0..1
-    # dots on skin read darker than their share (half the texels dark already looks like hair): squaring spreads the
-    # visible gradient over the fade's whole height instead of the bottom centimetre
-    keep = (stip < density * density).astype(np.float32) * _smoothstep(0, .08, density)
-    alpha = np.where(density > .985, 1.0, keep)
+    # the shell is drawn blended over a depth pre-pass (the game): solid hair stays solid; where it thins - the fade,
+    # the hairline - alpha falls smoothly with a fine stubble grain, so a fade is a gradient of short hair, not specks
+    # or a hard band (owner, 14 Dec: "choppy" hairline, abrupt fade on the A40)
+    grain = gaussian_filter((rng.random((size, size)) < .5).astype(np.float32), .5)
+    soft_a = np.clip(density ** 1.3 * (.55 + .45 * grain), 0, 1)
+    alpha = np.where(density > .985, 1.0, soft_a)
     grey = grey * (.45 + .55 * strand)                            # gaps between strands are shadow, not scalp
     grey = grey * (.75 + .25 * fd_f)                              # the fade's short hair reads darker, thinner
     rgb = np.clip(grey * .9, 0, 1)
@@ -378,7 +375,8 @@ def flatten_shell_maps(glb, log=print):
     from .lookmaps import glb_images
     from .tailor import replace_parts
     imgs = glb_images(glb)
-    names = [k for k in imgs if k.startswith("hair_shell_") and (k.endswith("_normal") or k.endswith("_orm"))]
+    names = [k for k in imgs if (k.startswith("hair_shell_") or (k.startswith("beard_") and k != "beard_shell"))
+             and (k.endswith("_normal") or k.endswith("_orm"))]
 
     def flat(name):
         col = (128, 128, 255) if name.endswith("_normal") else (255, 242, 0)     # up normal / AO 1, rough .95
@@ -390,4 +388,40 @@ def flatten_shell_maps(glb, log=print):
         replace_parts(glb, glb, {}, image_filter=lambda i, im, raw: todo.get(im.get("name")))
         log("flattened %d shell maps for the web tier" % len(todo))
     return sorted(todo)
+
+
+def web_tier(glb, colour_px=256, log=print):
+    """The web tier's generated hair (#557 web texture budget, owner-approved +5% per change): web players wear each
+    face's main cut only (the "hairalt" parts go; the game falls back to "hair"), hair and beard colour textures are
+    capped at colour_px, and every detail map is flat (flatten_shell_maps).  Idempotent."""
+    from .glbpack import read_glb
+    from .lookmaps import glb_images
+    from .tailor import replace_parts
+    j, _ = read_glb(glb)
+    drop = {}
+    for n in j["nodes"]:
+        nm = n.get("name", "")
+        k = nm.find("_hairalt")
+        if k > 0 and "mesh" in n:
+            drop.setdefault(nm[:k + 1], {})[nm[k + 1:]] = None
+    imgs = glb_images(glb)
+
+    def shrink(name, raw):
+        im = Image.open(io.BytesIO(raw))
+        side = 4 if name.endswith("_alt") else colour_px
+        if im.size[0] <= side:
+            return None
+        b = io.BytesIO()
+        im.resize((side, side), Image.LANCZOS).save(b, "PNG")
+        return b.getvalue()
+    todo = {}
+    for k, v in imgs.items():
+        if (k.startswith("hair_shell_") or (k.startswith("beard_") and k != "beard_shell")) and not k.endswith(("_normal", "_orm")):
+            r = shrink(k, v)
+            if r is not None:
+                todo[k] = r
+    if drop or todo:
+        replace_parts(glb, glb, drop, image_filter=lambda i, im, raw: todo.get(im.get("name")))
+        log("web tier: dropped %d alternative-cut parts, capped %d hair/beard textures" % (sum(len(v) for v in drop.values()), len(todo)))
+    flatten_shell_maps(glb, log=log)
 

@@ -3609,6 +3609,22 @@ Section("#758 ball carries on into the net after a goal (owner, 12 Dec: 'the bal
     }
 }
 
+Section("#758 each player wears one of his face's two haircuts (owner, 14 Dec)");
+{
+    var roster = Clubs.CreateRoster(0, 11, 7).Concat(Clubs.CreateRoster(1, 11, 7)).ToList();
+    int alts = roster.Count(p => HairCut.UseAlternate(p.Name ?? "", p.Number));
+    Check("#758 the alternative cut goes to a share of the players, not none or all", alts >= 5 && alts <= 17, $"{alts}/22");
+    Check("#758 ... the same player always gets the same cut (stable, not per run)",
+          roster.All(p => HairCut.UseAlternate(p.Name ?? "", p.Number) == HairCut.UseAlternate(p.Name ?? "", p.Number))
+          && HairCut.UseAlternate("Ruben Petrov", 34) == HairCut.UseAlternate("Ruben Petrov", 34));
+    Check("#758 ... the main cut and its LODs show unless he wears the alternative",
+          HairCut.PartShown("hair", false) && HairCut.PartShown("hair_lod1", false) && !HairCut.PartShown("hairalt", false)
+          && !HairCut.PartShown("hair", true) && HairCut.PartShown("hairalt_lod2", true));
+    Check("#758 ... other parts are untouched (the hair base, beards, body)",
+          HairCut.PartShown("hairinner", true) && HairCut.PartShown("hairinner", false) && HairCut.PartShown("facialhair", true)
+          && HairCut.PartShown("body", true));
+}
+
 Section("#758 the celebration fits the goal (owner, 13 Dec: corner flag for long range, bigger for a late winner)");
 {
     CelebrationPlan P(Vector3 from, float ballZ, float minute, int sf, int sa, int seed = 3) =>
