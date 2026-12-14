@@ -124,15 +124,21 @@
         "tolerance": 0.08
       }
     },
-    "Budgets (#557, owner-approved 5 Dec 2026; raised 14 Dec 2026 by the owner for the deep-skinned faces, #758)": {
+    "Budgets (#557, owner-approved 5 Dec 2026; desktop room for more faces 14 Dec 2026, owner)": {
       "model.textures_vram_compressed": {
         "label": "player textures VRAM-compressed (1 = yes)",
         "min": 1
       },
       "model.texture_gpu_mb": {
         "label": "player texture GPU memory, desktop (MB)",
-        "max": 280,
-        "tolerance_pct": 10,
+        "max": 1536,
+        "compare_base": false,
+        "higher_is_better": false
+      },
+      "model.texture_gpu_mb_per_face": {
+        "label": "player texture GPU memory per face, desktop (MB)",
+        "max": 48,
+        "tolerance_pct": 15,
         "higher_is_better": false
       },
       "model_web.texture_gpu_mb": {
@@ -142,8 +148,14 @@
       },
       "model.models_and_textures_mb": {
         "label": "desktop player file without animation (MB)",
-        "max": 110,
-        "tolerance_pct": 10,
+        "max": 1024,
+        "compare_base": false,
+        "higher_is_better": false
+      },
+      "model.models_and_textures_mb_per_face": {
+        "label": "desktop player file per face (MB)",
+        "max": 32,
+        "tolerance_pct": 15,
         "higher_is_better": false
       },
       "model_web.models_and_textures_mb": {
@@ -185,5 +197,5 @@
       }
     }
   },
-  "_doc_budgets": "#557 budgets fail the job whenever they are exceeded ('max'/'min'), whatever the base. GPU texture memory is estimated from the GLB's images: ~1 byte/px when every extracted image is imported VRAM-compressed (compress/mode=2, the committed .import files), else 4 bytes/px; +1/3 for mips. Animation is the shared clips file (soccer_clips.glb); the player files carry none. video_mem_mb is what the renderer reports in the shot (whole scene) and may not grow by more than 15% (10% until 14 Dec).  14 Dec (owner): desktop file 100 -> 110 MB, desktop texture GPU memory 256 -> 280 MB, character triangles in shot may rise 10% while under their max (the identity picker choosing nearer skin tones changes which faces are in a shot)."
+  "_doc_budgets": "#557 budgets fail the job whenever they are exceeded ('max'/'min'), whatever the base. GPU texture memory is estimated from the GLB's images: ~1 byte/px when every extracted image is imported VRAM-compressed (compress/mode=2, the committed .import files), else 4 bytes/px; +1/3 for mips. Animation is the shared clips file (soccer_clips.glb); the player files carry none. video_mem_mb is what the renderer reports in the shot (whole scene) and may not grow by more than 15% (10% until 14 Dec).  14 Dec (owner): desktop file 100 -> 110 MB, desktop texture GPU memory 256 -> 280 MB, character triangles in shot may rise 10% while under their max (the identity picker choosing nearer skin tones changes which faces are in a shot).  14 Dec (owner, later): desktop is sized for growth toward FC/eFootball (about 100 GB installs): desktop player file 110 -> 1024 MB and desktop texture GPU memory 280 -> 1536 MB (well inside an 8 GB card). These two totals are capacity budgets (compare_base false): adding faces may grow them up to the max. What one face costs is guarded instead: per-face file and GPU memory may not rise more than 15% over the base (and never past 32 MB / 48 MB), and every texture must stay VRAM-compressed. Web (20/64 MB) and mobile limits are unchanged."
 }
