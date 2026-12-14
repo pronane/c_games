@@ -13,6 +13,8 @@
 #include "sports_contracts.h"
 #include "broadcast_director.h"
 #include "lower_third.h"
+#include "set_piece.h"
+#include "period_break.h"
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
@@ -3853,6 +3855,155 @@ static void drawControls(int sw, int sh)
     DrawText("Press F1 / Back / Esc to close", x + w - 300, y + h - 26, 16, GRAY);
 }
 
+/* ---- set-piece presentation (#695) -----------------------------------------------
+ * The caption names the restart and the taker for as long as the game's own restart
+ * delay lasts, and leaves when the ball is struck. It reads the sim; it never gates it:
+ * `sp_end` is called from the simulator's state, not the other way round. The timing is
+ * `set_piece.c`'s; what a restart is *called* is the sport's, so the screen titles live
+ * here (a football caption says KICK-OUT and 45, not PUCK-OUT and 65). */
+static SpCeremony setPiece;
+static int lastRestartType = GAME_RESTART_NONE;
+static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
+
+static SpKind spKindForRestart(int type)
+{
+    switch (type) {
+    case GAME_RESTART_KICKOUT:  return SP_PUCK_OUT;
+    case GAME_RESTART_FREE:     return SP_FREE;
+    case GAME_RESTART_SIDELINE: return SP_SIDELINE;
+    case GAME_RESTART_FORTY_FIVE: return SP_65;
+    case GAME_RESTART_PENALTY:  return SP_PENALTY;
+    case GAME_RESTART_THROW_IN: return SP_THROW_IN;
+    default:                    return SP_NONE;
+    }
+}
+
+static const char *spTitleFor(SpKind kind)
+{
+    switch (kind) {
+    case SP_PUCK_OUT: return "KICK-OUT";
+    case SP_65:       return "45";
+    default:          return sp_title(kind);   /* FREE, SIDELINE BALL, PENALTY, THROW-IN */
+    }
+}
+
+static void setPieceWatch(float dt)
+{
+    int type = game.restart_pending ? game.restart_type : GAME_RESTART_NONE;
+    if (type != lastRestartType) {
+        lastRestartType = type;
+        if (type == GAME_RESTART_NONE) {
+            sp_end(&setPiece);          /* struck, or the referee waved it on */
+        } else {
+            int team = game.ball_team >= 0 ? game.ball_team : game.event_team;
+            int player = game.ball_player;
+            char taker[SP_TAKER_MAX];
+            if (team >= 0 && team < GAME_TEAM_COUNT && player >= 0 && player < GAME_TEAM_SIZE)
+                snprintf(taker, sizeof taker, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+            else
+                taker[0] = '\0';
+            sp_begin(&setPiece, spKindForRestart(type), team, taker);
+            TraceLog(LOG_INFO, "SETPIECE kind=%s team=%d taker=\"%s\" hold=%.1f",
+                     sp_name(setPiece.kind), team, taker, setPiece.hold);
+        }
+    }
+    sp_update(&setPiece, dt);
+}
+
+/* ---- half-time and full-time sequences (#695) ------------------------------------
+ * The schedule (in, hold, out; when each line arrives) and the sentences are in
+ * shared/sports_core/period_break.c with their own tests. This fills the snapshot from
+ * the match and draws what the schedule says is due. */
+static PbSequence periodSeq;
+
+static void periodSnapshot(PbSnapshot *s)
+{
+    memset(s, 0, sizeof *s);
+    snprintf(s->home_name, sizeof s->home_name, "%s", game_team_name(game.home_team));
+    snprintf(s->away_name, sizeof s->away_name, "%s", game_team_name(game.away_team));
+    s->home_goals = game.team_goals[0]; s->home_points = game.team_points[0];
+    s->away_goals = game.team_goals[1]; s->away_points = game.team_points[1];
+    s->home_cards[0] = game.cards_given[0][GAME_CARD_YELLOW];
+    s->home_cards[1] = game.cards_given[0][GAME_CARD_BLACK];
+    s->home_cards[2] = game.cards_given[0][GAME_CARD_RED];
+    s->away_cards[0] = game.cards_given[1][GAME_CARD_YELLOW];
+    s->away_cards[1] = game.cards_given[1][GAME_CARD_BLACK];
+    s->away_cards[2] = game.cards_given[1][GAME_CARD_RED];
+    s->extra_time = game.extra_time_enabled && game.half > 2;
+    s->shootout = game.shootout_active;
+}
+
+static void startPeriodBreak(PbKind kind)
+{
+    PbSnapshot snap;
+    periodSnapshot(&snap);
+    pb_begin(&periodSeq, kind, &snap);
+    TraceLog(LOG_INFO, "PERIOD %s shown=%u lines=\"%s\" / \"%s\" / \"%s\"",
+             pb_kind_name(kind), periodSeq.shown, periodSeq.headline, periodSeq.note,
+             periodSeq.cards_line);
+}
+
+static void drawSetPiece(int sw, int sh)
+{
+    (void)sh;
+    /* A break sequence owns the screen: a restart caption printed across the half-time
+       panel is the kind of thing that reads as a bug rather than as a broadcast. */
+    if (pb_active(&periodSeq) || !sp_active(&setPiece)) return;
+    float a = Clamp(sp_alpha(&setPiece), 0.0f, 1.0f);
+    const char *title = spTitleFor(setPiece.kind);
+    Color accent = setPiece.team == game.away_team ? COUNTY_COLORS[game.away_team].primary :
+                   setPiece.team == game.home_team ? COUNTY_COLORS[game.home_team].primary :
+                                                    (Color){ 220, 190, 90, 255 };
+    int tw = MeasureText(title, 34);
+    int w = tw + 40;
+    if (setPiece.taker[0]) {
+        int nw = MeasureText(setPiece.taker, 20);
+        if (nw + 30 > w) w = nw + 30;
+    }
+    const int h = 74;
+    int x = sw / 2 - w / 2;
+    int y = 86;
+    DrawRectangle(x, y, w, h, Fade((Color){ 8, 12, 20, 235 }, a));
+    DrawRectangle(x, y, w, 4, Fade(accent, a));
+    DrawRectangleLines(x, y, w, h, Fade((Color){ 120, 140, 180, 170 }, a));
+    DrawText(title, x + w / 2 - tw / 2, y + 10, 34, Fade(RAYWHITE, a));
+    if (setPiece.taker[0]) {
+        int nw = MeasureText(setPiece.taker, 20);
+        DrawText(setPiece.taker, x + w / 2 - nw / 2, y + 48, 20, Fade((Color){ 236, 226, 176, 255 }, a));
+    }
+    /* How long the caption has left, so it does not vanish without warning. */
+    DrawRectangle(x, y + h - 5, (int)(w * (1.0f - sp_progress(&setPiece))), 3, Fade(accent, a * 0.85f));
+}
+
+static void drawPeriodBreak(int sw, int sh)
+{
+    if (!pb_active(&periodSeq)) return;
+    float a = Clamp(pb_alpha(&periodSeq), 0.0f, 1.0f);
+    /* Dim the pitch rather than cover it: the break is a caption over the game, and a
+       black screen would say the game had stopped. */
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.38f * a));
+    const int w = 620, h = 250;
+    int x = sw / 2 - w / 2, y = sh / 2 - h / 2;
+    DrawRectangle(x, y, w, h, Fade((Color){ 8, 12, 22, 232 }, a));
+    DrawRectangleLines(x, y, w, h, Fade(GOLD, a));
+    DrawRectangle(x, y, w, 4, Fade(GOLD, a));
+
+    static const int sizes[PB_BEATS] = { 30, 24, 24, 22, 18, 20 };
+    static const int ys[PB_BEATS] = { 16, 62, 92, 130, 168, 208 };
+    for (int i = 0; i < PB_BEATS; ++i) {
+        const char *line = pb_line(&periodSeq, i);
+        float la = Clamp(pb_beat_alpha(&periodSeq, i), 0.0f, 1.0f);
+        if (!line || la <= 0.0f) continue;
+        Color col = i == 0 ? GOLD : i == 5 ? LIME : i == 3 ? (Color){ 236, 226, 176, 255 } : RAYWHITE;
+        if (i == 1 || i == 2) {
+            /* The county's colour against its own score line, as on the scorebug. */
+            Color bar = i == 1 ? COUNTY_COLORS[game.home_team].primary : COUNTY_COLORS[game.away_team].primary;
+            DrawRectangle(x + 22, y + ys[i], 10, sizes[i], Fade(bar, la));
+        }
+        DrawText(line, x + (i <= 2 ? 40 : 22), y + ys[i], sizes[i], Fade(col, la));
+    }
+}
+
 /* ---- lower-thirds (#695) --------------------------------------------------------
  * A broadcast names people. The envelope and the text buffers are in
  * shared/sports_core/lower_third.c with their own tests; this decides whose name and
@@ -3898,7 +4049,9 @@ static void lowerThirdEvent(GameEvent ev)
 static void drawLowerThird(int sw, int sh)
 {
     (void)sw;
-    if (!lt_visible(&lowerThird)) return;
+    /* A break sequence owns the screen (#883): a card printed across the half-time
+       panel reads as a bug, not as a broadcast. */
+    if (pb_active(&periodSeq) || !lt_visible(&lowerThird)) return;
     float e = Clamp(lt_envelope(&lowerThird), 0.0f, 1.0f);
     float slide = 1.0f - (1.0f - e) * (1.0f - e);          /* ease out of the slide */
     const int w = 470, h = 84;
@@ -4242,7 +4395,7 @@ static void drawHUD(int sw, int sh)
         DrawText(ev, sw / 2 - w / 2 + 2, sh / 4 + 2, 34, BLACK);
         DrawText(ev, sw / 2 - w / 2, sh / 4, 34, RAYWHITE);
     }
-    if ((halfTimeBanner > 0.0f || fullTime) && !training) {
+    if ((halfTimeBanner > 0.0f || fullTime) && !training && !pb_active(&periodSeq)) {
         int cw = 520, ch = 176, cx = sw / 2 - cw / 2, cy = sh / 4 - 24;
         int ht = game.team_goals[0] * 3 + game.team_points[0];
         int at = game.team_goals[1] * 3 + game.team_points[1];
@@ -4267,6 +4420,8 @@ static void drawHUD(int sw, int sh)
     }
     drawCommentary(sw, sh);
     drawLowerThird(sw, sh);
+    drawSetPiece(sw, sh);
+    drawPeriodBreak(sw, sh);
     drawTacticalRadar(sw, sh);
     {
         static const char *PASS_MODES[3] = { "Assist", "Semi", "Manual" };
@@ -5618,6 +5773,124 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
     }
 }
 
+/* ---- --shot-setpiece: the six restarts, one frame each --------------------------- *
+ *
+ * Each caption is photographed when it is fully up and the run waits for it to leave
+ * before the next one begins: a picture of a caption that is still up proves it was
+ * shown, not that it goes away. The capture drives the restart state the game would
+ * set and lets setPieceWatch do the rest - it never calls the caption directly.
+ */
+static int setPieceShotMode;
+static const char *setPieceShotDir;
+static void shotScriptSetPiece(int frame, int *state, float *stateT, int *introDemo)
+{
+    static const int types[6] = { GAME_RESTART_FREE, GAME_RESTART_FORTY_FIVE, GAME_RESTART_SIDELINE,
+                                  GAME_RESTART_PENALTY, GAME_RESTART_KICKOUT, GAME_RESTART_THROW_IN };
+    static int idx, phase, shot;
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 0;
+        game.sim_paused = 1;
+        game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f; game.ball.height = BALL_R;
+        game.ball.in_flight = 0; game.ball_team = -1; game.ball_player = -1;
+        simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
+        MakeDirectory(setPieceShotDir);
+        if (!ChangeDirectory(setPieceShotDir))
+            TraceLog(LOG_WARNING, "SETPIECE cannot enter %s, frames go beside the binary", setPieceShotDir);
+        TraceLog(LOG_INFO, "SETPIECE shots -> %s", GetWorkingDirectory());
+        idx = 0; phase = 0; shot = 0;
+    }
+    game.sim_paused = 1;
+    switch (phase) {
+    case 0:                        /* the restart the game reports is what the caption follows */
+        if (++shot >= 12) {
+            game.restart_pending = 1;
+            game.restart_type = types[idx];
+            game.ball_team = 0; game.ball_player = 5;
+            phase = 1; shot = 0;
+        }
+        break;
+    case 1:                        /* fully up */
+        if (sp_active(&setPiece) && setPiece.kind == spKindForRestart(types[idx]) &&
+            sp_alpha(&setPiece) >= 0.9f) {
+            char path[64];
+            snprintf(path, sizeof path, "shot-%03d.png", idx);
+            TakeScreenshot(path);
+            TraceLog(LOG_INFO, "SETPIECE shot %s exists=%d kind=%s title=%s taker=\"%s\" alpha=%.2f shown=%u",
+                      path, (int)FileExists(path), sp_name(setPiece.kind), spTitleFor(setPiece.kind),
+                      setPiece.taker, sp_alpha(&setPiece), setPiece.shown);
+            phase = 2; shot = 0;
+        }
+        break;
+    default:                       /* struck: the caption leaves before the next begins */
+        if (phase == 2) { game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE; phase = 3; shot = 0; }
+        else if (phase == 3 && !sp_active(&setPiece) && ++shot >= 6) {
+            if (++idx >= 6) { phase = 4; shot = 0; }
+            else { phase = 0; shot = 0; }
+        }
+        break;
+    }
+    if (phase == 4 && ++shot >= 20) { CloseWindow(); exit(0); }
+    if (frame > 2000) { CloseWindow(); exit(0); }   /* never hang a CI leg */
+}
+
+/* ---- --shot-breaks: the half-time and full-time sequences ------------------------ *
+ *
+ * Four frames: a break with only its first line up, the same break with every line,
+ * then the full-time sequence twice over. The first frame is the one that matters -
+ * the point of a sequence is that it arrives, not that it is a block of text. The
+ * shots fire on the schedule's own beats rather than on frame numbers.
+ */
+static int breakShotMode;
+static const char *breakShotDir;
+static void shotScriptBreaks(int frame, int *state, float *stateT, int *introDemo)
+{
+    static int stage, shot;
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 1; demo = 1;
+        showPerf = 0; gfxQuality = 1; camMode = 0; directorOn = 0;
+        game.team_goals[0] = 1; game.team_points[0] = 4;
+        game.team_goals[1] = 0; game.team_points[1] = 7;
+        game.cards_given[0][GAME_CARD_YELLOW] = 2;
+        game.cards_given[0][GAME_CARD_BLACK] = 1;
+        game.cards_given[1][GAME_CARD_YELLOW] = 1;
+        game.ball.x = HL + 5.0f; game.ball.z = HW + 1.0f;
+        simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
+        MakeDirectory(breakShotDir);
+        if (!ChangeDirectory(breakShotDir))
+            TraceLog(LOG_WARNING, "PERIOD cannot enter %s, frames go beside the binary", breakShotDir);
+        TraceLog(LOG_INFO, "PERIOD shots -> %s", GetWorkingDirectory());
+        stage = 0; shot = 0;
+    }
+    game.sim_paused = 1;
+    if (stage == 0 && frame >= 10) { startPeriodBreak(PB_HALF_TIME); stage = 1; }
+    if (stage == 2 && !pb_active(&periodSeq)) { startPeriodBreak(PB_FULL_TIME); stage = 3; }
+    /* shot 0 and 2: the first line up and the second not started. The window is the
+       gap between two beats - wide enough to observe at any frame rate, unlike "the
+       first line is fully faded in and the second has not begun", which is narrower
+       than one frame of a software renderer and never fires at all. shot 1 and 3:
+       every line up. */
+    {
+        int firstAlone = pb_beat_started(&periodSeq, 0) && !pb_beat_started(&periodSeq, 1);
+        int allUp = pb_beat_started(&periodSeq, PB_BEATS - 1) &&
+                    pb_beat_alpha(&periodSeq, PB_BEATS - 1) >= 0.9f;
+        if ((stage == 1 || stage == 3) && ((shot % 2 == 0 && firstAlone) || (shot % 2 == 1 && allUp))) {
+            char path[64];
+            snprintf(path, sizeof path, "shot-%03d.png", shot);
+            TakeScreenshot(path);
+            TraceLog(LOG_INFO, "PERIOD shot %s exists=%d kind=%s t=%.2f alpha=%.2f headline=\"%s\"",
+                      path, (int)FileExists(path), pb_kind_name(periodSeq.kind), periodSeq.t,
+                      pb_alpha(&periodSeq), periodSeq.headline);
+            if (++shot == 2) stage = 2;
+            else if (shot >= 4) stage = 4;
+        }
+    }
+    if (stage == 4 && ++shot >= 24) { CloseWindow(); exit(0); }
+    if (frame > 2000) { CloseWindow(); exit(0); }   /* never hang a CI leg */
+}
+
 /* ---- --shots31: scripted v3.1 checks with a simulated pad ------------------- */
 static void simPad(int on)
 {
@@ -6824,6 +7097,8 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
         else if (strcmp(argv[i], "--shot-director") == 0 && i + 1 < argc) { directorShotDir = argv[++i]; directorShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-lower") == 0 && i + 1 < argc) { lowerShotDir = argv[++i]; lowerShotMode = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--shot-setpiece") == 0 && i + 1 < argc) { setPieceShotDir = argv[++i]; setPieceShotMode = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--shot-breaks") == 0 && i + 1 < argc) { breakShotDir = argv[++i]; breakShotMode = 1; skipIntro = 1; }
     }
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
@@ -7012,10 +7287,13 @@ int main(int argc, char **argv)
     if (bench) { demo = 1; camMode = 0; }
     bc_director_init(&director);
     lt_init(&lowerThird);
+    sp_init(&setPiece);
+    pb_init(&periodSeq);
     /* A capture script owns the camera; so does a player playing a match. An AI-vs-AI
        match is watched rather than played, so it gets direction by default - F8 turns
        it off. */
-    directorLock = shots || shots31 || shots34 || shotsMotion || directorShotMode || lowerShotMode || recordPath;
+    directorLock = shots || shots31 || shots34 || shotsMotion || directorShotMode || lowerShotMode ||
+                   setPieceShotMode || breakShotMode || recordPath;
     directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     const int benchEvidence = bench && getenv("GF_BENCH_EVIDENCE") != NULL;
@@ -7044,6 +7322,8 @@ int main(int argc, char **argv)
         padUpdate();
         if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         if (lowerShotMode) shotScriptLower(frame, &state, &stateT, &introDemo);
+        if (setPieceShotMode) shotScriptSetPiece(frame, &state, &stateT, &introDemo);
+        if (breakShotMode) shotScriptBreaks(frame, &state, &stateT, &introDemo);
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
@@ -7514,6 +7794,7 @@ int main(int argc, char **argv)
                     game_start_half(&game, 2);
                     halfTimeBanner = 3.5f;
                     simPrevValid = 0;
+                    startPeriodBreak(PB_HALF_TIME);
                     sfxPlay(SND_WHISTLE_LONG, 1.0f);
                     commentarySay(0, "Half-time whistle... and we're back for the second half.");
                 } else if (game.half == 2) {
@@ -7521,10 +7802,12 @@ int main(int argc, char **argv)
                         game_start_extra_time(&game, 1);
                         halfTimeBanner = 3.5f;
                         simPrevValid = 0;
+                        startPeriodBreak(PB_EXTRA_TIME);
                         sfxPlay(SND_WHISTLE_LONG, 1.0f);
                         commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
                     } else {
                         fullTime = 1;
+                        startPeriodBreak(PB_FULL_TIME);
                         if (seasonActive) seasonRecordCompletedMatch();
                         sfxPlay(SND_WHISTLE_LONG, 1.0f);
                         commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
@@ -7533,6 +7816,7 @@ int main(int argc, char **argv)
                     game_start_extra_time(&game, 2);
                     halfTimeBanner = 3.5f;
                     simPrevValid = 0;
+                    startPeriodBreak(PB_EXTRA_TIME);
                     sfxPlay(SND_WHISTLE_LONG, 1.0f);
                     commentarySay(0, "Second period of extra time underway!");
                 } else {
@@ -7540,10 +7824,12 @@ int main(int argc, char **argv)
                         game_start_shootout(&game);
                         halfTimeBanner = 3.5f;
                         simPrevValid = 0;
+                        startPeriodBreak(PB_SHOOTOUT);
                         sfxPlay(SND_WHISTLE_LONG, 1.0f);
                         commentarySay(0, "Still level after extra time! 11-metre penalty shootout!");
                     } else {
                         fullTime = 1;
+                        startPeriodBreak(PB_FULL_TIME);
                         if (seasonActive) seasonRecordCompletedMatch();
                         sfxPlay(SND_WHISTLE_LONG, 1.0f);
                         commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
@@ -7552,6 +7838,7 @@ int main(int argc, char **argv)
             }
             if (game.shootout_winner >= 0 && !fullTime) {
                 fullTime = 1;
+                startPeriodBreak(PB_FULL_TIME);
                 if (seasonActive) seasonRecordCompletedMatch();
                 sfxPlay(SND_WHISTLE_LONG, 1.0f);
                 commentarySay(0, "%s win the penalty shootout %d-%d!", teamName(game.shootout_winner),
@@ -7589,6 +7876,8 @@ int main(int argc, char **argv)
            camera this frame; this is the frame tick of the same call the events use. */
         directorShot = bc_director_update(&director, BC_EVENT_NONE, dt, directorAllowCut());
         lt_update(&lowerThird, dt);
+        setPieceWatch(dt);
+        pb_update(&periodSeq, dt);
 
         const char *shot = NULL;
         if (state == ST_INTRO) shot = introCamera(stateT, dt);
