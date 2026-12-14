@@ -1698,10 +1698,12 @@ static void test_hurling_assist_profiles(void)
     GameState g;
     GaaMatchSettings s;
 
-    /* STANDARD must reproduce today's startup defaults exactly. */
+    /* STANDARD reproduces today's frontend defaults exactly (the frontend
+     * enables the support runs at newMatch; no auto hook/block). */
     game_init(&g);
+    game_apply_assist_profile(&g, GAA_ASSISTS_STANDARD);
     assert(g.assist_profile == GAA_ASSISTS_STANDARD);
-    assert(g.pass_assist_mode == 0 && g.ai_support == 0 && g.hook_block_assist == 0);
+    assert(g.pass_assist_mode == 0 && g.ai_support == 1 && g.hook_block_assist == 0);
 
     game_apply_assist_profile(&g, GAA_ASSISTS_ARCADE);
     assert(g.pass_assist_mode == 0 && g.ai_support == 1 && g.hook_block_assist == 1);

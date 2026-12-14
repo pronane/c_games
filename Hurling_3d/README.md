@@ -34,6 +34,52 @@ A playable 3D hurling prototype built with C and raylib. The game uses a 15-play
 
 This is a playable simulation, not a certified rules implementation. Competition-specific playing time, substitution, disciplinary, and local-rule variations may differ; the official rule book takes precedence.
 
+## Match settings: difficulty tiers & assist profiles (#825)
+
+The pre-match **MATCH SETTINGS** screen (main menu -> MATCH SETTINGS) is fully
+operable with keyboard **or the EasySMX pad alone**: D-pad / left stick moves
+the rows, Left/Right changes values, A / Enter / B / Esc backs out. The values
+echo on the pause screen and in the full-time match summary, and they are saved
+with the season file. Match length, referee strictness, the camera preset and
+the hurling-only hook/block assist live on the same screen (Hurling has no
+wind, so the shared settings struct's wind field is not shown here).
+
+### Difficulty tiers
+
+The tier scales **CPU decisions only** - reaction time, tackle commit delay,
+pass/shot error, pressing budget and stamina drain. Rules and physics never
+change: `check_no_rule_leakage.py` fails if a difficulty identifier reaches a
+rules or physics source, and the scripted-flight fixture in
+`tests/difficulty_tier_tests.c` hashes identically across tiers with the CPU
+deciding nothing.
+
+| tier | what it does |
+|---|---|
+| `rookie` | CPU reacts ~35% later, commits tackles ~40% slower, makes ~50% more pass/shot error, presses on a ~55% budget, tires ~15% sooner |
+| `club` | middle ground: ~15% later reactions, ~20% slower commits, ~25% more error, ~80% pressing, ~5% sooner tiring |
+| `afl` | the identity multiplier - exactly today's behaviour. The default tier is never tuned |
+
+Measured margin (`make difficulty-tests`, 100 seeded CPU-vs-CPU matches per
+pair, seeds alternating home/away): the harder tier wins at least 55 of 100 and
+outscores on average - recent runs landed at 91/92/70 of 100, with scorelines
+and foul counts printed per pair.
+
+### Assist profiles
+
+Player aids only - the CPU, the rules and the physics are unaffected.
+
+| profile | assisted-pass re-aim | support runs + goal-side marking | aim cone + landing rings | auto hook/block duel |
+|---|---|---|---|---|
+| **Arcade** | Assisted | on | on | on |
+| **Standard** (default = today) | Assisted | on | on | off |
+| **Simulation** | Manual | off | off | off |
+
+The auto hook/block duel (Hurling-only) auto-attempts the legal hurley duel
+when a striker winds up in range; the manual tackle button is unchanged. It is
+also available as an additive toggle on the settings screen whatever the
+profile. The F5 pass-assist quick toggle still works mid-match and refines the
+profile's choice.
+
 ## Controls
 
 Move with WASD or the left stick. Sprint with Shift/right trigger. Aim and strike with the strike button; use the pass button for a hand-pass, the lift button to pick the sliotar, and the tackle button to challenge. Press `H` to show the in-game controls.

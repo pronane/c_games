@@ -222,6 +222,9 @@ static const CountyColors COUNTY_COLORS[GAME_TEAM_COUNT] = {
 };
 static int homeCounty = 0, awayCounty = 1;
 static int passAssistMode = 0;   /* 0 = Assisted, 1 = Semi, 2 = Manual */
+/* #825 the per-match settings the pre-match screen edits; applied at newMatch
+ * and echoed on the pause screen and in match summaries. */
+static GaaMatchSettings matchSettings;
 static float simAccum = 0.0f;
 static float halfTimeBanner = 0.0f;
 static int local2P = 0;
@@ -4417,6 +4420,12 @@ static void drawHUD(int sw, int sh)
                             game.team_two_pointers[1], game.cards_given[1][GAME_CARD_YELLOW],
                             game.cards_given[1][GAME_CARD_BLACK], game.cards_given[1][GAME_CARD_RED]),
                  cx + 44, cy + 92, 18, RAYWHITE);
+        if (fullTime) {
+            /* #825: the saved match summary echoes the settings used. */
+            char settingsLine[160];
+            gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
+            DrawText(settingsLine, cx + cw / 2 - MeasureText(settingsLine, 13) / 2, cy + 118, 13, GOLD);
+        }
         DrawText(ft, cx + cw / 2 - MeasureText(ft, 17) / 2, cy + 136, 17, LIGHTGRAY);
     }
     drawCommentary(sw, sh);
@@ -5104,11 +5113,16 @@ static void newMatch(void)
     game.throw_in_enforce = !benchMode;   /* #602 throw-in early-entry infringement */
     game.extra_time_enabled = !benchMode; /* #602 2x10 min extra time + 11m shootout */
     game.auto_subs_enabled = !benchMode;  /* #602 fresh-legs tactical bench subs */
+    /* #825 per-match settings: CPU difficulty + assist profile from the
+     * pre-match screen (both games read the same GaaMatchSettings). The
+     * frontend's pass-assist choice (F5 / menu) then refines the profile. */
+    game_apply_match_settings(&game, &matchSettings);
     game.pass_assist_mode = passAssistMode;
     {
         float wx = weatherMode == GAA_WEATHER_RAIN ? 5.2f : weatherMode == GAA_WEATHER_FLOODLIGHT ? 3.2f :
                    weatherMode == GAA_WEATHER_OVERCAST ? 2.6f : weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
         float wz = weatherMode == GAA_WEATHER_RAIN ? 2.8f : weatherMode == GAA_WEATHER_OVERCAST ? 1.4f : 1.1f;
+        if (!matchSettings.wind) { wx = 0.0f; wz = 0.0f; }   /* #825 wind off = calm */
         if (!benchMode) game_set_wind(&game, wx, wz);
         else { game.wind_enabled = 0; game.wind_x = 0.0f; game.wind_z = 0.0f; }
         stadiumWindX = game.wind_enabled ? game.wind_x : 1.6f;
@@ -5124,7 +5138,10 @@ static void newMatch(void)
     replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
     game.sin_bin_seconds = gaa_sin_bin_real_seconds(gaa_profile_gaelic());
-    game.dissent_chance = 0.05f;
+    /* #825 referee strictness: how often dissent adds 50m (normal = today's 5%). */
+    game.dissent_chance = matchSettings.referee_strictness == 0 ? 0.02f :
+                          matchSettings.referee_strictness == 2 ? 0.12f : 0.05f;
+    camMode = Clamp(matchSettings.camera_preset, 0, (int)sizeof(CAM_NAMES) / (int)sizeof(CAM_NAMES[0]) - 1);
     game_start_half(&game, 1);
     clockT = 0; fullTime = 0; celebT = 0;
     for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
@@ -5212,7 +5229,7 @@ static void drawTrainingHUD(int sw, int sh)
     }
 }
 
-enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY };
+enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY, ST_SETTINGS };
 #define INTRO_SECONDS 20.0f
 
 static void drawTitle(int sw, int sh, float t, const char *shot)
@@ -5295,6 +5312,7 @@ static void seasonRecordCompletedMatch(void)
     int pa = userIsHome ? game.team_points[1] : game.team_points[0];
     int t2a = userIsHome ? game.team_two_pointers[1] : game.team_two_pointers[0];
     gaa_season_record_match(&seasonState, nh, na, gh, ph, t2h, ga, pa, t2a, pg, pp, p2);
+    seasonState.match_settings = matchSettings;     /* #825: saved match summary carries the settings */
     seasonSaveNow();
     seasonRecorded = 1;
 }
@@ -5414,7 +5432,7 @@ static void drawSeasonHub(int sw, int sh)
 }
 
 static int menuSel = 0;
-#define MENU_N 12
+#define MENU_N 13
 static void drawMenu(int sw, int sh)
 {
     const char *items[MENU_N] = {
@@ -5429,13 +5447,14 @@ static void drawMenu(int sw, int sh)
         "CONTROLLER TEST",
         TextFormat("GRAPHICS: %s", renderCfg.name),
         TextFormat("WEATHER: %s", weatherCfg.name),
+        "MATCH SETTINGS",
         "QUIT"
     };
     DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
     DrawText("SUNDAY LEAGUE", sw / 2 - MeasureText("SUNDAY LEAGUE", 56) / 2, 30, 56, GOLD);
     DrawText("GAELIC FOOTBALL", sw / 2 - MeasureText("GAELIC FOOTBALL", 28) / 2, 90, 28, RAYWHITE);
     for (int i = 0; i < MENU_N; i++) {
-        int w = MeasureText(items[i], 24), y = 132 + i * 38;
+        int w = MeasureText(items[i], 24), y = 132 + i * 35;
         if (i == menuSel) DrawRectangle(sw / 2 - 260, y - 5, 520, 34, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
         if (i == 6 || i == 7) {
             CountyColors cc = COUNTY_COLORS[i == 6 ? homeCounty : awayCounty];
@@ -5448,9 +5467,47 @@ static void drawMenu(int sw, int sh)
     DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 600, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
     const char *hint = menuSel == 9 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
                        menuSel == 10 ? "Left/Right, A or F7: Day / Dusk / Floodlit Night / Rain." :
+                       menuSel == 11 ? "Match length, difficulty, assists, wind, referee, camera. D-pad and A are enough." :
                        (menuSel == 6 || menuSel == 7) ? "Left/Right or A to pick county kit & colours." :
                        "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass  F6 replay  F7 weather";
     DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 626, 17, GRAY);
+}
+
+/* ---- #825 pre-match settings screen (keyboard + pad; pad alone suffices) ---- */
+static int settingsSel = 0;
+#define SETTINGS_N 6
+static void drawSettings(int sw, int sh)
+{
+    static const char *rowName[SETTINGS_N] = {
+        "DIFFICULTY", "ASSISTS", "MATCH LENGTH", "WIND", "REFEREE", "CAMERA"
+    };
+    char val[SETTINGS_N][48];
+    const char *refName[3] = { "Lenient", "Normal (today)", "Strict" };
+    const char *lenName[3] = { "10 min/half", "20 min/half", "35 min/half (today)" };
+    int li = matchSettings.match_minutes <= 10 ? 0 : matchSettings.match_minutes <= 20 ? 1 : 2;
+    snprintf(val[0], sizeof val[0], "%s%s", gaa_difficulty_name(matchSettings.difficulty),
+             matchSettings.difficulty == GAA_DIFFICULTY_AFL ? " (today)" : "");
+    snprintf(val[1], sizeof val[1], "%s%s", gaa_assist_profile_name(matchSettings.assists),
+             matchSettings.assists == GAA_ASSISTS_STANDARD ? " (today)" : "");
+    snprintf(val[2], sizeof val[2], "%s", lenName[li]);
+    snprintf(val[3], sizeof val[3], "%s", matchSettings.wind ? "On (today)" : "Off");
+    snprintf(val[4], sizeof val[4], "%s", refName[matchSettings.referee_strictness]);
+    snprintf(val[5], sizeof val[5], "%s", CAM_NAMES[matchSettings.camera_preset >= 0 && matchSettings.camera_preset <= 5 ? matchSettings.camera_preset : 0]);
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.45f));
+    DrawText("MATCH SETTINGS", sw / 2 - MeasureText("MATCH SETTINGS", 44) / 2, 40, 44, GOLD);
+    for (int i = 0; i < SETTINGS_N; i++) {
+        int y = 130 + i * 52;
+        if (i == settingsSel) DrawRectangle(sw / 2 - 320, y - 8, 640, 42, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        DrawText(rowName[i], sw / 2 - 292, y, 24, i == settingsSel ? GOLD : RAYWHITE);
+        DrawText(val[i], sw / 2 + 40, y, 24, i == settingsSel ? GOLD : LIGHTGRAY);
+    }
+    char settingsLine[160];
+    gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
+    DrawText(settingsLine, sw / 2 - MeasureText(settingsLine, 18) / 2, 470, 18, SKYBLUE);
+    const char *hint = "D-pad Up/Down rows, Left/Right values (keyboard arrows/WASD too).  A / Enter / B / Esc back";
+    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 626, 17, GRAY);
+    const char *st = padStatusText();
+    DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 600, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
 }
 
 /* ---- settings / dual-tier graphics --------------------------------------------- */
@@ -5461,6 +5518,7 @@ static void loadSettings(void)
     weatherCfg = gaa_weather_config_for_mode(weatherMode);
     tierAutoMode = 1;
     tierUserLocked = 0;
+    gaa_match_settings_default(&matchSettings);     /* #825 today's defaults */
     char *t = FileExists("settings.txt") ? LoadFileText("settings.txt") : NULL;
     if (t) {
         const char *rt = strstr(t, "render_tier=");
@@ -5496,6 +5554,17 @@ static void loadSettings(void)
         const char *hc = strstr(t, "home="); if (hc) homeCounty = ((atoi(hc + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
         const char *ac = strstr(t, "away="); if (ac) awayCounty = ((atoi(ac + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
         const char *pa = strstr(t, "pass_assist="); if (pa) passAssistMode = Clamp(atoi(pa + 12), 0, 2);
+        /* #825 match settings (missing keys keep today's defaults). */
+        {
+            const char *p;
+            if ((p = strstr(t, "diff="))) matchSettings.difficulty = (GaaDifficulty)Clamp(atoi(p + 5), 0, GAA_DIFFICULTY_COUNT - 1);
+            if ((p = strstr(t, "assists="))) { matchSettings.assists = (GaaAssistProfile)Clamp(atoi(p + 8), 0, GAA_ASSISTS_COUNT - 1);
+                passAssistMode = matchSettings.assists == GAA_ASSISTS_SIMULATION ? 2 : 0; }
+            if ((p = strstr(t, "halflen="))) matchSettings.match_minutes = Clamp(atoi(p + 8), 5, 35);
+            if ((p = strstr(t, "wind="))) matchSettings.wind = Clamp(atoi(p + 5), 0, 1);
+            if ((p = strstr(t, "ref="))) matchSettings.referee_strictness = Clamp(atoi(p + 4), 0, 2);
+            if ((p = strstr(t, "cam="))) matchSettings.camera_preset = Clamp(atoi(p + 4), 0, 5);
+        }
         if (strstr(t, "skin=cpu")) forceCpuSkin = 1;
         UnloadFileText(t);
     }
@@ -5503,10 +5572,13 @@ static void loadSettings(void)
 static void saveSettings(void)
 {
     SaveFileText("settings.txt",
-                 (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\n",
+                 (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\ndiff=%d\nassists=%d\nhalflen=%d\nwind=%d\nref=%d\ncam=%d\n",
                                     gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
                                     gfxQuality, gaa_weather_id(weatherMode), forceCpuSkin ? "cpu" : "gpu",
-                                    homeCounty, awayCounty, passAssistMode));
+                                    homeCounty, awayCounty, passAssistMode,
+                                    (int)matchSettings.difficulty, (int)matchSettings.assists,
+                                    matchSettings.match_minutes, matchSettings.wind,
+                                    matchSettings.referee_strictness, matchSettings.camera_preset));
 }
 /* F4: switch character skinning GPU <-> CPU at runtime (whichever is faster on this PC) */
 static void setSkinMode(int gpu, int save)
@@ -7050,11 +7122,18 @@ static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const Gaa
     double h0 = GetTime();
     if (fc->screen_state == ST_INTRO) drawTitle(fc->sw, fc->sh, fc->state_time, fc->shot_title);
     else if (fc->screen_state == ST_MENU) drawMenu(fc->sw, fc->sh);
+    else if (fc->screen_state == ST_SETTINGS) drawSettings(fc->sw, fc->sh);
     else if (fc->screen_state == ST_ONLINE) drawOnlineLobby(fc->sw, fc->sh);
     else if (fc->screen_state == ST_SEASON) drawSeasonHub(fc->sw, fc->sh);
     else { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
     if (showControls) drawControls(fc->sw, fc->sh);
-    if (fc->paused && fc->screen_state == ST_PLAY) DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
+    if (fc->paused && fc->screen_state == ST_PLAY) {
+        char settingsLine[160];
+        DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
+        /* #825: the pause screen echoes the match settings. */
+        gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
+        DrawText(settingsLine, fc->sw / 2 - MeasureText(settingsLine, 18) / 2, fc->sh / 2 + 36, 18, RAYWHITE);
+    }
     if (skinBanner) {
         const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
         DrawRectangle(12, 78, 240, 40, (Color){ 0, 0, 0, 210 });
@@ -7439,8 +7518,8 @@ int main(int argc, char **argv)
                 if (menuSel == 10 && (leftP || rightP)) cycleWeather(rightP ? 1 : -1, 1);
             }
             if (confirm && !showControls) {
-                if (menuSel == 0) { local2P = 0; onlineActive = 0; seasonActive = 0; newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
-                else if (menuSel == 1) { local2P = 1; onlineActive = 0; seasonActive = 0; newMatch(); demo = 0; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "2P Local Match: %s v %s!", teamName(0), teamName(1)); }
+                if (menuSel == 0) { local2P = 0; onlineActive = 0; seasonActive = 0; newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
+                else if (menuSel == 1) { local2P = 1; onlineActive = 0; seasonActive = 0; newMatch(); demo = 0; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "2P Local Match: %s v %s!", teamName(0), teamName(1)); }
                 else if (menuSel == 2) { local2P = 0; seasonActive = 0; onlineDisconnect(); state = ST_ONLINE; stateT = 0; snprintf(onlineStatus, sizeof onlineStatus, "Ready. Press H to host, Q quick match, or J to join."); }
                 else if (menuSel == 3) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_CHAMPIONSHIP); state = ST_SEASON; stateT = 0; }
                 else if (menuSel == 4) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_LEAGUE); state = ST_SEASON; stateT = 0; }
@@ -7458,8 +7537,45 @@ int main(int argc, char **argv)
                 else if (menuSel == 8) showControls = 1;
                 else if (menuSel == 9) toggleRenderTier(1);
                 else if (menuSel == 10) cycleWeather(1, 1);
+                else if (menuSel == 11) { state = ST_SETTINGS; stateT = 0; settingsSel = 0; }
                 else quit = 1;
                 confirm = 0;
+            }
+        }
+        if (state == ST_SETTINGS) {
+            /* #825 pre-match settings: every action works from the pad alone
+             * (D-pad + A/B), the keyboard mirrors it. */
+            static float stickHeld = 0;
+            float sy = padAxis(GAMEPAD_AXIS_LEFT_Y), sx = padAxis(GAMEPAD_AXIS_LEFT_X);
+            int stickUp = 0, stickDown = 0, stickL = 0, stickR = 0;
+            if (fabsf(sy) > 0.6f || fabsf(sx) > 0.6f) { if (stickHeld <= 0) { stickUp = sy < -0.6f; stickDown = sy > 0.6f; stickL = sx < -0.6f; stickR = sx > 0.6f; stickHeld = 0.28f; } else stickHeld -= dt; }
+            else stickHeld = 0;
+            int upP = IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP) || stickUp;
+            int downP = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || stickDown;
+            int leftP = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || stickL;
+            int rightP = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || stickR;
+            if (upP) settingsSel = (settingsSel + SETTINGS_N - 1) % SETTINGS_N;
+            if (downP) settingsSel = (settingsSel + 1) % SETTINGS_N;
+            if ((leftP || rightP) && !showControls) {
+                int d = rightP ? 1 : -1;
+                switch (settingsSel) {
+                case 0: matchSettings.difficulty = (GaaDifficulty)(((int)matchSettings.difficulty + d + GAA_DIFFICULTY_COUNT) % GAA_DIFFICULTY_COUNT); break;
+                case 1:
+                    matchSettings.assists = (GaaAssistProfile)(((int)matchSettings.assists + d + GAA_ASSISTS_COUNT) % GAA_ASSISTS_COUNT);
+                    passAssistMode = matchSettings.assists == GAA_ASSISTS_SIMULATION ? 2 : 0;
+                    break;
+                case 2: matchSettings.match_minutes = matchSettings.match_minutes <= 10 ? (d > 0 ? 20 : 35) :
+                                                      matchSettings.match_minutes <= 20 ? (d > 0 ? 35 : 10) :
+                                                      (d > 0 ? 10 : 20); break;
+                case 3: matchSettings.wind = matchSettings.wind ? 0 : 1; break;
+                case 4: matchSettings.referee_strictness = (matchSettings.referee_strictness + d + 3) % 3; break;
+                case 5: matchSettings.camera_preset = (matchSettings.camera_preset + d + 6) % 6; break;
+                default: break;
+                }
+                saveSettings();
+            }
+            if (confirm || IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
+                state = ST_MENU; stateT = 0; confirm = 0;
             }
         }
         if (state == ST_ONLINE) {
@@ -7511,7 +7627,7 @@ int main(int argc, char **argv)
                         newMatch();
                         game_set_teams(&game, homeCounty, awayCounty, 9);
                         rebuildTeamKits();
-                        demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                        demo = 0; introDemo = 0; state = ST_PLAY; stateT = 0;
                         commentarySay(0, "Online lockstep match live: %s v %s!", teamName(0), teamName(1));
                     } else if (ev.type == NP_EV_ERROR || ev.type == NP_EV_MATCH_END || ev.type == NP_EV_PEER_LEFT) {
                         snprintf(onlineStatus, sizeof onlineStatus, "%s", ev.text[0] ? ev.text : "Disconnected");
@@ -7541,7 +7657,7 @@ int main(int argc, char **argv)
                     seasonActive = 1;
                     local2P = 0; onlineActive = 0;
                     newMatch();
-                    demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                    demo = 0; introDemo = 0; state = ST_PLAY; stateT = 0;
                     commentarySay(0, "%s: %s v %s!", seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "Championship" : "League", teamName(0), teamName(1));
                 }
                 confirm = 0;
@@ -7841,6 +7957,9 @@ int main(int argc, char **argv)
             }
             if (!training && !game.shootout_active && !onlineActive) clockT += dt;
             float periodSecs = gaa_period_seconds(gaa_profile_gaelic(), game.half);
+            /* #825 match length: 35 min/half = today's clock; extra time stays
+             * 10-minute periods whatever the half length. */
+            if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
             if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
                 if (game.half == 1) {

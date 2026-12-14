@@ -447,17 +447,18 @@ float game_distance_to_goal(int team, float x, float z)
     return gaa_distance_to_goal(sport_profile(), team, x, z);
 }
 
-/* #825 assist profiles. STANDARD reproduces today's startup defaults exactly
- * (pass assist Assisted, support runs off, no auto hook/block); Arcade adds
- * support runs and the hurling-only auto hook/block duel; Simulation strips
- * the pass help to Manual. Player aids only - rules and physics untouched. */
+/* #825 assist profiles. STANDARD reproduces today's frontend defaults exactly
+ * (pass assist Assisted, support runs on - the frontend enables them today,
+ * no auto hook/block); Arcade adds the hurling-only auto hook/block duel;
+ * Simulation strips the pass help and the support runs. Player aids only -
+ * rules and physics untouched. */
 void game_apply_assist_profile(GameState *game, GaaAssistProfile profile)
 {
     if (profile < GAA_ASSISTS_ARCADE || profile >= GAA_ASSISTS_COUNT)
         profile = GAA_ASSISTS_STANDARD;
     game->assist_profile = profile;
     game->pass_assist_mode = profile == GAA_ASSISTS_SIMULATION ? 2 : 0;
-    game->ai_support = profile == GAA_ASSISTS_ARCADE;
+    game->ai_support = profile != GAA_ASSISTS_SIMULATION;
     game->hook_block_assist = profile == GAA_ASSISTS_ARCADE;
 }
 
