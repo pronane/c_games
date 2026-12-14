@@ -123,9 +123,8 @@ def face_joints(glb):
     return set(LM.head_joints(glb)) | {i for i, n in enumerate(names) if n.lower() == "jaw"}
 
 
-def _face_part(body, head_joints, eyes_V, b, material):
-    """-> (Part, per-vertex density 0..1, per-vertex length m) for recipe `b`: the outer face skin the recipe can
-    reach, lifted by its length, skinned like the skin under it."""
+def face_rows(body, head_joints, eyes_V, b):
+    """Rows of body.F that recipe `b`'s layer is built from: its footprint on the skin."""
     b = beard(b)
     L = landmarks(body, eyes_V)
     ref = L["ref"]
@@ -150,6 +149,16 @@ def _face_part(body, head_joints, eyes_V, b, material):
             any_zone |= zones[k] > -.006
     keep = head & outer & any_zone & (np.abs(az) < AZ_MAX) & (fc[:, 1] < -.02) & (lips < 0)
     fi = HS._largest_piece(body, np.nonzero(keep)[0]) if keep.any() else np.zeros(0, int)
+    return fi
+
+
+def _face_part(body, head_joints, eyes_V, b, material):
+    """-> (Part, per-vertex density 0..1, per-vertex length m) for recipe `b`: the outer face skin the recipe can
+    reach, lifted by its length, skinned like the skin under it."""
+    b = beard(b)
+    L = landmarks(body, eyes_V)
+    ref = L["ref"]
+    fi = face_rows(body, head_joints, eyes_V, b)
     F0 = body.F[fi]
     used, inv = np.unique(F0, return_inverse=True)
     F = inv.reshape(-1, 3).astype(np.int64)

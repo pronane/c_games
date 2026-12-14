@@ -80,7 +80,10 @@ def hairline_faces(body, head_joints, eyes_V, c=None):
     az = np.degrees(np.arctan2(rel[:, 0], rel[:, 2]))
     h = hairline_height(az, c)
     # in front of the head nothing below the face floor, whatever the hairline says
-    fi = np.nonzero(head & (fc[:, 1] > ey + h) & ~((rel[:, 2] > .07) & (fc[:, 1] < ey + _face_floor(c))))[0]
+    sel = head & (fc[:, 1] > ey + h) & ~((rel[:, 2] > .07) & (fc[:, 1] < ey + _face_floor(c)))
+    if c is not None and c.get("bald_above") is not None:
+        sel &= fc[:, 1] < ey + c["bald_above"]          # a balding cut: nothing on top
+    fi = np.nonzero(sel)[0]
     return _largest_piece(body, fi)
 
 
@@ -213,8 +216,20 @@ def shell_part(body, head_joints, eyes_V, c, name="hair", material="hair_shell")
                         # metres per UV unit along the crown's meridians (the UV is azimuthal equidistant)
                         "m_per_uv": float(2 * tmax * np.linalg.norm(V - O, axis=1).mean()),
                         "eye_y": ey, "origin": [float(x) for x in O],
-                        "hairline_uv": smooth_loop(UV[max(loops, key=len)]).tolist() if loops else []})
+                        "hairline_uv": smooth_loop(UV[_outer(loops, UV)]).tolist() if loops else [],
+                        # a balding cut is a band: its upper edge is a second outline, softened the same way
+                        "holes_uv": [smooth_loop(UV[l]).tolist() for l in loops if l is not _outer(loops, UV)]})
     return part, dist
+
+
+def _area(P):
+    P = np.asarray(P, float)
+    return .5 * abs(float(np.dot(P[:, 0], np.roll(P[:, 1], 1)) - np.dot(P[:, 1], np.roll(P[:, 0], 1))))
+
+
+def _outer(loops, UV):
+    """The outline enclosing the most UV area (a band's other outline is a hole in it)."""
+    return max(loops, key=lambda l: _area(UV[l]))
 
 
 def _splat(acc, x, y, w):
@@ -312,6 +327,9 @@ def shell_texture(c, part, dist=None, seed=0, size=SIZE, maps=False):
     ring = [(float(u) * size, float(v) * size) for u, v in part.extras["hairline_uv"]]
     if len(ring) >= 3:
         ImageDraw.Draw(mask).polygon(ring, fill=255)
+    for hole in part.extras.get("holes_uv", []):
+        if len(hole) >= 3:
+            ImageDraw.Draw(mask).polygon([(float(u) * size, float(v) * size) for u, v in hole], fill=0)
     inside = np.asarray(mask) > 127
     field = (distance_transform_edt(inside) - distance_transform_edt(~inside)).astype(np.float32) * mpt
     soft, rag, scale = _edge(c)
@@ -424,4 +442,48 @@ def web_tier(glb, colour_px=256, log=print):
         replace_parts(glb, glb, drop, image_filter=lambda i, im, raw: todo.get(im.get("name")))
         log("web tier: dropped %d alternative-cut parts, capped %d hair/beard textures" % (sum(len(v) for v in drop.values()), len(todo)))
     flatten_shell_maps(glb, log=log)
+
+
+def scalp_region_faces(body, head_joints, eyes_V, margin=.022, front_margin=.008, ear_margin=.006):
+    """Rows of body.F for the whole scalp and a band below any hairline: where old painted hair can show next to
+    generated hair (owner, 14 Dec: v1's orange paint at the temple, below his new crop).  `margin` below the default
+    hairline at the back, `front_margin` across the forehead (the brows sit ~3.5 cm below it), `ear_margin` over the
+    ears; never the face (the face floor) - and the whole crown, bald or not."""
+    ey, O = eye_frame(eyes_V)
+    dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
+    head = np.isin(dom[body.F], list(head_joints)).sum(1) >= 2
+    fc = body.V[body.F].mean(1)
+    rel = fc - O
+    az = np.abs(np.degrees(np.arctan2(rel[:, 0], rel[:, 2])))
+    m = np.interp(az, [0, 35, 60, 80, 100, 120, 180], [front_margin, front_margin, margin, ear_margin, ear_margin, margin, margin])
+    sel = head & (fc[:, 1] > ey + hairline_height(az) - m) & ~((rel[:, 2] > .07) & (fc[:, 1] < ey + .035))
+    return np.nonzero(sel)[0]
+
+
+def head_skin_faces(body, head_neck_joints, eyes_V):
+    """Rows of body.F for the whole head and neck except the eyes (lids, sockets), nose and lips: where old painted
+    hair can be once the cards that hid it go (owner, 14 Dec renders: v1's ginger temples and nape, v2's dark sides,
+    v14's painted sideburns - all outside the new hair's own footprint).  Brows are their own mesh, not the atlas.
+    sforge.scalpclean cleans it in its 'outer' mode (only strong paint: much darker or much more coloured)."""
+    ey, O = eye_frame(eyes_V)
+    dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
+    hn = np.isin(dom[body.F], list(head_neck_joints)).sum(1) >= 2
+    fc = body.V[body.F].mean(1)
+    rel = fc - O
+    y = fc[:, 1] - ey
+    az = np.abs(np.degrees(np.arctan2(rel[:, 0], rel[:, 2])))
+    features = ((az < 30) & (y > -.02) & (y < .012)) | ((az < 28) & (y > -.105) & (y <= -.02))
+    return np.nonzero(hn & ~features)[0]
+
+
+def forehead_faces(body, head_joints, eyes_V):
+    """Rows of body.F on the forehead between the brows and the hairline (2.8-4.5 cm over the eyes, in front): the
+    face's own skin colour for a cleaned scalp (sforge.scalpclean.face_target)."""
+    ey, O = eye_frame(eyes_V)
+    dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
+    head = np.isin(dom[body.F], list(head_joints)).sum(1) >= 2
+    fc = body.V[body.F].mean(1)
+    rel = fc - O
+    az = np.abs(np.degrees(np.arctan2(rel[:, 0], rel[:, 2])))
+    return np.nonzero(head & (az < 30) & (fc[:, 1] > ey + .028) & (fc[:, 1] < ey + .045))[0]
 

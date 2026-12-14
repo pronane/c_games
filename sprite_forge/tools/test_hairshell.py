@@ -91,11 +91,17 @@ for name in HC.CUTS:
     # 5. coverage: symmetric, full on top for a full cut, nothing outside the hairline
     rgba = HS.shell_texture(name, shell, seed=3, size=512)
     cov = HS.coverage(shell, rgba)
-    tol = .06 if c["coverage"] >= 1 else .08            # a see-through buzz scatters a little more on a coarse head
+    bald = c.get("bald_above") is not None
+    # a see-through buzz, or a balding cut's narrow band, scatters a little more on a coarse head
+    tol = .06 if c["coverage"] >= 1 and not bald else .08
     rec("%s: left and right within %.2f of each other (the cards left one side bald)" % (name, tol),
         abs(cov["left"] - cov["right"]) <= tol, cov)
-    rec("%s: the top is covered (>= %.2f)" % (name, .95 if c["coverage"] >= 1 else .6),
-        cov["top"] >= (.95 if c["coverage"] >= 1 else .6), cov)
+    if bald:
+        rec("%s: nothing above the bald line (%.1f cm over the eyes)" % (name, c["bald_above"] * 100),
+            shell.V[:, 1].max() < ey + c["bald_above"] + .004, shell.V[:, 1].max() - ey)
+    else:
+        rec("%s: the top is covered (>= %.2f)" % (name, .95 if c["coverage"] >= 1 else .6),
+            cov["top"] >= (.95 if c["coverage"] >= 1 else .6), cov)
     a = rgba[..., 3]
     mk = Image.new("L", (512, 512), 0)
     ImageDraw.Draw(mk).polygon([(u * 512, v * 512) for u, v in shell.extras["hairline_uv"]], fill=255)
@@ -113,7 +119,7 @@ for name in HC.CUTS:
         hi_a = (a[uvt[:, 1], uvt[:, 0]] > 114).mean()
         rec("%s: the %s skin fade thins the low sides (%.2f) below the top (%.2f)" % (name, c["fade"], lo_a, hi_a),
             lo_a < hi_a - .2, (lo_a, hi_a))
-    if c["coverage"] >= 1:
+    if c["coverage"] >= 1 and not bald:
         uvt = np.clip((shell.UV[shell.N[:, 1] > .8] * 512).astype(int), 0, 511)
         rec("%s: opaque on top (strands in colour, no alpha holes to flicker)" % name,
             (a[uvt[:, 1], uvt[:, 0]] >= 250).mean() > .97, (a[uvt[:, 1], uvt[:, 0]] >= 250).mean())

@@ -59,13 +59,22 @@ CUTS = {
     "burst_fade_crop": dict(texture="straight", top_len=.04, top_thick=.009, side_thick=.0035,
                             fade="mid", skin=True, fringe=.01, fringe_style="textured", line_up=False,
                             coverage=1.0, burst=True),
+    # balding: clipped short round the sides and back, nothing on top (the hairline's upper edge at `bald_above`
+    # metres over the eyes, about temple height) - the horseshoe a receding head is usually cut to
+    "bald_horseshoe_clipper": dict(texture="straight", top_len=.006, top_thick=.0015, side_thick=.0013,
+                                   fade="low", skin=False, fringe=0.0, fringe_style="none", line_up=False,
+                                   coverage=1.0, bald_above=.036),
 }
 
 # the squad's short cuts (identity -> cut); the old shell styles map onto a cut each
-IDENTITY_CUTS = {"v4": "buzz_low_taper", "v5": "curly_taper", "v14": "textured_crop_mid_fade", "v16": "waves_low_fade"}
+IDENTITY_CUTS = {"v4": "buzz_low_taper", "v5": "curly_taper", "v14": "textured_crop_mid_fade", "v16": "waves_low_fade",
+                 # owner, 14 Dec: v1 and v2 off their original strip hair (v1 messy over an orange painted scalp,
+                 # v2 balding with grey strips)
+                 "v1": "crew_cut_taper", "v2": "bald_horseshoe_clipper"}
 # a second cut per short-haired face, so players sharing a face need not share a haircut (owner, 14 Dec); the game
 # picks one of the two per player (Core HairCut.UseAlternate)
-IDENTITY_ALT_CUTS = {"v4": "french_crop_high_fade", "v5": "temple_fade", "v14": "crew_cut_taper", "v16": "curly_taper"}
+IDENTITY_ALT_CUTS = {"v4": "french_crop_high_fade", "v5": "temple_fade", "v14": "crew_cut_taper", "v16": "curly_taper",
+                     "v1": "burst_fade_crop"}
 STYLE_CUT = {"buzz": "buzz_low_taper", "crop": "textured_crop_mid_fade", "coils": "curly_taper"}
 
 
@@ -78,5 +87,6 @@ def cut(name_or_dict):
         c = copy.deepcopy(CUTS[name])
         c["name"] = name
     c.setdefault("burst", False)
+    c.setdefault("bald_above", None)
     c.setdefault("name", "custom")
     return c

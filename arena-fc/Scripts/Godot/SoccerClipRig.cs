@@ -759,23 +759,67 @@ public sealed partial class SoccerClipRig : Node3D
             string n = mi.Name.ToString();
             string? pre = n.EndsWith("_body") ? IdentityPrefix(n) : null;
             if (pre == null) continue;
-            var mat = mi.Mesh?.SurfaceGetMaterial(0) as BaseMaterial3D;
-            var img = mat?.AlbedoTexture?.GetImage();
-            if (img == null || img.IsEmpty()) continue;
-            if (img.IsCompressed()) img.Decompress();
-            img.Resize(32, 32, Image.Interpolation.Bilinear);
-            float sum = 0; int cnt = 0;
-            for (int y = 8; y < 24; y++)
-                for (int x = 8; x < 24; x++)
-                {
-                    var c = img.GetPixel(x, y);
-                    if (c.A < .5f) continue;
-                    sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++;
-                }
-            if (cnt > 0) lum[pre] = sum / cnt;
+            if (SkinToneOf(mi.Mesh?.SurfaceGetMaterial(0) as BaseMaterial3D, useStored: true) is float l) lum[pre] = l;
         }
         _skinLum = lum.Count == prefixes.Count ? lum : null;
         return _skinLum;
+    }
+
+    /// <summary>A face's skin tone (mean luminance of the middle of its skin atlas).  The value stored on the skin
+    /// material by Sprite Forge (extras.skin_luminance) wins: the tone belongs to the face, not to whatever is painted on
+    /// its atlas - a scalp tint (#898) and painted scalp hair cleaned out later moved players onto other faces when
+    /// the picker read the pixels (owner, 14 Dec: "fix the reason it happened").  useStored: false measures the pixels
+    /// (--dump-skin-lum; faces without a stored tone).</summary>
+    public static float? SkinToneOf(BaseMaterial3D? mat, bool useStored)
+    {
+        if (mat == null) return null;
+        if (useStored && StoredSkinTone(mat) is float s) return s;
+        var img = mat.AlbedoTexture?.GetImage();
+        if (img == null || img.IsEmpty()) return null;
+        if (img.IsCompressed()) img.Decompress();
+        img.Resize(32, 32, Image.Interpolation.Bilinear);
+        float sum = 0; int cnt = 0;
+        for (int y = 8; y < 24; y++)
+            for (int x = 8; x < 24; x++)
+            {
+                var c = img.GetPixel(x, y);
+                if (c.A < .5f) continue;
+                sum += .2126f * c.R + .7152f * c.G + .0722f * c.B; cnt++;
+            }
+        return cnt > 0 ? sum / cnt : null;
+    }
+
+    /// <summary>extras.skin_shading_luminance on a skin material (the shading's own reading of the atlas, stored).</summary>
+    public static float? StoredShadingTone(Material mat)
+    {
+        if (!mat.HasMeta("extras") || mat.GetMeta("extras").VariantType != Variant.Type.Dictionary) return null;
+        var ex = mat.GetMeta("extras").AsGodotDictionary();
+        return ex.ContainsKey("skin_shading_luminance") ? (float)ex["skin_shading_luminance"].AsDouble() : null;
+    }
+
+    /// <summary>extras.skin_luminance on a skin material (Sprite Forge), if any.</summary>
+    public static float? StoredSkinTone(Material mat)
+    {
+        if (!mat.HasMeta("extras") || mat.GetMeta("extras").VariantType != Variant.Type.Dictionary) return null;
+        var ex = mat.GetMeta("extras").AsGodotDictionary();
+        return ex.ContainsKey("skin_luminance") ? (float)ex["skin_luminance"].AsDouble() : null;
+    }
+
+    /// <summary>--dump-skin-lum: every face's measured tone (picker routine) and shading tone, one line each - Sprite
+    /// Forge stores them on the skin materials (tools/store_skin_tones.py) so the picks stay exactly as they are.</summary>
+    public static void DumpSkinTones()
+    {
+        var scene = GD.Load<PackedScene>(GlbPath).Instantiate();
+        var stack = new Stack<Node>(); stack.Push(scene);
+        while (stack.Count > 0)
+        {
+            var nd = stack.Pop();
+            foreach (var ch in nd.GetChildren()) stack.Push(ch);
+            if (nd is MeshInstance3D mi && mi.Name.ToString().EndsWith("_body") && IdentityPrefix(mi.Name.ToString()) is string pre
+                && mi.Mesh?.SurfaceGetMaterial(0) is BaseMaterial3D m)
+                GD.Print($"SKINLUM {pre} {m.ResourceName} {SkinToneOf(m, useStored: false) ?? -1f:R} {AtlasLuminance(m.AlbedoTexture):R}");
+        }
+        scene.Free();
     }
 
     /// <summary>"v12_body" -> "v12_": a squad identity's node prefix (v + digits + underscore), else null.
@@ -1433,7 +1477,7 @@ public sealed partial class SoccerClipRig : Node3D
                     // dark skin reads as a grey film (ashy).  Real deep skin has a tighter, brighter sheen on the forehead,
                     // nose and cheekbones and a warm red-brown glow under it: darker tones get a smoother surface and a
                     // stronger, warmer scatter (SkinToneShading)
-                    var (roughMul, spec, sss) = SkinToneShading(AtlasLuminance(std.AlbedoTexture));
+                    var (roughMul, spec, sss) = SkinToneShading(StoredShadingTone(std) ?? AtlasLuminance(std.AlbedoTexture));
                     mat.Roughness *= roughMul;
                     mat.MetallicSpecular = spec * (RenderProfile.SkinSpecScale ?? 1f);
                     if (fp && RenderProfile.Tier >= RenderTier.High && !RenderProfile.NoSss)
