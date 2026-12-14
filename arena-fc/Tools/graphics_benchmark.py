@@ -100,7 +100,13 @@ def audit_model(glb):
         if re.match(r"skin", im.get("name", ""), re.I):
             skin_px.append(max(w, h))
     tris = sorted(ident_tris.values())
-    return dict(budget_audit(glb, j), **{
+    budget = budget_audit(glb, j)
+    faces = max(1, len(ident_tris))
+    # per face (14 Dec, #557): the desktop totals may grow as faces are added; what one face costs may not creep
+    for k in ("texture_gpu_mb", "models_and_textures_mb"):
+        if k in budget:
+            budget[k + "_per_face"] = round(budget[k] / faces, 2)
+    return dict(budget, **{
         "player_tris_lod0_median": tris[len(tris) // 2] if tris else 0,
         "skeleton_joints": joints,
         "facial_blend_shapes": morph,
@@ -297,7 +303,8 @@ def compare(a):
             tol = rule.get("tolerance", 0)
             tolr = rule.get("tolerance_pct", 0) / 100.0
             worse = False
-            if b is not None and not framing_dependent:
+            # compare_base false: a capacity budget (grows with content, e.g. more faces) - only its max fails
+            if b is not None and not framing_dependent and rule.get("compare_base", True):
                 allow = max(tol, abs(b) * tolr)
                 worse = (h < b - allow) if higher else (h > b + allow)
             over = ("max" in rule and h > rule["max"]) or ("min" in rule and h < rule["min"])

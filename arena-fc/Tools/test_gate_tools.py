@@ -83,10 +83,27 @@ def main():
     code, out = run([gb, "compare", "--base", gbase, "--head", gbase])
     expect("graphics: unchanged head passes", code, out, False)
     # graphics budgets (#557) fail whatever the base: uncompressed textures blow the GPU memory budget
-    over = {"model": {"player_tris_lod0_median": 44000, "texture_gpu_mb": 727.5, "textures_vram_compressed": 0.0}}
+    over = {"model": {"player_tris_lod0_median": 44000, "texture_gpu_mb": 2090.2, "textures_vram_compressed": 0.0}}
     code, out = run([gb, "compare", "--base", write(d, "gbo.json", over), "--head", write(d, "gho.json", over)])
     expect("graphics: an exceeded budget is caught even when the base exceeds it too", code, out, True,
-           ["player texture GPU memory, desktop (MB) budget", "value=727.5"])
+           ["player texture GPU memory, desktop (MB) budget", "value=2090.2"])
+    # desktop room (owner, 14 Dec): more faces may grow the desktop totals up to their max ...
+    def faces(n, gpu_each, file_each):
+        return {"model": {"player_tris_lod0_median": 44000, "textures_vram_compressed": 1.0, "distinct_faces": n,
+                          "texture_gpu_mb": round(n * gpu_each, 1), "texture_gpu_mb_per_face": gpu_each,
+                          "models_and_textures_mb": round(n * file_each, 1), "models_and_textures_mb_per_face": file_each}}
+    fbase = write(d, "gf15.json", faces(15, 17.4, 6.9))
+    code, out = run([gb, "compare", "--base", fbase, "--head", write(d, "gf50.json", faces(50, 17.4, 6.9))])
+    expect("graphics: 15 -> 50 faces at the same cost per face passes (desktop totals are capacity)", code, out, False)
+    # ... but what one face costs may not creep (+15%), and the totals still have a hard max
+    code, out = run([gb, "compare", "--base", fbase, "--head", write(d, "gfbig.json", faces(15, 23.0, 6.9))])
+    expect("graphics: a costlier face is caught", code, out, True, ["texture GPU memory per face", "value=23"])
+    code, out = run([gb, "compare", "--base", fbase, "--head", write(d, "gf95.json", faces(95, 17.4, 6.9))])
+    expect("graphics: desktop GPU texture memory over 1536 MB is caught", code, out, True,
+           ["player texture GPU memory, desktop (MB) budget", "value=1653"])
+    code, out = run([gb, "compare", "--base", fbase, "--head", write(d, "gf160.json", faces(160, 9.0, 6.9))])
+    expect("graphics: desktop player file over 1024 MB is caught", code, out, True,
+           ["desktop player file without animation (MB) budget", "value=1104"])
 
     # asset contracts: an empty project root has no manifest
     empty = os.path.join(d, "emptyroot")
