@@ -88,6 +88,18 @@ substitution. A two-pointer from outside the arc gets its own card.
 settled, a yellow card, and a substitution fired while the yellow card is still on
 screen: the takeover is a rule of `lower_third.c`, so it gets a picture.
 
+Restarts and breaks follow the same division. The hold a caption earns is the shared
+schedule's (a penalty is the longest, because it is the one a viewer expects to see the
+taker walk up to); what a restart is *called* is the sport's — a football caption says
+**KICK-OUT** and **45**, not PUCK-OUT and 65. `sp_end` is called when the sim says the
+ball was struck, never the other way round. The half-time and full-time sequences are
+`period_break.c`'s schedule and computed headline; the old summary panel stands down
+while a sequence owns the screen and comes back afterwards to read at leisure.
+`./gaelic_football --shot-setpiece DIR` photographs each of the six restarts fully up
+and waits for it to leave; `--shot-breaks DIR` photographs each sequence at its first
+beat and with every line, timed against the schedule's own beats rather than frame
+numbers.
+
 ## Instant replay
 
 The ring buffer records the last 210 frames of match state; what a viewer reads is the

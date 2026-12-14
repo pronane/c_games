@@ -3609,6 +3609,68 @@ Section("#758 ball carries on into the net after a goal (owner, 12 Dec: 'the bal
     }
 }
 
+Section("#758 the celebration fits the goal (owner, 13 Dec: corner flag for long range, bigger for a late winner)");
+{
+    CelebrationPlan P(Vector3 from, float ballZ, float minute, int sf, int sa, int seed = 3) =>
+        CelebrationDirector.Plan(new CelebrationContext(from, new Vector3(Mx.HalfLength, .5f, ballZ), 1, 1, minute, 90f, sf, sa, seed));
+    var outside = new Vector3(Mx.HalfLength - 25f, 0, 4f);
+    var tapIn = new Vector3(Mx.HalfLength - 4f, 0, 1f);
+    int longToCorner = 0, ballCorner = 0;
+    for (int seed = 0; seed < 20; seed++)
+    {
+        foreach (float bz in new[] { -2.5f, 2.5f })
+        {
+            var pl = P(outside, bz, 30f, 1, 0, seed);
+            if (pl.Run == CelebrationRun.CornerFlag) { longToCorner++; if (MathF.Sign(pl.Spot.Z) == MathF.Sign(bz)) ballCorner++; }
+        }
+    }
+    Check("#758 a goal from outside the box: he runs to a corner flag", longToCorner == 40, $"{longToCorner}/40");
+    Check("#758 ... the corner the ball went in (not a late winner)", ballCorner == 40, $"{ballCorner}/40");
+    var c = P(outside, 2.5f, 30f, 1, 0);
+    Check("#758 ... at the flag, inside the pitch", MathF.Abs(c.Spot.X) > Mx.HalfLength - 3f && MathF.Abs(c.Spot.Z) > Mx.HalfWidth - 3f
+          && MathF.Abs(c.Spot.X) < Mx.HalfLength && MathF.Abs(c.Spot.Z) < Mx.HalfWidth, $"{c.Spot}");
+    var t = P(tapIn, .5f, 30f, 1, 0);
+    Check("#758 a tap-in early on: a short wheel away, no pile-on", t.Run == CelebrationRun.ShortRun && !t.PileOn && Vector3.Distance(t.Spot, new Vector3(tapIn.X, 0, tapIn.Z)) <= 12.5f, t.Why);
+    var w = P(tapIn, .5f, 88f, 2, 1);
+    Check("#758 a late winner: to the corner or the fans, a slide, and the team piles on",
+          (w.Run is CelebrationRun.CornerFlag or CelebrationRun.ToFans) && w.Finish == "slide" && w.PileOn && w.Duration > 4f, w.Why);
+    var e = P(tapIn, .5f, 89f, 1, 1);
+    Check("#758 a late equaliser is big too", e.PileOn && e.Finish == "slide", e.Why);
+    var b = P(outside, 2f, 70f, 1, 3);
+    Check("#758 a goal that still leaves them behind: the ball back to the centre, no celebration", b.Run == CelebrationRun.BackToCentre && !b.PileOn, b.Why);
+    var early = P(tapIn, .5f, 20f, 2, 1);
+    Check("#758 going ahead early is not the late-winner celebration", !early.PileOn, early.Why);
+    Check("#758 the plan is deterministic", P(outside, 2.5f, 30f, 1, 0, 7) == P(outside, 2.5f, 30f, 1, 0, 7));
+}
+
+{   // in the engine: a late winner from outside the box - the scorer goes to a corner, slides, team-mates pile in
+    var e = new MatchEngine(new MatchOptions { Seed = 5 });
+    var S = e.State; var b = S.Ball;
+    S.Phase = Phase.Play; b.Owner = -1; b.HasPending = false; b.FreeTime = 1f; b.PassReceiver = -1;
+    S.Clock = 88f * 60f; S.Half = 2; S.Score[0] = 1; S.Score[1] = 1;
+    var star = S.Players.First(q => q.Team == 0 && !q.IsKeeper);
+    // second half: team 0 attacks -X
+    foreach (var q in S.Players) q.Pos = new Vector3(q.Team == 0 ? -(Mx.HalfLength - 22f) : 20f, 0, q.Pos.Z * .3f);
+    star.Pos = new Vector3(-(Mx.HalfLength - 2f), 0, 3f);
+    b.LastTouch = star.Index; b.LastTouchSide = 0;
+    b.Pos = new Vector3(-(Mx.HalfLength - .3f), .3f, 2f); b.Vel = new Vector3(-20f, 0, 0);
+    int t = 0;
+    while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
+    var plan = e.Celebration;
+    Check("#758 engine: a late winner gets the big celebration plan", plan is { PileOn: true, Finish: "slide" }, plan?.Why ?? "none");
+    bool slid = false; float closest = 99f;
+    while (S.Phase == Phase.Goal && t++ < 900)
+    {
+        e.Step(1f / 60f, PlayerCommand.None);
+        slid |= star.Action == "slide";
+        if (S.Phase == Phase.Goal)
+            closest = MathF.Min(closest, S.Players.Where(q => q.Team == 0 && q != star && !q.IsKeeper).Min(q => Mx.FlatDist(q.Pos, star.Pos)));
+        if (S.Phase == Phase.Goal && S.PhaseTimer < .1f) break;
+    }
+    Check("#758 engine: he slides when he gets there", slid);
+    Check("#758 engine: team-mates pile in on him (within 1 m)", closest < 1f, $"{closest:0.00} m");
+}
+
 Section("#758 the face close-up steps round other players (owner, 13 Dec: it went through another player's head)");
 {
     var at = new Vector3(0, 1.72f, 0); var dir = new Vector3(1, 0, 0); float dist = 1.27f;
@@ -3633,6 +3695,24 @@ Section("#758 the face close-up steps round other players (owner, 13 Dec: it wen
     // a player a metre behind the subject is not in the way
     Check("#758 face shot: a player behind the subject does not move the camera",
           CameraClearance.BestOrbit(at, dir, dist, .02f, new List<Vector3> { new(-1f, 1.75f, 0) }) == 0f);
+}
+
+Section("#758 hair colour follows the complexion (owner, 13 Dec)");
+{
+    int deep = 0, ginger = 0, deepDark = 0;
+    for (int c = 0; c < Clubs.All.Length; c++)
+        foreach (var sp in Clubs.CreateRoster(c, 11))
+        {
+            if (sp.SkinTone < 3) continue;
+            deep++;
+            var h = sp.HairColor.TrimStart('#');
+            float lum = (.2126f * Convert.ToInt32(h[..2], 16) + .7152f * Convert.ToInt32(h[2..4], 16) + .0722f * Convert.ToInt32(h[4..6], 16)) / 255f;
+            if (lum < .14f) deepDark++;
+            if (sp.HairColor == "#b06b2c") ginger++;
+        }
+    Check("#758 brown and deep-skinned players have black or very dark brown hair (no ginger)", deep > 10 && deepDark == deep && ginger == 0,
+          $"{deepDark}/{deep} dark, {ginger} ginger");
+    Check("#758 fair players keep the full range", Clubs.HairColorFor(0, 2) == "#b06b2c" && Clubs.HairColorFor(6, 2) != "#b06b2c");
 }
 
 Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers celebrated behind the goal line)");
@@ -3667,7 +3747,7 @@ Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers cele
               MathF.Abs(star.Pos.X) < Mx.HalfLength - 1f && MathF.Abs(star.Pos.Z) < Mx.HalfWidth, $"{star.Pos}");
         Check($"#758 celebration ({name}): nobody is left behind a goal line", S.Players.All(q => MathF.Abs(q.Pos.X) <= Mx.HalfLength),
               string.Join(" ", S.Players.Where(q => MathF.Abs(q.Pos.X) > Mx.HalfLength).Select(q => $"{q.Index}@{q.Pos.X:0.0}")));
-        Check($"#758 celebration ({name}): the scorer celebrates once he gets there", star.Action == "celebrate" && star.Vel.Length() < 1.2f,
+        Check($"#758 celebration ({name}): the scorer celebrates once he gets there", star.Action is "celebrate" or "celebrate_jump" or "slide" && star.Vel.Length() < 1.2f,
               $"{star.Action} {star.Vel.Length():0.0} m/s");
         Check($"#758 celebration ({name}): a team-mate joins him", Mx.FlatDist(mate.Pos, star.Pos) < 4f, $"{Mx.FlatDist(mate.Pos, star.Pos):0.0} m apart");
     }

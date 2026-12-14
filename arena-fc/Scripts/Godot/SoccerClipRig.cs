@@ -337,7 +337,7 @@ public sealed partial class SoccerClipRig : Node3D
     {
         ["idle"] = "soccer_idle", ["run"] = "soccer_run", ["kick"] = "soccer_kick_place",
         ["tackle"] = "soccer_tackle", ["slide"] = "soccer_slide_tackle", ["dive"] = "soccer_keeper_dive_left",
-        ["catch"] = "soccer_keeper_catch", ["foul"] = "soccer_trip", ["celebrate"] = "soccer_celebrate",
+        ["catch"] = "soccer_keeper_catch", ["foul"] = "soccer_trip", ["celebrate"] = "soccer_celebrate", ["celebrate_jump"] = "soccer_celebrate_jump",
         ["thigh_control"] = "soccer_thigh_control", ["chest_control"] = "soccer_chest_control", ["volley"] = "soccer_volley",
         ["header"] = "soccer_header",
         ["punch"] = "soccer_punch", ["headbutt"] = "soccer_headbutt", ["knocked_down"] = "soccer_knocked_down",
@@ -787,7 +787,7 @@ public sealed partial class SoccerClipRig : Node3D
             if (IdentityPrefix(n) is string pre && !prefixes.Contains(pre)) prefixes.Add(pre);
         }
         prefixes.Sort((a, b) => int.Parse(a[1..^1]).CompareTo(int.Parse(b[1..^1])));   // v0_ .. v9_, v10_ ..
-        string pick = VariantFor(spec, prefixes, SkinLuminance(prefixes));
+        string pick = ForceIdentity is string fi && prefixes.Contains(fi) ? fi : VariantFor(spec, prefixes, SkinLuminance(prefixes));
         if (pick == "") return;
         foreach (var mi in _meshes)
         {
@@ -796,6 +796,7 @@ public sealed partial class SoccerClipRig : Node3D
                 mi.Visible = pre == pick && OptionalLayerShown(n, spec.IsKeeper, spec.IsKeeper || spec.LongSleeves, false);
         }
         _pick = pick;
+        if (System.Environment.GetEnvironmentVariable("ARENA_IDENTITY_DBG") == "1") GD.Print($"IDENTITY {spec.Name}#{spec.Number} skin={spec.SkinHex} -> {pick}");
         foreach (var mi in _meshes) if (mi.Visible) { Mesh = mi; break; }
         ApplyLods(pick);
     }
@@ -1412,10 +1413,17 @@ public sealed partial class SoccerClipRig : Node3D
                         float f = 1f - (1f - slope) * ramp;
                         if (f < .999f) mat.AlbedoColor = mat.AlbedoColor * new Color(f, f, f, 1f);
                     }
-                    if (fp && RenderProfile.Tier >= RenderTier.High)
+                    // owner, 13 Dec ("the skin of the black player does not look natural"): a broad, dim highlight on
+                    // dark skin reads as a grey film (ashy).  Real deep skin has a tighter, brighter sheen on the forehead,
+                    // nose and cheekbones and a warm red-brown glow under it: darker tones get a smoother surface and a
+                    // stronger, warmer scatter (SkinToneShading)
+                    var (roughMul, spec, sss) = SkinToneShading(AtlasLuminance(std.AlbedoTexture));
+                    mat.Roughness *= roughMul;
+                    mat.MetallicSpecular = spec * (RenderProfile.SkinSpecScale ?? 1f);
+                    if (fp && RenderProfile.Tier >= RenderTier.High && !RenderProfile.NoSss)
                     {
                         mat.SubsurfScatterEnabled = true;
-                        mat.SubsurfScatterStrength = .28f;
+                        mat.SubsurfScatterStrength = sss;
                         mat.SubsurfScatterSkinMode = true;
                     }
                     break;
@@ -1432,10 +1440,13 @@ public sealed partial class SoccerClipRig : Node3D
                     if (fp) { mat.AnisotropyEnabled = true; mat.Anisotropy = kind == "hair" ? .6f : .3f; }
                     break;
                 case "eyes":
-                    // MakeHuman's brown irises are red-brown; the broadcast grade pushed them to red
-                    mat.AlbedoColor = new Color(.84f, .9f, 1f);
-                    mat.Roughness = .05f;
-                    mat.MetallicSpecular = .8f;
+                    // owner, 13 Dec (face close-up: a staring, glowing look): the whites were drawn at full brightness
+                    // with a blue cast (it once kept the broadcast grade from reddening brown irises) and a mirror
+                    // specular, so they glowed out of the face - grey-blue irises, white-hot sclera.  A real eye white
+                    // sits in the lids' shadow: a neutral 0.78, brown irises left brown, one wet catch-light (clearcoat)
+                    mat.AlbedoColor = new Color(EyeWhite, EyeWhite, EyeWhite);
+                    mat.Roughness = .12f;
+                    mat.MetallicSpecular = .5f;
                     if (fp) { mat.ClearcoatEnabled = true; mat.Clearcoat = 1f; mat.ClearcoatRoughness = .02f; }
                     break;
                 case "lashes":
@@ -1451,6 +1462,41 @@ public sealed partial class SoccerClipRig : Node3D
         }
         mi.SetSurfaceOverrideMaterial(surface, mat);
         return true;
+    }
+
+    /// <summary>QA (--rigshot-identity v5_): every rig wears this identity (face and skin checks per identity).</summary>
+    public static string? ForceIdentity;
+
+    /// <summary>Eye-white brightness (albedo multiplier) - in the lids' shadow, not white-hot.</summary>
+    public const float EyeWhite = .78f;
+
+    /// <summary>(roughness multiplier, specular, subsurface strength) for a skin atlas of mean luminance
+    /// <paramref name="lum"/>: fair skin (1, .21, .28) - the sky's reflection at .35 laid a white-grey film on fair
+    /// faces (A40 face check, 13 Dec); deep skin (lum .23) smoother and warmer (.78, .5, .42), blended in between.</summary>
+    public static (float roughMul, float spec, float sss) SkinToneShading(float lum)
+    {
+        float t = Mathf.SmoothStep(.5f, .25f, lum);      // 0 fair .. 1 deep
+        return (Mathf.Lerp(1f, .78f, t), Mathf.Lerp(.21f, .5f, t), Mathf.Lerp(.28f, .42f, t));
+    }
+
+    private static readonly Dictionary<ulong, float> _atlasLum = new();
+    /// <summary>Mean luminance of the middle of a colour atlas (cached per texture); .6 when unreadable.</summary>
+    private static float AtlasLuminance(Texture2D? tex)
+    {
+        if (tex == null) return .6f;
+        if (_atlasLum.TryGetValue(tex.GetInstanceId(), out float l)) return l;
+        float lum = .6f;
+        if (tex.GetImage() is Image sk && !sk.IsEmpty())
+        {
+            if (sk.IsCompressed()) sk.Decompress();
+            sk.Resize(32, 32, Image.Interpolation.Bilinear);
+            float sum = 0; int cnt = 0;
+            for (int y = 8; y < 24; y++)
+                for (int x = 8; x < 24; x++) { var c = sk.GetPixel(x, y); sum += Lum(c); cnt++; }
+            lum = sum / Math.Max(cnt, 1);
+        }
+        _atlasLum[tex.GetInstanceId()] = lum;
+        return lum;
     }
 
     /// <summary>A GLB LOD2 material: extras.lod2_of set, no normal map.</summary>
