@@ -317,6 +317,10 @@ public static class SelfTest
                   deep.roughMul is >= .85f and < 1f && deep.spec is > .3f and <= .42f && deep.spec > fair.spec && deep.sss > .38f, $"{deep}");
             Check("#758 eyes: one catch-light, not a mirror of the sky (brown irises read blue-grey at coat 1)",
                   SoccerClipRig.EyeClearcoat <= .5f && SoccerClipRig.EyeSpecular <= .35f);
+            Check("#758 eyelashes are matte (the flat lower lash strip mirrored the sky: brown eyes read blue)",
+                  SoccerClipRig.LashSpecular <= .1f && SoccerClipRig.LashRoughness >= .8f);
+            Check("#758 beards and brows are matte (a glossy beard read blue-grey on deep skin)",
+                  SoccerClipRig.BeardSpecular <= .15f && SoccerClipRig.BeardRoughness >= .8f);
         }
 
         Section("Faces match skin tone (#758, owner 13 Dec: dark-skinned players wore mid-brown faces)");

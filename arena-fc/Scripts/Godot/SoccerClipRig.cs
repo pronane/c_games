@@ -1447,6 +1447,9 @@ public sealed partial class SoccerClipRig : Node3D
                     // (sforge.hairshell: one textured layer over the scalp - the cards read as ragged flakes)
                     bool shell = IsShortHairShell(layer);
                     if (shell) { mat.Roughness = .75f; mat.MetallicSpecular = .2f; }
+                    // the painted beard shells lie flat on the jaw and mirrored the sky the same way (a blue-grey beard on
+                    // deep skin, A40 14 Dec): beards are matte too
+                    if (kind == "beard") { mat.Roughness = BeardRoughness; mat.MetallicSpecular = BeardSpecular; }
                     // alpha-to-coverage strands: smooth with 4 MSAA samples (High, desktop GL - RenderProfile), and
                     // TAA on Ultra.  (Blending the cards instead lost the strands into a glossy helmet, #547.)
                     mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
@@ -1469,7 +1472,11 @@ public sealed partial class SoccerClipRig : Node3D
                     if (fp) { mat.ClearcoatEnabled = true; mat.Clearcoat = EyeClearcoat; mat.ClearcoatRoughness = .08f; }
                     break;
                 case "lashes":
-                    mat.Roughness = .6f;
+                    // owner, 14 Dec ("brown eyes read blue"): the irises were brown - the lower lash strip lies almost
+                    // flat under the eye and its default specular mirrored the sky, a blue-grey rim that made every eye
+                    // read pale blue.  Lashes are matte
+                    mat.Roughness = LashRoughness;
+                    mat.MetallicSpecular = LashSpecular;
                     mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
                     mat.AlphaScissorThreshold = .4f;
                     // #547: hard-cut lashes were the jagged black outline round the eyes
@@ -1494,6 +1501,12 @@ public sealed partial class SoccerClipRig : Node3D
     /// <summary>A short cut drawn as a Sprite Forge hair shell (hair_shell_v4 buzz, _v5/_v16 coils, _v14 crop):
     /// shaded matte, no anisotropy.</summary>
     public static bool IsShortHairShell(string layer) => layer.StartsWith("hair_shell_");
+
+    /// <summary>Eyelash roughness and specular: matte, so the flat lower lash strip does not mirror the sky.</summary>
+    public const float LashRoughness = .9f, LashSpecular = .05f;
+
+    /// <summary>Beard and brow roughness and specular: matte (a glossy beard mirrored the sky blue-grey).</summary>
+    public const float BeardRoughness = .85f, BeardSpecular = .1f;
 
     /// <summary>Eye specular and clear-coat strength: a catch-light without mirroring the sky over the iris.</summary>
     public const float EyeSpecular = .3f, EyeClearcoat = .35f;
