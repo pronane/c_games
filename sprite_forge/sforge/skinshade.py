@@ -110,37 +110,6 @@ def grade_iris(raw, hue=24.0, sat=.62, value=.72):
     return buf.getvalue()
 
 
-CORNEA_BOX = (.86, .86, 1.0, 1.0)      # UV box the eye mesh's cornea shell samples (u0, v0, u1, v1)
-
-
-def cornea_patch_mean(raw, box=CORNEA_BOX):
-    """Mean RGB (0-1) of an eye texture's cornea patch."""
-    import io
-    a = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB")).astype(float) / 255
-    H, W = a.shape[:2]
-    u0, v0, u1, v1 = box
-    return a[int(v0 * H):int(v1 * H), int(u0 * W):int(u1 * W)].reshape(-1, 3).mean(0)
-
-
-def clear_cornea_patch(raw, box=CORNEA_BOX):
-    """PNG bytes of an eye texture with its cornea patch black, like every other eye map (#758; owner, 14 Dec:
-    brown irises read blue-grey).  The eye mesh's cornea shell samples this corner; MakeHuman's "brown" map has it
-    lavender (182, 195, 255), so the cornea laid a blue film over every brown iris.  Idempotent."""
-    import io
-    im = Image.open(io.BytesIO(raw))
-    mode = im.mode
-    a = np.asarray(im.convert("RGBA")).copy()
-    H, W = a.shape[:2]
-    u0, v0, u1, v1 = box
-    a[int(v0 * H):int(v1 * H), int(u0 * W):int(u1 * W), :3] = 0
-    res = Image.fromarray(a, "RGBA")
-    if mode in ("RGB", "P", "L"):
-        res = res.convert("RGB")
-    buf = io.BytesIO()
-    res.save(buf, "PNG")
-    return buf.getvalue()
-
-
 def export(out_dir, n=512):
     os.makedirs(out_dir, exist_ok=True)
     h = detail_height(n)
