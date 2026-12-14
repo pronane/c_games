@@ -92,6 +92,13 @@ def regrow(glb, pre, name, seed=21, log=print):
                 m.setdefault("extras", {}).update({"facial_hair": True, "beard": b["name"],
                                                    "sprite_forge": "facialhair", "issue": 758})
     patch_glb(glb, mark)
+    # painted hair under the layer (v14's painted moustache) would show through stubble: clean it (#758)
+    from sforge import scalpclean as SC
+    import numpy as np
+    body2 = read_parts(glb, pre)["body"]
+    faces = body2.F[FH.face_rows(body2, FH.face_joints(glb), eyes.V, b)]
+    SC.clean_identity(glb, pre, faces, log=log,
+                      forehead_faces=body2.F[HS.forehead_faces(body2, LM.head_joints(glb), eyes.V)])
 
 
 def bearded(glb):

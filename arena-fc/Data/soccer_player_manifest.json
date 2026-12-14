@@ -109,7 +109,10 @@
   "beard_v14",
   "beard_v1",
   "beard_v2",
-  "beard_v5"
+  "beard_v5",
+  "hair_shell_v1",
+  "hair_shell_v1_alt",
+  "hair_shell_v2"
  ],
  "look": "realistic",
  "variants": [
@@ -13950,8 +13953,8 @@
   "issue": 546,
   "hair_styles": {
    "v0": "short",
-   "v1": "short",
-   "v2": "short",
+   "v1": "crew_cut_taper",
+   "v2": "bald_horseshoe_clipper",
    "v3": "ponytail",
    "v4": "buzz",
    "v5": "coils",

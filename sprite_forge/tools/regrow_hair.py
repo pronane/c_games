@@ -51,7 +51,7 @@ def short_cut_identities(glb):
             out[pre] = HC.IDENTITY_CUTS.get(tag) or ex.get("hair_cut") or HC.STYLE_CUT.get(ex.get("hair_style"), "crew_cut_taper")
             continue
         style = next((v for k, v in H.STYLE_OF.items() if m["name"].startswith(k)), None)
-        if style in H.SCALP_STYLES:
+        if style in H.SCALP_STYLES or tag in HC.IDENTITY_CUTS:     # scalp-style cards, or assigned a recipe cut
             out[pre] = HC.IDENTITY_CUTS.get(tag) or HC.STYLE_CUT.get(style, "crew_cut_taper")
     return out
 
@@ -82,6 +82,12 @@ def regrow(glb, pre, cut_name, seed=16, log=print, part_name="hair"):
     log("%s: %s, %d tris, coverage %s" % (pre, c["name"], len(shell.F), {k: round(v, 2) for k, v in cov.items()}))
     lods = SL.lod_parts({"hair": shell})
     add = {part_name: shell}
+    # an identity moving off strip hair (cards over a "hairinner" base) loses the base too
+    present = set(read_parts(glb, pre))
+    if part_name == "hair":
+        for suf in ("", "_lod1", "_lod2"):
+            if "hairinner" + suf in present:
+                add["hairinner" + suf] = None
     for k in (1, 2):
         lp = lods["hair"][k - 1] if "hair" in lods else None
         if lp is not None:
@@ -124,6 +130,20 @@ def regrow(glb, pre, cut_name, seed=16, log=print, part_name="hair"):
     return cov
 
 
+def clean_under_cuts(glb, pre, cuts, log=print):
+    """Painted hair off the skin under every cut this identity wears (#758: v4's blond paint showed through his
+    fade as an olive band).  sforge.scalpclean stores the face's tone first if it has none."""
+    from sforge import scalpclean as SC
+    import numpy as np
+    parts = {k: v for k, v in read_parts(glb, pre).items() if "_lod" not in k}
+    body, eyes = parts["body"], parts["eyes"]
+    heads = LM.head_joints(glb)
+    # the cuts' own footprints and the whole scalp region round them (paint below a shorter new hairline shows too)
+    faces = np.concatenate([body.F[HS.hairline_faces(body, heads, eyes.V, HC.cut(c))] for c in cuts]
+                           + [body.F[HS.scalp_region_faces(body, heads, eyes.V)]])
+    return SC.clean_identity(glb, pre, faces, log=log, forehead_faces=body.F[HS.forehead_faces(body, heads, eyes.V)])
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--glb")
@@ -152,6 +172,7 @@ def main(argv=None) -> int:
         alt = HC.IDENTITY_ALT_CUTS.get(pre.rstrip("_"))
         if alt and not a.cut:
             regrow(a.glb, pre, alt, seed=a.seed + 1, part_name="hairalt")
+        clean_under_cuts(a.glb, pre, [a.cut or name] + ([alt] if alt and not a.cut else []))
     if a.web:
         from sforge import lookbuild as LB
         LB.web_split(a.glb, a.web, web_identities=9)
