@@ -1693,6 +1693,34 @@ static void test_hurling_smart_puckout_reads_open_wing(void)
     assert(game.ball.velocity_z > 0.5f);
 }
 
+static void test_hurling_assist_profiles(void)
+{
+    GameState g;
+    GaaMatchSettings s;
+
+    /* STANDARD must reproduce today's startup defaults exactly. */
+    game_init(&g);
+    assert(g.assist_profile == GAA_ASSISTS_STANDARD);
+    assert(g.pass_assist_mode == 0 && g.ai_support == 0 && g.hook_block_assist == 0);
+
+    game_apply_assist_profile(&g, GAA_ASSISTS_ARCADE);
+    assert(g.pass_assist_mode == 0 && g.ai_support == 1 && g.hook_block_assist == 1);
+
+    game_apply_assist_profile(&g, GAA_ASSISTS_SIMULATION);
+    assert(g.pass_assist_mode == 2 && g.ai_support == 0 && g.hook_block_assist == 0);
+
+    /* Both games read the same GaaMatchSettings struct. The hook/block assist
+     * is an additive Hurling-only option on top of the profile. */
+    gaa_match_settings_default(&s);
+    s.difficulty = GAA_DIFFICULTY_CLUB;
+    s.assists = GAA_ASSISTS_STANDARD;
+    s.hook_block_assist = 1;
+    game_apply_match_settings(&g, &s);
+    assert(g.assist_profile == GAA_ASSISTS_STANDARD && g.pass_assist_mode == 0);
+    assert(g.hook_block_assist == 1);
+    assert(g.cpu_tuning[0].reaction > 1.0f && g.cpu_tuning[0].pressing < 1.0f);
+}
+
 static void test_hurling_seeded_ai_match_pacing(void)
 {
     GameState game;
@@ -1998,6 +2026,7 @@ int main(void)
     test_hurling_throw_in_early_entry_infringement();
     test_hurling_sweeper_and_press_formations();
     test_hurling_smart_puckout_reads_open_wing();
+    test_hurling_assist_profiles();
     test_hurling_seeded_ai_match_pacing();
     test_hurling_legal_hook_and_block_down();
     test_hurling_air_bat_doubling();

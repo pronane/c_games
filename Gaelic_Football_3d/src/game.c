@@ -279,6 +279,7 @@ void game_init(GameState *game)
     game->cpu_possession_time = 0.0f;
     game->steps_carried = 0;
     game->solo_rhythm = 0;          /* T turns the step-4 solo / bounce helper on */
+    game->assist_profile = GAA_ASSISTS_STANDARD;    /* #825: today's defaults */
     game->cpu_tackle_plan = 0;
     game->last_was_bounce = 0;
     game->last_touch_team = 0;
@@ -497,6 +498,29 @@ int game_step_ring(const GameState *game)
 
 /* The T helper fires on step 4: three steps done and most of the fourth,
  * or four steps already taken. It does not run unless solo_rhythm is on. */
+/* #825 assist profiles. STANDARD reproduces today's startup defaults exactly
+ * (solo helper off, pass assist Assisted, support runs off); Arcade adds the
+ * solo helper and support runs; Simulation strips the pass help to Manual.
+ * Player aids only - rules and physics are untouched. */
+void game_apply_assist_profile(GameState *game, GaaAssistProfile profile)
+{
+    if (profile < GAA_ASSISTS_ARCADE || profile >= GAA_ASSISTS_COUNT)
+        profile = GAA_ASSISTS_STANDARD;
+    game->assist_profile = profile;
+    game->solo_rhythm = profile == GAA_ASSISTS_ARCADE;
+    game->pass_assist_mode = profile == GAA_ASSISTS_SIMULATION ? 2 : 0;
+    game->ai_support = profile == GAA_ASSISTS_ARCADE;
+}
+
+/* #825: both games read the same GaaMatchSettings struct. */
+void game_apply_match_settings(GameState *game, const GaaMatchSettings *settings)
+{
+    if (!settings) return;
+    game->cpu_tuning[0] = *gaa_difficulty_tuning(settings->difficulty);
+    game->cpu_tuning[1] = *gaa_difficulty_tuning(settings->difficulty);
+    game_apply_assist_profile(game, settings->assists);
+}
+
 int game_solo_rhythm_due(const GameState *game)
 {
     return game->steps_carried >= 4 ||

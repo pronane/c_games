@@ -233,6 +233,8 @@ void game_init(GameState *game)
     game->cpu_tackle_plan = 0;
     for (int t = 0; t < 2; t++)
         game->cpu_tuning[t] = *gaa_difficulty_tuning(GAA_DIFFICULTY_AFL);   /* #825: identity = today */
+    game->assist_profile = GAA_ASSISTS_STANDARD;    /* #825: today's defaults */
+    game->hook_block_assist = 0;                    /* Hurling-only aid: off today */
     game->last_touch_team = 0;
     game->restart_pending = 0;
     game->kickout_in_progress = 0;
@@ -443,6 +445,30 @@ static float goal_x_of(int attacking_team)
 float game_distance_to_goal(int team, float x, float z)
 {
     return gaa_distance_to_goal(sport_profile(), team, x, z);
+}
+
+/* #825 assist profiles. STANDARD reproduces today's startup defaults exactly
+ * (pass assist Assisted, support runs off, no auto hook/block); Arcade adds
+ * support runs and the hurling-only auto hook/block duel; Simulation strips
+ * the pass help to Manual. Player aids only - rules and physics untouched. */
+void game_apply_assist_profile(GameState *game, GaaAssistProfile profile)
+{
+    if (profile < GAA_ASSISTS_ARCADE || profile >= GAA_ASSISTS_COUNT)
+        profile = GAA_ASSISTS_STANDARD;
+    game->assist_profile = profile;
+    game->pass_assist_mode = profile == GAA_ASSISTS_SIMULATION ? 2 : 0;
+    game->ai_support = profile == GAA_ASSISTS_ARCADE;
+    game->hook_block_assist = profile == GAA_ASSISTS_ARCADE;
+}
+
+/* #825: both games read the same GaaMatchSettings struct. */
+void game_apply_match_settings(GameState *game, const GaaMatchSettings *settings)
+{
+    if (!settings) return;
+    game->cpu_tuning[0] = *gaa_difficulty_tuning(settings->difficulty);
+    game->cpu_tuning[1] = *gaa_difficulty_tuning(settings->difficulty);
+    game_apply_assist_profile(game, settings->assists);
+    if (settings->hook_block_assist) game->hook_block_assist = 1;  /* additive option */
 }
 
 /* #825: per-team CPU difficulty scaling. Unset state falls back to the
@@ -3259,6 +3285,10 @@ static int step_human_actions(GameState *game, int team, int player_idx,
         }
     } else if (!team_has_ball && !busy && !game->restart_pending) {
         int acted = 0;
+        /* Hurling-only hook/block assist (#825): auto-attempt the legal hurley
+         * duel when a striker winds up in range; the cooldown inside keeps it
+         * from spamming. Off in STANDARD and Simulation. */
+        if (game->hook_block_assist && attempt_hook_or_block(game, team, player_idx)) return 1;
         if (game->ball_team < 0 && (input.kick || input.kick_low || input.kick_long)) {
             if (game->ball.in_flight)
                 acted = attempt_air_or_ground_strike(game, team, player_idx, input, 1);
