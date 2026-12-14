@@ -38,6 +38,8 @@ STYLE_OF = {"hair_short01": "short", "hair_short02": "short", "hair_short04": "s
             "hair_cards_v3": "ponytail", "hair_cards_v4": "buzz", "hair_cards_v5": "coils",
             # #758 deep-skinned identities derived by a game's identity tool (v15 keeps v9's afro)
             "hair_cards_v15": "afro", "hair_cards_v16": "coils",
+            # owner, 14 Dec: v14's hair was a painted band on a balding scalp ('painted on') - a cropped cut grown on it
+            "hair_cards_v14": "crop",
             "hair_cards_v6": "afro"}
 ROWS = {"short": 0, "afro": 1, "ponytail": 2, "buzz": 3}
 COLS = 8
@@ -47,8 +49,10 @@ PLAN = {"short": dict(n=440, segs=3, length=.045, width=.020, lift=(.001, .004))
         "ponytail": dict(n=470, segs=3, length=.070, width=.022, lift=(.001, .003)),
         "buzz": dict(n=1100, segs=1, length=.008, width=.010, lift=(.0012, .0016)),
         # within the 3k-triangle budget: 1450 single-segment clumps, wide enough to overlap on the tinted scalp
-        "coils": dict(n=1450, segs=1, length=.016, width=.024, lift=(.0015, .005))}
-SCALP_STYLES = ("buzz", "coils")                  # grown on the scalp cap, not on a shell
+        "coils": dict(n=1450, segs=1, length=.016, width=.024, lift=(.0015, .005)),
+        # a close crop combed back on a painted hairline (v14): short straight cards, dense enough to hide the paint
+        "crop": dict(n=1450, segs=1, length=.014, width=.022, lift=(.0012, .004))}
+SCALP_STYLES = ("buzz", "coils", "crop")                  # grown on the scalp cap, not on a shell
 MAX_TRIS = 3000
 
 
@@ -114,7 +118,7 @@ def strand_atlas(size=1024, seed=7):
 
 def cell_uv(style, col):
     """(u0, v0, u1, v1) of a variant's cell; v0 is the root edge."""
-    r = ROWS[style if style in ROWS else "afro"]           # coils use the afro row's curled clumps
+    r = ROWS[style if style in ROWS else ("short" if style == "crop" else "afro")]   # coils: curled; crop: short
     return col / COLS, r / len(ROWS), (col + 1) / COLS, (r + 1) / len(ROWS)
 
 
@@ -361,12 +365,12 @@ def identity_hair(parts, images, head_joints, seed=0, base_ratio=None, max_base_
         # coils follow the hair painted on the skin atlas when it is given (its own hairline)
         # coils follow the hair painted on the skin atlas when there is some (its own hairline); a scalp with none
         # painted takes the whole cap (and the caller tints it, scalp_tint)
-        use_paint = style == "coils" and skin_atlas is not None and painted_share(body, skin_atlas, F) > .1
+        use_paint = style in ("coils", "crop") and skin_atlas is not None and painted_share(body, skin_atlas, F) > .1
         root_ok = painted_hair(body, skin_atlas, F) if use_paint else None
         eyes = parts.get("eyes")
-        if style == "coils" and root_ok is None:
+        if style in ("coils", "crop") and root_ok is None:
             root_ok = lambda p, face, bary: np.ones(len(p), bool)  # noqa: E731
-        if style == "coils" and eyes is not None:
+        if style in ("coils", "crop") and eyes is not None:
             # the brows are painted dark too: nothing grows in front of the head below 3 cm over the eyes
             e = eyes.V
             brow_y, front_z, half_x = e[:, 1].max() + .03, e[:, 2].min() - .02, np.abs(e[:, 0]).max() + .01

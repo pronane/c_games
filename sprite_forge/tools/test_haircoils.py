@@ -29,6 +29,8 @@ rec("v5 wears the coiled crop", H.STYLE_OF["hair_cards_v5"] == "coils" and "coil
 pl = H.PLAN["coils"]
 rec("coils stay inside the 3k-triangle card budget", pl["n"] * pl["segs"] * 2 <= H.MAX_TRIS, pl)
 rec("coils use the curled-clump cells", H.cell_uv("coils", 3) == H.cell_uv("afro", 3))
+rec("v14 wears a close crop grown on its scalp (its hair was a painted band)", H.STYLE_OF["hair_cards_v14"] == "crop" and "crop" in H.SCALP_STYLES
+    and H.cell_uv("crop", 2) == H.cell_uv("short", 2) and H.PLAN["crop"]["n"] * H.PLAN["crop"]["segs"] * 2 <= H.MAX_TRIS)
 rng = np.random.default_rng(0)
 P = rng.normal(size=(50, 3)); N = P / np.linalg.norm(P, axis=1, keepdims=True)
 d = H.flow_field("coils", P, N, np.zeros(3), rng=rng)
@@ -70,6 +72,9 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         low = h.V[h.V[:, 1] < e[:, 1].max() + .01]
         front = low[(low[:, 2] > e[:, 2].min() - .005) & (np.abs(low[:, 0]) < np.abs(e[:, 0]).max())] if len(low) else low
         rec("... none of it over the brows or eyes (it came down there off the geometric cap)", len(front) == 0, len(front))
+    h14 = read_parts(glb, "v14_").get("hair")
+    rec("the shipped v14 wears the close crop (1000+ cards over its painted band)", h14 is not None and 2000 <= len(h14.F) <= H.MAX_TRIS,
+        None if h14 is None else len(h14.F))
     # #758: the squad has deep-skinned faces to give dark-skinned players (it had one)
     from sforge import lookmaps as LM
     from PIL import Image
