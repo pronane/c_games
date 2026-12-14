@@ -102,6 +102,9 @@ sim-lib: $(SIM_LIB)
 core-tests: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
 
+difficulty-tests: $(SIM_LIB)
+	$(CC) -std=c99 $(SIM_INC) tests/difficulty_tier_tests.c $(SIM_LIB) -lm -o difficulty_tests && ./difficulty_tests
+
 fixed-step-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/fixed_step_tests.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o fixed_step_tests && ./fixed_step_tests
 
@@ -123,7 +126,7 @@ set-piece-tests:
 lower-third-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/lower_third_tests.c ../shared/sports_core/lower_third.c -lm -o lower_third_tests && ./lower_third_tests
 
-test: core-tests fixed-step-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost
+test: core-tests fixed-step-tests difficulty-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py

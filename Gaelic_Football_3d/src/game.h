@@ -2,6 +2,7 @@
 #define GAELIC_GAME_H
 
 #include "gaa_rules.h"
+#include "gaa_match_settings.h"
 #include "gaa_presentation.h"
 #include "contest_impulse.h"
 
@@ -336,6 +337,10 @@ typedef struct GameState {
     int solo_rhythm;
     /* CPU defender closing from behind: 0 not chosen, 1 dive in, 2 get in front. */
     int cpu_tackle_plan;
+    /* #825 difficulty: per-team CPU scaling (reaction, tackle commit, error,
+     * pressing budget, stamina drain). Identity = today's behaviour; rules and
+     * physics never read this. */
+    GaaDifficultyTuning cpu_tuning[2];
     /* GAA Rule 4.18 square ball tracker: attacking team flagged when ball entered, -1 none. */
     int square_ball_team;
     int square_ball_set_play;

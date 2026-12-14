@@ -58,6 +58,11 @@ jobs:
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
           make -C Gaelic_Football_3d CC=gcc core-tests
           make -C Gaelic_Football_3d CC=gcc fixed-step-tests
+          make -C Gaelic_Football_3d CC=gcc difficulty-tests | tee "$TRACE_DIR/gaelic-tiers.log"
+          gf=$(grep -E 'hard wins' "$TRACE_DIR/gaelic-tiers.log" | tr '\n' '~' | cut -c1-400)
+          hz=$(./Hurling_3d/difficulty_tests | grep -E 'hard wins' | tr '\n' '~' | cut -c1-400)
+          echo "::notice title=GF_DIFFICULTY_TIERS::$gf"
+          echo "::notice title=HZ_DIFFICULTY_TIERS::$hz"
       - working-directory: aussies_rules_3d
         run: |
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci

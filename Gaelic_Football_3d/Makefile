@@ -110,10 +110,13 @@ team-spacing-probe: $(SIM_LIB)
 core-tests: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
 
+difficulty-tests: $(SIM_LIB)
+	$(CC) -std=c99 $(SIM_INC) tests/difficulty_tier_tests.c $(SIM_LIB) -lm -o difficulty_tests && ./difficulty_tests
+
 fixed-step-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/fixed_step_tests.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o fixed_step_tests && ./fixed_step_tests
 
-test: core-tests fixed-step-tests
+test: core-tests fixed-step-tests difficulty-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ball_physics_tests.c ../shared/sports_core/ball_physics.c -lm -o ball_physics_tests && ./ball_physics_tests --check ../shared/sports_core/contracts/ball_physics_vectors.json && ./ball_physics_tests --params ../shared/sports_core/params
 	python3 ../shared/sports_core/tests/test_ball_physics_vectors.py
