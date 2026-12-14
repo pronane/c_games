@@ -1,6 +1,6 @@
 # Review Tracker — active branch `arena/137e2d3e-c-games` (from `a18906d8`)
 
-Updated: 2026-12-14 21:25Z — branch at `b4bd8546` (hold/carry+block+meshy+footsteps) (main `add7ebb5`)
+Updated: 2026-12-14 21:40Z — branch at `8f80648c` (polish helpers + headers) (main `add7ebb5`)
 
 ## PRs needing review / merge
 
@@ -38,6 +38,8 @@ Parent #690 #278 — pipeline documented via #888
 - aussie 21: 9 with contact, 20 authored_planar — misses: `missing_in_glb` 2 (`hit` only; walk/run fixed), `in_place_no_planar` 0
 - hurling 21: 8 with contact, 16 authored_planar — `missing_in_glb` 17 (16-clip GLB vs 21-clip manifest, expected)
 - `afl_corpus 49 clips 1707 rows 15 with_contact`, `gaelic_meshy 65/29 with_contact` — see `reviews/692-motion-fidelity/coverage.json: manifests.*.clips[].missing`
+
+**Polish layer shipped:** `am_polish_weight_transfer` + `am_polish_look_at_weight` in core (pure C), Gaelic headers regenerated, `make test` green — see `reviews/692-motion-fidelity/polish.md`.
 
 **Next implementation (planned, in priority order per Required Work §1–5):**
 1. `walk`/`run` (and gaelic `hold/carry` where appropriate) `in_place` → `authored_planar` promotion + `footsteps_frac` fill — fixes 9+2 `in_place_no_planar` (est. 2 K rows, no GLB change, manifest-only)
