@@ -98,3 +98,16 @@ def luminance(rgb, cover=None):
     rgb = np.asarray(rgb, np.float32)
     m = skin_mask(rgb_to_lab(rgb), cover)
     return float((rgb[m] @ np.array([.2126, .7152, .0722], np.float32)).mean())
+
+
+def game_luminance(raw):
+    """A face's tone as the game reads it: an image's bytes at 32x32 bilinear, mean Rec.709 luminance of the middle
+    16x16 (alpha >= .5).  Stored on skin materials as extras.skin_luminance (tools/store_skin_tones.py)."""
+    import io
+    from PIL import Image
+    im = Image.open(io.BytesIO(raw)).convert("RGBA").resize((32, 32), Image.BILINEAR)
+    a = np.asarray(im, np.float32)[8:24, 8:24] / 255
+    ok = a[..., 3] >= .5
+    lum = .2126 * a[..., 0] + .7152 * a[..., 1] + .0722 * a[..., 2]
+    return float(lum[ok].mean()) if ok.any() else None
+

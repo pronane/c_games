@@ -2,6 +2,7 @@
 #define SHARED_GAA_SEASON_H
 
 #include "gaa_rules.h"
+#include "gaa_match_settings.h"
 #include <stddef.h>
 
 /*
@@ -87,6 +88,7 @@ typedef struct GaaSeasonState {
     int all_ireland_titles;
 
     GaaScorerStat scorers[GAA_SEASON_SCORERS];
+    GaaMatchSettings match_settings;   /* #825: saved with the season, defaults on old saves */
 } GaaSeasonState;
 
 void gaa_season_init(GaaSeasonState *s, int sport, int user_county, unsigned int seed);

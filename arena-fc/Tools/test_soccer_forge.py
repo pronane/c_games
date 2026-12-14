@@ -263,6 +263,23 @@ def main():
                              os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
         check("#758 Sprite Forge hair/skin checks pass on the shipped squad (coils, 3+ deep-skinned faces)", _r.returncode == 0,
               (_r.stdout + _r.stderr)[-400:])
+        # owner, 14 Dec: the short cuts are Sprite Forge hair shells - even, symmetric, off the face, no crack
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_hairshell.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player_web.glb")], capture_output=True, text=True)
+        check("#758 Sprite Forge hair-shell checks pass on the shipped squad (v4, v5, v14, v16 short cuts)", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
+        # owner, 14 Dec: facial hair from Sprite Forge recipes (the moustache was "marker scribbling")
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_facialhair.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player_web.glb")], capture_output=True, text=True)
+        check("#758 Sprite Forge facial-hair checks pass on the shipped squad (v1, v2, v5, v14)", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
+        # owner, 14 Dec: "fix the reason it happened" - stored tones; no painted hair under or round generated hair
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_scalpclean.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+        check("#758 every face has a stored tone and no painted hair shows under or round its generated hair", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
         _worst = max(_hi)
         _over = [n for v, n in _hi if v > .55]
         check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",

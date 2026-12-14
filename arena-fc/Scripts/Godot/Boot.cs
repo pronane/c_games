@@ -83,6 +83,7 @@ public partial class Boot : Node3D
         }
         if (Has("--no-game")) { GD.Print("ARENA_FC_HEADLESS_OK"); CallDeferred(nameof(QuitClean)); return; }
         if (Has("--dump-rig")) { DumpRig(); CallDeferred(nameof(QuitClean)); return; }
+        if (Has("--dump-skin-lum")) { SoccerClipRig.DumpSkinTones(); CallDeferred(nameof(QuitClean)); return; }
 
         // --exposure X: QA override of the Forward+ tonemap exposure (lighting tuning runs, #368).
         if (Value("--exposure") is string ex && float.TryParse(ex, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float exv))

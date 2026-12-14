@@ -97,7 +97,22 @@
   "skin_v15",
   "skin_v16",
   "hair_cards_v16",
-  "skin_v16"
+  "skin_v16",
+  "hair_shell_v14",
+  "hair_shell_v16",
+  "hair_shell_v4",
+  "hair_shell_v5",
+  "hair_shell_v14_alt",
+  "hair_shell_v16_alt",
+  "hair_shell_v4_alt",
+  "hair_shell_v5_alt",
+  "beard_v14",
+  "beard_v1",
+  "beard_v2",
+  "beard_v5",
+  "hair_shell_v1",
+  "hair_shell_v1_alt",
+  "hair_shell_v2"
  ],
  "look": "realistic",
  "variants": [
@@ -13802,6 +13817,10 @@
     1,
     0
    ],
+   "hairalt": [
+    1,
+    0
+   ],
    "sleeves": [
     1,
     1
@@ -13934,18 +13953,18 @@
   "issue": 546,
   "hair_styles": {
    "v0": "short",
-   "v1": "short",
-   "v2": "short",
+   "v1": "crew_cut_taper",
+   "v2": "bald_horseshoe_clipper",
    "v3": "ponytail",
    "v4": "buzz",
-   "v5": "buzz",
+   "v5": "coils",
    "v6": "afro",
    "v7": "short",
    "v8": "short",
    "v9": "afro",
    "v11": "short",
    "v12": "short",
-   "v14": "buzz"
+   "v14": "crop"
   },
   "web_glb": "models/soccer_player_web.glb",
   "boot_prop": "meshy",

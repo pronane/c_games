@@ -33,7 +33,18 @@ from . import lookmaps as LM
 from .glbpack import read_glb
 
 KIT = ("jersey", "shorts", "socks", "boots")
-BUDGET = {"desktop_mb": 120.0, "web_mb": 25.0, "lod0_tris": 45000, "hair_card_tris": H.MAX_TRIS}
+def _desktop_budget_mb(default=1024.0):
+    """The desktop player file's budget from schemas/asset_budgets.json (one source: owner, 14 Dec 2026 raised it to
+    1024 MB for more faces; this copy had stayed at #546's 120 MB)."""
+    import json
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "schemas", "asset_budgets.json")) as f:
+            return float(json.load(f)["tiers"]["desktop"]["models_and_textures_max_mb"])
+    except (OSError, KeyError, ValueError):
+        return default
+
+
+BUDGET = {"desktop_mb": _desktop_budget_mb(), "web_mb": 25.0, "lod0_tris": 45000, "hair_card_tris": H.MAX_TRIS}
 OPTIONAL = ("sleeves", "gloves", "trousers")          # keeper / staff layers, hidden on outfield players
 
 

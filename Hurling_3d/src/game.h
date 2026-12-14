@@ -2,6 +2,7 @@
 #define HURLING_GAME_H
 
 #include "gaa_rules.h"
+#include "gaa_match_settings.h"
 #include "gaa_presentation.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
@@ -293,6 +294,16 @@ typedef struct GameState {
     float contest_time;
     /* CPU defender closing from behind: 0 not chosen, 1 dive in, 2 get in front. */
     int cpu_tackle_plan;
+    /* #825 difficulty: per-team CPU scaling (reaction, tackle commit, error,
+     * pressing budget, stamina drain). Identity = today's behaviour; rules and
+     * physics never read this. */
+    GaaDifficultyTuning cpu_tuning[2];
+    /* #825 assist profile: which player aids are active. STANDARD = today's
+     * startup defaults exactly. */
+    GaaAssistProfile assist_profile;
+    /* Hurling-only assist (#825): auto-attempt the legal hurley hook/block
+     * duel when a striker winds up in range. Off in STANDARD and Simulation. */
+    int hook_block_assist;
     /* #404/#310 rollback switch: 1 = shared/sports_core contracts, 0 = legacy inline path. */
     int use_shared_contracts;
     /* County/role attribute scaling (off in default unit tests, on in match mode). */
@@ -355,6 +366,11 @@ int game_shootout_advance(GameState *game, int scored);
 int game_substitute(GameState *game, int team, int player_idx, int sub_type);
 int game_auto_substitute_tired(GameState *game, int team, float stamina_threshold);
 int game_total_score(const GameState *game, int team);
+/* #825: apply an assist profile (player aids only - rules and physics
+ * unchanged) and apply a whole GaaMatchSettings (both games read the same
+ * struct: difficulty + assists). */
+void game_apply_assist_profile(GameState *game, GaaAssistProfile profile);
+void game_apply_match_settings(GameState *game, const GaaMatchSettings *settings);
 int game_is_level(const GameState *game);
 void game_set_action_timing(int action, float contact, float duration);
 float game_action_duration(int action);

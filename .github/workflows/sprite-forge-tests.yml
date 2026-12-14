@@ -30,6 +30,9 @@ jobs:
       - run: python tools/test_hdskel.py
       - run: python tools/test_transplant.py
       - run: python tools/test_haircoils.py
+      - run: python tools/test_hairshell.py
+      - run: python tools/test_facialhair.py
+      - run: python tools/test_scalpclean.py
       - run: python tools/test_skintone.py
       # v10: HD Fighter hand-posed frames (attack peaks on frames 1-2, meta.json frame counts) + a full sculpt build
       - run: python tools/test_hd_v10.py kairo

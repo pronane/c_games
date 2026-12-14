@@ -231,6 +231,10 @@ void game_init(GameState *game)
     game->cpu_possession_time = 0.0f;
     game->steps_carried = 0;
     game->cpu_tackle_plan = 0;
+    for (int t = 0; t < 2; t++)
+        game->cpu_tuning[t] = *gaa_difficulty_tuning(GAA_DIFFICULTY_AFL);   /* #825: identity = today */
+    game->assist_profile = GAA_ASSISTS_STANDARD;    /* #825: today's defaults */
+    game->hook_block_assist = 0;                    /* Hurling-only aid: off today */
     game->last_touch_team = 0;
     game->restart_pending = 0;
     game->kickout_in_progress = 0;
@@ -441,6 +445,40 @@ static float goal_x_of(int attacking_team)
 float game_distance_to_goal(int team, float x, float z)
 {
     return gaa_distance_to_goal(sport_profile(), team, x, z);
+}
+
+/* #825 assist profiles. STANDARD reproduces today's startup defaults exactly
+ * (pass assist Assisted, support runs off, no auto hook/block); Arcade adds
+ * support runs and the hurling-only auto hook/block duel; Simulation strips
+ * the pass help to Manual. Player aids only - rules and physics untouched. */
+void game_apply_assist_profile(GameState *game, GaaAssistProfile profile)
+{
+    if (profile < GAA_ASSISTS_ARCADE || profile >= GAA_ASSISTS_COUNT)
+        profile = GAA_ASSISTS_STANDARD;
+    game->assist_profile = profile;
+    game->pass_assist_mode = profile == GAA_ASSISTS_SIMULATION ? 2 : 0;
+    game->ai_support = profile == GAA_ASSISTS_ARCADE;
+    game->hook_block_assist = profile == GAA_ASSISTS_ARCADE;
+}
+
+/* #825: both games read the same GaaMatchSettings struct. */
+void game_apply_match_settings(GameState *game, const GaaMatchSettings *settings)
+{
+    if (!settings) return;
+    game->cpu_tuning[0] = *gaa_difficulty_tuning(settings->difficulty);
+    game->cpu_tuning[1] = *gaa_difficulty_tuning(settings->difficulty);
+    game_apply_assist_profile(game, settings->assists);
+    if (settings->hook_block_assist) game->hook_block_assist = 1;  /* additive option */
+}
+
+/* #825: per-team CPU difficulty scaling. Unset state falls back to the
+ * identity so a zeroed or legacy GameState always plays today's behaviour. */
+static const GaaDifficultyTuning *cpu_tune(const GameState *game, int team)
+{
+    const GaaDifficultyTuning *t = &game->cpu_tuning[team >= 0 && team <= 1 ? team : 0];
+    if (t->reaction <= 0.0f || t->tackle_commit <= 0.0f || t->error <= 0.0f || t->pressing < 0.0f)
+        return gaa_difficulty_tuning(GAA_DIFFICULTY_AFL);
+    return t;
 }
 
 static float frand01(GameState *game)
@@ -1451,7 +1489,7 @@ static void cpu_kick_in(GameState *game, int team)
     if (game->restart_type == GAME_RESTART_PENALTY) {
         float sgn = frand01(game) < 0.5f ? -1.0f : 1.0f;
         float z = GAME_PITCH_WIDTH * 0.5f +
-                  gaa_lateral_offset(team, sgn * (1.2f + frand01(game) * 1.8f));
+                  gaa_lateral_offset(team, sgn * (1.2f + frand01(game) * 1.8f) * cpu_tune(game, team)->error);
         cpu_release_toward_team(game, team, kicker, gx, z, 27.0f, 0.9f, GAME_EVENT_KICKED);
         return;
     }
@@ -1727,7 +1765,8 @@ static void update_stamina(GameState *game, const GameInput *home_in,
             else
                 sprint = p->movement > 0.92f;
             p->stamina = gaa_stamina_step(profile, p->stamina, p->off, sprint,
-                                          p->movement, county_drain, delta_time);
+                                          p->movement, county_drain * cpu_tune(game, team)->stamina_drain,
+                                          delta_time);
         }
     }
 }
@@ -1994,7 +2033,7 @@ static void update_cpu_players(GameState *game, float delta_time)
             float dz = chase_z - chaser->z;
             float length = sqrtf(dx * dx + dz * dz);
             if (length > 0.001f) {
-                float cap = AI_SPEED * stamina_scale(chaser) * role_speed_scale(game, team, closest);
+                float cap = AI_SPEED * stamina_scale(chaser) * role_speed_scale(game, team, closest) / cpu_tune(game, team)->reaction;
                 float step;
                 float gap = length;
                 /* a CPU defender closing on a human carrier holds his line
@@ -2003,7 +2042,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                     game->human_team[game->ball_team] && game->ball_player >= 0 &&
                     team != game->ball_team)
                     cap = (gap > 8.0f ? AI_CHASE_FAR : AI_CHASE_NEAR) *
-                          stamina_scale(chaser) * role_speed_scale(game, team, closest);
+                          stamina_scale(chaser) * role_speed_scale(game, team, closest) / cpu_tune(game, team)->reaction;
                 /* Most defenders get in front before they tackle. About one
                  * approach in six dives in from behind and takes the free. */
                 if (game->ball_team >= 0 && game->ball_player >= 0 && game->ball_team != team) {
@@ -2013,12 +2052,12 @@ static void update_cpu_players(GameState *game, float delta_time)
                     float ap = al > 0.05f ? (ax * car->facing_x + az * car->facing_z) / al : 1.0f;
                     if (game->human_team[game->ball_team] && team != game->ball_team)
                         cap = (al > 8.0f ? AI_CHASE_FAR : AI_CHASE_NEAR) *
-                              stamina_scale(chaser) * role_speed_scale(game, team, closest);
+                              stamina_scale(chaser) * role_speed_scale(game, team, closest) / cpu_tune(game, team)->reaction;
                     if (ap < -0.26f && al > 1.8f && al < 8.0f) {
                         int *plan = game->tactical_ai ? &game->team_tackle_plan[team]
                                                      : &game->cpu_tackle_plan;
                         if (*plan == 0)
-                            *plan = frand01(game) < 0.16f ? 1 : 2;
+                            *plan = frand01(game) < 0.16f * cpu_tune(game, team)->pressing ? 1 : 2;
                         if (*plan == 2) {
                             float fx = car->facing_x, fz = car->facing_z;
                             float fl = sqrtf(fx * fx + fz * fz);
@@ -2109,7 +2148,7 @@ static void update_cpu_players(GameState *game, float delta_time)
         }
         if (nearest_distance <= CPU_TACKLE_RANGE * CPU_TACKLE_RANGE) {
             *t_time += delta_time;
-            if (*t_time >= CPU_TACKLE_COMMIT_TIME &&
+            if (*t_time >= CPU_TACKLE_COMMIT_TIME * cpu_tune(game, team)->tackle_commit &&
                 game->protect_time <= 0.0f && !game->restart_pending &&
                 !player_busy(carrier)) {
                 int tackler = 0;
@@ -2366,12 +2405,12 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         float lift;
         if (game->tactical_ai) {
             if (go_for_goal) {
-                target_z += gaa_lateral_offset(team, frand01(game) < 0.5f ? -1.8f : 1.8f);
+                target_z += gaa_lateral_offset(team, (frand01(game) < 0.5f ? -1.8f : 1.8f) * cpu_tune(game, team)->error);
             } else {
                 /* Natural inter-county point spread: mostly between posts, occasional wide */
                 float spread = (frand01(game) - 0.5f) * (2.6f + goal_distance * 0.085f);
                 if (pressure < 3.5f) spread *= 1.35f;
-                target_z += gaa_lateral_offset(team, spread);
+                target_z += gaa_lateral_offset(team, spread * cpu_tune(game, team)->error);
             }
         }
         lift = lift_for(goal_distance, speed, 1.0f, go_for_goal ? 1.35f : 4.4f);
@@ -3246,6 +3285,10 @@ static int step_human_actions(GameState *game, int team, int player_idx,
         }
     } else if (!team_has_ball && !busy && !game->restart_pending) {
         int acted = 0;
+        /* Hurling-only hook/block assist (#825): auto-attempt the legal hurley
+         * duel when a striker winds up in range; the cooldown inside keeps it
+         * from spamming. Off in STANDARD and Simulation. */
+        if (game->hook_block_assist && attempt_hook_or_block(game, team, player_idx)) return 1;
         if (game->ball_team < 0 && (input.kick || input.kick_low || input.kick_long)) {
             if (game->ball.in_flight)
                 acted = attempt_air_or_ground_strike(game, team, player_idx, input, 1);

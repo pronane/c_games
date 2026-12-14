@@ -61,20 +61,11 @@ rec("coils root only on the hair painted on the atlas (the identity's own hairli
 glb = sys.argv[1] if len(sys.argv) > 1 else ""
 if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     from sforge.tailor import read_parts
-    p = read_parts(glb, "v5_")
-    h = p.get("hair")
-    rec("the shipped v5 wears the coiled crop (1000+ cards on its scalp)", h is not None and len(h.F) >= 2000 and len(h.F) <= H.MAX_TRIS,
-        None if h is None else len(h.F))
-    if h is not None:
-        e = p["eyes"].V
-        # nothing over the face: hair below the top of the eyes is only at the sides and back (sideburns, nape),
-        # behind the eyes - off the geometric cap it came down over the brows
-        low = h.V[h.V[:, 1] < e[:, 1].max() + .01]
-        front = low[(low[:, 2] > e[:, 2].min() - .005) & (np.abs(low[:, 0]) < np.abs(e[:, 0]).max())] if len(low) else low
-        rec("... none of it over the brows or eyes (it came down there off the geometric cap)", len(front) == 0, len(front))
-    h14 = read_parts(glb, "v14_").get("hair")
-    rec("the shipped v14 wears the close crop (1000+ cards over its painted band)", h14 is not None and 2000 <= len(h14.F) <= H.MAX_TRIS,
-        None if h14 is None else len(h14.F))
+    # owner, 14 Dec: the short cuts (v4 buzz, v5/v16 coils, v14 crop) are hair shells now - test_hairshell.py checks them
+    for v in ("v4", "v5", "v14", "v16"):
+        h = read_parts(glb, v + "_").get("hair")
+        rec("the shipped %s wears a hair shell, not scalp cards" % v, h is not None and h.material == "hair_shell_" + v,
+            None if h is None else h.material)
     # #758: the squad has deep-skinned faces to give dark-skinned players (it had one)
     from sforge import lookmaps as LM
     from PIL import Image
@@ -87,7 +78,7 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     deep = sorted(k for k, v in lums.items() if v < .3)
     rec("3+ deep-skinned identities in the squad (it had one)", len(deep) >= 3, deep)
     rec("... and every derived identity wears its own skin and hair material",
-        all(read_parts(glb, v + "_")["body"].material == "skin_" + v and read_parts(glb, v + "_")["hair"].material == "hair_cards_" + v
+        all(read_parts(glb, v + "_")["body"].material == "skin_" + v and read_parts(glb, v + "_")["hair"].material.endswith("_" + v)
             for v in ("v15", "v16")))
 print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)

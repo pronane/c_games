@@ -313,8 +313,46 @@ public static class SelfTest
                   Mathf.IsEqualApprox(fair.roughMul, 1f) && Mathf.IsEqualApprox(fair.spec, .21f) && Mathf.IsEqualApprox(fair.sss, .28f));
             Check("#758 fair skin is toned down gently (x0.85 - at x0.55 fair faces came out grey-brown on the GPU)",
                   RenderProfile.SkinLook.Slope >= .8f && RenderProfile.SkinLook.Slope <= .9f, $"{RenderProfile.SkinLook}");
-            Check("#758 deep skin gets a tighter, brighter sheen and warmer scatter (not a broad grey film)",
-                  deep.roughMul < .85f && deep.spec > .45f && deep.sss > .38f, $"{deep}");
+            Check("#758 deep skin: a little smoother and warmer than fair, not glossy (owner 14 Dec: plastic at x.78 / .5)",
+                  deep.roughMul is >= .85f and < 1f && deep.spec is > .3f and <= .42f && deep.spec > fair.spec && deep.sss > .38f, $"{deep}");
+            Check("#758 eyes: one catch-light, not a mirror of the sky (brown irises read blue-grey at coat 1)",
+                  SoccerClipRig.EyeClearcoat <= .5f && SoccerClipRig.EyeSpecular <= .35f);
+            Check("#758 eyelashes are matte (the flat lower lash strip mirrored the sky: brown eyes read blue)",
+                  SoccerClipRig.LashSpecular <= .1f && SoccerClipRig.LashRoughness >= .8f);
+            Check("#758 Sprite Forge facial hair (beard_vN) takes the player's hair colour",
+                  SoccerClipRig.TintHexFor("beard_v14", new CharacterSpec { HairColor = "#2a1a10" }) == "#2a1a10");
+            Check("#758 short-hair shells blend over a depth pre-pass (smooth fades and hairlines, solid hair still sorted)",
+                  SoccerClipRig.ShortHairTransparency == BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass);
+            Check("#758 Sprite Forge facial hair is blended on the skin (stubble a shadow, not specks); old shells are not",
+                  SoccerClipRig.IsFacialHairLayer("beard_v14") && !SoccerClipRig.IsFacialHairLayer("beard_shell"));
+            Check("#758 beards and brows are matte (a glossy beard read blue-grey on deep skin)",
+                  SoccerClipRig.BeardSpecular <= .15f && SoccerClipRig.BeardRoughness >= .8f);
+        }
+
+        Section("Faces keep their stored tone (#758, owner 14 Dec: 'fix the reason it happened so it doesn't happen again')");
+        {
+            // the picker and the skin shading read each face's tone from extras.skin_luminance on its skin material, not
+            // the atlas pixels: cleaning painted hair off a scalp, or tinting one, can never move a player to another face
+            var scene = GD.Load<PackedScene>(SoccerClipRig.GlbPath).Instantiate();
+            var stack = new Stack<Node>(); stack.Push(scene);
+            int faces = 0, stored = 0;
+            var missing = new List<string>();
+            while (stack.Count > 0)
+            {
+                var nd = stack.Pop();
+                foreach (var ch in nd.GetChildren()) stack.Push(ch);
+                if (nd is MeshInstance3D mi && mi.Name.ToString().EndsWith("_body") && SoccerClipRig.IdentityPrefix(mi.Name.ToString()) is string pre
+                    && mi.Mesh?.SurfaceGetMaterial(0) is BaseMaterial3D m)
+                {
+                    faces++;
+                    if (SoccerClipRig.StoredSkinTone(m) is float t && t > 0f && t < 1f
+                        && SoccerClipRig.SkinToneOf(m, useStored: true) is float u && Mathf.IsEqualApprox(t, u)) stored++;
+                    else missing.Add(pre);
+                }
+            }
+            scene.Free();
+            Check("#758 every face carries its stored tone, and the picker uses it (not the atlas pixels)",
+                  faces >= 15 && stored == faces, $"{stored}/{faces} missing {string.Join(",", missing)}");
         }
 
         Section("Faces match skin tone (#758, owner 13 Dec: dark-skinned players wore mid-brown faces)");
@@ -342,8 +380,9 @@ public static class SelfTest
         {
             Check("#758 close-ups carry a soft front fill that does not reach the stadium (energy .4-1, reach under 6 m)",
                   Boot.CloseUpFillEnergy is > .4f and <= 1f && Boot.CloseUpFillRange < 6f);
-            Check("#758 the close crops grown on the scalp are shaded matte (no glitter)",
-                  SoccerClipRig.ScalpCropHair.Contains("hair_cards_v14") && SoccerClipRig.ScalpCropHair.Contains("hair_cards_v5"));
+            Check("#758 short cuts are Sprite Forge hair shells, shaded matte (no glitter)",
+                  SoccerClipRig.IsShortHairShell("hair_shell_v14") && SoccerClipRig.IsShortHairShell("hair_shell_v5")
+                  && !SoccerClipRig.IsShortHairShell("hair_cards_v0"));
         }
 
         Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");
