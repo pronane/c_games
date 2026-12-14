@@ -36,8 +36,8 @@ STYLE_OF = {"hair_short01": "short", "hair_short02": "short", "hair_short04": "s
             # identity_hair regenerates the same cut when the look step is re-run on the shipped GLB
             # (v0..v2, v7, v8 fall through to the "short" default).
             "hair_cards_v3": "ponytail", "hair_cards_v4": "buzz", "hair_cards_v5": "coils",
-            # #758 deep-skinned identities derived by arena-fc/Tools/derive_identity.py (v15 keeps v9's afro)
-            "hair_cards_v15": "afro", "hair_cards_v16": "coils", "hair_cards_v17": "coils",
+            # #758 deep-skinned identities derived by a game's identity tool (v15 keeps v9's afro)
+            "hair_cards_v15": "afro", "hair_cards_v16": "coils",
             "hair_cards_v6": "afro"}
 ROWS = {"short": 0, "afro": 1, "ponytail": 2, "buzz": 3}
 COLS = 8

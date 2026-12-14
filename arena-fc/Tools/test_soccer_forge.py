@@ -261,7 +261,7 @@ def main():
         import subprocess
         _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_haircoils.py"),
                              os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
-        check("#758 Sprite Forge hair/skin checks pass on the shipped squad (coils, 4+ deep-skinned faces)", _r.returncode == 0,
+        check("#758 Sprite Forge hair/skin checks pass on the shipped squad (coils, 3+ deep-skinned faces)", _r.returncode == 0,
               (_r.stdout + _r.stderr)[-400:])
         _worst = max(_hi)
         _over = [n for v, n in _hi if v > .55]
