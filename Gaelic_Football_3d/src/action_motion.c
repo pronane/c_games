@@ -29,11 +29,10 @@ typedef struct { const GAActionMeta *meta; float remaining; const float *feet; d
 static int viable(const AMRow *row, void *user)
 {
     CandidateContext *c = (CandidateContext *)user;
-    float windup = c->meta->contact - row->time;
-    float speed = windup / c->remaining;
+    AMAuthoredWindow win = {c->meta->start, c->meta->contact, c->meta->end, c->meta->rate};
+    float rate;
     double error = 0;
-    if (row->time < c->meta->start || windup < .015f || !isfinite(speed) ||
-        speed < c->meta->rate * .5f || speed > c->meta->rate * 1.8f) return 0;
+    if (!am_viable_playback_rate(&win, row->time, c->remaining, &rate)) return 0;
     if (c->max_error >= 0) {
         for (int i = 0; i < 4; ++i) { double d = (double)row->feature[i] - c->feet[i]; error += d*d; }
         if (error > c->max_error + 1e-10) return 0;

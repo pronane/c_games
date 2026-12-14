@@ -290,6 +290,21 @@ int am_rotation_distance(const float a[4], const float b[4], float *out)
     return 1;
 }
 
+int am_viable_playback_rate(const AMAuthoredWindow *win, float row_time, float remaining_s, float *out_rate)
+{
+    float windup, speed;
+    if (!win || !out_rate || !isfinite(row_time) || !isfinite(remaining_s) ||
+        !isfinite(win->start_s) || !isfinite(win->contact_s) || !isfinite(win->end_s) || !isfinite(win->authored_rate) ||
+        remaining_s < 0.13f || win->contact_s <= win->start_s || win->end_s < win->contact_s || win->authored_rate <= 0.0f ||
+        row_time < win->start_s || row_time >= win->contact_s) return 0;
+    windup = win->contact_s - row_time;
+    if (windup < 0.015f || !isfinite(windup)) return 0;
+    speed = windup / remaining_s;
+    if (!isfinite(speed) || speed < win->authored_rate * 0.5f || speed > win->authored_rate * 1.8f) return 0;
+    *out_rate = speed;
+    return 1;
+}
+
 float am_guarded_fade(float current, int permitted, float dt, float attack_seconds)
 {
     double value;

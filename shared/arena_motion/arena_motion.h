@@ -138,6 +138,22 @@ typedef struct {
 void am_contact_drift_reset(AMContactDrift *drift);
 void am_contact_drift_sample(AMContactDrift *drift, float x, float z, float dt, int contact);
 
+/* #692 event-synced release: authored window for a clip (all times clip-local
+ * seconds, rate is authored playback speed at 1×). Used to test whether a row's
+ * entry can reach its contact at the caller's deadline within allowed rate. */
+typedef struct {
+    float start_s;
+    float contact_s;
+    float end_s;
+    float authored_rate;
+} AMAuthoredWindow;
+
+/* Returns 1 and writes playback rate if row_time's wind-up can meet remaining
+ * time at 0.5–1.8× authored_rate (15 ms minimum wind-up, no fabricated speed).
+ * Returns 0 for invalid/nonfinite inputs or outside rate window without writes.
+ * Pure math — no game types, no allocation. */
+int am_viable_playback_rate(const AMAuthoredWindow *win, float row_time, float remaining_s, float *out_rate);
+
 /* Hard-reset to zero while forbidden, otherwise linearly reintroduce a
  * presentation weight over attack_seconds. Invalid inputs fail closed.
  * The caller supplies guards and must update even while the effect is blocked. */
