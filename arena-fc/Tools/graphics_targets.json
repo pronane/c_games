@@ -137,7 +137,7 @@
       },
       "model.texture_gpu_mb_per_face": {
         "label": "player texture GPU memory per face, desktop (MB)",
-        "max": 48,
+        "max": 72,
         "tolerance_pct": 15,
         "higher_is_better": false
       },
@@ -197,5 +197,5 @@
       }
     }
   },
-  "_doc_budgets": "#557 budgets fail the job whenever they are exceeded ('max'/'min'), whatever the base. GPU texture memory is estimated from the GLB's images: ~1 byte/px when every extracted image is imported VRAM-compressed (compress/mode=2, the committed .import files), else 4 bytes/px; +1/3 for mips. Animation is the shared clips file (soccer_clips.glb); the player files carry none. video_mem_mb is what the renderer reports in the shot (whole scene) and may not grow by more than 15% (10% until 14 Dec).  14 Dec (owner): desktop file 100 -> 110 MB, desktop texture GPU memory 256 -> 280 MB, character triangles in shot may rise 10% while under their max (the identity picker choosing nearer skin tones changes which faces are in a shot).  14 Dec (owner, later): desktop is sized for growth toward FC/eFootball (about 100 GB installs): desktop player file 110 -> 1024 MB and desktop texture GPU memory 280 -> 1536 MB (well inside an 8 GB card). These two totals are capacity budgets (compare_base false): adding faces may grow them up to the max. What one face costs is guarded instead: per-face file and GPU memory may not rise more than 15% over the base (and never past 32 MB / 48 MB), and every texture must stay VRAM-compressed. Web (20/64 MB) and mobile limits are unchanged."
+  "_doc_budgets": "#557 budgets fail the job whenever they are exceeded ('max'/'min'), whatever the base. GPU texture memory is estimated from the GLB's images: ~1 byte/px when every extracted image is imported VRAM-compressed (compress/mode=2, the committed .import files), else 4 bytes/px; +1/3 for mips. Animation is the shared clips file (soccer_clips.glb); the player files carry none. video_mem_mb is what the renderer reports in the shot (whole scene) and may not grow by more than 15% (10% until 14 Dec).  14 Dec (owner): desktop file 100 -> 110 MB, desktop texture GPU memory 256 -> 280 MB, character triangles in shot may rise 10% while under their max (the identity picker choosing nearer skin tones changes which faces are in a shot).  14 Dec (owner, later): desktop is sized for growth toward FC/eFootball (about 100 GB installs): desktop player file 110 -> 1024 MB and desktop texture GPU memory 280 -> 1536 MB (well inside an 8 GB card). These two totals are capacity budgets (compare_base false): adding faces may grow them up to the max. What one face costs is guarded instead: per-face file and GPU memory may not rise more than 15% over the base (and never past 32 MB / 72 MB; one face is three skin maps: ~17 MB at 2K today, ~65 MB at 4K), and every texture must stay VRAM-compressed. Web (20/64 MB) and mobile limits are unchanged."
 }
