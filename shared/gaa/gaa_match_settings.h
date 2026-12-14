@@ -47,7 +47,7 @@ typedef struct GaaMatchSettings {
     GaaDifficulty difficulty;
     GaaAssistProfile assists;
     int match_minutes;       /* per half (35 default) */
-    int wind;                /* 0 off, 1 on */
+    int wind;                /* 0 off, 1 on; default 1 = today's weather wind */
     int referee_strictness;  /* 0 lenient, 1 normal (today), 2 strict */
     int camera_preset;       /* game-defined; 0 = the game's default camera */
     int hook_block_assist;   /* additive hurling-only option; 0 off */
@@ -68,6 +68,11 @@ void gaa_match_settings_default(GaaMatchSettings *s);
 const GaaDifficultyTuning *gaa_difficulty_tuning(GaaDifficulty d);
 const char *gaa_difficulty_name(GaaDifficulty d);      /* "rookie"/"club"/"afl" */
 const char *gaa_assist_profile_name(GaaAssistProfile a); /* "Arcade"/"Standard"/"Simulation" */
+
+/* One-line human summary for pause screens and saved match summaries, e.g.
+ * "rookie - Arcade - 35 min/half - Wind on - Ref normal - Cam 0". Returns the
+ * length written (like snprintf). Both games render this same string. */
+int gaa_match_settings_summary(const GaaMatchSettings *s, char *buf, size_t cap);
 
 /* FNV-1a over the canonical serialization: equal settings, equal hash. */
 unsigned int gaa_match_settings_hash(const GaaMatchSettings *s);

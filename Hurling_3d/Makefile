@@ -131,6 +131,7 @@ test: core-tests fixed-step-tests difficulty-tests director-tests replay-tests l
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py
 	python3 ../shared/sports_core/tests/check_no_rule_leakage.py
+	python3 tests/settings_screen_contract_tests.py
 
 RAYLIB55_SRC := ../TurboTumble64/deps/raylib-5.5/src
 motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/game.c src/shared_adapter.c src/motion_bridge.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.c ../shared/gaa/gaa_match_settings.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/broadcast_director.c ../shared/sports_core/replay_presentation.c

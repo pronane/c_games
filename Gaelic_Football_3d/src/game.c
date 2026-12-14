@@ -498,10 +498,10 @@ int game_step_ring(const GameState *game)
 
 /* The T helper fires on step 4: three steps done and most of the fourth,
  * or four steps already taken. It does not run unless solo_rhythm is on. */
-/* #825 assist profiles. STANDARD reproduces today's startup defaults exactly
- * (solo helper off, pass assist Assisted, support runs off); Arcade adds the
- * solo helper and support runs; Simulation strips the pass help to Manual.
- * Player aids only - rules and physics are untouched. */
+/* #825 assist profiles. STANDARD reproduces today's frontend defaults exactly
+ * (solo helper off, pass assist Assisted, support runs on - both frontends
+ * enable them); Arcade adds the solo helper; Simulation strips the pass help
+ * and the support runs. Player aids only - rules and physics are untouched. */
 void game_apply_assist_profile(GameState *game, GaaAssistProfile profile)
 {
     if (profile < GAA_ASSISTS_ARCADE || profile >= GAA_ASSISTS_COUNT)
@@ -509,7 +509,7 @@ void game_apply_assist_profile(GameState *game, GaaAssistProfile profile)
     game->assist_profile = profile;
     game->solo_rhythm = profile == GAA_ASSISTS_ARCADE;
     game->pass_assist_mode = profile == GAA_ASSISTS_SIMULATION ? 2 : 0;
-    game->ai_support = profile == GAA_ASSISTS_ARCADE;
+    game->ai_support = profile != GAA_ASSISTS_SIMULATION;
 }
 
 /* #825: both games read the same GaaMatchSettings struct. */
