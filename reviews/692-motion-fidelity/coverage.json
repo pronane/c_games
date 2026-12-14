@@ -7,8 +7,7 @@
       "with_contact_frac": 17,
       "with_footsteps": 11,
       "missing_counts": {
-        "missing_in_glb": 7,
-        "in_place_no_planar_trajectory": 7
+        "missing_in_glb": 7
       },
       "clips": [
         {
@@ -170,9 +169,7 @@
             -1.0
           ],
           "footsteps_frac": [],
-          "missing": [
-            "in_place_no_planar_trajectory"
-          ]
+          "missing": []
         },
         {
           "id": "carry",
@@ -322,9 +319,7 @@
             -1.0
           ],
           "footsteps_frac": [],
-          "missing": [
-            "in_place_no_planar_trajectory"
-          ]
+          "missing": []
         },
         {
           "id": "tackle",
@@ -357,8 +352,7 @@
           ],
           "footsteps_frac": [],
           "missing": [
-            "missing_in_glb",
-            "in_place_no_planar_trajectory"
+            "missing_in_glb"
           ]
         },
         {
@@ -436,8 +430,7 @@
             0.8571
           ],
           "missing": [
-            "missing_in_glb",
-            "in_place_no_planar_trajectory"
+            "missing_in_glb"
           ]
         },
         {
@@ -566,9 +559,7 @@
             -1.0
           ],
           "footsteps_frac": [],
-          "missing": [
-            "in_place_no_planar_trajectory"
-          ]
+          "missing": []
         },
         {
           "id": "goalkeeper_save",
@@ -585,8 +576,7 @@
           ],
           "footsteps_frac": [],
           "missing": [
-            "missing_in_glb",
-            "in_place_no_planar_trajectory"
+            "missing_in_glb"
           ]
         },
         {
@@ -640,8 +630,7 @@
           ],
           "footsteps_frac": [],
           "missing": [
-            "missing_in_glb",
-            "in_place_no_planar_trajectory"
+            "missing_in_glb"
           ]
         }
       ]
@@ -1020,8 +1009,7 @@
       "with_contact_frac": 8,
       "with_footsteps": 5,
       "missing_counts": {
-        "missing_in_glb": 17,
-        "in_place_no_planar_trajectory": 2
+        "missing_in_glb": 17
       },
       "clips": [
         {
@@ -1119,8 +1107,7 @@
             0.7143
           ],
           "missing": [
-            "missing_in_glb",
-            "in_place_no_planar_trajectory"
+            "missing_in_glb"
           ]
         },
         {
@@ -1244,8 +1231,7 @@
           ],
           "footsteps_frac": [],
           "missing": [
-            "missing_in_glb",
-            "in_place_no_planar_trajectory"
+            "missing_in_glb"
           ]
         },
         {
