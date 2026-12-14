@@ -55,8 +55,16 @@ NEGATIVE = ("cartoon, painting, illustration, 3d render, cgi, anime, deformed, e
             "jewellery, glasses, hat, sunglasses, makeup, child, teenager, blurry, harsh shadows, tilted head")
 
 
-def sample(n, seed=0):
-    """n invented adults with a squad-like spread (heights 1.70-1.95 m, every skin tone represented)."""
+# Clean-shaven squad (owner, 14 Dec: "replace the original MakeHuman faces", every painted beard, moustache and scalp
+# looked bad under generated hair). With clean=True every person is photographed clean-shaven with very short hair:
+# the skin carries no hair, so Sprite Forge's own hair (sforge.haircuts / hairshell) and, later, facial hair
+# (sforge.facialhair) go on clean skin; the brows are the person's own, painted from the portrait.
+CLEAN_NEGATIVE = ", beard, moustache, mustache, stubble, goatee, five o'clock shadow, long hair, fringe over forehead"
+
+
+def sample(n, seed=0, clean=False):
+    """n invented adults with a squad-like spread (heights 1.70-1.95 m, every skin tone represented).
+    clean=True: clean-shaven, very short hair (the colour is kept for the game's generated hair)."""
     rnd = random.Random(seed)
     people = []
     for i in range(n):
@@ -72,6 +80,9 @@ def sample(n, seed=0):
             "eyes": rnd.choice(EYES[:3]) if dark else rnd.choice(EYES),
             "height_m": round(rnd.uniform(1.70, 1.95), 2),
         })
+        if clean:
+            people[-1].update(clean=True, facial_hair="clean shaven", hair_colour=colour,
+                              hair="very short buzzed %s hair" % colour)
     return people
 
 
@@ -87,21 +98,35 @@ def prompts(person):
     """{'portrait': ..., 'body': ...} for one invented person."""
     who = ("a %d year old man, %s skin, %s, %s, %s eyes, %s build" %
            (person["age"], person["skin"], person["hair"], person["facial_hair"], person["eyes"], person["build"]))
+    body_who = who
+    if person.get("clean"):
+        # the body photo keeps its framing words inside 77 tokens: a short description
+        body_who = ("a %d year old clean shaven man, %s skin, %s, %s build" %
+                    (person["age"], person["skin"], person["hair"], person["build"]))
+        # face-critical words first (SDXL reads 77 tokens): clean skin where the game grows its own hair, real brows
+        # (no build: the portrait is head and shoulders; the body photo carries the build)
+        who = ("a %d year old clean shaven man, smooth upper lip and chin, natural full eyebrows, %s skin, %s, "
+               "%s eyes" % (person["age"], person["skin"], person["hair"], person["eyes"]))
     # SDXL's text encoders read 77 tokens: the face-critical words come first, the styling last (the first batch
     # lost "85mm lens, high detail" off the end)
     portrait = ("front view head and shoulders photo of %s, looking straight at the camera, neutral expression, "
                 "mouth closed, natural skin texture, soft even studio light, plain grey background" % who)
     body = ("full body studio photograph of %s, standing upright facing the camera, arms slightly away from the body, "
             "feet shoulder width apart, plain fitted dark t-shirt and shorts, barefoot, plain light grey background, "
-            "even soft lighting, whole body in frame from head to feet, sharp focus" % who)
+            "even soft lighting, whole body in frame from head to feet, sharp focus" % body_who)
     return {"portrait": check_prompt(portrait), "body": check_prompt(body)}
+
+
+def negative(person):
+    """The negative prompt for one person (clean-shaven people also refuse beards, stubble and long hair)."""
+    return NEGATIVE + (CLEAN_NEGATIVE if person.get("clean") else "")
 
 
 def provenance(person, kind, prompt, width, height, steps, guidance, sha256=None):
     """The library licence record of one generated image."""
     return {
         "source": "synthetic", "generator": MODEL, "generator_licence": MODEL_LICENCE, "generator_url": MODEL_URL,
-        "person": person["id"], "kind": kind, "seed": person["seed"], "prompt": prompt, "negative": NEGATIVE,
+        "person": person["id"], "kind": kind, "seed": person["seed"], "prompt": prompt, "negative": negative(person),
         "size": [width, height], "steps": steps, "guidance": guidance, "sha256": sha256,
         "likeness": "none - an invented adult; the prompt names no real person, team or brand",
         "commercial": "yes", "redistribution": "yes", "ml_training": "yes",
@@ -122,7 +147,7 @@ def generate(people, out_dir, steps=40, guidance=6.0, kinds=("portrait", "body")
         for k in kinds:
             w, h = size[k]
             g = torch.Generator("cuda").manual_seed(p["seed"] + (0 if k == "portrait" else 1))
-            img = pipe(pr[k], negative_prompt=NEGATIVE, width=w, height=h, num_inference_steps=steps,
+            img = pipe(pr[k], negative_prompt=negative(p), width=w, height=h, num_inference_steps=steps,
                        guidance_scale=guidance, generator=g).images[0]
             path = os.path.join(out_dir, "%s_%s.png" % (p["id"], k))
             img.save(path)
@@ -145,12 +170,41 @@ PORTRAIT_MIN_FACE = .22      # face height (forehead to chin) as a share of the 
 MOUTH_OPEN_MAX = .06         # inner-lip gap / face height
 
 
+# clean-shaven QA (14 Dec), measured on the 5 Dec batch's labelled portraits: lightness drop from the cheeks to the
+# upper lip / chin; clean-shaven faces reached 26 / 18, every moustache 32+, most beards 23+; brows sat 16-41 L under
+# the forehead (a face with faint brows reads browless in the game: v14)
+CLEAN_MAX_LIP_DROP = 28.0
+CLEAN_MAX_CHIN_DROP = 20.0
+MIN_BROW_DROP = 14.0
 MIN_FACE_CHROMA = 12.0       # median per-pixel max-min over the face (0..255); greyscale photos sit near 2-4
 JEWELLERY_SPECK = .03         # share of near-white colourless pixels in an ear/jaw patch
 
 
-def qa_portrait(path):
-    """-> (ok, reasons, numbers) for a generated portrait (MediaPipe Face Landmarker)."""
+def hair_contrast(img, P):
+    """(upper-lip drop, chin drop, brow drop) in Lab lightness for a portrait (H, W, 3 uint8) and its 478 landmarks:
+    how much darker the upper lip and chin are than the cheeks (facial hair) and the brows than the forehead."""
+    import numpy as np
+    from .skintone import rgb_to_lab
+    io = float(np.linalg.norm(P[[362, 263]].mean(0) - P[[33, 133]].mean(0)))
+    r = max(3, int(io * .12))
+    L = rgb_to_lab(img.astype(np.float32) / 255)[..., 0]
+
+    def med(idx, rr):
+        vals = []
+        for i in idx:
+            cx, cy = P[i].astype(int)
+            vals.append(L[max(cy - rr, 0):cy + rr, max(cx - rr, 0):cx + rr].reshape(-1))
+        v = np.concatenate(vals)
+        return float(np.median(v)) if len(v) else float("nan")
+    cheek = med([50, 280], r)
+    small = r // 2 + 1
+    lip = min(med([164], small), med([39, 269], small))
+    return cheek - lip, cheek - med([199], r), med([151], r) - med([105, 334, 66, 296], small)
+
+
+def qa_portrait(path, clean=False):
+    """-> (ok, reasons, numbers) for a generated portrait (MediaPipe Face Landmarker). clean=True also refuses
+    facial hair and faint brows (hair_contrast)."""
     import mediapipe as mp
     import numpy as np
     from PIL import Image
@@ -181,6 +235,13 @@ def qa_portrait(path):
         why.append("mouth open")
     if not .3 < mid[0] / w < .7:
         why.append("face off centre")
+    if clean:
+        lip_d, chin_d, brow_d = hair_contrast(img, P)
+        n.update(lip_drop=round(lip_d, 1), chin_drop=round(chin_d, 1), brow_drop=round(brow_d, 1))
+        if lip_d > CLEAN_MAX_LIP_DROP or chin_d > CLEAN_MAX_CHIN_DROP:
+            why.append("facial hair (lip %.0f, chin %.0f darker than the cheeks)" % (lip_d, chin_d))
+        if brow_d < MIN_BROW_DROP:
+            why.append("faint brows (%.0f)" % brow_d)
     # #736: SDXL now and then returns a black-and-white "studio portrait" - the face carries no colour
     x0, y0 = P.min(0).astype(int); x1, y1 = P.max(0).astype(int)
     face = img[max(y0, 0):max(y1, 1), max(x0, 0):max(x1, 1)].reshape(-1, 3).astype(float)
@@ -333,6 +394,8 @@ EYE_MATERIAL = {"brown": "eyes_brown", "dark brown": "eyes_brown", "hazel": "eye
 HAIR_RGB = {"black": (22, 18, 16), "dark brown": (45, 32, 24), "brown": (70, 48, 32), "light brown": (100, 72, 48),
             "dark blond": (125, 98, 66), "blond": (170, 140, 95), "auburn": (110, 55, 32), "red": (140, 60, 30)}
 DROP_PARTS = ("brows", "beard", "facialhair")      # painted from the portrait instead (prefixes)
+CLEAN_DROP_PARTS = DROP_PARTS + ("hair",)           # clean people: every old hair part goes; Sprite Forge regrows it
+SHAVED_SCALP = .93                                  # a clean person's scalp: their skin, a touch darker
 
 
 def hair_rgb_from_portrait(portrait):
@@ -435,7 +498,11 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
         ms = np.zeros((res, res)); ms[ok] = (bc[ok] * scalp[bm.F[tid[ok]]]).sum(1)
         ms = gaussian_filter(ms, res / 512.0)[..., None]
         hair = person.get("hair", "")
-        if "shaved" in hair or "buzz" in hair:
+        if person.get("clean"):
+            # the game grows its own hair (sforge.hairshell): the scalp is skin, a touch darker (shaved), never a
+            # painted hair colour - painted hair showed through every fade (#758, 14 Dec)
+            col = (np.median(b[mb > .8], 0) if (mb > .8).sum() > 100 else np.median(base[sel], 0)) * SHAVED_SCALP
+        elif "shaved" in hair or "buzz" in hair:
             col = np.median(b[mb > .8], 0) if (mb > .8).sum() > 100 else np.median(base[sel], 0)
             if "buzz" in hair:                                     # stubble: the skin a little darker and cooler
                 col = col * np.array([.82, .8, .8])
@@ -476,7 +543,7 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     tree = cKDTree(body.V)
     parts = {}
     for name, p in tpl.items():
-        if name.startswith(DROP_PARTS):
+        if name.startswith(CLEAN_DROP_PARTS if (person or {}).get("clean") else DROP_PARTS):
             parts[name] = None                                      # painted from the portrait instead
             continue
         if name == "body":
@@ -515,7 +582,8 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     images = {"skin_" + new_prefix: skin_png}
     # hair shells: the template's map tinted to the person's hair colour, as this identity's own material
     hair = (person or {}).get("hair", "")
-    target = (np.array((person or {})["hair_rgb"], float) if (person or {}).get("hair_rgb") else
+    target = None if (person or {}).get("clean") else \
+        (np.array((person or {})["hair_rgb"], float) if (person or {}).get("hair_rgb") else
               next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair), None))
     if target is not None:
         from PIL import Image
