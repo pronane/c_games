@@ -9,9 +9,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sforge import skintone as ST  # noqa: E402
 
 fails = []
+ran = []
 
 
 def rec(name, ok, detail=""):
+    ran.append(name)
     print(("PASS  " if ok else "FAIL  ") + name + ("" if ok else "  " + str(detail)))
     if not ok:
         fails.append(name)
@@ -35,5 +37,5 @@ rec("painted hair stays darker than the skin, and neutral (not lifted to purple-
     out[:12].mean() < out[40:].mean() * .6 and np.ptp(out[:12].mean((0, 1))) < .05, out[:12].mean((0, 1)))
 o2 = ST.retone(fair, tm, ts, lightness=tm[0] + 8)
 rec("a lighter take of the same undertone is lighter", ST.luminance(o2) > ST.luminance(out) + .03)
-print("%d checks, %d failed" % (6, len(fails)))
+print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)

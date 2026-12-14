@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Coiled crop and scalp tint (#758; owner, 13 Dec: the black player's hair looked painted on, the head bald).
 
-    python3 tools/test_haircoils.py [player.glb]
+    python3 tools/test_haircoils.py [squad_player.glb]
 """
 import io
 import os
@@ -14,9 +14,11 @@ from sforge import haircards as H  # noqa: E402
 from sforge.tailor import Part  # noqa: E402
 
 fails = []
+ran = []
 
 
 def rec(name, ok, detail=""):
+    ran.append(name)
     print(("PASS  " if ok else "FAIL  ") + name + ("" if ok else "  " + str(detail)))
     if not ok:
         fails.append(name)
@@ -53,8 +55,9 @@ uvs = [(UV[F[f]] * b[:, None]).sum(0) for f, b in zip(face, bary)]
 want = [u[0] < .25 for u in uvs]
 rec("coils root only on the hair painted on the atlas (the identity's own hairline)", list(res) == want, (uvs, res))
 
-glb = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "arena-fc", "Data", "models", "soccer_player.glb")
-if os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
+# a game's squad GLB, when given (a game's own tests pass theirs: Arena FC's test_soccer_forge.py)
+glb = sys.argv[1] if len(sys.argv) > 1 else ""
+if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     from sforge.tailor import read_parts
     p = read_parts(glb, "v5_")
     h = p.get("hair")
@@ -81,5 +84,5 @@ if os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     rec("... and every derived identity wears its own skin and hair material",
         all(read_parts(glb, v + "_")["body"].material == "skin_" + v and read_parts(glb, v + "_")["hair"].material == "hair_cards_" + v
             for v in ("v15", "v16", "v17")))
-print("%d checks, %d failed" % (12, len(fails)))
+print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)

@@ -257,6 +257,12 @@ def main():
                 hy = (P_("LThigh")[1] + P_("RThigh")[1]) / 2; sy = (P_("LUpperArm")[1] + P_("RUpperArm")[1]) / 2
                 top = max(top, (max(P_("LHand")[1], P_("RHand")[1]) - hy) / (sy - hy))
             _hi.append((top, c["id"]))
+        # #758 Sprite Forge's hair and skin checks on the shipped squad (coiled crop, deep-skinned identities)
+        import subprocess
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_haircoils.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+        check("#758 Sprite Forge hair/skin checks pass on the shipped squad (coils, 4+ deep-skinned faces)", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
         _worst = max(_hi)
         _over = [n for v, n in _hi if v > .55]
         check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",
