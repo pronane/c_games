@@ -338,6 +338,14 @@ public static class SelfTest
             Check("#758 the palest players do not all wear the same face (2+)", palest.Count >= 2, string.Join(",", palest));
         }
 
+        Section("Close-up fill light (#758, owner 14 Dec: a pale face in shade came out brown)");
+        {
+            Check("#758 close-ups carry a soft front fill that does not reach the stadium (energy .4-1, reach under 6 m)",
+                  Boot.CloseUpFillEnergy is > .4f and <= 1f && Boot.CloseUpFillRange < 6f);
+            Check("#758 the close crops grown on the scalp are shaded matte (no glitter)",
+                  SoccerClipRig.ScalpCropHair.Contains("hair_cards_v14") && SoccerClipRig.ScalpCropHair.Contains("hair_cards_v5"));
+        }
+
         Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");
         {
             Check("#758 ball is drawn at its real size (it was 1.6x and sank into the grass)", Mathf.Abs(BallFactory.VisualRadius - Mx.BallRadius) < 1e-6f);

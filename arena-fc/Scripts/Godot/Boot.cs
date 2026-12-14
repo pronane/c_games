@@ -37,6 +37,9 @@ public partial class Boot : Node3D
     private bool _playerCamPrimed;
     private Vector3 _playerCamPos, _playerCamAt;
     private Camera3D? _playerCam;
+    private OmniLight3D? _closeFill;
+    /// <summary>The close-up cameras' soft front fill (energy, reach in m) - #758.</summary>
+    public const float CloseUpFillEnergy = .7f, CloseUpFillRange = 4.5f;
     private int _shotFrame = 24;
     private int _frames;
 
@@ -383,6 +386,16 @@ public partial class Boot : Node3D
             _playerCam.Position = _playerCamPos;
             _playerCam.LookAt(_playerCamAt, Vector3.Up);
             _playerCam.MakeCurrent();
+            // owner, 14 Dec: in the face close-up a pale player in the sun's shade came out tan-brown - only the sky lit
+            // his face.  TV close-ups and eFootball's replays carry a soft front fill; so does this camera (no shadow,
+            // little shine, a few metres' reach so the stadium is untouched)
+            if (_closeFill == null)
+            {
+                _closeFill = new OmniLight3D { Name = "CloseUpFill", LightEnergy = CloseUpFillEnergy, OmniRange = CloseUpFillRange,
+                    OmniAttenuation = 1.2f, ShadowEnabled = false, LightSpecular = .15f, LightColor = new Color(1f, .97f, .93f) };
+                _playerCam.AddChild(_closeFill);
+                _closeFill.Position = new Vector3(.35f, .25f, 0f);
+            }
         }
 
         if (_touchCam != null && _view != null)
