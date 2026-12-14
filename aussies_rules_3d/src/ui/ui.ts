@@ -1,6 +1,6 @@
 /** HUD, radar, callouts, menus and on-screen touch buttons. */
 import { MatchState, TeamId, scoreString, totalPoints } from '../rules/types';
-import { formatClock } from '../rules/laws';
+import { formatClock, formatInterchange } from '../rules/laws';
 import { FIELD } from '../rules/types';
 import { TOUCH_BUTTONS } from '../input/mappings';
 
@@ -73,6 +73,7 @@ export class Hud {
     $('quarter').textContent = `Q${state.clock.quarter}`;
     $('clock').textContent = formatClock(state.clock.secondsRemaining);
     $('timeon').textContent = state.clock.timeOn > 1 ? `+${Math.floor(state.clock.timeOn)}s time on` : '';
+    $('interchange').textContent = formatInterchange(state.rotations);
 
     if (this.calloutTimer > 0) {
       this.calloutTimer -= dt;
