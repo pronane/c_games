@@ -341,6 +341,9 @@ typedef struct GameState {
      * pressing budget, stamina drain). Identity = today's behaviour; rules and
      * physics never read this. */
     GaaDifficultyTuning cpu_tuning[2];
+    /* #825 assist profile: which player aids are active. STANDARD = today's
+     * startup defaults exactly. */
+    GaaAssistProfile assist_profile;
     /* GAA Rule 4.18 square ball tracker: attacking team flagged when ball entered, -1 none. */
     int square_ball_team;
     int square_ball_set_play;
@@ -428,6 +431,11 @@ GaelicCountyProfile game_county_profile(int county_index);
 int game_carrier_steps(const GameState *game);
 int game_step_ring(const GameState *game);
 int game_solo_rhythm_due(const GameState *game);
+/* #825: apply an assist profile (player aids only - rules and physics
+ * unchanged) and apply a whole GaaMatchSettings (both games read the same
+ * struct: difficulty + assists). */
+void game_apply_assist_profile(GameState *game, GaaAssistProfile profile);
+void game_apply_match_settings(GameState *game, const GaaMatchSettings *settings);
 int game_tackle_call(float cx, float cz, float fx, float fz,
                      float tx, float tz, float tfx, float tfz);
 float game_distance_to_goal(int team, float x, float z);

@@ -2654,6 +2654,36 @@ static void test_gaelic_two_point_arc_shot_and_fisted_point(void)
     assert(game.players[0][14].action == GAME_ACT_HANDPASS || game.event == GAME_EVENT_HANDPASSED);
 }
 
+static void test_gaelic_assist_profiles(void)
+{
+    GameState g;
+    GaaMatchSettings s;
+
+    /* STANDARD must reproduce today's startup defaults exactly. */
+    game_init(&g);
+    assert(g.assist_profile == GAA_ASSISTS_STANDARD);
+    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 0);
+
+    game_apply_assist_profile(&g, GAA_ASSISTS_ARCADE);
+    assert(g.solo_rhythm == 1 && g.pass_assist_mode == 0 && g.ai_support == 1);
+
+    game_apply_assist_profile(&g, GAA_ASSISTS_SIMULATION);
+    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 2 && g.ai_support == 0);
+
+    game_apply_assist_profile(&g, GAA_ASSISTS_STANDARD);
+    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 0);
+
+    /* Both games read the same GaaMatchSettings struct. */
+    gaa_match_settings_default(&s);
+    assert(s.assists == GAA_ASSISTS_STANDARD && s.difficulty == GAA_DIFFICULTY_AFL);
+    s.difficulty = GAA_DIFFICULTY_ROOKIE;
+    s.assists = GAA_ASSISTS_ARCADE;
+    game_apply_match_settings(&g, &s);
+    assert(g.assist_profile == GAA_ASSISTS_ARCADE && g.solo_rhythm == 1);
+    assert(g.cpu_tuning[0].reaction > 1.0f && g.cpu_tuning[1].reaction > 1.0f);
+    assert(g.cpu_tuning[0].pressing < 1.0f);
+}
+
 static void test_gaelic_seeded_ai_match_pacing(void)
 {
     GameState game;
@@ -2843,6 +2873,7 @@ int main(void)
     test_gaelic_throw_in_early_entry_infringement();
     test_gaelic_zonal_screen_and_keeper_overload();
     test_gaelic_two_point_arc_shot_and_fisted_point();
+    test_gaelic_assist_profiles();
     test_gaelic_seeded_ai_match_pacing();
     test_gaelic_rules_boundary_edge_cases();
     {
