@@ -290,6 +290,8 @@ def audit_manifests(repo_root: Path) -> dict[str, Any]:
 _ACTION_CONTACT_CATEGORIES = {"Ball handling", "Passing", "Kicking", "Goalkeeper"}
 _HIT_WINDOW_CATEGORIES = {"Defence"}
 _FOOTSTEP_CATEGORIES = {"Locomotion", "Evasion"}
+# Continuous ball-carry has no release point — not a contact event (#692).
+_CONTACT_EXEMPT_IDS = {"hold", "carry"}
 
 
 def _glb_animation_names(path: Path) -> set[str]:
@@ -347,7 +349,7 @@ def build_coverage_report(repo_root: Path) -> dict[str, Any]:
                 missing.append("missing_in_glb")
             if c["root_motion"] != "authored_planar" and cid != "idle":
                 missing.append("in_place_no_planar_trajectory")
-            if cat in _ACTION_CONTACT_CATEGORIES and ball_contact < 0.0:
+            if cat in _ACTION_CONTACT_CATEGORIES and cid not in _CONTACT_EXEMPT_IDS and ball_contact < 0.0:
                 missing.append("missing_contact_frac")
             if cat in _HIT_WINDOW_CATEGORIES and (hit_start < 0.0 or hit_end < 0.0):
                 missing.append("missing_hit_window")
@@ -355,7 +357,7 @@ def build_coverage_report(repo_root: Path) -> dict[str, Any]:
                 missing.append("missing_footsteps_frac")
             if sport == "gaelic" and short_mz in meshy_clips:
                 mc_contact = float(meshy_clips[short_mz].get("contact_frac", -1.0))
-                if cat in _ACTION_CONTACT_CATEGORIES and mc_contact < 0.0:
+                if cat in _ACTION_CONTACT_CATEGORIES and cid not in _CONTACT_EXEMPT_IDS and mc_contact < 0.0:
                     missing.append("meshy_clips_contact_unmeasured")
             for m_item in missing:
                 missing_totals[m_item] = missing_totals.get(m_item, 0) + 1

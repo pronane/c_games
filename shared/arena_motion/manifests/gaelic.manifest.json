@@ -519,7 +519,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2,
+          0.8
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_stop.json",
@@ -2100,11 +2103,11 @@
       },
       "events": {
         "ball_contact_frac": -1.0,
-        "hit_start_frac": -1.0,
-        "hit_end_frac": -1.0,
+        "hit_start_frac": 0.2,
+        "hit_end_frac": 0.8,
         "footsteps_frac": []
       },
-      "seconds_until_contact": 1.5,
+      "seconds_until_contact": 0.16,
       "clip_path": "sprite_forge/motion_library/block.json",
       "clip_sha256": "e73962e46e7b0f94d13e447c7e2cfb739d8835617e5130f196ae2402aa0bf9d6",
       "meshy": null,
@@ -2205,7 +2208,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_juke_feint.json",
@@ -2422,7 +2428,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_spin.json",
@@ -2498,7 +2507,10 @@
         "ball_contact_frac": -1.0,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
-        "footsteps_frac": []
+        "footsteps_frac": [
+          0.2857,
+          0.8571
+        ]
       },
       "seconds_until_contact": 1.5,
       "clip_path": "sprite_forge/motion_library/jump.json",

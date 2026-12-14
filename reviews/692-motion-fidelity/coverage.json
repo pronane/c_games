@@ -5,14 +5,10 @@
       "in_glb": 29,
       "authored_planar": 28,
       "with_contact_frac": 17,
-      "with_footsteps": 7,
+      "with_footsteps": 11,
       "missing_counts": {
         "missing_in_glb": 7,
-        "missing_footsteps_frac": 4,
-        "meshy_clips_contact_unmeasured": 6,
-        "in_place_no_planar_trajectory": 7,
-        "missing_contact_frac": 2,
-        "missing_hit_window": 1
+        "in_place_no_planar_trajectory": 7
       },
       "clips": [
         {
@@ -103,10 +99,11 @@
             -1.0,
             -1.0
           ],
-          "footsteps_frac": [],
-          "missing": [
-            "missing_footsteps_frac"
-          ]
+          "footsteps_frac": [
+            0.2,
+            0.8
+          ],
+          "missing": []
         },
         {
           "id": "change_direction",
@@ -141,9 +138,7 @@
             -1.0
           ],
           "footsteps_frac": [],
-          "missing": [
-            "meshy_clips_contact_unmeasured"
-          ]
+          "missing": []
         },
         {
           "id": "pick_up_aerial",
@@ -159,9 +154,7 @@
             -1.0
           ],
           "footsteps_frac": [],
-          "missing": [
-            "meshy_clips_contact_unmeasured"
-          ]
+          "missing": []
         },
         {
           "id": "hold",
@@ -178,9 +171,7 @@
           ],
           "footsteps_frac": [],
           "missing": [
-            "in_place_no_planar_trajectory",
-            "missing_contact_frac",
-            "meshy_clips_contact_unmeasured"
+            "in_place_no_planar_trajectory"
           ]
         },
         {
@@ -200,10 +191,7 @@
             0.1429,
             0.7143
           ],
-          "missing": [
-            "missing_contact_frac",
-            "meshy_clips_contact_unmeasured"
-          ]
+          "missing": []
         },
         {
           "id": "bounce_solo",
@@ -222,9 +210,7 @@
             0.1429,
             0.7143
           ],
-          "missing": [
-            "meshy_clips_contact_unmeasured"
-          ]
+          "missing": []
         },
         {
           "id": "hand_pass",
@@ -366,14 +352,13 @@
           "trajectory_samples": 1,
           "contact_frac": -1.0,
           "hit_window": [
-            -1.0,
-            -1.0
+            0.2,
+            0.8
           ],
           "footsteps_frac": [],
           "missing": [
             "missing_in_glb",
-            "in_place_no_planar_trajectory",
-            "missing_hit_window"
+            "in_place_no_planar_trajectory"
           ]
         },
         {
@@ -389,10 +374,11 @@
             -1.0,
             -1.0
           ],
-          "footsteps_frac": [],
-          "missing": [
-            "missing_footsteps_frac"
-          ]
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": []
         },
         {
           "id": "sidestep",
@@ -426,10 +412,11 @@
             -1.0,
             -1.0
           ],
-          "footsteps_frac": [],
-          "missing": [
-            "missing_footsteps_frac"
-          ]
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": []
         },
         {
           "id": "jump",
@@ -444,11 +431,13 @@
             -1.0,
             -1.0
           ],
-          "footsteps_frac": [],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
           "missing": [
             "missing_in_glb",
-            "in_place_no_planar_trajectory",
-            "missing_footsteps_frac"
+            "in_place_no_planar_trajectory"
           ]
         },
         {
@@ -465,9 +454,7 @@
             -1.0
           ],
           "footsteps_frac": [],
-          "missing": [
-            "meshy_clips_contact_unmeasured"
-          ]
+          "missing": []
         },
         {
           "id": "fist_pass",
@@ -1922,9 +1909,9 @@
   "gaelic_meshy_clips": {
     "total_clips": 65,
     "in_glb": 65,
-    "with_contact": 29,
+    "with_contact": 33,
     "missing_counts": {
-      "no_contact_frac": 36
+      "no_contact_frac": 32
     },
     "clips": [
       {
@@ -1976,10 +1963,8 @@
         "id": "mz_bounce_solo",
         "in_glb": true,
         "seconds": 1.6,
-        "contact_frac": -1.0,
-        "missing": [
-          "no_contact_frac"
-        ]
+        "contact_frac": 0.4286,
+        "missing": []
       },
       {
         "id": "mz_call_for_ball",
@@ -2301,10 +2286,8 @@
         "id": "mz_leap_catch",
         "in_glb": true,
         "seconds": 2.467,
-        "contact_frac": -1.0,
-        "missing": [
-          "no_contact_frac"
-        ]
+        "contact_frac": 0.5714,
+        "missing": []
       },
       {
         "id": "mz_low_kick_pass",
@@ -2338,19 +2321,15 @@
         "id": "mz_pick_up_aerial",
         "in_glb": true,
         "seconds": 1.967,
-        "contact_frac": -1.0,
-        "missing": [
-          "no_contact_frac"
-        ]
+        "contact_frac": 0.5714,
+        "missing": []
       },
       {
         "id": "mz_pick_up_ground",
         "in_glb": true,
         "seconds": 2.467,
-        "contact_frac": -1.0,
-        "missing": [
-          "no_contact_frac"
-        ]
+        "contact_frac": 0.5714,
+        "missing": []
       },
       {
         "id": "mz_point_to_crowd",

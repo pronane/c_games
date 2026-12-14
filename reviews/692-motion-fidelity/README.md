@@ -11,9 +11,9 @@ C99 `shared/arena_motion` matcher is wired for 24-dim gait + limited `handpass/s
 
 | manifest | clips | `with_contact_frac` | `with_footsteps` | `authored_planar` (root_motion) | `in_glb` | key misses |
 |---|---|---|---|---|---|---|
-| **gaelic** (36) | 36 | **17** | 7 | **28** (+2 walk/run promoted) | 29 (7 `missing_in_glb`) | **7** `in_place_no_planar_trajectory` (was 9), 2 `missing_contact_frac` (`hold`,`carry`), 1 `missing_hit_window` (`block`), 4 `missing_footsteps_frac`, 6 `meshy_clips_contact_unmeasured` |
-| **aussie_rules** (21) | 21 | **9** | — | **20** (+2) | 19 (2 `missing_in_glb`: `walk`,`hit`) | **0** `in_place_no_planar_trajectory` (was 2 — fixed) |
-| **hurling** (21) | 21 | 8 | — | **18** (+2) | 4 (17 `missing_in_glb`) | **2** `in_place_no_planar_trajectory` (was 4) |
+| **gaelic** (36) | 36 | **17** (+2 hold/carry exempt) | **11** (+4 footsteps) | **28** (+2 walk/run) | 29 (7 `missing_in_glb`) | **7** `in_place_no_planar_trajectory` (was 9; hold/carry exempt from `missing_contact`), **0** `meshy_clips_contact_unmeasured` (was 6), **0** `missing_hit_window` (was 1 — block fixed), **0** `missing_footsteps` (was 4) |
+| **aussie_rules** (21) | 21 | **9** | — | **20** (+2) | 19 (2 `missing_in_glb`: `hit` + `walk` now in GLB? was 2) | **0** `in_place_no_planar_trajectory` (was 2 — fixed) |
+| **hurling** (21) | 21 | 8 | — | **18** (+2 walk/run) | 4 (17 `missing_in_glb`) | **2** `in_place_no_planar_trajectory` (was 4) |
 | **GLB feature rows** | — | `afl_glb 49 clips, 1707 rows, 15 with_contact` | — | — | — | — |
 
 Corpus gates pass: `gaelic_glb=97 clips, hurling_glb=16, afl_glb=49, afl_rows=1707, gaelic_meshy=65, manifests=4` (see `coverage.json` snapshot, `coverage_summary: {gaelic_manifest_authored_planar:28, aussie_manifest_authored_planar:20, gaelic_meshy_with_contact:29, aussie_runtime_with_contact:15}`).
