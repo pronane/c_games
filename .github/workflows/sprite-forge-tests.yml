@@ -29,6 +29,8 @@ jobs:
       - run: python tools/test_skinfit.py
       - run: python tools/test_hdskel.py
       - run: python tools/test_transplant.py
+      - run: python tools/test_haircoils.py
+      - run: python tools/test_skintone.py
       # v10: HD Fighter hand-posed frames (attack peaks on frames 1-2, meta.json frame counts) + a full sculpt build
       - run: python tools/test_hd_v10.py kairo
       # v10.1: game-ready 3D character (Gaelic Football player): watertight, budget, UVs, weights, kits, clips kept
