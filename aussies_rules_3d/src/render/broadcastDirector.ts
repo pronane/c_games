@@ -2,6 +2,7 @@
  * Event-driven TV broadcast director (#695):
  * - Automatic camera/mode hints on goals, behinds, marks, free kicks, and ball-ups
  * - Lower-third player & event graphics (score, disposals, mark/free context)
+ * - The siren: folded into the score card that beat it, or a card of its own
  * - Quarter-time / Half-time / Three-quarter-time / Full-time broadcast summary
  */
 import { scoreString, type MatchEvent, type MatchState } from '../rules/types';
@@ -193,6 +194,29 @@ export class BroadcastDirector {
           };
           this.recommendedView = 'aerial';
           this.viewHold = 2.8;
+          break;
+        }
+        case 'siren': {
+          // The siren event also fires on ordinary mid-quarter scores (the engine
+          // emits it from the score celebration), so it is only news when the clock
+          // has actually expired - or when it is the final siren.
+          const finalSiren = e.text === 'final';
+          const beaten = state.clock.secondsRemaining <= 0;
+          if (!finalSiren && !beaten) break;
+          const card = this.lowerThird;
+          if (!finalSiren && card && (card.badge === 'GOAL' || card.badge === 'BEHIND') && card.remaining > 1.2) {
+            // The score is the story and the siren is its context: a SIREN card that
+            // replaced the goal card would name the wrong moment.
+            card.subtitle = `${card.subtitle} · AFTER THE SIREN`;
+            break;
+          }
+          this.lowerThird = {
+            badge: 'SIREN',
+            title: finalSiren ? 'THE FINAL SIREN' : 'SIREN',
+            subtitle: finalSiren ? 'Full time' : 'The score counts',
+            accent: '#ff6b6b',
+            remaining: finalSiren ? 3.0 : 2.6,
+          };
           break;
         }
       }

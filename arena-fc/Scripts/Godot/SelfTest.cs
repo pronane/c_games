@@ -317,6 +317,27 @@ public static class SelfTest
                   deep.roughMul < .85f && deep.spec > .45f && deep.sss > .38f, $"{deep}");
         }
 
+        Section("Faces match skin tone (#758, owner 13 Dec: dark-skinned players wore mid-brown faces)");
+        {
+            var lum = new Dictionary<string, float> { ["v0_"] = .70f, ["v1_"] = .66f, ["v5_"] = .23f, ["v9_"] = .50f, ["v11_"] = .40f,
+                ["v12_"] = .77f, ["v14_"] = .86f, ["v15_"] = .22f, ["v16_"] = .18f, ["v17_"] = .28f };
+            var ids = lum.Keys.OrderBy(k => k).ToList();
+            bool deepOk = true, fairOk = true; var seen = new HashSet<string>();
+            for (int n = 0; n < 40; n++)
+            {
+                var deep = SoccerClipRig.VariantFor(new CharacterSpec { Name = "Deep" + n, Number = n, SkinTone = 6 }, ids, lum);
+                var fair = SoccerClipRig.VariantFor(new CharacterSpec { Name = "Fair" + n, Number = n, SkinTone = 1 }, ids, lum);
+                deepOk &= lum[deep] < .3f; fairOk &= lum[fair] > .6f; seen.Add(deep);
+            }
+            Check("#758 a deep-skinned player always wears a deep-skinned face", deepOk);
+            Check("#758 a fair player never wears a brown face", fairOk);
+            Check("#758 ... and deep-skinned players still vary (2+ faces)", seen.Count >= 2, string.Join(",", seen));
+            var palest = new HashSet<string>();
+            for (int n = 0; n < 40; n++)
+                palest.Add(SoccerClipRig.VariantFor(new CharacterSpec { Name = "Pale" + n, Number = 7, SkinTone = 0 }, ids, lum));
+            Check("#758 the palest players do not all wear the same face (2+)", palest.Count >= 2, string.Join(",", palest));
+        }
+
         Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");
         {
             Check("#758 ball is drawn at its real size (it was 1.6x and sank into the grass)", Mathf.Abs(BallFactory.VisualRadius - Mx.BallRadius) < 1e-6f);

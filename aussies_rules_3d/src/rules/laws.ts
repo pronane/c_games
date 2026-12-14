@@ -399,6 +399,11 @@ export function formatClock(secondsRemaining: number): string {
   return `${m}:${r.toString().padStart(2, '0')}`;
 }
 
+/** Interchange rotations in the score bug's language: "IC 32 · 28", home first. */
+export function formatInterchange(rotations: [number, number]): string {
+  return `IC ${rotations[0]} · ${rotations[1]}`;
+}
+
 export function formatScore(scores: [MatchScore, MatchScore]): string {
   return `${totalPoints(scores[0])} — ${totalPoints(scores[1])}`;
 }
