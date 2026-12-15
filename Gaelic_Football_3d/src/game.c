@@ -5,6 +5,7 @@
 #include "gaelic_keeper.h"
 #include "sports_sim_adapter.h"
 #include "ball_physics.h"
+#include "ai_adapter.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -2526,6 +2527,7 @@ position_off_ball:
     memset(ai_handled, 0, sizeof ai_handled);
     enforce_three_v_three_cover(game, delta_time);
     if (game->ai_support && !game->restart_pending) update_support_and_marking(game, delta_time, chasers);
+    if (game->tactical_ai && !game->ai_support && !game->restart_pending) ga_ai_update_shared(game, delta_time);
     update_formation(game, delta_time, chasers);
     shape_kickout(game, delta_time);
 }
