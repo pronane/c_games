@@ -1590,9 +1590,92 @@ static Vector3 carriedBall(int team, int idx)
 }
 
 /* Called by the rules engine on the contact frame: start the flight from the bone. */
+/* ==========================================================================
+ * Gamepad haptics (#826): map game events to the pad_common rumble table.
+ * Presentation-only: no rule, physics, scoring or timing behaviour changes.
+ * One pair for local 2P (team -> slot); refuses to run in demo/training.
+ * ========================================================================== */
+static float hapticLowStaminaTimer = 0.0f;
+static int hapticLastEvent = -1;
+static int hapticLastContestGrade = 0;
+
+static void hapticsTick(float dt)
+{
+    if (demo || training) return;
+    int twoP = local2P;
+    if ((int)game.event != hapticLastEvent) {
+        hapticLastEvent = (int)game.event;
+        int slot = (twoP && game.event_team == 1) ? 1 : 0;
+        switch (game.event) {
+        case GAME_EVENT_GOAL:
+            padHapticSlot(slot, PAD_HAPTIC_GOAL, 1.0f); break;
+        case GAME_EVENT_POINT:
+            padHapticSlot(slot, PAD_HAPTIC_POINT, 1.0f); break;
+        case GAME_EVENT_WIDE:
+            padHapticSlot(slot, PAD_HAPTIC_MISTIMED_JUMP, 0.6f); break;
+        case GAME_EVENT_BREAKING_BALL:
+            padHapticSlot(slot, PAD_HAPTIC_SPILLED_CATCH, 1.0f); break;
+        case GAME_EVENT_KEEPER_SAVE:
+            padHapticSlot(slot, PAD_HAPTIC_SPILLED_CATCH, 0.5f); break;
+        case GAME_EVENT_POST_HIT:
+            padHapticSlot(slot, PAD_HAPTIC_SHOULDER, 0.5f); break;
+        case GAME_EVENT_TACKLE:
+            padHapticSlot(slot, PAD_HAPTIC_TACKLE, 1.0f); break;
+        case GAME_EVENT_TACKLE_BEHIND:
+        case GAME_EVENT_TACKLE_SHOULDER:
+        case GAME_EVENT_FOUL_TACKLE:
+            padHapticSlot(slot, PAD_HAPTIC_TACKLED, 1.0f); break;
+        case GAME_EVENT_FREE:
+        case GAME_EVENT_65M_FREE:
+        case GAME_EVENT_KICKOUT:
+        case GAME_EVENT_KICKOUT_SHORT:
+        case GAME_EVENT_KICKOUT_TOUCHED:
+        case GAME_EVENT_THROW_IN:
+        case GAME_EVENT_SIDELINE:
+        case GAME_EVENT_PENALTY:
+        case GAME_EVENT_PENALTY_SAVED:
+        case GAME_EVENT_ADVANTAGE_CALLBACK:
+        case GAME_EVENT_BLACK_PENALTY:
+            padHapticSlot(0, PAD_HAPTIC_WHISTLE, 1.0f);
+            if (twoP) padHapticSlot(1, PAD_HAPTIC_WHISTLE, 1.0f);
+            break;
+        default: break;
+        }
+    }
+    /* Mistimed swing: contest grade 3 (late) / 4 (broke). */
+    if ((int)game.contest_grade != hapticLastContestGrade) {
+        int g = (int)game.contest_grade;
+        hapticLastContestGrade = g;
+        if (g == 3 || g == 4) padHaptic(PAD_HAPTIC_MISTIMED_JUMP, 0.8f);
+    }
+    /* Low stamina: throttled pulse when your player is on the sliotar. */
+    hapticLowStaminaTimer -= dt;
+    if (hapticLowStaminaTimer <= 0.0f) {
+        const GamePlayer *p = &game.players[0][game.selected_player];
+        if (!fullTime && !paused && p->stamina < 0.18f && game.ball_team == 0) {
+            padHaptic(PAD_HAPTIC_LOW_STAMINA, 0.8f);
+            hapticLowStaminaTimer = 4.0f;
+        } else {
+            hapticLowStaminaTimer = 0.5f;
+        }
+    }
+}
+
 static void onRelease(GameState *g, int team, int idx, int action, void *user)
 {
     (void)user;
+    /* #826 haptics: strike rumble scaled by launch speed (0.25..1.0). */
+    if (!demo && !training && action == GAME_ACT_KICK &&
+        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        float speed = sqrtf(g->ball.velocity_x * g->ball.velocity_x +
+                            g->ball.velocity_y * g->ball.velocity_y +
+                            g->ball.velocity_z * g->ball.velocity_z);
+        float scale = speed / 30.0f;
+        if (scale < 0.25f) scale = 0.25f;
+        if (scale > 1.0f) scale = 1.0f;
+        padHapticSlot((local2P && team == 1) ? 1 : 0,
+                      PAD_HAPTIC_KICK_STRIKE, scale);
+    }
     GamePlayer *p = &g->players[team][idx];
     AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
     float yaw = poseYaw(s, p);
@@ -4219,11 +4302,18 @@ static void drawMenu(int sw, int sh)
 
 /* ---- #825 pre-match settings screen (keyboard + pad; pad alone suffices) ---- */
 static int settingsSel = 0;
-#define SETTINGS_N 6
+static int settingsSub = 0;   /* #826: 0 = rows, 1 = calibration, 2 = remap */
+#define SETTINGS_N 11
 static void drawSettings(int sw, int sh)
 {
+    /* #826: the pad rows (6..10) drive pads[0].cfg; every change persists
+     * to the per-GUID pad_settings.txt via padSaveProfile. */
+    PadConfig *pc = &pads[0].cfg;
+    if (settingsSub == 1) { padDrawCalibrationPage(sw, sh); return; }
+    if (settingsSub == 2) { padDrawRemapPage(sw, sh); return; }
     static const char *rowName[SETTINGS_N] = {
-        "DIFFICULTY", "ASSISTS", "MATCH LENGTH", "REFEREE", "CAMERA", "HOOK/BLOCK ASSIST"
+        "DIFFICULTY", "ASSISTS", "MATCH LENGTH", "REFEREE", "CAMERA", "HOOK/BLOCK ASSIST",
+        "RUMBLE", "RUMBLE INTENSITY", "TEST RUMBLE", "PAD CALIBRATION", "BUTTON REMAP"
     };
     char val[SETTINGS_N][48];
     const char *refName[3] = { "Lenient", "Normal (today)", "Strict" };
@@ -4238,21 +4328,26 @@ static void drawSettings(int sw, int sh)
     snprintf(val[4], sizeof val[4], "%s", CAM_NAMES[matchSettings.camera_preset >= 0 && matchSettings.camera_preset <= 5 ? matchSettings.camera_preset : 0]);
     snprintf(val[5], sizeof val[5], "%s%s", matchSettings.hook_block_assist ? "On" : "Off",
              matchSettings.hook_block_assist ? "" : " (today)");
+    snprintf(val[6], sizeof val[6], "%s", pc->rumble_enabled ? "On (today)" : "Off");
+    snprintf(val[7], sizeof val[7], "%d%%", (int)(pc->rumble_intensity * 100.0f + 0.5f));
+    snprintf(val[8], sizeof val[8], "%s", padId >= 0 ? "Press A to fire GOAL" : "no pad");
+    snprintf(val[9], sizeof val[9], "%s", "Open >");
+    snprintf(val[10], sizeof val[10], "%s", "Open >");
     DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.45f));
-    DrawText("MATCH SETTINGS", sw / 2 - MeasureText("MATCH SETTINGS", 44) / 2, 40, 44, GOLD);
+    DrawText("MATCH SETTINGS", sw / 2 - MeasureText("MATCH SETTINGS", 44) / 2, 30, 44, GOLD);
     for (int i = 0; i < SETTINGS_N; i++) {
-        int y = 130 + i * 52;
-        if (i == settingsSel) DrawRectangle(sw / 2 - 320, y - 8, 640, 42, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
-        DrawText(rowName[i], sw / 2 - 292, y, 24, i == settingsSel ? GOLD : RAYWHITE);
-        DrawText(val[i], sw / 2 + 40, y, 24, i == settingsSel ? GOLD : LIGHTGRAY);
+        int y = 106 + i * 46;
+        if (i == settingsSel) DrawRectangle(sw / 2 - 320, y - 8, 640, 40, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        DrawText(rowName[i], sw / 2 - 292, y, 23, i == settingsSel ? GOLD : RAYWHITE);
+        DrawText(val[i], sw / 2 + 40, y, 23, i == settingsSel ? GOLD : LIGHTGRAY);
     }
     char settingsLine[160];
     gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
-    DrawText(settingsLine, sw / 2 - MeasureText(settingsLine, 18) / 2, 470, 18, SKYBLUE);
+    DrawText(settingsLine, sw / 2 - MeasureText(settingsLine, 18) / 2, 624, 18, SKYBLUE);
     const char *hint = "D-pad Up/Down rows, Left/Right values (keyboard arrows/WASD too).  A / Enter / B / Esc back";
-    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 634, 17, GRAY);
+    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 652, 17, GRAY);
     const char *st = padStatusText();
-    DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 608, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
+    DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 674, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
 }
 
 /* ---- settings / dual-tier graphics --------------------------------------------- */
@@ -5690,6 +5785,7 @@ int main(int argc, char **argv)
         releaseFlash++;
         stateT += dt;
         padUpdate();
+        hapticsTick(GetFrameTime());
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
@@ -5779,7 +5875,8 @@ int main(int argc, char **argv)
         }
         if (state == ST_SETTINGS) {
             /* #825 pre-match settings: every action works from the pad alone
-             * (D-pad + A/B), the keyboard mirrors it. */
+             * (D-pad + A/B), the keyboard mirrors it. #826 adds the pad rows
+             * and the calibration / remap sub-pages. */
             static float stickHeld = 0;
             float sy = padAxis(GAMEPAD_AXIS_LEFT_Y), sx = padAxis(GAMEPAD_AXIS_LEFT_X);
             int stickUp = 0, stickDown = 0, stickL = 0, stickR = 0;
@@ -5789,6 +5886,11 @@ int main(int argc, char **argv)
             int downP = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || stickDown;
             int leftP = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || stickL;
             int rightP = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || stickR;
+            if (settingsSub) {
+                /* #826 sub-page: shared input, B/Esc returns to the rows. */
+                if (padSettingsSubInput(settingsSub, dt)) settingsSub = 0;
+                confirm = 0;
+            } else {
             if (upP) settingsSel = (settingsSel + SETTINGS_N - 1) % SETTINGS_N;
             if (downP) settingsSel = (settingsSel + 1) % SETTINGS_N;
             if ((leftP || rightP) && !showControls) {
@@ -5805,12 +5907,41 @@ int main(int argc, char **argv)
                 case 3: matchSettings.referee_strictness = (matchSettings.referee_strictness + d + 3) % 3; break;
                 case 4: matchSettings.camera_preset = (matchSettings.camera_preset + d + 6) % 6; break;
                 case 5: matchSettings.hook_block_assist = matchSettings.hook_block_assist ? 0 : 1; break;
+                /* #826 pad rows */
+                case 6:
+                    pads[0].cfg.rumble_enabled = !pads[0].cfg.rumble_enabled;
+                    pad.cfg = pads[0].cfg;
+                    padSaveProfile(&pad);
+                    break;
+                case 7:
+                    pads[0].cfg.rumble_intensity = Clamp(pads[0].cfg.rumble_intensity + d * 0.05f, 0.0f, 1.0f);
+                    pad.cfg = pads[0].cfg;
+                    padSaveProfile(&pad);
+                    break;
+                case 8:
+                    padHapticSlot(0, PAD_HAPTIC_GOAL, 1.0f);
+                    break;
                 default: break;
                 }
                 saveSettings();
             }
+            /* #826: A opens the pad sub-pages or fires the rumble test. */
+            if (confirm && settingsSel == 6) {
+                pads[0].cfg.rumble_enabled = !pads[0].cfg.rumble_enabled;
+                pad.cfg = pads[0].cfg;
+                padSaveProfile(&pad);
+                confirm = 0;
+            } else if (confirm && settingsSel == 8) {
+                padHapticSlot(0, PAD_HAPTIC_GOAL, 1.0f);
+                confirm = 0;
+            } else if (confirm && settingsSel == 9) {
+                settingsSub = 1; confirm = 0;
+            } else if (confirm && settingsSel == 10) {
+                settingsSub = 2; confirm = 0;
+            }
             if (confirm || IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
                 state = ST_MENU; stateT = 0; confirm = 0;
+            }
             }
         }
         if (state == ST_ONLINE) {
