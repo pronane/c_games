@@ -55,6 +55,7 @@ def build_trace(out_dir):
     sources = [
         TRACE_SRC,
         os.path.join(ROOT, "Gaelic_Football_3d", "src", "game.c"),
+        os.path.join(ROOT, "Gaelic_Football_3d", "src", "ai_adapter.c"),
         os.path.join(ROOT, "shared", "gaa", "gaa_common.c"),
         os.path.join(ROOT, "shared", "gaa", "gaa_kernel.c"),
         os.path.join(ROOT, "shared", "gaa", "gaa_match_settings.c"),
@@ -63,6 +64,7 @@ def build_trace(out_dir):
         os.path.join(ROOT, "shared", "sports_core", "sports_sim_adapter.c"),
         os.path.join(ROOT, "shared", "sports_core", "ball_physics.c"),
         os.path.join(ROOT, "shared", "sports_core", "contest_impulse.c"),
+        os.path.join(ROOT, "shared", "sports_core", "ai_intent.c"),
     ]
     command = [os.environ.get("CC", "cc"), "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
                "-I" + os.path.join(ROOT, "Gaelic_Football_3d", "src"),
