@@ -7267,8 +7267,9 @@
    "stride_m": 0.429
   }
  },
- "content_sha256": "7f0a120394c380ce542618eef2c00dd084385ce0241b4847aed355afe00b8216",
+ "content_sha256": "2a94fffc89387a007b0982a3e49e9fb1e1c4bd33b5459ffe618e9303561ed026",
  "provenance": {
+  "profile": "gaelic",
   "source_glb": "gaelic_player.glb",
   "source_sha256": "807fe22e37ab24e5d2a8a99f08ba69b65735bd9775c8b1634fe1dff8d43c8ef8",
   "tool": "sprite_forge motion-sidecar"
@@ -7405,6 +7406,16 @@
   }
  },
  "schema": "sforge.motion_sidecar/1",
+ "sockets": [
+  {
+   "bone": "hand_l",
+   "name": "ball_carry"
+  },
+  {
+   "bone": "ball_l",
+   "name": "ball_palm"
+  }
+ ],
  "stride_limit": {
   "scale_max": 1.75,
   "speed_min_mps": 1.0,

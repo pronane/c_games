@@ -21,6 +21,7 @@
 #include "gaa_netplay.h"
 #include "gaa_season.h"
 #include "frame_governor.h"   /* #828 frame-time governor (presentation only) */
+#include "motion_sidecar.h"   /* #829 generated <model>.motion.json */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,6 +101,58 @@ static ActionClip ACTION_CLIPS[GAME_ACT_COUNT] = {
     [GAME_ACT_TRIP]        = { C_TRIP, 0.00f, 0.90f, 1.0f, 0 },
     [GAME_ACT_FALL]        = { C_KNOCKED_DOWN, 0.00f, 1.60f, 1.0f, 0 },
 };
+
+/* ---- #829 motion sidecar: generated <model>.motion.json over the table
+ * above (hurling profile; docs in sprite_forge/MOTION_SIDECAR_SCHEMA.md).
+ * Rows key on the game action name and resolve clips through CLIP_NAMES.
+ * Missing or malformed sidecar -> the compiled-in values stand unchanged. */
+static MotionSidecar gMotionSidecar;
+static int hasMotionSidecar = 0;
+static float ballClear = 0.012f;
+static int msFinger[2][5][3] = {          /* [side][finger][segment] GE joints */
+    { { 22, 32, 42 }, { 23, 33, 43 }, { 25, 35, 45 }, { 24, 34, 44 }, { 26, 36, 46 } },
+    { { 27, 37, 47 }, { 28, 38, 48 }, { 30, 40, 50 }, { 29, 39, 49 }, { 31, 41, 51 } },
+};
+
+static void loadMotionSidecar(const char *glb)
+{
+    static const struct { const char *name; int act; } acts[] = {
+        { "kick", GAME_ACT_KICK }, { "free_kick", GAME_ACT_FREE_KICK },
+        { "kickout", GAME_ACT_KICKOUT }, { "ground_kick", GAME_ACT_GROUND_KICK },
+        { "handpass", GAME_ACT_HANDPASS }, { "solo", GAME_ACT_SOLO },
+        { "pickup", GAME_ACT_PICKUP }, { "tackle", GAME_ACT_TACKLE },
+        { "dive", GAME_ACT_DIVE }, { "catch", GAME_ACT_CATCH },
+        { "hook", GAME_ACT_HOOK }, { "head_hit", GAME_ACT_HEAD_HIT },
+        { "trip", GAME_ACT_TRIP }, { "fall", GAME_ACT_FALL },
+    };
+    char path[1024];
+    char *dot;
+    int i, k;
+    snprintf(path, sizeof path, "%s", glb);
+    dot = strrchr(path, '.');
+    if (dot) *dot = 0;
+    strncat(path, ".motion.json", sizeof path - strlen(path) - 1);
+    if (!motion_sidecar_load(path, &gMotionSidecar)) return;
+    hasMotionSidecar = 1;
+    TraceLog(LOG_INFO, "GAME: motion sidecar %s (%d actions)", path, gMotionSidecar.n_actions);
+    for (i = 0; i < gMotionSidecar.n_actions; i++) {
+        int act = -1, clip = -1;
+        for (k = 0; k < (int)(sizeof acts / sizeof acts[0]); k++)
+            if (!strcmp(gMotionSidecar.action_name[i], acts[k].name)) act = acts[k].act;
+        for (k = 0; k < C_COUNT; k++)
+            if (!strcmp(gMotionSidecar.action_clip[i], CLIP_NAMES[k])) { clip = k; break; }
+        if (act < 0 || clip < 0) continue;
+        ACTION_CLIPS[act].clip = clip;
+        ACTION_CLIPS[act].start = gMotionSidecar.action_start[i];
+        ACTION_CLIPS[act].end = gMotionSidecar.action_end[i];
+        ACTION_CLIPS[act].rate = gMotionSidecar.action_rate[i];
+        ACTION_CLIPS[act].contactBy = gMotionSidecar.action_contact[i];
+    }
+    if (gMotionSidecar.ball_clearance > 0.0f) ballClear = gMotionSidecar.ball_clearance;
+    if (gMotionSidecar.has_fingers)
+        for (k = 0; k < 2; k++)
+            memcpy(msFinger[k], gMotionSidecar.fingers[k], sizeof msFinger[k]);
+}
 
 static Model model;
 static Model homeModel, awayModel;
@@ -746,26 +799,25 @@ static Vector3 outsideBall(Vector3 ball, Vector3 p)
 {
     Vector3 d = Vector3Subtract(p, ball);
     float len = Vector3Length(d);
-    if (len < 1e-4f) return Vector3Add(ball, (Vector3){ 0, BALL_R + 0.012f, 0 });
-    if (len < BALL_R + 0.012f) return Vector3Add(ball, Vector3Scale(d, (BALL_R + 0.014f) / len));
+    if (len < 1e-4f) return Vector3Add(ball, (Vector3){ 0, BALL_R + ballClear, 0 });
+    if (len < BALL_R + ballClear) return Vector3Add(ball, Vector3Scale(d, (BALL_R + ballClear + 0.002f) / len));
     return p;
 }
 static void wrapHand(Transform *pose, int side, Vector3 ball)
 {
-    /* side +1 is the character's left. Knuckles and tips stay outside the leather. */
-    static const int left[5] = { 22, 23, 25, 24, 26 };  /* index, middle, ring, pinky, thumb */
-    static const int right[5] = { 27, 28, 30, 29, 31 };
-    const int *base = side > 0 ? left : right;
+    /* side +1 is the character's left. Knuckles and tips stay outside the leather.
+     * Finger joints come from the motion sidecar when the rig provides them. */
+    const int (*base)[3] = msFinger[side > 0 ? 0 : 1];
     int i;
     for (i = 0; i < 4; i++) {
         float y = 0.055f - (float)i * 0.030f;
         float x = (float)side;
-        plantFinger(pose, base[i], base[i] + 10, base[i] + 20,
+        plantFinger(pose, base[i][0], base[i][1], base[i][2],
                     outsideBall(ball, (Vector3){ ball.x + x * 0.10f, ball.y + y, ball.z + 0.02f }),
                     outsideBall(ball, (Vector3){ ball.x + x * 0.06f, ball.y + y + 0.04f, ball.z + 0.09f }),
                     outsideBall(ball, (Vector3){ ball.x + x * 0.02f, ball.y + y * 0.3f, ball.z + 0.11f }));
     }
-    plantFinger(pose, base[4], base[4] + 10, base[4] + 20,
+    plantFinger(pose, base[4][0], base[4][1], base[4][2],
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.09f, ball.y + 0.08f, ball.z - 0.02f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.05f, ball.y + 0.11f, ball.z + 0.04f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.02f, ball.y + 0.10f, ball.z + 0.09f }));
@@ -5716,6 +5768,7 @@ int main(int argc, char **argv)
         }
         haveModel = model.meshCount > 0 && MODEL_BONECOUNT(model) <= MAX_BONES;
         loadParts(playerGlb);
+        loadMotionSidecar(playerGlb);   /* #829 sidecar over the ACTION_CLIPS table */
         for (int k = 0; k < C_COUNT; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
         homeModel = model;
         homeAnims = anims;
@@ -5752,7 +5805,16 @@ int main(int argc, char **argv)
         boneArmUL = findBone("L_arm"); boneArmUR = findBone("R_arm");
         boneArmLL = findBone("L_fore"); boneArmLR = findBone("R_fore");
         boneMidL = boneMidR = boneThumbL = boneThumbR = -1;
-        boneHurley = findBone("hurley");
+        {
+            const char *hurleyBone = "hurley";
+            if (hasMotionSidecar) {
+                int s;
+                for (s = 0; s < gMotionSidecar.n_sockets; s++)
+                    if (!strcmp(gMotionSidecar.socket_name[s], "hurley"))
+                        hurleyBone = gMotionSidecar.socket_bone[s];
+            }
+            boneHurley = findBone(hurleyBone);
+        }
         if (boneHurley < 0) {
             TraceLog(LOG_ERROR, "GAME: hurley joint missing from the player model");
             haveModel = 0;

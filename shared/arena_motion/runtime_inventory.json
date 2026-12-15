@@ -168,7 +168,7 @@
     },
     "Gaelic_Football_3d/assets/models/gaelic_player.motion.json": {
       "role": "Motion sidecar: measured stride/contact/grip data generated from the shipped rig (#829)",
-      "sha256": "24475dd53ade33dca7f881a7acec1ee6902235dbaecb01cc02648381806b60b5",
+      "sha256": "6eadcabb56a420ab19b8d23fa53292fa37b9e7e4051d7a0e9c373bc8803056ef",
       "status": "evidence-recorded",
       "licence_status": "Derived from the shipped model's own rig and clips by sprite_forge motion-sidecar; companion metadata, no separate reuse permission asserted",
       "new_derived_use": "blocked",

@@ -14,6 +14,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # of skinned vertices to their dominant bone across clip samples).
 QA_TARGET = {"bone_dist_ratio_median": 1.05, "bone_dist_ratio_p95": 1.05}
 
+# Ball each sport plays (radius/clearance), matching the game constants:
+# Gaelic BALL_R 0.11, hurling GAME_BALL_REST 0.0365 (sliotar), clearance 0.012.
+BALL = {
+    "gaelic": {"radius_m": 0.11, "clearance_m": 0.012},
+    "hurling": {"radius_m": 0.0365, "clearance_m": 0.012},
+    "aussie": {"radius_m": 0.11, "clearance_m": 0.012},
+}
+
 PROFILES = {
     "gaelic": {
         "label": "Gaelic football",
