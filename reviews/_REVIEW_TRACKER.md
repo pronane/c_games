@@ -52,8 +52,9 @@ Parent #690 #278 — pipeline documented via #888
 - [ ] Before/after videos linked — before at `2f4b5832`, after pending `ab=1` capture
 - [ ] Core intent headless + #777 contracts — `#782` portable intent layer pending
 
-### #693 AI & team flow — portable intent shipped
+### #693 AI & team flow — portable intent shipped + Gaelic adapter wired `082ac78c`
 - **Shared intent layer:** `shared/sports_core/ai_intent.h/.c` `AI_INTENT_VERSION 1` `AiIntentKind` `SHAPE/CONTEST/SHORT/OUTLET/LEAD/COVER/MARK` + `AiRole` `FORWARD/MID/BACK/RUCK/KEEPER` + `AiIntentConfig` quota 2 weights 0.30/0.35/0.25/0.10 + `ai_score_intents`/`ai_select_best`/`ai_team_intents` pure C, headless `ai_intent_tests.c` 5 tests pass (default, role forward→lead vs back→cover, quota ≤2, determinism, invalid guards).
+- **Gaelic adapter:** `Gaelic_Football_3d/src/ai_adapter.h/.c` `ga_ai_update_shared()` wired into `game.c` position_off_ball as `tactical_ai && !ai_support` path (preserves `core_tests` `missed_cpu_tackle_keeps_off_ball_support`). `Makefile` `SIM_OBJS` now links `ai_adapter.o`+`ai_intent.o` into `libgaelic_sim.a`; `make -C Gaelic_Football_3d test` green 22:50Z+.
 
 ### Other epic children (still OPEN)
 - #694 Ball fidelity — oval/round geometry, spin/flight — OPEN
@@ -66,7 +67,7 @@ Parent #690 #278 — pipeline documented via #888
 1. **#692 docs** — `reviews/692-motion-fidelity/README.md` + `polish.md` + `video.md` + `clip_pipeline.md` + `coverage.json` `missing[]` — approve gap list + hardening plan.
 2. **#691 visual acceptance** — `49175437185` `visual-ab` MP4/PNG/`frame-ab.md`/`AB_STATS`/`Graphics shots head` — confirm AAA readability.
 3. **PR #908** — 4 commits post-#903 (video+GPU, clip library) + merge `3c62c5fa` — checks pending (~5 min).
-4. **This tracker** — updated each turn; next poll of #908 checks in 10 min; branch `arena/137e2d3e-c-games` `3c62c5fa` → `main` `052a8e0f`.
+4. **This tracker** — updated each turn; next poll of #908 checks in 10 min; branch `arena/137e2d3e-c-games` `082ac78c` (PR #908 head `3c62c5fa`→`082ac78c`) → `main` `052a8e0f`.
 
 ---
 *Generated 2026-12-14 22:30Z — next: close #692 AC2/AC4 after artefacts land, then #693 AI & team flow per #690 priority.*
