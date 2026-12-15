@@ -308,6 +308,32 @@ Known limitation: the analog sticks stay movement / camera and cannot be
 remapped (documented in the issue). Latency is unchanged: input is polled and
 consumed in the same frame (bench numbers in the #826 PRs).
 
+## Frame-time governor and bench reports (#828)
+
+The games keep a **30 fps floor**: a presentation-only governor watches frame
+times (120-frame p95 + EMA) and steps a quality ladder down when p95 exceeds
+33.3 ms and back up when it drops below 22 ms, with at least 10 s between any
+two changes. The ladder degrades in order: shadow resolution -> blob/planar
+shadows -> crowd and LOD distances -> character skin mode (probed for 90
+frames, keeping whichever measured faster) -> post-processing off -> render
+scale. It never touches the sim (proven by the sim-hash guard test: governor
+on == off).
+
+- Active in interactive play. **Off switch**: `--gov-off`. **Manual override**:
+  `--gov-pin N` (pin a ladder step) or the F2 quality cycle (a manually chosen
+  tier disables the governor). Screenshot and `--bench` runs keep fixed
+  quality for determinism unless `--gov-on` forces the governor.
+- Every change is logged (`GOVERNOR: step ...` in the log).
+- `--bench-report` (optionally with `--bench N`) prints a per-stage
+  p50/p95/max table (frame, update, skin, world, hud, swap) plus a
+  CI-parsable `BENCH_REPORT` line with the device, GL driver string, raylib
+  version, resolution, tier, skin mode and governor state. Numbers quoted
+  anywhere must cite device + command + commit; software-GL (SwiftShader)
+  numbers are labelled as such and never presented as device numbers.
+
+The delivery route to the NVIDIA Shield and the render budget table live in
+`docs/architecture/decisions/SHIELD_DELIVERY.md`.
+
 ## Cards and discipline (shown by the referee)
 * **Yellow**: a caution. A **second yellow = red**, and the player is sent off.
 * **Black**: a **10-minute sin bin** (about 86 real seconds at the default match length). The
