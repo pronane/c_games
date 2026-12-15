@@ -77,7 +77,7 @@ def main():
         # 6. ball + stride constants == today's C values
         check(d["ball"]["radius_m"] == 0.11 and d["ball"]["clearance_m"] == 0.012,
               "ball defaults == C BALL_R 0.11 / ballClear 0.012")
-        check(d["stride_limit"]["scale_max"] == 1.55, "stride scale_max == C GA_LEG_MAX_STRIDE_SCALE 1.55")
+        check(d["stride_limit"]["scale_max"] == 1.75, "stride scale_max == C GA_LEG_MAX_STRIDE_SCALE 1.75")
 
         # 7. action table carries today's ACTION_CLIPS values
         a = d["actions"]

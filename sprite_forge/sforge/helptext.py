@@ -819,6 +819,10 @@ MOTION_SIDECAR_SCHEMA.md for every field.
 
 T("gaelic-fit", "Fit a mesh onto the Gaelic skeleton", r"""
 forge.py gaelic-fit takes a GLB or OBJ you already have (a T-pose or an A-pose, rigged or not) and
+fits it onto a sport profile's skeleton (#829): --profile gaelic | hurling | aussie selects the
+template, the QA clip set and the declared socket list (helmet, hurley grip, ball carry). The
+default is gaelic (the repo MakeHuman template). The fitted.sockets.json and manifest record
+where equipment attaches; skin-to-bone distance QA runs on the profile's idle/run/strike clips.
 skins it to the 52-joint Gaelic skeleton. The skeleton, inverse binds and all 32 clips stay the ones
 in Gaelic_Football_3d/assets/source/makehuman_template.glb, which match the shipped squad. The result
 is a scratch GLB. It is not copied onto assets/models, and the shipped player is not modified.

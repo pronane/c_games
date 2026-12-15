@@ -14,7 +14,7 @@ field removed.
 | `schema` | always `sforge.motion_sidecar/1` |
 | `provenance` | `tool`, `source_glb` (basename), `source_sha256` (the analysed GLB) |
 | `ball` | `radius_m` (0.11 = size-5), `clearance_m` (0.012..0.06; from the sibling `.grip` `clearance_m` when present) |
-| `stride_limit` | the stride-limit curve: `scale_max` (1.55), `speed_min_mps` (1.0), `speed_ref_mps` (6.0). Scale at speed v = 1 + (scale_max-1) * clamp((v - speed_min) / speed_ref, 0, 1) |
+| `stride_limit` | the stride-limit curve: `scale_max` (1.75), `speed_min_mps` (1.0), `speed_ref_mps` (6.0). Scale at speed v = 1 + (scale_max-1) * clamp((v - speed_min) / speed_ref, 0, 1) |
 | `rig` | `joints` (52 on the shipped rig), `fingers_named`, `fingers_indexes`, `tracked` (skin indexes of foot_l/r, hand_l/r, pelvis, head) |
 | `clips` | per-clip measurements (below) |
 | `actions` | per-game-action data (below) |

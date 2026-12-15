@@ -52,7 +52,7 @@ ACTION_SEED = {
 }
 
 # Today's C constants (Gaelic main.c) that the sidecar carries as data.
-STRIDE_LIMIT = {"scale_max": 1.55, "speed_min_mps": 1.0, "speed_ref_mps": 6.0}
+STRIDE_LIMIT = {"scale_max": 1.75, "speed_min_mps": 1.0, "speed_ref_mps": 6.0}
 BALL_DEFAULT = {"radius_m": 0.11, "clearance_m": 0.012}
 
 # Finger groups: C array order is index, middle, ring, pinky, thumb; the
