@@ -12,20 +12,23 @@ field removed.
 | key | meaning |
 |---|---|
 | `schema` | always `sforge.motion_sidecar/1` |
-| `provenance` | `tool`, `source_glb` (basename), `source_sha256` (the analysed GLB) |
-| `ball` | `radius_m` (0.11 = size-5), `clearance_m` (0.012..0.06; from the sibling `.grip` `clearance_m` when present) |
-| `stride_limit` | the stride-limit curve: `scale_max` (1.75), `speed_min_mps` (1.0), `speed_ref_mps` (6.0). Scale at speed v = 1 + (scale_max-1) * clamp((v - speed_min) / speed_ref, 0, 1) |
-| `rig` | `joints` (52 on the shipped rig), `fingers_named`, `fingers_indexes`, `tracked` (skin indexes of foot_l/r, hand_l/r, pelvis, head) |
+| `provenance` | `tool`, `source_glb` (basename), `source_sha256` (the analysed GLB), `profile` (sport profile that generated the file) |
+| `ball` | `radius_m` (0.11 = size-5; hurling sliotar 0.0365), `clearance_m` (0.012..0.06; from the sibling `.grip` `clearance_m` when present) |
+| `stride_limit` | the stride-limit curve: `scale_max` (1.75), `speed_min_mps` (1.0), `speed_ref_mps` (6.0). Scale at speed v = 1 + (scale_max-1) * clamp((v - speed_min) / speed_ref, 0, 1). **Optional** — present when the game uses a presentation stride curve (gaelic/aussie); hurling has none and omits the block |
+| `rig` | `joints` (52 on the shipped rig), `fingers_named`, `fingers_indexes` (optional, see below), `tracked` (skin indexes of foot_l/r, hand_l/r, pelvis, head, and `hurley` when the rig has one) |
+| `sockets` | bone-attachment sockets resolved at fit time: `[{name, bone}, ...]` — hurling declares `helmet`, `hurley_grip`, `hurley`, `ball_carry` |
 | `clips` | per-clip measurements (below) |
 | `actions` | per-game-action data (below) |
 | `content_sha256` | hash record (added at write time) |
 
 ## `rig.fingers_named` / `rig.fingers_indexes`
 
-`left` and `right`, each `{palm, hand, fingers: {index, middle, ring, pinky,
-thumb: {proximal, middle, distal}}}`. The named form carries bone names
-(`index_01_l` ...); the numeric form resolves them to skin joint indexes so
-games can translate legacy tables. The palm bone is `ball_l` / `ball_r`.
+Present only when the rig has finger joints (the hurler rig has none, so
+hurling sidecars omit both). `left` and `right`, each `{palm, hand, fingers:
+{index, middle, ring, pinky, thumb: {proximal, middle, distal}}}`. The named
+form carries bone names (`index_01_l` ...); the numeric form resolves them to
+skin joint indexes so games can translate legacy tables. The palm bone is
+`ball_l` / `ball_r`.
 
 ## `clips[<clip name>]`
 
@@ -37,16 +40,17 @@ Measured from the clip's animated joints (FK world positions):
 | `foot_contacts` | `{foot_l, foot_r: [[start, end], ...]}` inclusive frame ranges where the foot is planted (within 1.5 cm of its per-clip low) |
 | `stride_m` | 2 x mean horizontal distance between consecutive opposite-foot contact onsets (present when >= 3 onsets) |
 | `cadence_spm` | steps per minute from mean onset spacing |
-| `events` | detection peaks: `foot_speed_peak` (per foot), `hand_height_peak`, `hand_reach_peak` (per hand), `head_reach_peak`; each with `frame`, `time_s`, `bone` |
+| `events` | detection peaks: `foot_speed_peak` (per foot), `hand_height_peak`, `hand_reach_peak` (per hand), `head_reach_peak`, `hurley_speed_peak` (hurling); each with `frame`, `time_s`, `bone` |
 
 ## `actions[<action>]`
 
-Seed authoring data (mirrors today's `ACTION_CLIPS` C table: `clip`,
+Seed authoring data (mirrors the game's `ACTION_CLIPS` C table: `clip`,
 `start_s`, `end_s`, `rate`, `contact` kind) plus the **measured** contact:
 `contact_frame`, `contact_time_s`, `contact_bone`. `contact` is one of
 `foot` (foot-speed peak = strike), `hand` (hand-height peak = pass strike),
-`hand_reach`, `head_reach`, `none`. Games map their action enum to these
-names; the values are data, not code.
+`hand_reach`, `head_reach`, `hurley_bas` (peak hurley speed = the hurley bas
+strike), `none`. Games map their action enum to these names; the values are
+data, not code.
 
 ## Validation
 
