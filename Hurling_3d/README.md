@@ -84,6 +84,31 @@ profile's choice.
 
 Move with WASD or the left stick. Sprint with Shift/right trigger. Aim and strike with the strike button; use the pass button for a hand-pass, the lift button to pick the sliotar, and the tackle button to challenge. Press `H` to show the in-game controls.
 
+## Controller calibration, remapping and haptics (#826)
+
+Everything below lives in **MATCH SETTINGS** (menu) and works with the pad alone
+(D-pad + A/B). Settings are saved **per pad GUID** to `pad_settings.txt` (next to
+the save file), so each controller keeps its own profile across restarts.
+
+- **Rumble** (off switch) and **Rumble intensity** (master slider 0-100%): the
+  master slider scales every event. **TEST RUMBLE** fires the goal event from
+  the page so you can verify the pad before playing. The event table is data
+  (strike scaled by power, mistimed swing / spilled catch, tackles and being
+  tackled, goal / point, referee whistle, low stamina) — the backend uses raylib
+  `SetGamepadVibration` where supported and is a silent no-op otherwise.
+  Unsupported capabilities degrade silently; nothing errors.
+- **PAD CALIBRATION**: per-stick deadzone / outer-ring and trigger threshold,
+  with a live raw -> processed test readout. EasySMX X-mode (triggers on axes
+  4/5) and D-mode (10/9) are covered by unit-test fixtures in
+  `shared/gaa/tests/pad_common_tests.c`.
+- **BUTTON REMAP**: any action to any button. Choosing an input that is already
+  bound **swaps** the two actions, so conflicts cannot strand an input. **RESET
+  TO DEFAULTS** restores the shipped layout.
+
+Known limitation: the analog sticks stay movement / camera and cannot be
+remapped. Latency is unchanged: input is polled and consumed in the same frame
+(bench numbers in the #826 PRs).
+
 ## Assets and sources
 
 The generated hurler models and animation clips are in `assets/` (`hurler_home.glb`, `hurler_away.glb`, `sliotar.glb`, `clips.json`); regenerate them with `python tools/gen_hurling_assets.py assets --sheet` (requires NumPy and Pillow).
