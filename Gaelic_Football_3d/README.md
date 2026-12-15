@@ -282,6 +282,32 @@ alongside the pad.
 | 7 / 8 / 9 | during your kick-out: short / long / wing |
 | P | pause. F1: controller test / controls. F2 graphics quality. F3 FPS / profiler. F4 GPU/CPU skinning. Enter: new match after full time |
 
+## Controller calibration, remapping and haptics (#826)
+
+Everything below lives in **MATCH SETTINGS** (menu) and works with the pad alone
+(D-pad + A/B). Settings are saved **per pad GUID** to `pad_settings.txt` (next to
+the save file), so each controller keeps its own profile across restarts.
+
+- **Rumble** (off switch) and **Rumble intensity** (master slider 0-100%): the
+  master slider scales every event. **TEST RUMBLE** fires the goal event from
+  the page so you can verify the pad before playing. The event table is data
+  (kick strike scaled by power, mistimed jump / spilled catch, shoulder contact
+  and tackles, being tackled, goal / point, referee whistle, low stamina) — the
+  backend uses raylib `SetGamepadVibration` where supported and is a silent
+  no-op otherwise. Unsupported capabilities degrade silently; nothing errors.
+- **PAD CALIBRATION**: per-stick deadzone / outer-ring and trigger threshold,
+  with a live raw -> processed test readout (move the sticks and triggers to
+  see both values). EasySMX X-mode (triggers on axes 4/5) and D-mode (10/9)
+  are covered by unit-test fixtures in `shared/gaa/tests/pad_common_tests.c`.
+- **BUTTON REMAP**: any action to any button. Choosing an input that is already
+  bound **swaps** the two actions, so conflicts cannot strand an input. **RESET
+  TO DEFAULTS** restores the shipped layout (L3 movement, camera on the right
+  stick and shoulders).
+
+Known limitation: the analog sticks stay movement / camera and cannot be
+remapped (documented in the issue). Latency is unchanged: input is polled and
+consumed in the same frame (bench numbers in the #826 PRs).
+
 ## Cards and discipline (shown by the referee)
 * **Yellow**: a caution. A **second yellow = red**, and the player is sent off.
 * **Black**: a **10-minute sin bin** (about 86 real seconds at the default match length). The
