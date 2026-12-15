@@ -558,9 +558,16 @@ static Matrix lightVP, playerLightVP;
 static void applyRenderTier(GaaRenderTier tier, int userLocked)
 {
     renderTier = tier;
-    renderCfg = gaa_render_config_for_tier(tier);
+    govBaseCfg = gaa_render_config_for_tier(tier);   /* #828: base before ladder */
+    renderCfg = govBaseCfg;
+    if (fgov.step > FG_STEP_BASE)
+        gaa_governor_config_for_step(&govBaseCfg, fgov.step, &renderCfg);
     gfxQuality = gaa_render_quality_for_tier(tier);
-    if (userLocked) { tierUserLocked = 1; tierAutoMode = 0; }
+    if (userLocked) {
+        tierUserLocked = 1; tierAutoMode = 0;
+        /* #828: a manually chosen tier is a manual override - governor stands down. */
+        fg_set_enabled(&fgov, 0);
+    }
 }
 
 static void probeGpuTier(void)

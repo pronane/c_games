@@ -27,6 +27,7 @@
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
+#include "frame_governor.h"   /* #828 frame-time governor (presentation only) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -353,6 +354,17 @@ static int skinnedThisFrame = 0;
 static Camera3D cam;
 
 static Vector3 W(float x, float y, float z) { return (Vector3){ x - HL, y, z - HW }; }
+
+/* ---- #828 frame-time governor (presentation only; never touches the sim) -- */
+static FrameGovernor fgov;
+static GaaRenderConfig govBaseCfg;      /* tier config before the ladder overlay */
+static int govForce = 0;                /* --gov-on: run even in bench/shots */
+static int govOff = 0;                  /* --gov-off */
+static int govPin = -1;                 /* --gov-pin N */
+static float skinMs[2] = { 0, 0 };      /* skin EMA ms: [0]=GPU [1]=CPU */
+static int skinProbe = 0;               /* probe frames remaining */
+static int skinProbed = 0;
+static int skinBeforeProbe = 1;
 
 #include "stadium.c"
 #include "sfx.c"
@@ -7330,11 +7342,24 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--shot-setpiece") == 0 && i + 1 < argc) { setPieceShotDir = argv[++i]; setPieceShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-breaks") == 0 && i + 1 < argc) { breakShotDir = argv[++i]; breakShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--broadcast-demo") == 0) { broadcastDemoMode = 1; skipIntro = 1; }
+        /* #828 frame-time governor */
+        else if (strcmp(argv[i], "--gov-off") == 0) govOff = 1;
+        else if (strcmp(argv[i], "--gov-on") == 0) govForce = 1;
+        else if (strcmp(argv[i], "--gov-pin") == 0 && i + 1 < argc) govPin = atoi(argv[++i]);
     }
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
+    /* #828 frame-time governor: active in interactive play by default; bench
+     * and screenshot runs keep fixed quality unless --gov-on forces it (the
+     * capture paths must stay deterministic). */
+    {
+        int capture = shots || shots31 || shots34 || shotsMotion || recordPath || bench;
+        fg_init(&fgov, FG_STEP_COUNT - 1);
+        if (govOff || (capture && !govForce)) fg_set_enabled(&fgov, 0);
+        if (govPin >= 0) fg_pin(&fgov, govPin);
+    }
     /* #781: ball parameters are data, not a rebuild. The file is opt-in so the
      * shipped feel is exactly what the golden vectors record; a bad file is a
      * hard error rather than a half-applied model. */
@@ -7552,6 +7577,36 @@ int main(int argc, char **argv)
         stateT += dt;
         padUpdate();
         hapticsTick(GetFrameTime());
+        /* #828 frame-time governor: observe only, then apply the ladder to
+         * renderCfg (presentation). Sim input/state/timing are never touched. */
+        {
+            float govMs = GetFrameTime() * 1000.0f;
+            skinMs[gpuSkin ? 0 : 1] += (float)(tSkin * 1000.0) * 0.1f -
+                                       skinMs[gpuSkin ? 0 : 1] * 0.1f;
+            if (skinProbe > 0) {
+                if (--skinProbe == 0) {
+                    int wantGpu = skinMs[0] <= skinMs[1];   /* measured-faster mode */
+                    if (wantGpu && !gpuSkin) setSkinMode(1, 0);
+                    else if (!wantGpu && gpuSkin) setSkinMode(0, 0);
+                    skinProbed = 1;
+                    TraceLog(LOG_INFO, "GOVERNOR: skin probe done gpu=%.2fms cpu=%.2fms -> %s",
+                             skinMs[0], skinMs[1], gpuSkin ? "GPU" : "CPU");
+                }
+            }
+            if (fg_tick(&fgov, govMs, GetTime())) {
+                FgChange *c = &fgov.log[(fgov.log_count - 1) % FG_LOG_CAP];
+                gaa_governor_config_for_step(&govBaseCfg, fgov.step, &renderCfg);
+                TraceLog(LOG_INFO, "GOVERNOR: step %d (%s) -> %d (%s) p95 %.1fms ema %.1fms",
+                         c->from, fg_step_name(c->from), fgov.step, fg_step_name(fgov.step),
+                         fg_p95(&fgov), fgov.ema_ms);
+                /* skin lever: probe once so the choice is measured, not guessed */
+                if (fgov.step >= FG_STEP_SKIN && !skinProbed && !skinProbe) {
+                    skinBeforeProbe = gpuSkin ? 0 : 1;
+                    setSkinMode(!gpuSkin, 0);
+                    skinProbe = 90;
+                }
+            }
+        }
         if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         if (lowerShotMode) shotScriptLower(frame, &state, &stateT, &introDemo);
         if (setPieceShotMode) shotScriptSetPiece(frame, &state, &stateT, &introDemo);
