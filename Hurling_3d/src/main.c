@@ -20,6 +20,7 @@
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
+#include "frame_governor.h"   /* #828 frame-time governor (presentation only) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -261,6 +262,36 @@ static int skinnedThisFrame = 0;
 static Camera3D cam;
 
 static Vector3 W(float x, float y, float z) { return (Vector3){ x - HL, y, z - HW }; }
+
+/* ---- #828 frame-time governor (presentation only; never touches the sim) -- */
+static FrameGovernor fgov;
+static GaaRenderConfig govBaseCfg;      /* tier config before the ladder overlay */
+static int govForce = 0;                /* --gov-on: run even in bench/shots */
+static int govOff = 0;                  /* --gov-off */
+static int govPin = -1;                 /* --gov-pin N */
+static float skinMs[2] = { 0, 0 };      /* skin EMA ms: [0]=GPU [1]=CPU */
+static int skinProbe = 0;               /* probe frames remaining */
+static int skinProbed = 0;
+static int skinBeforeProbe = 1;
+
+/* ---- #828 --bench-report: per-stage p50/p95/max + CI-parsable line -------- */
+static int benchReport = 0;
+#define BENCH_RPT_CAP 65536
+static float brFrame[BENCH_RPT_CAP], brUpdate[BENCH_RPT_CAP], brSkin[BENCH_RPT_CAP],
+             brWorld[BENCH_RPT_CAP], brHud[BENCH_RPT_CAP], brSwap[BENCH_RPT_CAP];
+static int brN = 0, brStride = 1, brSkip = 0;
+
+static int brCmp(const void *a, const void *b)
+{
+    float x = *(const float *)a, y = *(const float *)b;
+    return (x > y) - (x < y);
+}
+static float brPct(float *sorted, int n, float q)
+{
+    if (n <= 0) return 0.0f;
+    int idx = (int)((float)(n - 1) * q + 0.5f);
+    return sorted[idx];
+}
 
 #include "stadium.c"
 #include "sfx.c"
@@ -5629,14 +5660,29 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--shots31") == 0) shots31 = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--shots32") == 0) shots31 = 2, skipIntro = 1;
         else if (strcmp(argv[i], "--shots34") == 0) shots34 = 1, skipIntro = 1;
+        /* #828 frame-time governor */
+        else if (strcmp(argv[i], "--gov-off") == 0) govOff = 1;
+        else if (strcmp(argv[i], "--gov-on") == 0) govForce = 1;
+        else if (strcmp(argv[i], "--gov-pin") == 0 && i + 1 < argc) govPin = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--bench-report") == 0) benchReport = 1;
         else if (strcmp(argv[i], "--training") == 0) startTraining = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--server") == 0 && i + 1 < argc) snprintf(onlineServerUrl, sizeof onlineServerUrl, "%s", argv[++i]);
         else if (strcmp(argv[i], "--no-intro") == 0) skipIntro = 1;
         else if (strcmp(argv[i], "--record-intro") == 0 && i + 1 < argc) recordPath = argv[++i];
     }
+    if (benchReport && !bench) bench = 600, benchMode = 1, skipIntro = 1;
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
+    /* #828 frame-time governor: active in interactive play by default; bench
+     * and screenshot runs keep fixed quality unless --gov-on forces it (the
+     * capture paths must stay deterministic). */
+    {
+        int capture = shots31 || shots34 || shotsMotion || ballShot || bench;
+        fg_init(&fgov, FG_STEP_COUNT - 1);
+        if (govOff || (capture && !govForce)) fg_set_enabled(&fgov, 0);
+        if (govPin >= 0) fg_pin(&fgov, govPin);
+    }
     if (cliWeather >= 0) {
         weatherMode = (GaaWeatherMode)cliWeather;
         weatherCfg = gaa_weather_config_for_mode(weatherMode);
@@ -5786,6 +5832,36 @@ int main(int argc, char **argv)
         stateT += dt;
         padUpdate();
         hapticsTick(GetFrameTime());
+        /* #828 frame-time governor: observe only, then apply the ladder to
+         * renderCfg (presentation). Sim input/state/timing are never touched. */
+        {
+            float govMs = GetFrameTime() * 1000.0f;
+            skinMs[gpuSkin ? 0 : 1] += (float)(tSkin * 1000.0) * 0.1f -
+                                       skinMs[gpuSkin ? 0 : 1] * 0.1f;
+            if (skinProbe > 0) {
+                if (--skinProbe == 0) {
+                    int wantGpu = skinMs[0] <= skinMs[1];   /* measured-faster mode */
+                    if (wantGpu && !gpuSkin) setSkinMode(1, 0);
+                    else if (!wantGpu && gpuSkin) setSkinMode(0, 0);
+                    skinProbed = 1;
+                    TraceLog(LOG_INFO, "GOVERNOR: skin probe done gpu=%.2fms cpu=%.2fms -> %s",
+                             skinMs[0], skinMs[1], gpuSkin ? "GPU" : "CPU");
+                }
+            }
+            if (fg_tick(&fgov, govMs, GetTime())) {
+                FgChange *c = &fgov.log[(fgov.log_count - 1) % FG_LOG_CAP];
+                gaa_governor_config_for_step(&govBaseCfg, fgov.step, &renderCfg);
+                TraceLog(LOG_INFO, "GOVERNOR: step %d (%s) -> %d (%s) p95 %.1fms ema %.1fms",
+                         c->from, fg_step_name(c->from), fgov.step, fg_step_name(fgov.step),
+                         fg_p95(&fgov), fgov.ema_ms);
+                /* skin lever: probe once so the choice is measured, not guessed */
+                if (fgov.step >= FG_STEP_SKIN && !skinProbed && !skinProbe) {
+                    skinBeforeProbe = gpuSkin ? 0 : 1;
+                    setSkinMode(!gpuSkin, 0);
+                    skinProbe = 90;
+                }
+            }
+        }
         if (shots31 == 1) shotScript31(frame, &state, &stateT, &introDemo);
         if (shots31 == 2) shotScript32(frame, &state, &stateT, &introDemo);
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
@@ -6367,12 +6443,53 @@ int main(int argc, char **argv)
             if (frame == 60) benchT0 = GetTime();
             if (frame > 60) {
                 benchSum[0] += tFrame; benchSum[1] += tUpdate; benchSum[2] += tSkin; benchSum[3] += tWorld; benchSum[4] += tSwap; benchSum[5] += skinnedThisFrame; benchN++;
+                if (benchReport) {
+                    if (brStride == 1 && bench > BENCH_RPT_CAP) brStride = bench / BENCH_RPT_CAP + 1;
+                    if (brSkip++ % brStride == 0 && brN < BENCH_RPT_CAP) {
+                        brFrame[brN] = (float)(tFrame * 1000); brUpdate[brN] = (float)(tUpdate * 1000);
+                        brSkin[brN] = (float)(tSkin * 1000); brWorld[brN] = (float)(tWorld * 1000);
+                        brHud[brN] = (float)(tHud * 1000); brSwap[brN] = (float)(tSwap * 1000);
+                        brN++;
+                    }
+                }
             }
             if (frame >= 60 + bench) {
                 double el = GetTime() - benchT0;
                 printf("BENCH tier=%s quality=%s skin=%s frames=%d avg_fps=%.1f frame=%.2fms update=%.2f skin=%.2f world=%.2f gpu+swap=%.2f chars=%.1f\n",
                        gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
                        benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN);
+                if (benchReport && brN > 0) {
+                    /* #828: per-stage p50/p95/max table + one CI-parsable line.
+                     * Cite device + command + commit wherever these numbers go. */
+                    qsort(brFrame, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brUpdate, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brSkin, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brWorld, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brHud, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brSwap, (size_t)brN, sizeof(float), brCmp);
+                    printf("BENCH_REPORT_TABLE stage=p50/p95/max(ms) over %d frames\n", brN);
+                    printf("  frame  %.2f / %.2f / %.2f\n", brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brFrame[brN - 1]);
+                    printf("  update %.2f / %.2f / %.2f\n", brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f), brUpdate[brN - 1]);
+                    printf("  skin   %.2f / %.2f / %.2f\n", brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f), brSkin[brN - 1]);
+                    printf("  world  %.2f / %.2f / %.2f\n", brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f), brWorld[brN - 1]);
+                    printf("  hud    %.2f / %.2f / %.2f\n", brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f), brHud[brN - 1]);
+                    printf("  swap   %.2f / %.2f / %.2f\n", brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f), brSwap[brN - 1]);
+                    printf("BENCH_REPORT game=hurling device=\"%s\" gl=\"%s\" raylib=%d.%d.%d res=%dx%d tier=%s quality=%s skin=%s gov=%s gov_step=%d frames=%d avg_fps=%.1f "
+                           "frame_p50=%.2f frame_p95=%.2f frame_max=%.2f "
+                           "update_p50=%.2f update_p95=%.2f skin_p50=%.2f skin_p95=%.2f "
+                           "world_p50=%.2f world_p95=%.2f hud_p50=%.2f hud_p95=%.2f swap_p50=%.2f swap_p95=%.2f\n",
+                           gpuRendererStr[0] ? gpuRendererStr : "unknown", gpuGlVersionStr,
+                           RAYLIB_VERSION_MAJOR, RAYLIB_VERSION_MINOR, RAYLIB_VERSION_PATCH,
+                           GetScreenWidth(), GetScreenHeight(),
+                           gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU",
+                           fgov.enabled ? "on" : "off", fgov.step, brN, (double)brN / el,
+                           brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brFrame[brN - 1],
+                           brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f),
+                           brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f),
+                           brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f),
+                           brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f),
+                           brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f));
+                }
                 fflush(stdout);
                 break;
             }

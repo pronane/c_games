@@ -23,6 +23,7 @@ static int tierAutoMode = 1;       /* 1 = auto-detected & eligible for FPS fallb
 static int tierUserLocked = 0;     /* 1 = explicit user settings.txt or --tier */
 static int noPostFx = 0;
 static char gpuRendererStr[128] = "Unknown";
+static char gpuGlVersionStr[128] = "Unknown";   /* #828: driver string for bench reports */
 
 /* ---- shaders --------------------------------------------------------------- */
 static const char *LIT_VS =
@@ -558,9 +559,16 @@ static Matrix lightVP, playerLightVP;
 static void applyRenderTier(GaaRenderTier tier, int userLocked)
 {
     renderTier = tier;
-    renderCfg = gaa_render_config_for_tier(tier);
+    govBaseCfg = gaa_render_config_for_tier(tier);   /* #828: base before ladder */
+    renderCfg = govBaseCfg;
+    if (fgov.step > FG_STEP_BASE)
+        gaa_governor_config_for_step(&govBaseCfg, fgov.step, &renderCfg);
     gfxQuality = gaa_render_quality_for_tier(tier);
-    if (userLocked) { tierUserLocked = 1; tierAutoMode = 0; }
+    if (userLocked) {
+        tierUserLocked = 1; tierAutoMode = 0;
+        /* #828: a manually chosen tier is a manual override - governor stands down. */
+        fg_set_enabled(&fgov, 0);
+    }
 }
 
 static void probeGpuTier(void)
@@ -568,6 +576,11 @@ static void probeGpuTier(void)
     const char *r = (const char *)glGetString(GL_RENDERER);
     if (r && *r) snprintf(gpuRendererStr, sizeof gpuRendererStr, "%s", r);
     TraceLog(LOG_INFO, "GAME: GL_RENDERER = %s", gpuRendererStr);
+    {
+        const char *v = (const char *)glGetString(GL_VERSION);   /* #828 */
+        if (v && *v) snprintf(gpuGlVersionStr, sizeof gpuGlVersionStr, "%s", v);
+        TraceLog(LOG_INFO, "GAME: GL_VERSION = %s", gpuGlVersionStr);
+    }
     if (!tierUserLocked) {
         int isLaptop = gaa_render_detect_laptop_gpu(gpuRendererStr);
         applyRenderTier(isLaptop ? GAA_RENDER_TIER_LAPTOP : GAA_RENDER_TIER_BROADCAST, 0);
