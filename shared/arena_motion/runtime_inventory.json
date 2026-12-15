@@ -165,6 +165,18 @@
         "reviews/691-aaa-pipeline/README.md"
       ],
       "rig": null
+    },
+    "Gaelic_Football_3d/assets/models/gaelic_player.motion.json": {
+      "role": "Motion sidecar: measured stride/contact/grip data generated from the shipped rig (#829)",
+      "sha256": "24475dd53ade33dca7f881a7acec1ee6902235dbaecb01cc02648381806b60b5",
+      "status": "evidence-recorded",
+      "licence_status": "Derived from the shipped model's own rig and clips by sprite_forge motion-sidecar; companion metadata, no separate reuse permission asserted",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md",
+        "sprite_forge/MOTION_SIDECAR_SCHEMA.md"
+      ],
+      "rig": null
     }
   }
 }
