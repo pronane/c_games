@@ -2081,7 +2081,7 @@ static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
     mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = kc;
 }
 
-static void drawBallLit(Vector3 p, Matrix rot)
+static void drawBallLit(Vector3 p, Matrix rot, float scale)
 {
     if (haveLit) {
         int role = 6;
@@ -2110,16 +2110,16 @@ static void drawBallLit(Vector3 p, Matrix rot)
         if (hasNorm || hasRough) rlActiveTextureSlot(0);
         Matrix keepT = ballModel.transform;
         ballModel.transform = MatrixMultiply(keepT, rot);
-        DrawModel(ballModel, p, 1.0f, WHITE);
+        DrawModel(ballModel, p, scale, WHITE);
         ballModel.transform = keepT;
         resetCharacterShaderUniforms();
     } else {
-        DrawSphere(p, BALL_R, (Color){ 238, 232, 214, 255 });
+        DrawSphere(p, BALL_R * scale, (Color){ 238, 232, 214, 255 });
     }
     /* shadow along the sun direction */
     float k = (p.y - 0.02f) / -sunDir.y;
     Vector3 s = { p.x + sunDir.x * k, 0.03f, p.z + sunDir.z * k };
-    DrawCylinder(s, BALL_R * 0.9f, BALL_R * 0.9f, 0.004f, 10, (Color){ 0, 0, 0, 80 });
+    DrawCylinder(s, BALL_R * 0.9f * scale, BALL_R * 0.9f * scale, 0.004f, 10, (Color){ 0, 0, 0, 80 });
 }
 
 static void drawWeatherFX(Camera3D c, float time)
