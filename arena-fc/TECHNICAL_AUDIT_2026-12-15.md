@@ -234,7 +234,7 @@ Priority is based on player impact, dependency and risk. Existing issues are reu
 |---:|---|---|---|
 | 1 | Establish trustworthy current-main source/CI baseline | #337, #378 | SHA-specific inventory and non-skippable CI result; resolve README/test-report drift |
 | 2 | Fix/reproduce zero-possession recording gate | #520 | Make gameplay recordings deterministic and trustworthy; retain failing artifacts |
-| 3 | Build shared automated match acceptance runner | #378 (add explicit implementation child if needed) | One command creates scenario telemetry, replay hashes and machine-readable gate results |
+| 3 | Build shared automated match acceptance runner | #924, #378 | One command creates scenario telemetry, replay hashes and machine-readable gate results |
 | 4 | Motion corpus provenance and coverage audit | #340 | Distinguish manifest rows from quality-approved, rights-safe unique clips |
 | 5 | Fix grounded feet, gait continuity and root tracking | #343, #342, #341 | Reduce sliding, phase resets and visible treadmill movement |
 | 6 | Validate LMM against database and keep it opt-in | #385 | Reconcile reported A/B metrics; set hard quality/runtime budgets |
@@ -256,8 +256,8 @@ Priority is based on player impact, dependency and risk. Existing issues are reu
 ## 6. Issue and documentation changes
 
 - **#329:** keep as root parity epic; update reference hierarchy to eFootball 27 primary / FC 25 secondary per #741, remove stale PR/CI status and link this audit.
-- **#337:** attach this report as source inventory deliverable; keep open until automated inventory output and exact-SHA CI evidence are committed.
-- **#378:** remove human visual review/sign-off as a required gate. Replace with the five automated gates and fail-closed exact-SHA evidence.
+- **#337:** attach this report as source inventory deliverable; #924 is the implementation ticket for deterministic scenario telemetry; keep #337 open until the inventory output and exact-SHA CI evidence are committed.
+- **#378:** human visual review/sign-off has been removed as a required gate. The issue now specifies five automated gates and fail-closed exact-SHA evidence; #924 implements the deterministic scenario-runner foundation.
 - **#385:** distinguish “trained and loadable” from “accepted”; record LMM v2 numbers and keep model experimental until Gate 1 passes.
 - **#739:** define a fully automated GPU render-and-measure job; no manual review as acceptance.
 - **#520:** retain as a blocker until zero-possession failure is reproduced/explained with artifacts and a regression test.
