@@ -1,6 +1,6 @@
 # Review Tracker — active branch `arena/137e2d3e-c-games` (from `a18906d8`)
 
-Updated: 2026-12-14 22:30Z — branch at `3c62c5fa` (main `052a8e0f`, PR #908)
+Updated: 2026-12-14 22:35Z — branch at `2908d465` (693 AI intent baseline, PR #908)
 
 ## PRs needing review / merge
 
@@ -44,8 +44,15 @@ Parent #690 #278 — pipeline documented via #888
 - hurling 21: 8 with contact, 18 authored_planar — misses: `missing_in_glb` 17 only (`in_place 0`)
 - `afl_corpus 49 clips 1707 rows 15 with_contact`, `gaelic_meshy 65/29 with_contact` — see `coverage.json: manifests.*.clips[].missing` + `manifest.py --check` `36/21/21/23` validated
 
-### Other epic children (still OPEN, not active this branch)
-- #693 AI & team flow — swarming, support, defensive structure — OPEN (priority 3)
+### #693 AI & team flow — **OPEN** #693 — active (priority 3, baseline `2f4b5832` → `2908d465`)
+- [x] AC multi-seed footage structure readable (baseline `2f4b5832` meanNN 2.9→6.81 longSpread 115–143 contestQuota2, see `693-baseline/` + `693-ai-intent/README.md`)
+- [ ] Telemetry roles/spacing no artificial quotas — `TeamPlanDiagnostics` meanNN/longSpread/intents meanUtil 0.63 logged, quotas report pending
+- [ ] Human re-review — pending
+- [ ] Tests green + new fixtures — `difficulty_tier_tests` 171 lines `661e0b37` green, new intent fixtures TBD
+- [ ] Before/after videos linked — before at `2f4b5832`, after pending `ab=1` capture
+- [ ] Core intent headless + #777 contracts — `#782` portable intent layer pending
+
+### Other epic children (still OPEN)
 - #694 Ball fidelity — oval/round geometry, spin/flight — OPEN
 - #695 Broadcast presentation — director, replay, lower-thirds — OPEN (recent #907 `052a8e0f` `cdddaa74` landed)
 - #696 Graphics stack AAA readability — **CLOSED**
