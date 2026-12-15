@@ -1,0 +1,44 @@
+name: Arena FC deterministic scenarios
+
+on:
+  pull_request:
+    paths:
+      - "arena-fc/Scripts/Core/**"
+      - "arena-fc/Tools/ScenarioRunner/**"
+      - ".github/workflows/arena-fc-scenarios.yml"
+  push:
+    branches: [main]
+    paths:
+      - "arena-fc/Scripts/Core/**"
+      - "arena-fc/Tools/ScenarioRunner/**"
+      - ".github/workflows/arena-fc-scenarios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matchcore-scenarios:
+    name: MatchCore deterministic scenario runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Run deterministic fixtures
+        working-directory: arena-fc
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: dotnet run --project Tools/ScenarioRunner/ScenarioRunner.csproj --configuration Release -- Tools/ScenarioRunner/scenarios.json scenario-results.json
+      - name: Upload machine-readable evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arena-fc-scenario-results-${{ github.sha }}
+          path: arena-fc/scenario-results.json
+          if-no-files-found: error
+          retention-days: 30
