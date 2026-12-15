@@ -182,7 +182,7 @@ python3 Tools/build.py --serve
 
 The exact test inventory and dated execution logs are in TEST_REPORT.md. Its historical test counts and platform matrix must not be represented as a current-main pass without a fresh run at the exact commit SHA. A CI job that is skipped, missing or run against another SHA is not a passing gate.
 
-The required next quality layer is automated scenario evidence: deterministic 11v11 fixtures; match telemetry; AME foot-slide/contact/pop/query-cost metrics; replay/state-hash equivalence; AI shape/offside/turnover metrics; deterministic rendered captures and image measurements; online latency/loss/reconnect tests; and per-platform frame-time/memory budgets. Thresholds, commands, artifacts and failure rules are specified in TECHNICAL_AUDIT_2026-12-15.md and tracked by #378.
+The required next quality layer is automated scenario evidence: deterministic 11v11 fixtures; match telemetry; AME foot-slide/contact/pop/query-cost metrics; replay/state-hash equivalence; AI shape/offside/turnover metrics; deterministic rendered captures and image measurements; online latency/loss/reconnect tests; and per-platform frame-time/memory budgets. Thresholds, commands, artifacts and failure rules are specified in TECHNICAL_AUDIT_2026-12-15.md, tracked by #378, and implemented through the deterministic scenario-runner issue #924.
 
 ### Play with friends
 
