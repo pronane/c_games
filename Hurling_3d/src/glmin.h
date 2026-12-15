@@ -8,6 +8,7 @@
 #define GLMIN_API
 #endif
 #define GL_STENCIL_TEST 0x0B90
+#define GL_VERSION 0x1F02
 #define GL_STENCIL_BUFFER_BIT 0x00000400
 #define GL_KEEP 0x1E00
 #define GL_REPLACE 0x1E01

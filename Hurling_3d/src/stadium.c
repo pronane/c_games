@@ -23,6 +23,7 @@ static int tierAutoMode = 1;       /* 1 = auto-detected & eligible for FPS fallb
 static int tierUserLocked = 0;     /* 1 = explicit user settings.txt or --tier */
 static int noPostFx = 0;
 static char gpuRendererStr[128] = "Unknown";
+static char gpuGlVersionStr[128] = "Unknown";   /* #828: driver string for bench reports */
 
 /* ---- shaders --------------------------------------------------------------- */
 static const char *LIT_VS =
@@ -575,6 +576,11 @@ static void probeGpuTier(void)
     const char *r = (const char *)glGetString(GL_RENDERER);
     if (r && *r) snprintf(gpuRendererStr, sizeof gpuRendererStr, "%s", r);
     TraceLog(LOG_INFO, "GAME: GL_RENDERER = %s", gpuRendererStr);
+    {
+        const char *v = (const char *)glGetString(GL_VERSION);   /* #828 */
+        if (v && *v) snprintf(gpuGlVersionStr, sizeof gpuGlVersionStr, "%s", v);
+        TraceLog(LOG_INFO, "GAME: GL_VERSION = %s", gpuGlVersionStr);
+    }
     if (!tierUserLocked) {
         int isLaptop = gaa_render_detect_laptop_gpu(gpuRendererStr);
         applyRenderTier(isLaptop ? GAA_RENDER_TIER_LAPTOP : GAA_RENDER_TIER_BROADCAST, 0);
