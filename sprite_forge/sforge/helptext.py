@@ -800,6 +800,23 @@ Studio: the Game type dropdown lists the packs. The Build step says the manifest
 are part of the output.
 """)
 
+T("motion-sidecar", "Motion sidecar: stride/contact/grip data for games (#829)", r"""
+forge.py motion-sidecar <model.glb> analyses the shipped rig + clips and writes
+<model>.motion.json: per-clip stride length and cadence, foot-contact phases,
+per-action ball-contact frames with hand/foot bone names, a named finger/palm
+map, ball radius/clearance and the stride-limit curve. Games load it and stop
+hard-coding these constants; C fallbacks remain. The output is reproducible and
+records a content sha256.
+
+    python3 forge.py motion-sidecar Gaelic_Football_3d/assets/models/gaelic_player.glb
+    python3 forge.py motion-sidecar model.glb --grip model.grip --out model.motion.json
+    python3 forge.py motion-sidecar model.glb --check model.motion.json
+
+--check re-validates an existing sidecar against the GLB (schema, ranges, clip
+references, contact frames, finger completeness, content hash). See
+MOTION_SIDECAR_SCHEMA.md for every field.
+""")
+
 T("gaelic-fit", "Fit a mesh onto the Gaelic skeleton", r"""
 forge.py gaelic-fit takes a GLB or OBJ you already have (a T-pose or an A-pose, rigged or not) and
 skins it to the 52-joint Gaelic skeleton. The skeleton, inverse binds and all 32 clips stay the ones
