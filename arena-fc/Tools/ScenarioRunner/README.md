@@ -1,0 +1,37 @@
+# Arena FC deterministic scenario runner
+
+This is the first implementation slice for [#924](https://github.com/pronane/c_games/issues/924).
+It executes the real, engine-independent `MatchEngine` from MatchCore; it does not use a mock.
+
+## Run
+
+From `arena-fc/`:
+
+```sh
+GITHUB_SHA="$(git rev-parse HEAD)" dotnet run --project Tools/ScenarioRunner/ScenarioRunner.csproj -c Release -- Tools/ScenarioRunner/scenarios.json scenario-results.json
+```
+
+The runner requires an exact 40-character candidate SHA in `GITHUB_SHA` or `ARENA_FC_SHA`.
+It runs each manifest fixture twice and compares the complete serialized authoritative state hash
+and ordered event-kind sequence. The JSON report records the SHA, platform, runtime, fixture inputs,
+hashes, possession counters and assertions. A missing SHA, malformed manifest, invalid fixture,
+non-finite state or non-deterministic repeat fails closed.
+
+## Manifest schema v1
+
+Each item in `scenarios` currently requires:
+
+- `name`: stable fixture identifier;
+- `seed`: deterministic MatchCore seed;
+- `teamSize`: 5, 7 or 11;
+- `expectedPlayers`: twice the team size;
+- `durationSeconds`: simulated wall-clock seconds (fixed 60 Hz);
+- `timeSpeed`: optional in-game clock multiplier.
+
+## Current scope and next slices
+
+The initial fixtures are smoke/repeatability coverage only. They do **not** yet satisfy the full #924 acceptance criteria:
+scripted pass/receive/shot/tackle/restart scenarios, positive possession-acquisition/change assertions,
+per-tick and 10 Hz telemetry, canonical replay/input logs, presentation-on/off parity, Godot capture,
+artifact publication, and CI required-job enforcement remain to be implemented. Do not mark Gates 0–3
+complete based on this runner's initial state.
