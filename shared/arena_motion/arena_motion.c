@@ -290,6 +290,21 @@ int am_rotation_distance(const float a[4], const float b[4], float *out)
     return 1;
 }
 
+int am_viable_playback_rate(const AMAuthoredWindow *win, float row_time, float remaining_s, float *out_rate)
+{
+    float windup, speed;
+    if (!win || !out_rate || !isfinite(row_time) || !isfinite(remaining_s) ||
+        !isfinite(win->start_s) || !isfinite(win->contact_s) || !isfinite(win->end_s) || !isfinite(win->authored_rate) ||
+        remaining_s < 0.13f || win->contact_s <= win->start_s || win->end_s < win->contact_s || win->authored_rate <= 0.0f ||
+        row_time < win->start_s || row_time >= win->contact_s) return 0;
+    windup = win->contact_s - row_time;
+    if (windup < 0.015f || !isfinite(windup)) return 0;
+    speed = windup / remaining_s;
+    if (!isfinite(speed) || speed < win->authored_rate * 0.5f || speed > win->authored_rate * 1.8f) return 0;
+    *out_rate = speed;
+    return 1;
+}
+
 float am_guarded_fade(float current, int permitted, float dt, float attack_seconds)
 {
     double value;
@@ -352,6 +367,23 @@ float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radian
     u = leg_lead_m / leg_span_m;
     mag = am_smoothstep(fabsf(u));
     return (u >= 0.0f ? 1.0f : -1.0f) * max_radians * mag;
+}
+
+float am_polish_weight_transfer(float ball_hand_bias, float max_shift_m)
+{
+    if (!isfinite(ball_hand_bias) || !isfinite(max_shift_m) || max_shift_m <= 0.0f) return 0.0f;
+    if (ball_hand_bias < -1.0f) ball_hand_bias = -1.0f;
+    if (ball_hand_bias > 1.0f) ball_hand_bias = 1.0f;
+    return ball_hand_bias * max_shift_m * am_smoothstep(fabsf(ball_hand_bias));
+}
+
+float am_polish_look_at_weight(const float viewer_fwd[3], const float to_target[3], float limit_rad, float blend)
+{
+    float angle, w;
+    if (!viewer_fwd || !to_target || !isfinite(limit_rad) || !isfinite(blend) || limit_rad <= 0.0f) return 0.0f;
+    if (!am_direction_angle(viewer_fwd, to_target, &angle)) return 0.0f;
+    w = am_bounded_rotation_weight(angle, limit_rad, blend);
+    return w * am_smoothstep(1.0f - angle / limit_rad);
 }
 
 int am_database_stats(const AMDatabase *db, AMDatabaseStats *out)

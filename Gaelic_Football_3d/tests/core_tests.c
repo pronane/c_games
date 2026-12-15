@@ -429,6 +429,40 @@ static void test_tackle_wins_possession(void)
     assert(game.event == GAME_EVENT_TACKLE);
 }
 
+static void test_missed_cpu_tackle_keeps_off_ball_support(void)
+{
+    GameState g;
+    GameInput idle = {0};
+    game_init(&g);
+    g.rng = 2u; /* deterministic missed frontal tackle */
+    g.ai_support = 1;
+    g.tactical_ai = 1;
+    g.enforce_three_v_three = 0;
+    g.selected_player = 9;
+    g.ball_team = 0; g.ball_player = 9; g.has_ball = 1;
+    g.team_tackle_time[1] = 0.70f;
+    for (int t = 0; t < 2; ++t) {
+        for (int i = 0; i < GAME_TEAM_SIZE; ++i) {
+            g.players[t][i].x = t ? 130.0f : 10.0f;
+            g.players[t][i].z = 2.0f + i * 5.0f;
+        }
+    }
+    g.players[0][9].x = 70.0f; g.players[0][9].z = 42.0f;
+    g.players[0][9].facing_x = 1.0f; g.players[0][9].facing_z = 0.0f;
+    g.players[0][8].x = 65.0f; g.players[0][8].z = 42.0f;
+    g.players[0][7].x = 60.0f; g.players[0][7].z = 42.0f;
+    g.players[1][4].x = 71.4f; g.players[1][4].z = 42.0f;
+    g.players[1][4].facing_x = -1.0f; g.players[1][4].facing_z = 0.0f;
+    g.ball.x = 70.0f; g.ball.z = 42.0f;
+    game_update(&g, idle, 1.0f / 60.0f);
+    assert(g.players[1][4].action == GAME_ACT_TACKLE);
+    assert(g.players[1][4].tackle_cooldown > 1.0f);
+    assert(g.ball_team == 0 && g.ball_player == 9 && !g.restart_pending);
+    assert(g.event == GAME_EVENT_NONE && g.rng == 1017233273u);
+    assert(g.players[0][8].ai_intent == GAME_AI_SUPPORT_CLOSE);
+    assert(g.players[0][7].ai_intent == GAME_AI_SUPPORT_DEEP);
+}
+
 static void test_cpu_tackles_home_carrier_after_closing_down(void)
 {
     GameState game;
@@ -1658,6 +1692,60 @@ static void test_tactical_ai_mirror_symmetry(void)
     }
 }
 
+/* Full update, both directions: a sustained half-field breach gets a free
+ * only after the rule's grace interval, even with AI support/cover enabled. */
+static void test_three_v_three_full_update_grace_both_teams(void)
+{
+    for (int team = 0; team < 2; ++team) {
+        GameState g;
+        GameInput idle = {0};
+        int called = 0;
+        game_init(&g);
+        g.enforce_three_v_three = 1;
+        g.ai_support = 1;
+        g.tactical_ai = 1;
+        g.restart_pending = 0;
+        g.restart_type = GAME_RESTART_NONE;
+        g.ball_team = team; g.ball_player = 9; g.has_ball = team == 0;
+        g.selected_player = 9; g.team_selected[1] = 9;
+        for (int p = 1; p < GAME_TEAM_SIZE; ++p) {
+            g.players[team][p].x = team ? 55.0f : 85.0f;
+            g.players[team][p].z = 3.0f + p * 5.0f;
+        }
+        /* Two own-half outfielders; other teammates are too far away for
+         * the cover pass to repair the breach during the grace period. */
+        g.players[team][1].x = g.players[team][2].x = team ? 100.0f : 40.0f;
+        g.players[team][9].z = 42.0f;
+        g.ball.x = g.players[team][9].x; g.ball.z = 42.0f;
+        for (int tick = 0; tick < 12; ++tick) {
+            game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+            assert(!g.restart_pending);
+            assert(g.event != GAME_EVENT_THREE_V_THREE);
+        }
+        assert(g.three_v_three_time > 0.0f);
+        /* A third teammate returns: the breach timer must reset. */
+        g.players[team][3].x = team ? 100.0f : 40.0f;
+        game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+        assert(!g.restart_pending && g.three_v_three_time == 0.0f);
+        /* Move that player back and sustain a fresh breach. */
+        g.players[team][3].x = team ? 55.0f : 85.0f;
+        for (int tick = 0; tick < 22; ++tick) {
+            game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+            assert(!g.restart_pending);
+            assert(g.event != GAME_EVENT_THREE_V_THREE);
+        }
+        for (int tick = 0; tick < 5; ++tick) {
+            game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+            if (g.event == GAME_EVENT_THREE_V_THREE) {
+                assert(g.restart_pending && g.ball_team == 1 - team);
+                called = 1;
+                break;
+            }
+        }
+        assert(called);
+    }
+}
+
 static void test_tactical_human_override_preserves_shape(void)
 {
     GameState g;
@@ -2780,6 +2868,7 @@ int main(void)
     test_cpu_can_take_a_point_attempt();
     test_tackle_wins_possession();
     test_cpu_tackles_home_carrier_after_closing_down();
+    test_missed_cpu_tackle_keeps_off_ball_support();
     test_kick_curve_changes_ball_lateral_path();
     test_kicker_does_not_immediately_reclaim_own_kick();
     test_kick_types_have_distinct_trajectories();
@@ -2814,6 +2903,7 @@ int main(void)
     test_cpu_home_selected_player_can_cover_half();
     test_tactical_ai_shape_and_support();
     test_tactical_ai_mirror_symmetry();
+    test_three_v_three_full_update_grace_both_teams();
     test_tactical_human_override_preserves_shape();
     test_tactical_kickout_clears_arc_and_press();
     test_tactical_full_match_trace_and_debug_intents();

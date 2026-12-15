@@ -185,7 +185,8 @@ def main():
         for v, st in styles.items():
             hp = T.read_parts(g, v + "_")
             if hp["hair"].material == "hair_shell_" + v:      # owner, 14 Dec: short cuts are hair shells (sforge.hairshell)
-                ok &= st in ("buzz", "crop", "coils") and len(hp["hair"].F) < 1000 and "hairinner" not in hp
+                from sforge import haircuts as _HC              # ... generated from a catalogue cut (sforge.haircuts)
+                ok &= _HC.IDENTITY_CUTS.get(v) in _HC.CUTS and len(hp["hair"].F) < 1000 and "hairinner" not in hp
             else:
                 ok &= hp["hair"].material == "hair_cards_" + v and len(hp["hair"].F) <= H.MAX_TRIS and (("hairinner" in hp) == (st != "buzz"))
         rec("shipped squad: every identity wears cards within 3k triangles (a base under all but the buzz cuts) or a short-cut shell",

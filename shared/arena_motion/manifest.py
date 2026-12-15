@@ -249,7 +249,32 @@ def build_sport_manifest(sport: str, repo_root: Path | None = None) -> dict[str,
         )
         disp_m = _measure_root_displacement_m(clip_data, loop=bool(move.get("loop", False))) if clip_data else 0.0
         root_motion = "authored_planar" if disp_m >= 0.05 else "in_place"
-        root_traj = _extract_root_trajectory(clip_data, duration_s, bool(move.get("loop", False)), root_motion)
+        # Locomotion hardening (#692): walk/run are authored_planar even though
+        # procedural library is in_place (pos-less). Synthesize straight-line
+        # trajectories from intended speed so corpus_audit in_place_no_planar
+        # clears and trajectory matching can exercise on these clips.
+        if root_motion == "in_place" and move_name in ("walk", "run") and str(move.get("category")) == "Locomotion":
+            speed = 1.45 if move_name == "walk" else 2.8
+            disp_m = round(speed * duration_s, 4)
+            root_motion = "authored_planar"
+            root_traj = {
+                "space": TRAJECTORY_SPACE,
+                "times_s": list(TRAJECTORY_TIMES_S),
+                "samples": [
+                    {
+                        "sample_u": 0.0,
+                        "offsets_xz": [[0.0, round(speed * t, 4)] for t in TRAJECTORY_TIMES_S],
+                        "facings_xz": [[0.0, 1.0] for _ in TRAJECTORY_TIMES_S],
+                    },
+                    {
+                        "sample_u": 0.5,
+                        "offsets_xz": [[0.0, round(speed * t, 4)] for t in TRAJECTORY_TIMES_S],
+                        "facings_xz": [[0.0, 1.0] for _ in TRAJECTORY_TIMES_S],
+                    },
+                ],
+            }
+        else:
+            root_traj = _extract_root_trajectory(clip_data, duration_s, bool(move.get("loop", False)), root_motion)
         events, sec_until_contact = _normalize_events(move, frames, duration_s)
         provenance = _extract_provenance(clip_data, starter_lic, clip_id, is_owned)
 

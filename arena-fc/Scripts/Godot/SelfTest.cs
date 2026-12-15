@@ -329,6 +329,32 @@ public static class SelfTest
                   SoccerClipRig.BeardSpecular <= .15f && SoccerClipRig.BeardRoughness >= .8f);
         }
 
+        Section("Faces keep their stored tone (#758, owner 14 Dec: 'fix the reason it happened so it doesn't happen again')");
+        {
+            // the picker and the skin shading read each face's tone from extras.skin_luminance on its skin material, not
+            // the atlas pixels: cleaning painted hair off a scalp, or tinting one, can never move a player to another face
+            var scene = GD.Load<PackedScene>(SoccerClipRig.GlbPath).Instantiate();
+            var stack = new Stack<Node>(); stack.Push(scene);
+            int faces = 0, stored = 0;
+            var missing = new List<string>();
+            while (stack.Count > 0)
+            {
+                var nd = stack.Pop();
+                foreach (var ch in nd.GetChildren()) stack.Push(ch);
+                if (nd is MeshInstance3D mi && mi.Name.ToString().EndsWith("_body") && SoccerClipRig.IdentityPrefix(mi.Name.ToString()) is string pre
+                    && mi.Mesh?.SurfaceGetMaterial(0) is BaseMaterial3D m)
+                {
+                    faces++;
+                    if (SoccerClipRig.StoredSkinTone(m) is float t && t > 0f && t < 1f
+                        && SoccerClipRig.SkinToneOf(m, useStored: true) is float u && Mathf.IsEqualApprox(t, u)) stored++;
+                    else missing.Add(pre);
+                }
+            }
+            scene.Free();
+            Check("#758 every face carries its stored tone, and the picker uses it (not the atlas pixels)",
+                  faces >= 15 && stored == faces, $"{stored}/{faces} missing {string.Join(",", missing)}");
+        }
+
         Section("Faces match skin tone (#758, owner 13 Dec: dark-skinned players wore mid-brown faces)");
         {
             var lum = new Dictionary<string, float> { ["v0_"] = .70f, ["v1_"] = .66f, ["v5_"] = .23f, ["v9_"] = .50f, ["v11_"] = .40f,

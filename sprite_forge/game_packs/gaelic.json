@@ -1,836 +1,848 @@
 {
- "name": "gaelic",
- "label": "Gaelic football",
- "description": "The 36 Gaelic move names, mapped onto the generic library. Several game moves share one clip; the events say when the ball is touched.",
- "camera": "three_quarter",
- "prop": "none",
- "props": [
-  "ball"
- ],
- "frame": [
-  128,
-  160
- ],
- "figure": 0.58,
- "moves": [
-  {
-   "name": "idle",
-   "library": "idle",
-   "frames": 6,
-   "fps": 8,
-   "loop": true,
-   "category": "Locomotion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "idle_athletic"
-   ]
-  },
-  {
-   "name": "walk",
-   "library": "walk",
-   "prefer": [
-    "walk_casual"
-   ],
-   "frames": 8,
-   "fps": 10,
-   "loop": true,
-   "category": "Locomotion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": [
-     2,
-     6
-    ]
-   },
-   "desc": ""
-  },
-  {
-   "name": "run",
-   "library": "run",
-   "prefer": [
-    "jog"
-   ],
-   "frames": 8,
-   "fps": 12,
-   "loop": true,
-   "category": "Locomotion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": [
-     1,
-     5
-    ]
-   },
-   "desc": ""
-  },
-  {
-   "name": "sprint",
-   "library": "run",
-   "prefer": [
-    "sprint",
-    "jog",
-    "mz_aussie_sprint"
-   ],
-   "frames": 8,
-   "fps": 14,
-   "loop": true,
-   "category": "Locomotion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": [
-     1,
-     4
-    ]
-   },
-   "desc": ""
-  },
-  {
-   "name": "stop",
-   "library": "idle",
-   "frames": 6,
-   "fps": 12,
-   "loop": false,
-   "category": "Locomotion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "stop_sudden",
-    "mz_gaelic_stop"
-   ]
-  },
-  {
-   "name": "change_direction",
-   "library": "walk",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Locomotion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": [
-     2,
-     6
-    ]
-   },
-   "desc": "",
-   "prefer": [
-    "juke_feint",
-    "mz_gaelic_change_direction"
-   ]
-  },
-  {
-   "name": "pick_up_ground",
-   "library": "crouch",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 4,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "gaa_toe_lift",
-    "catch_low",
-    "mz_gaelic_pick_up_ground"
-   ]
-  },
-  {
-   "name": "pick_up_aerial",
-   "library": "jump",
-   "prefer": [
-    "jump_vertical",
-    "mz_gaelic_pick_up_aerial"
-   ],
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 4,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "hold",
-   "library": "idle",
-   "frames": 6,
-   "fps": 8,
-   "loop": true,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "mz_gaelic_hold"
-   ]
-  },
-  {
-   "name": "carry",
-   "library": "run",
-   "frames": 8,
-   "fps": 12,
-   "loop": true,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": [
-     1,
-     5
-    ]
-   },
-   "desc": "",
-   "prefer": [
-    "gaa_carry",
-    "mz_gaelic_carry"
-   ]
-  },
-  {
-   "name": "bounce_solo",
-   "library": "run",
-   "prefer": [
-    "gaa_solo",
-    "dribble",
-    "mz_gaelic_bounce_solo"
-   ],
-   "frames": 8,
-   "fps": 12,
-   "loop": true,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 3,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": [
-     1,
-     5
-    ]
-   },
-   "desc": ""
-  },
-  {
-   "name": "hand_pass",
-   "library": "pass",
-   "prefer": [
-    "gaa_hand_pass",
-    "punch_straight",
-    "mz_gaelic_hand_pass"
-   ],
-   "frames": 6,
-   "fps": 12,
-   "loop": false,
-   "category": "Passing",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": 3,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "low_kick_pass",
-   "library": "kick",
-   "prefer": [
-    "gaa_kick",
-    "soccer_kick",
-    "mz_gaelic_low_kick_pass"
-   ],
-   "frames": 8,
-   "fps": 14,
-   "loop": false,
-   "category": "Kicking",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 4,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "high_kick_pass",
-   "library": "kick",
-   "prefer": [
-    "gaa_kick",
-    "soccer_shoot",
-    "mz_gaelic_high_kick_pass"
-   ],
-   "frames": 8,
-   "fps": 14,
-   "loop": false,
-   "category": "Kicking",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 5,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "shoot_point",
-   "library": "shoot",
-   "prefer": [
-    "gaa_kick",
-    "soccer_shoot",
-    "mz_gaelic_shoot_point"
-   ],
-   "frames": 8,
-   "fps": 14,
-   "loop": false,
-   "category": "Kicking",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 5,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "shoot_goal",
-   "library": "shoot",
-   "prefer": [
-    "soccer_kick",
-    "mz_gaelic_shoot_goal"
-   ],
-   "frames": 8,
-   "fps": 14,
-   "loop": false,
-   "category": "Kicking",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 4,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "catch_ground",
-   "library": "crouch",
-   "frames": 6,
-   "fps": 12,
-   "loop": false,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 3,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "catch_low",
-    "mz_gaelic_catch_ground"
-   ]
-  },
-  {
-   "name": "catch_aerial",
-   "library": "jump",
-   "prefer": [
-    "gaa_high_catch",
-    "keeper_catch",
-    "jump_shot",
-    "mz_gaelic_catch_aerial"
-   ],
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 4,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "tackle",
-   "library": "tackle",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Defence",
-   "events": {
-    "hit_start": 3,
-    "hit_end": 5,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "mz_gaelic_tackle"
-   ]
-  },
-  {
-   "name": "block",
-   "library": "block",
-   "frames": 6,
-   "fps": 12,
-   "loop": false,
-   "category": "Defence",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "block_high"
-   ]
-  },
-  {
-   "name": "juke_feint",
-   "library": "walk",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Evasion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "juke_feint",
-    "mz_gaelic_juke_feint"
-   ]
-  },
-  {
-   "name": "sidestep",
-   "library": "walk",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Evasion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": [
-     2,
-     5
-    ]
-   },
-   "desc": "",
-   "prefer": [
-    "sidestep_shuffle",
-    "mz_gaelic_sidestep"
-   ]
-  },
-  {
-   "name": "spin",
-   "library": "wave",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Evasion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "pivot_left",
-    "mz_gaelic_spin"
-   ]
-  },
-  {
-   "name": "jump",
-   "library": "jump",
-   "prefer": [
-    "jump_vertical"
-   ],
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Locomotion",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "leap_catch",
-   "library": "jump",
-   "prefer": [
-    "gaa_high_catch",
-    "keeper_catch",
-    "jump_shot",
-    "mz_gaelic_leap_catch"
-   ],
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Ball handling",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 4,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "fist_pass",
-   "library": "punch",
-   "prefer": [
-    "gaa_hand_pass",
-    "punch_straight",
-    "mz_gaelic_fist_pass"
-   ],
-   "frames": 6,
-   "fps": 12,
-   "loop": false,
-   "category": "Passing",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": 3,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "fist_shoot",
-   "library": "punch",
-   "prefer": [
-    "punch_power",
-    "mz_gaelic_fist_shoot"
-   ],
-   "frames": 6,
-   "fps": 12,
-   "loop": false,
-   "category": "Kicking",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 3,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "celebrate_point",
-   "library": "wave",
-   "frames": 8,
-   "fps": 10,
-   "loop": false,
-   "category": "Celebration",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "celebrate_jump",
-    "mz_gaelic_celebrate_point"
-   ]
-  },
-  {
-   "name": "celebrate_goal",
-   "library": "wave",
-   "frames": 10,
-   "fps": 10,
-   "loop": false,
-   "category": "Celebration",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "victory_2",
-    "celebrate_jump",
-    "mz_gaelic_celebrate_goal"
-   ]
-  },
-  {
-   "name": "fall",
-   "library": "fall",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Contact",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "trip_fall",
-    "ko_fall_back",
-    "mz_gaelic_fall"
-   ]
-  },
-  {
-   "name": "get_up",
-   "library": "crouch",
-   "prefer": [
-    "get_up",
-    "mz_gaelic_get_up"
-   ],
-   "frames": 8,
-   "fps": 10,
-   "loop": false,
-   "category": "Contact",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": ""
-  },
-  {
-   "name": "injured_idle",
-   "library": "idle",
-   "frames": 6,
-   "fps": 6,
-   "loop": true,
-   "category": "Contact",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "mz_gaelic_injured_idle"
-   ]
-  },
-  {
-   "name": "goalkeeper_save",
-   "library": "save",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Goalkeeper",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 4,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "keeper_catch"
-   ]
-  },
-  {
-   "name": "goalkeeper_dive_left",
-   "library": "save",
-   "frames": 8,
-   "fps": 14,
-   "loop": false,
-   "category": "Goalkeeper",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 5,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "keeper_dive_left",
-    "dive_left"
-   ]
-  },
-  {
-   "name": "goalkeeper_dive_right",
-   "library": "save",
-   "frames": 8,
-   "fps": 14,
-   "loop": false,
-   "category": "Goalkeeper",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": 5,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "keeper_dive_right",
-    "dive_right"
-   ]
-  },
-  {
-   "name": "goalkeeper_throw_out",
-   "library": "pass",
-   "frames": 8,
-   "fps": 12,
-   "loop": false,
-   "category": "Goalkeeper",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": 5,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "",
-   "prefer": [
-    "throw_overhand"
-   ]
-  }
- ],
- "notes": "This is the sprite move list. tools/gaelic_forge.py still builds the 3D sculpted player from the game skeleton and does not read this pack. profiles/gaelic36.json still builds the procedural sports motions if you do not pass --game. A shared clip (both dives use 'save') is a limit of the starter library, not a second dive animation. v11.24: \"figure\": 0.58 draws the player at 58% of the frame height (packs default to 62%) so the leap catch (jump and raised hands) stays inside the 160 px cell.",
- "yaw": 65
+  "name": "gaelic",
+  "label": "Gaelic football",
+  "description": "The 36 Gaelic move names, mapped onto the generic library. Several game moves share one clip; the events say when the ball is touched.",
+  "camera": "three_quarter",
+  "prop": "none",
+  "props": [
+    "ball"
+  ],
+  "frame": [
+    128,
+    160
+  ],
+  "figure": 0.58,
+  "moves": [
+    {
+      "name": "idle",
+      "library": "idle",
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "category": "Locomotion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "idle_athletic"
+      ]
+    },
+    {
+      "name": "walk",
+      "library": "walk",
+      "prefer": [
+        "walk_casual"
+      ],
+      "frames": 8,
+      "fps": 10,
+      "loop": true,
+      "category": "Locomotion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          2,
+          6
+        ]
+      },
+      "desc": ""
+    },
+    {
+      "name": "run",
+      "library": "run",
+      "prefer": [
+        "jog"
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": true,
+      "category": "Locomotion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          1,
+          5
+        ]
+      },
+      "desc": ""
+    },
+    {
+      "name": "sprint",
+      "library": "run",
+      "prefer": [
+        "sprint",
+        "jog",
+        "mz_aussie_sprint"
+      ],
+      "frames": 8,
+      "fps": 14,
+      "loop": true,
+      "category": "Locomotion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          1,
+          4
+        ]
+      },
+      "desc": ""
+    },
+    {
+      "name": "stop",
+      "library": "idle",
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "category": "Locomotion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          1,
+          4
+        ]
+      },
+      "desc": "",
+      "prefer": [
+        "stop_sudden",
+        "mz_gaelic_stop"
+      ]
+    },
+    {
+      "name": "change_direction",
+      "library": "walk",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Locomotion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          2,
+          6
+        ]
+      },
+      "desc": "",
+      "prefer": [
+        "juke_feint",
+        "mz_gaelic_change_direction"
+      ]
+    },
+    {
+      "name": "pick_up_ground",
+      "library": "crouch",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 4,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "gaa_toe_lift",
+        "catch_low",
+        "mz_gaelic_pick_up_ground"
+      ]
+    },
+    {
+      "name": "pick_up_aerial",
+      "library": "jump",
+      "prefer": [
+        "jump_vertical",
+        "mz_gaelic_pick_up_aerial"
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 4,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "hold",
+      "library": "idle",
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "mz_gaelic_hold"
+      ]
+    },
+    {
+      "name": "carry",
+      "library": "run",
+      "frames": 8,
+      "fps": 12,
+      "loop": true,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          1,
+          5
+        ]
+      },
+      "desc": "",
+      "prefer": [
+        "gaa_carry",
+        "mz_gaelic_carry"
+      ]
+    },
+    {
+      "name": "bounce_solo",
+      "library": "run",
+      "prefer": [
+        "gaa_solo",
+        "dribble",
+        "mz_gaelic_bounce_solo"
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": true,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 3,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          1,
+          5
+        ]
+      },
+      "desc": ""
+    },
+    {
+      "name": "hand_pass",
+      "library": "pass",
+      "prefer": [
+        "gaa_hand_pass",
+        "punch_straight",
+        "mz_gaelic_hand_pass"
+      ],
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "category": "Passing",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": 3,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "low_kick_pass",
+      "library": "kick",
+      "prefer": [
+        "gaa_kick",
+        "soccer_kick",
+        "mz_gaelic_low_kick_pass"
+      ],
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "category": "Kicking",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 4,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "high_kick_pass",
+      "library": "kick",
+      "prefer": [
+        "gaa_kick",
+        "soccer_shoot",
+        "mz_gaelic_high_kick_pass"
+      ],
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "category": "Kicking",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 5,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "shoot_point",
+      "library": "shoot",
+      "prefer": [
+        "gaa_kick",
+        "soccer_shoot",
+        "mz_gaelic_shoot_point"
+      ],
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "category": "Kicking",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 5,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "shoot_goal",
+      "library": "shoot",
+      "prefer": [
+        "soccer_kick",
+        "mz_gaelic_shoot_goal"
+      ],
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "category": "Kicking",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 4,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "catch_ground",
+      "library": "crouch",
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 3,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "catch_low",
+        "mz_gaelic_catch_ground"
+      ]
+    },
+    {
+      "name": "catch_aerial",
+      "library": "jump",
+      "prefer": [
+        "gaa_high_catch",
+        "keeper_catch",
+        "jump_shot",
+        "mz_gaelic_catch_aerial"
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 4,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "tackle",
+      "library": "tackle",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Defence",
+      "events": {
+        "hit_start": 3,
+        "hit_end": 5,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "mz_gaelic_tackle"
+      ]
+    },
+    {
+      "name": "block",
+      "library": "block",
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "category": "Defence",
+      "events": {
+        "hit_start": 1,
+        "hit_end": 4,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "block_high"
+      ]
+    },
+    {
+      "name": "juke_feint",
+      "library": "walk",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Evasion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          2,
+          6
+        ]
+      },
+      "desc": "",
+      "prefer": [
+        "juke_feint",
+        "mz_gaelic_juke_feint"
+      ]
+    },
+    {
+      "name": "sidestep",
+      "library": "walk",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Evasion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          2,
+          5
+        ]
+      },
+      "desc": "",
+      "prefer": [
+        "sidestep_shuffle",
+        "mz_gaelic_sidestep"
+      ]
+    },
+    {
+      "name": "spin",
+      "library": "wave",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Evasion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          2,
+          6
+        ]
+      },
+      "desc": "",
+      "prefer": [
+        "pivot_left",
+        "mz_gaelic_spin"
+      ]
+    },
+    {
+      "name": "jump",
+      "library": "jump",
+      "prefer": [
+        "jump_vertical"
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Locomotion",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": [
+          2,
+          6
+        ]
+      },
+      "desc": ""
+    },
+    {
+      "name": "leap_catch",
+      "library": "jump",
+      "prefer": [
+        "gaa_high_catch",
+        "keeper_catch",
+        "jump_shot",
+        "mz_gaelic_leap_catch"
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Ball handling",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 4,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "fist_pass",
+      "library": "punch",
+      "prefer": [
+        "gaa_hand_pass",
+        "punch_straight",
+        "mz_gaelic_fist_pass"
+      ],
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "category": "Passing",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": 3,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "fist_shoot",
+      "library": "punch",
+      "prefer": [
+        "punch_power",
+        "mz_gaelic_fist_shoot"
+      ],
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "category": "Kicking",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 3,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "celebrate_point",
+      "library": "wave",
+      "frames": 8,
+      "fps": 10,
+      "loop": false,
+      "category": "Celebration",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "celebrate_jump",
+        "mz_gaelic_celebrate_point"
+      ]
+    },
+    {
+      "name": "celebrate_goal",
+      "library": "wave",
+      "frames": 10,
+      "fps": 10,
+      "loop": false,
+      "category": "Celebration",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "victory_2",
+        "celebrate_jump",
+        "mz_gaelic_celebrate_goal"
+      ]
+    },
+    {
+      "name": "fall",
+      "library": "fall",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Contact",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "trip_fall",
+        "ko_fall_back",
+        "mz_gaelic_fall"
+      ]
+    },
+    {
+      "name": "get_up",
+      "library": "crouch",
+      "prefer": [
+        "get_up",
+        "mz_gaelic_get_up"
+      ],
+      "frames": 8,
+      "fps": 10,
+      "loop": false,
+      "category": "Contact",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": ""
+    },
+    {
+      "name": "injured_idle",
+      "library": "idle",
+      "frames": 6,
+      "fps": 6,
+      "loop": true,
+      "category": "Contact",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "mz_gaelic_injured_idle"
+      ]
+    },
+    {
+      "name": "goalkeeper_save",
+      "library": "save",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Goalkeeper",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 4,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "keeper_catch"
+      ]
+    },
+    {
+      "name": "goalkeeper_dive_left",
+      "library": "save",
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "category": "Goalkeeper",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 5,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "keeper_dive_left",
+        "dive_left"
+      ]
+    },
+    {
+      "name": "goalkeeper_dive_right",
+      "library": "save",
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "category": "Goalkeeper",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": 5,
+        "throw_release": -1,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "keeper_dive_right",
+        "dive_right"
+      ]
+    },
+    {
+      "name": "goalkeeper_throw_out",
+      "library": "pass",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "category": "Goalkeeper",
+      "events": {
+        "hit_start": -1,
+        "hit_end": -1,
+        "ball_contact": -1,
+        "throw_release": 5,
+        "shoot": -1,
+        "reload": -1,
+        "footsteps": []
+      },
+      "desc": "",
+      "prefer": [
+        "throw_overhand"
+      ]
+    }
+  ],
+  "notes": "This is the sprite move list. tools/gaelic_forge.py still builds the 3D sculpted player from the game skeleton and does not read this pack. profiles/gaelic36.json still builds the procedural sports motions if you do not pass --game. A shared clip (both dives use 'save') is a limit of the starter library, not a second dive animation. v11.24: \"figure\": 0.58 draws the player at 58% of the frame height (packs default to 62%) so the leap catch (jump and raised hands) stays inside the 160 px cell.",
+  "yaw": 65
 }

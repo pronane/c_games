@@ -5,6 +5,7 @@
 #include "gaelic_keeper.h"
 #include "sports_sim_adapter.h"
 #include "ball_physics.h"
+#include "ai_adapter.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -2447,7 +2448,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                         }
                         if (roll > miss_at) {
                             separate_contact_pair(carrier_mut, who, GAME_PLAYER_MIN_SEP, 0.45f);
-                            return;    /* tackle missed */
+                            goto position_off_ball; /* missed: possession and play continue */
                         }
                         swung = 1;
                     }
@@ -2504,6 +2505,7 @@ static void update_cpu_players(GameState *game, float delta_time)
         game->team_tackle_plan[0] = game->team_tackle_plan[1] = 0;
     }
 
+position_off_ball:
     if (!game->ai_support && !game->tactical_ai && game->ball_team == 1 && game->ball_player >= 0) {
         static const int support_players[3] = {7, 8, 12};
         int support;
@@ -2525,6 +2527,7 @@ static void update_cpu_players(GameState *game, float delta_time)
     memset(ai_handled, 0, sizeof ai_handled);
     enforce_three_v_three_cover(game, delta_time);
     if (game->ai_support && !game->restart_pending) update_support_and_marking(game, delta_time, chasers);
+    if (game->tactical_ai && !game->ai_support && !game->restart_pending) ga_ai_update_shared(game, delta_time);
     update_formation(game, delta_time, chasers);
     shape_kickout(game, delta_time);
 }

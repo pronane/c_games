@@ -138,6 +138,22 @@ typedef struct {
 void am_contact_drift_reset(AMContactDrift *drift);
 void am_contact_drift_sample(AMContactDrift *drift, float x, float z, float dt, int contact);
 
+/* #692 event-synced release: authored window for a clip (all times clip-local
+ * seconds, rate is authored playback speed at 1×). Used to test whether a row's
+ * entry can reach its contact at the caller's deadline within allowed rate. */
+typedef struct {
+    float start_s;
+    float contact_s;
+    float end_s;
+    float authored_rate;
+} AMAuthoredWindow;
+
+/* Returns 1 and writes playback rate if row_time's wind-up can meet remaining
+ * time at 0.5–1.8× authored_rate (15 ms minimum wind-up, no fabricated speed).
+ * Returns 0 for invalid/nonfinite inputs or outside rate window without writes.
+ * Pure math — no game types, no allocation. */
+int am_viable_playback_rate(const AMAuthoredWindow *win, float row_time, float remaining_s, float *out_rate);
+
 /* Hard-reset to zero while forbidden, otherwise linearly reintroduce a
  * presentation weight over attack_seconds. Invalid inputs fail closed.
  * The caller supplies guards and must update even while the effect is blocked. */
@@ -152,6 +168,12 @@ float am_smooth(float current, float target, float dt, float response);
 /* Smooth, bounded axial counter-rotation in radians from forward leg lead
  * (e.g. left thigh minus right thigh forward offset). Returns 0 on invalid input. */
 float am_gait_counter_twist(float leg_lead_m, float leg_span_m, float max_radians);
+/* #692 polish: weight-transfer and look-at helpers (pure math, no game types).
+ * weight_transfer returns lateral hip shift in metres for ball-carry side bias;
+ * look_at_weight returns 0..1 blend for head turn toward target direction.
+ * Both return 0 on invalid input and are safe to call per frame. */
+float am_polish_weight_transfer(float ball_hand_bias, float max_shift_m);
+float am_polish_look_at_weight(const float viewer_fwd[3], const float to_target[3], float limit_rad, float blend);
 
 /* #297: Versioned database diagnostics (row count, finalized flag, scale bounds, bytes). */
 typedef struct {
