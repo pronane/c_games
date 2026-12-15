@@ -158,6 +158,48 @@ Launch options:
 - Use it to practise solo, bounce, hand pass, kick, shot and power kick, and to check the
   controller.
 
+## Match settings: difficulty tiers & assist profiles (#825)
+
+The pre-match **MATCH SETTINGS** screen (main menu -> MATCH SETTINGS) is fully
+operable with keyboard **or the EasySMX pad alone**: D-pad / left stick moves
+the rows, Left/Right changes values, A / Enter / B / Esc backs out. The values
+echo on the pause screen and in the full-time match summary, and they are saved
+with the season file. Match length, wind on/off, referee strictness and the
+camera preset live on the same screen.
+
+### Difficulty tiers
+
+The tier scales **CPU decisions only** - reaction time, tackle commit delay,
+pass/shot error, pressing budget and stamina drain. Rules and physics never
+change: `check_no_rule_leakage.py` fails if a difficulty identifier reaches a
+rules or physics source, and the scripted-flight fixture in
+`tests/difficulty_tier_tests.c` hashes identically across tiers with the CPU
+deciding nothing.
+
+| tier | what it does |
+|---|---|
+| `rookie` | CPU reacts ~35% later, commits tackles ~40% slower, makes ~50% more pass/shot error, presses on a ~55% budget, tires ~15% sooner |
+| `club` | middle ground: ~15% later reactions, ~20% slower commits, ~25% more error, ~80% pressing, ~5% sooner tiring |
+| `afl` | the identity multiplier - exactly today's behaviour. The default tier is never tuned |
+
+Measured margin (`make difficulty-tests`, 100 seeded CPU-vs-CPU matches per
+pair, seeds alternating home/away): the harder tier wins at least 55 of 100 and
+outscores on average - recent runs landed at 96/94/68 of 100, with scorelines
+and foul counts printed per pair.
+
+### Assist profiles
+
+Player aids only - the CPU, the rules and the physics are unaffected.
+
+| profile | solo-rhythm helper (T) | assisted-pass re-aim | support runs + goal-side marking | aim cone + landing rings |
+|---|---|---|---|---|
+| **Arcade** | on | Assisted | on | on |
+| **Standard** (default = today) | off | Assisted | on | on |
+| **Simulation** | off | Manual | off | off |
+
+The F5 pass-assist quick toggle still works mid-match and refines the
+profile's choice.
+
 ## Graphics quality and performance (F2 / F3 / F4)
 - **F2**, or the menu, cycles the graphics quality. The setting is saved in `settings.txt`.
   - **Low** (default): blob shadows, no shadow-map sampling, no MSAA.

@@ -28,7 +28,7 @@ void gaa_match_settings_default(GaaMatchSettings *s)
     s->difficulty = GAA_DIFFICULTY_AFL;
     s->assists = GAA_ASSISTS_STANDARD;
     s->match_minutes = 35;
-    s->wind = 0;
+    s->wind = 1;
     s->referee_strictness = 1;
     s->camera_preset = 0;
     s->hook_block_assist = 0;
@@ -50,6 +50,21 @@ const char *gaa_assist_profile_name(GaaAssistProfile a)
 {
     if (a < 0 || a >= GAA_ASSISTS_COUNT) return "Standard";
     return kAssistName[a];
+}
+
+int gaa_match_settings_summary(const GaaMatchSettings *s, char *buf, size_t cap)
+{
+    static const char *kRefName[3] = { "lenient", "normal", "strict" };
+    const char *ref;
+    int n;
+    if (!s || !buf || cap == 0) return 0;
+    ref = (s->referee_strictness >= 0 && s->referee_strictness <= 2)
+              ? kRefName[s->referee_strictness] : "normal";
+    n = snprintf(buf, cap, "%s - %s - %d min/half - Wind %s - Ref %s - Cam %d%s",
+                 gaa_difficulty_name(s->difficulty), gaa_assist_profile_name(s->assists),
+                 s->match_minutes, s->wind ? "on" : "off", ref,
+                 s->camera_preset, s->hook_block_assist ? " - Hook/block on" : "");
+    return n < 0 ? 0 : (size_t)n >= cap ? (int)cap - 1 : n;
 }
 
 int gaa_match_settings_save_text(const GaaMatchSettings *s, char *buf, size_t cap)

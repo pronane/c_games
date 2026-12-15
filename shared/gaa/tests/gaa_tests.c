@@ -459,11 +459,12 @@ static void test_match_settings(void)
     GaaMatchSettings s, t;
     gaa_match_settings_default(&s);
     /* The default tier is today's behaviour: afl, Standard assists, 35-minute
-       halves, wind off, normal referee. (#825 non-goals: not tuned here.) */
+       halves, wind on (today's weather wind), normal referee. (#825 non-goals:
+       the default tier is not tuned here.) */
     assert(s.version == GAA_MATCH_SETTINGS_VERSION);
     assert(s.difficulty == GAA_DIFFICULTY_AFL);
     assert(s.assists == GAA_ASSISTS_STANDARD);
-    assert(s.match_minutes == 35 && s.wind == 0 && s.referee_strictness == 1);
+    assert(s.match_minutes == 35 && s.wind == 1 && s.referee_strictness == 1);
     assert(s.camera_preset == 0 && s.hook_block_assist == 0);
 
     /* Names match the aussie rules game's UI strings. */
@@ -522,6 +523,33 @@ static void test_match_settings(void)
     assert(settings_equal(&part, &t));
 }
 
+static void test_match_settings_summary(void)
+{
+    GaaMatchSettings s;
+    char buf[160];
+
+    /* The exact echo string both games draw on the pause screen and in match
+     * summaries. */
+    gaa_match_settings_default(&s);
+    assert(gaa_match_settings_summary(&s, buf, sizeof buf) == (int)strlen(buf));
+    assert(strcmp(buf, "afl - Standard - 35 min/half - Wind on - Ref normal - Cam 0") == 0);
+
+    s.difficulty = GAA_DIFFICULTY_ROOKIE;
+    s.assists = GAA_ASSISTS_ARCADE;
+    s.match_minutes = 10;
+    s.wind = 0;
+    s.referee_strictness = 2;
+    s.camera_preset = 3;
+    s.hook_block_assist = 1;
+    gaa_match_settings_summary(&s, buf, sizeof buf);
+    assert(strcmp(buf, "rookie - Arcade - 10 min/half - Wind off - Ref strict - Cam 3 - Hook/block on") == 0);
+
+    /* Truncation is safe and nul-terminated. */
+    gaa_match_settings_default(&s);
+    assert(gaa_match_settings_summary(&s, buf, 10) == 9);
+    assert(buf[9] == '\0');
+}
+
 static void test_season_settings_migration(void)
 {
     /* An old season save has no match_settings key: it loads with defaults. */
@@ -572,6 +600,7 @@ int main(void)
     test_presentation_abi();
     test_season_and_netplay();
     test_match_settings();
+    test_match_settings_summary();
     test_season_settings_migration();
     puts("Shared GAA rules tests passed.");
     return 0;

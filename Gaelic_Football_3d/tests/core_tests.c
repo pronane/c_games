@@ -2659,10 +2659,12 @@ static void test_gaelic_assist_profiles(void)
     GameState g;
     GaaMatchSettings s;
 
-    /* STANDARD must reproduce today's startup defaults exactly. */
+    /* STANDARD reproduces today's frontend defaults exactly (both frontends
+     * enable the support runs at newMatch; the solo helper starts off). */
     game_init(&g);
+    game_apply_assist_profile(&g, GAA_ASSISTS_STANDARD);
     assert(g.assist_profile == GAA_ASSISTS_STANDARD);
-    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 0);
+    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 1);
 
     game_apply_assist_profile(&g, GAA_ASSISTS_ARCADE);
     assert(g.solo_rhythm == 1 && g.pass_assist_mode == 0 && g.ai_support == 1);
@@ -2671,7 +2673,7 @@ static void test_gaelic_assist_profiles(void)
     assert(g.solo_rhythm == 0 && g.pass_assist_mode == 2 && g.ai_support == 0);
 
     game_apply_assist_profile(&g, GAA_ASSISTS_STANDARD);
-    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 0);
+    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 1);
 
     /* Both games read the same GaaMatchSettings struct. */
     gaa_match_settings_default(&s);
