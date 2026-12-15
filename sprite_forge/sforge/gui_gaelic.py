@@ -1,8 +1,9 @@
 """Sprite Forge Studio - Gaelic / Meshy tab.
 
-The same commands as `forge.py gaelic-fit`, `forge.py gaelic-clip` and
-`forge.py meshy ingest-pack`. Ingest calls `sforge.meshy_ingest.ingest_pack`, the same function
-as the command. Fit and merge write scratch files only; ingest installs a pack into the library.
+The same commands as `forge.py gaelic-fit` (with the #829 sport profiles),
+`forge.py motion-sidecar`, `forge.py gaelic-clip` and `forge.py meshy ingest-pack`.
+Ingest calls `sforge.meshy_ingest.ingest_pack`, the same function as the command.
+Fit and merge write scratch files only; ingest installs a pack into the library.
 """
 from __future__ import annotations
 import os, sys, threading
@@ -16,7 +17,9 @@ class GaelicTab:
         self.mesh = tk.StringVar()
         self.out = tk.StringVar(value="/tmp/gf_fit")
         self.template = tk.StringVar()
+        self.profile = tk.StringVar(value="gaelic")
         self.preview = tk.BooleanVar(value=True)
+        self.sidecar_model = tk.StringVar()
         self.player = tk.StringVar()
         self.clip = tk.StringVar()
         self.source = tk.StringVar()
@@ -40,31 +43,39 @@ class GaelicTab:
         self._row(left, 1, "Mesh", self.mesh, self._browse_mesh)
         self._row(left, 2, "Output directory", self.out, lambda: self._browse_dir(self.out))
         self._row(left, 3, "Template (optional)", self.template, self._browse_template)
-        ttk.Checkbutton(left, text="Write preview sheets", variable=self.preview).grid(row=4, column=1, sticky="w", pady=2)
-        ttk.Button(left, text="Fit mesh", command=self.fit).grid(row=5, column=1, sticky="w", pady=4)
+        ttk.Label(left, text="Sport profile").grid(row=4, column=0, sticky="w", pady=2)
+        ttk.Combobox(left, textvariable=self.profile, values=("gaelic", "hurling", "aussie"),
+                     state="readonly", width=12).grid(row=4, column=1, sticky="w", pady=2)
+        ttk.Checkbutton(left, text="Write preview sheets", variable=self.preview).grid(row=5, column=1, sticky="w", pady=2)
+        ttk.Button(left, text="Fit mesh", command=self.fit).grid(row=6, column=1, sticky="w", pady=4)
 
-        ttk.Separator(left, orient=tk.HORIZONTAL).grid(row=6, column=0, columnspan=3, sticky="we", pady=8)
-        ttk.Label(left, text="Merge one clip into a copy", font=("Segoe UI", 11, "bold")).grid(row=7, column=0, columnspan=3, sticky="w")
-        self._row(left, 8, "Player GLB", self.player, self._browse_player)
-        self._row(left, 9, "Clip GLB", self.clip, self._browse_clip)
-        self._row(left, 10, "Source name", self.source, None)
-        self._row(left, 11, "Clip name", self.name, None)
-        self._row(left, 12, "Output directory", self.clip_out, lambda: self._browse_dir(self.clip_out))
+        ttk.Separator(left, orient=tk.HORIZONTAL).grid(row=7, column=0, columnspan=3, sticky="we", pady=8)
+        ttk.Label(left, text="Motion sidecar (#829)", font=("Segoe UI", 11, "bold")).grid(row=8, column=0, columnspan=3, sticky="w")
+        self._row(left, 9, "Model GLB", self.sidecar_model, self._browse_player)
+        ttk.Button(left, text="Write .motion.json", command=self.sidecar).grid(row=10, column=1, sticky="w", pady=4)
+
+        ttk.Separator(left, orient=tk.HORIZONTAL).grid(row=11, column=0, columnspan=3, sticky="we", pady=8)
+        ttk.Label(left, text="Merge one clip into a copy", font=("Segoe UI", 11, "bold")).grid(row=12, column=0, columnspan=3, sticky="w")
+        self._row(left, 13, "Player GLB", self.player, self._browse_player)
+        self._row(left, 14, "Clip GLB", self.clip, self._browse_clip)
+        self._row(left, 15, "Source name", self.source, None)
+        self._row(left, 16, "Clip name", self.name, None)
+        self._row(left, 17, "Output directory", self.clip_out, lambda: self._browse_dir(self.clip_out))
         bf = ttk.Frame(left)
-        bf.grid(row=13, column=1, sticky="w", pady=4)
+        bf.grid(row=18, column=1, sticky="w", pady=4)
         ttk.Button(bf, text="Check player", command=self.check).pack(side=tk.LEFT, padx=(0, 4))
         ttk.Button(bf, text="Merge clip", command=self.merge).pack(side=tk.LEFT)
 
-        ttk.Separator(left, orient=tk.HORIZONTAL).grid(row=14, column=0, columnspan=3, sticky="we", pady=8)
-        ttk.Label(left, text="Ingest a Meshy pack", font=("Segoe UI", 11, "bold")).grid(row=15, column=0, columnspan=3, sticky="w")
-        self._row(left, 16, "Pack directory", self.pack_dir, lambda: self._browse_dir(self.pack_dir))
-        ttk.Button(left, text="Ingest Meshy pack", command=self.ingest).grid(row=17, column=1, sticky="w", pady=4)
+        ttk.Separator(left, orient=tk.HORIZONTAL).grid(row=19, column=0, columnspan=3, sticky="we", pady=8)
+        ttk.Label(left, text="Ingest a Meshy pack", font=("Segoe UI", 11, "bold")).grid(row=20, column=0, columnspan=3, sticky="w")
+        self._row(left, 21, "Pack directory", self.pack_dir, lambda: self._browse_dir(self.pack_dir))
+        ttk.Button(left, text="Ingest Meshy pack", command=self.ingest).grid(row=22, column=1, sticky="w", pady=4)
         ttk.Label(left, text="Same function as: python forge.py meshy ingest-pack PACK_DIR",
-                  foreground="#555").grid(row=18, column=0, columnspan=3, sticky="w")
+                  foreground="#555").grid(row=23, column=0, columnspan=3, sticky="w")
 
-        ttk.Label(left, textvariable=self.status, wraplength=420, foreground="#333").grid(row=19, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(left, textvariable=self.status, wraplength=420, foreground="#333").grid(row=24, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self.log = tk.Text(left, width=62, height=12, wrap="word")
-        self.log.grid(row=20, column=0, columnspan=3, sticky="we", pady=6)
+        self.log.grid(row=25, column=0, columnspan=3, sticky="we", pady=6)
 
         ttk.Label(right, text="Preview", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         self.view = ttk.Label(right)
@@ -146,12 +157,20 @@ class GaelicTab:
             messagebox.showerror("Gaelic fit", "Choose a mesh and an output directory.")
             return
         argv = ["gaelic-fit", self.mesh.get(), "--out", self.out.get()]
+        if self.profile.get() != "gaelic":
+            argv.extend(["--profile", self.profile.get()])
         if self.template.get():
             argv.extend(["--template", self.template.get()])
         if self.preview.get():
             argv.append("--preview")
         sheet = os.path.join(self.out.get(), "preview", "deform_sheet.png")
         self._run(argv, sheet if self.preview.get() else None)
+
+    def sidecar(self):
+        if not self.sidecar_model.get():
+            messagebox.showerror("Motion sidecar", "Choose the model GLB to analyse.")
+            return
+        self._run(["motion-sidecar", self.sidecar_model.get()])
 
     def check(self):
         if not self.player.get():

@@ -28,6 +28,7 @@
 #include "gaa_netplay.h"
 #include "gaa_season.h"
 #include "frame_governor.h"   /* #828 frame-time governor (presentation only) */
+#include "motion_sidecar.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -802,9 +803,13 @@ static void matchAction(AnimState *s, const GamePlayer *p, int carrying, int *cl
 
 /* Keep low-speed jogging close to the captured pose, allowing extra stride
  * only as speed rises. Gameplay movement is not modified. */
+static float msStrideScaleMax = GA_LEG_MAX_STRIDE_SCALE, msStrideSpeedMin = 1.0f, msStrideSpeedRef = 6.0f;
 static float strideLimit(float speed)
 {
-    return 1.0f + (GA_LEG_MAX_STRIDE_SCALE - 1.0f) * Clamp((speed - 1.0f) / 6.0f, 0.0f, 1.0f);
+    /* Curve parameters come from the #829 motion sidecar when present; the
+     * compiled-in values are today's GA_LEG_MAX_STRIDE_SCALE fallback. */
+    return 1.0f + (msStrideScaleMax - 1.0f) *
+           Clamp((speed - msStrideSpeedMin) / msStrideSpeedRef, 0.0f, 1.0f);
 }
 
 /* Shared cadence for the active locomotion clip and the outgoing clip during
@@ -1229,6 +1234,9 @@ static void orientHand(Transform *pose, int hand, float side, Vector3 wrist,
  * gaelic-fit writes clearance_m so the fingertip mesh, which sticks past the
  * last finger bone, still clears a 0.11 m ball. No file: this stays 0.012. */
 static float ballClear = 0.012f;
+/* Finger bases for wrapHand: sidecar named map when loaded (#829), else the
+ * shipped skin order (index, middle, ring, pinky, thumb; chains +10 / +20). */
+static int msFingerBase[2][5] = { { 22, 23, 25, 24, 26 }, { 27, 28, 30, 29, 31 } };
 static void loadGrip(const char *glb)
 {
     char path[512];
@@ -1241,6 +1249,50 @@ static void loadGrip(const char *glb)
     if (fscanf(f, "clearance_m %f", &c) == 1 && c >= 0.012f && c <= 0.06f) ballClear = c;
     fclose(f);
     TraceLog(LOG_INFO, "GAME: ball clearance %.3f m (%s)", ballClear, path);
+}
+
+/* #829: load <model>.motion.json when present and adopt its data: stride curve,
+ * finger bases and the ACTION_CLIPS rows (a sibling .grip still overrides the
+ * ball clearance afterwards). For the shipped sidecar every value equals the
+ * compiled-in constants (tests/motion_sidecar_tests.c), so behaviour is
+ * identical; the C tables remain the fallback for models without one. */
+static MotionSidecar gMotionSidecar;
+static int hasMotionSidecar = 0;
+static void loadMotionSidecar(const char *glb)
+{
+    static const char *actNames[GAME_ACT_COUNT] = {
+        NULL, "kick", "free_kick", "kickout", "ground_kick", "handpass", "solo",
+        "bounce", "pickup", "tackle", "dive", "catch", "hook", "head_hit", "trip", "fall"
+    };
+    char path[512];
+    const char *dot = strrchr(glb, '.');
+    size_t n = dot ? (size_t)(dot - glb) : strlen(glb);
+    if (n == 0 || n >= sizeof path - 32) return;
+    memcpy(path, glb, n);
+    path[n] = 0;
+    strcat(path, ".motion.json");
+    if (!motion_sidecar_load(path, &gMotionSidecar)) return;
+    hasMotionSidecar = 1;
+    msStrideScaleMax = gMotionSidecar.stride_scale_max;
+    msStrideSpeedMin = gMotionSidecar.stride_speed_min;
+    msStrideSpeedRef = gMotionSidecar.stride_speed_ref;
+    for (int h = 0; h < 2; h++)
+        for (int g = 0; g < 5; g++) msFingerBase[h][g] = gMotionSidecar.fingers[h][g][0];
+    int applied = 0;
+    for (int i = 0; i < gMotionSidecar.n_actions; i++) {
+        int a = -1, c = -1;
+        for (int k = 1; k < GAME_ACT_COUNT; k++)
+            if (actNames[k] && strcmp(gMotionSidecar.action_name[i], actNames[k]) == 0) { a = k; break; }
+        if (a < 0) continue;
+        for (int k = 0; k < C_COUNT; k++)
+            if (strncmp(CLIP_NAMES[k], gMotionSidecar.action_clip[i], sizeof CLIP_NAMES[0]) == 0) { c = k; break; }
+        if (c < 0) continue;
+        ACTION_CLIPS[a] = (ActionClip){ c, gMotionSidecar.action_start[i], gMotionSidecar.action_end[i],
+                                       gMotionSidecar.action_rate[i], gMotionSidecar.action_contact[i] };
+        applied++;
+    }
+    TraceLog(LOG_INFO, "GAME: motion sidecar %s (%d actions, stride %.2f, clearance %.3f)",
+             path, applied, msStrideScaleMax, gMotionSidecar.ball_clearance);
 }
 static Vector3 outsideBall(Vector3 ball, Vector3 p)
 {
@@ -1277,8 +1329,7 @@ static void plantFingerClear(Transform *pose, int b1, int b2, int b3,
 static void wrapHand(Transform *pose, int side, Vector3 ball)
 {
     /* side +1 is the character's left. Knuckles and tips stay outside the leather. */
-    static const int left[5] = { 22, 23, 25, 24, 26 };  /* index, middle, ring, pinky, thumb */
-    static const int right[5] = { 27, 28, 30, 29, 31 };
+    const int *left = msFingerBase[0], *right = msFingerBase[1];
     const int *base = side > 0 ? left : right;
     int i;
     for (i = 0; i < 4; i++) {
@@ -2454,7 +2505,6 @@ static int kickingFootForState(const GamePlayer *p, const AnimState *s)
     }
     return fallback;
 }
-
 static float poseYaw(const AnimState *s, const GamePlayer *p)
 {
     return s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
@@ -2759,8 +2809,7 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
                  g->ball_team, g->ball_player, g->ball.in_flight);
         am_sync_trace_add_event(&captureTrace, carryReviewFrame, (double)carryReviewFrame / 30.0,
                                 "release", action == GAME_ACT_HANDPASS ? "handpass" : "kick", team, idx, meta);
-    }
-    if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
+    }    if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
         team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const GamePlayer *p = &g->players[team][idx];
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
@@ -2779,8 +2828,7 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
      * drawn ball of this actor and a matching kick pose; stale/culled cases fall back. */
     if ((action == GAME_ACT_KICK || action == GAME_ACT_FREE_KICK ||
          action == GAME_ACT_KICKOUT || action == GAME_ACT_GROUND_KICK) &&
-        kickReleaseAssist && haveModel &&
-        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        kickReleaseAssist && haveModel &&        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
         double now = GetTime();
         float age = (float)(now - lastCarriedTime), poseAge = (float)(now - s->poseTime);
@@ -2789,8 +2837,7 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
                            s->poseClip == C_MZ_SHOOT_POINT || s->poseClip == C_MZ_LOW_KICK ||
                            (s->matchedAction.active && s->matchedAction.action == action));
         int valid = lastCarriedTeam == team && lastCarriedPlayer == idx && s->poseValid &&
-                    clipMatches && s->blend >= .999f &&
-                    isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
+                    clipMatches && s->blend >= .999f &&                    isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
         int accepted = ga_visual_start_fresh(&releaseVisual, previous, valid, age, .12f, .15f, 1.25f);
         if (getenv("GF_KICK_REVIEW")) {
             printf("KICK_REVIEW assist pending=%d valid=%d age=%.4f pose_age=%.4f blend=%.3f\n", accepted, valid, age, poseAge, s->blend);
@@ -4930,8 +4977,7 @@ static void drawWorld(float dt)
     } else {
         float bx, bh, bz;
         interpBallPos(&bx, &bh, &bz);
-        float simulated[3] = {bx - HL, fmaxf(bh, BALL_R), bz - HW};
-        float visual[3];
+        float simulated[3] = {bx - HL, fmaxf(bh, BALL_R), bz - HW};        float visual[3];
         int pending = releaseVisual.pending;
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
         ballDrawPos = (Vector3){visual[0], fmaxf(visual[1], BALL_R), visual[2]};
@@ -5026,8 +5072,7 @@ static void drawWorld(float dt)
         }
     }
     drawBallLit(ballDrawPos, ballSpinRot);
-    drawWeatherFX(cam, (float)GetTime());
-}
+    drawWeatherFX(cam, (float)GetTime());}
 
 /* ---- match events -> sound + commentary --------------------------------------- */
 static const char *teamName(int t) { return game_team_name(t == 0 ? game.home_team : game.away_team); }
@@ -6488,8 +6533,7 @@ static int actionReviewWatchdog = -1;   /* frame by which the segment must have 
 static int actionReviewSeenBase;        /* events already recorded when the segment began */
 static int actionReviewOver, actionReviewAboveTarget;
 static float actionReviewWorst = 0.0f;
-static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxContact;
-/* Review-only fixed timestep, also used as the encoder frame rate. */
+static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxContact;/* Review-only fixed timestep, also used as the encoder frame rate. */
 static int kickReviewFps(void)
 {
     const char *value = getenv("GF_KICK_REVIEW_FPS");
@@ -6567,8 +6611,7 @@ static GameInput pbrReviewInput(int frame)
     if (frame == 125) in.kick = 1;
     return in;
 }
-static void shotScriptPbrReview(int frame, int *state, int *introDemo)
-{
+static void shotScriptPbrReview(int frame, int *state, int *introDemo){
     const int me = 9;
     static const GaaWeatherMode MODES[5] = {
         GAA_WEATHER_DAY, GAA_WEATHER_DUSK, GAA_WEATHER_FLOODLIGHT, GAA_WEATHER_RAIN, GAA_WEATHER_OVERCAST
@@ -6743,7 +6786,8 @@ static void shotScriptActionReview(int frame, int *state, int *introDemo)
     if (actionReviewGroup < 0) return;
     if (frame == 1) {
         newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
-        gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
+        gfxQuality = 1; camMode = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 5;
+        camSide = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 1; showPerf = 0; simPad(1);
         game.enforce_three_v_three = 0;
         actionReviewSegments = actionReviewReleases = actionReviewContacts = 0;
         actionReviewWorst = 0.0f; actionReviewWatchdog = -1;
@@ -7485,6 +7529,7 @@ int main(int argc, char **argv)
         }
         haveModel = model.meshCount > 0 && MODEL_BONECOUNT(model) <= MAX_BONES;
         loadParts(playerGlb);
+        loadMotionSidecar(playerGlb);   /* #829 sidecar first, .grip still overrides */
         loadGrip(playerGlb);
         for (int k = 0; k < C_REQUIRED; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
         if (haveModel) {
@@ -7592,8 +7637,7 @@ int main(int argc, char **argv)
          * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
         float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         if (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) dt = 1.0f / kickReviewFps();
-        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0; tMatch = 0;
-        frame++;
+        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0; tMatch = 0;        frame++;
         releaseFlash++;
         stateT += dt;
         padUpdate();
@@ -7640,8 +7684,7 @@ int main(int argc, char **argv)
         else if (shotsMotion && getenv("GF_CARRY_REVIEW")) shotScriptCarryReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_KICK_REVIEW")) shotScriptKickReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_CONTACT_REVIEW")) shotScriptContactReview(frame, &state, &introDemo);
-        else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) shotScriptPbrReview(frame, &state, &introDemo);
-        else if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
+        else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) shotScriptPbrReview(frame, &state, &introDemo);        else if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
@@ -7976,7 +8019,6 @@ int main(int argc, char **argv)
             if (scoreFlashT[0] > 0.0f) scoreFlashT[0] -= dt;
             if (scoreFlashT[1] > 0.0f) scoreFlashT[1] -= dt;
             if (p2SwitchFlash > 0.0f) p2SwitchFlash -= dt;
-
             double u0 = GetTime();
             if (onlineActive && npClient && state == ST_PLAY) {
                 NpEvent ev;
@@ -8320,8 +8362,7 @@ int main(int argc, char **argv)
                 /* Matcher cost on its own line, so a motion regression is
                  * separable from a rendering one. */
                 printf("BENCH_MATCH %d,%.6f\n", frame, tMatch * 1000);
-            }
-        }
+            }        }
         if (bench) {
             if (frame == 60) benchT0 = GetTime();
             if (frame > 60) {
@@ -8403,8 +8444,7 @@ int main(int argc, char **argv)
             unsigned char *px;
             if (!motionMp4 && frame == 1) {
                 int rfps = (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) ? kickReviewFps() : 30;
-                motionMp4 = am_capture_open_video_pipe(recordMotion, rw, rh, rfps);
-            }
+                motionMp4 = am_capture_open_video_pipe(recordMotion, rw, rh, rfps);            }
             px = rlReadScreenPixels(rw, rh);
             if (motionMp4 && px) am_capture_write_rgba(motionMp4, px, rw, rh);
             RL_FREE(px);

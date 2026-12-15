@@ -1,0 +1,73 @@
+"""Sport fit profiles for gaelic-fit (#829).
+
+One fit machinery (skin-weight transfer, kit/parts mapping, refusal rules) is
+shared by every sport; a profile only declares what differs: the template
+skeleton + clips to fit onto, the QA clip set, and the socket list that tells
+the game where equipment attaches (hurley grip hand, helmet, ball carry).
+Sockets are bone-anchored declarations only - no canonical asset is replaced.
+"""
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# qa target: the acceptance thresholds for a healthy fit (bone-distance ratio
+# of skinned vertices to their dominant bone across clip samples).
+QA_TARGET = {"bone_dist_ratio_median": 1.05, "bone_dist_ratio_p95": 1.05}
+
+PROFILES = {
+    "gaelic": {
+        "label": "Gaelic football",
+        "template": "Gaelic_Football_3d/assets/source/makehuman_template.glb",
+        "qa_clips": ("idle", "run", "kick_run", "catch", "solo"),
+        "sockets": [
+            {"name": "ball_carry", "bone": "hand_l", "offset_m": [0, 0, 0],
+             "note": "open-hand carry; ball clears the palm by fitted.grip clearance_m"},
+            {"name": "ball_palm", "bone": "ball_l", "offset_m": [0, 0, 0],
+             "note": "palm marker; wrapHand pushes finger chains outside the 0.11 m ball"},
+        ],
+    },
+    "hurling": {
+        "label": "Hurling",
+        "template": "Hurling_3d/assets/hurler_home.glb",
+        "qa_clips": ("idle", "jog", "strike_overhead"),   # idle / run / strike
+        "sockets": [
+            {"name": "helmet", "bone": "head", "offset_m": [0, 0, 0],
+             "note": "helmet sits on the head bone"},
+            {"name": "hurley_grip", "bone": "R_hand", "offset_m": [0, 0, 0],
+             "note": "dominant-hand hurley grip"},
+            {"name": "hurley", "bone": "hurley", "offset_m": [0, 0, 0],
+             "note": "prop bone; the hurley stick rides here"},
+            {"name": "ball_carry", "bone": "L_hand", "offset_m": [0, 0, 0],
+             "note": "sliotar carry hand"},
+        ],
+    },
+    "aussie": {
+        "label": "Aussie rules",
+        "template": "Gaelic_Football_3d/assets/source/makehuman_template.glb",
+        "qa_clips": ("idle", "run", "kick_run"),          # idle / run / strike
+        "sockets": [
+            {"name": "oval_ball_carry", "bone": "hand_l", "offset_m": [0, 0, 0],
+             "note": "oval-ball carry hand"},
+            {"name": "ball_palm", "bone": "ball_l", "offset_m": [0, 0, 0],
+             "note": "palm marker"},
+        ],
+    },
+}
+
+PROFILE_NAMES = tuple(PROFILES)
+
+
+def resolve(name, template_arg=None):
+    """Return the profile dict with an absolute template path.
+
+    An explicit template argument wins over the profile default, so the same
+    fit machinery can be run against any compatible skeleton.
+    """
+    if name not in PROFILES:
+        raise KeyError("unknown sport profile: %s" % name)
+    p = dict(PROFILES[name])
+    p["name"] = name
+    tmpl = template_arg or os.path.join(ROOT, p["template"])
+    p["template_path"] = os.path.abspath(tmpl)
+    p["qa_target"] = dict(QA_TARGET)
+    return p
