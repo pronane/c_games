@@ -105,7 +105,7 @@ The README has been corrected on the audit branch to describe the imported Sprit
 
 The project has multiple overlapping parity trackers. #329 remains the root engineering epic, #337 is the source inventory deliverable, and #741 is the latest owner decision/reference baseline. Keep #741 as the visual/gameplay reference decision; do not create a competing FC 25-only objective. The root epic should point to this audit and make its reference hierarchy explicit.
 
-## 4. Five implementation gates — automated evidence only
+## 4. Six implementation gates — automated evidence only
 
 **No human review is a required gate.** Screenshots/video may be generated as machine evidence, but pass/fail must be determined by reproducible metrics, tests and CI. A human may inspect artifacts optionally; a release cannot depend on subjective sign-off.
 
@@ -257,7 +257,7 @@ Priority is based on player impact, dependency and risk. Existing issues are reu
 
 - **#329:** keep as root parity epic; update reference hierarchy to eFootball 27 primary / FC 25 secondary per #741, remove stale PR/CI status and link this audit.
 - **#337:** attach this report as source inventory deliverable; #924 is the implementation ticket for deterministic scenario telemetry; keep #337 open until the inventory output and exact-SHA CI evidence are committed.
-- **#378:** human visual review/sign-off has been removed as a required gate. The issue now specifies five automated gates and fail-closed exact-SHA evidence; #924 implements the deterministic scenario-runner foundation.
+- **#378:** human visual review/sign-off has been removed as a required gate. The issue now specifies the automated Gate 0–Gate 5 programme and fail-closed exact-SHA evidence; #924 implements the deterministic scenario-runner foundation.
 - **#385:** distinguish “trained and loadable” from “accepted”; record LMM v2 numbers and keep model experimental until Gate 1 passes.
 - **#739:** define a fully automated GPU render-and-measure job; no manual review as acceptance.
 - **#520:** retain as a blocker until zero-possession failure is reproduced/explained with artifacts and a regression test.
