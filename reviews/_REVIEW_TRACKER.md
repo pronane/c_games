@@ -1,6 +1,6 @@
 # Review Tracker — active branch `arena/137e2d3e-c-games` (from `a18906d8`)
 
-Updated: 2026-12-14 22:35Z — branch at `2908d465` (693 AI intent baseline, PR #908)
+Updated: 2026-12-14 22:45Z — branch at `30238caa` (shared AI intent portable C, PR #908)
 
 ## PRs needing review / merge
 
@@ -51,6 +51,9 @@ Parent #690 #278 — pipeline documented via #888
 - [ ] Tests green + new fixtures — `difficulty_tier_tests` 171 lines `661e0b37` green, new intent fixtures TBD
 - [ ] Before/after videos linked — before at `2f4b5832`, after pending `ab=1` capture
 - [ ] Core intent headless + #777 contracts — `#782` portable intent layer pending
+
+### #693 AI & team flow — portable intent shipped
+- **Shared intent layer:** `shared/sports_core/ai_intent.h/.c` `AI_INTENT_VERSION 1` `AiIntentKind` `SHAPE/CONTEST/SHORT/OUTLET/LEAD/COVER/MARK` + `AiRole` `FORWARD/MID/BACK/RUCK/KEEPER` + `AiIntentConfig` quota 2 weights 0.30/0.35/0.25/0.10 + `ai_score_intents`/`ai_select_best`/`ai_team_intents` pure C, headless `ai_intent_tests.c` 5 tests pass (default, role forward→lead vs back→cover, quota ≤2, determinism, invalid guards).
 
 ### Other epic children (still OPEN)
 - #694 Ball fidelity — oval/round geometry, spin/flight — OPEN
