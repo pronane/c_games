@@ -1,14 +1,23 @@
 #include "ai_adapter.h"
 #include "../../shared/sports_core/ai_intent.h"
+#include "../../shared/gaa/gaa_common.h"
 #include <string.h>
 #include <math.h>
+
+#ifndef GAME_PITCH_LENGTH
+#define GAME_PITCH_LENGTH 140.0f
+#define GAME_PITCH_WIDTH 85.0f
+#endif
+#ifndef GAME_TEAM_SIZE
+#define GAME_TEAM_SIZE 15
+#endif
 
 static AiRole ga_role_for_player(int team, int idx) {
     (void)team;
     if (idx == 0) return AI_ROLE_KEEPER;
-    if (idx >= 1 && idx <= 3) return AI_ROLE_FORWARD;
-    if (idx >= 12) return AI_ROLE_BACK;
-    if (idx == 4 || idx == 5) return AI_ROLE_RUCK;
+    if (idx >= 1 && idx <= 3) return AI_ROLE_FORWARD; /* full forwards inside 50 */
+    if (idx >= 12) return AI_ROLE_BACK;                /* full backs */
+    if (idx == 4 || idx == 5) return AI_ROLE_RUCK;     /* midfield ruck */
     return AI_ROLE_MID;
 }
 
@@ -23,6 +32,39 @@ static int ga_game_ai_from_intent(AiIntentKind k) {
     case AI_INTENT_SHAPE: return GAME_AI_FORMATION;
     default: return GAME_AI_NONE;
     }
+}
+
+/* Local 3v3 guard — mirrors game_can_cross_half but without needing static access.
+ * Only indices 1-3 (full-backs) and 12+ (full-forwards) are clamped by the law. */
+static int ga_can_cross_half(const GameState *game, int team, int player, float target_x) {
+    float half = GAME_PITCH_LENGTH * 0.5f;
+    int i, count = 0;
+    if (!game || !game->enforce_three_v_three) return 1;
+    if (player >= 1 && player <= 3) {
+        if (team == 0 ? target_x < half - 4.0f : target_x > half + 4.0f) return 1;
+        for (i = 1; i < GAME_TEAM_SIZE; i++) {
+            if (i == player || game->players[team][i].off) continue;
+            if (team == 0 ? game->players[team][i].x < half - 1.0f
+                          : game->players[team][i].x > half + 1.0f) count++;
+        }
+        return count >= 3;
+    }
+    if (player >= 12) {
+        if (team == 0 ? target_x > half + 4.0f : target_x < half - 4.0f) return 1;
+        for (i = 1; i < GAME_TEAM_SIZE; i++) {
+            if (i == player || game->players[team][i].off) continue;
+            if (team == 0 ? game->players[team][i].x > half + 1.0f
+                          : game->players[team][i].x < half - 1.0f) count++;
+        }
+        return count >= 3;
+    }
+    return 1;
+}
+
+static float clampf_(float v, float lo, float hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
 }
 
 int ga_ai_update_shared(GameState *game, float delta_time) {
@@ -48,7 +90,7 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
             all[n].pos.x = p->x;
             all[n].pos.z = p->z;
             all[n].role = ga_role_for_player(team, idx);
-            all[n].stamina01 = 1.0f;
+            all[n].stamina01 = clampf_(p->stamina, 0.0f, 1.0f);
             all[n].onField = 1;
             n++;
         }
@@ -69,29 +111,81 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
             if (p->off) continue;
             if (flat >= n) break;
             AiIntentKind kind = intents[flat].kind;
-            int gameIntent = ga_game_ai_from_intent(kind);
+
+            /* Respect legacy close/deep assignments (ai_support path) — do not overwrite tactical support lanes.
+             * Adapter only fills SHAPE/COVER/MARK and any unassigned support where legacy left NONE.
+             * This allows tactical_ai && ai_support coexistence without thrashing. */
+            if (p->ai_intent == GAME_AI_SUPPORT_CLOSE || p->ai_intent == GAME_AI_SUPPORT_DEEP) {
+                flat++;
+                continue;
+            }
+
+            /* Only drive off-ball shape/cover/mark (and outlet/lead when tactical wants them).
+             * Contest is handled by chaser/press logic; do not reassign here to avoid pack. */
             if (kind == AI_INTENT_SHORT || kind == AI_INTENT_OUTLET || kind == AI_INTENT_LEAD
                 || kind == AI_INTENT_COVER || kind == AI_INTENT_SHAPE || kind == AI_INTENT_MARK) {
-                /* preserve legacy support when ai_support drove it (see core_tests) */
-                if (p->ai_intent == GAME_AI_SUPPORT_CLOSE || p->ai_intent == GAME_AI_SUPPORT_DEEP) {
-                    flat++;
-                    continue;
-                }
+
                 float tx = intents[flat].target.x;
                 float tz = intents[flat].target.z;
+
+                /* Formation-biased refinement: blend naive shared target with real GAA shape
+                 * so the portable layer respects sport-specific zones and spreads play.
+                 * - SHAPE: use true formation home + ball drift (as update_formation does)
+                 * - COVER/MARK: goalside offset already sensible; keep but nudge to formation corridor
+                 * - LEAD/OUTLET/SHORT: pull toward formation width to avoid central clustering */
+                float fx, fz;
+                gaa_team_formation(team, idx, &fx, &fz);
+                int possession = game->ball_team >= 0 ? game->ball_team : game->last_touch_team;
+                float dir = team == 0 ? 1.0f : -1.0f;
+                if (kind == AI_INTENT_SHAPE) {
+                    tx = fx + (game->ball.x - GAME_PITCH_LENGTH * 0.5f) * 0.35f
+                         + (possession == team ? 7.0f : -4.0f) * dir;
+                    tz = fz + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.25f;
+                } else if (kind == AI_INTENT_LEAD) {
+                    /* lead into space: push toward attacking goal along formation width */
+                    float attackGoal = team == 0 ? GAME_PITCH_LENGTH : 0.0f;
+                    float forwardX = clampf_(fx + dir * 18.0f, 10.0f, GAME_PITCH_LENGTH - 10.0f);
+                    /* bias x toward goal, keep z from formation seam */
+                    tx = tx * 0.45f + forwardX * 0.35f + (attackGoal + fx) * 0.10f;
+                    tz = tz * 0.55f + fz * 0.45f;
+                } else if (kind == AI_INTENT_OUTLET || kind == AI_INTENT_SHORT) {
+                    tz = tz * 0.60f + fz * 0.40f;
+                } else if (kind == AI_INTENT_COVER || kind == AI_INTENT_MARK) {
+                    tz = tz * 0.80f + fz * 0.20f;
+                }
+
+                /* Enforce 3v3: never command a forward/back across half unless cover allows it */
+                if (!ga_can_cross_half(game, team, idx, tx)) {
+                    /* Redirect to formation-safe x on correct side of half */
+                    float half = GAME_PITCH_LENGTH * 0.5f;
+                    if (idx >= 1 && idx <= 3) {
+                        tx = team == 0 ? half - 5.0f : half + 5.0f;
+                    } else if (idx >= 12) {
+                        tx = team == 0 ? half + 5.0f : half - 5.0f;
+                    }
+                }
+
+                /* Clamp to pitch and apply same per-role x-clamps as ai_move_to */
+                if (idx >= 1 && idx <= 3) tx = team == 0 ? fminf(tx, 66.0f) : fmaxf(tx, 74.0f);
+                if (idx >= 12) tx = team == 0 ? fmaxf(tx, 74.0f) : fminf(tx, 66.0f);
+                tx = clampf_(tx, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+                tz = clampf_(tz, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+
                 float dx = tx - p->x, dz = tz - p->z;
                 float d = sqrtf(dx*dx + dz*dz);
                 if (d > 0.8f) {
                     float speed = d > 5.0f ? 8.2f : 5.8f;
+                    /* fatigue: low stamina jogs */
+                    if (p->stamina < 0.40f) speed *= 0.82f + 0.18f * (p->stamina / 0.40f);
                     float step = fminf(speed * delta_time, d);
                     p->facing_x = dx / d; p->facing_z = dz / d;
                     p->x += p->facing_x * step;
                     p->z += p->facing_z * step;
-                    p->movement = fminf(step / (8.2f * delta_time), 1.0f);
+                    p->movement = clampf_(step / (8.2f * delta_time), 0.0f, 1.0f);
                 } else {
                     p->movement *= 0.5f;
                 }
-                p->ai_intent = gameIntent;
+                p->ai_intent = ga_game_ai_from_intent(kind);
                 assigned++;
             }
             flat++;
