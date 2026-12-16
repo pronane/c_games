@@ -67,10 +67,28 @@ decision by construction.
 - Cross-platform (Windows/Shield) inference runs and Shield frame times —
   owner hardware.
 
-## Runtime integration (planned, per-sport PRs)
+## Runtime integration
 
 `ai_score_intents_ex` / `ai_team_intents_ex` are drop-in supersets of the
 legacy entry points; default registration is NULL/RULE so existing call sites
-keep exact behaviour. Per-sport PRs add `--ai-mode rule|learned|hybrid` +
-`--ai-model <path>` (and the Aussie TS equivalent), missing/refused model →
-warning + rule fallback, exactly as the motion matcher integration.
+keep exact behaviour. **Gaelic Football is integrated** (`ai_adapter.c` routes
+`ga_ai_update_shared` through `ai_team_intents_ex`; `--ai-mode rule|learned|hybrid`
++ `--ai-model <path>`, missing/refused model warns and falls back to rule).
+Hurling and Aussie Rules follow in their own PRs.
+
+### Determinism semantics (per-sport pins)
+
+Unlike the motion matcher, the tactical scorer feeds the sim
+(`game.c` runs the adapter when `game->tactical_ai` is set), so its decisions
+legitimately change sim state. What is pinned per sport (Gaelic:
+`tests/ai_sim_tests.c`, in `make test`):
+
+1. **same-mode run-to-run identity** — seeded 600-tick streams give identical
+   per-tick `game_state_hash` values in rule mode and in learned/hybrid with
+   the real model loaded;
+2. **NULL-model mode-flip identity** — with no model every mode is exactly
+   rule, so flipping modes every tick cannot change any hash;
+3. learned vs rule may diverge (that is the scorer's purpose) — divergence is
+   neither asserted nor treated as an error.
+
+Cross-platform (Windows/Shield) hash identity remains an owner-hardware leg.

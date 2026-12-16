@@ -4,6 +4,15 @@
 #include <string.h>
 #include <math.h>
 
+static const AiMlModel *gaAiModel;
+static AiMlMode gaAiMode = AI_ML_MODE_RULE;
+
+void ga_ai_matcher(const AiMlModel *model, AiMlMode mode)
+{
+    gaAiModel = model;
+    gaAiMode = mode;
+}
+
 #ifndef GAME_PITCH_LENGTH
 #define GAME_PITCH_LENGTH 140.0f
 #define GAME_PITCH_WIDTH 85.0f
@@ -101,7 +110,7 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
     ball.pos.z = game->ball.z;
     ball.teamInPossession = game->ball_team;
 
-    int onField = ai_team_intents(&cfg, all, n, &ball, intents, diag);
+    int onField = ai_team_intents_ex(gaAiModel, gaAiMode, &cfg, all, n, &ball, intents, diag);
     if (onField <= 0) return 0;
 
     int flat = 0;
