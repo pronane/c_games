@@ -77,7 +77,17 @@ keep exact behaviour. **Gaelic Football is integrated** (`ai_adapter.c` routes
 **Hurling is integrated** (`src/ai_bridge.{h,c}`; the scorer ranks support-run
 candidates and picks the run type in learned/hybrid mode — Hurling's legacy
 tactical AI is bespoke heuristics, so RULE mode (default) never consults the
-scorer and stays bit-identical; same flags). Aussie Rules follows.
+scorer and stays bit-identical; same flags). **Aussie Rules is integrated**
+(`aussies_rules_3d/src/sim/ai_intent_ml.ts` — a TypeScript port of this exact
+quantised arithmetic, no external ML runtime; it ranks kick-target candidates
+by support suitability (max uSHORT/uLEAD) in learned/hybrid mode through
+`bestKickTarget`, rule mode default bit-identical).
+
+**Cross-language parity:** `tests/ai_golden_gen.c` dumps (features → utilities)
+from the C reference; the TS port is pinned against
+`aussies_rules_3d/tests/data/ai_golden.json` (64 seeded states): learned
+inference is bit-exact, the rule-path float32 emulation matches within 1e-6,
+and the hybrid margin gate matches the fixture exactly.
 
 ### Determinism semantics (per-sport pins)
 
