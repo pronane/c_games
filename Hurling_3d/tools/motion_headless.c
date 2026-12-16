@@ -352,6 +352,38 @@ static int load_hurler_model(const char *path)
 }
 
 /* Verify poseBonePosition/poseBoneRotation do NOT double-apply parent transforms on model-space poses. */
+/* The sliotar must sit on the hand, not inside the hand bone. */
+static int validate_sliotar_in_hand(void)
+{
+    AnimState *s = &as[9];
+    ModelAnimation *idle = animFor(C_IDLE);
+    Vector3 hand, ball;
+    float gap;
+    if (!idle || boneHandL < 0 || boneSpine < 0) return 0;
+    game_init(&game);
+    game.ball_team = 0;
+    game.ball_player = 9;
+    game.ball_on_hurley = 0;
+    game.players[0][9].x = 40.0f;
+    game.players[0][9].z = 30.0f;
+    game.players[0][9].facing_x = 0.0f;
+    game.players[0][9].facing_z = 1.0f;
+    game.players[0][9].action = GAME_ACT_NONE;
+    memset(s, 0, sizeof *s);
+    memcpy(s->pose, ANIM_POSES(*idle)[0], (size_t)model.boneCount * sizeof(Transform));
+    s->poseValid = 1;
+    s->yawInit = 1;
+    s->speed = 0.0f;
+    cradleBall(s, C_IDLE);
+    if (!s->cradleValid) return 0;
+    hand = s->pose[boneHandL].translation;
+    ball = s->cradleCenter;
+    gap = Vector3Distance(hand, ball) - BALL_R;
+    printf("sliotar_in_hand hand_gap=%.4f\n", gap);
+    if (gap < ballClear - GRIP_CONTACT_TOLERANCE_M) return 0;
+    return 1;
+}
+
 static int validate_pose_bone_space(void)
 {
     AnimState s;
@@ -914,7 +946,8 @@ int main(int argc, char **argv)
         !validate_plant_envelope() ||
         !validate_hip_inertial() ||
         !validate_hurley_contact() ||
-        !validate_paired_contact()) {
+        !validate_paired_contact() ||
+        !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;
     }
