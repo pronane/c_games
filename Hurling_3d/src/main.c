@@ -15,6 +15,7 @@
 #include "set_piece.h"
 #include "period_break.h"
 #include "motion_bridge.h"
+#include "ai_bridge.h"
 #include "release_visual.h"
 #include "capture_harness.h"
 #include "netplay.h"
@@ -57,6 +58,11 @@ static ALMModel matchModel;
 static int matchModelLoaded = 0;
 static AMMatchMode matchMode = AM_MATCH_DATABASE;
 static const char *matchModelPath = NULL;
+/* #831 shared learned tactical scorer (default rule = legacy behaviour). */
+static AiMlModel aiModel;
+static int aiModelLoaded = 0;
+static AiMlMode aiMode = AI_ML_MODE_RULE;
+static const char *aiModelPath = NULL;
 static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
@@ -5698,6 +5704,14 @@ int main(int argc, char **argv)
             else { fprintf(stderr, "--match-mode: unknown mode '%s' (database|learned|hybrid)\n", m); return 2; }
         }
         else if (strcmp(argv[i], "--match-model") == 0 && i + 1 < argc) matchModelPath = argv[++i];
+        else if (strcmp(argv[i], "--ai-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "rule")) aiMode = AI_ML_MODE_RULE;
+            else if (!strcmp(m, "learned")) aiMode = AI_ML_MODE_LEARNED;
+            else if (!strcmp(m, "hybrid")) aiMode = AI_ML_MODE_HYBRID;
+            else { fprintf(stderr, "--ai-mode: unknown mode '%s' (rule|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--ai-model") == 0 && i + 1 < argc) aiModelPath = argv[++i];
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
@@ -5852,6 +5866,22 @@ int main(int argc, char **argv)
                              mp, modeNames[matchMode]);
             }
             hurling_motion_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+            /* #831: shared learned tactical scorer. Default RULE keeps legacy
+             * heuristics; learned/hybrid load the model and fall back to rule. */
+            {
+                const char *ap = aiModelPath ? aiModelPath : "../shared/sports_core/models/tactical_v1.aai";
+                static const char *const aiModeNames[3] = { "rule", "learned", "hybrid" };
+                if (aiMode != AI_ML_MODE_RULE) {
+                    aiModelLoaded = ai_ml_load(ap, &aiModel);
+                    if (!aiModelLoaded)
+                        TraceLog(LOG_WARNING, "GAME: AI model missing/refused (%s); %s tactical AI falls back to rule",
+                                 ap, aiModeNames[aiMode]);
+                }
+                hurling_ai_matcher(aiModelLoaded ? &aiModel : NULL, aiMode);
+                if (aiMode != AI_ML_MODE_RULE)
+                    TraceLog(LOG_INFO, "GAME: tactical AI mode %s%s", aiModeNames[aiMode],
+                             aiModelLoaded ? "" : " (rule fallback)");
+            }
             if (matchMode != AM_MATCH_DATABASE)
                 TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
                          matchModelLoaded ? "" : " (database fallback)");

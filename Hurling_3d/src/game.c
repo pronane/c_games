@@ -1,4 +1,5 @@
 #include "game.h"
+#include "ai_bridge.h"
 #include "gaa_common.h"
 #include "gaa_kernel.h"
 #include "gaa_netplay.h"
@@ -1698,16 +1699,45 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
         float dir = goal_x_of(att) > GAME_PITCH_LENGTH * 0.5f ? 1.0f : -1.0f;
         for (k = 0; k < 2; k++) {
             int best = -1; float bd = 34.0f * 34.0f;
-            for (player = 1; player < GAME_TEAM_SIZE; player++) {
-                float d;
-                if (!ai_free(game, att, player, chasers)) continue;
-                d = distance_squared(game->players[att][player].x, game->players[att][player].z, c->x, c->z);
-                if (d < bd) { bd = d; best = player; }
+            if (hurling_ai_active()) {
+                /* #831: scorer-ranked support selection (learned/hybrid only;
+                 * rule mode keeps the legacy nearest-distance heuristics). */
+                float bestSuit = -1.0f;
+                for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                    AiIntent intents[AI_INTENT_COUNT];
+                    float suit;
+                    if (!ai_free(game, att, player, chasers)) continue;
+                    if (hurling_ai_score(game, att, player, intents) <= 0) continue;
+                    suit = intents[AI_INTENT_SHORT].utility;
+                    if (intents[AI_INTENT_OUTLET].utility > suit) suit = intents[AI_INTENT_OUTLET].utility;
+                    if (intents[AI_INTENT_LEAD].utility > suit) suit = intents[AI_INTENT_LEAD].utility;
+                    if (suit > bestSuit) { bestSuit = suit; best = player; }
+                }
+            } else {
+                for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                    float d;
+                    if (!ai_free(game, att, player, chasers)) continue;
+                    d = distance_squared(game->players[att][player].x, game->players[att][player].z, c->x, c->z);
+                    if (d < bd) { bd = d; best = player; }
+                }
             }
             if (best < 0) break;
             ai_handled[att][best] = 1;
-            if (k == 0) ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
-            else        ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+            if (hurling_ai_active()) {
+                /* run type from the scorer's best support intent */
+                AiIntent intents[AI_INTENT_COUNT];
+                int close = 1;
+                if (hurling_ai_score(game, att, best, intents) > 0) {
+                    float u = intents[AI_INTENT_SHORT].utility;
+                    if (intents[AI_INTENT_OUTLET].utility > u || intents[AI_INTENT_LEAD].utility > u) close = 0;
+                }
+                if (close) ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+                else       ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+            } else if (k == 0) {
+                ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+            } else {
+                ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+            }
         }
     }
     /* marking: backs (1-6) of the defending team pick up the nearest attacker goal-side */
