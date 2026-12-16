@@ -181,6 +181,45 @@ def main(argv=None):
         check("match-flow", "team shape and recovery telemetry present", "valid" if shapes_valid else "missing/invalid",
               shapes_valid, "home/away shape and defensive home deviation on every sample")
 
+    # The recording is the visual companion to the full-duration deterministic
+    # scenario. Require the same football passage in the event ledger and verify
+    # that play continues long enough afterwards to measure defensive recovery.
+    flow_targets = T.get("match_flow", {})
+    required_sequence = flow_targets.get("required_event_sequence", [])
+    event_kinds = [e.get("kind") for e in event_timeline] if isinstance(event_timeline, list) else []
+    cursor, outcome_event = 0, None
+    sequence_ok = True
+    for group in required_sequence:
+        alternatives = group.split("|")
+        found = next((i for i in range(cursor, len(event_kinds)) if event_kinds[i] in alternatives), None)
+        if found is None:
+            sequence_ok = False
+            break
+        cursor = found + 1
+        outcome_event = event_timeline[found]
+    check("match-flow", "continuous football event sequence",
+          " → ".join(required_sequence) if sequence_ok else "sequence incomplete",
+          sequence_ok, "ordered event subsequence from the same recorded match")
+
+    if sequence_ok and outcome_event and isinstance(match_timeline, list):
+        after = [s for s in match_timeline if s.get("clock", -1) > outcome_event.get("clock", float("inf"))]
+        min_after = flow_targets.get("min_samples_after_outcome", 4)
+        enough_after = len(after) >= min_after
+        check("match-flow", "continued play after shot outcome", str(len(after)),
+              enough_after, ">= %d timeline samples after save/goal" % min_after)
+        if enough_after:
+            window = min(4, len(after))
+            first_recovery = sum(s["defensiveHomeDeviationM"] for s in after[:window]) / window
+            last_recovery = sum(s["defensiveHomeDeviationM"] for s in after[-window:]) / window
+            max_increase = flow_targets.get("max_recovery_deviation_increase_m", 2.0)
+            recovery_ok = last_recovery <= first_recovery + max_increase
+            check("match-flow", "defensive shape recovery trend",
+                  "%.2f m → %.2f m" % (first_recovery, last_recovery),
+                  recovery_ok, "final window no more than %.1f m worse" % max_increase)
+    else:
+        check("match-flow", "continued play and recovery after shot outcome", "not measurable",
+              False, "ordered sequence plus post-outcome telemetry")
+
     scenario = rep.get("scenario")
     scenario_ok = isinstance(scenario, dict) and scenario.get("teamSize") == 11 and bool(scenario.get("seed"))
     check("match-flow", "deterministic scenario metadata", "present" if scenario_ok else "missing/invalid",
