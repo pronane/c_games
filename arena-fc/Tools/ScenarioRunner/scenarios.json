@@ -62,7 +62,8 @@
       ],
       "minimumPasses": 1,
       "minimumPossessionAcquisitions": 1,
-      "minimumSuccessfulReceives": 1
+      "minimumSuccessfulReceives": 1,
+      "minimumReceiveQuality": 0.1
     },
     {
       "name": "matchcore-shot",
