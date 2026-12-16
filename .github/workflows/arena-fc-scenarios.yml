@@ -4,8 +4,13 @@ on:
   pull_request:
     paths:
       - "arena-fc/Scripts/Core/**"
+      - "arena-fc/Scripts/Godot/GameplayReport.cs"
+      - "arena-fc/Tests/**"
       - "arena-fc/Tools/ScenarioRunner/**"
+      - "arena-fc/Tools/check_recording.py"
+      - "arena-fc/Tools/recording_targets.json"
       - ".github/workflows/arena-fc-scenarios.yml"
+      - ".github/workflows/arena-fc-quality.yml"
   push:
     branches: [main, "arena-fc/**"]
     paths:
