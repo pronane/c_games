@@ -261,12 +261,13 @@ def clips():
         (1, {**stance()})], True))
     C["jog"] = dict(dur=0.86, loop=True, keys=run_cycle(0.35, True))
     C["sprint"] = dict(dur=0.62, loop=True, keys=run_cycle(1.0, True))
-    # solo run: hurley held out front with the sliotar balanced on the bas (game attaches the ball to 'hurley')
+    # Hurling solo: one hand steers the hurley with the sliotar balanced on the bas;
+    # the free arm counter-swings for balance (the game attaches the ball to 'hurley').
     def solo(ph, t):
         p = run_cycle(0.55, True)(ph, t); a = ph * 2 * math.pi
         p["R_arm"] = (-62, -8, 6 + 3 * math.sin(a * 2)); p["R_fore"] = (-35, 0, 0); p["R_hand"] = (-18 + 4 * math.sin(a * 2), 0, 0)
         return p
-    C["solo_run"] = dict(dur=0.74, loop=True, ik=True, keys=solo)
+    C["solo_run"] = dict(dur=0.74, loop=True, keys=solo)
     # overhead strike (a "pull"): ball released from the left hand/bas, hurley winds back over the shoulder then drives through
     wind = P(T=(0, -0.05, -0.04), hips=(0, -25, 0), spine=(-8, -35, 0), chest=(-6, -30, 0), neck=(-4, 12, 0), head=(0, 18, 0),
              L_thigh=(18, 0, 4), R_thigh=(-34, 0, -3), L_shin=(38, 0, 0), R_shin=(22, 0, 0),
@@ -397,14 +398,26 @@ def write_hurler(path, colors, clip_data):
     g.write(path, doc); return len(mesh.v), len(mesh.i) // 3
 
 def write_sliotar(path):
-    g = Glb(); r = 0.0365; V = []; N = []; C = []; I = []; rings, segs = 12, 18
+    g = Glb(); r = 0.0365; V = []; N = []; C = []; I = []; rings, segs = 32, 48
     for i in range(rings + 1):
         ph = math.pi * i / rings
         for k in range(segs):
-            th = 2 * math.pi * k / segs; n = (math.sin(ph) * math.cos(th), math.cos(ph), math.sin(ph) * math.sin(th))
-            V.append([n[0] * r, n[1] * r, n[2] * r]); N.append(n)
-            seam = abs(n[1]) < 0.09
-            C.append([0.93, 0.92, 0.86, 1] if not seam else [0.35, 0.22, 0.12, 1])
+            th = 2 * math.pi * k / segs
+            n = (math.sin(ph) * math.cos(th), math.cos(ph), math.sin(ph) * math.sin(th))
+            seam_dist = abs(n[1])
+            raised = 0.0012 * max(0.0, 1.0 - seam_dist / 0.075)
+            radius = r + raised
+            V.append([n[0] * radius, n[1] * radius, n[2] * radius]); N.append(n)
+            # Fine deterministic leather grain with a double stitched raised equatorial seam.
+            stitch_phase = (k * 7 + i * 3) % 9
+            if seam_dist < 0.024:
+                color = (0.30, 0.18, 0.10) if stitch_phase < 6 else (0.52, 0.38, 0.25)
+            elif seam_dist < 0.075 and stitch_phase < 3:
+                color = (0.68, 0.53, 0.37)
+            else:
+                grain = 0.012 * math.sin(k * 2.7 + i * 1.9)
+                color = (0.93 + grain, 0.92 + grain, 0.86 + grain)
+            C.append([color[0], color[1], color[2], 1])
     for i in range(rings):
         for k in range(segs):
             a = i * segs + k; b = i * segs + (k + 1) % segs; c = a + segs; d = b + segs; I += [a, c, b, b, c, d]

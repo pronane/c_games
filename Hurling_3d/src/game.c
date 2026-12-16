@@ -190,6 +190,8 @@ static void reset_ball(GameState *game, int team, int player)
     game->ball.velocity_z = 0.0f;
     game->ball.velocity_y = 0.0f;
     game->ball.curve = 0.0f;
+    game->ball.spin_angle = 0.0f;
+    game->ball.spin_rate = 0.0f;
     game->ball.in_flight = 0;
     game->pickup_delay = 0.0f;
     game->cpu_possession_time = 0.0f;
@@ -563,6 +565,9 @@ static void perform_release(GameState *game, int team, int index)
     game->ball.velocity_z = player->release_dz * player->release_speed;
     game->ball.velocity_y = player->release_lift;
     game->ball.curve = clampf(player->release_curve, -1.0f, 1.0f);
+    /* Rotation is deterministic simulation state, tied to strike speed and swerve. */
+    game->ball.spin_rate = clampf(player->release_speed * 2.8f +
+                                  game->ball.curve * 5.0f, -120.0f, 120.0f);
     game->ball.in_flight = 1;
     game->pickup_delay = 0.2f;
     game->last_release_team = team;
@@ -769,6 +774,8 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     game->ball.height = restart_type == GAME_RESTART_PENALTY ? GAME_BALL_REST : 1.05f;
     game->ball.velocity_x = game->ball.velocity_z = game->ball.velocity_y = 0.0f;
     game->ball.curve = 0.0f;
+    game->ball.spin_angle = 0.0f;
+    game->ball.spin_rate = 0.0f;
     game->ball.in_flight = 0;
     game->pickup_delay = 0.0f;
     game->pickup_team = game->pickup_player = -1;
@@ -2550,6 +2557,7 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
             game->ball.velocity_z = 0.0f;
             game->ball.velocity_y = 0.0f;
             game->ball.curve = 0.0f;
+            game->ball.spin_rate = 0.0f;
             game->last_touch_team = team;
             game->steps_carried = 0;
             game->step_time = 0.0f;
@@ -2564,11 +2572,17 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
 
     if (game->ball_team >= 0 && game->ball_player >= 0) {
         GamePlayer *carrier = &game->players[game->ball_team][game->ball_player];
+        game->ball.spin_rate = 0.0f;
         game->ball.x = carrier->x;
         game->ball.z = carrier->z;
         game->ball.height = 1.05f;
         return;
     }
+
+    game->ball.spin_angle = fmodf(game->ball.spin_angle +
+                                   game->ball.spin_rate * delta_time,
+                                   6.28318530718f);
+    game->ball.spin_rate *= expf(-0.35f * delta_time);
 
     if (game->use_shared_contracts) {
         sports_sim_step_ball_flight(delta_time, GAME_BALL_GRAVITY, GAME_BALL_REST,
@@ -3704,6 +3718,8 @@ uint32_t game_state_hash(const GameState *game)
     h = gaa_fnv_f32(h, game->ball.velocity_x);
     h = gaa_fnv_f32(h, game->ball.velocity_z);
     h = gaa_fnv_f32(h, game->ball.velocity_y);
+    h = gaa_fnv_f32(h, game->ball.spin_angle);
+    h = gaa_fnv_f32(h, game->ball.spin_rate);
     h = gaa_fnv_i32(h, game->ball.in_flight);
     for (t = 0; t < 2; t++) {
         for (i = 0; i < GAME_TEAM_SIZE; i++) {

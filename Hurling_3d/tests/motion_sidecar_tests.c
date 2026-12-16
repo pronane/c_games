@@ -34,7 +34,7 @@ static const struct {
     { "solo",        "solo_run",         0.00f, 0.74f, 1.00f, 0 },
     { "pickup",      "pickup_flick",     0.00f, 1.00f, 1.00f, 0 },
     { "tackle",      "block_hook",       0.00f, 0.80f, 1.00f, 0 },
-    { "dive",        "block_hook",       0.00f, 1.60f, 1.00f, 0 },
+    { "dive",        "block_hook",       0.00f, 1.56f, 1.00f, 0 },
     { "catch",       "catch_high",       0.00f, 1.10f, 1.00f, 0 },
     { "hook",        "block_hook",       0.00f, 0.80f, 1.00f, 3 },
     { "head_hit",    "hit_react",        0.00f, 0.70f, 1.00f, 4 },

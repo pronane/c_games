@@ -490,6 +490,51 @@ label.row {
   gap: 10px;
 }
 
+.club-profile-editor {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.club-profile-editor summary {
+  cursor: pointer;
+  color: #ffd23f;
+  font-weight: 700;
+}
+
+.club-profile-editor input[type='text'] {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #14202f;
+  color: #eaf2fb;
+  font: inherit;
+}
+
+.club-profile-editor input[type='color'] {
+  display: block;
+  width: 100%;
+  height: 38px;
+  margin-top: 6px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #14202f;
+}
+
+.club-profile-editor p {
+  min-height: 1em;
+  margin: 8px 0 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
 select {
   width: 100%;
   margin-top: 6px;

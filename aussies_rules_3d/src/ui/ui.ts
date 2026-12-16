@@ -11,19 +11,20 @@ export interface TeamColors {
   pattern: import('../render/guernsey').GuernseyPattern;
 }
 
+// Fictional clubs and generic guernsey palettes; no real club marks or identities.
 export const CLUBS: TeamColors[] = [
-  { name: 'Melbourne', primary: '#0b2545', secondary: '#e8eef5', pattern: 'hstripes' },
-  { name: 'Collingwood', primary: '#111111', secondary: '#f2f2f2', pattern: 'vstripes' },
-  { name: 'Richmond', primary: '#1a1a1a', secondary: '#ffd23f', pattern: 'vstripes' },
-  { name: 'Carlton', primary: '#12274e', secondary: '#f2f2f2', pattern: 'vstripes' },
-  { name: 'Geelong', primary: '#0b3d66', secondary: '#f2f2f2', pattern: 'hstripes' },
-  { name: 'Hawthorn', primary: '#4d2607', secondary: '#f2c53d', pattern: 'vstripes' },
-  { name: 'Sydney', primary: '#e03a3e', secondary: '#f2f2f2', pattern: 'sash' },
-  { name: 'West Coast', primary: '#0b3a73', secondary: '#f2c53d', pattern: 'hstripes' },
-  { name: 'Adelaide', primary: '#c8102e', secondary: '#111111', pattern: 'sash' },
-  { name: 'Brisbane', primary: '#7a1524', secondary: '#f2c53d', pattern: 'hstripes' },
-  { name: 'Fremantle', primary: '#2a1a4d', secondary: '#f2f2f2', pattern: 'vstripes' },
-  { name: 'Western Bulldogs', primary: '#12356b', secondary: '#e03a3e', pattern: 'hstripes' },
+  { name: 'North Harbour', primary: '#17324d', secondary: '#e9ecef', pattern: 'hstripes' },
+  { name: 'Ironbark City', primary: '#171717', secondary: '#f0f0ec', pattern: 'vstripes' },
+  { name: 'Redgum Rangers', primary: '#202020', secondary: '#e7ad36', pattern: 'vstripes' },
+  { name: 'Riverland', primary: '#18345c', secondary: '#f3f0e7', pattern: 'vstripes' },
+  { name: 'Bluewater', primary: '#10466b', secondary: '#e8edf0', pattern: 'hstripes' },
+  { name: 'Goldfields', primary: '#563411', secondary: '#eac44d', pattern: 'vstripes' },
+  { name: 'Southern Shore', primary: '#ba3440', secondary: '#f2efe9', pattern: 'sash' },
+  { name: 'Westhaven', primary: '#164878', secondary: '#e3b43f', pattern: 'hstripes' },
+  { name: 'Capital District', primary: '#a93240', secondary: '#222222', pattern: 'sash' },
+  { name: 'High Country', primary: '#702333', secondary: '#e7bd48', pattern: 'hstripes' },
+  { name: 'Nightfall', primary: '#332653', secondary: '#e6e4e9', pattern: 'vstripes' },
+  { name: 'Coastal Plains', primary: '#174477', secondary: '#d84448', pattern: 'hstripes' },
 ];
 
 export function $(id: string): HTMLElement {

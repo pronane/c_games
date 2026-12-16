@@ -1,0 +1,209 @@
+{
+ "actions": {
+  "kick": {
+   "clip": "kick_run",
+   "contact": "foot",
+   "contact_bone": "foot_r",
+   "contact_frame": 20,
+   "contact_time_s": 0.57,
+   "end_s": 1.15,
+   "rate": 1.12,
+   "start_s": 0.1
+  }
+ },
+ "ball": {
+  "clearance_m": 0.012,
+  "radius_m": 0.11
+ },
+ "clips": {
+  "idle": {
+   "duration_s": 1.0,
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      29
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      29
+     ]
+    ]
+   },
+   "fps": 30,
+   "frames": 60
+  },
+  "kick_run": {
+   "duration_s": 1.15,
+   "events": {
+    "foot_speed_peak": {
+     "bone": "foot_r",
+     "frame": 20,
+     "time_s": 0.57
+    }
+   },
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      10
+     ]
+    ]
+   },
+   "fps": 35,
+   "frames": 40
+  }
+ },
+ "content_sha256": "071a7f1cd735dd61643fe5edcdb6c140addae5c128a2c698bc256790118b21d2",
+ "provenance": {
+  "profile": "aussie",
+  "source_glb": "aussie_player.glb",
+  "source_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "tool": "forge.py motion-sidecar/1"
+ },
+ "rig": {
+  "fingers_indexes": {
+   "left": {
+    "index": {
+     "distal": 42,
+     "middle": 32,
+     "proximal": 22
+    },
+    "middle": {
+     "distal": 43,
+     "middle": 33,
+     "proximal": 23
+    },
+    "pinky": {
+     "distal": 44,
+     "middle": 34,
+     "proximal": 24
+    },
+    "ring": {
+     "distal": 45,
+     "middle": 35,
+     "proximal": 25
+    },
+    "thumb": {
+     "distal": 46,
+     "middle": 36,
+     "proximal": 26
+    }
+   },
+   "right": {
+    "index": {
+     "distal": 47,
+     "middle": 37,
+     "proximal": 27
+    },
+    "middle": {
+     "distal": 48,
+     "middle": 38,
+     "proximal": 28
+    },
+    "pinky": {
+     "distal": 49,
+     "middle": 39,
+     "proximal": 29
+    },
+    "ring": {
+     "distal": 50,
+     "middle": 40,
+     "proximal": 30
+    },
+    "thumb": {
+     "distal": 51,
+     "middle": 41,
+     "proximal": 31
+    }
+   }
+  },
+  "fingers_named": {
+   "left": {
+    "fingers": {
+     "index": {
+      "distal": "index_03_l",
+      "middle": "index_02_l",
+      "proximal": "index_01_l"
+     },
+     "middle": {
+      "distal": "middle_03_l",
+      "middle": "middle_02_l",
+      "proximal": "middle_01_l"
+     },
+     "pinky": {
+      "distal": "pinky_03_l",
+      "middle": "pinky_02_l",
+      "proximal": "pinky_01_l"
+     },
+     "ring": {
+      "distal": "ring_03_l",
+      "middle": "ring_02_l",
+      "proximal": "ring_01_l"
+     },
+     "thumb": {
+      "distal": "thumb_03_l",
+      "middle": "thumb_02_l",
+      "proximal": "thumb_01_l"
+     }
+    },
+    "hand": "hand_l",
+    "palm": "ball_l"
+   },
+   "right": {
+    "fingers": {
+     "index": {
+      "distal": "index_03_r",
+      "middle": "index_02_r",
+      "proximal": "index_01_r"
+     },
+     "middle": {
+      "distal": "middle_03_r",
+      "middle": "middle_02_r",
+      "proximal": "middle_01_r"
+     },
+     "pinky": {
+      "distal": "pinky_03_r",
+      "middle": "pinky_02_r",
+      "proximal": "pinky_01_r"
+     },
+     "ring": {
+      "distal": "ring_03_r",
+      "middle": "ring_02_r",
+      "proximal": "ring_01_r"
+     },
+     "thumb": {
+      "distal": "thumb_03_r",
+      "middle": "thumb_02_r",
+      "proximal": "thumb_01_r"
+     }
+    },
+    "hand": "hand_r",
+    "palm": "ball_r"
+   }
+  },
+  "joints": 52,
+  "tracked": {
+   "foot_l": 8,
+   "foot_r": 9,
+   "hand_l": 20,
+   "hand_r": 21,
+   "head": 12,
+   "pelvis": 0
+  }
+ },
+ "schema": "sforge.motion_sidecar/1",
+ "sockets": [
+  {
+   "bone": "hand_l",
+   "name": "oval_ball_carry"
+  }
+ ],
+ "stride_limit": {
+  "scale_max": 1.75,
+  "speed_min_mps": 1.0,
+  "speed_ref_mps": 6.0
+ }
+}

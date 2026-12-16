@@ -64,7 +64,7 @@ ACTION_SEED_HURLING = {
     "solo":        {"clip": "solo_run",       "start_s": 0.00, "end_s": 0.74, "rate": 1.00, "contact": "none"},
     "pickup":      {"clip": "pickup_flick",   "start_s": 0.00, "end_s": 1.00, "rate": 1.00, "contact": "none"},
     "tackle":      {"clip": "block_hook",     "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "none"},
-    "dive":        {"clip": "block_hook",     "start_s": 0.00, "end_s": 1.60, "rate": 1.00, "contact": "none"},
+    "dive":        {"clip": "block_hook",     "start_s": 0.00, "end_s": 1.56, "rate": 1.00, "contact": "none"},
     "catch":       {"clip": "catch_high",     "start_s": 0.00, "end_s": 1.10, "rate": 1.00, "contact": "none"},
     "hook":        {"clip": "block_hook",     "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "hand_reach"},
     "head_hit":    {"clip": "hit_react",      "start_s": 0.00, "end_s": 0.70, "rate": 1.00, "contact": "head_reach"},
