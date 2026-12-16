@@ -247,6 +247,103 @@
         "Tackle",
         "Foul"
       ]
+    },
+    {
+      "name": "matchcore-throw-in-restart",
+      "seed": 20261227,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "ThrowIn",
+        "controlledPlayer": 1
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-corner-restart",
+      "seed": 20261228,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "Corner",
+        "controlledPlayer": 1
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "lob": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-goal-kick-restart",
+      "seed": 20261229,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "GoalKick",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "lob": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-penalty-restart-shot",
+      "seed": 20261230,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "Penalty",
+        "controlledPlayer": 9
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot"
+      ],
+      "minimumShots": 1
     }
   ]
 }
