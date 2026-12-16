@@ -19,7 +19,8 @@
       "requiredEventKinds": [
         "Pass"
       ],
-      "minimumPossessionAcquisitions": 1
+      "minimumPossessionAcquisitions": 1,
+      "minimumOwnerChanges": 1
     },
     {
       "name": "matchcore-7v7-smoke",
