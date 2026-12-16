@@ -358,6 +358,31 @@
       "minimumShots": 1
     },
     {
+      "name": "matchcore-keeper-distribution-receive",
+      "seed": 20261232,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 8,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "keeper-distribution"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1,
+      "minimumSuccessfulReceives": 1,
+      "minimumReceiveQuality": 0.1,
+      "description": "Goalkeeper restarts play with a distribution that the intended outfield receiver controls."
+    },
+    {
       "name": "matchcore-keeper-save",
       "seed": 20261231,
       "teamSize": 11,
