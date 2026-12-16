@@ -50,6 +50,7 @@ try
         var actions = fixture.TryGetProperty("actions", out var actionArray) ? actionArray : default;
         var requiredEvents = fixture.TryGetProperty("requiredEventKinds", out var requiredArray)
             ? requiredArray.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
+        var minimumAcquisitions = fixture.TryGetProperty("minimumPossessionAcquisitions", out var minAcq) ? minAcq.GetInt32() : 0;
         var first = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, actions, requiredEvents);
         var second = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, actions, requiredEvents);
         var stateEqual = first.Snapshot == second.Snapshot;
@@ -58,11 +59,12 @@ try
         var telemetryEqual = first.Telemetry.SequenceEqual(second.Telemetry);
         var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual;
         var firstDifference = stateEqual ? -1 : FirstDifference(first.Snapshot, second.Snapshot);
-        var passed = first.Passed && second.Passed && deterministic;
+        var acquisitionAssertion = first.PossessionAcquisitions >= minimumAcquisitions && second.PossessionAcquisitions >= minimumAcquisitions;
+        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion;
         failed |= !passed;
         results.Add(new
         {
-            name, seed, teamSize, durationSeconds = duration, timeSpeed,
+            name, seed, teamSize, durationSeconds = duration, timeSpeed, minimumPossessionAcquisitions = minimumAcquisitions,
             passed, deterministic, firstDifference,
             firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.EventKinds, first.Inputs, first.Telemetry },
             repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.EventKinds, second.Inputs, second.Telemetry },
@@ -74,7 +76,8 @@ try
                 new { name = "repeat-event-sequence", passed = eventEqual },
                 new { name = "repeat-input-log", passed = inputEqual },
                 new { name = "repeat-telemetry", passed = telemetryEqual },
-                new { name = "required-event-kinds", passed = requiredEvents.All(k => first.EventKinds.Contains(k)) }
+                new { name = "required-event-kinds", passed = requiredEvents.All(k => first.EventKinds.Contains(k)) },
+                new { name = "minimum-possession-acquisitions", passed = acquisitionAssertion }
             }
         });
         Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: first={first.Hash[..12]} repeat={second.Hash[..12]} finite={first.Finite}/{second.Finite} players={first.PlayerCount}/{second.PlayerCount} events={first.EventKinds.Length}/{second.EventKinds.Length} firstDiff={firstDifference}");
