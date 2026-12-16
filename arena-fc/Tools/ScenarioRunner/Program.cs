@@ -56,7 +56,7 @@ try
         var stateEqual = first.Snapshot == second.Snapshot;
         var eventEqual = first.EventKinds.SequenceEqual(second.EventKinds);
         var inputEqual = first.Inputs.SequenceEqual(second.Inputs);
-        var telemetryEqual = first.Telemetry.SequenceEqual(second.Telemetry);
+        var telemetryEqual = JsonSerializer.Serialize(first.Telemetry) == JsonSerializer.Serialize(second.Telemetry);
         var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual;
         var firstDifference = stateEqual ? -1 : FirstDifference(first.Snapshot, second.Snapshot);
         var acquisitionAssertion = first.PossessionAcquisitions >= minimumAcquisitions && second.PossessionAcquisitions >= minimumAcquisitions;
@@ -121,7 +121,7 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
         var command = CommandAt(actions, i);
         inputs.Add(new InputSample(i, engine.State.Controlled, command.Move.X, command.Move.Y, command.Sprint, command.Pass, command.Shoot, command.Through, command.Tackle, command.Shield, command.Dribble));
         engine.Step(MatchEngine.Dt, command);
-        if (i % 60 == 0) telemetry.Add(new TelemetrySample(i, engine.State.Clock, engine.State.Phase.ToString(), engine.State.Ball.Owner, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y, engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Shots[0], engine.State.Shots[1]));
+        if (i % 6 == 0) telemetry.Add(new TelemetrySample(i, engine.State.Clock, engine.State.Phase.ToString(), engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y, engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Shots[0], engine.State.Shots[1], engine.State.PossessionTime[0], engine.State.PossessionTime[1], engine.State.Passes[0], engine.State.Passes[1], engine.State.Fouls[0], engine.State.Fouls[1], engine.State.Players.Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Stamina, p.Action)).ToArray()));
         finite &= IsFinite(engine.State.Ball.Pos) && IsFinite(engine.State.Ball.Vel)
             && engine.State.Players.All(p => IsFinite(p.Pos) && IsFinite(p.Vel));
         var owner = engine.State.Ball.Owner;
@@ -174,6 +174,7 @@ static int FirstDifference(string a, string b)
 static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
 sealed record InputSample(int Tick, int ControlledPlayer, float MoveX, float MoveY, bool Sprint, bool Pass, bool Shoot, bool Through, bool Tackle, bool Shield, bool Dribble);
-sealed record TelemetrySample(int Tick, float MatchClock, string Phase, int BallOwner, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, int HomeShots, int AwayShots);
+sealed record PlayerTelemetry(int Index, int Team, string Role, float X, float Y, float Z, float Stamina, string Action);
+sealed record TelemetrySample(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, int HomeShots, int AwayShots, float HomePossessionSeconds, float AwayPossessionSeconds, int HomePasses, int AwayPasses, int HomeFouls, int AwayFouls, PlayerTelemetry[] Players);
 sealed record RunResult(string Hash, string Snapshot, int Ticks, int PlayerCount, bool Finite,
     int PossessionAcquisitions, int OwnerChanges, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, bool Passed);
