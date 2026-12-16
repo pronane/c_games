@@ -47,8 +47,11 @@ try
         if (teamSize is not (5 or 7 or 11) || expectedPlayers != teamSize * 2)
             throw new InvalidDataException($"{name}: teamSize/expectedPlayers mismatch.");
 
-        var first = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers);
-        var second = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers);
+        var actions = fixture.TryGetProperty("actions", out var actionArray) ? actionArray : default;
+        var requiredEvents = fixture.TryGetProperty("requiredEventKinds", out var requiredArray)
+            ? requiredArray.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
+        var first = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, actions, requiredEvents);
+        var second = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, actions, requiredEvents);
         var stateEqual = first.Snapshot == second.Snapshot;
         var eventEqual = first.EventKinds.SequenceEqual(second.EventKinds);
         var deterministic = stateEqual && eventEqual;
@@ -66,7 +69,8 @@ try
                 new { name = "expected-player-count", passed = first.PlayerCount == expectedPlayers },
                 new { name = "finite-authoritative-state", passed = first.Finite },
                 new { name = "repeat-state-hash", passed = deterministic },
-                new { name = "repeat-event-sequence", passed = first.EventKinds.SequenceEqual(second.EventKinds) }
+                new { name = "repeat-event-sequence", passed = eventEqual },
+                new { name = "required-event-kinds", passed = requiredEvents.All(k => first.EventKinds.Contains(k)) }
             }
         });
         Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: first={first.Hash[..12]} repeat={second.Hash[..12]} finite={first.Finite}/{second.Finite} players={first.PlayerCount}/{second.PlayerCount} events={first.EventKinds.Length}/{second.EventKinds.Length} firstDiff={firstDifference}");
@@ -95,7 +99,7 @@ catch (Exception ex)
     return 2;
 }
 
-static RunResult Run(string name, int seed, int teamSize, float duration, float timeSpeed, int expectedPlayers)
+static RunResult Run(string name, int seed, int teamSize, float duration, float timeSpeed, int expectedPlayers, JsonElement actions, string[] requiredEvents)
 {
     var engine = new MatchEngine(new MatchOptions { Seed = seed, TeamSize = teamSize, TimeSpeed = timeSpeed });
     var finite = engine.State.Players.Length == expectedPlayers;
@@ -105,7 +109,8 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var ticks = (int)Math.Ceiling(duration / MatchEngine.Dt);
     for (var i = 0; i < ticks; i++)
     {
-        engine.Step(MatchEngine.Dt, PlayerCommand.None);
+        var command = CommandAt(actions, i);
+        engine.Step(MatchEngine.Dt, command);
         finite &= IsFinite(engine.State.Ball.Pos) && IsFinite(engine.State.Ball.Vel)
             && engine.State.Players.All(p => IsFinite(p.Pos) && IsFinite(p.Vel));
         var owner = engine.State.Ball.Owner;
@@ -120,8 +125,33 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var snapshot = JsonSerializer.Serialize(new { engine.State, Events = engine.Events }, new JsonSerializerOptions { IncludeFields = true });
     var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot))).ToLowerInvariant();
     var eventKinds = engine.Events.Select(e => e.Kind.ToString()).ToArray();
-    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, eventKinds, finite);
+    var requiredEventsPresent = requiredEvents.All(k => eventKinds.Contains(k));
+    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, eventKinds, finite && requiredEventsPresent);
 }
+
+static PlayerCommand CommandAt(JsonElement actions, int tick)
+{
+    if (actions.ValueKind != JsonValueKind.Array) return PlayerCommand.None;
+    foreach (var action in actions.EnumerateArray())
+    {
+        var start = action.GetProperty("startTick").GetInt32();
+        var end = action.GetProperty("endTick").GetInt32();
+        if (tick < start || tick >= end) continue;
+        var moveX = action.TryGetProperty("moveX", out var x) ? x.GetSingle() : 0f;
+        var moveY = action.TryGetProperty("moveY", out var y) ? y.GetSingle() : 0f;
+        return new PlayerCommand
+        {
+            Move = new Vector2(moveX, moveY),
+            Sprint = ReadBool(action, "sprint"), Pass = ReadBool(action, "pass"),
+            Shoot = ReadBool(action, "shoot"), Through = ReadBool(action, "through"),
+            Tackle = ReadBool(action, "tackle"), Shield = ReadBool(action, "shield"),
+            Dribble = ReadBool(action, "dribble"), Charge = action.TryGetProperty("charge", out var charge) ? charge.GetSingle() : 0f
+        };
+    }
+    return PlayerCommand.None;
+}
+
+static bool ReadBool(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.GetBoolean();
 
 static int FirstDifference(string a, string b)
 {
