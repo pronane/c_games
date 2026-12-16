@@ -19,6 +19,7 @@ standard library are needed.
 """
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -125,6 +126,60 @@ def main(argv=None):
         check(group, label, fmt % val, ok, target)
 
     lim("gameplay", "passes", "passes")
+
+    # Timestamped simulation evidence is emitted by the same Godot process that
+    # produced the video. Cross-check its event ledger against the aggregate report
+    # and require monotonic match samples with support/press/shape telemetry.
+    event_timeline = rep.get("event_timeline")
+    event_counts = rep.get("events")
+    if not isinstance(event_timeline, list) or not isinstance(event_counts, dict):
+        check("match-flow", "timestamped event ledger", "missing", False, "event_timeline and events present")
+    else:
+        observed = {}
+        monotonic_events = True
+        last_clock = -float("inf")
+        for event in event_timeline:
+            kind = event.get("kind")
+            clock = event.get("clock")
+            if not isinstance(kind, str) or not isinstance(clock, (int, float)) or not math.isfinite(clock):
+                monotonic_events = False
+                continue
+            monotonic_events &= clock >= last_clock
+            last_clock = clock
+            observed[kind] = observed.get(kind, 0) + 1
+        check("match-flow", "event ledger clock order", "monotonic" if monotonic_events else "invalid",
+              monotonic_events, "non-decreasing match clock")
+        check("match-flow", "event ledger matches aggregate counts", str(observed),
+              observed == event_counts, "exact event-kind count parity")
+
+    match_timeline = rep.get("match_timeline")
+    if not isinstance(match_timeline, list) or not match_timeline:
+        check("match-flow", "timestamped player/shape telemetry", "missing", False, "non-empty match_timeline")
+    else:
+        ticks = [s.get("tick") for s in match_timeline]
+        clocks = [s.get("clock") for s in match_timeline]
+        ordered = all(isinstance(x, int) for x in ticks) and all(ticks[i] < ticks[i + 1] for i in range(len(ticks) - 1))
+        ordered &= all(isinstance(x, (int, float)) and math.isfinite(x) for x in clocks)
+        ordered &= all(clocks[i] <= clocks[i + 1] for i in range(len(clocks) - 1))
+        check("match-flow", "timeline samples ordered", "%d samples" % len(match_timeline),
+              ordered, "strictly increasing tick and non-decreasing clock")
+        support = max((s.get("supportRunPlayers", 0) for s in match_timeline), default=0)
+        pressing = max((s.get("pressingPlayers", 0) for s in match_timeline), default=0)
+        check("match-flow", "support-run activity recorded", str(support), support > 0, "> 0 players in a sample")
+        check("match-flow", "defensive pressing activity recorded", str(pressing), pressing > 0, "> 0 players in a sample")
+        shapes_valid = all(
+            isinstance(s.get("homeShape"), dict) and isinstance(s.get("awayShape"), dict)
+            and all(math.isfinite(float(s[k])) for k in ("defensiveHomeDeviationM",))
+            for s in match_timeline
+        )
+        check("match-flow", "team shape and recovery telemetry present", "valid" if shapes_valid else "missing/invalid",
+              shapes_valid, "home/away shape and defensive home deviation on every sample")
+
+    scenario = rep.get("scenario")
+    scenario_ok = isinstance(scenario, dict) and scenario.get("teamSize") == 11 and bool(scenario.get("seed"))
+    check("match-flow", "deterministic scenario metadata", "present" if scenario_ok else "missing/invalid",
+          scenario_ok, "seed and 11v11 teamSize")
+
     # Possession changes about once every 27 s in real football (~200 a match), so the
     # target is per 30 s of play: a 20 s clip where one side keeps the ball is normal
     # (it failed #515 and #521 on that alone).  Below 30 s it is reported, not judged.
