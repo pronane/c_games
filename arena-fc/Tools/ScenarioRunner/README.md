@@ -22,7 +22,7 @@ The current v1 manifest covers:
 
 - 5v5, 7v7 and 11v11 repeatability smoke tests;
 - kickoff pass and possession acquisition;
-- isolated pass/receive with an assertion that the intended pass receiver actually takes control, and shot actions; a pass-triggered offside whistle; a keeper save-or-goal outcome and an empty-goal scoring outcome;
+- isolated pass/receive with an assertion that the intended pass receiver actually takes control with a minimum first-touch quality threshold, and shot actions; a pass-triggered offside whistle; a keeper save-or-goal outcome and an empty-goal scoring outcome;
 - standing tackle contact;
 - free-kick, throw-in, corner and goal-kick restart passes, plus a penalty shot;
 - a pass-triggered offside whistle, plus direct Law 11 checks for both the second-last-opponent line and the ball line;
@@ -40,7 +40,7 @@ Each scenario requires `name`, `seed`, `teamSize` (5, 7 or 11), `expectedPlayers
 - `setup.kind`: `playable`, `defending`, `restart`, `offside-pass`, `shot-on-target` or `empty-goal-shot`; restart setups accept `phase` values `FreeKick`, `ThrowIn`, `Corner`, `GoalKick` or `Penalty`;
 - `actions`: tick intervals with optional player index, movement, sprint, pass, shoot, through, tackle, slide, lob, shield, dribble and contain inputs;
 - `requiredEventKinds` and `requiredAnyEventKinds`;
-- minimum possession acquisitions/owner changes, successful receives, passes, shots, tackles, goals, tactical role changes, press assignments and cover assignments.
+- minimum possession acquisitions/owner changes, successful receives and receive-quality floor, passes, shots, tackles, goals, tactical role changes, press assignments and cover assignments.
 
 Intervals are start-inclusive/end-exclusive. Different players may receive simultaneous commands; overlapping command intervals for the same player are rejected. Invalid player indexes, movement components, charge values, intervals, fixture dimensions, malformed manifests, non-finite state and non-deterministic repeats fail closed.
 
