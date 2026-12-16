@@ -162,7 +162,9 @@
         {
           "startTick": 1,
           "endTick": 2,
-          "pass": true
+          "pass": true,
+          "moveX": 1,
+          "moveY": 0
         }
       ],
       "requiredEventKinds": [
@@ -221,6 +223,30 @@
       ],
       "minimumShots": 1,
       "minimumGoals": 1
+    },
+    {
+      "name": "matchcore-slide-tackle-duel",
+      "seed": 20261226,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "defending",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "slide": true
+        }
+      ],
+      "requiredAnyEventKinds": [
+        "Tackle",
+        "Foul"
+      ]
     }
   ]
 }
