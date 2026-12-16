@@ -210,6 +210,9 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var roleChanges = engine.TacticalRoleChanges;
     var pressAssignments = engine.TacticalPressAssignments;
     var coverAssignments = engine.TacticalCoverAssignments;
+    var roleChanges = engine.TacticalRoleChanges;
+    var pressAssignments = engine.TacticalPressAssignments;
+    var coverAssignments = engine.TacticalCoverAssignments;
     // Playback uses the production Replay serializer/deserializer and Replay.Play path.
     var replayJson = replay.ToJson();
     var decodedReplay = Replay.FromJson(replayJson) ?? throw new InvalidDataException($"{name}: canonical replay failed to deserialize.");
