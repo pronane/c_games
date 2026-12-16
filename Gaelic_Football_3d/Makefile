@@ -153,6 +153,8 @@ test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/release_visual_tests.c src/release_visual.c -lm -o release_visual_tests && ./release_visual_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc tests/contact_ik_tests.c src/contact_ik.c -lm -o contact_ik_tests && ./contact_ik_tests
 	$(CC) -std=c99 -Wall -Wextra ../shared/arena_motion/tests/arena_motion_tests.c ../shared/arena_motion/arena_motion.c -lm -o arena_motion_tests && ./arena_motion_tests
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/learned_match_tests.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/arena_motion.c -lm -o learned_match_tests && ./learned_match_tests
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/learned_match_ab.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/arena_motion.c -lm -o learned_match_ab && ./learned_match_ab ../shared/arena_motion/tests/data/mm_scenarios.amsc ../shared/arena_motion/models/gait_v1.amlm learned_match_ab_report.json
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/capture_harness_tests.c ../shared/arena_motion/capture_harness.c -o capture_harness_tests && ./capture_harness_tests
 	python3 ../shared/arena_motion/tests/test_manifest.py
 	python3 tools/gen_gaelic_motion_traj.py --check
@@ -204,5 +206,5 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_sidecar_tests motion_sidecar_tests.exe motion_headless motion_headless.exe team_spacing_probe team_spacing_probe.exe v2_*.png
+	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_sidecar_tests motion_sidecar_tests.exe learned_match_tests learned_match_tests.exe learned_match_ab learned_match_ab.exe learned_match_ab_report.json motion_headless motion_headless.exe team_spacing_probe team_spacing_probe.exe v2_*.png
 .PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean

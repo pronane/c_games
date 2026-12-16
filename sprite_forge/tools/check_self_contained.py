@@ -49,6 +49,7 @@ ALLOWLIST = {
     "tools/test_skinshade.py",
     "tools/test_sport_profiles.py",
     "tools/test_tailor.py",
+    "tools/train_learned_match.py",
     "tools/train_lifter.py",
 }
 
