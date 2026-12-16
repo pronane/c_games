@@ -1057,6 +1057,34 @@ for (int i = 0; i < 200; i++) decisions.Add(referee.DecideFoul(i % 2 == 0, i % 7
 Check("the referee reaches more than one verdict", decisions.Distinct().Count() > 2,
       string.Join(",", decisions.Distinct()));
 Check("the referee counts its fouls", referee.FoulCount == 200, $"fouls={referee.FoulCount}");
+
+// Deterministic decision-path tests: keep advantage, penalty, discipline and VAR
+// outcomes independently verifiable instead of relying on a broad verdict count.
+var advantageRef = new RefereeSystem();
+var advantageDecisions = Enumerable.Range(0, 40)
+    .Select(_ => advantageRef.DecideFoul(false, false, false, true, .2f)).ToArray();
+Check("advantage is played when the attacking side retains a clear chance",
+      advantageDecisions.Contains(RefereeDecision.PlayOn));
+var penaltyRef = new RefereeSystem();
+Check("a serious foul in the penalty area awards a penalty",
+      penaltyRef.DecideFoul(true, false, false, false, .8f) == RefereeDecision.Penalty);
+var redRef = new RefereeSystem();
+Check("a dangerous last-man foul produces a red card",
+      redRef.DecideFoul(false, true, true, false, .9f) == RefereeDecision.RedCard);
+var yellowRef = new RefereeSystem();
+for (int i = 0; i < 6; i++) yellowRef.DecideFoul(false, false, false, false, .2f, bookingRate: 1f);
+Check("repeated fouls can trigger a yellow card",
+      yellowRef.YellowCount > 0);
+var varRef = new RefereeSystem();
+Check("VAR disallows an offside goal",
+      varRef.VarCheckGoal(offside: true, handball: false, foulInBuildup: false) == RefereeDecision.GoalDisallowed);
+Check("VAR awards a clean goal",
+      varRef.VarCheckGoal(offside: false, handball: false, foulInBuildup: false) == RefereeDecision.GoalAwarded);
+var noVarRef = new RefereeSystem();
+noVarRef.SetVarAvailable(false);
+Check("unavailable VAR leaves the on-field goal decision unchanged",
+      noVarRef.VarCheckGoal(offside: true, handball: false, foulInBuildup: false) == RefereeDecision.GoalAwarded);
+
 var badgeRoster = Clubs.CreateRoster(0, 11);
 Check("generated players carry badges", badgeRoster.Any(p => p.Badges.Count > 0),
       $"none of {badgeRoster.Count}");
