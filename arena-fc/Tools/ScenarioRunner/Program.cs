@@ -202,7 +202,7 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
             engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y,
             engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Ball.PassFrom, engine.State.Ball.PassReceiver, engine.State.Ball.LastTouch, engine.State.Ball.TouchIn, engine.State.Ball.CarryLead, engine.State.Ball.CarryGap, engine.State.Ball.HasPending, engine.State.Players
                 .Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Vel.X, p.Vel.Y, p.Vel.Z,
-                    p.Facing.X, p.Facing.Y, p.Facing.Z, p.AnimPhase, p.Stamina, p.Action, p.TacticalRole, p.TacticalRoleHold, p.Pressing, p.RunType)).ToArray(),
+                    p.Facing.X, p.Facing.Y, p.Facing.Z, p.AnimPhase, p.Stamina, p.Action, p.TacticalRole, p.TacticalRoleHold, p.Pressing, p.RunType, p.FirstTouchQuality, p.DribbleMomentum, p.Dribbling, p.Shielding)).ToArray(),
             tickEvents));
         if (!finite) break;
     }
