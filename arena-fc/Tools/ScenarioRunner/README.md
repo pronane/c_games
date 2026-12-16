@@ -1,7 +1,7 @@
 # Arena FC deterministic scenario runner
 
 This is the first implementation slice for [#924](https://github.com/pronane/c_games/issues/924).
-It executes the real, engine-independent `MatchEngine` from MatchCore; it does not use a mock.
+It executes the real, engine-independent `MatchEngine` from MatchCore; it does not use a mock. It replaces `CharacterSpec`'s random GUID defaults with seed-derived IDs before the first simulation tick, so identity metadata cannot create false replay-hash failures.
 
 ## Run
 
