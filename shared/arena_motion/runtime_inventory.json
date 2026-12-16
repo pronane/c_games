@@ -131,7 +131,7 @@
       "rig": null
     },
     "aussies_rules_3d/public/assets/afl_player.PROVENANCE.json": {
-      "role": "Provenance sidecar — AAA squad source & licence (CC0/Meshy owned)",
+      "role": "Provenance sidecar \u2014 AAA squad source & licence (CC0/Meshy owned)",
       "sha256": "11aaaca7ee5063bb0dd08f17400a5e766b93b82cfaea8b6edb044c103ea606c7",
       "status": "evidence-recorded",
       "licence_status": "Documents source/licence; no new permission asserted",
@@ -143,7 +143,7 @@
       "rig": null
     },
     "aussies_rules_3d/public/assets/gaelic_player.PROVENANCE.json": {
-      "role": "Provenance sidecar — fallback squad + LOD candidate",
+      "role": "Provenance sidecar \u2014 fallback squad + LOD candidate",
       "sha256": "bbda6c2e13dd652080dec44bacef71bd95510253870ff816c65a4fdffa131ed7",
       "status": "evidence-recorded",
       "licence_status": "Documents source/licence; no new permission asserted",
@@ -155,7 +155,7 @@
       "rig": null
     },
     "aussies_rules_3d/public/assets/stadium.PROVENANCE.json": {
-      "role": "Provenance sidecar — stadium venue-scan PBR",
+      "role": "Provenance sidecar \u2014 stadium venue-scan PBR",
       "sha256": "b1b9f4ed2d65f870729388ff65f3b00fea70bf6f6584ece7c27f4fe5636144e5",
       "status": "evidence-recorded",
       "licence_status": "Documents source/licence; no new permission asserted",
@@ -183,6 +183,18 @@
       "sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
       "status": "evidence-recorded",
       "licence_status": "Trained by sprite_forge train_learned_match.py on the shipped sprite_forge-generated clips only (ML training cleared by that provenance; LaFAN1, Bandai Namco and reference footage excluded per shared/arena_motion/RESEARCH.md)",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "shared/arena_motion/LEARNED_MATCH.md",
+        "shared/arena_motion/tests/data/training_report.json"
+      ],
+      "rig": null
+    },
+    "aussies_rules_3d/public/assets/gait_v1.amlm": {
+      "role": "Learned motion-matching metric (AML1) \u2014 runtime copy for the TS motion engine (#831)",
+      "sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
+      "status": "evidence-recorded",
+      "licence_status": "Byte-identical copy of shared/arena_motion/models/gait_v1.amlm; trained by sprite_forge train_learned_match.py on the shipped sprite_forge-generated clips only (LaFAN1, Bandai Namco and reference footage excluded per shared/arena_motion/RESEARCH.md)",
       "new_derived_use": "blocked",
       "evidence": [
         "shared/arena_motion/LEARNED_MATCH.md",

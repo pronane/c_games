@@ -47,7 +47,7 @@ export interface RosterEntry {
   stats: PlayerStats;
 }
 
-export const TEAM_NAMES: [string, string] = ['Melbourne', 'Collingwood'];
+export const TEAM_NAMES: [string, string] = ['North Harbour', 'Ironbark City'];
 
 const ROLE_PLAN: PlayerRole[] = [
   'fullback', 'keyDefender', 'keyDefender', 'halfBack', 'halfBack', 'halfBack',

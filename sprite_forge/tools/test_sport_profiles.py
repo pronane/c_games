@@ -148,9 +148,9 @@ def main():
     check("oval_ball_carry" in [s["name"] for s in m["sockets"]], "aussie declares oval_ball_carry")
 
     # 4. refusal rules survive: never write into game asset dirs
-    game_dir = os.path.join(ROOT, "Gaelic_Football_3d", "assets", "models")
+    game_dir = os.path.join(tmp, "protected", "assets", "models")
     rc, log = run(ROOT, mesh, "--profile", "hurling", "--out", game_dir)
-    check(rc != 0 and "assets/models" in log, "refuses to write into game assets on any profile")
+    check(rc != 0 and "assets/models" in log, "refuses to write into protected asset directories")
 
     # 5. profile data integrity + runs from sprite_forge/ as well
     check(set(PROFILES) == {"gaelic", "hurling", "aussie"}, "three profiles")

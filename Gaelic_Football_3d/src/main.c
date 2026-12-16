@@ -1294,7 +1294,9 @@ static void loadMotionSidecar(const char *glb)
     memcpy(path, glb, n);
     path[n] = 0;
     strcat(path, ".motion.json");
-    if (!motion_sidecar_load(path, &gMotionSidecar)) return;
+    if (!motion_sidecar_load(path, &gMotionSidecar) ||
+        strcmp(gMotionSidecar.sport, "gaelic") != 0 ||
+        !motion_sidecar_source_matches(&gMotionSidecar, glb)) return;
     hasMotionSidecar = 1;
     msStrideScaleMax = gMotionSidecar.stride_scale_max;
     msStrideSpeedMin = gMotionSidecar.stride_speed_min;

@@ -69,8 +69,11 @@ These are feature-space measurements, not rendered footage.
 
 ## Not claimed here (#831 acceptance still open)
 
-- Per-sport integration and sim-hash/replay equivalence (separate PRs by the
-  issue constraint; matcher is presentation-side and must not feed sim).
+- Per-sport integration is landed for **Gaelic Football, Hurling and Aussie
+  Rules** (the C sports pin identical per-tick `game_state_hash` streams with
+  matcher modes flipped every tick via their `tests/matcher_sim_tests.c`; the
+  Aussie TS engine pins fallback parity, hybrid top-8 semantics and
+  deterministic repeat selection in `tests/learnedMatch.spec.ts`).
 - Cross-platform (Windows/Shield) hash runs and Shield frame times — owner
   hardware.
 - Owner footage review and the ML tactical/decision AI programme.

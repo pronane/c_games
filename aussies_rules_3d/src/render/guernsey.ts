@@ -24,20 +24,20 @@ export type PatternGeometry =
 export function patternGeometry(pattern: GuernseyPattern, W: number, H: number): PatternGeometry {
   switch (pattern) {
     case 'vstripes': {
-      // six vertical flanks, alternating — Collingwood / Richmond / Carlton style
+      // Alternating vertical panels, a common traditional guernsey layout.
       const bars: Array<{ x: number; w: number }> = [];
       const flank = W / 12;
       for (let i = 0; i < 12; i += 2) bars.push({ x: Math.round(i * flank), w: Math.ceil(flank) });
       return { kind: 'vstripes', bars };
     }
     case 'hstripes':
-      // two hoops across the torso — Melbourne / Geelong / West Coast style
+      // Two broad horizontal hoops across the torso.
       return { kind: 'hstripes', hoops: [
         { y: Math.round(H * 0.28), h: Math.round(H * 0.13) },
         { y: Math.round(H * 0.56), h: Math.round(H * 0.13) },
       ] };
     case 'sash':
-      // one band, left shoulder to right hip — Sydney / Adelaide style
+      // One broad band running diagonally across the torso.
       return { kind: 'sash', angle: Math.PI / 5.4, width: H / 5.2 };
     default:
       return { kind: 'solid' };

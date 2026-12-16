@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#091116" />
+    <title>Hurling kit &amp; pose review</title>
+    <link rel="stylesheet" href="/tools/kit-preview/style.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="eyebrow">HURLING 3D · ASSET REVIEW</span>
+          <h1>Kit &amp; pose viewer</h1>
+          <p>Inspect the current squad GLB, authored kit atlas, and animation clips.</p>
+        </div>
+        <div class="status" id="loadStatus"><span class="status-dot"></span><span>Loading model…</span></div>
+      </header>
+
+      <section class="workspace">
+        <div class="stage-card">
+          <div class="stage-toolbar">
+            <div class="look-label"><span class="eyebrow">SQUAD LOOK</span><strong id="lookName">Outfield · look 1</strong></div>
+            <div class="view-buttons" aria-label="Camera views">
+              <button class="view-button selected" data-view="front">Front</button>
+              <button class="view-button" data-view="side">Side</button>
+              <button class="view-button" data-view="back">Back</button>
+              <button class="icon-button" id="autoRotate" title="Toggle slow turntable">↻</button>
+            </div>
+          </div>
+          <div id="stage" class="stage" aria-label="Interactive 3D Hurling player review"></div>
+          <div class="stage-footer">
+            <span>Drag to orbit · scroll to zoom · right-drag to pan</span>
+            <span id="renderLabel">Browser PBR approximation</span>
+          </div>
+          <div class="error-banner" id="errorBanner" hidden></div>
+        </div>
+
+        <aside class="panel">
+          <section class="panel-section">
+            <div class="section-title"><span>01</span><h2>Player &amp; kit</h2></div>
+            <label class="field-label" for="lookSelect">Model look</label>
+            <select id="lookSelect"></select>
+            <label class="field-label" for="presetSelect">Kit palette</label>
+            <select id="presetSelect">
+              <option value="home">Outfield · blue &amp; gold</option>
+              <option value="away">Outfield · red &amp; white</option>
+              <option value="keeper-home">Goalkeeper · green &amp; gold</option>
+              <option value="keeper-away">Goalkeeper · amber &amp; white</option>
+              <option value="official">Officials · charcoal &amp; silver</option>
+              <option value="custom">Custom fictional palette</option>
+            </select>
+            <div class="color-row">
+              <label class="color-field"><span>Primary</span><input id="primaryColor" type="color" value="#1844b2" /></label>
+              <label class="color-field"><span>Trim</span><input id="trimColor" type="color" value="#f2ce30" /></label>
+            </div>
+            <label class="field-label" for="patternSelect">Pattern treatment</label>
+            <select id="patternSelect">
+              <option value="plain">Atlas base</option>
+              <option value="hoops">Hoops</option>
+              <option value="vertical">Vertical stripes</option>
+              <option value="sash">Sash</option>
+            </select>
+            <p class="microcopy">Palette remapping follows the game’s kit-atlas recolor and pattern logic. This viewer applies it to the selected kit mesh.</p>
+          </section>
+
+          <section class="panel-section animation-section">
+            <div class="section-title"><span>02</span><h2>Animation</h2></div>
+            <label class="field-label" for="clipSelect">Authored GLB clip</label>
+            <select id="clipSelect"></select>
+            <div class="transport">
+              <button id="playButton" class="play-button" aria-label="Pause animation">Ⅱ</button>
+              <label class="rate-control"><span>Speed</span><select id="speedSelect"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select></label>
+            </div>
+            <input id="timeSlider" class="time-slider" type="range" min="0" max="1" step="0.001" value="0" aria-label="Clip time" />
+            <div class="time-readout"><span id="clipTime">0.00 s</span><span id="clipDuration">—</span></div>
+          </section>
+
+          <section class="panel-section review-note">
+            <div class="section-title"><span>03</span><h2>Review scope</h2></div>
+            <ul>
+              <li>Current generated meshes, atlas UVs, and authored clips.</li>
+              <li>Check helmet/faceguard, boots, hurley grip, and fabric readability at close range.</li>
+              <li>Textures and normal/roughness maps are loaded from the checked-in assets.</li>
+            </ul>
+            <div class="scope-warning"><strong>Not the game renderer.</strong> Browser PBR lighting and shadows are approximate; this preview cannot approve Raylib shaders, match-scale appearance, or motion authenticity.</div>
+          </section>
+        </aside>
+      </section>
+      <footer class="page-footer">Asset source: <code>assets/hurler_squad.glb</code> · <code>assets/textures/kit_*.png</code> · no external assets</footer>
+    </main>
+    <script type="module" src="/tools/kit-preview/main.js"></script>
+  </body>
+</html>

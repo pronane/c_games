@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { contrastInk, patternGeometry } from '../src/render/guernsey';
+import { CLUBS } from '../src/ui/ui';
 
 const W = 512, H = 512;
+
+describe('fictional guernsey profiles', () => {
+  it('provides unique fictional club names and supported kit patterns', () => {
+    expect(CLUBS).toHaveLength(12);
+    expect(new Set(CLUBS.map((club) => club.name)).size).toBe(CLUBS.length);
+    for (const club of CLUBS) {
+      expect(club.name.length).toBeGreaterThan(2);
+      expect(['solid', 'vstripes', 'hstripes', 'sash']).toContain(club.pattern);
+      expect(club.primary).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(club.secondary).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+});
 
 describe('patternGeometry', () => {
   it('vstripes: bars alternate with 50% coverage inside bounds', () => {

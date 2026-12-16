@@ -15,6 +15,7 @@
 #include "set_piece.h"
 #include "period_break.h"
 #include "motion_bridge.h"
+#include "motion_sidecar.h"
 #include "release_visual.h"
 #include "capture_harness.h"
 #include "netplay.h"
@@ -52,6 +53,11 @@ extern int pclose(FILE *stream);
 #endif
 
 static const char *playerGlb = "assets/hurler_squad.glb";
+/* #831 shared learned matcher (default database = legacy behaviour). */
+static ALMModel matchModel;
+static int matchModelLoaded = 0;
+static AMMatchMode matchMode = AM_MATCH_DATABASE;
+static const char *matchModelPath = NULL;
 static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
@@ -169,6 +175,14 @@ static int actionFoot[GAME_ACT_COUNT];      /* bone index of the kicking foot */
 static float actionContactClip[GAME_ACT_COUNT];
 static Vector3 actionContactPos[GAME_ACT_COUNT];   /* model-space contact bone position */
 static HurlingMotionBridge hurlingMotionBridge;
+static MotionSidecar hurlingSidecar;
+static int hurlingSidecarLoaded;
+static float sidecarStrideScaleMax = GA_LEG_MAX_STRIDE_SCALE;
+static float sidecarStrideSpeedMin = 1.0f;
+static float sidecarStrideSpeedRef = 6.0f;
+static AMDatabase hurlingPoseDbInPlace, hurlingPoseDbPlanar;
+static int hurlingPoseDbReadyInPlace, hurlingPoseDbReadyPlanar;
+static signed char hurlingRootMode[C_COUNT];
 static int bonePelvis = -1;
 static int haveModel, haveAwayModel;
 enum { KIT_HOME, KIT_AWAY, KIT_GK_HOME, KIT_GK_AWAY, KIT_REF, KIT_UMP, KIT_COUNT };
@@ -431,6 +445,89 @@ static float clipFrame(int clip, float t)
 }
 #endif
 
+static int sidecar_action_index(int action)
+{
+    static const char *names[GAME_ACT_COUNT] = {
+        NULL, "kick", "free_kick", "kickout", "ground_kick", "handpass",
+        "solo", "pickup", "tackle", "dive", "catch", "hook", "block",
+        "head_hit", "trip", "fall"
+    };
+    if (!hurlingSidecarLoaded || action < 0 || action >= GAME_ACT_COUNT || !names[action]) return -1;
+    for (int i = 0; i < hurlingSidecar.n_actions; ++i)
+        if (strcmp(hurlingSidecar.action_name[i], names[action]) == 0) return i;
+    return -1;
+}
+
+static void loadHurlingMotionSidecar(const char *glb)
+{
+    static ActionClip compiledActionDefaults[GAME_ACT_COUNT];
+    static int compiledActionDefaultsSaved;
+    char path[1024];
+    if (!compiledActionDefaultsSaved) {
+        memcpy(compiledActionDefaults, ACTION_CLIPS, sizeof compiledActionDefaults);
+        compiledActionDefaultsSaved = 1;
+    }
+    memcpy(ACTION_CLIPS, compiledActionDefaults, sizeof compiledActionDefaults);
+    memset(&hurlingSidecar, 0, sizeof hurlingSidecar);
+    if (!glb || !glb[0]) return;
+    const char *dot = strrchr(glb, '.');
+    size_t n = dot ? (size_t)(dot - glb) : strlen(glb);
+    hurlingSidecarLoaded = 0;
+    sidecarStrideScaleMax = GA_LEG_MAX_STRIDE_SCALE;
+    sidecarStrideSpeedMin = 1.0f;
+    sidecarStrideSpeedRef = 6.0f;
+    if (n == 0 || n + sizeof(".motion.json") > sizeof path) return;
+    memcpy(path, glb, n);
+    memcpy(path + n, ".motion.json", sizeof(".motion.json"));
+    if (!motion_sidecar_load(path, &hurlingSidecar)) {
+        TraceLog(LOG_INFO, "GAME: no valid motion sidecar at %s; using compiled Hurling defaults", path);
+        return;
+    }
+    if (strcmp(hurlingSidecar.sport, "hurling") != 0 ||
+        !motion_sidecar_source_matches(&hurlingSidecar, glb) || hurlingSidecar.has_fingers ||
+        fabsf(hurlingSidecar.ball_radius - BALL_R) > 0.0001f) {
+        TraceLog(LOG_WARNING, "GAME: sidecar sport/rig/ball contract mismatch at %s; retaining compiled defaults", path);
+        memset(&hurlingSidecar, 0, sizeof hurlingSidecar);
+        return;
+    }
+    hurlingSidecarLoaded = 1;
+    sidecarStrideScaleMax = hurlingSidecar.has_stride ? hurlingSidecar.stride_scale_max : GA_LEG_MAX_STRIDE_SCALE;
+    sidecarStrideSpeedMin = hurlingSidecar.has_stride ? hurlingSidecar.stride_speed_min : 1.0f;
+    sidecarStrideSpeedRef = hurlingSidecar.has_stride ? hurlingSidecar.stride_speed_ref : 6.0f;
+    for (int i = 0; i < hurlingSidecar.n_actions; ++i) {
+        int action = -1, clip = -1;
+        for (int a = 1; a < GAME_ACT_COUNT; ++a)
+            if (sidecar_action_index(a) == i) { action = a; break; }
+        for (int c = 0; c < C_COUNT; ++c)
+            if (strcmp(CLIP_NAMES[c], hurlingSidecar.action_clip[i]) == 0) { clip = c; break; }
+        if (action < 0 || clip < 0 || clipIdx[clip] < 0 ||
+            hurlingSidecar.action_end[i] > clipLen(clip) + 0.02f ||
+            (hurlingSidecar.action_contact_frame[i] >= 0 &&
+             (hurlingSidecar.action_contact[i] == 0 || findBone(hurlingSidecar.action_contact_bone[i]) < 0 ||
+              (float)hurlingSidecar.action_contact_frame[i] / ANIM_FPS < hurlingSidecar.action_start[i] ||
+              (float)hurlingSidecar.action_contact_frame[i] / ANIM_FPS >= hurlingSidecar.action_end[i]))) {
+            TraceLog(LOG_WARNING, "GAME: sidecar contract mismatch at %s; using all compiled Hurling defaults", path);
+            hurlingSidecarLoaded = 0;
+            sidecarStrideScaleMax = GA_LEG_MAX_STRIDE_SCALE;
+            sidecarStrideSpeedMin = 1.0f;
+            sidecarStrideSpeedRef = 6.0f;
+            memset(&hurlingSidecar, 0, sizeof hurlingSidecar);
+            return;
+        }
+    }
+    for (int i = 0; i < hurlingSidecar.n_actions; ++i) {
+        int action = -1, clip = -1;
+        for (int a = 1; a < GAME_ACT_COUNT; ++a)
+            if (sidecar_action_index(a) == i) { action = a; break; }
+        for (int c = 0; c < C_COUNT; ++c)
+            if (strcmp(CLIP_NAMES[c], hurlingSidecar.action_clip[i]) == 0) { clip = c; break; }
+        ACTION_CLIPS[action] = (ActionClip){ clip, hurlingSidecar.action_start[i],
+            hurlingSidecar.action_end[i], hurlingSidecar.action_rate[i], hurlingSidecar.action_contact[i] };
+    }
+    TraceLog(LOG_INFO, "GAME: loaded Hurling Sprite Forge sidecar %s (%d actions, stride max %.2f)",
+             path, hurlingSidecar.n_actions, sidecarStrideScaleMax);
+}
+
 /* Find each strike's contact point from the animated hurley or hand. */
 static void detectContacts(void)
 {
@@ -440,6 +537,19 @@ static void detectContacts(void)
         ActionClip *ac = &ACTION_CLIPS[a];
         float best = -1.0f, bestT = ac->start;
         int bestBone = ac->contactBy == 5 ? boneHurley : boneFootR;
+        int sideRow = sidecar_action_index(a);
+        if (sideRow >= 0 && hurlingSidecar.action_contact_frame[sideRow] >= 0 && ac->contactBy) {
+            float authoredT = (float)hurlingSidecar.action_contact_frame[sideRow] / ANIM_FPS;
+            int authoredBone = findBone(hurlingSidecar.action_contact_bone[sideRow]);
+            if (authoredBone >= 0 && authoredT >= ac->start && authoredT < ac->end) {
+                actionContactClip[a] = authoredT;
+                actionFoot[a] = authoredBone;
+                actionContactPos[a] = clipPose(ac->clip, authoredT)[authoredBone].translation;
+                game_set_action_timing(a, (authoredT - ac->start) / ac->rate,
+                                       (ac->end - ac->start) / ac->rate);
+                continue;
+            }
+        }
         if (!ac->contactBy) continue;
         if (bestBone < 0 && ac->contactBy != 2 && ac->contactBy != 3 && ac->contactBy != 4) {
             game_set_action_timing(a, 0.0f, (ac->end - ac->start) / ac->rate);
@@ -488,9 +598,140 @@ static int motionLocomotion(int clip)
     return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL;
 }
 
+static const int HURLING_MOTION_CLIPS[] = { C_IDLE, C_JOG, C_RUN, C_SIDESTEP, C_RUN_BALL };
+
+/* Build rows from this selected Hurling model's actual loaded keyframes. */
+static void buildHurlingPoseDatabase(void)
+{
+    int planar_clips = 0, inplace_clips = 0, failed_clips = 0;
+    hurlingPoseDbReadyInPlace = hurlingPoseDbReadyPlanar = 0;
+    memset(hurlingRootMode, 0, sizeof hurlingRootMode);
+    hurling_motion_pose_db_init(&hurlingPoseDbInPlace, 1);
+    hurling_motion_pose_db_init(&hurlingPoseDbPlanar, 0);
+    if (!haveModel || bonePelvis < 0 || boneFootL < 0 || boneFootR < 0) return;
+
+    for (size_t ci = 0; ci < sizeof(HURLING_MOTION_CLIPS) / sizeof(HURLING_MOTION_CLIPS[0]); ++ci) {
+        int clip = HURLING_MOTION_CLIPS[ci];
+        ModelAnimation *animation;
+        float *root_x, *root_z, *root_yaw;
+        int frames, mode = 0, clip_rows = 0, valid = 1;
+        AMDatabase *db;
+        if (clipIdx[clip] < 0) continue;
+        animation = animFor(clip);
+        frames = ANIM_FRAMES(*animation) - 1;
+        if (frames < 3 || !ANIM_POSES(*animation)) { failed_clips++; continue; }
+        root_x = (float *)malloc((size_t)frames * sizeof(float));
+        root_z = (float *)malloc((size_t)frames * sizeof(float));
+        root_yaw = (float *)malloc((size_t)frames * sizeof(float));
+        if (!root_x || !root_z || !root_yaw) {
+            free(root_x); free(root_z); free(root_yaw); failed_clips++; continue;
+        }
+        for (int f = 0; f < frames; ++f) {
+            Transform *pose = ANIM_POSES(*animation)[f];
+            Vector3 forward;
+            if (!pose) { valid = 0; break; }
+            root_x[f] = pose[bonePelvis].translation.x;
+            root_z[f] = pose[bonePelvis].translation.z;
+            forward = Vector3RotateByQuaternion((Vector3){ 0, 0, 1 }, pose[bonePelvis].rotation);
+            root_yaw[f] = atan2f(forward.x, forward.z);
+        }
+        if (!valid) {
+            failed_clips++;
+            free(root_x); free(root_z); free(root_yaw); continue;
+        }
+        {
+            float root_features[15];
+            if (!am_extract_root_trajectory(root_features, root_x, root_z, root_yaw,
+                                            frames, 0, ANIM_FPS, 1, &mode)) {
+                failed_clips++; free(root_x); free(root_z); free(root_yaw); continue;
+            }
+        }
+        db = mode ? &hurlingPoseDbPlanar : &hurlingPoseDbInPlace;
+        hurlingRootMode[clip] = (signed char)mode;
+        if (mode) planar_clips++; else inplace_clips++;
+        for (int f = 0; f < frames; f += 3) {
+            int prev = f > 0 ? f - 1 : (frames - 1);
+            int next = (f + 1) % frames;
+            Transform *pose = ANIM_POSES(*animation)[f];
+            Transform *before = ANIM_POSES(*animation)[prev];
+            Transform *after = ANIM_POSES(*animation)[next];
+            float foot[8], feature[AM_DIMENSIONS];
+            if (!pose || !before || !after) { failed_clips++; break; }
+            for (int side = 0; side < 2; ++side) {
+                int bone = side == 0 ? boneFootL : boneFootR;
+                foot[side * 2] = pose[bone].translation.x;
+                foot[side * 2 + 1] = pose[bone].translation.z;
+                foot[4 + side * 2] = (after[bone].translation.x - before[bone].translation.x) * ANIM_FPS * 0.5f;
+                foot[5 + side * 2] = (after[bone].translation.z - before[bone].translation.z) * ANIM_FPS * 0.5f;
+            }
+            {
+                int measured_mode = -1;
+                if (!am_build_clip_features(feature, foot, root_x, root_z, root_yaw,
+                                            frames, f, ANIM_FPS, 1, AM_NO_CONTACT,
+                                            &measured_mode) || measured_mode != mode ||
+                    !hurling_motion_pose_db_add(db, clip, 1, clip == C_RUN_BALL,
+                                                GAME_ACT_NONE, (float)f / ANIM_FPS, feature)) {
+                    failed_clips++;
+                    break;
+                }
+                clip_rows++;
+            }
+        }
+        free(root_x); free(root_z); free(root_yaw);
+        if (clip_rows == 0) failed_clips++;
+    }
+    hurlingPoseDbReadyInPlace = hurlingPoseDbInPlace.count > 0 &&
+                                hurling_motion_pose_db_finalize(&hurlingPoseDbInPlace);
+    hurlingPoseDbReadyPlanar = hurlingPoseDbPlanar.count > 0 &&
+                               hurling_motion_pose_db_finalize(&hurlingPoseDbPlanar);
+    TraceLog(LOG_INFO, "GAME: shared AME pose rows in-place=%d planar=%d clips(in-place=%d planar=%d) rejected=%d",
+             hurlingPoseDbInPlace.count, hurlingPoseDbPlanar.count,
+             inplace_clips, planar_clips, failed_clips);
+}
+
+/* Match a safe entry pose after the game has chosen the legal gait. */
+static int matchHurlingLocomotionEntry(const AnimState *state, int target_clip, float *out_time)
+{
+    float foot[8], features[AM_DIMENSIONS];
+    int frame, n, prev, next, ready;
+    ModelAnimation *source;
+    AMDatabase *db;
+    if (!state || !out_time || !state->poseValid || state->clip < 0 || state->clip >= C_COUNT ||
+        target_clip < 0 || target_clip >= C_COUNT || clipIdx[state->clip] < 0 || clipIdx[target_clip] < 0 ||
+        !motionLocomotion(state->clip) || !motionLocomotion(target_clip) || state->clip == target_clip ||
+        boneFootL < 0 || boneFootR < 0) return 0;
+    ready = hurlingRootMode[target_clip] ? hurlingPoseDbReadyPlanar : hurlingPoseDbReadyInPlace;
+    db = hurlingRootMode[target_clip] ? &hurlingPoseDbPlanar : &hurlingPoseDbInPlace;
+    if (!ready) return 0;
+    source = animFor(state->clip);
+    n = ANIM_FRAMES(*source) - 1;
+    if (n < 2) return 0;
+    frame = ((int)(state->t * ANIM_FPS) % n + n) % n;
+    prev = (frame + n - 1) % n;
+    next = (frame + 1) % n;
+    for (int side = 0; side < 2; ++side) {
+        int bone = side == 0 ? boneFootL : boneFootR;
+        Transform *before = ANIM_POSES(*source)[prev];
+        Transform *after = ANIM_POSES(*source)[next];
+        if (!before || !after) return 0;
+        foot[side * 2] = state->pose[bone].translation.x;
+        foot[side * 2 + 1] = state->pose[bone].translation.z;
+        foot[4 + side * 2] = (after[bone].translation.x - before[bone].translation.x) * ANIM_FPS * 0.5f;
+        foot[5 + side * 2] = (after[bone].translation.z - before[bone].translation.z) * ANIM_FPS * 0.5f;
+    }
+    if (!am_build_features(features, foot, 0.0f, state->speed, state->signedTurnRate,
+                           0.0f, state->speed, state->signedTurnRate, AM_NO_CONTACT)) return 0;
+    return hurling_motion_pose_db_search(db, target_clip, 1,
+                                         target_clip == C_RUN_BALL, GAME_ACT_NONE,
+                                         features, out_time);
+}
+
 static float strideLimit(float speed)
 {
-    return 1.0f + (GA_LEG_MAX_STRIDE_SCALE - 1.0f) * Clamp((speed - 1.0f) / 6.0f, 0.0f, 1.0f);
+    float range = sidecarStrideSpeedRef - sidecarStrideSpeedMin;
+    if (range < 0.001f) range = 5.0f;
+    return 1.0f + (sidecarStrideScaleMax - 1.0f) *
+        Clamp((speed - sidecarStrideSpeedMin) / range, 0.0f, 1.0f);
 }
 
 static float locomotionRate(const AnimState *s, int clip)
@@ -3745,6 +3986,14 @@ static void drawWorld(float dt)
                 s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
+            if (clip != s->clip && motionLocomotion(clip) && motionLocomotion(s->clip)) {
+                float matched_time;
+                if (matchHurlingLocomotionEntry(s, clip, &matched_time)) {
+                    t = matched_time;
+                    if (clip != C_IDLE && clip != C_KEEPER_IDLE && clip != C_KEEPER_READY)
+                        s->runPhase = matched_time;
+                }
+            }
             int kit = i == 0 ? (team ? KIT_GK_AWAY : KIT_GK_HOME) : (team ? KIT_AWAY : KIT_HOME);
             Vector3 at = W(px, 0, pz);
             if (Vector3Distance(at, cam.target) > 95.0f && camMode != 4 && !camOverride) { s->clip = clip; continue; }
@@ -5685,6 +5934,14 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--record-motion") == 0 && i + 1 < argc) { recordMotion = argv[++i]; shotsMotion = 1; skinBanner = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
+        else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "database")) matchMode = AM_MATCH_DATABASE;
+            else if (!strcmp(m, "learned")) matchMode = AM_MATCH_LEARNED;
+            else if (!strcmp(m, "hybrid")) matchMode = AM_MATCH_HYBRID;
+            else { fprintf(stderr, "--match-mode: unknown mode '%s' (database|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--match-model") == 0 && i + 1 < argc) matchModelPath = argv[++i];
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
@@ -5826,7 +6083,25 @@ int main(int argc, char **argv)
 #else
         scratch.frameCount = 1; scratch.framePoses = scratchPosePtr;
 #endif
+        loadHurlingMotionSidecar(playerGlb);
         detectContacts();
+        buildHurlingPoseDatabase();
+        /* #831: shared learned matcher. Default DATABASE keeps legacy behaviour;
+         * learned/hybrid load the model and fall back to database if absent. */
+        {
+            const char *mp = matchModelPath ? matchModelPath : "../shared/arena_motion/models/gait_v1.amlm";
+            static const char *const modeNames[3] = { "database", "learned", "hybrid" };
+            if (matchMode != AM_MATCH_DATABASE) {
+                matchModelLoaded = am_match_load(mp, &matchModel);
+                if (!matchModelLoaded)
+                    TraceLog(LOG_WARNING, "GAME: match model missing/refused (%s); %s matching falls back to database",
+                             mp, modeNames[matchMode]);
+            }
+            hurling_motion_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+            if (matchMode != AM_MATCH_DATABASE)
+                TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
+                         matchModelLoaded ? "" : " (database fallback)");
+        }
         pickFootProbe();
         attachBoneAttributes(&model);
         if (haveLit) for (int m = 0; m < model.materialCount; m++) model.materials[m].shader = gpuSkin ? skinShader : litShader;
