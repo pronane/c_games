@@ -51,6 +51,10 @@ try
         var requiredEvents = fixture.TryGetProperty("requiredEventKinds", out var requiredArray)
             ? requiredArray.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
         var minimumAcquisitions = fixture.TryGetProperty("minimumPossessionAcquisitions", out var minAcq) ? minAcq.GetInt32() : 0;
+        if (minimumAcquisitions < 0) throw new InvalidDataException($"{name}: minimumPossessionAcquisitions cannot be negative.");
+        ValidateActions(name, actions, (int)Math.Ceiling(duration / MatchEngine.Dt));
+        foreach (var kind in requiredEvents)
+            if (!Enum.TryParse<EventKind>(kind, ignoreCase: false, out _)) throw new InvalidDataException($"{name}: unknown EventKind '{kind}'.");
         var first = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, actions, requiredEvents);
         var second = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, actions, requiredEvents);
         var stateEqual = first.Snapshot == second.Snapshot;
@@ -138,6 +142,28 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var eventKinds = engine.Events.Select(e => e.Kind.ToString()).ToArray();
     var requiredEventsPresent = requiredEvents.All(k => eventKinds.Contains(k));
     return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, eventKinds, inputs, telemetry, finite && requiredEventsPresent);
+}
+
+static void ValidateActions(string name, JsonElement actions, int totalTicks)
+{
+    if (actions.ValueKind == JsonValueKind.Undefined || actions.ValueKind == JsonValueKind.Null) return;
+    if (actions.ValueKind != JsonValueKind.Array) throw new InvalidDataException($"{name}: actions must be an array.");
+    var intervals = new List<(int Start, int End)>();
+    foreach (var action in actions.EnumerateArray())
+    {
+        var start = action.GetProperty("startTick").GetInt32();
+        var end = action.GetProperty("endTick").GetInt32();
+        if (start < 0 || end <= start || end > totalTicks) throw new InvalidDataException($"{name}: invalid action interval [{start},{end}).");
+        foreach (var interval in intervals)
+            if (start < interval.End && end > interval.Start) throw new InvalidDataException($"{name}: overlapping action intervals [{start},{end}) and [{interval.Start},{interval.End}).");
+        intervals.Add((start, end));
+        foreach (var key in new[] { "moveX", "moveY" })
+        {
+            if (!action.TryGetProperty(key, out var value)) continue;
+            var component = value.GetSingle();
+            if (!float.IsFinite(component) || component < -1f || component > 1f) throw new InvalidDataException($"{name}: {key} must be finite and in [-1,1].");
+        }
+    }
 }
 
 static PlayerCommand CommandAt(JsonElement actions, int tick)
