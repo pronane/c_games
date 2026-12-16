@@ -50,6 +50,7 @@ ALLOWLIST = {
     "tools/test_sport_profiles.py",
     "tools/test_tailor.py",
     "tools/train_learned_match.py",
+    "tools/train_tactical_ai.py",
     "tools/train_lifter.py",
     # #829 sport fit profiles + their verifier tests (declare per-sport template/qasockets)
     "sforge/sport_profiles.py",

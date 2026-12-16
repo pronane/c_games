@@ -201,6 +201,19 @@
         "shared/arena_motion/tests/data/training_report.json"
       ],
       "rig": null
+    },
+    "shared/sports_core/models/tactical_v1.aai": {
+      "role": "Learned tactical intent scorer (AAI1, shared engine, #831 ML tactical AI)",
+      "sha256": "5cc19c172d7dfcea3a396adc73401b8f870bdd880dd9d3cd568e04f7b849667e",
+      "status": "evidence-recorded",
+      "licence_status": "Trained by sprite_forge train_tactical_ai.py on synthetic seeded player states labelled by our own ai_intent.c rule scorer (ML training cleared by that provenance; no proprietary or reference footage)",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "shared/sports_core/AI_INTENT_ML.md",
+        "shared/sports_core/tests/data/tactical_report.json",
+        "shared/sports_core/tests/data/ai_ab_report.json"
+      ],
+      "rig": null
     }
   }
 }
