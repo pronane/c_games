@@ -153,6 +153,80 @@ void gaa_season_reset_championship(GaaSeasonState *s)
     s->champ_ties[0][1].away = order[3];
 }
 
+/* ---------- fictional county creation suite (#697) ---------- */
+
+static void sanitize_hex(char out[8], const char *in, const char *fallback)
+{
+    if (in && in[0] == '#' && strlen(in) == 7) {
+        int ok = 1;
+        for (int i = 1; i < 7; i++) {
+            char c = in[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) { ok = 0; break; }
+        }
+        if (ok) { memcpy(out, in, 7); out[7] = '\0'; return; }
+    }
+    memcpy(out, fallback, 7); out[7] = '\0';
+}
+
+GaaCustomCounty gaa_season_create_fictional_county(const char *name,
+                                                   const char *primary,
+                                                   const char *secondary,
+                                                   const char *short_name,
+                                                   float rating)
+{
+    GaaCustomCounty c;
+    memset(&c, 0, sizeof c);
+    const char *nm = (name && name[0]) ? name : "Custom County";
+    size_t n = strlen(nm);
+    if (n >= sizeof c.name) n = sizeof c.name - 1;
+    memcpy(c.name, nm, n); c.name[n] = '\0';
+    /* id: lower alnum + '_' from name */
+    size_t idp = 0;
+    for (size_t i = 0; i < n && idp < sizeof c.id - 1; i++) {
+        char ch = nm[i];
+        if (ch >= 'A' && ch <= 'Z') c.id[idp++] = (char)(ch - 'A' + 'a');
+        else if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) c.id[idp++] = ch;
+        else if (ch == ' ' || ch == '-' || ch == '\'') c.id[idp++] = '_';
+    }
+    if (idp == 0) { memcpy(c.id, "custom", 6); idp = 6; }
+    c.id[idp] = '\0';
+    const char *sn = short_name && short_name[0] ? short_name : c.name;
+    /* short_name: first 3 alnum upper */
+    size_t snp = 0;
+    for (size_t i = 0; i < strlen(sn) && snp < sizeof c.short_name - 1; i++) {
+        char ch = sn[i];
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+            if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+            c.short_name[snp++] = ch;
+            if (snp >= 3) break;
+        }
+    }
+    if (snp == 0) { memcpy(c.short_name, "CUS", 3); snp = 3; }
+    c.short_name[snp] = '\0';
+    sanitize_hex(c.primary, primary, "#0b2545");
+    sanitize_hex(c.secondary, secondary, "#ffd23f");
+    if (rating < 0.55f) rating = 0.55f;
+    if (rating > 0.95f) rating = 0.95f;
+    c.rating = rating;
+    c.custom = 1;
+    return c;
+}
+
+int gaa_season_add_custom_county(GaaSeasonState *s, const GaaCustomCounty *county, int slot)
+{
+    if (!s || !county || !county->custom) return 0;
+    if (slot < 0 || slot >= GAA_TEAM_COUNT) return 0;
+    s->custom_counties[slot] = *county;
+    return 1;
+}
+
+const char *gaa_season_team_name(const GaaSeasonState *s, int team_index)
+{
+    if (team_index < 0 || team_index >= GAA_TEAM_COUNT) return "Unknown";
+    if (s && s->custom_counties[team_index].custom) return s->custom_counties[team_index].name;
+    return gaa_team_name(team_index);
+}
+
 void gaa_season_init(GaaSeasonState *s, int sport, int user_county, unsigned int seed)
 {
     if (!s) return;
@@ -168,6 +242,13 @@ void gaa_season_init(GaaSeasonState *s, int sport, int user_county, unsigned int
             st->county = c;
             st->jersey = j + 1;
         }
+    }
+    for (int c = 0; c < GAA_TEAM_COUNT; c++) {
+        GaaCustomCounty *cc = &s->custom_counties[c];
+        snprintf(cc->id, sizeof cc->id, "default_%d", c);
+        snprintf(cc->name, sizeof cc->name, "%s", gaa_team_name(c));
+        snprintf(cc->short_name, sizeof cc->short_name, "D%d", c);
+        cc->custom = 0;
     }
     gaa_season_reset_league(s);
     gaa_season_reset_championship(s);
@@ -537,6 +618,12 @@ int gaa_season_save_text(const GaaSeasonState *s, char *buf, size_t cap)
                  tie->away_goals, tie->away_points, tie->winner, tie->played);
         }
     }
+    for (int c = 0; c < GAA_TEAM_COUNT; c++) {
+        const GaaCustomCounty *cc = &s->custom_counties[c];
+        if (!cc->custom) continue;
+        EMIT("custom_%d=%s|%s|%s|%s|%s|%.3f|%d\n", c,
+             cc->id, cc->name, cc->short_name, cc->primary, cc->secondary, cc->rating, cc->custom);
+    }
     for (int i = 0; i < GAA_SEASON_SCORERS; i++) {
         const GaaScorerStat *st = &s->scorers[i];
         if (st->goals == 0 && st->points == 0 && st->two_pointers == 0 && st->matches == 0) continue;
@@ -616,6 +703,24 @@ int gaa_season_load_text(GaaSeasonState *s, const char *text)
                 tie->home_goals = c; tie->home_points = d;
                 tie->away_goals = e; tie->away_points = f;
                 tie->winner = g; tie->played = h;
+            }
+        } else if (strncmp(line, "custom_", 7) == 0 && line[7] >= '0' && line[7] <= '3') {
+            int idx = line[7] - '0';
+            char id[16] = {0}, name[32] = {0}, sn[8] = {0}, pri[8] = {0}, sec[8] = {0};
+            float rt = 0.75f; int cust = 1;
+            /* format: custom_N=id|name|short|primary|secondary|rating|custom */
+            if (sscanf(line, "custom_%d=%15[^|]|%31[^|]|%7[^|]|%7[^|]|%7[^|]|%f|%d",
+                       &idx, id, name, sn, pri, sec, &rt, &cust) >= 7 &&
+                idx >= 0 && idx < GAA_TEAM_COUNT) {
+                GaaCustomCounty *cc = &tmp.custom_counties[idx];
+                snprintf(cc->id, sizeof cc->id, "%s", id);
+                snprintf(cc->name, sizeof cc->name, "%s", name);
+                snprintf(cc->short_name, sizeof cc->short_name, "%s", sn);
+                sanitize_hex(cc->primary, pri, "#0b2545");
+                sanitize_hex(cc->secondary, sec, "#ffd23f");
+                if (rt < 0.55f) rt = 0.55f;
+                if (rt > 0.95f) rt = 0.95f;
+                cc->rating = rt; cc->custom = cust ? 1 : 0;
             }
         } else if (strncmp(line, "scorer_", 7) == 0) {
             int idx;
