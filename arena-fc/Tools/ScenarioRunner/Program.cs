@@ -405,8 +405,9 @@ static bool CheckOffsideLaw(int seed, int teamSize)
     if (method is null) return false;
     float goalX = engine.GoalPos(0).X;
     float sign = MathF.Sign(goalX);
-    var passer = state.Players.First(p => p.Team == 0 && p.Role == Role.Midfielder);
-    var runner = state.Players.First(p => p.Team == 0 && p.Role == Role.Forward);
+    var passer = state.Players.FirstOrDefault(p => p.Team == 0 && p.Role == Role.Midfielder);
+    var runner = state.Players.FirstOrDefault(p => p.Team == 0 && p.Role == Role.Forward);
+    if (passer is null || runner is null) return false;
     foreach (var defender in state.Players.Where(p => p.Team == 1))
         defender.Pos = new Vector3(defender.IsKeeper ? goalX - sign : goalX - sign * 20f, 0f, defender.Pos.Z);
     runner.Pos = new Vector3(goalX - sign * 15f, 0f, 3f);
