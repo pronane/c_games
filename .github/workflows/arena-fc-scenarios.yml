@@ -25,20 +25,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          # PR runs must test the candidate commit itself, not GitHub's synthetic
+          # refs/pull/<n>/merge commit. Push/dispatch runs use the triggering SHA.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
       - name: Run deterministic fixtures
         working-directory: arena-fc
         env:
-          GITHUB_SHA: ${{ github.sha }}
+          ARENA_FC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: dotnet run --project Tools/ScenarioRunner/ScenarioRunner.csproj --configuration Release -- Tools/ScenarioRunner/scenarios.json scenario-results.json
       - name: Upload machine-readable evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arena-fc-scenario-results-${{ github.sha }}
+          name: arena-fc-scenario-results-${{ github.event.pull_request.head.sha || github.sha }}
           path: arena-fc/scenario-results.json
           if-no-files-found: error
           retention-days: 30
