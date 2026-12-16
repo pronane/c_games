@@ -222,9 +222,17 @@ def main(argv=None):
               False, "ordered sequence plus post-outcome telemetry")
 
     scenario = rep.get("scenario")
-    scenario_ok = isinstance(scenario, dict) and scenario.get("teamSize") == 11 and bool(scenario.get("seed"))
-    check("match-flow", "deterministic scenario metadata", "present" if scenario_ok else "missing/invalid",
-          scenario_ok, "seed and 11v11 teamSize")
+    expected_sha = os.environ.get("ARENA_FC_COMMIT_SHA", "")
+    scenario_ok = (
+        isinstance(scenario, dict) and scenario.get("teamSize") == 11
+        and bool(scenario.get("seed")) and isinstance(scenario.get("simulationTicks"), int)
+        and scenario.get("simulationTicks", 0) > 0
+        and bool(scenario.get("commitSha"))
+        and (not expected_sha or scenario.get("commitSha") == expected_sha)
+    )
+    check("match-flow", "deterministic scenario metadata",
+          "seed=%s sha=%s" % (scenario.get("seed"), scenario.get("commitSha")) if isinstance(scenario, dict) else "missing",
+          scenario_ok, "11v11, non-zero seed/ticks and exact candidate SHA")
 
     # Possession changes about once every 27 s in real football (~200 a match), so the
     # target is per 30 s of play: a 20 s clip where one side keeps the ball is normal
