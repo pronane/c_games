@@ -14,7 +14,7 @@ The runner requires the exact 40-character candidate SHA in `GITHUB_SHA` or `ARE
 
 Every fixture runs twice from the same seed. The runner compares the complete authoritative state snapshot, ordered event kinds, per-tick canonical input logs, per-tick authoritative telemetry (including tactical role, role-hold, pressing and off-ball run intent), and 10 Hz match-stat telemetry. The open-play AI fixture asserts that tactical roles, press assignments and cover assignments are actually produced. It also serializes inputs through the production `Replay` / `CommandDto` format, deserializes them, plays them through `Replay.Play` on a fresh engine, and compares the replayed final state to the original. A second pass captures an `EngineCheckpoint` at the midpoint, restores it into a clean engine, replays the remaining frames and checks final-state parity. A third replay pass runs with deliberately different quality, lighting and camera options; the authoritative state and event stream must remain identical, proving those presentation settings do not affect MatchCore. Player IDs are normalized to seed-derived values before the first tick because `CharacterSpec` otherwise creates random GUIDs.
 
-Per-tick telemetry includes ball position, phase, possession, score and every player's position, velocity, facing, animation phase, role, stamina and action, plus events emitted during that tick. The 10 Hz samples include shots, possession time, passes and fouls.
+Per-tick telemetry includes ball position, phase, possession, score and every player's position, velocity, facing, animation phase, role, stamina, first-touch quality, dribble momentum/state, shielding and action, plus events emitted during that tick. Ball telemetry includes pass origin/receiver, last touch, pending-touch state, touch timing and carry lead/gap. The 10 Hz samples include shots, possession time, passes and fouls.
 
 ## Fixture coverage
 
@@ -22,7 +22,7 @@ The current v1 manifest covers:
 
 - 5v5, 7v7 and 11v11 repeatability smoke tests;
 - kickoff pass and possession acquisition;
-- isolated pass/receive and shot actions; a pass-triggered offside whistle; a keeper save-or-goal outcome and an empty-goal scoring outcome;
+- isolated pass/receive with an assertion that the intended pass receiver actually takes control, and shot actions; a pass-triggered offside whistle; a keeper save-or-goal outcome and an empty-goal scoring outcome;
 - standing tackle contact;
 - free-kick, throw-in, corner and goal-kick restart passes, plus a penalty shot;
 - a pass-triggered offside whistle, plus direct Law 11 checks for both the second-last-opponent line and the ball line;
@@ -40,7 +40,7 @@ Each scenario requires `name`, `seed`, `teamSize` (5, 7 or 11), `expectedPlayers
 - `setup.kind`: `playable`, `defending`, `restart`, `offside-pass`, `shot-on-target` or `empty-goal-shot`; restart setups accept `phase` values `FreeKick`, `ThrowIn`, `Corner`, `GoalKick` or `Penalty`;
 - `actions`: tick intervals with optional player index, movement, sprint, pass, shoot, through, tackle, slide, lob, shield, dribble and contain inputs;
 - `requiredEventKinds` and `requiredAnyEventKinds`;
-- minimum possession acquisitions/owner changes, passes, shots, tackles, goals, tactical role changes, press assignments and cover assignments.
+- minimum possession acquisitions/owner changes, successful receives, passes, shots, tackles, goals, tactical role changes, press assignments and cover assignments.
 
 Intervals are start-inclusive/end-exclusive. Different players may receive simultaneous commands; overlapping command intervals for the same player are rejected. Invalid player indexes, movement components, charge values, intervals, fixture dimensions, malformed manifests, non-finite state and non-deterministic repeats fail closed.
 
