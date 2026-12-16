@@ -54,7 +54,9 @@ try
         var second = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, actions, requiredEvents);
         var stateEqual = first.Snapshot == second.Snapshot;
         var eventEqual = first.EventKinds.SequenceEqual(second.EventKinds);
-        var deterministic = stateEqual && eventEqual;
+        var inputEqual = first.Inputs.SequenceEqual(second.Inputs);
+        var telemetryEqual = first.Telemetry.SequenceEqual(second.Telemetry);
+        var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual;
         var firstDifference = stateEqual ? -1 : FirstDifference(first.Snapshot, second.Snapshot);
         var passed = first.Passed && second.Passed && deterministic;
         failed |= !passed;
@@ -70,6 +72,8 @@ try
                 new { name = "finite-authoritative-state", passed = first.Finite },
                 new { name = "repeat-state-hash", passed = deterministic },
                 new { name = "repeat-event-sequence", passed = eventEqual },
+                new { name = "repeat-input-log", passed = inputEqual },
+                new { name = "repeat-telemetry", passed = telemetryEqual },
                 new { name = "required-event-kinds", passed = requiredEvents.All(k => first.EventKinds.Contains(k)) }
             }
         });
