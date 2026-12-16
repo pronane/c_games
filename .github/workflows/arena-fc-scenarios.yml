@@ -7,7 +7,7 @@ on:
       - "arena-fc/Tools/ScenarioRunner/**"
       - ".github/workflows/arena-fc-scenarios.yml"
   push:
-    branches: [main]
+    branches: [main, "arena-fc/**"]
     paths:
       - "arena-fc/Scripts/Core/**"
       - "arena-fc/Tools/ScenarioRunner/**"
