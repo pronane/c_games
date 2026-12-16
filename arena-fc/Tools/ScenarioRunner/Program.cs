@@ -63,13 +63,14 @@ try
         var telemetryEqual = JsonSerializer.Serialize(first.Telemetry) == JsonSerializer.Serialize(second.Telemetry);
         var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual;
         var firstDifference = stateEqual ? -1 : FirstDifference(first.Snapshot, second.Snapshot);
+        var firstDifferenceContext = stateEqual ? "" : DifferenceContext(first.Snapshot, second.Snapshot, firstDifference);
         var acquisitionAssertion = first.PossessionAcquisitions >= minimumAcquisitions && second.PossessionAcquisitions >= minimumAcquisitions;
         var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion;
         failed |= !passed;
         results.Add(new
         {
             name, seed, teamSize, durationSeconds = duration, timeSpeed, minimumPossessionAcquisitions = minimumAcquisitions,
-            passed, deterministic, firstDifference,
+            passed, deterministic, firstDifference, firstDifferenceContext,
             firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.EventKinds, first.Inputs, first.Telemetry },
             repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.EventKinds, second.Inputs, second.Telemetry },
             assertions = new[]
@@ -84,7 +85,7 @@ try
                 new { name = "minimum-possession-acquisitions", passed = acquisitionAssertion }
             }
         });
-        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: first={first.Hash[..12]} repeat={second.Hash[..12]} finite={first.Finite}/{second.Finite} players={first.PlayerCount}/{second.PlayerCount} events={first.EventKinds.Length}/{second.EventKinds.Length} firstDiff={firstDifference}");
+        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: first={first.Hash[..12]} repeat={second.Hash[..12]} finite={first.Finite}/{second.Finite} players={first.PlayerCount}/{second.PlayerCount} events={first.EventKinds.Length}/{second.EventKinds.Length} firstDiff={firstDifference} diffContext={firstDifferenceContext}");
     }
 
     var report = new
@@ -195,6 +196,14 @@ static int FirstDifference(string a, string b)
     var limit = Math.Min(a.Length, b.Length);
     for (var i = 0; i < limit; i++) if (a[i] != b[i]) return i;
     return a.Length == b.Length ? -1 : limit;
+}
+
+static string DifferenceContext(string a, string b, int index)
+{
+    var start = Math.Max(0, index - 64);
+    var aLength = Math.Min(128, a.Length - start);
+    var bLength = Math.Min(128, b.Length - start);
+    return $"A[{start}]={a.Substring(start, aLength)} | B[{start}]={b.Substring(start, bLength)}";
 }
 
 static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
