@@ -10,7 +10,7 @@
   "dive": {
    "clip": "block_hook",
    "contact": "none",
-   "end_s": 1.6,
+   "end_s": 1.56,
    "rate": 1.0,
    "start_s": 0.0
   },
@@ -1039,15 +1039,15 @@
     },
     {
      "bone": "L_hand",
-     "frame": 9,
+     "frame": 17,
      "kind": "hand_height_peak",
-     "time_s": 0.3
+     "time_s": 0.5667
     },
     {
      "bone": "L_hand",
-     "frame": 8,
+     "frame": 17,
      "kind": "hand_reach_peak",
-     "time_s": 0.2667
+     "time_s": 0.5667
     },
     {
      "bone": "R_hand",
@@ -1330,11 +1330,11 @@
    "stride_m": 0.5372
   }
  },
- "content_sha256": "525ae5424a76606892e79ec7ef1fff49388d20cb69f209382c27eb5a89c13958",
+ "content_sha256": "34cc8bef307c08f8026aa2ab0bc288cc26e93921f579ce063377433e5710880e",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_home.glb",
-  "source_sha256": "8688ffd0ec6eced15cf3121d6f058b3ad8d51c6627c5c9770419e855ac0b6329",
+  "source_sha256": "fe25e7157eaeb9c80f6f7fabf121a8196d64d2e91ceb91e4d26415ac6277b4b2",
   "tool": "sprite_forge motion-sidecar"
  },
  "rig": {

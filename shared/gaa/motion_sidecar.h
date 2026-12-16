@@ -24,6 +24,10 @@ extern "C" {
 
 typedef struct {
     int valid;                    /* 1 when a sidecar parsed successfully    */
+    char sport[16];               /* sport identity or provenance profile */
+    char content_sha256[65];      /* producer digest of canonical payload */
+    char source_glb[128];         /* provenance source basename */
+    char source_sha256[65];       /* provenance hash of source GLB */
     /* stride-limit curve (presentation): absent when has_stride == 0 */
     int has_stride;
     float stride_scale_max;
@@ -55,6 +59,10 @@ typedef struct {
  * (missing file, malformed JSON, missing required fields) — the caller keeps
  * its compiled-in fallback in that case. */
 int motion_sidecar_load(const char *path, MotionSidecar *out);
+/* Match provenance to the selected model file (basename and SHA-256). */
+int motion_sidecar_source_matches(const MotionSidecar *sidecar, const char *glb_path);
+/* SHA-256 canonical JSON with root content_sha256 omitted. */
+int motion_sidecar_content_digest(const char *json, char out_hex[65]);
 
 #ifdef __cplusplus
 }
