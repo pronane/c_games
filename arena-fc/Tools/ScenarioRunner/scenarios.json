@@ -43,7 +43,7 @@
       "seed": 20261218,
       "teamSize": 11,
       "expectedPlayers": 22,
-      "durationSeconds": 3,
+      "durationSeconds": 6,
       "timeSpeed": 15,
       "setup": {
         "kind": "playable",
@@ -60,7 +60,8 @@
       "requiredEventKinds": [
         "Pass"
       ],
-      "minimumPasses": 1
+      "minimumPasses": 1,
+      "minimumPossessionAcquisitions": 1
     },
     {
       "name": "matchcore-shot",
