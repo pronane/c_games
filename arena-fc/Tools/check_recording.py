@@ -153,6 +153,7 @@ def main(argv=None):
               observed == event_counts, "exact event-kind count parity")
 
     match_timeline = rep.get("match_timeline")
+    shapes_valid = False
     if not isinstance(match_timeline, list) or not match_timeline:
         check("match-flow", "timestamped player/shape telemetry", "missing", False, "non-empty match_timeline")
     else:
@@ -201,7 +202,7 @@ def main(argv=None):
           " → ".join(required_sequence) if sequence_ok else "sequence incomplete",
           sequence_ok, "ordered event subsequence from the same recorded match")
 
-    if sequence_ok and outcome_event and isinstance(match_timeline, list):
+    if sequence_ok and outcome_event and isinstance(match_timeline, list) and match_timeline and shapes_valid:
         after = [s for s in match_timeline if s.get("clock", -1) > outcome_event.get("clock", float("inf"))]
         min_after = flow_targets.get("min_samples_after_outcome", 4)
         enough_after = len(after) >= min_after
