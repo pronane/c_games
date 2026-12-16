@@ -177,6 +177,18 @@
         "sprite_forge/MOTION_SIDECAR_SCHEMA.md"
       ],
       "rig": null
+    },
+    "shared/arena_motion/models/gait_v1.amlm": {
+      "role": "Learned motion-matching metric (AML1, shared engine, #831)",
+      "sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
+      "status": "evidence-recorded",
+      "licence_status": "Trained by sprite_forge train_learned_match.py on the shipped sprite_forge-generated clips only (ML training cleared by that provenance; LaFAN1, Bandai Namco and reference footage excluded per shared/arena_motion/RESEARCH.md)",
+      "new_derived_use": "blocked",
+      "evidence": [
+        "shared/arena_motion/LEARNED_MATCH.md",
+        "shared/arena_motion/tests/data/training_report.json"
+      ],
+      "rig": null
     }
   }
 }
