@@ -1,6 +1,7 @@
 #ifndef GAELIC_ACTION_MOTION_H
 #define GAELIC_ACTION_MOTION_H
 #include "../../shared/arena_motion/arena_motion.h"
+#include "../../shared/arena_motion/learned_match.h"
 
 /* Presentation-only action entries. Limb tags are not bone indices. */
 enum { GA_LIMB_FOOT_L = 1, GA_LIMB_FOOT_R, GA_LIMB_HAND_L, GA_LIMB_HAND_R };
@@ -15,6 +16,8 @@ typedef struct {
 } GAActionState;
 
 void ga_action_db_init(AMDatabase *db);
+/* #831: register the shared learned matcher (NULL model = database costs). */
+void ga_action_matcher(const ALMModel *model, AMMatchMode mode);
 int ga_action_add(AMDatabase *db, const GAActionMeta *meta, float time, const float feet[8]);
 /* Choose once when observed; only compatible action, limb, and ball rows whose
  * playback is within [0.5, 1.8] times authored speed are eligible. When

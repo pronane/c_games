@@ -2,6 +2,7 @@
 #define HURLING_MOTION_BRIDGE_H
 
 #include "arena_motion.h"
+#include "learned_match.h"
 #include "game.h"
 
 typedef struct {
@@ -10,6 +11,8 @@ typedef struct {
 } HurlingMotionBridge;
 
 void hurling_motion_init(HurlingMotionBridge *bridge);
+/* #831: register the shared learned matcher (NULL model = database costs). */
+void hurling_motion_matcher(const ALMModel *model, AMMatchMode mode);
 int hurling_motion_query_action(const HurlingMotionBridge *bridge, int action,
                                 float *out_contact_s);
 int hurling_motion_eval_clock(const HurlingMotionBridge *bridge, int action,

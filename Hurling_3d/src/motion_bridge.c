@@ -1,6 +1,15 @@
 #include "motion_bridge.h"
 #include <stddef.h>
 
+static const ALMModel *hLearned;
+static AMMatchMode hMode = AM_MATCH_DATABASE;
+
+void hurling_motion_matcher(const ALMModel *model, AMMatchMode mode)
+{
+    hLearned = model;
+    hMode = mode;
+}
+
 typedef struct {
     int action;
     int clip_id;
@@ -66,7 +75,7 @@ int hurling_motion_query_action(const HurlingMotionBridge *bridge, int action,
     am_query_init(&q);
     q.action = action;
     q.feature[23] = find_meta(action)->contact_s;
-    idx = am_search(&bridge->db, &q);
+    idx = am_search_ex(hLearned, hMode, &bridge->db, &q, NULL, NULL);
     if (idx < 0) return 0;
     if (out_contact_s) *out_contact_s = bridge->db.rows[idx].feature[23];
     return 1;
