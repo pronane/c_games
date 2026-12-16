@@ -75,7 +75,85 @@ int main(void)
         CHECK(motion_sidecar_load(bad, &ms) == 0, "empty actions must not load");
     }
 
-    /* 3. the shipped sidecar loads and matches today's constants */
+    /* 3. Hurling's checked-in producer artifact is also a C-reader fixture:
+     * no finger map, Hurling identity, matching content/source hashes. */
+    {
+        const char *path = "../Hurling_3d/assets/hurler_squad.motion.json";
+        const char *glb = "../Hurling_3d/assets/hurler_squad.glb";
+        MotionSidecar hurl = {0};
+        char digest[65];
+        CHECK(motion_sidecar_load(path, &hurl), "Hurling sidecar loads without finger joints");
+        if (hurl.valid) {
+            CHECK(strcmp(hurl.sport, "hurling") == 0, "Hurling sport identity retained");
+            CHECK(!hurl.has_fingers, "Hurling sidecar marks finger map absent");
+            CHECK(hurl.n_actions == 14, "Hurling action table parsed (%d)", hurl.n_actions);
+            {
+                int kick = action_index(&hurl, "kick");
+                CHECK(kick >= 0 && hurl.action_contact[kick] == 5,
+                      "Hurling hurley contact parsed");
+                if (kick >= 0)
+                    CHECK(strcmp(hurl.action_contact_bone[kick], "hurley") == 0 &&
+                          hurl.action_contact_frame[kick] == 17,
+                          "Hurling contact frame/bone retained");
+            }
+            CHECK(motion_sidecar_source_matches(&hurl, glb), "Hurling source SHA-256 matches selected GLB");
+            CHECK(!motion_sidecar_source_matches(&hurl,
+                  "assets/models/gaelic_player.glb"), "Hurling provenance rejects another model");
+            CHECK(motion_sidecar_content_digest(
+                  "{\"content_sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"x\":1}",
+                  digest), "content digest helper accepts canonical JSON fixture");
+            CHECK(strcmp(digest, "0000000000000000000000000000000000000000000000000000000000000000") != 0,
+                  "content digest helper computes rather than echoes the declared hash");
+            CHECK(motion_sidecar_content_digest(
+                  "{\"content_sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"z\":1,\"a\":{\"y\":2,\"x\":true}}",
+                  digest) &&
+                  strcmp(digest, "474c46e57c7a6a0ea9e262875246a4ebc5a4783e1f63194b6f63be1f7ad024ee") == 0,
+                  "content digest uses recursively sorted compact JSON like Sprite Forge");
+        }
+    }
+    CHECK(motion_sidecar_load(NULL, NULL) == 0, "null arguments fail safely");
+
+    /* Tampering with a declared payload hash must be rejected atomically. */
+    {
+        const char *src = "../Hurling_3d/assets/hurler_squad.motion.json";
+        const char *bad = "/tmp/ms_bad_hash.motion.json";
+        FILE *f = fopen(src, "rb");
+        long n;
+        char *text = NULL;
+        int wrote = 0;
+        MotionSidecar untouched;
+        CHECK(f != NULL, "open Hurling sidecar for hash-tamper fixture");
+        if (f) {
+            fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+            if (n > 0 && n < 16 * 1024 * 1024) {
+                text = (char *)malloc((size_t)n + 1);
+                if (text && fread(text, 1, (size_t)n, f) == (size_t)n) {
+                    char *hash = strstr(text, "\"content_sha256\"");
+                    if (hash) {
+                        hash = strchr(hash, ':');
+                        if (hash) {
+                            hash = strchr(hash, '\"');
+                            if (hash && hash[1]) hash[1] = hash[1] == '0' ? '1' : '0';
+                        }
+                    }
+                    FILE *out = fopen(bad, "wb");
+                    if (out) {
+                        wrote = fwrite(text, 1, (size_t)n, out) == (size_t)n;
+                        if (fclose(out) != 0) wrote = 0;
+                    }
+                }
+            }
+            free(text);
+            fclose(f);
+        }
+        CHECK(wrote, "write tampered sidecar fixture");
+        memset(&untouched, 0x5a, sizeof untouched);
+        CHECK(wrote && motion_sidecar_load(bad, &untouched) == 0, "tampered content hash is rejected");
+        CHECK(untouched.valid == 0x5a5a5a5a, "failed hash load leaves caller output untouched");
+        remove(bad);
+    }
+
+    /* 4. the shipped sidecar loads and matches today's constants */
     MotionSidecar ms;
     int ok = motion_sidecar_load("assets/models/gaelic_player.motion.json", &ms);
     CHECK(ok, "shipped sidecar loads (run this from Gaelic_Football_3d/)");

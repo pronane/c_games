@@ -90,6 +90,8 @@ class SubMesh:
         L = v_len(ax)
         if L < 1e-6:
             return
+        # Keep small, close-up PPE and kit tubes smooth without resorting to an external scan.
+        segs = max(16, segs)
         a = v_mul(ax, 1.0 / L)
         if up is not None:
             u = v_unit(v_sub(up, v_mul(a, v_dot(up, a))))
@@ -183,6 +185,34 @@ def uv_socks(pos, t, u_ring):
     return (0.1 + 0.8 * u_ring, 0.82 + 0.16 * t)
 
 
+# Scan-bake target atlas: twelve non-overlapping per-look cells (4x3). Each
+# cell has a head island and up to five isolated strips for neck/limbs. The
+# umpire has no bare shin geometry, so its two shin slots remain unused. This
+# is only a UV/material target; it contains no scan texture or scan data.
+SKIN_ATLAS_COLS = 4
+SKIN_ATLAS_ROWS = 3
+
+
+def uv_skin_head(variant, t, u_ring):
+    cell_u = 1.0 / SKIN_ATLAS_COLS
+    cell_v = 1.0 / SKIN_ATLAS_ROWS
+    col, row = variant % SKIN_ATLAS_COLS, variant // SKIN_ATLAS_COLS
+    u0, v0 = col * cell_u, row * cell_v
+    return (u0 + (0.04 + 0.92 * u_ring) * cell_u,
+            v0 + (0.52 + 0.44 * t) * cell_v)
+
+
+def uv_skin_strip(variant, slot, t, u_ring):
+    cell_u = 1.0 / SKIN_ATLAS_COLS
+    cell_v = 1.0 / SKIN_ATLAS_ROWS
+    col, row = variant % SKIN_ATLAS_COLS, variant // SKIN_ATLAS_COLS
+    island_col, island_row = slot % 3, slot // 3
+    u0, v0 = col * cell_u, row * cell_v
+    # Turn each cylindrical island so its long axis uses horizontal UV space.
+    return (u0 + (0.04 + island_col * 0.31 + t * 0.29) * cell_u,
+            v0 + (0.04 + island_row * 0.21 + u_ring * 0.18) * cell_v)
+
+
 SKINS = [
     (0.92, 0.74, 0.62),
     (0.86, 0.66, 0.54),
@@ -265,6 +295,7 @@ def build_variant(v):
     white_kit = (1.0, 1.0, 1.0)
 
     m_body = SubMesh(f"v{v}_body", mat_idx=0)
+    m_skin = SubMesh(f"v{v}_skin", mat_idx=2)
     m_kit = SubMesh(f"v{v}_kit", mat_idx=1)
     m_eyes = SubMesh(f"v{v}_eyes", mat_idx=0)
     m_lashes = SubMesh(f"v{v}_lashes", mat_idx=0)
@@ -300,10 +331,13 @@ def build_variant(v):
             lambda t: white_kit, W(side + "_arm", "chest", side + "_fore"), 10, up=(0, 0, 1), uv_fn=uv_jersey,
         )
         # Forearm & bare hand (or GK glove)
-        m_body.add_tube(
+        skin_arm_slot = 1 if side == "L" else 2
+        m_skin.add_tube(
             sl_end, ha,
             [(0, 0.046, 0.046), (1, 0.033, 0.033)],
-            lambda t: skin, W(side + "_fore", side + "_arm", side + "_hand"), 9, up=(0, 0, 1),
+            lambda t: skin, W(side + "_fore", side + "_arm", side + "_hand"), 9,
+            up=(0, 0, 1),
+            uv_fn=lambda pos, t, u, variant=v, slot=skin_arm_slot: uv_skin_strip(variant, slot, t, u),
         )
         hand_col = (0.92, 0.92, 0.94) if is_gk else ((0.16, 0.16, 0.18) if not (is_ref or is_ump) else skin)
         m_body.add_tube(
@@ -321,10 +355,13 @@ def build_variant(v):
             lambda t: white_kit, W(side + "_thigh", "hips", side + "_shin"), 10, up=(0, 0, 1), uv_fn=uv_shorts,
         )
         if not is_ump:
-            m_body.add_tube(
+            skin_shin_slot = 3 if side == "L" else 4
+            m_skin.add_tube(
                 sh_end, (sn[0], sn[1] + 0.04, sn[2]),
                 [(0, 0.066, 0.066), (1, 0.056, 0.056)],
-                lambda t: skin, W(side + "_thigh", "hips", side + "_shin"), 9, up=(0, 0, 1),
+                lambda t: skin, W(side + "_thigh", "hips", side + "_shin"), 9,
+                up=(0, 0, 1),
+                uv_fn=lambda pos, t, u, variant=v, slot=skin_shin_slot: uv_skin_strip(variant, slot, t, u),
             )
             m_kit.add_tube(
                 (sn[0], sn[1] + 0.04, sn[2]), v_add(ft, (0, 0.03, 0)),
@@ -340,14 +377,33 @@ def build_variant(v):
         m_body.add_tube(
             v_add(ft, (0, 0.02, -0.06)), v_add(ft, (0, 0.0, 0.21)),
             [(0, 0.042, 0.050), (0.6, 0.046, 0.040), (1, 0.035, 0.020)],
-            lambda t: boot_col, W_fixed(side + "_foot"), 8, up=(1, 0, 0),
+            lambda t: boot_col, W_fixed(side + "_foot"), 12, up=(1, 0, 0),
         )
+        # Small molded cleats and contrasting lace runs add legible close-up detail.
+        lace_col = (0.82, 0.82, 0.78) if sum(boot_col) < 1.0 else (0.14, 0.14, 0.16)
+        for lace in range(3):
+            z = 0.005 + lace * 0.035
+            m_body.add_tube(
+                (ft[0] - 0.024, ft[1] + 0.042, z),
+                (ft[0] + 0.024, ft[1] + 0.042, z + 0.012),
+                [(0, 0.0022, 0.0022), (1, 0.0022, 0.0022)],
+                lambda t, lc=lace_col: lc, W_fixed(side + "_foot"), 5, up=(0, 1, 0),
+            )
+        for sx in (-1.0, 1.0):
+            for z in (0.005, 0.095, 0.17):
+                m_body.add_tube(
+                    (ft[0] + sx * 0.022, ft[1] - 0.042, z),
+                    (ft[0] + sx * 0.022, ft[1] - 0.022, z),
+                    [(0, 0.006, 0.006), (1, 0.005, 0.005)],
+                    lambda t, bc=boot_col: bc, W_fixed(side + "_foot"), 6, up=(1, 0, 0),
+                )
 
     # Neck & head skin
-    m_body.add_tube(
+    m_skin.add_tube(
         v_add(BIND["neck"], (0, -0.02, 0)), v_add(BIND["head"], (0, 0.01, 0)),
         [(0, 0.052, 0.052), (1, 0.049, 0.049)],
         lambda t: skin, W("neck", "chest", "head", 0.4), 8, up=(1, 0, 0),
+        uv_fn=lambda pos, t, u, variant=v: uv_skin_strip(variant, 0, t, u),
     )
     hp = v_add(BIND["head"], (0, 0.02, 0.0))
     head_top = v_add(hp, (0, 0.19, 0.0))
@@ -356,7 +412,10 @@ def build_variant(v):
         t = k / 8.0
         s = math.sqrt(max(0.0, 1.0 - (2.0 * t - 1.0) ** 2))
         head_prof.append((t, 0.092 * s + 0.014, 0.105 * s + 0.014))
-    m_body.add_tube(hp, head_top, head_prof, lambda t: skin, W_fixed("head"), 12, up=(1, 0, 0))
+    m_skin.add_tube(
+        hp, head_top, head_prof, lambda t: skin, W_fixed("head"), 12, up=(1, 0, 0),
+        uv_fn=lambda pos, t, u, variant=v: uv_skin_head(variant, t, u),
+    )
 
     # Face: eyes, lashes, brows
     for sx in (-1.0, 1.0):
@@ -440,29 +499,60 @@ def build_variant(v):
                 [(0, 0.005, 0.005), (1, 0.005, 0.005)],
                 lambda t, cc=cage_col: cc, W_fixed("head"), 5,
             )
+        # Profiled ear cups, chin strap, and rear vents make the protective helmet read as equipment.
+        strap_col = (0.08, 0.08, 0.09)
+        for sx in (-1.0, 1.0):
+            m_hair.add_tube(
+                v_add(hp, (sx * 0.082, 0.045, -0.012)),
+                v_add(hp, (sx * 0.112, 0.055, 0.018)),
+                [(0, 0.027, 0.021), (0.55, 0.032, 0.024), (1, 0.023, 0.019)],
+                lambda t, hc=helm_col: hc, W_fixed("head"), 10, up=(0, 1, 0),
+            )
+            m_hair.add_tube(
+                v_add(hp, (sx * 0.103, 0.036, 0.012)),
+                v_add(hp, (sx * 0.040, -0.020, 0.090)),
+                [(0, 0.004, 0.004), (1, 0.004, 0.004)],
+                lambda t, sc=strap_col: sc, W_fixed("head"), 5, up=(0, 1, 0),
+            )
+        m_hair.add_tube(
+            v_add(hp, (-0.040, -0.020, 0.090)), v_add(hp, (0.040, -0.020, 0.090)),
+            [(0, 0.004, 0.004), (1, 0.004, 0.004)],
+            lambda t, sc=strap_col: sc, W_fixed("head"), 5, up=(0, 1, 0),
+        )
+        for vent in (-0.035, 0.0, 0.035):
+            m_hair.add_tube(
+                v_add(hp, (vent - 0.009, 0.178, -0.088)),
+                v_add(hp, (vent + 0.009, 0.178, -0.088)),
+                [(0, 0.0025, 0.0025), (1, 0.0025, 0.0025)],
+                lambda t, sc=strap_col: sc, W_fixed("head"), 4, up=(0, 1, 0),
+            )
 
     # Hurley stick (players & GK only; omitted on referee & umpires)
     if not (is_ref or is_ump):
         h0 = BIND["hurley"]
         d = HURLEY_D
+        wood_grain = lambda t, wc=wood_col: tuple(c * (0.94 + 0.06 * math.sin(t * math.pi * 18.0)) for c in wc)
         m_body.add_tube(
             v_add(h0, v_mul(d, HURLEY_TOP)), v_add(h0, v_mul(d, 0.58)),
             [(0, 0.018, 0.018), (1, 0.016, 0.016)],
-            lambda t: wood_col, W_fixed("hurley"), 8, up=(0, 0, 1),
+            wood_grain, W_fixed("hurley"), 12, up=(0, 0, 1),
         )
         m_body.add_tube(
             v_add(h0, v_mul(d, 0.56)), v_add(h0, v_mul(d, HURLEY_BAS)),
             [(0, 0.017, 0.015), (0.4, 0.052, 0.011), (1, 0.065, 0.011)],
-            lambda t: wood_col, W_fixed("hurley"), 8, up=(0, 0, 1),
+            wood_grain, W_fixed("hurley"), 14, up=(0, 0, 1),
         )
+        grip_profile = [(i / 32.0, 0.020 + (0.0025 if i % 2 else 0.0),
+                         0.020 + (0.0025 if i % 2 else 0.0)) for i in range(33)]
         m_body.add_tube(
             v_add(h0, v_mul(d, HURLEY_TOP + 0.08)), v_add(h0, v_mul(d, HURLEY_TOP + 0.25)),
-            [(0, 0.021, 0.021), (1, 0.021, 0.021)],
-            lambda t, gc=grip_col: gc, W_fixed("hurley"), 8, up=(0, 0, 1),
+            grip_profile,
+            lambda t, gc=grip_col: gc, W_fixed("hurley"), 12, up=(0, 0, 1),
         )
 
     return [
         ("body", m_body),
+        ("skin", m_skin),
         ("kit", m_kit),
         ("eyes", m_eyes),
         ("lashes", m_lashes),
@@ -516,7 +606,10 @@ class GlbWriter:
         zs = [p[2] for p in sm.v]
         a_pos = self.add_bytes(pos_b, len(sm.v), 5126, "VEC3", 34962, [min(xs), min(ys), min(zs)], [max(xs), max(ys), max(zs)])
         a_nor = self.add_bytes(nor_b, len(sm.n), 5126, "VEC3", 34962)
-        a_uv = self.add_bytes(uv_b, len(sm.uv), 5126, "VEC2", 34962)
+        us = [uv[0] for uv in sm.uv]
+        vs = [uv[1] for uv in sm.uv]
+        a_uv = self.add_bytes(uv_b, len(sm.uv), 5126, "VEC2", 34962,
+                              [min(us), min(vs)], [max(us), max(vs)])
         a_col = self.add_bytes(col_b, len(sm.c), 5126, "VEC4", 34962)
         a_jnt = self.add_bytes(jnt_b, len(sm.j), 5121, "VEC4", 34962)
         a_wgt = self.add_bytes(wgt_b, len(sm.w), 5126, "VEC4", 34962)
@@ -588,7 +681,7 @@ def build_kit_textures(tex_dir):
             v = y / float(h - 1)
             for x in range(w):
                 u = x / float(w - 1)
-                weave = 3 if ((x + y) & 1) else -3
+                weave = 2 if ((x * 17 + y * 11) % 4 < 2) else -2
                 if v < 0.55:
                     # Jersey + collar + raglan trim stripes
                     is_trim = (v > 0.49 or v < 0.05 or abs(u - 0.10) < 0.018 or abs(u - 0.90) < 0.018)
@@ -601,10 +694,15 @@ def build_kit_textures(tex_dir):
                     # Socks + top hoop trim
                     is_trim = (v < 0.85 or (0.87 < v < 0.90))
                     col = trim if is_trim else prim
+                # Fine lock-stitch ticks follow the collar, side-panel, and jersey hem seams.
+                on_seam = (abs(v - 0.055) < 0.003 or abs(v - 0.49) < 0.003 or
+                           abs(u - 0.10) < 0.003 or abs(u - 0.90) < 0.003)
+                stitch = on_seam and ((x + 2 * y) // 4) % 2 == 0
+                shade = 10 if stitch else weave
                 o = (y * w + x) * 3
-                rgb[o] = max(0, min(255, col[0] + weave))
-                rgb[o + 1] = max(0, min(255, col[1] + weave))
-                rgb[o + 2] = max(0, min(255, col[2] + weave))
+                rgb[o] = max(0, min(255, col[0] + shade))
+                rgb[o + 1] = max(0, min(255, col[1] + shade))
+                rgb[o + 2] = max(0, min(255, col[2] + shade))
         write_png_rgb(os.path.join(tex_dir, f"kit_{name}.png"), w, h, rgb)
 
     # Matching normal & roughness/AO maps for the 512x512 Hurling kit UV atlas
@@ -615,10 +713,13 @@ def build_kit_textures(tex_dir):
         for x in range(w):
             u = x / float(w - 1)
             seam = 0.0
-            if abs(v - 0.55) < 0.008 or abs(v - 0.80) < 0.008 or abs(u - 0.10) < 0.006 or abs(u - 0.90) < 0.006:
+            if abs(v - 0.055) < 0.004 or abs(v - 0.49) < 0.004 or abs(v - 0.55) < 0.008 or abs(v - 0.80) < 0.008 or abs(u - 0.10) < 0.006 or abs(u - 0.90) < 0.006:
                 seam = 1.0
-            nx = 0.09 * math.sin(x * 1.65 + y * 0.35) + (0.28 * math.sin((u - 0.5) * 40.0) if seam else 0.0)
-            ny = 0.09 * math.cos(y * 1.65 - x * 0.35) + (0.28 * math.cos((v - 0.55) * 90.0) if seam else 0.0)
+            # Low-amplitude crossed yarn relief, plus stronger raised seam stitches.
+            fiber_u = 0.035 * math.sin(x * 2.2 + y * 0.16)
+            fiber_v = 0.025 * math.sin(y * 2.2 - x * 0.16)
+            nx = 0.09 * math.sin(x * 1.65 + y * 0.35) + fiber_u + (0.28 * math.sin((u - 0.5) * 40.0) if seam else 0.0)
+            ny = 0.09 * math.cos(y * 1.65 - x * 0.35) + fiber_v + (0.28 * math.cos((v - 0.55) * 90.0) if seam else 0.0)
             nz = 1.0
             inv = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
             o = (y * w + x) * 3
@@ -710,7 +811,8 @@ def main():
             "channels": anim["channels"],
         })
 
-    # Build 12 squad/official looks x 6 submeshes = 72 meshes
+    # Build 12 squad/official looks x 7 role submeshes = 84 meshes, including
+    # a dedicated per-look skin UV target that preserves procedural vertex-color fallback.
     meshes = []
     parts_lines = ["# mesh variant role  (Hurling 3D squad: 0-8 outfield, 9 GK, 10 referee, 11 umpire)"]
     mesh_nodes = []
@@ -733,6 +835,8 @@ def main():
         "materials": [
             {"name": "body", "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 0.72}},
             {"name": "kit", "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 0.80}},
+            {"name": "skin", "extras": {"role": "skin", "uv_layout": "hurling-skin-4x3-v1", "scan_target_only": True},
+             "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 0.72}},
         ],
         "meshes": meshes,
         "skins": [{"name": "HurlerSquadSkin", "joints": list(range(18)), "inverseBindMatrices": ibm_acc, "skeleton": 0}],
