@@ -74,7 +74,10 @@ legacy entry points; default registration is NULL/RULE so existing call sites
 keep exact behaviour. **Gaelic Football is integrated** (`ai_adapter.c` routes
 `ga_ai_update_shared` through `ai_team_intents_ex`; `--ai-mode rule|learned|hybrid`
 + `--ai-model <path>`, missing/refused model warns and falls back to rule).
-Hurling and Aussie Rules follow in their own PRs.
+**Hurling is integrated** (`src/ai_bridge.{h,c}`; the scorer ranks support-run
+candidates and picks the run type in learned/hybrid mode — Hurling's legacy
+tactical AI is bespoke heuristics, so RULE mode (default) never consults the
+scorer and stays bit-identical; same flags). Aussie Rules follows.
 
 ### Determinism semantics (per-sport pins)
 
@@ -91,4 +94,6 @@ legitimately change sim state. What is pinned per sport (Gaelic:
 3. learned vs rule may diverge (that is the scorer's purpose) — divergence is
    neither asserted nor treated as an error.
 
-Cross-platform (Windows/Shield) hash identity remains an owner-hardware leg.
+Pinned per sport (Gaelic: `Gaelic_Football_3d/tests/ai_sim_tests.c`; Hurling:
+`Hurling_3d/tests/ai_sim_tests.c`; both in `make test`). Cross-platform
+(Windows/Shield) hash identity remains an owner-hardware leg.
