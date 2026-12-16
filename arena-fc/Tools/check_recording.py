@@ -167,9 +167,15 @@ def main(argv=None):
         pressing = max((s.get("pressingPlayers", 0) for s in match_timeline), default=0)
         check("match-flow", "support-run activity recorded", str(support), support > 0, "> 0 players in a sample")
         check("match-flow", "defensive pressing activity recorded", str(pressing), pressing > 0, "> 0 players in a sample")
+        def valid_shape(shape):
+            return isinstance(shape, dict) and all(
+                isinstance(shape.get(k), (int, float)) and math.isfinite(shape[k])
+                for k in ("lengthM", "widthM", "homeDeviationM")
+            )
         shapes_valid = all(
-            isinstance(s.get("homeShape"), dict) and isinstance(s.get("awayShape"), dict)
-            and all(math.isfinite(float(s[k])) for k in ("defensiveHomeDeviationM",))
+            valid_shape(s.get("homeShape")) and valid_shape(s.get("awayShape"))
+            and isinstance(s.get("defensiveHomeDeviationM"), (int, float))
+            and math.isfinite(s["defensiveHomeDeviationM"])
             for s in match_timeline
         )
         check("match-flow", "team shape and recovery telemetry present", "valid" if shapes_valid else "missing/invalid",
