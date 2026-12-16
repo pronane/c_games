@@ -1,7 +1,6 @@
 # Arena FC deterministic scenario runner
 
-This is the first implementation slice for [#924](https://github.com/pronane/c_games/issues/924).
-It executes the real, engine-independent `MatchEngine` from MatchCore; it does not use a mock. It replaces `CharacterSpec`'s random GUID defaults with seed-derived IDs before the first simulation tick, so identity metadata cannot create false replay-hash failures.
+This runner executes the real, engine-independent `MatchEngine` from MatchCore; it does not use a mock. It is the first implementation slice for [issue #924](https://github.com/pronane/c_games/issues/924).
 
 ## Run
 
@@ -11,27 +10,40 @@ From `arena-fc/`:
 GITHUB_SHA="$(git rev-parse HEAD)" dotnet run --project Tools/ScenarioRunner/ScenarioRunner.csproj -c Release -- Tools/ScenarioRunner/scenarios.json scenario-results.json
 ```
 
-The runner requires an exact 40-character candidate SHA in `GITHUB_SHA` or `ARENA_FC_SHA`.
-It runs each manifest fixture twice and compares the complete serialized authoritative state hash
-and ordered event-kind sequence. The JSON report records the SHA, platform, runtime, fixture inputs,
-hashes, possession counters, per-tick canonical input logs, per-tick authoritative telemetry (ball, phase, possession, score, every player's position, velocity, facing, animation phase, role, stamina/action and tick-local event kinds), 10 Hz team/player match-stat telemetry (shots, possession time, passes and fouls), and assertions. Repeat runs compare the full state snapshot, event sequence, input log, 10 Hz telemetry and every authoritative tick. A missing SHA, malformed manifest, invalid fixture,
-non-finite state or non-deterministic repeat fails closed.
+The runner requires the exact 40-character candidate SHA in `GITHUB_SHA` or `ARENA_FC_SHA`. The CI workflow checks out and verifies the PR head SHA, then uploads the machine-readable JSON report.
+
+Every fixture runs twice from the same seed. The runner compares the complete authoritative state snapshot, ordered event kinds, per-tick canonical input logs, per-tick authoritative telemetry, and 10 Hz match-stat telemetry. It also serializes inputs through the production `Replay` / `CommandDto` format, deserializes them, plays them through `Replay.Play` on a fresh engine, and compares the replayed final state to the original. Player IDs are normalized to seed-derived values before the first tick because `CharacterSpec` otherwise creates random GUIDs.
+
+Per-tick telemetry includes ball position, phase, possession, score and every player's position, velocity, facing, animation phase, role, stamina and action, plus events emitted during that tick. The 10 Hz samples include shots, possession time, passes and fouls.
+
+## Fixture coverage
+
+The current v1 manifest covers:
+
+- 5v5, 7v7 and 11v11 repeatability smoke tests;
+- kickoff pass and possession acquisition;
+- isolated pass/receive and shot actions;
+- standing tackle contact;
+- a free-kick restart pass;
+- a pass-triggered offside whistle, plus direct Law 11 checks for both the second-last-opponent line and the ball line;
+- an open-play AI match run;
+- a shot outcome that must resolve as either a save or a goal;
+- an empty-goal scoring case to exercise goal-line and score updates.
+
+The offside predicate check is deliberately separate from the pass-triggered whistle fixture. It verifies the rule calculation directly; the latter checks the event path through the live match simulation.
 
 ## Manifest schema v1
 
-Each item in `scenarios` currently requires:
+Each scenario requires `name`, `seed`, `teamSize` (5, 7 or 11), `expectedPlayers` and `durationSeconds`. Optional fields include:
 
-- `name`: stable fixture identifier;
-- `seed`: deterministic MatchCore seed;
-- `teamSize`: 5, 7 or 11;
-- `expectedPlayers`: twice the team size;
-- `durationSeconds`: simulated wall-clock seconds (fixed 60 Hz);
-- `timeSpeed`: optional in-game clock multiplier.
+- `timeSpeed`: in-game clock multiplier;
+- `setup.kind`: `playable`, `defending`, `restart`, `offside-pass`, `shot-on-target` or `empty-goal-shot`;
+- `actions`: tick intervals with optional player index, movement, sprint, pass, shoot, through, tackle, slide, lob, shield, dribble and contain inputs;
+- `requiredEventKinds` and `requiredAnyEventKinds`;
+- minimum possession acquisitions/owner changes, passes, shots, tackles and goals.
 
-## Current scope and next slices
+Intervals are start-inclusive/end-exclusive. Different players may receive simultaneous commands; overlapping command intervals for the same player are rejected. Invalid player indexes, movement components, charge values, intervals, fixture dimensions, malformed manifests, non-finite state and non-deterministic repeats fail closed.
 
-The initial fixtures include a scripted one-tick kickoff pass assertion in the 11v11 case plus 5v5/7v7/11v11 repeatability smoke coverage. Action segments use `startTick` (inclusive), `endTick` (exclusive), optional `moveX`/`moveY`, and boolean `sprint`, `pass`, `shoot`, `through`, `tackle`, `shield`, or `dribble`; `requiredEventKinds` and `minimumPossessionAcquisitions` / `minimumOwnerChanges` make possession outcomes fail closed. They do **not** yet satisfy the full #924 acceptance criteria:
-scripted pass/receive/shot/tackle/restart scenarios, positive possession-acquisition/change assertions,
-per-tick telemetry, canonical replay playback, presentation-on/off parity, Godot capture,
-artifact publication, and CI required-job enforcement remain to be implemented. Do not mark Gates 0–3
-complete based on this runner's initial state.
+## Still outstanding under #924
+
+This is meaningful first coverage, not completion of the full match-quality runner. Remaining work includes first-touch quality and receiver identity/accuracy metrics, tackle/foul/restart variants, keeper distribution and save-type coverage, tactical AI/off-ball run and pressing assertions, motion-quality envelopes (foot sliding, acceleration, animation contacts), long-duration match statistical gates, replay seek/checkpoint parity, presentation-on/off parity, automated Godot rendered capture and required-job enforcement. No manual review gate is required; completion must be demonstrated by machine-verifiable evidence.
