@@ -14,7 +14,7 @@ GITHUB_SHA="$(git rev-parse HEAD)" dotnet run --project Tools/ScenarioRunner/Sce
 The runner requires an exact 40-character candidate SHA in `GITHUB_SHA` or `ARENA_FC_SHA`.
 It runs each manifest fixture twice and compares the complete serialized authoritative state hash
 and ordered event-kind sequence. The JSON report records the SHA, platform, runtime, fixture inputs,
-hashes, possession counters, per-tick canonical input logs, per-tick authoritative telemetry (ball, phase, possession, score, every player's position/role/stamina/action and tick-local event kinds), 10 Hz team/player match-stat telemetry (shots, possession time, passes and fouls), and assertions. Repeat runs compare the full state snapshot, event sequence, input log, 10 Hz telemetry and every authoritative tick. A missing SHA, malformed manifest, invalid fixture,
+hashes, possession counters, per-tick canonical input logs, per-tick authoritative telemetry (ball, phase, possession, score, every player's position, velocity, facing, animation phase, role, stamina/action and tick-local event kinds), 10 Hz team/player match-stat telemetry (shots, possession time, passes and fouls), and assertions. Repeat runs compare the full state snapshot, event sequence, input log, 10 Hz telemetry and every authoritative tick. A missing SHA, malformed manifest, invalid fixture,
 non-finite state or non-deterministic repeat fails closed.
 
 ## Manifest schema v1
