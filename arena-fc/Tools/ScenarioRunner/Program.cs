@@ -59,7 +59,10 @@ try
         var minimumShots = fixture.TryGetProperty("minimumShots", out var minShots) ? minShots.GetInt32() : 0;
         var minimumTackles = fixture.TryGetProperty("minimumTackles", out var minTackles) ? minTackles.GetInt32() : 0;
         var minimumGoals = fixture.TryGetProperty("minimumGoals", out var minGoals) ? minGoals.GetInt32() : 0;
-        if (new[] { minimumAcquisitions, minimumOwnerChanges, minimumPasses, minimumShots, minimumTackles, minimumGoals }.Any(x => x < 0))
+        var minimumRoleChanges = fixture.TryGetProperty("minimumTacticalRoleChanges", out var minRoles) ? minRoles.GetInt32() : 0;
+        var minimumPressAssignments = fixture.TryGetProperty("minimumPressAssignments", out var minPress) ? minPress.GetInt32() : 0;
+        var minimumCoverAssignments = fixture.TryGetProperty("minimumCoverAssignments", out var minCover) ? minCover.GetInt32() : 0;
+        if (new[] { minimumAcquisitions, minimumOwnerChanges, minimumPasses, minimumShots, minimumTackles, minimumGoals, minimumRoleChanges, minimumPressAssignments, minimumCoverAssignments }.Any(x => x < 0))
             throw new InvalidDataException($"{name}: outcome thresholds cannot be negative.");
         ValidateActions(name, actions, (int)Math.Ceiling(duration / MatchEngine.Dt), expectedPlayers);
         foreach (var kind in requiredEvents.Concat(requiredAnyEvents))
@@ -82,16 +85,20 @@ try
         var shotAssertion = first.Shots >= minimumShots && second.Shots >= minimumShots;
         var tackleAssertion = first.Tackles >= minimumTackles && second.Tackles >= minimumTackles;
         var goalAssertion = first.Goals >= minimumGoals && second.Goals >= minimumGoals;
+        var roleAssertion = first.TacticalRoleChanges >= minimumRoleChanges && second.TacticalRoleChanges >= minimumRoleChanges;
+        var pressAssertion = first.TacticalPressAssignments >= minimumPressAssignments && second.TacticalPressAssignments >= minimumPressAssignments;
+        var coverAssertion = first.TacticalCoverAssignments >= minimumCoverAssignments && second.TacticalCoverAssignments >= minimumCoverAssignments;
         var anyEventAssertion = requiredAnyEvents.Length == 0 || requiredAnyEvents.Any(k => first.EventKinds.Contains(k));
-        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion && ownerChangeAssertion && passAssertion && shotAssertion && tackleAssertion && goalAssertion && anyEventAssertion && offsideLawPassed;
+        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion && ownerChangeAssertion && passAssertion && shotAssertion && tackleAssertion && goalAssertion && roleAssertion && pressAssertion && coverAssertion && anyEventAssertion && offsideLawPassed;
         failed |= !passed;
         results.Add(new
         {
             name, seed, teamSize, durationSeconds = duration, timeSpeed, minimumPossessionAcquisitions = minimumAcquisitions, minimumOwnerChanges,
-            minimumPasses, minimumShots, minimumTackles, minimumGoals, requiredAnyEventKinds = requiredAnyEvents,
+            minimumPasses, minimumShots, minimumTackles, minimumGoals, minimumTacticalRoleChanges = minimumRoleChanges,
+            minimumPressAssignments, minimumCoverAssignments, requiredAnyEventKinds = requiredAnyEvents,
             passed, deterministic, firstDifference, firstDifferenceContext,
-            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.Passes, first.Shots, first.Tackles, first.Goals, first.EventKinds, first.Inputs, first.Telemetry, first.AuthoritativeTicks, first.ReplayHash, first.ReplayEqual, first.OffsideLawPassed },
-            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.Passes, second.Shots, second.Tackles, second.Goals, second.EventKinds, second.Inputs, second.Telemetry, second.AuthoritativeTicks, second.ReplayHash, second.ReplayEqual, second.OffsideLawPassed },
+            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.Passes, first.Shots, first.Tackles, first.Goals, first.TacticalRoleChanges, first.TacticalPressAssignments, first.TacticalCoverAssignments, first.EventKinds, first.Inputs, first.Telemetry, first.AuthoritativeTicks, first.ReplayHash, first.ReplayEqual, first.OffsideLawPassed },
+            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.Passes, second.Shots, second.Tackles, second.Goals, second.TacticalRoleChanges, second.TacticalPressAssignments, second.TacticalCoverAssignments, second.EventKinds, second.Inputs, second.Telemetry, second.AuthoritativeTicks, second.ReplayHash, second.ReplayEqual, second.OffsideLawPassed },
             assertions = new[]
             {
                 new { name = "expected-player-count", passed = first.PlayerCount == expectedPlayers },
@@ -110,6 +117,9 @@ try
                 new { name = "minimum-shots", passed = shotAssertion },
                 new { name = "minimum-tackles", passed = tackleAssertion },
                 new { name = "minimum-goals", passed = goalAssertion },
+                new { name = "minimum-tactical-role-changes", passed = roleAssertion },
+                new { name = "minimum-press-assignments", passed = pressAssertion },
+                new { name = "minimum-cover-assignments", passed = coverAssertion },
                 new { name = "required-any-event-kinds", passed = anyEventAssertion }
             }
         });
@@ -169,7 +179,7 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
         var eventStart = engine.Events.Count;
         engine.StepOneTick(commands);
         var tickEvents = engine.Events.Skip(eventStart).Select(e => e.Kind.ToString()).ToArray();
-        if (i % 6 == 0) telemetry.Add(new TelemetrySample(i, engine.State.Clock, engine.State.Phase.ToString(), engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y, engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Shots[0], engine.State.Shots[1], engine.State.PossessionTime[0], engine.State.PossessionTime[1], engine.State.Passes[0], engine.State.Passes[1], engine.State.Fouls[0], engine.State.Fouls[1], engine.State.Players.Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Vel.X, p.Vel.Y, p.Vel.Z, p.Facing.X, p.Facing.Y, p.Facing.Z, p.AnimPhase, p.Stamina, p.Action)).ToArray()));
+        if (i % 6 == 0) telemetry.Add(new TelemetrySample(i, engine.State.Clock, engine.State.Phase.ToString(), engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y, engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Shots[0], engine.State.Shots[1], engine.State.PossessionTime[0], engine.State.PossessionTime[1], engine.State.Passes[0], engine.State.Passes[1], engine.State.Fouls[0], engine.State.Fouls[1], engine.State.Players.Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Vel.X, p.Vel.Y, p.Vel.Z, p.Facing.X, p.Facing.Y, p.Facing.Z, p.AnimPhase, p.Stamina, p.Action, p.TacticalRole, p.TacticalRoleHold, p.Pressing, p.RunType)).ToArray()));
         finite &= IsFinite(engine.State.Ball.Pos) && IsFinite(engine.State.Ball.Vel)
             && engine.State.Players.All(p => IsFinite(p.Pos) && IsFinite(p.Vel));
         var owner = engine.State.Ball.Owner;
@@ -179,7 +189,8 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
         authoritativeTicks.Add(new AuthoritativeTick(i, engine.State.Clock, engine.State.Phase.ToString(),
             engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y,
             engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Players
-                .Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Vel.X, p.Vel.Y, p.Vel.Z, p.Facing.X, p.Facing.Y, p.Facing.Z, p.AnimPhase, p.Stamina, p.Action)).ToArray(),
+                .Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Vel.X, p.Vel.Y, p.Vel.Z,
+                    p.Facing.X, p.Facing.Y, p.Facing.Z, p.AnimPhase, p.Stamina, p.Action, p.TacticalRole, p.TacticalRoleHold, p.Pressing, p.RunType)).ToArray(),
             tickEvents));
         if (!finite) break;
     }
@@ -194,6 +205,9 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var shots = engine.State.Shots.Sum();
     var tackles = eventKinds.Count(k => k == EventKind.Tackle.ToString());
     var goals = engine.State.Score.Sum();
+    var roleChanges = engine.TacticalRoleChanges;
+    var pressAssignments = engine.TacticalPressAssignments;
+    var coverAssignments = engine.TacticalCoverAssignments;
     // Playback uses the production Replay serializer/deserializer and Replay.Play path.
     var replayJson = replay.ToJson();
     var decodedReplay = Replay.FromJson(replayJson) ?? throw new InvalidDataException($"{name}: canonical replay failed to deserialize.");
@@ -205,7 +219,7 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var replayHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(replaySnapshot))).ToLowerInvariant();
     var replayEqual = snapshot == replaySnapshot;
     var offsideLawPassed = CheckOffsideLaw(seed, teamSize);
-    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, passes, shots, tackles, goals, eventKinds, inputs, telemetry, authoritativeTicks, replayHash, replayEqual, offsideLawPassed, finite && requiredEventsPresent);
+    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, passes, shots, tackles, goals, roleChanges, pressAssignments, coverAssignments, eventKinds, inputs, telemetry, authoritativeTicks, replayHash, replayEqual, offsideLawPassed, finite && requiredEventsPresent);
 }
 
 static void ValidateActions(string name, JsonElement actions, int totalTicks, int totalPlayers)
@@ -431,8 +445,8 @@ static string StablePlayerId(int seed, int playerIndex)
 static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
 sealed record InputSample(int Tick, int Player, float MoveX, float MoveY, bool Sprint, bool Pass, bool Shoot, bool Through, bool Tackle, bool Shield, bool Dribble, bool Slide, bool Lob, bool Contain, bool ShootPress, float Charge);
-sealed record PlayerTelemetry(int Index, int Team, string Role, float X, float Y, float Z, float VelocityX, float VelocityY, float VelocityZ, float FacingX, float FacingY, float FacingZ, float AnimationPhase, float Stamina, string Action);
+sealed record PlayerTelemetry(int Index, int Team, string Role, float X, float Y, float Z, float VelocityX, float VelocityY, float VelocityZ, float FacingX, float FacingY, float FacingZ, float AnimationPhase, float Stamina, string Action, string TacticalRole, int TacticalRoleHold, bool Pressing, int RunType);
 sealed record TelemetrySample(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, int HomeShots, int AwayShots, float HomePossessionSeconds, float AwayPossessionSeconds, int HomePasses, int AwayPasses, int HomeFouls, int AwayFouls, PlayerTelemetry[] Players);
 sealed record AuthoritativeTick(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, PlayerTelemetry[] Players, string[] EventKinds);
 sealed record RunResult(string Hash, string Snapshot, int Ticks, int PlayerCount, bool Finite,
-    int PossessionAcquisitions, int OwnerChanges, int Passes, int Shots, int Tackles, int Goals, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, List<AuthoritativeTick> AuthoritativeTicks, string ReplayHash, bool ReplayEqual, bool OffsideLawPassed, bool Passed);
+    int PossessionAcquisitions, int OwnerChanges, int Passes, int Shots, int Tackles, int Goals, int TacticalRoleChanges, int TacticalPressAssignments, int TacticalCoverAssignments, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, List<AuthoritativeTick> AuthoritativeTicks, string ReplayHash, bool ReplayEqual, bool OffsideLawPassed, bool Passed);
