@@ -79,6 +79,12 @@ candidates and picks the run type in learned/hybrid mode — Hurling's legacy
 tactical AI is bespoke heuristics, so RULE mode (default) never consults the
 scorer and stays bit-identical; same flags). Aussie Rules follows.
 
+Intent movement applies only to AI-controlled players (#918). Gaelic's adapter
+skips the human-selected shirt and the carrier of a human team. Hurling ranks
+support runs only among `ai_free` players, which already excludes those shirts.
+A switch, a turnover or the end of a restart is picked up on the next tick.
+Arena FC is not on this path.
+
 ### Determinism semantics (per-sport pins)
 
 Unlike the motion matcher, the tactical scorer feeds the sim

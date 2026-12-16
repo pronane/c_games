@@ -8,6 +8,8 @@
  * When game->tactical_ai is set, this replaces the cheap ai_support path with
  * shared/sports_core/ai_intent.h utilities (space, pressure, role, fatigue) and
  * contestQuota enforcement. No allocation, no game types in core, deterministic.
+ * Human-selected players and the carrier of a human team are never moved (#918);
+ * CPU-controlled shirts, including a CPU selection and a CPU carrier, still are.
  * Returns number of players assigned an intent, or 0 on invalid / disabled. */
 int ga_ai_update_shared(GameState *game, float delta_time);
 
