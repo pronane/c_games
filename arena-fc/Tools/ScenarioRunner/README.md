@@ -28,6 +28,7 @@ The current v1 manifest covers:
 - a pass-triggered offside whistle, plus direct Law 11 checks for both the second-last-opponent line and the ball line;
 - a full-duration 11v11 open-play AI match (360 real-time simulation seconds at 15x match speed) with minimum pass, tackle and shot activity, at least one controlled reception, distinct support runners, pressing players, tactical role/press/cover activity, and a save-or-goal outcome;
 - a goalkeeper goal-kick distribution that must be completed by an outfield receiver with a minimum first-touch quality;
+- deterministic referee decision unit tests for advantage, penalty awards, repeat-foul yellow cards, dangerous last-man red cards, VAR goal disallow/award and VAR-unavailable fallback (in the core test suite);
 - a shot outcome that must resolve as either a save or a goal;
 - an empty-goal scoring case to exercise goal-line and score updates.
 
