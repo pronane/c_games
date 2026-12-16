@@ -166,6 +166,58 @@
         "Pass",
         "Offside"
       ]
+    },
+    {
+      "name": "matchcore-shot-save-or-goal",
+      "seed": 20261224,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "shot-on-target"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot"
+      ],
+      "requiredAnyEventKinds": [
+        "Save",
+        "Goal"
+      ],
+      "minimumShots": 1
+    },
+    {
+      "name": "matchcore-empty-goal-score",
+      "seed": 20261225,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "empty-goal-shot"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot",
+        "Goal"
+      ],
+      "minimumShots": 1,
+      "minimumGoals": 1
     }
   ]
 }
