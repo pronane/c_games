@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { BALL_RADIUS, launchHandball, launchKick, stepBall } from '../src/sim/ball';
-import { BallReadability, ballPresentation } from '../src/render/ballReadability';
+import { BallReadability, ballPresentation, heldCradleQuaternion, leatherHexForTime } from '../src/render/ballReadability';
+import BALL_RENDER from '../src/render/ballRender.json';
 import { advanceTumble, rollingTumbleRate } from '../src/sim/sharedBall';
 import { BallState } from '../src/rules/types';
 
@@ -32,7 +33,7 @@ function makeLooseBall(over: Partial<BallState> = {}): BallState {
 }
 
 describe('AFL oval ball fidelity & motion (#694 / #677)', () => {
-  it('ships an oval Sherrin GLB whose long axis (+X) exceeds its minor diameter by >1.6x', () => {
+  it('ships an oval Sherrin GLB at the profile ratio, long axis +X', () => {
     const buf = readFileSync(new URL('../public/assets/ball.glb', import.meta.url));
     const jsonLen = buf.readUInt32LE(12);
     const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
@@ -40,8 +41,15 @@ describe('AFL oval ball fidelity & motion (#694 / #677)', () => {
     const spanX = pos.max[0] - pos.min[0];
     const spanY = pos.max[1] - pos.min[1];
     const spanZ = pos.max[2] - pos.min[2];
-    expect(spanX / spanY).toBeGreaterThan(1.6);
-    expect(spanX / spanZ).toBeGreaterThan(1.6);
+    // 280 mm by 175 mm is axis_ratio 1.60. The old mesh was forced past 1.60
+    // so a strict greater-than passed; the profile is the ball.
+    expect(spanX / spanY).toBeCloseTo(1.6, 2);
+    expect(spanX / spanZ).toBeCloseTo(1.6, 2);
+    expect(spanX).toBeGreaterThan(spanY);
+    const names = gltf.materials.map((m: { name: string }) => m.name);
+    expect(names.filter((n: string) => n === 'seam')).toHaveLength(4);
+    expect(names).toContain('lace');
+    expect(names[0]).toBe('leather');
   });
 
   it('applies deterministic spin curve and aerodynamic drag in flight', () => {
@@ -147,6 +155,58 @@ describe('AFL oval ball fidelity & motion (#694 / #677)', () => {
     const a = ballMesh.quaternion.clone();
     readability.updateTransform(ballMesh, rolling, 1 / 60);
     expect(a.angleTo(ballMesh.quaternion)).toBeCloseTo(rollingTumbleRate(0.0875) * 2 / 60, 4);
+  });
+
+  it('points the long axis along travel and cradles laces-up in the hand', () => {
+    const scene = new THREE.Scene();
+    const ballMesh = new THREE.Group();
+    const readability = new BallReadability(scene, ballMesh);
+    const alongX = makeLooseBall({ y: 3, vx: 18, vz: 0, spin: 0 });
+    readability.updateTransform(ballMesh, alongX, 0);
+    const longX = new THREE.Vector3(1, 0, 0).applyQuaternion(ballMesh.quaternion);
+    expect(longX.x).toBeGreaterThan(0.98);
+
+    const alongZ = new BallReadability(scene, new THREE.Group());
+    const zMesh = new THREE.Group();
+    alongZ.updateTransform(zMesh, makeLooseBall({ y: 3, vx: 0, vz: 18, spin: 0 }), 0);
+    const longZ = new THREE.Vector3(1, 0, 0).applyQuaternion(zMesh.quaternion);
+    expect(longZ.z).toBeGreaterThan(0.98);
+
+    const held = heldCradleQuaternion(0);
+    const nose = new THREE.Vector3(1, 0, 0).applyQuaternion(held);
+    const lace = new THREE.Vector3(0, 1, 0).applyQuaternion(held);
+    expect(nose.x).toBeGreaterThan(0.9);
+    expect(nose.y).toBeGreaterThan(0.2);
+    expect(nose.y).toBeLessThan(0.4);
+    expect(lace.y).toBeGreaterThan(0.9);
+
+    const sideOn = heldCradleQuaternion(Math.PI / 2);
+    expect(new THREE.Vector3(1, 0, 0).applyQuaternion(sideOn).z).toBeGreaterThan(0.9);
+    expect(new THREE.Vector3(0, 1, 0).applyQuaternion(sideOn).y).toBeGreaterThan(0.9);
+  });
+
+  it('paints red leather by day and the yellow night ball at dusk', () => {
+    const scene = new THREE.Scene();
+    const leather = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 4, 3),
+      new THREE.MeshStandardMaterial({ name: 'leather', color: 0xffffff }),
+    );
+    const seam = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 4, 3),
+      new THREE.MeshStandardMaterial({ name: 'seam', color: 0x221111 }),
+    );
+    const group = new THREE.Group();
+    group.add(leather, seam);
+    const readability = new BallReadability(scene, group, 'midday');
+    const painted = () => (leather.material as THREE.MeshStandardMaterial).color.getHexString();
+    expect(painted()).toBe(BALL_RENDER.leatherColor.replace('#', '').toLowerCase());
+    expect(leatherHexForTime('golden')).toBe(BALL_RENDER.leatherColor);
+    expect(leatherHexForTime('dusk')).toBe(BALL_RENDER.nightLeatherColor);
+    readability.setTimeOfDay('dusk');
+    expect(painted()).toBe(BALL_RENDER.nightLeatherColor.replace('#', '').toLowerCase());
+    expect((seam.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('221111');
+    readability.setTimeOfDay('midday');
+    expect(painted()).toBe('a32018');
   });
 
   it('orients and tumbles the oval ball along flight velocity (including +Z kicks) and in carrier hands', () => {

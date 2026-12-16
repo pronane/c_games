@@ -22,6 +22,8 @@ on:
       - 'aussies_rules_3d/public/assets/ball.glb'
       - 'Hurling_3d/assets/**'
       - 'Hurling_3d/tools/build_sliotar.py'
+      - 'aussies_rules_3d/tools/build_sherrin.py'
+      - 'aussies_rules_3d/tools/test_sherrin.py'
       - 'Hurling_3d/src/game.h'
       - 'aussies_rules_3d/src/render/ballRender.json'
       - 'shared/sports_capture/**'
@@ -66,6 +68,11 @@ jobs:
           # The sliotar is generated; a hand-edited asset would drift from its builder
           # and the contract would keep passing on a file nobody can reproduce (#704).
           python3 Hurling_3d/tools/build_sliotar.py --check
+          # The Sherrin is generated the same way (#677). A hand edit of ball.glb
+          # would put the hoop seams back and the contract would only notice
+          # the bounding box.
+          python3 aussies_rules_3d/tools/build_sherrin.py --check
+          python3 -m unittest discover -s aussies_rules_3d/tools -p 'test_sherrin.py'
 
   typescript-port:
     name: TypeScript port against the same vectors
