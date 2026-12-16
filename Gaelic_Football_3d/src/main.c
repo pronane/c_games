@@ -29,6 +29,7 @@
 #include "gaa_season.h"
 #include "frame_governor.h"   /* #828 frame-time governor (presentation only) */
 #include "motion_sidecar.h"
+#include "ball_presentation.h"  /* #694 ball readability: presentation scale from camera geometry */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -5071,7 +5072,15 @@ static void drawWorld(float dt)
             ballSpinRot = MatrixMultiply(ballSpinRot, MatrixRotate(axis, ang));
         }
     }
-    drawBallLit(ballDrawPos, ballSpinRot);
+    {
+        float dist = Vector3Distance(cam.position, ballDrawPos);
+        GaelicBallPresentation pres = gaelic_ball_presentation(dist, cam.fovy, (float)GetScreenHeight());
+        drawBallLit(ballDrawPos, ballSpinRot, pres.scale);
+        if (pres.minor_pixels < GAELIC_BALL_LOCATOR_PX) {
+            DrawCircle3D(ballDrawPos, pres.locator_metres, (Vector3){0,1,0}, 90.0f, (Color){255,255,255,90});
+            DrawCircle3D(ballDrawPos, pres.locator_metres * 0.92f, (Vector3){0,1,0}, 90.0f, (Color){0,0,0,50});
+        }
+    }
     drawWeatherFX(cam, (float)GetTime());}
 
 /* ---- match events -> sound + commentary --------------------------------------- */
