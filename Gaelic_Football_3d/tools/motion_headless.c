@@ -1339,39 +1339,47 @@ static int validate_trajectory_match_ab(void)
     return 1;
 }
 
+/* Check every baked row against the manifest-derived trajectory data. Clips
+ * with no authored entry must keep the zero-trajectory fallback. This checks
+ * wiring, not whether the authored data matches real motion or ball contact. */
 static int validate_authored_trajectory_rows(void)
 {
-    int i, authoredRows = 0, inPlaceZeroOk = 1, nonzeroAuthored = 0;
+    int authoredRows = 0, inPlaceRows = 0, runRows = 0, runNonzero = 0;
     int sprintIdx = -1, cutIdx = -1;
     float sprintEarly[AM_DIMENSIONS] = {0}, cutLate[AM_DIMENSIONS] = {0};
-    for (i = 0; i < motionDb.count; ++i) {
+    for (int i = 0; i < motionDb.count; ++i) {
         const AMRow *r = &motionDb.rows[i];
-        int isExtra = (r->clip == C_MZ_SPRINT || r->clip == C_MZ_CARRY ||
-                       r->clip == C_MZ_SIDESTEP || r->clip == C_MZ_STOP ||
-                       r->clip == C_MZ_CHANGE_DIR);
-        int anyTraj = 0;
-        for (int d = MM_DIMS; d < 23; ++d) {
-            if (fabsf(r->feature[d]) > 1e-5f) { anyTraj = 1; break; }
+        float expected[AM_DIMENSIONS - MM_DIMS];
+        int frame, n, authored, anyTraj = 0;
+        ModelAnimation *animation;
+        if (r->clip < 0 || r->clip >= C_COUNT || clipIdx[r->clip] < 0) return 0;
+        animation = animFor(r->clip);
+        n = ANIM_FRAMES(*animation) - 1;
+        if (n < 3) return 0;
+        frame = (int)lroundf(r->time * ANIM_FPS);
+        authored = gaelic_fill_authored_trajectory(CLIP_NAMES[r->clip], (float)frame / n, expected);
+        for (int d = 0; d < AM_DIMENSIONS - MM_DIMS; ++d) {
+            if (!isfinite(r->feature[MM_DIMS + d]) || !isfinite(expected[d]) ||
+                fabsf(r->feature[MM_DIMS + d] - expected[d]) > 1e-5f) return 0;
+            if (d < 15 && fabsf(r->feature[MM_DIMS + d]) > 1e-5f) anyTraj = 1;
         }
-        if (isExtra) {
-            ++authoredRows;
-            if (anyTraj) ++nonzeroAuthored;
-            if (r->clip == C_MZ_SPRINT && sprintIdx < 0) {
-                sprintIdx = i;
-                memcpy(sprintEarly, r->feature, sizeof sprintEarly);
-            }
-            if (r->clip == C_MZ_CHANGE_DIR && cutIdx < 0 && anyTraj) {
-                cutIdx = i;
-                memcpy(cutLate, r->feature, sizeof cutLate);
-            }
-        } else {
-            if (anyTraj) inPlaceZeroOk = 0;
+        if (authored) ++authoredRows;
+        else ++inPlaceRows;
+        if (r->clip == C_RUN) { ++runRows; if (anyTraj) ++runNonzero; }
+        if (r->clip == C_MZ_SPRINT && sprintIdx < 0) {
+            sprintIdx = i;
+            memcpy(sprintEarly, r->feature, sizeof sprintEarly);
+        }
+        if (r->clip == C_MZ_CHANGE_DIR && cutIdx < 0 && anyTraj) {
+            cutIdx = i;
+            memcpy(cutLate, r->feature, sizeof cutLate);
         }
     }
-    if (!inPlaceZeroOk || authoredRows <= 0 || nonzeroAuthored <= 0 || sprintIdx < 0 || cutIdx < 0) return 0;
+    if (!authoredRows || !inPlaceRows || !runRows || !runNonzero || sprintIdx < 0 || cutIdx < 0) return 0;
     if (mm_search_trajectory(&motionDb, C_MZ_SPRINT, sprintEarly) != sprintIdx) return 0;
     if (mm_search_trajectory(&motionDb, C_MZ_CHANGE_DIR, cutLate) < 0) return 0;
-    printf("authored_traj_rows=%d nonzero=%d in_place_zero=ok\n", authoredRows, nonzeroAuthored);
+    printf("authored_traj_rows=%d in_place_rows=%d run_nonzero=%d metadata_parity=ok\n",
+           authoredRows, inPlaceRows, runNonzero);
     return 1;
 }
 
