@@ -56,6 +56,17 @@ typedef struct GaaScorerStat {
     int matches;
 } GaaScorerStat;
 
+/* Fictional county — Gaelic creation suite (#697, mirrors Aussie FictionalClub). */
+typedef struct GaaCustomCounty {
+    char id[16];
+    char name[32];
+    char short_name[8];
+    char primary[8];   /* #RRGGBB */
+    char secondary[8];
+    float rating;      /* 0.55..0.95 */
+    int custom;        /* 0 = default county, 1 = user-created */
+} GaaCustomCounty;
+
 typedef struct GaaSeasonState {
     int sport;              /* 0 = Hurling, 1 = Gaelic Football */
     int user_county;        /* 0..GAA_TEAM_COUNT-1 */
@@ -88,6 +99,7 @@ typedef struct GaaSeasonState {
     int all_ireland_titles;
 
     GaaScorerStat scorers[GAA_SEASON_SCORERS];
+    GaaCustomCounty custom_counties[GAA_TEAM_COUNT]; /* #697: creation suite overrides */
     GaaMatchSettings match_settings;   /* #825: saved with the season, defaults on old saves */
 } GaaSeasonState;
 
@@ -119,6 +131,15 @@ void gaa_season_league_table(const GaaSeasonState *s, GaaLeagueRow out_rows[GAA_
 int gaa_season_top_scorers(const GaaSeasonState *s, GaaScorerStat *out_list, int max_count);
 
 const char *gaa_season_champ_round_name(int round);
+
+/* Fictional county creation suite (#697). Mirrors aussies_rules_3d createFictionalClub. */
+GaaCustomCounty gaa_season_create_fictional_county(const char *name,
+                                                   const char *primary,
+                                                   const char *secondary,
+                                                   const char *short_name,
+                                                   float rating);
+int gaa_season_add_custom_county(GaaSeasonState *s, const GaaCustomCounty *county, int slot);
+const char *gaa_season_team_name(const GaaSeasonState *s, int team_index);
 
 /* Deterministic text serialization for cross-session persistence. */
 int gaa_season_save_text(const GaaSeasonState *s, char *buf, size_t cap);
