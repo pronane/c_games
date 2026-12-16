@@ -336,19 +336,35 @@ static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
         var receiver = state.Players[Math.Min(state.Controlled + 1, state.Players.Length - 1)];
         receiver.Pos = controlled.Pos + new Vector3(8f, 0f, 2f);
         receiver.Target = receiver.Pos;
+        if (kind == "restart")
+        {
+            var phase = setup.TryGetProperty("phase", out var phaseValue)
+                ? Enum.Parse<Phase>(phaseValue.GetString() ?? "FreeKick", ignoreCase: false)
+                : Phase.FreeKick;
+            if (phase is not (Phase.FreeKick or Phase.ThrowIn or Phase.Corner or Phase.GoalKick or Phase.Penalty))
+                throw new InvalidDataException($"Unsupported restart phase '{phase}'.");
+            float goalX = engine.GoalPos(controlled.Team).X;
+            float sign = MathF.Sign(goalX);
+            controlled.Pos = phase switch
+            {
+                Phase.ThrowIn => new Vector3(0f, 0f, sign * 33.5f),
+                Phase.Corner => new Vector3(goalX - sign * .35f, 0f, sign * 33.5f),
+                Phase.GoalKick => new Vector3(-goalX + sign * 6f, 0f, 0f),
+                Phase.Penalty => new Vector3(goalX - sign * 11f, 0f, 0f),
+                _ => new Vector3(0f, 0f, 0f)
+            };
+            controlled.Target = controlled.Pos;
+            controlled.Facing = new Vector3(sign, 0f, 0f);
+            controlled.MustPlayBall = true;
+            state.Phase = phase;
+            state.RestartSide = controlled.Team;
+            state.RestartPos = controlled.Pos;
+        }
         state.Ball.Owner = controlled.Index;
-        state.Ball.Pos = new Vector3(controlled.Pos.X + .4f, .11f, controlled.Pos.Z);
+        state.Ball.Pos = new Vector3(controlled.Pos.X + controlled.Facing.X * .4f, .11f, controlled.Pos.Z + controlled.Facing.Z * .4f);
         state.Ball.Vel = Vector3.Zero; state.Ball.Spin = Vector3.Zero;
         state.Ball.FreeTime = .2f; state.Ball.NoPickup = 0f;
         state.Ball.PassFrom = -1; state.Ball.PassReceiver = -1;
-        if (kind == "restart")
-        {
-            controlled.MustPlayBall = true;
-            state.Phase = Phase.FreeKick;
-            state.RestartSide = controlled.Team;
-            state.RestartPos = controlled.Pos;
-            state.Ball.Owner = controlled.Index;
-        }
     }
     else if (kind is "shot-on-target" or "empty-goal-shot")
     {
