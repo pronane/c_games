@@ -8,6 +8,8 @@ CFLAGS := -std=c99 -O2 -Wall -Wextra
 SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libhurling_sim.a
+FULL_MATCH_BIN := build/hurling_full_match_acceptance
+FULL_MATCH_TRACE := evidence/full_match_simulation_seed_20261204.jsonl
 SIM_SRCS := src/game.c src/shared_adapter.c src/motion_bridge.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/gaa/motion_sidecar.c ../shared/gaa/pad_common.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/broadcast_director.c ../shared/sports_core/replay_presentation.c ../shared/sports_core/lower_third.c ../shared/sports_core/set_piece.c ../shared/sports_core/period_break.c
 SIM_HDRS := src/game.h src/shared_adapter.h src/motion_bridge.h src/release_visual.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h ../shared/sports_core/ball_physics.h ../shared/sports_core/broadcast_director.h ../shared/sports_core/replay_presentation.h ../shared/sports_core/lower_third.h ../shared/sports_core/set_piece.h ../shared/sports_core/period_break.h
 SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_bridge.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_kernel.o build/sim/gaa_season.o build/sim/gaa_match_settings.o build/sim/motion_sidecar.o build/sim/pad_common.o build/sim/frame_governor.o build/sim/arena_motion.o build/sim/learned_match.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/broadcast_director.o build/sim/replay_presentation.o build/sim/lower_third.o build/sim/set_piece.o build/sim/period_break.o
@@ -117,6 +119,26 @@ core-tests: $(SIM_LIB)
 matcher-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/matcher_sim_tests.c $(SIM_LIB) -lm -o matcher_sim_tests && ./matcher_sim_tests
 
+broadcast-presentation-tests: src/broadcast_presentation.c tests/broadcast_presentation_tests.c src/broadcast_presentation.h src/game.h | build/sim
+	$(CC) -std=c99 -Wall -Wextra -Werror $(SIM_INC) src/broadcast_presentation.c tests/broadcast_presentation_tests.c -o build/sim/broadcast_presentation_tests && build/sim/broadcast_presentation_tests
+
+club-profile-tests: src/club_profile.c tests/club_profile_tests.c src/club_profile.h | build/sim
+	$(CC) -std=c99 -Wall -Wextra -Werror $(SIM_INC) src/club_profile.c tests/club_profile_tests.c -o build/sim/club_profile_tests && build/sim/club_profile_tests
+
+full-match-capture-tests: src/full_match_capture.c tests/full_match_capture_tests.c src/full_match_capture.h $(SIM_LIB) | build/sim
+	$(CC) -std=c99 -Wall -Wextra -Werror $(SIM_INC) src/full_match_capture.c tests/full_match_capture_tests.c $(SIM_LIB) -lm -o build/sim/full_match_capture_tests && build/sim/full_match_capture_tests
+
+$(FULL_MATCH_BIN): tools/full_match_acceptance.c $(SIM_LIB) | build/sim
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(SIM_INC) $< $(SIM_LIB) -lm -o $@
+
+test-full-match: $(FULL_MATCH_BIN)
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(FULL_MATCH_BIN) --seed 20261204 --trace "$$tmp/first.jsonl"; $(FULL_MATCH_BIN) --seed 20261204 --trace "$$tmp/second.jsonl"; cmp "$$tmp/first.jsonl" "$$tmp/second.jsonl"; python3 tools/validate_full_match_trace.py "$$tmp/first.jsonl"; cmp "$$tmp/first.jsonl" "$(FULL_MATCH_TRACE)"; echo "full-match trace matches the checked-in deterministic fixture"
+
+asset-provenance-tests:
+	python3 tools/asset_provenance_audit.py
+	python3 -m unittest tests/test_photogrammetry_preflight.py
+	python3 tools/photogrammetry_preflight.py --json
+
 sidecar-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror $(SIM_INC) tests/motion_sidecar_tests.c ../shared/gaa/motion_sidecar.c -lm -o motion_sidecar_tests && ./motion_sidecar_tests
 
@@ -153,7 +175,7 @@ set-piece-tests:
 lower-third-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/lower_third_tests.c ../shared/sports_core/lower_third.c -lm -o lower_third_tests && ./lower_third_tests
 
-test: core-tests sidecar-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests
+test: core-tests sidecar-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests broadcast-presentation-tests club-profile-tests full-match-capture-tests asset-provenance-tests test-full-match
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py
@@ -176,6 +198,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe matcher_sim_tests matcher_sim_tests.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png
+	rm -rf build/sim $(SIM_LIB) $(FULL_MATCH_BIN) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe matcher_sim_tests matcher_sim_tests.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png
 
-.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model clean
+.PHONY: sim-lib run shots test core-tests matcher-tests sidecar-tests fixed-step-tests test-motion-model test-full-match full-match-capture-tests broadcast-presentation-tests club-profile-tests asset-provenance-tests clean
