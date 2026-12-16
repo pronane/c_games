@@ -2,6 +2,15 @@
 #include <math.h>
 #include <string.h>
 
+static const ALMModel *gaLearned;
+static AMMatchMode gaMode = AM_MATCH_DATABASE;
+
+void ga_action_matcher(const ALMModel *model, AMMatchMode mode)
+{
+    gaLearned = model;
+    gaMode = mode;
+}
+
 static int valid_meta(const GAActionMeta *m)
 {
     return m && m->action > 0 && m->clip >= 0 && m->limb >= GA_LIMB_FOOT_L && m->limb <= GA_LIMB_HAND_R &&
@@ -58,7 +67,7 @@ int ga_action_begin(GAActionState *s, const AMDatabase *db, const GAActionMeta *
             d = (double)fallback_feet[i] - feet[i]; ctx.max_error += d*d;
         }
     }
-    row = am_search_if(db, &q, viable, &ctx);
+    row = am_search_ex(gaLearned, gaMode, db, &q, viable, &ctx);
     if (row < 0) return 0;
     s->active = 1; s->action = m->action; s->clip = m->clip; s->started = elapsed;
     s->deadline = deadline; s->entry = db->rows[row].time; s->contact = m->contact;

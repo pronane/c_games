@@ -125,6 +125,11 @@ static const int motionActions[] = {
     GAME_ACT_KICK, GAME_ACT_FREE_KICK, GAME_ACT_KICKOUT, GAME_ACT_GROUND_KICK
 };
 static int motionMatching = 1, trajectoryMatch = 1, motionReady = 0;
+/* #831 shared learned matcher (default database = legacy behaviour). */
+static ALMModel matchModel;
+static int matchModelLoaded = 0;
+static AMMatchMode matchMode = AM_MATCH_DATABASE;
+static const char *matchModelPath = NULL;
 static int reverseJog = 0;
 static int jogArmAssist = 0;    /* experimental opt-in, never simulation authority */
 static int jogHandRelax = 0;
@@ -664,6 +669,23 @@ static void buildMotionDatabase(const char *cachePath)
         }
     }
     motionReady = mm_finalize(&motionDb);
+    /* #831: shared learned matcher. Default DATABASE keeps legacy behaviour;
+     * learned/hybrid load the model and fall back to database if absent. */
+    {
+        const char *mp = matchModelPath ? matchModelPath : "../shared/arena_motion/models/gait_v1.amlm";
+        static const char *const modeNames[3] = { "database", "learned", "hybrid" };
+        if (matchMode != AM_MATCH_DATABASE) {
+            matchModelLoaded = am_match_load(mp, &matchModel);
+            if (!matchModelLoaded)
+                TraceLog(LOG_WARNING, "GAME: match model missing/refused (%s); %s matching falls back to database",
+                         mp, modeNames[matchMode]);
+        }
+        mm_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+        ga_action_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+        if (matchMode != AM_MATCH_DATABASE)
+            TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
+                     matchModelLoaded ? "" : " (database fallback)");
+    }
     if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, authored_traj=%d, trajectory=%s)",
                               motionDb.count, authoredTrajRows, trajectoryMatch ? "on" : "off");
 }
@@ -7354,6 +7376,14 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
         else if (strcmp(argv[i], "--no-trajectory-match") == 0) trajectoryMatch = 0;
+        else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "database")) matchMode = AM_MATCH_DATABASE;
+            else if (!strcmp(m, "learned")) matchMode = AM_MATCH_LEARNED;
+            else if (!strcmp(m, "hybrid")) matchMode = AM_MATCH_HYBRID;
+            else { fprintf(stderr, "--match-mode: unknown mode '%s' (database|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--match-model") == 0 && i + 1 < argc) matchModelPath = argv[++i];
         else if (strcmp(argv[i], "--no-meshy") == 0) useMeshy = 0;
         else if (strcmp(argv[i], "--kick-release-assist") == 0) kickReleaseAssist = 1;
         else if (strcmp(argv[i], "--jog-arm-assist") == 0) jogArmAssist = 1;
