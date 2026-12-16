@@ -24,7 +24,7 @@ The current v1 manifest covers:
 - kickoff pass and possession acquisition;
 - isolated pass/receive and shot actions; a pass-triggered offside whistle; a keeper save-or-goal outcome and an empty-goal scoring outcome;
 - standing tackle contact;
-- a free-kick restart pass;
+- free-kick, throw-in, corner and goal-kick restart passes, plus a penalty shot;
 - a pass-triggered offside whistle, plus direct Law 11 checks for both the second-last-opponent line and the ball line;
 - an open-play AI match run;
 - a shot outcome that must resolve as either a save or a goal;
@@ -37,7 +37,7 @@ The offside predicate check is deliberately separate from the pass-triggered whi
 Each scenario requires `name`, `seed`, `teamSize` (5, 7 or 11), `expectedPlayers` and `durationSeconds`. Optional fields include:
 
 - `timeSpeed`: in-game clock multiplier;
-- `setup.kind`: `playable`, `defending`, `restart`, `offside-pass`, `shot-on-target` or `empty-goal-shot`;
+- `setup.kind`: `playable`, `defending`, `restart`, `offside-pass`, `shot-on-target` or `empty-goal-shot`; restart setups accept `phase` values `FreeKick`, `ThrowIn`, `Corner`, `GoalKick` or `Penalty`;
 - `actions`: tick intervals with optional player index, movement, sprint, pass, shoot, through, tackle, slide, lob, shield, dribble and contain inputs;
 - `requiredEventKinds` and `requiredAnyEventKinds`;
 - minimum possession acquisitions/owner changes, passes, shots, tackles, goals, tactical role changes, press assignments and cover assignments.
