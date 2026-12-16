@@ -166,6 +166,7 @@ test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/action_motion_tests.c src/action_motion.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/learned_match.c -lm -o action_motion_tests && ./action_motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/release_visual_tests.c src/release_visual.c -lm -o release_visual_tests && ./release_visual_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc tests/contact_ik_tests.c src/contact_ik.c -lm -o contact_ik_tests && ./contact_ik_tests
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/grip_contact_tests.c -lm -o grip_contact_tests && ./grip_contact_tests
 	$(CC) -std=c99 -Wall -Wextra ../shared/arena_motion/tests/arena_motion_tests.c ../shared/arena_motion/arena_motion.c -lm -o arena_motion_tests && ./arena_motion_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/learned_match_tests.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/arena_motion.c -lm -o learned_match_tests && ./learned_match_tests
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/learned_match_ab.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/arena_motion.c -lm -o learned_match_ab && ./learned_match_ab ../shared/arena_motion/tests/data/mm_scenarios.amsc ../shared/arena_motion/models/gait_v1.amlm learned_match_ab_report.json

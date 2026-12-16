@@ -21,6 +21,7 @@
 #include "ai_adapter.h"
 #include "release_visual.h"
 #include "contact_ik.h"
+#include "grip_contact.h"
 #include "capture_harness.h"
 #include "meshy_clips.h"
 #include "gaelic_motion_traj.h"
@@ -1393,6 +1394,85 @@ static void wrapHand(Transform *pose, int side, Vector3 ball)
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.068f, ball.y + 0.108f, ball.z + 0.042f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.028f, ball.y + 0.095f, ball.z + 0.096f }));
 }
+/* Finger joints in the grip solver's layout: 10 chains × base, middle, tip. */
+static int gripCollect(const Transform *pose, float *joints, int maxFingers)
+{
+    int n = 0, h, g, k;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5; g++) {
+            int b = msFingerBase[h][g];
+            if (b < 0 || b + 20 >= MODEL_BONECOUNT(model) || n >= maxFingers) continue;
+            for (k = 0; k < 3; k++) {
+                Vector3 p = pose[b + k * 10].translation;
+                joints[n * 9 + k * 3 + 0] = p.x;
+                joints[n * 9 + k * 3 + 1] = p.y;
+                joints[n * 9 + k * 3 + 2] = p.z;
+            }
+            n++;
+        }
+    }
+    return n;
+}
+static void gripPalmNormal(const Transform *pose, Vector3 ball, float palm[3], float normal[3])
+{
+    Vector3 wl = pose[boneHandL].translation, wr = pose[boneHandR].translation;
+    Vector3 chest = boneSpine >= 0 ? pose[boneSpine].translation : wl;
+    Vector3 n = Vector3Subtract(ball, chest);
+    float len;
+    palm[0] = (wl.x + wr.x) * 0.5f;
+    palm[1] = (wl.y + wr.y) * 0.5f;
+    palm[2] = (wl.z + wr.z) * 0.5f;
+    len = Vector3Length(n);
+    if (len < 1e-4f) n = (Vector3){ 0.0f, 0.0f, 1.0f };
+    else n = Vector3Scale(n, 1.0f / len);
+    normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
+}
+/* Open fingers that curl through the leather and, if a joint is still inside,
+ * push the ball out. A cradle that already clears is left where it is. */
+/* Fingertip skin sticks about 3 cm past the last bone on the squad mesh. */
+#define GRIP_SKIN_M 0.030f
+/* Ball only: the pose is already drawn, so the leather moves off the joints. */
+static Vector3 gripSeatBall(const Transform *pose, Vector3 ball)
+{
+    float joints[10 * 9];
+    float b[3], palm[3], normal[3];
+    int n;
+    if (boneHandL < 0 || boneHandR < 0) return ball;
+    n = gripCollect(pose, joints, 10);
+    if (n <= 0) return ball;
+    b[0] = ball.x; b[1] = ball.y; b[2] = ball.z;
+    gripPalmNormal(pose, ball, palm, normal);
+    grip_contact_place_ball(b, BALL_R, ballClear + GRIP_SKIN_M, palm, normal, joints, n * 3, 1);
+    return (Vector3){ b[0], b[1], b[2] };
+}
+/* Open curled fingers, then keep the ball on the leather. */
+static Vector3 gripSettlePose(Transform *pose, Vector3 ball)
+{
+    float joints[10 * 9];
+    float b[3], palm[3], normal[3];
+    float skin = ballClear + GRIP_SKIN_M;
+    int n, i, h, g;
+    if (boneHandL < 0 || boneHandR < 0) return ball;
+    n = gripCollect(pose, joints, 10);
+    if (n <= 0) return ball;
+    b[0] = ball.x; b[1] = ball.y; b[2] = ball.z;
+    gripPalmNormal(pose, ball, palm, normal);
+    grip_contact_solve(b, BALL_R, skin, palm, normal, joints, n, 1);
+    i = 0;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5 && i < n; g++) {
+            int bone = msFingerBase[h][g];
+            Vector3 p1, p2, p3;
+            if (bone < 0 || bone + 20 >= MODEL_BONECOUNT(model)) continue;
+            p1 = (Vector3){ joints[i * 9 + 0], joints[i * 9 + 1], joints[i * 9 + 2] };
+            p2 = (Vector3){ joints[i * 9 + 3], joints[i * 9 + 4], joints[i * 9 + 5] };
+            p3 = (Vector3){ joints[i * 9 + 6], joints[i * 9 + 7], joints[i * 9 + 8] };
+            plantFinger(pose, bone, bone + 10, bone + 20, p1, p2, p3);
+            i++;
+        }
+    }
+    return (Vector3){ b[0], b[1], b[2] };
+}
 static float carrierFendTarget(const AnimState *s, float *outSide)
 {
     int idx = (int)(s - as), team, pi, oppTeam;
@@ -1575,7 +1655,6 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
         ball = Vector3Lerp(twoBall, fendBall, fendBlend);
     }
 
-    if (w >= 0.999f) { s->cradleCenter = ball; s->cradleValid = 1; }
     if (w < 0.999f) {
         for (i = 0; i < nb; i++) {
             if (!boneUnder(i, boneArmUL) && !boneUnder(i, boneArmUR)) continue;
@@ -1583,6 +1662,11 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
             s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
         }
     }
+    /* The blend can pull a fingertip back through the leather. Seat it on the
+     * ball, and keep the drawn centre on that same point. */
+    ball = gripSettlePose(s->pose, ball);
+    s->cradleCenter = ball;
+    s->cradleValid = 1;
 }
 static int gripReviewProbe;
 /* Scripted and headless comparison only; never enabled by normal gameplay. */
@@ -2648,8 +2732,15 @@ static Vector3 carriedBallRaw(int team, int idx)
     float u;
     /* Use the same centre the procedural grip was built around. Reconstructing
      * it from the wrists puts the ball inside the hand, especially in sprint. */
-    if (p->action == GAME_ACT_NONE && s->poseValid && s->cradleValid)
+    if ((p->action == GAME_ACT_NONE || p->action == GAME_ACT_CATCH) && s->poseValid && s->cradleValid)
         hold = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(s->cradleCenter, (Vector3){0, 1, 0}, yaw));
+    else if (p->action == GAME_ACT_CATCH && s->poseValid && boneHandL >= 0 && boneHandR >= 0) {
+        /* The catch clip still has the hands on the way in. The old hold was the
+         * wrist midpoint, which put the thumbs through the ball. */
+        Vector3 local = Vector3RotateByAxisAngle(Vector3Subtract(hold, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -yaw);
+        local = gripSeatBall(s->pose, local);
+        hold = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw));
+    }
     switch (p->action) {
     case GAME_ACT_SOLO: {          /* onto the toe, not the ankle or the thigh */
         float d = game_action_duration(GAME_ACT_SOLO);
@@ -7141,6 +7232,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     else if (frame >= 500 && frame < 580) { pad.axis[0] = 0.55f; camHands = 1; }
     else if (frame >= 580 && frame < 660) { pad.axis[0] = 1.0f; pad.btn[GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = 1; camHands = 1; }
     if (frame == 480 || frame == 640) checkHold(frame == 480 ? "motion-stand" : "motion-sprint");
+    if (getenv("GF_GRIP_SHOT") && (frame == 480 || frame == 640 || frame == 860 || frame == 895)) {
+        char name[64];
+        snprintf(name, sizeof name, "gaelic_%s_%d.png", getenv("GF_GRIP_SHOT"), frame);
+        TakeScreenshot(name);
+    }
+    if (getenv("GF_GRIP_SHOT") && frame == 870) motionDone = 1;
     if (getenv("GF_GRIP_REVIEW") && frame == 580) {
         camGripReview = 1; gripReviewProbe = getenv("GF_GRIP_PROBE") != NULL;
         printf("MOTION grip-camera begin frame 580 probe %d\n", gripReviewProbe);

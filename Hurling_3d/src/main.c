@@ -9,6 +9,7 @@
 #include "game.h"
 #include "gaa_kernel.h"
 #include "sports_contracts.h"
+#include "grip_contact.h"
 #include "broadcast_director.h"
 #include "replay_presentation.h"
 #include "lower_third.h"
@@ -1069,6 +1070,79 @@ static void wrapHand(Transform *pose, int side, Vector3 ball)
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.05f, ball.y + 0.11f, ball.z + 0.04f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.02f, ball.y + 0.10f, ball.z + 0.09f }));
 }
+static int gripCollect(const Transform *pose, float *joints, int maxFingers)
+{
+    int n = 0, h, g, k;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5; g++) {
+            int b0 = msFinger[h][g][0], b1 = msFinger[h][g][1], b2 = msFinger[h][g][2];
+            if (b0 < 0 || b1 < 0 || b2 < 0 || b2 >= MODEL_BONECOUNT(model) || n >= maxFingers) continue;
+            {
+                Vector3 p[3] = { pose[b0].translation, pose[b1].translation, pose[b2].translation };
+                for (k = 0; k < 3; k++) {
+                    joints[n * 9 + k * 3 + 0] = p[k].x;
+                    joints[n * 9 + k * 3 + 1] = p[k].y;
+                    joints[n * 9 + k * 3 + 2] = p[k].z;
+                }
+            }
+            n++;
+        }
+    }
+    return n;
+}
+static Vector3 gripSettlePose(Transform *pose, Vector3 ball, Vector3 chest)
+{
+    float joints[10 * 9];
+    float b[3] = { ball.x, ball.y, ball.z };
+    float palm[3], normal[3];
+    Vector3 n = Vector3Subtract(ball, chest);
+    float len = Vector3Length(n);
+    int count, i, h, g;
+    if (boneHandL < 0 || boneHandR < 0) return ball;
+    count = gripCollect(pose, joints, 10);
+    if (count <= 0) return ball;
+    palm[0] = (pose[boneHandL].translation.x + pose[boneHandR].translation.x) * 0.5f;
+    palm[1] = (pose[boneHandL].translation.y + pose[boneHandR].translation.y) * 0.5f;
+    palm[2] = (pose[boneHandL].translation.z + pose[boneHandR].translation.z) * 0.5f;
+    if (len < 1e-4f) n = (Vector3){ 0.0f, 0.0f, 1.0f };
+    else n = Vector3Scale(n, 1.0f / len);
+    normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
+    grip_contact_solve(b, BALL_R, ballClear, palm, normal, joints, count, 1);
+    i = 0;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5 && i < count; g++) {
+            int b0 = msFinger[h][g][0], b1 = msFinger[h][g][1], b2 = msFinger[h][g][2];
+            Vector3 p1, p2, p3;
+            if (b0 < 0 || b1 < 0 || b2 < 0) continue;
+            p1 = (Vector3){ joints[i * 9 + 0], joints[i * 9 + 1], joints[i * 9 + 2] };
+            p2 = (Vector3){ joints[i * 9 + 3], joints[i * 9 + 4], joints[i * 9 + 5] };
+            p3 = (Vector3){ joints[i * 9 + 6], joints[i * 9 + 7], joints[i * 9 + 8] };
+            plantFinger(pose, b0, b1, b2, p1, p2, p3);
+            i++;
+        }
+    }
+    return (Vector3){ b[0], b[1], b[2] };
+}
+/* 18-joint hurler: the hand mesh is one bone. Seat that bone on the near side
+ * of the sliotar and turn the fingers across it, instead of parking the bone
+ * at the ball centre. Bind finger axis measured from hurler_squad.glb. */
+static void seatHandOnSliotar(Transform *pose, int hand, Vector3 ball, Vector3 chest)
+{
+    Vector3 n = Vector3Subtract(ball, chest);
+    Vector3 localFinger = { 0.30f, -0.93f, 0.21f };
+    Vector3 fingerNow, tangent;
+    float len = Vector3Length(n);
+    float gap = BALL_R + ballClear + 0.045f;
+    if (hand < 0) return;
+    if (len < 1e-4f) n = (Vector3){ 0.0f, 0.0f, 1.0f };
+    else n = Vector3Scale(n, 1.0f / len);
+    pose[hand].translation = Vector3Add(ball, Vector3Scale(n, -gap));
+    tangent = Vector3CrossProduct(n, (Vector3){ 0.0f, 1.0f, 0.0f });
+    if (Vector3Length(tangent) < 1e-4f) tangent = (Vector3){ 1.0f, 0.0f, 0.0f };
+    tangent = Vector3Normalize(tangent);
+    fingerNow = Vector3RotateByQuaternion(localFinger, pose[hand].rotation);
+    aimBone(&pose[hand], fingerNow, tangent);
+}
 static float cradleWeight(const AnimState *s)
 {
     int idx = (int)(s - as), team, pi;
@@ -1078,7 +1152,9 @@ static float cradleWeight(const AnimState *s)
     team = idx / GAME_TEAM_SIZE;
     pi = idx % GAME_TEAM_SIZE;
     if (game.ball_team != team || game.ball_player != pi) return 0.0f;
-    if (game.ball_on_hurley) return 0.0f;
+    /* A grip-review shot forces the in-hand cradle so the sliotar is not
+     * balanced on the hurley. Presentation only; the flag is unchanged. */
+    if (game.ball_on_hurley && !getenv("GF_GRIP_SHOT")) return 0.0f;
     p = &game.players[team][pi];
     if (p->action == GAME_ACT_SOLO) return 0.0f;
     if (p->action == GAME_ACT_NONE) return 1.0f;
@@ -1112,16 +1188,39 @@ static void cradleBall(AnimState *s, int clip)
             chest.z + Lerp(0.24f, 0.18f, tuck)
         };
         curl = (Vector3){ ball.x, ball.y + 0.04f, ball.z + 0.03f };
-        solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, ball,
-                 (Vector3){ 0.85f, -0.35f, -0.15f }, curl);
+        {
+            Vector3 reach = Vector3Subtract(ball, chest);
+            float reachLen = Vector3Length(reach);
+            if (reachLen < 1e-4f) reach = (Vector3){ 0.0f, 0.0f, 1.0f };
+            else reach = Vector3Scale(reach, 1.0f / reachLen);
+            reach = Vector3Add(ball, Vector3Scale(reach, -(BALL_R + ballClear + 0.045f)));
+            solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, reach,
+                     (Vector3){ 0.85f, -0.35f, -0.15f }, curl);
+        }
+        seatHandOnSliotar(s->pose, boneHandL, ball, chest);
         if (w < 0.999f) {
             for (i = 0; i < nb; i++) {
                 if (!boneUnder(i, boneArmUL)) continue;
                 s->pose[i].translation = Vector3Lerp(saved[i].translation, s->pose[i].translation, w);
                 s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
             }
+            {
+                /* The blend can put the hand back inside the sliotar. Push the
+                 * bone out; leave the blended rotation alone until the grip is full. */
+                Vector3 h = s->pose[boneHandL].translation;
+                Vector3 d = Vector3Subtract(h, ball);
+                float dlen = Vector3Length(d);
+                float gap = BALL_R + ballClear + 0.045f;
+                if (dlen < gap) {
+                    if (dlen < 1e-4f) d = Vector3Subtract(chest, ball);
+                    dlen = Vector3Length(d);
+                    if (dlen < 1e-4f) d = (Vector3){ 0.0f, 0.0f, -1.0f };
+                    else d = Vector3Scale(d, 1.0f / dlen);
+                    s->pose[boneHandL].translation = Vector3Add(ball, Vector3Scale(d, gap));
+                }
+            }
         }
-        s->cradleCenter = Vector3Lerp(saved[boneHandL].translation, ball, w);
+        s->cradleCenter = ball;
         s->cradleValid = 1;
         return;
     }
@@ -1166,6 +1265,7 @@ static void cradleBall(AnimState *s, int clip)
             s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
         }
     }
+    ball = gripSettlePose(s->pose, ball, chest);
     s->cradleCenter = ball;
     s->cradleValid = 1;
 }
@@ -1874,6 +1974,42 @@ static Vector3 handsMid(const AnimState *s, const GamePlayer *p)
     return Vector3Add(m, (Vector3){ sinf(yaw) * 0.03f, 0.015f, cosf(yaw) * 0.03f });
 }
 
+static Vector3 seatCatchBall(const AnimState *s, const GamePlayer *p, Vector3 hold, float yaw)
+{
+    Vector3 origin = W(p->x, 0.0f, p->z);
+    Vector3 local = Vector3RotateByAxisAngle(Vector3Subtract(hold, origin), (Vector3){ 0, 1, 0 }, -yaw);
+    float joints[10 * 9];
+    float b[3] = { local.x, local.y, local.z };
+    float palm[3], normal[3] = { 0.0f, 0.0f, 1.0f };
+    int n;
+    if (!s->poseValid || boneHandL < 0) return hold;
+    if (MODEL_BONECOUNT(model) >= 52 && boneHandR >= 0) {
+        n = gripCollect(s->pose, joints, 10);
+        if (n > 0 && boneSpine >= 0) {
+            Vector3 chest = s->pose[boneSpine].translation;
+            Vector3 nn = Vector3Subtract(local, chest);
+            float nlen = Vector3Length(nn);
+            palm[0] = (s->pose[boneHandL].translation.x + s->pose[boneHandR].translation.x) * 0.5f;
+            palm[1] = (s->pose[boneHandL].translation.y + s->pose[boneHandR].translation.y) * 0.5f;
+            palm[2] = (s->pose[boneHandL].translation.z + s->pose[boneHandR].translation.z) * 0.5f;
+            if (nlen > 1e-4f) {
+                nn = Vector3Scale(nn, 1.0f / nlen);
+                normal[0] = nn.x; normal[1] = nn.y; normal[2] = nn.z;
+            }
+            grip_contact_place_ball(b, BALL_R, ballClear, palm, normal, joints, n * 3, 1);
+            local = (Vector3){ b[0], b[1], b[2] };
+            return Vector3Add(origin, Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw));
+        }
+    }
+    {
+        Vector3 hand = s->pose[boneHandL].translation;
+        float palmf[3] = { hand.x, hand.y, hand.z };
+        b[0] = hand.x; b[1] = hand.y; b[2] = hand.z;
+        grip_contact_place_ball(b, BALL_R, ballClear + 0.045f, palmf, normal, NULL, 0, 0);
+        local = (Vector3){ b[0], b[1], b[2] };
+        return Vector3Add(origin, Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw));
+    }
+}
 static Vector3 carriedBall(int team, int idx)
 {
     const GamePlayer *p = &game.players[team][idx];
@@ -1883,14 +2019,16 @@ static Vector3 carriedBall(int team, int idx)
     Vector3 hands = handsMid(s, p);
     Vector3 hold = hands;
     float u;
-    if (s->cradleValid && !game.ball_on_hurley &&
+    if (s->cradleValid && (!game.ball_on_hurley || getenv("GF_GRIP_SHOT")) &&
         (p->action == GAME_ACT_NONE || p->action == GAME_ACT_CATCH)) {
         hold = Vector3Add(W(p->x, 0.0f, p->z),
                           Vector3RotateByAxisAngle(s->cradleCenter, (Vector3){ 0, 1, 0 }, yaw));
-    } else if (!game.ball_on_hurley && boneHandL >= 0 && p->action == GAME_ACT_NONE) {
-        hold = boneWorld(s, boneHandL, p->x, p->z, yaw);
+    } else if (!game.ball_on_hurley && boneHandL >= 0 && p->action == GAME_ACT_NONE && s->poseValid) {
+        hold = seatCatchBall(s, p, boneWorld(s, boneHandL, p->x, p->z, yaw), yaw);
+    } else if (!game.ball_on_hurley && p->action == GAME_ACT_CATCH && s->poseValid) {
+        hold = seatCatchBall(s, p, hold, yaw);
     }
-    if (game.ball_on_hurley && p->action != GAME_ACT_KICK &&
+    if (game.ball_on_hurley && !getenv("GF_GRIP_SHOT") && p->action != GAME_ACT_KICK &&
         p->action != GAME_ACT_FREE_KICK && p->action != GAME_ACT_KICKOUT &&
         p->action != GAME_ACT_GROUND_KICK && p->action != GAME_ACT_HANDPASS &&
         p->action != GAME_ACT_PICKUP)
@@ -5691,6 +5829,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     else if (frame >= 500 && frame < 580) { pad.axis[0] = 0.55f; camHands = 1; }
     else if (frame >= 580 && frame < 660) { pad.axis[0] = 1.0f; pad.btn[GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = 1; camHands = 1; }
     if (frame == 480 || frame == 640) checkHold(frame == 480 ? "motion-stand" : "motion-sprint");
+    if (getenv("GF_GRIP_SHOT") && (frame == 480 || frame == 640 || frame == 860 || frame == 895)) {
+        char name[64];
+        snprintf(name, sizeof name, "hurling_%s_%d.png", getenv("GF_GRIP_SHOT"), frame);
+        TakeScreenshot(name);
+    }
+    if (getenv("GF_GRIP_SHOT") && frame == 660) motionDone = 1;
     /* scrub the contact actions so the sliotar meets the hurley bas across solo, jab lift, ground strike, fist and swing strike */
     if (frame >= 670 && frame < 920) {
         static const int scrubActs[5] = {

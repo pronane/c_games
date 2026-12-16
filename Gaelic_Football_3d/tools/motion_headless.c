@@ -1061,6 +1061,70 @@ static int validate_plant_envelope(void)
     return fabsf(values[0][0] - values[1][0]) < 1e-5f && fabsf(values[0][1] - values[1][1]) < 1e-5f;
 }
 
+/* Catch / hold / carry clips: finger bones must stay outside the leather. */
+static int validate_grip_contact(void)
+{
+    struct { int clip, action; float u; } cases[] = {
+        { C_CATCH, GAME_ACT_CATCH, 0.20f },
+        { C_CATCH, GAME_ACT_CATCH, 0.55f },
+        { C_CATCH, GAME_ACT_CATCH, 0.70f },
+        { C_CATCH, GAME_ACT_CATCH, 1.00f },
+        { C_IDLE, GAME_ACT_NONE, 0.25f },
+        { C_RUN_BALL, GAME_ACT_NONE, 0.40f },
+    };
+    AnimState *s = &as[9];
+    float worst = 1e9f;
+    int i;
+    game_init(&game);
+    game.ball_team = 0;
+    game.ball_player = 9;
+    game.players[0][9].x = 60.0f;
+    game.players[0][9].z = 42.0f;
+    game.players[0][9].facing_x = 0.0f;
+    game.players[0][9].facing_z = 1.0f;
+    if (boneHandL < 0 || boneHandR < 0) return 0;
+    for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {
+        ModelAnimation *a = animFor(cases[i].clip);
+        int frames, frame;
+        Vector3 ball, origin;
+        float gap = 1e9f;
+        int h, g, k;
+        if (!a) return 0;
+        frames = ANIM_FRAMES(*a);
+        frame = (int)(cases[i].u * (float)(frames - 1));
+        if (frame < 0) frame = 0;
+        if (frame >= frames) frame = frames - 1;
+        memset(s, 0, sizeof *s);
+        memcpy(s->pose, ANIM_POSES(*a)[frame], (size_t)model.boneCount * sizeof(Transform));
+        s->poseValid = 1;
+        s->yawInit = 1;
+        s->speed = (cases[i].clip == C_RUN_BALL) ? 3.0f : 0.0f;
+        game.players[0][9].action = cases[i].action;
+        game.players[0][9].action_time = game_action_duration(cases[i].action) * cases[i].u;
+        cradleBall(s, cases[i].clip);
+        ball = carriedBall(0, 9);
+        origin = W(game.players[0][9].x, 0, game.players[0][9].z);
+        ball = Vector3Subtract(ball, origin);
+        for (h = 0; h < 2; h++) {
+            for (g = 0; g < 5; g++) {
+                int b = msFingerBase[h][g];
+                if (b < 0 || b + 20 >= model.boneCount) continue;
+                for (k = 0; k < 3; k++) {
+                    float d = Vector3Distance(s->pose[b + k * 10].translation, ball) - BALL_R;
+                    if (d < gap) gap = d;
+                }
+            }
+        }
+        if (gap < worst) worst = gap;
+        if (gap < -GRIP_CONTACT_TOLERANCE_M) {
+            fprintf(stderr, "grip_contact clip %d u %.2f gap %.4f\n", cases[i].clip, cases[i].u, gap);
+            return 0;
+        }
+    }
+    printf("grip_contact clips worst_gap=%.4f (finger bone to leather)\n", worst);
+    return 1;
+}
+
 static int validate_torso_and_grip(void)
 {
     const int clips[] = {C_IDLE, C_JOG, C_RUN, C_RUN_BALL};
@@ -2459,7 +2523,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }

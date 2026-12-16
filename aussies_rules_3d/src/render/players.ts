@@ -15,6 +15,13 @@ import { MotionBinding, type MotionAssets } from './motionBinding';
 import { basePartName, collectLodKits, pickLodLevel, setLodLevel, LOD_DISTANCES, type LodKit, type LodLevel } from './lod';
 import { ensureJerseyUvs } from './jerseyUvs';
 import { guernseyAtlasTexture, guernseyTexture } from './guernsey';
+import {
+  AUSSIE_BALL_CONTACT_RADIUS,
+  AUSSIE_GRIP_CLEARANCE,
+  AUSSIE_PALM_DEPTH,
+  gripContactClampCurl,
+  gripContactPlaceBall,
+} from './gripContact';
 
 export interface PlayerView {
   root: THREE.Group;
@@ -464,6 +471,60 @@ export function pickApproachTiming(
   return null;
 }
 
+const GRIP_FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'] as const;
+const GRIP_SIDES = ['l', 'r'] as const;
+
+function pushWorld(obj: THREE.Object3D, joints: number[]): void {
+  const v = obj.getWorldPosition(_gripTmp);
+  joints.push(v.x, v.y, v.z);
+}
+
+const _gripTmp = new THREE.Vector3();
+const _gripForward = new THREE.Vector3();
+
+/** Seat a held ball on the palm and open any finger that would pass through it. */
+function seatCarryBall(view: PlayerView, hand: THREE.Object3D): { x: number; y: number; z: number } {
+  const other = view.root.getObjectByName('hand_l');
+  const joints: number[] = [];
+  const bones: THREE.Object3D[] = [];
+  for (const side of GRIP_SIDES) {
+    for (const finger of GRIP_FINGERS) {
+      const chain = [1, 2, 3].map((k) => view.root.getObjectByName(`${finger}_0${k}_${side}`));
+      if (chain.some((b) => !b)) continue;
+      for (const bone of chain) {
+        pushWorld(bone!, joints);
+        bones.push(bone!);
+      }
+    }
+  }
+  const palm = hand.getWorldPosition(new THREE.Vector3());
+  if (other) palm.add(other.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+  _gripForward.set(0, 0, 1).applyQuaternion(view.root.quaternion);
+  const ball = [palm.x, palm.y, palm.z];
+  const nFingers = bones.length / 3;
+  const clearance = AUSSIE_GRIP_CLEARANCE + AUSSIE_PALM_DEPTH;
+  gripContactPlaceBall(
+    ball,
+    AUSSIE_BALL_CONTACT_RADIUS,
+    clearance,
+    [palm.x, palm.y, palm.z],
+    [_gripForward.x, _gripForward.y, _gripForward.z],
+    nFingers > 0 ? joints : null,
+    nFingers * 3,
+    false,
+  );
+  if (nFingers > 0) gripContactClampCurl(ball, AUSSIE_BALL_CONTACT_RADIUS, clearance, joints, nFingers);
+  for (let i = 0; i < bones.length; i++) {
+    const parent = bones[i].parent;
+    if (!parent) continue;
+    parent.updateWorldMatrix(true, false);
+    _gripTmp.set(joints[i * 3], joints[i * 3 + 1], joints[i * 3 + 2]);
+    bones[i].position.copy(parent.worldToLocal(_gripTmp));
+    bones[i].updateWorldMatrix(true, false);
+  }
+  return { x: ball[0], y: ball[1], z: ball[2] };
+}
+
 /** Sample rendered contact bone (`hand_r` / `foot_r`, with optional drop blend) in world space. */
 export function getPlayerContactBoneWorldPos(
   view: PlayerView | undefined,
@@ -491,6 +552,7 @@ export function getPlayerContactBoneWorldPos(
       return { x: wp.x, y: wp.y + 0.10, z: wp.z };
     }
   }
+  if (hand && kind === 'carry') return seatCarryBall(view, hand);
   if (hand) {
     const wp = hand.getWorldPosition(new THREE.Vector3());
     return { x: wp.x, y: wp.y, z: wp.z };
