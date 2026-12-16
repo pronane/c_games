@@ -40,7 +40,7 @@ Each scenario requires `name`, `seed`, `teamSize` (5, 7 or 11), `expectedPlayers
 - `timeSpeed`: in-game clock multiplier;
 - `setup.kind`: `playable`, `defending`, `restart`, `keeper-distribution`, `offside-pass`, `shot-on-target` or `empty-goal-shot`; restart setups accept `phase` values `FreeKick`, `ThrowIn`, `Corner`, `GoalKick` or `Penalty`;
 - `actions`: tick intervals with optional player index, movement, sprint, pass, shoot, through, tackle, slide, lob, shield, dribble and contain inputs;
-- `requiredEventKinds` and `requiredAnyEventKinds`;
+- `requiredEventKinds`, `requiredAnyEventKinds` and `requiredEventSequence` (ordered subsequence; use `Save|Goal` for alternatives);
 - minimum possession acquisitions/owner changes, successful receives and receive-quality floor, passes, shots, tackles, goals, tactical role changes, press assignments and cover assignments.
 
 Intervals are start-inclusive/end-exclusive. Different players may receive simultaneous commands; overlapping command intervals for the same player are rejected. Invalid player indexes, movement components, charge values, intervals, fixture dimensions, malformed manifests, non-finite state and non-deterministic repeats fail closed.
