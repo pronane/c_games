@@ -150,10 +150,14 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var ticks = (int)Math.Ceiling(duration / MatchEngine.Dt);
     for (var i = 0; i < ticks; i++)
     {
-        var (playerIndex, command) = CommandAt(actions, i, engine.State.Controlled);
-        inputs.Add(new InputSample(i, playerIndex, command.Move.X, command.Move.Y, command.Sprint, command.Pass, command.Shoot, command.Through, command.Tackle, command.Shield, command.Dribble));
-        var commands = new Dictionary<int, PlayerCommand>();
-        if (playerIndex >= 0) commands[playerIndex] = command;
+        var commands = CommandsAt(actions, i, engine.State.Controlled);
+        if (commands.Count == 0) inputs.Add(new InputSample(i, -1, 0, 0, false, false, false, false, false, false, false, false, false, false, false, 0));
+        foreach (var pair in commands.OrderBy(kv => kv.Key))
+        {
+            var command = pair.Value;
+            inputs.Add(new InputSample(i, pair.Key, command.Move.X, command.Move.Y, command.Sprint, command.Pass, command.Shoot,
+                command.Through, command.Tackle, command.Shield, command.Dribble, command.Slide, command.Lob, command.Contain, command.ShootPress, command.Charge));
+        }
         replay.Ticks.Add(commands.ToDictionary(kv => kv.Key, kv => CommandDto.From(kv.Value)));
         var eventStart = engine.Events.Count;
         engine.StepOneTick(commands);
@@ -200,7 +204,7 @@ static void ValidateActions(string name, JsonElement actions, int totalTicks, in
 {
     if (actions.ValueKind == JsonValueKind.Undefined || actions.ValueKind == JsonValueKind.Null) return;
     if (actions.ValueKind != JsonValueKind.Array) throw new InvalidDataException($"{name}: actions must be an array.");
-    var intervals = new List<(int Start, int End)>();
+    var intervals = new List<(int Player, int Start, int End)>();
     foreach (var action in actions.EnumerateArray())
     {
         var start = action.GetProperty("startTick").GetInt32();
@@ -214,8 +218,9 @@ static void ValidateActions(string name, JsonElement actions, int totalTicks, in
             if (!float.IsFinite(charge) || charge < 0f || charge > 1f) throw new InvalidDataException($"{name}: charge must be finite and in [0,1].");
         }
         foreach (var interval in intervals)
-            if (start < interval.End && end > interval.Start) throw new InvalidDataException($"{name}: overlapping action intervals [{start},{end}) and [{interval.Start},{interval.End}).");
-        intervals.Add((start, end));
+            if (player == interval.Player && start < interval.End && end > interval.Start)
+                throw new InvalidDataException($"{name}: player {player} has overlapping action intervals [{start},{end}) and [{interval.Start},{interval.End}).");
+        intervals.Add((player, start, end));
         foreach (var key in new[] { "moveX", "moveY" })
         {
             if (!action.TryGetProperty(key, out var value)) continue;
@@ -225,9 +230,10 @@ static void ValidateActions(string name, JsonElement actions, int totalTicks, in
     }
 }
 
-static (int Player, PlayerCommand Command) CommandAt(JsonElement actions, int tick, int defaultPlayer)
+static Dictionary<int, PlayerCommand> CommandsAt(JsonElement actions, int tick, int defaultPlayer)
 {
-    if (actions.ValueKind != JsonValueKind.Array) return (defaultPlayer, PlayerCommand.None);
+    var commands = new Dictionary<int, PlayerCommand>();
+    if (actions.ValueKind != JsonValueKind.Array) return commands;
     foreach (var action in actions.EnumerateArray())
     {
         var start = action.GetProperty("startTick").GetInt32();
@@ -236,7 +242,7 @@ static (int Player, PlayerCommand Command) CommandAt(JsonElement actions, int ti
         var moveX = action.TryGetProperty("moveX", out var x) ? x.GetSingle() : 0f;
         var moveY = action.TryGetProperty("moveY", out var y) ? y.GetSingle() : 0f;
         var player = action.TryGetProperty("player", out var playerValue) ? playerValue.GetInt32() : defaultPlayer;
-        return (player, new PlayerCommand
+        commands[player] = new PlayerCommand
         {
             Move = new Vector2(moveX, moveY),
             Sprint = ReadBool(action, "sprint"), Pass = ReadBool(action, "pass"),
@@ -245,9 +251,9 @@ static (int Player, PlayerCommand Command) CommandAt(JsonElement actions, int ti
             Dribble = ReadBool(action, "dribble"), Slide = ReadBool(action, "slide"),
             Lob = ReadBool(action, "lob"), Contain = ReadBool(action, "contain"),
             ShootPress = ReadBool(action, "shootPress"), Charge = action.TryGetProperty("charge", out var charge) ? charge.GetSingle() : 0f
-        });
+        };
     }
-    return (defaultPlayer, PlayerCommand.None);
+    return commands;
 }
 
 static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
@@ -381,7 +387,7 @@ static string StablePlayerId(int seed, int playerIndex)
 
 static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
-sealed record InputSample(int Tick, int ControlledPlayer, float MoveX, float MoveY, bool Sprint, bool Pass, bool Shoot, bool Through, bool Tackle, bool Shield, bool Dribble);
+sealed record InputSample(int Tick, int Player, float MoveX, float MoveY, bool Sprint, bool Pass, bool Shoot, bool Through, bool Tackle, bool Shield, bool Dribble, bool Slide, bool Lob, bool Contain, bool ShootPress, float Charge);
 sealed record PlayerTelemetry(int Index, int Team, string Role, float X, float Y, float Z, float VelocityX, float VelocityY, float VelocityZ, float FacingX, float FacingY, float FacingZ, float AnimationPhase, float Stamina, string Action);
 sealed record TelemetrySample(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, int HomeShots, int AwayShots, float HomePossessionSeconds, float AwayPossessionSeconds, int HomePasses, int AwayPasses, int HomeFouls, int AwayFouls, PlayerTelemetry[] Players);
 sealed record AuthoritativeTick(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, PlayerTelemetry[] Players, string[] EventKinds);
