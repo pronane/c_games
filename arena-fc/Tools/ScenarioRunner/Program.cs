@@ -51,7 +51,8 @@ try
         var requiredEvents = fixture.TryGetProperty("requiredEventKinds", out var requiredArray)
             ? requiredArray.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
         var minimumAcquisitions = fixture.TryGetProperty("minimumPossessionAcquisitions", out var minAcq) ? minAcq.GetInt32() : 0;
-        if (minimumAcquisitions < 0) throw new InvalidDataException($"{name}: minimumPossessionAcquisitions cannot be negative.");
+        var minimumOwnerChanges = fixture.TryGetProperty("minimumOwnerChanges", out var minChanges) ? minChanges.GetInt32() : 0;
+        if (minimumAcquisitions < 0 || minimumOwnerChanges < 0) throw new InvalidDataException($"{name}: possession thresholds cannot be negative.");
         ValidateActions(name, actions, (int)Math.Ceiling(duration / MatchEngine.Dt));
         foreach (var kind in requiredEvents)
             if (!Enum.TryParse<EventKind>(kind, ignoreCase: false, out _)) throw new InvalidDataException($"{name}: unknown EventKind '{kind}'.");
@@ -61,18 +62,20 @@ try
         var eventEqual = first.EventKinds.SequenceEqual(second.EventKinds);
         var inputEqual = first.Inputs.SequenceEqual(second.Inputs);
         var telemetryEqual = JsonSerializer.Serialize(first.Telemetry) == JsonSerializer.Serialize(second.Telemetry);
-        var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual;
+        var authoritativeTicksEqual = JsonSerializer.Serialize(first.AuthoritativeTicks) == JsonSerializer.Serialize(second.AuthoritativeTicks);
+        var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual && authoritativeTicksEqual;
         var firstDifference = stateEqual ? -1 : FirstDifference(first.Snapshot, second.Snapshot);
         var firstDifferenceContext = stateEqual ? "" : DifferenceContext(first.Snapshot, second.Snapshot, firstDifference);
         var acquisitionAssertion = first.PossessionAcquisitions >= minimumAcquisitions && second.PossessionAcquisitions >= minimumAcquisitions;
-        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion;
+        var ownerChangeAssertion = first.OwnerChanges >= minimumOwnerChanges && second.OwnerChanges >= minimumOwnerChanges;
+        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion && ownerChangeAssertion;
         failed |= !passed;
         results.Add(new
         {
-            name, seed, teamSize, durationSeconds = duration, timeSpeed, minimumPossessionAcquisitions = minimumAcquisitions,
+            name, seed, teamSize, durationSeconds = duration, timeSpeed, minimumPossessionAcquisitions = minimumAcquisitions, minimumOwnerChanges,
             passed, deterministic, firstDifference, firstDifferenceContext,
-            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.EventKinds, first.Inputs, first.Telemetry },
-            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.EventKinds, second.Inputs, second.Telemetry },
+            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.EventKinds, first.Inputs, first.Telemetry, first.AuthoritativeTicks },
+            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.EventKinds, second.Inputs, second.Telemetry, second.AuthoritativeTicks },
             assertions = new[]
             {
                 new { name = "expected-player-count", passed = first.PlayerCount == expectedPlayers },
@@ -81,11 +84,13 @@ try
                 new { name = "repeat-event-sequence", passed = eventEqual },
                 new { name = "repeat-input-log", passed = inputEqual },
                 new { name = "repeat-telemetry", passed = telemetryEqual },
+                new { name = "repeat-authoritative-ticks", passed = authoritativeTicksEqual },
                 new { name = "required-event-kinds", passed = requiredEvents.All(k => first.EventKinds.Contains(k)) },
-                new { name = "minimum-possession-acquisitions", passed = acquisitionAssertion }
+                new { name = "minimum-possession-acquisitions", passed = acquisitionAssertion },
+                new { name = "minimum-possession-owner-changes", passed = ownerChangeAssertion }
             }
         });
-        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: first={first.Hash[..12]} repeat={second.Hash[..12]} finite={first.Finite}/{second.Finite} players={first.PlayerCount}/{second.PlayerCount} events={first.EventKinds.Length}/{second.EventKinds.Length} firstDiff={firstDifference} diffContext={firstDifferenceContext}");
+        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: first={first.Hash[..12]} repeat={second.Hash[..12]} finite={first.Finite}/{second.Finite} players={first.PlayerCount}/{second.PlayerCount} events={first.EventKinds.Length}/{second.EventKinds.Length} acquisitions={first.PossessionAcquisitions}/{second.PossessionAcquisitions} ownerChanges={first.OwnerChanges}/{second.OwnerChanges} firstDiff={firstDifference} diffContext={firstDifferenceContext}");
     }
 
     var report = new
@@ -123,12 +128,15 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var ownerChanges = 0;
     var inputs = new List<InputSample>();
     var telemetry = new List<TelemetrySample>();
+    var authoritativeTicks = new List<AuthoritativeTick>();
     var ticks = (int)Math.Ceiling(duration / MatchEngine.Dt);
     for (var i = 0; i < ticks; i++)
     {
         var command = CommandAt(actions, i);
         inputs.Add(new InputSample(i, engine.State.Controlled, command.Move.X, command.Move.Y, command.Sprint, command.Pass, command.Shoot, command.Through, command.Tackle, command.Shield, command.Dribble));
+        var eventStart = engine.Events.Count;
         engine.Step(MatchEngine.Dt, command);
+        var tickEvents = engine.Events.Skip(eventStart).Select(e => e.Kind.ToString()).ToArray();
         if (i % 6 == 0) telemetry.Add(new TelemetrySample(i, engine.State.Clock, engine.State.Phase.ToString(), engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y, engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Shots[0], engine.State.Shots[1], engine.State.PossessionTime[0], engine.State.PossessionTime[1], engine.State.Passes[0], engine.State.Passes[1], engine.State.Fouls[0], engine.State.Fouls[1], engine.State.Players.Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Stamina, p.Action)).ToArray()));
         finite &= IsFinite(engine.State.Ball.Pos) && IsFinite(engine.State.Ball.Vel)
             && engine.State.Players.All(p => IsFinite(p.Pos) && IsFinite(p.Vel));
@@ -136,6 +144,11 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
         if (previousOwner < 0 && owner >= 0) acquisitions++;
         if (previousOwner >= 0 && owner >= 0 && previousOwner != owner) ownerChanges++;
         previousOwner = owner;
+        authoritativeTicks.Add(new AuthoritativeTick(i, engine.State.Clock, engine.State.Phase.ToString(),
+            engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y,
+            engine.State.Ball.Pos.Z, engine.State.Score[0], engine.State.Score[1], engine.State.Players
+                .Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Stamina, p.Action)).ToArray(),
+            tickEvents));
         if (!finite) break;
     }
 
@@ -145,7 +158,7 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot))).ToLowerInvariant();
     var eventKinds = engine.Events.Select(e => e.Kind.ToString()).ToArray();
     var requiredEventsPresent = requiredEvents.All(k => eventKinds.Contains(k));
-    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, eventKinds, inputs, telemetry, finite && requiredEventsPresent);
+    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, eventKinds, inputs, telemetry, authoritativeTicks, finite && requiredEventsPresent);
 }
 
 static void ValidateActions(string name, JsonElement actions, int totalTicks)
@@ -220,5 +233,6 @@ static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) &&
 sealed record InputSample(int Tick, int ControlledPlayer, float MoveX, float MoveY, bool Sprint, bool Pass, bool Shoot, bool Through, bool Tackle, bool Shield, bool Dribble);
 sealed record PlayerTelemetry(int Index, int Team, string Role, float X, float Y, float Z, float Stamina, string Action);
 sealed record TelemetrySample(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, int HomeShots, int AwayShots, float HomePossessionSeconds, float AwayPossessionSeconds, int HomePasses, int AwayPasses, int HomeFouls, int AwayFouls, PlayerTelemetry[] Players);
+sealed record AuthoritativeTick(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, PlayerTelemetry[] Players, string[] EventKinds);
 sealed record RunResult(string Hash, string Snapshot, int Ticks, int PlayerCount, bool Finite,
-    int PossessionAcquisitions, int OwnerChanges, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, bool Passed);
+    int PossessionAcquisitions, int OwnerChanges, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, List<AuthoritativeTick> AuthoritativeTicks, bool Passed);
