@@ -144,6 +144,28 @@
       "durationSeconds": 60,
       "timeSpeed": 15,
       "minimumShots": 1
+    },
+    {
+      "name": "matchcore-offside-pass-whistle",
+      "seed": 20261223,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 4,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "offside-pass"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass",
+        "Offside"
+      ]
     }
   ]
 }
