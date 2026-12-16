@@ -12,10 +12,12 @@ import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # sprite_forge/
 ROOT = os.path.dirname(HERE)
-PLAYER = os.path.join(ROOT, "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb")
 FORGE = os.path.join(HERE, "forge.py")
 sys.path.insert(0, HERE)
 from sforge import motion_sidecar  # noqa: E402
+from sforge.sport_profiles import resolve_asset  # noqa: E402
+
+PLAYER = resolve_asset("gaelic", "motion_models")
 
 FAILS = []
 
@@ -35,6 +37,9 @@ def run(cwd, *args):
 
 
 def main():
+    if not PLAYER or not os.path.isfile(PLAYER):
+        print("Set SPRITE_FORGE_MOTION_MODEL_GAELIC to the player GLB", file=sys.stderr)
+        return 1
     with tempfile.TemporaryDirectory() as td:
         out = os.path.join(td, "gaelic_player.motion.json")
 
@@ -127,8 +132,8 @@ def main():
 
         # 12. hurling profile: sliotar, no stride curve, no fingers, sockets,
         #     hurley_bas contacts (mirrors Hurling_3d ACTION_CLIPS)
-        hurler = os.path.join(ROOT, "Hurling_3d", "assets", "hurler_home.glb")
-        if os.path.exists(hurler):
+        hurler = resolve_asset("hurling", "templates")
+        if hurler and os.path.isfile(hurler):
             hout = os.path.join(td, "hurler.motion.json")
             rc, log = run(ROOT, hurler, "--profile", "hurling", "--out", hout)
             check(rc == 0 and os.path.exists(hout), "hurling profile: sidecar produced (%s)" % log.strip()[:60])

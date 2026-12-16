@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import unittest
 from pathlib import Path
 
 SF_ROOT = Path(__file__).resolve().parents[1]
@@ -76,4 +77,8 @@ if __name__ == "__main__":
     test_standin_moves_replaced_450()
     test_schemas_and_self_contained_413_414_415()
     test_asset_budgets_557()
+    import test_sport_profile_resolution
+    suite = unittest.defaultTestLoader.loadTestsFromModule(test_sport_profile_resolution)
+    if not unittest.TextTestRunner().run(suite).wasSuccessful():
+        sys.exit(1)
     print("Sprite Forge contracts, self-containment, #450, and #557 budget tests passed.")
