@@ -49,13 +49,18 @@ try
 
         var first = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers);
         var second = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers);
-        var deterministic = first.Hash == second.Hash && first.EventKinds.SequenceEqual(second.EventKinds);
+        var stateEqual = first.Snapshot == second.Snapshot;
+        var eventEqual = first.EventKinds.SequenceEqual(second.EventKinds);
+        var deterministic = stateEqual && eventEqual;
+        var firstDifference = stateEqual ? -1 : FirstDifference(first.Snapshot, second.Snapshot);
         var passed = first.Passed && second.Passed && deterministic;
         failed |= !passed;
         results.Add(new
         {
             name, seed, teamSize, durationSeconds = duration, timeSpeed,
-            passed, deterministic, firstRun = first, repeatRun = second,
+            passed, deterministic, firstDifference,
+            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.EventKinds },
+            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.EventKinds },
             assertions = new[]
             {
                 new { name = "expected-player-count", passed = first.PlayerCount == expectedPlayers },
@@ -64,7 +69,7 @@ try
                 new { name = "repeat-event-sequence", passed = first.EventKinds.SequenceEqual(second.EventKinds) }
             }
         });
-        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: {first.Hash[..12]} ({first.Ticks} ticks, {first.EventKinds.Length} events)");
+        Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: first={first.Hash[..12]} repeat={second.Hash[..12]} finite={first.Finite}/{second.Finite} players={first.PlayerCount}/{second.PlayerCount} events={first.EventKinds.Length}/{second.EventKinds.Length} firstDiff={firstDifference}");
     }
 
     var report = new
@@ -115,10 +120,17 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var snapshot = JsonSerializer.Serialize(new { engine.State, Events = engine.Events }, new JsonSerializerOptions { IncludeFields = true });
     var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot))).ToLowerInvariant();
     var eventKinds = engine.Events.Select(e => e.Kind.ToString()).ToArray();
-    return new RunResult(hash, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, eventKinds, finite);
+    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, eventKinds, finite);
+}
+
+static int FirstDifference(string a, string b)
+{
+    var limit = Math.Min(a.Length, b.Length);
+    for (var i = 0; i < limit; i++) if (a[i] != b[i]) return i;
+    return a.Length == b.Length ? -1 : limit;
 }
 
 static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
-sealed record RunResult(string Hash, int Ticks, int PlayerCount, bool Finite,
+sealed record RunResult(string Hash, string Snapshot, int Ticks, int PlayerCount, bool Finite,
     int PossessionAcquisitions, int OwnerChanges, string[] EventKinds, bool Passed);
