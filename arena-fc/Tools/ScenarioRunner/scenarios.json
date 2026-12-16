@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1",
-  "description": "Initial deterministic MatchCore fixtures including a scripted kickoff pass. Expand into full pass/receive/shot/tackle/restart and AI-quality envelopes under issue #924.",
+  "description": "Deterministic MatchCore smoke and isolated gameplay fixtures: repeatability, pass, shot, tackle, restart, and Law 11 offside invariants. Replay playback is checked for every fixture.",
   "scenarios": [
     {
       "name": "matchcore-11v11-smoke",
@@ -37,6 +37,112 @@
       "expectedPlayers": 10,
       "durationSeconds": 20,
       "timeSpeed": 15
+    },
+    {
+      "name": "matchcore-pass-and-receive",
+      "seed": 20261218,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "playable",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-shot",
+      "seed": 20261219,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "playable",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot"
+      ],
+      "minimumShots": 1
+    },
+    {
+      "name": "matchcore-standing-tackle",
+      "seed": 20261220,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "defending",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "tackle": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Tackle"
+      ],
+      "minimumTackles": 1
+    },
+    {
+      "name": "matchcore-free-kick-restart-pass",
+      "seed": 20261221,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-open-play-ai-60s",
+      "seed": 20261222,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 60,
+      "timeSpeed": 15,
+      "minimumShots": 1
     }
   ]
 }
