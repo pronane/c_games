@@ -52,6 +52,11 @@ extern int pclose(FILE *stream);
 #endif
 
 static const char *playerGlb = "assets/hurler_squad.glb";
+/* #831 shared learned matcher (default database = legacy behaviour). */
+static ALMModel matchModel;
+static int matchModelLoaded = 0;
+static AMMatchMode matchMode = AM_MATCH_DATABASE;
+static const char *matchModelPath = NULL;
 static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
@@ -5685,6 +5690,14 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--record-motion") == 0 && i + 1 < argc) { recordMotion = argv[++i]; shotsMotion = 1; skinBanner = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
+        else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "database")) matchMode = AM_MATCH_DATABASE;
+            else if (!strcmp(m, "learned")) matchMode = AM_MATCH_LEARNED;
+            else if (!strcmp(m, "hybrid")) matchMode = AM_MATCH_HYBRID;
+            else { fprintf(stderr, "--match-mode: unknown mode '%s' (database|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--match-model") == 0 && i + 1 < argc) matchModelPath = argv[++i];
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
@@ -5827,6 +5840,22 @@ int main(int argc, char **argv)
         scratch.frameCount = 1; scratch.framePoses = scratchPosePtr;
 #endif
         detectContacts();
+        /* #831: shared learned matcher. Default DATABASE keeps legacy behaviour;
+         * learned/hybrid load the model and fall back to database if absent. */
+        {
+            const char *mp = matchModelPath ? matchModelPath : "../shared/arena_motion/models/gait_v1.amlm";
+            static const char *const modeNames[3] = { "database", "learned", "hybrid" };
+            if (matchMode != AM_MATCH_DATABASE) {
+                matchModelLoaded = am_match_load(mp, &matchModel);
+                if (!matchModelLoaded)
+                    TraceLog(LOG_WARNING, "GAME: match model missing/refused (%s); %s matching falls back to database",
+                             mp, modeNames[matchMode]);
+            }
+            hurling_motion_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+            if (matchMode != AM_MATCH_DATABASE)
+                TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
+                         matchModelLoaded ? "" : " (database fallback)");
+        }
         pickFootProbe();
         attachBoneAttributes(&model);
         if (haveLit) for (int m = 0; m < model.materialCount; m++) model.materials[m].shader = gpuSkin ? skinShader : litShader;
