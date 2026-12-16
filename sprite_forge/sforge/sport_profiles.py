@@ -24,7 +24,7 @@ def _asset_config():
         return {}
 
 
-def _resolve_asset(sport, section):
+def resolve_asset(sport, section):
     env_section = {"templates": "TEMPLATE", "motion_models": "MOTION_MODEL",
                    "clip_metadata": "CLIP_METADATA"}.get(section, section.upper())
     env_key = "SPRITE_FORGE_%s_%s" % (env_section, sport.upper())
@@ -100,7 +100,7 @@ def resolve(name, template_arg=None):
     p = dict(PROFILES[name])
     p["name"] = name
     p.pop("template_key", None)
-    tmpl = template_arg or _resolve_asset(name, "templates")
+    tmpl = template_arg or resolve_asset(name, "templates")
     p["template_path"] = os.path.abspath(tmpl) if tmpl else None
     p["qa_target"] = dict(QA_TARGET)
     return p
