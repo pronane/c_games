@@ -82,8 +82,9 @@ class BallAssetTests(unittest.TestCase):
         self.assertEqual(oval_v + round_v + m.check_apart(oval_f, round_f), [])
         # The numbers this contract exists to keep honest, pinned so a change to
         # either asset or either profile shows up as a diff and not as a surprise.
-        self.assertAlmostEqual(oval_f["drawn_length_m"], 0.2755, places=4)
-        self.assertAlmostEqual(oval_f["drawn_ratio"], 1.648, places=3)
+        self.assertAlmostEqual(oval_f["drawn_length_m"], 0.2800, places=4)
+        self.assertAlmostEqual(oval_f["drawn_minor_m"], 0.1750, places=4)
+        self.assertAlmostEqual(oval_f["drawn_ratio"], 1.600, places=3)
         self.assertAlmostEqual(round_f["drawn_diameter_m"], 0.22, places=4)
 
     def test_a_sphere_cannot_stand_in_for_the_sherrin(self):
@@ -113,18 +114,20 @@ class BallAssetTests(unittest.TestCase):
         doubled = dict(self.render, scale=self.render["scale"] * 2)
         violations, facts = m.check_oval(m.measure(str(AUSSIE_GLB)), self.profile, doubled)
         self.assertTrue(any("world length" in v for v in violations), violations)
-        self.assertAlmostEqual(facts["drawn_length_m"], 0.551, places=2)
+        self.assertAlmostEqual(facts["drawn_length_m"], 0.560, places=2)
 
     def test_a_proud_seam_does_not_make_the_body_fat(self):
         # Measured on the body primitive, so a band that stands proud of the leather
         # is a surface feature and not a fourth dimension of the ball.
-        body = {"material": "leather", "size": (1.45, 0.88, 0.88), "colour": (0.42, 0.1, 0.07), "vertices": 2496}
-        seam = {"material": "seam", "size": (0.92, 1.02, 0.918), "colour": (0.3, 0.07, 0.05), "vertices": 336}
+        body = {"material": "leather", "size": (0.280, 0.175, 0.175), "colour": (0.64, 0.13, 0.09), "vertices": 1353}
+        # Thin enough that its bounding volume stays under the leather, and tall
+        # enough on Y to stand proud of it. A fat box would be measured as the body.
+        seam = {"material": "seam", "size": (0.20, 0.20, 0.02), "colour": (0.16, 0.04, 0.04), "vertices": 232}
         path = self.write("oval.glb", glb([body, seam]))
         violations, facts = m.check_oval(m.measure(str(path)), self.profile, self.render)
         self.assertEqual(violations, [])
         self.assertEqual(facts["body_material"], "leather")
-        self.assertAlmostEqual(facts["drawn_ratio"], 1.648, places=3)
+        self.assertAlmostEqual(facts["drawn_ratio"], 1.600, places=3)
         self.assertGreater(facts["accents"][0]["proud_of_body"], 1.1)
 
     def test_the_two_silhouettes_have_to_stay_apart(self):

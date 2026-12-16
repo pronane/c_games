@@ -76,6 +76,21 @@ static float clampf_(float v, float lo, float hi) {
     return v;
 }
 
+/* #918: tactical intent (rule, learned or hybrid) never takes the stick.
+ * A human team owns its selected shirt and, while that team has the ball,
+ * the carrier — even when selection has not yet moved onto them. CPU teams
+ * keep every shirt, including the CPU-selected player and the CPU carrier.
+ * The fields are read every tick, so a player switch, a turnover or the
+ * restart ending hands the shirt to AI on the next step. Perception still
+ * includes the human shirts; only the movement write is skipped. */
+static int ga_human_owned(const GameState *game, int team, int idx) {
+    if (!game->human_team[team]) return 0;
+    if (team == 0 && idx == game->selected_player) return 1;
+    if (idx == game->team_selected[team]) return 1;
+    if (game->ball_team == team && game->ball_player == idx) return 1;
+    return 0;
+}
+
 int ga_ai_update_shared(GameState *game, float delta_time) {
     AiPlayerState all[AI_MAX_PLAYERS];
     AiBallState ball;
@@ -119,6 +134,10 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
             GamePlayer *p = &game->players[team][idx];
             if (p->off) continue;
             if (flat >= n) break;
+            if (ga_human_owned(game, team, idx)) {
+                flat++;
+                continue;
+            }
             AiIntentKind kind = intents[flat].kind;
 
             /* Respect legacy close/deep assignments (ai_support path) — do not overwrite tactical support lanes.

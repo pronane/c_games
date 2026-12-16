@@ -268,13 +268,11 @@ class Game {
     this.menus.setLoading(0.75, 'Inflating the Sherrin…');
     const ballGltf = await loader.loadAsync('./assets/ball.glb');
     this.ballMesh = ballGltf.scene;
-    // AFL Sherrin is ~28 cm long — the raw GLB is modelled ~1.45 m, scale it down.
-    // The number lives in ballRender.json because the asset contract
-    // (shared/sports_capture/ball_assets.py) measures the drawn ball against the
-    // simulated oval with it; two copies of 0.19 would drift.
+    // The GLB is already the 280 mm profile. Scale lives in ballRender.json
+    // (1) because the asset contract measures the drawn ball with that number.
     this.ballMesh.scale.setScalar(BALL_RENDER.scale);
     this.world.scene.add(this.ballMesh);
-    this.ballReadability = new BallReadability(this.world.scene, this.ballMesh);
+    this.ballReadability = new BallReadability(this.world.scene, this.ballMesh, this.world.timeOfDay);
     if (AB_TRACE) {
       this.ballTrace = new BallTrace(this.world.scene);
       console.log('AB_BALL_TRACE on (capture only)');
@@ -1445,6 +1443,7 @@ class Game {
     const tod = parseTimeOfDay(value ?? null);
     this.world.setTimeOfDay(tod);
     this.world.timeOfDay = tod;
+    this.ballReadability?.setTimeOfDay(tod);
   }
 
   private loadSeason(): SeasonState {

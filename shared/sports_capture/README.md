@@ -22,7 +22,7 @@ balls — `aussies_rules_3d/public/assets/ball.glb`,
 `Gaelic_Football_3d/assets/models/gaelic_ball.glb` and `Hurling_3d/assets/sliotar.glb` —
 and measures the *drawn* ball against the *simulated* one, using the profile files rather than copies of their
 numbers. It is arithmetic on geometry and materials, not a quality judgement: it says
-the Sherrin is 1.648 times longer than it is wide, the Gaelic ball is a 0.22 m sphere
+the Sherrin is 1.600 times longer than it is wide, the Gaelic ball is a 0.22 m sphere
 and the sliotar is a 0.073 m sphere with a 5.2 mm raised seam, and it fails if a sphere
 is offered as the Sherrin, or the Sherrin as the Gaelic ball, or either ball is drawn at
 the wrong size, or a ball is one flat colour, or the sliotar's seam is absent, painted

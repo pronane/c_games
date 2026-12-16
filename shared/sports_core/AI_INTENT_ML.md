@@ -89,6 +89,12 @@ from the C reference; the TS port is pinned against
 inference is bit-exact, the rule-path float32 emulation matches within 1e-6,
 and the hybrid margin gate matches the fixture exactly.
 
+Intent movement applies only to AI-controlled players (#918). Gaelic's adapter
+skips the human-selected shirt and the carrier of a human team. Hurling ranks
+support runs only among `ai_free` players, which already excludes those shirts.
+A switch, a turnover or the end of a restart is picked up on the next tick.
+Arena FC is not on this path.
+
 ## Match-metrics A/B gate (outcome-trained variants)
 
 Each sport ships a seeded match-metrics harness in its test chain
