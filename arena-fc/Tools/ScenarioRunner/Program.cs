@@ -114,6 +114,9 @@ catch (Exception ex)
 static RunResult Run(string name, int seed, int teamSize, float duration, float timeSpeed, int expectedPlayers, JsonElement actions, string[] requiredEvents)
 {
     var engine = new MatchEngine(new MatchOptions { Seed = seed, TeamSize = teamSize, TimeSpeed = timeSpeed });
+    // CharacterSpec defaults Id to Guid.NewGuid(). Stable IDs are fixture metadata, not match RNG;
+    // normalize them before the first tick so repeat-run state hashes compare simulation state.
+    foreach (var player in engine.State.Players) player.Spec.Id = StablePlayerId(seed, player.Index);
     var finite = engine.State.Players.Length == expectedPlayers;
     var previousOwner = engine.State.Ball.Owner;
     var acquisitions = 0;
@@ -204,6 +207,12 @@ static string DifferenceContext(string a, string b, int index)
     var aLength = Math.Min(128, a.Length - start);
     var bLength = Math.Min(128, b.Length - start);
     return $"A[{start}]={a.Substring(start, aLength)} | B[{start}]={b.Substring(start, bLength)}";
+}
+
+static string StablePlayerId(int seed, int playerIndex)
+{
+    var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"arena-fc-scenario-v1:{seed}:{playerIndex}"));
+    return Convert.ToHexString(bytes)[..10].ToLowerInvariant();
 }
 
 static bool IsFinite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
