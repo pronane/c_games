@@ -1,9 +1,9 @@
 name: Sidecar conformance (#923)
 on:
   push:
-    paths: ['sprite_forge/sforge/motion_sidecar.py', 'sprite_forge/MOTION_SIDECAR_SCHEMA.md', 'shared/gaa/motion_sidecar.*', 'tests/fixtures/sidecar_conformance/**', 'tests/test_sidecar_conformance.py', 'shared/gaa/tests/sidecar_conformance_tests.c', 'aussies_rules_3d/tests/sidecarConformance.spec.ts', '.github/workflows/sidecar-conformance.yml']
+    paths: ['sprite_forge/sforge/motion_sidecar.py', 'sprite_forge/MOTION_SIDECAR_SCHEMA.md', 'sprite_forge/sforge/sport_profiles.py', 'shared/gaa/motion_sidecar.*', 'tests/fixtures/sidecar_conformance/**', 'tests/test_sidecar_conformance.py', 'tests/test_sidecar_determinism.py', 'shared/gaa/tests/sidecar_conformance_tests.c', 'aussies_rules_3d/tests/sidecarConformance.spec.ts', '.github/workflows/sidecar-conformance.yml', 'docs/sidecar/**', 'reviews/923-conformance/**']
   pull_request:
-    paths: ['sprite_forge/sforge/motion_sidecar.py', 'sprite_forge/MOTION_SIDECAR_SCHEMA.md', 'shared/gaa/motion_sidecar.*', 'tests/fixtures/sidecar_conformance/**', 'tests/test_sidecar_conformance.py', 'shared/gaa/tests/sidecar_conformance_tests.c', 'aussies_rules_3d/tests/sidecarConformance.spec.ts', '.github/workflows/sidecar-conformance.yml']
+    paths: ['sprite_forge/sforge/motion_sidecar.py', 'sprite_forge/MOTION_SIDECAR_SCHEMA.md', 'sprite_forge/sforge/sport_profiles.py', 'shared/gaa/motion_sidecar.*', 'tests/fixtures/sidecar_conformance/**', 'tests/test_sidecar_conformance.py', 'tests/test_sidecar_determinism.py', 'shared/gaa/tests/sidecar_conformance_tests.c', 'aussies_rules_3d/tests/sidecarConformance.spec.ts', '.github/workflows/sidecar-conformance.yml', 'docs/sidecar/**', 'reviews/923-conformance/**']
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -14,22 +14,47 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - name: Exporter validation + Python conformance (#923 AC 1-2)
+      - name: Exporter validation + Python conformance (#923 AC1-4)
         run: python3 tests/test_sidecar_conformance.py
+      - name: Determinism proof — metadata cannot alter sim (AC5)
+        run: python3 tests/test_sidecar_determinism.py
       - name: C readers (Gaelic/Hurling) — same fixtures
         run: |
           cc -std=c99 -Wall -Wextra shared/gaa/tests/sidecar_conformance_tests.c -o /tmp/sidecar_conformance_c
           /tmp/sidecar_conformance_c tests/fixtures/sidecar_conformance
       - name: TS reader (Aussie) — same fixtures
         run: npm --prefix aussies_rules_3d exec -- vitest run tests/sidecarConformance.spec.ts
-      - name: Publish machine report
+      - name: Publish machine report (#923 AC6)
         if: always()
         run: |
           mkdir -p build
-          cat > build/conformance-report.json <<JSON
-          {"schema":"sidecar-conformance-v1","sha":"$(git rev-parse HEAD)","fixtures":["gaelic_minimal","hurling_minimal","aussie_minimal"],"consumers":["sprite_forge","gaelic_c","hurling_c","aussie_ts"],"status":"see job logs"}
-          JSON
-          cat build/conformance-report.json
+          python3 <<'PY'
+          import json, pathlib, subprocess
+          sha = subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip()
+          fixtures = ["gaelic_minimal","hurling_minimal","aussie_minimal","unknown_optional"]
+          negatives = ["malformed","bad_hash","bad_version","missing_clip","bad_range","rig_mismatch"]
+          consumers = ["sprite_forge","gaelic_c","hurling_c","aussie_ts"]
+          # Load determinism proof if present
+          det = {}
+          p = pathlib.Path("build/determinism-proof.json")
+          if p.exists():
+              det = json.load(open(p))
+          report = {
+              "schema": "sidecar-conformance-v1",
+              "sha": sha,
+              "fixtures": fixtures,
+              "negatives": negatives,
+              "consumers": consumers,
+              "mismatch": "see job logs; AC4 deltas in reviews/923-conformance/FEATURE_PARITY.md",
+              "determinism": {"sim_hash": det.get("sim_hash"), "result": det.get("result")},
+              "status": "see job logs — positives 4 must validate, 6 negatives must reject deterministically",
+          }
+          pathlib.Path("build/conformance-report.json").write_text(json.dumps(report, indent=2, sort_keys=True))
+          print(open("build/conformance-report.json").read())
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: conformance-report, path: build/conformance-report.json }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: determinism-proof, path: build/determinism-proof.json }

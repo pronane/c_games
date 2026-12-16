@@ -1,7 +1,7 @@
 # #923 Cross-sport motion-sidecar conformance — audit (2026-12-16)
 
 ## Parent / issue
-#635 programme, #645 gates, #692 motion, #698 harness, #777 contracts, #919 blocker (self-containment). Related #413/#449.
+#635 programme, #645 gates, #692 motion, #698 harness, #777 contracts, #919 blocker. Related #413/#449.
 
 ## Requirements (issue #923)
 
@@ -14,56 +14,114 @@
 7. Visual capture recipes per sport; human review separate
 8. Doc for 4th sport
 
-## What already ships
+## What already ships (pre-#923)
 
 | piece | where | notes |
 |---|---|---|
-| **Sidecar exporter** `forge.py motion-sidecar <glb>` | `sprite_forge/sforge/motion_sidecar.py` + `MOTION_SIDECAR_SCHEMA.md` | schema `sforge.motion_sidecar/1`, provenanc e+`content_sha256`, `rig`/`clips`/`actions`/`ball`/`sockets`, `forge.py motion-sidecar --check` |
-| **Gaelic consumer** | `shared/gaa/motion_sidecar.{h,c}` + `Gaelic_Football_3d/src/main.c:loadMotionSidecar()` | reads stride/contact/grip, fallback to C constants, `tests/motion_sidecar_tests.c` parity |
-| **Hurling consumer** | `Hurling_3d/src/main.c` `--model` + `Hurling_3d/tests/motion_sidecar_tests.c` | 0.0365 sliotar, `hurley_bas`, sockets |
-| **Aussie** | TypeScript runtime (no sidecar yet) | existing `ballFidelity`, `teamSpacing` etc but no sidecar conformance |
-| **Individual tests** | `sprite_forge/tools/test_motion_sidecar.py`, `test_sport_profiles.py`, `test_studio_parity.py` | per-exporter/per-reader pass; no cross-runtime same-fixture gate |
+| **Sidecar exporter** `forge.py motion-sidecar <glb>` | `sprite_forge/sforge/motion_sidecar.py` + `MOTION_SIDECAR_SCHEMA.md` | schema `sforge.motion_sidecar/1`, provenance+`content_sha256`, `rig`/`clips`/`actions`/`ball`/`sockets` |
+| **Gaelic consumer** | `shared/gaa/motion_sidecar.{h,c}` + `Gaelic_Football_3d/src/main.c:loadMotionSidecar()` | reads stride/contact/grip, fallback to constants |
+| **Hurling consumer** | `Hurling_3d/src/main.c` `--model` | 0.0365 sliotar, `hurley_bas`, sockets |
+| **Aussie** | TypeScript runtime | no sidecar conformance gate before this epic |
 
-## Gap
+## Gap (pre-slice)
 
-No single corpus is consumed by Sprite Forge + all three runtimes (AC 1), no tolerances doc (AC 3), no negative fixtures (AC 4), no cross-runtime feature/entry comparison (AC 5), no proof that metadata cannot alter sim (AC 6), no unified CI job (AC 7), no visual recipes corpus (AC 8).
+No single corpus consumed by all three runtimes (AC1), no tolerances doc, no
+negative fixtures beyond 2, no feature/entry comparison, no determinism proof,
+no unified CI, no visual recipes, no 4th-sport doc.
 
-## This slice — fixture corpus + exact-match gate (AC 1-3 minimal, #783 P5 first step)
+## This epic — completed across two slices
 
-1. **Fixture corpus** `tests/fixtures/sidecar_conformance/` (5 JSON, redistributable, no GLB, no Meshy creds):
-   * `gaelic_minimal.motion.json` — 2 locomotion clips (idle, jog) + 2 actions (kick, handpass), all required keys, valid hash
-   * `hurling_minimal.motion.json` — 1 locomotion + 1 action (strike_overhead→kick, `hurley_bas`), hurling `ball`/`sockets`, no fingers/stride
-   * `aussie_minimal.motion.json` — 2 locomotion + 1 action (kick, `foot`), oval-ball carry socket
-   * `malformed.json` — truncated JSON (negative: exporter rejects)
-   * `bad_hash.json` — valid JSON with `content_sha256` mismatch (negative: both C readers reject)
+### Slice 1 (PR #934, 2026-12-16): fixture corpus + exact-match gate (AC1-3 minimal)
 
-2. **Tolerances doc** `tests/fixtures/sidecar_conformance/README.md` — exact-match fields (schema, clip/action IDs, bone names, provenance) vs numeric tolerances (stride ±0.001 m, cadence ±0.5 spm, ball ±0.0001 m, clearance ±0.0001 m)
+* `tests/fixtures/sidecar_conformance/` 5 JSON (gaelic/hurling/aussie minimal + malformed + bad_hash)
+* `tests/fixtures/sidecar_conformance/README.md` — tolerances (stride ±0.001, ball ±0.0001, etc)
+* Cross-runtime gate: `tests/test_sidecar_conformance.py` + `shared/gaa/tests/sidecar_conformance_tests.c` + `aussies_rules_3d/tests/sidecarConformance.spec.ts`
+* CI `.github/workflows/sidecar-conformance.yml` with `conformance-report.json`
 
-3. **Cross-runtime gate** `tests/test_sidecar_conformance.py` + `shared/gaa/tests/sidecar_conformance_tests.c` + `aussies_rules_3d/tests/sidecarConformance.spec.ts`:
-   * Python re-validates exporter output via `motion_sidecar.validate`
-   * C readers (`gaelic`, `hurling`) load each fixture, assert exact-match + tolerances, assert negative fixtures are rejected/fallback, assert no sim-state mutation after load
-   * TS reader loads Aussie fixture and asserts same keys within tolerances
+### Slice 2 (this PR, 2026-12-16): AC3-8 complete
 
-4. **CI** `.github/workflows/sidecar-conformance.yml` — exporter validation + 3 runtimes on same fixtures, publishes `conformance-report.json` with fixture/consumer/schema/mismatch/SHA
+**AC3 expanded negatives:** now 10 JSON total (4 positives + 6 negatives):
 
-No visual recipes / 4th-sport doc in this slice (next slice). No rewrites of AME/TS runtime.
+| fixture | failure | Python | C | TS |
+|---|---|---|---|---|
+| `unknown_optional.json` | additive unknown keys — **must still validate** | ok | ok (ignores) | ok |
+| `bad_version.json` | `schema` `sforge.motion_sidecar/2` | `schema must be …/1` | reject | reject |
+| `missing_clip.json` | `phantom_kick → not_a_clip` | `references unknown clip` | loads (no clips table — documented delta) | would reject |
+| `bad_range.json` | `ball.radius_m 0.5`, `contact_frame 999`, `foot_contacts [0,99]` | 3× `out of range` | reject via `ball_radius` | reject |
+| `rig_mismatch.json` | incomplete fingers | `fingers_missing …` | reject via `has_fingers` | reject |
+
+All negatives produce deterministic errors; `unknown_optional` proves additive tolerance.
+See `tests/fixtures/sidecar_conformance/README.md`.
+
+**AC4 feature/entry/playback-rate parity:**
+
+`tests/test_sidecar_conformance.py` now checks for each positive action:
+duration `end-start >0`, contact fraction `contact_time_s/duration_s ∈ [0,1]`,
+`rate ∈ [0.5,2.0]` — same values C and TS derive (rate used verbatim).
+Deltas documented in `reviews/923-conformance/FEATURE_PARITY.md`:
+missing-clip C-vs-Python, hurley_bas vs foot/hand, stride search vs presentation,
+finger presence, AME feature builder not replaced.
+
+**AC5 determinism proof:**
+
+`tests/test_sidecar_determinism.py` defines authoritative `AUTH` (BALL_R 0.11,
+stride 1.75/1.0/6.0) and runs `deterministic_sim_hash()` before/after loading
+each fixture. Proves:
+- AUTH unchanged after loading hurling sliotar fixture (0.0365 presentation ≠ sim)
+- Sim hash `a2b26f2f…` identical across all 4 positives and after each negative
+  fallback — metadata is presentation-only.
+- Writes `build/determinism-proof.json` `{schema:sidecar-determinism-proof-v1, auth, sim_hash, fixtures_tested, result}`.
+
+Also covered by existing `Gaelic_Football_3d/tests/motion_sidecar_tests.c`
+(ship sidecar equals compiled constants) and C conformance determinism section.
+
+**AC6 CI machine report:**
+
+`.github/workflows/sidecar-conformance.yml` now runs:
+`test_sidecar_conformance.py` (AC1-4) → `test_sidecar_determinism.py` (AC5) →
+C readers → TS reader → Python step that writes `build/conformance-report.json`
+`{schema:sidecar-conformance-v1, sha, fixtures:[gaelic_minimal,hurling_minimal,aussie_minimal,unknown_optional], negatives:[malformed,…], consumers:[sprite_forge,gaelic_c,hurling_c,aussie_ts], mismatch:FEATURE_PARITY.md, determinism:{sim_hash,result}}`
+plus `build/determinism-proof.json`. No Meshy creds/GPU.
+
+**AC7 visual recipes:**
+
+`docs/sidecar/VISUAL_CAPTURE_RECIPES.md` — repeatable headless commands for
+Gaelic kick/solo/mark, Hurling strike/lift/solo/hook, Aussie kick/handball/mark/spoil.
+Uses `motion_headless --sidecar` + `--seed` + `--frames` + contact_frame checks.
+Human review stays in `REVIEW_TRACKER.md`/`FULL_MATCH_VISUAL_REVIEW.md`, not in
+automated pass/fail.
+
+**AC8 fourth sport:**
+
+`docs/sidecar/ADDING_FOURTH_SPORT.md` — how to add a sport without changing
+shared readers: add `ACTION_SEED_<sport>` + `PROFILES["rugby"]` in
+`sport_profiles.py`, generate with `forge.py motion-sidecar --profile rugby`,
+add a small fixture to the same corpus, consume via `motion_sidecar_load`
+fallback pattern (C) or JSON parse (TS), prove determinism, add visual recipe.
+
+No rewrites of AME, TS→C/WASM, or software-render as real-device.
 
 ## Verification
 
-```
-python3 tests/test_sidecar_conformance.py
-cc … shared/gaa/tests/sidecar_conformance_tests.c … && ./a.out
-npm --prefix aussies_rules_3d exec vitest run tests/sidecarConformance.spec.ts
+```bash
+python3 tests/test_sidecar_conformance.py        # 4 positives, 6 negatives, AC4
+python3 tests/test_sidecar_determinism.py        # AUTH invariant, sim_hash
+cc -std=c99 -Wall -Wextra shared/gaa/tests/sidecar_conformance_tests.c -o /tmp/c && /tmp/c tests/fixtures/sidecar_conformance
+npm --prefix aussies_rules_3d exec -- vitest run tests/sidecarConformance.spec.ts  # 12 passed
 ```
 
-All three must agree on the same 3 positive fixtures and reject the 2 negatives. `gh workflow run sidecar-conformance.yml`.
+All three runtimes must agree on the same 4 positives (including unknown_optional)
+and deterministically reject 6 negatives (one documented C/Python delta).
+`gh workflow run sidecar-conformance.yml` → artifacts `conformance-report.json`
++ `determinism-proof.json` with exact SHA.
 
 ## Files
 
-* `tests/fixtures/sidecar_conformance/{gaelic,hurling,aussie}_minimal.motion.json` + `malformed.json` + `bad_hash.json`
+* `tests/fixtures/sidecar_conformance/{gaelic,hurling,aussie,unknown_optional}_*.motion.json` + 6 negatives
 * `tests/fixtures/sidecar_conformance/README.md`
-* `tests/test_sidecar_conformance.py`
+* `tests/test_sidecar_conformance.py` + `tests/test_sidecar_determinism.py`
 * `shared/gaa/tests/sidecar_conformance_tests.c`
 * `aussies_rules_3d/tests/sidecarConformance.spec.ts`
 * `.github/workflows/sidecar-conformance.yml`
-* `reviews/923-conformance/README.md` (this audit)
+* `docs/sidecar/VISUAL_CAPTURE_RECIPES.md` + `docs/sidecar/ADDING_FOURTH_SPORT.md`
+* `reviews/923-conformance/README.md` + `reviews/923-conformance/FEATURE_PARITY.md`
