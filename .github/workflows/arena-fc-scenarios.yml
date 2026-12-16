@@ -28,6 +28,16 @@ jobs:
           # PR runs must test the candidate commit itself, not GitHub's synthetic
           # refs/pull/<n>/merge commit. Push/dispatch runs use the triggering SHA.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          ARENA_FC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$ARENA_FC_SHA" ]; then
+            echo "::error::Checked out $actual but candidate is $ARENA_FC_SHA"
+            exit 1
+          fi
+          echo "Verified candidate SHA: $actual"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
