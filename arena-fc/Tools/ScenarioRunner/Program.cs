@@ -53,6 +53,8 @@ try
             ? requiredArray.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
         var requiredAnyEvents = fixture.TryGetProperty("requiredAnyEventKinds", out var anyArray)
             ? anyArray.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
+        var requiredEventSequence = fixture.TryGetProperty("requiredEventSequence", out var sequenceArray)
+            ? sequenceArray.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
         var minimumAcquisitions = fixture.TryGetProperty("minimumPossessionAcquisitions", out var minAcq) ? minAcq.GetInt32() : 0;
         var minimumOwnerChanges = fixture.TryGetProperty("minimumOwnerChanges", out var minChanges) ? minChanges.GetInt32() : 0;
         var minimumPasses = fixture.TryGetProperty("minimumPasses", out var minPasses) ? minPasses.GetInt32() : 0;
@@ -71,7 +73,7 @@ try
         if (!float.IsFinite(minimumReceiveQuality) || minimumReceiveQuality < 0f || minimumReceiveQuality > 1f)
             throw new InvalidDataException($"{name}: minimumReceiveQuality must be finite and in [0,1].");
         ValidateActions(name, actions, (int)Math.Ceiling(duration / MatchEngine.Dt), expectedPlayers);
-        foreach (var kind in requiredEvents.Concat(requiredAnyEvents))
+        foreach (var kind in requiredEvents.Concat(requiredAnyEvents).Concat(requiredEventSequence.SelectMany(x => x.Split('|', StringSplitOptions.RemoveEmptyEntries))))
             if (!Enum.TryParse<EventKind>(kind, ignoreCase: false, out _)) throw new InvalidDataException($"{name}: unknown EventKind '{kind}'.");
         var first = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, fixture, actions, requiredEvents);
         var second = Run(name, seed, teamSize, duration, timeSpeed, expectedPlayers, fixture, actions, requiredEvents);
@@ -101,13 +103,15 @@ try
         var supportRunAssertion = first.SupportRunPlayers >= minimumSupportRunPlayers && second.SupportRunPlayers >= minimumSupportRunPlayers;
         var pressingPlayerAssertion = first.PressingPlayers >= minimumPressingPlayers && second.PressingPlayers >= minimumPressingPlayers;
         var anyEventAssertion = requiredAnyEvents.Length == 0 || requiredAnyEvents.Any(k => first.EventKinds.Contains(k));
-        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion && ownerChangeAssertion && passAssertion && shotAssertion && tackleAssertion && goalAssertion && receiveAssertion && receiveQualityAssertion && roleAssertion && pressAssertion && coverAssertion && supportRunAssertion && pressingPlayerAssertion && anyEventAssertion && offsideLawPassed;
+        var orderedEventAssertion = requiredEventSequence.Length == 0
+            || (ContainsOrderedEventSequence(first.EventKinds, requiredEventSequence) && ContainsOrderedEventSequence(second.EventKinds, requiredEventSequence));
+        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion && ownerChangeAssertion && passAssertion && shotAssertion && tackleAssertion && goalAssertion && receiveAssertion && receiveQualityAssertion && roleAssertion && pressAssertion && coverAssertion && supportRunAssertion && pressingPlayerAssertion && anyEventAssertion && orderedEventAssertion && offsideLawPassed;
         failed |= !passed;
         results.Add(new
         {
             name, seed, teamSize, durationSeconds = duration, timeSpeed, minimumPossessionAcquisitions = minimumAcquisitions, minimumOwnerChanges,
             minimumPasses, minimumShots, minimumTackles, minimumGoals, minimumSuccessfulReceives, minimumReceiveQuality, minimumTacticalRoleChanges = minimumRoleChanges,
-            minimumPressAssignments, minimumCoverAssignments, minimumSupportRunPlayers, minimumPressingPlayers, requiredAnyEventKinds = requiredAnyEvents,
+            minimumPressAssignments, minimumCoverAssignments, minimumSupportRunPlayers, minimumPressingPlayers, requiredAnyEventKinds = requiredAnyEvents, requiredEventSequence,
             passed, deterministic, firstDifference, firstDifferenceContext,
             firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.Passes, first.Shots, first.Tackles, first.Goals, first.SuccessfulReceives, first.ReceiveQualityMin, first.TacticalRoleChanges, first.TacticalPressAssignments, first.TacticalCoverAssignments, first.SupportRunPlayers, first.PressingPlayers, first.EventKinds, first.Inputs, first.Telemetry, first.AuthoritativeTicks, first.ReplayHash, first.ReplayEqual, first.CheckpointEqual, first.PresentationOptionsEqual, first.OffsideLawPassed },
             repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.Passes, second.Shots, second.Tackles, second.Goals, second.SuccessfulReceives, second.ReceiveQualityMin, second.TacticalRoleChanges, second.TacticalPressAssignments, second.TacticalCoverAssignments, second.SupportRunPlayers, second.PressingPlayers, second.EventKinds, second.Inputs, second.Telemetry, second.AuthoritativeTicks, second.ReplayHash, second.ReplayEqual, second.CheckpointEqual, second.PresentationOptionsEqual, second.OffsideLawPassed },
@@ -138,7 +142,8 @@ try
                 new { name = "minimum-cover-assignments", passed = coverAssertion },
                 new { name = "minimum-support-run-players", passed = supportRunAssertion },
                 new { name = "minimum-pressing-players", passed = pressingPlayerAssertion },
-                new { name = "required-any-event-kinds", passed = anyEventAssertion }
+                new { name = "required-any-event-kinds", passed = anyEventAssertion },
+                new { name = "required-ordered-event-sequence", passed = orderedEventAssertion }
             }
         });
         Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: hash={first.Hash[..12]}/{second.Hash[..12]} replay={first.ReplayEqual}/{second.ReplayEqual} finite={first.Finite}/{second.Finite} events={first.EventKinds.Length}/{second.EventKinds.Length} pass/shot/tackle={first.Passes}/{first.Shots}/{first.Tackles} ownerChanges={first.OwnerChanges}/{second.OwnerChanges} offsideLaw={offsideLawPassed} firstDiff={firstDifference}");
@@ -529,6 +534,19 @@ static bool CheckOffsideLaw(int seed, int teamSize)
     state.Ball.Pos = passer.Pos;
     bool behindBall = (bool)method.Invoke(engine, new object[] { runner, passer })!;
     return beyondBoth && !behindBall;
+}
+
+static bool ContainsOrderedEventSequence(string[] actual, string[] expected)
+{
+    int next = 0;
+    foreach (var group in expected)
+    {
+        var accepted = group.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        while (next < actual.Length && !accepted.Contains(actual[next], StringComparer.Ordinal)) next++;
+        if (next >= actual.Length) return false;
+        next++;
+    }
+    return true;
 }
 
 static bool ReadBool(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.GetBoolean();
