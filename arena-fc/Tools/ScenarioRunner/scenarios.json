@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1",
-  "description": "Initial deterministic MatchCore smoke fixtures. Expand with action scripts and asserted event/telemetry envelopes under issue #924.",
+  "description": "Initial deterministic MatchCore fixtures including a scripted kickoff pass. Expand into full pass/receive/shot/tackle/restart and AI-quality envelopes under issue #924.",
   "scenarios": [
     {
       "name": "matchcore-11v11-smoke",
@@ -8,7 +8,17 @@
       "teamSize": 11,
       "expectedPlayers": 22,
       "durationSeconds": 30,
-      "timeSpeed": 15
+      "timeSpeed": 15,
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ]
     },
     {
       "name": "matchcore-7v7-smoke",
