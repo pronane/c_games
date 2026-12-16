@@ -210,6 +210,8 @@ typedef struct GameBall {
     float velocity_z;
     float velocity_y;
     float curve;
+    float spin_angle;       /* visual seam rotation, radians; simulation-owned */
+    float spin_rate;        /* angular velocity driving visible seam rotation */
     int in_flight;
 } GameBall;
 

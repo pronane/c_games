@@ -105,6 +105,26 @@
         <label>Away team
           <select id="sel-away"></select>
         </label>
+        <details class="club-profile-editor">
+          <summary>Create fictional club profile</summary>
+          <form id="club-profile-form">
+            <label>Club name
+              <input id="club-profile-name" type="text" minlength="3" maxlength="31" pattern="[A-Za-z0-9][A-Za-z0-9 '_-]{1,30}" required autocomplete="off" />
+            </label>
+            <label>Primary color <input id="club-profile-primary" type="color" value="#17324d" required /></label>
+            <label>Secondary color <input id="club-profile-secondary" type="color" value="#e9ecef" required /></label>
+            <label>Guernsey pattern
+              <select id="club-profile-pattern">
+                <option value="solid">Solid</option>
+                <option value="vstripes">Vertical panels</option>
+                <option value="hstripes">Horizontal hoops</option>
+                <option value="sash">Diagonal sash</option>
+              </select>
+            </label>
+            <button type="submit">Save club profile</button>
+            <p id="club-profile-status" role="status" aria-live="polite"></p>
+          </form>
+        </details>
         <label>Difficulty
           <select id="sel-difficulty">
             <option value="rookie">Rookie</option>
