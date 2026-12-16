@@ -81,12 +81,34 @@ this machine. The browser clip is a live X11 grab of a visible Chromium window.
 
 ## Honest limitations
 
-Software rendering (Mesa llvmpipe / SwiftShader) was used because this build
-machine has no GPU, so the footage shows the game's real geometry, shaders and
-UI — not its best possible frame rate. There is no audio track (the game has no
-licensed audio). This is an original indie-scale football game: procedural
-characters, kits, stadium and crowd, no licensed teams/likenesses/mocap/
-commentary, and no career mode, matchmaking/accounts, VAR or skill-move system.
-Online play with friends *is* implemented (room codes, reconnect, host
-migration, rollback prediction). The web edition is a reduced GDScript
-5-a-side build because Godot 4 cannot export C# projects to Web.
+These clips are dated evidence, not a current-main visual or performance
+benchmark. Most match/editor/menu footage was captured in October 2026; the
+Sprite Forge player clip was rendered in November 2026 through a Python CPU
+skinning/raster path rather than the live Godot renderer. Software rendering
+(Mesa llvmpipe / SwiftShader) was used for the game captures, so the footage
+does not establish GPU frame-rate performance.
+
+The current desktop player pipeline can load the Sprite Forge sculpted GLB and
+animation library through SoccerClipRig, with the procedural CharacterRig as a
+fallback. The current player manifest declares an 18-bone skeleton, 13 identity
+variants and 698 animation entries. AME selects contextual motion; optional
+Learned Motion Matching can drive locomotion while authored action clips and
+database fallback remain available. These implementation facts do not mean
+every manifest entry has passed provenance/quality review or that animation
+quality is at eFootball/FC parity. See #340, #343, #344, #385 and the
+[15 December technical audit](../TECHNICAL_AUDIT_2026-12-15.md).
+
+The game has procedural audio effects, not a licensed commentary/music/sound
+library. Some skill-move actions and multiple game-mode foundations exist in
+source, but that is not equivalent to a complete, balanced, release-ready
+career/competition product. Private-room online play is implemented (room
+codes, authoritative server, reconnect, host migration and rollback
+prediction); public matchmaking, accounts, ranked-service security and
+production operations remain incomplete. The Web edition is a reduced
+GDScript 5-a-side build because upstream Godot 4 cannot export this C# project
+to Web. The native and browser editions must be treated as different feature
+tiers.
+
+For current implementation status and machine-verifiable acceptance criteria,
+see the [Arena FC README](../README.md) and
+[technical audit](../TECHNICAL_AUDIT_2026-12-15.md).
