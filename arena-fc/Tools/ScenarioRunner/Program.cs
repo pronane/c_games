@@ -287,6 +287,36 @@ static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
             state.Ball.Owner = controlled.Index;
         }
     }
+    else if (kind == "offside-pass")
+    {
+        var passer = state.Players.First(p => p.Team == 0 && p.Role == Role.Midfielder);
+        var runner = state.Players.First(p => p.Team == 0 && p.Role == Role.Forward);
+        float goalX = engine.GoalPos(0).X;
+        float sign = MathF.Sign(goalX);
+        foreach (var teammate in state.Players.Where(p => p.Team == 0 && p != passer && p != runner))
+        {
+            teammate.Pos = new Vector3(goalX - sign * 45f, 0f, teammate.Pos.Z * .25f);
+            teammate.Target = teammate.Pos;
+        }
+        foreach (var defender in state.Players.Where(p => p.Team == 1))
+        {
+            defender.Pos = new Vector3(defender.IsKeeper ? goalX - sign : goalX - sign * 20f, 0f, defender.Pos.Z);
+            defender.Target = defender.Pos;
+        }
+        passer.Pos = new Vector3(goalX - sign * 30f, 0f, 0f);
+        passer.Facing = new Vector3(sign, 0f, 0f);
+        passer.DecisionTimer = 10f;
+        passer.Target = passer.Pos;
+        runner.Pos = new Vector3(goalX - sign * 15f, 0f, 3f);
+        runner.Target = runner.Pos;
+        state.Controlled = passer.Index;
+        state.ControlLock = 10f;
+        state.Ball.Owner = passer.Index;
+        state.Ball.Pos = new Vector3(passer.Pos.X, .11f, passer.Pos.Z);
+        state.Ball.Vel = Vector3.Zero;
+        state.Ball.FreeTime = .2f;
+        state.Ball.NoPickup = 0f;
+    }
     else if (kind == "defending")
     {
         int opponentIndex = controlled.Team == 0 ? engine.Options.TeamSize : 0;
