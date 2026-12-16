@@ -462,6 +462,35 @@ static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
         state.Ball.FreeTime = .2f;
         state.Ball.NoPickup = 0f;
     }
+    else if (kind == "keeper-distribution")
+    {
+        var keeper = state.Players.First(p => p.Team == 0 && p.IsKeeper);
+        var receiver = state.Players.Where(p => p.Team == 0 && !p.IsKeeper)
+            .OrderBy(p => p.Pos.X).First();
+        float goalX = engine.GoalPos(0).X;
+        float sign = MathF.Sign(goalX);
+        keeper.Pos = new Vector3(goalX - sign * 5f, 0f, 0f);
+        keeper.Target = keeper.Pos;
+        keeper.Facing = new Vector3(sign, 0f, 0f);
+        keeper.DecisionTimer = 10f;
+        keeper.MustPlayBall = true;
+        receiver.Pos = keeper.Pos + new Vector3(sign * 18f, 0f, 4f);
+        receiver.Target = receiver.Pos;
+        receiver.Facing = keeper.Facing;
+        state.Controlled = keeper.Index;
+        state.ControlLock = 10f;
+        state.Phase = Phase.GoalKick;
+        state.RestartSide = 0;
+        state.RestartPos = keeper.Pos;
+        state.Ball.Owner = keeper.Index;
+        state.Ball.Pos = keeper.Pos + keeper.Facing * .4f + new Vector3(0f, .11f, 0f);
+        state.Ball.Vel = Vector3.Zero;
+        state.Ball.Spin = Vector3.Zero;
+        state.Ball.FreeTime = .2f;
+        state.Ball.NoPickup = 0f;
+        state.Ball.PassFrom = -1;
+        state.Ball.PassReceiver = -1;
+    }
     else if (kind == "defending")
     {
         int opponentIndex = controlled.Team == 0 ? engine.Options.TeamSize : 0;
