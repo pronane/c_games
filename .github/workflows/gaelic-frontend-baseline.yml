@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'Gaelic_Football_3d/src/main.c'
+      - 'Gaelic_Football_3d/Makefile'
+      - 'shared/sports_core/broadcast_director.c'
+      - 'shared/sports_core/broadcast_director.h'
+      - 'Hurling_3d/tools/publish_hurling_shots.mjs'
+      - 'aussies_rules_3d/tools/publish_preview.mjs'
+      - 'aussies_rules_3d/tools/preview_transport.cjs'
       - 'docs/architecture/baselines/gaelic_frontend.py'
       - '.github/workflows/gaelic-frontend-baseline.yml'
   workflow_dispatch:
@@ -20,9 +26,211 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+          sudo apt-get install -y xvfb xauth ffmpeg libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
           make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP -j4
           make -C Gaelic_Football_3d RAYLIB_DIR=../TurboTumble64/deps/raylib-5.5/src
+      - name: Photograph the director's cuts (#695)
+        # The capture fires one event per shot through the same onGameEvent call the
+        # match uses, waits two frames for the frame to be drawn, and photographs what
+        # the director put on screen. The expected cuts are checked by name, so a run
+        # cannot quietly photograph the same camera four times. This leg runs before
+        # the timing baselines because a check-run keeps the annotations it saw first.
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/director-shots
+          dir="$PWD/build/director-shots"
+          rc=0
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --shot-director "$dir" > "$dir/director.log" 2>&1 || rc=$?
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          cuts=$(grep -c 'DIRECTOR cut shot=' "$dir/director.log" 2>/dev/null || true)
+          tail_line=$(tail -c 500 "$dir/director.log" 2>/dev/null | tr '\n' '~' | tr -s ' ' | cut -c1-420)
+          echo "::notice title=DIRECTOR_RUN::exit $rc, $n png, ${cuts:-0} cuts, log tail: $tail_line"
+          for want in behind-goal referee close goal-line; do
+            grep -q "DIRECTOR cut shot=$want" "$dir/director.log" || echo "::error title=DIRECTOR_CUT::no cut on $want"
+          done
+      - name: Shrink the director shots for the annotation transport
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          n=0
+          for f in build/director-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/director-shots/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the director's cuts
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Gaelic_Football_3d/build/director-shots --id-offset 400 --label GF_DIRECTOR_SHOTS
+      - name: Photograph the lower-third cards (#695)
+        # Two frames of one card (mid-slide and settled), then a yellow card after it
+        # has gone, then a substitution fired while the yellow is still up - the
+        # takeover is a module rule and gets a picture. The log names every card.
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/lower-shots
+          dir="$PWD/build/lower-shots"
+          rc=0
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --shot-lower "$dir" > "$dir/lower.log" 2>&1 || rc=$?
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          shown=$(grep -c 'LOWER title=' "$dir/lower.log" 2>/dev/null || true)
+          tail_line=$(tail -c 500 "$dir/lower.log" 2>/dev/null | tr '\n' '~' | tr -s ' ' | cut -c1-420)
+          echo "::notice title=LOWER_RUN::exit $rc, $n png, ${shown:-0} cards, log tail: $tail_line"
+          grep -q 'LOWER title=' "$dir/lower.log" || echo "::error title=LOWER_CARD::no card was shown"
+          grep -q 'interrupted=1' "$dir/lower.log" || echo "::error title=LOWER_TAKEOVER::no card replaced a card still up"
+      - name: Shrink the lower-third shots for the annotation transport
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          n=0
+          for f in build/lower-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/lower-shots/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the lower-third cards
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Gaelic_Football_3d/build/lower-shots --id-offset 600 --label GF_LOWER_SHOTS
+      - name: Photograph the set-piece captions (#695)
+        # Each caption is photographed fully up and the run waits for it to leave
+        # before the next begins. The two gaelic naming decisions are checked by
+        # name: a football caption says KICK-OUT and 45, not PUCK-OUT and 65.
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/setpiece-shots
+          dir="$PWD/build/setpiece-shots"
+          rc=0
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --shot-setpiece "$dir" > "$dir/setpiece.log" 2>&1 || rc=$?
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          shown=$(grep -c 'SETPIECE shot shot-' "$dir/setpiece.log" 2>/dev/null || true)
+          tail_line=$(tail -c 500 "$dir/setpiece.log" 2>/dev/null | tr '\n' '~' | tr -s ' ' | cut -c1-420)
+          echo "::notice title=SETPIECE_RUN::exit $rc, $n png, ${shown:-0} captions, log tail: $tail_line"
+          grep -q 'title=KICK-OUT' "$dir/setpiece.log" || echo "::error title=SETPIECE_NAME::no KICK-OUT caption"
+          grep -q 'title=45' "$dir/setpiece.log" || echo "::error title=SETPIECE_NAME::no 45 caption"
+          [ "${shown:-0}" -ge 6 ] || echo "::error title=SETPIECE_SIX::only ${shown:-0} of 6 captions photographed"
+      - name: Shrink the set-piece shots for the annotation transport
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          n=0
+          for f in build/setpiece-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/setpiece-shots/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the set-piece captions
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Gaelic_Football_3d/build/setpiece-shots --id-offset 700 --label GF_SETPIECE_SHOTS
+      - name: Photograph the period breaks (#695)
+        # A break with only its first line up (the frame that proves the sequence
+        # arrives), the same break with every line, then the full-time sequence twice
+        # over. The shots fire on the schedule's own beats, not on frame numbers.
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/break-shots
+          dir="$PWD/build/break-shots"
+          rc=0
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' ./gaelic_football --shot-breaks "$dir" > "$dir/breaks.log" 2>&1 || rc=$?
+          n=$(find "$dir" -name 'shot-*.png' | wc -l)
+          shown=$(grep -c 'PERIOD shot shot-' "$dir/breaks.log" 2>/dev/null || true)
+          tail_line=$(tail -c 500 "$dir/breaks.log" 2>/dev/null | tr '\n' '~' | tr -s ' ' | cut -c1-420)
+          echo "::notice title=PERIOD_RUN::exit $rc, $n png, ${shown:-0} frames, log tail: $tail_line"
+          grep -q 'PERIOD half-time' "$dir/breaks.log" || echo "::error title=PERIOD_HALF::no half-time sequence"
+          grep -q 'PERIOD full-time' "$dir/breaks.log" || echo "::error title=PERIOD_FULL::no full-time sequence"
+          grep -q 'headline="' "$dir/breaks.log" || echo "::error title=PERIOD_HEADLINE::no computed headline"
+      - name: Shrink the period break shots for the annotation transport
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          n=0
+          for f in build/break-shots/shot-*.png; do
+            [ -e "$f" ] || continue
+            out=$(printf 'build/break-shots/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -i "$f" -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the period breaks
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Gaelic_Football_3d/build/break-shots --id-offset 800 --label GF_BREAK_SHOTS
+      - name: Record one continuous broadcast passage (#695)
+        # The acceptance asks for a continuous passage showing the cuts, a replay and the
+        # overlays in sequence, which no still can prove. ffmpeg grabs the X server while
+        # the game plays a real match with the director on.
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/broadcast-video
+          rc=0
+          Xvfb :99 -screen 0 1280x720x24 > /dev/null 2>&1 &
+          xvfb=$!
+          sleep 2
+          DISPLAY=:99 ./gaelic_football --broadcast-demo > build/broadcast-video/demo.log 2>&1 &
+          game=$!
+          sleep 3
+          ffmpeg -y -loglevel error -f x11grab -video_size 1280x720 -framerate 30 -i :99 \
+            -t 42 -pix_fmt yuv420p -c:v libx264 -preset veryfast -crf 30 \
+            build/broadcast-video/broadcast.mp4 || rc=$?
+          wait $game 2>/dev/null || true
+          kill $xvfb 2>/dev/null || true
+          size=$(stat -c%s build/broadcast-video/broadcast.mp4 2>/dev/null || echo 0)
+          secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 build/broadcast-video/broadcast.mp4 2>/dev/null || echo 0)
+          cuts=$(grep -c 'DIRECTOR cut' build/broadcast-video/demo.log || true)
+          replays=$(grep -c 'REPLAY start' build/broadcast-video/demo.log || true)
+          cards=$(grep -c 'LOWER title' build/broadcast-video/demo.log || true)
+          restarts=$(grep -c 'SETPIECE kind' build/broadcast-video/demo.log || true)
+          breaks=$(grep -c 'PERIOD .* shown=' build/broadcast-video/demo.log || true)
+          echo "::notice title=GF_BROADCAST_VIDEO::exit $rc, ${size} B, ${secs}s, cuts=$cuts replays=$replays cards=$cards restarts=$restarts breaks=$breaks"
+          grep -E 'BROADCAST demo (start|end)' build/broadcast-video/demo.log | tr '\n' '~' | cut -c1-400
+          test "$size" -gt 200000 || echo "::error title=GF_BROADCAST_VIDEO::no video"
+          test "$cuts" -gt 2 || echo "::error title=GF_BROADCAST_VIDEO::the director did not cut"
+      - name: Storyboard the passage
+        # Eight frames across the video, through the same annotation transport the stills
+        # use: the mp4 is in the artifact, the storyboard is what a reviewer can see.
+        if: always()
+        working-directory: Gaelic_Football_3d
+        run: |
+          mkdir -p build/broadcast-video/preview
+          n=0
+          for t in 6 10 14 18 22 26 30 36; do
+            out=$(printf 'build/broadcast-video/preview/preview-%03d.jpg' "$n")
+            for spec in "480 8" "420 12" "360 16" "320 20" "280 24"; do
+              set -- $spec
+              ffmpeg -y -loglevel error -ss "$t" -i build/broadcast-video/broadcast.mp4 \
+                -frames:v 1 -vf "scale=$1:-1" -q:v "$2" "$out" || true
+              size=$(stat -c%s "$out" 2>/dev/null || echo 0)
+              if [ "$size" -gt 0 ] && [ "$size" -le 3800 ]; then break; fi
+            done
+            n=$((n + 1))
+          done
+      - name: Publish the passage storyboard
+        if: always()
+        run: node Hurling_3d/tools/publish_hurling_shots.mjs Gaelic_Football_3d/build/broadcast-video/preview --id-offset 900 --label GF_BROADCAST_STORY
       - name: Record frontend clock and rendered frame samples separately
         working-directory: Gaelic_Football_3d
         run: |
@@ -57,4 +265,10 @@ jobs:
         if: always()
         with:
           name: gaelic-frontend-baseline
-          path: Gaelic_Football_3d/build/frontend-baseline/
+          path: |
+            Gaelic_Football_3d/build/frontend-baseline/
+            Gaelic_Football_3d/build/director-shots/
+            Gaelic_Football_3d/build/lower-shots/
+            Gaelic_Football_3d/build/setpiece-shots/
+            Gaelic_Football_3d/build/break-shots/
+            Gaelic_Football_3d/build/broadcast-video/

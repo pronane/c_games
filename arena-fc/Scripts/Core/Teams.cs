@@ -31,8 +31,8 @@ public static class Clubs
 {
     public static readonly ClubInfo[] All =
     {
-        new() { Name="Harrow Lions",       Short="HAR", Primary="#d7263d", Secondary="#ffffff", Shorts="#14213d", Socks="#ffffff", Strength=.78f, AwayPrimary="#ffffff", AwaySecondary="#d7263d", ThirdPrimary="#14213d", Stadium="Lions Den", LeagueId=0, Style="Attacking" },
-        new() { Name="Northgate United",   Short="NOR", Primary="#1d4ed8", Secondary="#f8fafc", Shorts="#1e3a8a", Socks="#f8fafc", Strength=.82f, AwayPrimary="#f8fafc", AwaySecondary="#1d4ed8", ThirdPrimary="#dc2626", Stadium="Northgate Arena", LeagueId=0, Style="Possession" },
+        new() { Name="Harrow Lions",       Short="HAR", Primary="#d7263d", Secondary="#ffffff", Shorts="#14213d", Socks="#d7263d", Strength=.78f, AwayPrimary="#ffffff", AwaySecondary="#d7263d", ThirdPrimary="#14213d", Stadium="Lions Den", LeagueId=0, Style="Attacking" },
+        new() { Name="Northgate United",   Short="NOR", Primary="#1d4ed8", Secondary="#f8fafc", Shorts="#1e3a8a", Socks="#1e3a8a", Strength=.82f, AwayPrimary="#f8fafc", AwaySecondary="#1d4ed8", ThirdPrimary="#dc2626", Stadium="Northgate Arena", LeagueId=0, Style="Possession" },
         new() { Name="Riverport City",     Short="RIV", Primary="#38bdf8", Secondary="#0f172a", Shorts="#e2e8f0", Socks="#0ea5e9", Strength=.76f, AwayPrimary="#0f172a", AwaySecondary="#38bdf8", ThirdPrimary="#f59e0b", Stadium="Riverport Stadium", LeagueId=0, Style="Balanced" },
         new() { Name="Kingsford FC",       Short="KIN", Primary="#7f1d3a", Secondary="#60a5fa", Shorts="#f8fafc", Socks="#1e3a8a", Strength=.74f, AwayPrimary="#60a5fa", AwaySecondary="#7f1d3a", ThirdPrimary="#ffffff", Stadium="Kingsford Park", LeagueId=0, Style="Defensive" },
         new() { Name="Val Verde Athletic", Short="VVA", Primary="#15803d", Secondary="#111827", Shorts="#111827", Socks="#166534", Strength=.72f, AwayPrimary="#111827", AwaySecondary="#15803d", ThirdPrimary="#fbbf24", Stadium="Estadio Verde", LeagueId=1, Style="Counter" },
@@ -280,6 +280,20 @@ public static class Clubs
     public static Vector3 SlotToWorld(float x, float z, int attackSign)
         => new(attackSign * x * Mx.HalfLength * .94f, 0f, z * Mx.HalfWidth * .88f);
 
+    /// <summary>The roster's five hair colours (fair complexions) - the draw indexes these.</summary>
+    public static readonly string[] RosterHair = { "#241811", "#4a2f1b", "#b06b2c", "#111111", "#7b4a2a" };
+    // brown complexions: black and the darkest browns; deep complexions: black and near-black
+    private static readonly string[] BrownHair = { "#111111", "#1a1411", "#241811", "#2e1f14", "#111111" };
+    private static readonly string[] DeepHair = { "#111111", "#0d0b0a", "#1a1411", "#111111", "#141110" };
+
+    /// <summary>Hair colour for a skin tone (CharacterSpec.SkinPalette index) and a draw 0-4: fair skin any of the
+    /// five, brown (tones 3-4) black or dark brown, deep (5-6) black (#758).</summary>
+    public static string HairColorFor(int skinTone, int draw)
+    {
+        var set = skinTone >= 5 ? DeepHair : skinTone >= 3 ? BrownHair : RosterHair;
+        return set[Math.Clamp(draw, 0, set.Length - 1)];
+    }
+
     public static List<CharacterSpec> CreateRoster(int clubIndex, int teamSize, int seed = 7)
     {
         var club = All[Math.Clamp(clubIndex, 0, All.Length - 1)];
@@ -304,7 +318,7 @@ public static class Clubs
                 HeadScale = rng.Range(.94f, 1.07f),
                 SkinTone = rng.RangeInt(0, CharacterSpec.SkinPalette.Length - 1),
                 HairStyle = rng.RangeInt(0, 4),
-                HairColor = new[] { "#241811", "#4a2f1b", "#b06b2c", "#111111", "#7b4a2a" }[rng.RangeInt(0, 4)],
+                HairColor = RosterHair[rng.RangeInt(0, 4)],
                 KitPrimary = club.Primary,
                 KitSecondary = club.Secondary,
                 ShortsColor = club.Shorts,
@@ -328,6 +342,9 @@ public static class Clubs
                 Role.Midfielder => p.Pace > .82f ? Archetype.Explosive : Archetype.Controlled,
                 _ => Archetype.Controlled,
             };
+            // #758 (owner, 13 Dec): hair colour was a random one of five (ginger included) whatever the skin; it now
+            // follows the complexion - the same draw, so the rest of the roster is unchanged
+            p.HairColor = HairColorFor(p.SkinTone, Array.IndexOf(RosterHair, p.HairColor));
             p.KitPattern = club.Pattern;
             p.KitTrim = club.Trim;
             if (slot.role == Role.Goalkeeper)

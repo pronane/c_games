@@ -481,7 +481,7 @@ var manifestClips = ClipManifestLoader.Parse(File.ReadAllText("Data/clips/clip_m
 var manifestEngine = new MotionEngine();
 manifestEngine.LoadClips(manifestClips);
 Check("shared Sprite Forge clip manifest loads all 18-bone clips",
-      manifestEngine.ClipCount == 458 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
+      manifestEngine.ClipCount == 516 && manifestEngine.TryGetClip("soccer_run", out var runMeta)
       && runMeta.BoneCount == 18 && runMeta.Loop && runMeta.FootPlantFrames.Length == 2
       && runMeta.FootPlantSides.Length == 2 && runMeta.FootPlantSides[1] == FootSide.Right,
       $"clips={manifestEngine.ClipCount}");
@@ -490,14 +490,16 @@ Check("shared Sprite Forge clip manifest loads all 18-bone clips",
 string[] gait = { "soccer_backpedal", "soccer_dribble", "soccer_jockey", "soccer_jog", "soccer_run",
     "soccer_run_ball", "soccer_sidestep", "soccer_sprint", "soccer_strafe_l", "soccer_strafe_r", "soccer_walk" };
 // (Motion-captured gait cycles - CMU runs and jogs, SkillCorner match dribble loops, run loops from
-// our own match video, Pexels clip run loops - are gaits too.)
+// our own match video, Pexels clip run loops, the CMU extended cycles - are gaits too.)
 bool IsGait(string id) => gait.Contains(id) || id.StartsWith("soccer_mocap_run") || id.StartsWith("soccer_mocap_jog")
                           || (id.StartsWith("soccer_sc_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_scd_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_vo_run_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_st_carry_") && manifestClips.First(c => c.Id == id).Loop)
                           || (id.StartsWith("soccer_ss_") && manifestClips.First(c => c.Id == id).Loop)
-                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop);
+                          || (id.StartsWith("soccer_px_run_") && manifestClips.First(c => c.Id == id).Loop)
+                          // CMU extended pick (7 Dec): run, jog and walk cycles
+                          || (id.StartsWith("soccer_cx_") && manifestClips.First(c => c.Id == id).Loop);
 var locoIds = manifestClips.Where(c => c.Category == ClipCategory.Locomotion).Select(c => c.Id).OrderBy(x => x).ToArray();
 Check("clip manifest: Locomotion holds only gait cycles", locoIds.All(IsGait) && gait.All(g => locoIds.Contains(g)),
       string.Join(",", locoIds.Where(x => !IsGait(x))));
@@ -569,10 +571,10 @@ Check("same fixed inputs produce the same clip and normalized phase",
       && MathF.Abs(deterministicA.RenderPhase - deterministicB.RenderPhase) < 1e-6f);
 
 Section("Learned Motion Matching (#385): C# inference matches the trained networks");
-if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_testvectors.json"))
+if (File.Exists("Data/models/lmm_v2.bin") && File.Exists("Data/models/lmm_v2_testvectors.json"))
 {
-    var lmm = LearnedMotionModel.Load(File.ReadAllBytes("Data/models/lmm_v1.bin"));
-    using var tvDoc = JsonDocument.Parse(File.ReadAllText("Data/models/lmm_v1_testvectors.json"));
+    var lmm = LearnedMotionModel.Load(File.ReadAllBytes("Data/models/lmm_v2.bin"));
+    using var tvDoc = JsonDocument.Parse(File.ReadAllText("Data/models/lmm_v2_testvectors.json"));
     float worst = 0f;
     foreach (var (net, name) in new[] { (lmm.Decompressor, "decompressor"), (lmm.Stepper, "stepper"), (lmm.Projector, "projector") })
     {
@@ -610,6 +612,14 @@ if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_tes
     Check("an LMM character projects, steps 30 frames in a second and decodes a finite, repeatable pose",
           steps == 30 && qa.SequenceEqual(qb) && qa.All(q => float.IsFinite(q.X + q.Y + q.Z + q.W) && MathF.Abs(q.Length() - 1f) < 1e-3f)
           && float.IsFinite(hta.X + rva.X), $"steps={steps}");
+    // --lmm runtime: the first query snaps, a repeat of the same query keeps playing, and a switch is smoothed
+    var lq = new LearnedMotionState(lmm);
+    var rawQ = lmmRow.Features.Span.ToArray();
+    bool firstSnap = lq.Query(rawQ);
+    lq.Advance(.1f);
+    bool repeatSwitched = lq.Query(rawQ);
+    Check("LMM runtime: the first query snaps, an unchanged query keeps the pose playing (no re-snap)",
+          firstSnap && !repeatSwitched && lq.Switches == 0, $"first={firstSnap} repeat={repeatSwitched} switches={lq.Switches}");
     // cost: 22 players x (one stepper + one decompressor) per 30 Hz frame, information only
     for (int k = 0; k < 2000; k++) { la.Advance(1f / 30f); la.Pose(qa, out _, out _); }   // warm the JIT
     var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -618,7 +628,7 @@ if (File.Exists("Data/models/lmm_v1.bin") && File.Exists("Data/models/lmm_v1_tes
     Console.WriteLine($"  info  LMM: one second of 22 players at 30 Hz took {sw.Elapsed.TotalMilliseconds:F1} ms of one core "
                       + $"(decompressor {lmm.Decompressor.Parameters} + stepper {lmm.Stepper.Parameters} + projector {lmm.Projector.Parameters} parameters)");
 }
-else Check("LMM weights are committed (Data/models/lmm_v1.bin)", false, "missing");
+else Check("LMM weights are committed (Data/models/lmm_v2.bin)", false, "missing");
 var q6 = Quaternion.Normalize(new Quaternion(.2f, -.4f, .1f, .88f));
 var m6 = Matrix4x4.CreateFromQuaternion(q6);
 var lmmBack = LearnedMotionState.FromSixD(new[] { m6.M11, m6.M12, m6.M13, m6.M21, m6.M22, m6.M23 });
@@ -684,6 +694,40 @@ var shotQuery = new MotionQuery(zeroFeatures, ClipCategory.Locomotion,
     ArenaFC.Core.Animation.BallState.None, PlayerIntent.Shoot);
 Check("event-driven one-shots never enter motion database search",
       !fixtureDb.TrySearch(shotQuery, out _));
+// #758 "the leg run is getting stuck": a feature table whose best row for every query is 0.8 of the way through a
+// run loop.  The engine used to jump back there each time the loop wrapped, so the legs replayed one fifth of a
+// stride while the body ran on.  A loop that is still the best clip just plays on.
+{
+    var loopRows = Enumerable.Range(0, 10).Select(k =>
+    {
+        var f = new float[MotionFeatureLayout.Dimensions]; f[9] = k == 8 ? 3.5f : 0f;   // only row 8 runs at the query's 3.5 m/s
+        return new { clipId = "loop", frameIndex = k, phase = k / 10f, category = "Locomotion", ballState = "None", styleTag = "", features = f };
+    }).ToArray();
+    var loopJson = JsonSerializer.Serialize(new
+    {
+        version = MotionDatabase.CurrentVersion, featureSchemaVersion = MotionFeatureLayout.SchemaVersion,
+        dimensions = MotionFeatureLayout.Dimensions, space = "facing_root_xz", layout = MotionFeatureLayout.Names,
+        trajectoryTimes = MotionFeatureLayout.TrajectoryTimes,
+        normalization = new { method = "zscore", mean = new float[MotionFeatureLayout.Dimensions], stdDev = Enumerable.Repeat(1f, MotionFeatureLayout.Dimensions).ToArray() },
+        weights = MotionFeatureLayout.GroupWeights, rows = loopRows,
+    });
+    var loopEngine = new MotionEngine();
+    loopEngine.LoadClips(new[] { new ClipMeta { Id = "loop", Category = ClipCategory.Locomotion, Loop = true, Duration = .7f,
+        PreferredSpeed = 3.5f, StrideSpeed = 2.6f, BallState = ArenaFC.Core.Animation.BallState.None, BoneCount = 18,
+        FootPlantFrames = new[] { .2f, .7f } } });
+    loopEngine.Database = MotionDatabase.Parse(loopJson);
+    var ls = new MotionState();
+    var seen = new bool[10]; int back = 0; float prev = -1f;
+    for (int i = 0; i < 180; i++)
+    {
+        loopEngine.Update(ls, 3.5f, 0f, ArenaFC.Core.Animation.BallState.None, PlayerIntent.Move, 1f / 60f,
+                          localVelocity: new System.Numerics.Vector2(0, 3.5f), desiredLocalVelocity: new System.Numerics.Vector2(0, 3.5f));
+        if (i > 5) { float d = ls.RenderPhase - prev; if (d < -.02f && d > -.8f) back++; seen[Math.Clamp((int)(ls.RenderPhase * 10f), 0, 9)] = true; }
+        prev = ls.RenderPhase;
+    }
+    Check("#758 a run loop the search keeps answering mid-stride still plays through its whole cycle (no stuck leg)",
+          back == 0 && seen.All(x => x), $"back-jumps {back}, phase tenths reached {seen.Count(x => x)}/10");
+}
 // Step 1 of the HyperMotion-style roadmap: pose-level matching drives live selection.
 {
     var mm = new MotionEngine();
@@ -732,6 +776,83 @@ Check("event-driven one-shots never enter motion database search",
           && mm.TryGetClip(slow, out var sm) && mm.TryGetClip(fast, out var fm) && sm.PreferredSpeed < fm.PreferredSpeed,
           $"{slow} vs {fast}");
     Check("matching is deterministic", Gait(8f) == fast && Shot(.1f).RenderPhase == late.RenderPhase);
+    // #758 (owner, 12 Dec): "players sometimes glide without moving" / "the leg run is getting stuck".  Run the
+    // real clip set and feature table for 8 s at each speed, with the query a match sends (desired velocity
+    // ahead of the actual one while accelerating), and hold the legs to what a person does.
+    {
+        int backJumps = 0, frames = 0, outOfBand = 0, ruledOut = 0;
+        var worst = new System.Text.StringBuilder();
+        foreach (float v in new[] { 2.6f, 3.2f, 3.8f, 4.5f, 5.5f, 6.5f, 7.5f, 8.5f })
+            foreach (float desired in new[] { v, MathF.Min(8f, v * 1.8f) })
+            {
+                var st = new MotionState();
+                string lastClip = ""; float lastPhase = 0f;
+                for (int i = 0; i < 480; i++)
+                {
+                    mm.Update(st, v, 0f, ArenaFC.Core.Animation.BallState.None, v > 6f ? PlayerIntent.Sprint : PlayerIntent.Move,
+                              1f / 60f, localVelocity: new System.Numerics.Vector2(0, v),
+                              desiredLocalVelocity: new System.Numerics.Vector2(0, desired));
+                    if (i < 30 || !mm.TryGetClip(st.RenderClipId, out var c) || !c.Loop) { lastClip = st.RenderClipId; lastPhase = st.RenderPhase; continue; }
+                    frames++;
+                    // same loop, phase went backwards by more than a frame's worth (not a wrap): re-entered itself
+                    float d = st.RenderPhase - lastPhase;
+                    if (st.RenderClipId == lastClip && d < -.02f && d > -.8f)
+                    { backJumps++; if (worst.Length < 120) worst.Append($" {c.Id}@{v}:{lastPhase:0.00}->{st.RenderPhase:0.00}"); }
+                    float cad = 2f * st.PlaybackScale / c.Duration / MotionEngine.RealCadence(v);
+                    if (cad < 1f - MotionEngine.CadenceTolerance - .01f || cad > 1f + MotionEngine.CadenceTolerance + .01f) outOfBand++;
+                    if (MotionEngine.CadenceCost(c, v) > MotionEngine.CadenceRuleOut + .05f) ruledOut++;
+                    lastClip = st.RenderClipId; lastPhase = st.RenderPhase;
+                }
+            }
+        // Easing off from a sprint to a jog (the match's commonest case): the sprint's own pose kept matching and the
+        // legs bounded along at 0.7x a person's step rate.
+        int decelFrames = 0, decelRuled = 0;
+        foreach (float jog in new[] { 2.8f, 3.2f, 3.6f, 4.0f })
+            foreach (float desired in new[] { jog, 8f })
+            {
+                var st = new MotionState();
+                for (int i = 0; i < 300; i++)
+                {
+                    float v = i < 90 ? 7.5f : jog;
+                    mm.Update(st, v, 0f, ArenaFC.Core.Animation.BallState.None, i < 90 ? PlayerIntent.Sprint : PlayerIntent.Move,
+                              1f / 60f, localVelocity: new System.Numerics.Vector2(0, v),
+                              desiredLocalVelocity: new System.Numerics.Vector2(0, i < 90 ? 7.5f : desired));
+                    if (i < 150 || !mm.TryGetClip(st.RenderClipId, out var c) || !c.Loop) continue;
+                    decelFrames++;
+                    if (MotionEngine.CadenceCost(c, v) > MotionEngine.CadenceRuleOut + .05f) decelRuled++;
+                }
+            }
+        Check("#758 easing from a sprint to a jog leaves the long sprint stride for a jogging one",
+              decelRuled <= decelFrames / 50, $"{decelRuled}/{decelFrames}");
+        // Clip churn: the rule selector's gait pick and the search's differed, and each difference counted as a
+        // switch - 9 clip changes a second while running, half of them lasting 1-3 frames (12 Dec).  Speed wanders
+        // 3-7 m/s like a match player's; a person changes gait a couple of times a second at most.
+        int churnChanges = 0, churnShort = 0, churnFrames = 0; string churnWhat = "";
+        foreach (int seed in new[] { 1, 2, 3 })
+        {
+            var st = new MotionState();
+            string cur = ""; int len = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                float v = 5f + 2f * MathF.Sin(i / 60f * (0.7f + .2f * seed)) + .3f * MathF.Sin(i * .37f * seed);
+                mm.Update(st, v, .2f * MathF.Sin(i / 45f), ArenaFC.Core.Animation.BallState.None, v > 6f ? PlayerIntent.Sprint : PlayerIntent.Move,
+                          1f / 60f, localVelocity: new System.Numerics.Vector2(0, v), desiredLocalVelocity: new System.Numerics.Vector2(0, v + 1f));
+                if (i < 30) { if (st.RenderClipId != cur) { cur = st.RenderClipId; len = 0; } len++; continue; }
+                churnFrames++;
+                if (st.RenderClipId != cur) { churnChanges++; if (len <= 3) { churnShort++; churnWhat += $" {cur}({len})->{st.RenderClipId}@{v:0.0}"; } cur = st.RenderClipId; len = 0; }
+                len++;
+            }
+        }
+        float perSecond = churnChanges / (churnFrames / 60f);
+        Check("#758 running players change gait clip at most ~2.5 times a second, never for a frame or two",
+              perSecond <= 2.5f && churnShort == 0, $"{perSecond:0.0}/s, {churnShort} clips of <= 3 frames:{churnWhat}");
+        Check("#758 a running loop is never re-entered at another point of itself (the 'stuck leg' replay)",
+              backJumps == 0, $"{backJumps}/{frames}:{worst}");
+        Check("#758 legs turn over within ±30% of a real runner's step rate at every speed (no gliding, no whirring)",
+              outOfBand == 0, $"{outOfBand}/{frames}");
+        Check("#758 the search never picks a loop whose stride would need the legs to turn over >30% off a person's",
+              ruledOut <= frames / 50, $"{ruledOut}/{frames}");
+    }
     // Real motion capture (CMU, SkillCorner, SoccerTrack ...) sits in the same table: some
     // shot contexts pick a captured kick over the hand-keyed ones.
     bool mocapKick = false;
@@ -773,7 +894,7 @@ Check("event-driven one-shots never enter motion database search",
         string g = Gait(v);
         if (g.StartsWith("soccer_vo_run_") || g.StartsWith("soccer_mocap_jog") || g.StartsWith("soccer_mocap_run") || g.StartsWith("soccer_jog") || g.StartsWith("soccer_run")) ownRuns.Add(g);
     }
-    Check("run loops from our own match video are picked when jogging", ownRuns.Count > 0, string.Join(",", ownRuns));
+    Check("run loops from our own match video are picked when jogging", ownRuns.Count > 0, string.Join(",", ownRuns) + " picked: " + string.Join(",", new[] { 1.5f, 2f, 2.5f, 3f, 3.5f, 4f }.Select(Gait)));
 }
 var dribbleA = new DribbleState { TouchTimer = 0f };
 var dribbleB = new DribbleState { TouchTimer = 0f };
@@ -2623,6 +2744,35 @@ Section("M4 authoritative action contracts");
     Check("M4 persistent action BallContactTime does not increase", !persistenceSaw || contactTimeOk, persistenceDetail);
 }
 
+Section("#758 AI carriers sprint into open space");
+{
+    bool CarrierSprints(bool defenderAhead)
+    {
+        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = 758, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+        var s = e.State; s.Phase = Phase.Play; s.Controlled = -1;
+        int sg = e.SideSign(0);
+        var me = s.Players.Where(q => q.Team == 0 && q.Role == Role.Midfielder).OrderBy(q => MathF.Abs(q.Pos.Z)).First();
+        me.Pos = new Vector3(sg * 2f, 0, 0); me.Facing = new Vector3(sg, 0, 0); me.Stamina = 1f;
+        // the opposition well behind or far wide; optionally one defender 6 m straight ahead
+        int k = 0;
+        foreach (var q in s.Players.Where(q => q.Team == 1 && !q.IsKeeper))
+            q.Pos = new Vector3(sg * -25f, 0, -30f + 6f * k++);
+        if (defenderAhead) s.Players.First(q => q.Team == 1 && !q.IsKeeper).Pos = new Vector3(sg * 8f, 0, 0);
+        s.Ball.Owner = me.Index; s.Ball.HasPending = false;
+        s.Ball.Pos = me.Pos + me.Facing * .5f + new Vector3(0, Mx.BallRadius, 0);
+        bool sprinted = false;
+        for (int t = 0; t < 40; t++)
+        {
+            s.Controlled = -1; e.Step(MatchEngine.Dt, PlayerCommand.None);
+            if (s.Ball.Owner != me.Index) break;
+            if (t >= 10) sprinted |= me.Sprinting;        // after the carrier decision has replaced his formation target
+        }
+        return sprinted;
+    }
+    Check("an AI carrier on the halfway line with open grass ahead sprints into it", CarrierSprints(false));
+    Check("with a defender 6 m in his path he does not sprint at him", !CarrierSprints(true));
+}
+
 Section("M2 perception uses real capabilities");
 {
     var from = new Vector3(0,0,0);
@@ -2767,6 +2917,33 @@ Section("M6 clip manifest provenance/root velocity");
                   MathF.Abs(MotionEngine.LocomotionPlaybackScale(run, run.StrideSpeed * 1.2f) - 1.2f) < 1e-4f);
         var noStride = new ClipMeta { Id = "t", Category = ClipCategory.Locomotion, PreferredSpeed = 4f };
         Check("M6 playback falls back to preferredSpeed", MathF.Abs(MotionEngine.LocomotionPlaybackScale(noStride, 2f) - .5f) < 1e-4f);
+        var shortCarry = new ClipMeta { Id = "c", Category = ClipCategory.Locomotion, StrideSpeed = 2.86f, Duration = .72f };
+        float sc = MotionEngine.LocomotionPlaybackScale(shortCarry, 5.5f);
+        Check("#758 a short carry loop never cycles faster than 4.6 steps a second (no pedalling)",
+              sc / shortCarry.Duration <= MotionEngine.MaxCyclesPerSecond + 1e-4f, $"scale={sc:F2} cycles/s={sc / shortCarry.Duration:F2}");
+        // #758 step rate: the reference curve, the band, and the clip set's strides against it.
+        Check("#758 RealCadence follows running biomechanics (2.6-2.8 steps/s jogging, 3.0-3.2 at 6 m/s, 4+ flat out)",
+              MotionEngine.RealCadence(3f) is > 2.5f and < 2.8f && MotionEngine.RealCadence(4f) is > 2.65f and < 2.9f
+              && MotionEngine.RealCadence(6f) is > 2.95f and < 3.25f && MotionEngine.RealCadence(9f) > 4f
+              && Enumerable.Range(1, 40).All(i => MotionEngine.RealCadence(i * .25f) >= MotionEngine.RealCadence((i - 1) * .25f)));
+        var longStride = new ClipMeta { Id = "ls", Category = ClipCategory.Locomotion, Loop = true, StrideSpeed = 6f, Duration = .6f };
+        float slowRate = MotionEngine.LocomotionPlaybackScale(longStride, 3f);
+        float slowCad = 2f * slowRate / longStride.Duration / MotionEngine.RealCadence(3f);
+        Check("#758 a long-striding loop at a jog still steps within the band (was 0.5x a person's rate: gliding)",
+              slowCad >= 1f - MotionEngine.CadenceTolerance - 1e-3f, $"cadence {slowCad:0.00}x");
+        var shortStride = new ClipMeta { Id = "ss", Category = ClipCategory.Locomotion, Loop = true, StrideSpeed = 1f, Duration = 1.0333f };
+        float fastCad = 2f * MotionEngine.LocomotionPlaybackScale(shortStride, 2.9f) / shortStride.Duration / MotionEngine.RealCadence(2.9f);
+        Check("#758 a short-striding loop never whirls past the band (side-steps ran at 1.75x)",
+              fastCad <= 1f + MotionEngine.CadenceTolerance + 1e-3f, $"cadence {fastCad:0.00}x");
+        // Data: every hand-built gait stride lets it step like a person at its preferred speed (the old run cycle
+        // covered 2.04 m a cycle at 3.8 m/s: 1.31x a runner's step rate; the side-steps 1.8x).
+        var badStride = metas.Where(m => m.Loop && m.Category == ClipCategory.Locomotion && m.StrideSpeed > .2f
+                                         && m.PreferredSpeed >= 2f && m.Id is "soccer_jog" or "soccer_run" or "soccer_sprint"
+                                             or "soccer_strafe_l" or "soccer_strafe_r" || m.Id.StartsWith("soccer_cx_sprint_"))
+            .Where(m => MotionEngine.CadenceCost(m, m.PreferredSpeed) > .2f)
+            .Select(m => $"{m.Id} {MathF.Exp(MotionEngine.CadenceCost(m, m.PreferredSpeed)):0.00}x").ToArray();
+        Check("#758 jog / run / sprint / side-step strides step within 1.22x of a person at their own speed",
+              badStride.Length == 0, string.Join(", ", badStride));
         Check("M6 non-locomotion clips play at 1x",
               MotionEngine.LocomotionPlaybackScale(new ClipMeta { Id = "k", Category = ClipCategory.Kick, StrideSpeed = 3f }, 6f) == 1f);
     }
@@ -3381,6 +3558,257 @@ Section("M6 clip manifest provenance/root velocity");
     }
     Check("#517 block: a shot straight at a defender is usually blocked (>= 10 in 20)", lawBlocked >= 10, $"{lawBlocked}/20");
     Check("#517 block: a shot 5 m wide of him never is", lawBlockedWide == 0, $"{lawBlockedWide}/20");
+}
+
+Section("#758 ball carries on into the net after a goal (owner, 12 Dec: 'the ball getting stuck in the goal')");
+{
+    // shots: low drive, rising shot into the roof, angled shot into the side netting, slow roller
+    var shots = new (string netName, Vector3 netPos, Vector3 netVel)[]
+    {
+        ("low drive",      new Vector3(Mx.HalfLength - .3f, .3f, 0f),  new Vector3(26f, .5f, 0f)),
+        ("into the roof",  new Vector3(Mx.HalfLength - .3f, 2.1f, 1f), new Vector3(22f, 4f, 0f)),
+        ("side netting",   new Vector3(Mx.HalfLength - .3f, .5f, 2.5f), new Vector3(18f, 1f, 9f)),
+        ("slow roller",    new Vector3(Mx.HalfLength - .3f, Mx.BallRadius, -1f), new Vector3(3f, 0f, 0f)),
+    };
+    foreach (var (netName, netPos, netVel) in shots)
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 5 });
+        var S = e.State; var b = S.Ball;
+        S.Phase = Phase.Play; b.Owner = -1; b.HasPending = false; b.FreeTime = 1f; b.LastTouch = 9; b.LastTouchSide = 0; b.PassReceiver = -1;
+        foreach (var q in S.Players) q.Pos = new Vector3(0, 0, q.Pos.Z);   // nobody near the goal
+        b.Pos = netPos; b.Vel = netVel;
+        int t = 0;
+        while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
+        Check($"#758 net {netName}: it is a goal", S.Phase == Phase.Goal && S.Score[0] == 1, $"phase {S.Phase}");
+        float lineX = b.Pos.X, maxX = lineX, maxGive = -9f; bool inside = true; float r = Mx.BallRadius; int hits0 = S.NetHits;
+        for (int k = 0; k < 150 && S.Phase == Phase.Goal; k++)
+        {
+            e.Step(1f / 60f, PlayerCommand.None);
+            maxX = MathF.Max(maxX, b.Pos.X);
+            maxGive = MathF.Max(maxGive, (b.Pos.X - Mx.HalfLength) - MatchEngine.NetBackAt(b.Pos.Y));
+            inside &= b.Pos.X >= Mx.HalfLength && b.Pos.X - Mx.HalfLength <= MatchEngine.NetBackAt(b.Pos.Y) + .5f
+                      && MathF.Abs(b.Pos.Z) <= Mx.GoalHalfWidth + .01f && b.Pos.Y <= Mx.GoalHeight + .01f && b.Pos.Y >= r - .02f;
+        }
+        bool fast = netVel.X > 10f;
+        Check($"#758 net {netName}: the ball goes on into the net, not stopping on the line", maxX - lineX > (fast ? 1.2f : .2f),
+              $"travelled {maxX - lineX:0.00} m past where the goal was given");
+        Check($"#758 net {netName}: it stays inside the net (sloping back + the net's give, sides, roof)", inside, $"{b.Pos}");
+        if (fast)
+        {
+            Check($"#758 net {netName}: the hit is reported to the view (the net bulges where and as hard as it is hit)",
+                  S.NetHits == hits0 + 1 && S.NetGive >= .12f && S.NetGive <= .45f && MathF.Abs(S.NetHitPos.X) > Mx.HalfLength + .5f,
+                  $"hits {S.NetHits - hits0} give {S.NetGive:F2} at {S.NetHitPos}");
+            Check($"#758 net {netName}: the ball sinks into the net by about its give, then comes back (not a dead stop)",
+                  maxGive > .5f * S.NetGive - Mx.BallRadius && maxGive < S.NetGive + .1f, $"sank {maxGive + Mx.BallRadius:F2} m, give {S.NetGive:F2}");
+        }
+        Check($"#758 net {netName}: it ends near the ground and nearly still", b.Pos.Y < .4f && b.Vel.Length() < 3f,
+              $"y {b.Pos.Y:0.00} speed {b.Vel.Length():0.0}");
+        // owner, 13 Dec: a ball tucked into the side-netting corner looked as if it were outside the goal
+        Check($"#758 net {netName}: it does not end tucked against the side netting (30 cm+ clear of it)",
+              MathF.Abs(b.Pos.Z) + Mx.BallRadius <= Mx.GoalHalfWidth - .3f, $"z {b.Pos.Z:0.00}");
+    }
+}
+
+Section("#758 each player wears one of his face's two haircuts (owner, 14 Dec)");
+{
+    var roster = Clubs.CreateRoster(0, 11, 7).Concat(Clubs.CreateRoster(1, 11, 7)).ToList();
+    int alts = roster.Count(p => HairCut.UseAlternate(p.Name ?? "", p.Number));
+    Check("#758 the alternative cut goes to a share of the players, not none or all", alts >= 5 && alts <= 17, $"{alts}/22");
+    Check("#758 ... the same player always gets the same cut (stable, not per run)",
+          roster.All(p => HairCut.UseAlternate(p.Name ?? "", p.Number) == HairCut.UseAlternate(p.Name ?? "", p.Number))
+          && HairCut.UseAlternate("Ruben Petrov", 34) == HairCut.UseAlternate("Ruben Petrov", 34));
+    Check("#758 ... the main cut and its LODs show unless he wears the alternative",
+          HairCut.PartShown("hair", false) && HairCut.PartShown("hair_lod1", false) && !HairCut.PartShown("hairalt", false)
+          && !HairCut.PartShown("hair", true) && HairCut.PartShown("hairalt_lod2", true));
+    Check("#758 ... other parts are untouched (the hair base, beards, body)",
+          HairCut.PartShown("hairinner", true) && HairCut.PartShown("hairinner", false) && HairCut.PartShown("facialhair", true)
+          && HairCut.PartShown("body", true));
+}
+
+Section("#758 the celebration fits the goal (owner, 13 Dec: corner flag for long range, bigger for a late winner)");
+{
+    CelebrationPlan P(Vector3 from, float ballZ, float minute, int sf, int sa, int seed = 3) =>
+        CelebrationDirector.Plan(new CelebrationContext(from, new Vector3(Mx.HalfLength, .5f, ballZ), 1, 1, minute, 90f, sf, sa, seed));
+    var outside = new Vector3(Mx.HalfLength - 25f, 0, 4f);
+    var tapIn = new Vector3(Mx.HalfLength - 4f, 0, 1f);
+    int longToCorner = 0, ballCorner = 0;
+    for (int seed = 0; seed < 20; seed++)
+    {
+        foreach (float bz in new[] { -2.5f, 2.5f })
+        {
+            var pl = P(outside, bz, 30f, 1, 0, seed);
+            if (pl.Run == CelebrationRun.CornerFlag) { longToCorner++; if (MathF.Sign(pl.Spot.Z) == MathF.Sign(bz)) ballCorner++; }
+        }
+    }
+    Check("#758 a goal from outside the box: he runs to a corner flag", longToCorner == 40, $"{longToCorner}/40");
+    Check("#758 ... the corner the ball went in (not a late winner)", ballCorner == 40, $"{ballCorner}/40");
+    var c = P(outside, 2.5f, 30f, 1, 0);
+    Check("#758 ... at the flag, inside the pitch", MathF.Abs(c.Spot.X) > Mx.HalfLength - 3f && MathF.Abs(c.Spot.Z) > Mx.HalfWidth - 3f
+          && MathF.Abs(c.Spot.X) < Mx.HalfLength && MathF.Abs(c.Spot.Z) < Mx.HalfWidth, $"{c.Spot}");
+    var t = P(tapIn, .5f, 30f, 1, 0);
+    Check("#758 a tap-in early on: a short wheel away, no pile-on", t.Run == CelebrationRun.ShortRun && !t.PileOn && Vector3.Distance(t.Spot, new Vector3(tapIn.X, 0, tapIn.Z)) <= 12.5f, t.Why);
+    var w = P(tapIn, .5f, 88f, 2, 1);
+    Check("#758 a late winner: to the corner or the fans, a slide, and the team piles on",
+          (w.Run is CelebrationRun.CornerFlag or CelebrationRun.ToFans) && w.Finish == "slide" && w.PileOn && w.Duration > 4f, w.Why);
+    var e = P(tapIn, .5f, 89f, 1, 1);
+    Check("#758 a late equaliser is big too", e.PileOn && e.Finish == "slide", e.Why);
+    var b = P(outside, 2f, 70f, 1, 3);
+    Check("#758 a goal that still leaves them behind: the ball back to the centre, no celebration", b.Run == CelebrationRun.BackToCentre && !b.PileOn, b.Why);
+    var early = P(tapIn, .5f, 20f, 2, 1);
+    Check("#758 going ahead early is not the late-winner celebration", !early.PileOn, early.Why);
+    Check("#758 the plan is deterministic", P(outside, 2.5f, 30f, 1, 0, 7) == P(outside, 2.5f, 30f, 1, 0, 7));
+}
+
+{   // in the engine: a late winner from outside the box - the scorer goes to a corner, slides, team-mates pile in
+    var e = new MatchEngine(new MatchOptions { Seed = 5 });
+    var S = e.State; var b = S.Ball;
+    S.Phase = Phase.Play; b.Owner = -1; b.HasPending = false; b.FreeTime = 1f; b.PassReceiver = -1;
+    S.Clock = 88f * 60f; S.Half = 2; S.Score[0] = 1; S.Score[1] = 1;
+    var star = S.Players.First(q => q.Team == 0 && !q.IsKeeper);
+    // second half: team 0 attacks -X
+    foreach (var q in S.Players) q.Pos = new Vector3(q.Team == 0 ? -(Mx.HalfLength - 22f) : 20f, 0, q.Pos.Z * .3f);
+    star.Pos = new Vector3(-(Mx.HalfLength - 2f), 0, 3f);
+    b.LastTouch = star.Index; b.LastTouchSide = 0;
+    b.Pos = new Vector3(-(Mx.HalfLength - .3f), .3f, 2f); b.Vel = new Vector3(-20f, 0, 0);
+    int t = 0;
+    while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
+    var plan = e.Celebration;
+    Check("#758 engine: a late winner gets the big celebration plan", plan is { PileOn: true, Finish: "slide" }, plan?.Why ?? "none");
+    bool slid = false; float closest = 99f;
+    while (S.Phase == Phase.Goal && t++ < 900)
+    {
+        e.Step(1f / 60f, PlayerCommand.None);
+        slid |= star.Action == "slide";
+        if (S.Phase == Phase.Goal)
+            closest = MathF.Min(closest, S.Players.Where(q => q.Team == 0 && q != star && !q.IsKeeper).Min(q => Mx.FlatDist(q.Pos, star.Pos)));
+        if (S.Phase == Phase.Goal && S.PhaseTimer < .1f) break;
+    }
+    Check("#758 engine: he slides when he gets there", slid);
+    Check("#758 engine: team-mates pile in on him (within 1 m)", closest < 1f, $"{closest:0.00} m");
+}
+
+Section("#758 the face close-up steps round other players (owner, 13 Dec: it went through another player's head)");
+{
+    var at = new Vector3(0, 1.72f, 0); var dir = new Vector3(1, 0, 0); float dist = 1.27f;
+    var none = new List<Vector3>();
+    Check("#758 face shot: with nobody near it keeps the framing asked for", CameraClearance.BestOrbit(at, dir, dist, .02f, none) == 0f);
+    // a player standing half way between the camera and the face, and one right at the camera
+    foreach (var (nm, other) in new[] { ("between camera and face", new Vector3(.65f, 1.75f, .05f)), ("at the camera", new Vector3(1.2f, 1.8f, -.1f)) })
+    {
+        var heads = new List<Vector3> { other };
+        Check($"#758 face shot ({nm}): the straight shot is blocked", !CameraClearance.Clear(CameraClearance.Place(at, dir, dist, 0f, .02f), at, heads));
+        float o = CameraClearance.BestOrbit(at, dir, dist, .02f, heads);
+        var cam = CameraClearance.Place(at, dir, dist, o, .02f);
+        Check($"#758 face shot ({nm}): it moves to a clear angle, as near the asked-for one as it can", o != 0f && MathF.Abs(o) <= 1.1f && CameraClearance.Clear(cam, at, heads),
+              $"orbit {o:0.00} rad");
+        Check($"#758 face shot ({nm}): the camera stays the same distance from the face", MathF.Abs(Vector3.Distance(new Vector3(cam.X, at.Y, cam.Z), at) - dist) < .01f);
+    }
+    // a crowd round him: still a clear line if there is one, and steady (keeps a clear current angle)
+    var crowd = new List<Vector3> { new(.7f, 1.75f, 0), new(.6f, 1.75f, .45f), new(-.1f, 1.75f, .8f) };
+    float oc = CameraClearance.BestOrbit(at, dir, dist, .02f, crowd);
+    Check("#758 face shot (three players round him): finds a clear line", CameraClearance.Clear(CameraClearance.Place(at, dir, dist, oc, .02f), at, crowd), $"orbit {oc:0.00}");
+    Check("#758 face shot: holds a clear angle rather than hunting back", CameraClearance.BestOrbit(at, dir, dist, .02f, crowd, oc) == oc);
+    // a player a metre behind the subject is not in the way
+    Check("#758 face shot: a player behind the subject does not move the camera",
+          CameraClearance.BestOrbit(at, dir, dist, .02f, new List<Vector3> { new(-1f, 1.75f, 0) }) == 0f);
+}
+
+Section("#758 hair colour follows the complexion (owner, 13 Dec)");
+{
+    int deep = 0, ginger = 0, deepDark = 0;
+    for (int c = 0; c < Clubs.All.Length; c++)
+        foreach (var sp in Clubs.CreateRoster(c, 11))
+        {
+            if (sp.SkinTone < 3) continue;
+            deep++;
+            var h = sp.HairColor.TrimStart('#');
+            float lum = (.2126f * Convert.ToInt32(h[..2], 16) + .7152f * Convert.ToInt32(h[2..4], 16) + .0722f * Convert.ToInt32(h[4..6], 16)) / 255f;
+            if (lum < .14f) deepDark++;
+            if (sp.HairColor == "#b06b2c") ginger++;
+        }
+    Check("#758 brown and deep-skinned players have black or very dark brown hair (no ginger)", deep > 10 && deepDark == deep && ginger == 0,
+          $"{deepDark}/{deep} dark, {ginger} ginger");
+    Check("#758 fair players keep the full range", Clubs.HairColorFor(0, 2) == "#b06b2c" && Clubs.HairColorFor(6, 2) != "#b06b2c");
+}
+
+Section("#758 the fouled player's reaction ends while the free kick is set up (owner, 14 Dec: he held his arms up)");
+{
+    var e = new MatchEngine(new MatchOptions { Seed = 9 });
+    var S = e.State;
+    var fouled = S.Players.First(q => q.Team == 0 && !q.IsKeeper);
+    fouled.Action = "foul"; fouled.ActionTimer = 1.1f;
+    S.Phase = Phase.FreeKick; S.RestartSide = 0; S.RestartPos = fouled.Pos; S.PhaseTimer = 4f;
+    for (int i = 0; i < 90; i++) e.Step(1f / 60f, PlayerCommand.None);         // 1.5 s of the stoppage
+    Check("#758 the fouled player stands normally again before the free kick (no held reaction pose)",
+          fouled.Action != "foul" && S.Phase == Phase.FreeKick, $"{fouled.Action} {fouled.ActionTimer:0.00} {S.Phase}");
+}
+
+Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers celebrated behind the goal line)");
+{
+    foreach (var (name, from) in new[] { ("tap-in from behind the line", new Vector3(Mx.HalfLength + .6f, 0, 1.5f)),
+                                         ("shot from the edge of the box", new Vector3(Mx.HalfLength - 17f, 0, -6f)) })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 5 });
+        var S = e.State; var b = S.Ball;
+        S.Phase = Phase.Play; b.Owner = -1; b.HasPending = false; b.FreeTime = 1f; b.PassReceiver = -1;
+        var star = S.Players.First(q => q.Team == 0 && !q.IsKeeper);
+        foreach (var q in S.Players) q.Pos = new Vector3(q.Team == 0 ? 20f : -20f, 0, q.Pos.Z);
+        star.Pos = from; star.Vel = Vector3.Zero;
+        var mate = S.Players.First(q => q.Team == 0 && !q.IsKeeper && q != star);
+        mate.Pos = new Vector3(Mx.HalfLength + .4f, 0, -2f);                    // a team-mate who followed it into the net
+        b.LastTouch = star.Index; b.LastTouchSide = 0;
+        b.Pos = new Vector3(Mx.HalfLength - .3f, .3f, 0f); b.Vel = new Vector3(20f, 0, 0);
+        int t = 0;
+        while (S.Phase == Phase.Play && t++ < 60) e.Step(1f / 60f, PlayerCommand.None);
+        Check($"#758 celebration ({name}): it is a goal", S.Phase == Phase.Goal, $"phase {S.Phase}");
+        Check($"#758 celebration ({name}): the camera is told who is celebrating", e.Celebrant == star.Index, $"{e.Celebrant} vs {star.Index}");
+        var start = star.Pos; float maxSpeed = 0f; bool ran = false;
+        while (S.Phase == Phase.Goal && t++ < 600)
+        {
+            e.Step(1f / 60f, PlayerCommand.None);
+            maxSpeed = MathF.Max(maxSpeed, star.Vel.Length()); ran |= star.Action == "run";
+            if (S.Phase == Phase.Goal && S.PhaseTimer < .1f) break;
+        }
+        Check($"#758 celebration ({name}): the scorer wheels away (runs 5 m+ at a run's pace)",
+              Mx.FlatDist(start, star.Pos) > 5f && maxSpeed > 4f && ran, $"moved {Mx.FlatDist(start, star.Pos):0.0} m, top {maxSpeed:0.0} m/s");
+        Check($"#758 celebration ({name}): he ends on the pitch, inside the goal line and touchline",
+              MathF.Abs(star.Pos.X) < Mx.HalfLength - 1f && MathF.Abs(star.Pos.Z) < Mx.HalfWidth, $"{star.Pos}");
+        Check($"#758 celebration ({name}): nobody is left behind a goal line", S.Players.All(q => MathF.Abs(q.Pos.X) <= Mx.HalfLength),
+              string.Join(" ", S.Players.Where(q => MathF.Abs(q.Pos.X) > Mx.HalfLength).Select(q => $"{q.Index}@{q.Pos.X:0.0}")));
+        Check($"#758 celebration ({name}): the scorer celebrates once he gets there", star.Action is "celebrate" or "celebrate_jump" or "slide" && star.Vel.Length() < 1.2f,
+              $"{star.Action} {star.Vel.Length():0.0} m/s");
+        Check($"#758 celebration ({name}): a team-mate joins him", Mx.FlatDist(mate.Pos, star.Pos) < 4f, $"{Mx.FlatDist(mate.Pos, star.Pos):0.0} m apart");
+    }
+}
+
+Section("#758 dribble touch prediction (owner, 13 Dec: ball and legs out of sync on the dribble)");
+{
+    // BallState.TouchIn lets the view reach a boot to the ball before the touch: it must say when the touch comes
+    var e = new MatchEngine(new MatchOptions { Seed = 2026 });
+    var S = e.State;
+    int checkedN = 0, good = 0; float worst = 0f;
+    int predOwner = -1; float predAt = -1f; float clock = 0f; int lastTouches = e.DribbleTouches;
+    for (int t = 0; t < 60 * 90; t++)
+    {
+        e.Step(1f / 60f, PlayerCommand.None);
+        clock += 1f / 60f;
+        var b = S.Ball;
+        if (e.DribbleTouches != lastTouches)
+        {
+            if (predOwner == b.Owner && predAt > 0f)
+            {
+                checkedN++; float err = MathF.Abs(clock - predAt); worst = MathF.Max(worst, err);
+                if (err <= 2.5f / 60f) good++;
+            }
+            predOwner = -1; predAt = -1f; lastTouches = e.DribbleTouches;
+        }
+        if (b.Owner >= 0 && b.TouchIn > .1f && b.TouchIn < .3f && predOwner < 0)
+        { predOwner = b.Owner; predAt = clock + b.TouchIn; }
+        if (b.Owner < 0) { predOwner = -1; predAt = -1f; }
+    }
+    Check("#758 dribble: touches to check", checkedN >= 20, $"{checkedN}");
+    Check("#758 dribble: TouchIn predicts the touch to within 2.5 ticks (most of the time; direction changes move it)",
+          checkedN > 0 && good >= .8f * checkedN, $"{good}/{checkedN}, worst {worst:F3} s");
 }
 
 Console.WriteLine($"\nRESULT: {passed} passed, {failed} failed");

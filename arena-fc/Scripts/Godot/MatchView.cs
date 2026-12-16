@@ -78,6 +78,11 @@ public partial class MatchView : Node3D
     }
 
     private static Vector3 G(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>How far the ball's panels smear (0-1) for a spin of <paramref name="radPerSec"/> drawn every
+    /// <paramref name="dt"/> s: none below 20 deg a frame, fully smeared from 60 deg (#758).</summary>
+    public static float BallSpinBlur(float radPerSec, float dt) =>
+        Mathf.SmoothStep(Mathf.DegToRad(20f), Mathf.DegToRad(60f), radPerSec * Mathf.Max(dt, 1f / 120f));
     private Vector3 _ballDrawn, _ballDrawOffset;
     private bool _ballWasCarried;
 
@@ -307,6 +312,10 @@ public partial class MatchView : Node3D
     /// <summary>Draw the match without stepping it (see --freeze-sim in Boot).</summary>
     public bool FreezeSim;
 
+    private float _qaPrevSince;
+    private int _netHitsSeen;
+    private bool _netPushing;
+
     public override void _PhysicsProcess(double delta)
     {
         if (!_built) return;
@@ -518,6 +527,20 @@ public partial class MatchView : Node3D
 
     private void PlayEventSounds()
     {
+        // #758: the ball has hit the back netting - bulge it there
+        if (Engine.State.NetHits != _netHitsSeen)
+        {
+            _netHitsSeen = Engine.State.NetHits;
+            var st = Engine.State;
+            GetNodeOrNull<Stadium>("Stadium")?.NetImpactAt(new Vector3(st.NetHitPos.X, st.NetHitPos.Y, st.NetHitPos.Z),
+                new Vector3(st.NetHitVel.X, st.NetHitVel.Y, st.NetHitVel.Z), st.NetGive);
+        }
+        if (Engine.State.NetPush > 0f || _netPushing)
+        {
+            var bp = Engine.State.Ball.Pos;
+            GetNodeOrNull<Stadium>("Stadium")?.NetPush(new Vector3(bp.X, bp.Y, bp.Z), Engine.State.NetPush);
+            _netPushing = Engine.State.NetPush > 0f;
+        }
         var events = Engine.Events;
         if (events.Count == 0) return;
         var newest = events[events.Count - 1];
@@ -541,8 +564,7 @@ public partial class MatchView : Node3D
             {
                 var stadium = GetNodeOrNull<Stadium>("Stadium");
                 stadium?.CelebrateCrowd(5f);
-                var bp = Engine.State.Ball.Pos;
-                stadium?.NetImpact(new Vector3(bp.X, bp.Y, bp.Z), new Vector3(Engine.State.Ball.Vel.X, Engine.State.Ball.Vel.Y, Engine.State.Ball.Vel.Z));
+                // (#758: the net now bulges when the ball actually reaches it - NetHits, below)
                 Pitchside?.OnGoal(evt.Side);
                 // Update commentary context with score.
                 _commentaryCtx.HomeScore = Engine.State.Score[0];
@@ -613,6 +635,169 @@ public partial class MatchView : Node3D
     }
     private float[] _grime = new float[64];
 
+    private static readonly bool BallProbeOn = System.Environment.GetEnvironmentVariable("ARENA_BALL_PROBE") == "1";
+    private int _bpPrevOwner = -1, _bpFrame, _bpPrevLastTouch = -1;
+    private System.Numerics.Vector3 _bpPrevBall; private Vector3 _bpPrevDrawn; private float _bpPrevVel;
+    private readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<float>> _bpGap = new();
+    private readonly System.Collections.Generic.List<(int player, int frame, string kind, string clip)> _bpEvents = new();
+
+    /// <summary>ARENA_BALL_PROBE=1 (#758, owner: "when the ball is kicked the feet don't touch or strike the ball"):
+    /// every frame, the gap between the drawn ball's surface and the nearer boot of each player within 2.5 m; at
+    /// each touch (a release from a player's feet, or a first touch taking it) prints BALLTOUCH lines with the gap
+    /// from 8 frames before to 6 after, so the strike's distance and timing can both be read.</summary>
+    private void ProbeBallContact(BallState b)
+    {
+        _bpFrame++;
+        var players = Engine.State.Players;
+        for (int i = 0; i < Rigs.Length && i < players.Length; i++)
+        {
+            if (!_bpGap.TryGetValue(i, out var hist)) _bpGap[i] = hist = new();
+            float gap = 9f;
+            if (Rigs[i].Soccer is { } sr && (G(players[i].Pos) - _ballDrawn).Length() < 2.5f
+                && sr.BootSegments(out var lh, out var lt, out var rh, out var rt))
+            {
+                static float Seg(Vector3 p, Vector3 a, Vector3 c)
+                {
+                    var ab = c - a; float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(1e-6f, ab.LengthSquared()), 0f, 1f);
+                    return (p - (a + ab * t)).Length();
+                }
+                gap = Mathf.Max(0f, Mathf.Min(Seg(_ballDrawn, lh, lt), Seg(_ballDrawn, rh, rt)) - .11f);
+            }
+            hist.Add(gap);
+        }
+        bool released = _bpPrevOwner >= 0 && b.Owner < 0 && Mx.Flat(b.Vel).Length() > 2f;
+        bool taken = b.Owner >= 0 && _bpPrevOwner != b.Owner;
+        if (released) _bpEvents.Add((_bpPrevOwner, _bpFrame, Mx.Flat(b.Vel).Length() > 14f ? "shot" : "pass", players[_bpPrevOwner].Action));
+        else if (taken)
+        {
+            _bpEvents.Add((b.Owner, _bpFrame, "take", players[b.Owner].Action));
+            GD.Print(System.FormattableString.Invariant($"TAKEDIST {b.Owner} {players[b.Owner].Action} sim {Mx.FlatDist(players[b.Owner].Pos, _bpPrevBall):F2} drawnPrev {(G(players[b.Owner].Pos) - _bpPrevDrawn).Length():F2} keeper {players[b.Owner].IsKeeper} prevOwner {_bpPrevOwner} ballH {_bpPrevBall.Y:F2} ballV {_bpPrevVel:F1}"));
+        }
+        _bpPrevOwner = b.Owner; _bpPrevLastTouch = b.LastTouch; _bpPrevBall = b.Pos; _bpPrevDrawn = _ballDrawn; _bpPrevVel = Mx.Flat(b.Vel).Length();
+        for (int e = _bpEvents.Count - 1; e >= 0; e--)
+        {
+            var ev = _bpEvents[e];
+            if (_bpFrame - ev.frame < 6) continue;
+            var hist = _bpGap[ev.player];
+            int end = hist.Count - 1, at = end - (_bpFrame - ev.frame);
+            var w = new System.Text.StringBuilder();
+            for (int k = at - 8; k <= at + 6; k++) w.Append(k >= 0 && k <= end ? hist[k].ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "nan").Append(' ');
+            GD.Print($"BALLTOUCH {ev.player} {ev.frame} {ev.kind} {ev.clip} {w}");
+            _bpEvents.RemoveAt(e);
+        }
+    }
+
+    /// <summary>Seconds before a kick or first touch over which the drawn ball is drawn onto the boot.</summary>
+    public const float StrikeBlendTime = .12f;
+    /// <summary>Furthest the drawn ball is drawn to a boot (m): beyond it the miss is left for the clip to fix.</summary>
+    public const float MaxStrikePull = .35f;
+    /// <summary>The same for a first touch (the ball is already closing on the boot).</summary>
+    public const float ReceiveBlendTime = .07f;
+
+    /// <summary>#758 (owner: "when the ball is kicked the feet don't touch or strike the ball"): at the frame the
+    /// simulation released a pass or shot the boot was a median 9-11 cm from the drawn ball, and touching it a third
+    /// of the time; first touches 31-55 cm.  The simulation's ball is authoritative and untouched; the *drawn* ball
+    /// moves onto the striking / receiving boot over the last StrikeBlendTime before the touch, so the ball leaves
+    /// (or arrives at) the boot, then eases back onto the simulation's ball.</summary>
+    private Vector3 StrikeBlend(BallState b, Vector3 drawn)
+    {
+        if (!b.HasPending && b.Owner < 0) return PickupBlend(b, drawn);
+        if (!b.HasPending && b.Owner >= 0) return DribbleBlend(b, drawn);
+        if (!b.HasPending || b.PendingFrom < 0 || b.PendingFrom >= Rigs.Length || (b.PendingKind != 1 && b.PendingKind != 2)) return drawn;
+        // (the weight of the last blend stays set through the touch frame, which StrikeBlend no longer sees as pending)
+        var actor = Engine.State.Players[b.PendingFrom];
+        float until = actor.ActionContactAt - (actor.ActionDuration - actor.ActionTimer);
+        // a first touch: the ball is flying in, so its gap to the boot closes by itself - draw it on over the last
+        // few frames only, and let it cover the ball's own last-frame travel
+        float window = b.PendingKind == 2 ? ReceiveBlendTime : StrikeBlendTime;
+        if (until < 0f || until > window || actor.ActionContactAt <= 0f) return drawn;
+        if (!BootContact(b.PendingFrom, drawn, out var contact, b.PendingKind == 2 ? MaxStrikePull + Mx.Flat(b.Vel).Length() * window : MaxStrikePull)) return drawn;
+        float w = 1f - until / window; w = w * w * (3f - 2f * w);
+        _strikeBy = b.PendingFrom; _strikeW = w;
+        if (BallProbeOn) GD.Print(System.FormattableString.Invariant($"STRIKEPULL {b.PendingFrom} {b.PendingKind} {w:F2} {(contact - drawn).Length():F3}"));
+        return drawn.Lerp(contact, w);
+    }
+
+    /// <summary>A loose ball a running player collects takes no action in the simulation: he gets it once he is within
+    /// about 1 m (a third of all takes, 12 Dec - and the ball was drawn 0.6-1 m from his boots when he did).  As a
+    /// player closes on a low loose ball the drawn ball is drawn onto his nearer boot, fully by PickupNear.</summary>
+    public const float PickupFar = 1.7f, PickupNear = 1.0f;
+    /// <summary>The simulation hands a loose ball over ~1 m from the body, 0.5-0.8 m from the boots: a pickup may draw it
+    /// further than a kick (it is rolling into the stride anyway), and the take then pushes it on to the carry spot.</summary>
+    public const float MaxPickupPull = .7f;
+
+    /// <summary>#758 (owner 13 Dec: "not fully convinced on the ball and leg movement in sync"): the simulation plays
+    /// a dribble touch when the rolling ball is back at the striking foot (BallState.TouchIn says when), without
+    /// knowing where the animated boots are - a boot was on the ball at 18-36% of touches (median gap 13-24 cm).  Over
+    /// the last DribbleReachTime the free leg reaches for where the ball will be, and around the touch the drawn ball
+    /// meets the boot (at most DribblePull), so every touch is a foot playing the ball.</summary>
+    public const float DribbleReachTime = .28f, DribbleAfterTime = .08f, DribblePull = .22f;
+
+    private Vector3 DribbleBlend(BallState b, Vector3 drawn)
+    {
+        int o = b.Owner;
+        if (o >= Rigs.Length || b.TouchIn < 0f || Rigs[o].Soccer is not { } sr) return drawn;
+        var p = Engine.State.Players[o];
+        float pre = b.TouchIn < DribbleReachTime ? 1f - b.TouchIn / DribbleReachTime : 0f;
+        float post = b.SinceTouch < DribbleAfterTime ? 1f - b.SinceTouch / DribbleAfterTime : 0f;
+        float w = Mathf.Max(pre * pre * (3f - 2f * pre), post);
+        if (w <= 0f) return drawn;
+        // where the ball will be at the touch: his spot then, TouchLead along his run
+        var dir = Mx.Flat(p.Vel); dir = dir.LengthSquared() > .01f ? Mx.Norm(dir) : Mx.Norm(Mx.Flat(p.Facing));
+        var at = p.Pos + p.Vel * Math.Max(0f, b.TouchIn) + dir * b.TouchLead;
+        sr.SetFootReach(pre > post ? new Vector3(at.X, .11f, at.Z) : drawn, w);
+        float pull = Mathf.Max(b.TouchIn < .08f ? 1f - b.TouchIn / .08f : 0f, post);
+        if (pull <= 0f || !BootContact(o, drawn, out var contact, DribblePull)) return drawn;
+        return drawn.Lerp(contact, pull);
+    }
+
+    private Vector3 PickupBlend(BallState b, Vector3 drawn)
+    {
+        if (b.Pos.Y > .35f || Mx.Flat(b.Vel).Length() > 9f) { _strikeW = 0f; return drawn; }
+        var players = Engine.State.Players;
+        int best = -1; float bestD = PickupFar;
+        for (int i = 0; i < players.Length && i < Rigs.Length; i++)
+        {
+            var p = players[i];
+            if (p.IsKeeper || p.SentOff) continue;
+            float d = Mx.FlatDist(p.Pos, b.Pos);
+            if (d >= bestD) continue;
+            var to = Mx.FlatDir(p.Pos, b.Pos);
+            var rel = Mx.Flat(p.Vel) - Mx.Flat(b.Vel);
+            if (rel.X * to.X + rel.Z * to.Z < .5f) continue;      // not closing on it
+            best = i; bestD = d;
+        }
+        if (best < 0) { _strikeW = 0f; return drawn; }
+        float w = Mathf.Clamp((PickupFar - bestD) / (PickupFar - PickupNear), 0f, 1f); w = w * w * (3f - 2f * w);
+        Rigs[best].Soccer?.SetFootReach(drawn, w);   // the leg reaches for it (from the next frame) ...
+        if (!BootContact(best, drawn, out var contact, MaxPickupPull)) { _strikeW = 0f; return drawn; }
+        _strikeBy = best; _strikeW = w;               // ... and the ball is drawn onto the boot
+        return drawn.Lerp(contact, w);
+    }
+
+    private int _strikeBy = -1, _qaPrevOwner = -1;
+    private Vector3 _qaPrevDrawn;
+    private float _strikeW;
+
+    /// <summary>Where the ball's centre sits touching player i's nearer boot (laces / instep), from the ball's side.</summary>
+    private bool BootContact(int i, Vector3 ball, out Vector3 contact, float maxPull = MaxStrikePull)
+    {
+        contact = ball;
+        if (i < 0 || i >= Rigs.Length || Rigs[i].Soccer is not { } sr || !sr.BootSegments(out var lh, out var lt, out var rh, out var rt)) return false;
+        static Vector3 Near(Vector3 p, Vector3 a, Vector3 c)
+        {
+            var ab = c - a; float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(1e-6f, ab.LengthSquared()), 0f, 1f);
+            return a + ab * t;
+        }
+        Vector3 nl = Near(ball, lh, lt), nr = Near(ball, rh, rt);
+        Vector3 boot = (nl - ball).LengthSquared() < (nr - ball).LengthSquared() ? nl : nr;
+        if ((boot - ball).Length() > maxPull + .11f) return false;   // too far to draw the ball over without it looking magnetised
+        var dir = ball - boot; if (dir.LengthSquared() < 1e-6f) dir = Vector3.Up;
+        contact = boot + dir.Normalized() * .11f;
+        contact.Y = Mathf.Max(contact.Y, .11f);              // never into the grass
+        return true;
+    }
+
     private void Sync(float dt)
     {
         var b = Engine.State.Ball;
@@ -663,14 +848,67 @@ public partial class MatchView : Node3D
         // in Pos.  When a carry ends (tackle, pass, shot) the drawn ball eases onto the
         // simulation's ball over ~0.1 s instead of jumping the difference.
         var drawTarget = G(b.Owner >= 0 ? b.CarryPos : b.Pos);
-        if (_ballWasCarried && b.Owner < 0) _ballDrawOffset = _ballDrawn - drawTarget;
+        // ... and a ball a player takes eases onto his carry spot the same way (#758: it jumped there).
+        bool touchedNow = _ballWasCarried != (b.Owner >= 0);
+        if (touchedNow)
+        {
+            // the touch frame itself: the ball is at the boot that struck / took it (StrikeBlend drew it there), and
+            // eases onto the simulation's ball from the next frame
+            int who = b.Owner >= 0 ? b.Owner : b.LastTouch;
+            // only where the ball was already being drawn onto this player's boot - never a jump for a loose-ball pickup
+            Vector3 c = _ballDrawn;
+            bool onBoot = who >= 0 && who == _strikeBy && _strikeW > .5f && BootContact(who, _ballDrawn, out c);
+            _ballDrawOffset = (onBoot ? c : _ballDrawn) - drawTarget;
+            _strikeBy = -1; _strikeW = 0f;
+        }
+        else _ballDrawOffset *= Mathf.Exp(-30f * dt);
         _ballWasCarried = b.Owner >= 0;
-        _ballDrawOffset *= Mathf.Exp(-30f * dt);
         if (_ballDrawOffset.LengthSquared() > 4f) _ballDrawOffset = Vector3.Zero; // a restart: snap
         _ballDrawn = drawTarget + _ballDrawOffset;
+        _ballDrawn = StrikeBlend(b, _ballDrawn);
         Ball.Position = _ballDrawn;
+        if (BallProbeOn) ProbeBallContact(b);
+        if (_gameplay != null)
+        {
+            bool releasedNow = _qaPrevOwner >= 0 && b.Owner < 0 && Mx.Flat(b.Vel).Length() > 2f;
+            if (releasedNow && Rigs[_qaPrevOwner].Soccer is { } kr && kr.BootSegments(out var klh, out var klt, out var krh, out var krt))
+            {
+                static float Seg(Vector3 p, Vector3 a, Vector3 c)
+                {
+                    var ab = c - a; float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(1e-6f, ab.LengthSquared()), 0f, 1f);
+                    return (p - (a + ab * t)).Length();
+                }
+                _gameplay.Kick(Mathf.Min(Seg(_ballDrawn, klh, klt), Seg(_ballDrawn, krh, krt)) - .11f < .03f);
+            }
+            bool tookNow = _qaPrevOwner < 0 && b.Owner >= 0 && !b.HasPending && b.Owner < Rigs.Length
+                           && Engine.State.Players[b.Owner].Action is "run" or "sprint" or "jog" or "idle" or "walk";
+            if (tookNow && Rigs[b.Owner].Soccer is { } pr && pr.BootSegments(out var plh, out var plt, out var prh, out var prt))
+            {
+                static float Seg2(Vector3 p, Vector3 a, Vector3 c)
+                {
+                    var ab = c - a; float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(1e-6f, ab.LengthSquared()), 0f, 1f);
+                    return (p - (a + ab * t)).Length();
+                }
+                _gameplay.Pickup(Mathf.Min(Seg2(_qaPrevDrawn, plh, plt), Seg2(_qaPrevDrawn, prh, prt)) - .11f < .03f);
+            }
+            // #758 (owner 13 Dec: "not fully convinced on the ball and leg movement in sync"): each dribble touch
+            // (the carry's touch clock restarting while he runs with it) - is a boot on the ball when it is played?
+            bool touchNow = b.Owner >= 0 && b.Owner == _qaPrevOwner && b.SinceTouch + .05f < _qaPrevSince
+                            && b.Owner < Rigs.Length && Mx.Flat(Engine.State.Players[b.Owner].Vel).Length() > 1.5f;
+            if (touchNow && Rigs[b.Owner].Soccer is { } dr && dr.BootSegments(out var dlh, out var dlt, out var drh, out var drt))
+            {
+                static float Seg3(Vector3 p, Vector3 a, Vector3 c)
+                {
+                    var ab = c - a; float t = Mathf.Clamp((p - a).Dot(ab) / Mathf.Max(1e-6f, ab.LengthSquared()), 0f, 1f);
+                    return (p - (a + ab * t)).Length();
+                }
+                _gameplay.DribbleTouch(Mathf.Max(0f, Mathf.Min(Seg3(_ballDrawn, dlh, dlt), Seg3(_ballDrawn, drh, drt)) - .11f));
+            }
+            _qaPrevSince = b.SinceTouch;
+            _qaPrevOwner = b.Owner; _qaPrevDrawn = _ballDrawn;
+        }
         float shadowHeight = Math.Clamp(b.Pos.Y, 0f, 8f);
-        float shadowRadius = .62f + shadowHeight * .045f;
+        float shadowRadius = (.62f + shadowHeight * .045f) * (BallFactory.VisualRadius / (Mx.BallRadius * 1.6f));   // sized for the real ball
         BallShadow.Position = new Vector3(_ballDrawn.X, .022f, _ballDrawn.Z);
         BallShadow.Scale = new Vector3(shadowRadius, shadowRadius, shadowRadius);
         if (BallShadow.MaterialOverride is StandardMaterial3D shadowMaterial)
@@ -686,6 +924,8 @@ public partial class MatchView : Node3D
             var q = new Quaternion(w / wl, wl * dt) * Ball.Quaternion;
             Ball.Quaternion = q.Normalized();
         }
+        // #758: past ~20 deg a frame the eye (and a broadcast camera) sees a smeared ball, not strobing panels
+        if (Ball.MaterialOverride is ShaderMaterial bm) bm.SetShaderParameter("spin_blur", BallSpinBlur(wl, dt));
 
         // Ball, ball owner, controlled player and nearest opponent each get a
         // distinct, always-on marker.  The thin single ring was unreadable in
@@ -755,7 +995,8 @@ public partial class MatchView : Node3D
                 SetText(PressureName, "OPP");
                 PressureName.Position = new Vector3(q.Pos.X, 2.85f, q.Pos.Z);
             }
-            Cam.UpdateCamera(G(b.Pos), new Vector3(c.Pos.X, 0, c.Pos.Z), G(c.Facing), dt, G(b.Owner >= 0 ? b.CarryVel : b.Vel));
+            if (Engine.Celebrant is int sc and >= 0) CameraOnCelebration(sc, dt);
+            else Cam.UpdateCamera(G(b.Pos), new Vector3(c.Pos.X, 0, c.Pos.Z), G(c.Facing), dt, G(b.Owner >= 0 ? b.CarryVel : b.Vel));
         }
         else
         {
@@ -764,8 +1005,18 @@ public partial class MatchView : Node3D
             ControlName.Visible = false;
             PressureRing.Visible = false;
             PressureName.Visible = false;
-            Cam.UpdateCamera(G(b.Pos), G(b.Pos), new Vector3(1, 0, 0), dt);
+            if (Engine.Celebrant is int sc and >= 0) CameraOnCelebration(sc, dt);
+            else Cam.UpdateCamera(G(b.Pos), G(b.Pos), new Vector3(1, 0, 0), dt);
         }
+    }
+
+    // #758 (13 Dec render review): after a goal the camera stayed on the empty net while the scorer wheeled away out
+    // of shot; as in eFootball / FC it now follows the scorer and the team-mates running to him.
+    private void CameraOnCelebration(int scorer, float dt)
+    {
+        var s = Engine.State.Players[scorer];
+        var at = new Vector3(s.Pos.X, 0, s.Pos.Z);
+        Cam.UpdateCamera(at + new Vector3(0, 1f, 0), at, G(s.Facing), dt, G(s.Vel));
     }
 
     /// <summary>Used by the headless self-test to drive the whole 3D match pipeline without a render loop.</summary>

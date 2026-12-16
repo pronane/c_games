@@ -1,6 +1,15 @@
 #include "motion_match.h"
 #include <string.h>
 
+static const ALMModel *mmLearned;
+static AMMatchMode mmMode = AM_MATCH_DATABASE;
+
+void mm_matcher(const ALMModel *model, AMMatchMode mode)
+{
+    mmLearned = model;
+    mmMode = mode;
+}
+
 void mm_set_trajectory_matching(MMDatabase *db, int enabled)
 {
     int i;
@@ -43,7 +52,7 @@ int mm_search(const MMDatabase *db, int clip, const float feature[MM_DIMS])
     if (!feature || clip < 0) return -1;
     am_query_init(&query); query.clip = clip;
     memcpy(query.feature, feature, MM_DIMS * sizeof(float));
-    return am_search(db, &query);
+    return am_search_ex(mmLearned, mmMode, db, &query, NULL, NULL);
 }
 int mm_search_trajectory(const MMDatabase *db, int clip, const float feature[AM_DIMENSIONS])
 {
@@ -51,5 +60,5 @@ int mm_search_trajectory(const MMDatabase *db, int clip, const float feature[AM_
     if (!feature || clip < 0) return -1;
     am_query_init(&query); query.clip = clip;
     memcpy(query.feature, feature, AM_DIMENSIONS * sizeof(float));
-    return am_search(db, &query);
+    return am_search_ex(mmLearned, mmMode, db, &query, NULL, NULL);
 }

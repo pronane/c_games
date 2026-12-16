@@ -1,0 +1,116 @@
+{
+ "prop": "shin_guards",
+ "issue": "#725",
+ "binds_to": [
+  "shin_l",
+  "shin_r"
+ ],
+ "task_id": "01a2669e-a267-7372-910e-3048a0e0b12c",
+ "consumed_credits": 30,
+ "prompt": "A pair of football shin guards, left and right standing upright side by side: slim curved hard shell shaped to the front of the lower leg, soft foam padding on the inside, small ventilation holes, a moulded ridge down the centre, rounded edges. Clean simple athletic shin guards, plain, no text, no markings.",
+ "texture_prompt": "Shin guards: glossy white hard polypropylene outer shell with small ventilation holes and a moulded centre ridge, soft black EVA foam padding on the inside edge, neat stitched fabric binding around the rim. Plain, no text, no markings.",
+ "files": {
+  "model": "model.glb",
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "scale": null,
+ "source_provenance_sha256": "3208853e7395a372018bae495cc7734d9fefded872bac91e83109bd77451b066",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Text to 3D on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+ },
+ "source": {
+  "item": "shin_guards",
+  "issue": "#725",
+  "category": "prop",
+  "dir": "props/shin_guards",
+  "binds_to": [
+   "shin_l",
+   "shin_r"
+  ],
+  "tasks": [
+   {
+    "step": "preview",
+    "tool": "meshy_text_to_3d",
+    "model": "latest (meshy-7.1)",
+    "task_id": "01a2669d-24b8-71cd-8cb3-a45cf9e909a9",
+    "params": {
+     "should_remesh": true,
+     "topology": "triangle",
+     "target_polycount": 5000,
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "prompt": "A pair of football shin guards, left and right standing upright side by side: slim curved hard shell shaped to the front of the lower leg, soft foam padding on the inside, small ventilation holes, a moulded ridge down the centre, rounded edges. Clean simple athletic shin guards, plain, no text, no markings.",
+    "credits": 20
+   },
+   {
+    "step": "refine",
+    "tool": "meshy_text_to_3d_refine",
+    "model": "inherits preview (meshy-7.1)",
+    "task_id": "01a2669e-a267-7372-910e-3048a0e0b12c",
+    "params": {
+     "enable_pbr": true,
+     "texture_resolution": "2k"
+    },
+    "texture_prompt": "Shin guards: glossy white hard polypropylene outer shell with small ventilation holes and a moulded centre ridge, soft black EVA foam padding on the inside edge, neat stitched fabric binding around the rim. Plain, no text, no markings.",
+    "credits": 10
+   }
+  ],
+  "credits": 30,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/props/shin_guards/preview.png",
+  "notes": "",
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/props/shin_guards/model.glb",
+    "bytes": 5090628,
+    "sha256": "c1d67993f2db44ebd29c920f741b810b42e3734c3df6d606564562ddf5596a56"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/shin_guards/preview.png",
+    "bytes": 167692,
+    "sha256": "5ccd751dfaa6a6daa6b32bad0b6c1e079d0444b662d1dd8ae186ed2f219c6c1f"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/shin_guards/model_textures/base_color.png",
+    "bytes": 3616919,
+    "sha256": "ebbe4460d9645cf4e77e66c81b3a43bac5e857b3eca2b0103011def2bd045b38"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/shin_guards/model_textures/metallic.png",
+    "bytes": 74665,
+    "sha256": "baa6178d57c13acb107e4744ce1358be9d561f4471765cbceb43ecbf9a1503ff"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/shin_guards/model_textures/normal.png",
+    "bytes": 2818905,
+    "sha256": "6e41ff73a8664abdb9290d570d8fe17572ca97cdde76c4e9d35a9935edfe9cc5"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/shin_guards/model_textures/roughness.png",
+    "bytes": 1056650,
+    "sha256": "4d2ad04479e0efc107ffa81590f4c4340f4cc1f9729e17cd62aa2728e6e8f199"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ }
+}

@@ -596,6 +596,15 @@ def head_joints(glb):
     return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01"))
 
 
+def head_neck_joints(glb):
+    """Skin joint indices of the head and neck (sforge.hairshell.head_skin_faces: old painted hair runs down the
+    nape, onto the neck's faces)."""
+    from .glbpack import read_glb
+    j, _ = read_glb(glb)
+    names = [j["nodes"][k].get("name", "") for k in j["skins"][0]["joints"]]
+    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01", "neck", "neck_01"))
+
+
 def identity_skins(glb, source_png, out_dir, identities=None, size=SKIN_SIZE, dds=False, log=print):
     """skin_maps() for every identity of a player GLB (v0..v8): reads each identity's body part and its own skin
     image; the 2K MakeHuman source supplies fine detail.  Writes skin_maps.json."""

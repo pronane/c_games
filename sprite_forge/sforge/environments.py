@@ -41,7 +41,7 @@ META = "environment.json"
 #   exposure      tonemap exposure (AgX, Godot Forward+)    saturation post grade      fog   day fog on / off
 LOOKS = {
     "broadcast_day": dict(grass=(.15, .32, .13), mow=.075, turf_noise=.6, line_soft=1.0, exposure=2.9,
-                          saturation=.9, fog=False, tonemap="agx", kit_vibrance=1.15, kit_rim=.15, kit_albedo=.75, skin_knee=(.2, .4), msaa=4, shadow_opacity=.6,
+                          saturation=.9, fog=False, tonemap="agx", kit_vibrance=1.15, kit_rim=.15, kit_albedo=.65, skin_scale=(.55, .55), msaa=4, shadow_opacity=.6,
                           camera=dict(height=16.5, back=42.0, fov=23.0),
                           reference="eFootball 27 (Arena #732 targets)"),
     "classic_day": dict(grass=(.06, .205, .08), mow=.13, turf_noise=1.0, line_soft=0.0, exposure=2.2,

@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -44,6 +45,7 @@ public sealed class MotionDatabase
     private readonly MotionFeatureRow[] _rows;
     private readonly IReadOnlyList<MotionFeatureRow> _rowView;
     private readonly float[] _mean, _stdDev, _weights;
+    private readonly int[] _searchOrder;
 
     public int Count => _rows.Length;
     public int Dimensions => MotionFeatureLayout.Dimensions;
@@ -61,6 +63,9 @@ public sealed class MotionDatabase
         _rows = rows;
         _rowView = Array.AsReadOnly(rows);
         _mean = mean; _stdDev = stdDev; _weights = weights;
+        // heaviest features first, so a losing row is usually beaten within a few dimensions (stable sort: ties
+        // keep layout order)
+        _searchOrder = Enumerable.Range(0, weights.Length).OrderByDescending(d => weights[d]).ToArray();
         int dims = MotionFeatureLayout.Dimensions;
         _norm = new float[rows.Length * dims];
         _clipIndex = new int[rows.Length];
@@ -220,6 +225,12 @@ public sealed class MotionDatabase
         for (int d = 0; d < dims; d++) qn[d] = (q[d] - _mean[d]) / _stdDev[d];
         bool hasCurrent = query.CurrentClipId.Length > 0;
         int currentClip = hasCurrent && _clipIds.TryGetValue(query.CurrentClipId, out int cc) ? cc : -1;
+        float[]? clipCost = null;
+        if (query.ClipCost != null)
+        {
+            clipCost = new float[_clipIds.Count];
+            Array.Fill(clipCost, float.NaN);
+        }
         foreach (int rowIndex in catRows)
         {
             var row = _rows[rowIndex];
@@ -227,12 +238,26 @@ public sealed class MotionDatabase
             if (exactStyle && !string.Equals(row.StyleTag, query.StyleTag, StringComparison.OrdinalIgnoreCase)) continue;
 
             float cost = 0f;
-            int o = rowIndex * dims;
-            for (int d = 0; d < dims; d++)
+            if (clipCost != null)
             {
+                int ci = _clipIndex[rowIndex];
+                if (float.IsNaN(clipCost[ci])) clipCost[ci] = MathF.Max(0f, query.ClipCost!(row.ClipId));
+                cost = clipCost[ci];   // starts the sum: still >= 0, so the early exit below stays exact
+                if (cost >= bestCost) continue;
+            }
+            int o = rowIndex * dims;
+            // Early exit: every term is >= 0 (and so are the penalties below), so once the partial cost passes the
+            // best row's it cannot win.  Same sums in the same order: the chosen row is exactly the full search's.
+            bool beaten = false;
+            var order = _searchOrder;
+            for (int k = 0; k < dims; k++)
+            {
+                int d = order[k];
                 float normalizedDelta = qn[d] - _norm[o + d];
                 cost += normalizedDelta * normalizedDelta * _weights[d];
+                if ((k & 1) == 1 && cost >= bestCost) { beaten = true; break; }
             }
+            if (beaten) continue;
             if (hasCurrent)
             {
                 if (_clipIndex[rowIndex] != currentClip)

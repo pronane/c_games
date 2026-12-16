@@ -184,8 +184,12 @@ def main():
         ok = bool(styles)
         for v, st in styles.items():
             hp = T.read_parts(g, v + "_")
-            ok &= hp["hair"].material == "hair_cards_" + v and len(hp["hair"].F) <= H.MAX_TRIS and (("hairinner" in hp) == (st != "buzz"))
-        rec("shipped squad: every identity wears cards within 3k triangles, a base under all but the buzz cuts",
+            if hp["hair"].material == "hair_shell_" + v:      # owner, 14 Dec: short cuts are hair shells (sforge.hairshell)
+                from sforge import haircuts as _HC              # ... generated from a catalogue cut (sforge.haircuts)
+                ok &= _HC.IDENTITY_CUTS.get(v) in _HC.CUTS and len(hp["hair"].F) < 1000 and "hairinner" not in hp
+            else:
+                ok &= hp["hair"].material == "hair_cards_" + v and len(hp["hair"].F) <= H.MAX_TRIS and (("hairinner" in hp) == (st != "buzz"))
+        rec("shipped squad: every identity wears cards within 3k triangles (a base under all but the buzz cuts) or a short-cut shell",
             ok and set(styles.values()) >= {"short", "afro", "ponytail", "buzz"}, styles)
         p2 = T.read_parts(g, "v1_")
         p0 = T.read_parts(GLB, "v1_")
@@ -266,7 +270,9 @@ def main():
         rots = [jc["accessors"][s["output"]] for a in jc["animations"] for c, s in ((c, a["samplers"][c["sampler"]]) for c in a["channels"])
                 if c["target"]["path"] == "rotation"]
         rec("clips file: the model's skeleton, no meshes, 16-bit rotations",
-            [cn[i] for i in jc["skins"][0]["joints"]] == [mn[i] for i in jm["skins"][0]["joints"]] and not jc.get("meshes")
+            # (an HD model - sforge.hdskel - adds bones after the core ones; clips animate the core skeleton)
+            [cn[i] for i in jc["skins"][0]["joints"]] == [mn[i] for i in jm["skins"][0]["joints"]][:len(jc["skins"][0]["joints"])]
+            and len(jc["skins"][0]["joints"]) >= 18 and not jc.get("meshes")
             and all(r["componentType"] == CS.SHORT and r.get("normalized") for r in rots) and len(jc["animations"]) >= 354,
             len(jc["animations"]))
         rng = np.random.default_rng(5)

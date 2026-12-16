@@ -1,0 +1,8 @@
+{
+ "preview": {
+  "prompt": "A modern Irish hurling helmet with a metal faceguard, three-quarter front view: smooth rounded hard plastic shell with ventilation slots on top, padded inner lining, adjustable chin strap, and a full welded steel wire faceguard of vertical and horizontal bars attached at the sides, with gaps narrow enough to stop a small ball. Clean simple sports helmet, plain, no text, no markings."
+ },
+ "refine": {
+  "texture_prompt": "Hurling helmet: smooth matte white hard plastic shell, black foam inner padding, black nylon chin strap with a plastic buckle, faceguard of brushed stainless steel wire bars with a slight metallic sheen. Plain, no text, no markings."
+ }
+}

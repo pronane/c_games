@@ -26,8 +26,40 @@ if not exist "%RAYLIB_DIR%\include\raylib.h" (
 )
 
 echo Using "%GCC%"  with raylib in "%RAYLIB_DIR%"
+set "RSP=%TEMP%\hurling_3d_sources.rsp"
+> "%RSP%" (
+echo src/main.c
+echo src/game.c
+echo src/shared_adapter.c
+echo src/motion_bridge.c
+echo src/ai_bridge.c
+echo src/release_visual.c
+echo ../shared/gaa/gaa_common.c
+echo ../shared/gaa/gaa_kernel.c
+echo ../shared/gaa/gaa_season.c
+echo ../shared/gaa/gaa_match_settings.c
+echo ../shared/gaa/motion_sidecar.c
+echo ../shared/gaa/pad_common.c
+echo ../shared/gaa/frame_governor.c
+echo ../shared/arena_motion/arena_motion.c
+echo ../shared/arena_motion/learned_match.c
+echo ../shared/sports_core/ai_intent.c
+echo ../shared/sports_core/ai_intent_ml.c
+echo ../shared/arena_motion/capture_harness.c
+echo ../shared/sports_core/goal_defence.c
+echo ../shared/sports_core/gaelic_keeper.c
+echo ../shared/sports_core/sports_sim_adapter.c
+echo ../shared/sports_core/ball_physics.c
+echo ../shared/sports_core/broadcast_director.c
+echo ../shared/sports_core/replay_presentation.c
+echo ../shared/sports_core/lower_third.c
+echo ../shared/sports_core/set_piece.c
+echo ../shared/sports_core/period_break.c
+echo ../shared/netplay/c/netplay.c
+echo ../shared/netplay/c/netplay_ws.c
+)
 "%GCC%" -std=c99 -O2 -DNDEBUG -Wall -Wextra -ffp-contract=off ^
-    -I"%RAYLIB_DIR%\include" -Isrc -I..\shared\gaa -I..\shared\sports_core -I..\shared\arena_motion -I..\shared\netplay\c src\main.c src\game.c src\shared_adapter.c src\motion_bridge.c src\release_visual.c ..\shared\gaa\gaa_common.c ..\shared\gaa\gaa_season.c ..\shared\arena_motion\arena_motion.c ..\shared\arena_motion\capture_harness.c ..\shared\sports_core\goal_defence.c ..\shared\sports_core\gaelic_keeper.c ..\shared\sports_core\sports_sim_adapter.c ..\shared\sports_core\ball_physics.c ..\shared\netplay\c\netplay.c ..\shared\netplay\c\netplay_ws.c ^
+    -I"%RAYLIB_DIR%\include" -Isrc -I..\shared\gaa -I..\shared\sports_core -I..\shared\arena_motion -I..\shared\netplay\c @"%RSP%" ^
     -L"%RAYLIB_DIR%\lib" -lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm ^
     -static-libgcc -o hurling_3d.exe
 if errorlevel 1 (

@@ -556,6 +556,79 @@ candidate is covered by the same three-way gate as everything else, and
 `sliotar_drag_and_spin` now derives its coefficients from
 `sports_ball_shape_hurling()` rather than an inline copy of the numbers.
 
+### What the games draw, and what it must measure (#694)
+
+The physics here describes a ball. Two GLBs draw it, and until this section existed
+nothing in the repository read either one: the AFL Sherrin could have been replaced by
+a sphere — which is exactly the bug that opened #694 — and every test would still have
+passed, because the shape lived in a mesh nobody measured and a scale constant in
+`aussies_rules_3d/src/main.ts`.
+
+`shared/sports_capture/ball_assets.py` reads both shipped GLBs with no dependencies and
+checks the drawn ball against the simulated one. It measures the **body primitive** —
+the largest by bounding volume — so a seam band standing proud of the leather is a
+surface feature and not a fourth dimension of the ball. Measured today:
+
+| | drawn | profile | source of the profile |
+|---|---|---|---|
+| AFL Sherrin, long axis | 0.2755 m | 0.2800 m | `params/ball_aussie_oval.txt`, `radius` x `axis_ratio` |
+| AFL Sherrin, minor axis | 0.1672 m | 0.1750 m | `params/ball_aussie_oval.txt`, `radius` |
+| AFL Sherrin, long:short | 1.648 | 1.600 | `axis_ratio` |
+| Gaelic ball, diameter | 0.2200 m | 0.2200 m | `GAME_BALL_REST` in `Gaelic_Football_3d/src/game.h` |
+| Gaelic ball, bounding ratio | 1.000 | 1.05 or under | it must be a sphere |
+| Hurling sliotar, diameter | 0.0730 m | 0.0730 m | `GAME_BALL_REST` in `Hurling_3d/src/game.h` |
+| Hurling sliotar, seam | 5.2 mm wide, 1.071x proud | red against white leather | it must read as stitching, not a painted line |
+
+The drawn Sherrin is 1.6% short of the profile's length and 4.5% small across the minor
+axis: the GLB is modelled independently and brought to world size by the render scale
+in `aussies_rules_3d/src/render/ballRender.json`, which is why that number and the
+runtime leather colour live in data — the contract reads the same file the game does,
+so the two cannot drift apart quietly.
+
+Three further checks make "distinct" testable rather than a claim: the oval's ratio
+must be 1.35 or more, the round ball's 1.05 or less, and the two must stay 0.40 apart;
+and each ball must be more than one flat colour — an accent material that differs from
+the body by 0.20 in some channel, or a texture. The Sherrin's bands stand 1.16x proud
+of the leather, the laces 1.05x, and the Gaelic ball carries a panel texture.
+
+`python3 shared/sports_capture/ball_assets.py` prints the table and exits non-zero on
+any violation; `sports-ball-parity.yml` runs it with its tests, and the tests include
+the negative cases — a sphere offered as the Sherrin, the Sherrin offered as the Gaelic
+ball, and a ball drawn at twice its size all have to fail.
+
+**The sliotar was the same bug, one game further out (#704).** `Hurling_3d` has looked
+for `assets/sliotar.glb` since it was written and fallen back to a bare sphere when the
+file was not there — and it never was, so the hurling ball has always been a beige ball
+with a faint wireframe over it, while `Hurling_3d/README.md` claimed a raised seam. The
+asset now exists, built by `Hurling_3d/tools/build_sliotar.py` (a 73 mm sphere of
+leather plus one raised seam, as a glTF binary, no dependencies) and measured by the
+same contract: 0.0730 m across, round to 1.000, seam 5.2 mm wide standing 1.071x proud,
+red thread against white leather at 0.31 of a channel. The game loads it through the
+hole it already had; the faint wireframe is now drawn only by the fallback.
+
+**Where it can be looked at (#704).** `./hurling_3d --shot-ball DIR` is a capture mode,
+not a game mode: it parks the ball, puts a 24° lens 0.38 m away and writes four PNGs with
+the seam turned to four angles, through the same renderer the game uses. Frames from CI
+travel back as check-run annotations, the same transport the AFL captures use, because
+the artifact host is unreachable from where the review happens. The game itself still
+does not spin its ball — that drawing is unchanged — so this is evidence about the
+asset, not a change to how play looks.
+
+The seam's readability is reported rather than asserted, because it cannot be asserted
+honestly: 5.2 mm on a 720-line frame at 36 degrees is **1.92 px at 3 m** and **0.58 px
+at 10 m**, so it reads to about 3.8 m. In normal play a hurling ball is ten or fifteen
+metres away, where what reads is the silhouette — a 73 mm sphere is 9 px there — and the
+seam is a close-range detail. Making it read at distance would mean a seam wide enough
+to be wrong, so the honest answer is that the asset gives the ball stitching and gives a
+reviewer somewhere to look at it from. That, too, is arithmetic on geometry: it says
+nothing about whether the result looks like a sliotar.
+
+What this does **not** prove: that either ball looks good. It is arithmetic on the
+shipped geometry and materials. Shading, small-scale detail, and whether the seam reads
+at broadcast distance are visual questions, and the evidence for them is a captured
+frame — `aussies_rules_3d/docs/CAMERA_FRAMING.md` describes the close-up leg that now
+puts the ball at a tenth of the frame height instead of two pixels.
+
 ### What the renderer does with it (#694, part 2)
 
 The model can say what a ball's orientation is; the Aussie renderer now asks it
@@ -575,3 +648,49 @@ from the same place and is now the profile's 175 mm.
 The physics still runs the shipped sphere, which has no orientation at all. That
 is the one number that differs and it differs on purpose: switching the ball moves
 every bounce, drawing it moves nothing.
+
+**Part 3: the orientation is state, not a renderer variable (#694).** `tumble` now
+lives on the game's own `BallState` next to `spin`, is carried into the shared step
+and copied back out. Two things were wrong before and neither showed while the ball
+is a sphere:
+
+- the game rebuilt the shared state with `tumble: 0` on every step, so the oval's
+  frontal area and its peel would have restarted every frame the moment the profile
+  changed. `tests/ballTumble.spec.ts` steps the same ball twice and requires the
+  second step to continue rather than repeat.
+- the renderer kept its own angle, so the drawn ball would have been a lookalike of
+  the simulated one. With an oval profile in flight the drawn angle is now
+  `ball.tumble` exactly - the same test asserts equality, not closeness, across a
+  30-step flight.
+
+The renderer integrates in exactly two cases, both deliberate: a *sphere* profile,
+where the simulation has no long axis to turn (this is what draws the shipped game,
+unchanged), and a ball **rolling**, because the shared model advances the tumble only
+in flight. That second one is a gap in the model rather than a drawing choice, and it
+is recorded here so the next slice starts from a known place rather than a surprise.
+
+The captured frame now carries it: `state-NNN.json` and the `GAMEPLAY_STATE_NNN`
+annotation gain `tumble` and `ballSpin`, so a reviewer can tell a still ball from a
+spinning one instead of inferring it from two frames that happen to look different.
+
+**The peel is now captured, not just modelled (#694).** `phi = point_bounce *
+sin(2 * tumble)` is zero for a flat landing, zero nose-first, and largest at
+`tumble = pi/4` — so a fixture that drops the ball at that angle is the only one
+that shows anything. The `ball-peel` capture leg does exactly that on the oval
+profile, publishes four consecutive close-up frames chosen from the contact - two
+simulation ticks apart, so the bounce is bracketed to within one frame - and
+`tools/peel_report.mjs` prints the tumble at contact, the angle the model derives from
+it, and the position and velocity of every frame in that window, so the deflection can
+be told apart from an ordinary bounce and the path it leaves can be read off the
+numbers. What the frames settle is *which* frame is the bounce and that the ball was
+falling rather than placed; how far it was pushed is a number, because a 12-degree
+peel on a ball doing 5 m/s is not something a still picture can carry on its own. The
+shipped ball is still a sphere and still does not peel.
+
+**The path, since the pose will not carry it (#694).** The capture window is tight
+enough to say which frame is the bounce, but a 0.30 rad peel on a ball doing 5 m/s
+moves it about 4 cm across that window - a still cannot show it, and more stills will
+not make it so. The `ball-peel` leg now draws the ball's recent path as a dotted trail
+(`?trace=1`, `src/render/ballTrace.ts`), sampled once per simulated tick from the drawn
+position. That is the one thing the peel changes: a straight line becomes a line with a
+kink at the floor. The trail is a capture instrument and is off in the shipped game.

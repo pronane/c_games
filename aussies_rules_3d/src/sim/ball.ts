@@ -1,7 +1,9 @@
 /** Ball physics for an oval Sherrin-style football. */
 import { BallState, FIELD } from '../rules/types';
 import { isOutOfBounds } from '../rules/field';
-import { AUSSIE_BALL_PARAMS, SportsBallState, sportsBallStep } from './sharedBall';
+import {
+  AUSSIE_BALL_PARAMS, AUSSIE_OVAL_BALL_PARAMS, SportsBallParams, SportsBallState, sportsBallStep,
+} from './sharedBall';
 
 export const BALL_RADIUS = 0.15;
 const GRAVITY = 9.81;
@@ -30,6 +32,33 @@ export type BallModel = 'legacy' | 'shared';
 
 let ballModel: BallModel = 'shared';
 
+/**
+ * The profile the ball is stepped with (#694).
+ *
+ * The shipped game plays `AUSSIE_BALL_PARAMS`: a sphere at `ball_aussie.txt`'s
+ * numbers. Switching games onto a profile is an owner decision - it moves every
+ * bounce - so the default stays where it is, and the *capture* that would justify a
+ * switch is the only thing allowed to change it. `setBallParams` is that door, and
+ * `tests/ballTumble.spec.ts` pins the default so it cannot be walked through by
+ * accident.
+ */
+let ballParams: Readonly<SportsBallParams> = AUSSIE_BALL_PARAMS;
+
+export function activeBallParams(): Readonly<SportsBallParams> {
+  return ballParams;
+}
+
+/** Capture-only. Nothing in the shipped game calls this. */
+export function setBallParams(params: Readonly<SportsBallParams>): void {
+  ballParams = params;
+}
+
+/** The oval profile, named so a capture leg can ask for it by intent. */
+export const BALL_PROFILES = {
+  shipped: AUSSIE_BALL_PARAMS,
+  oval: AUSSIE_OVAL_BALL_PARAMS,
+} as const;
+
 export function activeBallModel(): BallModel {
   return ballModel;
 }
@@ -57,10 +86,13 @@ function makeStepResult(ball: BallState): BallStepResult {
  * then does the collision work) and by `predictDrop`, which must not care about
  * the boundary. Returns true if the ball bounced this step.
  */
-function stepFlight(ball: BallState, dt: number, rng: () => number): boolean {
+function stepFlight(
+  ball: BallState, dt: number, rng: () => number,
+  params: Readonly<SportsBallParams> = activeBallParams(),
+): boolean {
   const res = makeStepResult(ball);
   if (ballModel === 'shared') {
-    stepFlightShared(ball, dt, rng, res);
+    stepFlightShared(ball, dt, rng, res, params);
   } else {
     stepFlightLegacy(ball, dt, rng, res);
   }
@@ -84,14 +116,17 @@ export interface BallStepResult {
   postHit: 'goalPost' | 'behindPost' | null;
 }
 
-export function stepBall(ball: BallState, dt: number, rng: () => number): BallStepResult {
+export function stepBall(
+  ball: BallState, dt: number, rng: () => number,
+  params: Readonly<SportsBallParams> = activeBallParams(),
+): BallStepResult {
   const res = makeStepResult(ball);
 
   if (ball.mode === 'held' || ball.mode === 'heldUmpire' || ball.mode === 'dead') {
     return res;
   }
 
-  if (stepFlight(ball, dt, rng)) res.bounced = true;
+  if (stepFlight(ball, dt, rng, params)) res.bounced = true;
 
   // post collisions (padded posts sit on the goal line, loaded from validated FIELD data)
   const nearGoalLine = Math.abs(Math.abs(ball.x) - FIELD.goalLineX) < 0.35;
@@ -180,7 +215,10 @@ function stepFlightLegacy(ball: BallState, dt: number, rng: () => number, res: B
  * the ground and not moving vertically means rolling, and the shared step's
  * rolling branch then applies the identical decay.
  */
-function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: BallStepResult): void {
+function stepFlightShared(
+  ball: BallState, dt: number, rng: () => number, res: BallStepResult,
+  params: Readonly<SportsBallParams> = activeBallParams(),
+): void {
   const rolling = ball.y <= BALL_RADIUS + 0.02 && Math.abs(ball.vy) < 0.3;
   const state: SportsBallState = {
     x: Math.fround(ball.x),
@@ -191,19 +229,19 @@ function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: B
     vz: Math.fround(ball.vz),
     spin: Math.fround(ball.spin),
     inFlight: !rolling,
-    // #694: the shipped profile is a sphere, so the oval rules never fire and
-    // this is identically zero. Switching `AUSSIE_BALL_PARAMS` to the oval
-    // profile means carrying the tumble on `BallState` instead of starting it
-    // from zero every step - `sharedBallVectors.spec.ts` pins the shipped ball
-    // as a sphere so that switch cannot be made by accident.
-    tumble: 0,
+    // #694: the orientation is state, so it goes into the step and comes back out.
+    // The shared model advances it only for an oval ball (`axisRatio > 1`), which
+    // is why the shipped sphere profile leaves it untouched - but restarting it
+    // from zero every step, as this used to, would restart the oval's drag area
+    // and its peel every frame the moment the profile changed.
+    tumble: Math.fround(ball.tumble),
   };
   // The model never draws randomness itself; the match RNG supplies the sample.
   // Sampled only when bounce variation is switched on, which is the convention
   // Gaelic uses, so a parameter set with deterministic bounces consumes no
   // randomness at all and replays identically from the same seed.
-  const rng01 = AUSSIE_BALL_PARAMS.bounceVariation > 0 ? rng() : 0.5;
-  const result = sportsBallStep(state, AUSSIE_BALL_PARAMS, 0, Math.fround(dt), rng01);
+  const rng01 = params.bounceVariation > 0 ? rng() : 0.5;
+  const result = sportsBallStep(state, params, 0, Math.fround(dt), rng01);
   ball.x = state.x;
   ball.y = state.y;
   ball.z = state.z;
@@ -211,6 +249,7 @@ function stepFlightShared(ball: BallState, dt: number, rng: () => number, res: B
   ball.vy = state.vy;
   ball.vz = state.vz;
   ball.spin = state.spin;
+  ball.tumble = state.tumble;
   // A bounce ends the flight, exactly as the legacy flag did: the rules engine
   // clears kickDistance and stops allowing a mark.
   if (result.bounced) res.bounced = true;
@@ -230,8 +269,16 @@ export function launchKick(
 ): void {
   const dist = 8 + power * 52; // 8..60 metres target
   const noise = (1 - accuracy) * 0.16;
-  const ang = Math.atan2(dirZ, dirX) + (rng() - 0.5) * noise * 2;
-  const loft = 0.22 + power * 0.32 + (rng() - 0.5) * noise;
+  let angleNoise = (rng() - 0.5) * noise * 2;
+  const loftNoise = (rng() - 0.5) * noise;
+  let spin = (rng() - 0.5) * 1.2;
+  // A kick aimed to -z is the reflection of the same kick aimed to +z.
+  if (dirZ < 0) {
+    angleNoise = -angleNoise;
+    spin = -spin;
+  }
+  const ang = Math.atan2(dirZ, dirX) + angleNoise;
+  const loft = 0.22 + power * 0.32 + loftNoise;
   // projectile range solve v = sqrt(g·R / sin(2θ)), with 15% headroom for drag
   const speed = Math.sqrt((dist * GRAVITY) / Math.max(0.35, Math.sin(2 * loft))) * 1.15;
   ball.mode = 'loose';
@@ -242,7 +289,7 @@ export function launchKick(
   ball.vx = Math.cos(ang) * speed * Math.cos(loft);
   ball.vz = Math.sin(ang) * speed * Math.cos(loft);
   ball.vy = speed * Math.sin(loft);
-  ball.spin = (rng() - 0.5) * 1.2;
+  ball.spin = spin;
 }
 
 /** Handball: lower, shorter, faster release. */
@@ -258,7 +305,9 @@ export function launchHandball(
 ): void {
   const dist = 4 + power * 16;
   const speed = 7 + power * 15;
-  const ang = Math.atan2(dirZ, dirX) + (rng() - 0.5) * 0.12;
+  let angleNoise = (rng() - 0.5) * 0.12;
+  if (dirZ < 0) angleNoise = -angleNoise;
+  const ang = Math.atan2(dirZ, dirX) + angleNoise;
   ball.mode = 'loose';
   ball.holderId = null;
   ball.x = fromX;

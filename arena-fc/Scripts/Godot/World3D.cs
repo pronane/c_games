@@ -517,12 +517,16 @@ public partial class Stadium : Node3D
 
 public static class BallFactory
 {
+    /// <summary>Drawn radius of the ball (m): the physics ball's.</summary>
+    public const float VisualRadius = Mx.BallRadius;
     public static MeshInstance3D Create()
     {
         // Visual size 1.6x physics radius for TV-camera visibility.
-        // Physics uses Mx.BallRadius (0.11m); visual is larger so players can see it.
-        float visualRadius = Mx.BallRadius * 1.6f;
-        var mesh = new SphereMesh { Radius = visualRadius, Height = visualRadius * 2f, RadialSegments = 24, Rings = 16 };
+        // #758 (owner, 13 Dec: "the ball doesn't look right"): drawn at its real size, as eFootball and FC do -
+        // 1.6x it was a beach ball beside the boots, and sank 7 cm into the grass (the physics ball's centre is
+        // 0.11 m up).  The ball ring and nameplate keep it easy to find.
+        float visualRadius = VisualRadius;
+        var mesh = new SphereMesh { Radius = visualRadius, Height = visualRadius * 2f, RadialSegments = 32, Rings = 20 };
         var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/ball.gdshader") };
         return new MeshInstance3D
         {
@@ -589,7 +593,7 @@ public static class RigAnimator
     {
         if (rig.Skeleton == null) return;
         // Sprite Forge soccer player: clips drive the bones, not the gait curve.
-        if (rig.Soccer != null) { rig.Soccer.Update(p, dt); return; }
+        if (rig.Soccer != null) { rig.Soccer.BallPos = ballPos; rig.Soccer.Update(p, dt); return; }
         float speed = Mx.Flat(p.Vel).Length();
         // Close control has visible quick feet even when the player is standing.
         if (p.Dribbling) speed = MathF.Max(speed, 2.4f);

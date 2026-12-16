@@ -164,3 +164,44 @@ void gaa_formation_position(int player_index, float *out_x, float *out_z)
     if (out_x) *out_x = fx[player_index];
     if (out_z) *out_z = fz[player_index];
 }
+
+void gaa_team_formation(int team, int player_index, float *out_x, float *out_z)
+{
+    float fx, fz;
+    gaa_formation_position(player_index, &fx, &fz);
+    if (out_x) *out_x = team == 0 ? fx : GAA_PITCH_LENGTH - fx;
+    if (out_z) *out_z = team == 0 ? fz : GAA_PITCH_WIDTH - fz;
+}
+
+float gaa_attack_dir(int attacking_team)
+{
+    return attacking_team == 0 ? 1.0f : -1.0f;
+}
+
+float gaa_lateral_offset(int team, float dz_team0)
+{
+    return team == 0 ? dz_team0 : -dz_team0;
+}
+
+float gaa_pick_sideline(float space_low, float z_low, float space_high, float z_high,
+                        float ref_z, int team)
+{
+    const float eps = 0.05f;
+    float dl, dh;
+    if (space_low > space_high + eps) return z_low;
+    if (space_high > space_low + eps) return z_high;
+    dl = fabsf(z_low - ref_z);
+    dh = fabsf(z_high - ref_z);
+    if (dl + eps < dh) return z_low;
+    if (dh + eps < dl) return z_high;
+    /* Centred tie. Attack-left: team 0 faces +x, so left is +z. */
+    return team == 0 ? z_high : z_low;
+}
+
+float gaa_open_wing_bias(float space_low, float space_high, float metres)
+{
+    const float eps = 0.05f;
+    if (space_low > space_high + eps) return -metres;
+    if (space_high > space_low + eps) return metres;
+    return 0.0f;
+}

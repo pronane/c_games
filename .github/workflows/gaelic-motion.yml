@@ -29,6 +29,7 @@ jobs:
         run: make -C Gaelic_Football_3d test
       - name: Actual model bake, reload, actions and search-cost probe
         run: |
+          set -o pipefail
           make -C Gaelic_Football_3d test-motion-model | tee "$RUNNER_TEMP/gaelic-model.log"
           while IFS= read -r line; do
             echo "::notice title=Kick lifecycle::$line"

@@ -1,0 +1,72 @@
+{
+ "issue": 385,
+ "model": "Data/models/lmm_v2.bin",
+ "replaces": "Data/models/lmm_v1.bin (git history)",
+ "training": {
+  "frames": 22659,
+  "clips": 508,
+  "iters": 60000,
+  "device": "cuda (RunPod RTX A4000, 12 Dec 2026)",
+  "decompressor_rot_err_deg": {
+   "mean": 0.5871637463569641,
+   "p95": 1.9272072315216064,
+   "max": 38.079288482666016
+  },
+  "decompressor_pos_err_cm": {
+   "mean": 0.531724750995636,
+   "p95": 1.2830820083618164
+  },
+  "stepper_drift_cm_20f": {
+   "mean": 4.720294952392578,
+   "p95": 11.287093162536621
+  },
+  "stepper_drift_cm_60f": {
+   "mean": 6.05157470703125,
+   "p95": 13.946266174316406
+  },
+  "projector_exact": {
+   "same_row_pct": 94.65996026992798,
+   "extra_cost_mean": 0.36531558632850647
+  },
+  "projector_noisy": {
+   "same_row_pct": 32.719892263412476,
+   "extra_cost_mean": -0.04114198312163353
+  },
+  "weights_bytes": 2658719,
+  "database_bytes": 12507768
+ },
+ "ab_vs_database": {
+  "database": {
+   "foot_slide_cm_s_mean": 315.0557608190399,
+   "foot_slide_cm_s_p90": 855.9980912722448,
+   "pose_pop_cm_p99": 46.70604890072629,
+   "speed_tracking_err_mps": 1.5552386982061783,
+   "jumps_per_s": 2.0770833333333334
+  },
+  "lmm_v2": {
+   "foot_slide_cm_s_mean": 233.31111827824057,
+   "foot_slide_cm_s_p90": 678.5917611528687,
+   "pose_pop_cm_p99": 15.366307434271459,
+   "speed_tracking_err_mps": 1.106729477479982,
+   "jumps_per_s": 7.175694444444445
+  },
+  "lmm_v1": {
+   "foot_slide_cm_s_mean": 245.43029893869334,
+   "foot_slide_cm_s_p90": 692.4918510290693,
+   "pose_pop_cm_p99": 15.864050524836408,
+   "speed_tracking_err_mps": 1.0979295555784765,
+   "jumps_per_s": 7.038194444444445
+  },
+  "memory_bytes": {
+   "database": 12507768,
+   "lmm": 2658719
+  },
+  "setup": {
+   "seeds": 24,
+   "seconds": 60,
+   "query_every_s": 0.1,
+   "smoothing_half_life_s": 0.1
+  }
+ },
+ "verdict": "v2 beats v1 on foot slide (-4.9% mean, -2.0% p90) and pose pops (-3.1% p99); speed tracking +0.8% and jumps +2.0% (both within noise); trained on 31% more frames incl. 55 more CMU moves (turns, stops, veers)"
+}

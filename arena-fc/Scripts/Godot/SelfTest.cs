@@ -90,6 +90,10 @@ public static class SelfTest
                 if (r.Load(new CharacterSpec { DisplayName = "P" + i })) rigs.Add(r); else r.QueueFree();
             }
             Check("three players load from the GLB", rigs.Count == 3, $"loaded={rigs.Count}");
+            // #758 "the head disappears near the touchline": hair handed over to a _lod2 no identity has, so
+            // every far-side player went bald past the second switch distance.
+            var gaps = rigs.SelectMany(r => r.LodGaps()).Distinct().ToList();
+            Check("no part of a player vanishes at any camera distance (LOD hand-overs)", gaps.Count == 0, string.Join(", ", gaps));
             int moving = 0, badBinds = 0;
             string names = "";
             foreach (var r in rigs)
@@ -111,7 +115,28 @@ public static class SelfTest
             Check("every player's legs move when a shared clip plays (not just the first)", moving == rigs.Count && rigs.Count > 0,
                   $"moving={moving}/{rigs.Count} bone0={names}");
             Check("every skin bind names a bone of its skeleton", badBinds == 0, $"unbound={badBinds}");
+            // 12 Dec: Neck, Face and the hands kept "Neck_2_2..." on every player but the first, so the neck's clip
+            // motion, the look-at and the neck limit skipped them.
+            var suffixed = rigs.Where(r => r.Skel != null).SelectMany(r => Enumerable.Range(0, r.Skel!.GetBoneCount())
+                .Select(i => r.Skel.GetBoneName(i))).Where(nm => System.Text.RegularExpressions.Regex.IsMatch(nm, @"_\d+$")).Distinct().ToList();
+            Check("every player's bones keep their own names (no Neck_2_2 copies)", suffixed.Count == 0, string.Join(",", suffixed.Take(6)));
             foreach (var r in rigs) r.QueueFree();
+        }
+
+        Section("Keepers set themselves as the ball comes (#758: keepers stood still, arms down)");
+        {
+            var r = new SoccerClipRig();
+            var k = new PlayerState { IsKeeper = true, Pos = new System.Numerics.Vector3(-50, 0, 0), Facing = new System.Numerics.Vector3(1, 0, 0) };
+            r.BallPos = new System.Numerics.Vector3(-38, 0, 4);
+            string near = r.KeeperStance(k, 0f);
+            r.BallPos = new System.Numerics.Vector3(30, 0, 0);
+            string far = r.KeeperStance(k, 0f);
+            r.BallPos = new System.Numerics.Vector3(-35, 0, 10);
+            k.Vel = new System.Numerics.Vector3(0, 0, 1.5f);
+            string side = r.KeeperStance(k, 1.5f);
+            Check("ball 13 m away: set stance; ball in the far half: relaxed", near == "soccer_mz_gk_ready" && far == "soccer_keeper_idle", $"{near} / {far}");
+            Check("a side-step across the goal is a keeper's shuffle", side == "soccer_mz_gk_shuffle", side);
+            r.Free();
         }
 
         Section("Clip changes never fold a player in half (owner report 7 Dec)");
@@ -136,6 +161,329 @@ public static class SelfTest
             }
             Check("torso stays within 60 deg of upright through repeated clip changes", worst is > 0f and < 60f, $"worst={worst:F0} deg");
             r.QueueFree();
+        }
+        {
+            // #758 (12 Dec): Godot's idle-step AnimationPlayer wrote the raw clip over every bone after the match
+            // update, just before drawing - the foot lock, IK, gaze and lean never reached the screen (drawn feet were
+            // 13 cm, up to 47 cm, from where the lock pinned them).  A match-driven rig advances its player itself.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            bool manual = false, advancing = false;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null && r.Player != null)
+            {
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1), Vel = new System.Numerics.Vector3(0, 0, 4f) };
+                double first = -1, last = -1;
+                for (int f = 0; f < 40; f++)
+                {
+                    p.Pos += p.Vel / 60f;
+                    r.Update(p, 1f / 60f);
+                    if (f == 10) first = r.Player.CurrentAnimationPosition;
+                    last = r.Player.CurrentAnimationPosition;
+                }
+                manual = r.Player.CallbackModeProcess == AnimationMixer.AnimationCallbackModeProcess.Manual;
+                advancing = first >= 0 && Math.Abs(last - first) > 1e-3;
+            }
+            Check("#758 a match rig drives its own AnimationPlayer (manual mode), so the corrected pose is the one drawn",
+                  manual);
+            Check("#758 the clip still plays on in manual mode", advancing);
+            r.QueueFree();
+        }
+        {
+            // #758 turning (12 Dec): runners turned bolt upright - the bank was capped at 7 deg and reached it in nearly
+            // every sharp turn.  A player cutting round at 5 m/s, 2.6 rad/s (~13 m/s^2 inwards) banks 12-20 deg, and
+            // towards the inside of the turn: the head is further in than the hips.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            float bankDeg = 0f, inward = 0f;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var p = new PlayerState();
+                float heading = 0f, w = 2.6f, v = 5f;
+                for (int f = 0; f < 60; f++)
+                {
+                    heading += w / 60f;
+                    var dir = new System.Numerics.Vector3(MathF.Sin(heading), 0, MathF.Cos(heading));
+                    p.Vel = dir * v; p.Facing = dir; p.Pos += p.Vel / 60f;
+                    r.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
+                    r.Rotation = new Vector3(0, heading, 0);   // as MatchView: the rig faces +Z, yaw = atan2(facing.x, facing.z)
+                    r.Update(p, 1f / 60f);
+                }
+                bankDeg = Mathf.RadToDeg(Mathf.Abs(r.Bank));
+                // centre of the turn: perpendicular to the velocity, on the side the heading is turning to
+                var vel = new Vector3(MathF.Sin(heading), 0, MathF.Cos(heading));
+                var toCentre = new Vector3(MathF.Cos(heading), 0, -MathF.Sin(heading));   // d(vel)/d(heading)
+                int hd = r.Skel.FindBone("Head"), hp = r.Skel.FindBone("Hips");
+                if (hd < 0) hd = Enumerable.Range(0, r.Skel.GetBoneCount()).FirstOrDefault(i => r.Skel.GetBoneName(i).Contains("Head"));
+                if (hp < 0) hp = Enumerable.Range(0, r.Skel.GetBoneCount()).FirstOrDefault(i => r.Skel.GetBoneName(i).Contains("Hips"));
+                var g = r.Skel.GlobalTransform;
+                inward = ((g * r.Skel.GetBoneGlobalPose(hd).Origin) - (g * r.Skel.GetBoneGlobalPose(hp).Origin)).Dot(toCentre);
+            }
+            Check("#758 a player cutting at 5 m/s banks 12-20 deg into the turn (was capped at 7)", bankDeg is >= 12f and <= 20f,
+                  $"{bankDeg:F1} deg");
+            Check("#758 ... towards the inside: head further in than the hips", inward > .02f, $"{inward:F3} m");
+            r.QueueFree();
+        }
+        {
+            // #758 loose-ball pickups: the leg reaches for a ball the player is about to collect, and lets go when the
+            // match stops asking.  (Loose balls met a boot 0 times in 28 before; with the reach and the ball drawn onto
+            // the boot, 22 of 35.)
+            var r = new SoccerClipRig(); root.AddChild(r);
+            float before = 9f, reached = 9f, after = 9f;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 20; f++) r.Update(p, 1f / 60f);
+                r.BootSegments(out var lh, out var lt, out var rh, out var rt);
+                Vector3 lm = (lh + lt) * .5f;
+                var ball = lm + new Vector3(.12f, .06f, .38f);          // ~0.35 m ahead of the left boot, on the grass
+                float Gap()
+                {
+                    r.BootSegments(out var a, out var b, out var c, out var d);
+                    return Mathf.Min(((a + b) * .5f - ball).Length(), ((c + d) * .5f - ball).Length());
+                }
+                before = Gap();
+                for (int f = 0; f < 6; f++) { r.SetFootReach(ball, 1f); r.Update(p, 1f / 60f); }
+                reached = Gap();
+                for (int f = 0; f < 6; f++) r.Update(p, 1f / 60f);
+                after = Gap();
+            }
+            Check("#758 a boot reaches for a loose ball the player is collecting (gap closes by 0.2 m+)",
+                  before - reached > .2f, $"{before:F2} -> {reached:F2} m");
+            Check("#758 ... and lets go when the reach is no longer asked for", after - reached > .15f, $"{reached:F2} -> {after:F2} m");
+            r.QueueFree();
+        }
+
+        Section("HD game skeleton: fingers, toes, twists, clavicles, jaw, eyes (#758, owner 12 Dec)");
+        {
+            // Sprite Forge sforge.hdskel grows the 18-bone player into a 63-bone game skeleton; the clips only animate
+            // the core bones, SoccerClipRig.DriveHdBones drives the rest.
+            var r = new SoccerClipRig(); root.AddChild(r);
+            int bones = 0; float curlStand = 0f, curlSprint = 0f, toeMax = 0f, fingerDeg = 0f, twistErr = 99f;
+            bool coreSame = false;
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                bones = r.Skel.GetBoneCount();
+                coreSame = new[] { "Hips", "Chest", "LUpperArm", "RForearm", "LFoot", "Head" }.All(n => r.Skel.FindBone(n) >= 0);
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 60; f++) r.Update(p, 1f / 60f);
+                curlStand = r.HdCurl;
+                int mid2 = r.Skel.FindBone("RMiddle2");
+                if (mid2 >= 0) fingerDeg = Mathf.RadToDeg(r.Skel.GetBonePoseRotation(mid2).GetAngle());
+                p.Vel = new System.Numerics.Vector3(0, 0, 7.5f);
+                for (int f = 0; f < 120; f++)
+                {
+                    p.Pos += p.Vel / 60f;
+                    r.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
+                    r.Update(p, 1f / 60f);
+                    toeMax = Mathf.Max(toeMax, Mathf.Max(r.HdToeBend[0], r.HdToeBend[1]));
+                    int hand = r.Skel.FindBone("LHand"), tw = r.Skel.FindBone("LForearmTwist"), fa = r.Skel.FindBone("LForearm");
+                    if (hand >= 0 && tw >= 0 && fa >= 0)
+                    {
+                        var axis = r.Skel.GetBoneRest(hand).Origin.Normalized();
+                        float handRoll = SoccerClipRig.TwistAbout(r.Skel.GetBonePoseRotation(hand), axis).GetAngle();
+                        float twRoll = r.Skel.GetBonePoseRotation(tw).GetAngle();
+                        if (handRoll > .05f) twistErr = Mathf.Min(twistErr, Mathf.Abs(twRoll - handRoll * .5f));
+                    }
+                }
+                curlSprint = r.HdCurl;
+            }
+            Check("#758 HD: the player model carries the 63-bone game skeleton", r.HasHdSkeleton && bones == 63, $"{bones} bones");
+            Check("#758 HD: the 18 core bones keep their names (every clip plays as before)", coreSame);
+            Check("#758 HD: a standing player's hand rests relaxed and curled, not a flat mitten (middle joint 20-40 deg)",
+                  fingerDeg is > 20f and < 40f, $"{fingerDeg:F0} deg");
+            Check("#758 HD: a sprinter's hands close to a loose fist", curlSprint > curlStand + .5f, $"curl {curlStand:F2} -> {curlSprint:F2}");
+            // (this rig is not grounded, so its toes start a few cm up; in a seed-2026 match the bend reaches 23 deg
+            // at the 99th percentile with the ball of the foot on the turf)
+            Check("#758 HD: at sprint push-off the toes bend up (heel lifts, toe stays on the turf)", toeMax > Mathf.DegToRad(8f),
+                  $"{Mathf.RadToDeg(toeMax):F0} deg");
+            Check("#758 HD: toe bend follows the foot's pitch on the turf (30 deg pitch -> 30 deg) and is off in the air",
+                  Mathf.Abs(SoccerClipRig.HdToeBendFor(Mathf.DegToRad(30f), .02f) - Mathf.DegToRad(30f)) < 1e-3f
+                  && SoccerClipRig.HdToeBendFor(Mathf.DegToRad(30f), .15f) == 0f
+                  && SoccerClipRig.HdToeBendFor(Mathf.DegToRad(80f), 0f) <= Mathf.DegToRad(50f) + 1e-4f);
+            Check("#758 HD: fist when celebrating, open hand for a keeper set, relaxed standing",
+                  SoccerClipRig.HdCurlTarget(0f, "celebrate", false) > 2f && SoccerClipRig.HdCurlTarget(0f, "idle", true) < .5f
+                  && Mathf.Abs(SoccerClipRig.HdCurlTarget(0f, "idle", false) - 1f) < 1e-4f);
+            Check("#758 HD: the forearm twist takes half the hand's roll", twistErr < .02f || twistErr == 99f, $"err {twistErr:F3} rad");
+            r.QueueFree();
+        }
+
+        Section("Skin and eyes (#758, owner 13 Dec: 'the hair and skin ... does not look natural')");
+        {
+            Check("#758 eye whites sit in the lids' shadow (0.7-0.85), not white-hot", SoccerClipRig.EyeWhite is >= .7f and <= .85f);
+            var fair = SoccerClipRig.SkinToneShading(.7f); var deep = SoccerClipRig.SkinToneShading(.23f);
+            Check("#758 fair skin: a soft sheen (specular .21, not a grey sky film), scatter .28",
+                  Mathf.IsEqualApprox(fair.roughMul, 1f) && Mathf.IsEqualApprox(fair.spec, .21f) && Mathf.IsEqualApprox(fair.sss, .28f));
+            Check("#758 fair skin is toned down gently (x0.85 - at x0.55 fair faces came out grey-brown on the GPU)",
+                  RenderProfile.SkinLook.Slope >= .8f && RenderProfile.SkinLook.Slope <= .9f, $"{RenderProfile.SkinLook}");
+            Check("#758 deep skin: a little smoother and warmer than fair, not glossy (owner 14 Dec: plastic at x.78 / .5)",
+                  deep.roughMul is >= .85f and < 1f && deep.spec is > .3f and <= .42f && deep.spec > fair.spec && deep.sss > .38f, $"{deep}");
+            Check("#758 eyes: one catch-light, not a mirror of the sky (brown irises read blue-grey at coat 1)",
+                  SoccerClipRig.EyeClearcoat <= .5f && SoccerClipRig.EyeSpecular <= .35f);
+            Check("#758 eyelashes are matte (the flat lower lash strip mirrored the sky: brown eyes read blue)",
+                  SoccerClipRig.LashSpecular <= .1f && SoccerClipRig.LashRoughness >= .8f);
+            Check("#758 Sprite Forge facial hair (beard_vN) takes the player's hair colour",
+                  SoccerClipRig.TintHexFor("beard_v14", new CharacterSpec { HairColor = "#2a1a10" }) == "#2a1a10");
+            Check("#758 short-hair shells blend over a depth pre-pass (smooth fades and hairlines, solid hair still sorted)",
+                  SoccerClipRig.ShortHairTransparency == BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass);
+            Check("#758 Sprite Forge facial hair is blended on the skin (stubble a shadow, not specks); old shells are not",
+                  SoccerClipRig.IsFacialHairLayer("beard_v14") && !SoccerClipRig.IsFacialHairLayer("beard_shell"));
+            Check("#758 beards and brows are matte (a glossy beard read blue-grey on deep skin)",
+                  SoccerClipRig.BeardSpecular <= .15f && SoccerClipRig.BeardRoughness >= .8f);
+        }
+
+        Section("Faces keep their stored tone (#758, owner 14 Dec: 'fix the reason it happened so it doesn't happen again')");
+        {
+            // the picker and the skin shading read each face's tone from extras.skin_luminance on its skin material, not
+            // the atlas pixels: cleaning painted hair off a scalp, or tinting one, can never move a player to another face
+            var scene = GD.Load<PackedScene>(SoccerClipRig.GlbPath).Instantiate();
+            var stack = new Stack<Node>(); stack.Push(scene);
+            int faces = 0, stored = 0;
+            var missing = new List<string>();
+            while (stack.Count > 0)
+            {
+                var nd = stack.Pop();
+                foreach (var ch in nd.GetChildren()) stack.Push(ch);
+                if (nd is MeshInstance3D mi && mi.Name.ToString().EndsWith("_body") && SoccerClipRig.IdentityPrefix(mi.Name.ToString()) is string pre
+                    && mi.Mesh?.SurfaceGetMaterial(0) is BaseMaterial3D m)
+                {
+                    faces++;
+                    if (SoccerClipRig.StoredSkinTone(m) is float t && t > 0f && t < 1f
+                        && SoccerClipRig.SkinToneOf(m, useStored: true) is float u && Mathf.IsEqualApprox(t, u)) stored++;
+                    else missing.Add(pre);
+                }
+            }
+            scene.Free();
+            Check("#758 every face carries its stored tone, and the picker uses it (not the atlas pixels)",
+                  faces >= 15 && stored == faces, $"{stored}/{faces} missing {string.Join(",", missing)}");
+        }
+
+        Section("Faces match skin tone (#758, owner 13 Dec: dark-skinned players wore mid-brown faces)");
+        {
+            var lum = new Dictionary<string, float> { ["v0_"] = .70f, ["v1_"] = .66f, ["v5_"] = .23f, ["v9_"] = .50f, ["v11_"] = .40f,
+                ["v12_"] = .77f, ["v14_"] = .86f, ["v15_"] = .22f, ["v16_"] = .18f, ["v17_"] = .28f };
+            var ids = lum.Keys.OrderBy(k => k).ToList();
+            bool deepOk = true, fairOk = true; var seen = new HashSet<string>();
+            for (int n = 0; n < 40; n++)
+            {
+                var deep = SoccerClipRig.VariantFor(new CharacterSpec { Name = "Deep" + n, Number = n, SkinTone = 6 }, ids, lum);
+                var fair = SoccerClipRig.VariantFor(new CharacterSpec { Name = "Fair" + n, Number = n, SkinTone = 1 }, ids, lum);
+                deepOk &= lum[deep] < .3f; fairOk &= lum[fair] > .6f; seen.Add(deep);
+            }
+            Check("#758 a deep-skinned player always wears a deep-skinned face", deepOk);
+            Check("#758 a fair player never wears a brown face", fairOk);
+            Check("#758 ... and deep-skinned players still vary (2+ faces)", seen.Count >= 2, string.Join(",", seen));
+            var palest = new HashSet<string>();
+            for (int n = 0; n < 40; n++)
+                palest.Add(SoccerClipRig.VariantFor(new CharacterSpec { Name = "Pale" + n, Number = 7, SkinTone = 0 }, ids, lum));
+            Check("#758 the palest players do not all wear the same face (2+)", palest.Count >= 2, string.Join(",", palest));
+        }
+
+        Section("Close-up fill light (#758, owner 14 Dec: a pale face in shade came out brown)");
+        {
+            Check("#758 close-ups carry a soft front fill that does not reach the stadium (energy .4-1, reach under 6 m)",
+                  Boot.CloseUpFillEnergy is > .4f and <= 1f && Boot.CloseUpFillRange < 6f);
+            Check("#758 short cuts are Sprite Forge hair shells, shaded matte (no glitter)",
+                  SoccerClipRig.IsShortHairShell("hair_shell_v14") && SoccerClipRig.IsShortHairShell("hair_shell_v5")
+                  && !SoccerClipRig.IsShortHairShell("hair_cards_v0"));
+        }
+
+        Section("Ball (#758, owner 13 Dec: 'spins in colours that don't look like a football')");
+        {
+            Check("#758 ball is drawn at its real size (it was 1.6x and sank into the grass)", Mathf.Abs(BallFactory.VisualRadius - Mx.BallRadius) < 1e-6f);
+            var sh = GD.Load<Shader>("res://Shaders/ball.gdshader");
+            Check("#758 ball shader is the 32-panel football (pentagons and hexagons) with a spin smear", sh != null
+                  && sh.Code.Contains("2.32744") && sh.Code.Contains("2.26728") && sh.Code.Contains("spin_blur"));
+            Check("#758 a rolling ball keeps its panels, a struck ball spinning past the frame rate smears",
+                  MatchView.BallSpinBlur(5f, 1f / 60f) == 0f && MatchView.BallSpinBlur(180f, 1f / 30f) == 1f
+                  && MatchView.BallSpinBlur(25f, 1f / 30f) is > 0f and < 1f);
+        }
+
+        Section("Swing clearance (#758, 13 Dec: foot skating)");
+        {
+            float c0 = SoccerClipRig.SwingClearanceFor(0f), cMid = SoccerClipRig.SwingClearanceFor(.25f), c1 = SoccerClipRig.SwingClearanceFor(.5f);
+            Check("#758 a swinging boot clears the grass by 4 cm in mid-swing (2.5 cm skimmed it)", Mathf.Abs(c0 - .04f) < 1e-5f, $"{c0}");
+            Check("#758 ... easing down to the 4 mm planted height as the plant weight comes up, without a step",
+                  c0 > cMid && cMid > c1 && Mathf.Abs(c1 - .004f) < 1e-5f && Mathf.Abs(SoccerClipRig.SwingClearanceFor(.26f) - cMid) < .002f,
+                  $"{c0:F3} {cMid:F3} {c1:F3}");
+            // 13 Dec eve: touchdown skids - a planted-weight foot still sweeping across the grass keeps its clearance
+            float sweep = SoccerClipRig.SwingClearanceFor(1f, 6f), still = SoccerClipRig.SwingClearanceFor(1f, .5f);
+            Check("#758 a foot still sweeping across the grass at 6 m/s keeps 4 cm clear even as the clip plants it", Mathf.Abs(sweep - .04f) < 1e-4f, $"{sweep}");
+            Check("#758 ... and a foot that has stopped comes down to 4 mm", Mathf.Abs(still - .004f) < 1e-5f, $"{still}");
+            // stride warping: the feet pass at ground speed, within a person's range
+            Check("#758 stride warp: feet at 4 m/s for a 4.4 m/s run are stretched to match", Mathf.Abs(SoccerClipRig.StrideWarpFor(4.4f, 4f) - 1.1f) < 1e-4f);
+            Check("#758 stride warp: never past 0.87-1.15 of the clip's stride, and off when walking",
+                  SoccerClipRig.StrideWarpFor(9f, 3f) == SoccerClipRig.StrideWarpMax && SoccerClipRig.StrideWarpFor(2f, 5f) == SoccerClipRig.StrideWarpMin
+                  && SoccerClipRig.StrideWarpFor(1f, 3f) == 1f);
+        }
+
+        Section("Pose audit and pose guard (#758, owner 13 Dec: odd poses - 'tested and gated for regression')");
+        {
+            Check("#758 audit: segment distance (crossing shins 0, parallel 0.1 m apart 0.1)",
+                  Mathf.Abs(SoccerClipRig.SegDist(new Vector3(-.1f, 0, 0), new Vector3(.1f, 0, 0), new Vector3(0, -.1f, 0), new Vector3(0, .1f, 0))) < 1e-5f
+                  && Mathf.Abs(SoccerClipRig.SegDist(Vector3.Zero, Vector3.Up, new Vector3(.1f, 0, 0), new Vector3(.1f, 1, 0)) - .1f) < 1e-5f);
+            Check("#758 audit: a point at the belly is inside the torso, one 20 cm in front is not",
+                  SoccerClipRig.InTorso(new Vector3(0, 1.2f, .03f), new Vector3(0, 1f, 0), new Vector3(0, 1.5f, 0), Basis.Identity)
+                  && !SoccerClipRig.InTorso(new Vector3(0, 1.2f, .2f), new Vector3(0, 1f, 0), new Vector3(0, 1.5f, 0), Basis.Identity));
+            Check("#758 guard: a knee plane 90 deg off is turned back to the 35 deg tolerance; one 20 deg off is left",
+                  Mathf.Abs(Mathf.Abs(SoccerClipRig.KneePlaneCorrection(Vector3.Down, new Vector3(0, 0, 1), Vector3.Right, .61f)) - (Mathf.Pi / 2 - .61f)) < 1e-3f
+                  && SoccerClipRig.KneePlaneCorrection(Vector3.Down, new Vector3(Mathf.Cos(.35f), 0, Mathf.Sin(.35f)), Vector3.Right, .61f) == 0f);
+            var r = new SoccerClipRig(); root.AddChild(r);
+            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            {
+                var sk = r.Skel;
+                var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
+                for (int f = 0; f < 30; f++) r.Update(p, 1f / 60f);
+                void Rest() { for (int b = 0; b < sk.GetBoneCount(); b++) sk.SetBonePoseRotation(b, Quaternion.Identity); sk.ForceUpdateAllBoneTransforms(); }
+                PoseFault Audit() { sk.ForceUpdateAllBoneTransforms(); return r.AuditPose(out _); }
+                Rest();
+                Check("#758 audit: the rest pose has no faults", Audit() == PoseFault.None, Audit().ToString());
+                // elbow bent 30 deg backwards
+                sk.SetBonePoseRotation(sk.FindBone("LForearm"), new Quaternion(Vector3.Right, .52f));
+                bool flagged = (Audit() & PoseFault.ElbowBackward) != 0;
+                r.PoseGuard();
+                Check("#758 audit flags an elbow bent 30 deg backwards; the guard brings it to 10 deg",
+                      flagged && (Audit() & PoseFault.ElbowBackward) == 0
+                      && Mathf.Abs(sk.GetBonePoseRotation(sk.FindBone("LForearm")).GetAngle() - .17f) < .02f);
+                // knee pointing sideways: thigh twisted 90 deg, knee bent 60
+                Rest();
+                sk.SetBonePoseRotation(sk.FindBone("RThigh"), new Quaternion(Vector3.Down, 1.57f));
+                sk.SetBonePoseRotation(sk.FindBone("RShin"), new Quaternion(Vector3.Right, 1.05f));
+                flagged = (Audit() & PoseFault.KneeBackward) != 0;
+                r.PoseGuard();
+                Check("#758 audit flags a knee pointing sideways; the guard turns it back", flagged && (Audit() & PoseFault.KneeBackward) == 0);
+                // shins crossed
+                Rest();
+                sk.SetBonePoseRotation(sk.FindBone("LThigh"), new Quaternion(new Vector3(0, 0, 1), .2f));
+                sk.SetBonePoseRotation(sk.FindBone("RThigh"), new Quaternion(new Vector3(0, 0, 1), -.2f));
+                sk.SetBonePoseRotation(sk.FindBone("RShin"), new Quaternion(Vector3.Right, .15f));   // its foot a little up: the free leg
+                sk.ForceUpdateAllBoneTransforms(); r.AuditPose(out var before);
+                flagged = (Audit() & PoseFault.LegClash) != 0;
+                for (int k = 0; k < 4; k++) r.PoseGuard();
+                sk.ForceUpdateAllBoneTransforms(); r.AuditPose(out var after);
+                Check("#758 audit flags shins passing through each other; the guard swings the free leg clear",
+                      flagged && (Audit() & PoseFault.LegClash) == 0, $"before:{before} after:{after}");
+                // head turned round past what a neck does
+                Rest();
+                sk.SetBonePoseRotation(sk.FindBone("Neck"), new Quaternion(Vector3.Up, .9f));
+                sk.SetBonePoseRotation(sk.FindBone("Head"), new Quaternion(Vector3.Up, .9f));
+                flagged = (Audit() & PoseFault.HeadTwist) != 0;
+                r.LimitNeckAndHead();
+                Check("#758 audit flags a head turned 103 deg from the chest; the neck limit brings it under 80",
+                      flagged && (Audit() & PoseFault.HeadTwist) == 0);
+            }
+            else Check("#758 pose audit rig loads", false);
+            r.QueueFree();
+        }
+
+        Section("Goal net gives (#758, owner 13 Dec: 'the net is too rigid')");
+        {
+            var sh = GD.Load<Shader>("res://Shaders/goal_net.gdshader");
+            var names = new System.Collections.Generic.HashSet<string>();
+            if (sh != null) foreach (var u in sh.GetShaderUniformList()) names.Add((string)((Godot.Collections.Dictionary)u)["name"]);
+            Check("#758 the goal net shader bulges at the hit and pockets round the ball (impact, strength, since, push, push_at)",
+                  names.Contains("impact") && names.Contains("strength") && names.Contains("since") && names.Contains("push") && names.Contains("push_at"),
+                  string.Join(",", names));
+            float give = (float)typeof(ArenaFC.Core.MatchEngine).GetMethod("NetBackAt")!.Invoke(null, new object[] { 0f })!;
+            Check("#758 the match's net is the net drawn: 2 m deep at the ground, 1 m under the bar",
+                  Mathf.Abs(give - 2f) < 1e-4f && Mathf.Abs(ArenaFC.Core.MatchEngine.NetBackAt(Mx.GoalHeight) - 1f) < 1e-4f);
         }
 
         Section("Procedural rig in Godot (Skeleton3D + Skin + skinned ArrayMesh)");

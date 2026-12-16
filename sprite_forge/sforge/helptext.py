@@ -800,8 +800,29 @@ Studio: the Game type dropdown lists the packs. The Build step says the manifest
 are part of the output.
 """)
 
+T("motion-sidecar", "Motion sidecar: stride/contact/grip data for games (#829)", r"""
+forge.py motion-sidecar <model.glb> analyses the shipped rig + clips and writes
+<model>.motion.json: per-clip stride length and cadence, foot-contact phases,
+per-action ball-contact frames with hand/foot bone names, a named finger/palm
+map, ball radius/clearance and the stride-limit curve. Games load it and stop
+hard-coding these constants; C fallbacks remain. The output is reproducible and
+records a content sha256.
+
+    python3 forge.py motion-sidecar Gaelic_Football_3d/assets/models/gaelic_player.glb
+    python3 forge.py motion-sidecar model.glb --grip model.grip --out model.motion.json
+    python3 forge.py motion-sidecar model.glb --check model.motion.json
+
+--check re-validates an existing sidecar against the GLB (schema, ranges, clip
+references, contact frames, finger completeness, content hash). See
+MOTION_SIDECAR_SCHEMA.md for every field.
+""")
+
 T("gaelic-fit", "Fit a mesh onto the Gaelic skeleton", r"""
 forge.py gaelic-fit takes a GLB or OBJ you already have (a T-pose or an A-pose, rigged or not) and
+fits it onto a sport profile's skeleton (#829): --profile gaelic | hurling | aussie selects the
+template, the QA clip set and the declared socket list (helmet, hurley grip, ball carry). The
+default is gaelic (the repo MakeHuman template). The fitted.sockets.json and manifest record
+where equipment attaches; skin-to-bone distance QA runs on the profile's idle/run/strike clips.
 skins it to the 52-joint Gaelic skeleton. The skeleton, inverse binds and all 32 clips stay the ones
 in Gaelic_Football_3d/assets/source/makehuman_template.glb, which match the shipped squad. The result
 is a scratch GLB. It is not copied onto assets/models, and the shipped player is not modified.
@@ -848,6 +869,49 @@ pose and stick to it. If you have several views, they must be the same generic c
 same pose: front, left side, right side, back, full body in frame, feet included. Export glTF
 binary (.glb) or OBJ, with UVs, Y-up if the exporter has the switch, under about 22000 triangles.
 Do not send the file back into assets/models. Full notes: tools/GAELIC_FIT.md.
+""")
+
+T("meshy", "Meshy pack ingest (hero, props, textures, motions)", r"""
+forge.py meshy ingest-pack installs a pack you already generated (it does not call Meshy and does not
+spend credits). The Studio Gaelic / Meshy tab has Ingest Meshy pack, and that button calls the same
+Python function, sforge.meshy_ingest.ingest_pack.
+
+    python3 forge.py meshy ingest-pack /path/to/meshy_pack
+    python3 forge.py help meshy
+
+PACK_DIR is the unpacked pack: MANIFEST.json at the top. The command refuses a pack whose licence is
+not LicenseRef-Owned-Meshy, and it refuses prompts that name a sponsor, a brand or a real crest
+(game_packs/meshy/textures_gaelic.json, the same check as forge.py meshy retexture).
+
+What it writes, all under sprite_forge/:
+  library_owned/src/meshy/hero_ref/gaelic/     T-pose hero reference and its PBR maps.
+                                               A detail bake source, not an in-game skinned body.
+  library_owned/src/meshy/props/<name>/        gloves, shin guards, hurling helmet, hurley, sliotar.
+                                               Hurley is rescaled to 0.9 m, sliotar to 70 mm.
+                                               Original and rescaled sizes are in provenance.json.
+  library_owned/src/meshy/textures_gaelic/     jersey, shorts, socks, boots, skin/v0.
+                                               Broadcast maps are 4096 px, laptop maps are 2048 px.
+                                               The 8K source sha256 stays in provenance.json.
+                                               Soccer maps in textures/ are not replaced.
+  game_packs/meshy/textures_gaelic.json        the prompt file the checker accepts.
+  motion_library_owned/src/meshy/gaelic/       the raw BVH files.
+  motion_library_owned/mz_gaelic_<move>.json   a clip only when check_motion passes.
+                                               Passing clips are added to game_packs/gaelic_full.json.
+                                               The core 36-move gaelic pack is left as it is.
+
+Texture corrections, from textures_gaelic.json:
+  shorts, socks    UVs were scaled up for Meshy. The inverse
+                   uv_atlas = uv / scale + offset puts the paint back on the Gaelic atlas.
+  jersey           base colour is desaturated to a grey detail map (a faint red line is removed)
+                   so a county tint can colour it.
+  skin             normal and roughness are kept. The head of the base colour is replaced, so
+                   painted face features are not used (below the neck, #725).
+  boots            the atlas UVs are a degenerate strip. The unwrapped mesh and its UVs are
+                   exported as textures_gaelic/boots/unwrapped.glb.
+
+A clip that fails check_motion is not wired. The BVH and a .check.json stay next to it, and the
+command prints the reason. --no-wire skips the prefer lists. --root writes into another copy.
+--previews chooses the QA image directory (jersey before/after, contact sheet, prop scales).
 """)
 
 T("python", "Is Python fast enough? (how the engine is built)", r"""
@@ -1089,7 +1153,8 @@ ALIASES = {"sheet": "sprite-sheet", "spritesheet": "sprite-sheet", "sprite_sheet
            "motions": "motion", "character-type": "motion", "character_type": "motion", "retarget-motion": "motion",
            "v115": "game", "pack": "game", "packs": "game", "shotlist": "game", "session": "game",
            "manifest": "game", "game_character": "game",
-           "gaelic-fit": "gaelic-fit", "gaelic_fit": "gaelic-fit"}
+           "gaelic-fit": "gaelic-fit", "gaelic_fit": "gaelic-fit",
+           "ingest-pack": "meshy", "ingest_pack": "meshy", "meshy-ingest": "meshy"}
 
 
 def render(topic=""):

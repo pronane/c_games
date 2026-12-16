@@ -1,0 +1,50 @@
+{
+  "asset": "gaelic_player.glb",
+  "size_mb": 19.99,
+  "nodes": 148,
+  "meshes": 62,
+  "materials": 26,
+  "images": 25,
+  "skins": 1,
+  "joints": 52,
+  "clips": 49,
+  "variants": ["v0","v1","v2","v3","v4","v5","v6","v7","v8"],
+  "pipeline": "aussies_rules_3d/tools/build_aaa_players.py --sport gaa (concept) + build_afl_lods.py LOD candidate (tools/out/gaelic_player.lod.glb, 30.53 MB, 142 LOD nodes, never overwrites shipped)",
+  "candidate": {
+    "file": "aussies_rules_3d/tools/out/gaelic_player.lod.glb",
+    "size_mb": 30.53,
+    "nodes": 290,
+    "meshes": 237,
+    "lod_nodes": 142,
+    "tris_base": 318539,
+    "tris_lod1": 150231,
+    "tris_lod2": 95920,
+    "build_time": "2026-12-13 15:33-15:39 (5m19s)",
+    "pipeline_detail": "inject_uv (11 prims) → skinlod.lod_parts 0.45/0.22 (socks 0.75/0.7) per v0..v8 → strip_untextured_uvs → bufferView.target 232 views → verify_lod_clips (52j/49c finite)"
+  },
+  "tool_versions": {
+    "sprite_forge": "9.0.0",
+    "skinlod": "11.38",
+    "python": "3.11.2",
+    "pillow": "13.0.0"
+  },
+  "sources": [
+    {
+      "component": "body_template",
+      "source": "Gaelic_Football_3d/assets/source/makehuman_template.glb",
+      "upstream": "MakeHuman 1.3.x (14517 verts, 26754 tris full)",
+      "license": "CC0 on exported mesh",
+      "redistribution": "yes"
+    },
+    {
+      "component": "skin/kit/hair/garments",
+      "source": "sprite_forge/library_owned/src/meshy/textures/ + sforge.lookmaps/tailor/haircards",
+      "upstream": "Same as afl_player.glb — GAA palette (short-sleeve jersey variant)",
+      "license": "CC0 + LicenseRef-Owned-Meshy + project-owned",
+      "redistribution": "yes"
+    }
+  ],
+  "provenance_verified": "2026-12-13",
+  "branch": "arena/137e2d3e-c-games at 9b0769fe",
+  "license_summary": "Shipped 19.99 MB LOD-free per pipeline contract (build_afl_lods.py NEVER overwrites shipped); candidate 30.5 MB stays in tools/out/. Fictional likenesses only."
+}

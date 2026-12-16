@@ -1,0 +1,95 @@
+{
+ "pack": "gaelic_645_netnew",
+ "mode": "swift",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "source_url": "https://www.meshy.ai (Text to Motion)"
+ },
+ "clips": [
+  {
+   "item": "motion_knee_slide_catch",
+   "issue": "#645",
+   "category": "motion",
+   "dir": "motions",
+   "clip_name": "mz_gaelic_knee_slide_catch",
+   "tasks": [
+    {
+     "step": "motion",
+     "tool": "meshy_text_to_motion",
+     "model": "swift (BVH)",
+     "task_id": "01a2669d-6ee6-70c9-ac4b-5b4a70b57cc2",
+     "params": {
+      "mode": "swift",
+      "duration": 3
+     },
+     "prompt": "A Gaelic football player running forward drops onto both knees and slides along the grass on the knees, upper body upright, both arms reaching forward to catch a low ball against the chest with both hands, holding it tight as the slide stops.",
+     "credits": 3,
+     "note": "prime mode was requested but Meshy returned 'mode prime is not available in your region; use mode swift' (no charge); swift used instead"
+    }
+   ],
+   "credits": 3,
+   "status": "succeeded",
+   "files": [
+    "/workspace/meshy_pack/motions/knee_slide_catch.bvh"
+   ]
+  },
+  {
+   "item": "motion_rise_from_slide",
+   "issue": "#645",
+   "category": "motion",
+   "dir": "motions",
+   "clip_name": "mz_gaelic_rise_from_slide",
+   "tasks": [
+    {
+     "step": "motion",
+     "tool": "meshy_text_to_motion",
+     "model": "swift (BVH)",
+     "task_id": "01a2669d-74d5-726e-91f7-fc341370c624",
+     "params": {
+      "mode": "swift",
+      "duration": 3
+     },
+     "prompt": "A Gaelic football player kneeling on both knees on the grass, holding the ball against the chest with both hands, plants the right foot forward and pushes up quickly to standing, then breaks into a jog forward still holding the ball at the chest.",
+     "credits": 3,
+     "note": "prime mode was requested but Meshy returned 'mode prime is not available in your region; use mode swift' (no charge); swift used instead"
+    }
+   ],
+   "credits": 3,
+   "status": "succeeded",
+   "files": [
+    "/workspace/meshy_pack/motions/rise_from_slide.bvh"
+   ]
+  },
+  {
+   "item": "motion_shoulder_barge",
+   "issue": "#645",
+   "category": "motion",
+   "dir": "motions",
+   "clip_name": "mz_gaelic_shoulder_barge",
+   "tasks": [
+    {
+     "step": "motion",
+     "tool": "meshy_text_to_motion",
+     "model": "swift (BVH)",
+     "task_id": "01a2669d-7c2c-779b-97c3-a1f56b03376e",
+     "params": {
+      "mode": "swift",
+      "duration": 2.5
+     },
+     "prompt": "A Gaelic football player jogging beside an opponent leans in and makes a fair side-on shoulder-to-shoulder charge: elbows tucked in, arms close to the body, drives the left shoulder into the opponent's shoulder with one foot on the ground, then regains balance and keeps running.",
+     "credits": 3,
+     "note": "prime mode was requested but Meshy returned 'mode prime is not available in your region; use mode swift' (no charge); swift used instead"
+    }
+   ],
+   "credits": 3,
+   "status": "succeeded",
+   "files": [
+    "/workspace/meshy_pack/motions/shoulder_barge.bvh"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "id": "01a2669d-74d5-726e-91f7-fc341370c624",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "prompt": "A Gaelic football player kneeling on both knees on the grass, holding the ball against the chest with both hands, plants the right foot forward and pushes up quickly to standing, then breaks into a jog forward still holding the ball at the chest.",
+ "duration": 3,
+ "mode": "swift",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to Motion)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Swift BVH. Prime was unavailable in the generation region."
+ }
+}

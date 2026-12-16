@@ -1,0 +1,26 @@
+name: Git LFS pull (cached)
+description: >
+  Fetch the Git LFS files of a checkout (#752: the player GLB outgrew GitHub's 100 MiB file limit) through the
+  Actions cache, so a run downloads LFS objects only when they changed. The repository's free LFS bandwidth is
+  10 GiB a month; an uncached CI run would pull ~100 MB per job.
+inputs:
+  path:
+    description: the checkout's path (as given to actions/checkout)
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: LFS object list
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: git lfs ls-files -l | cut -d' ' -f1 | sort > .lfs-assets-id
+    - name: LFS cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.path }}/.git/lfs
+        key: lfs-v1-${{ hashFiles(format('{0}/.lfs-assets-id', inputs.path)) }}
+        restore-keys: lfs-v1-
+    - name: LFS pull
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: git lfs pull && git lfs ls-files | head -5

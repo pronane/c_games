@@ -23,6 +23,7 @@ static int tierAutoMode = 1;       /* 1 = auto-detected & eligible for FPS fallb
 static int tierUserLocked = 0;     /* 1 = explicit user settings.txt or --tier */
 static int noPostFx = 0;
 static char gpuRendererStr[128] = "Unknown";
+static char gpuGlVersionStr[128] = "Unknown";   /* #828: driver string for bench reports */
 
 /* ---- shaders --------------------------------------------------------------- */
 static const char *LIT_VS =
@@ -558,9 +559,16 @@ static Matrix lightVP, playerLightVP;
 static void applyRenderTier(GaaRenderTier tier, int userLocked)
 {
     renderTier = tier;
-    renderCfg = gaa_render_config_for_tier(tier);
+    govBaseCfg = gaa_render_config_for_tier(tier);   /* #828: base before ladder */
+    renderCfg = govBaseCfg;
+    if (fgov.step > FG_STEP_BASE)
+        gaa_governor_config_for_step(&govBaseCfg, fgov.step, &renderCfg);
     gfxQuality = gaa_render_quality_for_tier(tier);
-    if (userLocked) { tierUserLocked = 1; tierAutoMode = 0; }
+    if (userLocked) {
+        tierUserLocked = 1; tierAutoMode = 0;
+        /* #828: a manually chosen tier is a manual override - governor stands down. */
+        fg_set_enabled(&fgov, 0);
+    }
 }
 
 static void probeGpuTier(void)
@@ -568,6 +576,11 @@ static void probeGpuTier(void)
     const char *r = (const char *)glGetString(GL_RENDERER);
     if (r && *r) snprintf(gpuRendererStr, sizeof gpuRendererStr, "%s", r);
     TraceLog(LOG_INFO, "GAME: GL_RENDERER = %s", gpuRendererStr);
+    {
+        const char *v = (const char *)glGetString(GL_VERSION);   /* #828 */
+        if (v && *v) snprintf(gpuGlVersionStr, sizeof gpuGlVersionStr, "%s", v);
+        TraceLog(LOG_INFO, "GAME: GL_VERSION = %s", gpuGlVersionStr);
+    }
     if (!tierUserLocked) {
         int isLaptop = gaa_render_detect_laptop_gpu(gpuRendererStr);
         applyRenderTier(isLaptop ? GAA_RENDER_TIER_LAPTOP : GAA_RENDER_TIER_BROADCAST, 0);
@@ -1584,6 +1597,15 @@ static void stadiumInit(void)
         ballModel = LoadModel("assets/sliotar.glb");
         haveSliotar = ballModel.meshCount > 0;
         if (!haveSliotar) TraceLog(LOG_WARNING, "GAME: could not load assets/sliotar.glb; using a plain sphere");
+        /* #704: the ball the game draws is a real file now, built by
+           tools/build_sliotar.py at the size the game plays it, and measured against
+           GAME_BALL_REST by shared/sports_capture/ball_assets.py. Logged as MESH so
+           the CI motion review surfaces whether the asset or the fallback was used:
+           the fallback is a beige sphere and nobody should have to guess which one
+           they are looking at. */
+        if (haveSliotar) TraceLog(LOG_INFO, "MESH sliotar.glb: %d mesh(es), %d material(s)", ballModel.meshCount, ballModel.materialCount);
+    } else {
+        TraceLog(LOG_WARNING, "MESH sliotar.glb missing: drawing a plain sphere for the ball");
     }
     if (!haveSliotar) ballModel = LoadModelFromMesh(GenMeshSphere(BALL_R, 24, 32));
     if (haveLit) for (int m = 0; m < ballModel.materialCount; m++) ballModel.materials[m].shader = litShader;
@@ -1782,11 +1804,28 @@ static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
     mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = kc;
 }
 
+/* Capture-only roll of the drawn sliotar (#704). The game does not spin its ball, and
+   for a sphere that was invisible; with a raised seam, a ball that never turns shows
+   the same belt from every angle. Set by --shot-ball so the seam can be photographed
+   from more than one side. Stays 0 in play, which is the drawing that shipped. */
+static float ballModelRoll;
+
+void stadiumSetBallRoll(float radians)
+{
+    ballModelRoll = radians;
+}
+
 static void drawBallLit(Vector3 p)
 {
-    if (haveSliotar) DrawModel(ballModel, p, 1.0f, WHITE);
-    else DrawSphere(p, BALL_R, (Color){ 238, 232, 214, 255 });
-    DrawSphereWires(p, BALL_R * 1.01f, 6, 8, (Color){ 120, 110, 90, 90 });
+    if (haveSliotar) {
+        ballModel.transform = MatrixMultiply(MatrixRotateZ(ballModelRoll), MatrixRotateY(ballModelRoll * 0.5f));
+        DrawModel(ballModel, p, 1.0f, WHITE);
+    } else {
+        DrawSphere(p, BALL_R, (Color){ 238, 232, 214, 255 });
+    }
+    /* The wireframe was the whole of the fallback sphere's detail; over a real sliotar
+       it would draw a faint cage through the seam the mesh already has. */
+    if (!haveSliotar) DrawSphereWires(p, BALL_R * 1.01f, 6, 8, (Color){ 120, 110, 90, 90 });
     /* shadow along the sun direction */
     float k = (p.y - 0.02f) / -sunDir.y;
     Vector3 s = { p.x + sunDir.x * k, 0.03f, p.z + sunDir.z * k };

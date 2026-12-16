@@ -1,0 +1,8 @@
+{
+ "preview": {
+  "prompt": "A traditional Irish hurley (cam\u00e1n) made of ash wood, lying flat, about 90 cm long: a long slim handle with a rubber-taped grip at the top end, curving into a wide flat oval blade (the bas) at the bottom, the bas reinforced with a thin metal band riveted around its edge, visible wood grain. Clean simple sports stick, plain, no text, no markings."
+ },
+ "refine": {
+  "texture_prompt": "Traditional ash hurley: pale natural ash wood with clear straight grain and a light satin varnish, black rubber grip tape wound around the top of the handle, a thin dull silver metal band riveted around the edge of the bas. Plain, no text, no markings."
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "id": "01a2669d-7c2c-779b-97c3-a1f56b03376e",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "prompt": "A Gaelic football player jogging beside an opponent leans in and makes a fair side-on shoulder-to-shoulder charge: elbows tucked in, arms close to the body, drives the left shoulder into the opponent's shoulder with one foot on the ground, then regains balance and keeps running.",
+ "duration": 2.5,
+ "mode": "swift",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to Motion)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Swift BVH. Prime was unavailable in the generation region."
+ }
+}

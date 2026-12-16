@@ -204,9 +204,7 @@ jobs:
         run: |
           set -euo pipefail
           export OS=Windows_NT
-          mkdir -p "$GITHUB_WORKSPACE/build/bin"
-          ln -sfn "$(command -v gcc)" "$GITHUB_WORKSPACE/build/bin/cc.exe"
-          export PATH="$GITHUB_WORKSPACE/build/bin:$PATH"
+          export CC=gcc
           if [ "${{ matrix.source }}" = "vendored" ]; then
             src="$GITHUB_WORKSPACE/TurboTumble64/deps/raylib-5.5/src"
           else
@@ -252,15 +250,20 @@ jobs:
         run: |
           set -euo pipefail
           export OS=Windows_NT
+          export CC=gcc
           mkdir -p "$GITHUB_WORKSPACE/build/bin"
-          ln -sfn "$(command -v gcc)" "$GITHUB_WORKSPACE/build/bin/cc.exe"
+          # A shell wrapper, not a symlink to gcc.exe. gcc finds cc1 relative to
+          # argv[0], so a cc.exe symlink in this directory cannot execute cc1.
+          printf '%s\n' '#!/bin/sh' 'exec gcc "$@"' > "$GITHUB_WORKSPACE/build/bin/cc"
+          chmod +x "$GITHUB_WORKSPACE/build/bin/cc"
           export PATH="$GITHUB_WORKSPACE/build/bin:$PATH"
           src=$(cat "$GITHUB_WORKSPACE/build/raylib-src.path")
           command -v python3
+          command -v gcc
           command -v cc
           python3 --version
           make clean
-          make RAYLIB_DIR="$src"
+          make CC=gcc RAYLIB_DIR="$src"
           test -f ${{ matrix.exe }}
           make test 2>&1 | tee "$GITHUB_WORKSPACE/build/test-${{ matrix.sport }}-${{ matrix.raylib_label }}.log"
           grep '^game_state_hash ' "$GITHUB_WORKSPACE/build/test-${{ matrix.sport }}-${{ matrix.raylib_label }}.log" \
@@ -299,6 +302,7 @@ jobs:
           cache: true
           install: >-
             zip
+            unzip
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-raylib
             mingw-w64-ucrt-x86_64-glfw

@@ -210,6 +210,12 @@ public sealed class BallState
     /// <summary>While carried, where the ball really is in its touch cycle (drawn by the
     /// view). Pos holds the carrier's close-control spot for the rest of the simulation.</summary>
     public Vector3 CarryPos;
+    /// <summary>#758 (owner 13 Dec: ball and legs out of sync on the dribble): seconds until the carrier's next
+    /// touch and where the ball will be then (relative to him, along his run), or -1 when no touch is coming (held,
+    /// not carried, or a client that has not simulated it).  The view reaches a boot to the ball for it.  Not
+    /// networked.</summary>
+    public float TouchIn = -1f;
+    public float TouchLead;
     /// <summary>Carry touch cycle: the ball's lead ahead of the carrier at the last touch
     /// (m) and how much faster than him it left his foot (m/s).</summary>
     public float CarryLead, CarryGap;
@@ -259,6 +265,15 @@ public sealed class MatchState
     public Vector3 RestartPos;
     public string Commentary = "Kick off!";
     public int GoalScorer = -1;
+    /// <summary>#758 (owner 13 Dec: "the net is too rigid"): counts the ball's hits on the back netting after a
+    /// goal; NetHitPos / NetHitVel / NetGive describe the latest (where, how fast, how far the net gives).  The view
+    /// bulges the net from them.  Presentation only, not networked.</summary>
+    public int NetHits;
+    public Vector3 NetHitPos, NetHitVel;
+    public float NetGive;
+    /// <summary>How far (m) the ball is pressing into the back netting right now (0 when it is not): the view
+    /// pushes the net out under the ball so the ball never shows through it.</summary>
+    public float NetPush;
     // Penalty shootout state (Mode == 3).
     public int ShootoutKicksHome, ShootoutKicksAway;
     public int ShootoutTakerSide;
@@ -885,6 +900,7 @@ public sealed partial class MatchEngine
         {
             S.PhaseTimer -= dt;
             UpdateVar(dt);                      // VAR reviews at the stoppage
+            if (S.Phase == Phase.Goal && !IsSkill && !IsTraining) BallInNet(dt);
             if (S.PhaseTimer > 0) { AnimateOnly(dt); return; }
             // Training: a goal or the ball going out just resets the drill.
             if (IsTraining) { SetupDrill(Drill); return; }
@@ -1190,12 +1206,197 @@ public sealed partial class MatchEngine
         ClampAll();
     }
 
+    /// <summary>Net depth behind the goal line at the ground (m); the back slopes up to NetDepthTop under the
+    /// crossbar (Sprite Forge sforge.goalnet: 2.0 / 1.0 m, the net the game draws).</summary>
+    public const float NetDepth = 2.0f, NetDepthTop = 1.0f;
+
+    /// <summary>Distance (m) behind the goal line of the back netting at height y.</summary>
+    public static float NetBackAt(float y) =>
+        NetDepthTop + (NetDepth - NetDepthTop) * (1f - Math.Clamp(y / Mx.GoalHeight, 0f, 1f));
+
+    // the back netting's give: the ball sinks into the net on a damped spring (stiffness from the hit speed so
+    // the net gives NetGive), then the net pushes it back and it drops
+    private float _netOmega;
+    private bool _inNetBack;
+
+    /// <summary>After a goal the ball carries on into the net: it flies on, the net (back, sides and roof)
+    /// soaks up its pace, and it drops and rolls to rest inside the goal.  No random wobble, so the match's
+    /// random stream is the same as before.</summary>
+    private void BallInNet(float dt)
+    {
+        var b = State.Ball;
+        if (b.Owner >= 0) return;
+        float sx = MathF.Sign(b.Pos.X); if (sx == 0) return;
+        ArenaFC.Core.Football.BallTrajectory.Step(ref b.Pos, ref b.Vel, ref b.Spin, ref b.Roll, dt,
+            Weather.Raining, Weather.WindX, Weather.WindZ, () => 0f);
+        float r = Mx.BallRadius;
+        // the back netting slopes from NetDepth at the ground to NetDepthTop under the bar: outward normal (x, y)
+        float slope = (NetDepth - NetDepthTop) / Mx.GoalHeight;
+        var n = new Vector3(sx, slope, 0) / MathF.Sqrt(1 + slope * slope);
+        float depth = MathF.Abs(b.Pos.X) - Mx.HalfLength;                     // behind the line
+        float pen = (depth - NetBackAt(b.Pos.Y) + r) / MathF.Sqrt(1 + slope * slope);   // into the netting (m)
+        float vn = Vector3.Dot(b.Vel, n);
+        State.NetPush = Math.Max(0f, pen);
+        if (pen > 0f)
+        {
+            if (!_inNetBack && vn > 0f)
+            {
+                // first touch: the net gives more the harder it is hit (12-45 cm), a critically damped spring
+                _inNetBack = true;
+                State.NetGive = Math.Clamp(vn / 40f, .12f, .45f);
+                _netOmega = vn / (MathF.E * State.NetGive);
+                State.NetHits++; State.NetHitPos = b.Pos; State.NetHitVel = b.Vel;
+                b.Spin *= .3f;
+            }
+            if (_inNetBack)
+            {
+                // semi-implicit (stable at any hit speed): v' = (v - w^2 pen dt) / (1 + 2 w dt)
+                float vn2 = (vn - _netOmega * _netOmega * pen * dt) / (1f + 2f * _netOmega * dt);
+                b.Vel += n * (vn2 - vn);
+                var tang = b.Vel - n * Vector3.Dot(b.Vel, n);
+                b.Vel -= tang * Math.Min(1f, 6f * dt);                        // the mesh grips the ball
+            }
+            else if (vn > 0f) b.Vel -= n * vn * 1.1f;                          // a slow ball resting against it
+        }
+        else _inNetBack = false;
+        float line = Mx.HalfLength + .02f, vx = b.Vel.X * sx;
+        if (MathF.Abs(b.Pos.X) < line && vx < 0) { b.Pos.X = sx * line; b.Vel.X = sx * -vx * .2f; }
+        float side = Mx.GoalHalfWidth - r;
+        if (MathF.Abs(b.Pos.Z) > side && b.Vel.Z * MathF.Sign(b.Pos.Z) > 0)
+        { b.Pos.Z = MathF.Sign(b.Pos.Z) * side; b.Vel.Z *= -.2f; b.Vel.X *= .7f; }
+        float roof = Mx.GoalHeight - r;
+        if (b.Pos.Y > roof && b.Vel.Y > 0) { b.Pos.Y = roof; b.Vel.Y *= -.2f; b.Vel.X *= .7f; }
+        // #758 (owner, 13 Dec: the ball came to rest in the side-netting corner and looked as if it were outside
+        // the goal): the net's skirt lies along the ground bar and curls up to the side netting, so a ball on the
+        // ground against it rolls back off towards the middle of the goal rather than sitting tucked in the corner.
+        float near = MathF.Abs(b.Pos.Z) - (side - NetSkirt);
+        if (near > 0f && b.Pos.Y < r + .05f) b.Vel.Z -= MathF.Sign(b.Pos.Z) * NetSkirtPush * (near / NetSkirt) * dt;
+    }
+
+    /// <summary>Width (m) of the side net's skirt on the ground, and the push (m/s^2) at the netting.</summary>
+    public const float NetSkirt = .45f, NetSkirtPush = 4f;
+
     private void AnimateOnly(float dt)
     {
+        if (State.Phase == Phase.Goal && _goalSide >= 0 && !IsSkill && !IsTraining && Options.Mode != 3) { GoalCelebrationStep(dt); return; }
         foreach (var p in State.Players)
         {
             p.AnimPhase += dt * (p.Action == "run" ? 8f : 2f);
             p.Vel *= .9f;
+            // owner, 14 Dec: after a free kick was given the fouled player stood holding his arms up - his reaction
+            // was kept through the stoppage with its clock stopped, so the clip's arms-up pose never ended.  It now
+            // runs out and he stands normally while the free kick is set up.
+            if (p.Action is "foul" or "fall" or "stumble" && p.ActionTimer > 0f)
+            {
+                p.ActionTimer = MathF.Max(0f, p.ActionTimer - dt);
+                if (p.ActionTimer <= 0f) { p.Action = "idle"; p.ActionTimer = 0f; }
+            }
+        }
+    }
+
+    // #758 (owner, 13 Dec: scorers celebrated behind the goal line, frozen wherever the shot left them).
+    // Now, as in eFootball / FC: the scorer wheels away to a spot inside the pitch towards the corner flag,
+    // team-mates within 30 m run in to him, and anyone left past a goal line walks back onto the pitch.
+    private int _goalSide = -1, _celebrant = -1;
+    /// <summary>The player taking the goal celebration while it runs, else -1 (the broadcast camera goes to him).</summary>
+    public int Celebrant => State.Phase == Phase.Goal && _goalSide >= 0 ? _celebrant : -1;
+    private Vector3 _celebSpot;
+    public const float CelebrationRun = 6.0f, CelebrationJoin = 6.8f, CelebrationWalkBack = 2.0f;
+
+    /// <summary>Where the scorer runs to: about 12 m from where he scored, towards the corner flag on his
+    /// side, kept 2.5 m inside the goal line and 3 m inside the touchline.</summary>
+    public static Vector3 CelebrationSpot(Vector3 from, int attack)
+    {
+        float cx = attack * (Mx.HalfLength - 6f), cz = (from.Z >= 0 ? 1 : -1) * (Mx.HalfWidth - 3f);
+        var to = new Vector3(cx, 0, cz) - new Vector3(from.X, 0, from.Z);
+        float d = to.Length();
+        var spot = d > 12f ? new Vector3(from.X, 0, from.Z) + to / d * 12f : new Vector3(cx, 0, cz);
+        spot.X = Mx.Clamp(spot.X, -(Mx.HalfLength - 2.5f), Mx.HalfLength - 2.5f);
+        spot.Z = Mx.Clamp(spot.Z, -(Mx.HalfWidth - 3f), Mx.HalfWidth - 3f);
+        return spot;
+    }
+
+    private void StartCelebration(int side)
+    {
+        _goalSide = side;
+        int attack = SideSign(side);
+        var S = State;
+        _celebrant = S.GoalScorer >= 0 && S.Players[S.GoalScorer].Team == side ? S.GoalScorer : -1;
+        if (_celebrant < 0)
+        {   // own goal: the attacker nearest the ball takes the celebration
+            float bd = float.MaxValue;
+            foreach (var p in S.Players)
+                if (p.Team == side && !p.IsKeeper && IsActive(p) && Mx.FlatDist2(p.Pos, S.Ball.Pos) < bd) { bd = Mx.FlatDist2(p.Pos, S.Ball.Pos); _celebrant = p.Index; }
+        }
+        if (_celebrant < 0) return;
+        // #758 (owner, 13 Dec): the celebration fits the goal - CelebrationDirector scores the options
+        var star = S.Players[_celebrant];
+        var from = S.GoalScorer == _celebrant && Mx.FlatDist(_lastShotFrom, star.Pos) < 40f ? _lastShotFrom : star.Pos;
+        Celebration = CelebrationDirector.Plan(new CelebrationContext(from, S.Ball.Pos, attack, FansSideOf(side),
+            S.Clock / 60f, 2f * Options.HalfMinutes, S.Score[side], S.Score[1 - side], _celebrant * 31 + S.Score[0] + S.Score[1]));
+        _celebSpot = Celebration.Value.Run == ArenaFC.Core.CelebrationRun.BackToCentre ? Vector3.Zero : Celebration.Value.Spot;
+        _celebFinished = false;
+        S.PhaseTimer = Celebration.Value.Duration;
+    }
+
+    /// <summary>The goal celebration being played (null outside one) - QA and the camera.</summary>
+    public CelebrationPlan? Celebration { get; private set; }
+    private bool _celebFinished;
+
+    /// <summary>Which touchline a team's supporters fill: the home side's along +Z (the main stand), the visitors'
+    /// along -Z.</summary>
+    public static int FansSideOf(int team) => team == 0 ? 1 : -1;
+
+    private void GoalCelebrationStep(float dt)
+    {
+        var S = State;
+        var star = _celebrant >= 0 ? S.Players[_celebrant] : null;
+        int ring = 0;
+        foreach (var p in S.Players)
+        {
+            Vector3? target = null; float speed = 0f, stopAt = .3f;
+            bool active = IsActive(p);
+            var plan = Celebration;
+            bool backToCentre = plan?.Run == ArenaFC.Core.CelebrationRun.BackToCentre;
+            if (active && star != null && p == star) { target = _celebSpot; speed = CelebrationRun; }
+            else if (active && star != null && !backToCentre && p.Team == _goalSide && !p.IsKeeper && Mx.FlatDist2(p.Pos, star.Pos) < 30f * 30f)
+            {   // a loose ring round the scorer, one slot each - a tight one when they pile on
+                float a = 2.4f * ring++;
+                float rr = plan?.PileOn == true ? .55f + .15f * (ring % 3) : 1.6f;
+                target = star.Pos + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * rr; speed = CelebrationJoin; stopAt = plan?.PileOn == true ? .25f : .5f;
+            }
+            if (MathF.Abs(p.Pos.X) > Mx.HalfLength - .3f && (target == null || MathF.Abs(target.Value.X) > Mx.HalfLength - .3f))
+            {   // nobody stays in the net or behind the goal line
+                target = new Vector3(MathF.Sign(p.Pos.X) * (Mx.HalfLength - 1.5f), 0, p.Pos.Z); speed = MathF.Max(speed, CelebrationWalkBack);
+            }
+            if (target is not { } t)
+            {
+                p.AnimPhase += dt * (p.Action == "run" ? 8f : 2f);
+                p.Vel *= .9f;
+                continue;
+            }
+            var to = new Vector3(t.X - p.Pos.X, 0, t.Z - p.Pos.Z);
+            float d = to.Length();
+            // arrive: slow over the last couple of metres rather than stop dead
+            float want = d <= stopAt ? 0f : MathF.Min(speed, MathF.Sqrt(2f * 7f * MathF.Max(0f, d - stopAt)));
+            var targetVel = d > 1e-4f ? to / d * want : Vector3.Zero;
+            p.Vel = Mx.MoveTowards(Mx.Flat(p.Vel), targetVel, 9f * dt);
+            p.Pos += p.Vel * dt; p.Pos.Y = 0f;
+            float v = p.Vel.Length();
+            if (v > .3f) p.Facing = p.Vel / v;
+            else if (star != null && p != star) { var f = Mx.Flat(star.Pos - p.Pos); if (f.LengthSquared() > .01f) p.Facing = Mx.Norm(f); }
+            // running to the spot is a run; on arrival the scorer and those with him celebrate
+            if (v > 1.2f) { if (p.Action != "run") { p.Action = "run"; p.ActionTimer = 0f; } }
+            else if (backToCentre) { if (p.Action != "idle") SetAction(p, "idle", .5f, 0f); }
+            else if (p == star && !_celebFinished && plan is { } pl)
+            {   // he gets there: the planned finish (on his knees / on the ground for a big goal), then he celebrates
+                _celebFinished = true;
+                SetAction(p, pl.Finish, pl.Finish == "slide" ? 1.2f : MathF.Max(.8f, S.PhaseTimer), .5f);
+            }
+            else if (p == star && p.Action == "slide" && (p.ActionTimer = MathF.Max(0f, p.ActionTimer - dt)) > 0f) { }
+            else if (p.Team == _goalSide && !p.Action.StartsWith("celebrate"))
+                SetAction(p, plan?.PileOn == true && p != star ? "celebrate_jump" : "celebrate", MathF.Max(.8f, S.PhaseTimer), .5f);
+            p.AnimPhase += dt * (v > 1.2f ? 8f : 2f);
         }
     }
 
@@ -1962,7 +2163,11 @@ public sealed partial class MatchEngine
                                : dBall < 1.9f ? .06f                       // impatience
                                : 0f;
                     else if (tac?.Role == "cover" && exposed && dBall < 2.0f) perSec = .14f;
-                    if (front < -.3f) perSec *= .30f;                     // from behind: hold off
+                    if (front < -.3f) perSec *= .15f;                     // from behind: hold off (#772 follow-up: was .30)
+                    // A defender still sprinting back alongside or behind the carrier runs on to get goal-side
+                    // and jockeys there, rather than lunging at full speed through the back of him (#772:
+                    // recovery sprints took real-pace fouls from 16 to 40 a match)
+                    if (front < .6f && Mx.Flat(p.Vel).Length() > 3.5f) perSec *= .1f;
                     // #348: at FC 25 pace defenders reach the carrier more often; the same
                     // per-second rate then meant ~46 tackles and ~33 fouls a match.
                     if (Options.Pace == PaceProfile.Fc25) perSec *= .62f;
@@ -2165,6 +2370,31 @@ public sealed partial class MatchEngine
             && State.Players[b.PassReceiver].Team == b.LastTouchSide)
             return b.LastTouchSide;
         return -1;
+    }
+
+    /// <summary>Open grass ahead of a carrier (#758, owner 7 Dec): no outfield opponent within
+    /// <see cref="SpaceAheadM"/> m inside a 50 deg cone along his run, nobody within 4 m at all, he is past his own
+    /// side of the halfway line (or wide on a wing), and the run is not straight into a packed defence.</summary>
+    public const float SpaceAheadM = 10f;
+    private bool CarrierHasSpace(PlayerState p, Vector3 dir)
+    {
+        int attack = SideSign(p.Team);
+        bool wide = MathF.Abs(p.Pos.Z) > Mx.HalfWidth * .5f;
+        if (p.Pos.X * attack < -8f && !wide) return false;       // deep in his own half, centrally: build up
+        Vector3 f = Mx.Norm(Mx.Flat(dir));
+        float cone = MathF.Cos(25f * MathF.PI / 180f);
+        int ahead = 0;
+        foreach (var q in State.Players)
+        {
+            if (q.Team == p.Team || q.SentOff || q.IsKeeper) continue;
+            Vector3 d = Mx.Flat(q.Pos - p.Pos);
+            float dist = d.Length();
+            if (dist < 4f) return false;                          // somebody is on him
+            float along = Vector3.Dot(d, f);
+            if (along > 0f && dist < SpaceAheadM && along / dist > cone) return false;
+            if (along > 0f && along < 25f && MathF.Abs(Vector3.Dot(d, new Vector3(-f.Z, 0, f.X))) < 12f) ahead++;
+        }
+        return ahead < 7;                                           // not into a wall of shirts
     }
 
     private PlayerState? NearestOpponent(PlayerState p, out float dist)
@@ -2695,7 +2925,7 @@ public sealed partial class MatchEngine
         var plan = ShotModel.Plan(ShotInputFor(p, KindOf(shotType), shotPress, timingQuality, aim),
                                   Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next(), Rng.Next());
         LastShotPlan = plan;
-        ShotsByKind[(int)KindOf(shotType)]++; _lastShotKind = (int)KindOf(shotType);
+        ShotsByKind[(int)KindOf(shotType)]++; _lastShotKind = (int)KindOf(shotType); _lastShotFrom = p.Pos;
         target = plan.Target;
         if (shotType == ShotType.Chip) target.Y = MathF.Max(target.Y, Mx.GoalHeight * .7f);
         Vector3 dir = Mx.FlatDir(b.Pos, target);
@@ -3508,12 +3738,29 @@ public sealed partial class MatchEngine
                           || (State.Ball.Owner < 0 && Mx.FlatDist(p.Target, BallFocus()) < 3f);
             bool fc25 = Options.Pace == PaceProfile.Fc25;
             sprint = !human && (dist > (urgent ? (fc25 ? 4f : 5f) : (fc25 ? 14f : 24f)) || pressingSprint) && p.Stamina > .25f;
+            // #758: an AI carrier with grass in front of him - from the halfway line on, or down a wing - runs
+            // into it at full speed, as real players and eFootball / FC 25 carriers do (ours jogged at 3.3 m/s).
+            // ... and the defenders it has run past turn and sprint back goal-side: a defender the ball is already
+            // behind (nearer his own goal than he is) recovers at full speed, not at a jog (#758).
+            if (!human && !p.IsKeeper && State.Ball.Owner >= 0 && State.Players[State.Ball.Owner].Team != p.Team
+                && p.Stamina > .3f && (p.Pos.X - State.Ball.Pos.X) * SideSign(p.Team) > 2f)
+                sprint = true;
+            if (!human && State.Ball.Owner == p.Index && !p.MustPlayBall && wish.LengthSquared() > 0f
+                && p.Stamina > .3f && CarrierHasSpace(p, wish))
+                sprint = true;
             if (!urgent && !sprint && wish.LengthSquared() > 0f)
             {
                 // Arrival in real units: walk (<2 m away), jog (~2.5-3.5 m/s up to 10 m),
                 // run (~5 m/s) to 20 m; sprint beyond (above).
                 float want = dist < 2f ? 1.0f + dist * .35f : dist < 10f ? 2.2f + (dist - 2f) * .16f : 3.5f + MathF.Min(1f, (dist - 10f) / 10f) * 1.6f;
                 if (fc25 && !p.IsKeeper) want *= 1.28f;     // #348: FC 25 jogs and runs quicker (keepers still shuffle)
+                // #758: a carrier's target is a dribble point a few metres ahead - that is not "arriving", he runs with
+                // it: about 4.6 m/s with nobody within 6 m, 3.4 m/s when closed down (real carriers ~4-6 m/s).
+                if (State.Ball.Owner == p.Index && !p.MustPlayBall)
+                {
+                    NearestOpponent(p, out float od);
+                    want = MathF.Max(want, od > 6f ? 4.6f : 3.4f);
+                }
                 float top = p.MaxSpeed * Mx.Lerp(.72f, 1f, p.Stamina);
                 wish *= MathF.Min(1f, want / MathF.Max(1f, top));
             }
@@ -3740,6 +3987,7 @@ public sealed partial class MatchEngine
             b.CarryGap = 0f; b.SinceTouch = 0f;
             lead = b.CarryLead;
             relVel = Vector3.Zero;
+            b.TouchIn = -1f;
         }
         else
         {
@@ -3771,6 +4019,14 @@ public sealed partial class MatchEngine
                 DribbleTouches++;
             }
             relVel = dir * gNow;
+            // when the ball, rolling ahead and slowing, is back at the striking foot: the later root of
+            // lead(t) = touchAt (or now, if it is already there)
+            {
+                float c = b.CarryLead - touchAt, disc = b.CarryGap * b.CarryGap + 2f * decel * c;
+                float tTouch = decel > 1e-4f && disc >= 0f ? (b.CarryGap + MathF.Sqrt(disc)) / decel : 9f;
+                b.TouchIn = MathF.Max(0f, tTouch - b.SinceTouch);
+                b.TouchLead = touchAt;
+            }
             if (RecordDribbleSamples && planar > 5.5f) SprintCarryDistances.Add(Mx.FlatDist(b.CarryPos, owner.Pos));
             // Lost it: a heavy touch ran too far, or an opponent got to the ball first.
             if (lead > 4.2f) { PlaceCarried(owner, dir, lead, relVel); LoseCarry(owner); return; }
@@ -3842,6 +4098,7 @@ public sealed partial class MatchEngine
     private void LoseCarry(PlayerState owner)
     {
         var b = State.Ball;
+        b.TouchIn = -1f;
         b.Owner = -1;
         b.Pos = b.CarryPos;
         b.Vel = b.CarryVel;
@@ -4209,12 +4466,17 @@ public sealed partial class MatchEngine
         State.Phase = Phase.Goal;
         State.PhaseTimer = 3.4f;
         if (IsSkill) { SkillGoal(side); State.PhaseTimer = 1.4f; }
-        State.Ball.Vel = Vector3.Zero;
+        // #758 (owner, 12 Dec: "the ball getting stuck in the goal after a shot"): the ball used to stop dead
+        // on the goal line for the whole celebration.  It now carries on into the net (BallInNet).
+        if (IsSkill || IsTraining) State.Ball.Vel = Vector3.Zero;
+        _inNetBack = false; State.NetPush = 0f;
+        State.Ball.Owner = -1;
         State.Ball.HasPending = false; State.Ball.PendingKind = 0; State.Ball.PendingFrom = -1;
         foreach (var p in State.Players)
         {
             SetAction(p, p.Team == side ? "celebrate" : "idle", 2.5f, .50f);
         }
+        if (!IsSkill && !IsTraining && Options.Mode != 3) StartCelebration(side); else _goalSide = -1;
     }
 
     private void TryPossession(float dt)
@@ -4597,6 +4859,7 @@ public sealed partial class MatchEngine
     /// <summary>#517: FC 25 pace - scale on the shot error spread (cleaner strikes, more on target).</summary>
     public const float FcShotSpread = .6f;
     private int _lastShotKind = -1;
+    private Vector3 _lastShotFrom;
 
     private static ShotKind KindOf(ShotType t) => t switch
     {

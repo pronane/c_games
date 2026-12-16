@@ -1,0 +1,134 @@
+{
+ "prop": "sliotar",
+ "issue": "#701",
+ "binds_to": [
+  "hand_r"
+ ],
+ "task_id": "01a2669e-c224-737f-a703-69a114b0cc7d",
+ "consumed_credits": 30,
+ "prompt": "A hurling sliotar ball, about 70 mm across: a round cork-core ball covered in two pieces of white leather joined by a thick raised stitched rim running around its circumference, prominent raised seam with visible stitches. Clean simple sports ball, plain, no text, no markings.",
+ "texture_prompt": "Hurling sliotar: off-white smooth leather cover with a fine grain, a thick raised rim seam stitched with tight off-white thread, slightly darker scuffing along the seam. Plain, no text, no markings.",
+ "files": {
+  "model": "model.glb",
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "scale": {
+  "original_extents_m": [
+   1.881834,
+   1.906223,
+   1.881197
+  ],
+  "original_longest_m": 1.906223,
+  "centre_m": [
+   -0.002169,
+   -0.000523,
+   -0.000581
+  ],
+  "target_m": 0.07,
+  "factor": 0.036722,
+  "rescaled_extents_m": [
+   0.069104,
+   0.07,
+   0.069081
+  ],
+  "rescaled_longest_m": 0.07
+ },
+ "source_provenance_sha256": "a3f10c1b67fb267f62335b8acd63324990a0850d9b63642cf20b0d88b20d0392",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Text to 3D on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
+ },
+ "source": {
+  "item": "sliotar",
+  "issue": "#701",
+  "category": "prop",
+  "dir": "props/sliotar",
+  "binds_to": [
+   "hand_r"
+  ],
+  "tasks": [
+   {
+    "step": "preview",
+    "tool": "meshy_text_to_3d",
+    "model": "latest (meshy-7.1)",
+    "task_id": "01a2669d-4430-7018-8885-4b862f3cac49",
+    "params": {
+     "should_remesh": true,
+     "topology": "triangle",
+     "target_polycount": 3000,
+     "target_formats": [
+      "glb",
+      "fbx"
+     ]
+    },
+    "prompt": "A hurling sliotar ball, about 70 mm across: a round cork-core ball covered in two pieces of white leather joined by a thick raised stitched rim running around its circumference, prominent raised seam with visible stitches. Clean simple sports ball, plain, no text, no markings.",
+    "credits": 20
+   },
+   {
+    "step": "refine",
+    "tool": "meshy_text_to_3d_refine",
+    "model": "inherits preview (meshy-7.1)",
+    "task_id": "01a2669e-c224-737f-a703-69a114b0cc7d",
+    "params": {
+     "enable_pbr": true,
+     "texture_resolution": "2k"
+    },
+    "texture_prompt": "Hurling sliotar: off-white smooth leather cover with a fine grain, a thick raised rim seam stitched with tight off-white thread, slightly darker scuffing along the seam. Plain, no text, no markings.",
+    "credits": 10
+   }
+  ],
+  "credits": 30,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/props/sliotar/preview.png",
+  "notes": "Rescale to 69-72 mm diameter (GAA spec).",
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/props/sliotar/model.glb",
+    "bytes": 7004552,
+    "sha256": "e473fe4eba781cb1fdaa8f800633ab285207be6ed63d6ac7fde6de2c1fc33aef"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/sliotar/preview.png",
+    "bytes": 146940,
+    "sha256": "d954f8124891f178196e84f1b958a5110707af809ca1fe829f6e3e8ad1109097"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/sliotar/model_textures/base_color.png",
+    "bytes": 4985153,
+    "sha256": "5f2d350a7e7cff83955081d610e68c40849d988e9f5047e2a8d7fb807076ec30"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/sliotar/model_textures/metallic.png",
+    "bytes": 19237,
+    "sha256": "f7aa281b99ac5eab401875e99f03917d7c795610cea3b0a5a5d4bf4401731bc0"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/sliotar/model_textures/normal.png",
+    "bytes": 3864203,
+    "sha256": "06047d7a0577f77b96d6459ae8220be1f803c3eb79fcc325d0c0cb22f9750e08"
+   },
+   {
+    "path": "/workspace/meshy_pack/props/sliotar/model_textures/roughness.png",
+    "bytes": 1423610,
+    "sha256": "9399aee903146799685afb9dd95906e98fbb83634a2acc2e45901171635aaaa4"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ }
+}

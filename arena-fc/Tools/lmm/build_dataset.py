@@ -40,6 +40,11 @@ FEATURES = ARENA / "Data" / "clips" / "motion_features.json"
 MOCAP = ARENA / "Data" / "mocap"
 
 
+# Folders that are another pick from a database already named: the extended CMU takes (Data/mocap/cmu_ext) are the
+# same CMU Graphics Lab database under the same licence, so the model's trained_on says "cmu" for both.
+SOURCE_NAMES = {"cmu_ext": "cmu"}
+
+
 def licence_map():
     """clip id -> (source, ml_training) for every imported mocap clip."""
     out = {}
@@ -51,7 +56,8 @@ def licence_map():
         if not isinstance(d, dict) or "name" not in d:
             continue
         lic = d.get("licence") if isinstance(d.get("licence"), dict) else {}
-        out["soccer_" + d["name"]] = (Path(f).parent.name, str(lic.get("ml_training", "unknown")))
+        out["soccer_" + d["name"]] = (SOURCE_NAMES.get(Path(f).parent.name, Path(f).parent.name),
+                                      str(lic.get("ml_training", "unknown")))
     return out
 
 

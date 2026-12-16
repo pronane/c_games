@@ -1,0 +1,2424 @@
+{
+  "manifests": {
+    "gaelic": {
+      "total_clips": 36,
+      "in_glb": 29,
+      "authored_planar": 28,
+      "with_contact_frac": 17,
+      "with_footsteps": 11,
+      "missing_counts": {
+        "missing_in_glb": 7
+      },
+      "clips": [
+        {
+          "id": "idle",
+          "clip_id": "idle_athletic",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0,
+          "trajectory_samples": 1,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "walk",
+          "clip_id": "walk",
+          "category": "Locomotion",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.45,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "run",
+          "clip_id": "run",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 2.8,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.7143
+          ],
+          "missing": []
+        },
+        {
+          "id": "sprint",
+          "clip_id": "mz_aussie_sprint",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.8572,
+          "trajectory_samples": 3,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.5714
+          ],
+          "missing": []
+        },
+        {
+          "id": "stop",
+          "clip_id": "mz_gaelic_stop",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 6.7244,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2,
+            0.8
+          ],
+          "missing": []
+        },
+        {
+          "id": "change_direction",
+          "clip_id": "mz_gaelic_change_direction",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 4.9674,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": []
+        },
+        {
+          "id": "pick_up_ground",
+          "clip_id": "mz_gaelic_pick_up_ground",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 2.3495,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "pick_up_aerial",
+          "clip_id": "mz_gaelic_pick_up_aerial",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0903,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "hold",
+          "clip_id": "mz_gaelic_hold",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0097,
+          "trajectory_samples": 1,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "carry",
+          "clip_id": "mz_gaelic_carry",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 2.0501,
+          "trajectory_samples": 3,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.7143
+          ],
+          "missing": []
+        },
+        {
+          "id": "bounce_solo",
+          "clip_id": "mz_gaelic_bounce_solo",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.057,
+          "trajectory_samples": 3,
+          "contact_frac": 0.4286,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.7143
+          ],
+          "missing": []
+        },
+        {
+          "id": "hand_pass",
+          "clip_id": "mz_gaelic_hand_pass",
+          "category": "Passing",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.076,
+          "trajectory_samples": 2,
+          "contact_frac": 0.6,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "low_kick_pass",
+          "clip_id": "mz_gaelic_low_kick_pass",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.3168,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "high_kick_pass",
+          "clip_id": "mz_gaelic_high_kick_pass",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.3781,
+          "trajectory_samples": 2,
+          "contact_frac": 0.7143,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "shoot_point",
+          "clip_id": "mz_gaelic_shoot_point",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0837,
+          "trajectory_samples": 2,
+          "contact_frac": 0.7143,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "shoot_goal",
+          "clip_id": "mz_gaelic_shoot_goal",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.2986,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "catch_ground",
+          "clip_id": "mz_gaelic_catch_ground",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.2046,
+          "trajectory_samples": 2,
+          "contact_frac": 0.6,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "catch_aerial",
+          "clip_id": "mz_gaelic_catch_aerial",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0449,
+          "trajectory_samples": 1,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "tackle",
+          "clip_id": "mz_gaelic_tackle",
+          "category": "Defence",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.8738,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.4286,
+            0.7143
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "block",
+          "clip_id": "block",
+          "category": "Defence",
+          "in_glb": false,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0,
+          "trajectory_samples": 1,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.2,
+            0.8
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "juke_feint",
+          "clip_id": "mz_gaelic_juke_feint",
+          "category": "Evasion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.4711,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": []
+        },
+        {
+          "id": "sidestep",
+          "clip_id": "mz_gaelic_sidestep",
+          "category": "Evasion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.7325,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.7143
+          ],
+          "missing": []
+        },
+        {
+          "id": "spin",
+          "clip_id": "mz_gaelic_spin",
+          "category": "Evasion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 3.6397,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": []
+        },
+        {
+          "id": "jump",
+          "clip_id": "jump",
+          "category": "Locomotion",
+          "in_glb": false,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0,
+          "trajectory_samples": 1,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "leap_catch",
+          "clip_id": "mz_gaelic_leap_catch",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.09,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "fist_pass",
+          "clip_id": "mz_gaelic_fist_pass",
+          "category": "Passing",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.123,
+          "trajectory_samples": 2,
+          "contact_frac": 0.6,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "fist_shoot",
+          "clip_id": "mz_gaelic_fist_shoot",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.109,
+          "trajectory_samples": 2,
+          "contact_frac": 0.6,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "celebrate_point",
+          "clip_id": "mz_gaelic_celebrate_point",
+          "category": "Celebration",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0779,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "celebrate_goal",
+          "clip_id": "mz_gaelic_celebrate_goal",
+          "category": "Celebration",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1185,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "fall",
+          "clip_id": "mz_gaelic_fall",
+          "category": "Contact",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.0699,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "get_up",
+          "clip_id": "mz_gaelic_get_up",
+          "category": "Contact",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.6582,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "injured_idle",
+          "clip_id": "mz_gaelic_injured_idle",
+          "category": "Contact",
+          "in_glb": true,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0265,
+          "trajectory_samples": 1,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "goalkeeper_save",
+          "clip_id": "save",
+          "category": "Goalkeeper",
+          "in_glb": false,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0,
+          "trajectory_samples": 1,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "goalkeeper_dive_left",
+          "clip_id": "dive_left",
+          "category": "Goalkeeper",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.1,
+          "trajectory_samples": 2,
+          "contact_frac": 0.7143,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "goalkeeper_dive_right",
+          "clip_id": "dive_right",
+          "category": "Goalkeeper",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.1,
+          "trajectory_samples": 2,
+          "contact_frac": 0.7143,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "goalkeeper_throw_out",
+          "clip_id": "pass",
+          "category": "Goalkeeper",
+          "in_glb": false,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0,
+          "trajectory_samples": 1,
+          "contact_frac": 0.7143,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        }
+      ]
+    },
+    "aussie_rules": {
+      "total_clips": 21,
+      "in_glb": 19,
+      "authored_planar": 20,
+      "with_contact_frac": 9,
+      "with_footsteps": 5,
+      "missing_counts": {
+        "missing_in_glb": 2
+      },
+      "clips": [
+        {
+          "id": "idle",
+          "clip_id": "idle_athletic",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0,
+          "trajectory_samples": 1,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "walk",
+          "clip_id": "walk",
+          "category": "Locomotion",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.45,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "run",
+          "clip_id": "run",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 2.8,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.7143
+          ],
+          "missing": []
+        },
+        {
+          "id": "sprint",
+          "clip_id": "mz_aussie_sprint",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.8572,
+          "trajectory_samples": 3,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.5714
+          ],
+          "missing": []
+        },
+        {
+          "id": "bounce",
+          "clip_id": "mz_aussie_bounce",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.4335,
+          "trajectory_samples": 3,
+          "contact_frac": 0.4286,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.7143
+          ],
+          "missing": []
+        },
+        {
+          "id": "drop_punt",
+          "clip_id": "mz_aussie_drop_punt",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.4425,
+          "trajectory_samples": 2,
+          "contact_frac": 0.7143,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "set_shot",
+          "clip_id": "mz_aussie_set_shot",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0734,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "snap",
+          "clip_id": "mz_aussie_snap",
+          "category": "Kicking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.3529,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "handball",
+          "clip_id": "mz_aussie_handball",
+          "category": "Passing",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.068,
+          "trajectory_samples": 2,
+          "contact_frac": 0.6,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "mark",
+          "clip_id": "mz_aussie_mark",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1083,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "speccy",
+          "clip_id": "mz_aussie_speccy",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1132,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "ruck_tap",
+          "clip_id": "mz_aussie_ruck_tap",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.18,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "tackle",
+          "clip_id": "mz_aussie_tackle",
+          "category": "Defence",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.9537,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.4286,
+            0.7143
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "shepherd",
+          "clip_id": "mz_aussie_shepherd",
+          "category": "Defence",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0859,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.4286,
+            0.7143
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "smother",
+          "clip_id": "mz_aussie_smother",
+          "category": "Defence",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.6802,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.4,
+            0.8
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "pick_up",
+          "clip_id": "mz_aussie_pick_up",
+          "category": "Ball handling",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 7.2082,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "sidestep",
+          "clip_id": "mz_aussie_sidestep",
+          "category": "Evasion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 2.6925,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.7143
+          ],
+          "missing": []
+        },
+        {
+          "id": "fall",
+          "clip_id": "mz_aussie_fall",
+          "category": "Contact",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.8014,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "get_up",
+          "clip_id": "mz_aussie_get_up",
+          "category": "Contact",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.3305,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "hit",
+          "clip_id": "hit",
+          "category": "Contact",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.15,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "celebrate",
+          "clip_id": "mz_aussie_celebrate",
+          "category": "Celebration",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1597,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        }
+      ]
+    },
+    "hurling": {
+      "total_clips": 21,
+      "in_glb": 4,
+      "authored_planar": 18,
+      "with_contact_frac": 8,
+      "with_footsteps": 5,
+      "missing_counts": {
+        "missing_in_glb": 17
+      },
+      "clips": [
+        {
+          "id": "idle",
+          "clip_id": "idle_athletic",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0,
+          "trajectory_samples": 1,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "walk",
+          "clip_id": "walk",
+          "category": "Locomotion",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.45,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.8571
+          ],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "run",
+          "clip_id": "run",
+          "category": "Locomotion",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 2.8,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.7143
+          ],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "sprint",
+          "clip_id": "mz_aussie_sprint",
+          "category": "Locomotion",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.8572,
+          "trajectory_samples": 3,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.5714
+          ],
+          "missing": []
+        },
+        {
+          "id": "solo",
+          "clip_id": "mz_hurling_solo",
+          "category": "Ball handling",
+          "in_glb": false,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0337,
+          "trajectory_samples": 1,
+          "contact_frac": 0.4286,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.1429,
+            0.7143
+          ],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "strike",
+          "clip_id": "mz_hurling_strike",
+          "category": "Striking",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1647,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "ground_strike",
+          "clip_id": "mz_hurling_ground_strike",
+          "category": "Striking",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0992,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "puckout",
+          "clip_id": "mz_hurling_puckout",
+          "category": "Striking",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1022,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "free",
+          "clip_id": "mz_hurling_free",
+          "category": "Striking",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0748,
+          "trajectory_samples": 2,
+          "contact_frac": 0.7143,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "lift",
+          "clip_id": "mz_hurling_lift",
+          "category": "Ball handling",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0712,
+          "trajectory_samples": 2,
+          "contact_frac": 0.4286,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "catch",
+          "clip_id": "mz_hurling_catch",
+          "category": "Ball handling",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.264,
+          "trajectory_samples": 2,
+          "contact_frac": 0.5714,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "hand_pass",
+          "clip_id": "mz_hurling_hand_pass",
+          "category": "Passing",
+          "in_glb": false,
+          "root_motion": "in_place",
+          "root_displacement_m": 0.0321,
+          "trajectory_samples": 1,
+          "contact_frac": 0.6,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "hook",
+          "clip_id": "mz_hurling_hook",
+          "category": "Defence",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1003,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.4,
+            0.8
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "block",
+          "clip_id": "mz_hurling_block",
+          "category": "Defence",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0909,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.4,
+            0.8
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "shoulder",
+          "clip_id": "mz_hurling_shoulder",
+          "category": "Defence",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1505,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            0.4286,
+            0.7143
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "sidestep",
+          "clip_id": "mz_hurling_sidestep",
+          "category": "Evasion",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.8585,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [
+            0.2857,
+            0.7143
+          ],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "fall",
+          "clip_id": "mz_hurling_fall",
+          "category": "Contact",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 1.4921,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "get_up",
+          "clip_id": "mz_gaelic_get_up",
+          "category": "Contact",
+          "in_glb": true,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.6582,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": []
+        },
+        {
+          "id": "hit",
+          "clip_id": "hit",
+          "category": "Contact",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.15,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "celebrate_point",
+          "clip_id": "mz_hurling_celebrate_point",
+          "category": "Celebration",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.0502,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        },
+        {
+          "id": "celebrate_goal",
+          "clip_id": "mz_hurling_celebrate_goal",
+          "category": "Celebration",
+          "in_glb": false,
+          "root_motion": "authored_planar",
+          "root_displacement_m": 0.1237,
+          "trajectory_samples": 2,
+          "contact_frac": -1.0,
+          "hit_window": [
+            -1.0,
+            -1.0
+          ],
+          "footsteps_frac": [],
+          "missing": [
+            "missing_in_glb"
+          ]
+        }
+      ]
+    }
+  },
+  "aussie_runtime_clips": {
+    "total_clips": 49,
+    "with_contact": 15,
+    "with_foot_plants": 0,
+    "missing_counts": {
+      "runtime_foot_plants_empty": 10,
+      "runtime_contact_unverified": 10
+    },
+    "clips": [
+      {
+        "id": "catch",
+        "category": "Approach",
+        "in_glb": true,
+        "feature_rows": 42,
+        "contactFraction": 0.5,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "celebrate_jump",
+        "category": "Celebrate",
+        "in_glb": true,
+        "feature_rows": 29,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "dive_high",
+        "category": "KeeperDive",
+        "in_glb": true,
+        "feature_rows": 20,
+        "contactFraction": 0.4,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "dive_roll",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 26,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "dive_save",
+        "category": "KeeperDive",
+        "in_glb": true,
+        "feature_rows": 47,
+        "contactFraction": 0.45,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "drop_kick",
+        "category": "Kick",
+        "in_glb": true,
+        "feature_rows": 61,
+        "contactFraction": 0.52,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "get_up",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 18,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "hand_pass",
+        "category": "Pass",
+        "in_glb": true,
+        "feature_rows": 18,
+        "contactFraction": 0.44,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "head_hit",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 11,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "hit_react",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 15,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "hook",
+        "category": "Tackle",
+        "in_glb": true,
+        "feature_rows": 17,
+        "contactFraction": 0.4,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "idle",
+        "category": "Idle",
+        "in_glb": true,
+        "feature_rows": 121,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "jog",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 23,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "keeper_high_catch",
+        "category": "KeeperDive",
+        "in_glb": true,
+        "feature_rows": 41,
+        "contactFraction": 0.45,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "keeper_idle",
+        "category": "Keeper",
+        "in_glb": true,
+        "feature_rows": 101,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "keeper_ready",
+        "category": "Keeper",
+        "in_glb": true,
+        "feature_rows": 139,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "keeper_scoop",
+        "category": "KeeperDive",
+        "in_glb": true,
+        "feature_rows": 32,
+        "contactFraction": 0.5,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "kick_out",
+        "category": "Kick",
+        "in_glb": true,
+        "feature_rows": 121,
+        "contactFraction": 0.5,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "kick_place",
+        "category": "Kick",
+        "in_glb": true,
+        "feature_rows": 28,
+        "contactFraction": 0.56,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "kick_run",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 40,
+        "contactFraction": 0.55,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "knocked_down",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 17,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "mz_aussie_bounce",
+        "category": "Skill",
+        "in_glb": true,
+        "feature_rows": 10,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_celebrate",
+        "category": "Celebrate",
+        "in_glb": true,
+        "feature_rows": 32,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "mz_aussie_drop_punt",
+        "category": "Kick",
+        "in_glb": true,
+        "feature_rows": 27,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_fall",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 27,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "mz_aussie_get_up",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 43,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "mz_aussie_handball",
+        "category": "Pass",
+        "in_glb": true,
+        "feature_rows": 22,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_mark",
+        "category": "Approach",
+        "in_glb": true,
+        "feature_rows": 22,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_pick_up",
+        "category": "Approach",
+        "in_glb": true,
+        "feature_rows": 22,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_ruck_tap",
+        "category": "Skill",
+        "in_glb": true,
+        "feature_rows": 27,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_set_shot",
+        "category": "Kick",
+        "in_glb": true,
+        "feature_rows": 32,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_shepherd",
+        "category": "Shield",
+        "in_glb": true,
+        "feature_rows": 22,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "mz_aussie_sidestep",
+        "category": "Cut",
+        "in_glb": true,
+        "feature_rows": 22,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "mz_aussie_smother",
+        "category": "Skill",
+        "in_glb": true,
+        "feature_rows": 22,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_snap",
+        "category": "Kick",
+        "in_glb": true,
+        "feature_rows": 27,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_speccy",
+        "category": "Approach",
+        "in_glb": true,
+        "feature_rows": 32,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_contact_unverified"
+        ]
+      },
+      {
+        "id": "mz_aussie_sprint",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 18,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "mz_aussie_tackle",
+        "category": "Tackle",
+        "in_glb": true,
+        "feature_rows": 27,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "pickup",
+        "category": "Approach",
+        "in_glb": true,
+        "feature_rows": 59,
+        "contactFraction": 0.55,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "pushed",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 17,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "run",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 22,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "run_ball",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 25,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "sidestep",
+        "category": "Cut",
+        "in_glb": true,
+        "feature_rows": 8,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "solo",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 16,
+        "contactFraction": 0.42,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "solo_left",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 17,
+        "contactFraction": 0.42,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "stumble",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 18,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "tackle_reach",
+        "category": "Tackle",
+        "in_glb": true,
+        "feature_rows": 81,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      },
+      {
+        "id": "toe_lift",
+        "category": "Locomotion",
+        "in_glb": true,
+        "feature_rows": 20,
+        "contactFraction": 0.45,
+        "footPlantFrames": [],
+        "missing": [
+          "runtime_foot_plants_empty"
+        ]
+      },
+      {
+        "id": "trip",
+        "category": "Recovery",
+        "in_glb": true,
+        "feature_rows": 23,
+        "contactFraction": -1,
+        "footPlantFrames": [],
+        "missing": []
+      }
+    ]
+  },
+  "gaelic_meshy_clips": {
+    "total_clips": 65,
+    "in_glb": 65,
+    "with_contact": 33,
+    "missing_counts": {
+      "no_contact_frac": 32
+    },
+    "clips": [
+      {
+        "id": "mz_appeal",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_applaud",
+        "in_glb": true,
+        "seconds": 2.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_backpedal",
+        "in_glb": true,
+        "seconds": 0.633,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_block_down",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_bounce",
+        "in_glb": true,
+        "seconds": 1.167,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_bounce_solo",
+        "in_glb": true,
+        "seconds": 1.6,
+        "contact_frac": 0.4286,
+        "missing": []
+      },
+      {
+        "id": "mz_call_for_ball",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_carry",
+        "in_glb": true,
+        "seconds": 0.667,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_catch_aerial",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.153,
+        "missing": []
+      },
+      {
+        "id": "mz_catch_and_turn",
+        "in_glb": true,
+        "seconds": 1.0,
+        "contact_frac": 0.133,
+        "missing": []
+      },
+      {
+        "id": "mz_catch_ground",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.78,
+        "missing": []
+      },
+      {
+        "id": "mz_celebrate_goal",
+        "in_glb": true,
+        "seconds": 2.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_celebrate_point",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_change_direction",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_contest_high_ball",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.284,
+        "missing": []
+      },
+      {
+        "id": "mz_dispossessed",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_dummy_hand_pass",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.373,
+        "missing": []
+      },
+      {
+        "id": "mz_dummy_solo",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.22,
+        "missing": []
+      },
+      {
+        "id": "mz_fall",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_fist_pass",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.034,
+        "missing": []
+      },
+      {
+        "id": "mz_fist_shoot",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.5,
+        "missing": []
+      },
+      {
+        "id": "mz_fisted_clearance",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.305,
+        "missing": []
+      },
+      {
+        "id": "mz_free_from_ground",
+        "in_glb": true,
+        "seconds": 3.467,
+        "contact_frac": 0.577,
+        "missing": []
+      },
+      {
+        "id": "mz_free_from_hand",
+        "in_glb": true,
+        "seconds": 2.967,
+        "contact_frac": 0.483,
+        "missing": []
+      },
+      {
+        "id": "mz_frontal_block",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_get_up",
+        "in_glb": true,
+        "seconds": 3.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_gk_catch_high",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.288,
+        "missing": []
+      },
+      {
+        "id": "mz_gk_low_save",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.831,
+        "missing": []
+      },
+      {
+        "id": "mz_gk_ready",
+        "in_glb": true,
+        "seconds": 1.2,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_gk_spread",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.424,
+        "missing": []
+      },
+      {
+        "id": "mz_gk_tip_over",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.373,
+        "missing": []
+      },
+      {
+        "id": "mz_ground_kick",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.014,
+        "missing": []
+      },
+      {
+        "id": "mz_hand_block",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_hand_pass",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.527,
+        "missing": []
+      },
+      {
+        "id": "mz_hands_on_head",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_high_kick_pass",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.432,
+        "missing": []
+      },
+      {
+        "id": "mz_hold",
+        "in_glb": true,
+        "seconds": 1.433,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_hook_kick",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.486,
+        "missing": []
+      },
+      {
+        "id": "mz_idle_tired",
+        "in_glb": true,
+        "seconds": 1.433,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_injured_idle",
+        "in_glb": true,
+        "seconds": 0.867,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_jog",
+        "in_glb": true,
+        "seconds": 0.733,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_juke_feint",
+        "in_glb": true,
+        "seconds": 0.467,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_kick_from_hand_long",
+        "in_glb": true,
+        "seconds": 2.967,
+        "contact_frac": 0.382,
+        "missing": []
+      },
+      {
+        "id": "mz_kickout_long",
+        "in_glb": true,
+        "seconds": 3.467,
+        "contact_frac": 0.356,
+        "missing": []
+      },
+      {
+        "id": "mz_kickout_short",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.216,
+        "missing": []
+      },
+      {
+        "id": "mz_knee_slide",
+        "in_glb": true,
+        "seconds": 2.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_leap_catch",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.5714,
+        "missing": []
+      },
+      {
+        "id": "mz_low_kick_pass",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.689,
+        "missing": []
+      },
+      {
+        "id": "mz_mark_call",
+        "in_glb": true,
+        "seconds": 2.967,
+        "contact_frac": 0.27,
+        "missing": []
+      },
+      {
+        "id": "mz_outside_boot_kick",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.432,
+        "missing": []
+      },
+      {
+        "id": "mz_penalty_kick",
+        "in_glb": true,
+        "seconds": 3.467,
+        "contact_frac": 0.442,
+        "missing": []
+      },
+      {
+        "id": "mz_pick_up_aerial",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": 0.5714,
+        "missing": []
+      },
+      {
+        "id": "mz_pick_up_ground",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.5714,
+        "missing": []
+      },
+      {
+        "id": "mz_point_to_crowd",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_shoot_goal",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.514,
+        "missing": []
+      },
+      {
+        "id": "mz_shoot_point",
+        "in_glb": true,
+        "seconds": 2.467,
+        "contact_frac": 0.324,
+        "missing": []
+      },
+      {
+        "id": "mz_shoulder_charge",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_sideline_kick",
+        "in_glb": true,
+        "seconds": 3.467,
+        "contact_frac": 0.375,
+        "missing": []
+      },
+      {
+        "id": "mz_sidestep",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_spin",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_sprint",
+        "in_glb": true,
+        "seconds": 0.567,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_stop",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_strip_ball",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_stumble",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      },
+      {
+        "id": "mz_tackle",
+        "in_glb": true,
+        "seconds": 1.967,
+        "contact_frac": -1.0,
+        "missing": [
+          "no_contact_frac"
+        ]
+      }
+    ]
+  }
+}

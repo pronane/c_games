@@ -1,0 +1,127 @@
+{
+ "part": "jersey",
+ "identity": null,
+ "issue": "#725",
+ "task_id": "01a2669d-8999-75b9-acdc-95aac8bc202e",
+ "consumed_credits": 15,
+ "prompt": "A modern Gaelic football jersey in technical polyester: fine breathable mesh weave, raglan seams, ribbed collar and cuffs, double-stitched hems, soft fabric folds at the waist, under the arms and across the back from the high catch. Plain undyed neutral light-grey fabric, a single even colour so it can be tinted to any county, no text, no numbers, no stripes, no hoops, no markings.",
+ "enable_original_uv": true,
+ "enable_pbr": true,
+ "source_resolution": "8k",
+ "tiers": {
+  "broadcast": {
+   "px": 4096,
+   "path": "."
+  },
+  "laptop": {
+   "px": 2048,
+   "path": "laptop"
+  }
+ },
+ "maps": {
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "source_sha256": {
+  "base_color": "36bde975c2e651a5815b13cf511e5d300b265b62790cb34e71b2c23f99ef3785",
+  "normal": "c24f142687dcb663cb678ee488866ba3e6c8141d878317713bb4daf086a067af",
+  "roughness": "aa696ffb9e4b407bc45136524045eac4c89f70c8d05a99a53133f59e49ace9c5",
+  "metallic": "b62b555645b513e692b61be9314944dbf7f278eed74a58a66b137b2b230f0958"
+ },
+ "source_provenance_sha256": "ed8c5adb84716a2f1ce71efc13855e2b6d2300915b8e0757387da55be79f2be8",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own Gaelic mesh. Broadcast is 4K and laptop is 2K, from the 8K source whose sha256 is recorded here. Soccer textures are a different directory."
+ },
+ "source": {
+  "item": "retexture_jersey",
+  "issue": "#725",
+  "category": "texture_8k",
+  "dir": "textures_8k/jersey",
+  "input_mesh": {
+   "mesh": "v0_jersey",
+   "triangles": 4346,
+   "verts": 2247,
+   "glb_bytes": 125204,
+   "datauri_bytes": 166977,
+   "sha256": "f0f2694563065cc25720a7d48cb550f54b3cc9263ad92fa394c132f39e649f07"
+  },
+  "tasks": [
+   {
+    "step": "retexture",
+    "tool": "meshy_retexture",
+    "model": "latest (meshy-7)",
+    "task_id": "01a2669d-8999-75b9-acdc-95aac8bc202e",
+    "params": {
+     "texture_resolution": "8k",
+     "enable_pbr": true,
+     "enable_original_uv": true,
+     "model_url": "GLB data URI of _input_parts/jersey.glb"
+    },
+    "prompt": "A modern Gaelic football jersey in technical polyester: fine breathable mesh weave, raglan seams, ribbed collar and cuffs, double-stitched hems, soft fabric folds at the waist, under the arms and across the back from the high catch. Plain undyed neutral light-grey fabric, a single even colour so it can be tinted to any county, no text, no numbers, no stripes, no hoops, no markings.",
+    "credits": 15
+   }
+  ],
+  "credits": 15,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/textures_8k/jersey/preview_base_color.png",
+  "maps": {
+   "base_color": "8192x8192",
+   "normal": "4096",
+   "roughness": "4096",
+   "metallic": "4096"
+  },
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/textures_8k/jersey/model.glb",
+    "bytes": 4011456,
+    "sha256": "1cc2f2ef955674424b043d2d3c0a3622fa112abdb938af820d58ceb5ffcb8b37"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/jersey/preview_base_color.png",
+    "bytes": 39630,
+    "sha256": "f2da10cd7527a1db929a78fd0581ad4341eed9eb861aff29fa4ac51924dd6677"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/jersey/model_textures/base_color.png",
+    "bytes": 4022394,
+    "sha256": "36bde975c2e651a5815b13cf511e5d300b265b62790cb34e71b2c23f99ef3785"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/jersey/model_textures/metallic.png",
+    "bytes": 125965,
+    "sha256": "b62b555645b513e692b61be9314944dbf7f278eed74a58a66b137b2b230f0958"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/jersey/model_textures/normal.png",
+    "bytes": 690981,
+    "sha256": "c24f142687dcb663cb678ee488866ba3e6c8141d878317713bb4daf086a067af"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/jersey/model_textures/roughness.png",
+    "bytes": 609977,
+    "sha256": "aa696ffb9e4b407bc45136524045eac4c89f70c8d05a99a53133f59e49ace9c5"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ },
+ "jersey_desaturation": {
+  "max_channel_delta_before": 40,
+  "max_channel_delta_after": 0
+ }
+}

@@ -18,6 +18,7 @@ import {
   matchesLayout,
   circularDistance,
 } from './motionFeatureLayout';
+import { learnedCost, type LearnedModel, type MatchMode } from './learnedMatch';
 import { MotionFormatError } from './clipMeta';
 
 export type MotionIntent = 'none' | 'move' | 'sprint' | 'shield' | 'action';
@@ -58,6 +59,9 @@ export class MotionDatabase {
   private readonly mean: Float32Array;
   private readonly stdDev: Float32Array;
   private readonly weights: Float32Array;
+  /* #831 learned transition scorer. Default: no model, database costs only. */
+  private learnedModel: LearnedModel | null = null;
+  private matchMode: MatchMode = 'database';
 
   private constructor(rows: MotionFeatureRow[], mean: Float32Array, stdDev: Float32Array, weights: Float32Array) {
     this.rows = rows;
@@ -71,6 +75,16 @@ export class MotionDatabase {
   }
   get dimensions(): number {
     return DIMENSIONS;
+  }
+  get matcherMode(): MatchMode {
+    return this.learnedModel ? this.matchMode : 'database';
+  }
+
+  /** #831: register the shared learned scorer. A null model (or 'database')
+   * keeps the legacy weighted-metric search exactly — the fallback contract. */
+  setLearnedMatcher(model: LearnedModel | null, mode: MatchMode): void {
+    this.learnedModel = model;
+    this.matchMode = mode;
   }
 
   static parse(json: unknown): MotionDatabase {
@@ -168,34 +182,70 @@ export class MotionDatabase {
       }
     }
 
-    let bestCost = Number.POSITIVE_INFINITY;
-    let bestIndex = -1;
     const switchPenalty = query.switchPenalty ?? 0.08;
     const temporalPenalty = query.temporalPenalty ?? 0.12;
     const currentClipId = query.currentClipId ?? '';
     const currentPhase = query.currentPhase ?? 0;
+
+    /* Pass 1: eligible rows with database metric + continuity penalty.
+     * The pose metric and the switch/temporal penalties are summed exactly as
+     * before (database mode stays bit-identical to the legacy search). */
+    const candidates: { index: number; dbCost: number; penalty: number }[] = [];
     for (let i = 0; i < this.rows.length; i++) {
       const row = this.rows[i];
       if (!this.eligibleBall(row, query.category, query.ball, exactBall, neutralBall)) continue;
       if (exactStyle && row.styleTag.toLowerCase() !== styleTag.toLowerCase()) continue;
 
-      let cost = 0;
+      let metric = 0;
       for (let d = 0; d < DIMENSIONS; d++) {
         const queryNormalized = (query.features[d] - this.mean[d]) / this.stdDev[d];
         const rowNormalized = (row.features[d] - this.mean[d]) / this.stdDev[d];
         const normalizedDelta = queryNormalized - rowNormalized;
-        cost += normalizedDelta * normalizedDelta * this.weights[d];
+        metric += normalizedDelta * normalizedDelta * this.weights[d];
       }
+      let penalty = 0;
       if (currentClipId.length > 0) {
-        if (currentClipId !== row.clipId) cost += switchPenalty;
-        else cost += temporalPenalty * circularDistance(currentPhase, row.phase);
+        if (currentClipId !== row.clipId) penalty = switchPenalty;
+        else penalty = temporalPenalty * circularDistance(currentPhase, row.phase);
       }
+      candidates.push({ index: i, dbCost: metric + penalty, penalty });
+    }
+    if (candidates.length === 0) return null;
+
+    const mode: MatchMode = this.learnedModel ? this.matchMode : 'database';
+    if (mode === 'database') {
+      let bestCost = Number.POSITIVE_INFINITY;
+      let bestIndex = -1;
+      for (const c of candidates) {
+        if (c.dbCost < bestCost) {
+          bestCost = c.dbCost;
+          bestIndex = c.index;
+        }
+      }
+      return { row: this.rows[bestIndex], rowIndex: bestIndex, cost: bestCost };
+    }
+
+    /* Learned / hybrid (#831): the learned Mahalanobis metric replaces the
+     * pose-metric term; the continuity penalties stay (they are orthogonal to
+     * the metric and keep transition continuity semantics across modes).
+     * learned: min over every eligible row; hybrid: min over the 8 rows with
+     * the lowest database cost (ties keep the lower row index). */
+    let pool = candidates;
+    if (mode === 'hybrid') {
+      pool = candidates
+        .slice()
+        .sort((a, b) => (a.dbCost !== b.dbCost ? a.dbCost - b.dbCost : a.index - b.index))
+        .slice(0, 8);
+    }
+    let bestCost = Number.POSITIVE_INFINITY;
+    let bestIndex = -1;
+    for (const c of pool) {
+      const cost = learnedCost(this.learnedModel as LearnedModel, query.features, this.rows[c.index].features) + c.penalty;
       if (cost < bestCost) {
         bestCost = cost;
-        bestIndex = i;
+        bestIndex = c.index;
       }
     }
-    if (bestIndex < 0) return null;
     return { row: this.rows[bestIndex], rowIndex: bestIndex, cost: bestCost };
   }
 

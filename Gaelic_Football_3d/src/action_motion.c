@@ -2,6 +2,15 @@
 #include <math.h>
 #include <string.h>
 
+static const ALMModel *gaLearned;
+static AMMatchMode gaMode = AM_MATCH_DATABASE;
+
+void ga_action_matcher(const ALMModel *model, AMMatchMode mode)
+{
+    gaLearned = model;
+    gaMode = mode;
+}
+
 static int valid_meta(const GAActionMeta *m)
 {
     return m && m->action > 0 && m->clip >= 0 && m->limb >= GA_LIMB_FOOT_L && m->limb <= GA_LIMB_HAND_R &&
@@ -29,11 +38,10 @@ typedef struct { const GAActionMeta *meta; float remaining; const float *feet; d
 static int viable(const AMRow *row, void *user)
 {
     CandidateContext *c = (CandidateContext *)user;
-    float windup = c->meta->contact - row->time;
-    float speed = windup / c->remaining;
+    AMAuthoredWindow win = {c->meta->start, c->meta->contact, c->meta->end, c->meta->rate};
+    float rate;
     double error = 0;
-    if (row->time < c->meta->start || windup < .015f || !isfinite(speed) ||
-        speed < c->meta->rate * .5f || speed > c->meta->rate * 1.8f) return 0;
+    if (!am_viable_playback_rate(&win, row->time, c->remaining, &rate)) return 0;
     if (c->max_error >= 0) {
         for (int i = 0; i < 4; ++i) { double d = (double)row->feature[i] - c->feet[i]; error += d*d; }
         if (error > c->max_error + 1e-10) return 0;
@@ -59,7 +67,7 @@ int ga_action_begin(GAActionState *s, const AMDatabase *db, const GAActionMeta *
             d = (double)fallback_feet[i] - feet[i]; ctx.max_error += d*d;
         }
     }
-    row = am_search_if(db, &q, viable, &ctx);
+    row = am_search_ex(gaLearned, gaMode, db, &q, viable, &ctx);
     if (row < 0) return 0;
     s->active = 1; s->action = m->action; s->clip = m->clip; s->started = elapsed;
     s->deadline = deadline; s->entry = db->rows[row].time; s->contact = m->contact;

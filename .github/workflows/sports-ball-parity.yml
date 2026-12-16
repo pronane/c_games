@@ -16,7 +16,15 @@ on:
       - 'aussies_rules_3d/tests/**'
       - 'aussies_rules_3d/vite.config.ts'
       - 'Gaelic_Football_3d/src/game.c'
+      - 'Gaelic_Football_3d/src/game.h'
       - 'Gaelic_Football_3d/Makefile'
+      - 'Gaelic_Football_3d/assets/models/gaelic_ball.glb'
+      - 'aussies_rules_3d/public/assets/ball.glb'
+      - 'Hurling_3d/assets/**'
+      - 'Hurling_3d/tools/build_sliotar.py'
+      - 'Hurling_3d/src/game.h'
+      - 'aussies_rules_3d/src/render/ballRender.json'
+      - 'shared/sports_capture/**'
       - '.github/workflows/sports-ball-parity.yml'
   workflow_dispatch:
 
@@ -48,6 +56,16 @@ jobs:
         run: python3 shared/sports_core/tests/test_ball_physics_vectors.py
       - name: Docs contracts pinning the model
         run: python3 Gaelic_Football_3d/tests/docs_contract_tests.py
+      - name: The drawn balls, measured against the simulated ones
+        # #694: nothing in the repo read either shipped mesh, so the Sherrin could
+        # have been swapped for a sphere - the bug that opened the issue - and every
+        # test would still have passed.
+        run: |
+          python3 -m unittest discover -s shared/sports_capture/tests
+          python3 shared/sports_capture/ball_assets.py
+          # The sliotar is generated; a hand-edited asset would drift from its builder
+          # and the contract would keep passing on a file nobody can reproduce (#704).
+          python3 Hurling_3d/tools/build_sliotar.py --check
 
   typescript-port:
     name: TypeScript port against the same vectors

@@ -7,9 +7,15 @@ import { captureVisibilityLine } from './render/captureVisibility';
 import { MotionProbe } from './render/motionProbe';
 import { MODEL_FORWARD } from './sim/locomotion';
 import { BallReadability } from './render/ballReadability';
+import { BallTrace } from './render/ballTrace';
 import { ballCloseupPose } from './render/ballCloseup';
+import BALL_RENDER from './render/ballRender.json';
 import { ReleaseVisual } from './render/releaseVisual';
-import { captureIntent, isPressureFixture, setupPressureFixture, pressureIntent } from './sim/captureScenario';
+import {
+  captureIntent, isPressureFixture, setupPressureFixture, pressureIntent,
+  isBallFixture, setupBallPeelFixture,
+} from './sim/captureScenario';
+import { BALL_PROFILES, setBallParams } from './sim/ball';
 /**
  * Aussie Rules 3D — entry point and game loop.
  *
@@ -43,6 +49,8 @@ import { InputManager } from './input/input';
 import { InputFrame } from './input/mappings';
 import { MatchAudio } from './audio/audio';
 import { LOD_DISTANCES, pickLodQuality, resolveGraphicsProfile, type LodQuality } from './render/lod';
+import { parseTimeOfDay } from './render/scene';
+import { GpuFrameHarness } from './render/gpuHarness';
 import {
   SeasonState,
   addCustomClubToSeason,
@@ -67,8 +75,18 @@ const AB_PARAMS = typeof window !== 'undefined' ? new URLSearchParams(window.loc
 const AB_MODE = !!AB_PARAMS?.has('ab');
 const AB_LOD = AB_PARAMS?.get('lod');
 const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
+const GPU_HARNESS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('gpuHarness');
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
+/**
+ * `?ab=1&ball=oval` steps the ball with the oval profile (#694).
+ *
+ * Capture-only, and load-bearing for the question of whether to switch the shipped
+ * ball at all: the peel is a property of an oval, so there is no way to photograph it
+ * with a sphere. Nothing outside a capture sets this, and the shipped default is
+ * pinned by test.
+ */
+const AB_BALL = AB_MODE ? AB_PARAMS?.get('ball') ?? '' : '';
 
 /** One stored seed for a live match. The sim then reads only that seed. */
 let matchSeedSerial = 0x822;
@@ -92,6 +110,16 @@ function freshMatchSeed(): number {
  * simulation, the same ball, a different camera.
  */
 const AB_BALLCAM = AB_MODE && AB_PARAMS?.get('ballcam') === '1';
+/**
+ * `?ab=1&trace=1` draws a dotted trail of where the ball has been (#694).
+ *
+ * The peel is a twelve-degree deflection on a ball doing five metres a second: over the
+ * capture window it moves the ball about four centimetres, which no still picture can
+ * carry. The trail is the one thing the deflection changes, so it is drawn for the legs
+ * that have to show a path rather than a pose. Capture-only and off by default: it is a
+ * review instrument, not part of how the game looks.
+ */
+const AB_TRACE = AB_MODE && AB_PARAMS?.get('trace') === '1';
 const LIVE_TIMING = !AB_MODE && AB_PARAMS?.get('liveTiming') === '1';
 import { Hud, Menus, CLUBS, $, createTouchButtons } from './ui/ui';
 
@@ -146,6 +174,8 @@ class Game {
   private captureEvents: { tick: number; type: string; playerId?: number; text?: string }[] = [];
   private motionProbe = new MotionProbe();
   ballShadow!: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
+  /** Capture-only ball trail (#694); null unless the URL asks for it. */
+  private ballTrace: BallTrace | null = null;
   broadcast!: BroadcastCamera;
   private replayBuffer = new ReplayBuffer(300);
   private replayDirector = new ReplayDirector();
@@ -192,6 +222,7 @@ class Game {
   private timingSamples: TimingSample[] = [];
   private timingAsset = '';
   private abFrameTimes: number[] = [];
+  private gpuHarness: GpuFrameHarness | null = GPU_HARNESS ? new GpuFrameHarness('high') : null;
   // camera subject visibility accounting (AB mode — framing regression tripwire)
   private abCamFrames = 0;
   private abCamBallIn = 0;
@@ -237,10 +268,17 @@ class Game {
     this.menus.setLoading(0.75, 'Inflating the Sherrin…');
     const ballGltf = await loader.loadAsync('./assets/ball.glb');
     this.ballMesh = ballGltf.scene;
-    // AFL Sherrin is ~27 cm long — the raw GLB is modelled ~1.45 m, scale it down.
-    this.ballMesh.scale.setScalar(0.19);
+    // AFL Sherrin is ~28 cm long — the raw GLB is modelled ~1.45 m, scale it down.
+    // The number lives in ballRender.json because the asset contract
+    // (shared/sports_capture/ball_assets.py) measures the drawn ball against the
+    // simulated oval with it; two copies of 0.19 would drift.
+    this.ballMesh.scale.setScalar(BALL_RENDER.scale);
     this.world.scene.add(this.ballMesh);
     this.ballReadability = new BallReadability(this.world.scene, this.ballMesh);
+    if (AB_TRACE) {
+      this.ballTrace = new BallTrace(this.world.scene);
+      console.log('AB_BALL_TRACE on (capture only)');
+    }
     // soft blob under the ball — reads at broadcast distance, survives flight
     const cnv = document.createElement('canvas');
     cnv.width = 64;
@@ -282,8 +320,17 @@ class Game {
           position: this.world.camera.position.toArray() };
       }
       this.startMatch();
+      if (AB_BALL === 'oval') {
+        setBallParams(BALL_PROFILES.oval);
+        console.log('AB_BALL_PROFILE oval (capture only; the shipped ball is a sphere)');
+      }
       if (AB_MATCH && isPressureFixture(AB_FIXTURE)) setupPressureFixture(this.sim!, AB_FIXTURE);
       if (AB_MATCH && isAerialFixture(AB_FIXTURE)) setupAerialFixture(this.sim!, AB_FIXTURE);
+      if (AB_MATCH && isBallFixture(AB_FIXTURE)) {
+        setupBallPeelFixture(this.sim!);
+        // The trail belongs to the drop, not to whatever ran before it.
+        this.ballTrace?.clear();
+      }
     }
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
@@ -328,7 +375,7 @@ class Game {
           }
           this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
           this.updateStadiumCutaway();
-          this.world.renderer.render(this.world.scene, this.world.camera);
+          if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
           const b = this.demoSim!.state.ball;
           const ballNdc = new THREE.Vector3(b.x, Math.max(b.y, 0.15), b.z).project(this.world.camera);
           console.log(captureVisibilityLine(ballNdc.toArray(), null));
@@ -352,7 +399,7 @@ class Game {
         for (let i = 0; i < Math.min(600, Math.max(0, ticks)); i++) this.stepMatch(1 / 60);
         this.ballReadability.update(this.ballMesh, this.world.camera, this.world.renderer.domElement.clientHeight, true);
         this.updateStadiumCutaway();
-        this.world.renderer.render(this.world.scene, this.world.camera);
+        if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
         const cp = this.sim?.controlled();
         const b = this.sim!.state.ball;
         const crowd5 = this.sim!.state.players.filter(p => !p.onBench && Math.hypot(p.x - b.x, p.z - b.z) < 5).length;
@@ -396,7 +443,16 @@ class Game {
           modelYaw: cp ? this.views.get(cp.id)?.root.rotation.y : null,
           mode: this.broadcast.mode, tick: this.captureTick, seed: this.settings.seed, phase: this.sim!.state.phase,
           ballMinorPixels: this.ballReadability.minorPixels,
-          heading: cp?.facing, velocity: cp ? [cp.vx, cp.vz] : null, crowd5,
+          heading: cp?.facing, velocity: cp ? [cp.vx, cp.vz] : null,
+          // #694: the orientation the ball is drawn in, published with the frame so a
+          // reviewer can tell a still ball from a spinning one without guessing - and
+          // the ball's velocity, which is what the peel changes at contact.
+          tumble: b.tumble, ballSpin: b.spin,
+          ballVelocity: [b.vx, b.vy, b.vz],
+          ballProfile: AB_BALL || 'shipped',
+          // How much path the frame is showing, so nobody has to guess whether the
+          // trail was on or just too short to see (#694).
+          traceDots: this.ballTrace?.length ?? 0, crowd5,
           camera: { ...this.broadcast.diagnostics }, sim: this.sim!.diagnostics };
         console.log(`CAPTURE_STATE ${JSON.stringify(state)}`);
         return state;
@@ -454,6 +510,17 @@ class Game {
     ($('sel-graphics') as HTMLSelectElement).addEventListener('change', (e) => {
       this.applyGraphicsQuality((e.target as HTMLSelectElement).value);
     });
+    const selTod = $('sel-tod') as HTMLSelectElement | null;
+    if (selTod) {
+      selTod.addEventListener('change', (e) => this.applyTimeOfDay((e.target as HTMLSelectElement).value));
+      // initialise from URL param so captures can set ?tod=golden
+      const urlTod = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tod') : null;
+      if (urlTod) selTod.value = urlTod;
+    } else {
+      // no UI yet — still honour URL param via world
+      const urlTod = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tod') : null;
+      if (urlTod && this.world) this.applyTimeOfDay(urlTod);
+    }
     $('btn-controls').addEventListener('click', () => this.menus.show('controls'));
     $('btn-settings-back').addEventListener('click', () => this.menus.show('title'));
     $('btn-controls-back').addEventListener('click', () => {
@@ -817,7 +884,12 @@ class Game {
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
     this.updateStadiumCutaway();
     const renderStart = timing ? performance.now() : 0;
-    this.world.renderer.render(this.world.scene, this.world.camera);
+    if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
+    if (this.gpuHarness) {
+      this.gpuHarness.tier = this.lodQuality;
+      this.gpuHarness.record(wallDt * 1000, this.world.renderer);
+      this.gpuHarness.maybeLog(now, this.world.renderer, LOD_DISTANCES[this.lodQuality], false);
+    }
     if (timing && this.phase === 'playing' && this.sim) {
       const end = performance.now();
       timing.renderSubmit = end - renderStart;
@@ -1000,7 +1072,7 @@ class Game {
         switchPlayer: i === 0 ? intent.switchPlayer : false,
       };
       const updateStart = timing ? performance.now() : 0;
-      const events = sim.update(SPORTS_FIXED_DT, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
+      const events = sim.update(SPORTS_FIXED_DT, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) || isBallFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
       if (timing) timing.update += performance.now() - updateStart;
       if (!AB_MATCH) this.replayBuffer.push(sim.state);
       if (AB_MATCH) {
@@ -1139,6 +1211,9 @@ class Game {
     const air = Math.max(0, this.ballMesh.position.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
     this.ballShadow.scale.setScalar(1 + air * 0.08);
+    // The trail samples the drawn ball once per simulated tick, so a capture steps
+    // it exactly as far as the ball moved and no further (#694).
+    this.ballTrace?.push(this.ballMesh.position);
 
     this.broadcast.update(
       dt,
@@ -1203,6 +1278,7 @@ class Game {
           this.hud.callout('GOAL!!', `${team} · ${scoreString(sim.state.scores[e.team!])}`, '#ffd23f');
           this.audio.goalHorn();
           this.audio.cheer(1);
+          this.world.pulseCrowd(1.0);
           this.celebrationTimer = 3.6;
           this.broadcast.setMode('celebration');
           this.input.rumble(0, 0.8, 0.5, 320);
@@ -1213,6 +1289,7 @@ class Game {
           this.hud.callout('BEHIND', '', '#cfe3ff');
           this.playWhistle(false);
           this.audio.cheer(0.25);
+          this.world.pulseCrowd(0.45);
           this.redrawScoreboards();
           break;
         }
@@ -1346,6 +1423,7 @@ class Game {
 
   private onResize(): void {
     resizeViewport(this.world.camera, this.world.renderer, window.innerWidth, window.innerHeight);
+    if (this.world?.post) this.world.post.setSize(this.world.renderer.domElement.width, this.world.renderer.domElement.height);
   }
 
   private applyGraphicsQuality(value: string | undefined): void {
@@ -1356,7 +1434,17 @@ class Game {
       this.world.renderer.setPixelRatio(Math.min(dpr, profile.pixelRatioCap));
       this.world.renderer.shadowMap.enabled = profile.shadows;
       this.world.sun.castShadow = profile.shadows;
+      this.world.sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
+      (this.world.sun.shadow as any).radius = profile.tier === 'ultra' ? 4 : profile.tier === 'high' ? 2.5 : 1;
+      if (this.world.post) this.world.post.setSize(this.world.renderer.domElement.width, this.world.renderer.domElement.height);
     }
+  }
+
+  private applyTimeOfDay(value: string | undefined): void {
+    if (!this.world) return;
+    const tod = parseTimeOfDay(value ?? null);
+    this.world.setTimeOfDay(tod);
+    this.world.timeOfDay = tod;
   }
 
   private loadSeason(): SeasonState {

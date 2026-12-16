@@ -63,8 +63,8 @@ def main():
         import soccer_motions as SM
         check("motion library validates", SM.validate() == [], str(SM.validate()))
         nmz = len(SM.MESHY_CLIPS)          # v11.42: Meshy Text to Motion clips (161 when sprite_forge has them all)
-        check("458 soccer clips (71 + 15 Sprite Forge field-sport + 19 CMU + 176 SkillCorner (84 desktop-only) + 25 own match video + 126 SoccerTrack + 21 100STYLE + 5 Pexels) + %d Meshy" % nmz,
-              len(SM.ALL_CLIPS) == 458 + nmz and nmz in (0, 161), str(len(SM.ALL_CLIPS)))
+        check("516 soccer clips (71 + 15 Sprite Forge field-sport + 19 CMU + 55 CMU extended + 3 CMU sprint (warped) + 176 SkillCorner (84 desktop-only) + 25 own match video + 126 SoccerTrack + 21 100STYLE + 5 Pexels) + %d Meshy" % nmz,
+              len(SM.ALL_CLIPS) == 516 + nmz and nmz in (0, 161), str(len(SM.ALL_CLIPS)))
         check("98 action aliases + one per Meshy move without an action (%d)" % (len(SM.ACTION_ALIASES) - 98),
               len(SM.BASE_ACTIONS) == 98 and len(SM.ACTION_ALIASES) == 98 + len(SM.MESHY_NEW_ACTIONS)
               and all(SM.ACTION_ALIASES[a].startswith("soccer_mz_") for a in SM.MESHY_NEW_ACTIONS),
@@ -86,15 +86,217 @@ def main():
 
         run_poses = [pose for name in ("soccer_jog", "soccer_run", "soccer_sprint")
                      for pose in sampled(name)]
-        arm_swing = max(abs(pose.get(side, (0,))[0])
-                        for pose in run_poses for side in ("arm_L", "arm_R"))
-        elbow_bend = max(abs(pose.get(side, 0))
-                         for pose in run_poses for side in ("elbow_L", "elbow_R"))
-        arm_out = max(pose.get(side, (0, 0, 0))[1]
-                      for pose in run_poses for side in ("arm_L", "arm_R"))
-        check("running arms stay compact", arm_swing <= 34, "max swing %.1f deg" % arm_swing)
-        check("running arms stay lowered", arm_out <= -50, "max out angle %.1f deg" % arm_out)
-        check("running elbows stay relaxed", elbow_bend <= 66, "max bend %.1f deg" % elbow_bend)
+        # Arm carriage and body motion of the baked run cycles against the studio mocap runs (CMU, 100STYLE):
+        # elbows 21-27 cm out from the body's centre line, hands at the waist and centred on the hip, hips rising
+        # and falling 8-10 cm a stride, 10 deg of lean.  (Owner, 12 Dec: "arms sticking out from their stomachs",
+        # "the head bobs", "falling forward" - the old checks held the arms *in* front of the belly.)
+        import math
+        from bake_clip_manifest_v2 import GlbAnimations, mat4_transform_point
+        glb = GlbAnimations(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"))
+        ix = glb.node_name_to_idx
+        for name in ("soccer_jog", "soccer_run", "soccer_sprint"):
+            glb.sample_clip_curves(name, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            hy, lean, hf, hu, eo = [], [], [], [], []
+            for i in range(48):
+                w = ev(mt * i / 47)
+                P = lambda b: mat4_transform_point(w[ix[b]], (0, 0, 0))
+                hip, nk = P("Hips"), P("Neck")
+                hy.append(hip[1]); lean.append(math.degrees(math.atan2(nk[2] - hip[2], nk[1] - hip[1])))
+                for sd in "LR":
+                    h, e = P(sd + "Hand"), P(sd + "Forearm")
+                    hf.append(h[2] - hip[2]); hu.append(h[1] - hip[1]); eo.append(abs(e[0] - hip[0]))
+            mean = lambda v: sum(v) / len(v)
+            check("%s elbows ride at the runner's sides, not across the belly" % name, .17 <= mean(eo) <= .30,
+                  "elbows %.2f m out" % mean(eo))
+            # (13 Dec, owner: footballers don't run like sprinters - measured on eFootball 27 / FC 25 close-ups the
+            # hands ride low, from the hip to the waist, a little in front; never up at the chest)
+            check("%s hands swing low, from the hip to the waist, a little in front" % name, mean(hf) <= .30 and -.06 <= mean(hu) <= .18,
+                  "hands %.2f m forward, %.2f m up" % (mean(hf), mean(hu)))
+            check("%s hips rise and fall no more than 12 cm a stride" % name, max(hy) - min(hy) <= .12,
+                  "%.3f m" % (max(hy) - min(hy)))
+            check("%s leans like a runner, not a faller" % name, mean(lean) <= 13, "%.1f deg" % mean(lean))
+        # #758 (owner, 12 Dec: "the leg run is getting stuck"): the warped CMU sprints held their last key for the
+        # final fifth of every cycle (key times are phase, and were scaled with the duration), and the jockey had
+        # become one held pose - both made legs freeze while the body moved.  Every gait loop's feet must keep moving
+        # through the end of the cycle and over the cycle as a whole.
+        manifest_clips = json.load(open(os.path.join(ROOT, "Data", "clips", "clip_manifest.json")))["clips"]
+        frozen = []
+        for c in manifest_clips:
+            if c["category"] != "Locomotion" or not c.get("loop") or c["id"] not in glb.animations:
+                continue
+            glb.sample_clip_curves(c["id"], samples=8)
+            ev, mt, _, _ = glb._last_eval
+            feet = []
+            for i in range(41):
+                w = ev(mt * i / 40)
+                feet.append([mat4_transform_point(w[ix[b]], (0, 0, 0)) for b in ("LFoot", "RFoot")])
+            tail = max(math.dist(f[k], feet[34][k]) for f in feet[34:] for k in (0, 1))      # last 15%
+            whole = max(math.dist(f[k], feet[0][k]) for f in feet for k in (0, 1))
+            if tail < .01 or whole < .04:
+                frozen.append("%s (tail %.3f, cycle %.3f m)" % (c["id"], tail, whole))
+        check("#758 every gait loop moves its feet to the end of the cycle (no frozen tail, no held pose)",
+              not frozen, ", ".join(frozen[:6]))
+        # #758 (12 Dec): the plant curves read a stance foot as moving - in an in-place cycle it slides back at the
+        # stride speed - so running curves peaked at 0.65-0.7 and the foot lock (>= 0.5) held each foot for half its
+        # real ground time; the rest skated.  Each gait loop's foot is now fully planted for a runner's share of
+        # the cycle (real duty ~0.22 sprinting to ~0.4 jogging).
+        weak = []
+        for c in manifest_clips:
+            if c["category"] != "Locomotion" or not c.get("loop") or (c.get("strideSpeed") or 0) < 1.5:
+                continue
+            for side in ("plantCurveLeft", "plantCurveRight"):
+                cur = c.get(side) or []
+                duty = sum(1 for x in cur if x >= .5) / max(1, len(cur))
+                # (match-tracking dribble carries are irregular, one long touch step: their peak is checked, not duty)
+                if not cur or max(cur) < (.85 if "carry" in c["id"] else .99) or ("carry" not in c["id"] and not (.12 <= duty <= (.65 if "walk" in c["id"] else .55))):
+                    weak.append("%s %s max %.2f duty %.2f" % (c["id"], side[-5:], max(cur or [0]), duty))
+        check("#758 every running loop plants each foot fully for a runner's share of the stride (duty 0.12-0.55, walks to 0.65)",
+              not weak, "; ".join(weak[:5]) + (" (+%d)" % (len(weak) - 5) if len(weak) > 5 else ""))
+        # #758 head bob (owner, 12 Dec: "why does the head bob up and down like that"): in a match the head rose
+        # and fell 10 cm at every pace; real runners' heads move ~8-10 cm jogging, ~6 at 6 m/s, ~5 flat out.  Every
+        # running loop at 3.5 m/s+ keeps its head within its pace's range (hips capped, plus the spine's own sway).
+        bobbing = []
+        for c in manifest_clips:
+            sp = float(c.get("preferredSpeed") or 0)
+            if c["category"] != "Locomotion" or not c.get("loop") or sp < 3.5 or c["id"] not in glb.animations:
+                continue
+            glb.sample_clip_curves(c["id"], samples=8)
+            ev, mt, _, _ = glb._last_eval
+            hy = [mat4_transform_point(ev(mt * i / 40)[ix["Head"]], (0, 0, 0))[1] for i in range(41)]
+            cap = .085 if sp >= 5.0 and "carry" not in c["id"] else .105   # (a dribble carries the ball: a run's range)
+            if max(hy) - min(hy) > cap:
+                bobbing.append("%s %.1f cm" % (c["id"], 100 * (max(hy) - min(hy))))
+        check("#758 running loops' heads rise and fall like a runner's (<= 8.5 cm at 5 m/s+, 10.5 at 3.5+)",
+              not bobbing, ", ".join(bobbing[:6]) + (" (+%d)" % (len(bobbing) - 6) if len(bobbing) > 6 else ""))
+        sprint_dir = os.path.join(ROOT, "Data", "mocap", "cmu_sprint")
+        bad_keys = []
+        for fn in sorted(os.listdir(sprint_dir)):
+            if fn.startswith("cx_sprint_") and fn.endswith(".json"):
+                keys = json.load(open(os.path.join(sprint_dir, fn)))["keys"]
+                if abs(keys[-1][0] - 1.0) > 1e-6 or keys[0][0] != 0:
+                    bad_keys.append("%s %.3f-%.3f" % (fn, keys[0][0], keys[-1][0]))
+        check("#758 warped sprint keys span the whole cycle (phase 0 to 1)", not bad_keys, ", ".join(bad_keys))
+        # #758 (owner, 12 Dec: "arms outstretched at 90 degree angles and the elbows tucked into their side"): the
+        # running clips swung the upper arm only behind the body (0 to -50 deg), so the bent forearm stuck out level
+        # in front of an elbow pinned at the side.  A runner's upper arm swings forward as well as back, more with
+        # pace: forward peak +10 deg or more, range 45+ jogging and 60+ running (world frame).
+        # #758 (owner, 13 Dec: "arms stuck out in front ... a bit too stiff"): the procedural gait loops' elbows close
+        # as the arm comes forward (the forearm sweeps from by the hip to the chest), and the trunk turns and drops
+        for _g in ("soccer_sprint", "soccer_run", "soccer_jog", "soccer_dribble"):
+            glb.sample_clip_curves(_g, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            _A, _FA, _E, _SY, _HR = [], [], [], [], []
+            for i in range(40):
+                w = ev(mt * i / 40)
+                P_ = lambda n: mat4_transform_point(w[ix[n]], (0, 0, 0))
+                sh_, el_, wr_ = P_("LUpperArm"), P_("LForearm"), P_("LHand")
+                _A.append(math.degrees(math.atan2(el_[2] - sh_[2], -(el_[1] - sh_[1]))))
+                _FA.append(math.degrees(math.atan2(wr_[2] - el_[2], -(wr_[1] - el_[1]))))
+                ls_, rs_, lh_, rh_ = P_("LUpperArm"), P_("RUpperArm"), P_("LThigh"), P_("RThigh")
+                _SY.append(math.degrees(math.atan2(rs_[2] - ls_[2], rs_[0] - ls_[0])))
+                _HR.append(math.degrees(math.atan2(rh_[1] - lh_[1], rh_[0] - lh_[0])))
+            _ma, _mf = sum(_A) / len(_A), sum(_FA) / len(_FA)
+            _cov = sum((a_ - _ma) * (f_ - _mf) for a_, f_ in zip(_A, _FA))
+            _sweep = max(_FA) - min(_FA)
+            check("#758 %s: the forearm sweeps with the arm swing (hand behind the hip, then in front of it), not held level" % _g,
+                  _cov > 0 and _sweep >= 45, "forearm %+.0f..%+.0f deg" % (max(_FA), min(_FA)))
+            check("#758 %s: shoulders turn 15+ deg and the pelvis drops 4+ deg a stride (not a square, rigid trunk)" % _g,
+                  max(_SY) - min(_SY) >= 15 and max(_HR) - min(_HR) >= 4,
+                  "shoulders %.0f deg, pelvis drop %.1f deg" % (max(_SY) - min(_SY), max(_HR) - min(_HR)))
+        # #758 (owner, 13 Dec: "where is the player on the right left leg?"): the sprint kicked the heel up to a
+        # track sprinter's 127 deg of knee bend, so from behind the shin vanished.  Every running loop keeps its
+        # knee at 116 deg or less, and the sprint still recovers high (105+, it is a sprint).
+        def _knee_max(nm):
+            glb.sample_clip_curves(nm, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            best = 0.0
+            for i in range(60):
+                w = ev(mt * i / 60)
+                for s_ in "LR":
+                    h_ = mat4_transform_point(w[ix[s_ + "Thigh"]], (0, 0, 0)); k_ = mat4_transform_point(w[ix[s_ + "Shin"]], (0, 0, 0))
+                    a_ = mat4_transform_point(w[ix[s_ + "Foot"]], (0, 0, 0))
+                    u_ = [k_[c] - h_[c] for c in range(3)]; v_ = [a_[c] - k_[c] for c in range(3)]
+                    cs = sum(u_[c] * v_[c] for c in range(3)) / (math.sqrt(sum(x * x for x in u_)) * math.sqrt(sum(x * x for x in v_)))
+                    best = max(best, math.degrees(math.acos(max(-1.0, min(1.0, cs)))))
+            return best
+        _runs = [c["id"] for c in manifest_clips if c.get("category") == "Locomotion" and c.get("loop")
+                 and (c.get("preferredSpeed") or 0) >= 2.0
+                 and not any(k in c["id"] for k in ("strafe", "back", "jockey", "walk", "idle", "shuffle"))]
+        _km = {n: _knee_max(n) for n in _runs[:40] + [n for n in ("soccer_sprint", "soccer_run") if n not in _runs[:40]]}
+        _worst = max(_km.items(), key=lambda kv: kv[1])
+        check("#758 running loops keep a footballer's heel recovery (knee bend 116 deg or less)", _worst[1] <= 116.0,
+              "%s %.0f deg" % _worst)
+        check("#758 ... and the sprint still kicks the heel up (knee bend 105+ deg)", _km["soccer_sprint"] >= 105.0,
+              "%.0f deg" % _km["soccer_sprint"])
+        # 13 Dec (owner: "footballers running or sprinting don't run like sprinters with arms up and down"): the
+        # swing is a footballer's - forward of the shoulder and back, but short: 30-62 deg, not a sprinter's 70-90
+        for name, rng_min, rng_max in (("soccer_jog", 28, 48), ("soccer_run", 34, 56), ("soccer_sprint", 40, 62)):
+            glb.sample_clip_curves(name, samples=8)
+            ev, mt, _, _ = glb._last_eval
+            pitch = []
+            for i in range(40):
+                w = ev(mt * i / 40)
+                sh = mat4_transform_point(w[ix["LUpperArm"]], (0, 0, 0)); el = mat4_transform_point(w[ix["LForearm"]], (0, 0, 0))
+                pitch.append(math.degrees(math.atan2(el[2] - sh[2], -(el[1] - sh[1]))))
+            check("#758 %s upper arm swings forward and back, a footballer's short swing (forward +3 deg or more, range %d-%d)" % (name, rng_min, rng_max),
+                  max(pitch) >= 3 and rng_min <= max(pitch) - min(pitch) <= rng_max, "%+.0f..%+.0f deg" % (max(pitch), min(pitch)))
+        # ... and every running loop keeps the hands low: the forward hand peaks below 0.55 of the way from the hip to
+        # the shoulder (eFootball 27 replay close-ups: median 0.26, p90 0.52; the track-runner mocap reached 0.9)
+        _hi = []
+        for c in manifest_clips:
+            if not (c.get("category") == "Locomotion" and c.get("loop") and (c.get("preferredSpeed") or 0) >= 2.0
+                    and not any(k in c["id"] for k in ("strafe", "back", "jockey", "walk", "idle", "shuffle"))):
+                continue
+            glb.sample_clip_curves(c["id"], samples=8)
+            ev, mt, _, _ = glb._last_eval
+            top = -9.0
+            for i in range(24):
+                w = ev(mt * i / 24)
+                P_ = lambda n: mat4_transform_point(w[ix[n]], (0, 0, 0))
+                hy = (P_("LThigh")[1] + P_("RThigh")[1]) / 2; sy = (P_("LUpperArm")[1] + P_("RUpperArm")[1]) / 2
+                top = max(top, (max(P_("LHand")[1], P_("RHand")[1]) - hy) / (sy - hy))
+            _hi.append((top, c["id"]))
+        # #758 Sprite Forge's hair and skin checks on the shipped squad (coiled crop, deep-skinned identities)
+        import subprocess
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_haircoils.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+        check("#758 Sprite Forge hair/skin checks pass on the shipped squad (coils, 3+ deep-skinned faces)", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
+        # owner, 14 Dec: the short cuts are Sprite Forge hair shells - even, symmetric, off the face, no crack
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_hairshell.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player_web.glb")], capture_output=True, text=True)
+        check("#758 Sprite Forge hair-shell checks pass on the shipped squad (v4, v5, v14, v16 short cuts)", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
+        # owner, 14 Dec: facial hair from Sprite Forge recipes (the moustache was "marker scribbling")
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_facialhair.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player_web.glb")], capture_output=True, text=True)
+        check("#758 Sprite Forge facial-hair checks pass on the shipped squad (v1, v2, v5, v14)", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
+        # owner, 14 Dec: "fix the reason it happened" - stored tones; no painted hair under or round generated hair
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_scalpclean.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+        check("#758 every face has a stored tone and no painted hair shows under or round its generated hair", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
+        _worst = max(_hi)
+        _over = [n for v, n in _hi if v > .55]
+        check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",
+              _worst[0] <= .65 and len(_over) <= .05 * len(_hi), "worst %s %.2f; over 0.55: %s" % (_worst[1], _worst[0], _over))
+        # 13 Dec (owner: footballers "don't run as stiff as that"): every running loop turns its shoulders against
+        # its hips and rolls its pelvis - a third of the motion-captured loops were square and upright
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from clamp_ankles import trunk_ranges
+        _runs = [c["id"] for c in manifest_clips
+                 if c.get("category") == "Locomotion" and c.get("loop") and (c.get("preferredSpeed") or 0) >= 2.0
+                 and not any(k in c["id"] for k in ("strafe", "back", "jockey", "walk", "idle", "shuffle"))]
+        _tr = trunk_ranges(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"), _runs)
+        _stiff = sorted((round(t), round(r, 1), c) for c, (t, r) in _tr.items() if t < 19 or r < 4)
+        _wild = sorted((round(t), round(r, 1), c) for c, (t, r) in _tr.items() if t > 60 or r > 18)
+        check("#758 every running loop has a loose trunk: shoulders turn 19+ deg against the hips, pelvis rolls 4+ deg",
+              len(_tr) == len(_runs) and not _stiff, "%d loops; stiff: %s" % (len(_tr), _stiff[:6]))
+        check("#758 ... and none overdoes it (turn under 60 deg, roll under 18 deg)", not _wild, str(_wild[:6]))
         # Real running reaches ~15-20 deg of hip extension against 60-70 of flexion: a symmetric swing put the
         # trailing thigh out near flat and players looked like they were lunging (#758, 7 Dec).
         for name in ("soccer_run", "soccer_sprint"):
@@ -129,7 +331,10 @@ def main():
         joints = [names[i] for i in j["skins"][0]["joints"]]
         arena = json.load(open(os.path.join(ROOT, "Data", "rig_default.json")))
         arena_bones = [b["n"] for b in arena["bones"]]
-        check("GLB skeleton is Arena's 18 bones", joints == arena_bones, str(joints))
+        # #758 (owner, 12 Dec: "the proper game skeleton"): Arena's 18 bones, in order, then sforge.hdskel's 45
+        from sforge import hdskel as _HD
+        check("GLB skeleton is Arena's 18 bones then the HD game skeleton's 45 (63)",
+              joints[:18] == arena_bones and joints[18:] == [b for b, _ in _HD.hd_bone_list()], str(joints))
         # The clips live in their own file (#557), shared by the desktop and web models.
         clips = os.path.join(ROOT, "Data", "models", "soccer_clips.glb")
         check("soccer_clips.glb exists and the model carries no clips of its own",
@@ -137,10 +342,10 @@ def main():
         jc = read_glb(clips)[0] if os.path.isfile(clips) else {"animations": [], "nodes": [], "skins": [{"joints": []}]}
         cnames = [n.get("name", "?") for n in jc["nodes"]]
         check("the clips file has the model's skeleton (same joint names, no meshes)",
-              [cnames[i] for i in jc["skins"][0]["joints"]] == joints and not jc.get("meshes"))
+              [cnames[i] for i in jc["skins"][0]["joints"]] == joints[:18] and not jc.get("meshes"))
         anims = [a["name"] for a in jc.get("animations", [])]
-        check("the clips file carries 479 clips (458 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
-              len(anims) in (479, 479 + 161), str(len(anims)))
+        check("the clips file carries 537 clips (516 soccer + 12 officials signals + 9 pitch-side) + the Meshy clips",
+              len(anims) in (537, 537 + 161), str(len(anims)))
         check("every clip animates every bone",
               bool(anims) and all(len(a["channels"]) >= 18 for a in jc["animations"]),
               str(min((len(a["channels"]) for a in jc["animations"]), default=0)))
@@ -189,7 +394,26 @@ def main():
         arena = json.load(open(os.path.join(ROOT, "Data", "rig_default.json")))
         check("rig JSON has the ProceduralRig3D schema",
               all(k in d for k in ("bones", "pos", "nrm", "uv", "bi", "w", "mats", "idx")))
-        check("rig JSON skeleton matches rig_default.json", d["bones"] == arena["bones"])
+        # #758: the player's skeleton is fitted to its own mesh (sforge.skinfit); Arena's procedural fallback rig
+        # keeps the joints its own mesh was built on - the same bones, in different places
+        check("rig JSON skeleton has rig_default.json's bones and hierarchy",
+              [(b["n"], b["p"]) for b in d["bones"]] == [(b["n"], b["p"]) for b in arena["bones"]])
+        if os.path.isfile(glb):
+            sys.path.insert(0, os.path.join(ROOT, "..", "sprite_forge"))
+            from sforge import skinfit as SKF
+            jp, bp = SKF.read_glb(glb)
+            wp = SKF._world_positions(jp)
+            off = max(max(abs(a - c) for a, c in zip(b["h"], wp[b["n"]])) for b in d["bones"] if b["n"] in wp)
+            check("rig JSON joints are the player model's (browser and desktop bend in the same places)", off < .002, "%.4f m" % off)
+            # the bug itself: every limb joint where the mesh bends - its skin hands over from one bone to the next
+            ring = SKF.ring_centres(jp, bp, "v0_body")
+            miss = {k: abs(wp[k][1] - v[1]) for k, v in ring.items()}
+            check("#758 every limb joint of the player sits where its mesh bends (within 2 cm; was 5-11 cm above)",
+                  max(miss.values()) < .02, ", ".join("%s %.3f" % kv for kv in miss.items() if kv[1] >= .02))
+            jc0 = SKF.read_glb(os.path.join(ROOT, "Data", "models", "soccer_clips.glb"))[0]
+            oc, op = SKF.world_rest(jc0), SKF.world_rest(jp)
+            check("#758 the clips file's skeleton is the player's fitted one (the bake measures the body drawn)",
+                  all(max(abs(a - b) for a, b in zip(oc[k], op[k])) < 1e-4 for k in wp if k in oc))
         verts = len(d["pos"]) // 3
         check("rig JSON vertex counts agree",
               len(d["nrm"]) == verts * 3 and len(d["uv"]) == verts * 2
@@ -210,7 +434,7 @@ def main():
         check("rig JSON bakes the clip keyframes", "clips" in d)
         if "clips" in d:
             clips = d["clips"]
-            check("baked clips cover the manifest", set(clips) == set(man["clips"]) if "man" in dir() else len(clips) == 458)
+            check("baked clips cover the manifest", set(clips) == set(man["clips"]) if "man" in dir() else len(clips) == 516)
             loco = ("soccer_idle", "soccer_walk", "soccer_jog", "soccer_run",
                     "soccer_sprint", "soccer_dribble", "soccer_run_ball")
             check("baked locomotion clips loop",
@@ -370,7 +594,8 @@ def main():
         from sforge import refit as RF
         from sforge.glbpack import read_glb as _rg
         jj, bb = _rg(os.path.join(ROOT, "Data", "models", "soccer_player.glb"))
-        rings, _, _, _ = RF.measure(jj, bb)
+        from sforge import hdskel as _HD2
+        rings, _, _, _ = RF.measure(jj, bb, core=_HD2.CORE)   # the core bones' bend points (HD bones are split from them)
         worst = {k: max(RF.offsets_cm(v, rings["v0"]).values() or [0]) for k, v in rings.items()}
         bad = {k: round(v, 1) for k, v in worst.items() if v > 3.5}
         check("every identity's joints sit within 3.5 cm of v0's (no stretched limbs when animated)", not bad, str(bad))

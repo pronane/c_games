@@ -47,7 +47,7 @@ export interface RosterEntry {
   stats: PlayerStats;
 }
 
-export const TEAM_NAMES: [string, string] = ['Melbourne', 'Collingwood'];
+export const TEAM_NAMES: [string, string] = ['North Harbour', 'Ironbark City'];
 
 const ROLE_PLAN: PlayerRole[] = [
   'fullback', 'keyDefender', 'keyDefender', 'halfBack', 'halfBack', 'halfBack',
@@ -158,6 +158,7 @@ export class RulesEngine {
       x: 0, y: 0.3, z: 0,
       vx: 0, vy: 0, vz: 0,
       spin: 0,
+      tumble: 0,
       mode: 'dead',
       holderId: null,
       kickedById: null,
@@ -288,6 +289,18 @@ export class RulesEngine {
         const allSlots = [...defendSlots, ...midSlots, ...forwardSlots];
         assign(on, allSlots);
       }
+    }
+    // Team 1 stands on the half-turn of team 0, including the opening jitter.
+    // The away rng draws above are still consumed so later calls stay in order.
+    for (const home of this.state.players) {
+      if (home.team !== 0 || home.onBench) continue;
+      const away = this.state.players.find((p) => p.team === 1 && p.number === home.number + 20);
+      if (!away) continue;
+      away.x = -home.x;
+      away.z = -home.z;
+      away.vx = 0;
+      away.vz = 0;
+      away.y = 0;
     }
     // Audit self-check: the placement must satisfy the 6-6-6 law it implements.
     for (const team of [0, 1] as TeamId[]) {

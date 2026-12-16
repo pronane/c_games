@@ -20,6 +20,56 @@ This is a centre-point framing constraint, not an occlusion test or a guarantee 
   be answered from the match capture at all. Its previews are published with an id
   offset of 100 (`GAMEPLAY_PREVIEW_100`..`130`) so that both legs' frames survive the
   annotation transport, which keys a picture by id.
+- A fifth `ball-peel` leg (#694) captures the ground interaction: `?ab=1&scenario=match&drive=manual&fixture=ball-peel&ball=oval&ballcam=1`.
+  Every player is parked 60 m away, a loose ball is dropped at an angle, and the leg
+  is its own workflow job because a check run holds 50 annotations and the match and
+  close-up legs already spend all of them. Two capture-only switches make it possible
+  at all: `fixture=ball-peel` (`setupBallPeelFixture`, tumble fixed at the model's
+  maximum-peel angle) and `ball=oval`, which steps the ball with
+  `BALL_PROFILES.oval` through `setBallParams`. Both are read from the capture URL
+  only; the shipped default is still the sphere and a test pins it. The frames show
+  the deflection, `tools/peel_report.mjs` publishes the numbers that say what it
+  should have been (`phi = point_bounce * sin(2 * tumble)`, the tumble at contact and
+  the velocity either side). What the leg proves is that the peel happens and is
+  visible at close-up scale when the profile is requested - it does not show what the
+  shipped game looks like, because the shipped game still has a sphere.
+- The peel leg captures **two ticks a frame** (`--ticks-per-frame 2`, 33 ms, about
+  17 cm of ball travel per frame) with a preview for every frame (`--preview-every 1`),
+  and `tools/publish_peel.mjs` publishes four consecutive frames chosen from the contact
+  it finds in the state files: two of the descent, the contact, the rebound (`200`..`203`,
+  one step each). Its first version published every sixth frame at four ticks each,
+  which bracketed the bounce by 0.4 s on a 0.45 s flight: the frames showed an oval in
+  the air and an oval near the ground and left the deflection entirely between them. The
+  window is chosen by contact, not by frame number, so a drift of a frame or two in where
+  the ball lands does not publish the wrong moment.
+- **A step's annotations are what gets truncated, not the run's.** A nine-frame version of
+  this window, published from a single step, arrived as three complete pictures and half
+  of a fourth - 19 annotations, 32.7 KB - and every step reported success, so the loss
+  looked like frames that were never captured. The same run's other leg, publishing four
+  frames from four steps, arrived at 21 annotations and 34.8 KB intact. The window is
+  therefore four frames, one step per frame, and the ids are labelled by position in the
+  window rather than by frame number (`PEEL_WINDOW` publishes the map). Four frames is not
+  a judgement about how the peel looks - it is what fits inside the transport; the dense
+  ladder settles "which frame is the bounce", and the numbers in `PEEL_FRAMES` still carry
+  how far it went.
+- `?trace=1` draws a **dotted trail of the ball's recent path** (`src/render/ballTrace.ts`):
+  one `THREE.Points`, magenta, 9 cm dots, `toneMapped: false` so the colour survives the
+  scene's tone mapping, sampled once per simulated tick and thinned so a dot is never the
+  previous dot twice, capped at 120 dots (two seconds of flight). The first capture ran it
+  cyan at 5 cm and the dots washed out to specks at preview size - a trail has to be read,
+  not admired. The
+  peel leg uses it, because the peel is a 12-degree deflection that moves the ball about
+  4 cm across the capture window - a number, not a picture, however tight the frames are.
+  The cells above settle *which* frame is the bounce; the trail is what lets a reviewer
+  see the kink at the floor. It is capture-only and off by default: it is a review
+  instrument, not part of how the game looks, and the shipped frames are unchanged.
+  `traceDots` is published with each capture state so a frame that shows no trail cannot
+  be mistaken for a trail that was too short.
+- Given a continuous trail, the four published frames are **strided** (`--before 2
+  --after 8 --stride 3`: the descent, the bounce, and 0.13 s and 0.27 s after it) rather
+  than consecutive. Consecutive frames differ by 3 cm of path and by nothing else; the
+  thing a reviewer has to see is the kink, which only exists once there is post-bounce
+  path in the same frame.
 - Attract captures exercise **ball only**. A third `match` leg uses `?ab=1&scenario=match`, a fixed seed, the LOD candidate, and a live controlled player with neutral input. This exercises real match/camera code but is not scripted human movement or exhaustive gameplay coverage. Its check requires observed player samples; n/a fails rather than silently passing.
 - Visibility is emitted every two seconds even on very slow software renderers (previously it required 30 frames per sample). Hidden-window background throttling is disabled for capture. Both are capture robustness improvements, not a confirmed diagnosis of the earlier failure.
 - The checker requires at least two samples per log and emits GitHub error annotations containing failing values or missing-sample diagnostics. All three legs are included in summaries, video assembly and artifacts.

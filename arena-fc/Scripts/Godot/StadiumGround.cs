@@ -19,6 +19,7 @@ public partial class Stadium
     public string GroundPreset { get; private set; } = "";
     public int CrowdShown { get; private set; }
     private ShaderMaterial? _crowdFigMat, _ledMat;
+    private float _boardTime;     // the LED boards' own clock (frame time since the stadium went live)
     private float _goalFlash;
 
     /// <summary>bowl / classic / ground from the club's stadium (capacity, roof).</summary>
@@ -279,6 +280,8 @@ void fragment() {
             _crowdFigMat.SetShaderParameter("chant", .55f + .45f * MathF.Sin(Time.GetTicksMsec() / 9000f));
         }
         _goalFlash = MathF.Max(0f, _goalFlash - dt * .35f);
+        _boardTime += dt;
+        _ledMat?.SetShaderParameter("board_time", _boardTime);
         _ledMat?.SetShaderParameter("flash", _goalFlash > 0f ? Math.Min(1f, _goalFlash) * (.6f + .4f * MathF.Sin(Time.GetTicksMsec() / 80f)) : 0f);
     }
 }

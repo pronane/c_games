@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
 import { AFL_SETTINGS } from '../src/rules/types';
+import { formatInterchange } from '../src/rules/laws';
 import { ReplayBuffer, ReplayDirector } from '../src/render/replayBuffer';
 import { BroadcastDirector } from '../src/render/broadcastDirector';
 
@@ -73,5 +74,51 @@ describe('Broadcast presentation layer (#695)', () => {
     director.update(1 / 60, [{ type: 'quarterEnd' }], sim.state, teams);
     expect(director.quarterSummary?.title).toBe('HALF TIME');
     expect(director.recommendedView).toBe('aerial');
+  });
+
+  it('the siren folds into the score card that beat it and never replaces it', () => {
+    const sim = new MatchSim({ ...AFL_SETTINGS, seed: 7 });
+    sim.start();
+    const director = new BroadcastDirector();
+    const teams = { homeName: 'Melbourne', awayName: 'Collingwood' };
+    const kicker = sim.state.players[0];
+    sim.state.clock.secondsRemaining = 0;
+    director.update(1 / 60, [
+      { type: 'goal', playerId: kicker.id, team: 0 },
+      { type: 'siren', text: 'score' },
+    ], sim.state, teams);
+    // The score is the story: the card keeps its badge and gains the context.
+    expect(director.lowerThird?.badge).toBe('GOAL');
+    expect(director.lowerThird?.subtitle).toContain('AFTER THE SIREN');
+  });
+
+  it('a mid-quarter score gets no siren card - the event is not news until time expires', () => {
+    const sim = new MatchSim({ ...AFL_SETTINGS, seed: 8 });
+    sim.start();
+    const director = new BroadcastDirector();
+    const teams = { homeName: 'Melbourne', awayName: 'Collingwood' };
+    sim.state.clock.secondsRemaining = 300;
+    director.update(1 / 60, [{ type: 'siren', text: 'score' }], sim.state, teams);
+    expect(director.lowerThird).toBeNull();
+  });
+
+  it('the final siren gets its own card beside the quarter summary', () => {
+    const sim = new MatchSim({ ...AFL_SETTINGS, seed: 9 });
+    sim.start();
+    const director = new BroadcastDirector();
+    const teams = { homeName: 'Melbourne', awayName: 'Collingwood' };
+    sim.state.clock.quarter = 4;
+    director.update(1 / 60, [
+      { type: 'quarterEnd', text: 'Q4' },
+      { type: 'siren', text: 'final' },
+    ], sim.state, teams);
+    expect(director.quarterSummary?.title).toBe('FULL TIME');
+    expect(director.lowerThird?.badge).toBe('SIREN');
+    expect(director.lowerThird?.title).toBe('THE FINAL SIREN');
+  });
+
+  it('the interchange counter reads in broadcast language, home first', () => {
+    expect(formatInterchange([32, 28])).toBe('IC 32 · 28');
+    expect(formatInterchange([0, 0])).toBe('IC 0 · 0');
   });
 });

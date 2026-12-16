@@ -1,0 +1,51 @@
+{
+  "asset": "stadium.glb",
+  "size_mb": 5.5,
+  "bake_size_mb": 5.76,
+  "nodes": 71,
+  "meshes": 71,
+  "materials": 15,
+  "images": 15,
+  "textured_materials": 9,
+  "pipeline": "aussies_rules_3d/tools/build_aaa_stadium.py (v13) + sprite_forge/sforge/venuescan.py",
+  "bake_detail": {
+    "materials": {
+      "concrete": ["concrete", "concrete_dark", "pad", "dark"],
+      "seat": ["seat", "seat_alt"],
+      "roof_cladding": ["roof", "metal"],
+      "turf": ["grass_park"]
+    },
+    "texture_budget": "9.5 MB limit, 512² albedo/normal/ORM per family, deterministic seeded synthesis, zlib PNG",
+    "uv_mode": "box-projected world-scale UVs per primitive (tile metres: concrete 2.5, seat 1.2, roof 2.4, steel 2.0, turf 3.0)",
+    "albedo": "neutral tint-only sheets — baseColorFactor supplies colour, one texture set per family",
+    "variants": "time-of-day via ?tod=midday|golden (long shadows stress) — no separate GLB per TOD"
+  },
+  "verification": "PYTHONPATH=sprite_forge python3 aussies_rules_3d/tools/build_aaa_stadium.py --check → stadium already baked: 15 images, 9 textured materials, 5.76 MB -> OK (2026-12-13)",
+  "tool_versions": {
+    "sprite_forge": "9.0.0",
+    "python": "3.11.2",
+    "pillow": "13.0.0",
+    "venuescan": "concrete/seat/cladding/turf kinds, _value_noise + blur + height_to_normal"
+  },
+  "sources": [
+    {
+      "component": "stadium_mesh",
+      "source": "Blender-built Melbourne oval (cantilever roof, 6 light towers, 2 screens, goal/behind posts, 3-tier seating)",
+      "upstream": "Project-owned Blender model (aussies_rules_3d/tools/blender/)",
+      "license": "Project-owned (repo LICENSE)",
+      "redistribution": "yes",
+      "notes": "15 flat-colour materials pre-bake; seating scale correct, roof/ad surfaces/pitch markings present"
+    },
+    {
+      "component": "PBR_synthesis",
+      "source": "sprite_forge/sforge/venuescan.py",
+      "upstream": "Procedural venue scan — concrete aggregate + pour bands + rain streaks, seat orange-peel + UV-fade mottle + mould-flow lines, roof corrugation + panel seams + rivets, turf blade noise + mow stripes",
+      "license": "Project-owned",
+      "redistribution": "yes",
+      "notes": "Seeded, tileable, band-limited (no >1px Gaussian feature), same physics as photoscan.py"
+    }
+  ],
+  "provenance_verified": "2026-12-13",
+  "branch": "arena/137e2d3e-c-games at 9b0769fe",
+  "license_summary": "Project-owned mesh + owned procedural PBR; no third-party photogrammetry redistributed; CC0-compatible"
+}

@@ -146,6 +146,22 @@ def main(argv=None):
     lim("animation", "planted_foot_slide_samples", "planted-foot samples")
     lim("animation", "plant_window_lock_coverage", "foot-lock coverage of plant windows")
     lim("animation", "avg_contact_frame_error", "ball-contact timing error (frames)")
+    lim("animation", "kick_boot_contact_fraction", "kicks where the boot meets the ball (#758)")
+    lim("animation", "sole_skating_fraction", "running soles skating on the grass (#758)")
+    lim("animation", "gait_clip_changes_per_s", "gait clip changes per moving player-second (#758)")
+    lim("animation", "turf_skim_fraction", "running soles skimming the turf (#758)")
+    if (rep.get("dribble_touches") or 0) >= 10:
+        lim("animation", "dribble_touch_contact_fraction", "dribble touches with a boot on the ball (#758)")
+    else:
+        check("animation", "dribble touches with a boot on the ball (#758)", "%s touches" % rep.get("dribble_touches"), True, "reported only from 10 touches")
+    for _k, _lbl in (("hand_in_torso", "a hand or forearm inside the torso"), ("leg_clash", "shins or thighs through each other"),
+                     ("knee_backward", "a knee bending the wrong way"), ("elbow_backward", "an elbow bent backwards"),
+                     ("heel_tuck", "heel kicked up to the hip (the shin vanishes)"), ("foot_under_turf", "a boot into the grass"),
+                     ("head_twist", "head turned past 85 deg from the chest")):
+        lim("animation", "pose_%s_fraction" % _k, "pose audit: %s (#758)" % _lbl)
+    lim("animation", "arm_forearm_stuck_fraction", "running arms: forearm stuck out in front (#758)")
+    lim("animation", "arm_still_fraction", "running arms: not swinging (#758)")
+    lim("animation", "arm_unison_fraction", "running arms: swinging together (#758)")
     lim("performance", "sim_step_ms_p95", "simulation step p95 (ms)")
     lim("performance", "rig_sync_ms_p95", "rig sync p95 (ms, 22 rigs)")
     if a.log and os.path.exists(a.log):

@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0.0",
   "issue": "#557",
+  "_doc": "Desktop sized for growth toward FC/eFootball-class content (owner, 14 Dec 2026): 1024 MB file, 1536 MB GPU texture memory. Web and mobile unchanged.",
   "tiers": {
     "web": {
       "models_and_textures_max_mb": 20.0,
@@ -9,9 +10,9 @@
       "compression": "basis"
     },
     "desktop": {
-      "models_and_textures_max_mb": 100.0,
+      "models_and_textures_max_mb": 1024.0,
       "animation_library_max_mb": 15.0,
-      "vram_textures_max_mb": 256.0,
+      "vram_textures_max_mb": 1536.0,
       "compression": "bc7"
     },
     "mobile": {

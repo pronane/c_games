@@ -1,0 +1,142 @@
+{
+ "part": "boots",
+ "identity": null,
+ "issue": "#725",
+ "task_id": "01a2669f-fab8-77b9-a0a2-570f575f1f55",
+ "consumed_credits": 15,
+ "prompt": "Football boots for grass: smooth synthetic upper with a light textured grip pattern, stitched toe box, flat laces, padded heel counter, moulded stud plate underneath, slight creasing over the toes. Plain off-white upper and matte grey sole, a single even colour, no text, no stripes, no markings.",
+ "enable_original_uv": false,
+ "enable_pbr": true,
+ "source_resolution": "8k",
+ "tiers": {
+  "broadcast": {
+   "px": 4096,
+   "path": "."
+  },
+  "laptop": {
+   "px": 2048,
+   "path": "laptop"
+  }
+ },
+ "maps": {
+  "base_color": "base_color.png",
+  "normal": "normal.png",
+  "roughness": "roughness.png",
+  "metallic": "metallic.png"
+ },
+ "source_sha256": {
+  "base_color": "61fb93fc0f3fdbc1e7568e5a1d31242f19e9063dad60e7e205bcecaa17de1821",
+  "normal": "b59f2b7c6e6f0faffc5de2363735f96cdfc5646b303a6fa20bf64a35a24b14d3",
+  "roughness": "311b9c64e8f2c0eecb28ca236b7295c94c126c72b654f252719184bee9794add",
+  "metallic": "84c5ef457c4813622b12ac0d601eaccc3ac03fc95d9ae03e34eb706810c8df72"
+ },
+ "source_provenance_sha256": "abd8acb52f6fa471685d758ccb3eaa5bbb51a7027b725aeb95336470fed0dd97",
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Retexture)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+  "notes": "Generated with Meshy Retexture on the owner's paid plan from Sprite Forge's own Gaelic mesh. Broadcast is 4K and laptop is 2K, from the 8K source whose sha256 is recorded here. Soccer textures are a different directory."
+ },
+ "source": {
+  "item": "retexture_boots",
+  "issue": "#725",
+  "category": "texture_8k",
+  "dir": "textures_8k/boots",
+  "input_mesh": {
+   "mesh": "v0_boots",
+   "triangles": 4542,
+   "verts": 8350,
+   "glb_bytes": 322860,
+   "datauri_bytes": 430517,
+   "sha256": "bc282e60469974d6b5021c923fdd19167736a0c474ceeaf169e8cd9f2f95b8cc",
+   "note": "original atlas UVs are a degenerate strip (UV area 0.0022); sent with enable_original_uv=false so Meshy unwraps; output GLB carries new UVs that must be re-baked/projected onto the atlas"
+  },
+  "tasks": [
+   {
+    "step": "attempt1",
+    "tool": "meshy_retexture",
+    "task_id": "01a2669d-ab74-7022-b902-52421cbc7c3c",
+    "status": "FAILED model_insufficient_uv (input rejected, 0 credits)",
+    "credits": 0
+   },
+   {
+    "step": "retexture",
+    "tool": "meshy_retexture",
+    "model": "latest (meshy-7)",
+    "task_id": "01a2669f-fab8-77b9-a0a2-570f575f1f55",
+    "params": {
+     "texture_resolution": "8k",
+     "enable_pbr": true,
+     "enable_original_uv": false,
+     "model_url": "GLB data URI of _input_parts/boots.glb"
+    },
+    "prompt": "Football boots for grass: smooth synthetic upper with a light textured grip pattern, stitched toe box, flat laces, padded heel counter, moulded stud plate underneath, slight creasing over the toes. Plain off-white upper and matte grey sole, a single even colour, no text, no stripes, no markings.",
+    "credits": 15
+   }
+  ],
+  "credits": 15,
+  "status": "succeeded",
+  "preview_png": "/workspace/meshy_pack/textures_8k/boots/preview.png",
+  "maps": {
+   "base_color": "8192x8192",
+   "normal": "4096",
+   "roughness": "4096",
+   "metallic": "4096"
+  },
+  "files": [
+   {
+    "path": "/workspace/meshy_pack/textures_8k/boots/model.glb",
+    "bytes": 21757296,
+    "sha256": "d636cfdcfbc778a745e47e066879fa1914ff4d6eada55e46f15a7969e3edc346"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/boots/preview.png",
+    "bytes": 74359,
+    "sha256": "5299f338e1618881620d759fae5b002045bedd56165c3dfc72a66910f52b5b2b"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/boots/preview_base_color.png",
+    "bytes": 269522,
+    "sha256": "323023201003ad41b986efa5112b9475dfeb9b8b9394cb44dbc28bdfe80feac2"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/boots/model_textures/base_color.png",
+    "bytes": 31800561,
+    "sha256": "61fb93fc0f3fdbc1e7568e5a1d31242f19e9063dad60e7e205bcecaa17de1821"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/boots/model_textures/metallic.png",
+    "bytes": 2045819,
+    "sha256": "84c5ef457c4813622b12ac0d601eaccc3ac03fc95d9ae03e34eb706810c8df72"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/boots/model_textures/normal.png",
+    "bytes": 6258871,
+    "sha256": "b59f2b7c6e6f0faffc5de2363735f96cdfc5646b303a6fa20bf64a35a24b14d3"
+   },
+   {
+    "path": "/workspace/meshy_pack/textures_8k/boots/model_textures/roughness.png",
+    "bytes": 3834235,
+    "sha256": "311b9c64e8f2c0eecb28ca236b7295c94c126c72b654f252719184bee9794add"
+   }
+  ],
+  "licence": {
+   "spdx": "LicenseRef-Owned-Meshy",
+   "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+   "redistribution": "yes",
+   "ml_training": "unknown",
+   "meshy_plan": "paid monthly plan (1,442 monthly credits at start of run)",
+   "source_url": "https://www.meshy.ai"
+  },
+  "generated_at": "2026-12-11T19:45:09+00:00"
+ },
+ "boots": {
+  "decision": "unwrapped_mesh",
+  "original_atlas_uv_area": 0.0022096489552141385,
+  "unwrapped_uv_area": 0.6765663895529798,
+  "note": "Original atlas UVs are a degenerate strip, so Meshy unwrapped the boots (enable_original_uv false). Painting that back onto the strip cannot hold a boot. unwrapped.glb carries the new UVs; the maps are in that UV space."
+ }
+}

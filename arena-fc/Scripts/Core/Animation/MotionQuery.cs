@@ -21,6 +21,9 @@ public sealed class MotionQuery
     /// <summary>When set, only this clip's rows are candidates (an action with its own
     /// clip): the search picks the entry frame, not the clip.</summary>
     public string ForcedClipId { get; }
+    /// <summary>Optional extra cost per clip id (>= 0), added to every row of that clip: #758 uses it to steer the
+    /// search away from loops whose stride would make the legs turn over unlike a person's at this speed.</summary>
+    public Func<string, float>? ClipCost { get; init; }
 
     /// <summary>Build the shared 23D locomotion query from the last matched local foot
     /// pose, current/desired root motion, and a deterministic damped-pursuit trajectory.

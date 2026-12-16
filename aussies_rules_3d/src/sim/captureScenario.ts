@@ -48,3 +48,65 @@ export function pressureIntent(name: PressureFixture, tick: number): HumanIntent
   }
   return h;
 }
+
+/**
+ * Isolated ball fixtures (#694). Never enabled in normal play.
+ *
+ * `ball-peel` exists because the peel is modelled and nothing shows it. A ball
+ * landing on its point catches a shoulder and deflects: `point_bounce` 0.30 rad at
+ * most, `phi = point_bounce * sin(2*tumble)`, zero for a flat landing and zero for a
+ * nose-first one. That is invisible while the shipped profile is a sphere - which is
+ * the whole reason the profile switch is an owner decision - so the capture has to
+ * ask for the oval profile explicitly and put the ball on the ground at an angle.
+ */
+export const BALL_FIXTURES = ['ball-peel'] as const;
+export type BallFixture = typeof BALL_FIXTURES[number];
+export function isBallFixture(value: string): value is BallFixture {
+  return BALL_FIXTURES.includes(value as BallFixture);
+}
+
+/** The tumble the fixture drops at: sin(2 * pi/4) = 1, the model's maximum peel. */
+/**
+ * The angle the peel fixture drops the ball at: `sin(2 * tumble)` is largest here, so a
+ * landing on this angle peels by the model's maximum of `point_bounce` (0.30 rad).
+ *
+ * The tumble keeps advancing in flight (1.4 rad/m on the oval profile), so the angle the
+ * ball *arrives* at is not this one - the capture around 2 m of flight lands near 3.8 rad,
+ * which is still a shoulder and still peels by about 16 degrees. What the fixture pins is
+ * that the ball leaves the hand on a shoulder rather than flat or nose-first (the two
+ * angles where the model's peel term is zero).
+ */
+export const PEEL_TUMBLE = Math.PI / 4;
+
+export function setupBallPeelFixture(sim: import('./match').MatchSim): void {
+  const s = sim.state;
+  s.phase = 'live';
+  s.freeKick = null;
+  sim.engine.drainEvents();
+  // Park everyone: this fixture is about the ball, and a player touching it would
+  // turn a repeatable drop into a contest.
+  for (const p of s.players) {
+    p.x = -70;
+    p.z = 30 + (p.id % 8) * 2;
+    p.vx = 0;
+    p.vz = 0;
+    p.tackleCooldown = 0;
+  }
+  Object.assign(s.ball, {
+    mode: 'loose' as const,
+    holderId: null,
+    kickedById: null,
+    kickedFromX: 0,
+    kickedFromZ: 0,
+    kickDistance: 0,
+    kickedAt: 0,
+    touched: false,
+    bounced: false,
+    lastDisposal: 'none' as const,
+    handballedById: null,
+    x: -6, y: 1.6, z: 0,
+    vx: 5, vy: -1.5, vz: 0,
+    spin: 0,
+    tumble: PEEL_TUMBLE,
+  });
+}

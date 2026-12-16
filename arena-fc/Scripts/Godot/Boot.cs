@@ -29,8 +29,17 @@ public partial class Boot : Node3D
     private int _touchShot = -1;
     private Camera3D? _touchCam;
     private int _playerShot = -1;
+    private bool _shotLogged;
     private bool _playerShotFace;
+    private float _playerCamOrbit, _playerCamOrbitTarget;
+    /// <summary>Whether the face shot's last frame had a clear line to the face (QA, #758).</summary>
+    public static bool LastFaceShotClear = true;
+    private bool _playerCamPrimed;
+    private Vector3 _playerCamPos, _playerCamAt;
     private Camera3D? _playerCam;
+    private OmniLight3D? _closeFill;
+    /// <summary>The close-up cameras' soft front fill (energy, reach in m) - #758.</summary>
+    public const float CloseUpFillEnergy = .7f, CloseUpFillRange = 4.5f;
     private int _shotFrame = 24;
     private int _frames;
 
@@ -74,6 +83,7 @@ public partial class Boot : Node3D
         }
         if (Has("--no-game")) { GD.Print("ARENA_FC_HEADLESS_OK"); CallDeferred(nameof(QuitClean)); return; }
         if (Has("--dump-rig")) { DumpRig(); CallDeferred(nameof(QuitClean)); return; }
+        if (Has("--dump-skin-lum")) { SoccerClipRig.DumpSkinTones(); CallDeferred(nameof(QuitClean)); return; }
 
         // --exposure X: QA override of the Forward+ tonemap exposure (lighting tuning runs, #368).
         if (Value("--exposure") is string ex && float.TryParse(ex, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float exv))
@@ -90,6 +100,7 @@ public partial class Boot : Node3D
         RenderProfile.TurfSoftNoise = F(Value("--qa-soft-noise"));
         RenderProfile.TurfLineSoft = F(Value("--qa-line-soft"));
         RenderProfile.FogScale = F(Value("--qa-fog"));
+        SoccerClipRig.LearnedMotionOn = Has("--lmm");          // #385: Learned Motion Matching drives locomotion
         RenderProfile.LodScale = F(Value("--qa-lod-scale"));
         RenderProfile.MipBias = F(Value("--qa-mip-bias"));
         RenderProfile.Aniso = F(Value("--qa-aniso"));
@@ -103,6 +114,10 @@ public partial class Boot : Node3D
         RenderProfile.KitRim = F(Value("--qa-kit-rim"));
         RenderProfile.KitNormalFar = F(Value("--qa-kit-nrm"));
         RenderProfile.KitAlbedo = F(Value("--qa-kit-alb"));
+        if (F(Value("--qa-ssao")) is float ssao) RenderProfile.SsaoScale = ssao;
+        if (Value("--qa-ssil") == "0") RenderProfile.NoSsil = true;
+        if (Value("--qa-sss") == "0") RenderProfile.NoSss = true;
+        if (F(Value("--qa-skin-spec")) is float sspec) RenderProfile.SkinSpecScale = sspec;
         if (Value("--qa-skin-knee")?.Split(',') is [var kn, var sl] && F(kn) is float skinK && F(sl) is float skinS) RenderProfile.SkinKnee = (skinK, skinS);
         if (Value("--qa-grass") is string gs && gs.Split(',') is { Length: 3 } gp && F(gp[0]) is float gr && F(gp[1]) is float gg && F(gp[2]) is float gb)
             RenderProfile.GrassOverride = new Color(gr, gg, gb);
@@ -137,6 +152,7 @@ public partial class Boot : Node3D
             });
             RenderProfile.ApplyEnvironment(env, "day", sun);
             var spec = new CharacterSpec { KitPrimary = "#d7263d", KitSecondary = "#ffffff", ShortsColor = "#14213d" };
+            if (Value("--rigshot-identity") is string rid) SoccerClipRig.ForceIdentity = rid;   // face QA per identity (#758)
             if (Has("--rigshot-club"))
             {
                 var squad = Clubs.CreateRoster(ArgInt("--rigshot-club", 0), 11);
@@ -206,8 +222,24 @@ public partial class Boot : Node3D
             int size = ArgInt("--size", 5); if (size != 7 && size != 11) size = 5;
             // --weather rain|windy|snow|fog for QA of the weather visuals/physics.
             var (wx, wind) = Presentation.WeatherFor(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Value("--weather") ?? "clear"));
-            view.Init(new MatchOptions { TeamSize = size, Seed = ArgInt("--seed", 2026), TimeSpeed = 15f, Weather = wx, WindSpeed = wind,
-                Lighting = (Value("--light") ?? "day").ToLowerInvariant() }, null, () => GetTree().Quit());
+            var mo = new MatchOptions { TeamSize = size, Seed = ArgInt("--seed", 2026), TimeSpeed = 15f, Weather = wx, WindSpeed = wind,
+                Lighting = (Value("--light") ?? "day").ToLowerInvariant() };
+            // --pace real: the RealFootball locomotion profile (QA / comparison; the default stays FC 25 pace)
+            if (string.Equals(Value("--pace"), "real", StringComparison.OrdinalIgnoreCase)) mo.Pace = PaceProfile.RealFootball;
+            // --qa-white-home: the home side in an all-white kit (white shirt, shorts and socks, navy-gold trim) - the
+            // like-for-like check against an all-white side in eFootball / FC 25 footage (owner, 6 Dec)
+            if (Has("--qa-white-home"))
+            {
+                var home = Clubs.CreateRoster(mo.HomeClub, mo.TeamSize, mo.Seed);
+                foreach (var p in home)
+                {
+                    if (p.IsKeeper) continue;
+                    p.KitPrimary = "#f5f5f3"; p.KitSecondary = "#1c2a4a"; p.ShortsColor = "#f5f5f3"; p.SocksColor = "#f5f5f3";
+                    p.KitTrim = "#c9a227"; p.KitPattern = "plain";
+                }
+                mo.CustomHome = home;
+            }
+            view.Init(mo, null, () => GetTree().Quit());
             AddChild(view);
             _view = view;
             // --officials-shot K: a QA camera that follows official K (0 ref, 1/2 assistants, 3 fourth)
@@ -309,6 +341,7 @@ public partial class Boot : Node3D
         if (_playerCam != null && _view != null && _view.Rigs.Length > 0)
         {
             int k = Math.Min(_playerShot, _view.Rigs.Length - 1);
+            if (!_shotLogged) { _shotLogged = true; GD.Print($"PLAYER_SHOT {k} {_view.Engine.State.Players[k].Spec.Name} #{_view.Engine.State.Players[k].Spec.Number}"); }
             var r = _view.Rigs[k];
             float h = _view.Engine.State.Players[k].Spec.Height;
             var f = new Vector3(Mathf.Sin(r.GlobalRotation.Y), 0, Mathf.Cos(r.GlobalRotation.Y));
@@ -318,10 +351,52 @@ public partial class Boot : Node3D
             // posed player stands lower than his spec height, and the spec guess framed the hairline
             if (_playerShotFace && r.Soccer?.Skel is Skeleton3D sk && SoccerClipRig.FindBoneLoose(sk, "head") is int hb && hb >= 0)
                 at = sk.GlobalTransform * sk.GetBoneGlobalPose(hb).Origin + new Vector3(0, .09f, 0);
-            _playerCam.Position = _playerShotFace ? at + f * 1.25f + side * .3f + new Vector3(0, .02f, 0)
-                                                  : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
-            _playerCam.LookAt(at, Vector3.Up);
+            var camPos = _playerShotFace ? at + f * 1.25f + side * .3f + new Vector3(0, .02f, 0)
+                                         : r.GlobalPosition + f * 3.4f + side * 1.1f + new Vector3(0, 1.3f, 0);
+            if (_playerShotFace)
+            {
+                // #758 (owner, 13 Dec: the face shot went through another player's head): step round anyone who
+                // comes between the camera and the face, by the nearest clear angle, and swing there smoothly
+                var S = _view.Engine.State; var heads = new List<System.Numerics.Vector3>();
+                for (int i = 0; i < S.Players.Length && i < _view.Rigs.Length; i++)
+                    if (i != k && _view.Rigs[i].Visible)
+                        heads.Add(new System.Numerics.Vector3(S.Players[i].Pos.X, S.Players[i].Spec.Height * .93f, S.Players[i].Pos.Z));
+                var off = camPos - at; float dist = new Vector2(off.X, off.Z).Length();
+                var dirN = new System.Numerics.Vector3(off.X / dist, 0, off.Z / dist);
+                var atN = new System.Numerics.Vector3(at.X, at.Y, at.Z);
+                float want = CameraClearance.BestOrbit(atN, dirN, dist, off.Y, heads, _playerCamOrbitTarget);
+                _playerCamOrbitTarget = want;
+                _playerCamOrbit = Mathf.Lerp(_playerCamOrbit, want, 1f - Mathf.Exp(-(float)GetProcessDeltaTime() / .18f));
+                // never through a head mid-swing: if the eased angle is blocked, cut to the clear one
+                if (!CameraClearance.Clear(CameraClearance.Place(atN, dirN, dist, _playerCamOrbit, off.Y), atN, heads)) _playerCamOrbit = want;
+                var p2 = CameraClearance.Place(atN, dirN, dist, _playerCamOrbit, off.Y);
+                camPos = new Vector3(p2.X, p2.Y, p2.Z);
+                LastFaceShotClear = CameraClearance.Clear(p2, atN, heads);
+            }
+            // A camera operator follows the player, not every stride: locked to the head bone, each step's
+            // 5-10 cm rise and fall became a bounce of the whole picture (owner, 12 Dec: "the head bobs up and
+            // down").  Height follows with ~0.35 s of lag.
+            float dt = (float)GetProcessDeltaTime();
+            if (!_playerCamPrimed) { _playerCamPos = camPos; _playerCamAt = at; _playerCamPrimed = true; }
+            // across the pitch it stays locked on (a lag let a sprinting player run out of the face shot)
+            float kh = 1f - Mathf.Exp(-dt / .35f), kp = 1f;
+            _playerCamPos = new Vector3(Mathf.Lerp(_playerCamPos.X, camPos.X, kp), Mathf.Lerp(_playerCamPos.Y, camPos.Y, kh),
+                                        Mathf.Lerp(_playerCamPos.Z, camPos.Z, kp));
+            _playerCamAt = new Vector3(Mathf.Lerp(_playerCamAt.X, at.X, kp), Mathf.Lerp(_playerCamAt.Y, at.Y, kh),
+                                       Mathf.Lerp(_playerCamAt.Z, at.Z, kp));
+            _playerCam.Position = _playerCamPos;
+            _playerCam.LookAt(_playerCamAt, Vector3.Up);
             _playerCam.MakeCurrent();
+            // owner, 14 Dec: in the face close-up a pale player in the sun's shade came out tan-brown - only the sky lit
+            // his face.  TV close-ups and eFootball's replays carry a soft front fill; so does this camera (no shadow,
+            // little shine, a few metres' reach so the stadium is untouched)
+            if (_closeFill == null)
+            {
+                _closeFill = new OmniLight3D { Name = "CloseUpFill", LightEnergy = CloseUpFillEnergy, OmniRange = CloseUpFillRange,
+                    OmniAttenuation = 1.2f, ShadowEnabled = false, LightSpecular = .15f, LightColor = new Color(1f, .97f, .93f) };
+                _playerCam.AddChild(_closeFill);
+                _closeFill.Position = new Vector3(.35f, .25f, 0f);
+            }
         }
 
         if (_touchCam != null && _view != null)

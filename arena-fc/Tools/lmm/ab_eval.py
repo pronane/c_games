@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Learned Motion Matching (#385), step 3: A/B against database motion matching.
 
-    python3 Tools/lmm/ab_eval.py --weights Data/models/lmm_v1.bin [--data /tmp/lmm_data.npz] [--out report.json]
+    python3 Tools/lmm/ab_eval.py --weights Data/models/lmm_v2.bin [--data /tmp/lmm_data.npz] [--out report.json]
 
 Both sides get the same scripted stream of movement requests (desired speed and turn rate changing
 every 1-3 s: standing, walking, jogging, running, sprinting, curving), the same query (built like
@@ -90,7 +90,7 @@ def requests(seed, seconds):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--weights", default="Data/models/lmm_v1.bin")
+    ap.add_argument("--weights", default="Data/models/lmm_v2.bin")
     ap.add_argument("--data", default="/tmp/lmm_data.npz")
     ap.add_argument("--seeds", type=int, default=8)
     ap.add_argument("--seconds", type=int, default=60)

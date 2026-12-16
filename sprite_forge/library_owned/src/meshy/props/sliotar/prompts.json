@@ -1,0 +1,8 @@
+{
+ "preview": {
+  "prompt": "A hurling sliotar ball, about 70 mm across: a round cork-core ball covered in two pieces of white leather joined by a thick raised stitched rim running around its circumference, prominent raised seam with visible stitches. Clean simple sports ball, plain, no text, no markings."
+ },
+ "refine": {
+  "texture_prompt": "Hurling sliotar: off-white smooth leather cover with a fine grain, a thick raised rim seam stitched with tight off-white thread, slightly darker scuffing along the seam. Plain, no text, no markings."
+ }
+}

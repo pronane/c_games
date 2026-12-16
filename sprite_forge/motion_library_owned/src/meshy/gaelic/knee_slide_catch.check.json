@@ -1,0 +1,12 @@
+{
+ "clip": "mz_gaelic_knee_slide_catch",
+ "move": "knee_slide_catch",
+ "status": "fail",
+ "checks": [
+  {
+   "area": "check",
+   "ok": false,
+   "text": "move: catch: both hands up, in front or overhead, for 0 frames"
+  }
+ ]
+}

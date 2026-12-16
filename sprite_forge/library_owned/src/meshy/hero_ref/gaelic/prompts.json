@@ -1,0 +1,8 @@
+{
+ "design_sheet": {
+  "prompt": "Full-body character design sheet of a fictional adult male Gaelic football player standing in a clean T-pose, athletic lean build, realistic proportions, neutral synthetic generic face, short dark hair. Kit: plain white short-sleeved polyester jersey with red trim on the collar and cuffs and a single red horizontal hoop across the chest, a plain chest panel with nothing printed on it, the number 8 on the back only; short tight white shorts; red and white hooped socks pulled up to just below the knee; plain white football boots; thin tight-fitting white outfield Gaelic football gloves. Completely plain fabric with no text, no lettering, no emblem, no badge, no markings except the back number 8. Even studio lighting, plain light grey background, sharp fabric detail."
+ },
+ "model": {
+  "texture_prompt": "Fictional Gaelic footballer: plain white polyester jersey with red collar, red cuffs and red chest hoops, plain chest with nothing printed, red number 8 on the back only; short white shorts; red and white hooped socks to below the knee; plain white boots; thin white gloves. Realistic generic skin and short dark hair. No text, no emblems, no markings."
+ }
+}
