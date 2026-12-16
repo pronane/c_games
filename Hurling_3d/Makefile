@@ -131,6 +131,8 @@ matcher-tests: $(SIM_LIB)
 ai-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/ai_sim_tests.c $(SIM_LIB) -lm -o ai_sim_tests && ./ai_sim_tests
 
+ai-match-ab: $(SIM_LIB)
+	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
 human-control-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/human_control_tests.c $(SIM_LIB) -lm -o human_control_tests && ./human_control_tests
 broadcast-presentation-tests: src/broadcast_presentation.c tests/broadcast_presentation_tests.c src/broadcast_presentation.h src/game.h | build/sim
@@ -189,7 +191,7 @@ set-piece-tests:
 lower-third-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/lower_third_tests.c ../shared/sports_core/lower_third.c -lm -o lower_third_tests && ./lower_third_tests
 
-test: core-tests sidecar-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests ai-tests human-control-tests broadcast-presentation-tests club-profile-tests full-match-capture-tests asset-provenance-tests test-full-match
+test: core-tests sidecar-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests ai-tests ai-match-ab broadcast-presentation-tests club-profile-tests full-match-capture-tests asset-provenance-tests test-full-match human-control-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py
@@ -213,6 +215,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe matcher_sim_tests matcher_sim_tests.exe ai_sim_tests ai_sim_tests.exe human_control_tests human_control_tests.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png $(FULL_MATCH_BIN)
+	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe matcher_sim_tests matcher_sim_tests.exe ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png $(FULL_MATCH_BIN) human_control_tests human_control_tests.exe
 
 .PHONY: sim-lib run shots test core-tests matcher-tests ai-tests human-control-tests sidecar-tests fixed-step-tests test-motion-model test-full-match full-match-capture-tests broadcast-presentation-tests club-profile-tests asset-provenance-tests clean

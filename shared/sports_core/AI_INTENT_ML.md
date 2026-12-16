@@ -95,6 +95,24 @@ support runs only among `ai_free` players, which already excludes those shirts.
 A switch, a turnover or the end of a restart is picked up on the next tick.
 Arena FC is not on this path.
 
+## Match-metrics A/B gate (outcome-trained variants)
+
+Each sport ships a seeded match-metrics harness in its test chain
+(`Gaelic_Football_3d/tests/ai_match_ab.c`, `Hurling_3d/tests/ai_match_ab.c`,
+`aussies_rules_3d/tests/aiMatchAb.spec.ts`): 4 CPU-vs-CPU matches × 3600
+fixed-step ticks per mode (rule/learned/hybrid), collecting possession ticks,
+scoring, tackles and turnovers won. Reports are deterministic (run-to-run
+identity asserted) and pinned per sport in `tests/data/ai_match_ab.json`
+(baseline lock). Aussie tackles are derived from the global tackle counter
+attributed to the carrier's opponent (documented in the spec).
+
+**Gate:** an outcome-trained variant must land with its own measured report on
+the same seeds and show a measured improvement over the rule baseline on the
+gated metrics (scoring/possession) without unexplained regressions; the review
+accepts or rejects on that evidence. No ML quality claims without it. The
+current pinned reports record the v1 model's measured behaviour only — they
+are baselines, not quality claims.
+
 ### Determinism semantics (per-sport pins)
 
 Unlike the motion matcher, the tactical scorer feeds the sim
