@@ -198,6 +198,7 @@ jobs:
             make
             git
             python
+            diffutils
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-glfw
       - name: Build raylib ${{ matrix.raylib_label }}
