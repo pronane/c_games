@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1",
-  "description": "Deterministic MatchCore smoke and isolated gameplay fixtures: repeatability, pass, shot, tackle, restart, and Law 11 offside invariants. Replay playback is checked for every fixture.",
+  "description": "Deterministic MatchCore scenarios plus a full-duration 11v11 AI acceptance match with measurable support runs, pressing, pass reception and a shot outcome.",
   "scenarios": [
     {
       "name": "matchcore-11v11-smoke",
@@ -150,7 +150,15 @@
       "minimumPressAssignments": 1,
       "minimumCoverAssignments": 1,
       "minimumPasses": 20,
-      "minimumTackles": 1
+      "minimumTackles": 1,
+      "minimumSupportRunPlayers": 2,
+      "minimumPressingPlayers": 2,
+      "minimumSuccessfulReceives": 1,
+      "minimumReceiveQuality": 0.1,
+      "requiredAnyEventKinds": [
+        "Save",
+        "Goal"
+      ]
     },
     {
       "name": "matchcore-offside-pass-whistle",
