@@ -1,11 +1,13 @@
 # make            -> native build (Linux, or MSYS2 UCRT64 shell on Windows)
 # make RAYLIB_DIR=/path/to/raylib   (dir containing include/ and lib/, or raylib/src)
 # make test (rules-engine unit tests) / make run / make shots (headless screenshot run; needs a display or Xvfb)
+# -ffp-contract=off keeps Linux and Windows MSYS2 state hashes comparable (#827). Do not add -ffast-math.
 CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
-CFLAGS := -std=c99 -O2 -Wall -Wextra
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
+FP_CFLAGS := -ffp-contract=off
+CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libgaelic_sim.a
 SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h src/gaelic_motion_traj.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/broadcast_director.h ../shared/sports_core/lower_third.h ../shared/sports_core/set_piece.h ../shared/sports_core/period_break.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
@@ -19,9 +21,11 @@ endif
 ifeq ($(OS),Windows_NT)
 TARGET := gaelic_football.exe
 LIBS := -lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc
+HEADLESS_LIBS := -lwinhttp -lm
 else
 TARGET := gaelic_football
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+HEADLESS_LIBS := -lm
 endif
 
 $(TARGET): src/main.c src/meshy_clips.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
@@ -209,7 +213,7 @@ test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard
 # Uses the vendored raylib source, not an installed renderer; no display needed.
 RAYLIB55_SRC := ../TurboTumble64/deps/raylib-5.5/src
 motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/contact_ik.c src/game.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c src/ai_adapter.c src/ai_adapter.h $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c src/ball_presentation.c src/ball_presentation.h $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.c ../shared/gaa/gaa_match_settings.h ../shared/gaa/pad_common.c ../shared/gaa/pad_common.h ../shared/gaa/frame_governor.c ../shared/gaa/frame_governor.h ../shared/gaa/motion_sidecar.c ../shared/gaa/motion_sidecar.h ../shared/arena_motion/learned_match.c ../shared/arena_motion/learned_match.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent_ml.h
-	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/arena_motion -I../shared/netplay/c -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/ball_presentation.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c src/ai_adapter.c ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent_ml.c src/contact_ik.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/gaa/pad_common.c ../shared/gaa/frame_governor.c ../shared/gaa/motion_sidecar.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/contest_impulse.c -Wl,--gc-sections -lm -o $@
+	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/arena_motion -I../shared/netplay/c -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/ball_presentation.c src/shared_adapter.c src/motion_match.c src/motion_cache.c src/action_motion.c src/release_visual.c src/ai_adapter.c ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent_ml.c src/contact_ik.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/gaa/pad_common.c ../shared/gaa/frame_governor.c ../shared/gaa/motion_sidecar.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/contest_impulse.c -Wl,--gc-sections $(HEADLESS_LIBS) -o $@
 test-motion-model: motion_headless
 	python3 tests/ame_pose_parity_tests.py ./motion_headless assets/models/gaelic_player.glb
 	python3 tests/run_motion_model_tests.py ./motion_headless assets/models/gaelic_player.glb

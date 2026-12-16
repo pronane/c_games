@@ -63,8 +63,10 @@ int main(void)
 
     /* 2. malformed files must not crash and must not load */
     {
-        const char *bad = "/tmp/ms_bad.motion.json";
+        const char *bad = "ms_bad.motion.json";
         FILE *f = fopen(bad, "w");
+        CHECK(f != NULL, "create malformed sidecar fixture");
+        if (!f) return 1;
         fputs("{ this is not json ]]] \"schema\": 42", f);
         fclose(f);
         MotionSidecar ms;
@@ -73,6 +75,7 @@ int main(void)
         fputs("{\"schema\": \"sforge.motion_sidecar/1\", \"actions\": {}", f);
         fclose(f);
         CHECK(motion_sidecar_load(bad, &ms) == 0, "empty actions must not load");
+        remove(bad);
     }
 
     /* 3. Hurling's checked-in producer artifact is also a C-reader fixture:
@@ -116,7 +119,7 @@ int main(void)
     /* Tampering with a declared payload hash must be rejected atomically. */
     {
         const char *src = "../Hurling_3d/assets/hurler_squad.motion.json";
-        const char *bad = "/tmp/ms_bad_hash.motion.json";
+        const char *bad = "ms_bad_hash.motion.json";
         FILE *f = fopen(src, "rb");
         long n;
         char *text = NULL;

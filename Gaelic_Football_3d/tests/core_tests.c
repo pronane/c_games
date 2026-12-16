@@ -3044,7 +3044,8 @@ int main(void)
         assert(game_state_hash(&netA) == game_state_hash(&netB));
 
         /* Season & Championship disk persistence round-trip. */
-        const char *savPath = "/tmp/test_gaelic_season_640.sav";
+        /* Relative path: MinGW fopen does not see the MSYS /tmp mount. */
+        const char *savPath = "test_gaelic_season_640.sav";
         GaaSeasonState s1, s2;
         int nh = -1, na = -1;
         int pg[2][GAME_TEAM_SIZE] = {{0}}, pp[2][GAME_TEAM_SIZE] = {{0}}, p2s[2][GAME_TEAM_SIZE] = {{0}};
