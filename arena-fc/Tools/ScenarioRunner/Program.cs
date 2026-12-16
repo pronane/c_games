@@ -76,8 +76,9 @@ try
         var authoritativeTicksEqual = JsonSerializer.Serialize(first.AuthoritativeTicks) == JsonSerializer.Serialize(second.AuthoritativeTicks);
         var replayEqual = first.ReplayEqual && second.ReplayEqual;
         var checkpointEqual = first.CheckpointEqual && second.CheckpointEqual;
+        var presentationOptionsEqual = first.PresentationOptionsEqual && second.PresentationOptionsEqual;
         var offsideLawPassed = first.OffsideLawPassed && second.OffsideLawPassed;
-        var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual && authoritativeTicksEqual && replayEqual && checkpointEqual;
+        var deterministic = stateEqual && eventEqual && inputEqual && telemetryEqual && authoritativeTicksEqual && replayEqual && checkpointEqual && presentationOptionsEqual;
         var firstDifference = stateEqual ? -1 : FirstDifference(first.Snapshot, second.Snapshot);
         var firstDifferenceContext = stateEqual ? "" : DifferenceContext(first.Snapshot, second.Snapshot, firstDifference);
         var acquisitionAssertion = first.PossessionAcquisitions >= minimumAcquisitions && second.PossessionAcquisitions >= minimumAcquisitions;
@@ -98,8 +99,8 @@ try
             minimumPasses, minimumShots, minimumTackles, minimumGoals, minimumTacticalRoleChanges = minimumRoleChanges,
             minimumPressAssignments, minimumCoverAssignments, requiredAnyEventKinds = requiredAnyEvents,
             passed, deterministic, firstDifference, firstDifferenceContext,
-            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.Passes, first.Shots, first.Tackles, first.Goals, first.TacticalRoleChanges, first.TacticalPressAssignments, first.TacticalCoverAssignments, first.EventKinds, first.Inputs, first.Telemetry, first.AuthoritativeTicks, first.ReplayHash, first.ReplayEqual, first.CheckpointEqual, first.OffsideLawPassed },
-            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.Passes, second.Shots, second.Tackles, second.Goals, second.TacticalRoleChanges, second.TacticalPressAssignments, second.TacticalCoverAssignments, second.EventKinds, second.Inputs, second.Telemetry, second.AuthoritativeTicks, second.ReplayHash, second.ReplayEqual, second.CheckpointEqual, second.OffsideLawPassed },
+            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.Passes, first.Shots, first.Tackles, first.Goals, first.TacticalRoleChanges, first.TacticalPressAssignments, first.TacticalCoverAssignments, first.EventKinds, first.Inputs, first.Telemetry, first.AuthoritativeTicks, first.ReplayHash, first.ReplayEqual, first.CheckpointEqual, first.PresentationOptionsEqual, first.OffsideLawPassed },
+            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.Passes, second.Shots, second.Tackles, second.Goals, second.TacticalRoleChanges, second.TacticalPressAssignments, second.TacticalCoverAssignments, second.EventKinds, second.Inputs, second.Telemetry, second.AuthoritativeTicks, second.ReplayHash, second.ReplayEqual, second.CheckpointEqual, second.PresentationOptionsEqual, second.OffsideLawPassed },
             assertions = new[]
             {
                 new { name = "expected-player-count", passed = first.PlayerCount == expectedPlayers },
@@ -111,6 +112,7 @@ try
                 new { name = "repeat-authoritative-ticks", passed = authoritativeTicksEqual },
                 new { name = "canonical-replay-playback", passed = replayEqual },
                 new { name = "replay-checkpoint-resume-parity", passed = checkpointEqual },
+                new { name = "presentation-options-authoritative-state-parity", passed = presentationOptionsEqual },
                 new { name = "law-11-offside-position-and-ball-test", passed = offsideLawPassed },
                 new { name = "required-event-kinds", passed = requiredEvents.All(k => first.EventKinds.Contains(k)) },
                 new { name = "minimum-possession-acquisitions", passed = acquisitionAssertion },
@@ -238,8 +240,21 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     new Replay { Seed = seed, TeamSize = teamSize, Ticks = replay.Ticks.Skip(midpoint).ToList() }.Play(resumedEngine);
     var resumedSnapshot = JsonSerializer.Serialize(new { resumedEngine.State, Events = resumedEngine.Events }, new JsonSerializerOptions { IncludeFields = true });
     var checkpointEqual = snapshot == resumedSnapshot;
+    // Presentation-only quality/lighting/camera options must not alter authoritative simulation.
+    var visualLow = new MatchEngine(new MatchOptions { Seed = seed, TeamSize = teamSize, TimeSpeed = timeSpeed,
+        Quality = QualityPreset.Low, Lighting = "day", CameraMode = 0, CameraZoom = .68f });
+    var visualHigh = new MatchEngine(new MatchOptions { Seed = seed, TeamSize = teamSize, TimeSpeed = timeSpeed,
+        Quality = QualityPreset.High, Lighting = "night", CameraMode = 5, CameraZoom = .92f });
+    ConfigureScenario(visualLow, fixture); ConfigureScenario(visualHigh, fixture);
+    foreach (var player in visualLow.State.Players) player.Spec.Id = StablePlayerId(seed, player.Index);
+    foreach (var player in visualHigh.State.Players) player.Spec.Id = StablePlayerId(seed, player.Index);
+    decodedReplay.Play(visualLow);
+    decodedReplay.Play(visualHigh);
+    var visualLowSnapshot = JsonSerializer.Serialize(new { visualLow.State, Events = visualLow.Events }, new JsonSerializerOptions { IncludeFields = true });
+    var visualHighSnapshot = JsonSerializer.Serialize(new { visualHigh.State, Events = visualHigh.Events }, new JsonSerializerOptions { IncludeFields = true });
+    var presentationOptionsEqual = visualLowSnapshot == visualHighSnapshot;
     var offsideLawPassed = CheckOffsideLaw(seed, teamSize);
-    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, passes, shots, tackles, goals, roleChanges, pressAssignments, coverAssignments, eventKinds, inputs, telemetry, authoritativeTicks, replayHash, replayEqual, checkpointEqual, offsideLawPassed, finite && requiredEventsPresent);
+    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, passes, shots, tackles, goals, roleChanges, pressAssignments, coverAssignments, eventKinds, inputs, telemetry, authoritativeTicks, replayHash, replayEqual, checkpointEqual, presentationOptionsEqual, offsideLawPassed, finite && requiredEventsPresent);
 }
 
 static void ValidateActions(string name, JsonElement actions, int totalTicks, int totalPlayers)
@@ -470,4 +485,4 @@ sealed record PlayerTelemetry(int Index, int Team, string Role, float X, float Y
 sealed record TelemetrySample(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, int HomeShots, int AwayShots, float HomePossessionSeconds, float AwayPossessionSeconds, int HomePasses, int AwayPasses, int HomeFouls, int AwayFouls, PlayerTelemetry[] Players);
 sealed record AuthoritativeTick(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, PlayerTelemetry[] Players, string[] EventKinds);
 sealed record RunResult(string Hash, string Snapshot, int Ticks, int PlayerCount, bool Finite,
-    int PossessionAcquisitions, int OwnerChanges, int Passes, int Shots, int Tackles, int Goals, int TacticalRoleChanges, int TacticalPressAssignments, int TacticalCoverAssignments, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, List<AuthoritativeTick> AuthoritativeTicks, string ReplayHash, bool ReplayEqual, bool CheckpointEqual, bool OffsideLawPassed, bool Passed);
+    int PossessionAcquisitions, int OwnerChanges, int Passes, int Shots, int Tackles, int Goals, int TacticalRoleChanges, int TacticalPressAssignments, int TacticalCoverAssignments, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, List<AuthoritativeTick> AuthoritativeTicks, string ReplayHash, bool ReplayEqual, bool CheckpointEqual, bool PresentationOptionsEqual, bool OffsideLawPassed, bool Passed);
