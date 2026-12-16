@@ -30,6 +30,7 @@ public sealed class GameplayReport
     private readonly string _path;
     private readonly List<double> _stepMs = new(), _syncMs = new(), _frameMs = new();
     private readonly HashSet<string> _clips = new(StringComparer.Ordinal);
+    private readonly List<object> _matchTimeline = new();
     private int _frames, _ticksStart = -1, _ticks, _possessionChanges, _lastPossTeam = -2;
     private float _clockStart = -1f, _clock;
     private double _ballDistance, _playerDistance;
@@ -69,6 +70,26 @@ public sealed class GameplayReport
         {
             if (_lastPossTeam >= 0 && team != _lastPossTeam) _possessionChanges++;
             _lastPossTeam = team;
+        }
+        // One sample every 0.25 s ties visible footage to the live simulation:
+        // possession, support runs, pressing and team-shape/recovery measurements.
+        if (engine.CurrentTick % 15 == 0)
+        {
+            var homeShape = TeamShape(s.Players, 0);
+            var awayShape = TeamShape(s.Players, 1);
+            int supportRuns = team >= 0
+                ? s.Players.Count(p => p.Team == team && p.Index != s.Ball.Owner && p.RunType > 0) : 0;
+            int pressing = s.Players.Count(p => p.Pressing);
+            double defensiveHomeDeviation = team >= 0
+                ? s.Players.Where(p => p.Team != team && !p.IsKeeper).Select(p => Mx.FlatDist(p.Pos, p.Home)).DefaultIfEmpty().Average()
+                : 0.0;
+            _matchTimeline.Add(new
+            {
+                tick = engine.CurrentTick, clock = Math.Round(s.Clock, 3), phase = s.Phase.ToString(),
+                possessionTeam = team, ballOwner = s.Ball.Owner, supportRunPlayers = supportRuns,
+                pressingPlayers = pressing, defensiveHomeDeviationM = Math.Round(defensiveHomeDeviation, 3),
+                homeShape, awayShape
+            });
         }
         foreach (var r in rigs)
             if (r?.Soccer != null && r.Soccer.CurrentClip.Length > 0) _clips.Add(r.Soccer.CurrentClip);
@@ -160,6 +181,20 @@ public sealed class GameplayReport
 
     private long _armFrames, _armStill, _armUnison, _armStuck;
     private readonly Dictionary<string, int> _armBadByClip = new(), _armClipFrames = new();
+    private static object TeamShape(PlayerState[] players, int team)
+    {
+        var members = players.Where(p => p.Team == team && !p.IsKeeper).ToArray();
+        if (members.Length == 0) return new { players = 0, lengthM = 0.0, widthM = 0.0, homeDeviationM = 0.0 };
+        float minX = members.Min(p => p.Pos.X), maxX = members.Max(p => p.Pos.X);
+        float minZ = members.Min(p => p.Pos.Z), maxZ = members.Max(p => p.Pos.Z);
+        double homeDeviation = members.Average(p => Mx.FlatDist(p.Pos, p.Home));
+        return new
+        {
+            players = members.Length, lengthM = Math.Round(maxX - minX, 3),
+            widthM = Math.Round(maxZ - minZ, 3), homeDeviationM = Math.Round(homeDeviation, 3)
+        };
+    }
+
     private static readonly string? AuditPath = System.Environment.GetEnvironmentVariable("ARENA_POSE_AUDIT");
     private long _auditFrames;
     private readonly long[] _auditFaults = new long[7];
@@ -213,6 +248,17 @@ public sealed class GameplayReport
         {
             ["frames"] = _frames,
             ["seconds"] = Math.Round(seconds, 2),
+            ["scenario"] = new
+            {
+                seed = engine.Options.Seed, teamSize = engine.Options.TeamSize,
+                commitSha = Environment.GetEnvironmentVariable("ARENA_FC_COMMIT_SHA") ?? Environment.GetEnvironmentVariable("GITHUB_SHA") ?? "",
+                simulationTicks = engine.CurrentTick
+            },
+            ["match_timeline"] = _matchTimeline,
+            ["event_timeline"] = engine.Events.Select((e, i) => new
+            {
+                sequence = i, clock = e.Clock, kind = e.Kind.ToString(), side = e.Side, text = e.Text
+            }).ToArray(),
             ["sim_ticks"] = _ticks,
             ["game_clock_seconds"] = Math.Round(_clock, 1),
             ["players"] = s.Players.Length,
