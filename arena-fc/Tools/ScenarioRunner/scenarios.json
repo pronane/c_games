@@ -143,7 +143,10 @@
       "expectedPlayers": 22,
       "durationSeconds": 60,
       "timeSpeed": 15,
-      "minimumShots": 1
+      "minimumShots": 1,
+      "minimumTacticalRoleChanges": 1,
+      "minimumPressAssignments": 1,
+      "minimumCoverAssignments": 1
     },
     {
       "name": "matchcore-offside-pass-whistle",
