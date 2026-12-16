@@ -30,7 +30,7 @@ Each item in `scenarios` currently requires:
 
 ## Current scope and next slices
 
-The initial fixtures are smoke/repeatability coverage only. They do **not** yet satisfy the full #924 acceptance criteria:
+The initial fixtures include a scripted one-tick kickoff pass assertion in the 11v11 case plus 5v5/7v7/11v11 repeatability smoke coverage. Action segments use `startTick` (inclusive), `endTick` (exclusive), optional `moveX`/`moveY`, and boolean `sprint`, `pass`, `shoot`, `through`, `tackle`, `shield`, or `dribble`; `requiredEventKinds` makes expected event types fail closed. They do **not** yet satisfy the full #924 acceptance criteria:
 scripted pass/receive/shot/tackle/restart scenarios, positive possession-acquisition/change assertions,
 per-tick and 10 Hz telemetry, canonical replay/input logs, presentation-on/off parity, Godot capture,
 artifact publication, and CI required-job enforcement remain to be implemented. Do not mark Gates 0–3
