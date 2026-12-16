@@ -1,0 +1,35 @@
+name: Sidecar conformance (#923)
+on:
+  push:
+    paths: ['sprite_forge/sforge/motion_sidecar.py', 'sprite_forge/MOTION_SIDECAR_SCHEMA.md', 'shared/gaa/motion_sidecar.*', 'tests/fixtures/sidecar_conformance/**', 'tests/test_sidecar_conformance.py', 'shared/gaa/tests/sidecar_conformance_tests.c', 'aussies_rules_3d/tests/sidecarConformance.spec.ts', '.github/workflows/sidecar-conformance.yml']
+  pull_request:
+    paths: ['sprite_forge/sforge/motion_sidecar.py', 'sprite_forge/MOTION_SIDECAR_SCHEMA.md', 'shared/gaa/motion_sidecar.*', 'tests/fixtures/sidecar_conformance/**', 'tests/test_sidecar_conformance.py', 'shared/gaa/tests/sidecar_conformance_tests.c', 'aussies_rules_3d/tests/sidecarConformance.spec.ts', '.github/workflows/sidecar-conformance.yml']
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Exporter validation + Python conformance (#923 AC 1-2)
+        run: python3 tests/test_sidecar_conformance.py
+      - name: C readers (Gaelic/Hurling) — same fixtures
+        run: |
+          cc -std=c99 -Wall -Wextra shared/gaa/tests/sidecar_conformance_tests.c -o /tmp/sidecar_conformance_c
+          /tmp/sidecar_conformance_c tests/fixtures/sidecar_conformance
+      - name: TS reader (Aussie) — same fixtures
+        run: npm --prefix aussies_rules_3d exec -- vitest run tests/sidecarConformance.spec.ts
+      - name: Publish machine report
+        if: always()
+        run: |
+          mkdir -p build
+          cat > build/conformance-report.json <<JSON
+          {"schema":"sidecar-conformance-v1","sha":"$(git rev-parse HEAD)","fixtures":["gaelic_minimal","hurling_minimal","aussie_minimal"],"consumers":["sprite_forge","gaelic_c","hurling_c","aussie_ts"],"status":"see job logs"}
+          JSON
+          cat build/conformance-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: conformance-report, path: build/conformance-report.json }
