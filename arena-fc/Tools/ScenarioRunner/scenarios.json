@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1",
-  "description": "Deterministic MatchCore scenarios plus a full-duration 11v11 AI acceptance match with measurable support runs, pressing, pass reception and a shot outcome.",
+  "description": "Deterministic MatchCore scenarios plus a full-duration 11v11 AI acceptance match with ordered pass-defend-transition-shot outcome checks and support/press telemetry gates.",
   "scenarios": [
     {
       "name": "matchcore-11v11-smoke",
@@ -158,6 +158,13 @@
       "requiredAnyEventKinds": [
         "Save",
         "Goal"
+      ],
+      "requiredEventSequence": [
+        "Pass",
+        "Tackle",
+        "Pass",
+        "Shot",
+        "Save|Goal"
       ]
     },
     {
