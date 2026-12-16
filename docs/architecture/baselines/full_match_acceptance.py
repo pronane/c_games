@@ -36,6 +36,7 @@ def build_report(
     gaelic_hashes: dict[str, str],
     aussie_summary: dict[str, object],
     budget_summary: dict[str, object],
+    ame_parity: dict[str, object],
 ) -> dict[str, object]:
     return {
         "schema": "arena-full-match-acceptance-v1",
@@ -50,6 +51,7 @@ def build_report(
         "gaelic_traces": gaelic_hashes,
         "aussie_checks": aussie_summary,
         "asset_budgets": budget_summary,
+        "ame_parity": ame_parity,
         "checklist": {pillar: "pending_human_review" for pillar in CHECKLIST_PILLARS},
     }
 
@@ -73,6 +75,20 @@ def main(argv: list[str] | None = None) -> int:
 
     budget_proc = run_cmd(["python3", "shared/arena_motion/budget_audit.py", "--json"], ROOT)
     budget_summary = json.loads(budget_proc.stdout)
+
+    # Headless AME parity (#698 req 7, #777): C vectors + Python parity must agree.
+    ame_parity: dict[str, object] = {"c_vectors": "pending", "python_parity": "pending", "status": "pending"}
+    try:
+        run_cmd(["python3", "shared/arena_motion/tests/test_parity_vectors.py"], ROOT)
+        ame_parity["c_vectors"] = "pass"
+    except subprocess.CalledProcessError as e:
+        ame_parity["c_vectors"] = f"fail: {(e.stderr[:400] if e.stderr else e.stdout[:400]) if (e.stderr or e.stdout) else 'unknown'}"
+    try:
+        run_cmd(["python3", "shared/arena_motion/tests/test_python_parity.py"], ROOT)
+        ame_parity["python_parity"] = "pass"
+    except subprocess.CalledProcessError as e:
+        ame_parity["python_parity"] = f"fail: {(e.stderr[:400] if e.stderr else e.stdout[:400]) if (e.stderr or e.stdout) else 'unknown'}"
+    ame_parity["status"] = "pass" if ame_parity["c_vectors"] == "pass" and ame_parity["python_parity"] == "pass" else "fail"
 
     if args.skip_aussie:
         aussie_summary: dict[str, object] = {"skipped": True}
@@ -101,13 +117,13 @@ def main(argv: list[str] | None = None) -> int:
             "status": "passed",
         }
 
-    report = build_report(commit, gaelic_hashes, aussie_summary, budget_summary)
+    report = build_report(commit, gaelic_hashes, aussie_summary, budget_summary, ame_parity)
     text = json.dumps(report, indent=2)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n", encoding="utf-8")
     print(text)
-    return 0
+    return 0 if ame_parity["status"] == "pass" else 2
 
 
 if __name__ == "__main__":
