@@ -137,16 +137,18 @@
       "minimumPasses": 1
     },
     {
-      "name": "matchcore-open-play-ai-60s",
+      "name": "matchcore-open-play-ai-full-match",
       "seed": 20261222,
       "teamSize": 11,
       "expectedPlayers": 22,
-      "durationSeconds": 60,
+      "durationSeconds": 360,
       "timeSpeed": 15,
       "minimumShots": 1,
       "minimumTacticalRoleChanges": 1,
       "minimumPressAssignments": 1,
-      "minimumCoverAssignments": 1
+      "minimumCoverAssignments": 1,
+      "minimumPasses": 20,
+      "minimumTackles": 1
     },
     {
       "name": "matchcore-offside-pass-whistle",
@@ -342,6 +344,30 @@
       ],
       "requiredEventKinds": [
         "Shot"
+      ],
+      "minimumShots": 1
+    },
+    {
+      "name": "matchcore-keeper-save",
+      "seed": 20261231,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "shot-on-target"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot",
+        "Save"
       ],
       "minimumShots": 1
     }
