@@ -7,8 +7,8 @@ See [`REVIEW_TRACKER.md`](REVIEW_TRACKER.md) for open human and environment gate
 - Command: `make test-full-match`
 - Seed: `20261204`
 - Simulation: 252,000 fixed 60 Hz ticks, 70 regulation-minute checkpoints, two repeated runs compared for deterministic equality
-- Result: simulation gate passed; final state hash `da4bab8c`
-- Final score in this simulation: 1-0 goals, 3-3 points; four fouls; zero wide restarts
+- Result: simulation gate passed twice with byte-identical traces; final state hash `6c619b4f`
+- Final score in this simulation: 1-0 goals, 2-9 points; five fouls; two wide restarts for team 0 and zero for team 1
 - Raw 72-record JSONL trace: `evidence/full_match_simulation_seed_20261204.jsonl`
 - Trace consistency check: 70 checkpoints with per-minute score snapshots; final checkpoint hash and score equal the final result record. `tools/validate_full_match_trace.py` checks ordering, monotonic scores, hashes, and that the human visual gate remains pending.
 
@@ -17,7 +17,7 @@ This is deterministic **simulation** evidence only. The runner labels footage `n
 ## Remaining acceptance gates
 
 - Human review of the kit/pose browser preview remains pending; this is not the Raylib renderer.
-- Rights-cleared scan intake remains blocked: no scan package was supplied, and the current target GLB has no dedicated skin-only material/UV region.
+- Rights-cleared scan intake remains blocked: no scan package was supplied. The current target GLB has 12 dedicated skin-only primitives with UVs prepared for a future bake, but no scan texture has been applied; source rights and consent still require human review.
 - Render and watch the complete 70-minute capture in the game renderer, verify all frame-aligned score checkpoints, and complete the human review record in `FULL_MATCH_VISUAL_REVIEW.md`.
 
 Do not close issues or claim full acceptance from this simulation result or counters alone.

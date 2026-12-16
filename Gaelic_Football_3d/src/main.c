@@ -18,6 +18,7 @@
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
+#include "ai_adapter.h"
 #include "release_visual.h"
 #include "contact_ik.h"
 #include "capture_harness.h"
@@ -131,6 +132,11 @@ static ALMModel matchModel;
 static int matchModelLoaded = 0;
 static AMMatchMode matchMode = AM_MATCH_DATABASE;
 static const char *matchModelPath = NULL;
+/* #831 shared learned tactical scorer (default rule = legacy behaviour). */
+static AiMlModel aiModel;
+static int aiModelLoaded = 0;
+static AiMlMode aiMode = AI_ML_MODE_RULE;
+static const char *aiModelPath = NULL;
 static int reverseJog = 0;
 static int jogArmAssist = 0;    /* experimental opt-in, never simulation authority */
 static int jogHandRelax = 0;
@@ -686,6 +692,23 @@ static void buildMotionDatabase(const char *cachePath)
         if (matchMode != AM_MATCH_DATABASE)
             TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
                      matchModelLoaded ? "" : " (database fallback)");
+    }
+    /* #831: shared learned tactical scorer. Default RULE keeps legacy
+     * behaviour; learned/hybrid load the model and fall back to rule if
+     * absent. */
+    {
+        const char *ap = aiModelPath ? aiModelPath : "../shared/sports_core/models/tactical_v1.aai";
+        static const char *const aiModeNames[3] = { "rule", "learned", "hybrid" };
+        if (aiMode != AI_ML_MODE_RULE) {
+            aiModelLoaded = ai_ml_load(ap, &aiModel);
+            if (!aiModelLoaded)
+                TraceLog(LOG_WARNING, "GAME: AI model missing/refused (%s); %s tactical AI falls back to rule",
+                         ap, aiModeNames[aiMode]);
+        }
+        ga_ai_matcher(aiModelLoaded ? &aiModel : NULL, aiMode);
+        if (aiMode != AI_ML_MODE_RULE)
+            TraceLog(LOG_INFO, "GAME: tactical AI mode %s%s", aiModeNames[aiMode],
+                     aiModelLoaded ? "" : " (rule fallback)");
     }
     if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, authored_traj=%d, trajectory=%s)",
                               motionDb.count, authoredTrajRows, trajectoryMatch ? "on" : "off");
@@ -7395,6 +7418,14 @@ int main(int argc, char **argv)
             else { fprintf(stderr, "--match-mode: unknown mode '%s' (database|learned|hybrid)\n", m); return 2; }
         }
         else if (strcmp(argv[i], "--match-model") == 0 && i + 1 < argc) matchModelPath = argv[++i];
+        else if (strcmp(argv[i], "--ai-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "rule")) aiMode = AI_ML_MODE_RULE;
+            else if (!strcmp(m, "learned")) aiMode = AI_ML_MODE_LEARNED;
+            else if (!strcmp(m, "hybrid")) aiMode = AI_ML_MODE_HYBRID;
+            else { fprintf(stderr, "--ai-mode: unknown mode '%s' (rule|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--ai-model") == 0 && i + 1 < argc) aiModelPath = argv[++i];
         else if (strcmp(argv[i], "--no-meshy") == 0) useMeshy = 0;
         else if (strcmp(argv[i], "--kick-release-assist") == 0) kickReleaseAssist = 1;
         else if (strcmp(argv[i], "--jog-arm-assist") == 0) jogArmAssist = 1;
