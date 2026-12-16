@@ -1610,6 +1610,9 @@ static int ai_free(const GameState *game, int team, int player, const int *chase
 {
     const GamePlayer *m = &game->players[team][player];
     if (m->off || player == 0 || ai_handled[team][player]) return 0;
+    /* #918/#941: learned and rule support runs never take a human stick.
+     * Selected shirt, and the carrier while that team is human. Read every
+     * tick so a switch, turnover or restart hands the shirt over cleanly. */
     if (team == 0 && game->human_team[0] && player == game->selected_player) return 0;
     if (team == 1 && game->human_team[1] && player == game->team_selected[1]) return 0;
     if (player == chasers[team]) return 0;
