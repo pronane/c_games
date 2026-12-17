@@ -19,7 +19,7 @@ import { configureAiMl, loadAai, AiMlMode } from '../src/sim/ai_intent_ml';
 import { MatchSettings } from '../src/rules/types';
 
 const MODES: AiMlMode[] = ['rule', 'learned', 'hybrid'];
-const MATCHES = 4;
+const MATCHES = process.env.AI_MATCH_AB_MATCHES ? parseInt(process.env.AI_MATCH_AB_MATCHES, 10) : 4;
 const TICKS = 3600; // 60 s of 60 Hz fixed step
 const SEED_BASE = 3822;
 
@@ -102,11 +102,12 @@ describe('ai_match_ab (Aussie leg)', () => {
     }
     if (outcomeMode) {
       // gate evidence leg: measured report for the outcome model, no golden
-      writeFileSync(join(__dirname, 'data', 'ai_match_ab_outcome_aussie.json'), report);
-      expect(existsSync(join(__dirname, 'data', 'ai_match_ab_outcome_aussie.json'))).toBe(true);
+      const outName = process.env.AI_MATCH_AB_OUT || 'ai_match_ab_outcome_aussie.json';
+      writeFileSync(join(__dirname, 'data', outName), report);
+      expect(existsSync(join(__dirname, 'data', outName))).toBe(true);
     } else {
       expect(existsSync(goldenPath)).toBe(true);
       expect(report).toBe(readFileSync(goldenPath, 'utf8'));
     }
-  }, 120_000);
+  }, 600_000);
 });

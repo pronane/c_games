@@ -22,9 +22,10 @@
 #include <string.h>
 
 #define MA_MODES 3
-#define MA_MATCHES 4
 #define MA_TICKS 3600 /* 60 s of 60 Hz fixed step */
-#define MA_SEED_BASE 3822u
+
+static int ma_matches = 4;
+static unsigned ma_seed_base = 3822u;
 
 typedef struct {
     long poss[2];
@@ -40,11 +41,11 @@ static void run_mode(AiMlModel *model, AiMlMode mode, MaStats *out)
 {
     int m, t;
     memset(out, 0, sizeof *out);
-    for (m = 0; m < MA_MATCHES; ++m) {
+    for (m = 0; m < ma_matches; ++m) {
         GameState game;
         int last_bt = -1, prev_event = 0;
         game_init(&game);
-        game.rng = MA_SEED_BASE + (unsigned)m * 7919u;
+        game.rng = ma_seed_base + (unsigned)m * 7919u;
         game.team_selected[0] = 9;
         game.team_selected[1] = 10;
         game.selected_player = 9;
@@ -79,7 +80,7 @@ static void render_json(const MaStats st[MA_MODES], char *buf, size_t cap)
     int i;
     n += (size_t)snprintf(buf + n, cap - n,
         "{\n  \"sport\": \"hurling\",\n  \"seed_base\": %u,\n  \"matches\": %d,\n  \"ticks_per_match\": %d,\n  \"modes\": {\n",
-        MA_SEED_BASE, MA_MATCHES, MA_TICKS);
+        ma_seed_base, ma_matches, MA_TICKS);
     for (i = 0; i < MA_MODES; ++i) {
         n += (size_t)snprintf(buf + n, cap - n,
             "    \"%s\": {\"poss\": [%ld, %ld], \"goals\": [%ld, %ld], \"points\": [%ld, %ld], \"tackles\": [%ld, %ld], \"turnovers_won\": [%ld, %ld]}%s\n",
@@ -104,8 +105,11 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--write")) write_golden = 1;
         else if (!strcmp(argv[i], "--model") && i + 1 < argc) model_path = argv[++i];
+        else if (!strcmp(argv[i], "--matches") && i + 1 < argc) ma_matches = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--seed-base") && i + 1 < argc) ma_seed_base = (unsigned)atoi(argv[++i]);
         else out_path = argv[i];
     }
+    if (ma_matches < 1 || ma_matches > 512) { fprintf(stderr, "bad --matches\n"); return 2; }
     loaded = ai_ml_load(model_path, &model);
     if (!loaded) {
         fprintf(stderr, "ai_match_ab: model load failed\n");
