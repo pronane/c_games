@@ -13,6 +13,10 @@
  * Returns number of players assigned an intent, or 0 on invalid / disabled. */
 int ga_ai_update_shared(GameState *game, float delta_time);
 
+/* Current model input mapping, not a canonical GAA position map (#959).
+ * Shared by runtime and outcome-data collection; valid indices are 0..14. */
+AiRole ga_ai_legacy_role(int idx);
+
 /* #831: register the shared learned tactical scorer (NULL model / RULE mode =
  * legacy ai_team_intents exactly). Set once from main.c startup. */
 void ga_ai_matcher(const AiMlModel *model, AiMlMode mode);

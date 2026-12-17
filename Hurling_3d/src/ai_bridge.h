@@ -16,6 +16,10 @@
 #include "game.h"
 #include "../../shared/sports_core/ai_intent_ml.h"
 
+/* Current model input mapping, not a canonical GAA position map (#959).
+ * Shared by runtime and outcome-data collection; valid indices are 0..14. */
+AiRole hurling_ai_legacy_role(int idx);
+
 void hurling_ai_matcher(const AiMlModel *model, AiMlMode mode);
 int hurling_ai_active(void);
 

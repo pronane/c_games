@@ -9,6 +9,7 @@
  */
 #include "ai_intent_ml.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -98,6 +99,77 @@ static void check_fallback_parity(void)
         memset(gotTeam, 0, sizeof gotTeam);
         check(ai_team_intents_ex(&model, AI_ML_MODE_RULE, NULL, players, 12, &ball, gotTeam, diagGot) > 0
               && same_intents(ruleTeam, gotTeam, AI_MAX_PLAYERS), "RULE team bit-identical with model loaded");
+    }
+}
+
+/* Optional outputs must not switch quota processing off (#964). */
+static void check_optional_team_outputs(void)
+{
+    AiPlayerState players[4];
+    AiBallState ball = {{0.0f, 0.0f}, -1};
+    AiIntentConfig cfg;
+    AiMlModel model;
+    AiMlMode modes[] = {AI_ML_MODE_RULE, AI_ML_MODE_LEARNED, AI_ML_MODE_HYBRID};
+    int diag[AI_INTENT_COUNT], diagOnly[AI_INTENT_COUNT];
+    AiIntent withDiag[AI_MAX_PLAYERS], withoutDiag[AI_MAX_PLAYERS];
+    ai_intent_config_default(&cfg);
+    cfg.contestQuota = 1;
+    memset(&model, 0, sizeof model);
+    model.valid = 1;
+    model.b2[AI_INTENT_CONTEST] = (int32_t)(0.70 * 1073741824.0);
+    model.b2[AI_INTENT_SHORT] = (int32_t)(0.65 * 1073741824.0);
+    for (int i = 0; i < 4; ++i) fill_state(&players[i], (float)i, 0.0f, AI_ROLE_RUCK, 1.0f);
+    check(ai_team_intents(&cfg, players, 4, &ball, withDiag, diag) == 4,
+          "rule team with both outputs");
+    check(ai_team_intents(&cfg, players, 4, &ball, withoutDiag, NULL) == 4 &&
+          same_intents(withDiag, withoutDiag, 4), "rule team ignores diagnostic output presence");
+    check(ai_team_intents(NULL, players, 4, &ball, withDiag, diag) == 4 &&
+          ai_team_intents(NULL, players, 4, &ball, withoutDiag, NULL) == 4 &&
+          same_intents(withDiag, withoutDiag, 4), "NULL config preserves output parity");
+    {
+        AiIntentConfig defaultCfg;
+        ai_intent_config_default(&defaultCfg);
+        check(ai_team_intents(NULL, players, 4, &ball, withDiag, diag) == 4 &&
+              ai_team_intents(&defaultCfg, players, 4, &ball, withoutDiag, diagOnly) == 4 &&
+              same_intents(withDiag, withoutDiag, 4) && memcmp(diag, diagOnly, sizeof diag) == 0,
+              "NULL config uses the default quota");
+    }
+    {
+        AiIntentConfig strong = cfg;
+        strong.spaceWeight = strong.pressureWeight = strong.fatigueWeight = 0.0f;
+        strong.roleWeight = 1.0f;
+        check(ai_team_intents(&strong, players, 4, &ball, withDiag, diag) == 4 &&
+              ai_team_intents(&strong, players, 4, &ball, NULL, diagOnly) == 4 &&
+              diag[AI_INTENT_CONTEST] == 4 && memcmp(diag, diagOnly, sizeof diag) == 0,
+              "diagnostic-only selection respects strong contest utility");
+    }
+    players[3].onField = 0;
+    check(ai_team_intents(&cfg, players, 4, &ball, withDiag, diag) == 3 &&
+          ai_team_intents(&cfg, players, 4, &ball, NULL, diagOnly) == 3 &&
+          memcmp(diag, diagOnly, sizeof diag) == 0, "inactive player diagnostic parity");
+    players[3].onField = 1;
+    for (int m = 0; m < 3; ++m) {
+        memset(withDiag, 0, sizeof withDiag);
+        memset(withoutDiag, 0, sizeof withoutDiag);
+        check(ai_team_intents_ex(&model, modes[m], &cfg, players, 4, &ball, withDiag, diag) == 4,
+              "team selection with both outputs");
+        check(diag[AI_INTENT_CONTEST] == 1, "fixture exercises contest demotion");
+        check(ai_team_intents_ex(&model, modes[m], &cfg, players, 4, &ball, withoutDiag, NULL) == 4,
+              "team selection without diagnostics");
+        check(same_intents(withDiag, withoutDiag, 4), "diagnostics do not change intents");
+        check(ai_team_intents_ex(&model, modes[m], &cfg, players, 4, &ball, NULL, diagOnly) == 4,
+              "diagnostic-only team selection");
+        check(memcmp(diag, diagOnly, sizeof diag) == 0, "intent output does not change diagnostics");
+        check(ai_team_intents_ex(&model, modes[m], &cfg, players, 4, &ball, NULL, NULL) == 4,
+              "team selection with neither optional output");
+        players[0].stamina01 = NAN;
+        withDiag[0].kind = AI_INTENT_CONTEST;
+        check(ai_team_intents_ex(&model, modes[m], &cfg, players, 4, &ball, withDiag, diag) == 3 &&
+              diag[AI_INTENT_CONTEST] == 1 && withDiag[0].kind == AI_INTENT_CONTEST,
+              "invalid on-field player is not selected or demoted");
+        check(ai_team_intents_ex(&model, modes[m], &cfg, players, 4, &ball, NULL, diagOnly) == 3 &&
+              memcmp(diag, diagOnly, sizeof diag) == 0, "invalid player diagnostic parity");
+        players[0].stamina01 = 1.0f;
     }
 }
 
@@ -247,6 +319,7 @@ static void check_modes(void)
 int main(void)
 {
     check_fallback_parity();
+    check_optional_team_outputs();
     check_gates();
     check_infer_goldens();
     check_modes();

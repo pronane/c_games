@@ -78,7 +78,7 @@ build/sim/arena_motion.o: ../shared/arena_motion/arena_motion.c $(SIM_HDRS) | bu
 build/sim/learned_match.o: ../shared/arena_motion/learned_match.c ../shared/arena_motion/learned_match.h ../shared/arena_motion/arena_motion.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/arena_motion/learned_match.c -o $@
 
-build/sim/ai_bridge.o: src/ai_bridge.c src/ai_bridge.h src/game.h ../shared/sports_core/ai_intent_ml.h | build/sim
+build/sim/ai_bridge.o: src/ai_bridge.c src/ai_bridge.h src/game.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_intent.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/ai_bridge.c -o $@
 
 build/sim/ai_intent.o: ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent.h | build/sim
