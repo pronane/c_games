@@ -164,6 +164,7 @@ int ai_score_intents(const AiIntentConfig *cfg,
     else if (self->role==AI_ROLE_RUCK) { roleScore[AI_INTENT_CONTEST]=1.0f; roleScore[AI_INTENT_SHORT]=0.70f; }
     else if (self->role==AI_ROLE_KEEPER) { roleScore[AI_INTENT_SHAPE]=1.0f; roleScore[AI_INTENT_COVER]=0.80f; }
 
+    AiVec2 home = formation_home(cfg, selfIdx, playerCount, self->role);
     for (i=0;i<AI_INTENT_COUNT;++i) {
         AiIntentKind k = (AiIntentKind)i;
         float uSpace = clamp01(nearestTeam / 8.0f); /* more space → higher */
@@ -180,7 +181,6 @@ int ai_score_intents(const AiIntentConfig *cfg,
         else if (k==AI_INTENT_SHAPE) uPressure = 0.50f;
 
         /* Targets: formation-aware (#782 formation packs) — home anchors from cfg */
-        AiVec2 home = formation_home(cfg, selfIdx, playerCount, self->role);
         if (k==AI_INTENT_LEAD) { target.x = self->pos.x + cfg->leadDistanceM; target.z = self->pos.z; } /* lead forward */
         else if (k==AI_INTENT_SHORT) { target.x = ball->pos.x + 4.0f; target.z = ball->pos.z + 3.0f; }
         else if (k==AI_INTENT_OUTLET) { target.x = ball->pos.x - 10.0f; target.z = ball->pos.z - cfg->outletLateralM; }
