@@ -27,6 +27,11 @@ AiRole hurling_ai_legacy_role(int idx)
     return AI_ROLE_MID;
 }
 
+#ifdef GAA_CORRECTED_ROLES
+#include "../../shared/gaa/gaa_role_map.h"
+AiRole hurling_ai_corrected_role(int idx) { return gaa_corrected_role_hurling(idx); }
+#endif
+
 int hurling_ai_score(const GameState *game, int team, int player,
                      AiIntent out[AI_INTENT_COUNT])
 {

@@ -38,6 +38,14 @@ AiRole ga_ai_legacy_role(int idx) {
     return AI_ROLE_MID;
 }
 
+/* Corrected mapping for retraining (#959, gaa_role_map.h). Not yet active in
+ * production — requires model + outcome-collector retrain and requalification.
+ * Guarded by GAA_CORRECTED_ROLES; default remains legacy. */
+#ifdef GAA_CORRECTED_ROLES
+#include "../../shared/gaa/gaa_role_map.h"
+AiRole ga_ai_corrected_role(int idx) { return gaa_corrected_role_gaelic(idx); }
+#endif
+
 static int ga_game_ai_from_intent(AiIntentKind k) {
     switch (k) {
     case AI_INTENT_CONTEST: return GAME_AI_CONTEST_LOOSE;
