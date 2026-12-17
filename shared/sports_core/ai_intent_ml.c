@@ -183,6 +183,10 @@ int ai_team_intents_ex(const AiMlModel *model, AiMlMode mode,
                        int outDiagnostics[AI_INTENT_COUNT])
 {
     AiIntent tmp[AI_INTENT_COUNT];
+    AiIntent localIntents[AI_MAX_PLAYERS];
+    AiIntentConfig defaultConfig;
+    int localDiagnostics[AI_INTENT_COUNT];
+    int selected[AI_MAX_PLAYERS] = {0};
     int i, onField = 0;
 
     if (!players || !ball || playerCount <= 0 || playerCount > AI_MAX_PLAYERS) return 0;
@@ -191,58 +195,41 @@ int ai_team_intents_ex(const AiMlModel *model, AiMlMode mode,
     if (!model || !model->valid || mode == AI_ML_MODE_RULE) {
         return ai_team_intents(cfg, players, playerCount, ball, outIntents, outDiagnostics);
     }
-    int localDiag[AI_INTENT_COUNT] = {0};
-    int *diag = outDiagnostics ? outDiagnostics : localDiag;
-    int contestCount = 0;
-    AiIntentConfig defCfg;
-    int quota;
-    if (outDiagnostics) for (i = 0; i < AI_INTENT_COUNT; ++i) outDiagnostics[i] = 0;
-    else for (i = 0; i < AI_INTENT_COUNT; ++i) localDiag[i] = 0;
+    if (!cfg) { ai_intent_config_default(&defaultConfig); cfg = &defaultConfig; }
+    /* Optional output buffers must not change selection or quota processing. */
+    if (!outIntents) outIntents = localIntents;
+    if (!outDiagnostics) outDiagnostics = localDiagnostics;
+    for (i = 0; i < AI_INTENT_COUNT; ++i) outDiagnostics[i] = 0;
     for (i = 0; i < playerCount; ++i) {
         int best;
         if (!players[i].onField) continue;
         if (!ai_score_intents_ex(model, mode, cfg, &players[i], i, players, playerCount, ball, tmp)) continue;
         best = ai_select_best(tmp, outIntents ? &outIntents[i] : NULL);
         if (best >= 0) {
-            diag[best]++;
-            if (best == AI_INTENT_CONTEST) contestCount++;
+            selected[i] = 1;
+            if (outDiagnostics) outDiagnostics[best]++;
             onField++;
         }
     }
     /* contest quota demotion, mirroring ai_team_intents but re-scored through
-     * the selected mode — also fixed for #964 optional-output case */
-    if (!cfg) { ai_intent_config_default(&defCfg); cfg = &defCfg; }
-    quota = cfg->contestQuota;
-    if (contestCount > quota) {
-        int excess = contestCount - quota;
-        for (i = 0; i < playerCount && excess > 0; ++i) if (players[i].onField) {
-            int isContest = 0;
-            float uContest = 0.0f;
-            if (outIntents) {
-                if (outIntents[i].kind != AI_INTENT_CONTEST) continue;
-                uContest = outIntents[i].utility;
-                isContest = 1;
-            } else {
-                if (diag[AI_INTENT_CONTEST] <= quota) break;
-                isContest = 1;
-                uContest = 0.70f;
-            }
-            if (isContest) {
-                AiIntent all[AI_INTENT_COUNT];
-                if (ai_score_intents_ex(model, mode, cfg, &players[i], i, players, playerCount, ball, all)) {
-                    float uShort = all[AI_INTENT_SHORT].utility;
-                    if (uContest < 0.75f || uShort > uContest - 0.10f) {
-                        if (outIntents) outIntents[i] = all[AI_INTENT_SHORT];
-                        diag[AI_INTENT_CONTEST]--;
-                        diag[AI_INTENT_SHORT]++;
-                        contestCount--;
-                        excess--;
+     * the selected mode */
+    if (outDiagnostics && cfg) {
+        int quota = cfg->contestQuota;
+        if (outDiagnostics[AI_INTENT_CONTEST] > quota) {
+            int excess = outDiagnostics[AI_INTENT_CONTEST] - quota;
+            for (i = 0; i < playerCount && excess > 0; ++i) {
+                if (selected[i] && outIntents[i].kind == AI_INTENT_CONTEST) {
+                    float uContest = outIntents[i].utility;
+                    AiIntent all[AI_INTENT_COUNT];
+                    if (ai_score_intents_ex(model, mode, cfg, &players[i], i, players, playerCount, ball, all)) {
+                        float uShort = all[AI_INTENT_SHORT].utility;
+                        if (uContest < 0.75f || uShort > uContest - 0.10f) {
+                            outIntents[i] = all[AI_INTENT_SHORT];
+                            outDiagnostics[AI_INTENT_CONTEST]--;
+                            outDiagnostics[AI_INTENT_SHORT]++;
+                            excess--;
+                        }
                     }
-                } else if (!outIntents) {
-                    diag[AI_INTENT_CONTEST]--;
-                    diag[AI_INTENT_SHORT]++;
-                    contestCount--;
-                    excess--;
                 }
             }
         }
