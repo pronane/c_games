@@ -21,12 +21,13 @@ void ga_ai_matcher(const AiMlModel *model, AiMlMode mode)
 #define GAME_TEAM_SIZE 15
 #endif
 
-static AiRole ga_role_for_player(int team, int idx) {
-    (void)team;
+/* Legacy model feature mapping; positional semantics are under review (#959).
+ * Do not change independently of the outcome collector and model evaluation. */
+AiRole ga_ai_legacy_role(int idx) {
     if (idx == 0) return AI_ROLE_KEEPER;
-    if (idx >= 1 && idx <= 3) return AI_ROLE_FORWARD; /* full forwards inside 50 */
-    if (idx >= 12) return AI_ROLE_BACK;                /* full backs */
-    if (idx == 4 || idx == 5) return AI_ROLE_RUCK;     /* midfield ruck */
+    if (idx >= 1 && idx <= 3) return AI_ROLE_FORWARD;
+    if (idx >= 12) return AI_ROLE_BACK;
+    if (idx == 4 || idx == 5) return AI_ROLE_RUCK;
     return AI_ROLE_MID;
 }
 
@@ -113,7 +114,7 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
             if (p->off) continue;
             all[n].pos.x = p->x;
             all[n].pos.z = p->z;
-            all[n].role = ga_role_for_player(team, idx);
+            all[n].role = ga_ai_legacy_role(idx);
             all[n].stamina01 = clampf_(p->stamina, 0.0f, 1.0f);
             all[n].onField = 1;
             n++;

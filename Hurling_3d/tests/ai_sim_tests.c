@@ -88,10 +88,24 @@ static void check_streams(const AiMlModel *model, AiMlMode mode, int flip,
     check(diff == 0, label);
 }
 
+/* Model compatibility pin, not a claim that these are canonical GAA roles.
+ * Changing this requires the model/data evaluation tracked in #959. */
+static void check_legacy_roles(void)
+{
+    static const AiRole expected[GAME_TEAM_SIZE] = {
+        AI_ROLE_KEEPER, AI_ROLE_FORWARD, AI_ROLE_FORWARD, AI_ROLE_FORWARD, AI_ROLE_FORWARD,
+        AI_ROLE_RUCK, AI_ROLE_RUCK, AI_ROLE_MID, AI_ROLE_MID, AI_ROLE_MID, AI_ROLE_MID,
+        AI_ROLE_BACK, AI_ROLE_BACK, AI_ROLE_BACK, AI_ROLE_BACK
+    };
+    for (int i = 0; i < GAME_TEAM_SIZE; ++i)
+        check(hurling_ai_legacy_role(i) == expected[i], "legacy tactical feature role");
+}
+
 int main(void)
 {
     AiMlModel model;
     int loaded = ai_ml_load("../shared/sports_core/models/tactical_v1.aai", &model);
+    check_legacy_roles();
 
     check_streams(NULL, AI_ML_MODE_RULE, 0, NULL, AI_ML_MODE_RULE, 0,
                   "rule mode: run-to-run hashes identical");

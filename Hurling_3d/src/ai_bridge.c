@@ -16,7 +16,9 @@ int hurling_ai_active(void)
     return hAiModel && hAiModel->valid && hAiMode != AI_ML_MODE_RULE;
 }
 
-static AiRole role_for(int idx)
+/* Legacy model feature mapping; positional semantics are under review (#959).
+ * Do not change independently of the outcome collector and model evaluation. */
+AiRole hurling_ai_legacy_role(int idx)
 {
     if (idx == 0) return AI_ROLE_KEEPER;
     if (idx >= 1 && idx <= 4) return AI_ROLE_FORWARD;
@@ -40,7 +42,7 @@ int hurling_ai_score(const GameState *game, int team, int player,
             if (n >= AI_MAX_PLAYERS) break;
             all[n].pos.x = p->x;
             all[n].pos.z = p->z;
-            all[n].role = role_for(i);
+            all[n].role = hurling_ai_legacy_role(i);
             all[n].stamina01 = p->stamina >= 0.0f ? (p->stamina <= 1.0f ? p->stamina : 1.0f) : 0.0f;
             all[n].onField = 1;
             if (t == team && i == player) selfIdx = n;
