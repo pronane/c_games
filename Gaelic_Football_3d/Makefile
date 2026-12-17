@@ -51,7 +51,7 @@ build/sim/action_motion.o: src/action_motion.c $(SIM_HDRS) | build/sim
 build/sim/release_visual.o: src/release_visual.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/release_visual.c -o $@
 
-build/sim/ai_adapter.o: src/ai_adapter.c src/ai_adapter.h $(SIM_HDRS) | build/sim
+build/sim/ai_adapter.o: src/ai_adapter.c src/ai_adapter.h ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/ai_adapter.c -o $@
 
 build/sim/ball_presentation.o: src/ball_presentation.c src/ball_presentation.h | build/sim
@@ -154,7 +154,13 @@ fixed-step-tests:
 human-control-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/human_control_tests.c $(SIM_LIB) -lm -o human_control_tests && ./human_control_tests
 
-test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests
+ai-match-ab: $(SIM_LIB)
+	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
+
+ai-intent-contract-tests:
+	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_tests.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_tests && ./ai_intent_ml_tests
+
+test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests ai-match-ab ai-intent-contract-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -Isrc src/ball_presentation.c tests/ball_presentation_tests.c -lm -o ball_presentation_tests && ./ball_presentation_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_creation_suite_tests.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_match_settings.c -lm -o gaa_creation_suite_tests && ./gaa_creation_suite_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
@@ -175,7 +181,6 @@ test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/learned_match_ab.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/arena_motion.c -lm -o learned_match_ab && ./learned_match_ab ../shared/arena_motion/tests/data/mm_scenarios.amsc ../shared/arena_motion/models/gait_v1.amlm learned_match_ab_report.json
 	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/matcher_sim_tests.c $(SIM_LIB) -lm -o matcher_sim_tests && ./matcher_sim_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/ai_sim_tests.c $(SIM_LIB) -lm -o ai_sim_tests && ./ai_sim_tests
-	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
 	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/ai_outcome_collect.c $(SIM_LIB) -lm -o ai_outcome_collect && ./ai_outcome_collect --smoke
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_tests.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_tests && ./ai_intent_ml_tests
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_ab.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_ab && ./ai_intent_ml_ab ../shared/sports_core/models/tactical_v1.aai ai_ab_report.json
@@ -234,4 +239,4 @@ shots: $(TARGET)
 clean:
 	rm -f tactical_ownership_probe tactical_ownership_probe.exe
 	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_sidecar_tests motion_sidecar_tests.exe learned_match_tests learned_match_tests.exe learned_match_ab learned_match_ab.exe learned_match_ab_report.json matcher_sim_tests matcher_sim_tests.exe ai_intent_ml_tests ai_intent_ml_tests.exe ai_intent_ml_ab ai_intent_ml_ab.exe ai_intent_ml_ab_O0 ai_intent_ml_ab_O0.exe ai_ab_report.json ai_ab_report_O0.json aiml_o2.txt aiml_o0.txt ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe ai_outcome_collect ai_outcome_collect.exe motion_headless motion_headless.exe team_spacing_probe team_spacing_probe.exe v2_*.png human_control_tests human_control_tests.exe
-.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean human-control-tests tactical-ownership-probe
+.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean human-control-tests tactical-ownership-probe ai-match-ab ai-intent-contract-tests

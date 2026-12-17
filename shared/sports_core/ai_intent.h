@@ -98,7 +98,10 @@ int ai_score_intents(const AiIntentConfig *cfg,
 int ai_select_best(const AiIntent intents[AI_INTENT_COUNT], AiIntent *out);
 
 /* Team-level helper: for all on-field players, score + select. Returns on-field count or 0.
- * Diagnostics outDiagnostics[AI_INTENT_COUNT] counts winners per kind (may be NULL). */
+ * Both output buffers may be NULL and do not affect selection. Contest
+ * demotion is best-effort, not a guaranteed hard quota (#964). A NULL cfg
+ * uses the defaults, including their contest quota. Diagnostics
+ * outDiagnostics[AI_INTENT_COUNT] counts winners per kind. */
 int ai_team_intents(const AiIntentConfig *cfg,
                     const AiPlayerState *players, int playerCount,
                     const AiBallState *ball,
