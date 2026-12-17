@@ -235,9 +235,15 @@ class BallPhysicsDocs(unittest.TestCase):
         for path in (script, report, tests):
             self.assertTrue(path.exists(), str(path))
         script_text = script.read_text()
-        for name in ("ball_gaelic.txt", "ball_gaelic_drag.txt", "ball_gaelic_drag_cd020.txt",
-                     "ball_gaelic_bounce.txt", "ball_gaelic_drag_bounce.txt"):
+        for name in ("ball_gaelic.txt", "ball_gaelic_vacuum.txt", "ball_gaelic_drag.txt",
+                     "ball_gaelic_drag_cd020.txt", "ball_gaelic_bounce.txt",
+                     "ball_gaelic_drag_bounce.txt"):
             self.assertIn(name, script_text, "the A/B does not run " + name)
+        report_text = report.read_text()
+        self.assertIn('(\"shipped\", \"SHIPPED (CD 0.20 + BOUNCE)\"', report_text)
+        self.assertIn('(\"vacuum\", \"VACUUM (NO DRAG OR BOUNCE)\"', report_text)
+        video_text = (ROOT / "docs/architecture/baselines/ball_ab_video.sh").read_text()
+        self.assertNotIn("SHIPPED (VACUUM)", video_text)
         # The strike probe is what makes the columns comparable at all.
         trace = (ROOT / "docs/architecture/baselines/gaelic_trace.c").read_text()
         self.assertIn("strike-curve", trace)

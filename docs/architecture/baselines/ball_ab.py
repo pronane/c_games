@@ -60,7 +60,8 @@ SCENARIOS = [
 
 # Variant order is the order of the columns in the report, and the colour order.
 VARIANTS = [
-    ("shipped", "SHIPPED (VACUUM)", (60, 60, 60)),
+    ("shipped", "SHIPPED (CD 0.20 + BOUNCE)", (60, 60, 60)),
+    ("vacuum", "VACUUM (NO DRAG OR BOUNCE)", (110, 110, 110)),
     ("drag", "DRAG CD 0.25", (200, 60, 40)),
     ("drag_cd020", "DRAG CD 0.20", (230, 150, 30)),
     ("bounce", "BOUNCE", (40, 90, 200)),

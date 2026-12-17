@@ -1,8 +1,72 @@
 #include "ai_intent.h"
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
 
 static int finite2(AiVec2 v) { return isfinite(v.x) && isfinite(v.z); }
+
+static int ai_params_apply_key(AiIntentConfig *p, const char *key, float v) {
+    if (!strcmp(key, "contestRadiusM")) p->contestRadiusM = v;
+    else if (!strcmp(key, "contestQuota")) p->contestQuota = (int)floorf(v + 0.5f);
+    else if (!strcmp(key, "spaceWeight")) p->spaceWeight = v;
+    else if (!strcmp(key, "pressureWeight")) p->pressureWeight = v;
+    else if (!strcmp(key, "roleWeight")) p->roleWeight = v;
+    else if (!strcmp(key, "fatigueWeight")) p->fatigueWeight = v;
+    else return 0;
+    return 1;
+}
+
+int ai_intent_params_parse(AiIntentConfig *out, const char *text) {
+    AiIntentConfig p;
+    const char *cursor;
+    int applied = 0;
+    if (!out || !text) return -1;
+    p = *out;
+    cursor = text;
+    while (*cursor) {
+        const char *newline = strchr(cursor, '\n');
+        const char *line_end = newline;
+        const char *hash = strchr(cursor, '#');
+        const char *eq;
+        char key[40];
+        char *value_end = NULL;
+        float value;
+        if (!line_end) line_end = cursor + strlen(cursor);
+        if (hash && hash < line_end) line_end = hash;
+        eq = memchr(cursor, '=', (size_t)(line_end - cursor));
+        if (eq) {
+            const char *k = cursor;
+            const char *k_end = eq;
+            size_t key_len;
+            while (k < k_end && (*k == ' ' || *k == '\t')) k++;
+            while (k_end > k && (k_end[-1] == ' ' || k_end[-1] == '\t')) k_end--;
+            key_len = (size_t)(k_end - k);
+            if (key_len == 0 || key_len >= sizeof key) return -1;
+            memcpy(key, k, key_len);
+            key[key_len] = '\0';
+            value = strtof(eq + 1, &value_end);
+            if (value_end == eq + 1) return -1;
+            while (*value_end == ' ' || *value_end == '\t') value_end++;
+            if (value_end != line_end) return -1;
+            if (!isfinite(value)) return -1;
+            if (!ai_params_apply_key(&p, key, value)) return -1;
+            applied++;
+        } else {
+            /* blank line or comment only — must be all whitespace */
+            const char *t = cursor;
+            while (t < line_end && (*t == ' ' || *t == '\t' || *t == '\r')) t++;
+            if (t != line_end) return -1; /* garbage without '=' */
+        }
+        if (newline) cursor = newline + 1;
+        else break;
+    }
+    /* basic sanity: weights should be finite and quota non-negative */
+    if (!isfinite(p.contestRadiusM) || p.contestRadiusM < 0) return -1;
+    if (p.contestQuota < 0 || p.contestQuota > 10) return -1;
+    if (!isfinite(p.spaceWeight) || !isfinite(p.pressureWeight) || !isfinite(p.roleWeight) || !isfinite(p.fatigueWeight)) return -1;
+    *out = p;
+    return applied;
+}
 
 void ai_intent_config_default(AiIntentConfig *cfg) {
     if (!cfg) return;

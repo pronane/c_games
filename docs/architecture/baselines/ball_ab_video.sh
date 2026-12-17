@@ -16,7 +16,7 @@ cd "$(git rev-parse --show-toplevel)"
 dir=${1:?usage: ball_ab_video.sh <capture-dir>}
 
 variants=(
-  "shipped:SHIPPED (VACUUM)"
+  "shipped:SHIPPED (CD 0.20 + BOUNCE)"
   "drag_cd025:DRAG CD 0.25"
   "drag_cd020:DRAG CD 0.20"
   "bounce:BOUNCE"
@@ -76,7 +76,7 @@ fi
 {
   echo "ball-ab.mp4: the same kick, recorded once per candidate ball."
   echo
-  echo "top row, left to right: SHIPPED (VACUUM), DRAG CD 0.25, DRAG CD 0.20"
+  echo "top row, left to right: SHIPPED (CD 0.20 + BOUNCE), DRAG CD 0.25, DRAG CD 0.20"
   echo "bottom row: BOUNCE, DRAG + BOUNCE, title card"
   echo
   echo "Each clip is the game's own kick review script (GF_KICK_REVIEW) with"

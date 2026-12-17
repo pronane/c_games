@@ -1,0 +1,10 @@
+# Aussie Rules AI intent pack (#782) — 18-a-side, corridor press
+# 18 per team + bench, larger contest pack, more outlet/wing play
+# Shares schema with ai_gaelic.txt — tuning lives in data, not code.
+
+contestRadiusM = 7.0
+contestQuota = 3
+spaceWeight = 0.35
+pressureWeight = 0.30
+roleWeight = 0.25
+fatigueWeight = 0.10
