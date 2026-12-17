@@ -1,0 +1,350 @@
+{
+  "sport": "hurling",
+  "model": "shared/sports_core/models/tactical_outcome_v1.aai",
+  "model_sha256": "ce21ba2fc0883fe18c9b5e8e69e736af88078e2dc23450a30058f8a27bc334dd",
+  "seed_families": [
+    3822,
+    10007,
+    271828,
+    65537
+  ],
+  "matches_per_family": 24,
+  "ticks_per_match": 3600,
+  "families": [
+    {
+      "seed_base": 3822,
+      "modes": {
+        "rule": {
+          "poss": [
+            9770,
+            10677
+          ],
+          "goals": [
+            13,
+            10
+          ],
+          "points": [
+            15,
+            11
+          ],
+          "tackles": [
+            3,
+            12
+          ],
+          "turnovers_won": [
+            9,
+            6
+          ]
+        },
+        "learned": {
+          "poss": [
+            9843,
+            10824
+          ],
+          "goals": [
+            7,
+            8
+          ],
+          "points": [
+            9,
+            5
+          ],
+          "tackles": [
+            9,
+            10
+          ],
+          "turnovers_won": [
+            11,
+            8
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            10980,
+            10041
+          ],
+          "goals": [
+            12,
+            8
+          ],
+          "points": [
+            7,
+            4
+          ],
+          "tackles": [
+            8,
+            6
+          ],
+          "turnovers_won": [
+            9,
+            5
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 95,
+        "learned": 59,
+        "hybrid": 71
+      }
+    },
+    {
+      "seed_base": 10007,
+      "modes": {
+        "rule": {
+          "poss": [
+            10628,
+            9823
+          ],
+          "goals": [
+            11,
+            5
+          ],
+          "points": [
+            15,
+            11
+          ],
+          "tackles": [
+            12,
+            5
+          ],
+          "turnovers_won": [
+            4,
+            13
+          ]
+        },
+        "learned": {
+          "poss": [
+            11306,
+            10781
+          ],
+          "goals": [
+            13,
+            3
+          ],
+          "points": [
+            10,
+            10
+          ],
+          "tackles": [
+            4,
+            10
+          ],
+          "turnovers_won": [
+            9,
+            5
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            10238,
+            9478
+          ],
+          "goals": [
+            18,
+            2
+          ],
+          "points": [
+            9,
+            2
+          ],
+          "tackles": [
+            9,
+            8
+          ],
+          "turnovers_won": [
+            6,
+            11
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 74,
+        "learned": 68,
+        "hybrid": 71
+      }
+    },
+    {
+      "seed_base": 271828,
+      "modes": {
+        "rule": {
+          "poss": [
+            9961,
+            10885
+          ],
+          "goals": [
+            13,
+            5
+          ],
+          "points": [
+            20,
+            12
+          ],
+          "tackles": [
+            4,
+            12
+          ],
+          "turnovers_won": [
+            13,
+            3
+          ]
+        },
+        "learned": {
+          "poss": [
+            10423,
+            10804
+          ],
+          "goals": [
+            13,
+            6
+          ],
+          "points": [
+            9,
+            4
+          ],
+          "tackles": [
+            5,
+            14
+          ],
+          "turnovers_won": [
+            14,
+            5
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            9221,
+            10724
+          ],
+          "goals": [
+            7,
+            8
+          ],
+          "points": [
+            10,
+            7
+          ],
+          "tackles": [
+            4,
+            10
+          ],
+          "turnovers_won": [
+            11,
+            3
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 86,
+        "learned": 70,
+        "hybrid": 62
+      }
+    },
+    {
+      "seed_base": 65537,
+      "modes": {
+        "rule": {
+          "poss": [
+            9898,
+            10070
+          ],
+          "goals": [
+            13,
+            3
+          ],
+          "points": [
+            19,
+            8
+          ],
+          "tackles": [
+            5,
+            5
+          ],
+          "turnovers_won": [
+            8,
+            2
+          ]
+        },
+        "learned": {
+          "poss": [
+            10282,
+            11328
+          ],
+          "goals": [
+            10,
+            6
+          ],
+          "points": [
+            9,
+            7
+          ],
+          "tackles": [
+            13,
+            11
+          ],
+          "turnovers_won": [
+            15,
+            9
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11659,
+            10813
+          ],
+          "goals": [
+            10,
+            3
+          ],
+          "points": [
+            8,
+            7
+          ],
+          "tackles": [
+            9,
+            7
+          ],
+          "turnovers_won": [
+            11,
+            5
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 75,
+        "learned": 64,
+        "hybrid": 54
+      }
+    }
+  ],
+  "total_scoring_by_family": {
+    "rule": [
+      95,
+      74,
+      86,
+      75
+    ],
+    "learned": [
+      59,
+      68,
+      70,
+      64
+    ],
+    "hybrid": [
+      71,
+      71,
+      62,
+      54
+    ]
+  },
+  "mean_total_scoring": {
+    "rule": 82.5,
+    "learned": 65.25,
+    "hybrid": 64.5
+  },
+  "wins_vs_rule": {
+    "learned": 0,
+    "hybrid": 0
+  },
+  "determinism": "each family run twice internally; rows identical",
+  "notes": "measured numbers on four seed families; not quality claims"
+}

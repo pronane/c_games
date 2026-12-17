@@ -21,7 +21,7 @@ import { MatchSettings } from '../src/rules/types';
 const MODES: AiMlMode[] = ['rule', 'learned', 'hybrid'];
 const MATCHES = process.env.AI_MATCH_AB_MATCHES ? parseInt(process.env.AI_MATCH_AB_MATCHES, 10) : 4;
 const TICKS = 3600; // 60 s of 60 Hz fixed step
-const SEED_BASE = 3822;
+const SEED_BASE = process.env.AI_MATCH_AB_SEED_BASE ? parseInt(process.env.AI_MATCH_AB_SEED_BASE, 10) : 3822;
 
 interface Stats { poss: [number, number]; goals: [number, number]; behinds: [number, number]; tackles: [number, number]; turnovers: [number, number]; }
 
