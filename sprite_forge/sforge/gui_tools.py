@@ -174,6 +174,10 @@ class ToolsTab:
         ttk.Button(wrap, text="Run package", command=self.run_package).grid(row=row, column=1, sticky="w", **pad)
         row += 1
 
+        head(wrap, "Solved-pose baker (#829): carry->high-catch with two-bone reach + grip targets")
+        ttk.Button(wrap, text="Run bake", command=self.run_bake).grid(row=row, column=1, sticky="w", **pad)
+        row += 1
+
         head(wrap, "Summary - one-page pipeline summary image (forge.py summary)")
         field(wrap, "Images (; separated) *", "simages")
         field(wrap, "Out image *", "sout", browse="file")
@@ -233,6 +237,10 @@ class ToolsTab:
         self._run(summary_argv(self.v["simages"].get(), out, self.v["sheight"].get(),
                                self.v["smaxw"].get(), self.v["stitle"].get()),
                   "Building summary -> %s..." % os.path.basename(out))
+
+    def run_bake(self):
+        self._run(["forge.py", "bake-pose", "--out", "motion_library_owned", "--report", "bake_report.json"],
+                  "Baking carry->high-catch (two-bone reach)...")
 
     # ---- subprocess pump (same shape as the Motion tab) ----
 

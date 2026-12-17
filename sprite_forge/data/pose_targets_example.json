@@ -1,0 +1,7 @@
+{
+  "_note": "EXAMPLE pose targets for the #829 carry->high-catch transition. Replace with targets derived from the owner's PRIVATE reference stills (silhouette, bend, visible-gap only - no timing). Never commit the stills themselves.",
+  "channels": {"elbow_R": [15, 95], "elbow_L": [15, 95]},
+  "bends": {"elbow_R": [15, 95], "knee_L": [5, 50]},
+  "gaps": {"hand_L..hand_R": [0.05, 0.45]},
+  "spans": {"hand_R..head": [0.25, 0.75]}
+}
