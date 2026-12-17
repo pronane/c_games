@@ -126,6 +126,23 @@ static void check_optional_team_outputs(void)
     check(ai_team_intents(NULL, players, 4, &ball, withDiag, diag) == 4 &&
           ai_team_intents(NULL, players, 4, &ball, withoutDiag, NULL) == 4 &&
           same_intents(withDiag, withoutDiag, 4), "NULL config preserves output parity");
+    {
+        AiIntentConfig defaultCfg;
+        ai_intent_config_default(&defaultCfg);
+        check(ai_team_intents(NULL, players, 4, &ball, withDiag, diag) == 4 &&
+              ai_team_intents(&defaultCfg, players, 4, &ball, withoutDiag, diagOnly) == 4 &&
+              same_intents(withDiag, withoutDiag, 4) && memcmp(diag, diagOnly, sizeof diag) == 0,
+              "NULL config uses the default quota");
+    }
+    {
+        AiIntentConfig strong = cfg;
+        strong.spaceWeight = strong.pressureWeight = strong.fatigueWeight = 0.0f;
+        strong.roleWeight = 1.0f;
+        check(ai_team_intents(&strong, players, 4, &ball, withDiag, diag) == 4 &&
+              ai_team_intents(&strong, players, 4, &ball, NULL, diagOnly) == 4 &&
+              diag[AI_INTENT_CONTEST] == 4 && memcmp(diag, diagOnly, sizeof diag) == 0,
+              "diagnostic-only selection respects strong contest utility");
+    }
     players[3].onField = 0;
     check(ai_team_intents(&cfg, players, 4, &ball, withDiag, diag) == 3 &&
           ai_team_intents(&cfg, players, 4, &ball, NULL, diagOnly) == 3 &&

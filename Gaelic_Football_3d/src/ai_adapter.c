@@ -157,6 +157,14 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
                 float tx = intents[flat].target.x;
                 float tz = intents[flat].target.z;
 
+                /* The shared formation pack is not yet qualified for Gaelic's
+                 * pitch coordinates, flattened teams or legacy role mapping
+                 * (#969, #959). Preserve the previously qualified raw targets
+                 * before applying the sport-specific formation below. */
+                if (kind == AI_INTENT_LEAD) tx = p->x + 8.0f;
+                else if (kind == AI_INTENT_OUTLET) tz = ball.pos.z - 8.0f;
+                else if (kind == AI_INTENT_COVER) tx = p->x;
+
                 /* Formation-biased refinement: blend naive shared target with real GAA shape
                  * so the portable layer respects sport-specific zones and spreads play.
                  * - SHAPE: use true formation home + ball drift (as update_formation does)

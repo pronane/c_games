@@ -223,9 +223,11 @@ int ai_team_intents(const AiIntentConfig *cfg,
     int i, onField=0;
     AiIntent tmp[AI_INTENT_COUNT];
     AiIntent localIntents[AI_MAX_PLAYERS];
+    AiIntentConfig defaultConfig;
     int localDiagnostics[AI_INTENT_COUNT];
     int selected[AI_MAX_PLAYERS] = {0};
     if (!players || !ball || playerCount <=0 || playerCount > AI_MAX_PLAYERS) return 0;
+    if (!cfg) { ai_intent_config_default(&defaultConfig); cfg = &defaultConfig; }
     /* Optional output buffers must not change selection or quota processing. */
     if (!outIntents) outIntents = localIntents;
     if (!outDiagnostics) outDiagnostics = localDiagnostics;

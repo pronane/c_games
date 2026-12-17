@@ -184,6 +184,7 @@ int ai_team_intents_ex(const AiMlModel *model, AiMlMode mode,
 {
     AiIntent tmp[AI_INTENT_COUNT];
     AiIntent localIntents[AI_MAX_PLAYERS];
+    AiIntentConfig defaultConfig;
     int localDiagnostics[AI_INTENT_COUNT];
     int selected[AI_MAX_PLAYERS] = {0};
     int i, onField = 0;
@@ -194,6 +195,7 @@ int ai_team_intents_ex(const AiMlModel *model, AiMlMode mode,
     if (!model || !model->valid || mode == AI_ML_MODE_RULE) {
         return ai_team_intents(cfg, players, playerCount, ball, outIntents, outDiagnostics);
     }
+    if (!cfg) { ai_intent_config_default(&defaultConfig); cfg = &defaultConfig; }
     /* Optional output buffers must not change selection or quota processing. */
     if (!outIntents) outIntents = localIntents;
     if (!outDiagnostics) outDiagnostics = localDiagnostics;
