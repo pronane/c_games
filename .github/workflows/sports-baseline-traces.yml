@@ -57,6 +57,7 @@ jobs:
           python3 shared/sports_core/tests/test_ball_physics_vectors.py
           python3 shared/sports_core/tests/test_ai_sport_packs.py
           python3 shared/sports_core/tests/test_ai_quota_probe.py
+          python3 shared/sports_core/tests/test_ai_quota_contracts.py
           python3 shared/sports_core/tests/test_role_mapping.py
           python3 tests/test_ball_ab_visual.py
           python3 tests/test_handpass_mark_bounce_visual.py
