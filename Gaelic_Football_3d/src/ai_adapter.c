@@ -92,7 +92,7 @@ static int ga_human_owned(const GameState *game, int team, int idx) {
     return 0;
 }
 
-int ga_ai_update_shared(GameState *game, float delta_time) {
+int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time) {
     AiPlayerState all[AI_MAX_PLAYERS];
     AiBallState ball;
     AiIntentConfig cfg;
@@ -140,6 +140,14 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
                 continue;
             }
             AiIntentKind kind = intents[flat].kind;
+
+            /* #948 single-writer guard: same exclusions as ai_free/formation/cover.
+             * Adapter must not duplicate chaser, pickup, busy, carrier or 3v3-cover writes. */
+            if (chasers && chasers[team] == idx) { flat++; continue; }
+            if (game_ai_handled(game, team, idx)) { flat++; continue; }
+            if (game->pickup_team == team && game->pickup_player == idx) { flat++; continue; }
+            if (game_player_is_busy(p)) { flat++; continue; }
+            if (game->ball_team == team && game->ball_player == idx) { flat++; continue; }
 
             /* Respect legacy close/deep assignments (ai_support path) — do not overwrite tactical support lanes.
              * Adapter only fills SHAPE/COVER/MARK and any unassigned support where legacy left NONE.
