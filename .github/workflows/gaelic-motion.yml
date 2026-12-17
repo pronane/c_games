@@ -38,7 +38,18 @@ jobs:
           python3 tools/check_make_deps.py
           python3 tools/test_check_make_deps.py
       - name: Unit tests
-        run: make -C Gaelic_Football_3d test
+        run: |
+          # Preserve the test exit code and expose the failure tail as check
+          # annotations when hosted-runner logs cannot be retrieved.
+          status=0
+          make -C Gaelic_Football_3d test > "$RUNNER_TEMP/gaelic-unit.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/gaelic-unit.log"
+          if [ "$status" -ne 0 ]; then
+            tail -n 30 "$RUNNER_TEMP/gaelic-unit.log" | while IFS= read -r line; do
+              printf '::error::%s\n' "$line"
+            done
+          fi
+          exit "$status"
       - name: Actual model bake, reload, actions and search-cost probe
         run: |
           set -o pipefail
