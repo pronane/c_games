@@ -49,6 +49,8 @@ MATRIX = [
     ("cutout",       'Start tab: Cutout row (auto/alpha/rembg/threshold)', 'Cutout',             'through-cli'),
     ("package",      'Tools tab: Run package',                            'Run package',         'through-cli'),
     ("summary",      'Tools tab: Run summary',                            'Run summary',         'through-cli'),
+    ("bake-pose",    'Tools tab: Run bake',                               'Run bake',            'through-cli'),
+    ("pose-qa",      'Motion tab: motion checks (pose-qa row)',           'pose-qa',             'through-cli'),
     ("turn",         'Start tab: Turn rows (yaw presets)',                'TURN_CHOICES',        'control'),
     ("fighter",      'Games tab: Egyptian Fighter / Padel Wars export',   'fighter',             'control'),
     ("export-ef",    'Start tab: export-ef button',                       'export-ef',           'through-cli'),

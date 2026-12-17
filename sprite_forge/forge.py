@@ -585,6 +585,12 @@ def main(argv=None):
     if argv and argv[0] == "motion":        # v11.4 shared-skeleton motion library + character types
         from sforge import motion_cli
         return motion_cli.main(argv[1:])
+    if argv and argv[0] == "bake-pose":   # #829: solved-pose baker (two-bone reach + grip targets)
+        from sforge import bake_cli
+        return bake_cli.main(argv[1:])
+    if argv and argv[0] == "pose-qa":     # #829: reference-pose QA (also: forge.py motion pose-qa)
+        from sforge import motion_cli
+        return motion_cli.main(["pose-qa"] + argv[1:])
     if argv and argv[0] == "meshy":         # v11.41 Meshy AI: Text to Motion clips for a pack, balance, library
         from sforge import meshy_cli
         return meshy_cli.main(argv[1:])
