@@ -38,7 +38,15 @@ def check_ai_intent_role_bias():
     t = (ROOT/"shared/sports_core/ai_intent.c").read_text()
     assert 'AI_ROLE_FORWARD' in t and 'roleScore[AI_INTENT_LEAD]=1.0f' in t
     assert 'roleScore[AI_INTENT_COVER]=1.0f' in t
-    # forward → lead, back → cover
+
+def check_corrected_mapping():
+    p = ROOT/"shared/gaa/gaa_role_map.h"
+    assert p.exists(), "gaa_role_map.h missing for #959 retrain prep"
+    t = p.read_text()
+    assert "gaa_corrected_role_gaelic" in t and "idx >= 1 && idx <= 6" in t
+    assert "gaa_corrected_role_hurling" in t and "idx >= 1 && idx <= 4" in t
+    assert "AI_ROLE_BACK" in t and "AI_ROLE_FORWARD" in t
+    print("ok corrected mapping present in gaa_role_map.h (Gaelic 1-6 BACK 7-8 RUCK 9+ FORWARD, Hurling 1-4 BACK)")
 
 def main():
     fx = parse_gaa_roles()
@@ -47,24 +55,23 @@ def main():
     gf_fwd, gf_back = parse_legacy_roles(GA_ADAPTER)
     assert gf_fwd and gf_back, "Gaelic legacy mapping changed unexpectedly"
     print(f"ok Gaelic legacy mapping detected: 1-3 FORWARD, 12+ BACK (inverted vs GAA Full back/forward) — documented in #959 audit")
-
     hu_fwd, hu_back = parse_legacy_roles(HURLING)
     assert hu_fwd and hu_back, "Hurling legacy mapping changed"
     print(f"ok Hurling legacy mapping detected: 1-4 FORWARD, 11+ BACK (same inversion)")
-
-    # mirrored team formation: team 1 should be LENGTH - fx
+    assert (ROOT/"shared/gaa/gaa_role_map.h").exists()
+    check_corrected_mapping()
     assert 'gaa_team_formation' in (ROOT/"shared/gaa/gaa_common.h").read_text()
     print("ok both teams mirrored via gaa_team_formation (LENGTH - fx)")
-
     check_ai_intent_role_bias()
     print("ok ai_intent.c role bias: FORWARD→LEAD/MARK, BACK→COVER/SHAPE")
-
-    # half lines: GAA distinguishes 4-6 half back vs 7-8 mid vs 9-11 half forward, but legacy collapses to MID/RUCK
     t = GAA.read_text()
     assert 'Half back' in t and 'Half forward' in t and 'Midfielder' in t
     print("ok half-line semantics exist in gaa_common but collapsed in legacy — audit notes")
-
-    print("Role mapping audit passed (no gameplay change, inversion documented)")
+    # corrected roles are gated by GAA_CORRECTED_ROLES, not active in default build
+    assert "GAA_CORRECTED_ROLES" in (ROOT/"Gaelic_Football_3d/src/ai_adapter.c").read_text()
+    assert "GAA_CORRECTED_ROLES" in (ROOT/"Hurling_3d/src/ai_bridge.c").read_text()
+    print("ok corrected roles gated by GAA_CORRECTED_ROLES (retrain required before activation)")
+    print("Role mapping audit passed (no gameplay change, inversion documented, corrected prep present)")
 
 if __name__ == '__main__':
     main()
