@@ -14,6 +14,7 @@ on:
       - 'sprite_forge/motion_library/**'
       - 'sprite_forge/motion_library_owned/**'
       - 'docs/architecture/CI_EVIDENCE_CONTRACT.md'
+      - 'tools/check_make_deps.py'
       - 'docs/architecture/baselines/**'
       - 'docs/sports_core/**'
       - 'tests/test_ball_ab_visual.py'
@@ -74,6 +75,7 @@ jobs:
           # from a description of them.
           python3 docs/architecture/baselines/test_ball_ab.py
           bash docs/architecture/baselines/gaelic_ball_ab.sh "$TRACE_DIR/ball-ab"
+          python3 tools/check_make_deps.py
           make -C Hurling_3d CC=gcc test
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
           make -C Gaelic_Football_3d CC=gcc core-tests
