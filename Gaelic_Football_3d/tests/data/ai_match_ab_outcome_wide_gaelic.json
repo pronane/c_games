@@ -1,0 +1,11 @@
+{
+  "sport": "gaelic",
+  "seed_base": 3822,
+  "matches": 24,
+  "ticks_per_match": 3600,
+  "modes": {
+    "rule": {"poss": [13526, 13275], "goals": [4, 0], "points": [16, 0], "two_pointers": [7, 0], "tackles": [10, 2], "turnovers_won": [2, 10]},
+    "learned": {"poss": [17853, 14267], "goals": [18, 0], "points": [17, 2], "two_pointers": [4, 0], "tackles": [22, 11], "turnovers_won": [13, 20]},
+    "hybrid": {"poss": [13497, 16454], "goals": [1, 8], "points": [3, 7], "two_pointers": [0, 0], "tackles": [22, 31], "turnovers_won": [38, 15]}
+  }
+}
