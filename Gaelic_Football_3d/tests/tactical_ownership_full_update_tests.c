@@ -25,7 +25,6 @@
 static int fails = 0;
 static void check(int c, const char *msg) { if (!c) { printf("FAIL %s\n", msg); fails++; } else printf("ok %s\n", msg); }
 
-static void unused_dist2(void) { (void)dist2; }
 static float dist2(float x1, float z1, float x2, float z2) { float dx=x1-x2,dz=z1-z2; return sqrtf(dx*dx+dz*dz); }
 
 /* Reproduce isolated pickup full-tick movement (seeded, tactical=1/support=0, 3v3 off) */
