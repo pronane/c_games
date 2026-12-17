@@ -21,24 +21,10 @@ on:
       - 'TurboTumble64/deps/raylib-5.5/**'
       - '.github/workflows/gaelic-motion.yml'
 jobs:
-  golden-environment-diagnostic:
-    # Comparison only; the normal unit-test gate below remains authoritative.
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04]
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Compare pinned AI report on runner image
-        run: |
-          echo "::notice title=Compiler::$(cc --version | head -n 1)"
-          status=0
-          make -C Gaelic_Football_3d ai-match-ab > "$RUNNER_TEMP/ai-match.log" 2>&1 || status=$?
-          row=$(grep '"hybrid":' "$RUNNER_TEMP/ai-match.log" | head -n 1 || true)
-          echo "::notice title=Golden diagnostic::exit $status; actual $row (diagnostic only)"
   motion-headless:
-    runs-on: ubuntu-latest
+    # The pinned match golden is qualified on Ubuntu 24.04; Ubuntu 26.04
+    # changes the hybrid trajectory even across GCC and Clang (see #948).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Motion corpus quality, provenance, and budget gates
@@ -68,27 +54,6 @@ jobs:
             done || true
           fi
           exit "$status"
-      - name: Diagnose hosted compiler differences
-        if: failure()
-        run: |
-          echo "::notice title=Compiler::$(cc --version | head -n 1)"
-          for variant in gcc-12 gcc-13 gcc-14 clang gcc-no-vector gcc-no-contract; do
-            compiler="$variant"
-            flags='-std=c99 -O2 -Wall -Wextra'
-            case "$variant" in
-              gcc-no-vector) compiler=gcc; flags="$flags -fno-tree-vectorize" ;;
-              gcc-no-contract) compiler=gcc; flags="$flags -ffp-contract=off" ;;
-            esac
-            if ! command -v "$compiler" >/dev/null; then
-              echo "::notice title=Compiler comparison::$variant is not installed"
-              continue
-            fi
-            make -C Gaelic_Football_3d clean >/dev/null
-            status=0
-            make -C Gaelic_Football_3d CC="$compiler" SIM_CFLAGS="$flags" ai-match-ab > "$RUNNER_TEMP/gaelic-compare.log" 2>&1 || status=$?
-            row=$(grep '"hybrid":' "$RUNNER_TEMP/gaelic-compare.log" | head -n 1 || true)
-            echo "::notice title=Compiler comparison::$variant exit $status; actual $row (diagnostic only)"
-          done
       - name: Actual model bake, reload, actions and search-cost probe
         run: |
           set -o pipefail
