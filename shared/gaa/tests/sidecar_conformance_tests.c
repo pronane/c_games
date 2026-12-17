@@ -87,7 +87,8 @@ int main(int argc, char **argv)
             check(memcmp(b1,b2,n1)==0, "determinism: byte-identical on re-read (no mutation)");
             free(b1); free(b2);
         }
-        if(f1) fclose(f1); if(f2) fclose(f2);
+        if (f1) fclose(f1);
+        if (f2) fclose(f2);
     }
     /* AC4 parity: playback window sane on positives (rate >0, start<end) — mirrors Python */
     {
