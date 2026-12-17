@@ -193,12 +193,48 @@ cc -O2 -Ishared/sports_core shared/sports_core/ai_intent.c shared/sports_core/te
 # Game: `make -C Gaelic_Football_3d benchmark` — AI <2ms at 60Hz on 30 players
 ```
 
+### Kicks, handpasses, marks and bounces — headless CSV/PNG per action
+
+The S2 harness already produces all four AC actions headlessly (no GPU). This
+makes the mapping explicit and gates it:
+
+| AC action | harness scenario | what the headless shows | recipe |
+|---|---|---|---|
+| kick | `strike` — 25 m/s @35° from 0.2 m, isolated (no players) — air vs bounce separated | shipped 42.1 m/5 vs vacuum 60.1 m/0 Δ18 m, drag Cd0.20 vs 0.25, bounce runs on 57→60 m | `python3 tests/test_ball_ab_visual.py` (fixture `ball_ab_visual_fixture.json`) |
+| handpass | `open-play` — 1800 ticks @60 Hz, kick@90 handpass@45 tackle@30 every 180 — gameplay | 9 releases (3 handpass + 6 kick) in 1800 ticks, deterministic 3× SHA, shipped vs vacuum both produce same strike count (handpass does not depend on ball params) | `python3 tests/test_handpass_mark_bounce_visual.py` (open-play handpass ≥2, kicks ≥2) |
+| mark | `high-field` — contested catch, 180 ticks, observed when `HIGH_FIELD` caught | trace ≥100 ticks, both balls produce mark-able flight, no determinism drift | same test: high-field mark trace ≥100 lines, deterministic |
+| bounce | `strike` — same kick, ground-contact knob: `bounce` 0 vs shipped 5 vs `bounce` file 2+ | vacuum 0 bounces vs bounce-only 2+ vs shipped 5, bounce does not move first touch (vacuum 60.07 vs bounce 60.07 Δ0.5) | same test: bounce vacuum vs bounce 627k vs 441k chars (bounces extend) |
+
+All four are the same 6-variant ×7-scenario harness; the PNG shows them
+together, the new test gates them separately so a handpass regression (e.g.,
+inputs no longer trigger GAME_ACT_HANDPASS) or a bounce regression (restitution
+typo leaves 0 bounces) fails closed.
+
+```bash
+# headless gates — all four actions, no GPU
+python3 tests/test_ball_ab_visual.py              # kick flight vs bounce
+python3 tests/test_handpass_mark_bounce_visual.py # handpass×3, mark trace, bounce extends, harness present
+
+# human side — same harness, PNG/CSV per cell for video review
+bash docs/architecture/baselines/gaelic_ball_ab.sh build/ball-ab
+ls build/ball-ab/strike__*.csv build/ball-ab/open-play__*.csv build/ball-ab/high-field__*.csv
+ls build/ball-ab/*.png build/ball-ab/*.md  # chart + table per scenario (kicks/handpasses/marks/bounces)
+open build/ball-ab/ball-ab.png               # trajectory PNG shows all 6 balls on same axes
+```
+
+Why this is separate from `test_ball_ab.py`: that test gates the *candidate
+choice* (drag shortens, bounce runs on, shipped is Cd0.20+bounce). This test
+gates the *actions* the AC names — that the trace harness actually produces
+handpasses, marks and bounces to compare. Together they close the \"side-by-side
+visual comparison for kicks, handpasses, marks and bounces\" AC.
+
 ## Checklist per PR
 
 - [ ] `shared/sports_core/tests/test_ball_physics_vectors.py` 5 tests pass
 - [ ] `tests/test_ball_ab_visual.py` passes — vacuum 60.07 m/0 vs shipped 42.11 m/5 Δ 18 m, oval tumble/round 0, fixture matches fresh build
+- [ ] `tests/test_handpass_mark_bounce_visual.py` passes — open-play 3 handpass +6 kick, high-field mark trace ≥100, bounce extends (627k vs 441k)
 - [ ] `tests/test_ai_spacing_footage.py` passes — 60 s passage meanWithin5m 0.72/0.61 max 2, meanNearest 7.64/6.25 m, swarm 0.00s, quota enforced, fixture matches
-- [ ] `gaelic_ball_ab.sh` 6×7 cells deterministic (3× SHA per cell), PNG written
+- [ ] `gaelic_ball_ab.sh` 6×7 cells deterministic (3× SHA per cell), PNG written (covers kicks/handpasses/marks/bounces in one harness)
 - [ ] `check_no_rule_leakage.py` passes (solver has no rule words)
 - [ ] `ai_intent_tests` 5 pass, packs parse, Gaelic 30×65 vs Aussie 42×80 formation differ (lead 7 vs 12, outlet 10 vs 14); `ai_swarming_perf_tests` 0.02 ms/tick; `test_ai_formation_packs` shape homes differ (FWD 19.3 vs 23.8)
 - [ ] `build/ball-ab/` + `build/ai-golden.json` artifacts uploaded (no creds/GPU for headless part)
