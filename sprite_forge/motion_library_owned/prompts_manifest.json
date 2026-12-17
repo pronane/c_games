@@ -1,0 +1,2431 @@
+{
+ "format": "sforge.prompts-manifest",
+ "version": 1,
+ "clips": {
+  "mz_aussie_bounce.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "bounce",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player runs on a treadmill, facing straight ahead the whole time, steady fast running stride, bouncing the oval ball into the ground in front with the right hand and catching it again at the chest, the same cycle over and over. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_celebrate.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "celebrate",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player celebrates kicking a goal: turns, runs a few steps with both arms raised high, fists clenched, then jumps and punches the air.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_drop_punt.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "drop_punt",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player kicks a drop punt: running, holds the oval ball upright in both hands, guides it down onto the right foot and kicks through it, leg swinging up to waist height, toes pointed, arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_fall.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fall",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player running, is bumped hard from the side, loses balance, stumbles and falls onto the ground on the side, arms out to break the fall.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_get_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "get_up",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_handball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "handball",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player handballs: holds the oval ball flat on the open left palm at waist height, clenches the right fist and punches the ball off the palm to a team-mate, arm following through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_mark.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "mark",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player takes a chest mark: steps in, arms forward, catches the ball on the chest with both arms wrapped around it, holds it firmly and stands tall.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_pick_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "pick_up",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player picks up the ball at speed: running, bends low and scoops a loose ball off the ground with one hand, brings it into the chest and keeps running.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_ruck_tap.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ruck_tap",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player is the ruckman at a centre bounce: crouches, runs two steps and jumps high, the right arm reaching up to tap the ball down to a team-mate with an open hand at the top of the jump, then lands.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_set_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "set_shot",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player takes a set shot at goal: stands still, takes a slow curved approach of four steps, drops the ball onto the right foot and kicks long and high, big follow-through above the head, then watches it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_shepherd.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shepherd",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player shepherds for a team-mate: plants the feet wide, arms out sideways at shoulder height, and blocks an opponent with the shoulder and hip, shuffling sideways to keep them away.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_sidestep.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sidestep",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right, feet wide.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_smother.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "smother",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player smothers a kick: runs two steps and dives forward, launching the body low through the air with both arms stretched straight out in front, hands spread to block the ball, then lands on the chest and hands on the ground.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_snap.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "snap",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player snaps at goal: running across the body, swings the right leg around in an arc and hooks a kick sideways around the body towards goal, body turning with the kick.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_speccy.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "speccy",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player takes a spectacular high mark: runs in, leaps very high off one foot, the other knee raised high in front, both arms stretched above the head to catch the ball at the top of the jump, then lands on both feet.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_sprint.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sprint",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player sprints flat out in a dead straight line, facing forward, long powerful strides, arms pumping. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_aussie_tackle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tackle",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player tackles: runs at the ball carrier, wraps both arms tight around the opponent's waist and pins the arms, drives forward and drags the opponent to the ground, falling on top.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_appeal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "appeal",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player appeals to the referee with one arm raised.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_applaud.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "applaud",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player applauds the supporters, clapping above the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_backpedal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "backpedal",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player backpedals on a treadmill, facing straight ahead, quick short steps backwards, arms out, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_block_down.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "block_down",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player blocks down a kick: throws the body and the hands down in front of a kicker's boot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_bounce.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "bounce",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player runs on a treadmill, facing straight ahead the whole time, steady fast running stride, bouncing the oval ball into the ground in front with the right hand and catching it again at the chest, the same cycle over and over. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_bounce_solo.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "bounce_solo",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player runs in a dead straight line at a steady jog, facing forward the whole time, doing the solo over and over: every two strides drops the ball from the hands onto the right foot, toes it back up and catches it at the chest. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_call_for_ball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "call_for_ball",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player raises an arm and calls for the ball.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_carry.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "carry",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player runs forward carrying the ball, both hands holding it tight against the chest, elbows in, upright running posture, looking ahead.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_catch_aerial.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "catch_aerial",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player catches a ball at head height: hands up with fingers spread in a W shape, takes the ball in both hands and pulls it down into the chest, elbows tucked.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_catch_and_turn.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "catch_and_turn",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player catches a ball at the chest, and in one movement turns to face the goal.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_catch_ground.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "catch_ground",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player catches a low ball: bends the knees, reaches forward with both hands at knee height, scoops the ball and brings both hands up to the chest in front of the body, then stands up holding the ball at chest height.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_celebrate_goal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "celebrate_goal",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player celebrates a goal: runs forward with both arms spread wide, then leaps and punches both fists into the air, shouting.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_celebrate_point.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "celebrate_point",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player celebrates a point: turns, clenches the right fist and pumps it once up beside the head, then jogs back.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_change_direction.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "change_direction",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player running forward, plants the right foot hard and cuts sharply to the left at 90 degrees, then accelerates away.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_contest_high_ball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "contest_high_ball",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player jumps for a high ball alongside an opponent, both arms up, shoulders bumping in the air.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_dispossessed.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "dispossessed",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player has the ball knocked out of the hands from the side, reaching after it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_dummy_hand_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "dummy_hand_pass",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player shapes to hand pass, swinging the fist, then pulls it back and keeps the ball, stepping the other way.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_dummy_solo.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "dummy_solo",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player shapes to drop the ball for a solo, then pulls it back into the chest and sidesteps.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_fall.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fall",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player running, is bumped hard from the side, loses balance, stumbles and falls onto the ground on the side, arms out to break the fall.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_fist_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fist_pass",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player fist passes a ball in the air: the ball drops in front of the face and the right fist punches it away to a team-mate, arm extended, the other arm out for balance.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_fist_shoot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fist_shoot",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player fists the ball over the bar: jumps up, the right arm swings up and the fist punches a high ball overhead, lands on both feet.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_fisted_clearance.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fisted_clearance",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player jumps and punches a high ball away with the fist to clear it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_free_from_ground.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "free_from_ground",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player takes a free off the ground: places the ball, steps back, runs up and kicks it high over the bar.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_free_from_hand.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "free_from_hand",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player takes a free from the hands: stands still, steps up and drops the ball onto the foot, kicking it over the bar.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_frontal_block.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "frontal_block",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player stands square to a runner and stops them with the chest, arms by the side, a frontal block.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_get_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "get_up",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_gk_catch_high.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_catch_high",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper jumping to catch a high ball above the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_gk_low_save.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_low_save",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper diving down to save a low shot with the feet and body.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_gk_ready.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_ready",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper in the ready stance: knees bent, hands out, bouncing lightly on the toes.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_gk_spread.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_spread",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper in a one-on-one, rushing out and spreading wide, arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_gk_tip_over.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_tip_over",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper leaping backwards to tip a ball over the crossbar.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_ground_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ground_kick",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player kicks the ball off the ground, soccer style, a low pass.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_hand_block.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hand_block",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player jumps with both arms straight up to block a kick at goal.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_hand_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hand_pass",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player does a hand pass: ball resting on the open left palm at waist height, the right hand closes into a fist and punches the ball forward off the palm, arm follows through towards the target. Feet planted, weight moves onto the front foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_hands_on_head.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hands_on_head",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player misses a point and puts both hands on the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_high_kick_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "high_kick_pass",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player kicks a long high pass: approaches with two steps, drops the ball from the hands onto the right instep and swings the leg through hard and high, big follow-through above the waist, left arm out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_hold.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hold",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player stands holding the ball in both hands at chest height, knees soft, turning the head and shoulders left and right to look for a pass, shifting weight from foot to foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_hook_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hook_kick",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player snaps a curling kick across the body at goal, the right leg swinging round.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_idle_tired.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "idle_tired",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player stands tired, hands on the knees, breathing hard.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_injured_idle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "injured_idle",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player stands injured, bent over with the right hand holding the back of the right thigh (hamstring), limping and shifting weight off the right leg.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_juke_feint.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "juke_feint",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player holding the ball, dummies: drops the shoulder and steps hard to the left as if to go that way, then pushes off and goes to the right.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_kick_from_hand_long.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "kick_from_hand_long",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player kicks a long ball from the hands up the field: run-up, drops the ball, big punt.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_kickout_long.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "kickout_long",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper taking a long kickout off the tee: long run-up and big kick high up the field.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_kickout_short.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "kickout_short",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper taking a short kickout: chips the ball gently off the tee to a nearby team-mate.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_knee_slide.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "knee_slide",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player celebrates a goal by sliding on the knees, arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_leap_catch.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "leap_catch",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player fields a high ball: takes one step, jumps high off one foot with the other knee raised, both arms fully stretched above the head to catch the ball, lands on both feet and pulls the ball into the chest.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_low_kick_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "low_kick_pass",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player kicks a low pass: holding the ball in front, drops it onto the right foot and kicks it with a short, firm swing so it travels low and flat, short follow-through, arms out for balance.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_mark_call.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "mark_call",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player catches a long kick cleanly, then raises one arm to call a mark and stands still holding the ball.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_outside_boot_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "outside_boot_kick",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player kicks with the outside of the right boot, the ball curling away to the right, an outside-of-the-boot point.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_penalty_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "penalty_kick",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player takes a penalty: places the ball, runs up and strikes it hard and low.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_pick_up_aerial.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "pick_up_aerial",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player gathers a bouncing ball: steps in, bends at the waist and scoops a ball at knee height into both hands, then brings it up to the chest.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_pick_up_ground.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "pick_up_ground",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player does a toe-lift pick-up: jogging forward, slips the toe of the right foot under a ball on the ground and flicks it up into both hands, catching it at waist height, then stands tall.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_point_to_crowd.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "point_to_crowd",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player points both fingers at the crowd, shouting.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_rise_from_slide.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "rise_from_slide",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player kneeling on both knees on the grass, holding the ball against the chest with both hands, plants the right foot forward and pushes up quickly to standing, then breaks into a jog forward still holding the ball at the chest.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_shoot_goal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shoot_goal",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player shoots for goal: running, drops the ball onto the right foot and strikes it low and hard with the laces, body over the ball, short powerful follow-through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_shoot_point.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shoot_point",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player kicks for a point over the bar: takes two steps, drops the ball onto the right foot and kicks it up high with the leg swinging through to head height, body leaning back slightly, arms wide.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_shoulder_barge.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shoulder_barge",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player jogging beside an opponent leans in and makes a fair side-on shoulder-to-shoulder charge: elbows tucked in, arms close to the body, drives the left shoulder into the opponent's shoulder with one foot on the ground, then regains balance and keeps running.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_shoulder_charge.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shoulder_charge",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player gives a fair shoulder charge: running beside an opponent, elbow tucked in, bumps side-on with the shoulder.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_sideline_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sideline_kick",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player takes a sideline kick: places the ball on the line, steps back at an angle and curls it in.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_sidestep.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sidestep",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right, feet wide.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_spin.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "spin",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player with the ball tucked into the chest, spins a full turn on the left foot to roll away from a defender, then keeps going forward.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_stop.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "stop",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player sprinting, stops suddenly: two short braking steps, knees bent, arms out, and comes to a balanced stop.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_strip_ball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "strip_ball",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player reaches in and slaps the ball out of an opponent's grip with one hand.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_stumble.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "stumble",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is shoved hard in the chest from the front: the upper body jolts backwards, takes two staggering steps backwards, then steadies.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_tackle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tackle",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player tackles: runs at the ball carrier, wraps both arms tight around the opponent's waist and pins the arms, drives forward and drags the opponent to the ground, falling on top.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_appeal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "appeal",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player appeals to the referee with one arm raised.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_applaud.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "applaud",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player applauds the supporters, clapping above the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_backpedal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "backpedal",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player backpedals on a treadmill, facing straight ahead, quick short steps backwards, arms out, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_block.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "block",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands blocks: stands square to an opponent and raises the stick high in front of the body with both hands to block a strike, absorbing the hit.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_catch.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "catch",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley in the right hand jumps and catches a high ball: both arms go up above the head together, the open left hand catches the ball and the right hand holds the stick up beside it to protect the catch, then lands on both feet and brings the ball to the chest.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_celebrate_goal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "celebrate_goal",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player celebrates a goal: runs forward with both arms spread wide, then leaps and punches both fists into the air, shouting.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_celebrate_point.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "celebrate_point",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player celebrates a point: turns, clenches the right fist and pumps it once up beside the head, then jogs back.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_dummy_strike.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "dummy_strike",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands shapes to strike with a big backswing, then stops and steps the other way.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_fall.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fall",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player running, is bumped hard from the side, loses balance, stumbles and falls onto the ground on the side, arms out to break the fall.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_fist_pump.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fist_pump",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand pumps the free fist in celebration.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_flick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "flick",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands flicks an opponent's stick away with a short quick tap to knock the ball loose.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_flick_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "flick_pass",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands flicks a short pass along the ground with a wrist flick of the stick.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_free.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "free",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands takes a free: stands still, bends and lifts the ball onto the flat of the stick, flicks it up, then strikes it with a careful full swing over the bar, watching it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_free_65.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "free_65",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands takes a long free: lifts the ball, tosses it up and strikes it with a full swing over the bar.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_frontal_block.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "frontal_block",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player stands square to a runner and stops them with the chest, arms by the side, a frontal block.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_gk_block_high.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_block_high",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper reaching up with the stick to deflect a high shot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_gk_block_low.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_block_low",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper dropping down to block a low shot with the flat of the stick.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_gk_puckout_short.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_puckout_short",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper hitting a short puckout to a nearby team-mate with a soft swing.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_gk_ready.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_ready",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper in the ready stance: knees bent, hands out, bouncing lightly on the toes.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_ground_pull.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ground_pull",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands pulls first time on a moving ball on the ground with a short sharp swing.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_ground_strike.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ground_strike",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands strikes the ball off the ground: running, stays low and swings the stick along the ground in a fast flat arc like a hockey drive, following through to waist height.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_hand_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hand_pass",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player does a hand pass: ball resting on the open left palm at waist height, the right hand closes into a fist and punches the ball forward off the palm, arm follows through towards the target. Feet planted, weight moves onto the front foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_hand_tap_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hand_tap_pass",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand passes the ball off the left palm with a quick slap.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_hands_on_head.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hands_on_head",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player misses a point and puts both hands on the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_hook.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hook",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands hooks: comes in from behind an opponent and reaches the stick out low and over to catch the opponent's stick mid-swing, pulling it back.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_jog.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "jog",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand jogs on a treadmill, facing straight ahead, the same cycle over and over. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_knee_slide.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "knee_slide",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player celebrates a goal by sliding on the knees, arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_lift.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "lift",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand does the jab lift: running, bends low, slides the flat end of the stick under the ball on the ground, flicks it up and catches it in the left hand, then stands.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_overhead_pull.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "overhead_pull",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands pulls overhead: jumps and swings the stick hard at a ball in the air above the head, first time.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_penalty_strike.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "penalty_strike",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands takes a penalty: lifts the ball, runs in and drives it low and hard.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_puckout.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "puckout",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands is the goalkeeper taking a puckout: lifts the ball up off the stick, tosses it up, takes a big backswing and hits it as far as possible with a full swing, following through high.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_roll_lift.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "roll_lift",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand rolls the ball onto the stick with a stamp and roll, then lifts it to the hand.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_shoulder.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shoulder",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley in the right hand stands almost in place and gives a fair shoulder charge: one short step to the side, leans in and bumps side-on with the left shoulder, elbow tucked in, then steps back to where it started.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_sideline_cut.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sideline_cut",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands takes a sideline cut: places the ball on the ground, steps back, crouches and cuts under it with a big swing so it lifts and curls.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_sidestep.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sidestep",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right, feet wide.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_solo.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "solo",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands runs in a straight line doing the solo: holds the stick out in front at waist height with its flat end level, and bounces the small ball up and down on it while running at a jog. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_solo_to_hand.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "solo_to_hand",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand, running, taps the ball up off the flat of the stick into the open left hand and catches it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_steal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "steal",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands reaches in and knocks the ball off an opponent's stick while running beside them.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strike.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "strike",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, strikes from the hand: stands side-on, tosses the ball up with the left hand, takes the stick back over the right shoulder and swings it through hard across the body, following through high over the left shoulder.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strike_left_side.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "strike_left_side",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands strikes from the left side: tosses the ball, swings the stick from the left shoulder across the body.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_stumble.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "stumble",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is shoved hard in the chest from the front: the upper body jolts backwards, takes two staggering steps backwards, then steadies.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_tackle_dispossess.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tackle_dispossess",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands tackles: pressures from the side and knocks the ball out of the carrier's hand with the stick.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_tap_ground.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tap_ground",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand waits, tapping the end of the stick on the ground, looking around.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_carry.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "carry",
+   "prompt_file": "game_packs/meshy/gaelic.json",
+   "prompt": "A Gaelic football player runs forward carrying the ball, both hands holding it tight against the chest, elbows in, upright running posture, looking ahead.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_catch.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "catch",
+   "prompt_file": "game_packs/meshy/hurling.json",
+   "prompt": "A hurler holding a hurley in the right hand jumps and catches a high ball: both arms go up above the head together, the open left hand catches the ball and the right hand holds the stick up beside it to protect the catch, then lands on both feet and brings the ball to the chest.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_drop_goal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "drop_goal",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player kicks a drop goal: drops the oval ball point-down to the ground in front and kicks it on the half-volley just as it bounces, leg swinging through and up.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_fall.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fall",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player running, is bumped hard from the side, loses balance, stumbles and falls onto the ground on the side, arms out to break the fall.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_get_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "get_up",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_hand_off.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hand_off",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player hands off a tackler: running with the ball under the left arm, pushes the right arm out straight and fends the defender away with the open palm, then keeps running.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_hit.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hit",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player is hit hard by a tackle from the front: jolts back, upper body folding forward, stumbles a step backwards and steadies.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "kick",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player kicks for touch: holds the oval ball out in front, drops it onto the right foot and punts it long, the leg swinging up high, arms out for balance.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_lineout.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "lineout",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player jumps at a lineout: crouches, springs straight up as high as possible with both arms fully stretched above the head to catch the ball, holds it overhead and comes back down.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_offload.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "offload",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player offloads in the tackle: running, is being held around the waist, twists the upper body and pops the ball up with one hand to a team-mate behind.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "pass",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player spin passes to the left: running, swings the oval ball from the right hip across the body with both hands and releases it to the left with a flick of the wrists, arms following through towards the target.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_pick_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "pick_up",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player picks up the ball at speed: running, bends low and scoops a loose ball off the ground with one hand, brings it into the chest and keeps running.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_place_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "place_kick",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player takes a place kick from a tee: steps back, stands still, then takes a curved run-up of four steps and kicks the ball off the ground with the inside of the right foot, following through high.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_ruck.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ruck",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player hits a ruck: runs in, bends low with a flat back, drives forward over the ball on the ground with the shoulders, short powerful steps, then stays low.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_sidestep.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sidestep",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player holding the ball at the chest, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right, feet wide.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_sprint.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sprint",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player sprints flat out in a dead straight line, facing forward, long powerful strides, arms pumping. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_tackle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tackle",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player tackles: runs at the ball carrier, wraps both arms tight around the opponent's waist and pins the arms, drives forward and drags the opponent to the ground, falling on top.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_rugby_try.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "try",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player scores a try: runs in, dives forward holding the ball in both hands and lands on the chest, pressing the ball down onto the ground with both hands.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_aeroplane.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "aeroplane",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player celebrates by running with both arms spread out like an aeroplane wing, banking side to side.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_appeal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "appeal",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player appeals to the referee with one arm raised.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_applaud.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "applaud",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player applauds the supporters, clapping above the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_argue_referee.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "argue_referee",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player argues with the referee: arms out wide, palms up, shaking the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_arms_wide.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "arms_wide",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands still with arms stretched wide, chest out, soaking up the cheers.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_backflip.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "backflip",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a backflip in celebration.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_backheel_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "backheel_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player plays a backheel pass: steps past the ball and flicks it backwards with the heel of the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_backpedal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "backpedal",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player backpedals on a treadmill, facing straight ahead, quick short steps backwards, arms out, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_backward_header.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "backward_header",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player heads the ball backwards over the head, leaning back.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_ball_hop.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ball_hop",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player hops with both feet over the ball while standing, feet together, landing on the other side.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_ball_roll.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ball_roll",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands with the ball in front, lifts the right foot, places the sole on top of the ball and rolls it from right to left across the front of the body, then takes a side step to the left after it, and does it once more.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_behind_leg_turn.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "behind_leg_turn",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player passes the ball behind the standing leg with the inside of the right foot to turn left.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_berba_spin.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "berba_spin",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player receives the ball, drags it across with the sole of one foot while spinning round, then pushes it forward with the other foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_bicycle_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "bicycle_kick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does an overhead bicycle kick: jumps, falls backwards, scissors the legs and strikes the ball above the head with the right foot, lands on the back and hands.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_block_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "block_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player blocks a shot: throws the body in front, turns side-on, arms tucked behind the back, the leg stretched out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_body_feint.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "body_feint",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player dribbling, feints with the body: drops the left shoulder and leans to the left without touching the ball, then goes right.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_call_for_ball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "call_for_ball",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player raises an arm and calls for the ball.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_cartwheel.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "cartwheel",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a cartwheel in celebration.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_celebrate.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "celebrate",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player celebrates kicking a goal: turns, runs a few steps with both arms raised high, fists clenched, then jumps and punches the air.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_chest_control.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "chest_control",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player controls a dropping ball on the chest: leans back, arms out, takes the ball on the chest and lets it drop to the feet, then traps it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_chest_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "chest_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player cushions a ball off the chest straight to a team-mate in front.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_chip_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "chip_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player chips the goalkeeper: short approach, stabs under the ball with the right foot so it lifts gently, little follow-through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_clearance_header.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "clearance_header",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jumps and heads the ball away high and far, defensive header.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_clearance_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "clearance_kick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player clears the ball: big hoof with the right foot, ball going high and far.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_corner_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "corner_kick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes a corner: a few steps of run-up at an angle, whips the ball in with the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_cross_low.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "cross_low",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player drills a low cross along the ground across the goal with the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_cross_whipped.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "cross_whipped",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player whips in a cross from the wing: approaches at an angle, wraps the right foot around the ball with a big swing across the body.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_cruyff_turn.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "cruyff_turn",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a Cruyff turn: fakes a pass, then drags the ball behind the standing leg with the inside of the right foot and turns away.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_cup_ear.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "cup_ear",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player cups a hand behind the ear towards the crowd.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_cushion_volley.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "cushion_volley",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player cushions a falling ball out of the air with the instep of the right foot, bringing it down dead to the ground.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_dance.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "dance",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a celebration dance, stepping side to side, hips moving, arms swinging.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_decelerate.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "decelerate",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player sprinting, slows down over three short braking steps and comes to a balanced stop, knees bent.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_dive_simulation.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "dive_simulation",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player dives dramatically, throwing arms up and falling to the ground holding the shin.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_diving_header.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "diving_header",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player starts standing, takes two running steps, dives forward horizontally to head the ball with arms out, lands on the chest, then gets back up to standing.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_double_stepover.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "double_stepover",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does two quick stepovers, right foot then left foot, then accelerates to the right.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_drag_back.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "drag_back",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player drags the ball back with the sole of the right foot and turns away the other way.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_dribble.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "dribble",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player dribbles on a treadmill, facing straight ahead, jogging with short steps and tapping an imaginary ball forward with the inside and outside of the right foot every two strides, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_driven_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "driven_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player drives a hard low pass with the laces of the right foot, knee over the ball, firm follow-through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_elastico.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "elastico",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does an elastico: pushes the ball out with the outside of the right foot and snaps it back inside with the inside of the same foot in one quick movement.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_fake_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fake_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player shapes to pass with the inside of the right foot, stops the swing, and goes the other way.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_fake_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fake_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player shapes to shoot with a big backswing, then stops and drags the ball across instead.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_fall_pushed.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fall_pushed",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands upright for a moment, is pushed hard in the back, stumbles forward two steps and falls flat onto the chest, arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_fall_tripped.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fall_tripped",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player running, is tripped from behind, falls forward onto the chest with arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_finesse_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "finesse_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player curls a finesse shot: side-on approach, wraps the inside of the right foot around the ball, body opening up, follow-through across the body.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_first_time_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "first_time_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jogging, passes a moving ball first time with the inside of the right foot without stopping.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_first_touch_turn.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "first_touch_turn",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes the first touch with the outside of the right foot and turns ninety degrees to the right in one movement, then jogs away.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_fist_pump.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "fist_pump",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand pumps the free fist in celebration.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_flair_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "flair_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player plays a flashy pass with the heel, flicking the ball sideways.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_flick_on_header.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "flick_on_header",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jumps and glances a ball backwards with the top of the head as a flick-on.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_flick_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "flick_up",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player flicks an imaginary ball up off the ground with the toe of the right foot and catches it on the instep, balancing.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_free_kick_curl.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "free_kick_curl",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes a free kick: stands still behind the ball, then three steps of run-up at an angle, plants the left foot beside the ball and swings the right leg hard across the body, striking with the inside of the foot; the kicking leg follows through high across the body to hip height, arms out wide, then lands on the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_free_kick_power.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "free_kick_power",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes a powerful free kick: long straight run-up and hits the ball hard with the laces.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_free_kick_stance.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "free_kick_stance",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands over a free kick, hands on hips, staring at the goal, taking deep breaths.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_frustrated_kick_air.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "frustrated_kick_air",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player kicks at the air in frustration.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_get_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "get_up",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player lying on the side on the ground gets up: pushes up with the hands, gets one knee under, rises and stands fully upright with straight legs, and stays standing for the last second.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_catch_chest.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_catch_chest",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper catching a shot at the chest, both arms wrapping around the ball.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_catch_high.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_catch_high",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper jumping to catch a high ball above the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_collect_low.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_collect_low",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper standing upright who bends down, scoops a low ball into the chest with both hands, then stands upright again holding it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_dive_high_left.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_dive_high_left",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper diving high to the left, the body flying horizontally, both arms stretched above to save, lands on the side.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_dive_high_right.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_dive_high_right",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper diving high to the right, the body flying horizontally, both arms stretched above to save, lands on the side.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_dive_low_left.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_dive_low_left",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper diving low to the left to save a shot along the ground, arms stretched to the side, lands on the side.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_dive_low_right.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_dive_low_right",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper who dives low to the right: pushes off the left foot and throws the whole body sideways to the ground, landing flat on the right side with both arms stretched out along the grass.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_drop_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_drop_kick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper drop-kicking the ball from the hands up the field.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_goal_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_goal_kick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper taking a goal kick: long approach, big kick of a ball on the ground.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_parry.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_parry",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper parrying a hard shot away to the side with both palms.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_penalty_ready.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_penalty_ready",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper on the goal line facing a penalty, waving the arms, bouncing side to side.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_punch.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_punch",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper jumping and punching a cross away with both fists.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_ready.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_ready",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper in the ready stance: knees bent, hands out, bouncing lightly on the toes.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_roll_out.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_roll_out",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper who starts standing upright holding the ball, steps forward, bends low and rolls the ball out underarm, then stands upright again.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_shuffle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_shuffle",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper shuffling sideways across the goal in the ready stance, hands out, small quick steps, the same rhythm over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_smother.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_smother",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper diving at an attacker's feet to smother the ball, body spread along the ground.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_spread.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_spread",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper in a one-on-one, rushing out and spreading wide, arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_throw_overarm.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_throw_overarm",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player is a goalkeeper throwing the ball long overarm, the arm swinging over like a bowler.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_gk_tip_over.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "gk_tip_over",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper leaping backwards to tip a ball over the crossbar.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_half_volley.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "half_volley",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player strikes a half volley, hitting the ball with the laces just as it bounces, body over it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_hands_on_head.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hands_on_head",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player misses a point and puts both hands on the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_handshake.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "handshake",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player shakes hands with an opponent.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_header_jump.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "header_jump",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jumps for a header: bends both knees, swings both arms up and springs high off both feet, at the top of the jump arches the back and snaps the head and neck forward hard to head the ball, then lands on both feet with bent knees.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_header_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "header_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player heads a ball down to a team-mate: neck firm, nods the ball forward and down with the forehead.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_header_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "header_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jumps and powers a header downwards towards goal, neck snapping forward, eyes open.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_header_standing.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "header_standing",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player heads a ball standing, neck snapping forward, both feet on the ground.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_heart_hands.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "heart_hands",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player makes a heart shape with the hands towards the crowd.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_heel_chop.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "heel_chop",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player chops the ball behind the standing leg with the heel of the right foot and changes direction.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_heel_flick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "heel_flick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player flicks the ball forward with the heel of the right foot behind the standing leg.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_heel_to_heel.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "heel_to_heel",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player flicks the ball with the heel of one foot onto the heel of the other foot, sending it forward.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_hesitation_burst.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hesitation_burst",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player dribbling at a jog, hesitates with the sole on the ball for a moment, then suddenly accelerates away into a sprint.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_high_five.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "high_five",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player high fives a team-mate with the right hand.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_idle_foot_on_ball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "idle_foot_on_ball",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands relaxed with the sole of the right foot resting on top of an imaginary ball, glancing around, shifting weight slightly.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_idle_tired.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "idle_tired",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player stands tired, hands on the knees, breathing hard.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_injured_lying.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "injured_lying",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player lies on the back on the ground holding the right knee with both hands, rolling slowly from side to side in pain.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_inside_hook.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "inside_hook",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player hooks the ball with the inside of the right foot to cut sharply to the left.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_interception.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "interception",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stretches out a leg to intercept a pass, lunging to the side.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_jog.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "jog",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand jogs on a treadmill, facing straight ahead, the same cycle over and over. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_jump_spin.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "jump_spin",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jumps high and spins in the air, landing with arms wide.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_keepy_uppy.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "keepy_uppy",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player juggles a ball in place, keeping it up with alternate feet, small light touches at knee height, arms out for balance.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_kick_off.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "kick_off",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes the kick-off: taps the ball forward to a team-mate.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_knee_slide.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "knee_slide",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player celebrates a goal by sliding on the knees, arms out.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_knock_on_and_run.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "knock_on_and_run",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player knocks the ball far past a defender with the outside of the foot and sprints round to collect it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_knuckle_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "knuckle_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player strikes a knuckleball shot: straight run-up, stabs the laces through the middle of the ball with almost no follow-through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_la_croqueta.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "la_croqueta",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player shifts the ball quickly from the right foot to the left foot sideways with two quick inside touches, gliding past a defender.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_lane_change.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "lane_change",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player dribbling, shifts the ball sideways one stride with the outside of the foot to change lane, then keeps running.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_leap_chest_control.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "leap_chest_control",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jumps to bring a high ball down on the chest, then lands and traps it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_limp.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "limp",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player limps on a treadmill, facing straight ahead, favouring the right leg, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_lobbed_through.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "lobbed_through",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player dinks a lobbed through ball over the defence with a short stabbing chip of the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_lofted_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "lofted_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player plays a long lofted pass: two-step approach, leans back slightly and gets under the ball with the right foot, high follow-through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_long_throw.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "long_throw",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes a long throw-in with a run-up, arching back and hurling the ball forward with both hands over the head.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_low_driven_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "low_driven_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player drills a low driven shot along the ground, knee over the ball, short sharp follow-through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_lunge_challenge.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "lunge_challenge",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player lunges in with a long stretching step to win the ball.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_no_look_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "no_look_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands upright, turns the head to look to the left, and at the same time passes the ball to the right with the inside of the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_organise_defence.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "organise_defence",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player directs team-mates, pointing and waving the arms to organise the defence.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_outside_foot_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "outside_foot_pass",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player passes with the outside of the right foot, a short flick of the ankle, the ball going to the right.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_outside_hook.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "outside_hook",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player hooks the ball with the outside of the right foot to cut sharply to the right.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_pass.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "pass",
+   "prompt_file": "game_packs/meshy/rugby.json",
+   "prompt": "A rugby union player spin passes to the left: running, swings the oval ball from the right hip across the body with both hands and releases it to the left with a flick of the wrists, arms following through towards the target.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_penalty_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "penalty_kick",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player takes a penalty: places the ball, runs up and strikes it hard and low.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_penalty_stutter.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "penalty_stutter",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes a stuttering penalty run-up with a pause and then side-foots the ball.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_point_to_sky.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "point_to_sky",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player points both index fingers up at the sky.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_point_to_teammate.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "point_to_teammate",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player points at a team-mate, acknowledging a great pass.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_poke_tackle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "poke_tackle",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player in a defending stance takes one long step to the side and stretches the right leg straight out along the ground, reaching as far as possible with the toe to poke the ball away, body leaning the other way, arms out, then recovers.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_power_shot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "power_shot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player hits a power shot: long run-up, big backswing, smashes the ball with the laces, landing on the kicking foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_push_fight.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "push_fight",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player grapples with an opponent at a corner, arms tangling, jostling for position.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_rabona.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "rabona",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player strikes the ball with a rabona: the right leg wraps behind the standing left leg to kick the ball.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_rabona_fake.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "rabona_fake",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player fakes a rabona: swings the right leg behind the left, then stops and pulls the ball away.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_rainbow_flick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "rainbow_flick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a rainbow flick: traps the ball between the heel of the right foot and the toe of the left, flicks it up behind the back and over the head, then runs on.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_reverse_elastico.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "reverse_elastico",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a reverse elastico: pushes the ball in with the inside of the right foot and snaps it back out with the outside.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_reverse_stepover.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "reverse_stepover",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a reverse stepover: circles the right foot over the ball from outside to inside, then goes the other way.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_roulette.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "roulette",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a roulette turn: drags the ball back with the sole of the right foot while spinning round, then drags it again with the left sole, finishing a full turn.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_salute.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "salute",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands to attention and salutes.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_scoop_turn.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "scoop_turn",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player scoops the ball back with the inside of the right foot while turning a half circle.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_scorpion_kick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "scorpion_kick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player dives forward and flicks the ball with both heels raised up behind the back, landing on the hands.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_shield_ball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shield_ball",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player shields the ball in place, facing the same way the whole time: knees bent, left arm out behind to hold off a defender, small shuffle steps left and right, the same rhythm over and over. The body never turns.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_shirt_kiss.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shirt_kiss",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player kisses the badge on the shirt, holding it out with both hands.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_shoot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shoot",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player shoots: two-step approach, standing foot beside the ball, strikes through it with the laces of the right foot, body over the ball, follow-through.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_shoulder_challenge.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shoulder_challenge",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands side-on with feet wide, bends the knees and drives the left shoulder sideways into an opponent with a short strong push of the legs, staying on the feet, arms tucked in, then steps back.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_shush.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shush",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player puts a finger on the lips to shush the crowd.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_side_volley.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "side_volley",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player hits a side volley: leans far to the left, the right leg swinging round horizontally at hip height to strike the ball in the air.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_slide_tackle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "slide_tackle",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player makes a slide tackle: runs and slides along the ground on the left side, the right leg extended to win the ball, then gets up.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_sole_roll_turn.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sole_roll_turn",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player rolls the ball back with the sole and spins a full turn while keeping it under the foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_sombrero_flick.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sombrero_flick",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player flicks the ball up with the toe and over a defender's head, then runs round to collect it.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_sprint.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sprint",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player sprints flat out in a dead straight line, facing forward, long powerful strides, arms pumping. No turning.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_sprint_dribble.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "sprint_dribble",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player runs fast on a treadmill, facing straight ahead, knocking an imaginary ball forward with the laces every few long strides, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_standing_block.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "standing_block",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands in the way of an attacker, arms tucked behind the back, side-on, to block.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_stepover.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "stepover",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player does a stepover while dribbling: circles the right foot over the ball from inside to outside, drops the shoulder, then pushes off to the left.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_strafe_left.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "strafe_left",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player side-steps to the left on a treadmill, facing straight ahead, quick shuffle steps without crossing the feet, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_strafe_right.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "strafe_right",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player side-steps to the right on a treadmill, facing straight ahead, quick shuffle steps without crossing the feet, the same cycle over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_stumble.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "stumble",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is shoved hard in the chest from the front: the upper body jolts backwards, takes two staggering steps backwards, then steadies.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_tackle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tackle",
+   "prompt_file": "game_packs/meshy/aussie_rules.json",
+   "prompt": "An Australian rules football player tackles: runs at the ball carrier, wraps both arms tight around the opponent's waist and pins the arms, drives forward and drags the opponent to the ground, falling on top.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_tap_in.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tap_in",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player slides in close to goal and taps the ball in with the inside of the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_team_huddle.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "team_huddle",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jumps up and down with arms around imaginary team-mates' shoulders.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_thigh_control.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "thigh_control",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player controls a dropping ball on the right thigh: lifts the thigh to cushion the ball, lets it fall, and traps it with the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_through_ball.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "through_ball",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player slides a through ball into space with the inside of the right foot, weighted, arm pointing to where the pass goes.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_throw_in.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "throw_in",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player takes a throw-in: both hands hold the ball behind the head, both feet on the ground, throws it forward.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_toe_poke.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "toe_poke",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player toe-pokes the ball quickly with a short jab of the right foot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_tornado_spin.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "tornado_spin",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player spins a full turn over the ball with a quick drag and flick, ending facing forward again.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_track_back.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "track_back",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player sprints back on a treadmill tracking back, facing straight ahead, looking over the shoulder.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_trap_inside.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "trap_inside",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player receives a pass with the inside of the right foot, cushioning it so it stops beside the left foot, then looks up.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_trap_sole.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "trap_sole",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stops a rolling ball dead under the sole of the right foot, then looks up.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_trivela.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "trivela",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player strikes with the outside of the right foot, a trivela, the ankle turned in so the ball curls away to the right.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_turn_180.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "turn_180",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player jogging forward, plants the right foot and turns sharply all the way round, then jogs back the way it came.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_volley.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "volley",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player volleys a dropping ball: leans back slightly, swings the right leg through and strikes the ball in the air at knee height.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_soccer_wall_jump.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "wall_jump",
+   "prompt_file": "game_packs/meshy/soccer_full.json",
+   "prompt": "A professional football (soccer) player stands in a defensive wall, hands covering the groin, then jumps straight up together.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  }
+ },
+ "updated_by": "tools/check_library_provenance.py --write-manifest"
+}
