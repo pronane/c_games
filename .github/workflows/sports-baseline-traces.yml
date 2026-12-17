@@ -55,6 +55,7 @@ jobs:
           python3 tests/test_handpass_mark_bounce_visual.py
           python3 tests/test_ai_spacing_footage.py
           python3 tests/test_ai_formation_packs.py
+          python3 Gaelic_Football_3d/tests/test_makefile_deps.py
           cc -std=c99 -Wall -Wextra -Ishared/sports_core \
             shared/sports_core/tests/ai_swarming_perf_tests.c shared/sports_core/ai_intent.c \
             -lm -o "$RUNNER_TEMP/ai_swarming_perf" && "$RUNNER_TEMP/ai_swarming_perf"
