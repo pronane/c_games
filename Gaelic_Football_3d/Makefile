@@ -128,6 +128,9 @@ $(SIM_LIB): $(SIM_OBJS)
 
 sim-lib: $(SIM_LIB)
 
+tactical-ownership-probe: $(SIM_LIB)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(SIM_INC) tools/tactical_ownership_probe.c $(SIM_LIB) -lm -o tactical_ownership_probe
+
 team-spacing-probe: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tools/team_spacing_probe.c $(SIM_LIB) -lm -o team_spacing_probe
 
@@ -228,5 +231,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
+	rm -f tactical_ownership_probe tactical_ownership_probe.exe
 	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_sidecar_tests motion_sidecar_tests.exe learned_match_tests learned_match_tests.exe learned_match_ab learned_match_ab.exe learned_match_ab_report.json matcher_sim_tests matcher_sim_tests.exe ai_intent_ml_tests ai_intent_ml_tests.exe ai_intent_ml_ab ai_intent_ml_ab.exe ai_intent_ml_ab_O0 ai_intent_ml_ab_O0.exe ai_ab_report.json ai_ab_report_O0.json aiml_o2.txt aiml_o0.txt ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe motion_headless motion_headless.exe team_spacing_probe team_spacing_probe.exe v2_*.png human_control_tests human_control_tests.exe
-.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean human-control-tests
+.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe tactical-ownership-probe clean human-control-tests
