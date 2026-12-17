@@ -56,18 +56,25 @@ jobs:
         if: failure()
         run: |
           echo "::notice title=Compiler::$(cc --version | head -n 1)"
-          if command -v gcc-12 >/dev/null; then
-            echo "::notice title=Comparison compiler::$(gcc-12 --version | head -n 1)"
+          for variant in gcc-12 gcc-13 gcc-14 clang gcc-no-vector gcc-no-contract; do
+            compiler="$variant"
+            flags='-std=c99 -O2 -Wall -Wextra'
+            case "$variant" in
+              gcc-no-vector) compiler=gcc; flags="$flags -fno-tree-vectorize" ;;
+              gcc-no-contract) compiler=gcc; flags="$flags -ffp-contract=off" ;;
+            esac
+            if ! command -v "$compiler" >/dev/null; then
+              echo "::notice title=Compiler comparison::$variant is not installed"
+              continue
+            fi
             make -C Gaelic_Football_3d clean >/dev/null
             status=0
-            make -C Gaelic_Football_3d CC=gcc-12 ai-match-ab > "$RUNNER_TEMP/gaelic-gcc12.log" 2>&1 || status=$?
-            echo "::notice title=GCC 12 comparison::ai-match-ab exit $status (diagnostic only)"
-            grep -E 'ai_match_ab: (all ok|FAIL)|"hybrid":' "$RUNNER_TEMP/gaelic-gcc12.log" | while IFS= read -r line; do
-              printf '::notice title=GCC 12 comparison::%s\n' "$line"
+            make -C Gaelic_Football_3d CC="$compiler" SIM_CFLAGS="$flags" ai-match-ab > "$RUNNER_TEMP/gaelic-compare.log" 2>&1 || status=$?
+            echo "::notice title=Compiler comparison::$variant exit $status (diagnostic only)"
+            grep -E 'ai_match_ab: (all ok|FAIL)|"hybrid":' "$RUNNER_TEMP/gaelic-compare.log" | while IFS= read -r line; do
+              printf '::notice title=Compiler comparison %s::%s\n' "$variant" "$line"
             done || true
-          else
-            echo '::notice title=GCC 12 comparison::gcc-12 is not installed'
-          fi
+          done
       - name: Actual model bake, reload, actions and search-cost probe
         run: |
           set -o pipefail
