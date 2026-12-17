@@ -12,6 +12,10 @@ static int ai_params_apply_key(AiIntentConfig *p, const char *key, float v) {
     else if (!strcmp(key, "pressureWeight")) p->pressureWeight = v;
     else if (!strcmp(key, "roleWeight")) p->roleWeight = v;
     else if (!strcmp(key, "fatigueWeight")) p->fatigueWeight = v;
+    else if (!strcmp(key, "formationWidthM")) p->formationWidthM = v;
+    else if (!strcmp(key, "formationDepthM")) p->formationDepthM = v;
+    else if (!strcmp(key, "leadDistanceM")) p->leadDistanceM = v;
+    else if (!strcmp(key, "outletLateralM")) p->outletLateralM = v;
     else return 0;
     return 1;
 }
@@ -64,6 +68,10 @@ int ai_intent_params_parse(AiIntentConfig *out, const char *text) {
     if (!isfinite(p.contestRadiusM) || p.contestRadiusM < 0) return -1;
     if (p.contestQuota < 0 || p.contestQuota > 10) return -1;
     if (!isfinite(p.spaceWeight) || !isfinite(p.pressureWeight) || !isfinite(p.roleWeight) || !isfinite(p.fatigueWeight)) return -1;
+    if (!isfinite(p.formationWidthM) || p.formationWidthM <= 0 || p.formationWidthM > 100) return -1;
+    if (!isfinite(p.formationDepthM) || p.formationDepthM <= 0 || p.formationDepthM > 150) return -1;
+    if (!isfinite(p.leadDistanceM) || p.leadDistanceM < 0 || p.leadDistanceM > 30) return -1;
+    if (!isfinite(p.outletLateralM) || p.outletLateralM < 0 || p.outletLateralM > 40) return -1;
     *out = p;
     return applied;
 }
@@ -76,6 +84,10 @@ void ai_intent_config_default(AiIntentConfig *cfg) {
     cfg->pressureWeight = 0.35f;
     cfg->roleWeight = 0.25f;
     cfg->fatigueWeight = 0.10f;
+    cfg->formationWidthM = 32.0f;
+    cfg->formationDepthM = 65.0f;
+    cfg->leadDistanceM = 7.0f;
+    cfg->outletLateralM = 10.0f;
 }
 
 const char *ai_intent_name(AiIntentKind k) {
@@ -103,6 +115,25 @@ const char *ai_role_name(AiRole r) {
 
 static float clamp01(float v) { if (!isfinite(v)) return 0.0f; if (v < 0) return 0; if (v > 1) return 1; return v; }
 static float dist2(AiVec2 a, AiVec2 b) { float dx=a.x-b.x, dz=a.z-b.z; return sqrtf(dx*dx+dz*dz); }
+
+static AiVec2 formation_home(const AiIntentConfig *cfg, int selfIdx, int playerCount, AiRole role) {
+    AiVec2 h = {0, 0};
+    float depth = cfg->formationDepthM;
+    float width = cfg->formationWidthM;
+    // X: depth axis — forwards press high, backs stay goal-side, keeper deepest.
+    if (role == AI_ROLE_FORWARD) h.x = depth * 0.35f;
+    else if (role == AI_ROLE_MID) h.x = 0.0f;
+    else if (role == AI_ROLE_BACK) h.x = -depth * 0.35f;
+    else if (role == AI_ROLE_RUCK) h.x = 0.0f;
+    else if (role == AI_ROLE_KEEPER) h.x = -depth * 0.45f;
+    // Z: width — spread evenly across width then jitter by idx to avoid line.
+    float span = width / (playerCount > 1 ? (float)playerCount : 1.0f);
+    float z0 = ((float)selfIdx - (float)playerCount * 0.5f) * span;
+    // Add small prime stagger so lanes are not perfectly colinear.
+    float jitter = ((selfIdx * 7) % 5 - 2) * 0.6f;
+    h.z = z0 + jitter;
+    return h;
+}
 
 int ai_score_intents(const AiIntentConfig *cfg,
                      const AiPlayerState *self, int selfIdx,
@@ -148,14 +179,15 @@ int ai_score_intents(const AiIntentConfig *cfg,
         else if (k==AI_INTENT_LEAD) uPressure = clamp01(0.50f + (distBall - 15.0f)/30.0f);
         else if (k==AI_INTENT_SHAPE) uPressure = 0.50f;
 
-        /* Targets: simple vector offsets for demo (real game would use formation data) */
-        if (k==AI_INTENT_LEAD) { target.x = self->pos.x + 8.0f; target.z = self->pos.z; } /* lead forward */
+        /* Targets: formation-aware (#782 formation packs) — home anchors from cfg */
+        AiVec2 home = formation_home(cfg, selfIdx, playerCount, self->role);
+        if (k==AI_INTENT_LEAD) { target.x = self->pos.x + cfg->leadDistanceM; target.z = self->pos.z; } /* lead forward */
         else if (k==AI_INTENT_SHORT) { target.x = ball->pos.x + 4.0f; target.z = ball->pos.z + 3.0f; }
-        else if (k==AI_INTENT_OUTLET) { target.x = ball->pos.x - 10.0f; target.z = ball->pos.z - 8.0f; }
-        else if (k==AI_INTENT_COVER) { target.x = self->pos.x; target.z = ball->pos.z * 0.30f + self->pos.z * 0.70f; } /* goal-side */
+        else if (k==AI_INTENT_OUTLET) { target.x = ball->pos.x - 10.0f; target.z = ball->pos.z - cfg->outletLateralM; }
+        else if (k==AI_INTENT_COVER) { target.x = home.x * 0.30f + self->pos.x * 0.70f; target.z = ball->pos.z * 0.30f + self->pos.z * 0.70f; } /* goal-side via home */
         else if (k==AI_INTENT_CONTEST) { target = ball->pos; }
         else if (k==AI_INTENT_MARK) { target.x = ball->pos.x + 2.0f; target.z = ball->pos.z; }
-        else { target = self->pos; } /* shape = hold */
+        else { target.x = home.x * 0.85f + self->pos.x * 0.15f; target.z = home.z * 0.85f + self->pos.z * 0.15f; } /* shape = hold home */
 
         utility = cfg->spaceWeight * uSpace + cfg->pressureWeight * uPressure + cfg->roleWeight * uRole + cfg->fatigueWeight * uFatigue;
         utility = clamp01(utility);

@@ -33,11 +33,13 @@ To add rugby (80 min, 15-a-side, 0.15m radius?):
 Add `contest_rugby.txt` with `[high_ball]`/`[shoulder]` sections; unknown key is
 error, same parser.
 
-## AI pack (this slice)
+## AI pack — now formation-aware (Gaelic 15 narrow H vs AFL 18 wide corridor)
 
-New in this PR: `params/ai_gaelic.txt` (5.0/2, 0.30/0.35/0.25/0.10) and
-`params/ai_aussie.txt` (7.0/3, 0.35/0.30/0.25/0.10). Both parse via
+`params/ai_gaelic.txt` (5.0/2, 0.30/0.35/0.25/0.10 + 30×65, lead 7, outlet 10) and
+`params/ai_aussie.txt` (7.0/3, 0.35/0.30/0.25/0.10 + 42×80, lead 12, outlet 14)
+encode *both* contest/weight *and* formation geometry. Both parse via
 `ai_intent_params_parse()` (same discipline as `sports_ball_params_parse()`).
+`AI_INTENT_VERSION` bumped 1→2 for the 4 formation keys.
 
 ```c
 AiIntentConfig cfg; ai_intent_config_default(&cfg);
@@ -62,6 +64,10 @@ adapter (`Gaelic_Football_3d/src/ai_adapter.c` reads `ai_gaelic.txt`,
    pressureWeight = 0.32
    roleWeight = 0.30      # forwards/back split matters more
    fatigueWeight = 0.10
+   formationWidthM = 35.0 # rugby: mid-width, deep 70 m
+   formationDepthM = 70.0
+   leadDistanceM = 9.0
+   outletLateralM = 12.0
    ```
 2. No `ai_intent.h` change — additive keys would be error until added to
    `ai_params_apply_key()`, so bump is explicit.

@@ -1,6 +1,7 @@
 # Gaelic football AI intent pack (#782) — 15-a-side, H-shaped press
 # Loaded as key = value; unknown key is an error (like ball_gaelic.txt)
-# This is the shipped Gaelic pack: tight contest, high pressure weight.
+# This is the shipped Gaelic pack: tight contest, high pressure weight,
+# narrow formation (30 m wide, 65 m deep) and short leads for H-shape.
 
 contestRadiusM = 5.0
 contestQuota = 2
@@ -8,3 +9,7 @@ spaceWeight = 0.30
 pressureWeight = 0.35
 roleWeight = 0.25
 fatigueWeight = 0.10
+formationWidthM = 30.0
+formationDepthM = 65.0
+leadDistanceM = 7.0
+outletLateralM = 10.0
