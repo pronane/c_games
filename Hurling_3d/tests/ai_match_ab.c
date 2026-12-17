@@ -100,11 +100,13 @@ int main(int argc, char **argv)
     int i, write_golden = 0, loaded;
     const char *out_path = golden_path;
 
+    const char *model_path = "../shared/sports_core/models/tactical_v1.aai";
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--write")) write_golden = 1;
+        else if (!strcmp(argv[i], "--model") && i + 1 < argc) model_path = argv[++i];
         else out_path = argv[i];
     }
-    loaded = ai_ml_load("../shared/sports_core/models/tactical_v1.aai", &model);
+    loaded = ai_ml_load(model_path, &model);
     if (!loaded) {
         fprintf(stderr, "ai_match_ab: model load failed\n");
         return 2;
@@ -127,6 +129,11 @@ int main(int argc, char **argv)
         fputs(report, f);
         fclose(f);
         printf("ai_match_ab: wrote %s\n", out_path);
+        return 0;
+    }
+    if (strcmp(model_path, "../shared/sports_core/models/tactical_v1.aai") != 0) {
+        /* non-default model: report + determinism only (gate evidence) */
+        fputs(report, stdout);
         return 0;
     }
     {

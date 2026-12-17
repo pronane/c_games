@@ -133,6 +133,7 @@ ai-tests: $(SIM_LIB)
 
 ai-match-ab: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
+	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/ai_outcome_collect.c $(SIM_LIB) -lm -o ai_outcome_collect && ./ai_outcome_collect --smoke
 human-control-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/human_control_tests.c $(SIM_LIB) -lm -o human_control_tests && ./human_control_tests
 broadcast-presentation-tests: src/broadcast_presentation.c tests/broadcast_presentation_tests.c src/broadcast_presentation.h src/game.h | build/sim
@@ -215,6 +216,6 @@ shots: $(TARGET)
 	./$(TARGET) --screenshots
 
 clean:
-	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe matcher_sim_tests matcher_sim_tests.exe ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png $(FULL_MATCH_BIN) human_control_tests human_control_tests.exe
+	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe matcher_sim_tests matcher_sim_tests.exe ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe ai_outcome_collect ai_outcome_collect.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe motion_headless motion_headless.exe v2_*.png $(FULL_MATCH_BIN) human_control_tests human_control_tests.exe
 
 .PHONY: sim-lib run shots test core-tests matcher-tests ai-tests human-control-tests sidecar-tests fixed-step-tests test-motion-model test-full-match full-match-capture-tests broadcast-presentation-tests club-profile-tests asset-provenance-tests clean
