@@ -1,5 +1,5 @@
 /* #923 sidecar conformance — C reader checks (Sprite Forge + Gaelic/Hurling).
- * Same 10 JSON as Python; 4 positives must load, 6 negatives must fallback.
+ * Same 11 JSON as Python; 5 positives must load, 6 negatives must fallback.
  * Documents AC4 delta: missing_clip loads in C (no clips table) but Python rejects.
  */
 #include <stdio.h>
@@ -20,10 +20,10 @@ int main(int argc, char **argv)
 {
     const char *dir = (argc > 1) ? argv[1] : "tests/fixtures/sidecar_conformance";
     char path[512];
-    const char *positives[] = {"gaelic_minimal.motion.json","hurling_minimal.motion.json","aussie_minimal.motion.json","unknown_optional.json"};
+    const char *positives[] = {"gaelic_minimal.motion.json","hurling_minimal.motion.json","aussie_minimal.motion.json","unknown_optional.json","locomotion.motion.json"};
     const char *neg_names[] = {"malformed.json","bad_hash.json","bad_version.json","missing_clip.json","bad_range.json","rig_mismatch.json"};
     /* positives: must contain schema + ball + provenance + hash, and profile */
-    for (int i=0;i<4;i++) {
+    for (int i=0;i<5;i++) {
         const char *name = positives[i];
         snprintf(path, sizeof path, "%s/%s", dir, name);
         FILE *f = fopen(path, "rb");
@@ -98,6 +98,6 @@ int main(int argc, char **argv)
             free(b);
         }
     }
-    if (!failures) printf("sidecar conformance (C) passed — 4 positives, 6 negatives, AC4/AC5 checks.\n");
+    if (!failures) printf("sidecar conformance (C) passed — 5 positives, 6 negatives, AC4/AC5 checks.\n");
     return failures?1:0;
 }
