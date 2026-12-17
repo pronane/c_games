@@ -78,8 +78,8 @@ def find_prompt(base, cats):
 
 # ---------------------------------------------------------------- checks
 
-def check_library(gaps):
-    lib = os.path.join(HERE, "library")
+def check_library(gaps, lib_root=None):
+    lib = lib_root or os.path.join(HERE, "library")
     man_p = os.path.join(lib, "library.json")
     if not os.path.isfile(man_p):
         gaps.append("library/library.json missing (run forge.py library scan)")
@@ -107,6 +107,17 @@ def check_library(gaps):
             authored = "sprite forge" in blob.lower() or "sample" in a["name"]
             if generated and not authored and not os.path.isfile(os.path.join(d, "source.json")):
                 gaps.append("library %s: generated/imported asset has no source.json" % a["path"])
+        # #830: ingested assets that name a generator record their prompt or reference images
+        src_p = os.path.join(d, "source.json") if os.path.isdir(d) else None
+        if src_p and os.path.isfile(src_p):
+            src = json.load(open(src_p))
+            if src.get("generator") and not (src.get("prompt") or src.get("prompt_file") or src.get("reference_images")):
+                gaps.append("library %s: generator %r recorded without prompt or reference images"
+                            % (a["path"], src["generator"]))
+            for r in src.get("reference_images") or []:
+                rp = os.path.join(d, "reference", r.get("name", ""))
+                if not os.path.isfile(rp):
+                    gaps.append("library %s: reference image %s missing" % (a["path"], r.get("name")))
 
 
 def check_owned_clips(gaps, write=False):

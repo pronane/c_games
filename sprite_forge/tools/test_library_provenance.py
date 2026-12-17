@@ -91,6 +91,46 @@ def main():
         bool(looks) and all(looks) and all("nose_size" in (lk or {}) for lk in looks),
         "%d players" % len(looks))
 
+    # 6 ingestion provenance round-trip on a tmp library
+    from sforge.library import Library
+    tmp = tempfile.mkdtemp()
+    try:
+        img = os.path.join(tmp, "ref.png")
+        with open(img, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+        lib = Library(os.path.join(tmp, "lib"))
+        k, n, _rec, _rep = lib.add_file(os.path.join(HERE, "testdata", "gaelic_squad_skintight.glb"),
+                                        "ingest_probe", kind="rigs",
+                                        licence=dict(spdx="CC0-1.0", custom_text="", author="Sprite Forge tests",
+                                                     source_url="", redistribution="yes", attribution="",
+                                                     notes="test fixture", ml_training="unknown"),
+                                        tool="Meshy Image-to-3D", prompt="a test athlete",
+                                        source_images=[img])
+        lib.scan(import_inbox=False)
+        src = json.load(open(os.path.join(lib.dir, k, n, "source.json")))
+        rec("6a ingested asset records generator + prompt + reference images",
+            src.get("generator") == "Meshy Image-to-3D" and src.get("prompt") == "a test athlete"
+            and [r["name"] for r in src.get("reference_images", [])] == ["ref.png"]
+            and os.path.isfile(os.path.join(lib.dir, k, n, "reference", "ref.png")), str(sorted(src)))
+        g = []
+        CLP.check_library(g, lib_root=lib.dir)
+        rec("6b a recorded ingestion audits clean", not g, "; ".join(g[:3]))
+        try:
+            lib.add_file(os.path.join(HERE, "testdata", "gaelic_squad_skintight.glb"),
+                         "tool_only", kind="rigs", tool="Rodin")
+            rec("6c a generator without prompt or reference images is refused", False, "no error raised")
+        except ValueError as e:
+            rec("6c a generator without prompt or reference images is refused", "prompt" in str(e), str(e))
+        # generator without prompt: hand-edit the record, expect a gap
+        src.pop("prompt")
+        src.pop("reference_images")
+        json.dump(src, open(os.path.join(lib.dir, k, n, "source.json"), "w"))
+        g = []
+        CLP.check_library(g, lib_root=lib.dir)
+        rec("6d the audit flags a generator record with no prompt", any("without prompt" in x for x in g), str(g[:2]))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
     n_ok = sum(1 for _n, ok, _d in R if ok)
     print("\n%d/%d checks passed." % (n_ok, len(R)))
     return 0 if n_ok == len(R) else 1
