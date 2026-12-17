@@ -22,8 +22,9 @@ def parse_pack(path: pathlib.Path) -> dict:
         k, v = [s.strip() for s in line.split("=", 1)]
         if not k or not v:
             raise ValueError(f"empty key/value: {line!r}")
-        # known keys
-        if k not in {"contestRadiusM","contestQuota","spaceWeight","pressureWeight","roleWeight","fatigueWeight"}:
+        # known keys — formation-aware extension (#782)
+        if k not in {"contestRadiusM","contestQuota","spaceWeight","pressureWeight","roleWeight","fatigueWeight",
+                      "formationWidthM","formationDepthM","leadDistanceM","outletLateralM"}:
             raise ValueError(f"unknown key {k!r}")
         try:
             val = float(v)
@@ -42,7 +43,17 @@ def test_packs_parse():
     assert a["contestRadiusM"] == 7.0, a
     assert a["contestQuota"] == 3, a
     assert g != a, "packs must differ Gaelic vs Aussie"
-    print(f"  ok packs parse Gaelic {g['contestQuota']}/5.0 vs Aussie {a['contestQuota']}/7.0")
+    # formation-aware (#782): width/depth/lead/outlet must differ
+    assert g["formationWidthM"] == 30.0, g
+    assert a["formationWidthM"] == 42.0, a
+    assert g["formationDepthM"] == 65.0, g
+    assert a["formationDepthM"] == 80.0, a
+    assert g["leadDistanceM"] == 7.0, g
+    assert a["leadDistanceM"] == 12.0, a
+    assert g["outletLateralM"] == 10.0, g
+    assert a["outletLateralM"] == 14.0, a
+    assert g != a, "formation packs must differ"
+    print(f"  ok packs parse Gaelic {g['contestQuota']}/5.0 30x65 lead7 vs Aussie {a['contestQuota']}/7.0 42x80 lead12")
 
 def test_unknown_key_rejected():
     try:

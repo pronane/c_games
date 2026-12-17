@@ -18,6 +18,8 @@ on:
       - 'docs/sports_core/**'
       - 'tests/test_ball_ab_visual.py'
       - 'tests/test_ai_spacing_footage.py'
+      - 'tests/test_ai_formation_packs.py'
+      - 'tests/test_handpass_mark_bounce_visual.py'
       - '.github/workflows/sports-baseline-traces.yml'
   workflow_dispatch:
 permissions:
@@ -48,7 +50,9 @@ jobs:
           python3 shared/sports_core/tests/test_ball_physics_vectors.py
           python3 shared/sports_core/tests/test_ai_sport_packs.py
           python3 tests/test_ball_ab_visual.py
+          python3 tests/test_handpass_mark_bounce_visual.py
           python3 tests/test_ai_spacing_footage.py
+          python3 tests/test_ai_formation_packs.py
           cc -std=c99 -Wall -Wextra -Ishared/sports_core \
             shared/sports_core/tests/ai_swarming_perf_tests.c shared/sports_core/ai_intent.c \
             -lm -o "$RUNNER_TEMP/ai_swarming_perf" && "$RUNNER_TEMP/ai_swarming_perf"

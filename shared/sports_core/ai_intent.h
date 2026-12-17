@@ -10,7 +10,7 @@
 
 #include <stdint.h>
 
-#define AI_INTENT_VERSION 1u
+#define AI_INTENT_VERSION 2u
 #define AI_MAX_PLAYERS 36  /* AFL 18-a-side + bench; Gaelic 15, Hurling 15 */
 #define AI_MAX_INTENTS 6
 
@@ -67,6 +67,11 @@ typedef struct AiIntentConfig {
     float pressureWeight;
     float roleWeight;
     float fatigueWeight;
+    /* Formation geometry — sport-specific home distribution (#782 formation packs). */
+    float formationWidthM;  /* total width at the midline, e.g. 30 m Gaelic tight vs 42 m AFL corridor */
+    float formationDepthM;  /* back-to-forward depth, e.g. 65 m Gaelic H vs 80 m AFL corridor */
+    float leadDistanceM;    /* forward lead push, e.g. 7 m Gaelic vs 12 m AFL wings */
+    float outletLateralM;   /* outlet switch lateral, e.g. 10 m Gaelic vs 14 m AFL */
 } AiIntentConfig;
 
 void ai_intent_config_default(AiIntentConfig *cfg);
@@ -74,7 +79,8 @@ void ai_intent_config_default(AiIntentConfig *cfg);
 /* Data-driven params (issue #782 requirement 6, mirrors ball_physics). Format is
  * `key = value` per line; blank lines and `#` comments ignored; unknown key is
  * an error. Keys: contestRadiusM contestQuota spaceWeight pressureWeight
- * roleWeight fatigueWeight. Returns number of keys applied or -1 on error; only
+ * roleWeight fatigueWeight formationWidthM formationDepthM leadDistanceM
+ * outletLateralM. Returns number of keys applied or -1 on error; only
  * written on success. */
 int ai_intent_params_parse(AiIntentConfig *out, const char *text);
 
