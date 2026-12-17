@@ -190,13 +190,20 @@ int ai_team_intents(const AiIntentConfig *cfg,
                     int outDiagnostics[AI_INTENT_COUNT]) {
     int i, onField=0;
     AiIntent tmp[AI_INTENT_COUNT];
+    AiIntent localIntents[AI_MAX_PLAYERS];
+    int localDiagnostics[AI_INTENT_COUNT];
+    int selected[AI_MAX_PLAYERS] = {0};
     if (!players || !ball || playerCount <=0 || playerCount > AI_MAX_PLAYERS) return 0;
-    if (outDiagnostics) for (i=0;i<AI_INTENT_COUNT;++i) outDiagnostics[i]=0;
+    /* Optional output buffers must not change selection or quota processing. */
+    if (!outIntents) outIntents = localIntents;
+    if (!outDiagnostics) outDiagnostics = localDiagnostics;
+    for (i=0;i<AI_INTENT_COUNT;++i) outDiagnostics[i]=0;
     for (i=0;i<playerCount;++i) {
         if (!players[i].onField) continue;
         if (!ai_score_intents(cfg, &players[i], i, players, playerCount, ball, tmp)) continue;
         int best = ai_select_best(tmp, outIntents ? &outIntents[i] : NULL);
         if (best >=0) {
+            selected[i] = 1;
             if (outDiagnostics) outDiagnostics[best]++;
             onField++;
         }
@@ -206,7 +213,7 @@ int ai_team_intents(const AiIntentConfig *cfg,
         int quota = cfg->contestQuota;
         if (outDiagnostics[AI_INTENT_CONTEST] > quota) {
             int excess = outDiagnostics[AI_INTENT_CONTEST] - quota;
-            for (i=0;i<playerCount && excess>0;++i) if (players[i].onField && outIntents && outIntents[i].kind==AI_INTENT_CONTEST) {
+            for (i=0;i<playerCount && excess>0;++i) if (selected[i] && outIntents[i].kind==AI_INTENT_CONTEST) {
                 /* pick lowest utility contesters to demote: recompute utility for short vs contest */
                 float uContest = outIntents[i].utility;
                 /* quick re-score short for this player */
