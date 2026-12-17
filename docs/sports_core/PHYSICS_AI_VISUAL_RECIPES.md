@@ -24,7 +24,7 @@ python3 shared/sports_core/tests/test_ball_physics_vectors.py
 npm --prefix aussies_rules_3d exec -- vitest run tests/sharedBallVectors.spec.ts
 ```
 
-**What to look at (A/B):**
+**What to look at (A/B — headless fixtures + capture):**
 
 | variant | flight (first touch) | rest (with bounce) | visual |
 |---|---|---|---|
@@ -34,6 +34,36 @@ npm --prefix aussies_rules_3d exec -- vitest run tests/sharedBallVectors.spec.ts
 | bounce only | 60.1 m | 92.5 m | bounce without air — runs forever |
 | `ball_aussie_oval.txt` | 0.0875m rest, peel 0.30rad | tumble 1.4 rad/m, area 1→1.6 | capture `ball-peel` leg (4 frames) + trail |
 | `ball_hurling_sliotar.txt` | 47→115m by strike | 4–5 bounces | report `ball_physics_tests --hurling` |
+
+**Headless before/after proof (no GPU, no engine types, #781 AC):**
+
+The numbers above are not a description — they are the committed fixture
+`shared/sports_core/tests/data/ball_ab_visual_fixture.json` produced headlessly
+by the pure C model (`shared/sports_core/ball_physics.c`) via
+`tests/test_ball_ab_visual.py`. The same kick (25 m/s at 35°, 0.2 m, 60 Hz)
+is flown with two parameter sets; the same drop-punt (18 m/s, 1.5 m/s up,
+1.8 m, 60 Hz) is flown round vs oval.
+
+```bash
+python3 tests/test_ball_ab_visual.py          # checks committed fixture + thresholds
+python3 tests/test_ball_ab_visual.py --write   # regenerate after intentional model bump
+jq .cases.gaelic_kick_vacuum.summary shared/sports_core/tests/data/ball_ab_visual_fixture.json
+# { touch_m 60.07, rest_m 60.07, bounces 0, landed 1 }
+jq .cases.gaelic_kick_shipped.summary shared/sports_core/tests/data/ball_ab_visual_fixture.json
+# { touch_m 42.11, rest_m 57.00, bounces 5, landed 1 } — 18 m shorter, 5 bounces
+jq .cases.aussie_round_drop_punt.frames[1] shared/sports_core/tests/data/ball_ab_visual_fixture.json
+# round: tumble 0.000 — never tumbles
+jq .cases.aussie_oval_drop_punt.frames[1] shared/sports_core/tests/data/ball_ab_visual_fixture.json
+# oval:  tumble 0.42 rad — area 1→1.6, peel 0.30 rad, rest 27.21 m vs round 27.17 m
+
+# The full A/B report (6 variants ×7 gameplay scenarios) is still the harness:
+bash docs/architecture/baselines/gaelic_ball_ab.sh build/ball-ab   # CSV + PNG per cell
+```
+
+Determinism: the helper is run twice and the summaries are compared
+bit-for-bit (rel_tol 1e-5); a model change without `--write` fails closed.
+The fixture is the machine-readable side-by-side the AC asks for; the PNG/video
+is the human side-by-side linked in the same PR — neither alone closes #781.
 
 **Rules authoritative proof:** `python3 shared/sports_core/tests/check_no_rule_leakage.py`
 asserts `contest_impulse.c` contains no foul/card/possession words.
@@ -108,6 +138,7 @@ cc -O2 -Ishared/sports_core shared/sports_core/ai_intent.c shared/sports_core/te
 ## Checklist per PR
 
 - [ ] `shared/sports_core/tests/test_ball_physics_vectors.py` 5 tests pass
+- [ ] `tests/test_ball_ab_visual.py` passes — vacuum 60.07 m/0 vs shipped 42.11 m/5 Δ 18 m, oval tumble/round 0, fixture matches fresh build
 - [ ] `gaelic_ball_ab.sh` 6×7 cells deterministic (3× SHA per cell), PNG written
 - [ ] `check_no_rule_leakage.py` passes (solver has no rule words)
 - [ ] `ai_intent_tests` 5 pass, packs parse, Gaelic vs Aussie quotas differ (2 vs 3)
