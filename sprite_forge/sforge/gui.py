@@ -176,6 +176,10 @@ class Studio:
         self.nb.add(self.gaelictab, text=" Gaelic / Meshy  ", image=tk_icon("build"), compound=tk.LEFT)
         from .gui_gaelic import GaelicTab
         self.gaelic = GaelicTab(self, self.gaelictab)
+        self.toolstab = ttk.Frame(self.nb)
+        self.nb.add(self.toolstab, text=" Tools  ", image=tk_icon("build"), compound=tk.LEFT)
+        from .gui_tools import ToolsTab
+        self.tools = ToolsTab(self, self.toolstab)
         self.nb.add(helptab, text=" Help  ", image=tk_icon("help"), compound=tk.LEFT)
         self._build_help(helptab)
         main = ttk.Frame(buildtab); main.pack(fill=tk.BOTH, expand=True, padx=6, pady=6)
