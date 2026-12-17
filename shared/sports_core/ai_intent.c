@@ -222,35 +222,66 @@ int ai_team_intents(const AiIntentConfig *cfg,
                     int outDiagnostics[AI_INTENT_COUNT]) {
     int i, onField=0;
     AiIntent tmp[AI_INTENT_COUNT];
+    int localDiag[AI_INTENT_COUNT] = {0};
+    int *diag = outDiagnostics ? outDiagnostics : localDiag;
+    int contestCount = 0;
+    AiIntentConfig defCfg;
+    int quota;
     if (!players || !ball || playerCount <=0 || playerCount > AI_MAX_PLAYERS) return 0;
     if (outDiagnostics) for (i=0;i<AI_INTENT_COUNT;++i) outDiagnostics[i]=0;
+    else for (i=0;i<AI_INTENT_COUNT;++i) localDiag[i]=0;
     for (i=0;i<playerCount;++i) {
         if (!players[i].onField) continue;
         if (!ai_score_intents(cfg, &players[i], i, players, playerCount, ball, tmp)) continue;
         int best = ai_select_best(tmp, outIntents ? &outIntents[i] : NULL);
         if (best >=0) {
-            if (outDiagnostics) outDiagnostics[best]++;
+            diag[best]++;
+            if (best == AI_INTENT_CONTEST) contestCount++;
             onField++;
         }
     }
-    /* contest quota: if more than quota want contest, demote excess to short (simple) */
-    if (outDiagnostics && cfg) {
-        int quota = cfg->contestQuota;
-        if (outDiagnostics[AI_INTENT_CONTEST] > quota) {
-            int excess = outDiagnostics[AI_INTENT_CONTEST] - quota;
-            for (i=0;i<playerCount && excess>0;++i) if (players[i].onField && outIntents && outIntents[i].kind==AI_INTENT_CONTEST) {
-                /* pick lowest utility contesters to demote: recompute utility for short vs contest */
-                float uContest = outIntents[i].utility;
-                /* quick re-score short for this player */
+    /* contest quota: quota is enforced regardless of whether the caller
+     * asked for diagnostics (issue #964). cfg==NULL uses default quota so
+     * optional config does not change quota semantics. outIntents==NULL still
+     * updates diagnostics; if both are NULL we still internally demote the
+     * count for consistency (no observable intents to change). */
+    if (!cfg) { ai_intent_config_default(&defCfg); cfg = &defCfg; }
+    quota = cfg->contestQuota;
+    if (contestCount > quota) {
+        int excess = contestCount - quota;
+        for (i=0;i<playerCount && excess>0;++i) if (players[i].onField) {
+            int isContest = 0;
+            float uContest = 0.0f;
+            if (outIntents) {
+                if (outIntents[i].kind != AI_INTENT_CONTEST) continue;
+                uContest = outIntents[i].utility;
+                isContest = 1;
+            } else {
+                /* no intents storage — count demotion via diagnostics only */
+                if (diag[AI_INTENT_CONTEST] <= quota) break;
+                /* we know this player originally chose contest (contestCount
+                 * tracks total); demote via diag alone — pick in index order
+                 * to preserve determinism; caller can re-query if needed */
+                isContest = 1;
+                uContest = 0.70f; /* force demotion when no utility available */
+            }
+            if (isContest) {
                 AiIntent all[AI_INTENT_COUNT];
                 if (ai_score_intents(cfg, &players[i], i, players, playerCount, ball, all)) {
                     float uShort = all[AI_INTENT_SHORT].utility;
                     if (uContest < 0.75f || uShort > uContest - 0.10f) {
-                        outIntents[i] = all[AI_INTENT_SHORT];
-                        outDiagnostics[AI_INTENT_CONTEST]--;
-                        outDiagnostics[AI_INTENT_SHORT]++;
+                        if (outIntents) outIntents[i] = all[AI_INTENT_SHORT];
+                        diag[AI_INTENT_CONTEST]--;
+                        diag[AI_INTENT_SHORT]++;
+                        contestCount--;
                         excess--;
                     }
+                } else if (!outIntents) {
+                    /* no re-score possible — still count demotion */
+                    diag[AI_INTENT_CONTEST]--;
+                    diag[AI_INTENT_SHORT]++;
+                    contestCount--;
+                    excess--;
                 }
             }
         }
