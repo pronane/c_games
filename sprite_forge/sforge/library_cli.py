@@ -69,6 +69,12 @@ def main(argv):
     g7.add_argument("--socket", choices=list(L.SOCKETS), help="prop: where it attaches (default hand_r)")
     g7.add_argument("--hide", help="outfit: body regions hidden under it, comma list of: torso,hips,neck,head,shoulders,upperarms,forearms,hands,thighs,shins,feet (or arms,legs,body)")
     g7.add_argument("--slot", help="outfit: material slot its colour follows (e.g. Jersey_Mat); default = its own materials")
+    gp = ad.add_argument_group("#830 ingestion provenance (recorded in source.json)")
+    gp.add_argument("--tool", help="external tool that made the asset (e.g. 'Meshy Image-to-3D', 'Rodin', 'photogrammetry rig')")
+    gp.add_argument("--prompt", help="the prompt used to create it (AI tools); recorded verbatim")
+    gp.add_argument("--prompt-file", dest="prompt_file", help="file holding the prompt(s) used")
+    gp.add_argument("--source-images", dest="source_images", default="",
+                    help="reference images the asset came from (comma list); copied into the asset's reference/ folder")
     sub.add_parser("scan", help="rebuild library.json; imports files dropped in library/inbox/")
     rm = sub.add_parser("remove", help="remove an asset from the library"); rm.add_argument("name")
     li = sub.add_parser("licence", aliases=["license"], help="show or edit an asset's licence record"); li.add_argument("name"); _lic_args(li)
@@ -141,7 +147,9 @@ def _run(a, lib, p):
         lic = _lic_from(a)
         k, n, rec, rep = lib.add_file(a.file, a.name, a.kind, lic, orient=a.orient, dedupe=a.dedupe, blender=a.blender_cleanup,
                                       preset=a.preset, socket=a.socket, hide=[x.strip() for x in a.hide.split(",")] if a.hide else None,
-                                      slot=a.slot, anims_redistributable=a.anims_redist)
+                                      slot=a.slot, anims_redistributable=a.anims_redist,
+                                      tool=a.tool, prompt=a.prompt, prompt_file=a.prompt_file,
+                                      source_images=[x.strip() for x in a.source_images.split(",") if x.strip()])
         lib.scan(import_inbox=False)
         cu = rep.get("cleanup", {})
         for d in cu.get("blender", {}).get("removed", []):

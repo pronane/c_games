@@ -261,7 +261,8 @@ class Library:
 
     # ---- add / remove
     def add_file(self, src, name=None, kind=None, licence=None, log=print, orient="auto", dedupe="auto", blender=False,
-                 preset=None, socket=None, hide=None, slot=None, anims_redistributable=None):
+                 preset=None, socket=None, hide=None, slot=None, anims_redistributable=None,
+                 tool=None, prompt=None, prompt_file=None, source_images=()):
         from . import importers, bonemap as BM, rigrec as RR
         self.ensure()
         if KIND_ALIASES.get(kind, kind) == "props" and orient == "auto":
@@ -300,11 +301,31 @@ class Library:
         elif socket or hide:
             raise ValueError("--socket is for --kind prop, --hide for --kind outfit")
         rep["clips"] = list(rig.clips)
+        # #830 ingestion provenance: tool + prompt + reference images recorded in source.json
+        if tool and not (prompt or prompt_file or source_images):
+            raise ValueError("record the prompt used to create the asset (--prompt / --prompt-file), "
+                             "or the reference images it came from (--source-images)")
         d = self.path(kind, name)
         if os.path.exists(d):
             shutil.rmtree(d)
-        self.save_rig(rig, rec, kind, licence or blank_licence(), dict(path=os.path.abspath(src), sha256=sha256_file(src),
-                                                                         imported=now(), report=_jsonable(rep)))
+        source = dict(path=os.path.abspath(src), sha256=sha256_file(src), imported=now(), report=_jsonable(rep))
+        if tool:
+            source["generator"] = tool
+        if prompt:
+            source["prompt"] = prompt
+        if prompt_file:
+            source["prompt_file"] = os.path.abspath(prompt_file)
+        if source_images:
+            ref = os.path.join(d, "reference")
+            os.makedirs(ref, exist_ok=True)
+            copied = []
+            for img in source_images:
+                img = os.path.abspath(img)
+                dst = os.path.join(ref, os.path.basename(img))
+                shutil.copyfile(img, dst)
+                copied.append(dict(name=os.path.basename(img), sha256=sha256_file(img)))
+            source["reference_images"] = copied
+        self.save_rig(rig, rec, kind, licence or blank_licence(), source)
         lic = licence or blank_licence()
         if lic.get("redistribution") != "yes":
             log("note: licence for '%s' is %s - it stays usable locally but cannot be exported in a pack until its licence "
