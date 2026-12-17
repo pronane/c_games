@@ -5364,7 +5364,7 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
        a capture script is a picture of a capture script. */
     game.players[0][9].x = game.ball.x - 0.5f; game.players[0][9].z = game.ball.z;
     simPrevGame.players[0][9].x = game.players[0][9].x; simPrevGame.players[0][9].z = game.players[0][9].z;
-    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+    for (int team = 0; team < GAME_MATCH_SIDE_COUNT; ++team)
         for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
             if (team == 0 && slot == 9) continue;
             simPrevGame.players[team][slot].x = game.players[team][slot].x;
@@ -5422,7 +5422,7 @@ static void shotScriptSetPiece(int frame, int *state, float *stateT, int *introD
     game.ball_team = 0; game.ball_player = 5;
     simPrevGame.ball.x = game.ball.x; simPrevGame.ball.z = game.ball.z;
     simPrevGame.ball.height = game.ball.height;
-    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+    for (int team = 0; team < GAME_MATCH_SIDE_COUNT; ++team)
         for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
             simPrevGame.players[team][slot].x = game.players[team][slot].x;
             simPrevGame.players[team][slot].z = game.players[team][slot].z;
@@ -6979,12 +6979,12 @@ int main(int argc, char **argv)
                     qsort(brHud, (size_t)brN, sizeof(float), brCmp);
                     qsort(brSwap, (size_t)brN, sizeof(float), brCmp);
                     printf("BENCH_REPORT_TABLE stage=p50/p95/max(ms) over %d frames\n", brN);
-                    printf("  frame  %.2f / %.2f / %.2f\n", brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brFrame[brN - 1]);
-                    printf("  update %.2f / %.2f / %.2f\n", brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f), brUpdate[brN - 1]);
-                    printf("  skin   %.2f / %.2f / %.2f\n", brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f), brSkin[brN - 1]);
-                    printf("  world  %.2f / %.2f / %.2f\n", brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f), brWorld[brN - 1]);
-                    printf("  hud    %.2f / %.2f / %.2f\n", brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f), brHud[brN - 1]);
-                    printf("  swap   %.2f / %.2f / %.2f\n", brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f), brSwap[brN - 1]);
+                    printf("  frame  %.2f / %.2f / %.2f\n", brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brPct(brFrame, brN, 1.0f));
+                    printf("  update %.2f / %.2f / %.2f\n", brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f), brPct(brUpdate, brN, 1.0f));
+                    printf("  skin   %.2f / %.2f / %.2f\n", brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f), brPct(brSkin, brN, 1.0f));
+                    printf("  world  %.2f / %.2f / %.2f\n", brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f), brPct(brWorld, brN, 1.0f));
+                    printf("  hud    %.2f / %.2f / %.2f\n", brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f), brPct(brHud, brN, 1.0f));
+                    printf("  swap   %.2f / %.2f / %.2f\n", brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f), brPct(brSwap, brN, 1.0f));
                     printf("BENCH_REPORT game=hurling device=\"%s\" gl=\"%s\" raylib=%d.%d.%d res=%dx%d tier=%s quality=%s skin=%s gov=%s gov_step=%d frames=%d avg_fps=%.1f "
                            "frame_p50=%.2f frame_p95=%.2f frame_max=%.2f "
                            "update_p50=%.2f update_p95=%.2f skin_p50=%.2f skin_p95=%.2f "
@@ -6994,7 +6994,7 @@ int main(int argc, char **argv)
                            GetScreenWidth(), GetScreenHeight(),
                            gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU",
                            fgov.enabled ? "on" : "off", fgov.step, brN, (double)brN / el,
-                           brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brFrame[brN - 1],
+                           brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brPct(brFrame, brN, 1.0f),
                            brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f),
                            brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f),
                            brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f),
