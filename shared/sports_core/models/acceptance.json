@@ -1,0 +1,29 @@
+{
+ "format": "sforge.tactical-acceptance",
+ "version": 1,
+ "decided_by": "owner approval of the 16-seed-family gate evidence (PR #972)",
+ "evidence": "shared/sports_core/tests/data/ai_match_ab_outcome_multifam_*.json + AI_INTENT_ML.md",
+ "decisions": [
+  {
+   "sport": "gaelic",
+   "decision": "accept",
+   "model": "tactical_outcome_v1.aai",
+   "modes": ["learned", "hybrid"],
+   "why": "+54% mean scoring, +13% possession vs rule, wins 15/16 seed families"
+  },
+  {
+   "sport": "hurling",
+   "decision": "reject",
+   "model": null,
+   "modes": [],
+   "why": "-10% mean scoring vs rule (5/16 wins); possession +6.5% does not offset the scoring regression"
+  },
+  {
+   "sport": "aussie",
+   "decision": "accept-conservative",
+   "model": "tactical_outcome_v1.aai",
+   "modes": ["hybrid"],
+   "why": "+3.8% mean scoring, +2.8% possession, wins 11/16; small effect so hybrid-only (the model must beat rule by the margin to act)"
+  }
+ ]
+}

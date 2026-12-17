@@ -151,6 +151,27 @@ down robustly). **Aussie is a modest, consistent positive** (both gated
 metrics up, 11/16) — a conservative accept candidate, though the effect is
 small. Rule remains the shipped default in all modes.
 
+### Gate decision (per-sport acceptance — owner-approved)
+
+`models/acceptance.json` records the decision taken on the evidence above
+(the single source of truth; parsed by `shared/sports_core/ai_acceptance.c`
+and `aussies_rules_3d/src/sim/ai_acceptance.ts`, pinned by
+`shared/sports_core/tests/ai_acceptance_tests.c` and
+`aussies_rules_3d/tests/aiAcceptance.spec.ts`):
+
+| sport | decision | accepted model | accepted modes |
+|---|---|---|---|
+| gaelic | accept | `tactical_outcome_v1.aai` | learned, hybrid |
+| hurling | reject | — (rule only) | — |
+| aussie | accept-conservative | `tactical_outcome_v1.aai` | hybrid only |
+
+Runtime behaviour: the games resolve their default tactical model from this
+registry (an explicit `--ai-model` path still overrides everything — the
+runtime-switch requirement). A sport with no accepted model, or a mode the
+sport has not accepted, **falls back to rule** with a logged message — rule
+stays the shipped default. The registry fails closed: missing file or
+unknown sport means no accepted model.
+
 ### Determinism semantics (per-sport pins)
 
 Unlike the motion matcher, the tactical scorer feeds the sim

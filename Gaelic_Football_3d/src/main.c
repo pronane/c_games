@@ -19,6 +19,7 @@
 #include "motion_cache.h"
 #include "action_motion.h"
 #include "ai_adapter.h"
+#include "../../shared/sports_core/ai_acceptance.h"
 #include "release_visual.h"
 #include "contact_ik.h"
 #include "grip_contact.h"
@@ -695,21 +696,44 @@ static void buildMotionDatabase(const char *cachePath)
                      matchModelLoaded ? "" : " (database fallback)");
     }
     /* #831: shared learned tactical scorer. Default RULE keeps legacy
-     * behaviour; learned/hybrid load the model and fall back to rule if
-     * absent. */
+     * behaviour; learned/hybrid use the gate-accepted model (models/acceptance.json,
+     * owner decision on the 16-seed-family evidence) and fall back to rule when
+     * the sport has no accepted model or the mode is not accepted. An explicit
+     * --ai-model path overrides the registry (runtime switch). */
     {
-        const char *ap = aiModelPath ? aiModelPath : "../shared/sports_core/models/tactical_v1.aai";
         static const char *const aiModeNames[3] = { "rule", "learned", "hybrid" };
+        const char *dec = NULL;
+        const char *ap = aiModelPath;
+        ai_acceptance_load("../shared/sports_core/models/acceptance.json");
+        dec = ai_acceptance_decision("gaelic");
+        if (!ap) {
+            const char *acc = ai_acceptance_model("gaelic");
+            if (acc) {
+                static char accPath[256];
+                snprintf(accPath, sizeof accPath, "../shared/sports_core/models/%s", acc);
+                ap = accPath;
+            }
+        }
+        if (aiMode != AI_ML_MODE_RULE && !aiModelPath && !ai_acceptance_mode_ok("gaelic", aiMode)) {
+            TraceLog(LOG_WARNING, "GAME: tactical AI mode %s not accepted for gaelic after gate review (%s); staying on rule",
+                     aiModeNames[aiMode], dec ? dec : "no decision");
+            aiMode = AI_ML_MODE_RULE;
+        }
         if (aiMode != AI_ML_MODE_RULE) {
-            aiModelLoaded = ai_ml_load(ap, &aiModel);
-            if (!aiModelLoaded)
-                TraceLog(LOG_WARNING, "GAME: AI model missing/refused (%s); %s tactical AI falls back to rule",
-                         ap, aiModeNames[aiMode]);
+            if (!ap) {
+                TraceLog(LOG_WARNING, "GAME: no accepted tactical model for gaelic (%s); staying on rule",
+                         dec ? dec : "no decision");
+            } else {
+                aiModelLoaded = ai_ml_load(ap, &aiModel);
+                if (!aiModelLoaded)
+                    TraceLog(LOG_WARNING, "GAME: AI model missing/refused (%s); %s tactical AI falls back to rule",
+                             ap, aiModeNames[aiMode]);
+            }
         }
         ga_ai_matcher(aiModelLoaded ? &aiModel : NULL, aiMode);
         if (aiMode != AI_ML_MODE_RULE)
-            TraceLog(LOG_INFO, "GAME: tactical AI mode %s%s", aiModeNames[aiMode],
-                     aiModelLoaded ? "" : " (rule fallback)");
+            TraceLog(LOG_INFO, "GAME: tactical AI mode %s%s (model %s)", aiModeNames[aiMode],
+                     aiModelLoaded ? "" : " (rule fallback)", ap ? ap : "none accepted");
     }
     if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, authored_traj=%d, trajectory=%s)",
                               motionDb.count, authoredTrajRows, trajectoryMatch ? "on" : "off");
