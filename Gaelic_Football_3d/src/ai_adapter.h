@@ -11,7 +11,7 @@
  * Human-selected players and the carrier of a human team are never moved (#918);
  * CPU-controlled shirts, including a CPU selection and a CPU carrier, still are.
  * Returns number of players assigned an intent, or 0 on invalid / disabled. */
-int ga_ai_update_shared(GameState *game, float delta_time);
+int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time);
 
 /* Current model input mapping, not a canonical GAA position map (#959).
  * Shared by runtime and outcome-data collection; valid indices are 0..14. */

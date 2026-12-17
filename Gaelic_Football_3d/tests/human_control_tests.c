@@ -193,7 +193,7 @@ static void test_adapter_ownership(const AiMlModel *model, AiMlMode mode)
             before[t][i][1] = g.players[t][i].z;
         }
     }
-    check(ga_ai_update_shared(&g, DT) > 0, "adapter assigns AI shirts");
+    check(ga_ai_update_shared(&g, NULL, DT) > 0, "adapter assigns AI shirts");
     check_pose(&g.players[0][8], 65.0f, 30.0f, 1.0f, 0.0f, 0.0f, "adapter skips home selected");
     check_pose(&g.players[1][8], 65.0f, 30.0f, 1.0f, 0.0f, 0.0f, "adapter skips away selected");
     check_pose(&g.players[0][9], 80.0f, 42.0f, 1.0f, 0.0f, 0.0f, "adapter skips human carrier");
@@ -219,7 +219,7 @@ static void test_adapter_ownership(const AiMlModel *model, AiMlMode mode)
     g.players[0][8].x = 12.0f; g.players[0][8].z = 12.0f;
     g.players[1][10].x = 18.0f; g.players[1][10].z = 70.0f;
     give_ball(&g, 0, 9);
-    ga_ai_update_shared(&g, DT);
+    ga_ai_update_shared(&g, NULL, DT);
     check(g.players[0][8].x != 12.0f || g.players[0][8].z != 12.0f,
           "CPU-selected home shirt still receives intent");
     check(g.players[1][10].x != 18.0f || g.players[1][10].z != 70.0f,

@@ -1939,6 +1939,14 @@ static void update_formation(GameState *game, float delta_time, const int *chase
  * goal-side marking by the backs of the defending team.  Positioning only -
  * no rule is touched; players moved here skip the formation drift. */
 static int ai_handled[2][GAME_TEAM_SIZE];
+int game_player_is_busy(const GamePlayer *p);
+int game_player_is_busy(const GamePlayer *p) { return p->action != GAME_ACT_NONE && p->action != GAME_ACT_SOLO && p->action != GAME_ACT_BOUNCE; }
+int game_ai_handled(const GameState *game, int team, int player)
+{
+    (void)game;
+    if (team < 0 || team >= 2 || player < 0 || player >= GAME_TEAM_SIZE) return 0;
+    return ai_handled[team][player];
+}
 
 static int ai_free(const GameState *game, int team, int player, const int *chasers)
 {
@@ -2527,7 +2535,7 @@ position_off_ball:
     memset(ai_handled, 0, sizeof ai_handled);
     enforce_three_v_three_cover(game, delta_time);
     if (game->ai_support && !game->restart_pending) update_support_and_marking(game, delta_time, chasers);
-    if (game->tactical_ai && !game->ai_support && !game->restart_pending) ga_ai_update_shared(game, delta_time);
+    if (game->tactical_ai && !game->ai_support && !game->restart_pending) ga_ai_update_shared(game, chasers, delta_time);
     update_formation(game, delta_time, chasers);
     shape_kickout(game, delta_time);
 }

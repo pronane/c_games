@@ -53,10 +53,13 @@ jobs:
           python3 shared/sports_core/tests/test_ball_physics_vectors.py
           python3 shared/sports_core/tests/test_ai_sport_packs.py
           python3 shared/sports_core/tests/test_ai_quota_probe.py
+          python3 shared/sports_core/tests/test_ai_quota_contracts.py
+          python3 shared/sports_core/tests/test_role_mapping.py
           python3 tests/test_ball_ab_visual.py
           python3 tests/test_handpass_mark_bounce_visual.py
           python3 tests/test_ai_spacing_footage.py
           python3 tests/test_ai_formation_packs.py
+          python3 Gaelic_Football_3d/tests/test_makefile_deps.py
           cc -std=c99 -Wall -Wextra -Ishared/sports_core \
             shared/sports_core/tests/ai_swarming_perf_tests.c shared/sports_core/ai_intent.c \
             -lm -o "$RUNNER_TEMP/ai_swarming_perf" && "$RUNNER_TEMP/ai_swarming_perf"
@@ -79,7 +82,7 @@ jobs:
           make -C Hurling_3d CC=gcc test
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
           make -C Gaelic_Football_3d CC=gcc core-tests
-          make -C Gaelic_Football_3d CC=gcc ai-match-ab ai-intent-contract-tests
+          make -C Gaelic_Football_3d CC=gcc ai-match-ab ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests
           make -C Gaelic_Football_3d CC=gcc fixed-step-tests
           make -C Gaelic_Football_3d CC=gcc difficulty-tests | tee "$TRACE_DIR/gaelic-tiers.log"
           gf=$(grep -E 'hard wins' "$TRACE_DIR/gaelic-tiers.log" | tr '\n' '~' | cut -c1-400)

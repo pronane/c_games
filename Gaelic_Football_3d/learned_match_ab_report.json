@@ -1,0 +1,14 @@
+{
+ "scenarios": "../shared/arena_motion/tests/data/mm_scenarios.amsc",
+ "model": "../shared/arena_motion/models/gait_v1.amlm",
+ "model_loaded": true,
+ "rows": 2718,
+ "queries": 545,
+ "clips": 105,
+ "agreement_db_learned": 0.6165,
+ "modes": {
+  "database": {"pose_err_rms": 4.9550, "foot_speed_mae": 1.0526, "slide_excess_mps": -0.0335, "discontinuity_rms": 1.2556, "distinct_clips": 45, "distinct_truth_clips": 21, "entropy_bits": 4.470, "cpu_us_median": 86.720},
+  "learned": {"pose_err_rms": 4.9383, "foot_speed_mae": 1.0569, "slide_excess_mps": -0.0802, "discontinuity_rms": 1.3676, "distinct_clips": 59, "distinct_truth_clips": 21, "entropy_bits": 4.697, "cpu_us_median": 834.820},
+  "hybrid": {"pose_err_rms": 4.9355, "foot_speed_mae": 1.0539, "slide_excess_mps": -0.0722, "discontinuity_rms": 1.3462, "distinct_clips": 60, "distinct_truth_clips": 21, "entropy_bits": 4.689, "cpu_us_median": 93.810}
+ }
+}
