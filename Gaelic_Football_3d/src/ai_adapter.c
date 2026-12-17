@@ -7,6 +7,13 @@
 static const AiMlModel *gaAiModel;
 static AiMlMode gaAiMode = AI_ML_MODE_RULE;
 
+/* Diagnostic-only observer; omitted from normal game builds. */
+#ifdef GA_AI_QUOTA_PROBE
+void ga_quota_observe(const AiMlModel *, AiMlMode, const AiIntentConfig *,
+                      const AiPlayerState *, int, int, const AiBallState *,
+                      const AiIntent *);
+#endif
+
 void ga_ai_matcher(const AiMlModel *model, AiMlMode mode)
 {
     gaAiModel = model;
@@ -99,6 +106,9 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
     AiIntent intents[AI_MAX_PLAYERS];
     int diag[AI_INTENT_COUNT] = {0};
     int n = 0, team, idx, assigned = 0;
+#ifdef GA_AI_QUOTA_PROBE
+    int home_count = 0;
+#endif
 
     if (!game || !game->tactical_ai) return 0;
     if (delta_time < 0 || !isfinite(delta_time)) return 0;
@@ -119,6 +129,9 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
             all[n].onField = 1;
             n++;
         }
+#ifdef GA_AI_QUOTA_PROBE
+        if (team == 0) home_count = n;
+#endif
     }
     if (n == 0) return 0;
 
@@ -128,6 +141,9 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
 
     int onField = ai_team_intents_ex(gaAiModel, gaAiMode, &cfg, all, n, &ball, intents, diag);
     if (onField <= 0) return 0;
+#ifdef GA_AI_QUOTA_PROBE
+    ga_quota_observe(gaAiModel, gaAiMode, &cfg, all, n, home_count, &ball, intents);
+#endif
 
     int flat = 0;
     for (team = 0; team < 2; ++team) {
