@@ -78,6 +78,11 @@ def audit(root: Path) -> list[str]:
                     failures.append(f"{sport}: changing {header} did not compile {obj}")
             if not any("src/main.c" in line and f"-o {binary}" in line for line in out_bin.splitlines()):
                 failures.append(f"{sport}: changing {header} did not schedule {binary}")
+        if sport == "Hurling_3d":
+            out = make(dest, "-n", "-W", "src/ai_bridge.h", "sim-lib")
+            for obj in ("build/sim/game.o", "build/sim/ai_bridge.o"):
+                if not any(" -c " in line and f"-o {obj}" in line for line in out.splitlines()):
+                    failures.append(f"{sport}: changing ai_bridge.h did not compile {obj}")
     return failures
 
 

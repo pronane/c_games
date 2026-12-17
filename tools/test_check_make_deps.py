@@ -29,6 +29,8 @@ def main():
                         if token in line:
                             changed.append(header)
                             line = line.replace(token, "")
+                    if sport == "Hurling_3d":
+                        line = line.replace("src/ai_bridge.h", "")
                 # Preserve all unrelated prerequisites and rules.
                 lines_out.append(line)
             assert set(changed) == set(check.HEADERS), (sport, changed)
@@ -36,6 +38,8 @@ def main():
         failures = check.audit(root)
         for sport in check.SPORTS:
             assert any(sport in msg and "game.o" in msg for msg in failures), failures
+        assert any("Hurling_3d" in msg and "ai_bridge.h" in msg and "game.o" in msg
+                   for msg in failures), failures
         print("check_make_deps tests passed: old mtimes and missing dependencies")
 
 
