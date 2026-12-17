@@ -6,6 +6,8 @@ on:
       - 'shared/arena_motion/**'
       - 'shared/sports_core/**'
       - 'tools/check_make_deps.py'
+      - 'tools/test_check_make_deps.py'
+      - 'Hurling_3d/Makefile'
       - 'TurboTumble64/deps/raylib-5.5/**'
       - '.github/workflows/gaelic-motion.yml'
   pull_request:
@@ -14,6 +16,8 @@ on:
       - 'shared/arena_motion/**'
       - 'shared/sports_core/**'
       - 'tools/check_make_deps.py'
+      - 'tools/test_check_make_deps.py'
+      - 'Hurling_3d/Makefile'
       - 'TurboTumble64/deps/raylib-5.5/**'
       - '.github/workflows/gaelic-motion.yml'
 jobs:
@@ -30,7 +34,9 @@ jobs:
           python3 shared/arena_motion/tests/test_budget_audit.py
           python3 shared/arena_motion/budget_audit.py
       - name: Makefile dependency regression (#969 stale shared-header objects)
-        run: python3 tools/check_make_deps.py
+        run: |
+          python3 tools/check_make_deps.py
+          python3 tools/test_check_make_deps.py
       - name: Unit tests
         run: make -C Gaelic_Football_3d test
       - name: Actual model bake, reload, actions and search-cost probe

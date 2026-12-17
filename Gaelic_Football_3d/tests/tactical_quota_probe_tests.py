@@ -10,7 +10,7 @@ MODEL = SPORT.parent / "shared/sports_core/models/tactical_outcome_v1.aai"
 OBSERVER = SPORT / "build/tactical_quota_probe"
 REFERENCE = SPORT / "build/tactical_quota_probe_ref"
 MATCH_FIELDS = ("seed", "home_score", "away_score", "free_awards",
-                "home_possession", "away_possession")
+                "home_possession", "away_possession", "rolling_state_hash")
 
 
 def run(binary, mode):
@@ -20,10 +20,16 @@ def run(binary, mode):
     return rows[0]
 
 
+def same_match(observed, reference):
+    return all(observed[k] == reference[k] for k in MATCH_FIELDS)
+
+
 def main():
     for mode in ("rule", "learned", "hybrid"):
         observed, reference = run(OBSERVER, mode), run(REFERENCE, mode)
-        assert all(observed[k] == reference[k] for k in MATCH_FIELDS), (mode, observed, reference)
+        assert same_match(observed, reference), (mode, observed, reference)
+        altered = dict(reference, rolling_state_hash="deliberately-different")
+        assert not same_match(observed, altered), "rolling hash mismatch was not detected"
         assert int(observed["calls"]) > 0 and int(reference["calls"]) == 0
         for team in ("home", "away"):
             assert int(observed[f"raw_{team}"]) - int(observed[f"final_{team}"]) == int(observed[f"demoted_{team}"])
