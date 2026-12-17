@@ -52,6 +52,22 @@ jobs:
             done || true
           fi
           exit "$status"
+      - name: Diagnose hosted compiler differences
+        if: failure()
+        run: |
+          echo "::notice title=Compiler::$(cc --version | head -n 1)"
+          if command -v gcc-12 >/dev/null; then
+            echo "::notice title=Comparison compiler::$(gcc-12 --version | head -n 1)"
+            make -C Gaelic_Football_3d clean >/dev/null
+            status=0
+            make -C Gaelic_Football_3d CC=gcc-12 ai-match-ab > "$RUNNER_TEMP/gaelic-gcc12.log" 2>&1 || status=$?
+            echo "::notice title=GCC 12 comparison::ai-match-ab exit $status (diagnostic only)"
+            grep -E 'ai_match_ab: (all ok|FAIL)|"hybrid":' "$RUNNER_TEMP/gaelic-gcc12.log" | while IFS= read -r line; do
+              printf '::notice title=GCC 12 comparison::%s\n' "$line"
+            done || true
+          else
+            echo '::notice title=GCC 12 comparison::gcc-12 is not installed'
+          fi
       - name: Actual model bake, reload, actions and search-cost probe
         run: |
           set -o pipefail

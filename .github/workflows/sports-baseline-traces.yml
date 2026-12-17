@@ -71,6 +71,9 @@ jobs:
         with:
           node-version: '22'
       - run: |
+          # Record the failed command's line without masking its exit status,
+          # including when hosted-runner log downloads are unavailable.
+          trap 'status=$?; echo "::error title=Sports trace failure::line $LINENO exited $status"' ERR
           export TRACE_DIR="$RUNNER_TEMP/sports-traces"
           echo "TRACE_DIR=$TRACE_DIR" >> "$GITHUB_ENV"
           mkdir -p "$TRACE_DIR"
