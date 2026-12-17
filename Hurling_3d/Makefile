@@ -81,12 +81,12 @@ build/sim/learned_match.o: ../shared/arena_motion/learned_match.c ../shared/aren
 build/sim/ai_bridge.o: src/ai_bridge.c src/ai_bridge.h src/game.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_intent.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/ai_bridge.c -o $@
 
-build/sim/ai_intent.o: ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent.h | build/sim
+build/sim/ai_intent.o: ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_acceptance.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/ai_intent.c -o $@
 
-build/sim/ai_intent_ml.o: ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_intent.h | build/sim
+build/sim/ai_intent_ml.o: ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_acceptance.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/ai_intent_ml.c -o $@
-build/sim/ai_acceptance.o: ../shared/sports_core/ai_acceptance.c ../shared/sports_core/ai_acceptance.h | build/sim
+build/sim/ai_acceptance.o: ../shared/sports_core/ai_acceptance.c ../shared/sports_core/ai_acceptance.h ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/ai_acceptance.c -o $@
 
 build/sim/capture_harness.o: ../shared/arena_motion/capture_harness.c $(SIM_HDRS) | build/sim
