@@ -60,12 +60,12 @@ build/sim/ai_adapter.o: src/ai_adapter.c src/ai_adapter.h ../shared/sports_core/
 build/sim/ball_presentation.o: src/ball_presentation.c src/ball_presentation.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/ball_presentation.c -o $@
 
-build/sim/ai_intent.o: ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent.h | build/sim
+build/sim/ai_intent.o: ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_acceptance.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/ai_intent.c -o $@
 
-build/sim/ai_intent_ml.o: ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_intent.h | build/sim
+build/sim/ai_intent_ml.o: ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_acceptance.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/ai_intent_ml.c -o $@
-build/sim/ai_acceptance.o: ../shared/sports_core/ai_acceptance.c ../shared/sports_core/ai_acceptance.h | build/sim
+build/sim/ai_acceptance.o: ../shared/sports_core/ai_acceptance.c ../shared/sports_core/ai_acceptance.h ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/sports_core/ai_acceptance.c -o $@
 
 build/sim/gaa_common.o: ../shared/gaa/gaa_common.c $(SIM_HDRS) | build/sim

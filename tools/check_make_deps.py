@@ -61,7 +61,9 @@ def main():
             st = os.stat(hp)
             try:
                 # make the header newer than any object, without changing content
-                os.utime(hp, ns=(st.st_atime_ns, st.st_mtime_ns + 10_000_000_000))
+                import time
+                now = time.time_ns()
+                os.utime(hp, ns=(now, now))
                 out_sim = dry_run(sd, "sim-lib")
                 out_bin = dry_run(sd, spec["binary"])
                 for obj in spec["sim-lib"]:
