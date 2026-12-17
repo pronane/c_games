@@ -1,0 +1,11 @@
+{
+  "sport": "aussie",
+  "seed_base": 3822,
+  "matches": 4,
+  "ticks_per_match": 3600,
+  "modes": {
+    "rule": {"poss": [935, 942], "goals": [2, 3], "behinds": [1, 0], "tackles": [4, 5], "turnovers_won": [3, 2]},
+    "learned": {"poss": [1106, 946], "goals": [3, 4], "behinds": [1, 0], "tackles": [7, 9], "turnovers_won": [4, 2]},
+    "hybrid": {"poss": [796, 1485], "goals": [3, 6], "behinds": [0, 1], "tackles": [8, 3], "turnovers_won": [4, 0]}
+  }
+}

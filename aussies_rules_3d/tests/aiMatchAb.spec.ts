@@ -80,7 +80,11 @@ function renderJson(stats: Record<AiMlMode, Stats>): string {
 }
 
 const goldenPath = join(__dirname, 'data/ai_match_ab.json');
-const modelBytes = new Uint8Array(readFileSync(join(__dirname, '../../shared/sports_core/models/tactical_v1.aai')));
+const outcomeMode = process.env.AI_MATCH_AB_OUTCOME === '1';
+const modelFile = outcomeMode
+  ? '../../shared/sports_core/models/tactical_outcome_v1.aai'
+  : '../../shared/sports_core/models/tactical_v1.aai';
+const modelBytes = new Uint8Array(readFileSync(join(__dirname, modelFile)));
 const model = loadAai(modelBytes);
 
 describe('ai_match_ab (Aussie leg)', () => {
@@ -96,7 +100,13 @@ describe('ai_match_ab (Aussie leg)', () => {
     if (process.env.AI_MATCH_AB_WRITE === '1') {
       writeFileSync(goldenPath, report);
     }
-    expect(existsSync(goldenPath)).toBe(true);
-    expect(report).toBe(readFileSync(goldenPath, 'utf8'));
+    if (outcomeMode) {
+      // gate evidence leg: measured report for the outcome model, no golden
+      writeFileSync(join(__dirname, 'data', 'ai_match_ab_outcome_aussie.json'), report);
+      expect(existsSync(join(__dirname, 'data', 'ai_match_ab_outcome_aussie.json'))).toBe(true);
+    } else {
+      expect(existsSync(goldenPath)).toBe(true);
+      expect(report).toBe(readFileSync(goldenPath, 'utf8'));
+    }
   }, 120_000);
 });

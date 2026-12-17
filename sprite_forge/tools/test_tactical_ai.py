@@ -57,6 +57,30 @@ def main():
     entry = inv["assets"].get("shared/sports_core/models/tactical_v1.aai")
     assert entry, "model must be registered in the runtime inventory"
     assert entry["sha256"] == hashlib.sha256(blob).hexdigest(), "inventory sha drifted"
+
+    # --- outcome-trained variant model (#831 gate candidate) ---
+    omodel_path = os.path.join(ROOT, "shared", "sports_core", "models", "tactical_outcome_v1.aai")
+    oblob = open(omodel_path, "rb").read()
+    assert len(oblob) == len(blob), "outcome model size drifted"
+    magic, ver, dims, hidden = struct.unpack("<4I", oblob[:16])
+    assert magic == 0x31494141 and ver == 1 and dims == IN_DIMS and hidden == HIDDEN, "outcome header changed"
+    prov_off = 16 + HIDDEN * IN_DIMS * 4 + HIDDEN * 4 + OUT_DIMS * HIDDEN * 4 + OUT_DIMS * 4
+    assert oblob[prov_off + 352:prov_off + 480].split(b"\0")[0].startswith(b"CLEARED:"), \
+        "outcome model must carry a cleared licence"
+    assert b"train_tactical_ai.py" in oblob[prov_off + 32:prov_off + 96], "outcome trainer provenance changed"
+    oreport_path = os.path.join(ROOT, "shared", "sports_core", "tests", "data", "tactical_outcome_report.json")
+    orep = json.load(open(oreport_path))
+    assert orep["objective"] == "outcome", "outcome report objective changed"
+    assert orep["model_sha256"] == hashlib.sha256(oblob).hexdigest(), "outcome model sha drifted from report"
+    assert orep["training_licence"].startswith("CLEARED:"), "outcome training licence must be cleared"
+    assert "collectors" in orep["training_data"], "outcome data must come from the per-sport collectors"
+    assert len(orep["datasets"]) == 3, "outcome datasets must cover all three sports"
+    for ds in orep["datasets"]:
+        assert len(ds["sha256"]) == 64 and ds["records"] > 100, "dataset provenance malformed"
+    assert "match-metrics gate" in orep["claims"], "gate claim text must be preserved"
+    oentry = inv["assets"].get("shared/sports_core/models/tactical_outcome_v1.aai")
+    assert oentry, "outcome model must be registered in the runtime inventory"
+    assert oentry["sha256"] == hashlib.sha256(oblob).hexdigest(), "outcome inventory sha drifted"
     print("tactical-ai tests passed.")
 
 
