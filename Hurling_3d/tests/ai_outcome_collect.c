@@ -27,6 +27,9 @@
 #include "ai_bridge.h"
 #include "../../shared/sports_core/ai_intent.h"
 #include "../../shared/sports_core/ai_intent_ml.h"
+#ifdef GAA_CORRECTED_ROLES
+#include "../../shared/gaa/gaa_role_map.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +49,7 @@ typedef struct {
     int tick;
 } OcRow;
 
+static int oc_use_corrected = 0;
 static OcRow rows[OC_MAX_ROWS];
 static int n_rows;
 
@@ -58,7 +62,11 @@ static void oc_features(const GameState *g, int team, int idx, int f[AAI_IN_DIMS
         AiPlayerState *p = &all[t * OC_TEAM + i];
         p->pos.x = g->players[t][i].x;
         p->pos.z = g->players[t][i].z;
+#ifdef GAA_CORRECTED_ROLES
+        p->role = oc_use_corrected ? gaa_corrected_role_hurling(i) : hurling_ai_legacy_role(i);
+#else
         p->role = hurling_ai_legacy_role(i);
+#endif
         p->stamina01 = g->players[t][i].stamina;
         p->onField = !g->players[t][i].off;
     }
@@ -106,6 +114,7 @@ int main(int argc, char **argv)
     for (argi = 1; argi < argc; ++argi) {
         if (!strcmp(argv[argi], "--write")) { write = 1; if (argi + 1 < argc) out_path = argv[++argi]; }
         else if (!strcmp(argv[argi], "--smoke")) smoke = 1;
+        else if (!strcmp(argv[argi], "--corrected")) oc_use_corrected = 1;
         else matches = atoi(argv[argi]);
     }
     if (smoke && matches > 2) matches = 2;
