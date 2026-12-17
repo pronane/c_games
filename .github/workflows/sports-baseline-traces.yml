@@ -49,6 +49,7 @@ jobs:
           # shipped 42.11 m/5 Δ18 m and 60 s passage swarming <0.5 s via committed fixtures.
           python3 shared/sports_core/tests/test_ball_physics_vectors.py
           python3 shared/sports_core/tests/test_ai_sport_packs.py
+          python3 shared/sports_core/tests/test_ai_quota_probe.py
           python3 tests/test_ball_ab_visual.py
           python3 tests/test_handpass_mark_bounce_visual.py
           python3 tests/test_ai_spacing_footage.py
