@@ -1,0 +1,64 @@
+{
+ "format": "sforge.review-shotlist",
+ "version": 1,
+ "bar": "Triple-AAA photogrammetry-quality athletes (the owner's standing visual bar): skin, hair, kits and props at close-up quality, synthetic faces only, no real player's likeness and no real club/county/crest/sponsor marks.",
+ "issue": "#830",
+ "sports": ["gaelic", "aussie", "hurling"],
+ "shots": [
+  {
+   "id": "closeup",
+   "per_sport": true,
+   "what": "Close-up of the athlete: face, skin shading, hair, kit texture and seams at in-game LOD0.",
+   "accepts": ["png", "jpg", "webp", "mp4"],
+   "acceptance": "Photogrammetry-quality detail at close-up; owner visual bar.",
+   "provenance": "library manifest entry + prompts_manifest.json for any AI-generated part"
+  },
+  {
+   "id": "broadcast",
+   "per_sport": true,
+   "what": "Broadcast camera framing: full body mid-distance in the match scene, standard broadcast lighting.",
+   "accepts": ["png", "jpg", "webp", "mp4"],
+   "acceptance": "Athlete reads as photogrammetry-quality at broadcast distance.",
+   "provenance": "capture scene + render settings recorded in the shot sidecar"
+  },
+  {
+   "id": "action",
+   "per_sport": true,
+   "what": "Action frame at match intensity: running stride, contest or strike pose, no contact artefacts.",
+   "accepts": ["png", "jpg", "webp", "mp4"],
+   "acceptance": "Believable athlete at action pose; motion and mesh hold up.",
+   "provenance": "motion sidecar / clip id in the shot sidecar"
+  },
+  {
+   "id": "identity_sheet",
+   "per_sport": true,
+   "what": "Squad identity sheet: every squad face side by side, visibly varied, all synthetic.",
+   "accepts": ["png", "jpg", "webp"],
+   "acceptance": "Varied synthetic faces; no real-player likeness; recorded provenance for every face.",
+   "provenance": "roster.json players[].face_provenance + face_notice"
+  },
+  {
+   "id": "face_grid",
+   "per_sport": true,
+   "what": "Face close-up grid: each squad face large enough to judge likeness risk.",
+   "accepts": ["png", "jpg", "webp"],
+   "acceptance": "Owner confirms no real player's face, likeness or identity is used.",
+   "provenance": "per-face face_provenance block; prompts for any AI-generated face texture"
+  },
+  {
+   "id": "performance",
+   "per_sport": true,
+   "what": "Frame-time evidence on the target graphics tier and NVIDIA Shield: frame-time log + screenshot of the scene measured.",
+   "accepts": ["json", "txt", "csv", "png"],
+   "acceptance": "Within graphics-tier budgets; Shield 30+ fps floor held.",
+   "provenance": "device + build + settings recorded in the shot sidecar"
+  }
+ ],
+ "shot_sidecar": {
+  "file": "<shot_id>.<ext> plus <shot_id>.meta.json",
+  "fields": ["captured", "device", "build", "settings", "notes", "provenance"]
+ },
+ "review_fields": ["verdict", "reviewer", "date", "notes"],
+ "verdicts": ["accept", "reject", "rework"],
+ "rule": "A shot counts as reviewed only when a human verdict is recorded. This tooling never marks a shot accepted; it prepares the packet and audits completeness."
+}
