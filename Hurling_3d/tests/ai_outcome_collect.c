@@ -24,6 +24,7 @@
  *   default run is a smoke self-check; --write emits the full dataset.
  */
 #include "game.h"
+#include "ai_bridge.h"
 #include "../../shared/sports_core/ai_intent.h"
 #include "../../shared/sports_core/ai_intent_ml.h"
 
@@ -48,15 +49,6 @@ typedef struct {
 static OcRow rows[OC_MAX_ROWS];
 static int n_rows;
 
-static AiRole oc_role(int idx)
-{
-    if (idx == 0) return AI_ROLE_KEEPER;
-    if (idx >= 1 && idx <= 4) return AI_ROLE_FORWARD;
-    if (idx >= 11) return AI_ROLE_BACK;
-    if (idx == 5 || idx == 6) return AI_ROLE_RUCK;
-    return AI_ROLE_MID;
-}
-
 static void oc_features(const GameState *g, int team, int idx, int f[AAI_IN_DIMS])
 {
     AiPlayerState all[OC_PLAYERS];
@@ -66,7 +58,7 @@ static void oc_features(const GameState *g, int team, int idx, int f[AAI_IN_DIMS
         AiPlayerState *p = &all[t * OC_TEAM + i];
         p->pos.x = g->players[t][i].x;
         p->pos.z = g->players[t][i].z;
-        p->role = oc_role(i);
+        p->role = hurling_ai_legacy_role(i);
         p->stamina01 = g->players[t][i].stamina;
         p->onField = !g->players[t][i].off;
     }
