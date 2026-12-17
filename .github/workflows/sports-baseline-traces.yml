@@ -15,6 +15,9 @@ on:
       - 'sprite_forge/motion_library_owned/**'
       - 'docs/architecture/CI_EVIDENCE_CONTRACT.md'
       - 'docs/architecture/baselines/**'
+      - 'docs/sports_core/**'
+      - 'tests/test_ball_ab_visual.py'
+      - 'tests/test_ai_spacing_footage.py'
       - '.github/workflows/sports-baseline-traces.yml'
   workflow_dispatch:
 permissions:
@@ -39,6 +42,16 @@ jobs:
           python3 shared/arena_motion/budget_audit.py
           python3 shared/sports_core/tests/audit_side_checks.py
           python3 shared/sports_core/tests/check_no_rule_leakage.py
+          # #781/#782 headless A/B + spacing gates — fail closed when the model or packs drift.
+          # These are pure C + Python, no GPU, no engine types; they assert vacuum 60.07 m/0 vs
+          # shipped 42.11 m/5 Δ18 m and 60 s passage swarming <0.5 s via committed fixtures.
+          python3 shared/sports_core/tests/test_ball_physics_vectors.py
+          python3 shared/sports_core/tests/test_ai_sport_packs.py
+          python3 tests/test_ball_ab_visual.py
+          python3 tests/test_ai_spacing_footage.py
+          cc -std=c99 -Wall -Wextra -Ishared/sports_core \
+            shared/sports_core/tests/ai_swarming_perf_tests.c shared/sports_core/ai_intent.c \
+            -lm -o "$RUNNER_TEMP/ai_swarming_perf" && "$RUNNER_TEMP/ai_swarming_perf"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
