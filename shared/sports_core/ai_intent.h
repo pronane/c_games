@@ -71,6 +71,13 @@ typedef struct AiIntentConfig {
 
 void ai_intent_config_default(AiIntentConfig *cfg);
 
+/* Data-driven params (issue #782 requirement 6, mirrors ball_physics). Format is
+ * `key = value` per line; blank lines and `#` comments ignored; unknown key is
+ * an error. Keys: contestRadiusM contestQuota spaceWeight pressureWeight
+ * roleWeight fatigueWeight. Returns number of keys applied or -1 on error; only
+ * written on success. */
+int ai_intent_params_parse(AiIntentConfig *out, const char *text);
+
 /* Score all intents for one player; returns count (AI_INTENT_COUNT) or 0 on invalid.
  * Pure math, no allocation. out[AI_INTENT_COUNT] filled with utilities and targets.
  * ball + all teammates needed for space/pressure. Deterministic ordering. */
