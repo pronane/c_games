@@ -21,10 +21,18 @@ def main():
             makefile = root / sport / "Makefile"
             text = makefile.read_text()
             lines = text.splitlines(keepends=True)
-            matches = [line for line in lines if line.startswith("SIM_HDRS += ") and
-                       all(header in line for header in check.HEADERS)]
-            assert len(matches) == 1, f"fixture missing expected dependency group: {sport}"
-            makefile.write_text(text.replace(matches[0], "", 1))
+            changed, lines_out = [], []
+            for line in lines:
+                if line.startswith(("SIM_HDRS :=", "SIM_HDRS +=")):
+                    for header in check.HEADERS:
+                        token = "../shared/sports_core/" + header
+                        if token in line:
+                            changed.append(header)
+                            line = line.replace(token, "")
+                # Preserve all unrelated prerequisites and rules.
+                lines_out.append(line)
+            assert set(changed) == set(check.HEADERS), (sport, changed)
+            makefile.write_text("".join(lines_out))
         failures = check.audit(root)
         for sport in check.SPORTS:
             assert any(sport in msg and "game.o" in msg for msg in failures), failures
