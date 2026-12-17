@@ -115,15 +115,59 @@ python3 tools/ai_pack_ab.py --gaelic shared/sports_core/params/ai_gaelic.txt --a
 # prints intent distributions: Gaelic 2 contest/3 cover/4 lead vs Aussie 3/2/5 etc
 ```
 
-### No-swarming footage (requires game build)
+### No-swarming — continuous 60 s passage (headless telemetry + game footage)
+
+**Headless continuous proof (no GPU, #782 AC):**
+
+The AC asks for "continuous full-match footage shows reduced swarming and
+purposeful shape" — the headless half is a 60 s @60 Hz passage (3600 ticks)
+where the ball sweeps -28..+28 m with a turnover at 30 s and the *same*
+squad is asked for intents every tick. Telemetry is sampled 10 Hz for charting;
+summaries are full 60 Hz.
+
+```bash
+python3 tests/test_ai_spacing_footage.py          # checks fixture + thresholds
+python3 tests/test_ai_spacing_footage.py --write   # regenerate after pack change
+jq .cases.gaelic_15.summary shared/sports_core/tests/data/ai_spacing_fixture.json
+# { meanWithin5m 0.72, maxWithin5m 2, meanNearest 7.64 m, maxContest 1/2, swarm 0.00s, shapeCover min 5 }
+jq .cases.aussie_18.summary shared/sports_core/tests/data/ai_spacing_fixture.json
+# { meanWithin5m 0.61, maxWithin5m 2, meanNearest 6.25 m, maxContest 1/3, swarm 0.00s, shapeCover min 6 }
+jq .cases.gaelic_15.telemetry[0] shared/sports_core/tests/data/ai_spacing_fixture.json
+# [tick, meanNearest, within5m, withinContestRadius, contest, shapeCover]
+```
+
+What it proves over the whole passage (not just one tick):
+
+| metric | Gaelic 15 (quota 2, 5 m) | Aussie 18 (quota 3, 7 m) | swarm baseline (no quota) | threshold |
+|---|---|---|---|---|
+| mean `playersWithin5m` | 0.72 | 0.61 | >6 | <3.5 |
+| max `playersWithin5m` | 2 | 2 | 12+ | <6 (Gaelic) / <7 (Aussie) |
+| `meanNearestNeighbour` | 7.64 m | 6.25 m | <2.0 m | >3.0 / >2.8 m |
+| max `contest` | 1/2 | 1/3 | 15/18 | ≤ quota |
+| min `shape+cover` | 5 | 6 | 0 | ≥2 |
+| max swarm streak (≥6 within 5 m) | 0.00 s | 0.00 s | >3 s | <0.50 s |
+
+Fixture `shared/sports_core/tests/data/ai_spacing_fixture.json` stores the
+sampled telemetry + summaries so a drift (new pack, scoring change) fails
+closed — an intentional change must `--write` the fixture, exactly like
+`ball_ab_visual_fixture.json`. Single-tick quota is still gated by
+`ai_swarming_perf_tests.c` (15 quota 2 <5, 18 quota 3 <6, 0.02 ms/tick).
+
+**Game footage (requires build — human side):**
 
 ```bash
 # Gaelic: seed 42, 60s attract play, count loose ticks / longest loose / disposals / marks
 make -C Gaelic_Football_3d trace SCENARIO=attract SEED=42 BALL_PARAMS=shared/sports_core/params/ball_gaelic.txt AI_PARAMS=shared/sports_core/params/ai_gaelic.txt
 # Aussie: same with ball_aussie.txt + ai_aussie.txt; compare to vacuum/old prediction baseline in BALL_PHYSICS.md S3 table
 # Captured: old ball 55% loose 8.0s longest vs shipped both 43% 3.0s — 2.5× marks
+```
 
-# Contest impulses (S4): hurling shoulder fixture still uses same solver
+The headless fixture is the gate that blocks a swarming regression in CI;
+the video is the human sign-off that the gate's numbers read as football.
+
+**Contest impulses (S4):** hurling shoulder fixture still uses same solver
+
+```bash
 make -C shared/sports_core test  # contest_impulse_tests.c
 ```
 
@@ -139,9 +183,10 @@ cc -O2 -Ishared/sports_core shared/sports_core/ai_intent.c shared/sports_core/te
 
 - [ ] `shared/sports_core/tests/test_ball_physics_vectors.py` 5 tests pass
 - [ ] `tests/test_ball_ab_visual.py` passes — vacuum 60.07 m/0 vs shipped 42.11 m/5 Δ 18 m, oval tumble/round 0, fixture matches fresh build
+- [ ] `tests/test_ai_spacing_footage.py` passes — 60 s passage meanWithin5m 0.72/0.61 max 2, meanNearest 7.64/6.25 m, swarm 0.00s, quota enforced, fixture matches
 - [ ] `gaelic_ball_ab.sh` 6×7 cells deterministic (3× SHA per cell), PNG written
 - [ ] `check_no_rule_leakage.py` passes (solver has no rule words)
-- [ ] `ai_intent_tests` 5 pass, packs parse, Gaelic vs Aussie quotas differ (2 vs 3)
+- [ ] `ai_intent_tests` 5 pass, packs parse, Gaelic vs Aussie quotas differ (2 vs 3); `ai_swarming_perf_tests` 0.02 ms/tick
 - [ ] `build/ball-ab/` + `build/ai-golden.json` artifacts uploaded (no creds/GPU for headless part)
 - [ ] Human sign-off on captured frames logged in `REVIEW_TRACKER.md` / `Hurling_3d/REVIEW_TRACKER.md` (not in CI pass/fail)
 
