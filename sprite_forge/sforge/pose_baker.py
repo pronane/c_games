@@ -20,6 +20,25 @@ from .motions import Motion, _lerp_pose
 
 # ---------------------------------------------------------------- hands
 
+# the "hands" grip holds a ball: the palms land on its SIDES, clearing the
+# surface by the shared fit clearance (sport_profiles BALL gaelic radius
+# 0.11 m + clearance 0.012 m). This is the "hand clearance within the
+# target" of the #829 AC4 offline check.
+PALM_SPLIT_M = 0.122
+
+
+def grip_targets(grip, split=PALM_SPLIT_M):
+    """(bone, xyz) -> [(hand_bone, target)]; 'hands' splits around the ball."""
+    if grip is None:
+        return []
+    bone, xyz = grip
+    xyz = np.asarray(xyz, dtype=np.float64)
+    if bone == "hands":
+        return [("hand_L", tuple(xyz + (split, 0.0, 0.0))),
+                ("hand_R", tuple(xyz - (split, 0.0, 0.0)))]
+    return [(bone, tuple(xyz))]
+
+
 def hand_point(pose, side):
     """world xyz of the named grip bone (hand_L / hand_R), palm offset."""
     st = rig.evaluate(pose)
@@ -65,22 +84,47 @@ def two_bone_reach(pose, side, target, iters=120, start_step=10.0):
 
 # ---------------------------------------------------------------- bake
 
-def bake_transition(name, keys, desc="", category="Baked"):
+def bake_transition(name, keys, desc="", category="Baked", subsample=8):
     """keys = [(t, pose, grip)] where grip is (bone_name, xyz) or None.
 
     Applies the two-bone reach for each named grip bone at each key and
-    returns (Motion, per-key reach errors).
+    returns (Motion, per-key reach errors). Between authored keys the grip
+    target interpolates and the reach re-solves at `subsample` sub-keys, so
+    the hands track the ball hold along the transition (#829 AC4: no ball
+    clipping and hand clearance within the target offline), not only at the
+    authored poses.
     """
     out_keys, errors = [], []
-    for t, pose, grip in keys:
-        p = dict(pose)
-        if grip is not None:
-            bone, xyz = grip
-            sides = ["L", "R"] if bone == "hands" else [bone.replace("hand_", "")]
-            for s in sides:
+
+    def _grip_at(g0, g1, a):
+        if g0 is None or g1 is None:
+            return None
+        b0, x0 = g0
+        b1, x1 = g1
+        if b0 != b1:
+            return None
+        x = (1.0 - a) * np.asarray(x0, dtype=np.float64) + a * np.asarray(x1, dtype=np.float64)
+        return (b0, tuple(x))
+
+    for k in range(len(keys) - 1):
+        t0, pose0, grip0 = keys[k]
+        t1, _pose1, grip1 = keys[k + 1]
+        for j in range(subsample):
+            a = j / float(subsample)
+            t = t0 + (t1 - t0) * a
+            p = _lerp_pose(pose0, keys[k + 1][1], a)
+            for bone, xyz in grip_targets(_grip_at(grip0, grip1, a)):
+                s = bone.replace("hand_", "")
                 p = two_bone_reach(p, s, xyz)
-                errors.append({"t": t, "hand": s, "error_m": round(hand_error(p, s, xyz), 4)})
-        out_keys.append((t, p))
+                errors.append({"t": round(t, 3), "hand": s, "error_m": round(hand_error(p, s, xyz), 4)})
+            out_keys.append((t, p))
+    t, pose, grip = keys[-1]
+    p = dict(pose)
+    for bone, xyz in grip_targets(grip):
+        s = bone.replace("hand_", "")
+        p = two_bone_reach(p, s, xyz)
+        errors.append({"t": t, "hand": s, "error_m": round(hand_error(p, s, xyz), 4)})
+    out_keys.append((t, p))
     return Motion(name, keys=out_keys, loop=False, desc=desc, category=category), errors
 
 
@@ -129,11 +173,57 @@ def hand_path_error(motion, grip_by_t, n=33):
     for i in range(n):
         t = i / (n - 1)
         pose, _ = motion.sample(t)
-        for bone, xyz in grip_by_t:
-            sides = ["L", "R"] if bone == "hands" else [bone.replace("hand_", "")]
-            for s in sides:
+        for grip in grip_by_t:
+            for bone, xyz in grip_targets(grip):
+                s = bone.replace("hand_", "")
                 errs.append(hand_error(pose, s, xyz))
     return {"mean_m": round(float(np.mean(errs)), 4), "max_m": round(float(np.max(errs)), 4)}
+
+
+def ball_head_clearance(motion, radius_m, n=33):
+    """#829 AC4 offline check: no ball clipping along the transition.
+
+    The ball rides the pose's ball binding (hands, on the carry->high-catch
+    reference). Report its surface clearance to the head joint over the
+    sampled path: negative min_m means the ball clips the head. Offline
+    proxy only - owner visual review still gates acceptance.
+    """
+    vals = []
+    for i in range(n):
+        t = i / (n - 1)
+        pose, _ = motion.sample(t)
+        st = rig.evaluate(pose)
+        if st.ball_pos is None:
+            continue
+        head = rig._pt(st.world, "head", (0.0, 0.06, 0.0))
+        vals.append(float(np.linalg.norm(np.asarray(st.ball_pos, dtype=np.float64)
+                                         - np.asarray(head, dtype=np.float64))
+                          - float(radius_m)))
+    return {"min_m": round(min(vals), 4), "mean_m": round(float(np.mean(vals)), 4),
+            "samples": len(vals)}
+
+
+def palm_ball_clearance(motion, radius_m, clearance_m, n=33):
+    """#829 AC4 offline check: hand clearance within the target.
+
+    The ball rides the palm midpoint (ball='hands'); each palm must stay
+    outside the ball surface by the shared fit clearance target. Reports the
+    surface gap per palm along the path (facts only - the owner's visual
+    review gates acceptance).
+    """
+    gaps = []
+    for i in range(n):
+        t = i / (n - 1)
+        pose, _ = motion.sample(t)
+        st = rig.evaluate(pose)
+        if st.ball_pos is None:
+            continue
+        for s in ("L", "R"):
+            palm = hand_point(pose, s)
+            gaps.append(float(np.linalg.norm(palm - np.asarray(st.ball_pos, dtype=np.float64))
+                              - float(radius_m)))
+    return {"target_m": round(float(clearance_m), 4),
+            "min_m": round(min(gaps), 4), "max_m": round(max(gaps), 4)}
 
 
 # ---------------------------------------------------------------- the reference transition
