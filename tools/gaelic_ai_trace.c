@@ -92,7 +92,7 @@ int main(int argc, char **argv)
     clearance_log = fopen(argv[4], "w");
     if (!chaser_log || !history_log || !clearance_log) { perror("diagnostic file"); return 1; }
     fputs("player,x,z,target_x,target_z,distance2,previous_player,previous_distance2,selected\n", chaser_log);
-    fputs("tick,player,x,z,facing_x,facing_z,movement,jump_time,action,action_time,action_released,release_dx,release_dz,release_speed,release_lift,release_curve,release_event,tackle_cooldown,yellow,black,off,sin_bin,fouls_committed,stamina,stumble_time,shielding,give_and_go_time,ai_intent,ball_team,ball_player,ball_x,ball_z,ball_height,rng,event,target_x,target_z\n", history_log);
+    fputs("tick,team,player,x,z,facing_x,facing_z,movement,jump_time,action,action_time,action_released,release_dx,release_dz,release_speed,release_lift,release_curve,release_event,tackle_cooldown,yellow,black,off,sin_bin,fouls_committed,stamina,stumble_time,shielding,give_and_go_time,ai_intent,ball_team,ball_player,ball_x,ball_z,ball_height,rng,event,target_x,target_z\n", history_log);
     fputs("tick,restart_type,event,restart_pending,team,player,cx,cz,px,pz,radius,pushed,dx,dz,distance,angle,cos_angle,sin_angle,raw_x,raw_z,unit_x,unit_z,vector_raw_x,vector_raw_z,out_x,out_z,replay_matches_actual\n", clearance_log);
 #else
     if (argc > 2) { fputs("usage: gaelic_ai_trace [snapshots.csv]\n", stderr); return 2; }
@@ -127,7 +127,6 @@ int main(int argc, char **argv)
                 game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
 #ifdef GA_AI_CHASER_PROBE
                 if (history_log && m == AI_ML_MODE_HYBRID && seed == 27579u && tick <= 1526) {
-                    static const int history_players[] = {4, 9};
                     float tx = game.ball.x, tz = game.ball.z;
                     if (game.ball_team >= 0 && game.ball_team < 2 &&
                         game.ball_player >= 0 && game.ball_player < GAME_TEAM_SIZE) {
@@ -135,24 +134,26 @@ int main(int argc, char **argv)
                         tx = carrier->x;
                         tz = carrier->z;
                     }
-                    for (size_t i = 0; i < sizeof history_players / sizeof history_players[0]; ++i) {
-                        const GamePlayer *p = &game.players[0][history_players[i]];
-                        fprintf(history_log,
-                                "%d,%d,%a,%a,%a,%a,%a,%a,%d,%a,%d,%a,%a,%a,%a,%a,%d,%a,%d,%d,%d,%a,%d,%a,%a,%d,%a,%d,%d,%d,%a,%a,%a,%" PRIu32 ",%d,%a,%a\n",
-                                tick, history_players[i], (double)p->x, (double)p->z,
-                                (double)p->facing_x, (double)p->facing_z,
-                                (double)p->movement, (double)p->jump_time, (int)p->action,
-                                (double)p->action_time, p->action_released,
-                                (double)p->release_dx, (double)p->release_dz,
-                                (double)p->release_speed, (double)p->release_lift,
-                                (double)p->release_curve, p->release_event,
-                                (double)p->tackle_cooldown, p->yellow, p->black, p->off,
-                                (double)p->sin_bin, p->fouls_committed, (double)p->stamina,
-                                (double)p->stumble_time, p->shielding,
-                                (double)p->give_and_go_time, p->ai_intent,
-                                game.ball_team, game.ball_player, (double)game.ball.x,
-                                (double)game.ball.z, (double)game.ball.height,
-                                (uint32_t)game.rng, (int)game.event, (double)tx, (double)tz);
+                    for (int team = 0; team < 2; ++team) {
+                        for (int player = 0; player < GAME_TEAM_SIZE; ++player) {
+                            const GamePlayer *p = &game.players[team][player];
+                            fprintf(history_log,
+                                    "%d,%d,%d,%a,%a,%a,%a,%a,%a,%d,%a,%d,%a,%a,%a,%a,%a,%d,%a,%d,%d,%d,%a,%d,%a,%a,%d,%a,%d,%d,%d,%a,%a,%a,%" PRIu32 ",%d,%a,%a\n",
+                                    tick, team, player, (double)p->x, (double)p->z,
+                                    (double)p->facing_x, (double)p->facing_z,
+                                    (double)p->movement, (double)p->jump_time, (int)p->action,
+                                    (double)p->action_time, p->action_released,
+                                    (double)p->release_dx, (double)p->release_dz,
+                                    (double)p->release_speed, (double)p->release_lift,
+                                    (double)p->release_curve, p->release_event,
+                                    (double)p->tackle_cooldown, p->yellow, p->black, p->off,
+                                    (double)p->sin_bin, p->fouls_committed, (double)p->stamina,
+                                    (double)p->stumble_time, p->shielding,
+                                    (double)p->give_and_go_time, p->ai_intent,
+                                    game.ball_team, game.ball_player, (double)game.ball.x,
+                                    (double)game.ball.z, (double)game.ball.height,
+                                    (uint32_t)game.rng, (int)game.event, (double)tx, (double)tz);
+                        }
                     }
                 }
 #endif

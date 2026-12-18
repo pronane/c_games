@@ -103,17 +103,22 @@ class TraceTests(unittest.TestCase):
                     writer = csv.DictWriter(out, fieldnames=HISTORY_FIELDS)
                     writer.writeheader()
                     for tick in range(1, 1527):
-                        for player in (4, 9):
-                            row = dict.fromkeys(HISTORY_FIELDS, '0')
-                            row.update(tick=str(tick), player=str(player))
-                            if changed and tick == 7 and player == 9:
-                                row['x'] = '0x1p+0'
-                            writer.writerow(row)
+                        for team in range(2):
+                            for player in range(15):
+                                row = dict.fromkeys(HISTORY_FIELDS, '0')
+                                row.update(tick=str(tick), team=str(team), player=str(player))
+                                if changed and tick == 4 and team == 1 and player == 14:
+                                    row['facing_x'] = '0x1p+0'
+                                if changed and tick == 7 and team == 0 and player == 9:
+                                    row['x'] = '0x1p+0'
+                                writer.writerow(row)
             baseline, candidate = load_history(baseline_path), load_history(candidate_path)
-            first = compare_history(baseline, candidate)
-            self.assertEqual(first['9'][0]['tick'], '7')
-            self.assertEqual(first['9'][2], ['x'])
-            self.assertNotIn('4', first)
+            first_by_player, earliest = compare_history(baseline, candidate)
+            self.assertEqual(earliest[0]['tick'], '4')
+            self.assertEqual((earliest[0]['team'], earliest[0]['player']), ('1', '14'))
+            self.assertEqual(first_by_player[('0', '9')][0]['tick'], '7')
+            self.assertEqual(first_by_player[('0', '9')][2], ['x'])
+            self.assertNotIn(('0', '4'), first_by_player)
             with candidate_path.open('a', newline='', encoding='utf-8') as out:
                 csv.writer(out).writerow(['0'] * len(HISTORY_FIELDS))
             with self.assertRaisesRegex(ValueError, 'incomplete, reordered, or duplicate'):

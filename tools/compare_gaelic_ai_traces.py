@@ -17,7 +17,7 @@ CLEARANCE_FIELDS = ('tick', 'restart_type', 'event', 'restart_pending', 'team', 
                     'angle', 'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z',
                     'vector_raw_x', 'vector_raw_z', 'out_x', 'out_z', 'replay_matches_actual')
 HISTORY_FIELDS = (
-    'tick', 'player', 'x', 'z', 'facing_x', 'facing_z', 'movement', 'jump_time',
+    'tick', 'team', 'player', 'x', 'z', 'facing_x', 'facing_z', 'movement', 'jump_time',
     'action', 'action_time', 'action_released', 'release_dx', 'release_dz',
     'release_speed', 'release_lift', 'release_curve', 'release_event',
     'tackle_cooldown', 'yellow', 'black', 'off', 'sin_bin', 'fouls_committed',
@@ -162,25 +162,30 @@ def load_history(path):
         if reader.fieldnames != list(HISTORY_FIELDS):
             raise ValueError(f'{path}: incorrect history columns')
         rows = list(reader)
-    expected = [(str(tick), str(player)) for tick in range(1, 1527) for player in (4, 9)]
-    if [(row['tick'], row['player']) for row in rows] != expected:
-        raise ValueError(f'{path}: incomplete, reordered, or duplicate player history rows')
+    expected = [(str(tick), str(team), str(player))
+                for tick in range(1, 1527) for team in range(2) for player in range(15)]
+    if [(row['tick'], row['team'], row['player']) for row in rows] != expected:
+        raise ValueError(f'{path}: incomplete, reordered, or duplicate all-player history rows')
     return rows
 
 
 def compare_history(reference, candidate):
     if len(reference) != len(candidate):
         raise ValueError('history lengths differ')
-    first = {}
+    first_by_player = {}
+    earliest = None
     for left, right in zip(reference, candidate):
-        key = (left['tick'], left['player'])
-        if key != (right['tick'], right['player']):
+        key = (left['tick'], left['team'], left['player'])
+        if key != (right['tick'], right['team'], right['player']):
             raise ValueError('history keys differ')
-        player = left['player']
-        differing = [field for field in HISTORY_FIELDS[2:] if left[field] != right[field]]
-        if differing and player not in first:
-            first[player] = (left, right, differing)
-    return first
+        player = (left['team'], left['player'])
+        differing = [field for field in HISTORY_FIELDS[3:] if left[field] != right[field]]
+        if differing:
+            if earliest is None:
+                earliest = (left, right, differing)
+            if player not in first_by_player:
+                first_by_player[player] = (left, right, differing)
+    return first_by_player, earliest
 
 
 def main():
@@ -235,18 +240,24 @@ def main():
         print('::notice title=In-loop chaser diagnostic::hybrid seed 27579 tick 1526 team 0; '
               f'winners 24.04={baseline[1]} latest={latest[1]}; ' + ' | '.join(details))
     if history:
-        first = compare_history(*history)
+        first_by_player, earliest = compare_history(*history)
+        if earliest is None:
+            earliest_detail = 'no logged player or shared ball/RNG/event field difference through tick 1526'
+        else:
+            left, right, differing = earliest
+            fields = ', '.join(f'{field}={left[field]}/{right[field]}' for field in differing)
+            earliest_detail = (f"tick {left['tick']} team {left['team']} player {left['player']}: {fields}")
         details = []
-        for player in ('4', '9'):
-            pair = first.get(player)
+        for team, player in (('0', '4'), ('0', '9')):
+            pair = first_by_player.get((team, player))
             if pair is None:
-                details.append(f'player {player}: no raw field difference through tick 1526')
+                details.append(f'team {team} player {player}: no raw field difference through tick 1526')
                 continue
             left, right, differing = pair
             fields = ', '.join(f'{field}={left[field]}/{right[field]}' for field in differing)
-            details.append(f"player {player} first at tick {left['tick']}: {fields}")
-        print('::notice title=First recorded raw-state difference::hybrid seed 27579, '
-              'post-tick snapshots of team 0 players 4 and 9; ' + ' | '.join(details))
+            details.append(f"team {team} player {player} first at tick {left['tick']}: {fields}")
+        print('::notice title=Earliest recorded player-history difference::hybrid seed 27579; '
+              f'first across all 30 player records: {earliest_detail}; ' + ' | '.join(details))
     if clearance:
         baseline, latest = clearance
         summaries = []
@@ -264,7 +275,7 @@ def main():
             summaries.append(f'clear call {index}: {values}')
         print('::notice title=Restart clearance input/output::hybrid seed 27579 tick 1483 team 0 player 9; '
               + ' | '.join(summaries))
-    print('Diagnostic comparison only: fixed snapshots and focused history are not a global earliest-state gate; hashes omit state and can collide; no quality or approval claim.')
+    print('Diagnostic only: post-tick history covers all 30 player records plus shared ball/RNG/event fields, not every GameState field; hashes omit state and can collide; no quality or approval claim.')
 
 
 if __name__ == '__main__':
