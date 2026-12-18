@@ -15,7 +15,7 @@ CHASER_FIELDS = ('player', 'x', 'z', 'target_x', 'target_z', 'distance2',
 CLEARANCE_FIELDS = ('tick', 'restart_type', 'event', 'restart_pending', 'team', 'player',
                     'cx', 'cz', 'px', 'pz', 'radius', 'pushed', 'dx', 'dz', 'distance',
                     'angle', 'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z',
-                    'vector_x', 'vector_z', 'out_x', 'out_z', 'replay_matches_actual')
+                    'vector_raw_x', 'vector_raw_z', 'out_x', 'out_z', 'replay_matches_actual')
 HISTORY_FIELDS = (
     'tick', 'player', 'x', 'z', 'facing_x', 'facing_z', 'movement', 'jump_time',
     'action', 'action_time', 'action_released', 'release_dx', 'release_dz',
@@ -115,7 +115,7 @@ def load_clearance(path):
         raise ValueError(f'{path}: missing, duplicate, unexpected, or unreproduced targeted clearance call')
     for field in ('cx', 'cz', 'px', 'pz', 'radius', 'dx', 'dz', 'distance', 'angle',
                   'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z',
-                  'vector_x', 'vector_z', 'out_x', 'out_z'):
+                  'vector_raw_x', 'vector_raw_z', 'out_x', 'out_z'):
         try:
             value = float.fromhex(rows[0][field])
         except ValueError as error:
@@ -228,8 +228,8 @@ def main():
                 continue
             fields = ('restart_type', 'event', 'restart_pending', 'cx', 'cz', 'px', 'pz',
                       'radius', 'pushed', 'dx', 'dz', 'distance', 'angle', 'cos_angle',
-                      'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z', 'vector_x',
-                      'vector_z', 'out_x', 'out_z', 'replay_matches_actual')
+                      'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z', 'vector_raw_x',
+                      'vector_raw_z', 'out_x', 'out_z', 'replay_matches_actual')
             values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
             summaries.append(f'clear call {index}: {values}')
         print('::notice title=Restart clearance input/output::hybrid seed 27579 tick 1483 team 0 player 9; '
