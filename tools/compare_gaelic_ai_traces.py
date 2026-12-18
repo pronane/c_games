@@ -8,7 +8,7 @@ FIELDS = ('mode', 'seed', 'tick', 'hash', 'ball_team', 'ball_player',
           'ball_x', 'ball_z', 'ball_height', 'rng', 'event', 'players')
 SNAPSHOT_FIELDS = ('mode', 'seed', 'tick', 'team', 'player', 'hash', 'x', 'z',
                    'facing_x', 'facing_z', 'stamina', 'action', 'action_time', 'off',
-                   'movement', 'stumble_time', 'ai_intent')
+                   'movement', 'stumble_time', 'ai_intent', 'carrier_x', 'carrier_z', 'carrier_dist2')
 SNAPSHOT_KEYS = (
     ('rule', '11741', '979', '1', '10'),
     ('learned', '3822', '2431', '1', '13'), ('learned', '19660', '807', '0', '2'),
@@ -91,7 +91,8 @@ def main():
     for a, b in snapshot_pairs:
         differing = [f'{field}={a[field]}/{b[field]}' for field in SNAPSHOT_FIELDS[6:] if a[field] != b[field]]
         label = f"seed {a['seed']} tick {a['tick']} player {a['team']}:{a['player']}"
-        by_mode[a['mode']].append(label + ': ' + (', '.join(differing) if differing else 'no raw player-field differences'))
+        distances = f"carrier_dist2={a['carrier_dist2']}/{b['carrier_dist2']}"
+        by_mode[a['mode']].append(label + ': ' + (', '.join(differing) if differing else 'no raw field differences') + '; ' + distances)
     for mode, results in by_mode.items():
         if results:
             print(f'::notice title=AI snapshots {mode}::' + ' | '.join(results))

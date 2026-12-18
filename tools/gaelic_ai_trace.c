@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     if (argc == 2) {
         details = fopen(argv[1], "w");
         if (!details) { perror("snapshot file"); return 1; }
-        fputs("mode,seed,tick,team,player,hash,x,z,facing_x,facing_z,stamina,action,action_time,off,movement,stumble_time,ai_intent\n", details);
+        fputs("mode,seed,tick,team,player,hash,x,z,facing_x,facing_z,stamina,action,action_time,off,movement,stumble_time,ai_intent,carrier_x,carrier_z,carrier_dist2\n", details);
     }
     if (!ai_ml_load("../shared/sports_core/models/tactical_v1.aai", &model)) {
         fputs("model load failed\n", stderr);
@@ -53,11 +53,20 @@ int main(int argc, char **argv)
                         const Snapshot *target = &snapshots[s];
                         if (target->mode == m && target->seed == seed && target->tick == tick) {
                             const GamePlayer *p = &game.players[target->team][target->player];
-                            fprintf(details, "%s,%u,%d,%d,%d,%08" PRIx32 ",%a,%a,%a,%a,%a,%d,%a,%d,%a,%a,%d\n",
+                            float cx = game.ball.x, cz = game.ball.z;
+                            if (game.ball_team >= 0 && game.ball_team < 2 &&
+                                game.ball_player >= 0 && game.ball_player < GAME_TEAM_SIZE) {
+                                const GamePlayer *carrier = &game.players[game.ball_team][game.ball_player];
+                                cx = carrier->x;
+                                cz = carrier->z;
+                            }
+                            float dx = p->x - cx, dz = p->z - cz;
+                            fprintf(details, "%s,%u,%d,%d,%d,%08" PRIx32 ",%a,%a,%a,%a,%a,%d,%a,%d,%a,%a,%d,%a,%a,%a\n",
                                     names[m], seed, tick, target->team, target->player, game_state_hash(&game),
                                     (double)p->x, (double)p->z, (double)p->facing_x, (double)p->facing_z,
                                     (double)p->stamina, (int)p->action, (double)p->action_time, p->off,
-                                    (double)p->movement, (double)p->stumble_time, p->ai_intent);
+                                    (double)p->movement, (double)p->stumble_time, p->ai_intent,
+                                    (double)cx, (double)cz, (double)(dx * dx + dz * dz));
                         }
                     }
                 }
