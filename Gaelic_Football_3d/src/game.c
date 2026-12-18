@@ -996,9 +996,8 @@ static void clear_radius(GameState *game, int kicker_team, int kicker,
             nz = pz;
             pushed = gaa_clearance_push(profile, cx, cz, px, pz, radius, &nx, &nz);
 #ifdef GA_AI_CHASER_PROBE
-            if (team == 0 && player == 9)
-                ga_ai_clearance_observe(game, team, player, cx, cz, px, pz,
-                                        radius, pushed, nx, nz);
+            ga_ai_clearance_observe(game, team, player, cx, cz, px, pz,
+                                    radius, pushed, nx, nz);
 #endif
             if (pushed) {
                 member->x = nx;
