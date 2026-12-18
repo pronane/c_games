@@ -1,0 +1,65 @@
+name: Gaelic AI runner diagnostic
+on:
+  pull_request:
+    paths:
+      - 'tools/gaelic_ai_trace.c'
+      - 'tools/compare_gaelic_ai_traces.py'
+      - 'tools/test_compare_gaelic_ai_traces.py'
+      - '.github/workflows/gaelic-ai-runner-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    name: Trace (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record environment and run pinned report
+        run: |
+          echo "::notice title=Runner environment::$(grep '^PRETTY_NAME=' /etc/os-release); $(cc --version | head -n1); $(ldd --version | head -n1)"
+          make -C Gaelic_Football_3d sim-lib
+          if make -C Gaelic_Football_3d ai-match-ab > "$RUNNER_TEMP/match.log" 2>&1; then
+            echo '::notice title=Pinned AI report::matches golden'
+          elif grep -q 'ai_match_ab: FAIL report differs from pinned golden' "$RUNNER_TEMP/match.log"; then
+            echo '::notice title=Pinned AI report::differs from golden (diagnostic only; existing gate remains unchanged)'
+          else
+            cat "$RUNNER_TEMP/match.log"
+            exit 1
+          fi
+      - name: Generate observational trace
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src \
+            -Ishared/gaa -Ishared/sports_core -Ishared/arena_motion -Ishared/netplay/c \
+            tools/gaelic_ai_trace.c Gaelic_Football_3d/build/libgaelic_sim.a -lm -o "$RUNNER_TEMP/gaelic-ai-trace"
+          (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-trace" "$RUNNER_TEMP/snapshots.csv" > "$RUNNER_TEMP/trace.csv")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaelic-ai-trace-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/trace.csv
+            ${{ runner.temp }}/snapshots.csv
+          if-no-files-found: error
+          retention-days: 7
+  compare:
+    name: Compare runner traces (diagnostic)
+    needs: trace
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gaelic-ai-trace-ubuntu-24.04
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: gaelic-ai-trace-ubuntu-latest
+          path: candidate
+      - name: Validate comparer and report first hash differences
+        run: |
+          python3 tools/test_compare_gaelic_ai_traces.py
+          python3 tools/compare_gaelic_ai_traces.py baseline/trace.csv candidate/trace.csv baseline/snapshots.csv candidate/snapshots.csv
