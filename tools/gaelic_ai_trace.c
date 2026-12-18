@@ -45,7 +45,8 @@ void ga_ai_clearance_observe(const GameState *game, int team, int player,
     float unit_x, unit_z, vector_raw_x, vector_raw_z;
     int replay_matches_actual;
     if (!clearance_log || probe_mode != AI_ML_MODE_HYBRID || probe_seed != 27579u ||
-        probe_tick != 1483 || team != 0 || player != 9) return;
+        !((probe_tick == 900 && team == 0 && player == 2) ||
+          (probe_tick == 1483 && team == 0 && player == 9))) return;
     /* Re-evaluate the exact float expression from gaa_clearance_push so the
      * cross-runner trace can localize which math intermediate first diverges. */
     dx = px - cx;

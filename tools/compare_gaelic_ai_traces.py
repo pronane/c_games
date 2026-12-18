@@ -143,18 +143,28 @@ def load_clearance(path):
         if reader.fieldnames != list(CLEARANCE_FIELDS):
             raise ValueError(f'{path}: incorrect clearance columns')
         rows = list(reader)
-    if len(rows) != 1 or (rows[0]['tick'], rows[0]['team'], rows[0]['player'],
-                           rows[0]['pushed'], rows[0]['replay_matches_actual']) != ('1483', '0', '9', '1', '1'):
-        raise ValueError(f'{path}: missing, duplicate, unexpected, or unreproduced targeted clearance call')
-    for field in ('cx', 'cz', 'px', 'pz', 'radius', 'dx', 'dz', 'distance', 'angle',
-                  'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z',
-                  'vector_raw_x', 'vector_raw_z', 'out_x', 'out_z'):
-        try:
-            value = float.fromhex(rows[0][field])
-        except ValueError as error:
-            raise ValueError(f'{path}: invalid hexadecimal clearance value in {field}') from error
-        if not math.isfinite(value):
-            raise ValueError(f'{path}: non-finite clearance value in {field}')
+    p9 = [row for row in rows if (row['tick'], row['team'], row['player']) == ('1483', '0', '9')]
+    if len(p9) != 1 or (p9[0]['pushed'], p9[0]['replay_matches_actual']) != ('1', '1'):
+        raise ValueError(f'{path}: missing, duplicate, or unreproduced tick-1483 clearance for player 0:9')
+    allowed = {('900', '0', '2'), ('1483', '0', '9')}
+    keys = [(row['tick'], row['team'], row['player']) for row in rows]
+    if any(key not in allowed for key in keys):
+        raise ValueError(f'{path}: unexpected targeted clearance call')
+    if len(keys) != len(set(keys)):
+        raise ValueError(f'{path}: duplicate targeted clearance call')
+    if any(row['pushed'] not in ('0', '1') or row['replay_matches_actual'] not in ('0', '1')
+           for row in rows):
+        raise ValueError(f'{path}: invalid clearance flags')
+    for row in rows:
+        for field in ('cx', 'cz', 'px', 'pz', 'radius', 'dx', 'dz', 'distance', 'angle',
+                      'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z',
+                      'vector_raw_x', 'vector_raw_z', 'out_x', 'out_z'):
+            try:
+                value = float.fromhex(row[field])
+            except ValueError as error:
+                raise ValueError(f'{path}: invalid hexadecimal clearance value in {field}') from error
+            if not math.isfinite(value):
+                raise ValueError(f'{path}: non-finite clearance value in {field}')
     return rows
 
 
@@ -264,19 +274,27 @@ def main():
     if clearance:
         baseline, latest = clearance
         summaries = []
-        for index in range(max(len(baseline), len(latest))):
-            left = baseline[index] if index < len(baseline) else None
-            right = latest[index] if index < len(latest) else None
-            if left is None or right is None:
-                summaries.append(f'clear call {index}: 24.04 present={left is not None}, latest present={right is not None}')
+        targets = ((('900', '0', '2'), 'tick 900 team 0 player 2'),
+                   (('1483', '0', '9'), 'tick 1483 team 0 player 9'))
+        fields = ('restart_type', 'event', 'restart_pending', 'cx', 'cz', 'px', 'pz',
+                  'radius', 'pushed', 'dx', 'dz', 'distance', 'angle', 'cos_angle',
+                  'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z', 'vector_raw_x',
+                  'vector_raw_z', 'out_x', 'out_z', 'replay_matches_actual')
+        for key, label in targets:
+            left_rows = [row for row in baseline if (row['tick'], row['team'], row['player']) == key]
+            right_rows = [row for row in latest if (row['tick'], row['team'], row['player']) == key]
+            if not left_rows and not right_rows:
+                summaries.append(f'{label}: no clearance call on either runner')
                 continue
-            fields = ('restart_type', 'event', 'restart_pending', 'cx', 'cz', 'px', 'pz',
-                      'radius', 'pushed', 'dx', 'dz', 'distance', 'angle', 'cos_angle',
-                      'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z', 'vector_raw_x',
-                      'vector_raw_z', 'out_x', 'out_z', 'replay_matches_actual')
-            values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
-            summaries.append(f'clear call {index}: {values}')
-        print('::notice title=Restart clearance input/output::hybrid seed 27579 tick 1483 team 0 player 9; '
+            for index in range(max(len(left_rows), len(right_rows))):
+                left = left_rows[index] if index < len(left_rows) else None
+                right = right_rows[index] if index < len(right_rows) else None
+                if left is None or right is None:
+                    summaries.append(f'{label} call {index}: 24.04 present={left is not None}, latest present={right is not None}')
+                    continue
+                values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
+                summaries.append(f'{label} call {index}: {values}')
+        print('::notice title=Restart clearance arithmetic probes::hybrid seed 27579; '
               + ' | '.join(summaries))
     print('Diagnostic only: post-tick history covers all 30 player records plus shared ball/RNG/event fields, not every GameState field; hashes omit state and can collide; no quality or approval claim.')
 

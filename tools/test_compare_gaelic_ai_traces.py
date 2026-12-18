@@ -73,6 +73,12 @@ class TraceTests(unittest.TestCase):
             with path.open('a', newline='', encoding='utf-8') as out:
                 writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
                 row = dict.fromkeys(CLEARANCE_FIELDS, '0')
+                row.update(tick='900', team='0', player='2')
+                writer.writerow(row)
+            self.assertEqual(len(load_clearance(path)), 2)
+            with path.open('a', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
+                row = dict.fromkeys(CLEARANCE_FIELDS, '0')
                 row.update(tick='1483', team='0', player='8')
                 writer.writerow(row)
             with self.assertRaisesRegex(ValueError, 'unexpected'):
