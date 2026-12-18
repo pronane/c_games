@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "sprite_forge"))
 from sforge import motion_sidecar
 
 FIXTURE_DIR = ROOT / "tests/fixtures/sidecar_conformance"
-POSITIVE = ["gaelic_minimal.motion.json","hurling_minimal.motion.json","aussie_minimal.motion.json","unknown_optional.json"]
+POSITIVE = ["gaelic_minimal.motion.json","hurling_minimal.motion.json","aussie_minimal.motion.json","unknown_optional.json","locomotion.motion.json"]
 
 # Authoritative simulation constants (Gaelic_Football_3d/src/main.c + shared/gaa)
 AUTH = {

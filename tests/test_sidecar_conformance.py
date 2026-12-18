@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(ROOT, "sprite_forge"))
 from sforge import motion_sidecar
 
 FIXTURE_DIR = os.path.join(ROOT, "tests/fixtures/sidecar_conformance")
-POSITIVE = ["gaelic_minimal.motion.json", "hurling_minimal.motion.json", "aussie_minimal.motion.json", "unknown_optional.json"]
+POSITIVE = ["gaelic_minimal.motion.json", "hurling_minimal.motion.json", "aussie_minimal.motion.json", "unknown_optional.json", "locomotion.motion.json"]
 # Negatives: each maps to expected validate error substring
 NEGATIVES = {
     "bad_version.json": "schema must be sforge.motion_sidecar/1",
@@ -47,7 +47,11 @@ def main():
         check(0.012 - TOLS["clearance_m"] <= d["ball"]["clearance_m"] <= 0.06 + TOLS["clearance_m"], f"{name} clearance in range")
         for act, e in d["actions"].items():
             cm = d["clips"][e["clip"]]
-            check(0 <= e["contact_frame"] < cm["frames"], f"{name} {act} contact_frame in range {e['contact_frame']}<{cm['frames']}")
+            if e["contact"] == "none":
+                # explicit missing-contact: schema says frame is exactly -1
+                check(e["contact_frame"] == -1, f"{name} {act} missing-contact frame is -1")
+            else:
+                check(0 <= e["contact_frame"] < cm["frames"], f"{name} {act} contact_frame in range {e['contact_frame']}<{cm['frames']}")
             # playback-rate sanity: rate >0, start<end
             check(e["rate"] > 0 and e["start_s"] < e["end_s"], f"{name} {act} playback window sane")
             # contact_time_s within clip duration ± tol

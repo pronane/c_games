@@ -489,8 +489,16 @@ def validate(payload):
             continue
         cm = payload["clips"][clip]
         for k in ("contact_frame",):
-            if k in e and not (0 <= int(e[k]) < int(cm["frames"])):
-                errors.append("action %s contact_frame out of range" % act)
+            if k in e:
+                f = int(e[k])
+                # schema: contact_frame is -1 exactly when the action has no
+                # contact event ("contact": "none"); otherwise it must land
+                # inside the clip.
+                if e.get("contact") == "none":
+                    if f != -1:
+                        errors.append("action %s contact_frame out of range" % act)
+                elif not (0 <= f < int(cm["frames"])):
+                    errors.append("action %s contact_frame out of range" % act)
     for name, cm in payload["clips"].items():
         for f, phases in cm.get("foot_contacts", {}).items():
             for a, b2 in phases:
