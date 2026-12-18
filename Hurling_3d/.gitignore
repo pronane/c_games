@@ -1,0 +1,7 @@
+# Local test executables; historical tracked binaries are unaffected.
+/*_tests
+/*_tests.exe
+/ai_match_ab
+/ai_match_ab.exe
+/ai_outcome_collect
+/ai_outcome_collect.exe

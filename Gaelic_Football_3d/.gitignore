@@ -4,3 +4,19 @@ motion_headless
 
 /team_spacing_probe
 /team_spacing_probe.exe
+
+# Local AI test executables and reports; pinned fixtures live under tests/data.
+/ai_intent_ml_ab
+/ai_intent_ml_ab.exe
+/ai_intent_ml_ab_O0
+/ai_intent_ml_ab_O0.exe
+/ai_match_ab
+/ai_match_ab.exe
+/ai_outcome_collect
+/ai_outcome_collect.exe
+/learned_match_ab
+/learned_match_ab.exe
+/learned_match_ab_report.json
+/ai_ab_report*.json
+/aiml_o0.txt
+/aiml_o2.txt
