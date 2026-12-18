@@ -3,8 +3,9 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
-from compare_gaelic_ai_traces import (CHASER_FIELDS, FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS,
-                                      compare, load, load_chasers, load_snapshots)
+from compare_gaelic_ai_traces import (CHASER_FIELDS, FIELDS, HISTORY_FIELDS, SNAPSHOT_FIELDS,
+                                      SNAPSHOT_KEYS, compare, compare_history, load,
+                                      load_chasers, load_history, load_snapshots)
 
 
 class TraceTests(unittest.TestCase):
@@ -50,6 +51,31 @@ class TraceTests(unittest.TestCase):
             path.write_text(text)
             with self.assertRaisesRegex(ValueError, 'inconsistent'):
                 load_chasers(path)
+
+    def test_history_validation_finds_first_raw_state_difference(self):
+        with tempfile.TemporaryDirectory() as temp:
+            baseline_path = Path(temp) / 'baseline-history.csv'
+            candidate_path = Path(temp) / 'candidate-history.csv'
+            for path, changed in ((baseline_path, False), (candidate_path, True)):
+                with path.open('w', newline='', encoding='utf-8') as out:
+                    writer = csv.DictWriter(out, fieldnames=HISTORY_FIELDS)
+                    writer.writeheader()
+                    for tick in range(1, 1527):
+                        for player in (4, 9):
+                            row = dict.fromkeys(HISTORY_FIELDS, '0')
+                            row.update(tick=str(tick), player=str(player))
+                            if changed and tick == 7 and player == 9:
+                                row['x'] = '0x1p+0'
+                            writer.writerow(row)
+            baseline, candidate = load_history(baseline_path), load_history(candidate_path)
+            first = compare_history(baseline, candidate)
+            self.assertEqual(first['9'][0]['tick'], '7')
+            self.assertEqual(first['9'][2], ['x'])
+            self.assertNotIn('4', first)
+            with candidate_path.open('a', newline='', encoding='utf-8') as out:
+                csv.writer(out).writerow(['0'] * len(HISTORY_FIELDS))
+            with self.assertRaisesRegex(ValueError, 'incomplete, reordered, or duplicate'):
+                load_history(candidate_path)
 
     def test_snapshot_validation(self):
         trace = [dict(zip(('mode', 'seed', 'tick'), key[:3]), hash='abcd') for key in SNAPSHOT_KEYS]

@@ -11,6 +11,15 @@ SNAPSHOT_FIELDS = ('mode', 'seed', 'tick', 'team', 'player', 'hash', 'x', 'z',
                    'movement', 'stumble_time', 'ai_intent', 'carrier_x', 'carrier_z', 'carrier_dist2')
 CHASER_FIELDS = ('player', 'x', 'z', 'target_x', 'target_z', 'distance2',
                  'previous_player', 'previous_distance2', 'selected')
+HISTORY_FIELDS = (
+    'tick', 'player', 'x', 'z', 'facing_x', 'facing_z', 'movement', 'jump_time',
+    'action', 'action_time', 'action_released', 'release_dx', 'release_dz',
+    'release_speed', 'release_lift', 'release_curve', 'release_event',
+    'tackle_cooldown', 'yellow', 'black', 'off', 'sin_bin', 'fouls_committed',
+    'stamina', 'stumble_time', 'shielding', 'give_and_go_time', 'ai_intent',
+    'ball_team', 'ball_player', 'ball_x', 'ball_z', 'ball_height', 'rng', 'event',
+    'target_x', 'target_z',
+)
 SNAPSHOT_KEYS = (
     ('rule', '11741', '979', '1', '10'),
     ('learned', '3822', '2431', '1', '13'), ('learned', '19660', '807', '0', '2'),
@@ -90,15 +99,43 @@ def load_chasers(path):
     return rows, previous
 
 
+def load_history(path):
+    with Path(path).open(newline='', encoding='utf-8') as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != list(HISTORY_FIELDS):
+            raise ValueError(f'{path}: incorrect history columns')
+        rows = list(reader)
+    expected = [(str(tick), str(player)) for tick in range(1, 1527) for player in (4, 9)]
+    if [(row['tick'], row['player']) for row in rows] != expected:
+        raise ValueError(f'{path}: incomplete, reordered, or duplicate player history rows')
+    return rows
+
+
+def compare_history(reference, candidate):
+    if len(reference) != len(candidate):
+        raise ValueError('history lengths differ')
+    first = {}
+    for left, right in zip(reference, candidate):
+        key = (left['tick'], left['player'])
+        if key != (right['tick'], right['player']):
+            raise ValueError('history keys differ')
+        player = left['player']
+        differing = [field for field in HISTORY_FIELDS[2:] if left[field] != right[field]]
+        if differing and player not in first:
+            first[player] = (left, right, differing)
+    return first
+
+
 def main():
-    if len(sys.argv) not in (3, 5, 7):
-        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv]]')
+    if len(sys.argv) not in (3, 5, 7, 9):
+        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv [baseline-history.csv candidate-history.csv]]]')
     try:
         baseline, candidate = load(sys.argv[1]), load(sys.argv[2])
         first = compare(baseline, candidate)
         snapshot_pairs = (zip(load_snapshots(sys.argv[3], baseline), load_snapshots(sys.argv[4], candidate))
                           if len(sys.argv) >= 5 else ())
-        chasers = (load_chasers(sys.argv[5]), load_chasers(sys.argv[6])) if len(sys.argv) == 7 else None
+        chasers = (load_chasers(sys.argv[5]), load_chasers(sys.argv[6])) if len(sys.argv) >= 7 else None
+        history = (load_history(sys.argv[7]), load_history(sys.argv[8])) if len(sys.argv) == 9 else None
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
     for mode in ('rule', 'learned', 'hybrid'):
@@ -140,7 +177,20 @@ def main():
             details.append(f'player {player} 24.04/latest {values}')
         print('::notice title=In-loop chaser diagnostic::hybrid seed 27579 tick 1526 team 0; '
               f'winners 24.04={baseline[1]} latest={latest[1]}; ' + ' | '.join(details))
-    print('Diagnostic comparison only: snapshots target previously observed ticks, hashes omit state and can collide; no quality or approval claim.')
+    if history:
+        first = compare_history(*history)
+        details = []
+        for player in ('4', '9'):
+            pair = first.get(player)
+            if pair is None:
+                details.append(f'player {player}: no raw field difference through tick 1526')
+                continue
+            left, right, differing = pair
+            fields = ', '.join(f'{field}={left[field]}/{right[field]}' for field in differing)
+            details.append(f"player {player} first at tick {left['tick']}: {fields}")
+        print('::notice title=First recorded raw-state difference::hybrid seed 27579, '
+              'post-tick snapshots of team 0 players 4 and 9; ' + ' | '.join(details))
+    print('Diagnostic comparison only: fixed snapshots and focused history are not a global earliest-state gate; hashes omit state and can collide; no quality or approval claim.')
 
 
 if __name__ == '__main__':
