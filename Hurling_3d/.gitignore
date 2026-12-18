@@ -1,0 +1,11 @@
+# Generated test executables and probes (Makefile targets; rebuilt by make, never commit)
+*_tests
+*_tests.exe
+/motion_headless
+/motion_headless.exe
+/presentation_cost
+/presentation_cost.exe
+/ai_match_ab
+/ai_match_ab.exe
+/ai_outcome_collect
+/ai_outcome_collect.exe
