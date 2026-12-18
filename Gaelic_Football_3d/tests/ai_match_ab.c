@@ -138,7 +138,7 @@ int main(int argc, char **argv)
     }
 
     if (write_golden) {
-        FILE *f = fopen(out_path, "w");
+        FILE *f = fopen(out_path, "wb"); /* #827 byte-exact on every platform */
         if (!f) return 3;
         fputs(report, f);
         fclose(f);

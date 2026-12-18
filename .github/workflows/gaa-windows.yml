@@ -100,7 +100,7 @@ jobs:
           cat test.log
           if [ $RC -ne 0 ]; then
             (cd "$G" && ./ai_match_ab --write ab_current.json >/dev/null 2>&1 || true
-             diff -u tests/data/ai_match_ab.json ab_current.json | head -24 | while IFS= read -r l; do echo "::error::${l:0:220}"; done)
+             diff -u <(tr -d '\r' < tests/data/ai_match_ab.json) <(tr -d '\r' < ab_current.json) | head -24 | while IFS= read -r l; do echo "::error::${l:0:220}"; done)
             grep -A40 "FAIL report differs" test.log | head -40 | while IFS= read -r l; do echo "::error::${l:0:220}"; done; grep -B2 -A6 -E "FAIL|Assertion|Error [0-9]" test.log | tail -24 | while IFS= read -r l; do echo "::error::${l:0:220}"; done
             exit $RC
           fi
