@@ -1,5 +1,6 @@
 #include "motion_bridge.h"
 #include <stddef.h>
+#include <string.h>
 
 static const ALMModel *hLearned;
 static AMMatchMode hMode = AM_MATCH_DATABASE;
@@ -47,14 +48,30 @@ static const HurlingClipMeta *find_meta(int action)
     return &HURLING_CLIPS[0];
 }
 
-void hurling_motion_init(HurlingMotionBridge *bridge)
+/* #920 runtime copy of the clip metadata: seeded from HURLING_CLIPS, then
+ * overridden by validated sidecar values through hurling_motion_apply_meta. */
+static HurlingClipMeta runtimeClips[sizeof(HURLING_CLIPS) / sizeof(HURLING_CLIPS[0])];
+static int runtimeSeeded = 0;
+
+static const HurlingClipMeta *meta_row(int action)
 {
     size_t i;
-    if (!bridge) return;
+    if (runtimeSeeded) {
+        for (i = 0; i < sizeof runtimeClips / sizeof runtimeClips[0]; i++) {
+            if (runtimeClips[i].action == action) return &runtimeClips[i];
+        }
+        return &runtimeClips[0];
+    }
+    return find_meta(action);
+}
+
+static void seed_db(HurlingMotionBridge *bridge, const HurlingClipMeta *rows, size_t n)
+{
+    size_t i;
     am_init(&bridge->db);
-    for (i = 0; i < sizeof(HURLING_CLIPS) / sizeof(HURLING_CLIPS[0]); i++) {
+    for (i = 0; i < n; i++) {
         AMRow row = {0};
-        const HurlingClipMeta *m = &HURLING_CLIPS[i];
+        const HurlingClipMeta *m = &rows[i];
         row.clip = m->clip_id;
         row.category = m->category;
         row.ball = m->ball;
@@ -66,6 +83,36 @@ void hurling_motion_init(HurlingMotionBridge *bridge)
     bridge->initialized = am_finalize(&bridge->db);
 }
 
+void hurling_motion_apply_meta(HurlingMotionBridge *bridge, const HurlingMotionMeta *meta)
+{
+    size_t i;
+    if (!bridge || !bridge->initialized) return;
+    if (!runtimeSeeded) {
+        memcpy(runtimeClips, HURLING_CLIPS, sizeof runtimeClips);
+        runtimeSeeded = 1;
+    }
+    /* reset to the compiled-in fallback first (atomic per call) */
+    memcpy(runtimeClips, HURLING_CLIPS, sizeof runtimeClips);
+    if (meta && meta->valid) {
+        for (i = 0; i < sizeof runtimeClips / sizeof runtimeClips[0]; i++) {
+            HurlingClipMeta *m = &runtimeClips[i];
+            int act = m->action;
+            if (act < 0 || act >= GAME_ACT_COUNT || !meta->has_row[act]) continue;
+            if (meta->contact_s[act] >= 0.0f) m->contact_s = meta->contact_s[act];
+            m->duration_s = meta->end[act] - meta->start[act];
+        }
+    }
+    seed_db(bridge, runtimeClips, sizeof runtimeClips / sizeof runtimeClips[0]);
+}
+
+void hurling_motion_init(HurlingMotionBridge *bridge)
+{
+    if (!bridge) return;
+    memcpy(runtimeClips, HURLING_CLIPS, sizeof runtimeClips);
+    runtimeSeeded = 1;
+    seed_db(bridge, runtimeClips, sizeof runtimeClips / sizeof runtimeClips[0]);
+}
+
 int hurling_motion_query_action(const HurlingMotionBridge *bridge, int action,
                                 float *out_contact_s)
 {
@@ -74,7 +121,7 @@ int hurling_motion_query_action(const HurlingMotionBridge *bridge, int action,
     if (!bridge || !bridge->initialized) return 0;
     am_query_init(&q);
     q.action = action;
-    q.feature[23] = find_meta(action)->contact_s;
+    q.feature[23] = meta_row(action)->contact_s;
     idx = am_search_ex(hLearned, hMode, &bridge->db, &q, NULL, NULL);
     if (idx < 0) return 0;
     if (out_contact_s) *out_contact_s = bridge->db.rows[idx].feature[23];
@@ -86,7 +133,7 @@ int hurling_motion_eval_clock(const HurlingMotionBridge *bridge, int action,
                               float deadline_s, float *out_clip_t,
                               int *out_step_events)
 {
-    const HurlingClipMeta *m = find_meta(action);
+    const HurlingClipMeta *m = meta_row(action);
     float ct = 0.0f;
     if (!bridge || !bridge->initialized) return 0;
     if (m->contact_s >= AM_NO_CONTACT) {

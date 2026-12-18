@@ -1,0 +1,154 @@
+{
+  "actions": {
+    "catch": {
+      "clip": "catch_high",
+      "contact": "none",
+      "end_s": 1.1,
+      "rate": 1.0,
+      "start_s": 0.0
+    },
+    "kick": {
+      "clip": "strike_overhead",
+      "contact": "hurley_bas",
+      "contact_bone": "hurley",
+      "contact_frame": 17,
+      "contact_time_s": 0.5667,
+      "end_s": 1.2,
+      "rate": 1.0,
+      "start_s": 0.0
+    },
+    "phantom_kick": {
+      "clip": "strike_overhead",
+      "contact": "hurley_bas",
+      "contact_bone": "hurley",
+      "contact_frame": 17,
+      "contact_time_s": 0.5667,
+      "end_s": 1.2,
+      "rate": 1.0,
+      "start_s": 0.0
+    },
+    "solo": {
+      "clip": "solo_run",
+      "contact": "none",
+      "end_s": 0.74,
+      "rate": 1.0,
+      "start_s": 0.0
+    }
+  },
+  "ball": {
+    "clearance_m": 0.012,
+    "radius_m": 0.0365
+  },
+  "clips": {
+    "catch_high": {
+      "duration_s": 1.1,
+      "events": {
+        "hand_height_peak": {
+          "bone": "L_hand",
+          "frame": 12,
+          "time_s": 0.5
+        }
+      },
+      "foot_contacts": {
+        "L_foot": [
+          [
+            0,
+            26
+          ]
+        ],
+        "R_foot": [
+          [
+            0,
+            26
+          ]
+        ]
+      },
+      "fps": 24,
+      "frames": 27
+    },
+    "solo_run": {
+      "duration_s": 0.74,
+      "events": {},
+      "foot_contacts": {
+        "L_foot": [
+          [
+            0,
+            8
+          ]
+        ],
+        "R_foot": [
+          [
+            9,
+            17
+          ]
+        ]
+      },
+      "fps": 24,
+      "frames": 18
+    },
+    "strike_overhead": {
+      "duration_s": 1.2,
+      "events": {
+        "hurley_speed_peak": {
+          "bone": "hurley",
+          "frame": 17,
+          "time_s": 0.5667
+        }
+      },
+      "foot_contacts": {
+        "L_foot": [
+          [
+            0,
+            28
+          ]
+        ],
+        "R_foot": [
+          [
+            0,
+            28
+          ]
+        ]
+      },
+      "fps": 24,
+      "frames": 29
+    }
+  },
+  "content_sha256": "1f91fb2b5e3d65530627a3172dd43e8900fc589d05ae8bf6060de700d983eff7",
+  "provenance": {
+    "profile": "hurling",
+    "source_glb": "hurler_home.glb",
+    "source_sha256": "fe25e7157eaeb9c80f6f7fabf121a8196d64d2e91ceb91e4d26415ac6277b4b2",
+    "tool": "sprite_forge motion-sidecar"
+  },
+  "rig": {
+    "joints": 52,
+    "tracked": {
+      "foot_l": 5,
+      "foot_r": 6,
+      "hand_l": 3,
+      "hand_r": 4,
+      "head": 1,
+      "hurley": 51,
+      "pelvis": 0
+    }
+  },
+  "schema": "sforge.motion_sidecar/1",
+  "sockets": [
+    {
+      "bone": "head",
+      "name": "helmet"
+    },
+    {
+      "bone": "R_hand",
+      "name": "hurley_grip"
+    },
+    {
+      "bone": "hurley",
+      "name": "hurley"
+    },
+    {
+      "bone": "L_hand",
+      "name": "ball_carry"
+    }
+  ]
+}
