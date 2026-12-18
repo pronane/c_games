@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import struct
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -279,10 +281,12 @@ def audit_manifests(repo_root: Path) -> dict[str, Any]:
                     raise CorpusAuditError(
                         f"{path.name}: owned clip {cid!r} has unexpected licence_spdx {prov.get('licence_spdx')!r}"
                     )
+        traj_counts = audit_trajectory_contact(man, sport)
         summary[sport] = {
             "clips": len(man["clips"]),
             "owned_meshy": owned_count,
             "authored_planar": sum(1 for c in man["clips"] if c["root_motion"] == "authored_planar"),
+            "trajectory_gated": traj_counts["clips"],
         }
     return summary
 
@@ -294,6 +298,136 @@ _FOOTSTEP_CATEGORIES = {"Locomotion", "Evasion"}
 _CONTACT_EXEMPT_IDS = {"hold", "carry"}
 # Stationary actions are intentionally in_place — no planar trajectory (#692).
 _IN_PLACE_STATIONARY_EXEMPT = {"hold", "catch_aerial", "block", "jump", "injured_idle", "goalkeeper_save", "goalkeeper_throw_out", "solo", "hand_pass"}
+# Manifest-layer metadata gaps that fail closed (#645): trajectory and contact
+# metadata must be measured or explicitly exempted per clip. GLB bake-in
+# coverage (missing_in_glb) and the runtime fallback tables stay report-only —
+# they are the documented gradual-migration/fallback layers.
+_MANIFEST_GAP_FAIL_KINDS = (
+    "missing_contact_frac",
+    "missing_hit_window",
+    "missing_footsteps_frac",
+    "in_place_no_planar_trajectory",
+)
+_REQUIRED_EVENT_KEYS = ("ball_contact_frac", "hit_start_frac", "hit_end_frac", "footsteps_frac")
+
+
+def audit_trajectory_contact(manifest: dict[str, Any], sport: str) -> dict[str, int]:
+    """Structural and consistency gates for root trajectories and paired contact metadata (#645).
+
+    Encodes the manifest generator's own semantics (manifest.py): trajectory
+    space/times are pinned, in_place clips carry one strictly-zero sample,
+    authored_planar clips carry measured-or-declared non-zero travel, and
+    ``seconds_until_contact`` must pair exactly with ``events`` (1.5 sentinel
+    when there is no contact). Fails closed on missing or inconsistent data;
+    never fabricates or repairs values.
+    """
+    counts = {"clips": 0, "authored_planar": 0, "in_place": 0}
+    for clip in manifest.get("clips") or []:
+        cid = str(clip.get("id") or clip.get("clip_id") or "?")
+        where = f"{sport}:{cid}"
+        rm = str(clip.get("root_motion") or "")
+        if rm not in ("authored_planar", "in_place"):
+            raise CorpusAuditError(f"{where}: unknown root_motion {rm!r}")
+        dur = clip.get("duration_s")
+        if not _is_finite(dur) or float(dur) <= 0.0:
+            raise CorpusAuditError(f"{where}: invalid duration_s {dur!r}")
+        disp = clip.get("root_displacement_m")
+        if not _is_finite(disp) or float(disp) < 0.0:
+            raise CorpusAuditError(f"{where}: invalid root_displacement_m {disp!r}")
+        traj = clip.get("root_trajectory") or {}
+        if traj.get("space") != M.TRAJECTORY_SPACE:
+            raise CorpusAuditError(f"{where}: root_trajectory.space must be {M.TRAJECTORY_SPACE!r}")
+        if traj.get("times_s") != M.TRAJECTORY_TIMES_S:
+            raise CorpusAuditError(f"{where}: root_trajectory.times_s must be {M.TRAJECTORY_TIMES_S!r}")
+        samples = traj.get("samples") or []
+        if not samples:
+            raise CorpusAuditError(f"{where}: root_trajectory.samples missing or empty")
+        prev_u = -1.0
+        nonzero = False
+        for s_i, s in enumerate(samples):
+            u = s.get("sample_u")
+            if not _is_finite(u) or not (0.0 <= float(u) <= 1.0) or float(u) <= prev_u:
+                raise CorpusAuditError(f"{where}: sample {s_i} sample_u {u!r} not strictly ascending in [0, 1]")
+            prev_u = float(u)
+            offs = s.get("offsets_xz")
+            facs = s.get("facings_xz")
+            if not isinstance(offs, list) or len(offs) != 3:
+                raise CorpusAuditError(f"{where}: sample {s_i} offsets_xz must hold 3 [x, z] pairs")
+            if not isinstance(facs, list) or len(facs) != 3:
+                raise CorpusAuditError(f"{where}: sample {s_i} facings_xz must hold 3 [sin, cos] pairs")
+            for j, off in enumerate(offs):
+                if not (isinstance(off, (list, tuple)) and len(off) == 2 and all(_is_finite(v) for v in off)):
+                    raise CorpusAuditError(f"{where}: sample {s_i} offsets_xz[{j}] invalid {off!r}")
+                if float(off[0]) != 0.0 or float(off[1]) != 0.0:
+                    nonzero = True
+            for j, fac in enumerate(facs):
+                if not (isinstance(fac, (list, tuple)) and len(fac) == 2 and all(_is_finite(v) for v in fac)):
+                    raise CorpusAuditError(f"{where}: sample {s_i} facings_xz[{j}] invalid {fac!r}")
+                norm2 = float(fac[0]) ** 2 + float(fac[1]) ** 2
+                if abs(norm2 - 1.0) > 1e-3:
+                    raise CorpusAuditError(f"{where}: sample {s_i} facings_xz[{j}] not a unit facing (norm^2={norm2:.6f})")
+        if rm == "in_place":
+            if len(samples) != 1 or nonzero:
+                raise CorpusAuditError(f"{where}: in_place clips must carry exactly one strictly-zero trajectory sample")
+            if float(disp) >= 0.05:
+                raise CorpusAuditError(f"{where}: in_place clip root_displacement_m {disp!r} must stay below the 0.05 m threshold")
+        else:
+            if not nonzero:
+                raise CorpusAuditError(f"{where}: authored_planar clip has an all-zero root_trajectory")
+            if float(disp) < 0.05:
+                raise CorpusAuditError(f"{where}: authored_planar clip root_displacement_m {disp!r} below the 0.05 m threshold")
+        ev = clip.get("events")
+        if not isinstance(ev, dict):
+            raise CorpusAuditError(f"{where}: events missing")
+        for k in _REQUIRED_EVENT_KEYS:
+            if k not in ev:
+                raise CorpusAuditError(f"{where}: events.{k} missing")
+        fracs: dict[str, float] = {}
+        for k in ("ball_contact_frac", "hit_start_frac", "hit_end_frac"):
+            v = ev.get(k)
+            if not _is_finite(v) or not (-1.0 <= float(v) <= 1.0):
+                raise CorpusAuditError(f"{where}: events.{k} out of [-1, 1]: {v!r}")
+            fracs[k] = float(v)
+        steps = ev.get("footsteps_frac")
+        if not isinstance(steps, list):
+            raise CorpusAuditError(f"{where}: events.footsteps_frac must be a list")
+        for v in steps:
+            if not _is_finite(v) or not (0.0 <= float(v) <= 1.0):
+                raise CorpusAuditError(f"{where}: events.footsteps_frac entry out of [0, 1]: {v!r}")
+        if fracs["hit_start_frac"] >= 0.0 and fracs["hit_end_frac"] >= 0.0 and fracs["hit_start_frac"] > fracs["hit_end_frac"]:
+            raise CorpusAuditError(
+                f"{where}: hit window reversed (hit_start_frac {fracs['hit_start_frac']} > hit_end_frac {fracs['hit_end_frac']})"
+            )
+        if fracs["ball_contact_frac"] >= 0.0:
+            expected = round(max(0.0, float(dur) * fracs["ball_contact_frac"]), 4)
+        elif fracs["hit_start_frac"] >= 0.0:
+            expected = round(max(0.0, float(dur) * fracs["hit_start_frac"]), 4)
+        else:
+            expected = M.NO_CONTACT_SENTINEL_S
+        got = clip.get("seconds_until_contact")
+        if not _is_finite(got) or abs(float(got) - expected) > 1e-6:
+            raise CorpusAuditError(
+                f"{where}: seconds_until_contact {got!r} inconsistent with events (expected {expected!r})"
+            )
+        counts["clips"] += 1
+        counts[rm] += 1
+    return counts
+
+
+def fail_on_manifest_metadata_gaps(coverage: dict[str, Any]) -> None:
+    """Fail closed on manifest-layer trajectory/contact gaps (#645).
+
+    ``missing_in_glb`` (gradual GLB bake-in) and the runtime fallback tables
+    (afl_motion.json / meshy_clips.json) are report-only layers and do not
+    fail here.
+    """
+    for sport, s in coverage["manifests"].items():
+        for kind in _MANIFEST_GAP_FAIL_KINDS:
+            n = int(s["missing_counts"].get(kind, 0))
+            if n:
+                raise CorpusAuditError(
+                    f"{sport}: {n} clip(s) with {kind} — measure the metadata or add an explicit per-clip exemption"
+                )
 
 
 def _glb_animation_names(path: Path) -> set[str]:
@@ -469,6 +603,7 @@ def audit_all(repo_root: Path) -> dict[str, Any]:
     meshy_count = audit_gaelic_meshy_metadata(repo_root / "Gaelic_Football_3d" / "assets" / "models" / "meshy_clips.json")
     budgets = B.verify_all(repo_root=repo_root)
     coverage = build_coverage_report(repo_root)
+    fail_on_manifest_metadata_gaps(coverage)
     return {
         "manifests": manifests,
         "gaelic_glb": gaelic_glb,
@@ -486,10 +621,27 @@ def audit_all(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def _git_commit(repo_root: Path) -> str:
+    """Exact head SHA for machine-readable gate reports (CI supplies GITHUB_SHA)."""
+    env = (os.environ.get("GITHUB_SHA") or os.environ.get("GIT_COMMIT") or "").strip()
+    if env:
+        return env
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo_root, capture_output=True, text=True, timeout=10
+        )
+        if out.returncode == 0 and out.stdout.strip():
+            return out.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "unknown"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Corpus quality, trajectory, contact, provenance, and LOD gates.")
     ap.add_argument("--json", action="store_true", help="Emit machine-readable JSON gate report")
     ap.add_argument("--coverage", action="store_true", help="Emit per-clip root-trajectory and contact coverage report")
+    ap.add_argument("--report", metavar="PATH", help="Write machine-readable gate report (with exact git commit) to PATH")
     args = ap.parse_args(argv)
     repo_root = Path(__file__).resolve().parents[2]
     summary = audit_all(repo_root)
@@ -506,6 +658,15 @@ def main(argv: list[str] | None = None) -> int:
             f"gaelic_meshy={summary['gaelic_meshy_clips']}, "
             f"manifests={len(summary['manifests'])}"
         )
+    if args.report:
+        report = {
+            "report_version": 1,
+            "git_commit": _git_commit(repo_root),
+            "gates": summary,
+            "coverage": build_coverage_report(repo_root),
+        }
+        Path(args.report).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"Corpus quality report written to {args.report} (git_commit={report['git_commit']})")
     return 0
 
 

@@ -34,6 +34,7 @@ and the C/TypeScript sport clients (`Gaelic_Football_3d`, `Hurling_3d`,
 | `duration_s` | number | Authoritative clip duration in seconds (from the resolved clip JSON or `frames / fps`). |
 | `root_motion` | string | `"authored_planar"` only if measured root `pos` XZ displacement >= `0.05` m; otherwise `"in_place"`. Never fabricated. |
 | `root_displacement_m` | number | Measured Euclidean XZ travel of `keys[*].pos` (`0.0` when `in_place`). |
+| `root_trajectory` | object | Root-motion trajectory samples for matching (#692/#645): `space` (must be `"facing_root_xz"`), `times_s` (must be `[0.2, 0.4, 0.6]`), `samples` (strictly ascending `sample_u` in `[0,1]`; each with 3 local `offsets_xz` `[x,z]` pairs and 3 unit `facings_xz` `[sin,cos]` pairs). `in_place` clips carry exactly one strictly-zero sample; `authored_planar` clips carry non-zero measured-or-declared travel (the documented #692 walk/run synthesis is declared, not fabricated). |
 | `events` | object | Normalized `[0..1]` fractions (`ball_contact_frac`, `hit_start_frac`, `hit_end_frac`, `footsteps_frac`); `-1.0` when absent. |
 | `seconds_until_contact` | number | Contact offset in seconds (`duration_s * ball_contact_frac`) matching `shared/arena_motion/arena_motion.h` feature `[23]`, or `1.5` sentinel when there is no ball/hit contact. |
 | `clip_path` | string | Workspace-relative path to the clip JSON when backed by a library file, or `""` if procedural fallback. |
@@ -41,6 +42,37 @@ and the C/TypeScript sport clients (`Gaelic_Football_3d`, `Hurling_3d`,
 | `meshy` | object \| null | Meshy prompt/mode metadata from `game_packs/meshy/<sport>.json` when applicable. |
 | `provenance` | object | **Required**. Must include `origin`, `source`, `licence_spdx`, `redistribution` (`"yes"` required by strict validation), `author`, `source_url`, `notes`. Entries missing provenance or licence metadata fail validation. |
 
+
+## Trajectory and contact gates (#645)
+
+`python3 shared/arena_motion/corpus_audit.py` fails closed on manifest-layer
+trajectory and contact metadata problems, in addition to the provenance and
+rebuild checks above:
+
+- **Structural trajectory gate** (`audit_trajectory_contact`): `root_motion`
+  must be `authored_planar`/`in_place`; `root_trajectory` must match the pinned
+  space/times contract with finite, unit-facing samples; `in_place` clips carry
+  exactly one strictly-zero sample and stay below the `0.05` m threshold;
+  `authored_planar` clips carry non-zero samples and `root_displacement_m`
+  >= `0.05` m.
+- **Paired contact gate**: `events` must carry `ball_contact_frac`,
+  `hit_start_frac`, `hit_end_frac` and `footsteps_frac` with values in
+  `[-1, 1]` (footsteps in `[0, 1]`); hit windows must be ordered;
+  `seconds_until_contact` must equal `duration_s * ball_contact_frac` (or the
+  `hit_start` fallback) rounded to 4 dp, or the `1.5` sentinel exactly when
+  there is no contact. Declared-missing contact (`-1` / sentinel) is valid
+  data, not a gap — nothing is ever fabricated to satisfy a gate.
+- **Coverage gap gate** (`fail_on_manifest_metadata_gaps`): manifest clips in
+  contact/hit/footstep categories without measured metadata fail unless
+  explicitly exempted per clip (`hold`, `carry`, stationary `in_place` ids).
+  `missing_in_glb` (gradual GLB bake-in) and the runtime fallback tables
+  (`afl_motion.json`, `meshy_clips.json`) stay report-only — they are the
+  documented migration/fallback layers.
+
+`--report PATH` writes a machine-readable JSON gate report including the exact
+`git_commit` (GITHUB_SHA in CI), the gate summary and the full per-clip
+coverage listing; the motion-runtime-benchmark workflow uploads it as the
+`corpus-quality-report` artifact.
 
 ## Provenance gate (#296)
 
