@@ -132,7 +132,11 @@ int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time) {
             if (p->off) continue;
             all[n].pos.x = p->x;
             all[n].pos.z = p->z;
+#ifdef GAA_CORRECTED_ROLES
+            all[n].role = ga_ai_corrected_role(idx);
+#else
             all[n].role = ga_ai_legacy_role(idx);
+#endif
             all[n].stamina01 = clampf_(p->stamina, 0.0f, 1.0f);
             all[n].onField = 1;
             n++;
