@@ -65,7 +65,14 @@ static void run_mode(AiMlModel *model, AiMlMode mode, MaStats *out)
                 out->tackles[team]++;
             }
             prev_event = game.event;
+            /* #827 seeded cross-platform state hashes (stdout only - the
+               pinned report and its goldens are untouched). */
+            if (t == MA_TICKS / 2)
+                printf("game_state_hash mode=%s match=%d tick=%d h=%08x\n",
+                       mode_names[mode], m, t, (unsigned)game_state_hash(&game));
         }
+        printf("game_state_hash mode=%s match=%d tick=%d h=%08x\n",
+               mode_names[mode], m, t, (unsigned)game_state_hash(&game));
         out->goals[0] += game.team_goals[0];
         out->goals[1] += game.team_goals[1];
         out->points[0] += game.team_points[0];

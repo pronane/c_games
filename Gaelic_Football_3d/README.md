@@ -17,6 +17,30 @@ brought over from `legacy/` and extended), with a raylib 3D frontend in `src/mai
 Works with raylib 5.5 and 6.x. Run the game from this folder, because `assets/` is loaded
 relative to the exe.
 
+## Supported build matrix (#827)
+
+CI (`gaa-windows.yml`) builds and tests every PR on `windows-latest` (MSYS2
+UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and the **latest
+raylib 6.x** source tag, side by side with a Linux reference:
+
+| row | toolchain | raylib | checked |
+| --- | --- | --- | --- |
+| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build_release.bat (BUILD_ONLY=1), seeded state hashes |
+| windows-6.x | MSYS2 UCRT64 gcc | 6.x (latest tag, source) | same |
+| linux (reference) | ubuntu-24.04 gcc | n/a (sim only) | seeded state hashes |
+
+- Seeded `game_state_hash` lines from `ai_match_ab` must be identical on every
+  row and platform (built with `-ffp-contract=off` on both sides); the compare
+  job fails on any drift. The lines are stdout-only - the pinned report
+  goldens are untouched.
+- Version differences go through the `RAYLIB_VERSION_MAJOR >= 6` guards
+  (`UpdateModelAnimationEx`, `DrawModelWiresEx`); each row exercises its own
+  path, and a deliberately version-broken call fails exactly the row it
+  breaks (demonstrated on the PR that introduced this matrix).
+- Each row uploads a release-candidate zip: the exe, its DLLs, `assets/` and
+  `build_release.bat`, with the size reported in the job summary. The bat runs
+  build-only in CI (`BUILD_ONLY=1`); locally it still builds and launches.
+
 ## v3.4: weight, defending, and the Sprite Forge footballer
 
 The rules engine is still `src/game.c`. This pass makes a match feel less like ice and less
