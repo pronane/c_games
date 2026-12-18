@@ -78,6 +78,7 @@ def compare_logged_fields(reference, candidate):
 
 
 def report_trace_differences(title, first, difference='hash mismatch'):
+    mode_summaries = []
     for mode in ('rule', 'learned', 'hybrid'):
         results = []
         for match in range(4):
@@ -92,7 +93,8 @@ def report_trace_differences(title, first, difference='hash mismatch'):
                            if a['players'][8*i:8*i+8] != b['players'][8*i:8*i+8]]
                 results.append(f'seed {seed}: tick {a["tick"]}, {difference}; '
                                f'differing player fingerprints {players}; baseline/candidate {fields}')
-        print(f'::notice title={title} {mode}::' + ' | '.join(results))
+        mode_summaries.append(f'{mode}: ' + ' | '.join(results))
+    print(f'::notice title={title}::' + ' || '.join(mode_summaries))
 
 
 def load_snapshots(path, trace):
@@ -220,9 +222,10 @@ def main():
         label = f"seed {a['seed']} tick {a['tick']} player {a['team']}:{a['player']}"
         distances = f"carrier_dist2={a['carrier_dist2']}/{b['carrier_dist2']}"
         by_mode[a['mode']].append(label + ': ' + (', '.join(differing) if differing else 'no raw field differences') + '; ' + distances)
-    for mode, results in by_mode.items():
-        if results:
-            print(f'::notice title=AI snapshots {mode}::' + ' | '.join(results))
+    snapshot_summaries = [f'{mode}: ' + ' | '.join(results)
+                          for mode, results in by_mode.items() if results]
+    if snapshot_summaries:
+        print('::notice title=AI snapshots::' + ' || '.join(snapshot_summaries))
     if chasers:
         baseline, latest = chasers
         details = []
