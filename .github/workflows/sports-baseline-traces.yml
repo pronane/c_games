@@ -21,6 +21,9 @@ on:
       - 'docs/architecture/CI_EVIDENCE_CONTRACT.md'
       - 'tools/check_make_deps.py'
       - 'tools/test_check_make_deps.py'
+      - 'tools/test_sports_build_hygiene.py'
+      - 'Gaelic_Football_3d/.gitignore'
+      - 'Hurling_3d/.gitignore'
       - 'docs/architecture/baselines/**'
       - 'docs/sports_core/**'
       - 'tests/test_ball_ab_visual.py'
@@ -88,6 +91,7 @@ jobs:
           bash docs/architecture/baselines/gaelic_ball_ab.sh "$TRACE_DIR/ball-ab"
           python3 tools/check_make_deps.py
           python3 tools/test_check_make_deps.py
+          python3 tools/test_sports_build_hygiene.py
           make -C Hurling_3d CC=gcc test
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
           make -C Gaelic_Football_3d CC=gcc core-tests
