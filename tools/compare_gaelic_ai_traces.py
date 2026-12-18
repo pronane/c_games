@@ -14,7 +14,8 @@ CHASER_FIELDS = ('player', 'x', 'z', 'target_x', 'target_z', 'distance2',
                  'previous_player', 'previous_distance2', 'selected')
 CLEARANCE_FIELDS = ('tick', 'restart_type', 'event', 'restart_pending', 'team', 'player',
                     'cx', 'cz', 'px', 'pz', 'radius', 'pushed', 'dx', 'dz', 'distance',
-                    'angle', 'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'out_x', 'out_z')
+                    'angle', 'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z',
+                    'vector_x', 'vector_z', 'out_x', 'out_z', 'replay_matches_actual')
 HISTORY_FIELDS = (
     'tick', 'player', 'x', 'z', 'facing_x', 'facing_z', 'movement', 'jump_time',
     'action', 'action_time', 'action_released', 'release_dx', 'release_dz',
@@ -110,10 +111,11 @@ def load_clearance(path):
             raise ValueError(f'{path}: incorrect clearance columns')
         rows = list(reader)
     if len(rows) != 1 or (rows[0]['tick'], rows[0]['team'], rows[0]['player'],
-                           rows[0]['pushed']) != ('1483', '0', '9', '1'):
-        raise ValueError(f'{path}: missing, duplicate, or unexpected targeted clearance call')
+                           rows[0]['pushed'], rows[0]['replay_matches_actual']) != ('1483', '0', '9', '1', '1'):
+        raise ValueError(f'{path}: missing, duplicate, unexpected, or unreproduced targeted clearance call')
     for field in ('cx', 'cz', 'px', 'pz', 'radius', 'dx', 'dz', 'distance', 'angle',
-                  'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'out_x', 'out_z'):
+                  'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z',
+                  'vector_x', 'vector_z', 'out_x', 'out_z'):
         try:
             value = float.fromhex(rows[0][field])
         except ValueError as error:
@@ -226,7 +228,8 @@ def main():
                 continue
             fields = ('restart_type', 'event', 'restart_pending', 'cx', 'cz', 'px', 'pz',
                       'radius', 'pushed', 'dx', 'dz', 'distance', 'angle', 'cos_angle',
-                      'sin_angle', 'raw_x', 'raw_z', 'out_x', 'out_z')
+                      'sin_angle', 'raw_x', 'raw_z', 'unit_x', 'unit_z', 'vector_x',
+                      'vector_z', 'out_x', 'out_z', 'replay_matches_actual')
             values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
             summaries.append(f'clear call {index}: {values}')
         print('::notice title=Restart clearance input/output::hybrid seed 27579 tick 1483 team 0 player 9; '

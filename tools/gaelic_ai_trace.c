@@ -42,6 +42,8 @@ void ga_ai_clearance_observe(const GameState *game, int team, int player,
                              float radius, int pushed, float nx, float nz)
 {
     float dx, dz, distance, angle, cosine, sine, radial, raw_x, raw_z;
+    float unit_x, unit_z, vector_x, vector_z;
+    int replay_matches_actual;
     if (!clearance_log || probe_mode != AI_ML_MODE_HYBRID || probe_seed != 27579u ||
         probe_tick != 1483 || team != 0 || player != 9) return;
     /* Re-evaluate the exact float expression from gaa_clearance_push so the
@@ -55,13 +57,26 @@ void ga_ai_clearance_observe(const GameState *game, int team, int player,
     radial = radius + 1.0f;
     raw_x = cx + cosine * radial;
     raw_z = cz + sine * radial;
+    /* Candidate only: normalize the already-recorded displacement vector
+     * instead of routing it through atan2f/cosf/sinf. Keep production untouched. */
+    if (distance > 0.01f) {
+        unit_x = dx / distance;
+        unit_z = dz / distance;
+    } else {
+        unit_x = 1.0f;
+        unit_z = 0.0f;
+    }
+    vector_x = cx + unit_x * radial;
+    vector_z = cz + unit_z * radial;
+    replay_matches_actual = raw_x == nx && raw_z == nz;
     fprintf(clearance_log,
-            "%d,%d,%d,%d,%d,%d,%a,%a,%a,%a,%a,%d,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a\n",
+            "%d,%d,%d,%d,%d,%d,%a,%a,%a,%a,%a,%d,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%d\n",
             probe_tick, game->restart_type, (int)game->event, game->restart_pending,
             team, player, (double)cx, (double)cz, (double)px, (double)pz,
             (double)radius, pushed, (double)dx, (double)dz, (double)distance,
             (double)angle, (double)cosine, (double)sine, (double)raw_x, (double)raw_z,
-            (double)nx, (double)nz);
+            (double)unit_x, (double)unit_z, (double)vector_x, (double)vector_z,
+            (double)nx, (double)nz, replay_matches_actual);
 }
 #endif
 
@@ -78,7 +93,7 @@ int main(int argc, char **argv)
     if (!chaser_log || !history_log || !clearance_log) { perror("diagnostic file"); return 1; }
     fputs("player,x,z,target_x,target_z,distance2,previous_player,previous_distance2,selected\n", chaser_log);
     fputs("tick,player,x,z,facing_x,facing_z,movement,jump_time,action,action_time,action_released,release_dx,release_dz,release_speed,release_lift,release_curve,release_event,tackle_cooldown,yellow,black,off,sin_bin,fouls_committed,stamina,stumble_time,shielding,give_and_go_time,ai_intent,ball_team,ball_player,ball_x,ball_z,ball_height,rng,event,target_x,target_z\n", history_log);
-    fputs("tick,restart_type,event,restart_pending,team,player,cx,cz,px,pz,radius,pushed,dx,dz,distance,angle,cos_angle,sin_angle,raw_x,raw_z,out_x,out_z\n", clearance_log);
+    fputs("tick,restart_type,event,restart_pending,team,player,cx,cz,px,pz,radius,pushed,dx,dz,distance,angle,cos_angle,sin_angle,raw_x,raw_z,unit_x,unit_z,vector_x,vector_z,out_x,out_z,replay_matches_actual\n", clearance_log);
 #else
     if (argc > 2) { fputs("usage: gaelic_ai_trace [snapshots.csv]\n", stderr); return 2; }
 #endif

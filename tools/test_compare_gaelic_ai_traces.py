@@ -60,7 +60,7 @@ class TraceTests(unittest.TestCase):
                 writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
                 writer.writeheader()
                 row = dict.fromkeys(CLEARANCE_FIELDS, '0')
-                row.update(tick='1483', team='0', player='9', pushed='1')
+                row.update(tick='1483', team='0', player='9', pushed='1', replay_matches_actual='1')
                 writer.writerow(row)
             self.assertEqual(len(load_clearance(path)), 1)
             with path.open('a', newline='', encoding='utf-8') as out:
@@ -68,13 +68,13 @@ class TraceTests(unittest.TestCase):
                 row = dict.fromkeys(CLEARANCE_FIELDS, '0')
                 row.update(tick='1483', team='0', player='8')
                 writer.writerow(row)
-            with self.assertRaisesRegex(ValueError, 'unexpected targeted'):
+            with self.assertRaisesRegex(ValueError, 'unexpected'):
                 load_clearance(path)
             with path.open('w', newline='', encoding='utf-8') as out:
                 writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
                 writer.writeheader()
                 row = dict.fromkeys(CLEARANCE_FIELDS, '0')
-                row.update(tick='1483', team='0', player='9', pushed='1')
+                row.update(tick='1483', team='0', player='9', pushed='1', replay_matches_actual='1')
                 writer.writerow(row)
                 writer.writerow(row)
             with self.assertRaisesRegex(ValueError, 'duplicate'):
