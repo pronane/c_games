@@ -19,13 +19,38 @@ static const Snapshot snapshots[] = {
     {2, 27579u, 1526, 0, 4}, {2, 27579u, 1526, 0, 9}
 };
 
+#ifdef GA_AI_CHASER_PROBE
+static FILE *chaser_log;
+static int probe_mode, probe_tick;
+static unsigned probe_seed;
+
+void ga_ai_chaser_observe(const GameState *game, int team, int player,
+                          float target_x, float target_z, float distance,
+                          int previous, float previous_distance)
+{
+    if (!chaser_log || probe_mode != AI_ML_MODE_HYBRID || probe_seed != 27579u ||
+        probe_tick != 1526 || team != 0) return;
+    const GamePlayer *p = &game->players[team][player];
+    fprintf(chaser_log, "%d,%a,%a,%a,%a,%a,%d,%a,%d\n", player,
+            (double)p->x, (double)p->z, (double)target_x, (double)target_z,
+            (double)distance, previous, (double)previous_distance, distance < previous_distance);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     static const char *const names[] = {"rule", "learned", "hybrid"};
     AiMlModel model;
     FILE *details = NULL;
+#ifdef GA_AI_CHASER_PROBE
+    if (argc != 3) { fputs("usage: gaelic_ai_trace snapshots.csv chasers.csv\n", stderr); return 2; }
+    chaser_log = fopen(argv[2], "w");
+    if (!chaser_log) { perror("chaser file"); return 1; }
+    fputs("player,x,z,target_x,target_z,distance2,previous_player,previous_distance2,selected\n", chaser_log);
+#else
     if (argc > 2) { fputs("usage: gaelic_ai_trace [snapshots.csv]\n", stderr); return 2; }
-    if (argc == 2) {
+#endif
+    if (argc >= 2) {
         details = fopen(argv[1], "w");
         if (!details) { perror("snapshot file"); return 1; }
         fputs("mode,seed,tick,team,player,hash,x,z,facing_x,facing_z,stamina,action,action_time,off,movement,stumble_time,ai_intent,carrier_x,carrier_z,carrier_dist2\n", details);
@@ -47,6 +72,11 @@ int main(int argc, char **argv)
             game.tactical_ai = 1;
             ga_ai_matcher(m == AI_ML_MODE_RULE ? NULL : &model, (AiMlMode)m);
             for (int tick = 1; tick <= 3600; ++tick) {
+#ifdef GA_AI_CHASER_PROBE
+                probe_mode = m;
+                probe_seed = seed;
+                probe_tick = tick;
+#endif
                 game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
                 if (details) {
                     for (size_t s = 0; s < sizeof snapshots / sizeof snapshots[0]; ++s) {
@@ -97,5 +127,8 @@ int main(int argc, char **argv)
     }
     ga_ai_matcher(NULL, AI_ML_MODE_RULE);
     if (details && fclose(details) != 0) return 1;
+#ifdef GA_AI_CHASER_PROBE
+    if (fclose(chaser_log) != 0) return 1;
+#endif
     return ferror(stdout) ? 1 : 0;
 }

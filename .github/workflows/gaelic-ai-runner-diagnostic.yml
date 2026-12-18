@@ -5,6 +5,7 @@ on:
       - 'tools/gaelic_ai_trace.c'
       - 'tools/compare_gaelic_ai_traces.py'
       - 'tools/test_compare_gaelic_ai_traces.py'
+      - 'Gaelic_Football_3d/src/game.c'
       - '.github/workflows/gaelic-ai-runner-diagnostic.yml'
   workflow_dispatch:
 permissions:
@@ -37,12 +38,22 @@ jobs:
             -Ishared/gaa -Ishared/sports_core -Ishared/arena_motion -Ishared/netplay/c \
             tools/gaelic_ai_trace.c Gaelic_Football_3d/build/libgaelic_sim.a -lm -o "$RUNNER_TEMP/gaelic-ai-trace"
           (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-trace" "$RUNNER_TEMP/snapshots.csv" > "$RUNNER_TEMP/trace.csv")
+          # Build an isolated observational callback into the sim; normal builds
+          # never define it. Fail rather than accept a probe that changes traces.
+          make -C Gaelic_Football_3d -B SIM_CFLAGS='-std=c99 -O2 -Wall -Wextra -DGA_AI_CHASER_PROBE' sim-lib
+          cc -std=c99 -O2 -Wall -Wextra -Werror -DGA_AI_CHASER_PROBE -IGaelic_Football_3d/src \
+            -Ishared/gaa -Ishared/sports_core -Ishared/arena_motion -Ishared/netplay/c \
+            tools/gaelic_ai_trace.c Gaelic_Football_3d/build/libgaelic_sim.a -lm -o "$RUNNER_TEMP/gaelic-ai-chaser-trace"
+          (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-chaser-trace" "$RUNNER_TEMP/probe-snapshots.csv" "$RUNNER_TEMP/chasers.csv" > "$RUNNER_TEMP/probe-trace.csv")
+          cmp "$RUNNER_TEMP/trace.csv" "$RUNNER_TEMP/probe-trace.csv"
+          cmp "$RUNNER_TEMP/snapshots.csv" "$RUNNER_TEMP/probe-snapshots.csv"
       - uses: actions/upload-artifact@v4
         with:
           name: gaelic-ai-trace-${{ matrix.runner }}
           path: |
             ${{ runner.temp }}/trace.csv
             ${{ runner.temp }}/snapshots.csv
+            ${{ runner.temp }}/chasers.csv
           if-no-files-found: error
           retention-days: 7
   compare:
@@ -62,4 +73,4 @@ jobs:
       - name: Validate comparer and report first hash differences
         run: |
           python3 tools/test_compare_gaelic_ai_traces.py
-          python3 tools/compare_gaelic_ai_traces.py baseline/trace.csv candidate/trace.csv baseline/snapshots.csv candidate/snapshots.csv
+          python3 tools/compare_gaelic_ai_traces.py baseline/trace.csv candidate/trace.csv baseline/snapshots.csv candidate/snapshots.csv baseline/chasers.csv candidate/chasers.csv
