@@ -47,7 +47,11 @@ int hurling_ai_score(const GameState *game, int team, int player,
             if (n >= AI_MAX_PLAYERS) break;
             all[n].pos.x = p->x;
             all[n].pos.z = p->z;
+#ifdef GAA_CORRECTED_ROLES
+            all[n].role = hurling_ai_corrected_role(i);
+#else
             all[n].role = hurling_ai_legacy_role(i);
+#endif
             all[n].stamina01 = p->stamina >= 0.0f ? (p->stamina <= 1.0f ? p->stamina : 1.0f) : 0.0f;
             all[n].onField = 1;
             if (t == team && i == player) selfIdx = n;
