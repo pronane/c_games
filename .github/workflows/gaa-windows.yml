@@ -82,11 +82,19 @@ jobs:
           esac
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
           # source-built raylib vendors glfw inside libraylib.a: drop -lglfw3
+          RC=0
           make -C "$G" CC=gcc RAYLIB_DIR="$R" \
-            LIBS="-lraylib -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc"
+            LIBS="-lraylib -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc" > build.log 2>&1 || RC=$?
+          if [ $RC -ne 0 ]; then
+            grep -B2 -A6 -E "error|Error" build.log | tail -28 | while IFS= read -r l; do echo "::error::${l:0:220}"; done
+            tail -20 build.log | while IFS= read -r l; do echo "::error::${l:0:220}"; done
+            exit $RC
+          fi
+          tail -3 build.log
       - name: make test
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
+          echo "golden bytes:"; od -An -tx1 "$G/tests/data/ai_match_ab.json" | head -2 | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
           RC=0
           make -C "$G" CC=gcc test > test.log 2>&1 || RC=$?
           cat test.log
