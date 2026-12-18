@@ -239,6 +239,18 @@
    "sha256": "ce21ba2fc0883fe18c9b5e8e69e736af88078e2dc23450a30058f8a27bc334dd",
    "status": "evidence-recorded"
   },
+  "shared/sports_core/models/tactical_outcome_v2_corrected.aai": {
+   "evidence": [
+    "shared/sports_core/AI_INTENT_ML.md",
+    "shared/sports_core/tests/data/tactical_outcome_report.json"
+   ],
+   "licence_status": "Trained by sprite_forge train_tactical_ai.py --objective outcome on rule-mode CPU-vs-CPU match data from our own per-sport collectors (ML training cleared by that provenance; no proprietary or reference footage)",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Outcome-trained tactical intent scorer (AAI1, shared engine, #831 match-metrics gate candidate) (corrected roles)",
+   "sha256": "cb3434b3eab1973e8e5c6f6f6b9248ed04f7f45997f86a0f24bc5e5159366674",
+   "status": "evidence-recorded"
+  },
   "shared/sports_core/models/tactical_v1.aai": {
    "evidence": [
     "shared/sports_core/AI_INTENT_ML.md",
