@@ -63,7 +63,7 @@ int main(void)
 
     /* 2. malformed files must not crash and must not load */
     {
-        const char *bad = "/tmp/ms_bad.motion.json";
+        const char *bad = "ms_bad.motion.json"; /* #827 portable cwd path */
         FILE *f = fopen(bad, "w");
         fputs("{ this is not json ]]] \"schema\": 42", f);
         fclose(f);
@@ -116,7 +116,7 @@ int main(void)
     /* Tampering with a declared payload hash must be rejected atomically. */
     {
         const char *src = "../Hurling_3d/assets/hurler_squad.motion.json";
-        const char *bad = "/tmp/ms_bad_hash.motion.json";
+        const char *bad = "ms_bad_hash.motion.json"; /* #827 portable cwd path */
         FILE *f = fopen(src, "rb");
         long n;
         char *text = NULL;
