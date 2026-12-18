@@ -12,6 +12,11 @@
 #include <string.h>
 #include <stddef.h>
 
+#ifdef GA_AI_CHASER_PROBE
+/* Diagnostic callback is absent from normal builds and must not mutate state. */
+void ga_ai_chaser_observe(const GameState *, int, int, float, float, float, int, float);
+#endif
+
 /* #781: the ball model is shared (shared/sports_core/ball_physics.c). Gaelic
  * ships with the parameter set that reproduces its previous flight exactly; the
  * data file can override it without a rebuild, and a rejected file leaves the
@@ -2305,6 +2310,10 @@ static void update_cpu_players(GameState *game, float delta_time)
                     game_distance_to_goal(1 - team, chase_x, chase_z) < GAME_SCORING_ARC)
                     continue;
                 distance = distance_squared(member->x, member->z, chase_x, chase_z);
+#ifdef GA_AI_CHASER_PROBE
+                ga_ai_chaser_observe(game, team, player, chase_x, chase_z,
+                                     distance, closest, closest_distance);
+#endif
                 if (distance < closest_distance) {
                     closest_distance = distance;
                     closest = player;

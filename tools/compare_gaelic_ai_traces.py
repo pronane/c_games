@@ -9,6 +9,8 @@ FIELDS = ('mode', 'seed', 'tick', 'hash', 'ball_team', 'ball_player',
 SNAPSHOT_FIELDS = ('mode', 'seed', 'tick', 'team', 'player', 'hash', 'x', 'z',
                    'facing_x', 'facing_z', 'stamina', 'action', 'action_time', 'off',
                    'movement', 'stumble_time', 'ai_intent', 'carrier_x', 'carrier_z', 'carrier_dist2')
+CHASER_FIELDS = ('player', 'x', 'z', 'target_x', 'target_z', 'distance2',
+                 'previous_player', 'previous_distance2', 'selected')
 SNAPSHOT_KEYS = (
     ('rule', '11741', '979', '1', '10'),
     ('learned', '3822', '2431', '1', '13'), ('learned', '19660', '807', '0', '2'),
@@ -63,14 +65,40 @@ def load_snapshots(path, trace):
     return rows
 
 
+def load_chasers(path):
+    with Path(path).open(newline='', encoding='utf-8') as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != list(CHASER_FIELDS):
+            raise ValueError(f'{path}: incorrect chaser columns')
+        rows = list(reader)
+    if not rows:
+        raise ValueError(f'{path}: no eligible candidates at targeted tick')
+    previous, distance = -1, 1000000.0
+    seen = set()
+    for row in rows:
+        player = int(row['player'])
+        if player in seen or player < 0 or player >= 15 or (seen and player <= max(seen)):
+            raise ValueError(f'{path}: invalid candidate ordering')
+        seen.add(player)
+        candidate = float.fromhex(row['distance2'])
+        prior = float.fromhex(row['previous_distance2'])
+        selected = candidate < distance
+        if int(row['previous_player']) != previous or prior != distance or row['selected'] != str(int(selected)):
+            raise ValueError(f'{path}: inconsistent in-loop selection')
+        if selected:
+            previous, distance = player, candidate
+    return rows, previous
+
+
 def main():
-    if len(sys.argv) not in (3, 5):
-        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv]')
+    if len(sys.argv) not in (3, 5, 7):
+        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv]]')
     try:
         baseline, candidate = load(sys.argv[1]), load(sys.argv[2])
         first = compare(baseline, candidate)
         snapshot_pairs = (zip(load_snapshots(sys.argv[3], baseline), load_snapshots(sys.argv[4], candidate))
-                          if len(sys.argv) == 5 else ())
+                          if len(sys.argv) >= 5 else ())
+        chasers = (load_chasers(sys.argv[5]), load_chasers(sys.argv[6])) if len(sys.argv) == 7 else None
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
     for mode in ('rule', 'learned', 'hybrid'):
@@ -96,6 +124,22 @@ def main():
     for mode, results in by_mode.items():
         if results:
             print(f'::notice title=AI snapshots {mode}::' + ' | '.join(results))
+    if chasers:
+        baseline, latest = chasers
+        details = []
+        base_by_player = {row['player']: row for row in baseline[0]}
+        latest_by_player = {row['player']: row for row in latest[0]}
+        for player in ('4', '9'):
+            left, right = base_by_player.get(player), latest_by_player.get(player)
+            if left is None or right is None:
+                details.append(f'player {player} eligible 24.04={left is not None}, latest={right is not None}')
+                continue
+            fields = ('x', 'z', 'target_x', 'target_z', 'distance2',
+                      'previous_player', 'previous_distance2', 'selected')
+            values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
+            details.append(f'player {player} 24.04/latest {values}')
+        print('::notice title=In-loop chaser diagnostic::hybrid seed 27579 tick 1526 team 0; '
+              f'winners 24.04={baseline[1]} latest={latest[1]}; ' + ' | '.join(details))
     print('Diagnostic comparison only: snapshots target previously observed ticks, hashes omit state and can collide; no quality or approval claim.')
 
 

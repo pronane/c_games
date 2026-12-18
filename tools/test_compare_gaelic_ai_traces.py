@@ -3,7 +3,8 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
-from compare_gaelic_ai_traces import FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS, compare, load, load_snapshots
+from compare_gaelic_ai_traces import (CHASER_FIELDS, FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS,
+                                      compare, load, load_chasers, load_snapshots)
 
 
 class TraceTests(unittest.TestCase):
@@ -35,6 +36,20 @@ class TraceTests(unittest.TestCase):
                 csv.writer(out).writerow(['0'] * len(FIELDS))
             with self.assertRaisesRegex(ValueError, 'duplicate'):
                 load(path)
+
+    def test_chaser_selection_validation_and_first_wins_exact_tie(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'chasers.csv'
+            with path.open('w', newline='', encoding='utf-8') as out:
+                writer = csv.writer(out)
+                writer.writerow(CHASER_FIELDS)
+                writer.writerow(['4', '0', '0', '0', '0', '0x1p+1', '-1', '0x1.e848p+19', '1'])
+                writer.writerow(['9', '0', '0', '0', '0', '0x1p+1', '4', '0x1p+1', '0'])
+            self.assertEqual(load_chasers(path)[1], 4)
+            text = path.read_text().replace('0x1p+1,4,0x1p+1,0', '0x1p+1,4,0x1p+1,1')
+            path.write_text(text)
+            with self.assertRaisesRegex(ValueError, 'inconsistent'):
+                load_chasers(path)
 
     def test_snapshot_validation(self):
         trace = [dict(zip(('mode', 'seed', 'tick'), key[:3]), hash='abcd') for key in SNAPSHOT_KEYS]
