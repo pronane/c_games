@@ -80,6 +80,47 @@ int am_search(const AMDatabase *db, const AMQuery *q)
     return am_search_if(db, q, NULL, NULL);
 }
 
+int am_search_contact_deadline(const AMDatabase *db, const AMQuery *q,
+                               float deadline_s, float rate_min, float rate_max,
+                               AMContactMatch *match)
+{
+    int i, j, best = -1;
+    double best_cost = DBL_MAX, best_ttc = 0.0;
+    if (!db || !q || !match || !db->ready || db->count <= 0 || db->count > AM_MAX_ROWS) return 0;
+    if (!isfinite(deadline_s) || deadline_s <= 0 ||
+        !isfinite(rate_min) || !isfinite(rate_max) || rate_min <= 0 || rate_min > rate_max) return 0;
+    for (j = 0; j < AM_DIMENSIONS; ++j)
+        if (!isfinite(q->feature[j]) || !isfinite(db->scale[j]) || db->scale[j] <= 0 ||
+            !isfinite(db->weight[j]) || db->weight[j] < 0) return 0;
+    for (i = 0; i < db->count; ++i) {
+        const AMRow *r = &db->rows[i];
+        double cost = 0, ttc, rate;
+        if ((q->clip != AM_ANY && q->clip != r->clip) ||
+            (q->category != AM_ANY && q->category != r->category) ||
+            (q->ball != AM_ANY && q->ball != r->ball) ||
+            (q->action != AM_ANY && q->action != r->action)) continue;
+        ttc = r->feature[23];
+        if (!(ttc >= 0.0) || ttc >= (double)AM_NO_CONTACT) continue;
+        rate = ttc / (double)deadline_s;
+        if (rate < (double)rate_min || rate > (double)rate_max) continue;
+        for (j = 0; j < AM_DIMENSIONS; ++j) {
+            double d = ((double)q->feature[j] - r->feature[j]) / db->scale[j];
+            cost += db->weight[j] * d * d;
+        }
+        if (cost < best_cost) { best_cost = cost; best = i; best_ttc = ttc; }
+    }
+    if (best < 0) {
+        match->row = -1;
+        match->entry_s = match->contact_s = match->rate = 0.0f;
+    } else {
+        match->row = best;
+        match->entry_s = db->rows[best].time;
+        match->contact_s = (float)((double)db->rows[best].time + best_ttc);
+        match->rate = (float)(best_ttc / (double)deadline_s);
+    }
+    return 1;
+}
+
 int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
                       float vx, float vz, float yaw_rate,
                       float desired_vx, float desired_vz, float desired_yaw_rate,

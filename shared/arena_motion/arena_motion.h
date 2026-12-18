@@ -62,6 +62,27 @@ typedef int (*AMRowPredicate)(const AMRow *row, void *context);
 int am_search_if(const AMDatabase *db, const AMQuery *query, AMRowPredicate predicate, void *context);
 /* Initialize features to zero and all four filters to AM_ANY; NULL is a no-op. */
 void am_query_init(AMQuery *query);
+/* Event-synced release selection (#692): among rows passing the query
+ * filters, choose the lowest-cost row under the am_search metric (equal costs
+ * resolve in insertion order) whose declared contact can meet `deadline_s` at
+ * a playback rate within [rate_min, rate_max]. A row is viable only when its
+ * time-to-contact (feature [23]) is nonnegative and below AM_NO_CONTACT and
+ * rate = ttc / deadline_s lies within the bounds. Writes the entry pose time,
+ * expected contact time (entry + ttc) and required rate. On a valid call with
+ * no viable row, writes row = -1 and zeroes the remaining fields — callers
+ * fall back to am_search and keep the simulation-authoritative release.
+ * Returns 1 on a valid call (row may be -1), 0 on invalid input (NULL
+ * pointers, unready or oversized database, nonfinite query features or
+ * scales, deadline_s <= 0, or rate_min <= 0 / rate_min > rate_max), leaving
+ * match unchanged. This only selects presentation entry and rate; the caller
+ * owns simulation release timing. */
+typedef struct {
+    int row;
+    float entry_s, contact_s, rate;
+} AMContactMatch;
+int am_search_contact_deadline(const AMDatabase *db, const AMQuery *q,
+                               float deadline_s, float rate_min, float rate_max,
+                               AMContactMatch *match);
 /* Foot positions/velocities in the first 8 values; root velocity, yaw rate,
  * damped-pursuit future positions/facings, then time to contact. Inputs must
  * be finite and time_to_contact nonnegative. Returns 1 on success, 0 on
