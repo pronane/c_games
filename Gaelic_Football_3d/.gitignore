@@ -1,6 +1,25 @@
 /check
 *_tests
+*_tests.exe
 motion_headless
+motion_headless.exe
 
 /team_spacing_probe
 /team_spacing_probe.exe
+
+# Generated A/B harnesses and their reports (Makefile targets; rebuilt by make, never commit)
+/ai_match_ab
+/ai_match_ab.exe
+/ai_outcome_collect
+/ai_outcome_collect.exe
+/ai_intent_ml_ab
+/ai_intent_ml_ab.exe
+/ai_intent_ml_ab_O0
+/ai_intent_ml_ab_O0.exe
+/learned_match_ab
+/learned_match_ab.exe
+/ai_ab_report.json
+/ai_ab_report_O0.json
+/learned_match_ab_report.json
+/aiml_o0.txt
+/aiml_o2.txt
