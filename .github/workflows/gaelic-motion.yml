@@ -6,6 +6,8 @@ on:
       - 'shared/arena_motion/**'
       - 'shared/sports_core/**'
       - 'tools/check_make_deps.py'
+      - 'tools/test_check_make_deps.py'
+      - 'Hurling_3d/Makefile'
       - 'TurboTumble64/deps/raylib-5.5/**'
       - '.github/workflows/gaelic-motion.yml'
   pull_request:
@@ -14,12 +16,14 @@ on:
       - 'shared/arena_motion/**'
       - 'shared/sports_core/**'
       - 'tools/check_make_deps.py'
+      - 'tools/test_check_make_deps.py'
+      - 'Hurling_3d/Makefile'
       - 'TurboTumble64/deps/raylib-5.5/**'
       - '.github/workflows/gaelic-motion.yml'
 jobs:
   motion-headless:
-    # The pinned match golden is qualified on Ubuntu 24.04; newer runner
-    # images change the hybrid trajectory even across GCC and Clang (#948).
+    # The pinned match golden is qualified on Ubuntu 24.04; Ubuntu 26.04
+    # changes the hybrid trajectory even across GCC and Clang (see #948).
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -32,9 +36,24 @@ jobs:
           python3 shared/arena_motion/tests/test_budget_audit.py
           python3 shared/arena_motion/budget_audit.py
       - name: Makefile dependency regression (#969 stale shared-header objects)
-        run: python3 tools/check_make_deps.py
+        run: |
+          python3 tools/check_make_deps.py
+          python3 tools/test_check_make_deps.py
       - name: Unit tests
-        run: make -C Gaelic_Football_3d test
+        run: |
+          # Preserve the test exit code and expose the failure tail as check
+          # annotations when hosted-runner logs cannot be retrieved.
+          status=0
+          make -C Gaelic_Football_3d test > "$RUNNER_TEMP/gaelic-unit.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/gaelic-unit.log"
+          if [ "$status" -ne 0 ]; then
+            # GitHub may cap annotations per step; put the key failure and
+            # pinned report rows first instead of exhausting the cap on noise.
+            grep -E 'ai_match_ab: FAIL|^--- (got|want) ---|"(rule|learned|hybrid)":|^FAIL|^make: \*\*\*' "$RUNNER_TEMP/gaelic-unit.log" | tail -n 10 | while IFS= read -r line; do
+              printf '::error::%s\n' "$line"
+            done || true
+          fi
+          exit "$status"
       - name: Actual model bake, reload, actions and search-cost probe
         run: |
           set -o pipefail
