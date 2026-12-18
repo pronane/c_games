@@ -10,13 +10,15 @@ sys.path.insert(0, os.path.join(ROOT, "sprite_forge"))
 from sforge import motion_sidecar
 
 FIXTURE_DIR = os.path.join(ROOT, "tests/fixtures/sidecar_conformance")
-POSITIVE = ["gaelic_minimal.motion.json", "hurling_minimal.motion.json", "aussie_minimal.motion.json", "unknown_optional.json", "locomotion.motion.json"]
+POSITIVE = ["gaelic_minimal.motion.json", "hurling_minimal.motion.json", "aussie_minimal.motion.json", "unknown_optional.json", "locomotion.motion.json",
+            "alias_hurley.motion.json", "invalid_socket.motion.json", "missing_socket.motion.json"]
 # Negatives: each maps to expected validate error substring
 NEGATIVES = {
     "bad_version.json": "schema must be sforge.motion_sidecar/1",
     "missing_clip.json": "references unknown clip",
     "bad_range.json": "out of range",
     "rig_mismatch.json": "fingers_missing",
+    "deprecated_contact.motion.json": "deprecated",
 }
 NEGATIVE_MALFORMED = "malformed.json"
 NEGATIVE_BAD_HASH = "bad_hash.json"
@@ -42,7 +44,7 @@ def main():
         check(d.get("schema") == "sforge.motion_sidecar/1", f"{name} schema")
         check(content_hash_ok(d), f"{name} hash reproducible")
         # tolerances
-        expected_r = 0.0365 if "hurling" in name else 0.11
+        expected_r = 0.0365 if d["provenance"]["profile"] == "hurling" else 0.11
         check(abs(d["ball"]["radius_m"] - expected_r) < TOLS["radius_m"], f"{name} ball radius within tol {d['ball']['radius_m']}")
         check(0.012 - TOLS["clearance_m"] <= d["ball"]["clearance_m"] <= 0.06 + TOLS["clearance_m"], f"{name} clearance in range")
         for act, e in d["actions"].items():

@@ -452,6 +452,39 @@ def analyze(glb_path, grip_path=None, profile="gaelic"):
 REQUIRED_FINGERS = ("index", "middle", "ring", "pinky", "thumb")
 
 
+def _resolve_contact(name):
+    """#922: contact kind resolution against the canonical vocabulary.
+
+    Aliases ("hurley" -> "hurley_bas") resolve; deprecated kinds are rejected
+    with a migration hint; unknown kinds are rejected. Mirrors the C reader's
+    contact_kind() exactly. Uses shared/arena_motion/motion_vocabulary.json
+    when present (standalone Sprite Forge falls back to the built-in set).
+    """
+    canon = {"none", "foot", "hand", "hand_reach", "head_reach", "hurley_bas"}
+    aliases = {"hurley": "hurley_bas"}
+    deprecated = {"hurley_speed": "hurley_bas"}
+    try:
+        import json as _json
+        import os as _os
+        vp = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(
+            _os.path.abspath(__file__)))), "..", "shared", "arena_motion", "motion_vocabulary.json")
+        if _os.path.exists(vp):
+            with open(vp, encoding="utf-8") as f:
+                v = _json.load(f)
+            canon = set(v["contact_kinds"])
+            aliases = dict(v.get("contact_aliases") or {})
+            deprecated = {k: d["replacement"] for k, d in (v.get("contact_deprecated") or {}).items()}
+    except Exception:                                              # noqa: BLE001
+        pass
+    if name in canon:
+        return name, None
+    if name in aliases:
+        return aliases[name], None
+    if name in deprecated:
+        return None, ("contact %r is deprecated (use %r)" % (name, deprecated[name]))
+    return None, ("contact %r is not a known contact kind" % name)
+
+
 def validate(payload):
     errors = []
     if payload.get("schema") != SCHEMA:
@@ -487,6 +520,13 @@ def validate(payload):
         if clip not in payload["clips"]:
             errors.append("action %s references unknown clip %s" % (act, clip))
             continue
+        # contact kind must match the C reader's mapping exactly (#922): known
+        # kinds plus the "hurley" alias resolve; deprecated/unknown kinds are
+        # rejected - the C loader returns 0 for them, so the exporter must too.
+        ck = e.get("contact", "none")
+        canon, cerr = _resolve_contact(ck)
+        if cerr:
+            errors.append("action %s %s" % (act, cerr))
         cm = payload["clips"][clip]
         for k in ("contact_frame",):
             if k in e:

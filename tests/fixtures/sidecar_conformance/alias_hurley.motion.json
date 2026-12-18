@@ -1,0 +1,133 @@
+{
+  "actions": {
+    "handball": {
+      "clip": "handpass",
+      "contact": "hand",
+      "contact_bone": "L_hand",
+      "contact_frame": 4,
+      "contact_time_s": 0.3,
+      "end_s": 0.8,
+      "rate": 1.0,
+      "start_s": 0.0
+    },
+    "kick": {
+      "clip": "strike_overhead",
+      "contact": "hurley",
+      "contact_bone": "hurley",
+      "contact_frame": 18,
+      "contact_time_s": 0.6,
+      "end_s": 1.2,
+      "rate": 1.0,
+      "start_s": 0.0
+    }
+  },
+  "ball": {
+    "clearance_m": 0.012,
+    "radius_m": 0.0365
+  },
+  "clips": {
+    "handpass": {
+      "duration_s": 0.8,
+      "events": {
+        "hand_height_peak": {
+          "bone": "L_hand",
+          "frame": 4,
+          "time_s": 0.3
+        }
+      },
+      "foot_contacts": {
+        "L_foot": [
+          [
+            0,
+            8
+          ]
+        ],
+        "R_foot": [
+          [
+            0,
+            8
+          ]
+        ]
+      },
+      "fps": 24,
+      "frames": 20
+    },
+    "idle": {
+      "duration_s": 1.0,
+      "foot_contacts": {
+        "foot_l": [
+          [
+            0,
+            29
+          ]
+        ],
+        "foot_r": [
+          [
+            0,
+            29
+          ]
+        ]
+      },
+      "fps": 30,
+      "frames": 60
+    },
+    "strike_overhead": {
+      "duration_s": 1.2,
+      "events": {
+        "hurley_speed_peak": {
+          "bone": "hurley",
+          "frame": 18,
+          "time_s": 0.6
+        }
+      },
+      "foot_contacts": {
+        "foot_l": [
+          [
+            0,
+            10
+          ]
+        ]
+      },
+      "fps": 30,
+      "frames": 36
+    }
+  },
+  "content_sha256": "5951f502ffac9f5227e5886091a4e4731bb078abc3231d697fff358cdaf110a5",
+  "provenance": {
+    "profile": "hurling",
+    "source_glb": "hurler_home.glb",
+    "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "tool": "forge.py motion-sidecar/1"
+  },
+  "rig": {
+    "joints": 48,
+    "tracked": {
+      "foot_l": 8,
+      "foot_r": 9,
+      "hand_l": 20,
+      "hand_r": 21,
+      "head": 12,
+      "hurley": 35,
+      "pelvis": 0
+    }
+  },
+  "schema": "sforge.motion_sidecar/1",
+  "sockets": [
+    {
+      "bone": "head",
+      "name": "helmet"
+    },
+    {
+      "bone": "R_hand",
+      "name": "hurley_grip"
+    },
+    {
+      "bone": "hurley",
+      "name": "hurley"
+    },
+    {
+      "bone": "L_hand",
+      "name": "ball_carry"
+    }
+  ]
+}

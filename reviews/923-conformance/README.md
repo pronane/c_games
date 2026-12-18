@@ -40,7 +40,7 @@ no unified CI, no visual recipes, no 4th-sport doc.
 
 ### Slice 2 (this PR, 2026-12-16): AC3-8 complete
 
-**AC3 expanded negatives:** now 11 JSON total (5 positives + 6 negatives):
+**AC3 expanded negatives:** now 15 JSON total (8 positives + 7 negatives):
 
 | fixture | failure | Python | C | TS |
 |---|---|---|---|---|

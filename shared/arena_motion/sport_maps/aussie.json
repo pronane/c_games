@@ -1,0 +1,32 @@
+{
+  "schema": "sforge.sport_map/1",
+  "sport": "aussie",
+  "vocabulary": "sforge.motion_vocabulary/1",
+  "provenance": {"source": "sprite_forge/sforge/motion_sidecar.py ACTION_SEED (aussie profile)", "licence": "repo-internal", "tool": "forge.py motion-sidecar/1"},
+  "rig": {
+    "name": "aussie_player",
+    "joints": 52,
+    "bones": {
+      "pelvis": "pelvis", "head": "head",
+      "hand_l": "hand_l", "hand_r": "hand_r",
+      "foot_l": "foot_l", "foot_r": "foot_r",
+      "ball_l": "ball_l", "ball_r": "ball_r"
+    }
+  },
+  "sockets": {
+    "oval_ball_carry": {"bone": "hand_l", "required": true},
+    "ball_carry": {"bone": "hand_l", "required": true}
+  },
+  "actions": {
+    "kick":        {"clip": "kick_run",    "start_s": 0.10, "end_s": 1.15, "rate": 1.12, "contact": "foot"},
+    "handpass":    {"clip": "hand_pass",   "start_s": 0.15, "end_s": 1.05, "rate": 1.15, "contact": "hand"},
+    "bounce":      {"clip": "run_ball",    "start_s": 0.00, "end_s": 0.79, "rate": 1.25, "contact": "none"},
+    "pickup":      {"clip": "toe_lift",    "start_s": 0.00, "end_s": 0.62, "rate": 1.08, "contact": "none"},
+    "tackle":      {"clip": "tackle_reach","start_s": 0.45, "end_s": 1.15, "rate": 1.20, "contact": "none"},
+    "catch":       {"clip": "catch",       "start_s": 0.82, "end_s": 1.70, "rate": 1.08, "contact": "none"},
+    "mark":        {"clip": "catch",       "start_s": 0.82, "end_s": 1.70, "rate": 1.08, "contact": "none"},
+    "spoil":       {"clip": "tackle_reach","start_s": 0.45, "end_s": 1.15, "rate": 1.20, "contact": "hand_reach"},
+    "trip":        {"clip": "trip",        "start_s": 0.00, "end_s": 0.90, "rate": 1.00, "contact": "none"},
+    "fall":        {"clip": "knocked_down","start_s": 0.00, "end_s": 1.50, "rate": 1.15, "contact": "none"}
+  }
+}
