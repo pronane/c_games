@@ -12,12 +12,14 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MotionDatabase,
   MotionEngine,
+  applySidecarToClipMeta,
   computeReleasePhase,
   effectiveContactFraction,
   initialMotionState,
   initialPhase,
   parseClipManifest,
   parseLearnedModel,
+  parseMotionSidecar,
   type BallState,
   type ClipMeta,
   type MatchMode,
@@ -50,7 +52,20 @@ export function loadMotionAssets(): Promise<MotionAssets | null> {
           fetch('./assets/afl_motion_features.json').then((r) =>
             r.ok ? r.json() : Promise.reject(new Error(`afl_motion_features.json HTTP ${r.status}`))),
         ]);
-        const clips = parseClipManifest(manifestJson);
+        let clips = parseClipManifest(manifestJson);
+        /* #921 optional Sprite Forge sidecar: gradual per-clip migration over
+         * the afl_motion.json manifest. Absent sidecar = fallback (fine);
+         * invalid sidecar = rejected wholesale (never partial) + fallback. */
+        try {
+          const sidecarResp = await fetch('./assets/afl_player.motion.json');
+          if (sidecarResp.ok) {
+            const sidecarText = await sidecarResp.text();
+            const sidecar = parseMotionSidecar(JSON.parse(sidecarText), sidecarText);
+            clips = applySidecarToClipMeta(clips, sidecar);
+          }
+        } catch (err) {
+          console.warn('[motion] sidecar rejected, keeping the clip manifest:', err);
+        }
         const database = MotionDatabase.parse(featuresJson);
         const engine = new MotionEngine();
         engine.loadClips(clips);

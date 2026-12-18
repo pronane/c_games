@@ -1,231 +1,255 @@
 {
- "version": 1,
  "assets": {
   "Gaelic_Football_3d/assets/models/gaelic_ball.glb": {
-   "role": "Procedural 18-panel Gaelic football prop",
-   "sha256": "f99fdfa38a4142f56bd77a187ea67ffda18cb208d474a3ef9dfa8ea92bf3ec4e",
-   "status": "non-motion",
-   "licence_status": "Repository-authored procedural geometry and textures",
-   "new_derived_use": "blocked",
    "evidence": [
     "Gaelic_Football_3d/tools/build_gaelic_ball.py"
    ],
-   "rig": null
+   "licence_status": "Repository-authored procedural geometry and textures",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Procedural 18-panel Gaelic football prop",
+   "sha256": "f99fdfa38a4142f56bd77a187ea67ffda18cb208d474a3ef9dfa8ea92bf3ec4e",
+   "status": "non-motion"
   },
   "Gaelic_Football_3d/assets/models/gaelic_player.glb": {
-   "role": "Shipped AAA squad model with embedded motion",
-   "sha256": "807fe22e37ab24e5d2a8a99f08ba69b65735bd9775c8b1634fe1dff8d43c8ef8",
-   "status": "evidence-recorded",
-   "licence_status": "Producer records per-clip & Meshy texture/boot ownership; no new combined-asset clearance asserted",
-   "new_derived_use": "blocked",
    "evidence": [
     "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md",
     "Gaelic_Football_3d/assets/models/meshy_clips.json"
    ],
-   "rig": "52-joint squad; selected bindings audited"
+   "licence_status": "Producer records per-clip & Meshy texture/boot ownership; no new combined-asset clearance asserted",
+   "new_derived_use": "blocked",
+   "rig": "52-joint squad; selected bindings audited",
+   "role": "Shipped AAA squad model with embedded motion",
+   "sha256": "807fe22e37ab24e5d2a8a99f08ba69b65735bd9775c8b1634fe1dff8d43c8ef8",
+   "status": "evidence-recorded"
   },
   "Gaelic_Football_3d/assets/models/gaelic_player.motion.json": {
-   "role": "Motion sidecar: measured stride/contact/grip data generated from the shipped rig (#829)",
-   "sha256": "6eadcabb56a420ab19b8d23fa53292fa37b9e7e4051d7a0e9c373bc8803056ef",
-   "status": "evidence-recorded",
-   "licence_status": "Derived from the shipped model's own rig and clips by sprite_forge motion-sidecar; companion metadata, no separate reuse permission asserted",
-   "new_derived_use": "blocked",
    "evidence": [
     "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md",
     "sprite_forge/MOTION_SIDECAR_SCHEMA.md"
    ],
-   "rig": null
+   "licence_status": "Derived from the shipped model's own rig and clips by sprite_forge motion-sidecar; companion metadata, no separate reuse permission asserted",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Motion sidecar: measured stride/contact/grip data generated from the shipped rig (#829)",
+   "sha256": "6eadcabb56a420ab19b8d23fa53292fa37b9e7e4051d7a0e9c373bc8803056ef",
+   "status": "evidence-recorded"
   },
   "Gaelic_Football_3d/assets/models/gaelic_player.parts": {
-   "role": "Squad variant mapping sidecar",
-   "sha256": "9a233dcf6885e574027b423e7be9ded193d560033567be9ef5af2edec20e21e5",
-   "status": "evidence-recorded",
+   "evidence": [
+    "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md"
+   ],
    "licence_status": "Companion metadata; no separate reuse permission asserted",
    "new_derived_use": "blocked",
-   "evidence": [
-    "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md"
-   ],
-   "rig": null
+   "rig": null,
+   "role": "Squad variant mapping sidecar",
+   "sha256": "9a233dcf6885e574027b423e7be9ded193d560033567be9ef5af2edec20e21e5",
+   "status": "evidence-recorded"
   },
   "Gaelic_Football_3d/assets/models/meshy_clips.json": {
-   "role": "Per-clip producer/source ledger",
-   "sha256": "aea103a376888e6b07b7d0b01666e4a82c95e98e845159259391cc095dfb34d0",
-   "status": "evidence-recorded",
-   "licence_status": "Records declarations; does not grant permission",
-   "new_derived_use": "blocked",
    "evidence": [
     "Gaelic_Football_3d/assets/models/MODEL_PROVENANCE.md"
    ],
-   "rig": null
+   "licence_status": "Records declarations; does not grant permission",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Per-clip producer/source ledger",
+   "sha256": "aea103a376888e6b07b7d0b01666e4a82c95e98e845159259391cc095dfb34d0",
+   "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/afl_motion.json": {
-   "role": "Runtime motion metadata",
-   "sha256": "be90b4b617e9fa2d492322e8d7298ebc5be8981fa8fbe9dd01b23f55e12b54de",
-   "status": "unverified",
-   "licence_status": "Not verified for new derived use",
-   "new_derived_use": "blocked",
    "evidence": [
     "aussies_rules_3d/tools/afl_clip_meta.py"
    ],
-   "rig": null
-  },
-  "aussies_rules_3d/public/assets/afl_motion_features.json": {
-   "role": "Baked motion feature database",
-   "sha256": "7467179c55e515bb0af025e55b5b3d6e04d55a9a9086c868eed09f3941ae7c3c",
-   "status": "unverified",
    "licence_status": "Not verified for new derived use",
    "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Runtime motion metadata",
+   "sha256": "be90b4b617e9fa2d492322e8d7298ebc5be8981fa8fbe9dd01b23f55e12b54de",
+   "status": "unverified"
+  },
+  "aussies_rules_3d/public/assets/afl_motion_features.json": {
    "evidence": [
     "aussies_rules_3d/tools/build_afl_motion_features.py"
    ],
-   "rig": null
-  },
-  "aussies_rules_3d/public/assets/afl_owned_motion_sources.json": {
-   "role": "Owned motion source ledger",
-   "sha256": "85ed973bcb6add857c249e60fde553d06447c72415e908b8f4b6c98198f90cd8",
-   "status": "evidence-recorded",
-   "licence_status": "Records declarations; does not grant permission",
-   "new_derived_use": "blocked",
-   "evidence": [],
-   "rig": null
-  },
-  "aussies_rules_3d/public/assets/afl_player.PROVENANCE.json": {
-   "role": "Provenance sidecar \u2014 AAA squad source & licence (CC0/Meshy owned)",
-   "sha256": "11aaaca7ee5063bb0dd08f17400a5e766b93b82cfaea8b6edb044c103ea606c7",
-   "status": "evidence-recorded",
-   "licence_status": "Documents source/licence; no new permission asserted",
-   "new_derived_use": "blocked",
-   "evidence": [
-    "aussies_rules_3d/docs/AFL_PLAYER_AAA.md",
-    "reviews/691-aaa-pipeline/README.md"
-   ],
-   "rig": null
-  },
-  "aussies_rules_3d/public/assets/afl_player.glb": {
-   "role": "AAA Aussie Rules squad model with embedded motion and PBR textures",
-   "sha256": "ed11a80bb70973ac466a26cd7a5f86418adc08df426e634cf31fc0e58f897870",
-   "status": "evidence-recorded",
-   "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
-   "new_derived_use": "blocked",
-   "evidence": [
-    "aussies_rules_3d/docs/AFL_PLAYER_AAA.md",
-    "aussies_rules_3d/public/assets/afl_owned_motion_sources.json"
-   ],
-   "rig": "52-joint squad; inherits gaelic_player.glb bindings"
-  },
-  "aussies_rules_3d/public/assets/ball.glb": {
-   "role": "Non-player scene model",
-   "sha256": "da3affa3ce7fe5e872990639672b767e27fb675d0a02dbf7f34cd6ae254a21bf",
-   "status": "non-motion",
    "licence_status": "Not verified for new derived use",
    "new_derived_use": "blocked",
-   "evidence": [],
-   "rig": null
+   "rig": null,
+   "role": "Baked motion feature database",
+   "sha256": "7467179c55e515bb0af025e55b5b3d6e04d55a9a9086c868eed09f3941ae7c3c",
+   "status": "unverified"
   },
-  "aussies_rules_3d/public/assets/gaelic_player.PROVENANCE.json": {
-   "role": "Provenance sidecar \u2014 fallback squad + LOD candidate",
-   "sha256": "bbda6c2e13dd652080dec44bacef71bd95510253870ff816c65a4fdffa131ed7",
-   "status": "evidence-recorded",
+  "aussies_rules_3d/public/assets/afl_owned_motion_sources.json": {
+   "evidence": [],
+   "licence_status": "Records declarations; does not grant permission",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Owned motion source ledger",
+   "sha256": "85ed973bcb6add857c249e60fde553d06447c72415e908b8f4b6c98198f90cd8",
+   "status": "evidence-recorded"
+  },
+  "aussies_rules_3d/public/assets/afl_player.PROVENANCE.json": {
+   "evidence": [
+    "aussies_rules_3d/docs/AFL_PLAYER_AAA.md",
+    "reviews/691-aaa-pipeline/README.md"
+   ],
    "licence_status": "Documents source/licence; no new permission asserted",
    "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Provenance sidecar \u2014 AAA squad source & licence (CC0/Meshy owned)",
+   "sha256": "11aaaca7ee5063bb0dd08f17400a5e766b93b82cfaea8b6edb044c103ea606c7",
+   "status": "evidence-recorded"
+  },
+  "aussies_rules_3d/public/assets/afl_player.glb": {
+   "evidence": [
+    "aussies_rules_3d/docs/AFL_PLAYER_AAA.md",
+    "aussies_rules_3d/public/assets/afl_owned_motion_sources.json"
+   ],
+   "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
+   "new_derived_use": "blocked",
+   "rig": "52-joint squad; inherits gaelic_player.glb bindings",
+   "role": "AAA Aussie Rules squad model with embedded motion and PBR textures",
+   "sha256": "ed11a80bb70973ac466a26cd7a5f86418adc08df426e634cf31fc0e58f897870",
+   "status": "evidence-recorded"
+  },
+  "aussies_rules_3d/public/assets/afl_player.motion.json": {
+   "evidence": [
+    "sprite_forge/forge.py",
+    "docs/sidecar/AUSSIE_SIDECAR.md",
+    "aussies_rules_3d/tests/sidecarReader.spec.ts"
+   ],
+   "licence_status": "Generated by the in-repo Sprite Forge exporter from the inventoried afl_player.glb; no external likeness or data",
+   "new_derived_use": "blocked",
+   "rig": "52-joint squad rig facts (tracked joints + sockets), no likeness data",
+   "role": "Sprite Forge motion sidecar generated for afl_player.glb (canonical motion metadata)",
+   "sha256": "8513f7e3d7db452f3c6bd3ff166a314aebeb18888124a638dd3b08a38b6cd11a",
+   "status": "evidence-recorded"
+  },
+  "aussies_rules_3d/public/assets/ball.glb": {
+   "evidence": [],
+   "licence_status": "Not verified for new derived use",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Non-player scene model",
+   "sha256": "da3affa3ce7fe5e872990639672b767e27fb675d0a02dbf7f34cd6ae254a21bf",
+   "status": "non-motion"
+  },
+  "aussies_rules_3d/public/assets/gaelic_player.PROVENANCE.json": {
    "evidence": [
     "aussies_rules_3d/docs/AFL_PLAYER.md",
     "reviews/691-aaa-pipeline/README.md"
    ],
-   "rig": null
+   "licence_status": "Documents source/licence; no new permission asserted",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Provenance sidecar \u2014 fallback squad + LOD candidate",
+   "sha256": "bbda6c2e13dd652080dec44bacef71bd95510253870ff816c65a4fdffa131ed7",
+   "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/gaelic_player.glb": {
-   "role": "Shipped Aussie fallback squad with embedded motion",
-   "sha256": "d6f40ef347962550fd74618b4715eb82ddfaf46a8a4a3046e66610100e31f3db",
-   "status": "evidence-recorded",
-   "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
-   "new_derived_use": "blocked",
    "evidence": [
     "aussies_rules_3d/docs/AFL_PLAYER.md",
     "aussies_rules_3d/public/assets/afl_owned_motion_sources.json"
    ],
-   "rig": "52-joint squad; selected leg bindings audited"
+   "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
+   "new_derived_use": "blocked",
+   "rig": "52-joint squad; selected leg bindings audited",
+   "role": "Shipped Aussie fallback squad with embedded motion",
+   "sha256": "d6f40ef347962550fd74618b4715eb82ddfaf46a8a4a3046e66610100e31f3db",
+   "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/gait_v1.amlm": {
-   "role": "Learned motion-matching metric (AML1) \u2014 runtime copy for the TS motion engine (#831)",
-   "sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
-   "status": "evidence-recorded",
-   "licence_status": "Byte-identical copy of shared/arena_motion/models/gait_v1.amlm; trained by sprite_forge train_learned_match.py on the shipped sprite_forge-generated clips only (LaFAN1, Bandai Namco and reference footage excluded per shared/arena_motion/RESEARCH.md)",
-   "new_derived_use": "blocked",
    "evidence": [
     "shared/arena_motion/LEARNED_MATCH.md",
     "shared/arena_motion/tests/data/training_report.json"
    ],
-   "rig": null
+   "licence_status": "Byte-identical copy of shared/arena_motion/models/gait_v1.amlm; trained by sprite_forge train_learned_match.py on the shipped sprite_forge-generated clips only (LaFAN1, Bandai Namco and reference footage excluded per shared/arena_motion/RESEARCH.md)",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Learned motion-matching metric (AML1) \u2014 runtime copy for the TS motion engine (#831)",
+   "sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
+   "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/player.glb": {
-   "role": "Alternate shipped player model",
-   "sha256": "1de30d7528ad7c5c2e0a6949517c20fe3af3ad003ed58ae746427e42c6612480",
-   "status": "unverified",
+   "evidence": [],
    "licence_status": "Not verified for new derived use",
    "new_derived_use": "blocked",
-   "evidence": [],
-   "rig": "19 joints; not covered by squad audit"
+   "rig": "19 joints; not covered by squad audit",
+   "role": "Alternate shipped player model",
+   "sha256": "1de30d7528ad7c5c2e0a6949517c20fe3af3ad003ed58ae746427e42c6612480",
+   "status": "unverified"
   },
   "aussies_rules_3d/public/assets/stadium.PROVENANCE.json": {
-   "role": "Provenance sidecar \u2014 stadium venue-scan PBR",
-   "sha256": "b1b9f4ed2d65f870729388ff65f3b00fea70bf6f6584ece7c27f4fe5636144e5",
-   "status": "evidence-recorded",
-   "licence_status": "Documents source/licence; no new permission asserted",
-   "new_derived_use": "blocked",
    "evidence": [
     "aussies_rules_3d/docs/AFL_STADIUM_AAA.md",
     "reviews/691-aaa-pipeline/README.md"
    ],
-   "rig": null
+   "licence_status": "Documents source/licence; no new permission asserted",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Provenance sidecar \u2014 stadium venue-scan PBR",
+   "sha256": "b1b9f4ed2d65f870729388ff65f3b00fea70bf6f6584ece7c27f4fe5636144e5",
+   "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/stadium.glb": {
-   "role": "Non-player scene model",
-   "sha256": "f88a40023293a82c5766a9c9671921593fa1fcc8305e3f2154686ee4e90329f1",
-   "status": "non-motion",
-   "licence_status": "Not verified for new derived use",
-   "new_derived_use": "blocked",
    "evidence": [
     "aussies_rules_3d/docs/AFL_STADIUM_AAA.md"
    ],
-   "rig": null
+   "licence_status": "Not verified for new derived use",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Non-player scene model",
+   "sha256": "f88a40023293a82c5766a9c9671921593fa1fcc8305e3f2154686ee4e90329f1",
+   "status": "non-motion"
   },
   "shared/arena_motion/models/gait_v1.amlm": {
-   "role": "Learned motion-matching metric (AML1, shared engine, #831)",
-   "sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
-   "status": "evidence-recorded",
-   "licence_status": "Trained by sprite_forge train_learned_match.py on the shipped sprite_forge-generated clips only (ML training cleared by that provenance; LaFAN1, Bandai Namco and reference footage excluded per shared/arena_motion/RESEARCH.md)",
-   "new_derived_use": "blocked",
    "evidence": [
     "shared/arena_motion/LEARNED_MATCH.md",
     "shared/arena_motion/tests/data/training_report.json"
    ],
-   "rig": null
+   "licence_status": "Trained by sprite_forge train_learned_match.py on the shipped sprite_forge-generated clips only (ML training cleared by that provenance; LaFAN1, Bandai Namco and reference footage excluded per shared/arena_motion/RESEARCH.md)",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Learned motion-matching metric (AML1, shared engine, #831)",
+   "sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
+   "status": "evidence-recorded"
   },
   "shared/sports_core/models/acceptance.json": {
-   "role": "#831 per-sport tactical-model acceptance registry (owner gate decision on the 16-seed-family evidence)",
-   "sha256": "d502bd632eb66a86be1acc0d41893bc8b986c87757bc55c4be619911f73641b0",
-   "status": "evidence-recorded",
-   "licence_status": "Repository-authored decision record referencing the repository's own model and evidence files",
-   "new_derived_use": "blocked",
    "evidence": [
     "shared/sports_core/tests/ai_acceptance_tests.c",
     "aussies_rules_3d/tests/aiAcceptance.spec.ts",
     "shared/sports_core/AI_INTENT_ML.md"
    ],
-   "notes": "Parsed by shared/sports_core/ai_acceptance.c and aussies_rules_3d/src/sim/ai_acceptance.ts. Accept gaelic (learned+hybrid), reject hurling, accept-conservative aussie (hybrid-only). Fails closed when missing: no accepted model, rule stays the default."
+   "licence_status": "Repository-authored decision record referencing the repository's own model and evidence files",
+   "new_derived_use": "blocked",
+   "notes": "Parsed by shared/sports_core/ai_acceptance.c and aussies_rules_3d/src/sim/ai_acceptance.ts. Accept gaelic (learned+hybrid), reject hurling, accept-conservative aussie (hybrid-only). Fails closed when missing: no accepted model, rule stays the default.",
+   "role": "#831 per-sport tactical-model acceptance registry (owner gate decision on the 16-seed-family evidence)",
+   "sha256": "d502bd632eb66a86be1acc0d41893bc8b986c87757bc55c4be619911f73641b0",
+   "status": "evidence-recorded"
   },
   "shared/sports_core/models/tactical_outcome_v1.aai": {
-   "role": "Outcome-trained tactical intent scorer (AAI1, shared engine, #831 match-metrics gate candidate)",
-   "sha256": "ce21ba2fc0883fe18c9b5e8e69e736af88078e2dc23450a30058f8a27bc334dd",
-   "status": "evidence-recorded",
-   "licence_status": "Trained by sprite_forge train_tactical_ai.py --objective outcome on rule-mode CPU-vs-CPU match data from our own per-sport collectors (ML training cleared by that provenance; no proprietary or reference footage)",
-   "new_derived_use": "blocked",
    "evidence": [
     "shared/sports_core/AI_INTENT_ML.md",
     "shared/sports_core/tests/data/tactical_outcome_report.json"
    ],
-   "rig": null
+   "licence_status": "Trained by sprite_forge train_tactical_ai.py --objective outcome on rule-mode CPU-vs-CPU match data from our own per-sport collectors (ML training cleared by that provenance; no proprietary or reference footage)",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Outcome-trained tactical intent scorer (AAI1, shared engine, #831 match-metrics gate candidate)",
+   "sha256": "ce21ba2fc0883fe18c9b5e8e69e736af88078e2dc23450a30058f8a27bc334dd",
+   "status": "evidence-recorded"
+  },
+  "shared/sports_core/models/tactical_outcome_v2_corrected.aai": {
+   "evidence": [
+    "shared/sports_core/AI_INTENT_ML.md",
+    "shared/sports_core/tests/data/tactical_outcome_report.json"
+   ],
+   "licence_status": "Trained by sprite_forge train_tactical_ai.py --objective outcome on rule-mode CPU-vs-CPU match data from our own per-sport collectors (ML training cleared by that provenance; no proprietary or reference footage)",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Outcome-trained tactical intent scorer (AAI1, shared engine, #831 match-metrics gate candidate) (corrected roles)",
+   "sha256": "cb3434b3eab1973e8e5c6f6f6b9248ed04f7f45997f86a0f24bc5e5159366674",
+   "status": "evidence-recorded"
   },
   "shared/sports_core/models/tactical_outcome_v2_corrected.aai": {
    "role": "Experimental corrected-role outcome-trained tactical scorer (AAI1, #959 retrain evaluation; not an accepted replacement)",
@@ -242,17 +266,18 @@
    "rig": null
   },
   "shared/sports_core/models/tactical_v1.aai": {
-   "role": "Learned tactical intent scorer (AAI1, shared engine, #831 ML tactical AI)",
-   "sha256": "5cc19c172d7dfcea3a396adc73401b8f870bdd880dd9d3cd568e04f7b849667e",
-   "status": "evidence-recorded",
-   "licence_status": "Trained by sprite_forge train_tactical_ai.py on synthetic seeded player states labelled by our own ai_intent.c rule scorer (ML training cleared by that provenance; no proprietary or reference footage)",
-   "new_derived_use": "blocked",
    "evidence": [
     "shared/sports_core/AI_INTENT_ML.md",
     "shared/sports_core/tests/data/tactical_report.json",
     "shared/sports_core/tests/data/ai_ab_report.json"
    ],
-   "rig": null
+   "licence_status": "Trained by sprite_forge train_tactical_ai.py on synthetic seeded player states labelled by our own ai_intent.c rule scorer (ML training cleared by that provenance; no proprietary or reference footage)",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Learned tactical intent scorer (AAI1, shared engine, #831 ML tactical AI)",
+   "sha256": "5cc19c172d7dfcea3a396adc73401b8f870bdd880dd9d3cd568e04f7b849667e",
+   "status": "evidence-recorded"
   }
- }
+ },
+ "version": 1
 }

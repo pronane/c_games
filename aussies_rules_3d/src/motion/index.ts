@@ -1,6 +1,7 @@
 /** Arena Motion Engine — public surface for aussies_rules_3d. */
 export * from './motionFeatureLayout';
 export * from './clipMeta';
+export * from './sidecar';
 export * from './motionQuery';
 export * from './contactPhase';
 export * from './learnedMatch';
