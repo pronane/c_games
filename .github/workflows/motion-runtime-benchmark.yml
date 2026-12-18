@@ -26,8 +26,15 @@ jobs:
           python3 shared/arena_motion/tests/test_manifest.py
           python3 shared/arena_motion/tests/test_corpus_audit.py
           python3 shared/arena_motion/corpus_audit.py
+          python3 shared/arena_motion/corpus_audit.py --report "$RUNNER_TEMP/corpus_quality_report.json"
           python3 shared/arena_motion/tests/test_budget_audit.py
           python3 shared/arena_motion/budget_audit.py
+      - name: Upload corpus quality report (machine-readable, exact head SHA)
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-quality-report
+          path: ${{ runner.temp }}/corpus_quality_report.json
+          if-no-files-found: error
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
