@@ -5,17 +5,24 @@ import unittest
 from pathlib import Path
 from compare_gaelic_ai_traces import (CHASER_FIELDS, CLEARANCE_FIELDS, FIELDS,
                                       HISTORY_FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS,
-                                      compare, compare_history, load, load_chasers,
-                                      load_clearance, load_history, load_snapshots)
+                                      compare, compare_history, compare_logged_fields,
+                                      load, load_chasers, load_clearance, load_history,
+                                      load_snapshots)
 
 
 class TraceTests(unittest.TestCase):
     def test_first_difference_per_seed(self):
-        left = [{'mode': 'hybrid', 'seed': '1', 'tick': str(i), 'hash': 'a'} for i in range(1, 4)]
+        left = [dict.fromkeys(FIELDS, '0') for _ in range(3)]
+        for i, row in enumerate(left, start=1):
+            row.update(mode='hybrid', seed='1', tick=str(i), hash='a', players='0' * 240)
         right = [dict(row) for row in left]
         right[1]['hash'] = 'b'
         right[2]['hash'] = 'c'
         self.assertEqual(compare(left, right)[('hybrid', '1')][0]['tick'], '2')
+        raw_only = [dict(row) for row in left]
+        raw_only[0]['ball_x'] = '0x1p+0'
+        self.assertEqual(compare(left, raw_only), {})
+        self.assertEqual(compare_logged_fields(left, raw_only)[('hybrid', '1')][0]['tick'], '1')
         self.assertEqual(compare(left, left), {})
         right.pop()
         with self.assertRaises(ValueError):

@@ -142,11 +142,26 @@ int gaa_clearance_push(const GaaSportProfile *profile,
     float dx = px - cx;
     float dz = pz - cz;
     float distance = sqrtf(dx * dx + dz * dz);
-    float angle;
     if (distance >= radius || !out_x || !out_z) return 0;
-    angle = distance > 0.01f ? atan2f(dz, dx) : 0.0f;
-    *out_x = gaa_clampf(cx + cosf(angle) * (radius + 1.0f), 1.0f, p->pitch_length - 1.0f);
-    *out_z = gaa_clampf(cz + sinf(angle) * (radius + 1.0f), 1.0f, p->pitch_width - 1.0f);
+#ifdef GA_AI_CLEARANCE_VECTOR_CANDIDATE
+    /* Diagnostic-only alternative for #1003: avoid libm angle/trig calls.
+     * This macro is never enabled in normal gameplay builds. */
+    if (distance > 0.01f) {
+        float unit_x = dx / distance;
+        float unit_z = dz / distance;
+        *out_x = gaa_clampf(cx + unit_x * (radius + 1.0f), 1.0f, p->pitch_length - 1.0f);
+        *out_z = gaa_clampf(cz + unit_z * (radius + 1.0f), 1.0f, p->pitch_width - 1.0f);
+    } else {
+        *out_x = gaa_clampf(cx + (radius + 1.0f), 1.0f, p->pitch_length - 1.0f);
+        *out_z = gaa_clampf(cz, 1.0f, p->pitch_width - 1.0f);
+    }
+#else
+    {
+        float angle = distance > 0.01f ? atan2f(dz, dx) : 0.0f;
+        *out_x = gaa_clampf(cx + cosf(angle) * (radius + 1.0f), 1.0f, p->pitch_length - 1.0f);
+        *out_z = gaa_clampf(cz + sinf(angle) * (radius + 1.0f), 1.0f, p->pitch_width - 1.0f);
+    }
+#endif
     return 1;
 }
 

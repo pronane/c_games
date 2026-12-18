@@ -64,6 +64,37 @@ def compare(reference, candidate):
     return first
 
 
+def compare_logged_fields(reference, candidate):
+    if len(reference) != len(candidate):
+        raise ValueError('trace lengths differ')
+    first = {}
+    for left, right in zip(reference, candidate):
+        key = (left['mode'], left['seed'])
+        if (left['mode'], left['seed'], left['tick']) != (right['mode'], right['seed'], right['tick']):
+            raise ValueError('trace keys differ')
+        if any(left[field] != right[field] for field in FIELDS[3:]) and key not in first:
+            first[key] = (left, right)
+    return first
+
+
+def report_trace_differences(title, first, difference='hash mismatch'):
+    for mode in ('rule', 'learned', 'hybrid'):
+        results = []
+        for match in range(4):
+            seed = str(3822 + match * 7919)
+            pair = first.get((mode, seed))
+            if pair is None:
+                results.append(f'seed {seed}: no {difference} in 3600 ticks')
+            else:
+                a, b = pair
+                fields = ', '.join(f'{k}={a[k]}/{b[k]}' for k in FIELDS[3:-1])
+                players = [f'{i // 15}:{i % 15}' for i in range(30)
+                           if a['players'][8*i:8*i+8] != b['players'][8*i:8*i+8]]
+                results.append(f'seed {seed}: tick {a["tick"]}, {difference}; '
+                               f'differing player fingerprints {players}; baseline/candidate {fields}')
+        print(f'::notice title={title} {mode}::' + ' | '.join(results))
+
+
 def load_snapshots(path, trace):
     with Path(path).open(newline='', encoding='utf-8') as source:
         reader = csv.DictReader(source)
@@ -153,8 +184,8 @@ def compare_history(reference, candidate):
 
 
 def main():
-    if len(sys.argv) not in (3, 5, 7, 9, 11):
-        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv [baseline-history.csv candidate-history.csv [baseline-clearance.csv candidate-clearance.csv]]]]')
+    if len(sys.argv) not in (3, 5, 7, 9, 11, 13):
+        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv [baseline-history.csv candidate-history.csv [baseline-clearance.csv candidate-clearance.csv [baseline-vector-trace.csv candidate-vector-trace.csv]]]]]')
     try:
         baseline, candidate = load(sys.argv[1]), load(sys.argv[2])
         first = compare(baseline, candidate)
@@ -162,23 +193,22 @@ def main():
                           if len(sys.argv) >= 5 else ())
         chasers = (load_chasers(sys.argv[5]), load_chasers(sys.argv[6])) if len(sys.argv) >= 7 else None
         history = (load_history(sys.argv[7]), load_history(sys.argv[8])) if len(sys.argv) >= 9 else None
-        clearance = (load_clearance(sys.argv[9]), load_clearance(sys.argv[10])) if len(sys.argv) == 11 else None
+        clearance = (load_clearance(sys.argv[9]), load_clearance(sys.argv[10])) if len(sys.argv) >= 11 else None
+        vector_traces = (load(sys.argv[11]), load(sys.argv[12])) if len(sys.argv) == 13 else None
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
-    for mode in ('rule', 'learned', 'hybrid'):
-        results = []
-        for match in range(4):
-            seed = str(3822 + match * 7919)
-            pair = first.get((mode, seed))
-            if pair is None:
-                results.append(f'seed {seed}: no hash mismatch in 3600 ticks')
-            else:
-                a, b = pair
-                fields = ', '.join(f'{k}={a[k]}/{b[k]}' for k in FIELDS[3:-1])
-                players = [f'{i // 15}:{i % 15}' for i in range(30)
-                           if a['players'][8*i:8*i+8] != b['players'][8*i:8*i+8]]
-                results.append(f'seed {seed}: tick {a["tick"]}, differing player fingerprints {players}; baseline/candidate {fields}')
-        print(f'::notice title=AI trace {mode}::' + ' | '.join(results))
+    report_trace_differences('AI trace', first)
+    if vector_traces:
+        baseline_vector, latest_vector = vector_traces
+        report_trace_differences('Vector candidate cross-runner',
+                                 compare_logged_fields(baseline_vector, latest_vector),
+                                 'logged-field difference')
+        report_trace_differences('Vector candidate vs 24.04 original',
+                                 compare_logged_fields(baseline, baseline_vector),
+                                 'logged-field difference')
+        report_trace_differences('Vector candidate vs ubuntu-latest original',
+                                 compare_logged_fields(candidate, latest_vector),
+                                 'logged-field difference')
     by_mode = {mode: [] for mode in ('rule', 'learned', 'hybrid')}
     for a, b in snapshot_pairs:
         differing = [f'{field}={a[field]}/{b[field]}' for field in SNAPSHOT_FIELDS[6:] if a[field] != b[field]]
