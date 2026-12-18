@@ -210,7 +210,17 @@ threshold relaxation, fabricated observations or production fallback changes.
 ## Python ctypes reference (#777)
 
 `bindings/python/arena_motion.py` builds and calls the C implementation, not a
-Python reimplementation. On Linux with a C99 compiler, run:
+Python reimplementation. For the full cross-language guide — ABI surface,
+ownership and lifetime rules, the checklist for adding a binding, and how to
+run the shared parity vectors — see `BINDING.md`. The minimal runnable example
+(load a database, build a query, select a pose entry, read contact timing) is
+`examples/ame_quickstart.py`:
+
+```sh
+python3 shared/arena_motion/examples/ame_quickstart.py
+```
+
+On Linux with a C99 compiler, run:
 
 ```sh
 python3 shared/arena_motion/tests/test_python_parity.py
