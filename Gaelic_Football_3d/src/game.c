@@ -15,6 +15,8 @@
 #ifdef GA_AI_CHASER_PROBE
 /* Diagnostic callback is absent from normal builds and must not mutate state. */
 void ga_ai_chaser_observe(const GameState *, int, int, float, float, float, int, float);
+void ga_ai_clearance_observe(const GameState *, int, int, float, float, float, float,
+                             float, int, float, float);
 #endif
 
 /* #781: the ball model is shared (shared/sports_core/ball_physics.c). Gaelic
@@ -980,14 +982,24 @@ static void clear_radius(GameState *game, int kicker_team, int kicker,
     const GaaSportProfile *profile = sport_profile();
     for (team = 0; team < 2; team++) {
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
-            float nx, nz;
+            float nx, nz, px, pz;
+            int pushed;
             GamePlayer *member;
             if (game->players[team][player].off) continue;
             member = &game->players[team][player];
             if (team == kicker_team && player == kicker) continue;
             if (game->restart_type == GAME_RESTART_PENALTY && player == 0 &&
                 team != kicker_team) continue;        /* keeper stays on the line */
-            if (gaa_clearance_push(profile, cx, cz, member->x, member->z, radius, &nx, &nz)) {
+            px = member->x;
+            pz = member->z;
+            nx = px;
+            nz = pz;
+            pushed = gaa_clearance_push(profile, cx, cz, px, pz, radius, &nx, &nz);
+#ifdef GA_AI_CHASER_PROBE
+            ga_ai_clearance_observe(game, team, player, cx, cz, px, pz,
+                                    radius, pushed, nx, nz);
+#endif
+            if (pushed) {
                 member->x = nx;
                 member->z = nz;
             }
