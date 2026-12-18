@@ -87,11 +87,23 @@ jobs:
       - name: make test
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
-          make -C "$G" CC=gcc test
+          make -C "$G" CC=gcc test > test.log 2>&1
+          RC=$?
+          cat test.log
+          if [ $RC -ne 0 ]; then
+            tail -8 test.log | while IFS= read -r l; do echo "::error::${l:0:200}"; done
+            exit $RC
+          fi
       - name: make test-motion-model
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
-          make -C "$G" CC=gcc test-motion-model
+          make -C "$G" CC=gcc test-motion-model > tmm.log 2>&1
+          RC=$?
+          cat tmm.log
+          if [ $RC -ne 0 ]; then
+            tail -8 tmm.log | while IFS= read -r l; do echo "::error::${l:0:200}"; done
+            exit $RC
+          fi
       - name: Headless --bench smoke (120 frames, no draws)
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; else G=Hurling_3d; E=hurling_3d.exe; fi
