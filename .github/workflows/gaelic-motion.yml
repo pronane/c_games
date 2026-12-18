@@ -18,7 +18,9 @@ on:
       - '.github/workflows/gaelic-motion.yml'
 jobs:
   motion-headless:
-    runs-on: ubuntu-latest
+    # The pinned match golden is qualified on Ubuntu 24.04; newer runner
+    # images change the hybrid trajectory even across GCC and Clang (#948).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Motion corpus quality, provenance, and budget gates
