@@ -7,11 +7,13 @@ from pathlib import Path
 FIELDS = ('mode', 'seed', 'tick', 'hash', 'ball_team', 'ball_player',
           'ball_x', 'ball_z', 'ball_height', 'rng', 'event', 'players')
 SNAPSHOT_FIELDS = ('mode', 'seed', 'tick', 'team', 'player', 'hash', 'x', 'z',
-                   'facing_x', 'facing_z', 'stamina', 'action', 'action_time', 'off')
+                   'facing_x', 'facing_z', 'stamina', 'action', 'action_time', 'off',
+                   'movement', 'stumble_time', 'ai_intent')
 SNAPSHOT_KEYS = (
     ('rule', '11741', '979', '1', '10'),
     ('learned', '3822', '2431', '1', '13'), ('learned', '19660', '807', '0', '2'),
     ('learned', '27579', '2596', '0', '7'), ('hybrid', '3822', '3248', '0', '0'),
+    ('hybrid', '27579', '1525', '0', '4'), ('hybrid', '27579', '1525', '0', '9'),
     ('hybrid', '27579', '1526', '0', '4'), ('hybrid', '27579', '1526', '0', '9'),
 )
 

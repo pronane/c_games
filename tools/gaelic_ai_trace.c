@@ -14,7 +14,9 @@ typedef struct { int mode; unsigned seed; int tick, team, player; } Snapshot;
 static const Snapshot snapshots[] = {
     {0, 11741u, 979, 1, 10},
     {1, 3822u, 2431, 1, 13}, {1, 19660u, 807, 0, 2}, {1, 27579u, 2596, 0, 7},
-    {2, 3822u, 3248, 0, 0}, {2, 27579u, 1526, 0, 4}, {2, 27579u, 1526, 0, 9}
+    {2, 3822u, 3248, 0, 0},
+    {2, 27579u, 1525, 0, 4}, {2, 27579u, 1525, 0, 9},
+    {2, 27579u, 1526, 0, 4}, {2, 27579u, 1526, 0, 9}
 };
 
 int main(int argc, char **argv)
@@ -26,7 +28,7 @@ int main(int argc, char **argv)
     if (argc == 2) {
         details = fopen(argv[1], "w");
         if (!details) { perror("snapshot file"); return 1; }
-        fputs("mode,seed,tick,team,player,hash,x,z,facing_x,facing_z,stamina,action,action_time,off\n", details);
+        fputs("mode,seed,tick,team,player,hash,x,z,facing_x,facing_z,stamina,action,action_time,off,movement,stumble_time,ai_intent\n", details);
     }
     if (!ai_ml_load("../shared/sports_core/models/tactical_v1.aai", &model)) {
         fputs("model load failed\n", stderr);
@@ -51,10 +53,11 @@ int main(int argc, char **argv)
                         const Snapshot *target = &snapshots[s];
                         if (target->mode == m && target->seed == seed && target->tick == tick) {
                             const GamePlayer *p = &game.players[target->team][target->player];
-                            fprintf(details, "%s,%u,%d,%d,%d,%08" PRIx32 ",%a,%a,%a,%a,%a,%d,%a,%d\n",
+                            fprintf(details, "%s,%u,%d,%d,%d,%08" PRIx32 ",%a,%a,%a,%a,%a,%d,%a,%d,%a,%a,%d\n",
                                     names[m], seed, tick, target->team, target->player, game_state_hash(&game),
                                     (double)p->x, (double)p->z, (double)p->facing_x, (double)p->facing_z,
-                                    (double)p->stamina, (int)p->action, (double)p->action_time, p->off);
+                                    (double)p->stamina, (int)p->action, (double)p->action_time, p->off,
+                                    (double)p->movement, (double)p->stumble_time, p->ai_intent);
                         }
                     }
                 }
