@@ -53,6 +53,8 @@ typedef struct {
     int action_contact[MS_MAX_ACTIONS];      /* 0 none 1 foot 2 hand 3 hand_reach 4 head_reach 5 hurley_bas */
     int action_contact_frame[MS_MAX_ACTIONS]; /* -1 when unknown */
     char action_contact_bone[MS_MAX_ACTIONS][24];
+    /* contact time in clip seconds: -1 when unknown/none (additive #920) */
+    float action_contact_time[MS_MAX_ACTIONS];
 } MotionSidecar;
 
 /* Load and parse `path` into *out. Returns 1 on success, 0 on any failure

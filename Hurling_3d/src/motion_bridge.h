@@ -4,11 +4,18 @@
 #include "arena_motion.h"
 #include "learned_match.h"
 #include "game.h"
+#include "motion_meta.h"
 
 typedef struct {
     AMDatabase db;
     int initialized;
 } HurlingMotionBridge;
+
+/* #920: apply validated sidecar values (contact timing / durations) over the
+ * compiled-in clip metadata. Presentation-side only; simulation stays
+ * authoritative. Pass NULL to restore the compiled-in fallback. Call after
+ * hurling_motion_init; safe to call repeatedly (atomic per call). */
+void hurling_motion_apply_meta(HurlingMotionBridge *bridge, const HurlingMotionMeta *meta);
 
 void hurling_motion_init(HurlingMotionBridge *bridge);
 /* #831: register the shared learned matcher (NULL model = database costs). */

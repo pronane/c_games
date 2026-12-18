@@ -116,57 +116,19 @@ static ActionClip ACTION_CLIPS[GAME_ACT_COUNT] = {
     [GAME_ACT_FALL]        = { C_KNOCKED_DOWN, 0.00f, 1.60f, 1.0f, 0 },
 };
 
-/* ---- #829 motion sidecar: generated <model>.motion.json over the table
- * above (hurling profile; docs in sprite_forge/MOTION_SIDECAR_SCHEMA.md).
- * Rows key on the game action name and resolve clips through CLIP_NAMES.
- * Missing or malformed sidecar -> the compiled-in values stand unchanged. */
-static MotionSidecar gMotionSidecar;
-static int hasMotionSidecar = 0;
+/* ---- #920 motion sidecar: generated <model>.motion.json over the table
+ * above (hurling profile; docs in sprite_forge/MOTION_SIDECAR_SCHEMA.md and
+ * docs/sidecar/HURLING_SIDECAR.md). Strict validation + atomic apply via
+ * motion_meta in loadHurlingMotionSidecar; missing or invalid sidecar -> the
+ * compiled-in values stand unchanged and the failure is logged once (never a
+ * crash). Value precedence: legacy .grip override > motion sidecar >
+ * compiled-in (Hurling ships no .grip files today). */
+static HurlingMotionMeta gMotionMeta;
 static float ballClear = 0.012f;
 static int msFinger[2][5][3] = {          /* [side][finger][segment] GE joints */
     { { 22, 32, 42 }, { 23, 33, 43 }, { 25, 35, 45 }, { 24, 34, 44 }, { 26, 36, 46 } },
     { { 27, 37, 47 }, { 28, 38, 48 }, { 30, 40, 50 }, { 29, 39, 49 }, { 31, 41, 51 } },
 };
-
-static void loadMotionSidecar(const char *glb)
-{
-    static const struct { const char *name; int act; } acts[] = {
-        { "kick", GAME_ACT_KICK }, { "free_kick", GAME_ACT_FREE_KICK },
-        { "kickout", GAME_ACT_KICKOUT }, { "ground_kick", GAME_ACT_GROUND_KICK },
-        { "handpass", GAME_ACT_HANDPASS }, { "solo", GAME_ACT_SOLO },
-        { "pickup", GAME_ACT_PICKUP }, { "tackle", GAME_ACT_TACKLE },
-        { "dive", GAME_ACT_DIVE }, { "catch", GAME_ACT_CATCH },
-        { "hook", GAME_ACT_HOOK }, { "head_hit", GAME_ACT_HEAD_HIT },
-        { "trip", GAME_ACT_TRIP }, { "fall", GAME_ACT_FALL },
-    };
-    char path[1024];
-    char *dot;
-    int i, k;
-    snprintf(path, sizeof path, "%s", glb);
-    dot = strrchr(path, '.');
-    if (dot) *dot = 0;
-    strncat(path, ".motion.json", sizeof path - strlen(path) - 1);
-    if (!motion_sidecar_load(path, &gMotionSidecar)) return;
-    hasMotionSidecar = 1;
-    TraceLog(LOG_INFO, "GAME: motion sidecar %s (%d actions)", path, gMotionSidecar.n_actions);
-    for (i = 0; i < gMotionSidecar.n_actions; i++) {
-        int act = -1, clip = -1;
-        for (k = 0; k < (int)(sizeof acts / sizeof acts[0]); k++)
-            if (!strcmp(gMotionSidecar.action_name[i], acts[k].name)) act = acts[k].act;
-        for (k = 0; k < C_COUNT; k++)
-            if (!strcmp(gMotionSidecar.action_clip[i], CLIP_NAMES[k])) { clip = k; break; }
-        if (act < 0 || clip < 0) continue;
-        ACTION_CLIPS[act].clip = clip;
-        ACTION_CLIPS[act].start = gMotionSidecar.action_start[i];
-        ACTION_CLIPS[act].end = gMotionSidecar.action_end[i];
-        ACTION_CLIPS[act].rate = gMotionSidecar.action_rate[i];
-        ACTION_CLIPS[act].contactBy = gMotionSidecar.action_contact[i];
-    }
-    if (gMotionSidecar.ball_clearance > 0.0f) ballClear = gMotionSidecar.ball_clearance;
-    if (gMotionSidecar.has_fingers)
-        for (k = 0; k < 2; k++)
-            memcpy(msFinger[k], gMotionSidecar.fingers[k], sizeof msFinger[k]);
-}
 
 static Model model;
 static Model homeModel, awayModel;
@@ -470,70 +432,60 @@ static void loadHurlingMotionSidecar(const char *glb)
 {
     static ActionClip compiledActionDefaults[GAME_ACT_COUNT];
     static int compiledActionDefaultsSaved;
-    char path[1024];
+    char diag[256];
     if (!compiledActionDefaultsSaved) {
         memcpy(compiledActionDefaults, ACTION_CLIPS, sizeof compiledActionDefaults);
         compiledActionDefaultsSaved = 1;
     }
+    /* legacy fallback first: complete, never partial (atomic apply below). */
     memcpy(ACTION_CLIPS, compiledActionDefaults, sizeof compiledActionDefaults);
     memset(&hurlingSidecar, 0, sizeof hurlingSidecar);
-    if (!glb || !glb[0]) return;
-    const char *dot = strrchr(glb, '.');
-    size_t n = dot ? (size_t)(dot - glb) : strlen(glb);
+    memset(&gMotionMeta, 0, sizeof gMotionMeta);
     hurlingSidecarLoaded = 0;
     sidecarStrideScaleMax = GA_LEG_MAX_STRIDE_SCALE;
     sidecarStrideSpeedMin = 1.0f;
     sidecarStrideSpeedRef = 6.0f;
-    if (n == 0 || n + sizeof(".motion.json") > sizeof path) return;
-    memcpy(path, glb, n);
-    memcpy(path + n, ".motion.json", sizeof(".motion.json"));
-    if (!motion_sidecar_load(path, &hurlingSidecar)) {
-        TraceLog(LOG_INFO, "GAME: no valid motion sidecar at %s; using compiled Hurling defaults", path);
+    ballClear = 0.012f;
+    if (!glb || !glb[0]) return;
+    if (!hurling_motion_meta_load(&gMotionMeta, glb, CLIP_NAMES, C_COUNT,
+                                  diag, sizeof diag)) {
+        /* logged once per load; the compiled-in values stand unchanged. */
+        TraceLog(LOG_INFO, "GAME: %s; using compiled Hurling defaults", diag);
         return;
     }
-    if (strcmp(hurlingSidecar.sport, "hurling") != 0 ||
-        !motion_sidecar_source_matches(&hurlingSidecar, glb) || hurlingSidecar.has_fingers ||
-        fabsf(hurlingSidecar.ball_radius - BALL_R) > 0.0001f) {
-        TraceLog(LOG_WARNING, "GAME: sidecar sport/rig/ball contract mismatch at %s; retaining compiled defaults", path);
-        memset(&hurlingSidecar, 0, sizeof hurlingSidecar);
-        return;
-    }
-    hurlingSidecarLoaded = 1;
-    sidecarStrideScaleMax = hurlingSidecar.has_stride ? hurlingSidecar.stride_scale_max : GA_LEG_MAX_STRIDE_SCALE;
-    sidecarStrideSpeedMin = hurlingSidecar.has_stride ? hurlingSidecar.stride_speed_min : 1.0f;
-    sidecarStrideSpeedRef = hurlingSidecar.has_stride ? hurlingSidecar.stride_speed_ref : 6.0f;
-    for (int i = 0; i < hurlingSidecar.n_actions; ++i) {
-        int action = -1, clip = -1;
-        for (int a = 1; a < GAME_ACT_COUNT; ++a)
-            if (sidecar_action_index(a) == i) { action = a; break; }
-        for (int c = 0; c < C_COUNT; ++c)
-            if (strcmp(CLIP_NAMES[c], hurlingSidecar.action_clip[i]) == 0) { clip = c; break; }
-        if (action < 0 || clip < 0 || clipIdx[clip] < 0 ||
-            hurlingSidecar.action_end[i] > clipLen(clip) + 0.02f ||
-            (hurlingSidecar.action_contact_frame[i] >= 0 &&
-             (hurlingSidecar.action_contact[i] == 0 || findBone(hurlingSidecar.action_contact_bone[i]) < 0 ||
-              (float)hurlingSidecar.action_contact_frame[i] / ANIM_FPS < hurlingSidecar.action_start[i] ||
-              (float)hurlingSidecar.action_contact_frame[i] / ANIM_FPS >= hurlingSidecar.action_end[i]))) {
-            TraceLog(LOG_WARNING, "GAME: sidecar contract mismatch at %s; using all compiled Hurling defaults", path);
-            hurlingSidecarLoaded = 0;
-            sidecarStrideScaleMax = GA_LEG_MAX_STRIDE_SCALE;
-            sidecarStrideSpeedMin = 1.0f;
-            sidecarStrideSpeedRef = 6.0f;
-            memset(&hurlingSidecar, 0, sizeof hurlingSidecar);
+    /* runtime gates against the loaded model itself (clip present in the GLB,
+     * rows inside the clip length, contact inside the action window, contact
+     * bone a real model bone) - atomic on failure, same complete fallback. */
+    for (int act = 1; act < GAME_ACT_COUNT; ++act) {
+        int clip;
+        if (!gMotionMeta.has_row[act]) continue;
+        clip = gMotionMeta.clip[act];
+        if (clipIdx[clip] < 0 ||
+            gMotionMeta.end[act] > clipLen(clip) + 0.02f ||
+            (gMotionMeta.contact_frame[act] >= 0 &&
+             (findBone(gMotionMeta.contact_bone[act]) < 0 ||
+              (float)gMotionMeta.contact_frame[act] / ANIM_FPS < gMotionMeta.start[act] ||
+              (float)gMotionMeta.contact_frame[act] / ANIM_FPS >= gMotionMeta.end[act]))) {
+            TraceLog(LOG_WARNING, "GAME: sidecar contract mismatch at %s (clip/bone/window); using all compiled Hurling defaults", glb);
+            memset(&gMotionMeta, 0, sizeof gMotionMeta);
             return;
         }
     }
-    for (int i = 0; i < hurlingSidecar.n_actions; ++i) {
-        int action = -1, clip = -1;
-        for (int a = 1; a < GAME_ACT_COUNT; ++a)
-            if (sidecar_action_index(a) == i) { action = a; break; }
-        for (int c = 0; c < C_COUNT; ++c)
-            if (strcmp(CLIP_NAMES[c], hurlingSidecar.action_clip[i]) == 0) { clip = c; break; }
-        ACTION_CLIPS[action] = (ActionClip){ clip, hurlingSidecar.action_start[i],
-            hurlingSidecar.action_end[i], hurlingSidecar.action_rate[i], hurlingSidecar.action_contact[i] };
+    hurlingSidecar = gMotionMeta.raw;
+    hurlingSidecarLoaded = 1;
+    for (int act = 1; act < GAME_ACT_COUNT; ++act) {
+        if (!gMotionMeta.has_row[act]) continue;
+        ACTION_CLIPS[act] = (ActionClip){ gMotionMeta.clip[act], gMotionMeta.start[act],
+            gMotionMeta.end[act], gMotionMeta.rate[act], gMotionMeta.contact[act] };
     }
-    TraceLog(LOG_INFO, "GAME: loaded Hurling Sprite Forge sidecar %s (%d actions, stride max %.2f)",
-             path, hurlingSidecar.n_actions, sidecarStrideScaleMax);
+    if (gMotionMeta.has_stride) {
+        sidecarStrideScaleMax = gMotionMeta.stride_scale_max;
+        sidecarStrideSpeedMin = gMotionMeta.stride_speed_min;
+        sidecarStrideSpeedRef = gMotionMeta.stride_speed_ref;
+    }
+    if (gMotionMeta.ball_clearance > 0.0f) ballClear = gMotionMeta.ball_clearance;
+    TraceLog(LOG_INFO, "GAME: loaded Hurling Sprite Forge sidecar (%d actions, stride max %.2f)",
+             gMotionMeta.applied, sidecarStrideScaleMax);
 }
 
 /* Find each strike's contact point from the animated hurley or hand. */
@@ -6184,7 +6136,6 @@ int main(int argc, char **argv)
         }
         haveModel = model.meshCount > 0 && MODEL_BONECOUNT(model) <= MAX_BONES;
         loadParts(playerGlb);
-        loadMotionSidecar(playerGlb);   /* #829 sidecar over the ACTION_CLIPS table */
         for (int k = 0; k < C_COUNT; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
         homeModel = model;
         homeAnims = anims;
@@ -6209,6 +6160,9 @@ int main(int argc, char **argv)
     model = homeModel;
     anims = homeAnims;
     stadiumInit();
+    /* #920 strict sidecar (validated + atomic) before the rig bones resolve:
+     * the hurley socket below reads its bone from the applied sidecar. */
+    loadHurlingMotionSidecar(playerGlb);
     if (haveModel) {
         boneFootL = findBone("L_foot"); boneFootR = findBone("R_foot");
         boneHandL = findBone("L_hand"); boneHandR = findBone("R_hand"); boneHead = findBone("head");
@@ -6223,11 +6177,11 @@ int main(int argc, char **argv)
         boneMidL = boneMidR = boneThumbL = boneThumbR = -1;
         {
             const char *hurleyBone = "hurley";
-            if (hasMotionSidecar) {
+            if (hurlingSidecarLoaded) {
                 int s;
-                for (s = 0; s < gMotionSidecar.n_sockets; s++)
-                    if (!strcmp(gMotionSidecar.socket_name[s], "hurley"))
-                        hurleyBone = gMotionSidecar.socket_bone[s];
+                for (s = 0; s < hurlingSidecar.n_sockets; s++)
+                    if (!strcmp(hurlingSidecar.socket_name[s], "hurley"))
+                        hurleyBone = hurlingSidecar.socket_bone[s];
             }
             boneHurley = findBone(hurleyBone);
         }
@@ -6242,8 +6196,10 @@ int main(int argc, char **argv)
 #else
         scratch.frameCount = 1; scratch.framePoses = scratchPosePtr;
 #endif
-        loadHurlingMotionSidecar(playerGlb);
         detectContacts();
+        /* #920: sidecar contact timing/durations over the AME fallback rows
+         * (detectContacts re-inits the bridge above). Presentation only. */
+        hurling_motion_apply_meta(&hurlingMotionBridge, hurlingSidecarLoaded ? &gMotionMeta : NULL);
         buildHurlingPoseDatabase();
         /* #831: shared learned matcher. Default DATABASE keeps legacy behaviour;
          * learned/hybrid load the model and fall back to database if absent. */
