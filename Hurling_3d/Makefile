@@ -14,6 +14,8 @@ SIM_SRCS := src/game.c src/shared_adapter.c src/motion_bridge.c src/motion_meta.
 SIM_HDRS := src/game.h src/shared_adapter.h src/motion_bridge.h src/motion_meta.h src/release_visual.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h ../shared/sports_core/ball_physics.h ../shared/sports_core/broadcast_director.h ../shared/sports_core/replay_presentation.h ../shared/sports_core/lower_third.h ../shared/sports_core/set_piece.h ../shared/sports_core/period_break.h ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h
 SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_bridge.o build/sim/motion_meta.o build/sim/ai_bridge.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_kernel.o build/sim/gaa_season.o build/sim/gaa_match_settings.o build/sim/motion_sidecar.o build/sim/pad_common.o build/sim/frame_governor.o build/sim/arena_motion.o build/sim/learned_match.o build/sim/ai_intent.o build/sim/ai_intent_ml.o build/sim/ai_acceptance.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/broadcast_director.o build/sim/replay_presentation.o build/sim/lower_third.o build/sim/set_piece.o build/sim/period_break.o
 NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
+# game.c includes ai_bridge.h, which in turn exposes shared tactical types.
+SIM_HDRS += src/ai_bridge.h ../shared/sports_core/ai_acceptance.h
 
 ifneq ($(RAYLIB_DIR),)
 CFLAGS += -I$(RAYLIB_DIR)/include -I$(RAYLIB_DIR)
@@ -81,7 +83,7 @@ build/sim/arena_motion.o: ../shared/arena_motion/arena_motion.c $(SIM_HDRS) | bu
 build/sim/learned_match.o: ../shared/arena_motion/learned_match.c ../shared/arena_motion/learned_match.h ../shared/arena_motion/arena_motion.h | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c ../shared/arena_motion/learned_match.c -o $@
 
-build/sim/ai_bridge.o: src/ai_bridge.c src/ai_bridge.h src/game.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_intent.h | build/sim
+build/sim/ai_bridge.o: src/ai_bridge.c $(SIM_HDRS) | build/sim
 	$(CC) $(SIM_CFLAGS) $(SIM_INC) -c src/ai_bridge.c -o $@
 
 build/sim/ai_intent.o: ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_acceptance.h | build/sim
