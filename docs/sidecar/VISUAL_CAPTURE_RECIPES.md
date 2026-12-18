@@ -134,6 +134,6 @@ remains a separate manual gate.
 
 ## Fixture reference
 
-See `tests/fixtures/sidecar_conformance/README.md` for the 11 JSON fixtures
-(5 positive, 6 negatives) and tolerances. Visual recipes above reuse those
+See `tests/fixtures/sidecar_conformance/README.md` for the 15 JSON fixtures
+(8 positive, 7 negatives) and tolerances. Visual recipes above reuse those
 fixtures so anyone can reproduce without the GLB.

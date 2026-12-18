@@ -1,0 +1,80 @@
+{
+  "actions": {
+    "kick": {
+      "clip": "strike_overhead",
+      "contact": "hurley_bas",
+      "contact_bone": "hurley",
+      "contact_frame": 18,
+      "contact_time_s": 0.6,
+      "end_s": 1.2,
+      "rate": 1.0,
+      "start_s": 0.0
+    }
+  },
+  "ball": {
+    "clearance_m": 0.012,
+    "radius_m": 0.0365
+  },
+  "clips": {
+    "idle": {
+      "duration_s": 1.0,
+      "foot_contacts": {
+        "foot_l": [
+          [
+            0,
+            29
+          ]
+        ],
+        "foot_r": [
+          [
+            0,
+            29
+          ]
+        ]
+      },
+      "fps": 30,
+      "frames": 60
+    },
+    "strike_overhead": {
+      "duration_s": 1.2,
+      "events": {
+        "hurley_speed_peak": {
+          "bone": "hurley",
+          "frame": 18,
+          "time_s": 0.6
+        }
+      },
+      "foot_contacts": {
+        "foot_l": [
+          [
+            0,
+            10
+          ]
+        ]
+      },
+      "fps": 30,
+      "frames": 36
+    }
+  },
+  "content_sha256": "4c340652129f89892797cb137c15c11d744bb45c594e7af6659a6be093b2aef5",
+  "provenance": {
+    "profile": "hurling",
+    "source_glb": "hurler_home.glb",
+    "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "tool": "forge.py motion-sidecar/1"
+  },
+  "rig": {
+    "joints": 48,
+    "tracked": {
+      "foot_l": 8,
+      "foot_r": 9,
+      "hand_l": 20,
+      "hand_r": 21,
+      "head": 12,
+      "hurley": 35,
+      "pelvis": 0
+    }
+  },
+  "schema": "sforge.motion_sidecar/1",
+  "sockets": []
+}

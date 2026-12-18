@@ -1,0 +1,78 @@
+{
+  "schema": "sforge.motion_vocabulary/1",
+  "vocabulary_version": 1,
+  "_note": "#922 canonical sport action / contact / socket vocabulary. Data contract only: it names things and their semantics; it carries no sport laws, scoring, or simulation outcomes. Machine-readable source of truth; human doc: docs/architecture/MOTION_VOCABULARY.md.",
+  "conventions": {
+    "units": {"distance": "m", "time": "s", "frames": "clip frames at the clip's fps"},
+    "coordinates": "y-up, metres, right-handed",
+    "frame_time": "contact_time_s is clip-relative seconds; contact_frame is clip-relative frames",
+    "missing_data": {
+      "contact_frame": -1,
+      "contact_time_s": null,
+      "contact_bone": "",
+      "rule": "missing contact/socket data is explicit and is NEVER fabricated or inferred"
+    }
+  },
+  "contact_kinds": {
+    "none":       {"code": 0, "meaning": "no contact event on this action", "participant": null},
+    "foot":       {"code": 1, "meaning": "foot-speed peak (strike)", "participant": "kicking foot"},
+    "hand":       {"code": 2, "meaning": "hand-height peak (pass strike)", "participant": "passing hand"},
+    "hand_reach": {"code": 3, "meaning": "hand reaches without a strike peak", "participant": "reaching hand"},
+    "head_reach": {"code": 4, "meaning": "head-height reach", "participant": "head"},
+    "hurley_bas": {"code": 5, "meaning": "peak hurley speed (bas strike)", "participant": "hurley bas"}
+  },
+  "contact_aliases": {
+    "hurley": "hurley_bas"
+  },
+  "contact_deprecated": {
+    "hurley_speed": {"replacement": "hurley_bas", "since_version": 1, "note": "pre-1 label for the peak-hurley-speed contact; rejected with a migration hint, never silently rewritten"}
+  },
+  "actions": {
+    "locomotion": ["idle", "walk", "jog", "sprint", "turn", "stop"],
+    "shared_ball": ["bounce", "catch", "dive", "fall", "free_kick", "ground_kick", "handpass", "head_hit", "hook", "kick", "kickout", "pickup", "solo", "tackle", "trip"],
+    "aussie_specific": ["mark", "ruck", "spoil"],
+    "aliases": {
+      "handball": "handpass",
+      "puck_strike": "kick"
+    },
+    "deprecated": {},
+    "_semantics": {
+      "solo": "sport-specific: Gaelic solo / Hurling solo run — carried by the sidecar's own action id",
+      "mark": "aussie contest catch; declared without clips yet (a sport may implement a subset)",
+      "ruck": "aussie contest restart; declared without clips yet",
+      "spoil": "aussie contest spoil; declared without clips yet",
+      "rule": "action names are data labels shared by games and sidecars; the vocabulary merges names, NOT sport rules"
+    }
+  },
+  "landmarks": {
+    "canonical": ["pelvis", "head", "hand_l", "hand_r", "foot_l", "foot_r", "ball_l", "ball_r", "hurley"],
+    "aliases": {
+      "L_hand": "hand_l", "R_hand": "hand_r", "L_foot": "foot_l", "R_foot": "foot_r",
+      "hip": "pelvis", "torso": "pelvis"
+    },
+    "_note": "aliases exist because rigs differ (hurler rig uses L_hand/R_hand; gaelic rig uses hand_l/hand_r). Numeric joint indexes are rig-local and must never appear in shared metadata."
+  },
+  "sockets": {
+    "ball_carry":     {"sports": ["gaelic", "hurling", "aussie"], "attachment": "bone", "required_in_map": true},
+    "ball_palm":      {"sports": ["gaelic"], "attachment": "bone", "required_in_map": false},
+    "oval_ball_carry": {"sports": ["aussie"], "attachment": "bone", "required_in_map": true},
+    "helmet":         {"sports": ["hurling"], "attachment": "bone", "required_in_map": false},
+    "hurley_grip":    {"sports": ["hurling"], "attachment": "bone", "required_in_map": true},
+    "hurley":         {"sports": ["hurling"], "attachment": "bone", "required_in_map": true},
+    "_note": "a rig that lacks a declared socket records its absence explicitly (absent key or empty list) — never invented. required_in_map: the sport map must declare the socket; the rig may still refuse it, and that refusal is explicit."
+  },
+  "evolution": {
+    "accepted_schemas": ["sforge.motion_sidecar/1", "sforge.motion_vocabulary/1", "sforge.sport_map/1"],
+    "rules": [
+      "aliases resolve to canonical ids and are accepted",
+      "deprecated values are rejected with the replacement named (never silently migrated)",
+      "unknown OPTIONAL fields are preserved and tolerated",
+      "unknown REQUIRED versions/ids are rejected",
+      "bump vocabulary_version on any semantic change; consumers pin accepted_schemas"
+    ]
+  },
+  "forbidden_in_metadata": {
+    "_note": "shared motion metadata must not carry sport laws or simulation outcomes (acceptance criterion 7)",
+    "key_fragments": ["score", "point", "goal_", "foul", "free_award", "possession", "outcome", "winner", "rule_", "law_", "penalty"]
+  }
+}

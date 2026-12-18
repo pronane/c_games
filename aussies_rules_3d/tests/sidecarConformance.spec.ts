@@ -3,12 +3,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const DIR = resolve(__dirname, '../../tests/fixtures/sidecar_conformance');
-const POSITIVE = ['gaelic_minimal.motion.json', 'hurling_minimal.motion.json', 'aussie_minimal.motion.json', 'unknown_optional.json', 'locomotion.motion.json'];
+const POSITIVE = ['gaelic_minimal.motion.json', 'hurling_minimal.motion.json', 'aussie_minimal.motion.json', 'unknown_optional.json', 'locomotion.motion.json',
+  'alias_hurley.motion.json', 'invalid_socket.motion.json', 'missing_socket.motion.json'];
 const NEGATIVES = {
   'bad_version.json': 'sforge.motion_sidecar/2',
   'missing_clip.json': 'not_a_clip',
   'bad_range.json': '999',
   'rig_mismatch.json': 'fingers_named',
+  'deprecated_contact.motion.json': 'hurley_speed',
 } as const;
 
 describe('sidecar conformance (TS #923 AC1-5)', () => {
@@ -18,7 +20,7 @@ describe('sidecar conformance (TS #923 AC1-5)', () => {
       expect(d.schema).toBe('sforge.motion_sidecar/1');
       expect(d.content_sha256).toBeDefined();
       expect(d.content_sha256).toMatch(/^[0-9a-f]{64}$/);
-      expect(d.ball.radius_m).toBeCloseTo(name.includes('hurling') ? 0.0365 : 0.11, 4);
+      expect(d.ball.radius_m).toBeCloseTo(d.provenance.profile === 'hurling' ? 0.0365 : 0.11, 4);
       expect(d.ball.clearance_m).toBeGreaterThanOrEqual(0.012 - 0.0001);
       expect(d.provenance.profile).toMatch(/gaelic|hurling|aussie/);
       for (const act of Object.values(d.actions as Record<string, any>)) {

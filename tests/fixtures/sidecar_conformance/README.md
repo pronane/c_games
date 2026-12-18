@@ -10,6 +10,10 @@ Redistributable, no GLB, no Meshy creds — same JSON corpus consumed by Sprite 
 | `hurling_minimal.motion.json` | hurling | idle, strike_overhead | kick→strike_overhead hurley_bas 18 hurley | sliotar 0.0365/0.012, no stride, no fingers, sockets helmet/hurley_grip/hurley/ball_carry |
 | `aussie_minimal.motion.json` | aussie | idle, kick_run | kick→kick_run foot 20 foot_r | ball 0.11/0.012, stride, fingers, socket oval_ball_carry |
 | `locomotion.motion.json` | gaelic | idle, walk, jog, sprint, turn, stop | sprint→sprint foot 7, stop→stop foot 14, **turn→turn contact none / frame −1** (explicit missing-contact) | full locomotion set from the corpus brief |
+| `alias_hurley.motion.json` | hurling | idle, strike_overhead, handpass | kick→strike_overhead **contact `hurley` (alias of `hurley_bas`)**, handball→handpass (alias of `handpass`) | #922 alias resolution — all readers accept |
+| `deprecated_contact.motion.json` | hurling | idle, strike_overhead | kick→strike_overhead contact **`hurley_speed` (deprecated)** | #922 negative: exporter + C reject with migration hint; vocabulary validator names `hurley_bas` |
+| `invalid_socket.motion.json` | hurling | idle, strike_overhead | as hurling_minimal | sockets `[{rocket_pack, tail_fin}]` — vocabulary rejects the unknown role; readers are deterministic (tolerant) |
+| `missing_socket.motion.json` | hurling | idle, strike_overhead | as hurling_minimal | `sockets: []` — required sockets absent **by declaration**; absence is data, never fabricated |
 | `unknown_optional.json` | gaelic | same as gaelic_minimal | same | + `future_optional_feature`, `future_action_flag`, `future_clip_hint` — additive keys are ignored, must still validate |
 
 All carry `schema sforge.motion_sidecar/1`, `provenance.{tool,source_glb,source_sha256,profile}`, `content_sha256` over canonical JSON (field excluded), and pass `sforge/motion_sidecar.validate()` + `motion_sidecar_load()`.
@@ -25,7 +29,7 @@ All carry `schema sforge.motion_sidecar/1`, `provenance.{tool,source_glb,source_
 | `bad_range.json` | `ball.radius_m` 0.5 >0.20, `contact_frame` 999 ≥ frames, `foot_contacts` [0,99] ≥ frames | `ball.radius_m out of range`, `contact_frame out of range`, `clip jog foot contact range invalid` | `load` rejects via `ball_radius` bounds (0.02..0.20) | range checks fail |
 | `rig_mismatch.json` | `fingers_named.left.thumb` missing, `fingers_indexes` incomplete | `fingers_missing left.thumb`, `finger_indexes_incomplete …` | `load` rejects (has_fingers check) | same |
 
-All negatives produce deterministic errors regardless of load order; unknown_optional proves additive tolerance.
+All negatives produce deterministic errors regardless of load order; unknown_optional proves additive tolerance. Layer split (#922): `deprecated_contact` is rejected by exporter + C reader AND the vocabulary validator; `invalid_socket` is rejected by the vocabulary validator while readers stay deterministic (tolerant — sockets are opaque to them), and `missing_socket` shows explicit absence accepted everywhere.
 
 ## Tolerances
 

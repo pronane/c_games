@@ -1,5 +1,5 @@
 /* #923 sidecar conformance — C reader checks (Sprite Forge + Gaelic/Hurling).
- * Same 11 JSON as Python; 5 positives must load, 6 negatives must fallback.
+ * Same 15 JSON as Python; 8 positives must load, 7 negatives must fallback.
  * Documents AC4 delta: missing_clip loads in C (no clips table) but Python rejects.
  */
 #include <stdio.h>
@@ -20,10 +20,11 @@ int main(int argc, char **argv)
 {
     const char *dir = (argc > 1) ? argv[1] : "tests/fixtures/sidecar_conformance";
     char path[512];
-    const char *positives[] = {"gaelic_minimal.motion.json","hurling_minimal.motion.json","aussie_minimal.motion.json","unknown_optional.json","locomotion.motion.json"};
-    const char *neg_names[] = {"malformed.json","bad_hash.json","bad_version.json","missing_clip.json","bad_range.json","rig_mismatch.json"};
+    const char *positives[] = {"gaelic_minimal.motion.json","hurling_minimal.motion.json","aussie_minimal.motion.json","unknown_optional.json","locomotion.motion.json",
+                               "alias_hurley.motion.json","invalid_socket.motion.json","missing_socket.motion.json"};
+    const char *neg_names[] = {"malformed.json","bad_hash.json","bad_version.json","missing_clip.json","bad_range.json","rig_mismatch.json","deprecated_contact.motion.json"};
     /* positives: must contain schema + ball + provenance + hash, and profile */
-    for (int i=0;i<5;i++) {
+    for (int i=0;i<8;i++) {
         const char *name = positives[i];
         snprintf(path, sizeof path, "%s/%s", dir, name);
         FILE *f = fopen(path, "rb");
@@ -38,15 +39,15 @@ int main(int argc, char **argv)
         check(contains(buf, "\"profile\":"), name);
         if (strcmp(name,"hurling_minimal.motion.json")==0) check(contains(buf, "\"profile\": \"hurling\""), name);
         if (strcmp(name,"unknown_optional.json")==0) check(contains(buf, "future_optional_feature"), "unknown_optional carries future key (tolerant)");
-        /* ball radius within tolerance for positives */
-        if (strcmp(name,"hurling_minimal.motion.json")==0) check(contains(buf, "\"radius_m\": 0.0365"), "hurling ball radius 0.0365");
+        /* ball radius within tolerance for positives (keyed off the fixture's profile) */
+        if (contains(buf, "\"profile\": \"hurling\"")) check(contains(buf, "\"radius_m\": 0.0365"), "hurling ball radius 0.0365");
         else check(contains(buf, "\"radius_m\": 0.11"), "ball radius 0.11 (gaelic/aussie/unknown)");
         /* contact_frame in range: check presence, not OOB */
         check(contains(buf, "\"contact_frame\""), name);
         free(buf);
     }
     /* negatives: prove deterministic rejection signals */
-    for (int i=0;i<6;i++) {
+    for (int i=0;i<7;i++) {
         const char *name = neg_names[i];
         snprintf(path, sizeof path, "%s/%s", dir, name);
         FILE *f = fopen(path, "rb");
@@ -65,6 +66,9 @@ int main(int argc, char **argv)
         } else if (strcmp(name,"bad_range.json")==0) {
             check(contains(buf, "\"radius_m\": 0.5"), "bad_range.json radius 0.5 out of range");
             check(contains(buf, "\"contact_frame\": 999"), "bad_range.json contact_frame 999 OOB");
+        } else if (strcmp(name,"deprecated_contact.motion.json")==0) {
+            /* #922: deprecated contact kind - C contact_kind() rejects (load returns 0) */
+            check(contains(buf, "hurley_speed"), "deprecated_contact.motion.json carries the deprecated kind");
         } else if (strcmp(name,"rig_mismatch.json")==0) {
             /* missing thumb left, incomplete right index distal */
             int has_thumb_left = contains(buf, "\"thumb\": {") && contains(buf, "\"index_01_l\"");
@@ -99,6 +103,6 @@ int main(int argc, char **argv)
             free(b);
         }
     }
-    if (!failures) printf("sidecar conformance (C) passed — 5 positives, 6 negatives, AC4/AC5 checks.\n");
+    if (!failures) printf("sidecar conformance (C) passed — 8 positives, 7 negatives, AC4/AC5 checks.\n");
     return failures?1:0;
 }
