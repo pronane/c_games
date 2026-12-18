@@ -124,6 +124,29 @@
     "c_miss_sentinel": -1,
     "ts_miss_sentinel": null
   },
+  "contact_deadline_case": {
+    "row0_time_s": 0.125,
+    "row0_ttc_s": 0.3,
+    "row1_dim9": 3.0,
+    "row1_time_s": 0.625,
+    "row1_ttc_s": 0.45,
+    "query_dim9": 2.8,
+    "query_ttc_s": 0.45,
+    "rate_min": 0.5,
+    "rate_max": 1.8,
+    "both_viable_deadline_s": 0.5,
+    "both_viable_expected_row": 1,
+    "both_viable_expected_entry_s": 0.625,
+    "both_viable_expected_contact_s": 1.075,
+    "both_viable_expected_rate": 0.9,
+    "filtered_deadline_s": 0.22,
+    "filtered_expected_row": 0,
+    "filtered_expected_entry_s": 0.125,
+    "filtered_expected_contact_s": 0.425,
+    "filtered_expected_rate": 1.3636363636363635,
+    "no_viable_deadline_s": 1.2,
+    "no_viable_expected_row": -1
+  },
   "action_time_cases": {
     "valid": {
       "elapsed": 0.4,

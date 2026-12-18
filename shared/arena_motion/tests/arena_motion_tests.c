@@ -524,4 +524,70 @@ static void clip_trajectory_extraction(void)
     }
 }
 
-int main(void) { action_step_events(); features(); matching(); database_contract(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); puts("arena motion tests passed"); return 0; }
+/* Event-synced release selection (#692): viability bounds, cost order, fallback. */
+static void contact_deadline_selection(void)
+{
+    AMRow r = {0}; AMQuery q; AMContactMatch m;
+    am_init(&db);
+    r.time = .125f; r.feature[23] = .30f;
+    assert(am_add(&db, &r));
+    r.clip = 1; r.time = .625f; r.feature[9] = 3; r.feature[23] = .45f;
+    assert(am_add(&db, &r));
+    assert(am_finalize(&db));
+    am_query_init(&q); q.feature[9] = 2.8f; q.feature[23] = .45f;
+    m.row = 77;
+    /* both rows viable: the lowest-cost row wins with its required rate */
+    assert(am_search_contact_deadline(&db, &q, .5f, .5f, 1.8f, &m));
+    assert(m.row == 1 && near(m.entry_s, .625f) && near(m.contact_s, 1.075f) && near(m.rate, .9f));
+    /* cheapest row falls outside the rate scale: the viable fallback wins */
+    assert(am_search_contact_deadline(&db, &q, .22f, .5f, 1.8f, &m));
+    assert(m.row == 0 && near(m.entry_s, .125f) && near(m.contact_s, .425f) && near(m.rate, .30f / .22f));
+    /* no row meets the deadline: clean miss state for am_search fallback */
+    assert(am_search_contact_deadline(&db, &q, 1.2f, .5f, 1.8f, &m));
+    assert(m.row == -1 && m.entry_s == 0 && m.contact_s == 0 && m.rate == 0);
+    q.clip = 0;
+    assert(am_search_contact_deadline(&db, &q, .5f, .5f, 1.8f, &m) && m.row == 0);
+    q.clip = AM_ANY; q.action = 5;
+    assert(am_search_contact_deadline(&db, &q, .5f, .5f, 1.8f, &m) && m.row == -1);
+    q.action = AM_ANY;
+    /* rows declaring no contact are never viable, even at zero cost and even
+     * when their would-be rate lies inside the bounds */
+    r.clip = 2; r.feature[23] = AM_NO_CONTACT;
+    assert(am_add(&db, &r));
+    r.clip = 3;
+    assert(am_add(&db, &r)); /* identical tie partner for the sentinel row */
+    assert(am_finalize(&db));
+    q.feature[9] = 3; q.feature[23] = AM_NO_CONTACT;
+    assert(am_search_contact_deadline(&db, &q, .875f, .5f, 1.8f, &m) && m.row == 1);
+    assert(am_search_contact_deadline(&db, &q, 1.5f, .5f, 1.8f, &m) && m.row == -1);
+    /* ties resolve in insertion order (rows 1, 4, 5 share identical features) */
+    r.feature[23] = .45f;
+    r.clip = 4;
+    assert(am_add(&db, &r));
+    r.clip = 5;
+    assert(am_add(&db, &r));
+    assert(am_finalize(&db));
+    q.feature[23] = .45f;
+    assert(am_search_contact_deadline(&db, &q, .5f, .5f, 1.8f, &m) && m.row == 1);
+    /* invalid input returns 0 and leaves the match unchanged */
+    m.row = 77;
+    assert(!am_search_contact_deadline(NULL, &q, .5f, .5f, 1.8f, &m) && m.row == 77);
+    assert(!am_search_contact_deadline(&db, NULL, .5f, .5f, 1.8f, &m) && m.row == 77);
+    assert(!am_search_contact_deadline(&db, &q, .5f, .5f, 1.8f, NULL));
+    assert(!am_search_contact_deadline(&db, &q, 0, .5f, 1.8f, &m) && m.row == 77);
+    assert(!am_search_contact_deadline(&db, &q, NAN, .5f, 1.8f, &m) && m.row == 77);
+    assert(!am_search_contact_deadline(&db, &q, .5f, 0, 1.8f, &m) && m.row == 77);
+    assert(!am_search_contact_deadline(&db, &q, .5f, 2, 1, &m) && m.row == 77);
+    r.clip = 9;
+    assert(am_add(&db, &r)); /* mutation invalidates readiness */
+    assert(!am_search_contact_deadline(&db, &q, .5f, .5f, 1.8f, &m) && m.row == 77);
+    assert(am_finalize(&db));
+    /* robust fallback: an all-zero (missing/zero trajectory) query still selects */
+    {
+        float foot[8] = {0};
+        assert(am_build_features(q.feature, foot, 0, 0, 0, 0, 0, 0, .30f));
+        assert(am_search_contact_deadline(&db, &q, .5f, .5f, 1.8f, &m) && m.row >= 0);
+    }
+}
+
+int main(void) { action_step_events(); features(); matching(); database_contract(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); contact_deadline_selection(); puts("arena motion tests passed"); return 0; }

@@ -87,6 +87,45 @@ class PythonParity(unittest.TestCase):
         db.add(zero, clip=2)
         self.assertEqual(db.search(q), -1)  # add invalidates finalization
 
+    def test_contact_deadline_selection(self):
+        v = V['contact_deadline_case']
+        db = self.engine.database()
+        zero = [0.0] * am.DIMENSIONS
+        row0 = zero.copy(); row0[23] = v['row0_ttc_s']
+        db.add(row0, time=v['row0_time_s'])
+        row1 = zero.copy(); row1[9] = v['row1_dim9']; row1[23] = v['row1_ttc_s']
+        db.add(row1, clip=1, time=v['row1_time_s'])
+        db.finalize()
+        q = zero.copy(); q[9] = v['query_dim9']; q[23] = v['query_ttc_s']
+        best = db.select_contact(q, v['both_viable_deadline_s'], v['rate_min'], v['rate_max'])
+        self.assertEqual(best[0], v['both_viable_expected_row'])
+        self.assertEqual(best[0], self.probe['contact_deadline']['best'])
+        self.assertAlmostEqual(best[1], v['both_viable_expected_entry_s'], delta=EPS)
+        self.assertAlmostEqual(best[2], v['both_viable_expected_contact_s'], delta=EPS)
+        self.assertAlmostEqual(best[3], v['both_viable_expected_rate'], delta=EPS)
+        for key, got in (('best_entry', best[1]), ('best_contact', best[2]),
+                         ('best_rate', best[3])):
+            self.assertAlmostEqual(got, self.probe['contact_deadline'][key], delta=EPS)
+        filtered = db.select_contact(q, v['filtered_deadline_s'], v['rate_min'], v['rate_max'])
+        self.assertEqual(filtered[0], v['filtered_expected_row'])
+        self.assertEqual(filtered[0], self.probe['contact_deadline']['filtered'])
+        self.assertAlmostEqual(filtered[1], v['filtered_expected_entry_s'], delta=EPS)
+        self.assertAlmostEqual(filtered[2], v['filtered_expected_contact_s'], delta=EPS)
+        self.assertAlmostEqual(filtered[3], v['filtered_expected_rate'], delta=EPS)
+        for key, got in (('filtered_entry', filtered[1]), ('filtered_contact', filtered[2]),
+                         ('filtered_rate', filtered[3])):
+            self.assertAlmostEqual(got, self.probe['contact_deadline'][key], delta=EPS)
+        miss = db.select_contact(q, v['no_viable_deadline_s'], v['rate_min'], v['rate_max'])
+        self.assertEqual(miss[0], v['no_viable_expected_row'])
+        self.assertEqual(miss[0], self.probe['contact_deadline']['miss'])
+        self.assertEqual((miss[1], miss[2], miss[3]), (0.0, 0.0, 0.0))
+        with self.assertRaises(ValueError):
+            db.select_contact(q, 0.0, v['rate_min'], v['rate_max'])
+        with self.assertRaises(ValueError):
+            db.select_contact(q, v['both_viable_deadline_s'], v['rate_max'], v['rate_min'])
+        with self.assertRaises(ValueError):
+            db.select_contact([0.0], 0.5, 0.5, 1.8)
+
     def test_timing_and_smoothing(self):
         for name, case in V['action_time_cases'].items():
             args = [case[k] for k in ('elapsed','deadline','entry','contact','rate_after','clip_end')]
