@@ -9,7 +9,7 @@ explicit.
 
 | Field | Source | Comparison | Tolerance | Status |
 |---|---|---|---|---|
-| `schema` | `sforge.motion_sidecar/1` | exact string | — | **match** on all 4 positives |
+| `schema` | `sforge.motion_sidecar/1` | exact string | — | **match** on all 5 positives |
 | `provenance.profile` | `gaelic`/`hurling`/`aussie` | exact | — | match |
 | `ball.radius_m` | 0.11 gaelic/aussie, 0.0365 hurling | numeric | ±0.0001 | match |
 | `ball.clearance_m` | 0.012 | numeric | ±0.0001 | match |
@@ -18,13 +18,14 @@ explicit.
 | `action.start_s` / `end_s` | entry window | numeric | ±0.0001 s | match |
 | `action.rate` (playback-rate) | 1.12 etc | numeric | ±0.001 | match — C and TS both use `rate` verbatim; no hidden scaling |
 | `action.contact` kind | `foot`/`hand`/`hurley_bas`/`none` | exact enum | — | match |
+| `action.contact_frame` | frame index, or `-1` | exact | — | in range `0..frames-1`; **exactly `-1` iff kind `none`** (explicit missing-contact; `none` with any other frame rejects) — match on all 5 positives |
 | `action.contact_frame` | measured peak | exact int | 0..frames-1 | match |
 | `action.contact_time_s` | peak time | numeric | ±0.01 s | match |
 | `clips[].frames` / `duration_s` / `fps` | measured | numeric | frames exact, duration ±0.0001 | match |
 | `contact_time_s` contact fraction | `contact_time_s / duration_s` | derived | ±0.02 | match (0..1 for contact actions, ignored for `none`) |
 
 Verified by `tests/test_sidecar_conformance.py` (AC4 section), `shared/gaa/tests/sidecar_conformance_tests.c`
-and `aussies_rules_3d/tests/sidecarConformance.spec.ts` on the same 4 positives
+and `aussies_rules_3d/tests/sidecarConformance.spec.ts` on the same 5 positives
 (`gaelic_minimal`, `hurling_minimal`, `aussie_minimal`, `unknown_optional`).
 
 Example (gaelic kick):
@@ -63,5 +64,5 @@ cc shared/gaa/tests/sidecar_conformance_tests.c -o /tmp/c && /tmp/c
 npm --prefix aussies_rules_3d exec -- vitest run tests/sidecarConformance.spec.ts
 ```
 
-All three must agree on the 4 positives and deterministically reject the 6
+All three must agree on the 5 positives and deterministically reject the 6
 negatives (except the one documented delta above).

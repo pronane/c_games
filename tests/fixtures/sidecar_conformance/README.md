@@ -9,6 +9,7 @@ Redistributable, no GLB, no Meshy creds — same JSON corpus consumed by Sprite 
 | `gaelic_minimal.motion.json` | gaelic | idle, jog, kick_run, hand_pass | kick→kick_run foot 20, handpass→hand_pass hand 12 | ball 0.11/0.012, stride 1.75/1.0/6.0, fingers 22/23/25/24/26 +10/+20 |
 | `hurling_minimal.motion.json` | hurling | idle, strike_overhead | kick→strike_overhead hurley_bas 18 hurley | sliotar 0.0365/0.012, no stride, no fingers, sockets helmet/hurley_grip/hurley/ball_carry |
 | `aussie_minimal.motion.json` | aussie | idle, kick_run | kick→kick_run foot 20 foot_r | ball 0.11/0.012, stride, fingers, socket oval_ball_carry |
+| `locomotion.motion.json` | gaelic | idle, walk, jog, sprint, turn, stop | sprint→sprint foot 7, stop→stop foot 14, **turn→turn contact none / frame −1** (explicit missing-contact) | full locomotion set from the corpus brief |
 | `unknown_optional.json` | gaelic | same as gaelic_minimal | same | + `future_optional_feature`, `future_action_flag`, `future_clip_hint` — additive keys are ignored, must still validate |
 
 All carry `schema sforge.motion_sidecar/1`, `provenance.{tool,source_glb,source_sha256,profile}`, `content_sha256` over canonical JSON (field excluded), and pass `sforge/motion_sidecar.validate()` + `motion_sidecar_load()`.
@@ -30,6 +31,6 @@ All negatives produce deterministic errors regardless of load order; unknown_opt
 
 * **Exact-match:** `schema`, `provenance.profile`, clip/action IDs, bone names (`contact_bone`, socket `name`/`bone`), `contact` kind (`foot`/`hand`/`hurley_bas`/`none`), `provenance.source_glb` basename, `tracked` bone keys.
 * **Numeric tolerances:** `ball.radius_m` ±0.0001, `clearance_m` ±0.0001, `stride_m` ±0.001, `cadence_spm` ±0.5, `contact_time_s` ±0.01, `scale_max` ±0.001.
-* **Ranges:** `ball.radius_m` 0.03..0.20, `clearance_m` 0.012..0.06, `contact_frame` 0..`frames`-1, foot contacts `[a,b]` with `0<=a<=b<frames`.
+* **Ranges:** `ball.radius_m` 0.03..0.20, `clearance_m` 0.012..0.06, `contact_frame` 0..`frames`-1 (exactly `-1` when `contact` is `none` — the explicit missing-contact case; `none` with any other frame is rejected), foot contacts `[a,b]` with `0<=a<=b<frames`.
 
 No private stills, no rig images, no external URLs.

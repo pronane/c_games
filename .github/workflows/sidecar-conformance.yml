@@ -31,7 +31,7 @@ jobs:
           python3 <<'PY'
           import json, pathlib, subprocess
           sha = subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip()
-          fixtures = ["gaelic_minimal","hurling_minimal","aussie_minimal","unknown_optional"]
+          fixtures = ["gaelic_minimal","hurling_minimal","aussie_minimal","unknown_optional","locomotion"]
           negatives = ["malformed","bad_hash","bad_version","missing_clip","bad_range","rig_mismatch"]
           consumers = ["sprite_forge","gaelic_c","hurling_c","aussie_ts"]
           # Load determinism proof if present

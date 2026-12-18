@@ -3,8 +3,10 @@ on:
   pull_request:
     paths:
       - 'Gaelic_Football_3d/src/**'
+      - 'Gaelic_Football_3d/Makefile'
       - 'Gaelic_Football_3d/assets/models/**'
       - 'Hurling_3d/src/**'
+      - 'Hurling_3d/Makefile'
       - 'Hurling_3d/assets/**'
       - 'aussies_rules_3d/**'
       - 'shared/gaa/**'
@@ -27,7 +29,9 @@ permissions:
   contents: read
 jobs:
   traces:
-    runs-on: ubuntu-latest
+    # Match the environment used to qualify the Gaelic AI report and traces;
+    # ubuntu-latest rolled forward and shifts the hybrid trajectory (#948).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Validate shared motion asset provenance and budgets
