@@ -87,8 +87,8 @@ jobs:
       - name: make test
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
-          make -C "$G" CC=gcc test > test.log 2>&1
-          RC=$?
+          RC=0
+          make -C "$G" CC=gcc test > test.log 2>&1 || RC=$?
           cat test.log
           if [ $RC -ne 0 ]; then
             tail -8 test.log | while IFS= read -r l; do echo "::error::${l:0:200}"; done
@@ -97,8 +97,8 @@ jobs:
       - name: make test-motion-model
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
-          make -C "$G" CC=gcc test-motion-model > tmm.log 2>&1
-          RC=$?
+          RC=0
+          make -C "$G" CC=gcc test-motion-model > tmm.log 2>&1 || RC=$?
           cat tmm.log
           if [ $RC -ne 0 ]; then
             tail -8 tmm.log | while IFS= read -r l; do echo "::error::${l:0:200}"; done
