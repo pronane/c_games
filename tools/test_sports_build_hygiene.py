@@ -12,9 +12,11 @@ OUTPUTS = {
         "aiml_o2.txt", "learned_match_ab", "learned_match_ab_report.json",
     ),
     "Hurling_3d": (
-        "ai_match_ab", "ai_outcome_collect", "ai_sim_tests", "frame_governor_tests",
-        "governor_sim_guard_tests", "grip_contact_tests", "human_control_tests",
-        "matcher_sim_tests", "motion_sidecar_tests", "pad_common_tests",
+        "ai_match_ab", "ai_outcome_collect", "ai_sim_tests", "broadcast_director_tests",
+        "core_tests", "difficulty_tests", "fixed_step_tests", "frame_governor_tests",
+        "gaa_tests", "governor_sim_guard_tests", "grip_contact_tests", "human_control_tests",
+        "lower_third_tests", "matcher_sim_tests", "motion_sidecar_tests", "pad_common_tests",
+        "period_break_tests", "presentation_cost", "replay_presentation_tests", "set_piece_tests",
     ),
 }
 
@@ -24,7 +26,13 @@ def run(*args, cwd):
 
 
 def main():
-    paths = [f"{game}/{name}" for game, names in OUTPUTS.items() for name in names]
+    outputs = {
+        game: tuple(name for original in names
+                    for name in ((original, original + '.exe')
+                                 if '.' not in original else (original,)))
+        for game, names in OUTPUTS.items()
+    }
+    paths = [f"{game}/{name}" for game, names in outputs.items() for name in names]
     # REST checkout fallback has no Git metadata. Still test the ignore and
     # clean contracts there; check the index whenever a real checkout exists.
     if (ROOT / ".git").exists():
@@ -35,7 +43,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sports-build-hygiene-") as tmp:
         root = Path(tmp)
         run("git", "init", "-q", cwd=root)
-        for game, names in OUTPUTS.items():
+        for game, names in outputs.items():
             target = root / game
             target.mkdir()
             for name in (".gitignore", "Makefile"):
