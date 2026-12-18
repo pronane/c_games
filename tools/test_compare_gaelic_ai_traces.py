@@ -3,9 +3,10 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
-from compare_gaelic_ai_traces import (CHASER_FIELDS, FIELDS, HISTORY_FIELDS, SNAPSHOT_FIELDS,
-                                      SNAPSHOT_KEYS, compare, compare_history, load,
-                                      load_chasers, load_history, load_snapshots)
+from compare_gaelic_ai_traces import (CHASER_FIELDS, CLEARANCE_FIELDS, FIELDS,
+                                      HISTORY_FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS,
+                                      compare, compare_history, load, load_chasers,
+                                      load_clearance, load_history, load_snapshots)
 
 
 class TraceTests(unittest.TestCase):
@@ -51,6 +52,24 @@ class TraceTests(unittest.TestCase):
             path.write_text(text)
             with self.assertRaisesRegex(ValueError, 'inconsistent'):
                 load_chasers(path)
+
+    def test_targeted_clearance_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'clearance.csv'
+            with path.open('w', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
+                writer.writeheader()
+                row = dict.fromkeys(CLEARANCE_FIELDS, '0')
+                row.update(tick='1483', team='0', player='9', pushed='1')
+                writer.writerow(row)
+            self.assertEqual(len(load_clearance(path)), 1)
+            with path.open('a', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
+                row = dict.fromkeys(CLEARANCE_FIELDS, '0')
+                row.update(tick='1483', team='0', player='8')
+                writer.writerow(row)
+            with self.assertRaisesRegex(ValueError, 'unexpected targeted'):
+                load_clearance(path)
 
     def test_history_validation_finds_first_raw_state_difference(self):
         with tempfile.TemporaryDirectory() as temp:

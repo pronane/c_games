@@ -11,6 +11,8 @@ SNAPSHOT_FIELDS = ('mode', 'seed', 'tick', 'team', 'player', 'hash', 'x', 'z',
                    'movement', 'stumble_time', 'ai_intent', 'carrier_x', 'carrier_z', 'carrier_dist2')
 CHASER_FIELDS = ('player', 'x', 'z', 'target_x', 'target_z', 'distance2',
                  'previous_player', 'previous_distance2', 'selected')
+CLEARANCE_FIELDS = ('tick', 'restart_type', 'event', 'restart_pending', 'team', 'player',
+                    'cx', 'cz', 'px', 'pz', 'radius', 'pushed', 'out_x', 'out_z')
 HISTORY_FIELDS = (
     'tick', 'player', 'x', 'z', 'facing_x', 'facing_z', 'movement', 'jump_time',
     'action', 'action_time', 'action_released', 'release_dx', 'release_dz',
@@ -99,6 +101,18 @@ def load_chasers(path):
     return rows, previous
 
 
+def load_clearance(path):
+    with Path(path).open(newline='', encoding='utf-8') as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != list(CLEARANCE_FIELDS):
+            raise ValueError(f'{path}: incorrect clearance columns')
+        rows = list(reader)
+    if not rows or any((row['tick'], row['team'], row['player']) != ('1483', '0', '9')
+                       for row in rows):
+        raise ValueError(f'{path}: missing or unexpected targeted clearance calls')
+    return rows
+
+
 def load_history(path):
     with Path(path).open(newline='', encoding='utf-8') as source:
         reader = csv.DictReader(source)
@@ -127,15 +141,16 @@ def compare_history(reference, candidate):
 
 
 def main():
-    if len(sys.argv) not in (3, 5, 7, 9):
-        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv [baseline-history.csv candidate-history.csv]]]')
+    if len(sys.argv) not in (3, 5, 7, 9, 11):
+        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv [baseline-history.csv candidate-history.csv [baseline-clearance.csv candidate-clearance.csv]]]]')
     try:
         baseline, candidate = load(sys.argv[1]), load(sys.argv[2])
         first = compare(baseline, candidate)
         snapshot_pairs = (zip(load_snapshots(sys.argv[3], baseline), load_snapshots(sys.argv[4], candidate))
                           if len(sys.argv) >= 5 else ())
         chasers = (load_chasers(sys.argv[5]), load_chasers(sys.argv[6])) if len(sys.argv) >= 7 else None
-        history = (load_history(sys.argv[7]), load_history(sys.argv[8])) if len(sys.argv) == 9 else None
+        history = (load_history(sys.argv[7]), load_history(sys.argv[8])) if len(sys.argv) >= 9 else None
+        clearance = (load_clearance(sys.argv[9]), load_clearance(sys.argv[10])) if len(sys.argv) == 11 else None
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
     for mode in ('rule', 'learned', 'hybrid'):
@@ -190,6 +205,21 @@ def main():
             details.append(f"player {player} first at tick {left['tick']}: {fields}")
         print('::notice title=First recorded raw-state difference::hybrid seed 27579, '
               'post-tick snapshots of team 0 players 4 and 9; ' + ' | '.join(details))
+    if clearance:
+        baseline, latest = clearance
+        summaries = []
+        for index in range(max(len(baseline), len(latest))):
+            left = baseline[index] if index < len(baseline) else None
+            right = latest[index] if index < len(latest) else None
+            if left is None or right is None:
+                summaries.append(f'clear call {index}: 24.04 present={left is not None}, latest present={right is not None}')
+                continue
+            fields = ('restart_type', 'event', 'restart_pending', 'cx', 'cz', 'px', 'pz',
+                      'radius', 'pushed', 'out_x', 'out_z')
+            values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
+            summaries.append(f'clear call {index}: {values}')
+        print('::notice title=Restart clearance input/output::hybrid seed 27579 tick 1483 team 0 player 9; '
+              + ' | '.join(summaries))
     print('Diagnostic comparison only: fixed snapshots and focused history are not a global earliest-state gate; hashes omit state and can collide; no quality or approval claim.')
 
 
