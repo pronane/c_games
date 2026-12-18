@@ -99,7 +99,7 @@ jobs:
             SIM_CFLAGS="-std=c99 -O2 -Wall -Wextra -ffp-contract=off" > "$G/ab_hash_run.log" 2>&1 || RC=$?
           tail -30 "$G/ab_hash_run.log" | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
           if [ $RC -ne 0 ]; then
-            grep -B2 -A4 -E "error|Error|FAIL" "$G/ab_hash_run.log" | tail -20 | while IFS= read -r l; do echo "::error::${l:0:220}"; done
+            grep -A30 "FAIL report differs" "$G/ab_hash_run.log" | head -30 | while IFS= read -r l; do echo "::error::${l:0:220}"; done || true
             exit $RC
           fi
           grep "game_state_hash" "$G/ab_hash_run.log" | tr -d '\r' > "$G-win-raylib${{ matrix.raylib }}-hashes.txt"
@@ -194,11 +194,24 @@ jobs:
         run: |
           set -e
           ls -la
+          # #827 documented policy: rule/learned state hashes are byte-exact on
+          # every platform and fail on drift. The hybrid rows consume raw float
+          # rule utilities whose features include libm transcendentals
+          # (arena_motion.c expf/sinf/cosf), which are not bit-portable across
+          # libc implementations; hybrid hashes are recorded and reported but
+          # gated with the documented tolerance (see ai_match_ab.c policy).
           for G in Gaelic_Football_3d Hurling_3d; do
+            grep -v "mode=hybrid" "$G-linux-hashes.txt" > "$G-linux-strict.txt"
             for R in 5.5 6.x; do
               F="$G-win-raylib$R-hashes.txt"
-              diff -u "$G-linux-hashes.txt" "$F" \
-                && echo "OK $G raylib $R: Windows == Linux"
+              grep -v "mode=hybrid" "$F" > "$G-win-strict.txt"
+              diff -u "$G-linux-strict.txt" "$G-win-strict.txt" \
+                && echo "OK $G raylib $R: Windows == Linux (strict rows)"
+              if diff <(grep "mode=hybrid" "$G-linux-hashes.txt") <(grep "mode=hybrid" "$F") > /dev/null; then
+                echo "OK $G raylib $R: hybrid rows also bit-identical"
+              else
+                echo "::notice::$G raylib $R: hybrid rows differ (documented cross-libm tolerance; counts gated in make test)"
+              fi
             done
           done
-          echo "All rows agree with Linux"
+          echo "Strict rows agree with Linux on all rows"

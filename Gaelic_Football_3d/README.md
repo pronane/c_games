@@ -29,10 +29,19 @@ raylib 6.x** source tag, side by side with a Linux reference:
 | windows-6.x | MSYS2 UCRT64 gcc | 6.x (latest tag, source) | same |
 | linux (reference) | ubuntu-24.04 gcc | n/a (sim only) | seeded state hashes |
 
-- Seeded `game_state_hash` lines from `ai_match_ab` must be identical on every
-  row and platform (built with `-ffp-contract=off` on both sides); the compare
-  job fails on any drift. The lines are stdout-only - the pinned report
-  goldens are untouched.
+- Seeded `game_state_hash` lines from `ai_match_ab` are emitted on every row
+  and compared Windows-vs-Linux (both built with `-ffp-contract=off`); the
+  compare job fails on drift in the strict rows. The lines are stdout-only -
+  the pinned report goldens are untouched.
+- Cross-platform comparison policy (documented): `rule` and `learned` rows and
+  their state hashes are byte-exact on every platform and fail on drift. The
+  `hybrid` row's confidence gate consumes raw float rule utilities whose
+  features include libm transcendentals (`shared/arena_motion/arena_motion.c`
+  `expf/sinf/cosf`), which are not bit-portable across libc implementations
+  (glibc vs msvcrt); the hybrid row is therefore gated with an explicit,
+  documented tolerance (counts within max(3, 10%); hashes recorded and
+  reported). Same seed on the same platform stays run-to-run identical.
+
 - Version differences go through the `RAYLIB_VERSION_MAJOR >= 6` guards
   (`UpdateModelAnimationEx`, `DrawModelWiresEx`); each row exercises its own
   path, and a deliberately version-broken call fails exactly the row it
