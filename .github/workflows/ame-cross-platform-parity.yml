@@ -11,6 +11,8 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
+      - name: Git over HTTP/1.1 (HTTP/2 fetches flake on busy runners)
+        run: git config --global http.version HTTP/1.1
       - uses: actions/checkout@v4
       - name: Build probe and test comparison logic
         run: |
@@ -37,6 +39,8 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
+      - name: Git over HTTP/1.1 (HTTP/2 fetches flake on busy runners)
+        run: git config --global http.version HTTP/1.1
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
         with:
@@ -57,6 +61,8 @@ jobs:
     needs: [linux, windows]
     runs-on: ubuntu-latest
     steps:
+      - name: Git over HTTP/1.1 (HTTP/2 fetches flake on busy runners)
+        run: git config --global http.version HTTP/1.1
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
