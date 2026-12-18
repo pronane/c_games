@@ -25,6 +25,100 @@ HISTORY_FIELDS = (
     'ball_team', 'ball_player', 'ball_x', 'ball_z', 'ball_height', 'rng', 'event',
     'target_x', 'target_z',
 )
+
+# Every non-player GameState field is serialized below; player numeric fields
+# are already in HISTORY_FIELDS, and ai_reason is recorded here as text. The trace
+# also snapshots AI-handled flags and action timings. Pointer identities and struct
+# padding are intentionally excluded from cross-process comparison.
+STATE_FIELDS = (
+    ('selected_player', 'i'), ('home_team', 'i'), ('away_team', 'i'),
+    ('ball_team', 'i'), ('ball_player', 'i'),
+) + tuple((f'team_goals[{i}]', 'i') for i in range(2)) + tuple(
+    (f'team_points[{i}]', 'i') for i in range(2)
+) + (
+    ('player_x', 'f'), ('player_z', 'f'), ('facing_x', 'f'), ('facing_z', 'f'),
+    ('step_time', 'f'), ('event_time', 'f'), ('pickup_delay', 'f'),
+    ('cpu_possession_time', 'f'), ('cpu_tackle_time', 'f'), ('pickup_time', 'f'),
+    ('steps_carried', 'i'), ('has_ball', 'i'), ('last_was_bounce', 'i'),
+    ('last_touch_team', 'i'), ('restart_pending', 'i'), ('kickout_in_progress', 'i'),
+    ('kickout_team', 'i'), ('pickup_team', 'i'), ('pickup_player', 'i'),
+    ('last_release_team', 'i'), ('last_release_player', 'i'), ('points', 'i'),
+    ('goals', 'i'), ('fouls', 'i'), ('event', 'i'),
+    ('ball.x', 'f'), ('ball.z', 'f'), ('ball.height', 'f'),
+    ('ball.velocity_x', 'f'), ('ball.velocity_z', 'f'), ('ball.velocity_y', 'f'),
+    ('ball.curve', 'f'), ('ball.in_flight', 'i'), ('ball.tumble', 'f'),
+) + tuple((f'team_two_pointers[{i}]', 'i') for i in range(2)) + (
+    ('restart_type', 'i'), ('restart_time', 'f'), ('kick_clean', 'i'),
+    ('kick_origin_x', 'f'), ('kick_origin_z', 'f'), ('kick_no_two', 'i'),
+    ('prev_ball_team', 'i'), ('prev_ball_player', 'i'), ('protect_time', 'f'),
+    ('penalty_active', 'i'), ('keeper_guess', 'i'), ('half', 'i'), ('event_team', 'i'),
+    ('rng', 'u'), ('three_v_three_time', 'f'), ('enforce_three_v_three', 'i'),
+    ('referee.x', 'f'), ('referee.z', 'f'), ('referee.facing_x', 'f'),
+    ('referee.facing_z', 'f'), ('referee.movement', 'f'), ('referee.signal', 'i'),
+    ('referee.signal_time', 'f'), ('referee.signal_dir', 'f'),
+    ('card_type', 'i'), ('card_team', 'i'), ('card_player', 'i'),
+    ('card_second_yellow', 'i'), ('card_time', 'f'), ('sin_bin_seconds', 'f'),
+    ('dissent_chance', 'f'), ('last_foul_type', 'i'), ('from_kickout', 'i'),
+    ('mark_play_on', 'i'),
+) + tuple((f'cards_given[{team}][{card}]', 'i')
+         for team in range(2) for card in range(4)) + (
+    ('ai_support', 'i'), ('assist_target', 'i'), ('mark_clock', 'f'),
+    ('kickout_plan', 'i'), ('press_height', 'i'), ('contest_grade', 'i'),
+    ('contest_time', 'f'), ('solo_rhythm', 'i'), ('cpu_tackle_plan', 'i'),
+) + tuple((f'cpu_tuning[{team}].{field}', 'f')
+         for team in range(2)
+         for field in ('reaction', 'tackle_commit', 'error', 'pressing', 'stamina_drain')) + (
+    ('assist_profile', 'i'), ('square_ball_team', 'i'), ('square_ball_set_play', 'i'),
+    ('use_shared_contracts', 'i'),
+) + tuple((f'team_selected[{team}]', 'i') for team in range(2)) + tuple(
+    (f'human_team[{team}]', 'i') for team in range(2)
+) + (
+    ('pass_assist_mode', 'i'), ('use_role_profiles', 'i'), ('two_v_two_throw_in', 'i'),
+    ('keeper_sweeper', 'i'), ('shoulder_barge', 'i'), ('contest_physics', 'i'),
+) + tuple((f'contest_params[{kind}].{field}', 'f')
+         for kind in range(3)
+         for field in ('restitution', 'friction', 'brace_mass_gain', 'min_closing_speed',
+                       'max_impulse', 'stumble_speed_ref', 'default_mass_kg')) + (
+    ('advantage_enabled', 'i'), ('advantage_team', 'i'), ('advantage_time', 'f'),
+    ('advantage_x', 'f'), ('advantage_z', 'f'), ('advantage_foul', 'i'),
+    ('penalty_keeper_rush', 'i'),
+) + tuple((f'subs_used[{team}]', 'i') for team in range(2)) + tuple(
+    (f'blood_subs_used[{team}]', 'i') for team in range(2)
+) + tuple((f'blood_sub_active[{team}][{player}]', 'i')
+         for team in range(2) for player in range(15)) + tuple(
+    (f'sub_generation[{team}][{player}]', 'i')
+    for team in range(2) for player in range(15)
+) + (
+    ('auto_subs_enabled', 'i'), ('throw_in_enforce', 'i'), ('throw_in_active', 'i'),
+    ('extra_time_enabled', 'i'), ('shootout_active', 'i'), ('shootout_round', 'i'),
+    ('shootout_turn', 'i'),
+) + tuple((f'shootout_score[{team}]', 'i') for team in range(2)) + tuple(
+    (f'shootout_kicks[{team}]', 'i') for team in range(2)
+) + (
+    ('shootout_winner', 'i'), ('tactical_ai', 'i'),
+) + tuple((f'tactical_shape[{team}]', 'i') for team in range(2)) + tuple(
+    (f'team_possession_time[{team}]', 'f') for team in range(2)
+) + tuple((f'team_tackle_time[{team}]', 'f') for team in range(2)) + tuple(
+    (f'team_tackle_plan[{team}]', 'i') for team in range(2)
+) + tuple((f'cpu_wides[{team}]', 'i') for team in range(2)) + (
+    ('wind_enabled', 'i'), ('wind_x', 'f'), ('wind_z', 'f'),
+) + tuple((f'player_goals[{team}][{player}]', 'i')
+         for team in range(2) for player in range(15)) + tuple(
+    (f'player_points[{team}][{player}]', 'i')
+    for team in range(2) for player in range(15)
+) + tuple((f'player_two_pointers[{team}][{player}]', 'i')
+         for team in range(2) for player in range(15)) + (
+    ('on_release_present', 'i'), ('user_present', 'i'), ('sim_paused', 'i'),
+    ('sim_dropped_steps', 'i'), ('sim_last_dropped_steps', 'i'),
+    ('sim_dropped_seconds', 'f'),
+) + tuple((f'players[{team}][{player}].ai_reason', 's')
+         for team in range(2) for player in range(15)) + tuple(
+    (f'ai_handled[{team}][{player}]', 'i')
+    for team in range(2) for player in range(15)
+) + tuple((f'action_contact[{action}]', 'f') for action in range(16)) + tuple(
+    (f'action_duration[{action}]', 'f') for action in range(16)
+)
+
 SNAPSHOT_KEYS = (
     ('rule', '11741', '979', '1', '10'),
     ('learned', '3822', '2431', '1', '13'), ('learned', '19660', '807', '0', '2'),
@@ -200,9 +294,48 @@ def compare_history(reference, candidate):
     return first_by_player, earliest
 
 
+def load_state(path, max_tick=1526):
+    with Path(path).open(newline='', encoding='utf-8') as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != ['tick', 'field', 'kind', 'value']:
+            raise ValueError(f'{path}: incorrect all-field state columns')
+        rows = list(reader)
+    expected = [(str(tick), field, kind)
+                for tick in range(1, max_tick + 1) for field, kind in STATE_FIELDS]
+    keys = [(row['tick'], row['field'], row['kind']) for row in rows]
+    if keys != expected:
+        raise ValueError(f'{path}: incomplete, reordered, or duplicate semantic state fields')
+    for row in rows:
+        try:
+            if row['kind'] == 'f':
+                value = float.fromhex(row['value'])
+                if not math.isfinite(value):
+                    raise ValueError('non-finite')
+            elif row['kind'] in ('i', 'u'):
+                int(row['value'])
+            elif row['kind'] != 's':
+                raise ValueError('unknown kind')
+        except ValueError as error:
+            raise ValueError(f"{path}: invalid {row['kind']} state value for {row['field']}") from error
+    return rows
+
+
+def compare_state(reference, candidate):
+    if len(reference) != len(candidate):
+        raise ValueError('semantic state lengths differ')
+    for left, right in zip(reference, candidate):
+        left_key = (left['tick'], left['field'], left['kind'])
+        right_key = (right['tick'], right['field'], right['kind'])
+        if left_key != right_key:
+            raise ValueError('semantic state keys differ')
+        if left['value'] != right['value']:
+            return left, right
+    return None
+
+
 def main():
-    if len(sys.argv) not in (3, 5, 7, 9, 11, 13):
-        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv [baseline-history.csv candidate-history.csv [baseline-clearance.csv candidate-clearance.csv [baseline-vector-trace.csv candidate-vector-trace.csv]]]]]')
+    if len(sys.argv) not in (3, 5, 7, 9, 11, 13, 15):
+        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv [baseline-chasers.csv candidate-chasers.csv [baseline-history.csv candidate-history.csv [baseline-clearance.csv candidate-clearance.csv [baseline-vector-trace.csv candidate-vector-trace.csv [baseline-state.csv candidate-state.csv]]]]]]')
     try:
         baseline, candidate = load(sys.argv[1]), load(sys.argv[2])
         first = compare(baseline, candidate)
@@ -211,7 +344,8 @@ def main():
         chasers = (load_chasers(sys.argv[5]), load_chasers(sys.argv[6])) if len(sys.argv) >= 7 else None
         history = (load_history(sys.argv[7]), load_history(sys.argv[8])) if len(sys.argv) >= 9 else None
         clearance = (load_clearance(sys.argv[9]), load_clearance(sys.argv[10])) if len(sys.argv) >= 11 else None
-        vector_traces = (load(sys.argv[11]), load(sys.argv[12])) if len(sys.argv) == 13 else None
+        vector_traces = (load(sys.argv[11]), load(sys.argv[12])) if len(sys.argv) >= 13 else None
+        states = (load_state(sys.argv[13]), load_state(sys.argv[14])) if len(sys.argv) == 15 else None
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
     report_trace_differences('AI trace', first)
@@ -271,6 +405,35 @@ def main():
             details.append(f"team {team} player {player} first at tick {left['tick']}: {fields}")
         print('::notice title=Earliest recorded player-history difference::hybrid seed 27579; '
               f'first across all 30 player records: {earliest_detail}; ' + ' | '.join(details))
+    if states:
+        state_difference = compare_state(*states)
+        if state_difference is None:
+            state_detail = 'no recorded non-player GameState field difference through tick 1526'
+            state_tick = None
+        else:
+            left, right = state_difference
+            state_tick = int(left['tick'])
+            state_detail = (f"tick {left['tick']} field {left['field']}: "
+                            f"{left['value']}/{right['value']}")
+        print('::notice title=Earliest recorded non-player GameState difference::hybrid seed 27579; '
+              + state_detail)
+        history_tick = int(earliest[0]['tick']) if history and earliest is not None else None
+        observed_ticks = [tick for tick in (history_tick, state_tick) if tick is not None]
+        if not observed_ticks:
+            overall_detail = 'no player or non-player semantic field difference through tick 1526'
+        else:
+            first_tick = min(observed_ticks)
+            pieces = []
+            if history_tick == first_tick:
+                left, right, fields = earliest
+                values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
+                pieces.append(f"player {left['team']}:{left['player']} {values}")
+            if state_tick == first_tick:
+                left, right = state_difference
+                pieces.append(f"GameState {left['field']}={left['value']}/{right['value']}")
+            overall_detail = f'tick {first_tick}: ' + ' | '.join(pieces)
+        print('::notice title=Earliest recorded semantic state difference::hybrid seed 27579; '
+              + overall_detail)
     if clearance:
         baseline, latest = clearance
         summaries = []
@@ -296,7 +459,10 @@ def main():
                 summaries.append(f'{label} call {index}: {values}')
         print('::notice title=Restart clearance arithmetic probes::hybrid seed 27579; '
               + ' | '.join(summaries))
-    print('Diagnostic only: post-tick history covers all 30 player records plus shared ball/RNG/event fields, not every GameState field; hashes omit state and can collide; no quality or approval claim.')
+    if states:
+        print('Diagnostic only: history covers all player numeric fields; state.csv covers every declared non-player GameState field, player ai_reason text, ai_handled flags, and action timings; pointer identities, struct padding, and other static process globals are excluded; hashes omit state and can collide; no quality or approval claim.')
+    else:
+        print('Diagnostic only: post-tick history covers all 30 player records plus shared ball/RNG/event fields, not every GameState field; hashes omit state and can collide; no quality or approval claim.')
 
 
 if __name__ == '__main__':
