@@ -52,6 +52,8 @@ jobs:
       - run: python tools/test_motion_sidecar.py
       - run: python tools/test_studio_parity.py
       - run: python tools/check_ui_parity.py
+      # #702: Hurling corpus coverage (trajectory + contact) vs the lifecycle list
+      - run: python tools/test_hurling_corpus.py
       # v11.19: the Games tab - a page per kind of game, every pack in game_packs/
       - run: xvfb-run -a python tools/test_game_tabs.py
       # v11.21: field-sport clips (skills, aerial control, chip/trivela/bicycle, conduct), their QA, bind conform
