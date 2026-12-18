@@ -58,3 +58,22 @@ def check_pose(pose, targets):
                      "range": [lo, hi], "pass": lo <= v <= hi})
     return {"rows": rows, "pass": all(r["pass"] for r in rows),
             "checked": len(rows), "note": "silhouette/bend/gap only - no timing (stills)"}
+
+
+def check_path(motion, targets, n=33, kinds=None):
+    """#829 AC4: the same targets enforced along the whole transition, not
+    only at the key poses - the offline "hand clearance within the target".
+    kinds = ("gaps", "spans") checks the clearance targets only. Returns
+    pass plus the first failing samples (t + the out-of-range rows).
+    """
+    fails = []
+    for i in range(n):
+        t = i / (n - 1)
+        pose, _ = motion.sample(t)
+        rep = check_pose(pose, targets)
+        rows = rep["rows"] if kinds is None else \
+            [r for r in rep["rows"] if r["kind"] in kinds]
+        if any(not r["pass"] for r in rows):
+            fails.append({"t": round(t, 3),
+                          "rows": [r for r in rows if not r["pass"]]})
+    return {"pass": not fails, "samples": n, "failures": fails[:8]}

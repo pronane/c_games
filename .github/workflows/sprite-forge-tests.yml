@@ -44,6 +44,14 @@ jobs:
       - run: xvfb-run -a python tools/test_studio_tabs.py
       # #829: solved-pose baker (two-bone reach + grip targets) + reference-pose QA
       - run: python tools/test_pose_baker.py
+      # #829: per-sport profile fit + sockets + QA thresholds (acceptance), the
+      # gaelic-fit CLI, the motion-sidecar schema + shipped sidecars, and the
+      # Studio/UI parity tables (bake-pose / motion-sidecar / gaelic-fit rows)
+      - run: python tools/test_sport_profiles.py
+      - run: python tools/test_gaelic_fit.py
+      - run: python tools/test_motion_sidecar.py
+      - run: python tools/test_studio_parity.py
+      - run: python tools/check_ui_parity.py
       # v11.19: the Games tab - a page per kind of game, every pack in game_packs/
       - run: xvfb-run -a python tools/test_game_tabs.py
       # v11.21: field-sport clips (skills, aerial control, chip/trivela/bicycle, conduct), their QA, bind conform
@@ -96,6 +104,16 @@ jobs:
       # #740 photogrammetry for players: 36 synthetic photos round a template head -> COLMAP poses -> aligned
       # cameras (0.3 deg / 1 cm) -> a multi-view head texture on the game's UVs
       - run: pip install "pycolmap>=0.6" && python tools/test_photogrammetry.py
+      # #829 AC5: a live Studio screenshot (Gaelic tab, hurling profile, bake-pose row)
+      - name: Studio screenshot for PR evidence (AC5)
+        if: always()
+        run: xvfb-run -a python tools/studio_shot.py "$RUNNER_TEMP/studio_gaelic_hurling.png" --profile hurling
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-gaelic-shot
+          path: ${{ runner.temp }}/studio_gaelic_hurling.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:

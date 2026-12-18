@@ -59,7 +59,7 @@ def main():
            "baked clip record written")
         with open(os.path.join(td, "baked_carry_to_high_catch.json"), encoding="utf-8") as f:
             rec = json.load(f)
-        ok(len(rec["keys"]) == 4, "record has the 4 baked keys")
+        ok(len(rec["keys"]) == 25, "record has the solved keys (3 spans x 8 sub-keys + final)")
         ok(os.path.exists(rep_f), "comparison report written")
         rep = json.load(open(rep_f, encoding="utf-8"))
         ok("reach_errors" in rep and "hand_path_error" in rep and
@@ -67,6 +67,20 @@ def main():
         ok(rep["hand_path_error"]["baked"]["mean_m"] <=
            rep["hand_path_error"]["plain"]["mean_m"], "report: baked <= plain hand path")
         ok("95-mesh" in rep["contract"], "report records the shared-skeleton contract")
+        ok(all(e["error_m"] < 0.02 for e in rep["reach_errors"]),
+           "report: reach converges at every solved key")
+        # #829 AC4 offline checks: no ball clipping + hand clearance within the
+        # target along the transition (owner visual review still gates acceptance)
+        ok(rep["ball_head_clearance_m"]["min_m"] > 0 and
+           rep["ball_head_clearance_m"]["samples"] == 33,
+           "AC4 offline: ball clears the head along the transition (no clipping)")
+        pc = rep["palm_ball_clearance_m"]
+        ok(pc["min_m"] >= 0 and pc["target_m"] == 0.012 and pc["max_m"] <= 0.05,
+           "AC4 offline: palms clear the ball surface within the target (%s..%s m)"
+           % (pc["min_m"], pc["max_m"]))
+        ok(rep["hand_clearance_path"]["pass"] and
+           rep["hand_clearance_path"]["samples"] == 33,
+           "AC4 offline: hand gaps/spans stay within the pose targets on the path")
 
     # ---- scope-4 pose QA (silhouette / bend / gap targets from private stills)
     from sforge import pose_qa
@@ -91,7 +105,7 @@ def main():
                            cwd=SF, capture_output=True, text=True, timeout=600)
         ok(r.returncode == 1, "pose-qa exits 1 on failing targets")
 
-    print("test_pose_baker: %d/18 ALL PASS" % PASSED)
+    print("test_pose_baker: ALL PASS (%d checks)" % PASSED)
 
 
 if __name__ == "__main__":
