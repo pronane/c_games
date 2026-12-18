@@ -125,14 +125,21 @@ def main():
         if results:
             print(f'::notice title=AI snapshots {mode}::' + ' | '.join(results))
     if chasers:
-        summaries = []
-        for label, (rows, winner) in zip(('24.04 baseline', 'latest candidate'), chasers):
-            focus = '; '.join(
-                f"player {r['player']} d2={r['distance2']} vs player {r['previous_player']} "
-                f"d2={r['previous_distance2']}: selected={r['selected']}"
-                for r in rows if r['player'] in ('4', '9'))
-            summaries.append(f'{label} winner={winner}; {focus or "players 4/9 not eligible"}')
-        print('::notice title=In-loop chaser diagnostic::hybrid seed 27579 tick 1526 team 0; ' + ' | '.join(summaries))
+        baseline, latest = chasers
+        details = []
+        base_by_player = {row['player']: row for row in baseline[0]}
+        latest_by_player = {row['player']: row for row in latest[0]}
+        for player in ('4', '9'):
+            left, right = base_by_player.get(player), latest_by_player.get(player)
+            if left is None or right is None:
+                details.append(f'player {player} eligible 24.04={left is not None}, latest={right is not None}')
+                continue
+            fields = ('x', 'z', 'target_x', 'target_z', 'distance2',
+                      'previous_player', 'previous_distance2', 'selected')
+            values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
+            details.append(f'player {player} 24.04/latest {values}')
+        print('::notice title=In-loop chaser diagnostic::hybrid seed 27579 tick 1526 team 0; '
+              f'winners 24.04={baseline[1]} latest={latest[1]}; ' + ' | '.join(details))
     print('Diagnostic comparison only: snapshots target previously observed ticks, hashes omit state and can collide; no quality or approval claim.')
 
 
