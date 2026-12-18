@@ -6,6 +6,14 @@ from pathlib import Path
 
 FIELDS = ('mode', 'seed', 'tick', 'hash', 'ball_team', 'ball_player',
           'ball_x', 'ball_z', 'ball_height', 'rng', 'event', 'players')
+SNAPSHOT_FIELDS = ('mode', 'seed', 'tick', 'team', 'player', 'hash', 'x', 'z',
+                   'facing_x', 'facing_z', 'stamina', 'action', 'action_time', 'off')
+SNAPSHOT_KEYS = (
+    ('rule', '11741', '979', '1', '10'),
+    ('learned', '3822', '2431', '1', '13'), ('learned', '19660', '807', '0', '2'),
+    ('learned', '27579', '2596', '0', '7'), ('hybrid', '3822', '3248', '0', '0'),
+    ('hybrid', '27579', '1526', '0', '4'), ('hybrid', '27579', '1526', '0', '9'),
+)
 
 
 def load(path):
@@ -38,11 +46,29 @@ def compare(reference, candidate):
     return first
 
 
+def load_snapshots(path, trace):
+    with Path(path).open(newline='', encoding='utf-8') as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != list(SNAPSHOT_FIELDS):
+            raise ValueError(f'{path}: incorrect snapshot columns')
+        rows = list(reader)
+    keys = [tuple(r[k] for k in SNAPSHOT_FIELDS[:5]) for r in rows]
+    if keys != list(SNAPSHOT_KEYS):
+        raise ValueError(f'{path}: incomplete or reordered targeted snapshots')
+    hashes = {(r['mode'], r['seed'], r['tick']): r['hash'] for r in trace}
+    if any(r['hash'] != hashes[(r['mode'], r['seed'], r['tick'])] for r in rows):
+        raise ValueError(f'{path}: snapshot does not match its trace')
+    return rows
+
+
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv')
+    if len(sys.argv) not in (3, 5):
+        raise SystemExit('usage: compare_gaelic_ai_traces.py baseline.csv candidate.csv [baseline-snapshots.csv candidate-snapshots.csv]')
     try:
-        first = compare(load(sys.argv[1]), load(sys.argv[2]))
+        baseline, candidate = load(sys.argv[1]), load(sys.argv[2])
+        first = compare(baseline, candidate)
+        snapshot_pairs = (zip(load_snapshots(sys.argv[3], baseline), load_snapshots(sys.argv[4], candidate))
+                          if len(sys.argv) == 5 else ())
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
     for mode in ('rule', 'learned', 'hybrid'):
@@ -59,7 +85,15 @@ def main():
                            if a['players'][8*i:8*i+8] != b['players'][8*i:8*i+8]]
                 results.append(f'seed {seed}: tick {a["tick"]}, differing player fingerprints {players}; baseline/candidate {fields}')
         print(f'::notice title=AI trace {mode}::' + ' | '.join(results))
-    print('Diagnostic comparison only: a hash omits state and can collide; no quality or approval claim.')
+    by_mode = {mode: [] for mode in ('rule', 'learned', 'hybrid')}
+    for a, b in snapshot_pairs:
+        differing = [f'{field}={a[field]}/{b[field]}' for field in SNAPSHOT_FIELDS[6:] if a[field] != b[field]]
+        label = f"seed {a['seed']} tick {a['tick']} player {a['team']}:{a['player']}"
+        by_mode[a['mode']].append(label + ': ' + (', '.join(differing) if differing else 'no raw player-field differences'))
+    for mode, results in by_mode.items():
+        if results:
+            print(f'::notice title=AI snapshots {mode}::' + ' | '.join(results))
+    print('Diagnostic comparison only: snapshots target previously observed ticks, hashes omit state and can collide; no quality or approval claim.')
 
 
 if __name__ == '__main__':

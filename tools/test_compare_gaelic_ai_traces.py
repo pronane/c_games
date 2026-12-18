@@ -3,7 +3,7 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
-from compare_gaelic_ai_traces import FIELDS, compare, load
+from compare_gaelic_ai_traces import FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS, compare, load, load_snapshots
 
 
 class TraceTests(unittest.TestCase):
@@ -35,6 +35,23 @@ class TraceTests(unittest.TestCase):
                 csv.writer(out).writerow(['0'] * len(FIELDS))
             with self.assertRaisesRegex(ValueError, 'duplicate'):
                 load(path)
+
+    def test_snapshot_validation(self):
+        trace = [dict(zip(('mode', 'seed', 'tick'), key[:3]), hash='abcd') for key in SNAPSHOT_KEYS]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'snapshots.csv'
+            with path.open('w', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=SNAPSHOT_FIELDS)
+                writer.writeheader()
+                for key in SNAPSHOT_KEYS:
+                    row = dict.fromkeys(SNAPSHOT_FIELDS, '0')
+                    row.update(zip(SNAPSHOT_FIELDS[:5], key))
+                    row['hash'] = 'abcd'
+                    writer.writerow(row)
+            self.assertEqual(len(load_snapshots(path, trace)), len(SNAPSHOT_KEYS))
+            trace[0]['hash'] = 'wrong'
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                load_snapshots(path, trace)
 
     def test_rejects_incomplete_file(self):
         with tempfile.TemporaryDirectory() as temp:

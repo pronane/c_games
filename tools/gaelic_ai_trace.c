@@ -8,10 +8,26 @@
 #include <inttypes.h>
 #include <stdio.h>
 
-int main(void)
+/* First differing player groups observed in run 50319337516. These fixed
+ * snapshots are follow-up evidence, not an adaptive earliest-difference gate. */
+typedef struct { int mode; unsigned seed; int tick, team, player; } Snapshot;
+static const Snapshot snapshots[] = {
+    {0, 11741u, 979, 1, 10},
+    {1, 3822u, 2431, 1, 13}, {1, 19660u, 807, 0, 2}, {1, 27579u, 2596, 0, 7},
+    {2, 3822u, 3248, 0, 0}, {2, 27579u, 1526, 0, 4}, {2, 27579u, 1526, 0, 9}
+};
+
+int main(int argc, char **argv)
 {
     static const char *const names[] = {"rule", "learned", "hybrid"};
     AiMlModel model;
+    FILE *details = NULL;
+    if (argc > 2) { fputs("usage: gaelic_ai_trace [snapshots.csv]\n", stderr); return 2; }
+    if (argc == 2) {
+        details = fopen(argv[1], "w");
+        if (!details) { perror("snapshot file"); return 1; }
+        fputs("mode,seed,tick,team,player,hash,x,z,facing_x,facing_z,stamina,action,action_time,off\n", details);
+    }
     if (!ai_ml_load("../shared/sports_core/models/tactical_v1.aai", &model)) {
         fputs("model load failed\n", stderr);
         return 1;
@@ -30,6 +46,18 @@ int main(void)
             ga_ai_matcher(m == AI_ML_MODE_RULE ? NULL : &model, (AiMlMode)m);
             for (int tick = 1; tick <= 3600; ++tick) {
                 game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+                if (details) {
+                    for (size_t s = 0; s < sizeof snapshots / sizeof snapshots[0]; ++s) {
+                        const Snapshot *target = &snapshots[s];
+                        if (target->mode == m && target->seed == seed && target->tick == tick) {
+                            const GamePlayer *p = &game.players[target->team][target->player];
+                            fprintf(details, "%s,%u,%d,%d,%d,%08" PRIx32 ",%a,%a,%a,%a,%a,%d,%a,%d\n",
+                                    names[m], seed, tick, target->team, target->player, game_state_hash(&game),
+                                    (double)p->x, (double)p->z, (double)p->facing_x, (double)p->facing_z,
+                                    (double)p->stamina, (int)p->action, (double)p->action_time, p->off);
+                        }
+                    }
+                }
                 printf("%s,%u,%d,%08" PRIx32 ",%d,%d,%a,%a,%a,%" PRIu32 ",%d,",
                        names[m], seed, tick, game_state_hash(&game), game.ball_team,
                        game.ball_player, (double)game.ball.x, (double)game.ball.z,
@@ -56,5 +84,6 @@ int main(void)
         }
     }
     ga_ai_matcher(NULL, AI_ML_MODE_RULE);
+    if (details && fclose(details) != 0) return 1;
     return ferror(stdout) ? 1 : 0;
 }
