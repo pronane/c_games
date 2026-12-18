@@ -28,7 +28,7 @@ class TraceTests(unittest.TestCase):
                     for match in range(4):
                         for tick in range(1, 3601):
                             row = dict.fromkeys(FIELDS, '0')
-                            row.update(mode=mode, seed=str(3822 + match * 7919), tick=str(tick))
+                            row.update(mode=mode, seed=str(3822 + match * 7919), tick=str(tick), players='0' * 240)
                             writer.writerow(row)
             self.assertEqual(len(load(path)), 43200)
             with path.open('a', newline='', encoding='utf-8') as out:

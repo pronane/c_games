@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 FIELDS = ('mode', 'seed', 'tick', 'hash', 'ball_team', 'ball_player',
-          'ball_x', 'ball_z', 'ball_height', 'rng', 'event')
+          'ball_x', 'ball_z', 'ball_height', 'rng', 'event', 'players')
 
 
 def load(path):
@@ -20,6 +20,8 @@ def load(path):
     keys = [(r['mode'], r['seed'], r['tick']) for r in rows]
     if keys != expected:
         raise ValueError(f'{path}: incomplete, reordered, or duplicate trace rows')
+    if any(len(r['players']) != 240 or any(c not in '0123456789abcdef' for c in r['players']) for r in rows):
+        raise ValueError(f'{path}: invalid player fingerprints')
     return rows
 
 
@@ -52,8 +54,10 @@ def main():
                 results.append(f'seed {seed}: no hash mismatch in 3600 ticks')
             else:
                 a, b = pair
-                fields = ', '.join(f'{k}={a[k]}/{b[k]}' for k in FIELDS[3:])
-                results.append(f'seed {seed}: tick {a["tick"]}, baseline/candidate {fields}')
+                fields = ', '.join(f'{k}={a[k]}/{b[k]}' for k in FIELDS[3:-1])
+                players = [f'{i // 15}:{i % 15}' for i in range(30)
+                           if a['players'][8*i:8*i+8] != b['players'][8*i:8*i+8]]
+                results.append(f'seed {seed}: tick {a["tick"]}, differing player fingerprints {players}; baseline/candidate {fields}')
         print(f'::notice title=AI trace {mode}::' + ' | '.join(results))
     print('Diagnostic comparison only: a hash omits state and can collide; no quality or approval claim.')
 
