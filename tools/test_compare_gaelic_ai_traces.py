@@ -70,6 +70,22 @@ class TraceTests(unittest.TestCase):
                 writer.writerow(row)
             with self.assertRaisesRegex(ValueError, 'unexpected targeted'):
                 load_clearance(path)
+            with path.open('w', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
+                writer.writeheader()
+                row = dict.fromkeys(CLEARANCE_FIELDS, '0')
+                row.update(tick='1483', team='0', player='9', pushed='1')
+                writer.writerow(row)
+                writer.writerow(row)
+            with self.assertRaisesRegex(ValueError, 'duplicate'):
+                load_clearance(path)
+            with path.open('w', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS)
+                writer.writeheader()
+                row['distance'] = 'nan'
+                writer.writerow(row)
+            with self.assertRaisesRegex(ValueError, 'non-finite'):
+                load_clearance(path)
 
     def test_history_validation_finds_first_raw_state_difference(self):
         with tempfile.TemporaryDirectory() as temp:

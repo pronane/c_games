@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare #989 cross-runner traces; hash mismatch is diagnostic, not a gate."""
 import csv
+import math
 import sys
 from pathlib import Path
 
@@ -12,7 +13,8 @@ SNAPSHOT_FIELDS = ('mode', 'seed', 'tick', 'team', 'player', 'hash', 'x', 'z',
 CHASER_FIELDS = ('player', 'x', 'z', 'target_x', 'target_z', 'distance2',
                  'previous_player', 'previous_distance2', 'selected')
 CLEARANCE_FIELDS = ('tick', 'restart_type', 'event', 'restart_pending', 'team', 'player',
-                    'cx', 'cz', 'px', 'pz', 'radius', 'pushed', 'out_x', 'out_z')
+                    'cx', 'cz', 'px', 'pz', 'radius', 'pushed', 'dx', 'dz', 'distance',
+                    'angle', 'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'out_x', 'out_z')
 HISTORY_FIELDS = (
     'tick', 'player', 'x', 'z', 'facing_x', 'facing_z', 'movement', 'jump_time',
     'action', 'action_time', 'action_released', 'release_dx', 'release_dz',
@@ -107,9 +109,17 @@ def load_clearance(path):
         if reader.fieldnames != list(CLEARANCE_FIELDS):
             raise ValueError(f'{path}: incorrect clearance columns')
         rows = list(reader)
-    if not rows or any((row['tick'], row['team'], row['player']) != ('1483', '0', '9')
-                       for row in rows):
-        raise ValueError(f'{path}: missing or unexpected targeted clearance calls')
+    if len(rows) != 1 or (rows[0]['tick'], rows[0]['team'], rows[0]['player'],
+                           rows[0]['pushed']) != ('1483', '0', '9', '1'):
+        raise ValueError(f'{path}: missing, duplicate, or unexpected targeted clearance call')
+    for field in ('cx', 'cz', 'px', 'pz', 'radius', 'dx', 'dz', 'distance', 'angle',
+                  'cos_angle', 'sin_angle', 'raw_x', 'raw_z', 'out_x', 'out_z'):
+        try:
+            value = float.fromhex(rows[0][field])
+        except ValueError as error:
+            raise ValueError(f'{path}: invalid hexadecimal clearance value in {field}') from error
+        if not math.isfinite(value):
+            raise ValueError(f'{path}: non-finite clearance value in {field}')
     return rows
 
 
@@ -215,7 +225,8 @@ def main():
                 summaries.append(f'clear call {index}: 24.04 present={left is not None}, latest present={right is not None}')
                 continue
             fields = ('restart_type', 'event', 'restart_pending', 'cx', 'cz', 'px', 'pz',
-                      'radius', 'pushed', 'out_x', 'out_z')
+                      'radius', 'pushed', 'dx', 'dz', 'distance', 'angle', 'cos_angle',
+                      'sin_angle', 'raw_x', 'raw_z', 'out_x', 'out_z')
             values = ', '.join(f'{field}={left[field]}/{right[field]}' for field in fields)
             summaries.append(f'clear call {index}: {values}')
         print('::notice title=Restart clearance input/output::hybrid seed 27579 tick 1483 team 0 player 9; '
