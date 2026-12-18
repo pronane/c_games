@@ -5,7 +5,8 @@ CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
 CFLAGS := -std=c99 -O2 -Wall -Wextra
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
+# 827: -ffp-contract=off keeps the sim bit-identical across compilers/platforms.
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra -ffp-contract=off
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libhurling_sim.a
 FULL_MATCH_BIN := build/hurling_full_match_acceptance
@@ -156,7 +157,7 @@ full-match-capture-tests: src/full_match_capture.c tests/full_match_capture_test
 	$(CC) -std=c99 -Wall -Wextra -Werror $(SIM_INC) src/full_match_capture.c tests/full_match_capture_tests.c $(SIM_LIB) -lm -o build/sim/full_match_capture_tests && build/sim/full_match_capture_tests
 
 $(FULL_MATCH_BIN): tools/full_match_acceptance.c $(SIM_LIB) | build/sim
-	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(SIM_INC) $< $(SIM_LIB) -lm -o $@
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -ffp-contract=off $(SIM_INC) $< $(SIM_LIB) -lm -o $@
 
 test-full-match: $(FULL_MATCH_BIN)
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(FULL_MATCH_BIN) --seed 20261204 --trace "$$tmp/first.jsonl"; $(FULL_MATCH_BIN) --seed 20261204 --trace "$$tmp/second.jsonl"; cmp "$$tmp/first.jsonl" "$$tmp/second.jsonl"; python3 tools/validate_full_match_trace.py "$$tmp/first.jsonl"; cmp "$$tmp/first.jsonl" "$(FULL_MATCH_TRACE)"; echo "full-match trace matches the checked-in deterministic fixture"
