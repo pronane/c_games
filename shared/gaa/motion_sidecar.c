@@ -542,7 +542,7 @@ int motion_sidecar_load(const char *path, MotionSidecar *out)
     e = text + n;
 
     memset(&ms, 0, sizeof ms);
-    for (int a = 0; a < MS_MAX_ACTIONS; ++a) ms.action_contact_frame[a] = -1;
+    for (int a = 0; a < MS_MAX_ACTIONS; ++a) { ms.action_contact_frame[a] = -1; ms.action_contact_time[a] = -1.0f; }
     root = text;
     while (root < e && (*root == ' ' || *root == '\t' || *root == '\n' || *root == '\r')) ++root;
     if (root >= e || *root != '{' || !(root_end = ms_val_end(root, e)) || root_end > e) ok = 0;
@@ -700,6 +700,11 @@ int motion_sidecar_load(const char *path, MotionSidecar *out)
                     float frame;
                     if (!ms_num(q, &frame) || frame < -1.0f || floorf(frame) != frame) { ok = 0; break; }
                     ms.action_contact_frame[ai] = (int)frame;
+                }
+                q = ms_key(row, item_end, "contact_time_s", NULL);
+                if (q) {
+                    if (!ms_num(q, &ms.action_contact_time[ai]) ||
+                        ms.action_contact_time[ai] < -1.0f) { ok = 0; break; }
                 }
                 q = ms_key(row, item_end, "contact_bone", NULL);
                 if (q && !ms_str(q, ms.action_contact_bone[ai], sizeof ms.action_contact_bone[ai])) { ok = 0; break; }
