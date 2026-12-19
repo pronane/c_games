@@ -238,6 +238,27 @@
    "loop": false,
    "library": "wave",
    "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) tucks the hurley under the arm and applauds the supporters."
+  },
+  "one_hand_catch": {
+   "category": "Ball",
+   "duration": 2.5,
+   "loop": false,
+   "library": "catch",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand runs forward, reaches up high with the open left hand and catches a dropping ball one-handed above the head, the right hand lifting the stick up beside it to shield the catch, then brings the ball down to the chest and keeps running."
+  },
+  "puckout_long": {
+   "category": "Goalkeeper",
+   "duration": 3.5,
+   "loop": false,
+   "library": "puckout",
+   "prompt": "A goalkeeper holding a hurley (a short stick with a flat curved end) in both hands takes a long puckout: balances the ball on the flat of the stick, flicks it up into the left hand, takes three running steps, tosses the ball up, swings back and strikes it with a full powerful swing, following through high over the left shoulder."
+  },
+  "shot_on_the_run": {
+   "category": "Ball",
+   "duration": 2.5,
+   "loop": false,
+   "library": "strike",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, runs at goal, tosses the ball up from the left hand without stopping, swings the stick back over the right shoulder and strikes it hard across the body on the run, following through high over the left shoulder, then keeps running."
   }
  }
 }
