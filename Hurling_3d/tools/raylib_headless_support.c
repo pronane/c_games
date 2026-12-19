@@ -101,3 +101,448 @@ Texture2D LoadTexture(const char *fileName) { Texture2D t; (void)fileName; memse
 void UnloadTexture(Texture2D texture) { (void)texture; }
 Image LoadImage(const char *fileName) { Image im; (void)fileName; memset(&im, 0, sizeof im); return im; }
 void UnloadImage(Image image) { (void)image; }
+
+/* #827: auto-generated headless stubs for every raylib symbol the headless
+ * motion tools reference (main.c inlining exposes different subsets per
+ * compiler). Only the headless test binary sees these; the real game
+ * links real raylib. Generated from raylib.h, skipping symbols rmodels.c
+ * already provides. */
+void BeginDrawing(void)
+{
+}
+
+void BeginMode3D(Camera3D camera)
+{
+    (void)camera;
+}
+
+void BeginShaderMode(Shader shader)
+{
+    (void)shader;
+}
+
+void BeginTextureMode(RenderTexture2D target)
+{
+    (void)target;
+}
+
+void ClearBackground(Color color)
+{
+    (void)color;
+}
+
+void CloseAudioDevice(void)
+{
+}
+
+void CloseWindow(void)
+{
+}
+
+void DrawCircle(int centerX, int centerY, float radius, Color color)
+{
+    (void)centerX;
+    (void)centerY;
+    (void)radius;
+    (void)color;
+}
+
+void DrawCircleLines(int centerX, int centerY, float radius, Color color)
+{
+    (void)centerX;
+    (void)centerY;
+    (void)radius;
+    (void)color;
+}
+
+void DrawLine(int startPosX, int startPosY, int endPosX, int endPosY, Color color)
+{
+    (void)startPosX;
+    (void)startPosY;
+    (void)endPosX;
+    (void)endPosY;
+    (void)color;
+}
+
+void DrawRectangle(int posX, int posY, int width, int height, Color color)
+{
+    (void)posX;
+    (void)posY;
+    (void)width;
+    (void)height;
+    (void)color;
+}
+
+void DrawRectangleLines(int posX, int posY, int width, int height, Color color)
+{
+    (void)posX;
+    (void)posY;
+    (void)width;
+    (void)height;
+    (void)color;
+}
+
+void DrawRectangleRounded(Rectangle rec, float roundness, int segments, Color color)
+{
+    (void)rec;
+    (void)roundness;
+    (void)segments;
+    (void)color;
+}
+
+void DrawText(const char *text, int posX, int posY, int fontSize, Color color)
+{
+    (void)text;
+    (void)posX;
+    (void)posY;
+    (void)fontSize;
+    (void)color;
+}
+
+void DrawTexturePro(Texture2D texture, Rectangle source, Rectangle dest, Vector2 origin, float rotation, Color tint)
+{
+    (void)texture;
+    (void)source;
+    (void)dest;
+    (void)origin;
+    (void)rotation;
+    (void)tint;
+}
+
+void DrawTriangle(Vector2 v1, Vector2 v2, Vector2 v3, Color color)
+{
+    (void)v1;
+    (void)v2;
+    (void)v3;
+    (void)color;
+}
+
+void EndDrawing(void)
+{
+}
+
+void EndMode3D(void)
+{
+}
+
+void EndShaderMode(void)
+{
+}
+
+void EndTextureMode(void)
+{
+}
+
+bool ExportImage(Image image, const char *fileName)
+{
+    (void)image;
+    (void)fileName;
+    return 0;
+}
+
+Color Fade(Color color, float alpha)
+{
+    (void)color;
+    (void)alpha;
+    Color r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Image GenImageColor(int width, int height, Color color)
+{
+    (void)width;
+    (void)height;
+    (void)color;
+    Image r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Image GenImagePerlinNoise(int width, int height, int offsetX, int offsetY, float scale)
+{
+    (void)width;
+    (void)height;
+    (void)offsetX;
+    (void)offsetY;
+    (void)scale;
+    Image r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+void GenTextureMipmaps(Texture2D *texture)
+{
+    (void)texture;
+}
+
+int GetCharPressed(void)
+{
+    return 0;
+}
+
+int GetFPS(void)
+{
+    return 0;
+}
+
+float GetFrameTime(void)
+{
+    return 0;
+}
+
+float GetGamepadAxisMovement(int gamepad, int axis)
+{
+    (void)gamepad;
+    (void)axis;
+    return 0;
+}
+
+int GetGamepadButtonPressed(void)
+{
+    return 0;
+}
+
+int GetRandomValue(int min, int max)
+{
+    (void)min;
+    (void)max;
+    return 0;
+}
+
+int GetRenderHeight(void)
+{
+    return 0;
+}
+
+int GetRenderWidth(void)
+{
+    return 0;
+}
+
+int GetScreenHeight(void)
+{
+    return 0;
+}
+
+int GetScreenWidth(void)
+{
+    return 0;
+}
+
+int GetShaderLocation(Shader shader, const char *uniformName)
+{
+    (void)shader;
+    (void)uniformName;
+    return 0;
+}
+
+void ImageDrawPixel(Image *dst, int posX, int posY, Color color)
+{
+    (void)dst;
+    (void)posX;
+    (void)posY;
+    (void)color;
+}
+
+void ImageFormat(Image *image, int newFormat)
+{
+    (void)image;
+    (void)newFormat;
+}
+
+void ImageResize(Image *image, int newWidth, int newHeight)
+{
+    (void)image;
+    (void)newWidth;
+    (void)newHeight;
+}
+
+void InitAudioDevice(void)
+{
+}
+
+void InitWindow(int width, int height, const char *title)
+{
+    (void)width;
+    (void)height;
+    (void)title;
+}
+
+bool IsAudioDeviceReady(void)
+{
+    return 0;
+}
+
+bool IsAudioStreamProcessed(AudioStream stream)
+{
+    (void)stream;
+    return 0;
+}
+
+bool IsGamepadButtonDown(int gamepad, int button)
+{
+    (void)gamepad;
+    (void)button;
+    return 0;
+}
+
+bool IsKeyDown(int key)
+{
+    (void)key;
+    return 0;
+}
+
+bool IsKeyPressed(int key)
+{
+    (void)key;
+    return 0;
+}
+
+bool IsKeyReleased(int key)
+{
+    (void)key;
+    return 0;
+}
+
+AudioStream LoadAudioStream(unsigned int sampleRate, unsigned int sampleSize, unsigned int channels)
+{
+    (void)sampleRate;
+    (void)sampleSize;
+    (void)channels;
+    AudioStream r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Image LoadImageFromScreen(void)
+{
+    Image r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Shader LoadShaderFromMemory(const char *vsCode, const char *fsCode)
+{
+    (void)vsCode;
+    (void)fsCode;
+    Shader r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+int MakeDirectory(const char *dirPath)
+{
+    (void)dirPath;
+    return 0;
+}
+
+int MeasureText(const char *text, int fontSize)
+{
+    (void)text;
+    (void)fontSize;
+    return 0;
+}
+
+void PlayAudioStream(AudioStream stream)
+{
+    (void)stream;
+}
+
+void SetAudioStreamBufferSizeDefault(int size)
+{
+    (void)size;
+}
+
+void SetConfigFlags(unsigned int flags)
+{
+    (void)flags;
+}
+
+void SetExitKey(int key)
+{
+    (void)key;
+}
+
+int SetGamepadMappings(const char *mappings)
+{
+    (void)mappings;
+    return 0;
+}
+
+void SetGamepadVibration(int gamepad, float leftMotor, float rightMotor, float duration)
+{
+    (void)gamepad;
+    (void)leftMotor;
+    (void)rightMotor;
+    (void)duration;
+}
+
+void SetRandomSeed(unsigned int seed)
+{
+    (void)seed;
+}
+
+void SetShaderValue(Shader shader, int locIndex, const void *value, int uniformType)
+{
+    (void)shader;
+    (void)locIndex;
+    (void)value;
+    (void)uniformType;
+}
+
+void SetShaderValueMatrix(Shader shader, int locIndex, Matrix mat)
+{
+    (void)shader;
+    (void)locIndex;
+    (void)mat;
+}
+
+void SetTargetFPS(int fps)
+{
+    (void)fps;
+}
+
+void SetTextureFilter(Texture2D texture, int filter)
+{
+    (void)texture;
+    (void)filter;
+}
+
+void SetTextureWrap(Texture2D texture, int wrap)
+{
+    (void)texture;
+    (void)wrap;
+}
+
+void SetTraceLogLevel(int logLevel)
+{
+    (void)logLevel;
+}
+
+void UnloadAudioStream(AudioStream stream)
+{
+    (void)stream;
+}
+
+void UnloadImageColors(Color *colors)
+{
+    (void)colors;
+}
+
+void UnloadRenderTexture(RenderTexture2D target)
+{
+    (void)target;
+}
+
+void UpdateAudioStream(AudioStream stream, const void *data, int frameCount)
+{
+    (void)stream;
+    (void)data;
+    (void)frameCount;
+}
+
+bool WindowShouldClose(void)
+{
+    return 0;
+}
