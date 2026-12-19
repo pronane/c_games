@@ -103,10 +103,10 @@ Image LoadImage(const char *fileName) { Image im; (void)fileName; memset(&im, 0,
 void UnloadImage(Image image) { (void)image; }
 
 /* #827: auto-generated headless stubs for every raylib/rlgl symbol the
- * headless motion tools reference (main.c inlining exposes different
- * subsets per compiler). Only the headless test binary sees these; the
- * real game links real raylib. Generated from raylib.h + rlgl.h,
- * skipping symbols rmodels.c already provides. */
+ * headless motion tools reference (main.c inlining exposes different subsets
+ * per compiler). Only the headless test binary sees these; the real game
+ * links real raylib. Generated from raylib.h + rlgl.h, skipping symbols the
+ * recipe-flag rmodels.c already provides. */
 void BeginDrawing(void)
 {
 }
@@ -267,6 +267,27 @@ Image GenImagePerlinNoise(int width, int height, int offsetX, int offsetY, float
     (void)offsetY;
     (void)scale;
     Image r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Mesh GenMeshPlane(float width, float length, int resX, int resZ)
+{
+    (void)width;
+    (void)length;
+    (void)resX;
+    (void)resZ;
+    Mesh r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Mesh GenMeshSphere(float radius, int rings, int slices)
+{
+    (void)radius;
+    (void)rings;
+    (void)slices;
+    Mesh r;
     memset(&r, 0, sizeof r);
     return r;
 }
