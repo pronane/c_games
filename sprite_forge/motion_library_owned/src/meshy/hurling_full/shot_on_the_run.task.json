@@ -1,0 +1,10 @@
+{
+ "id": "01a28e97-7601-77ec-b576-9e0af7c08c71",
+ "status": "SUCCEEDED",
+ "consumed_credits": 10,
+ "created_at": 1797688621454,
+ "finished_at": 1797688655460,
+ "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, runs at goal, tosses the ball up from the left hand without stopping, swings the stick back over the right shoulder and strikes it hard across the body on the run, following through high over the left shoulder, then keeps running.",
+ "duration": 2.5,
+ "mode": "prime"
+}

@@ -16,42 +16,50 @@
   "strike": {
    "duration": 2.5,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, strikes from the hand: stands side-on, tosses the ball up with the left hand, takes the stick back over the right shoulder and swings it through hard across the body, following through high over the left shoulder."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, strikes from the hand: stands side-on, tosses the ball up with the left hand, takes the stick back over the right shoulder and swings it through hard across the body, following through high over the left shoulder.",
+   "mode": "prime"
   },
   "ground_strike": {
    "duration": 2.5,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands strikes the ball off the ground: running, stays low and swings the stick along the ground in a fast flat arc like a hockey drive, following through to waist height."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands strikes the ball off the ground: running, stays low and swings the stick along the ground in a fast flat arc like a hockey drive, following through to waist height.",
+   "mode": "prime"
   },
   "puckout": {
    "duration": 3.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands is the goalkeeper taking a puckout: lifts the ball up off the stick, tosses it up, takes a big backswing and hits it as far as possible with a full swing, following through high."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands is the goalkeeper taking a puckout: lifts the ball up off the stick, tosses it up, takes a big backswing and hits it as far as possible with a full swing, following through high.",
+   "mode": "prime"
   },
   "free": {
    "duration": 3.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands takes a free: stands still, bends and lifts the ball onto the flat of the stick, flicks it up, then strikes it with a careful full swing over the bar, watching it."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands takes a free: stands still, bends and lifts the ball onto the flat of the stick, flicks it up, then strikes it with a careful full swing over the bar, watching it.",
+   "mode": "prime"
   },
   "lift": {
    "duration": 2.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand does the jab lift: running, bends low, slides the flat end of the stick under the ball on the ground, flicks it up and catches it in the left hand, then stands."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand does the jab lift: running, bends low, slides the flat end of the stick under the ball on the ground, flicks it up and catches it in the left hand, then stands.",
+   "mode": "prime"
   },
   "catch": {
    "duration": 2.5,
    "loop": false,
-   "prompt": "A hurler holding a hurley in the right hand jumps and catches a high ball: both arms go up above the head together, the open left hand catches the ball and the right hand holds the stick up beside it to protect the catch, then lands on both feet and brings the ball to the chest."
+   "prompt": "A hurler holding a hurley in the right hand jumps and catches a high ball: both arms go up above the head together, the open left hand catches the ball and the right hand holds the stick up beside it to protect the catch, then lands on both feet and brings the ball to the chest.",
+   "mode": "prime"
   },
   "hand_pass": {
    "duration": 2.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, down by the side, hand passes: holds the ball on the open left palm and slaps it away with the left hand to a team-mate with a short sharp push."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, down by the side, hand passes: holds the ball on the open left palm and slaps it away with the left hand to a team-mate with a short sharp push.",
+   "mode": "prime"
   },
   "hook": {
    "duration": 2.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands hooks: comes in from behind an opponent and reaches the stick out low and over to catch the opponent's stick mid-swing, pulling it back."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in both hands hooks: comes in from behind an opponent and reaches the stick out low and over to catch the opponent's stick mid-swing, pulling it back.",
+   "mode": "prime"
   },
   "block": {
    "duration": 2.0,
@@ -61,17 +69,20 @@
   "shoulder": {
    "duration": 2.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley in the right hand stands almost in place and gives a fair shoulder charge: one short step to the side, leans in and bumps side-on with the left shoulder, elbow tucked in, then steps back to where it started."
+   "prompt": "A hurler holding a hurley in the right hand stands almost in place and gives a fair shoulder charge: one short step to the side, leans in and bumps side-on with the left shoulder, elbow tucked in, then steps back to where it started.",
+   "mode": "prime"
   },
   "sidestep": {
    "duration": 2.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, ball in the left, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, ball in the left, takes a big sidestep: plants the left foot and pushes off one long stride sideways to the right, then a second step to the right.",
+   "mode": "prime"
   },
   "fall": {
    "duration": 2.5,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, running, is knocked off balance, stumbles and falls onto the ground on the side, the free arm out to break the fall."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, running, is knocked off balance, stumbles and falls onto the ground on the side, the free arm out to break the fall.",
+   "mode": "prime"
   },
   "get_up": {
    "reuse": "mz_gaelic_get_up",
@@ -80,12 +91,14 @@
   "celebrate_point": {
    "duration": 2.5,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a point: turns and raises the stick straight up in the air once, then jogs back."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a point: turns and raises the stick straight up in the air once, then jogs back.",
+   "mode": "prime"
   },
   "celebrate_goal": {
    "duration": 3.0,
    "loop": false,
-   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a goal: runs forward with the stick held high above the head, jumps and punches the air with the free fist."
+   "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand celebrates a goal: runs forward with the stick held high above the head, jumps and punches the air with the free fist.",
+   "mode": "prime"
   }
  }
 }
