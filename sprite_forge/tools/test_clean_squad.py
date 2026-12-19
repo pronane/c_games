@@ -94,7 +94,7 @@ after = CK.through(T.Part("b", V2.astype(np.float32), body.N, body.UV, body.J, b
 above = BV[:, 1] > .52
 rec("tuck: skin through the sock is pulled back under it", before[0] > .02 and after[0] < .005 and moved > 0,
     (before, after, moved))
-rec("tuck: nothing above the hem moves (the knee keeps its shape)", np.allclose(V2[above], BV[above]))
+rec("tuck: nothing above the knee blend moves", np.allclose(V2[BV[:, 1] > .52 + CK.KNEE_BLEND], BV[BV[:, 1] > .52 + CK.KNEE_BLEND]))
 
 # 4. the shipped squad
 glb = sys.argv[1] if len(sys.argv) > 1 else ""

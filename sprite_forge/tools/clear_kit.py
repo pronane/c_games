@@ -23,6 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sforge import tailor as T  # noqa: E402
 
 CLEAR = {"socks": .004}          # m of skin kept under the part
+KNEE_BLEND = .035                # m over the hem in which the leg widens from the sock's edge...
+KNEE_FLARE = .015                # ...by at most this much (smoothstep): no overhang
 
 
 def through(body, part, floor=None):
@@ -114,6 +116,29 @@ def tuck(body, part, clearance, top_margin=.008, floor=None):
                 ii = np.nonzero(bs)[0][fix]
                 scale = (lim[fix] / np.maximum(rb[fix], 1e-9))[:, None]
                 V[ii[:, None], [0, 2]] = c + bp[fix] * scale
+                moved += int(fix.sum())
+        # over the hem: the leg widens from the sock's edge over KNEE_BLEND instead of overhanging it (owner, 19 Dec:
+        # "the knees come out to the side or over the sock")
+        y0 = hi - top_margin
+        edge = _sock_radius(part, side, y0)
+        if edge is None:
+            continue
+        c, R = edge
+        for y in np.arange(y0, y0 + KNEE_BLEND, .0025):
+            t = (y - y0) / KNEE_BLEND
+            flare = KNEE_FLARE * t * t * (3 - 2 * t)
+            bs = (V[:, 0] * side > .02) & (np.abs(V[:, 1] - y) < .00125)
+            if not bs.any():
+                continue
+            bp = V[bs][:, [0, 2]] - c
+            rb = np.linalg.norm(bp, axis=1)
+            a = np.arctan2(bp[:, 1], bp[:, 0])
+            k = ((a + np.pi) / (2 * np.pi) * len(R)).astype(int) % len(R)
+            lim = R[k] + flare
+            fix = (rb < .12) & (rb > lim)
+            if fix.any():
+                ii = np.nonzero(bs)[0][fix]
+                V[ii[:, None], [0, 2]] = c + bp[fix] * (lim[fix] / np.maximum(rb[fix], 1e-9))[:, None]
                 moved += int(fix.sum())
     return V, moved
 

@@ -39,10 +39,15 @@ def _encode_like(path, old_raw):
     return out.getvalue()
 
 
-def refresh(glb, ids, source_png, log=print):
+# the clean-shaven synthetic squad's body relief (owner, 19 Dec: legs "pock marked and grainy, no definition"):
+# the definition comes from the body's shape (synthpeople.ATHLETE_MACROS), not from dents in the normal map
+BODY_RELIEF = .3
+
+
+def refresh(glb, ids, source_png, log=print, body_relief=BODY_RELIEF):
     imgs = LM.glb_images(glb)
     with tempfile.TemporaryDirectory() as td:
-        meta = LM.identity_skins(glb, source_png, td, ids, log=log)
+        meta = LM.identity_skins(glb, source_png, td, ids, log=log, body_relief=body_relief)
         new = {}
         for ident, r in meta["identities"].items():
             for kind, suffix in (("albedo", ""), ("normal", "_normal"), ("orm", "_orm")):
@@ -59,8 +64,10 @@ def main(argv=None) -> int:
     ap.add_argument("--ids", required=True, help="comma list, e.g. v0,v1,v14")
     ap.add_argument("--source", required=True, help="the 2K MakeHuman source skin the game's look was built from "
                     "(fine body detail), e.g. GAME/Data/source/young_lightskinned_male_diffuse.png")
+    ap.add_argument("--body-relief", type=float, default=BODY_RELIEF, help="the body's normal-map relief (1 = the "
+                    "look build's own; the clean squad's legs read pock-marked at 1)")
     a = ap.parse_args(argv)
-    done = refresh(a.glb, a.ids.split(","), a.source)
+    done = refresh(a.glb, a.ids.split(","), a.source, body_relief=a.body_relief)
     print("refreshed %d maps: %s" % (len(done), ", ".join(done)))
     return 0
 

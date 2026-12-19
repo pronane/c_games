@@ -444,6 +444,12 @@ def template_for(person):
     return "v0"
 
 
+def _capture_of(glb):
+    """The capture record (macros, sliders, height) a build wrote into its GLB's asset extras."""
+    from .glbpack import read_glb
+    return read_glb(glb)[0]["asset"]["extras"]["capture"]
+
+
 def _shape_of(glb):
     """the fitted MakeHuman shape a build wrote (macros, sliders, height in the GLB's asset extras) -> Shape"""
     from .capture_body import BodyModel
@@ -645,6 +651,17 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     if dmax > 1e-3:
         raise ValueError("synthpeople: %s_body is not MakeHuman's mesh (UV off by %.4f)" % (template, dmax))
     newV = sh.V[idx].astype(np.float32)
+    if (person or {}).get("clean"):
+        # (owner, 19 Dec: the legs have "no definition") the photo fits are soft - muscle .01-.28, weight .62-.93 -
+        # so a clean person's body below the neck is the same person at a footballer's build (ATHLETE_MACROS); the
+        # face and head stay exactly their own (blended by the head bones' skin weight, as athletic_disp does)
+        cap = _capture_of(build_glb)
+        fit = sh.V[idx].astype(np.float32)
+        ath = bm.shape(dict(cap["macros"], **ATHLETE_MACROS), cap["sliders"], cap["height_m"]).V[idx].astype(np.float32)
+        names = _joint_names(squad_glb)
+        headj = np.array([n.split(":")[-1].lower().startswith(HEAD_BONES) for n in names])
+        hw = np.clip((body.W * headj[body.J]).sum(1, keepdims=True), 0, 1)
+        newV = (hw * fit + (1 - hw) * ath).astype(np.float32)
     disp = newV - body.V
     # #736 athletes (owner, 6 Dec: "is the body definition consistent?" - v11 came out with a 32 cm deep waist against
     # the squad's 19): the photo fit keeps the person's face and head, their height within ATHLETE_HEIGHT, and at
@@ -747,6 +764,8 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
 TORSO_BONES = ("spine", "chest", "abdomen", "upperchest")   # (v11.51; superseded by athletic_disp)
 TORSO_CAP = .02
 ATHLETE_HEIGHT = (1.70, 1.92)     # m: a squad's range (v11.53)
+# a footballer's build for a clean person's body (MakeHuman macros, 0-1): lean and muscular, one build for the squad
+ATHLETE_MACROS = {"muscle": .85, "weight": .45}
 BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
 # the bones whose vertices keep the person's own shape exactly: since the HD skeleton (13 Dec) the lower lip and chin
 # are the jaw's and the eyelids the eyes' - left at the body's 1.2 cm cap, a new face's lower lip sat 18 mm behind its
