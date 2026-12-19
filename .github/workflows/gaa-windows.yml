@@ -154,8 +154,13 @@ jobs:
           (cd "$G" && ./"$E" $B > bench_run.log 2>&1) || RC=$?
           tail -8 "$G/bench_run.log" | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
           if [ $RC -ne 0 ]; then
-            LAST=$(tail -4 "$G/bench_run.log" | tr '\n' '~')
-            echo "::error::bench rc=$RC tail: ${LAST:0:500}"
+            echo "::error::bench rc=$RC"
+            for off in 1 2 3 4; do
+              W=$(tail -n +$(( (off-1)*6+1 )) "$G/bench_run.log" | tail -6 | tr '\n' '~')
+              L=$(( $(wc -l < "$G/bench_run.log") ))
+              W=$(tail -$(( (5-off)*6 )) "$G/bench_run.log" | head -6 | tr '\n' '~')
+              echo "::error::w$off: ${W:0:500}"
+            done
             exit $RC
           fi
       - name: build_release.bat (build-only, pacman raylib)
