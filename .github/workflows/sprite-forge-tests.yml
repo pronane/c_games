@@ -52,6 +52,12 @@ jobs:
       - run: python tools/test_motion_sidecar.py
       - run: python tools/test_studio_parity.py
       - run: python tools/check_ui_parity.py
+      # #830: library provenance audit - every asset records its origin and
+      # licence, and every generative/ingested asset records the prompt or
+      # reference images (library walk + Meshy prompts manifest + rosters)
+      - run: python tools/test_library_provenance.py
+      - run: python tools/test_provenance_audit.py
+      - run: python tools/check_library_provenance.py
       # #702: Hurling corpus coverage (trajectory + contact) vs the lifecycle list
       - run: python tools/test_hurling_corpus.py
       # v11.19: the Games tab - a page per kind of game, every pack in game_packs/
