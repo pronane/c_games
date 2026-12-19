@@ -27,15 +27,14 @@ jobs:
         with:
           msystem: UCRT64
           install: make mingw-w64-ucrt-x86_64-gcc
+      - name: Build and run the intent fixtures (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: make -C shared/arena_intent test-write
       - name: Build and run the intent fixtures
+        if: runner.os != 'Windows'
         shell: bash
-        run: |
-          set -e
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            msys2 -c 'make -C shared/arena_intent test-write'
-          else
-            make -C shared/arena_intent test-write
-          fi
+        run: make -C shared/arena_intent test-write
       - name: Record source SHA alongside the evidence
         shell: bash
         run: |
