@@ -151,17 +151,16 @@ jobs:
           done
           P1=0; (cd "$G" && ./"$E" --ai-mode bogus > probe1.log 2>&1) || P1=$?
           echo "::notice::probe1 arg-parse rc=$P1 (want 2)"
-          P2=0; (cd "$G" && ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe2.log 2>&1) || P2=$?
+          P2=0; (cd "$G" && GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe2.log 2>&1) || P2=$?
           M2=$(grep -c "BENCH_REPORT" "$G/probe2.log" 2>/dev/null || echo 0)
           echo "::notice::probe2 one-frame rc=$P2 BENCH_REPORT_lines=$M2"
-          echo "::notice::probe2 tail: $(tail -c 280 "$G/probe2.log" | tr '\n' '|')"
-          cmd.exe /c "cd /d %CD%\$G && $E --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe3.log 2>&1 & echo raw=%ERRORLEVEL%" > rawcode.txt 2>&1 || true
-          echo "::notice::probe3 raw: $(tail -2 rawcode.txt | tr '\n' '|')"
+          tail -6 "$G/probe2.log" | tr -d '\r' | while IFS= read -r l; do echo "::notice::p2|${l:0:200}"; done
           RC=0
-          (cd "$G" && ./"$E" $B > bench_run.log 2>&1) || RC=$?
+          (cd "$G" && GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
           MB=$(grep -c "BENCH_REPORT" "$G/bench_run.log" 2>/dev/null || echo 0)
           echo "::notice::bench rc=$RC BENCH_REPORT_lines=$MB log_bytes=$(wc -c < "$G/bench_run.log")"
-          echo "::error::bench tail: $(tail -c 380 "$G/bench_run.log" | tr '\n' '|')"
+          grep "INIT_TRACE" "$G/bench_run.log" | tail -8 | tr -d '\r' | while IFS= read -r l; do echo "::notice::${l:0:200}"; done
+          tail -6 "$G/bench_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::error::t|${l:0:200}"; done
           if [ $RC -ne 0 ]; then exit $RC; fi
       - name: build_release.bat (build-only, pacman raylib)
         run: |

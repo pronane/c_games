@@ -6026,6 +6026,15 @@ static void render_frame(const GameState *sim, float alpha, const GaaRenderConfi
     gaa_presentation_submit(&raylibBackend, &frameSnapshot, cfg);
 }
 
+/* #827 CI diagnostics: GAA_INIT_TRACE=1 streams init-stage markers to stderr
+ * so a silent crash on a headless Windows runner can be localised to a stage. */
+static void initTrace(const char *stage)
+{
+    if (!getenv("GAA_INIT_TRACE")) return;
+    fprintf(stderr, "INIT_TRACE %s\n", stage);
+    fflush(stderr);
+}
+
 int main(int argc, char **argv)
 {
     int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
@@ -6159,10 +6168,14 @@ int main(int argc, char **argv)
     if (!haveAwayModel) { awayModel = homeModel; awayAnims = homeAnims; }
     model = homeModel;
     anims = homeAnims;
+    initTrace("before stadiumInit");
     stadiumInit();
+    initTrace("after stadiumInit");
     /* #920 strict sidecar (validated + atomic) before the rig bones resolve:
      * the hurley socket below reads its bone from the applied sidecar. */
+    initTrace("before sidecar");
     loadHurlingMotionSidecar(playerGlb);
+    initTrace("after sidecar");
     if (haveModel) {
         boneFootL = findBone("L_foot"); boneFootR = findBone("R_foot");
         boneHandL = findBone("L_hand"); boneHandR = findBone("R_hand"); boneHead = findBone("head");
@@ -6196,11 +6209,14 @@ int main(int argc, char **argv)
 #else
         scratch.frameCount = 1; scratch.framePoses = scratchPosePtr;
 #endif
+        initTrace("before detectContacts");
         detectContacts();
+        initTrace("after detectContacts");
         /* #920: sidecar contact timing/durations over the AME fallback rows
          * (detectContacts re-inits the bridge above). Presentation only. */
         hurling_motion_apply_meta(&hurlingMotionBridge, hurlingSidecarLoaded ? &gMotionMeta : NULL);
         buildHurlingPoseDatabase();
+        initTrace("after pose database");
         /* #831: shared learned matcher. Default DATABASE keeps legacy behaviour;
          * learned/hybrid load the model and fall back to database if absent. */
         {
@@ -6213,6 +6229,7 @@ int main(int argc, char **argv)
                              mp, modeNames[matchMode]);
             }
             hurling_motion_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+            initTrace("after matcher init");
             /* #831: shared learned tactical scorer. Default RULE keeps legacy
              * behaviour; learned/hybrid use the gate-accepted model (models/acceptance.json,
              * owner decision on the 16-seed-family evidence) and fall back to rule when
@@ -6278,10 +6295,13 @@ int main(int argc, char **argv)
             GenTextureMipmaps(&kits[k]);
             SetTextureFilter(kits[k], TEXTURE_FILTER_TRILINEAR);
         }
+    initTrace("before rebuildTeamKits");
     }
     rebuildTeamKits();
+    initTrace("after rebuildTeamKits");
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
     sfxInit(recordPath == NULL);
+    initTrace("after sfxInit");
     replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL || replayShotMode || lowerShotMode || setPieceShotMode || breakShotMode);
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
@@ -6295,6 +6315,7 @@ int main(int argc, char **argv)
     lt_init(&lowerThird);
     sp_init(&setPiece);
     pb_init(&periodSeq);
+    initTrace("after presentation init");
     /* A capture script owns the camera; so does a player who picked a camera mode.
        An AI-vs-AI match is watched rather than played, so it gets direction by
        default - F8 turns it off. */
