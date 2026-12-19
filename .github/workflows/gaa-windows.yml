@@ -202,6 +202,17 @@ jobs:
           echo "::notice::bench rc=$RC bench_report=$(grep -c BENCH_REPORT "$G/bench_run.log")"
           diag bench_run $RC
           if [ $RC -ne 0 ]; then exit $RC; fi
+      - name: Bench diagnostics artifact (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-diag-${{ matrix.game }}-${{ matrix.raylib }}
+          if-no-files-found: ignore
+          path: |
+            Gaelic_Football_3d/probe*.log
+            Hurling_3d/probe*.log
+            Gaelic_Football_3d/bench_run.log
+            Hurling_3d/bench_run.log
       - name: build_release.bat (build-only, pacman raylib)
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
