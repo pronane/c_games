@@ -91,6 +91,17 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     missing = sorted({m["name"] for m in skins if "skin_luminance" not in m.get("extras", {})})
     rec("every face has its stored tone (the game's picker and shading read it, not the atlas)", not missing, missing)
     imgs = LM.glb_images(glb)
+    # a stored tone belongs to the face it was measured on: a face swapped in with an old tone left on it would put
+    # players on the wrong face (cleaning painted hair moved atlases by up to 0.06; a new face moves them far more)
+    from sforge.skintone import game_luminance
+    stale = {}
+    for m in skins:
+        st = m.get("extras", {}).get("skin_luminance")
+        if st is not None and m["name"] in imgs:
+            now = game_luminance(imgs[m["name"]])
+            if now is not None and abs(now - st) > .08:
+                stale[m["name"]] = (round(st, 3), round(now, 3))
+    rec("every stored tone still belongs to its face (within 0.08 of the atlas)", not stale, stale)
     heads, fj = LM.head_joints(glb), FH.face_joints(glb)
     mats = {m["name"]: m for m in j["materials"]}
     for v in sorted({*HC.IDENTITY_CUTS, *FH.IDENTITY_BEARDS}, key=lambda t: int(t[1:])):

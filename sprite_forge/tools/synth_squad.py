@@ -7,6 +7,7 @@ Each person becomes identity v<first+k>, from the squad identity whose hair is c
 Writes OUT.glb and OUT.json (prefix -> person, template, tint, face texels)."""
 import argparse
 import json
+import re
 import os
 import sys
 
@@ -82,6 +83,24 @@ def main(argv=None):
             return out.getvalue()
         print("skins swapped in place:", len(swap))
     n = T.replace_parts(args.squad, args.out, by_prefix, materials=materials, images=images, image_filter=image_filter)
+    if args.replace:
+        # a swapped skin is a new face: its stored tone (extras.skin_luminance, read by the game's face picker and
+        # shading, #758) is measured again from the new atlas - a kept old value would put players on the wrong face
+        from sforge.lookbuild import patch_glb
+        from sforge.skintone import game_luminance
+        new_tone = {m: game_luminance(raw[0] if isinstance(raw, tuple) else raw) for m, raw in images.items()
+                    if re.fullmatch(r"skin_v\d+", m)}
+
+        def retone(j):
+            for m in j["materials"]:
+                if m.get("name") in new_tone and new_tone[m["name"]] is not None:
+                    ex = m.setdefault("extras", {})
+                    ex.update(skin_luminance=round(new_tone[m["name"]], 6),
+                              skin_shading_luminance=round(new_tone[m["name"]], 6),
+                              skin_tone_source="synth_squad (new face)", issue=758)
+                    ex.pop("painted_hair_cleaned", None)
+        patch_glb(args.out, retone)
+        print("tones stored:", ", ".join("%s %.3f" % kv for kv in sorted(new_tone.items())))
     json.dump(report, open(os.path.splitext(args.out)[0] + ".json", "w"), indent=1)
     print("wrote %s (%.1f MB)" % (args.out, n / 1e6))
 
