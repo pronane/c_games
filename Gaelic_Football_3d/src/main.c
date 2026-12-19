@@ -7525,7 +7525,7 @@ static void render_frame(const GameState *sim, float alpha, const GaaRenderConfi
 
 int main(int argc, char **argv)
 {
-#if RAYLIB_VERSION_MAJOR < 6
+#if RAYLIB_VERSION_MAJOR < 6 && !defined(GAELIC_TMM_BUILD)
     /* #827 DEMO (temporary, reverts before merge): a 6.x-only call - the 5.5
      * rows must fail here and the 6.x rows must stay green. */
     { Camera demoCam = { 0 }; Model demoModel = { 0 }; ModelAnimation demoAnim = { 0 };
