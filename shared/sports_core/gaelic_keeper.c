@@ -1,4 +1,5 @@
 #include "gaelic_keeper.h"
+#include "portable_math.h"
 
 #include <math.h>
 
@@ -40,7 +41,7 @@ void gaelic_keeper_decide(const SportsGoalTarget *target,
 
     /* Keeper stands 1.4m-2.0m inside the small rectangle tracking the ball angle. */
     line_x = target->goal_x + target->inward_dir * 1.6f;
-    dist_ball = hypotf(in->ball_x - target->goal_x, in->ball_z - target->center_z);
+    dist_ball = am_hypotf(in->ball_x - target->goal_x, in->ball_z - target->center_z); /* #989 portable kernel */
     angle_z = target->center_z + clampf_gk((in->ball_z - target->center_z) * 0.24f,
                                            -(target->goal_half_width - 0.55f),
                                            (target->goal_half_width - 0.55f));

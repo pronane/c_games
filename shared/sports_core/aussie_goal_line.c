@@ -1,4 +1,5 @@
 #include "aussie_goal_line.h"
+#include "portable_math.h"
 
 #include <math.h>
 
@@ -59,7 +60,7 @@ void aussie_goal_line_decide(const SportsGoalTarget *target,
         float req_z = clampf_ag(shot.crossing_z,
                                 target->center_z - target->goal_half_width,
                                 target->center_z + target->goal_half_width);
-        float dist_to_spot = hypotf(target->goal_x + target->inward_dir * 0.6f - in->agent_x,
+        float dist_to_spot = am_hypotf(target->goal_x + target->inward_dir * 0.6f - in->agent_x,
                                     req_z - in->agent_z);
         float max_cover = eff_speed * avail_time + fmaxf(0.35f, in->reach);
         float spoil_h = fmaxf(2.4f, in->vertical_reach);

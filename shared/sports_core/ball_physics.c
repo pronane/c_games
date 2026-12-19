@@ -1,4 +1,5 @@
 #include "ball_physics.h"
+#include "portable_math.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -260,8 +261,8 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
         ball->tumble += params->tumble_rate * hs * dt;
         while (ball->tumble >= SPORTS_BALL_TURN) ball->tumble -= SPORTS_BALL_TURN;
         while (ball->tumble < 0.0f) ball->tumble += SPORTS_BALL_TURN;
-        sn = sinf(ball->tumble);
-        cs = cosf(ball->tumble);
+        sn = am_sinf(ball->tumble); /* #989 portable kernel */
+        cs = am_cosf(ball->tumble);
         area = sqrtf(cs * cs + params->axis_ratio * params->axis_ratio * sn * sn);
     }
 
@@ -350,10 +351,10 @@ SportsBallStepResult sports_ball_step(SportsBallState *ball, const SportsBallPar
                 if (params->axis_ratio > 1.0f && params->point_bounce != 0.0f) {
                     float hs = sqrtf(ball->vx * ball->vx + ball->vz * ball->vz);
                     if (hs > 1e-3f) {
-                        float phi = params->point_bounce * sinf(2.0f * ball->tumble);
+                        float phi = params->point_bounce * am_sinf(2.0f * ball->tumble);
                         float rebound = ball->vy;          /* the unpeeled normal impulse */
-                        float along = rebound * sinf(phi);
-                        ball->vy = rebound * cosf(phi);
+                        float along = rebound * am_sinf(phi);
+                        ball->vy = rebound * am_cosf(phi);
                         ball->vx += along * (ball->vx / hs);
                         ball->vz += along * (ball->vz / hs);
                     }

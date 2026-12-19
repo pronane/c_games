@@ -22,9 +22,11 @@ on:
       - '.github/workflows/gaelic-motion.yml'
 jobs:
   motion-headless:
-    # The pinned match golden is qualified on Ubuntu 24.04; Ubuntu 26.04
-    # changes the hybrid trajectory even across GCC and Clang (see #948).
-    runs-on: ubuntu-24.04
+    # #989: portable transcendentals (arena_motion.c am_expf/am_sinf/am_cosf,
+    # pinned by shared/arena_motion/tests/test_portable_math.c) make the pinned
+    # match golden stable on every runner and libm; the #948 24.04 pin is
+    # lifted and Ubuntu 26.04 is requalified by this workflow + gaa-windows.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - name: Motion corpus quality, provenance, and budget gates

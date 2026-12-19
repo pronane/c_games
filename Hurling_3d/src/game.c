@@ -1,4 +1,5 @@
 #include "game.h"
+#include "../../shared/sports_core/portable_math.h"
 #include "ai_bridge.h"
 #include "gaa_common.h"
 #include "gaa_kernel.h"
@@ -2585,7 +2586,7 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
     game->ball.spin_angle = fmodf(game->ball.spin_angle +
                                    game->ball.spin_rate * delta_time,
                                    6.28318530718f);
-    game->ball.spin_rate *= expf(-0.35f * delta_time);
+    game->ball.spin_rate *= am_expf(-0.35f * delta_time); /* #989 portable kernel */
 
     if (game->use_shared_contracts) {
         sports_sim_step_ball_flight(delta_time, GAME_BALL_GRAVITY, GAME_BALL_REST,

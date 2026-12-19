@@ -102,69 +102,15 @@ static void render_json(const MaStats st[MA_MODES], char *buf, size_t cap)
     snprintf(buf + n, cap - n, "  }\n}\n");
 }
 
-/* #827 cross-platform comparison policy (documented; the issue allows "an
- * explicit, documented tolerance for an intentionally different field"):
- *   - every header line and the rule/learned rows: byte-exact on every
- *     platform (proven Windows==Linux in CI);
- *   - the hybrid row: |got-want| <= max(3, want/10) per count (10%). The hybrid
- *     confidence gate consumes raw float rule utilities whose features include
- *     libm transcendentals (shared/arena_motion/arena_motion.c expf/sinf/cosf),
- *     which are not bit-portable across libc implementations (glibc vs
- *     msvcrt). Same seed, same platform stays run-to-run identical. */
-static int tol_ok(long got, long want)
-{
-    long t = want / 10, d = got - want; /* 10% cross-libm envelope; the strict gate is the hash compare */
-    if (t < 3) t = 3;
-    if (d < 0) d = -d;
-    return d <= t;
-}
-
-static int hybrid_line_match(const char *got, const char *want)
-{
-    long g[12], w[12];
-    int i, ng, nw;
-    static const char *fmt =
-        " \"hybrid\": {\"poss\": [%ld, %ld], \"goals\": [%ld, %ld], \"points\": [%ld, %ld], "
-        "\"two_pointers\": [%ld, %ld], \"tackles\": [%ld, %ld], \"turnovers_won\": [%ld, %ld]}";
-    static const char *fmt10 =
-        " \"hybrid\": {\"poss\": [%ld, %ld], \"goals\": [%ld, %ld], \"points\": [%ld, %ld], "
-        "\"tackles\": [%ld, %ld], \"turnovers_won\": [%ld, %ld]}";
-    ng = sscanf(got, fmt, &g[0], &g[1], &g[2], &g[3], &g[4], &g[5], &g[6], &g[7], &g[8], &g[9], &g[10], &g[11]);
-    nw = sscanf(want, fmt, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5], &w[6], &w[7], &w[8], &w[9], &w[10], &w[11]);
-    if (ng == 12 && nw == 12) {
-        for (i = 0; i < 12; ++i) if (!tol_ok(g[i], w[i])) return 0;
-        return 1;
-    }
-    ng = sscanf(got, fmt10, &g[0], &g[1], &g[2], &g[3], &g[4], &g[5], &g[6], &g[7], &g[8], &g[9]);
-    nw = sscanf(want, fmt10, &w[0], &w[1], &w[2], &w[3], &w[4], &w[5], &w[6], &w[7], &w[8], &w[9]);
-    if (ng == 10 && nw == 10) {
-        for (i = 0; i < 10; ++i) if (!tol_ok(g[i], w[i])) return 0;
-        return 1;
-    }
-    return 0;
-}
-
-static int reports_match(const char *got, const char *want)
-{
-    char gl[512], wl[512];
-    const char *g = got, *w = want;
-    while (*g || *w) {
-        size_t gn = strcspn(g, "\n"), wn = strcspn(w, "\n");
-        if (gn >= sizeof gl || wn >= sizeof wl) return 0;
-        memcpy(gl, g, gn); gl[gn] = 0;
-        memcpy(wl, w, wn); wl[wn] = 0;
-        if (strcmp(gl, wl) != 0) {
-            if (strstr(gl, "\"hybrid\":") && hybrid_line_match(gl, wl)) {
-                /* documented tolerance - see policy above */
-            } else {
-                return 0;
-            }
-        }
-        g += gn + (g[gn] ? 1u : 0u);
-        w += wn + (w[wn] ? 1u : 0u);
-    }
-    return 1;
-}
+/* #989 cross-platform comparison policy (documented): every header line and
+ * every row - rule, learned AND hybrid - is byte-exact on every platform,
+ * compiler and libm, and fails on drift. The hybrid confidence gate consumes
+ * raw float features that used to include libm transcendentals (not
+ * bit-portable across libc implementations); #989 replaced them with the
+ * deterministic kernels am_expf/am_sinf/am_cosf in shared/arena_motion/
+ * arena_motion.c, pinned bit-for-bit by shared/arena_motion/tests/
+ * test_portable_math.c. No per-mode tolerance remains. Same seed, same
+ * platform stays run-to-run identical. */
 
 int main(int argc, char **argv)
 {
@@ -225,8 +171,8 @@ int main(int argc, char **argv)
         got = fread(want, 1, sizeof want - 1, f);
         fclose(f);
         want[got] = 0;
-        if (!reports_match(report, want)) {
-            fprintf(stderr, "ai_match_ab: FAIL report differs from pinned golden (rule/learned exact; hybrid tolerance max(3,10%%))\n--- got ---\n%s--- want ---\n%s", report, want);
+        if (strcmp(report, want) != 0) {
+            fprintf(stderr, "ai_match_ab: FAIL report differs from pinned golden (byte-exact since #989: portable transcendentals)\n--- got ---\n%s--- want ---\n%s", report, want);
             return 1;
         }
     }

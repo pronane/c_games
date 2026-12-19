@@ -1,4 +1,5 @@
 #include "gaa_kernel.h"
+#include "../sports_core/portable_math.h"
 #include "gaa_common.h"
 #include "sports_sim_adapter.h"
 
@@ -157,9 +158,10 @@ int gaa_clearance_push(const GaaSportProfile *profile,
     }
 #else
     {
-        float angle = distance > 0.01f ? atan2f(dz, dx) : 0.0f;
-        *out_x = gaa_clampf(cx + cosf(angle) * (radius + 1.0f), 1.0f, p->pitch_length - 1.0f);
-        *out_z = gaa_clampf(cz + sinf(angle) * (radius + 1.0f), 1.0f, p->pitch_width - 1.0f);
+        /* #989: portable kernels - bit-identical across libm/platforms. */
+        float angle = distance > 0.01f ? am_atan2f(dz, dx) : 0.0f;
+        *out_x = gaa_clampf(cx + am_cosf(angle) * (radius + 1.0f), 1.0f, p->pitch_length - 1.0f);
+        *out_z = gaa_clampf(cz + am_sinf(angle) * (radius + 1.0f), 1.0f, p->pitch_width - 1.0f);
     }
 #endif
     return 1;
