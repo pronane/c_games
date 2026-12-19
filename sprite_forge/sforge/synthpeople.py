@@ -820,9 +820,9 @@ ATHLETE_MACROS = {"muscle": 1.0, "weight": .55}
 ATHLETE_CAP = .025
 # muscle definition, pose-free: the same person at muscle 0.5 and 1.0 (same pose, same mesh), their difference along
 # the skin's normal, applied along the template's own normals (x MUSCLE_GAIN), below the neck
-MUSCLE_FROM, MUSCLE_TO, MUSCLE_GAIN = .5, 1.0, 1.3
+MUSCLE_FROM, MUSCLE_TO, MUSCLE_GAIN = .5, 1.0, 1.0
 MUSCLE_SMOOTH = 12
-KNEE_HOLD, KNEE_FADE = .04, .12   # m round the knee joint with no muscle relief, then eased in over
+KNEE_HOLD, KNEE_FADE = .05, .20   # m round the knee joint with no muscle relief, then eased in over
 CLEAN_KIT_CAPS = {"jersey": .014, "shorts": .02}    # a clean person's kit caps (LODs too; .010 shorts dragged the
                                                      # waistband over the shirt hem, 19 Dec)
 BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
