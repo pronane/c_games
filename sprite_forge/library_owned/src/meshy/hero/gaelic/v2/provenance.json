@@ -49,17 +49,15 @@
  "credits_estimate": 35,
  "finished_at": 1797697610899,
  "files": {
-  "anim_running.glb": "de42bc77f568963337124159dcdbc88ba7cb336e42f8fb1b898d79607b6a4a49",
-  "anim_running_armature.glb": "e9ebe7ff7fce6184cc7df16691e825b2d7708e8793e523ce21a4900afa1d79e5",
-  "anim_walking.glb": "eef06f7e7348bc5c7cf3c381c18b5c51ec837c777404061c61f2483d3604fc07",
-  "anim_walking_armature.glb": "e13bd87a8f8a80629095e7d4db86d3bbe562e392688b8e709c9b8ed945ac4e00",
   "base_color.png": "26f2de6e9d87ea8fd056b24c06360b4505b30a9ab3ad80d237d25fe4aa282da3",
   "kit_clean_qa.png": "584ad9c770f0ab94764210bdf950edbb475ee483d7c4c4086d3d32296d5eee0b",
   "metallic.png": "813ba8583dfe22ef03d934b3d3e22a31e80720c9f8684d77ae53df9f4066db0d",
   "model.glb": "be277494c667f2a7b30814a9654ad1429b9e911181ae40fca8d950b979d9d97f",
   "normal.png": "e2efd48f6a79f6829003bd1b1a6a1c1125a009c3511ba5358f938c66de72bcc1",
   "rigged.glb": "0978fce2195aa92c78d74ed2109f38511eccaf0f4cf2691ebb95bbce66733a05",
-  "roughness.png": "f649f6e5970062bfaaeee5b220b3e5271d5648567c16bcc8617937f16cd3994c"
+  "roughness.png": "f649f6e5970062bfaaeee5b220b3e5271d5648567c16bcc8617937f16cd3994c",
+  "prompts.json": "105cf548a5edb4c0afba62cb861378ed52c79e9ffcbf95560db563e0548d0157",
+  "review_sheet.png": "75dee33a02a310159178747d6a13ec2d120ea98be0200c32afd615e603435247"
  },
  "licence": {
   "spdx": "LicenseRef-Owned-Meshy",
@@ -295,5 +293,19 @@
    "model.fbx": "b1db95cbc82eb4ceb85125d32a4db728e5691f6a344aea92a02bb1193b61be36",
    "rigged.fbx": "0b8aae0386d202e20eaf945553ef775010f55c321f1990e59a2d197fe407b9fc"
   }
+ },
+ "source_files_not_shipped": {
+  "anim_running.glb": "de42bc77f568963337124159dcdbc88ba7cb336e42f8fb1b898d79607b6a4a49",
+  "anim_running_armature.glb": "e9ebe7ff7fce6184cc7df16691e825b2d7708e8793e523ce21a4900afa1d79e5",
+  "anim_walking.glb": "eef06f7e7348bc5c7cf3c381c18b5c51ec837c777404061c61f2483d3604fc07",
+  "anim_walking_armature.glb": "e13bd87a8f8a80629095e7d4db86d3bbe562e392688b8e709c9b8ed945ac4e00"
+ },
+ "source_files_artifact": "GitHub Actions run 50509850890, artifact meshy-hurling-all (90 days); Meshy task 01a28f1f-b57b-733a-bc6e-3f32c61ba8b6",
+ "review": {
+  "status": "pending owner review",
+  "agent_notes": "kit came out pink, not white and red; use as face/body reference only",
+  "sheet": "review_sheet.png",
+  "use": "realistic face/body reference; kit does not match the game kit (the runtime recolours its own kit template)",
+  "rig": "Mixamo-named skeleton, no finger bones; inspect weights before game use"
  }
 }

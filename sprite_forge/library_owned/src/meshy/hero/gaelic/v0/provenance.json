@@ -49,17 +49,15 @@
  "credits_estimate": 35,
  "finished_at": 1797697193532,
  "files": {
-  "anim_running.glb": "ca57d9a9bb54221804b5e586e82d59a0233ca3ccaaa46ee9b23bf38107f5c209",
-  "anim_running_armature.glb": "3ad370192978f8dfaddf3d193a9500ec8aa204fa868d6ea12b7a2798d280ffd1",
-  "anim_walking.glb": "9355a479a3f837a78d6ee9c445b9d9590c74ba0ea114d1b74dc69f257b79cb85",
-  "anim_walking_armature.glb": "2f136e8a3af8948bd020bc667c2b0c67624cb41f996797b88216dce67d971be6",
-  "base_color.png": "007a87ff03d97e40de3e61780bca682f3843a3e1f1647d28bb743c4f0341a284",
-  "kit_clean_qa.png": "6c74ee3319ebdd3f971f4fd8fd0cc93752a60a094d37ae897ca85651d55ca003",
+  "base_color.png": "22121150ac37948daf4472d280e8e0c30d5538b2dbd1fdaf7003271cb61708a3",
+  "kit_clean_qa.png": "a9e2a9c6cd26f803479a3ffab389926306be77d4139de987a4c26b09189de5d3",
   "metallic.png": "dff87ae2fc5ad4fcd77200fdcb662c94ddafb12de72a17b738eff4bcc4ec7a9b",
-  "model.glb": "7eac17309a5611e8f331601c00a79b665bdb1906bb3f57c1e42068a543ff2183",
-  "normal.png": "161c59af540a3b2c7cbac7cbb764bb8375660bf269deee6b0e3ac867f9210a0c",
-  "rigged.glb": "d06ea2b4780bc3f7f33fe2758c85c268fd74abf3a7ac52ea77677f42c3e3992d",
-  "roughness.png": "50266a580da99e25f9d341730766632c04f18e99745e0ca2e12934e76bba075c"
+  "model.glb": "230e91019eadf643089d1420a1f9babd73aefbea5715af555150c3707a2c4d71",
+  "normal.png": "e382ed6423a458e7bd6df415e1dba752fb20557abf7db1d503d14eb8bd63536c",
+  "rigged.glb": "5d031728af68b60369964f4bb55e81e4ed01c5b361a0ce83ae3e28d739031e56",
+  "roughness.png": "c655d1af039f196e6f490694729006df8c779b3086d5713d838d2b9f9dab877c",
+  "prompts.json": "4db92bfaaecad6ad6c89515862bff40c949d66b2a267e2f682f1faeff2e493c4",
+  "review_sheet.png": "29b16cedfb2d0f96c4c7cb3828fff2b74abb1d781e92c2f2a30be7211df85fad"
  },
  "licence": {
   "spdx": "LicenseRef-Owned-Meshy",
@@ -83,7 +81,15 @@
    }
   },
   "approved": [],
-  "reviewer_boxes": [],
+  "reviewer_boxes": [
+   [
+    "shorts_red",
+    1355,
+    2305,
+    80,
+    125
+   ]
+  ],
   "marks": [
    {
     "colour": "jersey_white",
@@ -96,23 +102,25 @@
     "area": 4308,
     "contrast": 147.7,
     "inpaint": false
+   },
+   {
+    "colour": "shorts_red",
+    "box": [
+     1355,
+     2305,
+     80,
+     125
+    ],
+    "area": 2295,
+    "contrast": null,
+    "inpaint": true,
+    "kind": "reviewer_box",
+    "approved_by_reviewer": true
    }
   ],
   "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
-  "inpainted": 0,
+  "inpainted": 1,
   "before_sha256": {
-   "base_color.png": "2b790686264f422538dce478d6445563c8c5507894b132b6b3a0f36754d04959",
-   "normal.png": "7e5ba8f44ebbc3da3d8d3902b1efe00df84808623866d823dfbd4efe408db594",
-   "roughness.png": "29d227cb8dadd53b9373475ffa497d4fb1982c990f302f53c15fc161cf31ccee",
-   "metallic.png": "a1e7feb37168ec09bdb2184914288a0aae875ebd2cc73107989e2056986b1fce",
-   "anim_running.glb": "b45a016d3633b3c921c05662cb529944029680f8128c022cefb70b407977b12a",
-   "anim_running_armature.glb": "3ad370192978f8dfaddf3d193a9500ec8aa204fa868d6ea12b7a2798d280ffd1",
-   "anim_walking.glb": "11cf3a7faae94c1cb3e21f9dc7827bfd77533c8e28432afc1673b63c2591fd05",
-   "anim_walking_armature.glb": "2f136e8a3af8948bd020bc667c2b0c67624cb41f996797b88216dce67d971be6",
-   "model.glb": "9db32b1007d181ad104926d0d996cb0a6bc3222e764b079e2f78016e746e2438",
-   "rigged.glb": "70b516725b56d5b88ba37fccedb5ed9a5ef741b15aa5d320b181f89941e9bac3"
-  },
-  "after_sha256": {
    "base_color.png": "007a87ff03d97e40de3e61780bca682f3843a3e1f1647d28bb743c4f0341a284",
    "normal.png": "161c59af540a3b2c7cbac7cbb764bb8375660bf269deee6b0e3ac867f9210a0c",
    "roughness.png": "50266a580da99e25f9d341730766632c04f18e99745e0ca2e12934e76bba075c",
@@ -124,6 +132,18 @@
    "model.glb": "7eac17309a5611e8f331601c00a79b665bdb1906bb3f57c1e42068a543ff2183",
    "rigged.glb": "d06ea2b4780bc3f7f33fe2758c85c268fd74abf3a7ac52ea77677f42c3e3992d"
   },
+  "after_sha256": {
+   "base_color.png": "22121150ac37948daf4472d280e8e0c30d5538b2dbd1fdaf7003271cb61708a3",
+   "normal.png": "e382ed6423a458e7bd6df415e1dba752fb20557abf7db1d503d14eb8bd63536c",
+   "roughness.png": "c655d1af039f196e6f490694729006df8c779b3086d5713d838d2b9f9dab877c",
+   "metallic.png": "dff87ae2fc5ad4fcd77200fdcb662c94ddafb12de72a17b738eff4bcc4ec7a9b",
+   "anim_running.glb": "86cc7e006e7bbedd65172fcf5708fdbea31b1997bb4660b65886f208036d94ee",
+   "anim_running_armature.glb": "3ad370192978f8dfaddf3d193a9500ec8aa204fa868d6ea12b7a2798d280ffd1",
+   "anim_walking.glb": "64bfb460280d883b956ae181c65f9f9af65ac7027298978de2ad05535efc9908",
+   "anim_walking_armature.glb": "2f136e8a3af8948bd020bc667c2b0c67624cb41f996797b88216dce67d971be6",
+   "model.glb": "230e91019eadf643089d1420a1f9babd73aefbea5715af555150c3707a2c4d71",
+   "rigged.glb": "5d031728af68b60369964f4bb55e81e4ed01c5b361a0ce83ae3e28d739031e56"
+  },
   "glb_images_cleaned": {
    "anim_running.glb": 3,
    "anim_running_armature.glb": 0,
@@ -132,12 +152,92 @@
    "model.glb": 3,
    "rigged.glb": 3
   },
-  "preview_removed": "c0acc0109bb891e597e7d7e6deb14f8d5980775ddeb2df1ef82a5358c96f6e48",
-  "fbx_removed": {
-   "anim_running.fbx": "3ffd3f7a96472e6286ce5fc7d5c1d895e6b35f255a10c8ce4ffb460eaf2c37a3",
-   "anim_walking.fbx": "2d21a971dc3cf489a1cb7959fda506b164c8c7022e77562f889d153042ea6460",
-   "model.fbx": "567e0f7a83ccd7e94b9ffa969f9eb34ef200f909c65af85d308013fd0eee5923",
-   "rigged.fbx": "8cf04c6eadef9c3acc33240c9609e5eab9ad8a78a7b59e7c1fbae7fcfe4befb9"
+  "fbx_removed": {}
+ },
+ "kit_clean_earlier": [
+  {
+   "tool": "sforge/kit_clean.py",
+   "colours": {
+    "jersey_white": {
+     "hex": "#eeeeec",
+     "inpaint": false
+    },
+    "shorts_red": {
+     "hex": "#b3121f",
+     "inpaint": true
+    }
+   },
+   "approved": [],
+   "reviewer_boxes": [],
+   "marks": [
+    {
+     "colour": "jersey_white",
+     "box": [
+      422,
+      2931,
+      100,
+      90
+     ],
+     "area": 4308,
+     "contrast": 147.7,
+     "inpaint": false
+    }
+   ],
+   "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
+   "inpainted": 0,
+   "before_sha256": {
+    "base_color.png": "2b790686264f422538dce478d6445563c8c5507894b132b6b3a0f36754d04959",
+    "normal.png": "7e5ba8f44ebbc3da3d8d3902b1efe00df84808623866d823dfbd4efe408db594",
+    "roughness.png": "29d227cb8dadd53b9373475ffa497d4fb1982c990f302f53c15fc161cf31ccee",
+    "metallic.png": "a1e7feb37168ec09bdb2184914288a0aae875ebd2cc73107989e2056986b1fce",
+    "anim_running.glb": "b45a016d3633b3c921c05662cb529944029680f8128c022cefb70b407977b12a",
+    "anim_running_armature.glb": "3ad370192978f8dfaddf3d193a9500ec8aa204fa868d6ea12b7a2798d280ffd1",
+    "anim_walking.glb": "11cf3a7faae94c1cb3e21f9dc7827bfd77533c8e28432afc1673b63c2591fd05",
+    "anim_walking_armature.glb": "2f136e8a3af8948bd020bc667c2b0c67624cb41f996797b88216dce67d971be6",
+    "model.glb": "9db32b1007d181ad104926d0d996cb0a6bc3222e764b079e2f78016e746e2438",
+    "rigged.glb": "70b516725b56d5b88ba37fccedb5ed9a5ef741b15aa5d320b181f89941e9bac3"
+   },
+   "after_sha256": {
+    "base_color.png": "007a87ff03d97e40de3e61780bca682f3843a3e1f1647d28bb743c4f0341a284",
+    "normal.png": "161c59af540a3b2c7cbac7cbb764bb8375660bf269deee6b0e3ac867f9210a0c",
+    "roughness.png": "50266a580da99e25f9d341730766632c04f18e99745e0ca2e12934e76bba075c",
+    "metallic.png": "dff87ae2fc5ad4fcd77200fdcb662c94ddafb12de72a17b738eff4bcc4ec7a9b",
+    "anim_running.glb": "ca57d9a9bb54221804b5e586e82d59a0233ca3ccaaa46ee9b23bf38107f5c209",
+    "anim_running_armature.glb": "3ad370192978f8dfaddf3d193a9500ec8aa204fa868d6ea12b7a2798d280ffd1",
+    "anim_walking.glb": "9355a479a3f837a78d6ee9c445b9d9590c74ba0ea114d1b74dc69f257b79cb85",
+    "anim_walking_armature.glb": "2f136e8a3af8948bd020bc667c2b0c67624cb41f996797b88216dce67d971be6",
+    "model.glb": "7eac17309a5611e8f331601c00a79b665bdb1906bb3f57c1e42068a543ff2183",
+    "rigged.glb": "d06ea2b4780bc3f7f33fe2758c85c268fd74abf3a7ac52ea77677f42c3e3992d"
+   },
+   "glb_images_cleaned": {
+    "anim_running.glb": 3,
+    "anim_running_armature.glb": 0,
+    "anim_walking.glb": 3,
+    "anim_walking_armature.glb": 0,
+    "model.glb": 3,
+    "rigged.glb": 3
+   },
+   "preview_removed": "c0acc0109bb891e597e7d7e6deb14f8d5980775ddeb2df1ef82a5358c96f6e48",
+   "fbx_removed": {
+    "anim_running.fbx": "3ffd3f7a96472e6286ce5fc7d5c1d895e6b35f255a10c8ce4ffb460eaf2c37a3",
+    "anim_walking.fbx": "2d21a971dc3cf489a1cb7959fda506b164c8c7022e77562f889d153042ea6460",
+    "model.fbx": "567e0f7a83ccd7e94b9ffa969f9eb34ef200f909c65af85d308013fd0eee5923",
+    "rigged.fbx": "8cf04c6eadef9c3acc33240c9609e5eab9ad8a78a7b59e7c1fbae7fcfe4befb9"
+   }
   }
+ ],
+ "source_files_not_shipped": {
+  "anim_running.glb": "86cc7e006e7bbedd65172fcf5708fdbea31b1997bb4660b65886f208036d94ee",
+  "anim_running_armature.glb": "3ad370192978f8dfaddf3d193a9500ec8aa204fa868d6ea12b7a2798d280ffd1",
+  "anim_walking.glb": "64bfb460280d883b956ae181c65f9f9af65ac7027298978de2ad05535efc9908",
+  "anim_walking_armature.glb": "2f136e8a3af8948bd020bc667c2b0c67624cb41f996797b88216dce67d971be6"
+ },
+ "source_files_artifact": "GitHub Actions run 50509850890, artifact meshy-hurling-all (90 days); Meshy task 01a28f18-fe1a-7573-b1ef-ef49adf42506",
+ "review": {
+  "status": "pending owner review",
+  "agent_notes": "sleeveless top (prompt asked for short sleeves); white socks look speckled; shorts mark removed by reviewer box",
+  "sheet": "review_sheet.png",
+  "use": "realistic face/body reference; kit does not match the game kit (the runtime recolours its own kit template)",
+  "rig": "Mixamo-named skeleton, no finger bones; inspect weights before game use"
  }
 }
