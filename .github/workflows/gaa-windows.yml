@@ -86,8 +86,10 @@ jobs:
           make -C "$G" CC=gcc RAYLIB_DIR="$R" \
             LIBS="-lraylib -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc" > build.log 2>&1 || RC=$?
           if [ $RC -ne 0 ]; then
-            grep -B2 -A6 -E "error|Error" build.log | tail -28 | while IFS= read -r l; do echo "::error::${l:0:220}"; done
-            tail -20 build.log | while IFS= read -r l; do echo "::error::${l:0:220}"; done
+            ERR=$(grep -E "error:|Error [0-9]" build.log | tail -3 | tr '\n' '~')
+            echo "::error::build rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 build.log | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
             exit $RC
           fi
           tail -3 build.log
@@ -99,7 +101,10 @@ jobs:
             SIM_CFLAGS="-std=c99 -O2 -Wall -Wextra -ffp-contract=off" > "$G/ab_hash_run.log" 2>&1 || RC=$?
           tail -30 "$G/ab_hash_run.log" | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
           if [ $RC -ne 0 ]; then
-            grep -A30 "FAIL report differs" "$G/ab_hash_run.log" | head -30 | while IFS= read -r l; do echo "::error::${l:0:220}"; done || true
+            ERR=$(grep -E "Error [0-9]|FAIL|Traceback|error:" "$G/ab_hash_run.log" | tail -3 | tr '\n' '~')
+            echo "::error::hash build rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 "$G/ab_hash_run.log" | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
             exit $RC
           fi
           grep "game_state_hash" "$G/ab_hash_run.log" | tr -d '\r' > "$G-win-raylib${{ matrix.raylib }}-hashes.txt"
@@ -112,10 +117,10 @@ jobs:
           make -C "$G" CC=gcc test > test.log 2>&1 || RC=$?
           cat test.log
           if [ $RC -ne 0 ]; then
-            (cd "$G" && ./ai_match_ab --write ab_current.json >/dev/null 2>&1 || true
-             diff -u <(tr -d '\r' < tests/data/ai_match_ab.json) <(tr -d '\r' < ab_current.json) | head -24 | while IFS= read -r l; do echo "::error::${l:0:220}"; done || true)
-            grep -B2 -A6 -E "FAIL|Assertion|Error [0-9]" test.log | tail -30 | while IFS= read -r l; do echo "::error::${l:0:220}"; done || true
-            tail -14 test.log | while IFS= read -r l; do echo "::error::T: ${l:0:210}"; done || true
+            ERR=$(grep -E "Error [0-9]|FAIL|Assertion|Traceback|error:" test.log | tail -3 | tr '\n' '~')
+            echo "::error::make test rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 test.log | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
             exit $RC
           fi
       - name: make test-motion-model
@@ -125,7 +130,10 @@ jobs:
           make -C "$G" CC=gcc test-motion-model > tmm.log 2>&1 || RC=$?
           cat tmm.log
           if [ $RC -ne 0 ]; then
-            grep -B2 -A6 -E "FAIL|Assertion|Error [0-9]" tmm.log | tail -24 | while IFS= read -r l; do echo "::error::${l:0:220}"; done
+            ERR=$(grep -E "Error [0-9]|FAIL|Assertion|Traceback|error:" tmm.log | tail -3 | tr '\n' '~')
+            echo "::error::tmm rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 tmm.log | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
             exit $RC
           fi
       - name: Headless --bench smoke (120 frames, no draws)
