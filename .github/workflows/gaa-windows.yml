@@ -199,7 +199,7 @@ jobs:
 
   linux-hashes:
     name: linux hashes (reference)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -221,7 +221,7 @@ jobs:
   compare:
     name: Windows vs Linux state hashes
     needs: [windows, linux-hashes]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
@@ -232,24 +232,16 @@ jobs:
         run: |
           set -e
           ls -la
-          # #827 documented policy: rule/learned state hashes are byte-exact on
-          # every platform and fail on drift. The hybrid rows consume raw float
-          # rule utilities whose features include libm transcendentals
-          # (arena_motion.c expf/sinf/cosf), which are not bit-portable across
-          # libc implementations; hybrid hashes are recorded and reported but
-          # gated with the documented tolerance (see ai_match_ab.c policy).
+          # #989 documented policy: the arena_motion portable transcendentals
+          # (am_expf/am_sinf/am_cosf, pinned by shared/arena_motion/tests/
+          # test_portable_math.c) make every state-hash row - rule, learned AND
+          # hybrid - byte-exact across platforms, compilers and libm versions.
+          # Any row difference fails; no per-mode tolerance remains.
           for G in Gaelic_Football_3d Hurling_3d; do
-            grep -v "mode=hybrid" "$G-linux-hashes.txt" > "$G-linux-strict.txt"
             for R in 5.5 6.x; do
               F="$G-win-raylib$R-hashes.txt"
-              grep -v "mode=hybrid" "$F" > "$G-win-strict.txt"
-              diff -u "$G-linux-strict.txt" "$G-win-strict.txt" \
-                && echo "OK $G raylib $R: Windows == Linux (strict rows)"
-              if diff <(grep "mode=hybrid" "$G-linux-hashes.txt") <(grep "mode=hybrid" "$F") > /dev/null; then
-                echo "OK $G raylib $R: hybrid rows also bit-identical"
-              else
-                echo "::notice::$G raylib $R: hybrid rows differ (documented cross-libm tolerance; counts gated in make test)"
-              fi
+              diff -u "$G-linux-hashes.txt" "$F" \
+                && echo "OK $G raylib $R: Windows == Linux (all rows byte-exact)"
             done
           done
-          echo "Strict rows agree with Linux on all rows"
+          echo "All rows agree with Linux on every platform"

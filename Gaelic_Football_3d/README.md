@@ -31,16 +31,18 @@ raylib 6.x** source tag, side by side with a Linux reference:
 
 - Seeded `game_state_hash` lines from `ai_match_ab` are emitted on every row
   and compared Windows-vs-Linux (both built with `-ffp-contract=off`); the
-  compare job fails on drift in the strict rows. The lines are stdout-only -
-  the pinned report goldens are untouched.
-- Cross-platform comparison policy (documented): `rule` and `learned` rows and
-  their state hashes are byte-exact on every platform and fail on drift. The
-  `hybrid` row's confidence gate consumes raw float rule utilities whose
-  features include libm transcendentals (`shared/arena_motion/arena_motion.c`
-  `expf/sinf/cosf`), which are not bit-portable across libc implementations
-  (glibc vs msvcrt); the hybrid row is therefore gated with an explicit,
-  documented tolerance (counts within max(3, 10%); hashes recorded and
-  reported). Same seed on the same platform stays run-to-run identical.
+  compare job fails on drift in any row. The lines are stdout-only - the
+  pinned report goldens are untouched.
+- Cross-platform comparison policy (documented): every row - `rule`,
+  `learned` and `hybrid` - and its state hash is byte-exact on every platform,
+  compiler and libm, and fails on drift. The hybrid confidence gate consumes
+  raw float features that used to include libm transcendentals, which are not
+  bit-portable (glibc vs msvcrt, glibc release to release); #989 replaced them
+  with the deterministic kernels `am_expf/am_sinf/am_cosf` in
+  `shared/arena_motion/arena_motion.c` (double-only arithmetic, pinned bit
+  patterns in `shared/arena_motion/tests/test_portable_math.c`, built with
+  `-ffp-contract=off`). No per-mode tolerance remains. Same seed on the same
+  platform stays run-to-run identical.
 
 - Version differences go through the `RAYLIB_VERSION_MAJOR >= 6` guards
   (`UpdateModelAnimationEx`, `DrawModelWiresEx`); each row exercises its own

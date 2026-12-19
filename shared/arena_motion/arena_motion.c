@@ -3,6 +3,90 @@
 #include <math.h>
 #include <string.h>
 
+
+/* ---- #989: deterministic transcendentals --------------------------------
+ * The hybrid AI confidence gate consumes raw float features produced here.
+ * glibc and msvcrt disagree in the last bits of expf/sinf/cosf (and glibc
+ * itself changed between releases), which flips gate decisions and diverges
+ * match trajectories (#989, historically #948/#985). These kernels use only
+ * IEEE-754 double +, -, * and compile-time constant divisions; with
+ * -ffp-contract=off (the repo's SIM_CFLAGS) they are bit-identical across
+ * compilers, platforms and libm versions. Arguments are angles in radians or
+ * small negative exponents; the double Taylor series are evaluated far inside
+ * their convergence radius, so the float result is within a few ULP of libm
+ * (well inside the AME pose-parity budgets).
+ *
+ * Out-of-domain inputs clamp deterministically: NaN -> 0, |angle| >= 2^24
+ * -> 0 (no float that large carries meaningful radians).
+ */
+typedef char am_float_must_be_ieee754_double[(sizeof(double) == 8) ? 1 : -1];
+
+float am_sinf(float x)
+{
+    const double half_pi = 1.57079632679489661923132169163975144; /* nearest double */
+    double xd = (double)x, y, y2, s;
+    long n;
+    int q;
+    if (!(xd == xd) || xd <= -16777216.0 || xd >= 16777216.0) return 0.0f;
+    n = (long)(xd * (2.0 / 3.14159265358979323846264338327950288) + (xd >= 0.0 ? 0.5 : -0.5));
+    y = xd - (double)n * half_pi;
+    y2 = y * y;
+    s = y * (1.0 + y2 * (-1.0 / 6.0 + y2 * (1.0 / 120.0 + y2 * (-1.0 / 5040.0 + y2 *
+        (1.0 / 362880.0 + y2 * (-1.0 / 39916800.0 + y2 * (1.0 / 6227020800.0)))))));
+    q = (int)(n % 4); if (q < 0) q += 4;
+    switch (q) {
+        case 0: return (float)s;
+        case 1: return (float)(1.0 + y2 * (-1.0 / 2.0 + y2 * (1.0 / 24.0 + y2 * (-1.0 / 720.0 + y2 *
+                (1.0 / 40320.0 + y2 * (-1.0 / 3628800.0 + y2 * (1.0 / 479001600.0)))))));
+        case 2: return (float)(-s);
+        default: return (float)(-(1.0 + y2 * (-1.0 / 2.0 + y2 * (1.0 / 24.0 + y2 * (-1.0 / 720.0 + y2 *
+                 (1.0 / 40320.0 + y2 * (-1.0 / 3628800.0 + y2 * (1.0 / 479001600.0))))))));
+    }
+}
+
+float am_cosf(float x)
+{
+    const double half_pi = 1.57079632679489661923132169163975144;
+    double xd = (double)x, y, y2, s, c;
+    long n;
+    int q;
+    if (!(xd == xd) || xd <= -16777216.0 || xd >= 16777216.0) return 1.0f;
+    n = (long)(xd * (2.0 / 3.14159265358979323846264338327950288) + (xd >= 0.0 ? 0.5 : -0.5));
+    y = xd - (double)n * half_pi;
+    y2 = y * y;
+    s = y * (1.0 + y2 * (-1.0 / 6.0 + y2 * (1.0 / 120.0 + y2 * (-1.0 / 5040.0 + y2 *
+        (1.0 / 362880.0 + y2 * (-1.0 / 39916800.0 + y2 * (1.0 / 6227020800.0)))))));
+    c = 1.0 + y2 * (-1.0 / 2.0 + y2 * (1.0 / 24.0 + y2 * (-1.0 / 720.0 + y2 *
+        (1.0 / 40320.0 + y2 * (-1.0 / 3628800.0 + y2 * (1.0 / 479001600.0))))));
+    q = (int)(n % 4); if (q < 0) q += 4;
+    switch (q) {
+        case 0: return (float)c;
+        case 1: return (float)(-s);
+        case 2: return (float)(-c);
+        default: return (float)s;
+    }
+}
+
+float am_expf(float x)
+{
+    const double ln2 = 0.693147180559945309417232121458176568;
+    double xd = (double)x, r, e, p2k;
+    union { double d; unsigned long long u; } scale;
+    long k;
+    if (!(xd == xd)) return 0.0f;
+    if (xd >= 110.0) return HUGE_VALF;
+    if (xd <= -110.0) return 0.0f;
+    k = (long)(xd / ln2 + (xd >= 0.0 ? 0.5 : -0.5));
+    r = xd - (double)k * ln2;
+    e = 1.0 + r * (1.0 + r * (1.0 / 2.0 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 +
+        r * (1.0 / 720.0 + r * (1.0 / 5040.0 + r * (1.0 / 40320.0 + r * (1.0 / 362880.0 +
+        r * (1.0 / 3628800.0 + r * (1.0 / 39916800.0)))))))))));
+    /* 2^k for k in [-1074, 1023]; |k| < 160 after the clamps above. */
+    scale.u = (unsigned long long)(k + 1023) << 52;
+    p2k = scale.d;
+    return (float)(e * p2k);
+}
+
 void am_init(AMDatabase *db)
 {
     int i;
@@ -134,11 +218,11 @@ int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
     if (time_to_contact < 0) return 0;
     memcpy(out, foot, 8 * sizeof(float)); out[8] = vx; out[9] = vz; out[10] = yaw_rate;
     for (i = 0; i < 3; ++i) {
-        float t = times[i], gain = (1.0f - expf(-4.0f * t)) * .25f;
+        float t = times[i], gain = (float)(1.0 - am_expf(-4.0f * t)) * .25f;
         float yaw = desired_yaw_rate * t;
         out[11 + i*2] = desired_vx*t + (vx-desired_vx)*gain;
         out[12 + i*2] = desired_vz*t + (vz-desired_vz)*gain;
-        out[17 + i*2] = sinf(yaw); out[18 + i*2] = cosf(yaw);
+        out[17 + i*2] = am_sinf(yaw); out[18 + i*2] = am_cosf(yaw);
     }
     out[23] = fminf(time_to_contact, AM_NO_CONTACT);
     for (i = 0; i < AM_DIMENSIONS; ++i) if (!isfinite(out[i])) return 0;
@@ -821,7 +905,7 @@ int am_extract_root_trajectory(float out_traj[15],
     {
         float x0 = pos_x[frame_idx], z0 = pos_z[frame_idx];
         float y0 = yaw_rad ? yaw_rad[frame_idx] : 0.0f;
-        float sy = sinf(y0), cy = cosf(y0);
+        float sy = am_sinf(y0), cy = am_cosf(y0);
         float xb, zb, yb, xa, za, ya, span_s;
         if (loop) {
             if (!sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx - 1.0f, 1, &xb, &zb, &yb) ||
@@ -850,8 +934,8 @@ int am_extract_root_trajectory(float out_traj[15],
             dy = wrap_angle_pi(yt - y0);
             tmp[3 + i * 2] = dx * cy - dz * sy;
             tmp[4 + i * 2] = dx * sy + dz * cy;
-            tmp[9 + i * 2] = sinf(dy);
-            tmp[10 + i * 2] = cosf(dy);
+            tmp[9 + i * 2] = am_sinf(dy);
+            tmp[10 + i * 2] = am_cosf(dy);
         }
     }
     for (i = 0; i < 15; ++i) if (!isfinite(tmp[i])) return 0;

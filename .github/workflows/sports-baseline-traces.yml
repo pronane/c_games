@@ -33,8 +33,9 @@ permissions:
   contents: read
 jobs:
   traces:
-    # Match the environment used to qualify the Gaelic AI report (#948).
-    runs-on: ubuntu-24.04
+    # #989: requalified on Ubuntu 26.04 - the match pipeline no longer depends
+    # on libm drift (#948 pin lifted).
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - name: Validate shared motion asset provenance and budgets

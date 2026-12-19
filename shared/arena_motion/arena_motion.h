@@ -330,4 +330,10 @@ int am_build_clip_features(float out[AM_DIMENSIONS], const float foot[8],
                            const float *yaw_rad, int frame_count,
                            int frame_idx, float fps, int loop,
                            float time_to_contact, int *out_is_authored_planar);
+/* #989: deterministic libm-free transcendentals (see arena_motion.c).
+ * Exposed for the portable-math regression test; game code should keep
+ * calling them through the feature builders. */
+float am_sinf(float x);
+float am_cosf(float x);
+float am_expf(float x);
 #endif
