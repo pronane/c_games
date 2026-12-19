@@ -552,7 +552,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands stands still in"
+   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands stands still in",
+   "prefer": [
+    "mz_hurling_ready_stance"
+   ]
   },
   {
    "name": "backpedal",
@@ -786,6 +789,45 @@
    ]
   },
   {
+   "name": "one_hand_catch",
+   "library": "catch",
+   "frames": 10,
+   "fps": 12,
+   "loop": false,
+   "category": "Ball",
+   "events": {
+    "hit_start": -1,
+    "hit_end": -1,
+    "ball_contact": 5,
+    "throw_release": -1,
+    "shoot": -1,
+    "reload": -1,
+    "footsteps": []
+   },
+   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand runs forwar"
+  },
+  {
+   "name": "shot_on_the_run",
+   "library": "strike",
+   "frames": 10,
+   "fps": 12,
+   "loop": false,
+   "category": "Ball",
+   "events": {
+    "hit_start": -1,
+    "hit_end": -1,
+    "ball_contact": 5,
+    "throw_release": -1,
+    "shoot": -1,
+    "reload": -1,
+    "footsteps": []
+   },
+   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands, left hand at t",
+   "prefer": [
+    "mz_hurling_shot_on_the_run"
+   ]
+  },
+  {
    "name": "flick",
    "library": "hook",
    "frames": 8,
@@ -972,6 +1014,27 @@
    "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper hitting a sho",
    "prefer": [
     "mz_hurling_gk_puckout_short"
+   ]
+  },
+  {
+   "name": "puckout_long",
+   "library": "puckout",
+   "frames": 14,
+   "fps": 12,
+   "loop": false,
+   "category": "Goalkeeper",
+   "events": {
+    "hit_start": -1,
+    "hit_end": -1,
+    "ball_contact": 7,
+    "throw_release": -1,
+    "shoot": -1,
+    "reload": -1,
+    "footsteps": []
+   },
+   "desc": "balances the ball on the flat of the stick, flicks it up into the left hand, takes three running steps, tosses the ball ",
+   "prefer": [
+    "mz_hurling_puckout_long"
    ]
   },
   {

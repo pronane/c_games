@@ -1,10 +1,10 @@
 {
- "id": "01a2223f-9050-76e5-8c94-31ab5a0ba32a",
+ "id": "01a28e8f-4717-75bf-a3a6-6513d170a7a6",
  "status": "SUCCEEDED",
- "consumed_credits": 3,
- "created_at": 1795870921611,
- "finished_at": 1795870933782,
+ "consumed_credits": 10,
+ "created_at": 1797688085245,
+ "finished_at": 1797688108792,
  "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper hitting a short puckout to a nearby team-mate with a soft swing.",
  "duration": 2.5,
- "mode": "swift"
+ "mode": "prime"
 }
