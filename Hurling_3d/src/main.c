@@ -330,6 +330,9 @@ static float brPct(float *sorted, int n, float q)
     return sorted[idx];
 }
 
+/* #827: init-stage trace (definition sits above main). */
+static void initTrace(const char *stage);
+
 #include "stadium.c"
 #include "sfx.c"
 #include "pad.c"
