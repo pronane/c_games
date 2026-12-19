@@ -36,7 +36,7 @@ ROW = re.compile(r'\{ (GAME_ACT_\w+), "([^"]+)", ([\d.]+)f, ([\d.]+)f, ([\d.]+)f
 
 
 def actions():
-    for act, clip, s0, s1, rate, by in ROW.findall(HEADER_IN.read_text()):
+    for act, clip, s0, s1, rate, by in ROW.findall(HEADER_IN.read_text(encoding="utf-8")):
         yield act, clip, float(s0), float(s1), float(rate), int(by)
 
 
@@ -46,7 +46,7 @@ def path_points(clip: str, s0: float, s1: float):
     src = LIB / ("mz_gaelic_%s.json" % move)
     if not src.is_file():
         return None
-    rec = json.loads(src.read_text())
+    rec = json.loads(src.read_text(encoding="utf-8"))
     keys = rec["keys"]
     dur = float(rec.get("duration") or keys[-1][0])
     last = keys[-1][0] or 1.0
@@ -82,7 +82,7 @@ def sample(pts, s0, s1, contact_t):
 
 
 def contact_fraction(clip: str) -> float | None:
-    prov = json.loads((GAME / "assets" / "models" / "meshy_clips.json").read_text())
+    prov = json.loads((GAME / "assets" / "models" / "meshy_clips.json").read_text(encoding="utf-8"))
     entry = prov["clips"].get(clip)
     if not entry:
         return None
@@ -113,7 +113,7 @@ def render() -> str:
         if pts is None or frac is None:
             continue
         dur = pts[-1][0]
-        contact_t = frac * float(json.loads((LIB / ("mz_gaelic_%s.json" % clip[3:])).read_text()).get("duration") or dur)
+        contact_t = frac * float(json.loads((LIB / ("mz_gaelic_%s.json" % clip[3:])).read_text(encoding="utf-8")).get("duration") or dur)
         samples = sample(pts, s0, s1, contact_t)
         u_contact = (contact_t - s0) / max(1e-6, s1 - s0)
         u_contact = min(1.0, max(0.0, u_contact))
@@ -136,7 +136,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     text = render()
     if a.check:
-        if not OUT.is_file() or OUT.read_text() != text:
+        if not OUT.is_file() or OUT.read_text(encoding="utf-8") != text:
             print("src/gaelic_action_path.h is stale: run tools/gen_action_root_path.py")
             return 1
         print("action root path header is current (%d actions)" % (text.count("/* GAME_ACT_"),))

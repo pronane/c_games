@@ -55,3 +55,8 @@ const char *TextFormat(const char *fmt, ...)
     static char b[4096]; va_list args;
     va_start(args, fmt); vsnprintf(b, sizeof b, fmt, args); va_end(args); return b;
 }
+
+/* #827: headless stub for raylib's rcore ChangeDirectory (inlined shot helpers
+ * reference it on some compilers; the headless binary has no real filesystem
+ * navigation to do). */
+bool ChangeDirectory(const char *dir) { (void)dir; return true; }

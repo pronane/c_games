@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
         lines=[line for line in proc.stdout.splitlines() if line.startswith('hand_transition ')]
         assert len(lines)==12
         print('\n'.join(lines))
-        data=json.loads(out.read_text()); assert data['scenario']=='scripted-hand-transition' and len(data['frames'])==12
+        data=json.loads(out.read_text(encoding="utf-8")); assert data['scenario']=='scripted-hand-transition' and len(data['frames'])==12
         for frame in data['frames']:
             if frame['state'] in ('carry','jump','handpass','solo'):
                 assert frame['raw']==frame['adjusted'],frame['state']

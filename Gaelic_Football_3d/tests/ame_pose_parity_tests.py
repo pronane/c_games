@@ -27,7 +27,7 @@ EPSILON = 5e-4
 with tempfile.TemporaryDirectory(prefix='ame-pose-parity-') as td:
     td = Path(td)
     subprocess.run([str(tool), '--export-contract-pose', str(model), str(td/'pose.json')], check=True)
-    c_pose = json.loads((td/'pose.json').read_text())
+    c_pose = json.loads((td/'pose.json').read_text(encoding="utf-8"))
     engine = Engine(build_library(td/'ame.so'))
     db = engine.database()
     zero = [0.0] * 24

@@ -57,8 +57,8 @@ class MotionCoverage(unittest.TestCase):
 
     def test_shipped_glb_is_fully_listed(self):
         names = coverage.glb_animations(GAME / "assets/models/gaelic_player.glb")
-        man = json.loads((GAME.parent / "shared/arena_motion/manifests/gaelic.manifest.json").read_text())
-        meshy = json.loads((GAME / "assets/models/meshy_clips.json").read_text())
+        man = json.loads((GAME.parent / "shared/arena_motion/manifests/gaelic.manifest.json").read_text(encoding="utf-8"))
+        meshy = json.loads((GAME / "assets/models/meshy_clips.json").read_text(encoding="utf-8"))
         report = coverage.inventory(names, man, meshy)
         self.assertEqual(report["glb_count"], len(report["clips"]))
         self.assertEqual(set(names), {c["glb_clip"] for c in report["clips"]})

@@ -203,6 +203,9 @@ int main(void)
     }
 
     (void)find_action;
+    /* #827: never leave cwd fixtures behind, pass or fail. */
+    remove("ms_bad.motion.json");
+    remove("ms_bad_hash.motion.json");
     if (fails) {
         printf("Motion sidecar tests FAILED (%d checks)\n", fails);
         return 1;

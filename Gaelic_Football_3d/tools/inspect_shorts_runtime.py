@@ -27,7 +27,7 @@ def compare(model, tool, speed, fps, no_ik=False, scenario='straight'):
         command.append(str(fps))
         if no_ik: command.append('--no-ik')
         subprocess.run(command, check=True)
-        data = json.loads(output.read_text())
+        data = json.loads(output.read_text(encoding="utf-8"))
     if data.get('format') != 1 or data['fps'] != fps or not data['frames']:
         raise ValueError('invalid pose export metadata')
     doc, blob = load_glb(model)

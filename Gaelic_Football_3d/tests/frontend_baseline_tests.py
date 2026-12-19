@@ -91,7 +91,7 @@ class WorkflowTests(unittest.TestCase):
     """The workflow and the extractor have to agree about which case draws."""
 
     def setUp(self):
-        self.text = WORKFLOW.read_text()
+        self.text = WORKFLOW.read_text(encoding="utf-8")
 
     def test_clock_case_does_not_draw(self):
         clock = self.text.split("if [[ $case == clock ]]", 1)[1].split("else", 1)[0]
