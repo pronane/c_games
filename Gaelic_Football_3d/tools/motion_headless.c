@@ -2,7 +2,6 @@
  * tool exercises the very same static extraction/validation code; unused draw
  * code is never called. This currently requires raylib 5.5, whose loaded
  * ModelAnimation exposes its skeleton without a GPU context. */
-#define GAELIC_TMM_BUILD 1   /* #827: this TU compiles main.c against the 5.5 headless headers */
 #define main gaelic_frontend_main
 #include "../src/main.c"
 #undef main
