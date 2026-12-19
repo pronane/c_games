@@ -413,6 +413,7 @@ jobs:
       actions: write     # to delete this branch's older recordings
     env:
       RECORD_FRAMES: "600"     # 20 s at 30 fps
+      ARENA_FC_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:

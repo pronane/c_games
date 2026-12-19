@@ -1,0 +1,66 @@
+name: Arena FC deterministic scenarios
+
+on:
+  pull_request:
+    paths:
+      - "arena-fc/Scripts/Core/**"
+      - "arena-fc/Scripts/Godot/GameplayReport.cs"
+      - "arena-fc/Tests/**"
+      - "arena-fc/Tools/ScenarioRunner/**"
+      - "arena-fc/Tools/check_recording.py"
+      - "arena-fc/Tools/recording_targets.json"
+      - ".github/workflows/arena-fc-scenarios.yml"
+      - ".github/workflows/arena-fc-quality.yml"
+  push:
+    branches: [main, "arena-fc/**"]
+    paths:
+      - "arena-fc/Scripts/Core/**"
+      - "arena-fc/Scripts/Godot/GameplayReport.cs"
+      - "arena-fc/Tests/**"
+      - "arena-fc/Tools/ScenarioRunner/**"
+      - "arena-fc/Tools/check_recording.py"
+      - "arena-fc/Tools/recording_targets.json"
+      - ".github/workflows/arena-fc-scenarios.yml"
+      - ".github/workflows/arena-fc-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matchcore-scenarios:
+    name: MatchCore deterministic scenario runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # PR runs must test the candidate commit itself, not GitHub's synthetic
+          # refs/pull/<n>/merge commit. Push/dispatch runs use the triggering SHA.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          ARENA_FC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$ARENA_FC_SHA" ]; then
+            echo "::error::Checked out $actual but candidate is $ARENA_FC_SHA"
+            exit 1
+          fi
+          echo "Verified candidate SHA: $actual"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Run deterministic fixtures
+        working-directory: arena-fc
+        env:
+          ARENA_FC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: dotnet run --project Tools/ScenarioRunner/ScenarioRunner.csproj --configuration Release -- Tools/ScenarioRunner/scenarios.json scenario-results.json
+      - name: Upload machine-readable evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arena-fc-scenario-results-${{ github.event.pull_request.head.sha || github.sha }}
+          path: arena-fc/scenario-results.json
+          if-no-files-found: error
+          retention-days: 30

@@ -6,7 +6,7 @@
     "fps": 30,
     "min_duration_s": 19.5,
     "max_blank_frames": 0,
-    "max_frozen_run_s": 2.0,
+    "max_frozen_run_s": 2,
     "min_moving_fraction": 0.6,
     "min_pitch_fraction": 0.2
   },
@@ -23,7 +23,7 @@
     "max_planted_foot_slide_mps": 0.8,
     "min_planted_foot_slide_samples": 200,
     "min_plant_window_lock_coverage": 0.3,
-    "max_avg_contact_frame_error": 4.0,
+    "max_avg_contact_frame_error": 4,
     "min_kick_boot_contact_fraction": 0.7,
     "_kick_boot_contact_fraction": "#758: drawn ball within 3 cm of the kicker's boot on the frame a pass or shot leaves (12 Dec: 33% before the strike blend, 97% after)",
     "max_sole_skating_fraction": 0.28,
@@ -48,7 +48,19 @@
     "max_arm_unison_fraction": 0.05
   },
   "performance": {
-    "max_sim_step_ms_p95": 4.0,
-    "max_rig_sync_ms_p95": 40.0
+    "max_sim_step_ms_p95": 4,
+    "max_rig_sync_ms_p95": 40
+  },
+  "match_flow": {
+    "required_event_sequence": [
+      "Pass",
+      "Tackle",
+      "Pass",
+      "Shot",
+      "Save|Goal"
+    ],
+    "min_samples_after_outcome": 4,
+    "max_recovery_deviation_increase_m": 2,
+    "_doc": "The event sequence must occur in the single recorded 11v11 match. At least four 0.25-second telemetry samples must follow the save/goal, and the defending side's mean distance from its home shape must not worsen by more than 2m between the first and final post-outcome windows."
   }
 }

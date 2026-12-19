@@ -1,0 +1,417 @@
+{
+  "schemaVersion": "1",
+  "description": "Deterministic MatchCore scenarios plus a full-duration 11v11 AI acceptance match with ordered pass-defend-transition-shot outcome checks and support/press telemetry gates.",
+  "scenarios": [
+    {
+      "name": "matchcore-11v11-smoke",
+      "seed": 20261215,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 30,
+      "timeSpeed": 15,
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPossessionAcquisitions": 1,
+      "minimumOwnerChanges": 1
+    },
+    {
+      "name": "matchcore-7v7-smoke",
+      "seed": 20261216,
+      "teamSize": 7,
+      "expectedPlayers": 14,
+      "durationSeconds": 20,
+      "timeSpeed": 15
+    },
+    {
+      "name": "matchcore-5v5-smoke",
+      "seed": 20261217,
+      "teamSize": 5,
+      "expectedPlayers": 10,
+      "durationSeconds": 20,
+      "timeSpeed": 15
+    },
+    {
+      "name": "matchcore-pass-and-receive",
+      "seed": 20261218,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 6,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "playable",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1,
+      "minimumPossessionAcquisitions": 1,
+      "minimumSuccessfulReceives": 1,
+      "minimumReceiveQuality": 0.1
+    },
+    {
+      "name": "matchcore-shot",
+      "seed": 20261219,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "playable",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot"
+      ],
+      "minimumShots": 1
+    },
+    {
+      "name": "matchcore-standing-tackle",
+      "seed": 20261220,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "defending",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "tackle": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Tackle"
+      ],
+      "minimumTackles": 1
+    },
+    {
+      "name": "matchcore-free-kick-restart-pass",
+      "seed": 20261221,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-open-play-ai-full-match",
+      "seed": 20261222,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 360,
+      "timeSpeed": 15,
+      "minimumShots": 1,
+      "minimumTacticalRoleChanges": 1,
+      "minimumPressAssignments": 1,
+      "minimumCoverAssignments": 1,
+      "minimumPasses": 20,
+      "minimumTackles": 1,
+      "minimumSupportRunPlayers": 2,
+      "minimumPressingPlayers": 2,
+      "minimumSuccessfulReceives": 1,
+      "minimumReceiveQuality": 0.1,
+      "requiredAnyEventKinds": [
+        "Save",
+        "Goal"
+      ],
+      "requiredEventSequence": [
+        "Pass",
+        "Tackle",
+        "Pass",
+        "Shot",
+        "Save|Goal"
+      ]
+    },
+    {
+      "name": "matchcore-offside-pass-whistle",
+      "seed": 20261223,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 4,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "offside-pass"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true,
+          "moveX": 1,
+          "moveY": 0
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass",
+        "Offside"
+      ]
+    },
+    {
+      "name": "matchcore-shot-save-or-goal",
+      "seed": 20261224,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "shot-on-target"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot"
+      ],
+      "requiredAnyEventKinds": [
+        "Save",
+        "Goal"
+      ],
+      "minimumShots": 1
+    },
+    {
+      "name": "matchcore-empty-goal-score",
+      "seed": 20261225,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "empty-goal-shot"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot",
+        "Goal"
+      ],
+      "minimumShots": 1,
+      "minimumGoals": 1
+    },
+    {
+      "name": "matchcore-slide-tackle-duel",
+      "seed": 20261226,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "defending",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "player": 0,
+          "slide": true
+        }
+      ],
+      "requiredAnyEventKinds": [
+        "Tackle",
+        "Foul"
+      ]
+    },
+    {
+      "name": "matchcore-throw-in-restart",
+      "seed": 20261227,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "ThrowIn",
+        "controlledPlayer": 1
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-corner-restart",
+      "seed": 20261228,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "Corner",
+        "controlledPlayer": 1
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "lob": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-goal-kick-restart",
+      "seed": 20261229,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "GoalKick",
+        "controlledPlayer": 0
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "lob": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1
+    },
+    {
+      "name": "matchcore-penalty-restart-shot",
+      "seed": 20261230,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "restart",
+        "phase": "Penalty",
+        "controlledPlayer": 9
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot"
+      ],
+      "minimumShots": 1
+    },
+    {
+      "name": "matchcore-keeper-distribution-receive",
+      "seed": 20261232,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 8,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "keeper-distribution"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "pass": true
+        }
+      ],
+      "requiredEventKinds": [
+        "Pass"
+      ],
+      "minimumPasses": 1,
+      "minimumSuccessfulReceives": 1,
+      "minimumReceiveQuality": 0.1,
+      "description": "Goalkeeper restarts play with a distribution that the intended outfield receiver controls."
+    },
+    {
+      "name": "matchcore-keeper-save",
+      "seed": 20261231,
+      "teamSize": 11,
+      "expectedPlayers": 22,
+      "durationSeconds": 3,
+      "timeSpeed": 15,
+      "setup": {
+        "kind": "shot-on-target"
+      },
+      "actions": [
+        {
+          "startTick": 1,
+          "endTick": 2,
+          "shoot": true,
+          "charge": 0.8
+        }
+      ],
+      "requiredEventKinds": [
+        "Shot",
+        "Save"
+      ],
+      "minimumShots": 1
+    }
+  ]
+}
