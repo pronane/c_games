@@ -23,7 +23,9 @@ import unittest
 def find_root(start):
     probe = start
     while probe != os.path.dirname(probe):
-        if os.path.isdir(os.path.join(probe, ".git")):
+        # .git is a directory in a normal checkout and a file in a linked
+        # worktree — accept both so worktree runs resolve their own root.
+        if os.path.exists(os.path.join(probe, ".git")):
             return probe
         probe = os.path.dirname(probe)
     raise RuntimeError("not inside a git checkout")
@@ -55,6 +57,7 @@ def build_trace(out_dir):
     sources = [
         TRACE_SRC,
         os.path.join(ROOT, "Gaelic_Football_3d", "src", "game.c"),
+        os.path.join(ROOT, "Gaelic_Football_3d", "src", "ai_adapter.c"),
         os.path.join(ROOT, "shared", "gaa", "gaa_common.c"),
         os.path.join(ROOT, "shared", "gaa", "gaa_kernel.c"),
         os.path.join(ROOT, "shared", "gaa", "gaa_match_settings.c"),
@@ -63,6 +66,8 @@ def build_trace(out_dir):
         os.path.join(ROOT, "shared", "sports_core", "sports_sim_adapter.c"),
         os.path.join(ROOT, "shared", "sports_core", "ball_physics.c"),
         os.path.join(ROOT, "shared", "sports_core", "contest_impulse.c"),
+        os.path.join(ROOT, "shared", "sports_core", "ai_intent.c"),
+        os.path.join(ROOT, "shared", "sports_core", "ai_intent_ml.c"),
     ]
     command = [os.environ.get("CC", "cc"), "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
                "-I" + os.path.join(ROOT, "Gaelic_Football_3d", "src"),

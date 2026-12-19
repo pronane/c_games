@@ -1,0 +1,18 @@
+{
+  "model": "shared/sports_core/models/tactical_v1.aai",
+  "model_sha256": "5cc19c172d7dfcea3a396adc73401b8f870bdd880dd9d3cd568e04f7b849667e",
+  "weights_sha256": "b246f21196c4fde2d57af3fc2974ce8e101a705881cb8287273f65c418dc308a",
+  "trainer": "sprite_forge/tools/train_tactical_ai.py",
+  "seed": 20261129,
+  "states": 40000,
+  "held_out": 8000,
+  "epochs": 240,
+  "architecture": "12-16-7 ReLU6, Q15/Q30 int quantisation",
+  "training_data": "synthetic seeded player states labelled by shared/sports_core/ai_intent.c",
+  "training_licence": "CLEARED: synthetic data; rule labels from our own scorer; no proprietary/reference footage",
+  "float_held_out_mse": 0.001759231411315423,
+  "float_winner_agreement": 0.826125,
+  "quantised_winner_agreement": 0.82625,
+  "quantised_utility_mae": 0.031655097642399904,
+  "claims": "Equivalence baseline only: reproduces the rule scorer's utilities. No tactical quality claim is made; outcome-trained successors need measured match-metrics A/B evidence first (AI_INTENT_ML.md)."
+}

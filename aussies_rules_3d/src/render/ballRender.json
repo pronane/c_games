@@ -1,5 +1,6 @@
 {
-  "_comment": "How the drawn Sherrin is sized and coloured. Kept in data because the asset contract (shared/sports_capture/ball_assets.py) measures the shipped GLB against the simulated oval using exactly these numbers: if the scale changes here, the contract re-checks the ball at the new size instead of silently drifting away from the 280 mm profile.",
-  "scale": 0.19,
-  "leatherColor": "#f1ce32"
+  "_comment": "How the drawn Sherrin is sized and coloured. The GLB from tools/build_sherrin.py is already the 280 x 175 mm profile, so scale is 1 and the asset contract measures that size directly. leatherColor is the daytime red match ball. nightLeatherColor is the yellow high-vis Sherrin, applied only at dusk (the night preset). Both live here so the contract and the renderer cannot drift.",
+  "scale": 1,
+  "leatherColor": "#A32018",
+  "nightLeatherColor": "#F1CE32"
 }

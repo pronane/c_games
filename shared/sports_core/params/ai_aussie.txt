@@ -1,0 +1,14 @@
+# Aussie Rules AI intent pack (#782) — 18-a-side, corridor press
+# 18 per team + bench, larger contest pack, more outlet/wing play.
+# Wider, deeper formation (42 m wide, 80 m deep) with long wing leads.
+
+contestRadiusM = 7.0
+contestQuota = 3
+spaceWeight = 0.35
+pressureWeight = 0.30
+roleWeight = 0.25
+fatigueWeight = 0.10
+formationWidthM = 42.0
+formationDepthM = 80.0
+leadDistanceM = 12.0
+outletLateralM = 14.0

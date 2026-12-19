@@ -31,6 +31,39 @@ const OVAL_ROLL_RATE = rollingTumbleRate(AUSSIE_OVAL_BALL_PARAMS.radius);
 /** The drawn ball's short axis, metres: 175 mm across, from the same profile. */
 const OVAL_MINOR_DIAMETER = AUSSIE_OVAL_BALL_PARAMS.radius * 2;
 const LOCATOR_THRESHOLD_PX = 5.5;
+/** Nose up from horizontal when the ball is cradled for a handball. */
+export const HELD_NOSE_UP = 0.28;
+
+/**
+ * Daytime red, or the yellow night ball when the match is at dusk.
+ * Dusk is the night preset this game has; there is no separate floodlit mode.
+ */
+export function leatherHexForTime(timeOfDay: string | null | undefined): string {
+  return timeOfDay === 'dusk' ? BALL_RENDER.nightLeatherColor : BALL_RENDER.leatherColor;
+}
+
+/**
+ * Quaternion that maps model +X (long axis) onto `longAxis` and model +Y
+ * (laces) as close as possible to `laceHint`. The shipped mesh laces are +Y,
+ * not +Z: tumble is a rotation around Z, so +Y is the direction that comes
+ * over the top.
+ */
+export function alignModelAxes(longAxis: THREE.Vector3, laceHint: THREE.Vector3): THREE.Quaternion {
+  const x = longAxis.clone().normalize();
+  const y = laceHint.clone().addScaledVector(x, -laceHint.dot(x));
+  if (y.lengthSq() < 1e-8) y.set(0, 0, 1);
+  y.normalize();
+  const z = new THREE.Vector3().crossVectors(x, y).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+
+/** Handball cradle: long axis along the facing, a little nose-up, laces on top. */
+export function heldCradleQuaternion(facing: number): THREE.Quaternion {
+  const nose = Math.cos(HELD_NOSE_UP);
+  const lift = Math.sin(HELD_NOSE_UP);
+  const long = new THREE.Vector3(Math.cos(facing) * nose, lift, Math.sin(facing) * nose);
+  return alignModelAxes(long, _axisY);
+}
 const _axisY = new THREE.Vector3(0, 1, 0);
 const _axisZ = new THREE.Vector3(0, 0, 1);
 const _axisX = new THREE.Vector3(1, 0, 0);
@@ -89,8 +122,10 @@ export class BallReadability {
   private heading = 0;
   private tumbleAngle = 0;
   private spiralAngle = 0;
+  private readonly ballRoot: THREE.Object3D;
 
-  constructor(scene: THREE.Scene, ball: THREE.Group) {
+  constructor(scene: THREE.Scene, ball: THREE.Group, timeOfDay: string | null = 'midday') {
+    this.ballRoot = ball;
     // Thin hollow reticle shown only when the ball shrinks below readable pixel size.
     let map: THREE.CanvasTexture | null = null;
     if (typeof document !== 'undefined') {
@@ -118,16 +153,21 @@ export class BallReadability {
     );
     this.locator.renderOrder = 50;
     scene.add(this.locator);
-    ball.traverse((node) => {
+    this.applyLeather(leatherHexForTime(timeOfDay));
+  }
+
+  /** Repaint the leather. Seams and laces stay the colours authored on the mesh. */
+  setTimeOfDay(timeOfDay: string | null): void {
+    this.applyLeather(leatherHexForTime(timeOfDay));
+  }
+
+  private applyLeather(hex: string): void {
+    this.ballRoot.traverse((node) => {
       if (node instanceof THREE.Mesh) {
         const materials = Array.isArray(node.material) ? node.material : [node.material];
         for (const mat of materials) {
           if (mat.name === 'leather' && 'color' in mat) {
-            // The authored leather is a red Sherrin; the shipped game paints it
-            // yellow so it reads against grass at broadcast distance. The colour
-            // lives in ballRender.json with the render scale, so the asset
-            // contract can check the bands still read against it.
-            (mat as THREE.MeshStandardMaterial).color.set(BALL_RENDER.leatherColor);
+            (mat as THREE.MeshStandardMaterial).color.set(hex);
           }
         }
       }
@@ -135,7 +175,7 @@ export class BallReadability {
   }
 
   /**
-   * Align the oval Sherrin mesh (`+X` long axis, `+Z` laces in `ball.glb`) to
+   * Align the oval Sherrin mesh (`+X` long axis, `+Y` laces in `ball.glb`) to
    * flight direction, drop-punt backspin, ground roll, or carrier hand cradle.
    */
   updateTransform(
@@ -164,11 +204,9 @@ export class BallReadability {
         ballMesh.position.set(fallbackX, fallbackY, fallbackZ);
       }
       this.heading = holder.facing;
-      this.tumbleAngle = 1.12;
+      this.tumbleAngle = HELD_NOSE_UP;
       this.spiralAngle = 0;
-      _qYaw.setFromAxisAngle(_axisY, -this.heading);
-      _qSpinZ.setFromAxisAngle(_axisZ, this.tumbleAngle);
-      ballMesh.quaternion.copy(_qYaw).multiply(_qSpinZ);
+      ballMesh.quaternion.copy(heldCradleQuaternion(holder.facing));
       return;
     }
 

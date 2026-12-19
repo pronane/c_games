@@ -1,0 +1,11 @@
+{
+  "sport": "hurling",
+  "seed_base": 3822,
+  "matches": 4,
+  "ticks_per_match": 3600,
+  "modes": {
+    "rule": {"poss": [1597, 1633], "goals": [0, 1], "points": [2, 1], "tackles": [0, 1], "turnovers_won": [0, 1]},
+    "learned": {"poss": [1238, 1233], "goals": [0, 1], "points": [0, 0], "tackles": [0, 4], "turnovers_won": [3, 1]},
+    "hybrid": {"poss": [1314, 1230], "goals": [0, 0], "points": [1, 0], "tackles": [0, 3], "turnovers_won": [2, 1]}
+  }
+}

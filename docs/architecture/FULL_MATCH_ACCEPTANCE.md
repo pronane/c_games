@@ -16,6 +16,7 @@ This executes:
 1. **Gaelic Football 3D (`Gaelic_Football_3d`)**: `docs/architecture/baselines/gaelic_trace.sh` (10-run SHA-256 repeatability across `kickout`, `open-play`, `high-field`, `tackle`, `goal`).
 2. **Aussie Rules 3D (`aussies_rules_3d`)**: Vitest deterministic baseline & spacing telemetry (`tests/deterministicBaseline.spec.ts`, `tests/teamSpacing.spec.ts`, `tests/ballFidelity.spec.ts`, `tests/locomotionDirection.spec.ts`).
 3. **Budget & contract gate**: `python3 shared/arena_motion/budget_audit.py --json`.
+4. **Headless AME parity (#777, #698 req 7)**: `python3 shared/arena_motion/tests/test_parity_vectors.py` + `python3 shared/arena_motion/tests/test_python_parity.py` (C↔Python same feature vector/selected pose; fails closed).
 
 For continuous visual captures in CI (software WebGL / Xvfb proxy):
 - **Aussie Rules 3D**: `.github/workflows/aussies-rules-motion-ab.yml` (`tools/ci_capture.cjs` + `tools/capture_review.mjs`) and `.github/workflows/aussies-rules-pressure-baseline.yml` (`tools/pressure_review.mjs`).

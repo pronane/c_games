@@ -4,6 +4,7 @@ Moves the project owner holds the rights to: Meshy Text to Motion clips made on 
 Licensed `LicenseRef-Owned-Meshy`, redistributable with this project; not CC0. The CC0 starter is `../motion_library/`.
 
 * `mz_<pack>_<move>.json`: the clip on the shared skeleton (the record keeps the prompt).
+* `prompts_manifest.json`: the first-class prompt + provenance record for every clip here (generator, prompt text, prompt file, licence) — audited by `tools/check_library_provenance.py`.
 * `src/meshy/<pack>/<move>.bvh` + `.task.json`: the file Meshy returned, for `forge.py meshy import --pack <pack>`.
 
 Made with `forge.py meshy motion --pack gaelic` from the prompts in `../game_packs/meshy/`.

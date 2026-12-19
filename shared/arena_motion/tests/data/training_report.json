@@ -1,0 +1,266 @@
+{
+ "clips": 105,
+ "created_utc": "2026-12-16T08:52:03Z",
+ "held_out_clips": [
+  "gaelic_player:drop_kick",
+  "gaelic_player:catch",
+  "gaelic_player:keeper_ready",
+  "gaelic_player:run_ball",
+  "gaelic_player:hook",
+  "gaelic_player:knocked_down",
+  "gaelic_player:mz_bounce_solo",
+  "gaelic_player:mz_celebrate_goal",
+  "gaelic_player:mz_dummy_hand_pass",
+  "gaelic_player:mz_fisted_clearance",
+  "gaelic_player:mz_gk_catch_high",
+  "gaelic_player:mz_ground_kick",
+  "gaelic_player:mz_hold",
+  "gaelic_player:mz_kick_from_hand_long",
+  "gaelic_player:mz_low_kick_pass",
+  "gaelic_player:mz_pick_up_ground",
+  "gaelic_player:mz_sideline_kick",
+  "gaelic_player:mz_stumble",
+  "hurler_home:puckout",
+  "hurler_home:block_hook",
+  "hurler_home:hit_react"
+ ],
+ "history": [
+  {
+   "active_frac": 0.0174,
+   "epoch": 0,
+   "loss": 377.496419
+  },
+  {
+   "active_frac": 0.0118,
+   "epoch": 1,
+   "loss": 98.21671
+  },
+  {
+   "active_frac": 0.0071,
+   "epoch": 2,
+   "loss": 26.949533
+  },
+  {
+   "active_frac": 0.0028,
+   "epoch": 3,
+   "loss": 15.946559
+  },
+  {
+   "active_frac": 0.0033,
+   "epoch": 4,
+   "loss": 11.555344
+  },
+  {
+   "active_frac": 0.0038,
+   "epoch": 5,
+   "loss": 14.207568
+  },
+  {
+   "active_frac": 0.0019,
+   "epoch": 6,
+   "loss": 7.038896
+  },
+  {
+   "active_frac": 0.0014,
+   "epoch": 7,
+   "loss": 3.729926
+  },
+  {
+   "active_frac": 0.0005,
+   "epoch": 8,
+   "loss": 1.852321
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 9,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 10,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 11,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 12,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 13,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 14,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 15,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 16,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 17,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 18,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 19,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 20,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 21,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 22,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 23,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 24,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 25,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 26,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 27,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 28,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 29,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 30,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 31,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 32,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 33,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 34,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 35,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 36,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 37,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 38,
+   "loss": 0.0
+  },
+  {
+   "active_frac": 0.0,
+   "epoch": 39,
+   "loss": 0.0
+  }
+ ],
+ "licence": "CLEARED: shipped sprite_forge-generated clips; provenance in shared/arena_motion/runtime_inventory.json",
+ "model": "shared/arena_motion/models/gait_v1.amlm",
+ "model_sha256": "ba76fb7298ca7089321df0885766847404e2e3c435f33c2283b1e37144024a14",
+ "negatives_per_query": 32,
+ "quant_m": [
+  16384.0,
+  16384.0,
+  5655.578,
+  3233.686,
+  16384.0,
+  16384.0,
+  4821.93,
+  3704.257,
+  16384.0,
+  16384.0,
+  291.106,
+  16384.0,
+  16384.0,
+  16384.0,
+  16384.0,
+  16384.0,
+  16384.0,
+  16384.0,
+  12419.803,
+  15964.477,
+  10348.82,
+  16384.0,
+  15770.329,
+  16384.0
+ ],
+ "queries": 545,
+ "rows_bank": 2718,
+ "rows_full_hz": 5389,
+ "scenarios": "shared/arena_motion/tests/data/mm_scenarios.amsc",
+ "seconds": 8.4,
+ "trainer": "sprite_forge train_learned_match.py v1 (seed 20261129)",
+ "training_data": "gaelic_player.glb sha256:807fe22e37ab24e5; hurler_home.glb sha256:8688ffd0ec6eced1 (shipped Sprite Forge clips, 5389 rows)"
+}

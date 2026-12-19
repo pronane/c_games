@@ -158,6 +158,48 @@ Launch options:
 - Use it to practise solo, bounce, hand pass, kick, shot and power kick, and to check the
   controller.
 
+## Match settings: difficulty tiers & assist profiles (#825)
+
+The pre-match **MATCH SETTINGS** screen (main menu -> MATCH SETTINGS) is fully
+operable with keyboard **or the EasySMX pad alone**: D-pad / left stick moves
+the rows, Left/Right changes values, A / Enter / B / Esc backs out. The values
+echo on the pause screen and in the full-time match summary, and they are saved
+with the season file. Match length, wind on/off, referee strictness and the
+camera preset live on the same screen.
+
+### Difficulty tiers
+
+The tier scales **CPU decisions only** - reaction time, tackle commit delay,
+pass/shot error, pressing budget and stamina drain. Rules and physics never
+change: `check_no_rule_leakage.py` fails if a difficulty identifier reaches a
+rules or physics source, and the scripted-flight fixture in
+`tests/difficulty_tier_tests.c` hashes identically across tiers with the CPU
+deciding nothing.
+
+| tier | what it does |
+|---|---|
+| `rookie` | CPU reacts ~35% later, commits tackles ~40% slower, makes ~50% more pass/shot error, presses on a ~55% budget, tires ~15% sooner |
+| `club` | middle ground: ~15% later reactions, ~20% slower commits, ~25% more error, ~80% pressing, ~5% sooner tiring |
+| `afl` | the identity multiplier - exactly today's behaviour. The default tier is never tuned |
+
+Measured margin (`make difficulty-tests`, 100 seeded CPU-vs-CPU matches per
+pair, seeds alternating home/away): the harder tier wins at least 55 of 100 and
+outscores on average - recent runs landed at 96/94/68 of 100, with scorelines
+and foul counts printed per pair.
+
+### Assist profiles
+
+Player aids only - the CPU, the rules and the physics are unaffected.
+
+| profile | solo-rhythm helper (T) | assisted-pass re-aim | support runs + goal-side marking | aim cone + landing rings |
+|---|---|---|---|---|
+| **Arcade** | on | Assisted | on | on |
+| **Standard** (default = today) | off | Assisted | on | on |
+| **Simulation** | off | Manual | off | off |
+
+The F5 pass-assist quick toggle still works mid-match and refines the
+profile's choice.
+
 ## Graphics quality and performance (F2 / F3 / F4)
 - **F2**, or the menu, cycles the graphics quality. The setting is saved in `settings.txt`.
   - **Low** (default): blob shadows, no shadow-map sampling, no MSAA.
@@ -239,6 +281,58 @@ alongside the pad.
 | U | cycle the kick-out press (drop / zonal / press) |
 | 7 / 8 / 9 | during your kick-out: short / long / wing |
 | P | pause. F1: controller test / controls. F2 graphics quality. F3 FPS / profiler. F4 GPU/CPU skinning. Enter: new match after full time |
+
+## Controller calibration, remapping and haptics (#826)
+
+Everything below lives in **MATCH SETTINGS** (menu) and works with the pad alone
+(D-pad + A/B). Settings are saved **per pad GUID** to `pad_settings.txt` (next to
+the save file), so each controller keeps its own profile across restarts.
+
+- **Rumble** (off switch) and **Rumble intensity** (master slider 0-100%): the
+  master slider scales every event. **TEST RUMBLE** fires the goal event from
+  the page so you can verify the pad before playing. The event table is data
+  (kick strike scaled by power, mistimed jump / spilled catch, shoulder contact
+  and tackles, being tackled, goal / point, referee whistle, low stamina) — the
+  backend uses raylib `SetGamepadVibration` where supported and is a silent
+  no-op otherwise. Unsupported capabilities degrade silently; nothing errors.
+- **PAD CALIBRATION**: per-stick deadzone / outer-ring and trigger threshold,
+  with a live raw -> processed test readout (move the sticks and triggers to
+  see both values). EasySMX X-mode (triggers on axes 4/5) and D-mode (10/9)
+  are covered by unit-test fixtures in `shared/gaa/tests/pad_common_tests.c`.
+- **BUTTON REMAP**: any action to any button. Choosing an input that is already
+  bound **swaps** the two actions, so conflicts cannot strand an input. **RESET
+  TO DEFAULTS** restores the shipped layout (L3 movement, camera on the right
+  stick and shoulders).
+
+Known limitation: the analog sticks stay movement / camera and cannot be
+remapped (documented in the issue). Latency is unchanged: input is polled and
+consumed in the same frame (bench numbers in the #826 PRs).
+
+## Frame-time governor and bench reports (#828)
+
+The games keep a **30 fps floor**: a presentation-only governor watches frame
+times (120-frame p95 + EMA) and steps a quality ladder down when p95 exceeds
+33.3 ms and back up when it drops below 22 ms, with at least 10 s between any
+two changes. The ladder degrades in order: shadow resolution -> blob/planar
+shadows -> crowd and LOD distances -> character skin mode (probed for 90
+frames, keeping whichever measured faster) -> post-processing off -> render
+scale. It never touches the sim (proven by the sim-hash guard test: governor
+on == off).
+
+- Active in interactive play. **Off switch**: `--gov-off`. **Manual override**:
+  `--gov-pin N` (pin a ladder step) or the F2 quality cycle (a manually chosen
+  tier disables the governor). Screenshot and `--bench` runs keep fixed
+  quality for determinism unless `--gov-on` forces the governor.
+- Every change is logged (`GOVERNOR: step ...` in the log).
+- `--bench-report` (optionally with `--bench N`) prints a per-stage
+  p50/p95/max table (frame, update, skin, world, hud, swap) plus a
+  CI-parsable `BENCH_REPORT` line with the device, GL driver string, raylib
+  version, resolution, tier, skin mode and governor state. Numbers quoted
+  anywhere must cite device + command + commit; software-GL (SwiftShader)
+  numbers are labelled as such and never presented as device numbers.
+
+The delivery route to the NVIDIA Shield and the render budget table live in
+`docs/architecture/decisions/SHIELD_DELIVERY.md`.
 
 ## Cards and discipline (shown by the referee)
 * **Yellow**: a caution. A **second yellow = red**, and the player is sent off.

@@ -24,6 +24,14 @@ its first client, through a small adapter that preserves its existing gait match
 - `am_action_time` maps an authoritative action clock to clip time while keeping
   the requested contact deadline. It has no gameplay side effects; a game must
   still own release, interruption, limb/ball alignment and timing policy.
+- `am_search_contact_deadline` (#692) is the event-synced release query: given
+  pose features, a desired contact deadline and a rate scale, it returns the
+  lowest-cost viable entry pose, its expected contact time and the playback
+  rate that meets the deadline (rows declaring no contact are never viable).
+  A clean `-1` result means callers fall back to `am_search` and keep the
+  simulation-authoritative release; the Python reference binding exposes it as
+  `Database.select_contact`, and `tests/test_contact_deadline_contract.py`
+  checks it against an independent Python implementation.
 
 `AMDatabase` owns a bounded array and is relatively large; allocate it statically
 or on the heap. The caller owns all state; concurrent reads of a finalized,
@@ -202,7 +210,17 @@ threshold relaxation, fabricated observations or production fallback changes.
 ## Python ctypes reference (#777)
 
 `bindings/python/arena_motion.py` builds and calls the C implementation, not a
-Python reimplementation. On Linux with a C99 compiler, run:
+Python reimplementation. For the full cross-language guide — ABI surface,
+ownership and lifetime rules, the checklist for adding a binding, and how to
+run the shared parity vectors — see `BINDING.md`. The minimal runnable example
+(load a database, build a query, select a pose entry, read contact timing) is
+`examples/ame_quickstart.py`:
+
+```sh
+python3 shared/arena_motion/examples/ame_quickstart.py
+```
+
+On Linux with a C99 compiler, run:
 
 ```sh
 python3 shared/arena_motion/tests/test_python_parity.py

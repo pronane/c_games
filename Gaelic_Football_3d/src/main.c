@@ -18,8 +18,11 @@
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
+#include "ai_adapter.h"
+#include "../../shared/sports_core/ai_acceptance.h"
 #include "release_visual.h"
 #include "contact_ik.h"
+#include "grip_contact.h"
 #include "capture_harness.h"
 #include "meshy_clips.h"
 #include "gaelic_motion_traj.h"
@@ -27,6 +30,9 @@
 #include "netplay.h"
 #include "gaa_netplay.h"
 #include "gaa_season.h"
+#include "frame_governor.h"   /* #828 frame-time governor (presentation only) */
+#include "motion_sidecar.h"
+#include "ball_presentation.h"  /* #694 ball readability: presentation scale from camera geometry */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -123,6 +129,16 @@ static const int motionActions[] = {
     GAME_ACT_KICK, GAME_ACT_FREE_KICK, GAME_ACT_KICKOUT, GAME_ACT_GROUND_KICK
 };
 static int motionMatching = 1, trajectoryMatch = 1, motionReady = 0;
+/* #831 shared learned matcher (default database = legacy behaviour). */
+static ALMModel matchModel;
+static int matchModelLoaded = 0;
+static AMMatchMode matchMode = AM_MATCH_DATABASE;
+static const char *matchModelPath = NULL;
+/* #831 shared learned tactical scorer (default rule = legacy behaviour). */
+static AiMlModel aiModel;
+static int aiModelLoaded = 0;
+static AiMlMode aiMode = AI_ML_MODE_RULE;
+static const char *aiModelPath = NULL;
 static int reverseJog = 0;
 static int jogArmAssist = 0;    /* experimental opt-in, never simulation authority */
 static int jogHandRelax = 0;
@@ -222,6 +238,9 @@ static const CountyColors COUNTY_COLORS[GAME_TEAM_COUNT] = {
 };
 static int homeCounty = 0, awayCounty = 1;
 static int passAssistMode = 0;   /* 0 = Assisted, 1 = Semi, 2 = Manual */
+/* #825 the per-match settings the pre-match screen edits; applied at newMatch
+ * and echoed on the pause screen and in match summaries. */
+static GaaMatchSettings matchSettings;
 static float simAccum = 0.0f;
 static float halfTimeBanner = 0.0f;
 static int local2P = 0;
@@ -350,6 +369,36 @@ static int skinnedThisFrame = 0;
 static Camera3D cam;
 
 static Vector3 W(float x, float y, float z) { return (Vector3){ x - HL, y, z - HW }; }
+
+/* ---- #828 frame-time governor (presentation only; never touches the sim) -- */
+static FrameGovernor fgov;
+static GaaRenderConfig govBaseCfg;      /* tier config before the ladder overlay */
+static int govForce = 0;                /* --gov-on: run even in bench/shots */
+static int govOff = 0;                  /* --gov-off */
+static int govPin = -1;                 /* --gov-pin N */
+static float skinMs[2] = { 0, 0 };      /* skin EMA ms: [0]=GPU [1]=CPU */
+static int skinProbe = 0;               /* probe frames remaining */
+static int skinProbed = 0;
+static int skinBeforeProbe = 1;
+
+/* ---- #828 --bench-report: per-stage p50/p95/max + CI-parsable line -------- */
+static int benchReport = 0;
+#define BENCH_RPT_CAP 65536
+static float brFrame[BENCH_RPT_CAP], brUpdate[BENCH_RPT_CAP], brSkin[BENCH_RPT_CAP],
+             brWorld[BENCH_RPT_CAP], brHud[BENCH_RPT_CAP], brSwap[BENCH_RPT_CAP];
+static int brN = 0, brStride = 1, brSkip = 0;
+
+static int brCmp(const void *a, const void *b)
+{
+    float x = *(const float *)a, y = *(const float *)b;
+    return (x > y) - (x < y);
+}
+static float brPct(float *sorted, int n, float q)
+{
+    if (n <= 0) return 0.0f;
+    int idx = (int)((float)(n - 1) * q + 0.5f);
+    return sorted[idx];
+}
 
 #include "stadium.c"
 #include "sfx.c"
@@ -629,6 +678,63 @@ static void buildMotionDatabase(const char *cachePath)
         }
     }
     motionReady = mm_finalize(&motionDb);
+    /* #831: shared learned matcher. Default DATABASE keeps legacy behaviour;
+     * learned/hybrid load the model and fall back to database if absent. */
+    {
+        const char *mp = matchModelPath ? matchModelPath : "../shared/arena_motion/models/gait_v1.amlm";
+        static const char *const modeNames[3] = { "database", "learned", "hybrid" };
+        if (matchMode != AM_MATCH_DATABASE) {
+            matchModelLoaded = am_match_load(mp, &matchModel);
+            if (!matchModelLoaded)
+                TraceLog(LOG_WARNING, "GAME: match model missing/refused (%s); %s matching falls back to database",
+                         mp, modeNames[matchMode]);
+        }
+        mm_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+        ga_action_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+        if (matchMode != AM_MATCH_DATABASE)
+            TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
+                     matchModelLoaded ? "" : " (database fallback)");
+    }
+    /* #831: shared learned tactical scorer. Default RULE keeps legacy
+     * behaviour; learned/hybrid use the gate-accepted model (models/acceptance.json,
+     * owner decision on the 16-seed-family evidence) and fall back to rule when
+     * the sport has no accepted model or the mode is not accepted. An explicit
+     * --ai-model path overrides the registry (runtime switch). */
+    {
+        static const char *const aiModeNames[3] = { "rule", "learned", "hybrid" };
+        const char *dec = NULL;
+        const char *ap = aiModelPath;
+        ai_acceptance_load("../shared/sports_core/models/acceptance.json");
+        dec = ai_acceptance_decision("gaelic");
+        if (!ap) {
+            const char *acc = ai_acceptance_model("gaelic");
+            if (acc) {
+                static char accPath[256];
+                snprintf(accPath, sizeof accPath, "../shared/sports_core/models/%s", acc);
+                ap = accPath;
+            }
+        }
+        if (aiMode != AI_ML_MODE_RULE && !aiModelPath && !ai_acceptance_mode_ok("gaelic", aiMode)) {
+            TraceLog(LOG_WARNING, "GAME: tactical AI mode %s not accepted for gaelic after gate review (%s); staying on rule",
+                     aiModeNames[aiMode], dec ? dec : "no decision");
+            aiMode = AI_ML_MODE_RULE;
+        }
+        if (aiMode != AI_ML_MODE_RULE) {
+            if (!ap) {
+                TraceLog(LOG_WARNING, "GAME: no accepted tactical model for gaelic (%s); staying on rule",
+                         dec ? dec : "no decision");
+            } else {
+                aiModelLoaded = ai_ml_load(ap, &aiModel);
+                if (!aiModelLoaded)
+                    TraceLog(LOG_WARNING, "GAME: AI model missing/refused (%s); %s tactical AI falls back to rule",
+                             ap, aiModeNames[aiMode]);
+            }
+        }
+        ga_ai_matcher(aiModelLoaded ? &aiModel : NULL, aiMode);
+        if (aiMode != AI_ML_MODE_RULE)
+            TraceLog(LOG_INFO, "GAME: tactical AI mode %s%s (model %s)", aiModeNames[aiMode],
+                     aiModelLoaded ? "" : " (rule fallback)", ap ? ap : "none accepted");
+    }
     if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, authored_traj=%d, trajectory=%s)",
                               motionDb.count, authoredTrajRows, trajectoryMatch ? "on" : "off");
 }
@@ -768,9 +874,13 @@ static void matchAction(AnimState *s, const GamePlayer *p, int carrying, int *cl
 
 /* Keep low-speed jogging close to the captured pose, allowing extra stride
  * only as speed rises. Gameplay movement is not modified. */
+static float msStrideScaleMax = GA_LEG_MAX_STRIDE_SCALE, msStrideSpeedMin = 1.0f, msStrideSpeedRef = 6.0f;
 static float strideLimit(float speed)
 {
-    return 1.0f + (GA_LEG_MAX_STRIDE_SCALE - 1.0f) * Clamp((speed - 1.0f) / 6.0f, 0.0f, 1.0f);
+    /* Curve parameters come from the #829 motion sidecar when present; the
+     * compiled-in values are today's GA_LEG_MAX_STRIDE_SCALE fallback. */
+    return 1.0f + (msStrideScaleMax - 1.0f) *
+           Clamp((speed - msStrideSpeedMin) / msStrideSpeedRef, 0.0f, 1.0f);
 }
 
 /* Shared cadence for the active locomotion clip and the outgoing clip during
@@ -1195,6 +1305,9 @@ static void orientHand(Transform *pose, int hand, float side, Vector3 wrist,
  * gaelic-fit writes clearance_m so the fingertip mesh, which sticks past the
  * last finger bone, still clears a 0.11 m ball. No file: this stays 0.012. */
 static float ballClear = 0.012f;
+/* Finger bases for wrapHand: sidecar named map when loaded (#829), else the
+ * shipped skin order (index, middle, ring, pinky, thumb; chains +10 / +20). */
+static int msFingerBase[2][5] = { { 22, 23, 25, 24, 26 }, { 27, 28, 30, 29, 31 } };
 static void loadGrip(const char *glb)
 {
     char path[512];
@@ -1207,6 +1320,52 @@ static void loadGrip(const char *glb)
     if (fscanf(f, "clearance_m %f", &c) == 1 && c >= 0.012f && c <= 0.06f) ballClear = c;
     fclose(f);
     TraceLog(LOG_INFO, "GAME: ball clearance %.3f m (%s)", ballClear, path);
+}
+
+/* #829: load <model>.motion.json when present and adopt its data: stride curve,
+ * finger bases and the ACTION_CLIPS rows (a sibling .grip still overrides the
+ * ball clearance afterwards). For the shipped sidecar every value equals the
+ * compiled-in constants (tests/motion_sidecar_tests.c), so behaviour is
+ * identical; the C tables remain the fallback for models without one. */
+static MotionSidecar gMotionSidecar;
+static int hasMotionSidecar = 0;
+static void loadMotionSidecar(const char *glb)
+{
+    static const char *actNames[GAME_ACT_COUNT] = {
+        NULL, "kick", "free_kick", "kickout", "ground_kick", "handpass", "solo",
+        "bounce", "pickup", "tackle", "dive", "catch", "hook", "head_hit", "trip", "fall"
+    };
+    char path[512];
+    const char *dot = strrchr(glb, '.');
+    size_t n = dot ? (size_t)(dot - glb) : strlen(glb);
+    if (n == 0 || n >= sizeof path - 32) return;
+    memcpy(path, glb, n);
+    path[n] = 0;
+    strcat(path, ".motion.json");
+    if (!motion_sidecar_load(path, &gMotionSidecar) ||
+        strcmp(gMotionSidecar.sport, "gaelic") != 0 ||
+        !motion_sidecar_source_matches(&gMotionSidecar, glb)) return;
+    hasMotionSidecar = 1;
+    msStrideScaleMax = gMotionSidecar.stride_scale_max;
+    msStrideSpeedMin = gMotionSidecar.stride_speed_min;
+    msStrideSpeedRef = gMotionSidecar.stride_speed_ref;
+    for (int h = 0; h < 2; h++)
+        for (int g = 0; g < 5; g++) msFingerBase[h][g] = gMotionSidecar.fingers[h][g][0];
+    int applied = 0;
+    for (int i = 0; i < gMotionSidecar.n_actions; i++) {
+        int a = -1, c = -1;
+        for (int k = 1; k < GAME_ACT_COUNT; k++)
+            if (actNames[k] && strcmp(gMotionSidecar.action_name[i], actNames[k]) == 0) { a = k; break; }
+        if (a < 0) continue;
+        for (int k = 0; k < C_COUNT; k++)
+            if (strncmp(CLIP_NAMES[k], gMotionSidecar.action_clip[i], sizeof CLIP_NAMES[0]) == 0) { c = k; break; }
+        if (c < 0) continue;
+        ACTION_CLIPS[a] = (ActionClip){ c, gMotionSidecar.action_start[i], gMotionSidecar.action_end[i],
+                                       gMotionSidecar.action_rate[i], gMotionSidecar.action_contact[i] };
+        applied++;
+    }
+    TraceLog(LOG_INFO, "GAME: motion sidecar %s (%d actions, stride %.2f, clearance %.3f)",
+             path, applied, msStrideScaleMax, gMotionSidecar.ball_clearance);
 }
 static Vector3 outsideBall(Vector3 ball, Vector3 p)
 {
@@ -1243,8 +1402,7 @@ static void plantFingerClear(Transform *pose, int b1, int b2, int b3,
 static void wrapHand(Transform *pose, int side, Vector3 ball)
 {
     /* side +1 is the character's left. Knuckles and tips stay outside the leather. */
-    static const int left[5] = { 22, 23, 25, 24, 26 };  /* index, middle, ring, pinky, thumb */
-    static const int right[5] = { 27, 28, 30, 29, 31 };
+    const int *left = msFingerBase[0], *right = msFingerBase[1];
     const int *base = side > 0 ? left : right;
     int i;
     for (i = 0; i < 4; i++) {
@@ -1259,6 +1417,85 @@ static void wrapHand(Transform *pose, int side, Vector3 ball)
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.114f, ball.y + 0.072f, ball.z - 0.015f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.068f, ball.y + 0.108f, ball.z + 0.042f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.028f, ball.y + 0.095f, ball.z + 0.096f }));
+}
+/* Finger joints in the grip solver's layout: 10 chains × base, middle, tip. */
+static int gripCollect(const Transform *pose, float *joints, int maxFingers)
+{
+    int n = 0, h, g, k;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5; g++) {
+            int b = msFingerBase[h][g];
+            if (b < 0 || b + 20 >= MODEL_BONECOUNT(model) || n >= maxFingers) continue;
+            for (k = 0; k < 3; k++) {
+                Vector3 p = pose[b + k * 10].translation;
+                joints[n * 9 + k * 3 + 0] = p.x;
+                joints[n * 9 + k * 3 + 1] = p.y;
+                joints[n * 9 + k * 3 + 2] = p.z;
+            }
+            n++;
+        }
+    }
+    return n;
+}
+static void gripPalmNormal(const Transform *pose, Vector3 ball, float palm[3], float normal[3])
+{
+    Vector3 wl = pose[boneHandL].translation, wr = pose[boneHandR].translation;
+    Vector3 chest = boneSpine >= 0 ? pose[boneSpine].translation : wl;
+    Vector3 n = Vector3Subtract(ball, chest);
+    float len;
+    palm[0] = (wl.x + wr.x) * 0.5f;
+    palm[1] = (wl.y + wr.y) * 0.5f;
+    palm[2] = (wl.z + wr.z) * 0.5f;
+    len = Vector3Length(n);
+    if (len < 1e-4f) n = (Vector3){ 0.0f, 0.0f, 1.0f };
+    else n = Vector3Scale(n, 1.0f / len);
+    normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
+}
+/* Open fingers that curl through the leather and, if a joint is still inside,
+ * push the ball out. A cradle that already clears is left where it is. */
+/* Fingertip skin sticks about 3 cm past the last bone on the squad mesh. */
+#define GRIP_SKIN_M 0.030f
+/* Ball only: the pose is already drawn, so the leather moves off the joints. */
+static Vector3 gripSeatBall(const Transform *pose, Vector3 ball)
+{
+    float joints[10 * 9];
+    float b[3], palm[3], normal[3];
+    int n;
+    if (boneHandL < 0 || boneHandR < 0) return ball;
+    n = gripCollect(pose, joints, 10);
+    if (n <= 0) return ball;
+    b[0] = ball.x; b[1] = ball.y; b[2] = ball.z;
+    gripPalmNormal(pose, ball, palm, normal);
+    grip_contact_place_ball(b, BALL_R, ballClear + GRIP_SKIN_M, palm, normal, joints, n * 3, 1);
+    return (Vector3){ b[0], b[1], b[2] };
+}
+/* Open curled fingers, then keep the ball on the leather. */
+static Vector3 gripSettlePose(Transform *pose, Vector3 ball)
+{
+    float joints[10 * 9];
+    float b[3], palm[3], normal[3];
+    float skin = ballClear + GRIP_SKIN_M;
+    int n, i, h, g;
+    if (boneHandL < 0 || boneHandR < 0) return ball;
+    n = gripCollect(pose, joints, 10);
+    if (n <= 0) return ball;
+    b[0] = ball.x; b[1] = ball.y; b[2] = ball.z;
+    gripPalmNormal(pose, ball, palm, normal);
+    grip_contact_solve(b, BALL_R, skin, palm, normal, joints, n, 1);
+    i = 0;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5 && i < n; g++) {
+            int bone = msFingerBase[h][g];
+            Vector3 p1, p2, p3;
+            if (bone < 0 || bone + 20 >= MODEL_BONECOUNT(model)) continue;
+            p1 = (Vector3){ joints[i * 9 + 0], joints[i * 9 + 1], joints[i * 9 + 2] };
+            p2 = (Vector3){ joints[i * 9 + 3], joints[i * 9 + 4], joints[i * 9 + 5] };
+            p3 = (Vector3){ joints[i * 9 + 6], joints[i * 9 + 7], joints[i * 9 + 8] };
+            plantFinger(pose, bone, bone + 10, bone + 20, p1, p2, p3);
+            i++;
+        }
+    }
+    return (Vector3){ b[0], b[1], b[2] };
 }
 static float carrierFendTarget(const AnimState *s, float *outSide)
 {
@@ -1442,7 +1679,6 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
         ball = Vector3Lerp(twoBall, fendBall, fendBlend);
     }
 
-    if (w >= 0.999f) { s->cradleCenter = ball; s->cradleValid = 1; }
     if (w < 0.999f) {
         for (i = 0; i < nb; i++) {
             if (!boneUnder(i, boneArmUL) && !boneUnder(i, boneArmUR)) continue;
@@ -1450,6 +1686,11 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
             s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
         }
     }
+    /* The blend can pull a fingertip back through the leather. Seat it on the
+     * ball, and keep the drawn centre on that same point. */
+    ball = gripSettlePose(s->pose, ball);
+    s->cradleCenter = ball;
+    s->cradleValid = 1;
 }
 static int gripReviewProbe;
 /* Scripted and headless comparison only; never enabled by normal gameplay. */
@@ -2420,7 +2661,6 @@ static int kickingFootForState(const GamePlayer *p, const AnimState *s)
     }
     return fallback;
 }
-
 static float poseYaw(const AnimState *s, const GamePlayer *p)
 {
     return s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
@@ -2516,8 +2756,15 @@ static Vector3 carriedBallRaw(int team, int idx)
     float u;
     /* Use the same centre the procedural grip was built around. Reconstructing
      * it from the wrists puts the ball inside the hand, especially in sprint. */
-    if (p->action == GAME_ACT_NONE && s->poseValid && s->cradleValid)
+    if ((p->action == GAME_ACT_NONE || p->action == GAME_ACT_CATCH) && s->poseValid && s->cradleValid)
         hold = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(s->cradleCenter, (Vector3){0, 1, 0}, yaw));
+    else if (p->action == GAME_ACT_CATCH && s->poseValid && boneHandL >= 0 && boneHandR >= 0) {
+        /* The catch clip still has the hands on the way in. The old hold was the
+         * wrist midpoint, which put the thumbs through the ball. */
+        Vector3 local = Vector3RotateByAxisAngle(Vector3Subtract(hold, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -yaw);
+        local = gripSeatBall(s->pose, local);
+        hold = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw));
+    }
     switch (p->action) {
     case GAME_ACT_SOLO: {          /* onto the toe, not the ankle or the thigh */
         float d = game_action_duration(GAME_ACT_SOLO);
@@ -2619,11 +2866,99 @@ static Vector3 carriedBallRaw(int team, int idx)
 }
 
 /* Called by the rules engine after the authoritative release. */
+/* ==========================================================================
+ * Gamepad haptics (#826): map game events to the pad_common rumble table.
+ * Presentation-only: no rule, physics, scoring or timing behaviour changes.
+ * One pair for local 2P (team -> slot); refuses to run in demo/training.
+ * ========================================================================== */
+static float hapticLowStaminaTimer = 0.0f;
+static int hapticLastEvent = -1;
+static int hapticLastContestGrade = 0;
+
+static void hapticsTick(float dt)
+{
+    if (demo || training) return;
+    int twoP = local2P;
+    if ((int)game.event != hapticLastEvent) {
+        hapticLastEvent = (int)game.event;
+        int slot = (twoP && game.event_team == 1) ? 1 : 0;
+        switch (game.event) {
+        case GAME_EVENT_GOAL:
+            padHapticSlot(slot, PAD_HAPTIC_GOAL, 1.0f); break;
+        case GAME_EVENT_POINT:
+        case GAME_EVENT_TWO_POINT:
+            padHapticSlot(slot, PAD_HAPTIC_POINT, 1.0f); break;
+        case GAME_EVENT_WIDE:
+            padHapticSlot(slot, PAD_HAPTIC_MISTIMED_JUMP, 0.6f); break;
+        case GAME_EVENT_BREAKING_BALL:
+            padHapticSlot(slot, PAD_HAPTIC_SPILLED_CATCH, 1.0f); break;
+        case GAME_EVENT_KEEPER_SAVE:
+            padHapticSlot(slot, PAD_HAPTIC_SPILLED_CATCH, 0.5f); break;
+        case GAME_EVENT_SHOULDER_BARGE:
+            padHapticSlot(slot, PAD_HAPTIC_SHOULDER, 1.0f); break;
+        case GAME_EVENT_POST_HIT:
+            padHapticSlot(slot, PAD_HAPTIC_SHOULDER, 0.5f); break;
+        case GAME_EVENT_TACKLE:
+            padHapticSlot(slot, PAD_HAPTIC_TACKLE, 1.0f); break;
+        case GAME_EVENT_TACKLE_BEHIND:
+        case GAME_EVENT_TACKLE_SHOULDER:
+        case GAME_EVENT_FOUL_TACKLE:
+            padHapticSlot(slot, PAD_HAPTIC_TACKLED, 1.0f); break;
+        case GAME_EVENT_FREE:
+        case GAME_EVENT_KICKOUT:
+        case GAME_EVENT_KICKOUT_SHORT:
+        case GAME_EVENT_KICKOUT_TOUCHED:
+        case GAME_EVENT_THROW_IN:
+        case GAME_EVENT_SIDELINE:
+        case GAME_EVENT_FORTY_FIVE:
+        case GAME_EVENT_PENALTY:
+        case GAME_EVENT_PENALTY_SAVED:
+        case GAME_EVENT_ADVANTAGE_CALLBACK:
+        case GAME_EVENT_BLACK_PENALTY:
+            padHapticSlot(0, PAD_HAPTIC_WHISTLE, 1.0f);
+            if (twoP) padHapticSlot(1, PAD_HAPTIC_WHISTLE, 1.0f);
+            break;
+        default: break;
+        }
+    }
+    /* Mistimed jump: contest grade 3 (late) / 4 (broke). */
+    if ((int)game.contest_grade != hapticLastContestGrade) {
+        int g = (int)game.contest_grade;
+        hapticLastContestGrade = g;
+        if (g == 3 || g == 4) padHaptic(PAD_HAPTIC_MISTIMED_JUMP, 0.8f);
+    }
+    /* Low stamina: throttled pulse when your player is on the ball. */
+    hapticLowStaminaTimer -= dt;
+    if (hapticLowStaminaTimer <= 0.0f) {
+        int slot = 0;
+        const GamePlayer *p = &game.players[slot][game.selected_player];
+        if (!fullTime && !paused && p->stamina < 0.18f && game.ball_team == 0) {
+            padHaptic(PAD_HAPTIC_LOW_STAMINA, 0.8f);
+            hapticLowStaminaTimer = 4.0f;
+        } else {
+            hapticLowStaminaTimer = 0.5f;
+        }
+    }
+}
+
 static void onRelease(const GameState *g, int team, int idx, int action, void *user)
 {
     /* Notification only. The rules engine already created the authoritative
      * flight. A stale/off-screen/blended renderer pose must never move it. */
     (void)user;
+    /* #826 haptics: kick strike scaled by power (0.25..1.0). */
+    if (!demo && !training && action == GAME_ACT_KICK &&
+        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        /* Scale by launch speed: driven kicks rattle harder than taps. */
+        float speed = sqrtf(g->ball.velocity_x * g->ball.velocity_x +
+                            g->ball.velocity_y * g->ball.velocity_y +
+                            g->ball.velocity_z * g->ball.velocity_z);
+        float scale = speed / 30.0f;
+        if (scale < 0.25f) scale = 0.25f;
+        if (scale > 1.0f) scale = 1.0f;
+        padHapticSlot((local2P && team == 1) ? 1 : 0,
+                      PAD_HAPTIC_KICK_STRIKE, scale);
+    }
     ga_visual_reset(&releaseVisual);
     if (carryReviewActive && action == GAME_ACT_HANDPASS && team == 0 && idx == 9) {
         ++carryReviewReleases;
@@ -2637,8 +2972,7 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
                  g->ball_team, g->ball_player, g->ball.in_flight);
         am_sync_trace_add_event(&captureTrace, carryReviewFrame, (double)carryReviewFrame / 30.0,
                                 "release", action == GAME_ACT_HANDPASS ? "handpass" : "kick", team, idx, meta);
-    }
-    if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
+    }    if (getenv("GF_KICK_REVIEW") && action == GAME_ACT_KICK && haveModel &&
         team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const GamePlayer *p = &g->players[team][idx];
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
@@ -2657,8 +2991,7 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
      * drawn ball of this actor and a matching kick pose; stale/culled cases fall back. */
     if ((action == GAME_ACT_KICK || action == GAME_ACT_FREE_KICK ||
          action == GAME_ACT_KICKOUT || action == GAME_ACT_GROUND_KICK) &&
-        kickReleaseAssist && haveModel &&
-        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
+        kickReleaseAssist && haveModel &&        team >= 0 && team < 2 && idx >= 0 && idx < GAME_TEAM_SIZE) {
         const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
         double now = GetTime();
         float age = (float)(now - lastCarriedTime), poseAge = (float)(now - s->poseTime);
@@ -2667,8 +3000,7 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
                            s->poseClip == C_MZ_SHOOT_POINT || s->poseClip == C_MZ_LOW_KICK ||
                            (s->matchedAction.active && s->matchedAction.action == action));
         int valid = lastCarriedTeam == team && lastCarriedPlayer == idx && s->poseValid &&
-                    clipMatches && s->blend >= .999f &&
-                    isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
+                    clipMatches && s->blend >= .999f &&                    isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
         int accepted = ga_visual_start_fresh(&releaseVisual, previous, valid, age, .12f, .15f, 1.25f);
         if (getenv("GF_KICK_REVIEW")) {
             printf("KICK_REVIEW assist pending=%d valid=%d age=%.4f pose_age=%.4f blend=%.3f\n", accepted, valid, age, poseAge, s->blend);
@@ -4417,6 +4749,12 @@ static void drawHUD(int sw, int sh)
                             game.team_two_pointers[1], game.cards_given[1][GAME_CARD_YELLOW],
                             game.cards_given[1][GAME_CARD_BLACK], game.cards_given[1][GAME_CARD_RED]),
                  cx + 44, cy + 92, 18, RAYWHITE);
+        if (fullTime) {
+            /* #825: the saved match summary echoes the settings used. */
+            char settingsLine[160];
+            gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
+            DrawText(settingsLine, cx + cw / 2 - MeasureText(settingsLine, 13) / 2, cy + 118, 13, GOLD);
+        }
         DrawText(ft, cx + cw / 2 - MeasureText(ft, 17) / 2, cy + 136, 17, LIGHTGRAY);
     }
     drawCommentary(sw, sh);
@@ -4802,8 +5140,7 @@ static void drawWorld(float dt)
     } else {
         float bx, bh, bz;
         interpBallPos(&bx, &bh, &bz);
-        float simulated[3] = {bx - HL, fmaxf(bh, BALL_R), bz - HW};
-        float visual[3];
+        float simulated[3] = {bx - HL, fmaxf(bh, BALL_R), bz - HW};        float visual[3];
         int pending = releaseVisual.pending;
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
         ballDrawPos = (Vector3){visual[0], fmaxf(visual[1], BALL_R), visual[2]};
@@ -4897,9 +5234,16 @@ static void drawWorld(float dt)
             ballSpinRot = MatrixMultiply(ballSpinRot, MatrixRotate(axis, ang));
         }
     }
-    drawBallLit(ballDrawPos, ballSpinRot);
-    drawWeatherFX(cam, (float)GetTime());
-}
+    {
+        float dist = Vector3Distance(cam.position, ballDrawPos);
+        GaelicBallPresentation pres = gaelic_ball_presentation(dist, cam.fovy, (float)GetScreenHeight());
+        drawBallLit(ballDrawPos, ballSpinRot, pres.scale);
+        if (pres.minor_pixels < GAELIC_BALL_LOCATOR_PX) {
+            DrawCircle3D(ballDrawPos, pres.locator_metres, (Vector3){0,1,0}, 90.0f, (Color){255,255,255,90});
+            DrawCircle3D(ballDrawPos, pres.locator_metres * 0.92f, (Vector3){0,1,0}, 90.0f, (Color){0,0,0,50});
+        }
+    }
+    drawWeatherFX(cam, (float)GetTime());}
 
 /* ---- match events -> sound + commentary --------------------------------------- */
 static const char *teamName(int t) { return game_team_name(t == 0 ? game.home_team : game.away_team); }
@@ -5104,11 +5448,16 @@ static void newMatch(void)
     game.throw_in_enforce = !benchMode;   /* #602 throw-in early-entry infringement */
     game.extra_time_enabled = !benchMode; /* #602 2x10 min extra time + 11m shootout */
     game.auto_subs_enabled = !benchMode;  /* #602 fresh-legs tactical bench subs */
+    /* #825 per-match settings: CPU difficulty + assist profile from the
+     * pre-match screen (both games read the same GaaMatchSettings). The
+     * frontend's pass-assist choice (F5 / menu) then refines the profile. */
+    game_apply_match_settings(&game, &matchSettings);
     game.pass_assist_mode = passAssistMode;
     {
         float wx = weatherMode == GAA_WEATHER_RAIN ? 5.2f : weatherMode == GAA_WEATHER_FLOODLIGHT ? 3.2f :
                    weatherMode == GAA_WEATHER_OVERCAST ? 2.6f : weatherMode == GAA_WEATHER_DUSK ? 2.4f : 1.6f;
         float wz = weatherMode == GAA_WEATHER_RAIN ? 2.8f : weatherMode == GAA_WEATHER_OVERCAST ? 1.4f : 1.1f;
+        if (!matchSettings.wind) { wx = 0.0f; wz = 0.0f; }   /* #825 wind off = calm */
         if (!benchMode) game_set_wind(&game, wx, wz);
         else { game.wind_enabled = 0; game.wind_x = 0.0f; game.wind_z = 0.0f; }
         stadiumWindX = game.wind_enabled ? game.wind_x : 1.6f;
@@ -5124,7 +5473,10 @@ static void newMatch(void)
     replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
     game.sin_bin_seconds = gaa_sin_bin_real_seconds(gaa_profile_gaelic());
-    game.dissent_chance = 0.05f;
+    /* #825 referee strictness: how often dissent adds 50m (normal = today's 5%). */
+    game.dissent_chance = matchSettings.referee_strictness == 0 ? 0.02f :
+                          matchSettings.referee_strictness == 2 ? 0.12f : 0.05f;
+    camMode = Clamp(matchSettings.camera_preset, 0, (int)sizeof(CAM_NAMES) / (int)sizeof(CAM_NAMES[0]) - 1);
     game_start_half(&game, 1);
     clockT = 0; fullTime = 0; celebT = 0;
     for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
@@ -5212,7 +5564,7 @@ static void drawTrainingHUD(int sw, int sh)
     }
 }
 
-enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY };
+enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY, ST_SETTINGS };
 #define INTRO_SECONDS 20.0f
 
 static void drawTitle(int sw, int sh, float t, const char *shot)
@@ -5295,6 +5647,7 @@ static void seasonRecordCompletedMatch(void)
     int pa = userIsHome ? game.team_points[1] : game.team_points[0];
     int t2a = userIsHome ? game.team_two_pointers[1] : game.team_two_pointers[0];
     gaa_season_record_match(&seasonState, nh, na, gh, ph, t2h, ga, pa, t2a, pg, pp, p2);
+    seasonState.match_settings = matchSettings;     /* #825: saved match summary carries the settings */
     seasonSaveNow();
     seasonRecorded = 1;
 }
@@ -5414,7 +5767,7 @@ static void drawSeasonHub(int sw, int sh)
 }
 
 static int menuSel = 0;
-#define MENU_N 12
+#define MENU_N 13
 static void drawMenu(int sw, int sh)
 {
     const char *items[MENU_N] = {
@@ -5429,13 +5782,14 @@ static void drawMenu(int sw, int sh)
         "CONTROLLER TEST",
         TextFormat("GRAPHICS: %s", renderCfg.name),
         TextFormat("WEATHER: %s", weatherCfg.name),
+        "MATCH SETTINGS",
         "QUIT"
     };
     DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
     DrawText("SUNDAY LEAGUE", sw / 2 - MeasureText("SUNDAY LEAGUE", 56) / 2, 30, 56, GOLD);
     DrawText("GAELIC FOOTBALL", sw / 2 - MeasureText("GAELIC FOOTBALL", 28) / 2, 90, 28, RAYWHITE);
     for (int i = 0; i < MENU_N; i++) {
-        int w = MeasureText(items[i], 24), y = 132 + i * 38;
+        int w = MeasureText(items[i], 24), y = 132 + i * 35;
         if (i == menuSel) DrawRectangle(sw / 2 - 260, y - 5, 520, 34, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
         if (i == 6 || i == 7) {
             CountyColors cc = COUNTY_COLORS[i == 6 ? homeCounty : awayCounty];
@@ -5448,9 +5802,59 @@ static void drawMenu(int sw, int sh)
     DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 600, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
     const char *hint = menuSel == 9 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
                        menuSel == 10 ? "Left/Right, A or F7: Day / Dusk / Floodlit Night / Rain." :
+                       menuSel == 11 ? "Match length, difficulty, assists, wind, referee, camera. D-pad and A are enough." :
                        (menuSel == 6 || menuSel == 7) ? "Left/Right or A to pick county kit & colours." :
                        "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass  F6 replay  F7 weather";
     DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 626, 17, GRAY);
+}
+
+/* ---- #825 pre-match settings screen (keyboard + pad; pad alone suffices) ---- */
+static int settingsSel = 0;
+static int settingsSub = 0;   /* #826: 0 = rows, 1 = calibration, 2 = remap */
+#define SETTINGS_N 11
+static void drawSettings(int sw, int sh)
+{
+    /* #826: the pad rows (6..10) drive pads[0].cfg; every change persists
+     * to the per-GUID pad_settings.txt via padSaveProfile. */
+    PadConfig *pc = &pads[0].cfg;
+    if (settingsSub == 1) { padDrawCalibrationPage(sw, sh); return; }
+    if (settingsSub == 2) { padDrawRemapPage(sw, sh); return; }
+    static const char *rowName[SETTINGS_N] = {
+        "DIFFICULTY", "ASSISTS", "MATCH LENGTH", "WIND", "REFEREE", "CAMERA",
+        "RUMBLE", "RUMBLE INTENSITY", "TEST RUMBLE", "PAD CALIBRATION", "BUTTON REMAP"
+    };
+    char val[SETTINGS_N][48];
+    const char *refName[3] = { "Lenient", "Normal (today)", "Strict" };
+    const char *lenName[3] = { "10 min/half", "20 min/half", "35 min/half (today)" };
+    int li = matchSettings.match_minutes <= 10 ? 0 : matchSettings.match_minutes <= 20 ? 1 : 2;
+    snprintf(val[0], sizeof val[0], "%s%s", gaa_difficulty_name(matchSettings.difficulty),
+             matchSettings.difficulty == GAA_DIFFICULTY_AFL ? " (today)" : "");
+    snprintf(val[1], sizeof val[1], "%s%s", gaa_assist_profile_name(matchSettings.assists),
+             matchSettings.assists == GAA_ASSISTS_STANDARD ? " (today)" : "");
+    snprintf(val[2], sizeof val[2], "%s", lenName[li]);
+    snprintf(val[3], sizeof val[3], "%s", matchSettings.wind ? "On (today)" : "Off");
+    snprintf(val[4], sizeof val[4], "%s", refName[matchSettings.referee_strictness]);
+    snprintf(val[5], sizeof val[5], "%s", CAM_NAMES[matchSettings.camera_preset >= 0 && matchSettings.camera_preset <= 5 ? matchSettings.camera_preset : 0]);
+    snprintf(val[6], sizeof val[6], "%s", pc->rumble_enabled ? "On (today)" : "Off");
+    snprintf(val[7], sizeof val[7], "%d%%", (int)(pc->rumble_intensity * 100.0f + 0.5f));
+    snprintf(val[8], sizeof val[8], "%s", padId >= 0 ? "Press A to fire GOAL" : "no pad");
+    snprintf(val[9], sizeof val[9], "%s", "Open >");
+    snprintf(val[10], sizeof val[10], "%s", "Open >");
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.45f));
+    DrawText("MATCH SETTINGS", sw / 2 - MeasureText("MATCH SETTINGS", 44) / 2, 30, 44, GOLD);
+    for (int i = 0; i < SETTINGS_N; i++) {
+        int y = 106 + i * 46;
+        if (i == settingsSel) DrawRectangle(sw / 2 - 320, y - 8, 640, 40, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        DrawText(rowName[i], sw / 2 - 292, y, 23, i == settingsSel ? GOLD : RAYWHITE);
+        DrawText(val[i], sw / 2 + 40, y, 23, i == settingsSel ? GOLD : LIGHTGRAY);
+    }
+    char settingsLine[160];
+    gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
+    DrawText(settingsLine, sw / 2 - MeasureText(settingsLine, 18) / 2, 624, 18, SKYBLUE);
+    const char *hint = "D-pad Up/Down rows, Left/Right values (keyboard arrows/WASD too).  A / Enter / B / Esc back";
+    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 652, 17, GRAY);
+    const char *st = padStatusText();
+    DrawText(st, sw / 2 - MeasureText(st, 17) / 2, 674, 17, padId >= 0 ? LIME : (Color){ 255, 140, 110, 255 });
 }
 
 /* ---- settings / dual-tier graphics --------------------------------------------- */
@@ -5461,6 +5865,7 @@ static void loadSettings(void)
     weatherCfg = gaa_weather_config_for_mode(weatherMode);
     tierAutoMode = 1;
     tierUserLocked = 0;
+    gaa_match_settings_default(&matchSettings);     /* #825 today's defaults */
     char *t = FileExists("settings.txt") ? LoadFileText("settings.txt") : NULL;
     if (t) {
         const char *rt = strstr(t, "render_tier=");
@@ -5496,6 +5901,17 @@ static void loadSettings(void)
         const char *hc = strstr(t, "home="); if (hc) homeCounty = ((atoi(hc + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
         const char *ac = strstr(t, "away="); if (ac) awayCounty = ((atoi(ac + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
         const char *pa = strstr(t, "pass_assist="); if (pa) passAssistMode = Clamp(atoi(pa + 12), 0, 2);
+        /* #825 match settings (missing keys keep today's defaults). */
+        {
+            const char *p;
+            if ((p = strstr(t, "diff="))) matchSettings.difficulty = (GaaDifficulty)Clamp(atoi(p + 5), 0, GAA_DIFFICULTY_COUNT - 1);
+            if ((p = strstr(t, "assists="))) { matchSettings.assists = (GaaAssistProfile)Clamp(atoi(p + 8), 0, GAA_ASSISTS_COUNT - 1);
+                passAssistMode = matchSettings.assists == GAA_ASSISTS_SIMULATION ? 2 : 0; }
+            if ((p = strstr(t, "halflen="))) matchSettings.match_minutes = Clamp(atoi(p + 8), 5, 35);
+            if ((p = strstr(t, "wind="))) matchSettings.wind = Clamp(atoi(p + 5), 0, 1);
+            if ((p = strstr(t, "ref="))) matchSettings.referee_strictness = Clamp(atoi(p + 4), 0, 2);
+            if ((p = strstr(t, "cam="))) matchSettings.camera_preset = Clamp(atoi(p + 4), 0, 5);
+        }
         if (strstr(t, "skin=cpu")) forceCpuSkin = 1;
         UnloadFileText(t);
     }
@@ -5503,10 +5919,13 @@ static void loadSettings(void)
 static void saveSettings(void)
 {
     SaveFileText("settings.txt",
-                 (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\n",
+                 (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\ndiff=%d\nassists=%d\nhalflen=%d\nwind=%d\nref=%d\ncam=%d\n",
                                     gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
                                     gfxQuality, gaa_weather_id(weatherMode), forceCpuSkin ? "cpu" : "gpu",
-                                    homeCounty, awayCounty, passAssistMode));
+                                    homeCounty, awayCounty, passAssistMode,
+                                    (int)matchSettings.difficulty, (int)matchSettings.assists,
+                                    matchSettings.match_minutes, matchSettings.wind,
+                                    matchSettings.referee_strictness, matchSettings.camera_preset));
 }
 /* F4: switch character skinning GPU <-> CPU at runtime (whichever is faster on this PC) */
 static void setSkinMode(int gpu, int save)
@@ -5777,7 +6196,7 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
     game.ball.in_flight = 0;
     game.players[0][9].x = game.ball.x - 0.5f; game.players[0][9].z = game.ball.z;
     simPrevGame.players[0][9].x = game.players[0][9].x; simPrevGame.players[0][9].z = game.players[0][9].z;
-    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+    for (int team = 0; team < GAME_MATCH_SIDE_COUNT; ++team)
         for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
             if (team == 0 && slot == 9) continue;
             simPrevGame.players[team][slot].x = game.players[team][slot].x;
@@ -6285,8 +6704,7 @@ static int actionReviewWatchdog = -1;   /* frame by which the segment must have 
 static int actionReviewSeenBase;        /* events already recorded when the segment began */
 static int actionReviewOver, actionReviewAboveTarget;
 static float actionReviewWorst = 0.0f;
-static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxContact;
-/* Review-only fixed timestep, also used as the encoder frame rate. */
+static float contactReviewMaxBank, contactReviewMaxShield, contactReviewMaxContact;/* Review-only fixed timestep, also used as the encoder frame rate. */
 static int kickReviewFps(void)
 {
     const char *value = getenv("GF_KICK_REVIEW_FPS");
@@ -6364,8 +6782,7 @@ static GameInput pbrReviewInput(int frame)
     if (frame == 125) in.kick = 1;
     return in;
 }
-static void shotScriptPbrReview(int frame, int *state, int *introDemo)
-{
+static void shotScriptPbrReview(int frame, int *state, int *introDemo){
     const int me = 9;
     static const GaaWeatherMode MODES[5] = {
         GAA_WEATHER_DAY, GAA_WEATHER_DUSK, GAA_WEATHER_FLOODLIGHT, GAA_WEATHER_RAIN, GAA_WEATHER_OVERCAST
@@ -6540,7 +6957,8 @@ static void shotScriptActionReview(int frame, int *state, int *introDemo)
     if (actionReviewGroup < 0) return;
     if (frame == 1) {
         newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
-        gfxQuality = 1; camMode = 5; camSide = 1; showPerf = 0; simPad(1);
+        gfxQuality = 1; camMode = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 5;
+        camSide = getenv("GF_KICK_REVIEW_BROADCAST") ? 0 : 1; showPerf = 0; simPad(1);
         game.enforce_three_v_three = 0;
         actionReviewSegments = actionReviewReleases = actionReviewContacts = 0;
         actionReviewWorst = 0.0f; actionReviewWatchdog = -1;
@@ -6838,6 +7256,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     else if (frame >= 500 && frame < 580) { pad.axis[0] = 0.55f; camHands = 1; }
     else if (frame >= 580 && frame < 660) { pad.axis[0] = 1.0f; pad.btn[GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = 1; camHands = 1; }
     if (frame == 480 || frame == 640) checkHold(frame == 480 ? "motion-stand" : "motion-sprint");
+    if (getenv("GF_GRIP_SHOT") && (frame == 480 || frame == 640 || frame == 860 || frame == 895)) {
+        char name[64];
+        snprintf(name, sizeof name, "gaelic_%s_%d.png", getenv("GF_GRIP_SHOT"), frame);
+        TakeScreenshot(name);
+    }
+    if (getenv("GF_GRIP_SHOT") && frame == 870) motionDone = 1;
     if (getenv("GF_GRIP_REVIEW") && frame == 580) {
         camGripReview = 1; gripReviewProbe = getenv("GF_GRIP_PROBE") != NULL;
         printf("MOTION grip-camera begin frame 580 probe %d\n", gripReviewProbe);
@@ -7050,11 +7474,18 @@ static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const Gaa
     double h0 = GetTime();
     if (fc->screen_state == ST_INTRO) drawTitle(fc->sw, fc->sh, fc->state_time, fc->shot_title);
     else if (fc->screen_state == ST_MENU) drawMenu(fc->sw, fc->sh);
+    else if (fc->screen_state == ST_SETTINGS) drawSettings(fc->sw, fc->sh);
     else if (fc->screen_state == ST_ONLINE) drawOnlineLobby(fc->sw, fc->sh);
     else if (fc->screen_state == ST_SEASON) drawSeasonHub(fc->sw, fc->sh);
     else { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
     if (showControls) drawControls(fc->sw, fc->sh);
-    if (fc->paused && fc->screen_state == ST_PLAY) DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
+    if (fc->paused && fc->screen_state == ST_PLAY) {
+        char settingsLine[160];
+        DrawText("PAUSED", fc->sw / 2 - MeasureText("PAUSED", 48) / 2, fc->sh / 2 - 24, 48, GOLD);
+        /* #825: the pause screen echoes the match settings. */
+        gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
+        DrawText(settingsLine, fc->sw / 2 - MeasureText(settingsLine, 18) / 2, fc->sh / 2 + 36, 18, RAYWHITE);
+    }
     if (skinBanner) {
         const char *lab = gpuSkin ? "GPU SKIN" : "CPU SKIN";
         DrawRectangle(12, 78, 240, 40, (Color){ 0, 0, 0, 210 });
@@ -7100,6 +7531,22 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
         else if (strcmp(argv[i], "--no-trajectory-match") == 0) trajectoryMatch = 0;
+        else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "database")) matchMode = AM_MATCH_DATABASE;
+            else if (!strcmp(m, "learned")) matchMode = AM_MATCH_LEARNED;
+            else if (!strcmp(m, "hybrid")) matchMode = AM_MATCH_HYBRID;
+            else { fprintf(stderr, "--match-mode: unknown mode '%s' (database|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--match-model") == 0 && i + 1 < argc) matchModelPath = argv[++i];
+        else if (strcmp(argv[i], "--ai-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "rule")) aiMode = AI_ML_MODE_RULE;
+            else if (!strcmp(m, "learned")) aiMode = AI_ML_MODE_LEARNED;
+            else if (!strcmp(m, "hybrid")) aiMode = AI_ML_MODE_HYBRID;
+            else { fprintf(stderr, "--ai-mode: unknown mode '%s' (rule|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--ai-model") == 0 && i + 1 < argc) aiModelPath = argv[++i];
         else if (strcmp(argv[i], "--no-meshy") == 0) useMeshy = 0;
         else if (strcmp(argv[i], "--kick-release-assist") == 0) kickReleaseAssist = 1;
         else if (strcmp(argv[i], "--jog-arm-assist") == 0) jogArmAssist = 1;
@@ -7151,11 +7598,26 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--shot-setpiece") == 0 && i + 1 < argc) { setPieceShotDir = argv[++i]; setPieceShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-breaks") == 0 && i + 1 < argc) { breakShotDir = argv[++i]; breakShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--broadcast-demo") == 0) { broadcastDemoMode = 1; skipIntro = 1; }
+        /* #828 frame-time governor */
+        else if (strcmp(argv[i], "--gov-off") == 0) govOff = 1;
+        else if (strcmp(argv[i], "--gov-on") == 0) govForce = 1;
+        else if (strcmp(argv[i], "--gov-pin") == 0 && i + 1 < argc) govPin = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--bench-report") == 0) benchReport = 1;
     }
+    if (benchReport && !bench) bench = 600, benchMode = 1, skipIntro = 1;
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     ChangeDirectory(GetApplicationDirectory());
     loadSettings();
+    /* #828 frame-time governor: active in interactive play by default; bench
+     * and screenshot runs keep fixed quality unless --gov-on forces it (the
+     * capture paths must stay deterministic). */
+    {
+        int capture = shots || shots31 || shots34 || shotsMotion || recordPath || bench;
+        fg_init(&fgov, FG_STEP_COUNT - 1);
+        if (govOff || (capture && !govForce)) fg_set_enabled(&fgov, 0);
+        if (govPin >= 0) fg_pin(&fgov, govPin);
+    }
     /* #781: ball parameters are data, not a rebuild. The file is opt-in so the
      * shipped feel is exactly what the golden vectors record; a bad file is a
      * hard error rather than a half-applied model. */
@@ -7260,6 +7722,7 @@ int main(int argc, char **argv)
         }
         haveModel = model.meshCount > 0 && MODEL_BONECOUNT(model) <= MAX_BONES;
         loadParts(playerGlb);
+        loadMotionSidecar(playerGlb);   /* #829 sidecar first, .grip still overrides */
         loadGrip(playerGlb);
         for (int k = 0; k < C_REQUIRED; k++) if (clipIdx[k] < 0) { haveModel = 0; TraceLog(LOG_WARNING, "GAME: clip '%s' missing", CLIP_NAMES[k]); }
         if (haveModel) {
@@ -7367,11 +7830,41 @@ int main(int argc, char **argv)
          * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
         float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         if (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) dt = 1.0f / kickReviewFps();
-        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0; tMatch = 0;
-        frame++;
+        tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0; tMatch = 0;        frame++;
         releaseFlash++;
         stateT += dt;
         padUpdate();
+        hapticsTick(GetFrameTime());
+        /* #828 frame-time governor: observe only, then apply the ladder to
+         * renderCfg (presentation). Sim input/state/timing are never touched. */
+        {
+            float govMs = GetFrameTime() * 1000.0f;
+            skinMs[gpuSkin ? 0 : 1] += (float)(tSkin * 1000.0) * 0.1f -
+                                       skinMs[gpuSkin ? 0 : 1] * 0.1f;
+            if (skinProbe > 0) {
+                if (--skinProbe == 0) {
+                    int wantGpu = skinMs[0] <= skinMs[1];   /* measured-faster mode */
+                    if (wantGpu && !gpuSkin) setSkinMode(1, 0);
+                    else if (!wantGpu && gpuSkin) setSkinMode(0, 0);
+                    skinProbed = 1;
+                    TraceLog(LOG_INFO, "GOVERNOR: skin probe done gpu=%.2fms cpu=%.2fms -> %s",
+                             skinMs[0], skinMs[1], gpuSkin ? "GPU" : "CPU");
+                }
+            }
+            if (fg_tick(&fgov, govMs, GetTime())) {
+                FgChange *c = &fgov.log[(fgov.log_count - 1) % FG_LOG_CAP];
+                gaa_governor_config_for_step(&govBaseCfg, fgov.step, &renderCfg);
+                TraceLog(LOG_INFO, "GOVERNOR: step %d (%s) -> %d (%s) p95 %.1fms ema %.1fms",
+                         c->from, fg_step_name(c->from), fgov.step, fg_step_name(fgov.step),
+                         fg_p95(&fgov), fgov.ema_ms);
+                /* skin lever: probe once so the choice is measured, not guessed */
+                if (fgov.step >= FG_STEP_SKIN && !skinProbed && !skinProbe) {
+                    skinBeforeProbe = gpuSkin ? 0 : 1;
+                    setSkinMode(!gpuSkin, 0);
+                    skinProbe = 90;
+                }
+            }
+        }
         if (directorShotMode) shotScriptDirector(frame, &state, &stateT, &introDemo);
         if (lowerShotMode) shotScriptLower(frame, &state, &stateT, &introDemo);
         if (setPieceShotMode) shotScriptSetPiece(frame, &state, &stateT, &introDemo);
@@ -7384,8 +7877,7 @@ int main(int argc, char **argv)
         else if (shotsMotion && getenv("GF_CARRY_REVIEW")) shotScriptCarryReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_KICK_REVIEW")) shotScriptKickReview(frame, &state, &introDemo);
         else if (shotsMotion && getenv("GF_CONTACT_REVIEW")) shotScriptContactReview(frame, &state, &introDemo);
-        else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) shotScriptPbrReview(frame, &state, &introDemo);
-        else if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
+        else if (shotsMotion && getenv("GF_PBR_WEATHER_REVIEW")) shotScriptPbrReview(frame, &state, &introDemo);        else if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
@@ -7439,8 +7931,8 @@ int main(int argc, char **argv)
                 if (menuSel == 10 && (leftP || rightP)) cycleWeather(rightP ? 1 : -1, 1);
             }
             if (confirm && !showControls) {
-                if (menuSel == 0) { local2P = 0; onlineActive = 0; seasonActive = 0; newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
-                else if (menuSel == 1) { local2P = 1; onlineActive = 0; seasonActive = 0; newMatch(); demo = 0; state = ST_PLAY; introDemo = 0; camMode = 0; stateT = 0; commentarySay(0, "2P Local Match: %s v %s!", teamName(0), teamName(1)); }
+                if (menuSel == 0) { local2P = 0; onlineActive = 0; seasonActive = 0; newMatch(); demo = cmdDemo; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "Welcome to HQ - %s against %s, and the ball is in.", teamName(0), teamName(1)); }
+                else if (menuSel == 1) { local2P = 1; onlineActive = 0; seasonActive = 0; newMatch(); demo = 0; state = ST_PLAY; introDemo = 0; stateT = 0; commentarySay(0, "2P Local Match: %s v %s!", teamName(0), teamName(1)); }
                 else if (menuSel == 2) { local2P = 0; seasonActive = 0; onlineDisconnect(); state = ST_ONLINE; stateT = 0; snprintf(onlineStatus, sizeof onlineStatus, "Ready. Press H to host, Q quick match, or J to join."); }
                 else if (menuSel == 3) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_CHAMPIONSHIP); state = ST_SEASON; stateT = 0; }
                 else if (menuSel == 4) { local2P = 0; onlineActive = 0; seasonOpenMode(GAA_SEASON_LEAGUE); state = ST_SEASON; stateT = 0; }
@@ -7458,8 +7950,80 @@ int main(int argc, char **argv)
                 else if (menuSel == 8) showControls = 1;
                 else if (menuSel == 9) toggleRenderTier(1);
                 else if (menuSel == 10) cycleWeather(1, 1);
+                else if (menuSel == 11) { state = ST_SETTINGS; stateT = 0; settingsSel = 0; }
                 else quit = 1;
                 confirm = 0;
+            }
+        }
+        if (state == ST_SETTINGS) {
+            /* #825 pre-match settings: every action works from the pad alone
+             * (D-pad + A/B), the keyboard mirrors it. #826 adds the pad rows
+             * and the calibration / remap sub-pages. */
+            static float stickHeld = 0;
+            float sy = padAxis(GAMEPAD_AXIS_LEFT_Y), sx = padAxis(GAMEPAD_AXIS_LEFT_X);
+            int stickUp = 0, stickDown = 0, stickL = 0, stickR = 0;
+            if (fabsf(sy) > 0.6f || fabsf(sx) > 0.6f) { if (stickHeld <= 0) { stickUp = sy < -0.6f; stickDown = sy > 0.6f; stickL = sx < -0.6f; stickR = sx > 0.6f; stickHeld = 0.28f; } else stickHeld -= dt; }
+            else stickHeld = 0;
+            int upP = IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP) || stickUp;
+            int downP = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || stickDown;
+            int leftP = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || stickL;
+            int rightP = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || stickR;
+            if (settingsSub) {
+                /* #826 sub-page: shared input, B/Esc returns to the rows. */
+                if (padSettingsSubInput(settingsSub, dt)) settingsSub = 0;
+                confirm = 0;
+            } else {
+            if (upP) settingsSel = (settingsSel + SETTINGS_N - 1) % SETTINGS_N;
+            if (downP) settingsSel = (settingsSel + 1) % SETTINGS_N;
+            if ((leftP || rightP) && !showControls) {
+                int d = rightP ? 1 : -1;
+                switch (settingsSel) {
+                case 0: matchSettings.difficulty = (GaaDifficulty)(((int)matchSettings.difficulty + d + GAA_DIFFICULTY_COUNT) % GAA_DIFFICULTY_COUNT); break;
+                case 1:
+                    matchSettings.assists = (GaaAssistProfile)(((int)matchSettings.assists + d + GAA_ASSISTS_COUNT) % GAA_ASSISTS_COUNT);
+                    passAssistMode = matchSettings.assists == GAA_ASSISTS_SIMULATION ? 2 : 0;
+                    break;
+                case 2: matchSettings.match_minutes = matchSettings.match_minutes <= 10 ? (d > 0 ? 20 : 35) :
+                                                      matchSettings.match_minutes <= 20 ? (d > 0 ? 35 : 10) :
+                                                      (d > 0 ? 10 : 20); break;
+                case 3: matchSettings.wind = matchSettings.wind ? 0 : 1; break;
+                case 4: matchSettings.referee_strictness = (matchSettings.referee_strictness + d + 3) % 3; break;
+                case 5: matchSettings.camera_preset = (matchSettings.camera_preset + d + 6) % 6; break;
+                /* #826 pad rows */
+                case 6:
+                    pads[0].cfg.rumble_enabled = !pads[0].cfg.rumble_enabled;
+                    pad.cfg = pads[0].cfg;
+                    padSaveProfile(&pad);
+                    break;
+                case 7:
+                    pads[0].cfg.rumble_intensity = Clamp(pads[0].cfg.rumble_intensity + d * 0.05f, 0.0f, 1.0f);
+                    pad.cfg = pads[0].cfg;
+                    padSaveProfile(&pad);
+                    break;
+                case 8:
+                    padHapticSlot(0, PAD_HAPTIC_GOAL, 1.0f);
+                    break;
+                default: break;
+                }
+                saveSettings();
+            }
+            /* #826: A opens the pad sub-pages or fires the rumble test. */
+            if (confirm && settingsSel == 6) {
+                pads[0].cfg.rumble_enabled = !pads[0].cfg.rumble_enabled;
+                pad.cfg = pads[0].cfg;
+                padSaveProfile(&pad);
+                confirm = 0;
+            } else if (confirm && settingsSel == 8) {
+                padHapticSlot(0, PAD_HAPTIC_GOAL, 1.0f);
+                confirm = 0;
+            } else if (confirm && settingsSel == 9) {
+                settingsSub = 1; confirm = 0;
+            } else if (confirm && settingsSel == 10) {
+                settingsSub = 2; confirm = 0;
+            }
+            if (confirm || IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
+                state = ST_MENU; stateT = 0; confirm = 0;
+            }
             }
         }
         if (state == ST_ONLINE) {
@@ -7511,7 +8075,7 @@ int main(int argc, char **argv)
                         newMatch();
                         game_set_teams(&game, homeCounty, awayCounty, 9);
                         rebuildTeamKits();
-                        demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                        demo = 0; introDemo = 0; state = ST_PLAY; stateT = 0;
                         commentarySay(0, "Online lockstep match live: %s v %s!", teamName(0), teamName(1));
                     } else if (ev.type == NP_EV_ERROR || ev.type == NP_EV_MATCH_END || ev.type == NP_EV_PEER_LEFT) {
                         snprintf(onlineStatus, sizeof onlineStatus, "%s", ev.text[0] ? ev.text : "Disconnected");
@@ -7541,7 +8105,7 @@ int main(int argc, char **argv)
                     seasonActive = 1;
                     local2P = 0; onlineActive = 0;
                     newMatch();
-                    demo = 0; introDemo = 0; camMode = 0; state = ST_PLAY; stateT = 0;
+                    demo = 0; introDemo = 0; state = ST_PLAY; stateT = 0;
                     commentarySay(0, "%s: %s v %s!", seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? "Championship" : "League", teamName(0), teamName(1));
                 }
                 confirm = 0;
@@ -7648,7 +8212,6 @@ int main(int argc, char **argv)
             if (scoreFlashT[0] > 0.0f) scoreFlashT[0] -= dt;
             if (scoreFlashT[1] > 0.0f) scoreFlashT[1] -= dt;
             if (p2SwitchFlash > 0.0f) p2SwitchFlash -= dt;
-
             double u0 = GetTime();
             if (onlineActive && npClient && state == ST_PLAY) {
                 NpEvent ev;
@@ -7841,6 +8404,9 @@ int main(int argc, char **argv)
             }
             if (!training && !game.shootout_active && !onlineActive) clockT += dt;
             float periodSecs = gaa_period_seconds(gaa_profile_gaelic(), game.half);
+            /* #825 match length: 35 min/half = today's clock; extra time stays
+             * 10-minute periods whatever the half length. */
+            if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
             if (!game.shootout_active && clockT >= periodSecs) {
                 clockT = 0;
                 if (game.half == 1) {
@@ -7989,13 +8555,21 @@ int main(int argc, char **argv)
                 /* Matcher cost on its own line, so a motion regression is
                  * separable from a rendering one. */
                 printf("BENCH_MATCH %d,%.6f\n", frame, tMatch * 1000);
-            }
-        }
+            }        }
         if (bench) {
             if (frame == 60) benchT0 = GetTime();
             if (frame > 60) {
                 benchSum[0] += tFrame; benchSum[1] += tUpdate; benchSum[2] += tSkin; benchSum[3] += tWorld; benchSum[4] += tSwap; benchSum[5] += skinnedThisFrame; benchN++;
                 benchMatchSum += tMatch;
+                if (benchReport) {
+                    if (brStride == 1 && bench > BENCH_RPT_CAP) brStride = bench / BENCH_RPT_CAP + 1;
+                    if (brSkip++ % brStride == 0 && brN < BENCH_RPT_CAP) {
+                        brFrame[brN] = (float)(tFrame * 1000); brUpdate[brN] = (float)(tUpdate * 1000);
+                        brSkin[brN] = (float)(tSkin * 1000); brWorld[brN] = (float)(tWorld * 1000);
+                        brHud[brN] = (float)(tHud * 1000); brSwap[brN] = (float)(tSwap * 1000);
+                        brN++;
+                    }
+                }
             }
             if (frame >= 60 + bench) {
                 double el = GetTime() - benchT0;
@@ -8003,6 +8577,38 @@ int main(int argc, char **argv)
                        gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU", benchN, benchN / el, benchSum[0] / benchN * 1000, benchSum[1] / benchN * 1000,
                        benchSum[2] / benchN * 1000, benchSum[3] / benchN * 1000, benchSum[4] / benchN * 1000, benchSum[5] / benchN,
                        benchMatchSum / benchN * 1000);
+                if (benchReport && brN > 0) {
+                    /* #828: per-stage p50/p95/max table + one CI-parsable line.
+                     * Cite device + command + commit wherever these numbers go. */
+                    qsort(brFrame, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brUpdate, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brSkin, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brWorld, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brHud, (size_t)brN, sizeof(float), brCmp);
+                    qsort(brSwap, (size_t)brN, sizeof(float), brCmp);
+                    printf("BENCH_REPORT_TABLE stage=p50/p95/max(ms) over %d frames\n", brN);
+                    printf("  frame  %.2f / %.2f / %.2f\n", brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brPct(brFrame, brN, 1.0f));
+                    printf("  update %.2f / %.2f / %.2f\n", brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f), brPct(brUpdate, brN, 1.0f));
+                    printf("  skin   %.2f / %.2f / %.2f\n", brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f), brPct(brSkin, brN, 1.0f));
+                    printf("  world  %.2f / %.2f / %.2f\n", brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f), brPct(brWorld, brN, 1.0f));
+                    printf("  hud    %.2f / %.2f / %.2f\n", brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f), brPct(brHud, brN, 1.0f));
+                    printf("  swap   %.2f / %.2f / %.2f\n", brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f), brPct(brSwap, brN, 1.0f));
+                    printf("BENCH_REPORT game=gaelic device=\"%s\" gl=\"%s\" raylib=%d.%d.%d res=%dx%d tier=%s quality=%s skin=%s gov=%s gov_step=%d frames=%d avg_fps=%.1f "
+                           "frame_p50=%.2f frame_p95=%.2f frame_max=%.2f "
+                           "update_p50=%.2f update_p95=%.2f skin_p50=%.2f skin_p95=%.2f "
+                           "world_p50=%.2f world_p95=%.2f hud_p50=%.2f hud_p95=%.2f swap_p50=%.2f swap_p95=%.2f\n",
+                           gpuRendererStr[0] ? gpuRendererStr : "unknown", gpuGlVersionStr,
+                           RAYLIB_VERSION_MAJOR, RAYLIB_VERSION_MINOR, RAYLIB_VERSION_PATCH,
+                           GetScreenWidth(), GetScreenHeight(),
+                           gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU",
+                           fgov.enabled ? "on" : "off", fgov.step, brN, (double)brN / el,
+                           brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brPct(brFrame, brN, 1.0f),
+                           brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f),
+                           brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f),
+                           brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f),
+                           brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f),
+                           brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f));
+                }
                 fflush(stdout);
                 break;
             }
@@ -8031,8 +8637,7 @@ int main(int argc, char **argv)
             unsigned char *px;
             if (!motionMp4 && frame == 1) {
                 int rfps = (shotsMotion && getenv("GF_KICK_REVIEW") && !getenv("GF_CARRY_REVIEW")) ? kickReviewFps() : 30;
-                motionMp4 = am_capture_open_video_pipe(recordMotion, rw, rh, rfps);
-            }
+                motionMp4 = am_capture_open_video_pipe(recordMotion, rw, rh, rfps);            }
             px = rlReadScreenPixels(rw, rh);
             if (motionMp4 && px) am_capture_write_rgba(motionMp4, px, rw, rh);
             RL_FREE(px);

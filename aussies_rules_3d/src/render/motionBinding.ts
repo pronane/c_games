@@ -12,13 +12,17 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MotionDatabase,
   MotionEngine,
+  applySidecarToClipMeta,
   computeReleasePhase,
   effectiveContactFraction,
   initialMotionState,
   initialPhase,
   parseClipManifest,
+  parseLearnedModel,
+  parseMotionSidecar,
   type BallState,
   type ClipMeta,
+  type MatchMode,
   type PlayerIntent,
 } from '../motion';
 import {
@@ -48,11 +52,25 @@ export function loadMotionAssets(): Promise<MotionAssets | null> {
           fetch('./assets/afl_motion_features.json').then((r) =>
             r.ok ? r.json() : Promise.reject(new Error(`afl_motion_features.json HTTP ${r.status}`))),
         ]);
-        const clips = parseClipManifest(manifestJson);
+        let clips = parseClipManifest(manifestJson);
+        /* #921 optional Sprite Forge sidecar: gradual per-clip migration over
+         * the afl_motion.json manifest. Absent sidecar = fallback (fine);
+         * invalid sidecar = rejected wholesale (never partial) + fallback. */
+        try {
+          const sidecarResp = await fetch('./assets/afl_player.motion.json');
+          if (sidecarResp.ok) {
+            const sidecarText = await sidecarResp.text();
+            const sidecar = parseMotionSidecar(JSON.parse(sidecarText), sidecarText);
+            clips = applySidecarToClipMeta(clips, sidecar);
+          }
+        } catch (err) {
+          console.warn('[motion] sidecar rejected, keeping the clip manifest:', err);
+        }
         const database = MotionDatabase.parse(featuresJson);
         const engine = new MotionEngine();
         engine.loadClips(clips);
         engine.database = database;
+        await attachLearnedMatcher(database);
         return { engine, meta: new Map(clips.map((c) => [c.id, c])) };
       } catch (err) {
         console.warn('[motion] baked motion assets unavailable, using legacy clips:', err);
@@ -61,6 +79,37 @@ export function loadMotionAssets(): Promise<MotionAssets | null> {
     })();
   }
   return cached;
+}
+
+/** #831 learned transition scorer: `?matchmode=database|learned|hybrid`
+ * (default database = legacy weighted-metric search). Pure parser so it is
+ * unit-testable outside the browser. */
+export function parseMatchModeFlag(search: string): MatchMode {
+  try {
+    const v = new URLSearchParams(search).get('matchmode');
+    if (v === 'learned' || v === 'hybrid') return v;
+    return 'database';
+  } catch {
+    return 'database';
+  }
+}
+
+/** Load the shared learned matcher model (optional). Missing or refused
+ * models log a warning and leave the database search in place — the fallback
+ * contract, matching the C engines. */
+async function attachLearnedMatcher(database: MotionDatabase): Promise<void> {
+  const mode = parseMatchModeFlag(
+    typeof globalThis !== 'undefined' && globalThis.location ? globalThis.location.search : '',
+  );
+  if (mode === 'database') return;
+  try {
+    const res = await fetch('./assets/gait_v1.amlm');
+    if (!res.ok) throw new Error(`gait_v1.amlm HTTP ${res.status}`);
+    const model = parseLearnedModel(await res.arrayBuffer());
+    database.setLearnedMatcher(model, mode);
+  } catch (err) {
+    console.warn('[motion] learned match model missing/refused; database matching fallback:', err);
+  }
 }
 
 /** Deterministic per-player gait rate (0.94..1.06) — seed variety until

@@ -1,4 +1,5 @@
 #include "game.h"
+#include "ai_bridge.h"
 #include "gaa_common.h"
 #include "gaa_kernel.h"
 #include "gaa_netplay.h"
@@ -189,6 +190,8 @@ static void reset_ball(GameState *game, int team, int player)
     game->ball.velocity_z = 0.0f;
     game->ball.velocity_y = 0.0f;
     game->ball.curve = 0.0f;
+    game->ball.spin_angle = 0.0f;
+    game->ball.spin_rate = 0.0f;
     game->ball.in_flight = 0;
     game->pickup_delay = 0.0f;
     game->cpu_possession_time = 0.0f;
@@ -447,17 +450,18 @@ float game_distance_to_goal(int team, float x, float z)
     return gaa_distance_to_goal(sport_profile(), team, x, z);
 }
 
-/* #825 assist profiles. STANDARD reproduces today's startup defaults exactly
- * (pass assist Assisted, support runs off, no auto hook/block); Arcade adds
- * support runs and the hurling-only auto hook/block duel; Simulation strips
- * the pass help to Manual. Player aids only - rules and physics untouched. */
+/* #825 assist profiles. STANDARD reproduces today's frontend defaults exactly
+ * (pass assist Assisted, support runs on - the frontend enables them today,
+ * no auto hook/block); Arcade adds the hurling-only auto hook/block duel;
+ * Simulation strips the pass help and the support runs. Player aids only -
+ * rules and physics untouched. */
 void game_apply_assist_profile(GameState *game, GaaAssistProfile profile)
 {
     if (profile < GAA_ASSISTS_ARCADE || profile >= GAA_ASSISTS_COUNT)
         profile = GAA_ASSISTS_STANDARD;
     game->assist_profile = profile;
     game->pass_assist_mode = profile == GAA_ASSISTS_SIMULATION ? 2 : 0;
-    game->ai_support = profile == GAA_ASSISTS_ARCADE;
+    game->ai_support = profile != GAA_ASSISTS_SIMULATION;
     game->hook_block_assist = profile == GAA_ASSISTS_ARCADE;
 }
 
@@ -561,6 +565,9 @@ static void perform_release(GameState *game, int team, int index)
     game->ball.velocity_z = player->release_dz * player->release_speed;
     game->ball.velocity_y = player->release_lift;
     game->ball.curve = clampf(player->release_curve, -1.0f, 1.0f);
+    /* Rotation is deterministic simulation state, tied to strike speed and swerve. */
+    game->ball.spin_rate = clampf(player->release_speed * 2.8f +
+                                  game->ball.curve * 5.0f, -120.0f, 120.0f);
     game->ball.in_flight = 1;
     game->pickup_delay = 0.2f;
     game->last_release_team = team;
@@ -767,6 +774,8 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     game->ball.height = restart_type == GAME_RESTART_PENALTY ? GAME_BALL_REST : 1.05f;
     game->ball.velocity_x = game->ball.velocity_z = game->ball.velocity_y = 0.0f;
     game->ball.curve = 0.0f;
+    game->ball.spin_angle = 0.0f;
+    game->ball.spin_rate = 0.0f;
     game->ball.in_flight = 0;
     game->pickup_delay = 0.0f;
     game->pickup_team = game->pickup_player = -1;
@@ -1601,6 +1610,9 @@ static int ai_free(const GameState *game, int team, int player, const int *chase
 {
     const GamePlayer *m = &game->players[team][player];
     if (m->off || player == 0 || ai_handled[team][player]) return 0;
+    /* #918/#941: learned and rule support runs never take a human stick.
+     * Selected shirt, and the carrier while that team is human. Read every
+     * tick so a switch, turnover or restart hands the shirt over cleanly. */
     if (team == 0 && game->human_team[0] && player == game->selected_player) return 0;
     if (team == 1 && game->human_team[1] && player == game->team_selected[1]) return 0;
     if (player == chasers[team]) return 0;
@@ -1697,16 +1709,45 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
         float dir = goal_x_of(att) > GAME_PITCH_LENGTH * 0.5f ? 1.0f : -1.0f;
         for (k = 0; k < 2; k++) {
             int best = -1; float bd = 34.0f * 34.0f;
-            for (player = 1; player < GAME_TEAM_SIZE; player++) {
-                float d;
-                if (!ai_free(game, att, player, chasers)) continue;
-                d = distance_squared(game->players[att][player].x, game->players[att][player].z, c->x, c->z);
-                if (d < bd) { bd = d; best = player; }
+            if (hurling_ai_active()) {
+                /* #831: scorer-ranked support selection (learned/hybrid only;
+                 * rule mode keeps the legacy nearest-distance heuristics). */
+                float bestSuit = -1.0f;
+                for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                    AiIntent intents[AI_INTENT_COUNT];
+                    float suit;
+                    if (!ai_free(game, att, player, chasers)) continue;
+                    if (hurling_ai_score(game, att, player, intents) <= 0) continue;
+                    suit = intents[AI_INTENT_SHORT].utility;
+                    if (intents[AI_INTENT_OUTLET].utility > suit) suit = intents[AI_INTENT_OUTLET].utility;
+                    if (intents[AI_INTENT_LEAD].utility > suit) suit = intents[AI_INTENT_LEAD].utility;
+                    if (suit > bestSuit) { bestSuit = suit; best = player; }
+                }
+            } else {
+                for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                    float d;
+                    if (!ai_free(game, att, player, chasers)) continue;
+                    d = distance_squared(game->players[att][player].x, game->players[att][player].z, c->x, c->z);
+                    if (d < bd) { bd = d; best = player; }
+                }
             }
             if (best < 0) break;
             ai_handled[att][best] = 1;
-            if (k == 0) ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
-            else        ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+            if (hurling_ai_active()) {
+                /* run type from the scorer's best support intent */
+                AiIntent intents[AI_INTENT_COUNT];
+                int close = 1;
+                if (hurling_ai_score(game, att, best, intents) > 0) {
+                    float u = intents[AI_INTENT_SHORT].utility;
+                    if (intents[AI_INTENT_OUTLET].utility > u || intents[AI_INTENT_LEAD].utility > u) close = 0;
+                }
+                if (close) ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+                else       ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+            } else if (k == 0) {
+                ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+            } else {
+                ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+            }
         }
     }
     /* marking: backs (1-6) of the defending team pick up the nearest attacker goal-side */
@@ -2519,6 +2560,7 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
             game->ball.velocity_z = 0.0f;
             game->ball.velocity_y = 0.0f;
             game->ball.curve = 0.0f;
+            game->ball.spin_rate = 0.0f;
             game->last_touch_team = team;
             game->steps_carried = 0;
             game->step_time = 0.0f;
@@ -2533,11 +2575,17 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
 
     if (game->ball_team >= 0 && game->ball_player >= 0) {
         GamePlayer *carrier = &game->players[game->ball_team][game->ball_player];
+        game->ball.spin_rate = 0.0f;
         game->ball.x = carrier->x;
         game->ball.z = carrier->z;
         game->ball.height = 1.05f;
         return;
     }
+
+    game->ball.spin_angle = fmodf(game->ball.spin_angle +
+                                   game->ball.spin_rate * delta_time,
+                                   6.28318530718f);
+    game->ball.spin_rate *= expf(-0.35f * delta_time);
 
     if (game->use_shared_contracts) {
         sports_sim_step_ball_flight(delta_time, GAME_BALL_GRAVITY, GAME_BALL_REST,
@@ -3673,6 +3721,8 @@ uint32_t game_state_hash(const GameState *game)
     h = gaa_fnv_f32(h, game->ball.velocity_x);
     h = gaa_fnv_f32(h, game->ball.velocity_z);
     h = gaa_fnv_f32(h, game->ball.velocity_y);
+    h = gaa_fnv_f32(h, game->ball.spin_angle);
+    h = gaa_fnv_f32(h, game->ball.spin_rate);
     h = gaa_fnv_i32(h, game->ball.in_flight);
     for (t = 0; t < 2; t++) {
         for (i = 0; i < GAME_TEAM_SIZE; i++) {

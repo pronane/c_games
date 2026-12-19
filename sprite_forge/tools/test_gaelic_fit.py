@@ -71,7 +71,9 @@ def main():
         t_joints, t_sig = animation_signature(TEMPLATE)
         p_joints, p_sig = animation_signature(PLAYER)
         assert list(joints) == list(t_joints) == list(p_joints)
-        assert sig == t_sig == p_sig
+        assert sig == t_sig                      # the fit never alters animation data
+        assert set(t_sig) <= set(p_sig) and all(p_sig[k] == t_sig[k] for k in t_sig), \
+            "squad player must carry every template clip unchanged (it may add merged clips)"
         assert all(b in joints for b in ("pelvis", "foot_l", "foot_r", "hand_l", "hand_r", "head"))
         man = json.load(open(os.path.join(out_dir, "manifest.json"), encoding="utf-8"))
         assert man["source_mesh"]["sha256"] == sha(FIXTURE)

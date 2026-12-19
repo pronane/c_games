@@ -78,6 +78,20 @@ def _read(path):
     return glbpack.read_glb(path)
 
 
+# Sport-profile templates name their bones differently (hurling rig uses
+# hips/L_hand/...). The fit machinery reasons in MakeHuman names, so map known
+# rig styles to canonical names; the OUTPUT glb keeps the template's own names.
+_HURLER_CANON = {"hips": "pelvis", "spine": "spine_01", "chest": "spine_02", "neck": "neck_01",
+                 "L_arm": "upperarm_l", "L_fore": "lowerarm_l", "L_hand": "hand_l",
+                 "L_thigh": "thigh_l", "L_shin": "calf_l", "L_foot": "foot_l",
+                 "R_arm": "upperarm_r", "R_fore": "lowerarm_r", "R_hand": "hand_r",
+                 "R_thigh": "thigh_r", "R_shin": "calf_r", "R_foot": "foot_r"}
+
+
+def _canon(n):
+    return _HURLER_CANON.get(n, n)
+
+
 def load_body(path):
     """Skin-joint order, bind positions, and the body mesh that owns the weights."""
     j, buf = _read(path)
@@ -92,13 +106,27 @@ def load_body(path):
     jc = j["accessors"][pr["attributes"]["JOINTS_0"]]["componentType"]
     J = np.frombuffer(_acc_bytes(j, buf, pr["attributes"]["JOINTS_0"]), {5121: np.uint8, 5123: np.uint16}[jc]).astype(np.int32).reshape(-1, 4)
     W = np.frombuffer(_acc_bytes(j, buf, pr["attributes"]["WEIGHTS_0"]), np.float32).astype(np.float64).reshape(-1, 4)
-    UV = np.frombuffer(_acc_bytes(j, buf, pr["attributes"]["TEXCOORD_0"]), np.float32).astype(np.float64).reshape(-1, 2)
-    idx = {n: i for i, n in enumerate(names)}
-    v = P[idx["hand_l"]] - P[idx["upperarm_l"]]
+    if "TEXCOORD_0" in pr["attributes"]:
+        UV = np.frombuffer(_acc_bytes(j, buf, pr["attributes"]["TEXCOORD_0"]), np.float32).astype(np.float64).reshape(-1, 2)
+    else:
+        UV = np.zeros((len(V), 2))          # templates without UVs (hurling rig) carry none
+    idx = {_canon(n): i for i, n in enumerate(names)}
+    def _joint(*aliases):
+        for a in aliases:
+            if a in idx:
+                return idx[a]
+        return None
+    h = _joint("hand_l")
+    u = _joint("upperarm_l")
+    if h is not None and u is not None:
+        v = P[h] - P[u]
+    else:
+        v = np.array([0.0, -1.0, 0.0])      # unknown arm rig: no drop to correct
     drop = float(np.degrees(np.arctan2(-v[1], np.linalg.norm(v[[0, 2]]) + 1e-12)))
     fwd = float(v[2] / (np.linalg.norm(v) + 1e-12))
-    return {"path": path, "doc_names": names, "joints": P, "names": names, "index": idx,
-            "V": V, "F": F, "J": J, "W": W, "UV": UV, "height": float(V[:, 1].ptp()), "ymin": float(V[:, 1].min()),
+    return {"path": path, "doc_names": names, "joints": P, "names": names,
+            "canon": [_canon(n) for n in names], "index": idx,
+            "V": V, "F": F, "J": J, "W": W, "UV": UV, "height": float(np.ptp(V[:, 1])), "ymin": float(V[:, 1].min()),
             "arm_drop": drop, "arm_fwd": fwd, "dense": _dense(J, W, len(names))}
 
 
@@ -157,12 +185,12 @@ def human_score(V):
     """Higher when Y looks like a standing humanoid (narrow head, arms allowed in the upper band)."""
     if len(V) < 8:
         return -1e9
-    ymin = float(V[:, 1].min()); H = float(V[:, 1].ptp())
+    ymin = float(V[:, 1].min()); H = float(np.ptp(V[:, 1]))
     if H < 1e-8:
         return -1e9
     def span(mask):
         pts = V[mask]
-        return float(pts[:, 0].ptp()) if len(pts) >= 5 else 0.0
+        return float(np.ptp(pts[:, 0])) if len(pts) >= 5 else 0.0
     top = V[:, 1] > ymin + 0.88 * H
     upper = (V[:, 1] > ymin + 0.62 * H) & (V[:, 1] < ymin + 0.84 * H)
     bot = V[:, 1] < ymin + 0.12 * H
@@ -194,22 +222,22 @@ def _yaw90(V, sign):
 
 def arms_along_x(V):
     """Turn about Y so the wide upper-body axis is X (arms), not Z."""
-    H = float(V[:, 1].ptp()); ymin = float(V[:, 1].min())
+    H = float(np.ptp(V[:, 1])); ymin = float(V[:, 1].min())
     band = (V[:, 1] > ymin + 0.50 * H) & (V[:, 1] < ymin + 0.90 * H)
     pts = V[band] if band.sum() > 20 else V
-    if pts[:, 2].ptp() > pts[:, 0].ptp() * 1.12:
+    if np.ptp(pts[:, 2]) > np.ptp(pts[:, 0]) * 1.12:
         a = _yaw90(V, 1); b = _yaw90(V, -1)
         ba = a[(a[:, 1] > ymin + 0.5 * H)]
         bb = b[(b[:, 1] > ymin + 0.5 * H)]
         # either facing is corrected later; pick the turn that keeps a wide X span
-        V = a if (ba[:, 0].ptp() if len(ba) else 0) >= (bb[:, 0].ptp() if len(bb) else 0) else b
+        V = a if (np.ptp(ba[:, 0]) if len(ba) else 0) >= (np.ptp(bb[:, 0]) if len(bb) else 0) else b
         return V, True
     return V, False
 
 
 def _toe_z(V):
     """Mean Z of the far end of each foot, relative to the ankle. Positive means the feet point +Z."""
-    ymin = float(V[:, 1].min()); H = float(V[:, 1].ptp()); cx = float(np.median(V[:, 0]))
+    ymin = float(V[:, 1].min()); H = float(np.ptp(V[:, 1])); cx = float(np.median(V[:, 0]))
     zs = []
     for sign in (1, -1):
         m = (V[:, 1] < ymin + 0.16 * H) & ((V[:, 0] - cx) * sign > 0.02 * H)
@@ -225,7 +253,7 @@ def _toe_z(V):
 
 
 def face_plus_z(V):
-    if _toe_z(V) < -0.02 * max(float(V[:, 1].ptp()), 1e-6):
+    if _toe_z(V) < -0.02 * max(float(np.ptp(V[:, 1])), 1e-6):
         V = _yaw90(_yaw90(V, 1), 1)  # 180 deg
         return V, True
     return V, False
@@ -608,7 +636,7 @@ def _bone_landmarks(rig, rec, V):
             lm[key] = P[int(i)].astype(float).copy()
     if not all(k in lm for k in ("shL", "shR", "wL", "wR", "pelvis")):
         return None
-    H = float(V[:, 1].ptp())
+    H = float(np.ptp(V[:, 1]))
     for side, e, w in (("L", "eL", "wL"), ("R", "eR", "wR")):
         if e in lm:
             d = lm[w] - lm[e]
@@ -657,7 +685,14 @@ def flatten_male_chest(V, joints, names):
     same way. This is a fit step, not a list of vertex indices for one file.
     """
     V = np.array(V, float, copy=True)
-    sp = joints[names.index("spine_03")]
+    spine = None
+    for cand in ("spine_03", "spine_02", "spine_01", "chest", "spine"):
+        if cand in names:
+            spine = joints[names.index(cand)]
+            break
+    if spine is None:
+        return V, {"before_p95_m": {}, "after_p95_m": {}}   # rig without a spine: leave the mesh
+    sp = spine
     band = ((np.abs(V[:, 0]) < 0.14) & (V[:, 1] > sp[1] + 0.04) & (V[:, 1] < sp[1] + 0.30)
             & (V[:, 2] > sp[2] + 0.04))
     before, after = {}, {}
@@ -837,7 +872,7 @@ def split_kit(V, F, J, W, N, tmpl, uv=None):
     replaces the texture on every mesh tagged kit in the .parts file.
     """
     from .mhchar import kit_uv
-    names = tmpl["names"]
+    names = tmpl.get("canon", tmpl["names"])
     P = tmpl["joints"]
     bone = _face_bone(F, J, W, len(names))
     nm = np.array(names)[bone]
@@ -910,7 +945,7 @@ def fit_arrays(V, F, tmpl, fuv=None, landmarks=None, orient_notes=None, smooth=4
     V, lm, scale = place_on_template(V, lm, tmpl)
     if info["warp_arms"]:
         V = warp_arms(V, lm, tmpl)
-    V, chest = flatten_male_chest(V, tmpl["joints"], tmpl["names"])
+    V, chest = flatten_male_chest(V, tmpl["joints"], tmpl.get("canon", tmpl["names"]))
     # drop degenerate faces so they do not pollute the smooth
     area = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)
     keep = area > 1e-12
@@ -918,7 +953,7 @@ def fit_arrays(V, F, tmpl, fuv=None, landmarks=None, orient_notes=None, smooth=4
     if fuv is not None:
         fuv = np.asarray(fuv, float)[keep]
     J, W, dist = transfer_weights(V, tmpl, F, smooth=smooth)
-    V, elbow = preserve_elbows(V, J, W, tmpl["joints"], tmpl["names"])
+    V, elbow = preserve_elbows(V, J, W, tmpl["joints"], tmpl.get("canon", tmpl["names"]))
     N = _normals(V, F)
     V, F, UV, J, W, N, seams = _explode_uv(V, F, fuv, J, W, N)
     far = float((dist > 0.08 * tmpl["height"]).mean()) if len(dist) else 0.0
@@ -1074,7 +1109,7 @@ def _acc_bytes_np(doc, buf, index):
     return np.frombuffer(raw, dtype=dt).astype(np.float64)
 
 
-def deform_report(glb_path):
+def deform_report(glb_path, qa_clips=CLIP_CHECK):
     doc, buf = _read(glb_path)
     pr = doc["meshes"][0]["primitives"][0]
     V = np.frombuffer(_acc_bytes(doc, buf, pr["attributes"]["POSITION"]), np.float32).astype(np.float64).reshape(-1, 3)
@@ -1094,7 +1129,7 @@ def deform_report(glb_path):
     flags = []
     clips = {}
     have = {a.get("name") for a in doc.get("animations", [])}
-    for name in CLIP_CHECK:
+    for name in qa_clips:
         if name not in have:
             flags.append("missing clip %s" % name)
             continue
@@ -1391,8 +1426,10 @@ def _parts_text(parts):
     return "\n".join(lines) + "\n"
 
 
-def _command_line(src, template, out, preview, smooth):
+def _command_line(src, template, out, preview, smooth, profile="gaelic"):
     bits = ["python3", "forge.py", "gaelic-fit", _rel(src), "--template", _rel(template), "--out", _rel(out)]
+    if profile != "gaelic":
+        bits.extend(["--profile", profile])
     if preview:
         bits.append("--preview")
     if smooth != 4:
@@ -1406,7 +1443,15 @@ def signatures_match(a, b):
     return all(a[k] == b[k] for k in a)
 
 
-def write_candidate(src, template, out_dir, preview=False, smooth=4, replace=False):
+def signatures_compatible(a, b):
+    """True when every clip of a is present and identical in b (b may carry
+    extra merged clips - the squad player adds Meshy slots on top)."""
+    return set(a) <= set(b) and all(a[k] == b[k] for k in a)
+
+
+def write_candidate(src, template, out_dir, preview=False, smooth=4, replace=False, profile="gaelic"):
+    from .sport_profiles import resolve as resolve_profile
+    prof = resolve_profile(profile)          # template path ignored; caller passes it
     out_dir = os.path.abspath(out_dir)
     out_glb = os.path.join(out_dir, "fitted.glb")
     if _forbidden(out_dir) or _forbidden(out_glb):
@@ -1424,7 +1469,7 @@ def write_candidate(src, template, out_dir, preview=False, smooth=4, replace=Fal
                         orient_notes=notes, smooth=smooth, stand=False)
     png, tex_note = _source_png(rig)
     parts, kit_report = split_kit(fitted["V"], fitted["F"], fitted["J"], fitted["W"], fitted["N"], body, fitted["UV"])
-    pad = finger_pad(fitted["V"], fitted["J"], fitted["W"], body["names"], body["joints"])
+    pad = finger_pad(fitted["V"], fitted["J"], fitted["W"], body.get("canon", body["names"]), body["joints"])
     clearance, grip = grip_clearance(pad)
     os.makedirs(out_dir, exist_ok=True)
     images = {"skin": png, "kit": _png((230, 230, 230))}
@@ -1435,6 +1480,14 @@ def write_candidate(src, template, out_dir, preview=False, smooth=4, replace=Fal
         f.write(_parts_text(parts))
     with open(os.path.join(out_dir, "fitted.grip"), "w", encoding="utf-8") as f:
         f.write("clearance_m %.4f\n" % clearance)
+    sockets = [dict(s) for s in prof["sockets"]]
+    missing = [s["name"] for s in sockets if s["bone"] not in body["names"]]
+    for s in sockets:
+        s["bone_resolved"] = s["bone"] in body["names"]
+    with open(os.path.join(out_dir, "fitted.sockets.json"), "w", encoding="utf-8") as f:
+        json.dump({"profile": prof["name"], "template": os.path.basename(template),
+                   "sockets": sockets, "missing_bones": missing}, f, indent=1)
+        f.write("\n")
     if gaelic_clip._sha(src) != before_src or gaelic_clip._sha(template) != before_tmpl:
         raise RuntimeError("an input file changed while fitting")
     joints, sig = animation_signature(out_glb)
@@ -1445,13 +1498,17 @@ def write_candidate(src, template, out_dir, preview=False, smooth=4, replace=Fal
         p_joints, p_sig = animation_signature(player)
         squad = {"path": gaelic_clip._identity(player)["path"], "sha256": gaelic_clip._sha(player),
                  "joints_match": list(p_joints) == list(joints),
-                 "channels_match": signatures_match(p_sig, sig)}
+                 "channels_match": signatures_compatible(sig, p_sig)}
     rep = fitted["report"]
-    deform = deform_report(out_glb)
+    deform = deform_report(out_glb, prof["qa_clips"])
     manifest = {
         "role": "local candidate only",
         "note": "Do not commit this directory and do not copy it onto assets/models/gaelic_player.glb. The game loads that file unless --model is set.",
-        "command": _command_line(src, template, out_dir, preview, smooth),
+        "command": _command_line(src, template, out_dir, preview, smooth, prof["name"]),
+        "profile": {"name": prof["name"], "label": prof["label"],
+                    "qa_clips": list(prof["qa_clips"]), "qa_target": prof["qa_target"]},
+        "sockets": sockets,
+        "sockets_missing_bones": missing,
         "sprite_forge": __version__,
         "source_mesh": gaelic_clip._identity(src),
         "template": gaelic_clip._identity(template),
@@ -1486,6 +1543,8 @@ def write_candidate(src, template, out_dir, preview=False, smooth=4, replace=Fal
     weights_ok = rep["unweighted"] == 0 and abs(rep["weight_sum_min"] - 1) < 0.02 and abs(rep["weight_sum_max"] - 1) < 0.02
     summary = {"ok": bool(weights_ok and manifest["channels_match_template"] and manifest["joint_order_matches_template"]),
                "out": manifest["output"]["path"] or out_glb,
+               "profile": prof["name"], "sockets": [s["name"] for s in sockets],
+               "sockets_missing_bones": missing,
                "pose": rep["pose"], "warp_arms": rep["warp_arms"], "tris": rep["tris"],
                "weight_sum": [rep["weight_sum_min"], rep["weight_sum_max"]],
                "unweighted": rep["unweighted"], "max_influences": rep["max_influences"],
@@ -1500,13 +1559,19 @@ def main(argv):
     p = argparse.ArgumentParser(prog="forge.py gaelic-fit", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("mesh", help="GLB, glTF, or OBJ. A T-pose or an A-pose, rigged or not. Not written to.")
-    p.add_argument("--template", help="skeleton + body weights + clips (default: the repo MakeHuman template)")
+    p.add_argument("--template", help="skeleton + body weights + clips (default: the profile's template)")
+    from .sport_profiles import PROFILE_NAMES, resolve as resolve_profile
+    p.add_argument("--profile", default="gaelic", choices=sorted(PROFILE_NAMES),
+                   help="sport profile: gaelic | hurling | aussie (socket list + QA clips + default template)")
     p.add_argument("--out", required=True, help="scratch directory for fitted.glb, fitted.parts, manifest.json")
     p.add_argument("--smooth", type=int, default=4, help="laplacian passes on the transferred weights (default 4)")
     p.add_argument("--replace", action="store_true", help="overwrite a candidate already in --out")
     p.add_argument("--preview", action="store_true", help="write preview/deform_sheet.png (software skinning, not the game)")
     a = p.parse_args(argv)
-    template = a.template or _repo_template()
+    if a.template:
+        template = a.template
+    else:
+        template = resolve_profile(a.profile)["template_path"]
     if not template or not os.path.isfile(template):
         print("template GLB not found. Pass --template path/to/makehuman_template.glb", file=sys.stderr)
         return 2
@@ -1514,7 +1579,8 @@ def main(argv):
         print("mesh not found: %s" % a.mesh, file=sys.stderr)
         return 2
     try:
-        summary = write_candidate(a.mesh, template, a.out, preview=a.preview, smooth=a.smooth, replace=a.replace)
+        summary = write_candidate(a.mesh, template, a.out, preview=a.preview, smooth=a.smooth,
+                                  replace=a.replace, profile=a.profile)
     except SystemExit as e:
         if _forbidden(a.out) or _forbidden(os.path.join(os.path.abspath(a.out), "fitted.glb")):
             print("refusing to write into assets/models or assets/textures", file=sys.stderr)

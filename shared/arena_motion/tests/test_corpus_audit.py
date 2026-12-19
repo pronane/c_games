@@ -146,8 +146,181 @@ def test_afl_corpus_mutation_gates() -> None:
             assert "duplicate row key" in str(exc)
 
 
+def _synthetic_clip() -> dict:
+    """A minimal contract-valid clip for trajectory/contact gate tests."""
+    return {
+        "id": "kick",
+        "clip_id": "t_kick",
+        "category": "Kicking",
+        "loop": False,
+        "frames": 24,
+        "fps": 24.0,
+        "duration_s": 1.0,
+        "root_motion": "authored_planar",
+        "root_displacement_m": 0.6,
+        "root_trajectory": {
+            "space": "facing_root_xz",
+            "times_s": [0.2, 0.4, 0.6],
+            "samples": [
+                {
+                    "sample_u": 0.0,
+                    "offsets_xz": [[0.0, 0.1], [0.0, 0.2], [0.0, 0.3]],
+                    "facings_xz": [[0.0, 1.0], [0.0, 1.0], [0.1, 0.995]],
+                },
+                {
+                    "sample_u": 0.5,
+                    "offsets_xz": [[0.0, 0.1], [0.0, 0.2], [0.0, 0.3]],
+                    "facings_xz": [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]],
+                },
+            ],
+        },
+        "events": {
+            "ball_contact_frac": 0.5,
+            "hit_start_frac": -1.0,
+            "hit_end_frac": -1.0,
+            "footsteps_frac": [0.1, 0.6],
+        },
+        "seconds_until_contact": 0.5,
+        "clip_path": "",
+        "clip_sha256": "",
+        "meshy": None,
+    }
+
+
+def _mutated(mutate) -> dict:
+    clip = json.loads(json.dumps(_synthetic_clip()))
+    mutate(clip)
+    return {"clips": [clip]}
+
+
+def test_trajectory_contact_gates() -> None:
+    # Baseline passes and counts.
+    counts = C.audit_trajectory_contact({"clips": [json.loads(json.dumps(_synthetic_clip()))]}, "t")
+    assert counts == {"clips": 1, "authored_planar": 1, "in_place": 0}
+
+    def bad_root_motion(c):
+        c["root_motion"] = "sideways"
+
+    def empty_samples(c):
+        c["root_trajectory"]["samples"] = []
+
+    def times_drift(c):
+        c["root_trajectory"]["times_s"] = [0.2, 0.4, 0.7]
+
+    def space_drift(c):
+        c["root_trajectory"]["space"] = "world"
+
+    def bad_sample_u(c):
+        c["root_trajectory"]["samples"][1]["sample_u"] = 0.0
+
+    def in_place_multi_sample(c):
+        c["root_motion"] = "in_place"
+        c["root_displacement_m"] = 0.02
+
+    def in_place_nonzero(c):
+        c["root_motion"] = "in_place"
+        c["root_displacement_m"] = 0.02
+        del c["root_trajectory"]["samples"][1]
+        c["root_trajectory"]["samples"][0]["offsets_xz"][1] = [0.0, 0.05]
+
+    def authored_small_disp(c):
+        c["root_displacement_m"] = 0.03
+
+    def authored_all_zero(c):
+        for s in c["root_trajectory"]["samples"]:
+            s["offsets_xz"] = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+
+    def non_unit_facing(c):
+        c["root_trajectory"]["samples"][0]["facings_xz"][0] = [3.0, 4.0]
+
+    def missing_event_key(c):
+        del c["events"]["hit_end_frac"]
+
+    def frac_out_of_range(c):
+        c["events"]["ball_contact_frac"] = 1.4
+
+    def reversed_hit_window(c):
+        c["events"]["hit_start_frac"] = 0.8
+        c["events"]["hit_end_frac"] = 0.2
+        c["seconds_until_contact"] = 0.8
+
+    def bad_footsteps(c):
+        c["events"]["footsteps_frac"] = [1.2]
+
+    def sentinel_mismatch(c):
+        c["events"]["ball_contact_frac"] = -1.0
+        c["seconds_until_contact"] = 0.7
+
+    def pairing_mismatch(c):
+        c["seconds_until_contact"] = 0.4
+
+    cases = [
+        (bad_root_motion, "unknown root_motion"),
+        (empty_samples, "samples missing or empty"),
+        (times_drift, "times_s"),
+        (space_drift, "space"),
+        (bad_sample_u, "strictly ascending"),
+        (in_place_multi_sample, "in_place clips must carry exactly one strictly-zero"),
+        (in_place_nonzero, "in_place clips must carry exactly one strictly-zero"),
+        (authored_small_disp, "below the 0.05 m threshold"),
+        (authored_all_zero, "all-zero root_trajectory"),
+        (non_unit_facing, "unit facing"),
+        (missing_event_key, "events.hit_end_frac missing"),
+        (frac_out_of_range, "out of [-1, 1]"),
+        (reversed_hit_window, "hit window reversed"),
+        (bad_footsteps, "footsteps_frac entry out of [0, 1]"),
+        (sentinel_mismatch, "inconsistent with events (expected 1.5)"),
+        (pairing_mismatch, "inconsistent with events"),
+    ]
+    for mutate, want in cases:
+        try:
+            C.audit_trajectory_contact(_mutated(mutate), "t")
+            raise AssertionError(f"expected failure containing {want!r}")
+        except C.CorpusAuditError as exc:
+            assert want in str(exc), f"{want!r} not in {exc!r}"
+
+    # Declared-missing contact (all -1 + 1.5 sentinel) is valid, not a gap.
+    def declared_missing(c):
+        c["events"]["ball_contact_frac"] = -1.0
+        c["events"]["hit_start_frac"] = -1.0
+        c["events"]["hit_end_frac"] = -1.0
+        c["events"]["footsteps_frac"] = []
+        c["seconds_until_contact"] = 1.5
+
+    C.audit_trajectory_contact(_mutated(declared_missing), "t")
+
+
+def test_manifest_gap_gate_fails_closed() -> None:
+    def coverage_with(kind: str) -> dict:
+        return {"manifests": {"hurling": {"missing_counts": {kind: 1}}}}
+
+    for kind in C._MANIFEST_GAP_FAIL_KINDS:
+        try:
+            C.fail_on_manifest_metadata_gaps(coverage_with(kind))
+            raise AssertionError(f"expected {kind} to fail")
+        except C.CorpusAuditError as exc:
+            assert kind in str(exc)
+    # GLB bake-in coverage and fallback-table gaps stay report-only.
+    C.fail_on_manifest_metadata_gaps({"manifests": {"hurling": {"missing_counts": {"missing_in_glb": 17}}}})
+    C.fail_on_manifest_metadata_gaps({"manifests": {"hurling": {"missing_counts": {}}}})
+
+
+def test_report_includes_git_commit() -> None:
+    with TemporaryDirectory() as td:
+        out = Path(td) / "corpus_quality_report.json"
+        assert C.main(["--report", str(out)]) == 0
+        rep = json.loads(out.read_text())
+        assert rep["report_version"] == 1
+        assert rep["git_commit"] and rep["git_commit"] != "unknown"
+        assert rep["coverage"]["manifests"]["gaelic"]["total_clips"] == 36
+        assert rep["gates"]["manifests"]["gaelic"]["trajectory_gated"] == 36
+
+
 if __name__ == "__main__":
     test_real_repo_corpus_passes()
     test_glb_mutation_gates()
     test_afl_corpus_mutation_gates()
+    test_trajectory_contact_gates()
+    test_manifest_gap_gate_fails_closed()
+    test_report_includes_git_commit()
     print("Shared corpus_audit tests passed.")

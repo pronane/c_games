@@ -1,0 +1,7424 @@
+{
+ "actions": {
+  "bounce": {
+   "clip": "run_ball",
+   "contact": "none",
+   "end_s": 0.79,
+   "rate": 1.25,
+   "start_s": 0.0
+  },
+  "catch": {
+   "clip": "catch",
+   "contact": "none",
+   "end_s": 1.7,
+   "rate": 1.08,
+   "start_s": 0.82
+  },
+  "dive": {
+   "clip": "dive_save",
+   "contact": "none",
+   "end_s": 1.8,
+   "rate": 1.15,
+   "start_s": 0.3
+  },
+  "fall": {
+   "clip": "knocked_down",
+   "contact": "none",
+   "end_s": 1.5,
+   "rate": 1.15,
+   "start_s": 0.0
+  },
+  "free_kick": {
+   "clip": "kick_place",
+   "contact": "foot",
+   "contact_bone": "foot_r",
+   "contact_frame": 11,
+   "contact_time_s": 0.4583,
+   "end_s": 1.55,
+   "rate": 1.12,
+   "start_s": 0.05
+  },
+  "ground_kick": {
+   "clip": "kick_place",
+   "contact": "foot",
+   "contact_bone": "foot_r",
+   "contact_frame": 11,
+   "contact_time_s": 0.4583,
+   "end_s": 1.55,
+   "rate": 1.15,
+   "start_s": 0.05
+  },
+  "handpass": {
+   "clip": "hand_pass",
+   "contact": "hand",
+   "contact_bone": "hand_r",
+   "contact_frame": 10,
+   "contact_time_s": 0.4167,
+   "end_s": 1.05,
+   "rate": 1.15,
+   "start_s": 0.15
+  },
+  "head_hit": {
+   "clip": "head_hit",
+   "contact": "head_reach",
+   "contact_bone": "head",
+   "contact_frame": 0,
+   "contact_time_s": 0.0,
+   "end_s": 0.92,
+   "rate": 1.1,
+   "start_s": 0.0
+  },
+  "hook": {
+   "clip": "hook",
+   "contact": "hand_reach",
+   "contact_bone": "hand_l",
+   "contact_frame": 10,
+   "contact_time_s": 0.4167,
+   "end_s": 1.29,
+   "rate": 1.25,
+   "start_s": 0.0
+  },
+  "kick": {
+   "clip": "kick_run",
+   "contact": "foot",
+   "contact_bone": "foot_r",
+   "contact_frame": 11,
+   "contact_time_s": 0.4583,
+   "end_s": 1.15,
+   "rate": 1.12,
+   "start_s": 0.1
+  },
+  "kickout": {
+   "clip": "kick_out",
+   "contact": "foot",
+   "contact_bone": "foot_r",
+   "contact_frame": 142,
+   "contact_time_s": 5.9167,
+   "end_s": 7.2,
+   "rate": 1.15,
+   "start_s": 5.0
+  },
+  "pickup": {
+   "clip": "toe_lift",
+   "contact": "none",
+   "end_s": 0.62,
+   "rate": 1.08,
+   "start_s": 0.0
+  },
+  "solo": {
+   "clip": "solo",
+   "contact": "foot",
+   "contact_bone": "foot_l",
+   "contact_frame": 12,
+   "contact_time_s": 0.5,
+   "end_s": 0.5,
+   "rate": 1.08,
+   "start_s": 0.0
+  },
+  "tackle": {
+   "clip": "tackle_reach",
+   "contact": "none",
+   "end_s": 1.15,
+   "rate": 1.2,
+   "start_s": 0.45
+  },
+  "trip": {
+   "clip": "trip",
+   "contact": "none",
+   "end_s": 0.9,
+   "rate": 1.0,
+   "start_s": 0.0
+  }
+ },
+ "ball": {
+  "clearance_m": 0.012,
+  "radius_m": 0.11
+ },
+ "clips": {
+  "catch": {
+   "cadence_spm": 223.4,
+   "duration_s": 2.75,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 14,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5833
+    },
+    {
+     "bone": "foot_r",
+     "frame": 30,
+     "kind": "foot_speed_peak",
+     "time_s": 1.25
+    },
+    {
+     "bone": "hand_l",
+     "frame": 20,
+     "kind": "hand_height_peak",
+     "time_s": 0.8333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 20,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 20,
+     "kind": "hand_height_peak",
+     "time_s": 0.8333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "head",
+     "frame": 15,
+     "kind": "head_reach_peak",
+     "time_s": 0.625
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      4
+     ],
+     [
+      10,
+      11
+     ],
+     [
+      31,
+      37
+     ],
+     [
+      48,
+      55
+     ],
+     [
+      58,
+      66
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      4
+     ],
+     [
+      10,
+      10
+     ],
+     [
+      30,
+      38
+     ],
+     [
+      44,
+      46
+     ],
+     [
+      57,
+      66
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 67,
+   "stride_m": 1.4696
+  },
+  "celebrate_jump": {
+   "cadence_spm": 195.3,
+   "duration_s": 2.6667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 21,
+     "kind": "foot_speed_peak",
+     "time_s": 0.875
+    },
+    {
+     "bone": "foot_r",
+     "frame": 28,
+     "kind": "foot_speed_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 37,
+     "kind": "hand_height_peak",
+     "time_s": 1.5417
+    },
+    {
+     "bone": "hand_l",
+     "frame": 40,
+     "kind": "hand_reach_peak",
+     "time_s": 1.6667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 38,
+     "kind": "hand_height_peak",
+     "time_s": 1.5833
+    },
+    {
+     "bone": "hand_r",
+     "frame": 40,
+     "kind": "hand_reach_peak",
+     "time_s": 1.6667
+    },
+    {
+     "bone": "head",
+     "frame": 64,
+     "kind": "head_reach_peak",
+     "time_s": 2.6667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      1
+     ],
+     [
+      9,
+      15
+     ],
+     [
+      25,
+      29
+     ],
+     [
+      47,
+      49
+     ],
+     [
+      59,
+      64
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      8
+     ],
+     [
+      16,
+      20
+     ],
+     [
+      47,
+      54
+     ],
+     [
+      57,
+      64
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 65,
+   "stride_m": 0.9602
+  },
+  "dive_high": {
+   "cadence_spm": 240.0,
+   "duration_s": 1.5833,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 27,
+     "kind": "foot_speed_peak",
+     "time_s": 1.125
+    },
+    {
+     "bone": "foot_r",
+     "frame": 18,
+     "kind": "foot_speed_peak",
+     "time_s": 0.75
+    },
+    {
+     "bone": "hand_l",
+     "frame": 6,
+     "kind": "hand_height_peak",
+     "time_s": 0.25
+    },
+    {
+     "bone": "hand_l",
+     "frame": 6,
+     "kind": "hand_reach_peak",
+     "time_s": 0.25
+    },
+    {
+     "bone": "hand_r",
+     "frame": 7,
+     "kind": "hand_height_peak",
+     "time_s": 0.2917
+    },
+    {
+     "bone": "hand_r",
+     "frame": 8,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "head",
+     "frame": 7,
+     "kind": "head_reach_peak",
+     "time_s": 0.2917
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      30,
+      38
+     ]
+    ],
+    "foot_r": [
+     [
+      23,
+      27
+     ],
+     [
+      35,
+      38
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 39,
+   "stride_m": 0.9895
+  },
+  "dive_roll": {
+   "cadence_spm": 86.4,
+   "duration_s": 2.4167,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 19,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "foot_r",
+     "frame": 18,
+     "kind": "foot_speed_peak",
+     "time_s": 0.75
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 17,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7083
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 26,
+     "kind": "hand_reach_peak",
+     "time_s": 1.0833
+    },
+    {
+     "bone": "head",
+     "frame": 17,
+     "kind": "head_reach_peak",
+     "time_s": 0.7083
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      2
+     ],
+     [
+      8,
+      10
+     ],
+     [
+      50,
+      58
+     ]
+    ],
+    "foot_r": [
+     [
+      37,
+      38
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 59,
+   "stride_m": 1.3943
+  },
+  "dive_save": {
+   "cadence_spm": 110.8,
+   "duration_s": 3.4167,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 62,
+     "kind": "foot_speed_peak",
+     "time_s": 2.5833
+    },
+    {
+     "bone": "foot_r",
+     "frame": 29,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2083
+    },
+    {
+     "bone": "hand_l",
+     "frame": 76,
+     "kind": "hand_height_peak",
+     "time_s": 3.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 28,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 17,
+     "kind": "hand_height_peak",
+     "time_s": 0.7083
+    },
+    {
+     "bone": "hand_r",
+     "frame": 34,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4167
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      22,
+      24
+     ],
+     [
+      50,
+      52
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      22
+     ],
+     [
+      48,
+      49
+     ],
+     [
+      55,
+      56
+     ],
+     [
+      59,
+      68
+     ],
+     [
+      78,
+      82
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 83,
+   "stride_m": 1.1738
+  },
+  "drop_kick": {
+   "cadence_spm": 145.6,
+   "duration_s": 3.875,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 48,
+     "kind": "foot_speed_peak",
+     "time_s": 2.0
+    },
+    {
+     "bone": "foot_r",
+     "frame": 51,
+     "kind": "foot_speed_peak",
+     "time_s": 2.125
+    },
+    {
+     "bone": "hand_l",
+     "frame": 64,
+     "kind": "hand_height_peak",
+     "time_s": 2.6667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 65,
+     "kind": "hand_reach_peak",
+     "time_s": 2.7083
+    },
+    {
+     "bone": "hand_r",
+     "frame": 60,
+     "kind": "hand_height_peak",
+     "time_s": 2.5
+    },
+    {
+     "bone": "hand_r",
+     "frame": 65,
+     "kind": "hand_reach_peak",
+     "time_s": 2.7083
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      11
+     ],
+     [
+      22,
+      29
+     ],
+     [
+      47,
+      53
+     ],
+     [
+      78,
+      83
+     ],
+     [
+      89,
+      93
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      2
+     ],
+     [
+      6,
+      23
+     ],
+     [
+      34,
+      42
+     ],
+     [
+      64,
+      71
+     ],
+     [
+      87,
+      93
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 94,
+   "stride_m": 1.0357
+  },
+  "get_up": {
+   "cadence_spm": 75.8,
+   "duration_s": 1.625,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 16,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 22,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9167
+    },
+    {
+     "bone": "hand_l",
+     "frame": 39,
+     "kind": "hand_height_peak",
+     "time_s": 1.625
+    },
+    {
+     "bone": "hand_l",
+     "frame": 22,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9167
+    },
+    {
+     "bone": "hand_r",
+     "frame": 39,
+     "kind": "hand_height_peak",
+     "time_s": 1.625
+    },
+    {
+     "bone": "hand_r",
+     "frame": 20,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8333
+    },
+    {
+     "bone": "head",
+     "frame": 3,
+     "kind": "head_reach_peak",
+     "time_s": 0.125
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      25,
+      39
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      9
+     ],
+     [
+      38,
+      39
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 40,
+   "stride_m": 1.3809
+  },
+  "hand_pass": {
+   "cadence_spm": 274.3,
+   "duration_s": 1.25,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 19,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "foot_r",
+     "frame": 15,
+     "kind": "foot_speed_peak",
+     "time_s": 0.625
+    },
+    {
+     "bone": "hand_l",
+     "frame": 9,
+     "kind": "hand_height_peak",
+     "time_s": 0.375
+    },
+    {
+     "bone": "hand_l",
+     "frame": 9,
+     "kind": "hand_reach_peak",
+     "time_s": 0.375
+    },
+    {
+     "bone": "hand_r",
+     "frame": 10,
+     "kind": "hand_height_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "hand_r",
+     "frame": 9,
+     "kind": "hand_reach_peak",
+     "time_s": 0.375
+    },
+    {
+     "bone": "head",
+     "frame": 14,
+     "kind": "head_reach_peak",
+     "time_s": 0.5833
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      14
+     ],
+     [
+      20,
+      30
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      6
+     ],
+     [
+      11,
+      17
+     ],
+     [
+      21,
+      30
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 31,
+   "stride_m": 1.401
+  },
+  "head_hit": {
+   "duration_s": 0.9167,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 3,
+     "kind": "foot_speed_peak",
+     "time_s": 0.125
+    },
+    {
+     "bone": "foot_r",
+     "frame": 3,
+     "kind": "foot_speed_peak",
+     "time_s": 0.125
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 3,
+     "kind": "hand_height_peak",
+     "time_s": 0.125
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      22
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      22
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 23
+  },
+  "hit_react": {
+   "cadence_spm": 480.0,
+   "duration_s": 1.2917,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 30,
+     "kind": "foot_speed_peak",
+     "time_s": 1.25
+    },
+    {
+     "bone": "foot_r",
+     "frame": 27,
+     "kind": "foot_speed_peak",
+     "time_s": 1.125
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 5,
+     "kind": "hand_height_peak",
+     "time_s": 0.2083
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "head",
+     "frame": 3,
+     "kind": "head_reach_peak",
+     "time_s": 0.125
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      1
+     ],
+     [
+      4,
+      9
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      4
+     ],
+     [
+      9,
+      31
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 32,
+   "stride_m": 0.7203
+  },
+  "hook": {
+   "cadence_spm": 192.0,
+   "duration_s": 1.2917,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "foot_r",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2083
+    },
+    {
+     "bone": "hand_l",
+     "frame": 29,
+     "kind": "hand_height_peak",
+     "time_s": 1.2083
+    },
+    {
+     "bone": "hand_l",
+     "frame": 10,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "hand_r",
+     "frame": 28,
+     "kind": "hand_height_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 30,
+     "kind": "head_reach_peak",
+     "time_s": 1.25
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      2
+     ],
+     [
+      30,
+      31
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      6
+     ],
+     [
+      16,
+      17
+     ],
+     [
+      20,
+      31
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 32,
+   "stride_m": 1.4204
+  },
+  "idle": {
+   "duration_s": 4.0,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 31,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2917
+    },
+    {
+     "bone": "foot_r",
+     "frame": 31,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2917
+    },
+    {
+     "bone": "hand_l",
+     "frame": 78,
+     "kind": "hand_height_peak",
+     "time_s": 3.25
+    },
+    {
+     "bone": "hand_l",
+     "frame": 67,
+     "kind": "hand_reach_peak",
+     "time_s": 2.7917
+    },
+    {
+     "bone": "hand_r",
+     "frame": 33,
+     "kind": "hand_height_peak",
+     "time_s": 1.375
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 2,
+     "kind": "head_reach_peak",
+     "time_s": 0.0833
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      96
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      96
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 97
+  },
+  "jog": {
+   "cadence_spm": 160.0,
+   "duration_s": 0.75,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 14,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5833
+    },
+    {
+     "bone": "foot_r",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "hand_l",
+     "frame": 5,
+     "kind": "hand_height_peak",
+     "time_s": 0.2083
+    },
+    {
+     "bone": "hand_l",
+     "frame": 2,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0833
+    },
+    {
+     "bone": "hand_r",
+     "frame": 13,
+     "kind": "hand_height_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_r",
+     "frame": 2,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0833
+    },
+    {
+     "bone": "head",
+     "frame": 6,
+     "kind": "head_reach_peak",
+     "time_s": 0.25
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      9,
+      13
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      3
+     ],
+     [
+      18,
+      18
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 19,
+   "stride_m": 0.3995
+  },
+  "keeper_high_catch": {
+   "cadence_spm": 139.4,
+   "duration_s": 2.9167,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 14,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5833
+    },
+    {
+     "bone": "foot_r",
+     "frame": 13,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_l",
+     "frame": 13,
+     "kind": "hand_height_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_l",
+     "frame": 13,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_r",
+     "frame": 17,
+     "kind": "hand_height_peak",
+     "time_s": 0.7083
+    },
+    {
+     "bone": "hand_r",
+     "frame": 14,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5833
+    },
+    {
+     "bone": "head",
+     "frame": 13,
+     "kind": "head_reach_peak",
+     "time_s": 0.5417
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      10
+     ],
+     [
+      27,
+      70
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      10
+     ],
+     [
+      31,
+      70
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 71,
+   "stride_m": 1.4687
+  },
+  "keeper_idle": {
+   "duration_s": 3.3333,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 1,
+     "kind": "foot_speed_peak",
+     "time_s": 0.0417
+    },
+    {
+     "bone": "foot_r",
+     "frame": 1,
+     "kind": "foot_speed_peak",
+     "time_s": 0.0417
+    },
+    {
+     "bone": "hand_l",
+     "frame": 64,
+     "kind": "hand_height_peak",
+     "time_s": 2.6667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "hand_r",
+     "frame": 64,
+     "kind": "hand_height_peak",
+     "time_s": 2.6667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "head",
+     "frame": 14,
+     "kind": "head_reach_peak",
+     "time_s": 0.5833
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      80
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      80
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 81
+  },
+  "keeper_ready": {
+   "cadence_spm": 94.9,
+   "duration_s": 4.5833,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 18,
+     "kind": "foot_speed_peak",
+     "time_s": 0.75
+    },
+    {
+     "bone": "foot_r",
+     "frame": 45,
+     "kind": "foot_speed_peak",
+     "time_s": 1.875
+    },
+    {
+     "bone": "hand_l",
+     "frame": 102,
+     "kind": "hand_height_peak",
+     "time_s": 4.25
+    },
+    {
+     "bone": "hand_l",
+     "frame": 39,
+     "kind": "hand_reach_peak",
+     "time_s": 1.625
+    },
+    {
+     "bone": "hand_r",
+     "frame": 5,
+     "kind": "hand_height_peak",
+     "time_s": 0.2083
+    },
+    {
+     "bone": "hand_r",
+     "frame": 23,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9583
+    },
+    {
+     "bone": "head",
+     "frame": 101,
+     "kind": "head_reach_peak",
+     "time_s": 4.2083
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      49
+     ],
+     [
+      55,
+      55
+     ],
+     [
+      67,
+      110
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      3
+     ],
+     [
+      7,
+      32
+     ],
+     [
+      39,
+      88
+     ],
+     [
+      91,
+      110
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 111,
+   "stride_m": 1.4858
+  },
+  "keeper_scoop": {
+   "cadence_spm": 224.0,
+   "duration_s": 2.0833,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 25,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0417
+    },
+    {
+     "bone": "foot_r",
+     "frame": 29,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2083
+    },
+    {
+     "bone": "hand_l",
+     "frame": 43,
+     "kind": "hand_height_peak",
+     "time_s": 1.7917
+    },
+    {
+     "bone": "hand_l",
+     "frame": 28,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 43,
+     "kind": "hand_height_peak",
+     "time_s": 1.7917
+    },
+    {
+     "bone": "hand_r",
+     "frame": 10,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "head",
+     "frame": 50,
+     "kind": "head_reach_peak",
+     "time_s": 2.0833
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      11
+     ],
+     [
+      14,
+      20
+     ],
+     [
+      30,
+      35
+     ],
+     [
+      42,
+      50
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      10
+     ],
+     [
+      16,
+      26
+     ],
+     [
+      34,
+      41
+     ],
+     [
+      45,
+      50
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 51,
+   "stride_m": 1.5091
+  },
+  "kick_out": {
+   "cadence_spm": 99.6,
+   "duration_s": 7.9583,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 138,
+     "kind": "foot_speed_peak",
+     "time_s": 5.75
+    },
+    {
+     "bone": "foot_r",
+     "frame": 142,
+     "kind": "foot_speed_peak",
+     "time_s": 5.9167
+    },
+    {
+     "bone": "hand_l",
+     "frame": 153,
+     "kind": "hand_height_peak",
+     "time_s": 6.375
+    },
+    {
+     "bone": "hand_l",
+     "frame": 137,
+     "kind": "hand_reach_peak",
+     "time_s": 5.7083
+    },
+    {
+     "bone": "hand_r",
+     "frame": 148,
+     "kind": "hand_height_peak",
+     "time_s": 6.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 51,
+     "kind": "hand_reach_peak",
+     "time_s": 2.125
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      14
+     ],
+     [
+      29,
+      61
+     ],
+     [
+      77,
+      86
+     ],
+     [
+      94,
+      125
+     ],
+     [
+      139,
+      143
+     ],
+     [
+      164,
+      169
+     ],
+     [
+      188,
+      191
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      3
+     ],
+     [
+      13,
+      25
+     ],
+     [
+      61,
+      70
+     ],
+     [
+      87,
+      112
+     ],
+     [
+      126,
+      129
+     ],
+     [
+      156,
+      162
+     ],
+     [
+      175,
+      191
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 192,
+   "stride_m": 0.9046
+  },
+  "kick_place": {
+   "cadence_spm": 169.4,
+   "duration_s": 1.5833,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2083
+    },
+    {
+     "bone": "foot_r",
+     "frame": 11,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4583
+    },
+    {
+     "bone": "hand_l",
+     "frame": 23,
+     "kind": "hand_height_peak",
+     "time_s": 0.9583
+    },
+    {
+     "bone": "hand_l",
+     "frame": 15,
+     "kind": "hand_reach_peak",
+     "time_s": 0.625
+    },
+    {
+     "bone": "hand_r",
+     "frame": 16,
+     "kind": "hand_height_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 15,
+     "kind": "hand_reach_peak",
+     "time_s": 0.625
+    },
+    {
+     "bone": "head",
+     "frame": 35,
+     "kind": "head_reach_peak",
+     "time_s": 1.4583
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      2
+     ],
+     [
+      5,
+      29
+     ],
+     [
+      34,
+      38
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      5
+     ],
+     [
+      29,
+      38
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 39,
+   "stride_m": 1.0677
+  },
+  "kick_run": {
+   "cadence_spm": 115.2,
+   "duration_s": 1.2917,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 9,
+     "kind": "foot_speed_peak",
+     "time_s": 0.375
+    },
+    {
+     "bone": "foot_r",
+     "frame": 11,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4583
+    },
+    {
+     "bone": "hand_l",
+     "frame": 19,
+     "kind": "hand_height_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "hand_l",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7917
+    },
+    {
+     "bone": "hand_r",
+     "frame": 14,
+     "kind": "hand_height_peak",
+     "time_s": 0.5833
+    },
+    {
+     "bone": "hand_r",
+     "frame": 13,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "head",
+     "frame": 5,
+     "kind": "head_reach_peak",
+     "time_s": 0.2083
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      7,
+      12
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      1
+     ],
+     [
+      25,
+      31
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 32,
+   "stride_m": 0.9127
+  },
+  "knocked_down": {
+   "duration_s": 1.5,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 13,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "foot_r",
+     "frame": 13,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_l",
+     "frame": 31,
+     "kind": "hand_height_peak",
+     "time_s": 1.2917
+    },
+    {
+     "bone": "hand_l",
+     "frame": 22,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9167
+    },
+    {
+     "bone": "hand_r",
+     "frame": 30,
+     "kind": "hand_height_peak",
+     "time_s": 1.25
+    },
+    {
+     "bone": "hand_r",
+     "frame": 22,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9167
+    },
+    {
+     "bone": "head",
+     "frame": 30,
+     "kind": "head_reach_peak",
+     "time_s": 1.25
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      36
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      36
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 37
+  },
+  "mz_appeal": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 11,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 11,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 11,
+     "kind": "hand_height_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 13,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 12,
+     "kind": "hand_height_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "hand_r",
+     "frame": 12,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "head",
+     "frame": 10,
+     "kind": "head_reach_peak",
+     "time_s": 0.3333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_applaud": {
+   "cadence_spm": 156.5,
+   "duration_s": 2.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 69,
+     "kind": "foot_speed_peak",
+     "time_s": 2.3
+    },
+    {
+     "bone": "foot_r",
+     "frame": 7,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 40,
+     "kind": "hand_height_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 41,
+     "kind": "hand_reach_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 41,
+     "kind": "hand_height_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 42,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4
+    },
+    {
+     "bone": "head",
+     "frame": 70,
+     "kind": "head_reach_peak",
+     "time_s": 2.3333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      10
+     ],
+     [
+      23,
+      89
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      89
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 90,
+   "stride_m": 0.7728
+  },
+  "mz_backpedal": {
+   "cadence_spm": 225.0,
+   "duration_s": 0.6333,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 15,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "foot_r",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 2,
+     "kind": "hand_height_peak",
+     "time_s": 0.0667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 3,
+     "kind": "hand_reach_peak",
+     "time_s": 0.1
+    },
+    {
+     "bone": "hand_r",
+     "frame": 12,
+     "kind": "hand_height_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "hand_r",
+     "frame": 13,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4333
+    },
+    {
+     "bone": "head",
+     "frame": 9,
+     "kind": "head_reach_peak",
+     "time_s": 0.3
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      5,
+      9
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      0
+     ],
+     [
+      16,
+      18
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 20,
+   "stride_m": 0.645
+  },
+  "mz_block_down": {
+   "cadence_spm": 92.3,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 20,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 9,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3
+    },
+    {
+     "bone": "hand_l",
+     "frame": 18,
+     "kind": "hand_height_peak",
+     "time_s": 0.6
+    },
+    {
+     "bone": "hand_l",
+     "frame": 20,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 18,
+     "kind": "hand_height_peak",
+     "time_s": 0.6
+    },
+    {
+     "bone": "hand_r",
+     "frame": 6,
+     "kind": "hand_reach_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "head",
+     "frame": 33,
+     "kind": "head_reach_peak",
+     "time_s": 1.1
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      9
+     ],
+     [
+      39,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 1.3995
+  },
+  "mz_bounce": {
+   "cadence_spm": 192.9,
+   "duration_s": 1.1667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 29,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 11,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 15,
+     "kind": "hand_height_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 18,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6
+    },
+    {
+     "bone": "hand_r",
+     "frame": 13,
+     "kind": "hand_height_peak",
+     "time_s": 0.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 32,
+     "kind": "hand_reach_peak",
+     "time_s": 1.0667
+    },
+    {
+     "bone": "head",
+     "frame": 18,
+     "kind": "head_reach_peak",
+     "time_s": 0.6
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      2,
+      6
+     ],
+     [
+      30,
+      32
+     ]
+    ],
+    "foot_r": [
+     [
+      17,
+      25
+     ],
+     [
+      28,
+      32
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 36,
+   "stride_m": 0.3893
+  },
+  "mz_bounce_solo": {
+   "cadence_spm": 90.0,
+   "duration_s": 1.6,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 12,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "foot_r",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "hand_l",
+     "frame": 17,
+     "kind": "hand_height_peak",
+     "time_s": 0.5667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_height_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "head",
+     "frame": 44,
+     "kind": "head_reach_peak",
+     "time_s": 1.4667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      8
+     ],
+     [
+      40,
+      48
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      48
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 49,
+   "stride_m": 0.6721
+  },
+  "mz_call_for_ball": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 50,
+     "kind": "foot_speed_peak",
+     "time_s": 1.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 24,
+     "kind": "foot_speed_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "hand_l",
+     "frame": 51,
+     "kind": "hand_height_peak",
+     "time_s": 1.7
+    },
+    {
+     "bone": "hand_l",
+     "frame": 53,
+     "kind": "hand_reach_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 34,
+     "kind": "hand_height_peak",
+     "time_s": 1.1333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 33,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "head",
+     "frame": 47,
+     "kind": "head_reach_peak",
+     "time_s": 1.5667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      46
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_carry": {
+   "cadence_spm": 200.0,
+   "duration_s": 0.6667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 13,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 4,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 16,
+     "kind": "hand_height_peak",
+     "time_s": 0.5333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 20,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 17,
+     "kind": "hand_height_peak",
+     "time_s": 0.5667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 4,
+     "kind": "hand_reach_peak",
+     "time_s": 0.1333
+    },
+    {
+     "bone": "head",
+     "frame": 7,
+     "kind": "head_reach_peak",
+     "time_s": 0.2333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      1
+     ],
+     [
+      18,
+      20
+     ]
+    ],
+    "foot_r": [
+     [
+      8,
+      12
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 21,
+   "stride_m": 0.5466
+  },
+  "mz_catch_aerial": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 40,
+     "kind": "foot_speed_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 40,
+     "kind": "foot_speed_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 18,
+     "kind": "hand_height_peak",
+     "time_s": 0.6
+    },
+    {
+     "bone": "hand_l",
+     "frame": 17,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_height_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "head",
+     "frame": 2,
+     "kind": "head_reach_peak",
+     "time_s": 0.0667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_catch_and_turn": {
+   "cadence_spm": 257.1,
+   "duration_s": 1.0,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 9,
+     "kind": "hand_height_peak",
+     "time_s": 0.3
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 9,
+     "kind": "hand_height_peak",
+     "time_s": 0.3
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 8,
+     "kind": "head_reach_peak",
+     "time_s": 0.2667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      5
+     ],
+     [
+      14,
+      30
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      30
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 31,
+   "stride_m": 0.994
+  },
+  "mz_catch_ground": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 54,
+     "kind": "foot_speed_peak",
+     "time_s": 1.8
+    },
+    {
+     "bone": "foot_r",
+     "frame": 54,
+     "kind": "foot_speed_peak",
+     "time_s": 1.8
+    },
+    {
+     "bone": "hand_l",
+     "frame": 55,
+     "kind": "hand_height_peak",
+     "time_s": 1.8333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 53,
+     "kind": "hand_reach_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 55,
+     "kind": "hand_height_peak",
+     "time_s": 1.8333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 53,
+     "kind": "hand_reach_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "head",
+     "frame": 7,
+     "kind": "head_reach_peak",
+     "time_s": 0.2333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_celebrate_goal": {
+   "cadence_spm": 120.0,
+   "duration_s": 2.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 45,
+     "kind": "foot_speed_peak",
+     "time_s": 1.5
+    },
+    {
+     "bone": "foot_r",
+     "frame": 45,
+     "kind": "foot_speed_peak",
+     "time_s": 1.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 40,
+     "kind": "hand_height_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 40,
+     "kind": "hand_reach_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 39,
+     "kind": "hand_height_peak",
+     "time_s": 1.3
+    },
+    {
+     "bone": "hand_r",
+     "frame": 37,
+     "kind": "hand_reach_peak",
+     "time_s": 1.2333
+    },
+    {
+     "bone": "head",
+     "frame": 24,
+     "kind": "head_reach_peak",
+     "time_s": 0.8
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      28
+     ],
+     [
+      45,
+      89
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      39
+     ],
+     [
+      45,
+      89
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 90,
+   "stride_m": 0.9441
+  },
+  "mz_celebrate_point": {
+   "cadence_spm": 110.2,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 14,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 15,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 17,
+     "kind": "hand_height_peak",
+     "time_s": 0.5667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 11,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 33,
+     "kind": "hand_height_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "hand_r",
+     "frame": 27,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "head",
+     "frame": 63,
+     "kind": "head_reach_peak",
+     "time_s": 2.1
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      19
+     ],
+     [
+      39,
+      43
+     ],
+     [
+      49,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.81
+  },
+  "mz_change_direction": {
+   "cadence_spm": 173.1,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 54,
+     "kind": "foot_speed_peak",
+     "time_s": 1.8
+    },
+    {
+     "bone": "foot_r",
+     "frame": 57,
+     "kind": "foot_speed_peak",
+     "time_s": 1.9
+    },
+    {
+     "bone": "hand_l",
+     "frame": 58,
+     "kind": "hand_height_peak",
+     "time_s": 1.9333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 41,
+     "kind": "hand_reach_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 34,
+     "kind": "hand_height_peak",
+     "time_s": 1.1333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 33,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "head",
+     "frame": 8,
+     "kind": "head_reach_peak",
+     "time_s": 0.2667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      22
+     ],
+     [
+      36,
+      37
+     ],
+     [
+      52,
+      54
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      14
+     ],
+     [
+      23,
+      27
+     ],
+     [
+      44,
+      45
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.6245
+  },
+  "mz_contest_high_ball": {
+   "cadence_spm": 154.3,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 33,
+     "kind": "foot_speed_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "foot_r",
+     "frame": 33,
+     "kind": "foot_speed_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "hand_l",
+     "frame": 24,
+     "kind": "hand_height_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "hand_l",
+     "frame": 23,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 23,
+     "kind": "hand_height_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 23,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      17
+     ],
+     [
+      35,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      18
+     ],
+     [
+      34,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.7668
+  },
+  "mz_dispossessed": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "foot_r",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "hand_l",
+     "frame": 7,
+     "kind": "hand_height_peak",
+     "time_s": 0.2333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 10,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 9,
+     "kind": "hand_height_peak",
+     "time_s": 0.3
+    },
+    {
+     "bone": "hand_r",
+     "frame": 9,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3
+    },
+    {
+     "bone": "head",
+     "frame": 53,
+     "kind": "head_reach_peak",
+     "time_s": 1.7667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_dummy_hand_pass": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 23,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 22,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 36,
+     "kind": "head_reach_peak",
+     "time_s": 1.2
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      20,
+      52
+     ]
+    ],
+    "foot_r": [
+     [
+      14,
+      54
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_dummy_solo": {
+   "cadence_spm": 112.5,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 59,
+     "kind": "foot_speed_peak",
+     "time_s": 1.9667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 13,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 53,
+     "kind": "hand_height_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 51,
+     "kind": "hand_reach_peak",
+     "time_s": 1.7
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 17,
+     "kind": "head_reach_peak",
+     "time_s": 0.5667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      6,
+      41
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      8
+     ],
+     [
+      32,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.9458
+  },
+  "mz_fall": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 36,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2
+    },
+    {
+     "bone": "foot_r",
+     "frame": 23,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 12,
+     "kind": "hand_height_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "hand_l",
+     "frame": 27,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "hand_r",
+     "frame": 7,
+     "kind": "hand_height_peak",
+     "time_s": 0.2333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 20,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "head",
+     "frame": 3,
+     "kind": "head_reach_peak",
+     "time_s": 0.1
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      47,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      37,
+      40
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_fist_pass": {
+   "cadence_spm": 120.0,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 20,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 2,
+     "kind": "foot_speed_peak",
+     "time_s": 0.0667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 10,
+     "kind": "hand_height_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 12,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "hand_r",
+     "frame": 29,
+     "kind": "hand_height_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 29,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "head",
+     "frame": 48,
+     "kind": "head_reach_peak",
+     "time_s": 1.6
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      6
+     ],
+     [
+      32,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      9
+     ],
+     [
+      45,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.8261
+  },
+  "mz_fist_shoot": {
+   "cadence_spm": 163.6,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 36,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2
+    },
+    {
+     "bone": "foot_r",
+     "frame": 26,
+     "kind": "foot_speed_peak",
+     "time_s": 0.8667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 25,
+     "kind": "hand_height_peak",
+     "time_s": 0.8333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 24,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "hand_r",
+     "frame": 34,
+     "kind": "hand_height_peak",
+     "time_s": 1.1333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 36,
+     "kind": "hand_reach_peak",
+     "time_s": 1.2
+    },
+    {
+     "bone": "head",
+     "frame": 63,
+     "kind": "head_reach_peak",
+     "time_s": 2.1
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      19
+     ],
+     [
+      40,
+      58
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      18
+     ],
+     [
+      21,
+      22
+     ],
+     [
+      39,
+      45
+     ],
+     [
+      55,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 1.1606
+  },
+  "mz_fisted_clearance": {
+   "cadence_spm": 81.8,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 18,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6
+    },
+    {
+     "bone": "foot_r",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 19,
+     "kind": "hand_height_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 21,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7
+    },
+    {
+     "bone": "hand_r",
+     "frame": 4,
+     "kind": "hand_height_peak",
+     "time_s": 0.1333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 6,
+     "kind": "hand_reach_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "head",
+     "frame": 13,
+     "kind": "head_reach_peak",
+     "time_s": 0.4333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      6,
+      12
+     ],
+     [
+      50,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      19,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 1.1706
+  },
+  "mz_free_from_ground": {
+   "cadence_spm": 135.0,
+   "duration_s": 3.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 76,
+     "kind": "foot_speed_peak",
+     "time_s": 2.5333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 61,
+     "kind": "foot_speed_peak",
+     "time_s": 2.0333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 67,
+     "kind": "hand_height_peak",
+     "time_s": 2.2333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 62,
+     "kind": "hand_reach_peak",
+     "time_s": 2.0667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 73,
+     "kind": "hand_height_peak",
+     "time_s": 2.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 64,
+     "kind": "hand_reach_peak",
+     "time_s": 2.1333
+    },
+    {
+     "bone": "head",
+     "frame": 6,
+     "kind": "head_reach_peak",
+     "time_s": 0.2
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      7
+     ],
+     [
+      21,
+      38
+     ],
+     [
+      55,
+      62
+     ],
+     [
+      79,
+      104
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      19
+     ],
+     [
+      39,
+      54
+     ],
+     [
+      80,
+      104
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 105,
+   "stride_m": 0.7211
+  },
+  "mz_free_from_hand": {
+   "cadence_spm": 121.3,
+   "duration_s": 2.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 31,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 47,
+     "kind": "foot_speed_peak",
+     "time_s": 1.5667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 49,
+     "kind": "hand_height_peak",
+     "time_s": 1.6333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 53,
+     "kind": "hand_height_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 47,
+     "kind": "hand_reach_peak",
+     "time_s": 1.5667
+    },
+    {
+     "bone": "head",
+     "frame": 9,
+     "kind": "head_reach_peak",
+     "time_s": 0.3
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      19
+     ],
+     [
+      37,
+      45
+     ],
+     [
+      80,
+      89
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      5
+     ],
+     [
+      21,
+      34
+     ],
+     [
+      62,
+      81
+     ],
+     [
+      89,
+      89
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 90,
+   "stride_m": 1.007
+  },
+  "mz_frontal_block": {
+   "cadence_spm": 211.8,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 4,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 59,
+     "kind": "foot_speed_peak",
+     "time_s": 1.9667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 46,
+     "kind": "hand_height_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 12,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "hand_r",
+     "frame": 46,
+     "kind": "hand_height_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 15,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "head",
+     "frame": 8,
+     "kind": "head_reach_peak",
+     "time_s": 0.2667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      2
+     ],
+     [
+      17,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 1.0953
+  },
+  "mz_get_up": {
+   "duration_s": 3.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 57,
+     "kind": "foot_speed_peak",
+     "time_s": 1.9
+    },
+    {
+     "bone": "foot_r",
+     "frame": 49,
+     "kind": "foot_speed_peak",
+     "time_s": 1.6333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 78,
+     "kind": "hand_height_peak",
+     "time_s": 2.6
+    },
+    {
+     "bone": "hand_l",
+     "frame": 62,
+     "kind": "hand_reach_peak",
+     "time_s": 2.0667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 78,
+     "kind": "hand_height_peak",
+     "time_s": 2.6
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 86,
+     "kind": "head_reach_peak",
+     "time_s": 2.8667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      19,
+      26
+     ]
+    ],
+    "foot_r": [
+     [
+      79,
+      119
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 120
+  },
+  "mz_gk_catch_high": {
+   "cadence_spm": 150.0,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 24,
+     "kind": "foot_speed_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "foot_r",
+     "frame": 24,
+     "kind": "foot_speed_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "hand_l",
+     "frame": 27,
+     "kind": "hand_height_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "hand_l",
+     "frame": 27,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "hand_r",
+     "frame": 28,
+     "kind": "hand_height_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 29,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "head",
+     "frame": 51,
+     "kind": "head_reach_peak",
+     "time_s": 1.7
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      15
+     ],
+     [
+      36,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      18
+     ],
+     [
+      36,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.6663
+  },
+  "mz_gk_low_save": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 48,
+     "kind": "foot_speed_peak",
+     "time_s": 1.6
+    },
+    {
+     "bone": "foot_r",
+     "frame": 48,
+     "kind": "foot_speed_peak",
+     "time_s": 1.6
+    },
+    {
+     "bone": "hand_l",
+     "frame": 28,
+     "kind": "hand_height_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 44,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 22,
+     "kind": "hand_height_peak",
+     "time_s": 0.7333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 47,
+     "kind": "hand_reach_peak",
+     "time_s": 1.5667
+    },
+    {
+     "bone": "head",
+     "frame": 14,
+     "kind": "head_reach_peak",
+     "time_s": 0.4667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      48
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      43
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_gk_ready": {
+   "duration_s": 1.2,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 23,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 2,
+     "kind": "foot_speed_peak",
+     "time_s": 0.0667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 2,
+     "kind": "hand_height_peak",
+     "time_s": 0.0667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 25,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8333
+    },
+    {
+     "bone": "head",
+     "frame": 14,
+     "kind": "head_reach_peak",
+     "time_s": 0.4667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      36
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      36
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 37
+  },
+  "mz_gk_spread": {
+   "cadence_spm": 124.1,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 18,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6
+    },
+    {
+     "bone": "foot_r",
+     "frame": 28,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 42,
+     "kind": "hand_height_peak",
+     "time_s": 1.4
+    },
+    {
+     "bone": "hand_l",
+     "frame": 42,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4
+    },
+    {
+     "bone": "hand_r",
+     "frame": 21,
+     "kind": "hand_height_peak",
+     "time_s": 0.7
+    },
+    {
+     "bone": "hand_r",
+     "frame": 22,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7333
+    },
+    {
+     "bone": "head",
+     "frame": 58,
+     "kind": "head_reach_peak",
+     "time_s": 1.9333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      6
+     ],
+     [
+      37,
+      51
+     ],
+     [
+      58,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      24
+     ],
+     [
+      56,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.9458
+  },
+  "mz_gk_tip_over": {
+   "cadence_spm": 122.7,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 31,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 30,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 38,
+     "kind": "hand_height_peak",
+     "time_s": 1.2667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 24,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "hand_r",
+     "frame": 38,
+     "kind": "hand_height_peak",
+     "time_s": 1.2667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 24,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "head",
+     "frame": 5,
+     "kind": "head_reach_peak",
+     "time_s": 0.1667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      23
+     ],
+     [
+      44,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      24
+     ],
+     [
+      44,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.8399
+  },
+  "mz_ground_kick": {
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 74,
+     "kind": "hand_reach_peak",
+     "time_s": 2.4667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 2,
+     "kind": "hand_height_peak",
+     "time_s": 0.0667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 4,
+     "kind": "hand_reach_peak",
+     "time_s": 0.1333
+    },
+    {
+     "bone": "head",
+     "frame": 74,
+     "kind": "head_reach_peak",
+     "time_s": 2.4667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      63
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75
+  },
+  "mz_hand_block": {
+   "cadence_spm": 169.8,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 27,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "foot_r",
+     "frame": 29,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 29,
+     "kind": "hand_height_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 26,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 28,
+     "kind": "hand_height_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 22,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7333
+    },
+    {
+     "bone": "head",
+     "frame": 24,
+     "kind": "head_reach_peak",
+     "time_s": 0.8
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      13
+     ],
+     [
+      37,
+      47
+     ],
+     [
+      53,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      3
+     ],
+     [
+      16,
+      20
+     ],
+     [
+      42,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 1.4098
+  },
+  "mz_hand_pass": {
+   "cadence_spm": 116.1,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 20,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 20,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 35,
+     "kind": "hand_height_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 37,
+     "kind": "hand_reach_peak",
+     "time_s": 1.2333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 28,
+     "kind": "hand_height_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 74,
+     "kind": "hand_reach_peak",
+     "time_s": 2.4667
+    },
+    {
+     "bone": "head",
+     "frame": 36,
+     "kind": "head_reach_peak",
+     "time_s": 1.2
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      15
+     ],
+     [
+      31,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.663
+  },
+  "mz_hands_on_head": {
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 42,
+     "kind": "foot_speed_peak",
+     "time_s": 1.4
+    },
+    {
+     "bone": "foot_r",
+     "frame": 44,
+     "kind": "foot_speed_peak",
+     "time_s": 1.4667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 16,
+     "kind": "hand_height_peak",
+     "time_s": 0.5333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 15,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_r",
+     "frame": 16,
+     "kind": "hand_height_peak",
+     "time_s": 0.5333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 15,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "head",
+     "frame": 7,
+     "kind": "head_reach_peak",
+     "time_s": 0.2333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75
+  },
+  "mz_high_kick_pass": {
+   "cadence_spm": 156.5,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 46,
+     "kind": "foot_speed_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 32,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 40,
+     "kind": "hand_height_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 38,
+     "kind": "hand_reach_peak",
+     "time_s": 1.2667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 44,
+     "kind": "hand_height_peak",
+     "time_s": 1.4667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 41,
+     "kind": "hand_reach_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      14
+     ],
+     [
+      24,
+      35
+     ],
+     [
+      69,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      15
+     ],
+     [
+      19,
+      24
+     ],
+     [
+      36,
+      43
+     ],
+     [
+      61,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.994
+  },
+  "mz_hold": {
+   "duration_s": 1.4333,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 35,
+     "kind": "foot_speed_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 15,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 29,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 43,
+     "kind": "hand_height_peak",
+     "time_s": 1.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 41,
+     "kind": "hand_reach_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      43
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      43
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 44
+  },
+  "mz_hook_kick": {
+   "cadence_spm": 83.1,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 31,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 40,
+     "kind": "foot_speed_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 35,
+     "kind": "hand_height_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 31,
+     "kind": "hand_reach_peak",
+     "time_s": 1.0333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 60,
+     "kind": "hand_height_peak",
+     "time_s": 2.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 32,
+     "kind": "hand_reach_peak",
+     "time_s": 1.0667
+    },
+    {
+     "bone": "head",
+     "frame": 32,
+     "kind": "head_reach_peak",
+     "time_s": 1.0667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      30
+     ],
+     [
+      32,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      29
+     ],
+     [
+      65,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 1.1782
+  },
+  "mz_idle_tired": {
+   "duration_s": 1.4333,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "foot_r",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "hand_l",
+     "frame": 21,
+     "kind": "hand_height_peak",
+     "time_s": 0.7
+    },
+    {
+     "bone": "hand_l",
+     "frame": 43,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 43,
+     "kind": "hand_height_peak",
+     "time_s": 1.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 18,
+     "kind": "head_reach_peak",
+     "time_s": 0.6
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      43
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      43
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 44
+  },
+  "mz_injured_idle": {
+   "duration_s": 0.8667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 22,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 20,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 5,
+     "kind": "hand_height_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 5,
+     "kind": "hand_reach_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 26,
+     "kind": "hand_height_peak",
+     "time_s": 0.8667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 2,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0667
+    },
+    {
+     "bone": "head",
+     "frame": 9,
+     "kind": "head_reach_peak",
+     "time_s": 0.3
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      26
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      26
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 27
+  },
+  "mz_jog": {
+   "cadence_spm": 163.6,
+   "duration_s": 0.7333,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 16,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "hand_l",
+     "frame": 17,
+     "kind": "hand_height_peak",
+     "time_s": 0.5667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 15,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_r",
+     "frame": 8,
+     "kind": "hand_height_peak",
+     "time_s": 0.2667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 5,
+     "kind": "hand_reach_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "head",
+     "frame": 18,
+     "kind": "head_reach_peak",
+     "time_s": 0.6
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      5
+     ],
+     [
+      22,
+      22
+     ]
+    ],
+    "foot_r": [
+     [
+      10,
+      15
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 23,
+   "stride_m": 0.5286
+  },
+  "mz_juke_feint": {
+   "duration_s": 0.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 4,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 13,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      5,
+      9
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      3
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 15
+  },
+  "mz_kick_from_hand_long": {
+   "cadence_spm": 50.0,
+   "duration_s": 2.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 37,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 27,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "hand_l",
+     "frame": 66,
+     "kind": "hand_height_peak",
+     "time_s": 2.2
+    },
+    {
+     "bone": "hand_l",
+     "frame": 44,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 58,
+     "kind": "hand_height_peak",
+     "time_s": 1.9333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 57,
+     "kind": "hand_reach_peak",
+     "time_s": 1.9
+    },
+    {
+     "bone": "head",
+     "frame": 13,
+     "kind": "head_reach_peak",
+     "time_s": 0.4333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      25
+     ],
+     [
+      72,
+      89
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      89
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 90,
+   "stride_m": 0.9879
+  },
+  "mz_kickout_long": {
+   "cadence_spm": 81.8,
+   "duration_s": 3.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 38,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 29,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 53,
+     "kind": "hand_height_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 41,
+     "kind": "hand_reach_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 51,
+     "kind": "hand_height_peak",
+     "time_s": 1.7
+    },
+    {
+     "bone": "hand_r",
+     "frame": 33,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "head",
+     "frame": 35,
+     "kind": "head_reach_peak",
+     "time_s": 1.1667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      87,
+      93
+     ]
+    ],
+    "foot_r": [
+     [
+      15,
+      16
+     ],
+     [
+      36,
+      37
+     ],
+     [
+      71,
+      87
+     ],
+     [
+      103,
+      104
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 105,
+   "stride_m": 0.4587
+  },
+  "mz_kickout_short": {
+   "cadence_spm": 78.3,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 16,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 37,
+     "kind": "hand_height_peak",
+     "time_s": 1.2333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 35,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 23,
+     "kind": "hand_height_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 24,
+     "kind": "hand_reach_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "head",
+     "frame": 36,
+     "kind": "head_reach_peak",
+     "time_s": 1.2
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      12
+     ],
+     [
+      46,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.8863
+  },
+  "mz_knee_slide": {
+   "cadence_spm": 113.9,
+   "duration_s": 2.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 42,
+     "kind": "foot_speed_peak",
+     "time_s": 1.4
+    },
+    {
+     "bone": "foot_r",
+     "frame": 29,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 15,
+     "kind": "hand_height_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 34,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 68,
+     "kind": "hand_height_peak",
+     "time_s": 2.2667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 33,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "head",
+     "frame": 7,
+     "kind": "head_reach_peak",
+     "time_s": 0.2333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      27
+     ],
+     [
+      43,
+      69
+     ],
+     [
+      79,
+      89
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      17
+     ],
+     [
+      24,
+      27
+     ],
+     [
+      31,
+      89
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 90,
+   "stride_m": 0.9139
+  },
+  "mz_leap_catch": {
+   "cadence_spm": 141.2,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 48,
+     "kind": "foot_speed_peak",
+     "time_s": 1.6
+    },
+    {
+     "bone": "foot_r",
+     "frame": 49,
+     "kind": "foot_speed_peak",
+     "time_s": 1.6333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 41,
+     "kind": "hand_height_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 14,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 40,
+     "kind": "hand_height_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 41,
+     "kind": "hand_reach_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "head",
+     "frame": 18,
+     "kind": "head_reach_peak",
+     "time_s": 0.6
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      30
+     ],
+     [
+      50,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      8
+     ],
+     [
+      34,
+      34
+     ],
+     [
+      51,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.6372
+  },
+  "mz_low_kick_pass": {
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 40,
+     "kind": "foot_speed_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 28,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 36,
+     "kind": "hand_height_peak",
+     "time_s": 1.2
+    },
+    {
+     "bone": "hand_l",
+     "frame": 33,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 20,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "head",
+     "frame": 32,
+     "kind": "head_reach_peak",
+     "time_s": 1.0667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      28
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75
+  },
+  "mz_mark_call": {
+   "cadence_spm": 158.8,
+   "duration_s": 2.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 55,
+     "kind": "foot_speed_peak",
+     "time_s": 1.8333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 53,
+     "kind": "foot_speed_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 41,
+     "kind": "hand_height_peak",
+     "time_s": 1.3667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 50,
+     "kind": "hand_reach_peak",
+     "time_s": 1.6667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 16,
+     "kind": "hand_height_peak",
+     "time_s": 0.5333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 89,
+     "kind": "hand_reach_peak",
+     "time_s": 2.9667
+    },
+    {
+     "bone": "head",
+     "frame": 60,
+     "kind": "head_reach_peak",
+     "time_s": 2.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      7
+     ],
+     [
+      34,
+      89
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      10
+     ],
+     [
+      33,
+      89
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 90,
+   "stride_m": 0.5838
+  },
+  "mz_outside_boot_kick": {
+   "cadence_spm": 147.5,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 26,
+     "kind": "foot_speed_peak",
+     "time_s": 0.8667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 37,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 55,
+     "kind": "hand_height_peak",
+     "time_s": 1.8333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 57,
+     "kind": "hand_reach_peak",
+     "time_s": 1.9
+    },
+    {
+     "bone": "hand_r",
+     "frame": 51,
+     "kind": "hand_height_peak",
+     "time_s": 1.7
+    },
+    {
+     "bone": "hand_r",
+     "frame": 5,
+     "kind": "hand_reach_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "head",
+     "frame": 56,
+     "kind": "head_reach_peak",
+     "time_s": 1.8667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      8
+     ],
+     [
+      30,
+      38
+     ],
+     [
+      42,
+      44
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      27
+     ],
+     [
+      55,
+      56
+     ],
+     [
+      61,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 1.2668
+  },
+  "mz_penalty_kick": {
+   "cadence_spm": 121.6,
+   "duration_s": 3.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 46,
+     "kind": "foot_speed_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 37,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 11,
+     "kind": "hand_height_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 11,
+     "kind": "hand_height_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 46,
+     "kind": "hand_reach_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "head",
+     "frame": 83,
+     "kind": "head_reach_peak",
+     "time_s": 2.7667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      22
+     ],
+     [
+      32,
+      33
+     ],
+     [
+      56,
+      57
+     ],
+     [
+      69,
+      69
+     ],
+     [
+      74,
+      80
+     ]
+    ],
+    "foot_r": [
+     [
+      44,
+      48
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 105,
+   "stride_m": 0.4786
+  },
+  "mz_pick_up_aerial": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 14,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 14,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 12,
+     "kind": "hand_height_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "hand_l",
+     "frame": 11,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 11,
+     "kind": "hand_height_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 13,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4333
+    },
+    {
+     "bone": "head",
+     "frame": 45,
+     "kind": "head_reach_peak",
+     "time_s": 1.5
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_pick_up_ground": {
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 22,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 30,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 29,
+     "kind": "hand_height_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 28,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 21,
+     "kind": "hand_height_peak",
+     "time_s": 0.7
+    },
+    {
+     "bone": "hand_r",
+     "frame": 21,
+     "kind": "hand_reach_peak",
+     "time_s": 0.7
+    },
+    {
+     "bone": "head",
+     "frame": 10,
+     "kind": "head_reach_peak",
+     "time_s": 0.3333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      27,
+      30
+     ]
+    ],
+    "foot_r": [
+     [
+      15,
+      18
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75
+  },
+  "mz_point_to_crowd": {
+   "cadence_spm": 156.5,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "foot_r",
+     "frame": 24,
+     "kind": "foot_speed_peak",
+     "time_s": 0.8
+    },
+    {
+     "bone": "hand_l",
+     "frame": 37,
+     "kind": "hand_height_peak",
+     "time_s": 1.2333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 35,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 53,
+     "kind": "hand_height_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 53,
+     "kind": "hand_reach_peak",
+     "time_s": 1.7667
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      6
+     ],
+     [
+      9,
+      26
+     ],
+     [
+      29,
+      43
+     ],
+     [
+      55,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      21
+     ],
+     [
+      28,
+      62
+     ],
+     [
+      69,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.9595
+  },
+  "mz_shoot_goal": {
+   "cadence_spm": 118.0,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 38,
+     "kind": "foot_speed_peak",
+     "time_s": 1.2667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 32,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 51,
+     "kind": "hand_height_peak",
+     "time_s": 1.7
+    },
+    {
+     "bone": "hand_l",
+     "frame": 71,
+     "kind": "hand_reach_peak",
+     "time_s": 2.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 45,
+     "kind": "hand_height_peak",
+     "time_s": 1.5
+    },
+    {
+     "bone": "hand_r",
+     "frame": 71,
+     "kind": "hand_reach_peak",
+     "time_s": 2.3667
+    },
+    {
+     "bone": "head",
+     "frame": 44,
+     "kind": "head_reach_peak",
+     "time_s": 1.4667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      29
+     ],
+     [
+      61,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      29
+     ],
+     [
+      31,
+      40
+     ],
+     [
+      46,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.8803
+  },
+  "mz_shoot_point": {
+   "cadence_spm": 117.4,
+   "duration_s": 2.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 15,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "foot_r",
+     "frame": 26,
+     "kind": "foot_speed_peak",
+     "time_s": 0.8667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 32,
+     "kind": "hand_height_peak",
+     "time_s": 1.0667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 32,
+     "kind": "hand_reach_peak",
+     "time_s": 1.0667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 32,
+     "kind": "hand_height_peak",
+     "time_s": 1.0667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 31,
+     "kind": "hand_reach_peak",
+     "time_s": 1.0333
+    },
+    {
+     "bone": "head",
+     "frame": 41,
+     "kind": "head_reach_peak",
+     "time_s": 1.3667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      27
+     ],
+     [
+      29,
+      74
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      14
+     ],
+     [
+      46,
+      74
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 75,
+   "stride_m": 0.6419
+  },
+  "mz_shoulder_charge": {
+   "cadence_spm": 220.4,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 12,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "foot_r",
+     "frame": 17,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 10,
+     "kind": "hand_height_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 11,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 9,
+     "kind": "hand_height_peak",
+     "time_s": 0.3
+    },
+    {
+     "bone": "hand_r",
+     "frame": 10,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "head",
+     "frame": 5,
+     "kind": "head_reach_peak",
+     "time_s": 0.1667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      4
+     ],
+     [
+      15,
+      22
+     ],
+     [
+      35,
+      54
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      16
+     ],
+     [
+      22,
+      27
+     ],
+     [
+      29,
+      40
+     ],
+     [
+      49,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.643
+  },
+  "mz_sideline_kick": {
+   "cadence_spm": 154.3,
+   "duration_s": 3.4667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 40,
+     "kind": "foot_speed_peak",
+     "time_s": 1.3333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 31,
+     "kind": "foot_speed_peak",
+     "time_s": 1.0333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 43,
+     "kind": "hand_height_peak",
+     "time_s": 1.4333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 99,
+     "kind": "hand_reach_peak",
+     "time_s": 3.3
+    },
+    {
+     "bone": "hand_r",
+     "frame": 33,
+     "kind": "hand_height_peak",
+     "time_s": 1.1
+    },
+    {
+     "bone": "hand_r",
+     "frame": 34,
+     "kind": "hand_reach_peak",
+     "time_s": 1.1333
+    },
+    {
+     "bone": "head",
+     "frame": 26,
+     "kind": "head_reach_peak",
+     "time_s": 0.8667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      34
+     ],
+     [
+      54,
+      104
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      24
+     ],
+     [
+      32,
+      38
+     ],
+     [
+      40,
+      44
+     ],
+     [
+      46,
+      58
+     ],
+     [
+      70,
+      104
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 105,
+   "stride_m": 1.1461
+  },
+  "mz_sidestep": {
+   "cadence_spm": 93.1,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 52,
+     "kind": "foot_speed_peak",
+     "time_s": 1.7333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 48,
+     "kind": "foot_speed_peak",
+     "time_s": 1.6
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 43,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 46,
+     "kind": "hand_reach_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "head",
+     "frame": 25,
+     "kind": "head_reach_peak",
+     "time_s": 0.8333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      44
+     ],
+     [
+      58,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      31
+     ],
+     [
+      49,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 1.0643
+  },
+  "mz_spin": {
+   "cadence_spm": 105.9,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 46,
+     "kind": "foot_speed_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 57,
+     "kind": "foot_speed_peak",
+     "time_s": 1.9
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 31,
+     "kind": "hand_reach_peak",
+     "time_s": 1.0333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 12,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "head",
+     "frame": 59,
+     "kind": "head_reach_peak",
+     "time_s": 1.9667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      26,
+      29
+     ],
+     [
+      51,
+      53
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      15
+     ],
+     [
+      40,
+      44
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.6431
+  },
+  "mz_sprint": {
+   "duration_s": 0.5667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 14,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 15,
+     "kind": "hand_height_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 7,
+     "kind": "hand_height_peak",
+     "time_s": 0.2333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 6,
+     "kind": "hand_reach_peak",
+     "time_s": 0.2
+    },
+    {
+     "bone": "head",
+     "frame": 5,
+     "kind": "head_reach_peak",
+     "time_s": 0.1667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      9,
+      13
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      4
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 18
+  },
+  "mz_stop": {
+   "cadence_spm": 271.7,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 20,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 27,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "hand_l",
+     "frame": 22,
+     "kind": "hand_height_peak",
+     "time_s": 0.7333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 59,
+     "kind": "hand_reach_peak",
+     "time_s": 1.9667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 29,
+     "kind": "hand_height_peak",
+     "time_s": 0.9667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 59,
+     "kind": "hand_reach_peak",
+     "time_s": 1.9667
+    },
+    {
+     "bone": "head",
+     "frame": 12,
+     "kind": "head_reach_peak",
+     "time_s": 0.4
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      7,
+      9
+     ],
+     [
+      24,
+      26
+     ],
+     [
+      36,
+      38
+     ],
+     [
+      49,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      1
+     ],
+     [
+      16,
+      17
+     ],
+     [
+      31,
+      31
+     ],
+     [
+      44,
+      45
+     ],
+     [
+      53,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 0.7847
+  },
+  "mz_strip_ball": {
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 27,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "foot_r",
+     "frame": 27,
+     "kind": "foot_speed_peak",
+     "time_s": 0.9
+    },
+    {
+     "bone": "hand_l",
+     "frame": 46,
+     "kind": "hand_height_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 43,
+     "kind": "hand_reach_peak",
+     "time_s": 1.4333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 38,
+     "kind": "hand_height_peak",
+     "time_s": 1.2667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 46,
+     "kind": "hand_reach_peak",
+     "time_s": 1.5333
+    },
+    {
+     "bone": "head",
+     "frame": 59,
+     "kind": "head_reach_peak",
+     "time_s": 1.9667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60
+  },
+  "mz_stumble": {
+   "cadence_spm": 360.0,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 5,
+     "kind": "foot_speed_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 8,
+     "kind": "hand_height_peak",
+     "time_s": 0.2667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 8,
+     "kind": "hand_reach_peak",
+     "time_s": 0.2667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 8,
+     "kind": "hand_height_peak",
+     "time_s": 0.2667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 52,
+     "kind": "hand_reach_peak",
+     "time_s": 1.7333
+    },
+    {
+     "bone": "head",
+     "frame": 4,
+     "kind": "head_reach_peak",
+     "time_s": 0.1333
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      7
+     ],
+     [
+      15,
+      59
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      7
+     ],
+     [
+      13,
+      59
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 1.3371
+  },
+  "mz_tackle": {
+   "cadence_spm": 174.2,
+   "duration_s": 1.9667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 19,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "foot_r",
+     "frame": 23,
+     "kind": "foot_speed_peak",
+     "time_s": 0.7667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 20,
+     "kind": "hand_height_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 9,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3
+    },
+    {
+     "bone": "hand_r",
+     "frame": 28,
+     "kind": "hand_height_peak",
+     "time_s": 0.9333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 19,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6333
+    },
+    {
+     "bone": "head",
+     "frame": 12,
+     "kind": "head_reach_peak",
+     "time_s": 0.4
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      3,
+      11
+     ],
+     [
+      21,
+      23
+     ],
+     [
+      34,
+      34
+     ]
+    ],
+    "foot_r": [
+     [
+      11,
+      13
+     ]
+    ]
+   },
+   "fps": 30.0,
+   "frames": 60,
+   "stride_m": 1.1101
+  },
+  "pickup": {
+   "cadence_spm": 129.2,
+   "duration_s": 3.5,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 55,
+     "kind": "foot_speed_peak",
+     "time_s": 2.2917
+    },
+    {
+     "bone": "foot_r",
+     "frame": 58,
+     "kind": "foot_speed_peak",
+     "time_s": 2.4167
+    },
+    {
+     "bone": "hand_l",
+     "frame": 55,
+     "kind": "hand_height_peak",
+     "time_s": 2.2917
+    },
+    {
+     "bone": "hand_l",
+     "frame": 50,
+     "kind": "hand_reach_peak",
+     "time_s": 2.0833
+    },
+    {
+     "bone": "hand_r",
+     "frame": 54,
+     "kind": "hand_height_peak",
+     "time_s": 2.25
+    },
+    {
+     "bone": "hand_r",
+     "frame": 23,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9583
+    },
+    {
+     "bone": "head",
+     "frame": 1,
+     "kind": "head_reach_peak",
+     "time_s": 0.0417
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      17
+     ],
+     [
+      37,
+      42
+     ],
+     [
+      56,
+      68
+     ],
+     [
+      78,
+      84
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      4
+     ],
+     [
+      12,
+      28
+     ],
+     [
+      43,
+      49
+     ],
+     [
+      71,
+      84
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 85,
+   "stride_m": 1.193
+  },
+  "pushed": {
+   "cadence_spm": 160.0,
+   "duration_s": 1.5,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 16,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 18,
+     "kind": "foot_speed_peak",
+     "time_s": 0.75
+    },
+    {
+     "bone": "hand_l",
+     "frame": 23,
+     "kind": "hand_height_peak",
+     "time_s": 0.9583
+    },
+    {
+     "bone": "hand_l",
+     "frame": 16,
+     "kind": "hand_reach_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 35,
+     "kind": "hand_height_peak",
+     "time_s": 1.4583
+    },
+    {
+     "bone": "hand_r",
+     "frame": 29,
+     "kind": "hand_reach_peak",
+     "time_s": 1.2083
+    },
+    {
+     "bone": "head",
+     "frame": 28,
+     "kind": "head_reach_peak",
+     "time_s": 1.1667
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      15,
+      20
+     ]
+    ],
+    "foot_r": [
+     [
+      8,
+      9
+     ],
+     [
+      26,
+      35
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 37,
+   "stride_m": 0.3779
+  },
+  "run": {
+   "cadence_spm": 192.0,
+   "duration_s": 0.7083,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 16,
+     "kind": "foot_speed_peak",
+     "time_s": 0.6667
+    },
+    {
+     "bone": "foot_r",
+     "frame": 11,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4583
+    },
+    {
+     "bone": "hand_l",
+     "frame": 2,
+     "kind": "hand_height_peak",
+     "time_s": 0.0833
+    },
+    {
+     "bone": "hand_l",
+     "frame": 11,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4583
+    },
+    {
+     "bone": "hand_r",
+     "frame": 3,
+     "kind": "hand_height_peak",
+     "time_s": 0.125
+    },
+    {
+     "bone": "hand_r",
+     "frame": 2,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0833
+    },
+    {
+     "bone": "head",
+     "frame": 3,
+     "kind": "head_reach_peak",
+     "time_s": 0.125
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      6,
+      8
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      0
+     ],
+     [
+      15,
+      17
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 18,
+   "stride_m": 0.6328
+  },
+  "run_ball": {
+   "duration_s": 0.7917,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 2,
+     "kind": "foot_speed_peak",
+     "time_s": 0.0833
+    },
+    {
+     "bone": "foot_r",
+     "frame": 11,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4583
+    },
+    {
+     "bone": "hand_l",
+     "frame": 13,
+     "kind": "hand_height_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_l",
+     "frame": 13,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_r",
+     "frame": 4,
+     "kind": "hand_height_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 1,
+     "kind": "hand_reach_peak",
+     "time_s": 0.0417
+    },
+    {
+     "bone": "head",
+     "frame": 12,
+     "kind": "head_reach_peak",
+     "time_s": 0.5
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      6,
+      9
+     ]
+    ],
+    "foot_r": [
+     [
+      16,
+      18
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 20
+  },
+  "sidestep": {
+   "cadence_spm": 169.4,
+   "duration_s": 0.7083,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "foot_r",
+     "frame": 1,
+     "kind": "foot_speed_peak",
+     "time_s": 0.0417
+    },
+    {
+     "bone": "hand_l",
+     "frame": 17,
+     "kind": "hand_height_peak",
+     "time_s": 0.7083
+    },
+    {
+     "bone": "hand_l",
+     "frame": 9,
+     "kind": "hand_reach_peak",
+     "time_s": 0.375
+    },
+    {
+     "bone": "hand_r",
+     "frame": 13,
+     "kind": "hand_height_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "hand_r",
+     "frame": 3,
+     "kind": "hand_reach_peak",
+     "time_s": 0.125
+    },
+    {
+     "bone": "head",
+     "frame": 7,
+     "kind": "head_reach_peak",
+     "time_s": 0.2917
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      3
+     ],
+     [
+      17,
+      17
+     ]
+    ],
+    "foot_r": [
+     [
+      8,
+      11
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 18,
+   "stride_m": 0.575
+  },
+  "solo": {
+   "cadence_spm": 261.8,
+   "duration_s": 0.5,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 12,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "foot_r",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "hand_l",
+     "frame": 12,
+     "kind": "hand_height_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 8,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 1,
+     "kind": "hand_height_peak",
+     "time_s": 0.0417
+    },
+    {
+     "bone": "hand_r",
+     "frame": 7,
+     "kind": "hand_reach_peak",
+     "time_s": 0.2917
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      12
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      0
+     ],
+     [
+      11,
+      12
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 13,
+   "stride_m": 0.429
+  },
+  "solo_left": {
+   "duration_s": 0.5417,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 6,
+     "kind": "foot_speed_peak",
+     "time_s": 0.25
+    },
+    {
+     "bone": "foot_r",
+     "frame": 3,
+     "kind": "foot_speed_peak",
+     "time_s": 0.125
+    },
+    {
+     "bone": "hand_l",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_l",
+     "frame": 4,
+     "kind": "hand_reach_peak",
+     "time_s": 0.1667
+    },
+    {
+     "bone": "hand_r",
+     "frame": 0,
+     "kind": "hand_height_peak",
+     "time_s": 0.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 9,
+     "kind": "hand_reach_peak",
+     "time_s": 0.375
+    },
+    {
+     "bone": "head",
+     "frame": 0,
+     "kind": "head_reach_peak",
+     "time_s": 0.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      0
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      13
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 14
+  },
+  "stumble": {
+   "cadence_spm": 116.8,
+   "duration_s": 1.6667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "foot_r",
+     "frame": 12,
+     "kind": "foot_speed_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "hand_l",
+     "frame": 8,
+     "kind": "hand_height_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 9,
+     "kind": "hand_reach_peak",
+     "time_s": 0.375
+    },
+    {
+     "bone": "hand_r",
+     "frame": 24,
+     "kind": "hand_height_peak",
+     "time_s": 1.0
+    },
+    {
+     "bone": "hand_r",
+     "frame": 23,
+     "kind": "hand_reach_peak",
+     "time_s": 0.9583
+    },
+    {
+     "bone": "head",
+     "frame": 5,
+     "kind": "head_reach_peak",
+     "time_s": 0.2083
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      9,
+      12
+     ],
+     [
+      26,
+      29
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      1
+     ],
+     [
+      37,
+      40
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 41,
+   "stride_m": 0.4945
+  },
+  "tackle_reach": {
+   "cadence_spm": 181.0,
+   "duration_s": 7.6667,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 106,
+     "kind": "foot_speed_peak",
+     "time_s": 4.4167
+    },
+    {
+     "bone": "foot_r",
+     "frame": 126,
+     "kind": "foot_speed_peak",
+     "time_s": 5.25
+    },
+    {
+     "bone": "hand_l",
+     "frame": 129,
+     "kind": "hand_height_peak",
+     "time_s": 5.375
+    },
+    {
+     "bone": "hand_l",
+     "frame": 128,
+     "kind": "hand_reach_peak",
+     "time_s": 5.3333
+    },
+    {
+     "bone": "hand_r",
+     "frame": 73,
+     "kind": "hand_height_peak",
+     "time_s": 3.0417
+    },
+    {
+     "bone": "hand_r",
+     "frame": 164,
+     "kind": "hand_reach_peak",
+     "time_s": 6.8333
+    },
+    {
+     "bone": "head",
+     "frame": 77,
+     "kind": "head_reach_peak",
+     "time_s": 3.2083
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      15
+     ],
+     [
+      25,
+      42
+     ],
+     [
+      55,
+      69
+     ],
+     [
+      78,
+      87
+     ],
+     [
+      95,
+      100
+     ],
+     [
+      110,
+      111
+     ],
+     [
+      123,
+      123
+     ],
+     [
+      127,
+      132
+     ],
+     [
+      140,
+      145
+     ],
+     [
+      154,
+      161
+     ],
+     [
+      175,
+      176
+     ],
+     [
+      180,
+      184
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      2
+     ],
+     [
+      11,
+      28
+     ],
+     [
+      39,
+      40
+     ],
+     [
+      42,
+      55
+     ],
+     [
+      66,
+      80
+     ],
+     [
+      88,
+      95
+     ],
+     [
+      106,
+      109
+     ],
+     [
+      117,
+      121
+     ],
+     [
+      132,
+      135
+     ],
+     [
+      147,
+      148
+     ],
+     [
+      159,
+      169
+     ],
+     [
+      183,
+      184
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 185,
+   "stride_m": 1.0761
+  },
+  "toe_lift": {
+   "cadence_spm": 192.0,
+   "duration_s": 0.625,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 10,
+     "kind": "foot_speed_peak",
+     "time_s": 0.4167
+    },
+    {
+     "bone": "foot_r",
+     "frame": 3,
+     "kind": "foot_speed_peak",
+     "time_s": 0.125
+    },
+    {
+     "bone": "hand_l",
+     "frame": 8,
+     "kind": "hand_height_peak",
+     "time_s": 0.3333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 6,
+     "kind": "hand_reach_peak",
+     "time_s": 0.25
+    },
+    {
+     "bone": "hand_r",
+     "frame": 14,
+     "kind": "hand_height_peak",
+     "time_s": 0.5833
+    },
+    {
+     "bone": "hand_r",
+     "frame": 12,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5
+    },
+    {
+     "bone": "head",
+     "frame": 14,
+     "kind": "head_reach_peak",
+     "time_s": 0.5833
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      15
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      0
+     ],
+     [
+      15,
+      15
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 16,
+   "stride_m": 0.4579
+  },
+  "trip": {
+   "cadence_spm": 58.8,
+   "duration_s": 2.0833,
+   "events": [
+    {
+     "bone": "foot_l",
+     "frame": 34,
+     "kind": "foot_speed_peak",
+     "time_s": 1.4167
+    },
+    {
+     "bone": "foot_r",
+     "frame": 44,
+     "kind": "foot_speed_peak",
+     "time_s": 1.8333
+    },
+    {
+     "bone": "hand_l",
+     "frame": 28,
+     "kind": "hand_height_peak",
+     "time_s": 1.1667
+    },
+    {
+     "bone": "hand_l",
+     "frame": 31,
+     "kind": "hand_reach_peak",
+     "time_s": 1.2917
+    },
+    {
+     "bone": "hand_r",
+     "frame": 39,
+     "kind": "hand_height_peak",
+     "time_s": 1.625
+    },
+    {
+     "bone": "hand_r",
+     "frame": 13,
+     "kind": "hand_reach_peak",
+     "time_s": 0.5417
+    },
+    {
+     "bone": "head",
+     "frame": 48,
+     "kind": "head_reach_peak",
+     "time_s": 2.0
+    }
+   ],
+   "foot_contacts": {
+    "foot_l": [
+     [
+      0,
+      50
+     ]
+    ],
+    "foot_r": [
+     [
+      0,
+      0
+     ],
+     [
+      49,
+      50
+     ]
+    ]
+   },
+   "fps": 24.0,
+   "frames": 51,
+   "stride_m": 0.429
+  }
+ },
+ "content_sha256": "2a94fffc89387a007b0982a3e49e9fb1e1c4bd33b5459ffe618e9303561ed026",
+ "provenance": {
+  "profile": "gaelic",
+  "source_glb": "gaelic_player.glb",
+  "source_sha256": "807fe22e37ab24e5d2a8a99f08ba69b65735bd9775c8b1634fe1dff8d43c8ef8",
+  "tool": "sprite_forge motion-sidecar"
+ },
+ "rig": {
+  "fingers_indexes": {
+   "left": {
+    "index": {
+     "distal": 42,
+     "middle": 32,
+     "proximal": 22
+    },
+    "middle": {
+     "distal": 43,
+     "middle": 33,
+     "proximal": 23
+    },
+    "pinky": {
+     "distal": 44,
+     "middle": 34,
+     "proximal": 24
+    },
+    "ring": {
+     "distal": 45,
+     "middle": 35,
+     "proximal": 25
+    },
+    "thumb": {
+     "distal": 46,
+     "middle": 36,
+     "proximal": 26
+    }
+   },
+   "right": {
+    "index": {
+     "distal": 47,
+     "middle": 37,
+     "proximal": 27
+    },
+    "middle": {
+     "distal": 48,
+     "middle": 38,
+     "proximal": 28
+    },
+    "pinky": {
+     "distal": 49,
+     "middle": 39,
+     "proximal": 29
+    },
+    "ring": {
+     "distal": 50,
+     "middle": 40,
+     "proximal": 30
+    },
+    "thumb": {
+     "distal": 51,
+     "middle": 41,
+     "proximal": 31
+    }
+   }
+  },
+  "fingers_named": {
+   "left": {
+    "fingers": {
+     "index": {
+      "distal": "index_03_l",
+      "middle": "index_02_l",
+      "proximal": "index_01_l"
+     },
+     "middle": {
+      "distal": "middle_03_l",
+      "middle": "middle_02_l",
+      "proximal": "middle_01_l"
+     },
+     "pinky": {
+      "distal": "pinky_03_l",
+      "middle": "pinky_02_l",
+      "proximal": "pinky_01_l"
+     },
+     "ring": {
+      "distal": "ring_03_l",
+      "middle": "ring_02_l",
+      "proximal": "ring_01_l"
+     },
+     "thumb": {
+      "distal": "thumb_03_l",
+      "middle": "thumb_02_l",
+      "proximal": "thumb_01_l"
+     }
+    },
+    "hand": "hand_l",
+    "palm": "ball_l"
+   },
+   "right": {
+    "fingers": {
+     "index": {
+      "distal": "index_03_r",
+      "middle": "index_02_r",
+      "proximal": "index_01_r"
+     },
+     "middle": {
+      "distal": "middle_03_r",
+      "middle": "middle_02_r",
+      "proximal": "middle_01_r"
+     },
+     "pinky": {
+      "distal": "pinky_03_r",
+      "middle": "pinky_02_r",
+      "proximal": "pinky_01_r"
+     },
+     "ring": {
+      "distal": "ring_03_r",
+      "middle": "ring_02_r",
+      "proximal": "ring_01_r"
+     },
+     "thumb": {
+      "distal": "thumb_03_r",
+      "middle": "thumb_02_r",
+      "proximal": "thumb_01_r"
+     }
+    },
+    "hand": "hand_r",
+    "palm": "ball_r"
+   }
+  },
+  "joints": 52,
+  "tracked": {
+   "foot_l": 8,
+   "foot_r": 9,
+   "hand_l": 20,
+   "hand_r": 21,
+   "head": 17,
+   "pelvis": 0
+  }
+ },
+ "schema": "sforge.motion_sidecar/1",
+ "sockets": [
+  {
+   "bone": "hand_l",
+   "name": "ball_carry"
+  },
+  {
+   "bone": "ball_l",
+   "name": "ball_palm"
+  }
+ ],
+ "stride_limit": {
+  "scale_max": 1.75,
+  "speed_min_mps": 1.0,
+  "speed_ref_mps": 6.0
+ }
+}

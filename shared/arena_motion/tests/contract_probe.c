@@ -24,6 +24,10 @@ int main(void)
     float ik_mid[3] = { 0 }, ik_end[3] = { 0 };
     AMRow row = { .category = 0 };
     AMQuery q;
+    static AMDatabase db2;
+    AMRow row2 = { 0 };
+    AMQuery q2;
+    AMContactMatch cm_best, cm_filtered, cm_miss;
 
     assert(am_build_features(f, feet, 1, 4, .2f, 2, 0, .5f, .3f));
     assert(am_build_features(f_clamped, zero_feet, 0, 3, 0, 0, 3, 0, 99.0f));
@@ -59,6 +63,18 @@ int main(void)
     float smooth_guard = am_smooth(0.35f, 1.0f, -0.01f, 0.07f);
     assert(am_solve_two_bone_ik(ik_root, ik_target, ik_pole, 0.5f, 0.5f, 0.95f, ik_mid, ik_end));
 
+    /* #692 event-synced release selection contract case */
+    am_init(&db2);
+    row2.time = .125f; row2.feature[23] = .30f;
+    assert(am_add(&db2, &row2));
+    row2.clip = 1; row2.time = .625f; row2.feature[9] = 3; row2.feature[23] = .45f;
+    assert(am_add(&db2, &row2));
+    assert(am_finalize(&db2));
+    am_query_init(&q2); q2.feature[9] = 2.8f; q2.feature[23] = .45f;
+    assert(am_search_contact_deadline(&db2, &q2, .5f, .5f, 1.8f, &cm_best) && cm_best.row == 1);
+    assert(am_search_contact_deadline(&db2, &q2, .22f, .5f, 1.8f, &cm_filtered) && cm_filtered.row == 0);
+    assert(am_search_contact_deadline(&db2, &q2, 1.2f, .5f, 1.8f, &cm_miss) && cm_miss.row == -1);
+
     printf("{\"api_version\":%u,\"feature_schema_version\":%u,\"dimensions\":%d,"
            "\"no_contact\":%.9g,\"stats\":{\"count\":%d,\"ready\":%d},"
            "\"match\":%d,\"miss\":%d,\"selected_clip\":%d,\"selected_entry\":%.9g,\"selected_clip_time\":%.9g,\"contact\":%.9g,\"invalid_contact\":%.9g,"
@@ -74,6 +90,12 @@ int main(void)
     print_f24(f_clamped);
     printf(",\"zero_ttc_features\":");
     print_f24(f_zero);
+    printf(",\"contact_deadline\":{\"best\":%d,\"best_entry\":%.9g,\"best_contact\":%.9g,"
+           "\"best_rate\":%.9g,\"filtered\":%d,\"filtered_entry\":%.9g,\"filtered_contact\":%.9g,"
+           "\"filtered_rate\":%.9g,\"miss\":%d}",
+           cm_best.row, (double)cm_best.entry_s, (double)cm_best.contact_s, (double)cm_best.rate,
+           cm_filtered.row, (double)cm_filtered.entry_s, (double)cm_filtered.contact_s, (double)cm_filtered.rate,
+           cm_miss.row);
     puts("}");
     return 0;
 }

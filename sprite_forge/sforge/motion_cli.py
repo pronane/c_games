@@ -69,6 +69,10 @@ def main(argv):
     ls.add_argument("--json", action="store_true")
     sh = sub.add_parser("show", help="one move: source, licence, clean-up, first and last pose")
     sh.add_argument("name")
+    pq = sub.add_parser("pose-qa", help="#829: reference-pose QA (silhouette/bend/gap targets from private stills)")
+    pq.add_argument("--targets", required=True, help="pose targets JSON (derived from the owner's private stills - never committed)")
+    pq.add_argument("--pose", help="motion name whose keys are checked (default: the baked carry->high-catch)")
+    pq.add_argument("--report", help="write the JSON report here")
     rec = sub.add_parser("record", help="video -> mocap -> library, or store an existing mocap keys JSON",
                          epilog="--library DIR may be placed before or after the subcommand.")
     rec.add_argument("--clip", help="MOVE[:FRAMES]=VIDEO  (same as forge.py mocap; needs MediaPipe)")
@@ -162,6 +166,27 @@ def _run(a, p):
             print("  (empty) — the starter is motion_library/ next to forge.py")
         print("character types: " + ", ".join(__import__("sforge.chartypes", fromlist=["list_types"]).list_types()))
         return 0
+    if a.act == "pose-qa":
+        import json
+        from . import pose_qa, pose_baker
+        with open(a.targets, encoding="utf-8") as f:
+            targets = json.load(f)
+        if a.pose:
+            rec = ML.MotionLibrary(path=library).load(a.pose)
+            keys = rec["keys"]
+        else:
+            keys = [p for _t, p, _g in pose_baker.carry_to_high_catch()]
+        reports = [pose_qa.check_pose(p, targets) for p in keys]
+        out = {"pass": all(r["pass"] for r in reports), "keys": len(reports),
+               "reports": reports,
+               "note": "silhouette/bend/gap only - no timing; stills stay private"}
+        if a.report:
+            with open(a.report, "w", encoding="utf-8") as f:
+                json.dump(out, f, indent=1)
+        for i, r in enumerate(reports):
+            print("key %d: %s (%d checked)" % (i, "PASS" if r["pass"] else "FAIL", r["checked"]))
+        print("pose-qa:", "PASS" if out["pass"] else "FAIL")
+        return 0 if out["pass"] else 1
     if a.act == "show":
         rec = ML.load_move(a.name, a.library)
         print("%s  [%s]  %s  %d keys  %.2fs" % (rec["name"], rec.get("category"), "loop" if rec.get("loop") else "once",

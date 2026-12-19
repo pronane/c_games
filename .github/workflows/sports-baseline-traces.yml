@@ -3,8 +3,13 @@ on:
   pull_request:
     paths:
       - 'Gaelic_Football_3d/src/**'
+      - 'Gaelic_Football_3d/tests/**'
+      - 'Gaelic_Football_3d/tools/tactical_quota_probe.c'
+      - 'Gaelic_Football_3d/Makefile'
       - 'Gaelic_Football_3d/assets/models/**'
       - 'Hurling_3d/src/**'
+      - 'Hurling_3d/tests/**'
+      - 'Hurling_3d/Makefile'
       - 'Hurling_3d/assets/**'
       - 'aussies_rules_3d/**'
       - 'shared/gaa/**'
@@ -14,14 +19,25 @@ on:
       - 'sprite_forge/motion_library/**'
       - 'sprite_forge/motion_library_owned/**'
       - 'docs/architecture/CI_EVIDENCE_CONTRACT.md'
+      - 'tools/check_make_deps.py'
+      - 'tools/test_check_make_deps.py'
+      - 'tools/test_sports_build_hygiene.py'
+      - 'Gaelic_Football_3d/.gitignore'
+      - 'Hurling_3d/.gitignore'
       - 'docs/architecture/baselines/**'
+      - 'docs/sports_core/**'
+      - 'tests/test_ball_ab_visual.py'
+      - 'tests/test_ai_spacing_footage.py'
+      - 'tests/test_ai_formation_packs.py'
+      - 'tests/test_handpass_mark_bounce_visual.py'
       - '.github/workflows/sports-baseline-traces.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   traces:
-    runs-on: ubuntu-latest
+    # Match the environment used to qualify the Gaelic AI report (#948).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Validate shared motion asset provenance and budgets
@@ -39,10 +55,29 @@ jobs:
           python3 shared/arena_motion/budget_audit.py
           python3 shared/sports_core/tests/audit_side_checks.py
           python3 shared/sports_core/tests/check_no_rule_leakage.py
+          # #781/#782 headless A/B + spacing gates — fail closed when the model or packs drift.
+          # These are pure C + Python, no GPU, no engine types; they assert vacuum 60.07 m/0 vs
+          # shipped 42.11 m/5 Δ18 m and 60 s passage swarming <0.5 s via committed fixtures.
+          python3 shared/sports_core/tests/test_ball_physics_vectors.py
+          python3 shared/sports_core/tests/test_ai_sport_packs.py
+          python3 shared/sports_core/tests/test_ai_quota_probe.py
+          python3 shared/sports_core/tests/test_ai_quota_contracts.py
+          python3 shared/sports_core/tests/test_role_mapping.py
+          python3 tests/test_ball_ab_visual.py
+          python3 tests/test_handpass_mark_bounce_visual.py
+          python3 tests/test_ai_spacing_footage.py
+          python3 tests/test_ai_formation_packs.py
+          python3 Gaelic_Football_3d/tests/test_makefile_deps.py
+          cc -std=c99 -Wall -Wextra -Ishared/sports_core \
+            shared/sports_core/tests/ai_swarming_perf_tests.c shared/sports_core/ai_intent.c \
+            -lm -o "$RUNNER_TEMP/ai_swarming_perf" && "$RUNNER_TEMP/ai_swarming_perf"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: |
+          # Record the failed command's line without masking its exit status,
+          # including when hosted-runner log downloads are unavailable.
+          trap 'status=$?; echo "::error title=Sports trace failure::line $LINENO exited $status"' ERR
           export TRACE_DIR="$RUNNER_TEMP/sports-traces"
           echo "TRACE_DIR=$TRACE_DIR" >> "$GITHUB_ENV"
           mkdir -p "$TRACE_DIR"
@@ -54,9 +89,13 @@ jobs:
           # from a description of them.
           python3 docs/architecture/baselines/test_ball_ab.py
           bash docs/architecture/baselines/gaelic_ball_ab.sh "$TRACE_DIR/ball-ab"
+          python3 tools/check_make_deps.py
+          python3 tools/test_check_make_deps.py
+          python3 tools/test_sports_build_hygiene.py
           make -C Hurling_3d CC=gcc test
           make -C Hurling_3d CC=gcc test-motion-model | tee "$TRACE_DIR/hurling-motion-model.log"
           make -C Gaelic_Football_3d CC=gcc core-tests
+          make -C Gaelic_Football_3d CC=gcc ai-match-ab ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests
           make -C Gaelic_Football_3d CC=gcc fixed-step-tests
           make -C Gaelic_Football_3d CC=gcc difficulty-tests | tee "$TRACE_DIR/gaelic-tiers.log"
           gf=$(grep -E 'hard wins' "$TRACE_DIR/gaelic-tiers.log" | tr '\n' '~' | cut -c1-400)

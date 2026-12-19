@@ -2,6 +2,9 @@
 #include "gaa_common.h"
 
 #include <stdio.h>
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -153,6 +156,80 @@ void gaa_season_reset_championship(GaaSeasonState *s)
     s->champ_ties[0][1].away = order[3];
 }
 
+/* ---------- fictional county creation suite (#697) ---------- */
+
+static void sanitize_hex(char out[8], const char *in, const char *fallback)
+{
+    if (in && in[0] == '#' && strlen(in) == 7) {
+        int ok = 1;
+        for (int i = 1; i < 7; i++) {
+            char c = in[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) { ok = 0; break; }
+        }
+        if (ok) { memcpy(out, in, 7); out[7] = '\0'; return; }
+    }
+    memcpy(out, fallback, 7); out[7] = '\0';
+}
+
+GaaCustomCounty gaa_season_create_fictional_county(const char *name,
+                                                   const char *primary,
+                                                   const char *secondary,
+                                                   const char *short_name,
+                                                   float rating)
+{
+    GaaCustomCounty c;
+    memset(&c, 0, sizeof c);
+    const char *nm = (name && name[0]) ? name : "Custom County";
+    size_t n = strlen(nm);
+    if (n >= sizeof c.name) n = sizeof c.name - 1;
+    memcpy(c.name, nm, n); c.name[n] = '\0';
+    /* id: lower alnum + '_' from name */
+    size_t idp = 0;
+    for (size_t i = 0; i < n && idp < sizeof c.id - 1; i++) {
+        char ch = nm[i];
+        if (ch >= 'A' && ch <= 'Z') c.id[idp++] = (char)(ch - 'A' + 'a');
+        else if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) c.id[idp++] = ch;
+        else if (ch == ' ' || ch == '-' || ch == '\'') c.id[idp++] = '_';
+    }
+    if (idp == 0) { memcpy(c.id, "custom", 6); idp = 6; }
+    c.id[idp] = '\0';
+    const char *sn = short_name && short_name[0] ? short_name : c.name;
+    /* short_name: first 3 alnum upper */
+    size_t snp = 0;
+    for (size_t i = 0; i < strlen(sn) && snp < sizeof c.short_name - 1; i++) {
+        char ch = sn[i];
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+            if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+            c.short_name[snp++] = ch;
+            if (snp >= 3) break;
+        }
+    }
+    if (snp == 0) { memcpy(c.short_name, "CUS", 3); snp = 3; }
+    c.short_name[snp] = '\0';
+    sanitize_hex(c.primary, primary, "#0b2545");
+    sanitize_hex(c.secondary, secondary, "#ffd23f");
+    if (rating < 0.55f) rating = 0.55f;
+    if (rating > 0.95f) rating = 0.95f;
+    c.rating = rating;
+    c.custom = 1;
+    return c;
+}
+
+int gaa_season_add_custom_county(GaaSeasonState *s, const GaaCustomCounty *county, int slot)
+{
+    if (!s || !county || !county->custom) return 0;
+    if (slot < 0 || slot >= GAA_TEAM_COUNT) return 0;
+    s->custom_counties[slot] = *county;
+    return 1;
+}
+
+const char *gaa_season_team_name(const GaaSeasonState *s, int team_index)
+{
+    if (team_index < 0 || team_index >= GAA_TEAM_COUNT) return "Unknown";
+    if (s && s->custom_counties[team_index].custom) return s->custom_counties[team_index].name;
+    return gaa_team_name(team_index);
+}
+
 void gaa_season_init(GaaSeasonState *s, int sport, int user_county, unsigned int seed)
 {
     if (!s) return;
@@ -168,6 +245,13 @@ void gaa_season_init(GaaSeasonState *s, int sport, int user_county, unsigned int
             st->county = c;
             st->jersey = j + 1;
         }
+    }
+    for (int c = 0; c < GAA_TEAM_COUNT; c++) {
+        GaaCustomCounty *cc = &s->custom_counties[c];
+        snprintf(cc->id, sizeof cc->id, "default_%d", c);
+        snprintf(cc->name, sizeof cc->name, "%s", gaa_team_name(c));
+        snprintf(cc->short_name, sizeof cc->short_name, "D%d", c);
+        cc->custom = 0;
     }
     gaa_season_reset_league(s);
     gaa_season_reset_championship(s);
@@ -524,6 +608,12 @@ int gaa_season_save_text(const GaaSeasonState *s, char *buf, size_t cap)
              r->goals_for, r->points_for, r->two_pointers_for,
              r->goals_against, r->points_against, r->score_diff, r->league_points);
     }
+    for (int c = 0; c < GAA_TEAM_COUNT; c++) {
+        const GaaCustomCounty *cc = &s->custom_counties[c];
+        if (!cc->custom) continue;
+        EMIT("custom_%d=%s|%s|%s|%s|%s|%.3f|%d\n", c,
+             cc->id, cc->name, cc->short_name, cc->primary, cc->secondary, cc->rating, cc->custom);
+    }
     EMIT("league_final=%d,%d,%d,%d,%d,%d,%d,%d\n",
          s->league_final.home, s->league_final.away,
          s->league_final.home_goals, s->league_final.home_points,
@@ -547,87 +637,258 @@ int gaa_season_save_text(const GaaSeasonState *s, char *buf, size_t cap)
     return 1;
 }
 
+static int season_parse_int(const char *text, int *out)
+{
+    char *end;
+    long value;
+    if (!text || !*text) return 0;
+    errno = 0;
+    value = strtol(text, &end, 10);
+    if (end == text || *end || errno == ERANGE || value < INT_MIN || value > INT_MAX) return 0;
+    *out = (int)value;
+    return 1;
+}
+
+static int season_tie_valid(const GaaBracketTie *tie)
+{
+    if (!tie || tie->home < -1 || tie->home >= GAA_TEAM_COUNT ||
+        tie->away < -1 || tie->away >= GAA_TEAM_COUNT ||
+        (tie->home >= 0 && tie->home == tie->away) ||
+        tie->winner < -1 || tie->winner >= GAA_TEAM_COUNT ||
+        tie->home_goals < 0 || tie->home_points < 0 ||
+        tie->away_goals < 0 || tie->away_points < 0 ||
+        (tie->played != 0 && tie->played != 1)) return 0;
+    if (tie->played && (tie->home < 0 || tie->away < 0 || tie->winner < 0)) return 0;
+    if (!tie->played && tie->winner != -1) return 0;
+    return 1;
+}
+
+static int season_parse_int_list(const char *text, int *out, int count)
+{
+    const char *p = text;
+    for (int i = 0; i < count; ++i) {
+        char *end;
+        long value;
+        if (!p || !*p) return 0;
+        errno = 0;
+        value = strtol(p, &end, 10);
+        if (end == p || errno == ERANGE || value < INT_MIN || value > INT_MAX) return 0;
+        out[i] = (int)value;
+        if (i + 1 < count) {
+            if (*end != ',') return 0;
+            p = end + 1;
+        } else {
+            if (*end) return 0;
+            p = end;
+        }
+    }
+    return *p == '\0';
+}
+
 int gaa_season_load_text(GaaSeasonState *s, const char *text)
 {
-    if (!s || !text || !strstr(text, "gaa_season_v1=1")) return 0;
+    enum {
+        SEEN_SPORT = 1u << 0, SEEN_USER = 1u << 1, SEEN_MODE = 1u << 2,
+        SEEN_RNG = 1u << 3, SEEN_LEAGUE_ROUND = 1u << 4,
+        SEEN_LEAGUE_CHAMPION = 1u << 5, SEEN_CHAMP_ROUND = 1u << 6,
+        SEEN_CHAMP_ELIMINATED = 1u << 7, SEEN_PROV_CHAMPION = 1u << 8,
+        SEEN_CHAMP_CHAMPION = 1u << 9, SEEN_CAREER = 1u << 10
+    };
+    const unsigned int required = (1u << 11) - 1u;
+    unsigned int seen = 0u, league_seen = 0u, champ_seen = 0u;
+    int league_final_seen = 0, settings_seen = 0, scorer_count = 0;
+    unsigned int custom_seen = 0u;
+    int scorer_seen[GAA_SEASON_SCORERS] = {0};
     GaaSeasonState tmp;
-    gaa_season_init(&tmp, 0, 0, 1u);
-    const char *p = text;
+    const char *p;
     char line[256];
+
+    if (!s || !text || strlen(text) < 15 ||
+        strncmp(text, "gaa_season_v1=1", 15) != 0 ||
+        (text[15] != '\n' && text[15] != '\r' && text[15] != '\0')) return 0;
+    gaa_season_init(&tmp, 0, 0, 1u);
+    p = text + 15;
+    while (*p == '\n' || *p == '\r') ++p;
+
     while (*p) {
         size_t len = 0;
-        while (p[len] && p[len] != '\n' && p[len] != '\r' && len < sizeof line - 1) len++;
+        int values[12];
+        while (p[len] && p[len] != '\n' && p[len] != '\r' && len < sizeof line - 1) ++len;
+        if (len == sizeof line - 1 && p[len] && p[len] != '\n' && p[len] != '\r') return 0;
         memcpy(line, p, len);
         line[len] = '\0';
         p += len;
-        while (*p == '\n' || *p == '\r') p++;
+        while (*p == '\n' || *p == '\r') ++p;
+        if (!line[0]) continue;
 
-        int a, b, c, d, e, f, g, h, i, j, k, l;
-        unsigned int u;
-        if (sscanf(line, "sport=%d", &a) == 1) tmp.sport = a ? 1 : 0;
-        else if (sscanf(line, "user_county=%d", &a) == 1) tmp.user_county = ((a % GAA_TEAM_COUNT) + GAA_TEAM_COUNT) % GAA_TEAM_COUNT;
-        else if (sscanf(line, "active_mode=%d", &a) == 1) tmp.active_mode = a ? GAA_SEASON_CHAMPIONSHIP : GAA_SEASON_LEAGUE;
-        else if (sscanf(line, "rng=%u", &u) == 1) tmp.rng = u ? u : 1u;
-        else if (sscanf(line, "match_settings=%d,%u,%d,%d,%d,%d,%d,%d,%d",
-                        &a, &u, &b, &c, &d, &e, &f, &g, &h) == 9) {
-            tmp.match_settings.version = a;
-            tmp.match_settings.seed = u;
-            if (b >= 0 && b < GAA_DIFFICULTY_COUNT) tmp.match_settings.difficulty = (GaaDifficulty)b;
-            if (c >= 0 && c < GAA_ASSISTS_COUNT) tmp.match_settings.assists = (GaaAssistProfile)c;
-            tmp.match_settings.match_minutes = d;
-            tmp.match_settings.wind = e ? 1 : 0;
-            tmp.match_settings.referee_strictness = f;
-            tmp.match_settings.camera_preset = g;
-            tmp.match_settings.hook_block_assist = h ? 1 : 0;
+#define READ_SCALAR(prefix, bit, target) \
+        if (strncmp(line, prefix, sizeof(prefix) - 1) == 0) { \
+            if ((seen & (bit)) || !season_parse_int(line + sizeof(prefix) - 1, &values[0])) return 0; \
+            target = values[0]; \
+            seen |= (bit); \
         }
-        else if (sscanf(line, "league_round=%d", &a) == 1) tmp.league_round = a;
-        else if (sscanf(line, "league_champion=%d", &a) == 1) tmp.league_champion = a;
-        else if (sscanf(line, "champ_round=%d", &a) == 1) tmp.champ_round = a;
-        else if (sscanf(line, "champ_eliminated=%d", &a) == 1) tmp.champ_eliminated = a;
-        else if (sscanf(line, "prov_champion=%d", &a) == 1) tmp.prov_champion = a;
-        else if (sscanf(line, "champ_champion=%d", &a) == 1) tmp.champ_champion = a;
-        else if (sscanf(line, "career=%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
-                        &a, &b, &c, &d, &e, &f, &g, &h, &i, &j) == 10) {
-            tmp.matches_played = a; tmp.wins = b; tmp.draws = c; tmp.losses = d;
-            tmp.total_goals = e; tmp.total_points = f; tmp.total_two_pointers = g;
-            tmp.league_titles = h; tmp.provincial_titles = i; tmp.all_ireland_titles = j;
-        } else if (sscanf(line, "league_final=%d,%d,%d,%d,%d,%d,%d,%d",
-                          &a, &b, &c, &d, &e, &f, &g, &h) == 8) {
-            tmp.league_final.home = a; tmp.league_final.away = b;
-            tmp.league_final.home_goals = c; tmp.league_final.home_points = d;
-            tmp.league_final.away_goals = e; tmp.league_final.away_points = f;
-            tmp.league_final.winner = g; tmp.league_final.played = h;
-        } else if (strncmp(line, "league_", 7) == 0 && line[7] >= '0' && line[7] <= '3') {
+        READ_SCALAR("sport=", SEEN_SPORT, tmp.sport)
+        else READ_SCALAR("user_county=", SEEN_USER, tmp.user_county)
+        else READ_SCALAR("active_mode=", SEEN_MODE, tmp.active_mode)
+        else if (strncmp(line, "rng=", 4) == 0) {
+            char *end;
+            unsigned long value;
+            if ((seen & SEEN_RNG) || line[4] < '0' || line[4] > '9') return 0;
+            errno = 0;
+            value = strtoul(line + 4, &end, 10);
+            if (end == line + 4 || *end || errno == ERANGE || value > UINT_MAX) return 0;
+            tmp.rng = (unsigned int)value;
+            seen |= SEEN_RNG;
+        }
+        else READ_SCALAR("league_round=", SEEN_LEAGUE_ROUND, tmp.league_round)
+        else READ_SCALAR("league_champion=", SEEN_LEAGUE_CHAMPION, tmp.league_champion)
+        else READ_SCALAR("champ_round=", SEEN_CHAMP_ROUND, tmp.champ_round)
+        else READ_SCALAR("champ_eliminated=", SEEN_CHAMP_ELIMINATED, tmp.champ_eliminated)
+        else READ_SCALAR("prov_champion=", SEEN_PROV_CHAMPION, tmp.prov_champion)
+        else READ_SCALAR("champ_champion=", SEEN_CHAMP_CHAMPION, tmp.champ_champion)
+        else if (strncmp(line, "career=", 7) == 0) {
+            if ((seen & SEEN_CAREER) || !season_parse_int_list(line + 7, values, 10)) return 0;
+            tmp.matches_played = values[0]; tmp.wins = values[1]; tmp.draws = values[2];
+            tmp.losses = values[3]; tmp.total_goals = values[4]; tmp.total_points = values[5];
+            tmp.total_two_pointers = values[6]; tmp.league_titles = values[7];
+            tmp.provincial_titles = values[8]; tmp.all_ireland_titles = values[9];
+            seen |= SEEN_CAREER;
+        }
+        else if (strncmp(line, "match_settings=", 15) == 0) {
+            int version, difficulty, assists, minutes, wind, strictness, camera, hook, used = -1;
+            unsigned int seed;
+            if (settings_seen || sscanf(line,
+                    "match_settings=%d,%u,%d,%d,%d,%d,%d,%d,%d%n",
+                    &version, &seed, &difficulty, &assists, &minutes, &wind,
+                    &strictness, &camera, &hook, &used) != 9 || used < 0 || line[used] ||
+                version != GAA_MATCH_SETTINGS_VERSION || seed == 0u ||
+                difficulty < 0 || difficulty >= GAA_DIFFICULTY_COUNT ||
+                assists < 0 || assists >= GAA_ASSISTS_COUNT || minutes <= 0 ||
+                wind < 0 || wind > 1 || strictness < 0 || strictness > 2 ||
+                hook < 0 || hook > 1) return 0;
+            tmp.match_settings.version = version;
+            tmp.match_settings.seed = seed;
+            tmp.match_settings.difficulty = (GaaDifficulty)difficulty;
+            tmp.match_settings.assists = (GaaAssistProfile)assists;
+            tmp.match_settings.match_minutes = minutes;
+            tmp.match_settings.wind = wind;
+            tmp.match_settings.referee_strictness = strictness;
+            tmp.match_settings.camera_preset = camera;
+            tmp.match_settings.hook_block_assist = hook;
+            settings_seen = 1;
+        }
+        else if (strncmp(line, "league_final=", 13) == 0) {
+            if (league_final_seen || !season_parse_int_list(line + 13, values, 8)) return 0;
+            tmp.league_final.home = values[0]; tmp.league_final.away = values[1];
+            tmp.league_final.home_goals = values[2]; tmp.league_final.home_points = values[3];
+            tmp.league_final.away_goals = values[4]; tmp.league_final.away_points = values[5];
+            tmp.league_final.winner = values[6]; tmp.league_final.played = values[7];
+            league_final_seen = 1;
+        }
+        else if (strncmp(line, "league_", 7) == 0 && line[7] >= '0' && line[7] <= '9') {
             int idx = line[7] - '0';
-            if (sscanf(line + 9, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
-                       &a, &b, &c, &d, &e, &f, &g, &h, &i, &j, &k, &l) == 12) {
-                GaaLeagueRow *r = &tmp.league[idx];
-                r->county = a; r->played = b; r->won = c; r->drawn = d; r->lost = e;
-                r->goals_for = f; r->points_for = g; r->two_pointers_for = h;
-                r->goals_against = i; r->points_against = j; r->score_diff = k; r->league_points = l;
+            if (idx >= GAA_TEAM_COUNT || line[8] != '=' || (league_seen & (1u << idx)) ||
+                !season_parse_int_list(line + 9, values, 12)) return 0;
+            GaaLeagueRow *row = &tmp.league[idx];
+            row->county = values[0]; row->played = values[1]; row->won = values[2];
+            row->drawn = values[3]; row->lost = values[4]; row->goals_for = values[5];
+            row->points_for = values[6]; row->two_pointers_for = values[7];
+            row->goals_against = values[8]; row->points_against = values[9];
+            row->score_diff = values[10]; row->league_points = values[11];
+            league_seen |= 1u << idx;
+        }
+        else if (strncmp(line, "custom_", 7) == 0) {
+            int idx, custom, used = -1;
+            char id[16] = {0}, name[32] = {0}, sn[8] = {0}, pri[8] = {0}, sec[8] = {0};
+            float rating;
+            if (sscanf(line, "custom_%d=%15[^|]|%31[^|]|%7[^|]|%7[^|]|%7[^|]|%f|%d%n",
+                       &idx, id, name, sn, pri, sec, &rating, &custom, &used) != 8 || used < 0 || line[used] ||
+                idx < 0 || idx >= GAA_TEAM_COUNT || (custom_seen & (1u << idx)) ||
+                !id[0] || !name[0] || !sn[0] || custom != 1 || rating < 0.55f || rating > 0.95f) return 0;
+            GaaCustomCounty *cc = &tmp.custom_counties[idx];
+            snprintf(cc->id, sizeof cc->id, "%s", id);
+            snprintf(cc->name, sizeof cc->name, "%s", name);
+            snprintf(cc->short_name, sizeof cc->short_name, "%s", sn);
+            if (!((pri[0] == '#' && strlen(pri) == 7) && (sec[0] == '#' && strlen(sec) == 7))) return 0;
+            for (int h = 1; h < 7; ++h) {
+                if (!isxdigit((unsigned char)pri[h]) || !isxdigit((unsigned char)sec[h])) return 0;
             }
-        } else if (strncmp(line, "champ_", 6) == 0) {
-            int r, t;
-            if (sscanf(line, "champ_%d_%d=%d,%d,%d,%d,%d,%d,%d,%d",
-                       &r, &t, &a, &b, &c, &d, &e, &f, &g, &h) == 10 &&
-                r >= 0 && r < GAA_CHAMP_ROUNDS && t >= 0 && t < 2) {
-                GaaBracketTie *tie = &tmp.champ_ties[r][t];
-                tie->home = a; tie->away = b;
-                tie->home_goals = c; tie->home_points = d;
-                tie->away_goals = e; tie->away_points = f;
-                tie->winner = g; tie->played = h;
-            }
-        } else if (strncmp(line, "scorer_", 7) == 0) {
-            int idx;
-            if (sscanf(line, "scorer_%d=%d,%d,%d,%d,%d,%d",
-                       &idx, &a, &b, &c, &d, &e, &f) == 7 &&
-                idx >= 0 && idx < GAA_SEASON_SCORERS) {
-                GaaScorerStat *st = &tmp.scorers[idx];
-                st->county = a; st->jersey = b;
-                st->goals = c; st->points = d; st->two_pointers = e; st->matches = f;
-            }
+            snprintf(cc->primary, sizeof cc->primary, "%s", pri);
+            snprintf(cc->secondary, sizeof cc->secondary, "%s", sec);
+            cc->rating = rating; cc->custom = 1;
+            custom_seen |= 1u << idx;
+        }
+        else if (strncmp(line, "champ_", 6) == 0) {
+            int round, tie, used = -1;
+            if (sscanf(line, "champ_%d_%d=%n", &round, &tie, &used) != 2 || used < 0 ||
+                round < 0 || round >= GAA_CHAMP_ROUNDS || tie < 0 || tie >= 2 ||
+                (champ_seen & (1u << (round * 2 + tie))) ||
+                !season_parse_int_list(line + used, values, 8)) return 0;
+            GaaBracketTie *entry = &tmp.champ_ties[round][tie];
+            entry->home = values[0]; entry->away = values[1];
+            entry->home_goals = values[2]; entry->home_points = values[3];
+            entry->away_goals = values[4]; entry->away_points = values[5];
+            entry->winner = values[6]; entry->played = values[7];
+            champ_seen |= 1u << (round * 2 + tie);
+        }
+        else if (strncmp(line, "scorer_", 7) == 0) {
+            int idx, used = -1;
+            if (sscanf(line, "scorer_%d=%n", &idx, &used) != 1 || used < 0 ||
+                idx < 0 || idx >= GAA_SEASON_SCORERS || scorer_seen[idx] ||
+                !season_parse_int_list(line + used, values, 6)) return 0;
+            GaaScorerStat *scorer = &tmp.scorers[idx];
+            scorer->county = values[0]; scorer->jersey = values[1];
+            scorer->goals = values[2]; scorer->points = values[3];
+            scorer->two_pointers = values[4]; scorer->matches = values[5];
+            scorer_seen[idx] = 1;
+            ++scorer_count;
+        }
+        else return 0;
+#undef READ_SCALAR
+    }
+
+    /* Older saves emitted only sport, user county, and league round. Keep
+     * that legacy shape loadable, but reject partial truncations of the
+     * complete format below. */
+    int legacy_minimal =
+        (seen & (SEEN_SPORT | SEEN_USER | SEEN_LEAGUE_ROUND)) ==
+            (SEEN_SPORT | SEEN_USER | SEEN_LEAGUE_ROUND) &&
+        (seen & ~(SEEN_SPORT | SEEN_USER | SEEN_MODE | SEEN_RNG | SEEN_LEAGUE_ROUND)) == 0u &&
+        league_seen == 0u && champ_seen == 0u && league_final_seen == 0 &&
+        !settings_seen && scorer_count == 0;
+    if ((!legacy_minimal && (seen != required || league_final_seen != 1 ||
+         league_seen != ((1u << GAA_TEAM_COUNT) - 1u) ||
+         champ_seen != ((1u << (GAA_CHAMP_ROUNDS * 2)) - 1u))) ||
+        tmp.sport < 0 || tmp.sport > 1 ||
+        tmp.user_county < 0 || tmp.user_county >= GAA_TEAM_COUNT ||
+        (tmp.active_mode != GAA_SEASON_LEAGUE && tmp.active_mode != GAA_SEASON_CHAMPIONSHIP) ||
+        tmp.league_round < 0 || tmp.league_round > GAA_SEASON_LEAGUE_ROUNDS + 1 ||
+        tmp.champ_round < 0 || tmp.champ_round > GAA_CHAMP_ROUNDS ||
+        tmp.champ_eliminated < 0 || tmp.champ_eliminated > 1 ||
+        tmp.league_champion < -1 || tmp.league_champion >= GAA_TEAM_COUNT ||
+        tmp.prov_champion < -1 || tmp.prov_champion >= GAA_TEAM_COUNT ||
+        tmp.champ_champion < -1 || tmp.champ_champion >= GAA_TEAM_COUNT ||
+        tmp.matches_played < 0 || tmp.wins < 0 || tmp.draws < 0 || tmp.losses < 0 ||
+        tmp.total_goals < 0 || tmp.total_points < 0 || tmp.total_two_pointers < 0 ||
+        tmp.league_titles < 0 || tmp.provincial_titles < 0 || tmp.all_ireland_titles < 0)
+        return 0;
+    if (!season_tie_valid(&tmp.league_final)) return 0;
+    for (int c = 0; c < GAA_TEAM_COUNT; ++c) {
+        const GaaLeagueRow *row = &tmp.league[c];
+        if (row->county != c || row->played < 0 || row->won < 0 || row->drawn < 0 ||
+            row->lost < 0 || row->goals_for < 0 || row->points_for < 0 ||
+            row->two_pointers_for < 0 || row->goals_against < 0 ||
+            row->points_against < 0 || row->league_points < 0) return 0;
+        for (int j = 0; j < GAA_TEAM_SIZE; ++j) {
+            const GaaScorerStat *scorer = &tmp.scorers[c * GAA_TEAM_SIZE + j];
+            if (scorer->county != c || scorer->jersey != j + 1 ||
+                scorer->goals < 0 || scorer->points < 0 ||
+                scorer->two_pointers < 0 || scorer->matches < 0) return 0;
         }
     }
+    for (int r = 0; r < GAA_CHAMP_ROUNDS; ++r)
+        for (int t = 0; t < 2; ++t)
+            if (!season_tie_valid(&tmp.champ_ties[r][t])) return 0;
     *s = tmp;
     return 1;
 }

@@ -6,6 +6,9 @@ import type { Difficulty, TeamJob } from './teamPlan';
 import { MatchState, PlayerState, TeamId } from '../rules/types';
 import { attackGoalX, clampInside, defendGoalX, insideAttackArc } from '../rules/field';
 import { decideGoalLineDefence } from './goalLine';
+// #831 shared learned tactical scorer (TS port of shared/sports_core/ai_intent_ml.c).
+// Rule mode (default) never consults it — legacy behaviour is bit-identical.
+import { aiMlActive, AiFeatCtx, scoreRegistered } from './ai_intent_ml';
 
 export type { Difficulty };
 
@@ -358,6 +361,34 @@ function isNearestChaser(p: PlayerState, ctx: AiContext): boolean {
   return mine <= best * 1.05;
 }
 
+/** #831 sport profile: map a candidate receiver to the shared scorer's context. */
+function kickTargetFeatCtx(q: PlayerState, ctx: AiContext): AiFeatCtx {
+  const b = ctx.state.ball;
+  const distBall = Math.hypot(q.x - b.x, q.z - b.z);
+  let nearestTeam = 1e9;
+  for (const o of ctx.state.players) {
+    if (o.id === q.id || o.onBench) continue;
+    const d = Math.hypot(o.x - q.x, o.z - q.z);
+    if (d < nearestTeam) nearestTeam = d;
+  }
+  if (!Number.isFinite(nearestTeam) || nearestTeam > 1e8) nearestTeam = 8;
+  const roleMap: Record<string, number> = {
+    fullForward: 0, keyForward: 0, halfForward: 0,
+    midfielder: 1,
+    fullback: 2, keyDefender: 2, halfBack: 2,
+    ruck: 3,
+  };
+  return {
+    stamina01: q.stamina,
+    distBall,
+    nearestTeam,
+    role: roleMap[q.role] ?? 1,
+    teamInPossession: ctx.possessingTeam === null ? -1 : ctx.possessingTeam,
+    relX: b.x - q.x,
+    relZ: b.z - q.z,
+  };
+}
+
 /** Best forward/switch target to kick to: leads, space, support-lane bonus, and scoring value. */
 export function bestKickTarget(
   p: PlayerState,
@@ -367,6 +398,10 @@ export function bestKickTarget(
   const goalX = attackGoalX(p.team);
   const allowSwitch = ctx.difficulty === 'afl';
   const minForward = allowSwitch ? -12 : -4;
+  // #831: in learned/hybrid mode the shared scorer ranks candidates
+  // (suitability = max(uSHORT, uLEAD) — receiver support quality); rule mode
+  // (default, or no model registered) keeps the legacy scalar exactly.
+  const scorerActive = aiMlActive();
   let best: { x: number; z: number; player: PlayerState; score: number } | null = null;
   for (const q of ctx.state.players) {
     if (q.team !== p.team || q.id === p.id || q.onBench) continue;
@@ -374,33 +409,39 @@ export function bestKickTarget(
     if (dx * dir < minForward) continue;
     const dist = Math.hypot(dx, q.z - p.z);
     if (dist < 8 || dist > 64) continue;
-    const dGoal = Math.hypot(goalX - q.x, q.z * 0.7);
-    let minOpp = 20;
-    let pressure = 0;
-    for (const o of ctx.state.players) {
-      if (o.team === p.team || o.onBench) continue;
-      const od = Math.hypot(o.x - q.x, o.z - q.z);
-      if (od < minOpp) minOpp = od;
-      pressure += Math.max(0, 8 - od);
+    let score: number;
+    if (scorerActive) {
+      const u = scoreRegistered(kickTargetFeatCtx(q, ctx));
+      score = Math.max(u[2], u[4]); // SHORT, LEAD
+    } else {
+      const dGoal = Math.hypot(goalX - q.x, q.z * 0.7);
+      let minOpp = 20;
+      let pressure = 0;
+      for (const o of ctx.state.players) {
+        if (o.team === p.team || o.onBench) continue;
+        const od = Math.hypot(o.x - q.x, o.z - q.z);
+        if (od < minOpp) minOpp = od;
+        pressure += Math.max(0, 8 - od);
+      }
+      const qJob = ctx.jobs?.get(q.id)?.kind;
+      const laneBonus =
+        ctx.difficulty === 'rookie'
+          ? 0
+          : qJob === 'lead' || qJob === 'outlet'
+            ? 3.8
+            : qJob === 'short'
+              ? 2.2
+              : 0;
+      // Rookie ignores wide switch options and space bonuses.
+      const switchPenalty = dx * dir < 0 && minOpp < 12 ? -8 : 0;
+      const pressureWeight = ctx.difficulty === 'afl' ? 0.75 : ctx.difficulty === 'club' ? 0.55 : 0.3;
+      score =
+        -dGoal * 0.12 -
+        pressure * pressureWeight +
+        laneBonus +
+        switchPenalty +
+        ctx.rng() * (ctx.difficulty === 'rookie' ? 4.0 : 1.8);
     }
-    const qJob = ctx.jobs?.get(q.id)?.kind;
-    const laneBonus =
-      ctx.difficulty === 'rookie'
-        ? 0
-        : qJob === 'lead' || qJob === 'outlet'
-          ? 3.8
-          : qJob === 'short'
-            ? 2.2
-            : 0;
-    // Rookie ignores wide switch options and space bonuses.
-    const switchPenalty = dx * dir < 0 && minOpp < 12 ? -8 : 0;
-    const pressureWeight = ctx.difficulty === 'afl' ? 0.75 : ctx.difficulty === 'club' ? 0.55 : 0.3;
-    const score =
-      -dGoal * 0.12 -
-      pressure * pressureWeight +
-      laneBonus +
-      switchPenalty +
-      ctx.rng() * (ctx.difficulty === 'rookie' ? 4.0 : 1.8);
     if (!best || score > best.score) {
       const leadX = q.x + q.vx * 0.25 + dir * 2.5;
       const leadZ = q.z + q.vz * 0.25;

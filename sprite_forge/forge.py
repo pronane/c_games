@@ -585,6 +585,12 @@ def main(argv=None):
     if argv and argv[0] == "motion":        # v11.4 shared-skeleton motion library + character types
         from sforge import motion_cli
         return motion_cli.main(argv[1:])
+    if argv and argv[0] == "bake-pose":   # #829: solved-pose baker (two-bone reach + grip targets)
+        from sforge import bake_cli
+        return bake_cli.main(argv[1:])
+    if argv and argv[0] == "pose-qa":     # #829: reference-pose QA (also: forge.py motion pose-qa)
+        from sforge import motion_cli
+        return motion_cli.main(["pose-qa"] + argv[1:])
     if argv and argv[0] == "meshy":         # v11.41 Meshy AI: Text to Motion clips for a pack, balance, library
         from sforge import meshy_cli
         return meshy_cli.main(argv[1:])
@@ -615,6 +621,9 @@ def main(argv=None):
     if argv and argv[0] == "gaelic-fit":  # fit an external mesh onto the Gaelic skeleton; scratch GLB only
         from sforge import gaelic_fit
         return gaelic_fit.main(argv[1:])
+    if argv and argv[0] == "motion-sidecar":  # #829: rig+clips -> <model>.motion.json analyser
+        from sforge import motion_sidecar
+        return motion_sidecar.main(argv[1:])
     if argv and argv[0] == "doctor":
         from sforge import doctor
         return doctor.run(argv[1:])
@@ -637,7 +646,8 @@ def main(argv=None):
   summary     one-page pipeline summary image
   cache       build cache: cache stats | clear | prune
   gaelic-clip check a Gaelic player GLB, or merge one retargeted clip into a copy (never --install)
-  gaelic-fit  fit an external T/A-pose mesh onto the Gaelic skeleton (scratch GLB, never assets/models)
+  gaelic-fit  fit an external T/A-pose mesh onto a sport skeleton --profile gaelic|hurling|aussie (scratch GLB, never assets/models)
+  motion-sidecar  #829: rig+clips -> <model>.motion.json (stride/contact/grip data for games)
 v9:
 """ + "\n".join("  %-11s %s" % kv for kv in v9_cli.HELP.items()))
     sub = p.add_subparsers(dest="cmd")

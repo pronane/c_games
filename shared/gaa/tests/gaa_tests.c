@@ -178,6 +178,43 @@ static void test_presentation_abi(void)
     assert(calls == 1);
 }
 
+static void test_season_save_rejects_incomplete_or_invalid_state(void)
+{
+    GaaSeasonState original, loaded;
+    char valid[16384], damaged[16384];
+    char *field;
+
+    gaa_season_init(&original, 0, 2, 77u);
+    assert(gaa_season_save_text(&original, valid, sizeof valid));
+    gaa_season_init(&loaded, 1, 3, 99u);
+    loaded.matches_played = 42;
+
+    strcpy(damaged, valid);
+    memcpy(damaged, "gaa_season_v2=1", 15);
+    assert(!gaa_season_load_text(&loaded, damaged));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+    assert(!gaa_season_load_text(&loaded, "gaa"));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+
+    strcpy(damaged, valid);
+    field = strstr(damaged, "sport=0");
+    assert(field != NULL);
+    field[6] = '9';
+    assert(!gaa_season_load_text(&loaded, damaged));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+
+    strcpy(damaged, valid);
+    field = strstr(damaged, "career=");
+    assert(field != NULL);
+    memmove(field, strchr(field, '\n') + 1, strlen(strchr(field, '\n') + 1) + 1);
+    assert(!gaa_season_load_text(&loaded, damaged));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+
+    valid[strlen(valid) - 40] = '\0';
+    assert(!gaa_season_load_text(&loaded, valid));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+}
+
 static void test_season_and_netplay(void)
 {
     GaaSeasonState s, loaded;
@@ -459,11 +496,12 @@ static void test_match_settings(void)
     GaaMatchSettings s, t;
     gaa_match_settings_default(&s);
     /* The default tier is today's behaviour: afl, Standard assists, 35-minute
-       halves, wind off, normal referee. (#825 non-goals: not tuned here.) */
+       halves, wind on (today's weather wind), normal referee. (#825 non-goals:
+       the default tier is not tuned here.) */
     assert(s.version == GAA_MATCH_SETTINGS_VERSION);
     assert(s.difficulty == GAA_DIFFICULTY_AFL);
     assert(s.assists == GAA_ASSISTS_STANDARD);
-    assert(s.match_minutes == 35 && s.wind == 0 && s.referee_strictness == 1);
+    assert(s.match_minutes == 35 && s.wind == 1 && s.referee_strictness == 1);
     assert(s.camera_preset == 0 && s.hook_block_assist == 0);
 
     /* Names match the aussie rules game's UI strings. */
@@ -522,6 +560,33 @@ static void test_match_settings(void)
     assert(settings_equal(&part, &t));
 }
 
+static void test_match_settings_summary(void)
+{
+    GaaMatchSettings s;
+    char buf[160];
+
+    /* The exact echo string both games draw on the pause screen and in match
+     * summaries. */
+    gaa_match_settings_default(&s);
+    assert(gaa_match_settings_summary(&s, buf, sizeof buf) == (int)strlen(buf));
+    assert(strcmp(buf, "afl - Standard - 35 min/half - Wind on - Ref normal - Cam 0") == 0);
+
+    s.difficulty = GAA_DIFFICULTY_ROOKIE;
+    s.assists = GAA_ASSISTS_ARCADE;
+    s.match_minutes = 10;
+    s.wind = 0;
+    s.referee_strictness = 2;
+    s.camera_preset = 3;
+    s.hook_block_assist = 1;
+    gaa_match_settings_summary(&s, buf, sizeof buf);
+    assert(strcmp(buf, "rookie - Arcade - 10 min/half - Wind off - Ref strict - Cam 3 - Hook/block on") == 0);
+
+    /* Truncation is safe and nul-terminated. */
+    gaa_match_settings_default(&s);
+    assert(gaa_match_settings_summary(&s, buf, 10) == 9);
+    assert(buf[9] == '\0');
+}
+
 static void test_season_settings_migration(void)
 {
     /* An old season save has no match_settings key: it loads with defaults. */
@@ -570,8 +635,10 @@ int main(void)
     test_cards_dissent_and_scoring();
     test_render_tiers();
     test_presentation_abi();
+    test_season_save_rejects_incomplete_or_invalid_state();
     test_season_and_netplay();
     test_match_settings();
+    test_match_settings_summary();
     test_season_settings_migration();
     puts("Shared GAA rules tests passed.");
     return 0;

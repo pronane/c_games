@@ -332,6 +332,43 @@ class LibraryTab:
         self.say(("move %s now uses clip %s:%s (Build tab, column 'library clip')" % (mv, iid.split('/', 1)[1], c)) if ok else
                  "no move row named %s on the Build tab - add it there first" % mv, not ok)
 
+    def provenance_dialog(self):
+        """#830: tool + prompt + reference images recorded into source.json on import."""
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Ingestion provenance (#830)")
+        ttk.Label(dlg, text="Where did this asset come from? Recorded in its source.json.\n"
+                            "Leave blank for your own authored files.").grid(row=0, column=0, columnspan=3, padx=8, pady=6, sticky="w")
+        out = {}
+        keys = (("External tool", "tool"), ("Prompt used", "prompt"), ("Prompt file", "prompt_file"),
+                ("Source images (; separated)", "source_images"))
+        vars_ = {}
+        for i, (lab, key) in enumerate(keys, start=1):
+            ttk.Label(dlg, text=lab).grid(row=i, column=0, padx=6, pady=2, sticky="w")
+            v = tk.StringVar()
+            vars_[key] = v
+            ttk.Entry(dlg, textvariable=v, width=44).grid(row=i, column=1, padx=6, pady=2)
+            if key in ("prompt_file", "source_images"):
+                def browse(k=key):
+                    if k == "prompt_file":
+                        p = filedialog.askopenfilename(parent=dlg) or ""
+                    else:
+                        p = ";".join(filedialog.askopenfilenames(parent=dlg, title="Reference images"))
+                    if p:
+                        vars_[k].set(p)
+                ttk.Button(dlg, text="...", width=3, command=browse).grid(row=i, column=2, padx=2)
+        done = {"ok": False}
+
+        def ok():
+            out.update(tool=vars_["tool"].get().strip(), prompt=vars_["prompt"].get().strip(),
+                       prompt_file=vars_["prompt_file"].get().strip(),
+                       source_images=[x.strip() for x in vars_["source_images"].get().split(";") if x.strip()])
+            done["ok"] = True
+            dlg.destroy()
+        ttk.Button(dlg, text="Import", command=ok).grid(row=len(keys) + 1, column=1, pady=8)
+        dlg.transient(self.root)
+        self.root.wait_window(dlg)
+        return out if done["ok"] else None
+
     def add_file(self, path=None, name=None, licence=None):
         p = path or filedialog.askopenfilename(title="Rig or animation (your own, or one whose licence you know)",
                                                filetypes=[("3D", "*.fbx *.glb *.gltf"), ("All", "*.*")])
@@ -341,7 +378,8 @@ class LibraryTab:
         if not nm:
             return
         try:
-            k, n, _rec, rep = self.lib.add_file(p, nm, licence=licence, log=self.s._log)
+            prov = {} if self.s.autotest else (self.provenance_dialog() or {})
+            k, n, _rec, rep = self.lib.add_file(p, nm, licence=licence, log=self.s._log, **prov)
         except Exception as e:
             self.say("could not import %s: %s" % (p, e), True); return
         self.refresh("%s/%s" % (k, n))

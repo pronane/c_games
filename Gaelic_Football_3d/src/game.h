@@ -23,7 +23,8 @@
 #define GAME_CARRY_STEPS GAA_CARRY_STEPS              /* GAA Rule 4.1: steps 1-4 are legal; the 5th is overcarrying */
 #define GAME_BALL_GRAVITY GAA_BALL_GRAVITY
 #define GAME_TEAM_SIZE GAA_TEAM_SIZE
-#define GAME_TEAM_COUNT GAA_TEAM_COUNT
+#define GAME_TEAM_COUNT GAA_TEAM_COUNT /* selectable county profiles, not match sides */
+#define GAME_MATCH_SIDE_COUNT 2
 #define GAME_MAX_SUBS GAA_MAX_SUBS
 #define GAME_SUB_NORMAL 0
 #define GAME_SUB_BLOOD 1
@@ -265,7 +266,7 @@ typedef struct GameBall {
 } GameBall;
 
 typedef struct GameState {
-    GamePlayer players[2][GAME_TEAM_SIZE];
+    GamePlayer players[GAME_MATCH_SIDE_COUNT][GAME_TEAM_SIZE];
     int selected_player;
     int home_team;
     int away_team;
@@ -485,5 +486,8 @@ typedef struct GameSpacingTelemetry {
 void game_set_wind(GameState *game, float wind_x, float wind_z);
 void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out);
 uint32_t game_state_hash(const GameState *game);
+/* #948 ownership guard: expose ai_handled / busy for tactical adapter single-writer checks */
+int game_ai_handled(const GameState *game, int team, int player);
+int game_player_is_busy(const GamePlayer *p);
 
 #endif

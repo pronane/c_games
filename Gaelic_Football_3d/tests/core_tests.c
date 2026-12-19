@@ -1692,6 +1692,60 @@ static void test_tactical_ai_mirror_symmetry(void)
     }
 }
 
+/* Full update, both directions: a sustained half-field breach gets a free
+ * only after the rule's grace interval, even with AI support/cover enabled. */
+static void test_three_v_three_full_update_grace_both_teams(void)
+{
+    for (int team = 0; team < 2; ++team) {
+        GameState g;
+        GameInput idle = {0};
+        int called = 0;
+        game_init(&g);
+        g.enforce_three_v_three = 1;
+        g.ai_support = 1;
+        g.tactical_ai = 1;
+        g.restart_pending = 0;
+        g.restart_type = GAME_RESTART_NONE;
+        g.ball_team = team; g.ball_player = 9; g.has_ball = team == 0;
+        g.selected_player = 9; g.team_selected[1] = 9;
+        for (int p = 1; p < GAME_TEAM_SIZE; ++p) {
+            g.players[team][p].x = team ? 55.0f : 85.0f;
+            g.players[team][p].z = 3.0f + p * 5.0f;
+        }
+        /* Two own-half outfielders; other teammates are too far away for
+         * the cover pass to repair the breach during the grace period. */
+        g.players[team][1].x = g.players[team][2].x = team ? 100.0f : 40.0f;
+        g.players[team][9].z = 42.0f;
+        g.ball.x = g.players[team][9].x; g.ball.z = 42.0f;
+        for (int tick = 0; tick < 12; ++tick) {
+            game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+            assert(!g.restart_pending);
+            assert(g.event != GAME_EVENT_THREE_V_THREE);
+        }
+        assert(g.three_v_three_time > 0.0f);
+        /* A third teammate returns: the breach timer must reset. */
+        g.players[team][3].x = team ? 100.0f : 40.0f;
+        game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+        assert(!g.restart_pending && g.three_v_three_time == 0.0f);
+        /* Move that player back and sustain a fresh breach. */
+        g.players[team][3].x = team ? 55.0f : 85.0f;
+        for (int tick = 0; tick < 22; ++tick) {
+            game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+            assert(!g.restart_pending);
+            assert(g.event != GAME_EVENT_THREE_V_THREE);
+        }
+        for (int tick = 0; tick < 5; ++tick) {
+            game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
+            if (g.event == GAME_EVENT_THREE_V_THREE) {
+                assert(g.restart_pending && g.ball_team == 1 - team);
+                called = 1;
+                break;
+            }
+        }
+        assert(called);
+    }
+}
+
 static void test_tactical_human_override_preserves_shape(void)
 {
     GameState g;
@@ -2659,10 +2713,12 @@ static void test_gaelic_assist_profiles(void)
     GameState g;
     GaaMatchSettings s;
 
-    /* STANDARD must reproduce today's startup defaults exactly. */
+    /* STANDARD reproduces today's frontend defaults exactly (both frontends
+     * enable the support runs at newMatch; the solo helper starts off). */
     game_init(&g);
+    game_apply_assist_profile(&g, GAA_ASSISTS_STANDARD);
     assert(g.assist_profile == GAA_ASSISTS_STANDARD);
-    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 0);
+    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 1);
 
     game_apply_assist_profile(&g, GAA_ASSISTS_ARCADE);
     assert(g.solo_rhythm == 1 && g.pass_assist_mode == 0 && g.ai_support == 1);
@@ -2671,7 +2727,7 @@ static void test_gaelic_assist_profiles(void)
     assert(g.solo_rhythm == 0 && g.pass_assist_mode == 2 && g.ai_support == 0);
 
     game_apply_assist_profile(&g, GAA_ASSISTS_STANDARD);
-    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 0);
+    assert(g.solo_rhythm == 0 && g.pass_assist_mode == 0 && g.ai_support == 1);
 
     /* Both games read the same GaaMatchSettings struct. */
     gaa_match_settings_default(&s);
@@ -2847,6 +2903,7 @@ int main(void)
     test_cpu_home_selected_player_can_cover_half();
     test_tactical_ai_shape_and_support();
     test_tactical_ai_mirror_symmetry();
+    test_three_v_three_full_update_grace_both_teams();
     test_tactical_human_override_preserves_shape();
     test_tactical_kickout_clears_arc_and_press();
     test_tactical_full_match_trace_and_debug_intents();
