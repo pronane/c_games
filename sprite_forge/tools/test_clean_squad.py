@@ -181,10 +181,11 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
             continue
         sh, b = p["shorts"], p["body"]
         knee = float(p["socks"].V[:, 1].max()) + SS.KNEE_OVER_SOCK
-        hem = (float(sh.V[:, 1].min()) - knee) * 100
-        rec("shipped %s: shorts' hem mid-thigh, %.0f cm above the knee (15-25)" % (v, hem), 15 <= hem <= 25, hem)
         cx = float(np.median(b.V[:, 0]))
-        rings = slice_rings(sh, float(sh.V[:, 1].min()) + .02)
+        hem_y = float(sh.V[np.abs(sh.V[:, 0] - cx) > .04, 1].min())    # the leg hems, not the gusset between them
+        hem = (hem_y - knee) * 100
+        rec("shipped %s: shorts' hem mid-thigh, %.0f cm above the knee (15-25)" % (v, hem), 15 <= hem <= 25, hem)
+        rings = slice_rings(sh, hem_y + .02)
         across = [r for r in rings if r[:, 0].min() < cx - .03 and r[:, 0].max() > cx + .03]
         sides = {bool(r[:, 0].mean() > cx) for r in rings if len(r) > 6}
         rec("shipped %s: 2 cm over the hem the shorts are two leg tubes (%d rings, %d across both legs)"
