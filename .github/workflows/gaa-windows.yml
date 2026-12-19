@@ -161,12 +161,14 @@ jobs:
           P1=0; (cd "$G" && ./"$E" --ai-mode bogus > probe1.log 2>&1) || P1=$?
           echo "::notice::probe1 arg-parse rc=$P1 (want 2)"
           # probe2: 1-frame bench
-          P2=0; (cd "$G" && GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe2.log 2>&1) || P2=$?
+          # GALLIUM_DRIVER=softpipe: mesa llvmpipe corrupts process teardown after
+          # glGenerateMipmap on large textures (exit 87 at CloseWindow; probes v5-v9).
+          P2=0; (cd "$G" && GALLIUM_DRIVER=softpipe GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe2.log 2>&1) || P2=$?
           echo "::notice::probe2 one-frame rc=$P2 bench_report=$(grep -c BENCH_REPORT "$G/probe2.log")"
           diag probe2 $P2
           # probe4: kit_home.png renamed away - if init then survives, the crash is in the kit texture path
           mv "$G/assets/textures/kit_home.png" "$G/assets/textures/kit_home.png.hidden" 2>/dev/null || true
-          P4=0; (cd "$G" && GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe4.log 2>&1) || P4=$?
+          P4=0; (cd "$G" && GALLIUM_DRIVER=softpipe GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe4.log 2>&1) || P4=$?
           mv "$G/assets/textures/kit_home.png.hidden" "$G/assets/textures/kit_home.png" 2>/dev/null || true
           echo "::notice::probe4 no-kit one-frame rc=$P4 bench_report=$(grep -c BENCH_REPORT "$G/probe4.log")"
           diag probe4 $P4
@@ -204,7 +206,7 @@ jobs:
           PV=0; [ -f "$G/probe_pacman.exe" ] && (cd "$G" && ./probe_pacman.exe 5 > v5pac.log 2>&1) || PV=$?; report "P5 v5+pacman-raylib" v5pac.log $PV
           # real bench
           RC=0
-          (cd "$G" && GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
+          (cd "$G" && GALLIUM_DRIVER=softpipe GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
           echo "::notice::bench rc=$RC bench_report=$(grep -c BENCH_REPORT "$G/bench_run.log")"
           diag bench_run $RC
           if [ $RC -ne 0 ]; then exit $RC; fi
