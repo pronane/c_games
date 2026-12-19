@@ -25,6 +25,9 @@ def main(argv=None):
     a.add_argument("--replace", action="store_true", help="the slots already exist: their old parts not rebuilt are dropped")
     a.add_argument("--slots", help="comma list of the slots to fill, in --ids order (e.g. v0,v1,...,v8,v14); "
                    "default v<first>, v<first+1> ...")
+    a.add_argument("--template-map", default="",
+                   help="slot=template pairs that override --template-self, e.g. v14=v5: a slot whose own mesh is "
+                        "unfit (v14's old mesh opens round the head, 19 Dec) is rebuilt from another slot's parts")
     a.add_argument("--template-self", action="store_true",
                    help="each slot is rebuilt from its own parts (a shipped, tailored and refitted model: the kit, "
                         "skeleton weights and LODs carry over) instead of the squad identity with the closest hair")
@@ -34,7 +37,8 @@ def main(argv=None):
     slots = args.slots.split(",") if args.slots else None
     for k, pid in enumerate(args.ids.split(",")):
         pre = slots[k].rstrip("_") if slots else "v%d" % (args.first + k)
-        tpl = pre if args.template_self else SP.template_for(people[pid])
+        tmap = dict(kv.split("=") for kv in args.template_map.split(",") if "=" in kv)
+        tpl = tmap.get(pre) or (pre if args.template_self else SP.template_for(people[pid]))
         out = os.path.join(args.builds, pid, "out")
         portrait = os.path.join(args.builds, pid, "portrait.jpg")
         if args.portraits:
@@ -99,7 +103,15 @@ def main(argv=None):
                               skin_shading_luminance=round(new_tone[m["name"]], 6),
                               skin_tone_source="synth_squad (new face)", issue=758)
                     ex.pop("painted_hair_cleaned", None)
+                    if clean_slots.get(m["name"]):
+                        ex["clean_synthetic"] = True       # sforge.scalpclean: only strong paint to find on it
+        clean_slots = {"skin_" + (slots[k].rstrip("_") if slots else "v%d" % (args.first + k)): bool(people[pid].get("clean"))
+                       for k, pid in enumerate(args.ids.split(","))}
         patch_glb(args.out, retone)
+        # the dropped parts' empty nodes and the materials and images nothing uses any more
+        from sforge.lookbuild import prune_empty_part_nodes, prune_unused
+        print("empty part nodes pruned:", prune_empty_part_nodes(args.out))
+        prune_unused(args.out)
         print("tones stored:", ", ".join("%s %.3f" % kv for kv in sorted(new_tone.items())))
     json.dump(report, open(os.path.splitext(args.out)[0] + ".json", "w"), indent=1)
     print("wrote %s (%.1f MB)" % (args.out, n / 1e6))

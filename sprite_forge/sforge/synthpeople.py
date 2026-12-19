@@ -389,6 +389,16 @@ HAIR_TEMPLATE = {"short": "v0", "textured": "v1", "fade": "v1", "slicked": "v0",
 SKIN_BASE = "v0"            # the fairest squad skin: every tone is reached by darkening it (brightening a dark one clips)
 FACE_BLEND_BAND = .03
 SKIN_HUE_GAIN = .08          # the tint's channels stay within 8% of its mean gain
+# Clean people's skin lightness (mean Lab L* of the atlas's skin) by their skin category (15 Dec). Neither photo
+# gives it: SDXL exposes each portrait for the face (a deep-brown cheek read lighter than an olive one, and the
+# backdrop varies 2x) and the body photos vary in exposure (a "very fair" body read darker than a "light brown"
+# one). The ladder runs from the fair MakeHuman base (L 68) to the squad's deepest shipped faces (v16 L 19, v15 24);
+# the hue comes from the person's own visible body skin.
+CLEAN_FACE_TOP = .025        # clean faces: the portrait stops 2.5 cm + the band over the eyes, under its buzzed hairline
+FACE_FACING = (.45, .8)      # clean faces: the portrait's share fades in as the skin's normal turns to it (z .45 -> .8)
+FACE_DETAIL_SIGMA = 96.0     # ...and only its detail finer than res/96 px is kept (features, brows, grain)
+SKIN_LIGHTNESS = {"very fair": 70.0, "fair": 66.0, "light olive": 61.0, "olive": 56.0, "light brown": 50.0,
+                  "brown": 43.0, "dark brown": 34.0, "deep dark brown": 27.0}
 EYE_MATERIAL = {"brown": "eyes_brown", "dark brown": "eyes_brown", "hazel": "eyes_brownlight", "green": "eyes_green",
                 "blue": "eyes_blue", "grey": "eyes_grey"}
 HAIR_RGB = {"black": (22, 18, 16), "dark brown": (45, 32, 24), "brown": (70, 48, 32), "light brown": (100, 72, 48),
@@ -471,11 +481,17 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
     zc = np.median(hv[:, 2])
     w = np.zeros(len(V))
     # the whole face: up to the hairline (eyes + 6 cm), round to the ears (from 1 cm behind the head's middle)
-    up = np.clip((eye_y + .06 + FACE_BLEND_BAND - V[:, 1]) / FACE_BLEND_BAND, 0, 1)
+    top = CLEAN_FACE_TOP if (person or {}).get("clean") else .06
+    up = np.clip((eye_y + top + FACE_BLEND_BAND - V[:, 1]) / FACE_BLEND_BAND, 0, 1)
     front = np.clip((V[:, 2] - zc + .01) / FACE_BLEND_BAND, 0, 1)
     w[head] = (up * front)[head]
     scalp = np.zeros(len(V))
     scalp[head] = (np.clip((V[:, 1] - (eye_y - .01)) / .02, 0, 1) * (1 - w))[head]      # down the sides to the ears
+    if person is not None and person.get("clean"):
+        # a clean person's whole head and neck outside the face is skin: the base atlas has hair painted down the
+        # back of the head, the nape and behind the ears too (19 Dec: dark patches beside every new face)
+        hn = np.isin(bm.J[:, 0], [bm.bi[k] for k in ("head", "neck01") if k in bm.bi]) & (bm.W[:, 0] > .3)
+        scalp[hn] = 1 - w[hn]
     tid, bc = texel_map(bm.F, bm.fuv, res)
     m = np.zeros((res, res))
     ok = tid >= 0
@@ -493,15 +509,48 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
     # SKIN_HUE_GAIN either way (a grey-lit reference made v9 green-grey: R .78, B 1.21)
     gain = gain.mean() * np.clip(gain / gain.mean(), 1 - SKIN_HUE_GAIN, 1 + SKIN_HUE_GAIN)
     base = a * gain
+    if person is not None and person.get("clean") and person.get("skin") in SKIN_LIGHTNESS:
+        # clean people: the lightness from their category, the undertone from their visible body skin (not the
+        # painted face, whose studio highlights made a deep-brown man read medium-brown and left his body fair)
+        from .skintone import lab_stats, retone, rgb_to_lab, lab_to_rgb
+        hd = np.zeros((res, res), bool)
+        neck = [bm.bi[k] for k in ("head", "neck", "neck01", "neck_01") if k in bm.bi]
+        hd[ok] = np.isin(bm.J[bm.F[tid[ok], 0], 0], neck)
+        lb = rgb_to_lab(b / 255.0)
+        chroma = np.hypot(lb[..., 1], lb[..., 2])
+        body_skin = ok & ~hd & (chroma > 10) & (lb[..., 1] > 3) & (lb[..., 0] > 12) & (lb[..., 0] < 92)
+        ab = np.median(lb[body_skin][:, 1:], 0) if body_skin.sum() > 1000 else lab_stats(a / 255.0, ok)[0][1:]
+        mu, sd = lab_stats(a / 255.0, ok)
+        target = np.array([SKIN_LIGHTNESS[person["skin"]], ab[0], ab[1]])
+        base = retone(a / 255.0, target, sd, lightness=target[0], cover=ok).astype(float) * 255.0
+        # the painted face to the same tone: its forehead and cheekbones onto the body's (a uniform Lab shift keeps
+        # the portrait's own features and shading)
+        if sel.sum() > 100:
+            la = rgb_to_lab(base / 255.0)
+            shift = np.median(la[sel], 0) - np.median(lb[sel], 0)
+            b = np.clip(lab_to_rgb(lb + shift), 0, 1) * 255.0
+        gain = np.asarray(target)
     # the scalp: the base skin's painted hair is one person's; a shaved head is skin, any other the person's hair colour
     if person is not None:
         ms = np.zeros((res, res)); ms[ok] = (bc[ok] * scalp[bm.F[tid[ok]]]).sum(1)
-        ms = gaussian_filter(ms, res / 512.0)[..., None]
+        # (clean people: a wide feather - the region follows the mesh's triangles, and a staircase edge between two
+        # skin tones read as hard-edged patches down the face, 19 Dec)
+        ms = gaussian_filter(ms, res / (48.0 if person.get("clean") else 512.0))[..., None]
         hair = person.get("hair", "")
         if person.get("clean"):
             # the game grows its own hair (sforge.hairshell): the scalp is skin, a touch darker (shaved), never a
             # painted hair colour - painted hair showed through every fade (#758, 14 Dec)
-            col = (np.median(b[mb > .8], 0) if (mb > .8).sum() > 100 else np.median(base[sel], 0)) * SHAVED_SCALP
+            # (the forehead of the toned base: the build's own scalp is the portrait's hair or the backdrop)
+            # (the front of the neck's skin - the base head is painted hair, and its forehead band takes in brows
+            # and hairline, 18 L too dark, 19 Dec - and not darker: the hair shells give a shaved scalp its shadow;
+            # the blend below takes .85 of it)
+            nk = np.zeros(len(V))
+            if "neck01" in bm.bi:
+                nsel = (bm.J[:, 0] == bm.bi["neck01"]) & (bm.W[:, 0] > .5)
+                if nsel.any():                                      # its front half (the neck is behind the head)
+                    nk[nsel & (V[:, 2] > np.median(V[nsel, 2]))] = 1
+            mn = np.zeros((res, res)); mn[ok] = (bc[ok] * nk[bm.F[tid[ok]]]).sum(1)
+            col = (np.median(base[mn > .8], 0) if (mn > .8).sum() > 100 else np.median(base[mb > .8], 0)) / .85
         elif "shaved" in hair or "buzz" in hair:
             col = np.median(b[mb > .8], 0) if (mb > .8).sum() > 100 else np.median(base[sel], 0)
             if "buzz" in hair:                                     # stubble: the skin a little darker and cooler
@@ -512,7 +561,30 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
             col = next((np.array(v, float) for k, v in sorted(HAIR_RGB.items(), key=lambda kv: -len(kv[0])) if k in hair),
                        np.array(HAIR_RGB["dark brown"], float))
         lum = base.mean(-1, keepdims=True) / (np.median(base.mean(-1)) + 1e-6)       # keep the base's own shading
+        if person.get("clean"):
+            # ...but only a little: the base's "shading" on the scalp is its own painted hair (v0's dark crown made
+            # every clean scalp half as bright as the skin, 19 Dec)
+            lum = np.clip(lum, .9, 1.1)
         base = base * (1 - ms) + np.clip(col * (0.85 + 0.3 * (lum - 1)), 0, 255) * ms
+    if person is not None and person.get("clean"):
+        # clean people (19 Dec, CPU renders: hard dark patches down every face's sides): the portrait sees only the
+        # front of the face, so the blend fades out as the skin turns away from it (vertex normals), and only the
+        # portrait's detail is kept - its features, brows, lips and skin grain over the toned base's own smooth
+        # shading, so no studio light and no seam comes with it
+        nrm = np.zeros_like(V)
+        fn = np.cross(V[bm.F[:, 1]] - V[bm.F[:, 0]], V[bm.F[:, 2]] - V[bm.F[:, 0]])
+        for k in range(3):
+            np.add.at(nrm, bm.F[:, k], fn)
+        nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9
+        facing = np.clip((nrm[:, 2] - FACE_FACING[0]) / (FACE_FACING[1] - FACE_FACING[0]), 0, 1)
+        mf = np.zeros((res, res))
+        mf[ok] = (bc[ok] * (w * facing)[bm.F[tid[ok]]]).sum(1)
+        m = gaussian_filter(mf, res / 256.0)[..., None]
+        sig = res / FACE_DETAIL_SIGMA
+        blur = lambda x: np.stack([gaussian_filter(x[..., c], sig) for c in range(3)], -1)
+        wsum = gaussian_filter(m[..., 0], sig)[..., None] + 1e-6
+        b_low = blur(b * m) / wsum                     # the portrait's own smooth light, from the facing face only
+        b = np.clip(blur(base) * np.clip((b + 1) / (b_low + 1), .25, 2.5), 0, 255)
     sel = m[..., 0] > .8
     out = np.clip(base * (1 - m) + b * m, 0, 255).astype(np.uint8)
     # JPEG q97, 4:4:4: an opaque skin atlas at a fifth of the PNG's size (games re-encode skins as JPEG anyway)
@@ -540,6 +612,18 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     # most BODY_CAP of their own shape anywhere else; the rest is the template's athletic body
     disp = athletic_disp(body.V, disp, body.J, body.W, _joint_names(squad_glb))
     newV = (body.V + disp).astype(np.float32)
+    # vertices that are one MakeHuman vertex (split at the template's UV seams) stay one point with one set of skin
+    # weights: v14's old mesh carried different weights on the two sides of a seam round its head, so every shape
+    # change opened it and the generated hair's outline broke into pieces there (19 Dec)
+    bJ, bW = body.J.copy(), body.W.copy()
+    order = np.argsort(idx, kind="stable")
+    first = np.r_[True, idx[order][1:] != idx[order][:-1]]
+    grp = np.cumsum(first) - 1
+    sums = np.zeros((grp.max() + 1, 3)); np.add.at(sums, grp, newV[order])
+    cnt = np.bincount(grp)
+    newV[order] = (sums / cnt[:, None])[grp].astype(np.float32)
+    lead = order[first][grp]
+    bJ[order], bW[order] = body.J[lead], body.W[lead]
     tree = cKDTree(body.V)
     parts = {}
     for name, p in tpl.items():
@@ -556,7 +640,8 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
                                                             if p.material.endswith(template) else p.material)
         if name == "eyes" and person is not None:
             mat = EYE_MATERIAL.get(person.get("eyes", ""), mat)
-        parts[name] = T.Part(new_prefix + "_" + name, V, N, p.UV, p.J, p.W, p.F, mat)
+        J, W = (bJ, bW) if name == "body" else (p.J, p.W)
+        parts[name] = T.Part(new_prefix + "_" + name, V, N, p.UV, J, W, p.F, mat)
     # #737 no balloon: carried along by the body's displacement, a shirt stood off wherever the body narrowed
     # under it; pull each garment back in to its tailoring cap on this identity's own body
     nbody = parts["body"]
