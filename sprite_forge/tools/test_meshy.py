@@ -440,10 +440,10 @@ try:
     MC.main(base + ["--plan", "Pro"], client=hc)
     posts = [c[2] for c in fh.calls if c[0] == "POST"]
     pv = json.load(open(os.path.join(tmp, "v0", "provenance.json")))
-    check("hero: A-pose quad 4k preview, 4k PBR refine, rig with fingers; provenance has task ids, prompts, settings, plan, files",
+    check("hero: A-pose quad 4k preview, 4k PBR refine, rig (no fingers on quads); provenance has task ids, prompts, settings, plan, files",
           len(posts) == 3 and posts[0]["pose_mode"] == "a-pose" and posts[0]["topology"] == "quad"
           and posts[0]["geometry_resolution"] == "4k" and posts[1]["texture_resolution"] == "4k" and posts[1]["enable_pbr"]
-          and len(posts[1]["texture_prompt"]) <= 800 and posts[2]["input_task_id"] == "rf-1" and posts[2]["include_fingers"]
+          and len(posts[1]["texture_prompt"]) <= 800 and posts[2]["input_task_id"] == "rf-1" and "include_fingers" not in posts[2]
           and pv["task_id"] == "rf-1" and pv["preview_task_id"] == "pv-1" and pv["rig_task_id"] == "rig-1"
           and pv["rig_status"] == "needs_inspection" and pv["consumed_credits"] == 35 and pv["licence"]["meshy_plan"] == "Pro"
           and pv["issue_prompt"] == hspec["issue_prompt"] and pv["no_real_likeness"]

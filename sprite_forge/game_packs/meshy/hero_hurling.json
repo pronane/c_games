@@ -20,7 +20,8 @@
   "rig": {
    "height_meters": 1.82,
    "skeleton_template": "mixamo",
-   "include_fingers": true
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
   }
  },
  "credits_estimate": {

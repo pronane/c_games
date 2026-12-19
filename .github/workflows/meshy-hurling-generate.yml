@@ -57,13 +57,14 @@ jobs:
           python forge.py meshy hero "${args[@]}" --dry-run
           python forge.py meshy hero "${args[@]}"
       - name: Motions (Text to Motion)
-        if: inputs.motion_max_credits != '0'
+        if: ${{ !cancelled() && inputs.motion_max_credits != '0' }}
         run: |
           # --force: retake every move in the chosen mode; a prime take replaces a clip only when it passes its checks
           python forge.py meshy motion --pack hurling --mode "$MODE" --force --max-credits "$MOTION_MAX"
           python forge.py meshy motion --pack hurling_full --mode "$MODE" --force --max-credits "$MOTION_MAX"
           python forge.py meshy pack --pack hurling_full
       - name: Keep large source files out of git (artifact only, hashes stay in provenance)
+        if: ${{ !cancelled() }}
         run: |
           python - <<'EOF'
           import glob, json, os, shutil
@@ -82,6 +83,7 @@ jobs:
                   json.dump(d, open(pv, "w"), indent=1)
           EOF
       - name: Provenance manifest and checks
+        if: ${{ !cancelled() }}
         run: |
           python tools/check_library_provenance.py --write-manifest
           python tools/check_library_provenance.py

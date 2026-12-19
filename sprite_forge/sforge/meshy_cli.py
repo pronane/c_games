@@ -516,37 +516,50 @@ def run_hero(a, client=None, log=print):
                 saved[m + ".png"] = os.path.basename(client.download(url, os.path.join(out, m + ".png")))
         if task.get("thumbnail_url"):
             saved["preview.png"] = os.path.basename(client.download(task["thumbnail_url"], os.path.join(out, "preview.png")))
-        rig = None
-        if not a.no_rig:
-            r = st.get("rig", {})
-            rig = client.rig(input_task_id=task["id"], height_m=r.get("height_meters", 1.8),
-                             skeleton=r.get("skeleton_template", "mixamo"), fingers=r.get("include_fingers", True), log=log)
-            _save_urls(client, rig_files(rig.get("result") or {}), out, saved)
-        credits_used = sum(int((x or {}).get("consumed_credits") or 0) for x in (task, task.get("preview"), rig))
-        files = {}
-        for nm in sorted(set(saved.values())):
-            with open(os.path.join(out, nm), "rb") as f:
-                files[nm] = hashlib.sha256(f.read()).hexdigest()
-        with open(os.path.join(out, "prompts.json"), "w", encoding="utf-8") as f:
-            json.dump({"prompt": p, "texture_prompt": t, "issue_prompt": spec.get("issue_prompt"),
-                       "identity": spec["identities"][i]}, f, indent=1)
+        rig, rig_err = None, None
         prov = {"role": "hero", "sport": spec["sport"], "identity": i, "issue": spec.get("issue"),
                 "generator": "meshy text-to-3d + rigging (Sprite Forge forge.py meshy hero)",
                 "ai_generated_not_scan": True, "no_real_likeness": True,
                 "task_id": task.get("id"), "preview_task_id": (task.get("preview") or {}).get("id"),
-                "rig_task_id": (rig or {}).get("id"), "rig_status": "needs_inspection" if rig else "not_rigged",
-                "rig_notes": "Meshy humanoid auto-rig. Inspect weights, finger bones and hurley grip before game use.",
+                "rig_task_id": None, "rig_status": "not_rigged",
+                "rig_notes": "Meshy humanoid auto-rig. Inspect weights and the hurley grip before game use.",
                 "prompt": p, "texture_prompt": t, "issue_prompt": spec.get("issue_prompt"),
-                "settings": st, "consumed_credits": credits_used, "credits_estimate": per,
-                "finished_at": task.get("finished_at"), "files": files,
+                "settings": st, "consumed_credits": 0, "credits_estimate": per,
+                "finished_at": task.get("finished_at"), "files": {},
                 "licence": dict(LICENCE, source_url="https://www.meshy.ai (Text to 3D, Rigging)", meshy_plan=a.plan,
                                 notes="Generated with Meshy Text to 3D and auto-rigging on the owner's %s plan; the owner holds "
                                       "the rights and allows it in this project's repo and builds. AI-generated fictional "
                                       "athlete: not a scan, not photogrammetry, no real person's likeness." % a.plan)}
-        with open(os.path.join(out, "provenance.json"), "w", encoding="utf-8") as f:
-            json.dump(prov, f, indent=1)
+        with open(os.path.join(out, "prompts.json"), "w", encoding="utf-8") as f:
+            json.dump({"prompt": p, "texture_prompt": t, "issue_prompt": spec.get("issue_prompt"),
+                       "identity": spec["identities"][i]}, f, indent=1)
+
+        def write_prov():
+            prov["consumed_credits"] = sum(int((x or {}).get("consumed_credits") or 0) for x in (task, task.get("preview"), rig))
+            prov["files"] = {}
+            for nm in sorted(set(saved.values())):
+                with open(os.path.join(out, nm), "rb") as f:
+                    prov["files"][nm] = hashlib.sha256(f.read()).hexdigest()
+            with open(os.path.join(out, "provenance.json"), "w", encoding="utf-8") as f:
+                json.dump(prov, f, indent=1)
+
+        write_prov()                              # the paid-for model is recorded before the rig is tried
+        if not a.no_rig:
+            r = st.get("rig", {})
+            try:
+                rig = client.rig(input_task_id=task["id"], height_m=r.get("height_meters", 1.8),
+                                 skeleton=r.get("skeleton_template", "mixamo"), fingers=r.get("include_fingers", False), log=log)
+                _save_urls(client, rig_files(rig.get("result") or {}), out, saved)
+                prov.update(rig_task_id=rig.get("id"), rig_status="needs_inspection")
+            except MZ.MeshyError as e:            # keep the model; the rig can be redone later
+                rig_err = str(e)
+                prov.update(rig_status="rig_failed", rig_error=rig_err[:300])
+            write_prov()
+        credits_used = prov["consumed_credits"]
+        files = prov["files"]
         done += 1
-        log("%s: %d files, %d credits, rig %s" % (i, len(files), credits_used, prov["rig_status"]))
+        log("%s: %d files, %d credits, rig %s%s" % (i, len(files), credits_used, prov["rig_status"],
+                                                    (" (" + rig_err + ")") if rig_err else ""))
     return 0
 
 
