@@ -172,6 +172,10 @@ def clean_dir(d, colours, dry_run=False, **kw):
             rec["before_sha256"][g] = _sha(gp)
             rec["glb_images_cleaned"][g] = clean_glb(gp, mask)
             rec["after_sha256"][g] = _sha(gp)
+    pv = os.path.join(d, "preview.png")                 # Meshy's thumbnail shows the kit before cleaning
+    if os.path.isfile(pv):
+        rec["preview_removed"] = _sha(pv)
+        os.remove(pv)
     rec["fbx_removed"] = {}                         # FBX embeds the unclean textures and is not rewritten here
     for g in sorted(os.listdir(d)):
         if g.lower().endswith(".fbx"):
