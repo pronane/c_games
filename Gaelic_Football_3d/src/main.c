@@ -7525,6 +7525,12 @@ static void render_frame(const GameState *sim, float alpha, const GaaRenderConfi
 
 int main(int argc, char **argv)
 {
+#if RAYLIB_VERSION_MAJOR < 6
+    /* #827 DEMO (temporary, reverts before merge): a 6.x-only call - the 5.5
+     * rows must fail here and the 6.x rows must stay green. */
+    { Camera demoCam = { 0 }; Model demoModel = { 0 }; ModelAnimation demoAnim = { 0 };
+      UpdateModelAnimationEx(demoModel, demoAnim, 0, 0.0f, 0.0f); (void)demoCam; }
+#endif
     int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL, *motionCache = NULL, *motionBake = NULL, *bindDump = NULL;
     for (int i = 1; i < argc; i++) {
