@@ -41,6 +41,9 @@ def argv_checks():
     rec("1c meshy form -> forge.py motion --pack --moves --mode --max-credits --dry-run",
         a == ["meshy", "motion", "--pack", "gaelic", "--moves", "solo,strike", "--mode", "prime",
               "--max-credits", "40", "--dry-run"], str(a))
+    a = meshy_argv("hero", pack="gaelic", sport="hurling", identity="v0,v1", plan="Pro", max_credits="300", dry_run=True)
+    rec("1e meshy hero form -> forge.py meshy hero --sport --identity --plan --max-credits --dry-run (no pack args)",
+        a == ["meshy", "hero", "--sport", "hurling", "--identity", "v0,v1", "--plan", "Pro", "--max-credits", "300", "--dry-run"], str(a))
     a = meshy_argv("balance")
     rec("1d meshy balance runs bare", a == ["meshy", "balance"], str(a))
     a = package_argv("/out/mike", "/out/mike.zip", "a.png;b.png", verify=True, max_mb="20")
