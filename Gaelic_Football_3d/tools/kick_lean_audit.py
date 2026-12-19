@@ -78,7 +78,7 @@ def _tilt_sag(dx, dy, dz):
 
 
 def parse_bvh(path: Path):
-    lines = path.read_text().splitlines()
+    lines = path.read_text(encoding="utf-8").splitlines()
     stack, joints, channels = [], [], []
     i = 0
     while i < len(lines):
@@ -157,7 +157,7 @@ def eval_bvh(path: Path, times):
 
 
 def eval_json(path: Path, times):
-    d = json.loads(path.read_text())
+    d = json.loads(path.read_text(encoding="utf-8"))
     dur = d["duration"]
     out = []
     for t in times:

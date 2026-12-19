@@ -116,7 +116,7 @@ def compare(model,tool,clearance=None,sprint_offset=None,finger_follow=0,finger_
         if clearance is not None: command.append(str(clearance))
         if sprint_offset is not None: command.extend(str(x) for x in sprint_offset); command.append(str(finger_follow)); command.append('1' if finger_replant else '0'); command.append('1' if coherent else '0'); command.append(str(curl_strength))
         proc=subprocess.run(command,capture_output=True,text=True,check=True)
-        data=json.loads(out.read_text())
+        data=json.loads(out.read_text(encoding="utf-8"))
     if data.get('scenario')!='scripted-grip' or len(data['frames'])!=12: raise ValueError('invalid grip export')
     for f in data['frames']:
         if f['raw']!=f['adjusted']: raise ValueError('guarded correction changed grip')
@@ -135,7 +135,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('model'); p.add_argument('--tool'); p.add_argument('--check-renderer-bind'); p.add_argument('--clearance',type=float); p.add_argument('--sprint-offset',type=float,nargs=3,metavar=('X','Y','Z')); p.add_argument('--finger-follow',type=float,default=0); p.add_argument('--finger-replant',action='store_true'); p.add_argument('--coherent',action='store_true'); p.add_argument('--curl-strength',type=float,default=0)
     a=p.parse_args()
     if a.check_renderer_bind:
-        d,b=load_glb(a.model); print('renderer_bind_max_rad',compare_renderer_bind(bind_rotations(d,b),Path(a.check_renderer_bind).read_text()))
+        d,b=load_glb(a.model); print('renderer_bind_max_rad',compare_renderer_bind(bind_rotations(d,b),Path(a.check_renderer_bind).read_text(encoding="utf-8")))
     elif a.tool: print(json.dumps(compare(a.model,a.tool,a.clearance,a.sprint_offset,a.finger_follow,a.finger_replant,a.coherent,a.curl_strength),indent=2))
     else: p.error('--tool or --check-renderer-bind required')
 if __name__=='__main__': main()

@@ -1,1 +1,6 @@
 arena-fc/Data/models/soccer_player.glb filter=lfs diff=lfs merge=lfs -text
+
+# 827: goldens and test data are byte-compared; always check out LF.
+# (Batch files keep CRLF for cmd.exe.)
+* text=auto eol=lf
+*.bat text eol=crlf

@@ -1698,13 +1698,13 @@ static void diagnosticGrip(AnimState *s, int clip, Vector3 offset, float follow,
 {
     Transform original[MAX_BONES]; Vector3 baseWrist, delta;
     if (follow <= 0) { cradleBallWithSprintOffset(s,clip,offset); return; }
-    memcpy(original,s->pose,sizeof(Transform)*(size_t)model.boneCount);
+    memcpy(original,s->pose,sizeof(Transform)*(size_t)MODEL_BONECOUNT(model));
     cradleBallWithSprintOffset(s,clip,(Vector3){0,0,0});
     baseWrist=s->pose[boneHandR].translation;
-    memcpy(s->pose,original,sizeof(Transform)*(size_t)model.boneCount);
+    memcpy(s->pose,original,sizeof(Transform)*(size_t)MODEL_BONECOUNT(model));
     cradleBallWithSprintOffset(s,clip,offset);
     delta=Vector3Scale(Vector3Subtract(s->pose[boneHandR].translation,baseWrist),follow);
-    for (int b=0;b<model.boneCount;++b)
+    for (int b=0;b<MODEL_BONECOUNT(model);++b)
         if (b!=boneHandR && boneUnder(b,boneHandR))
             s->pose[b].translation=Vector3Add(s->pose[b].translation,delta);
     if (replant && s->cradleValid) {

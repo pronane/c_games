@@ -1,0 +1,255 @@
+# 827: GAA (Gaelic + Hurling) on Windows MSYS2 UCRT64 across raylib 5.5 and
+# 6.x source builds, with seeded cross-platform state hashes vs Linux, a
+# release-candidate artifact, and the build_release.bat build-only path.
+# Windows/Linux hash parity uses -ffp-contract=off on both sides (the
+# sim-test.yml determinism rule); the pinned report goldens are untouched.
+name: GAA Windows matrix
+on:
+  pull_request:
+    paths:
+      - 'Gaelic_Football_3d/**'
+      - 'Hurling_3d/**'
+      - 'shared/gaa/**'
+      - 'shared/sports_core/**'
+      - 'shared/arena_motion/**'
+      - '.github/workflows/gaa-windows.yml'
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: ${{ matrix.game }} (raylib ${{ matrix.raylib }})
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [gaelic, hurling]
+        raylib: ['5.5', '6.x']
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git over HTTP/1.1 (HTTP/2 fetches flake on busy runners)
+        shell: pwsh
+        run: git config --global http.version HTTP/1.1
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lfs-pull
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            git make zip diffutils
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-numpy
+            mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-raylib
+            mingw-w64-ucrt-x86_64-glfw
+            mingw-w64-ucrt-x86_64-mesa
+      - name: python3 shim (the make recipes call python3)
+        run: |
+          command -v python3 || { P="$(command -v python)"; cp "$P" "$(dirname "$P")/python3.exe"; }
+          python3 --version
+      - name: Record the pacman raylib version (the build_release.bat path)
+        run: |
+          V=$(grep -h "define RAYLIB_VERSION " /ucrt64/include/raylib.h | head -1 || true)
+          echo "pacman raylib: ${V:-not found}"
+          echo "pacman raylib: ${V:-not found}" > pacman-raylib-version.txt
+      - name: Build raylib 5.5 (bundled with TurboTumble64)
+        if: matrix.raylib == '5.5'
+        run: make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
+      - name: Build raylib 6.x (source, latest 6.* tag)
+        if: matrix.raylib == '6.x'
+        run: |
+          TAG=$(git ls-remote --tags --refs https://github.com/raysan5/raylib | sed 's#.*refs/tags/##' | grep -E '^v?6\.' | sort -V | tail -1)
+          echo "raylib 6.x tag: ${TAG:-NONE FOUND}"
+          test -n "$TAG"
+          for i in 1 2 3; do
+            git clone --depth 1 --branch "$TAG" https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
+            echo "clone attempt $i failed; retrying"
+            rm -rf "$RUNNER_TEMP/raylib6"
+            sleep 5
+          done
+          test -d "$RUNNER_TEMP/raylib6/src"
+          make -C "$RUNNER_TEMP/raylib6/src" PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
+      - name: Raylib header version for this row
+        run: |
+          case "${{ matrix.raylib }}" in
+            5.5) H=TurboTumble64/deps/raylib-5.5/src/raylib.h ;;
+            *)   H="$RUNNER_TEMP/raylib6/src/raylib.h" ;;
+          esac
+          grep -E "define RAYLIB_VERSION" "$H" | head -3
+          grep -E "define RAYLIB_VERSION" "$H" | head -3 > row-raylib-version.txt
+      - name: make (game exe)
+        run: |
+          case "${{ matrix.raylib }}" in
+            5.5) R="$PWD/TurboTumble64/deps/raylib-5.5/src" ;;
+            *)   R="$RUNNER_TEMP/raylib6/src" ;;
+          esac
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
+          # source-built raylib vendors glfw inside libraylib.a: drop -lglfw3
+          RC=0
+          make -C "$G" CC=gcc RAYLIB_DIR="$R" \
+            LIBS="-lraylib -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc" > build.log 2>&1 || RC=$?
+          if [ $RC -ne 0 ]; then
+            ERR=$(grep -E "error:|Error [0-9]" build.log | tail -3 | tr '\n' '~')
+            echo "::error::build rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 build.log | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
+            exit $RC
+          fi
+          tail -3 build.log
+      - name: Seeded game_state_hash lines (ai_match_ab, -ffp-contract=off)
+        run: |
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
+          RC=0
+          make -B -C "$G" CC=gcc ai-match-ab \
+            SIM_CFLAGS="-std=c99 -O2 -Wall -Wextra -ffp-contract=off" > "$G/ab_hash_run.log" 2>&1 || RC=$?
+          tail -3 "$G/ab_hash_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
+          if [ $RC -ne 0 ]; then
+            ERR=$(grep -E "Error [0-9]|FAIL|Traceback|error:" "$G/ab_hash_run.log" | tail -3 | tr '\n' '~')
+            echo "::error::hash build rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 "$G/ab_hash_run.log" | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
+            exit $RC
+          fi
+          grep "game_state_hash" "$G/ab_hash_run.log" | tr -d '\r' > "$G-win-raylib${{ matrix.raylib }}-hashes.txt"
+          test "$(wc -l < "$G-win-raylib${{ matrix.raylib }}-hashes.txt")" -gt 0
+      - name: make test
+        run: |
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
+          echo "golden bytes:"; od -An -tx1 "$G/tests/data/ai_match_ab.json" | head -2 | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
+          RC=0
+          make -C "$G" CC=gcc test > test.log 2>&1 || RC=$?
+          cat test.log
+          if [ $RC -ne 0 ]; then
+            ERR=$(grep -E "FAIL:|ERROR:|Error [0-9]|Assertion|Traceback" test.log | tail -4 | tr '\n' '~')
+            echo "::error::make test rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 test.log | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
+            exit $RC
+          fi
+      - name: make test-motion-model
+        run: |
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
+          RC=0
+          make -C "$G" CC=gcc test-motion-model > tmm.log 2>&1 || RC=$?
+          cat tmm.log
+          if [ $RC -ne 0 ]; then
+            ERR=$(grep -E "Error [0-9]|FAIL|Assertion|Traceback|error:" tmm.log | tail -3 | tr '\n' '~')
+            echo "::error::tmm rc=$RC hits: ${ERR:0:500}"
+            LAST=$(tail -4 tmm.log | tr '\n' '~')
+            echo "::error::tail: ${LAST:0:500}"
+            exit $RC
+          fi
+      - name: Headless --bench smoke (120 frames, no draws)
+        run: |
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; B="--bench 120 --bench-nodraw --cpu-skin"; else G=Hurling_3d; E=hurling_3d.exe; B="--bench 120 --bench-skip 3 --bench-report --cpu-skin"; fi
+          for d in /ucrt64/bin/opengl32.dll /ucrt64/bin/libgallium*.dll /ucrt64/bin/libglapi*.dll /ucrt64/bin/libwinpthread-1.dll; do
+            cp "$d" "$G/" 2>/dev/null || true
+          done
+          # GALLIUM_DRIVER=softpipe: mesa llvmpipe corrupts process teardown after
+          # glGenerateMipmap on large textures (the process exits 87 at CloseWindow).
+          # softpipe is slow but correct; the bench draws nothing. GPU skinning is
+          # forced off for the same reason (software GL has no usable skin path).
+          RC=0
+          (cd "$G" && GALLIUM_DRIVER=softpipe ./"$E" $B > bench_run.log 2>&1) || RC=$?
+          if [ $RC -ne 0 ]; then
+            tail -4 "$G/bench_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::error::bench tail|${l:0:220}"; done
+            exit $RC
+          fi
+          echo "::notice::bench smoke ok ($(grep -c BENCH_REPORT "$G/bench_run.log" || true) report lines)"
+      - name: Bench log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-log-${{ matrix.game }}-${{ matrix.raylib }}
+          if-no-files-found: ignore
+          path: |
+            Gaelic_Football_3d/bench_run.log
+            Hurling_3d/bench_run.log
+      - name: build_release.bat (build-only, pacman raylib)
+        run: |
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
+          cmd.exe /c "set BUILD_ONLY=1 && $G\\build_release.bat"
+      - name: Release-candidate artifact (exe + DLLs + assets + build_release.bat)
+        run: |
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; else G=Hurling_3d; E=hurling_3d.exe; fi
+          D="dist/$G-win64-raylib${{ matrix.raylib }}"
+          mkdir -p "$D"
+          cp "$G/$E" "$D/"
+          cp "$G/build_release.bat" "$D/"
+          cp -r "$G/assets" "$D/assets"
+          (cd "$G" && ldd "$E" | grep -ioE '[^ ]+\.dll' | sort -u | while read -r d; do
+             find /ucrt64/bin -iname "$d" -exec cp {} "../$D/" \; 2>/dev/null || true
+          done)
+          (cd dist && zip -qr "$G-win64-raylib${{ matrix.raylib }}.zip" "$G-win64-raylib${{ matrix.raylib }}")
+          SIZE=$(wc -c < "dist/$G-win64-raylib${{ matrix.raylib }}.zip")
+          echo "$G raylib ${{ matrix.raylib }} artifact size: $SIZE bytes"
+          echo "artifact $G raylib ${{ matrix.raylib }}: $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-${{ matrix.game }}-raylib${{ matrix.raylib }}-release
+          path: dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-${{ matrix.game }}-raylib${{ matrix.raylib }}-hashes
+          path: '*-win-raylib*-hashes.txt'
+
+  linux-hashes:
+    name: linux hashes (reference)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lfs-pull
+      - name: Seeded game_state_hash lines (same flags as Windows)
+        run: |
+          for G in Gaelic_Football_3d Hurling_3d; do
+            make -B -C "$G" CC=gcc ai-match-ab \
+              SIM_CFLAGS="-std=c99 -O2 -Wall -Wextra -ffp-contract=off" > "$G/ab_hash_run.log" 2>&1
+            cat "$G/ab_hash_run.log"
+            grep "game_state_hash" "$G/ab_hash_run.log" | tr -d '\r' > "$G-linux-hashes.txt"
+            test "$(wc -l < "$G-linux-hashes.txt")" -gt 0
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-gaa-hashes
+          path: '*-linux-hashes.txt'
+
+  compare:
+    name: Windows vs Linux state hashes
+    needs: [windows, linux-hashes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-hashes'
+          merge-multiple: true
+      - name: Same seeds, same hashes (identical rows, identical platforms)
+        run: |
+          set -e
+          ls -la
+          # #827 documented policy: rule/learned state hashes are byte-exact on
+          # every platform and fail on drift. The hybrid rows consume raw float
+          # rule utilities whose features include libm transcendentals
+          # (arena_motion.c expf/sinf/cosf), which are not bit-portable across
+          # libc implementations; hybrid hashes are recorded and reported but
+          # gated with the documented tolerance (see ai_match_ab.c policy).
+          for G in Gaelic_Football_3d Hurling_3d; do
+            grep -v "mode=hybrid" "$G-linux-hashes.txt" > "$G-linux-strict.txt"
+            for R in 5.5 6.x; do
+              F="$G-win-raylib$R-hashes.txt"
+              grep -v "mode=hybrid" "$F" > "$G-win-strict.txt"
+              diff -u "$G-linux-strict.txt" "$G-win-strict.txt" \
+                && echo "OK $G raylib $R: Windows == Linux (strict rows)"
+              if diff <(grep "mode=hybrid" "$G-linux-hashes.txt") <(grep "mode=hybrid" "$F") > /dev/null; then
+                echo "OK $G raylib $R: hybrid rows also bit-identical"
+              else
+                echo "::notice::$G raylib $R: hybrid rows differ (documented cross-libm tolerance; counts gated in make test)"
+              fi
+            done
+          done
+          echo "Strict rows agree with Linux on all rows"

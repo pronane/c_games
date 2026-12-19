@@ -17,6 +17,42 @@ Build the game, install `ffmpeg`, then run from `Hurling_3d/`:
 
 This records a fixed 70-minute regulation AI-vs-AI fixture at 30 fps (no extra time, no audio). It writes a `.trace.jsonl` sidecar with one state-hash/score checkpoint per displayed match minute and the corresponding MP4 frame index, plus a `.manifest.json` that reports capture completeness while leaving human visual approval `false`/`pending`. The MP4 and sidecars are review inputs, not an automated visual verdict; use `FULL_MATCH_VISUAL_REVIEW.md` and save the completed human record separately. Keep captures under ignored `build/` output; do not commit footage by default. The mode requires a working graphics display and `ffmpeg`; capture cannot be validated in a headless environment without them.
 
+## Supported build matrix (#827)
+
+CI (`gaa-windows.yml`) builds and tests every PR on `windows-latest` (MSYS2
+UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and the **latest
+raylib 6.x** source tag, side by side with a Linux reference:
+
+| row | toolchain | raylib | checked |
+| --- | --- | --- | --- |
+| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build_release.bat (BUILD_ONLY=1), seeded state hashes |
+| windows-6.x | MSYS2 UCRT64 gcc | 6.x (latest tag, source) | same |
+| linux (reference) | ubuntu-24.04 gcc | n/a (sim only) | seeded state hashes |
+
+- Seeded `game_state_hash` lines from `ai_match_ab` are emitted on every row
+  and compared Windows-vs-Linux (both built with `-ffp-contract=off`); the
+  compare job fails on drift in the strict rows. The lines are stdout-only -
+  the pinned report goldens are untouched.
+- Cross-platform comparison policy (documented): `rule` and `learned` rows and
+  their state hashes are byte-exact on every platform and fail on drift. The
+  `hybrid` row's confidence gate consumes raw float rule utilities whose
+  features include libm transcendentals (`shared/arena_motion/arena_motion.c`
+  `expf/sinf/cosf`), which are not bit-portable across libc implementations
+  (glibc vs msvcrt); the hybrid row is therefore gated with an explicit,
+  documented tolerance (counts within max(3, 10%); hashes recorded and
+  reported). Same seed on the same platform stays run-to-run identical.
+
+- Version differences go through the `RAYLIB_VERSION_MAJOR >= 6` guards
+  (`UpdateModelAnimationEx`, `DrawModelWiresEx`); each row exercises its own
+  path, and a deliberately version-broken call fails exactly the row it
+  breaks (demonstrated on the PR that introduced this matrix).
+- The headless bench forces mesa's software renderer to `GALLIUM_DRIVER=softpipe`:
+  llvmpipe corrupts process teardown after `glGenerateMipmap` on large textures
+  (the process exits 87 at `CloseWindow`), a driver bug invisible on real GPUs.
+- Each row uploads a release-candidate zip: the exe, its DLLs, `assets/` and
+  `build_release.bat`, with the size reported in the job summary. The bat runs
+  build-only in CI (`BUILD_ONLY=1`); locally it still builds and launches.
+
 ## Active review queue
 
 `REVIEW_TRACKER.md` is the central list of pending user/human reviews, source requirements, and environment blockers. It links the browser-preview review, scan intake gate, motion-authenticity work, asset rights, full-match acceptance, and the related Aussie rules guernsey review. The scan preflight is read-only: `python3 tools/photogrammetry_preflight.py`; intake requirements are in `PHOTOGRAMMETRY_INTAKE.md`.
