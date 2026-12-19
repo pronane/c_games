@@ -251,7 +251,7 @@ public sealed class GameplayReport
             ["scenario"] = new
             {
                 seed = engine.Options.Seed, teamSize = engine.Options.TeamSize,
-                commitSha = Environment.GetEnvironmentVariable("ARENA_FC_COMMIT_SHA") ?? Environment.GetEnvironmentVariable("GITHUB_SHA") ?? "",
+                commitSha = System.Environment.GetEnvironmentVariable("ARENA_FC_COMMIT_SHA") ?? System.Environment.GetEnvironmentVariable("GITHUB_SHA") ?? "",
                 simulationTicks = engine.CurrentTick
             },
             ["match_timeline"] = _matchTimeline,
