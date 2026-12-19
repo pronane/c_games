@@ -666,7 +666,8 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     # #736 athletes (owner, 6 Dec: "is the body definition consistent?" - v11 came out with a 32 cm deep waist against
     # the squad's 19): the photo fit keeps the person's face and head, their height within ATHLETE_HEIGHT, and at
     # most BODY_CAP of their own shape anywhere else; the rest is the template's athletic body
-    disp = athletic_disp(body.V, disp, body.J, body.W, _joint_names(squad_glb))
+    disp = athletic_disp(body.V, disp, body.J, body.W, _joint_names(squad_glb),
+                         cap=ATHLETE_CAP if (person or {}).get("clean") else BODY_CAP)
     newV = (body.V + disp).astype(np.float32)
     # vertices that are one MakeHuman vertex (split at the template's UV seams) stay one point with one set of skin
     # weights: v14's old mesh carried different weights on the two sides of a seam round its head, so every shape
@@ -701,10 +702,11 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     # #737 no balloon: carried along by the body's displacement, a shirt stood off wherever the body narrowed
     # under it; pull each garment back in to its tailoring cap on this identity's own body
     nbody = parts["body"]
-    for name, cap in KIT_CAPS.items():
-        p = parts.get(name)
-        if p is None:
-            continue
+    caps = CLEAN_KIT_CAPS if (person or {}).get("clean") else KIT_CAPS
+    for name in [n for n in parts if parts[n] is not None and (n in caps or (person or {}).get("clean")
+                 and any(n.startswith(k + "_lod") for k in caps))]:
+        p = parts[name]
+        cap = caps[next(k for k in caps if name == k or name.startswith(k + "_lod"))]
         V = T.follow_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V))[0], nbody, cap, J=p.J, W=p.W)
         parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
     # #758 (owner, 19 Dec: "the knee comes out over the sock like it's deformed"): a new person's legs pushed
@@ -765,7 +767,11 @@ TORSO_BONES = ("spine", "chest", "abdomen", "upperchest")   # (v11.51; supersede
 TORSO_CAP = .02
 ATHLETE_HEIGHT = (1.70, 1.92)     # m: a squad's range (v11.53)
 # a footballer's build for a clean person's body (MakeHuman macros, 0-1): lean and muscular, one build for the squad
-ATHLETE_MACROS = {"muscle": .85, "weight": .45}
+# (owner, 19 Dec, after .85/.45: "the legs still don't look right and need more muscle / definition")
+ATHLETE_MACROS = {"muscle": 1.0, "weight": .55}
+ATHLETE_CAP = .025                # m: a clean person's athletic build may differ this much from the slot's old body
+CLEAN_KIT_CAPS = {"jersey": .014, "shorts": .02}    # a clean person's kit caps (LODs too; .010 shorts dragged the
+                                                     # waistband over the shirt hem, 19 Dec)
 BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
 # the bones whose vertices keep the person's own shape exactly: since the HD skeleton (13 Dec) the lower lip and chin
 # are the jaw's and the eyelids the eyes' - left at the body's 1.2 cm cap, a new face's lower lip sat 18 mm behind its
