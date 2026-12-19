@@ -162,11 +162,17 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     mats = {m["name"]: m for m in j["materials"]}
     imgs = LM.glb_images(glb)
     heads = LM.head_joints(glb)
-    for v in ("v4", "v5", "v14", "v16"):
+    # every face that wears a catalogue cut (since 19 Dec: the clean-shaven synthetic squad, v0-v8 and v14, too);
+    # the cap was 1000 on the first four converted heads - a full crop on the new heads is ~1,400-1,540 (a body is 33k)
+    import re as _re
+    empty = [n.get("name") for n in j["nodes"] if _re.match(r"v\d+_", n.get("name", ""))
+             and not any(x in n for x in ("mesh", "children", "skin"))]
+    rec("shipped: no identity part left as an empty node (a dropped part goes with its node)", not empty, empty[:8])
+    for v in sorted(HC.IDENTITY_CUTS, key=lambda t: int(t[1:])):
         p = read_parts(glb, v + "_")
         h = p.get("hair")
-        rec("shipped %s: hair is a shell (hair_shell_%s), under 1000 triangles" % (v, v),
-            h is not None and h.material == "hair_shell_" + v and len(h.F) < 1000, None if h is None else (h.material, len(h.F)))
+        rec("shipped %s: hair is a shell (hair_shell_%s), under 1600 triangles" % (v, v),
+            h is not None and h.material == "hair_shell_" + v and len(h.F) < 1600, None if h is None else (h.material, len(h.F)))
         m = mats.get("hair_shell_" + v, {})
         rec("shipped %s: shell material is blended (the game: over a depth pre-pass) with its own texture" % v,
             m.get("alphaMode") == "BLEND" and "hair_shell_" + v in imgs and m.get("extras", {}).get("hair_shell"), m)

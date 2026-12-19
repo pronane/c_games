@@ -69,8 +69,45 @@ def _face_floor(c):
     return max(.028, .05 - (c.get("fringe", 0) if c else 0))
 
 
+EAR_AZ = (95.0, 25.0, 12.0)     # the ears: azimuth centre, half-width, fade (deg either side of the head)
+EAR_CLEAR = .006                # m the hairline keeps over the ear's top
+
+
+def ear_vertices(body, eyes_V):
+    """Boolean mask of the ears' vertices: the outermost tenth of the head's side within 6 cm of eye level (the ears
+    stand out from the skull)."""
+    ey, O = eye_frame(eyes_V)
+    rel = body.V - O
+    az = np.abs(np.degrees(np.arctan2(rel[:, 0], rel[:, 2])))
+    side = (np.abs(az - EAR_AZ[0]) < EAR_AZ[1]) & (np.abs(rel[:, 1]) < .06)
+    if side.sum() < 20:
+        return np.zeros(len(body.V), bool)
+    r = np.hypot(rel[:, 0], rel[:, 2])
+    return side & (r > np.percentile(r[side], 90))
+
+
+def ear_top(body, eyes_V):
+    """Height of the ears' tops over the eyes (m): the outermost tenth of the head's side within 6 cm of eye level
+    (the ears stand out from the skull).  MakeHuman's ears sat 22 mm under the eyes; the synthetic faces' 6 mm over."""
+    ear = ear_vertices(body, eyes_V)
+    if not ear.any():
+        return None
+    ey, O = eye_frame(eyes_V)
+    return float((body.V[ear, 1] - O[1]).max())
+
+
+def ear_hairline(az, h, top):
+    """The cut's hairline height `h` (over the eyes, per azimuth) raised over the ears to `top` + EAR_CLEAR: a cut goes
+    round the ear (19 Dec: the synthetic faces' higher ears put the recipes' side hairline through them)."""
+    if top is None:
+        return h
+    d = np.abs(np.abs(az) - EAR_AZ[0])
+    w = np.clip((EAR_AZ[1] + EAR_AZ[2] - d) / EAR_AZ[2], 0, 1)
+    return np.maximum(h, h + w * (top + EAR_CLEAR - h))
+
+
 def hairline_faces(body, head_joints, eyes_V, c=None):
-    """Indices into body.F of the faces above the hairline (head-weighted only)."""
+    """Indices into body.F of the faces above the hairline (head-weighted only), the hairline raised over the ears."""
     c = HC.cut(c) if c is not None else None
     ey, O = eye_frame(eyes_V)
     dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
@@ -78,7 +115,7 @@ def hairline_faces(body, head_joints, eyes_V, c=None):
     fc = body.V[body.F].mean(1)
     rel = fc - O
     az = np.degrees(np.arctan2(rel[:, 0], rel[:, 2]))
-    h = hairline_height(az, c)
+    h = ear_hairline(az, hairline_height(az, c), ear_top(body, eyes_V))
     # in front of the head nothing below the face floor, whatever the hairline says
     sel = head & (fc[:, 1] > ey + h) & ~((rel[:, 2] > .07) & (fc[:, 1] < ey + _face_floor(c)))
     if c is not None and c.get("bald_above") is not None:
@@ -461,9 +498,9 @@ def scalp_region_faces(body, head_joints, eyes_V, margin=.022, front_margin=.008
 
 
 def head_skin_faces(body, head_neck_joints, eyes_V):
-    """Rows of body.F for the whole head and neck except the eyes (lids, sockets), nose and lips: where old painted
+    """Rows of body.F for the whole head and neck except the eyes (lids, sockets), brows, nose and lips: where old painted
     hair can be once the cards that hid it go (owner, 14 Dec renders: v1's ginger temples and nape, v2's dark sides,
-    v14's painted sideburns - all outside the new hair's own footprint).  Brows are their own mesh, not the atlas.
+    v14's painted sideburns - all outside the new hair's own footprint).  The brows are kept (the synthetic faces paint them in the atlas).
     sforge.scalpclean cleans it in its 'outer' mode (only strong paint: much darker or much more coloured)."""
     ey, O = eye_frame(eyes_V)
     dom = body.J[np.arange(len(body.J)), body.W.argmax(1)]
@@ -473,6 +510,9 @@ def head_skin_faces(body, head_neck_joints, eyes_V):
     y = fc[:, 1] - ey
     az = np.abs(np.degrees(np.arctan2(rel[:, 0], rel[:, 2])))
     features = ((az < 30) & (y > -.02) & (y < .012)) | ((az < 28) & (y > -.105) & (y <= -.02))
+    # the brows: since the clean-shaven synthetic squad (15 Dec) they are painted from each person's portrait into
+    # the atlas, not a separate mesh - never paint to clean
+    features |= (az < 50) & (y >= .004) & (y < .04)
     return np.nonzero(hn & ~features)[0]
 
 
