@@ -145,7 +145,7 @@ jobs:
           fi
       - name: Headless --bench smoke (120 frames, no draws)
         run: |
-          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; B="--bench 120 --bench-nodraw"; else G=Hurling_3d; E=hurling_3d.exe; B="--bench 120 --bench-skip 3 --bench-report"; fi
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; B="--bench 120 --bench-nodraw --cpu-skin"; else G=Hurling_3d; E=hurling_3d.exe; B="--bench 120 --bench-skip 3 --bench-report --cpu-skin"; fi
           # GPU-less runner: give the exe mesa's software GL (exe dir wins the DLL search)
           for d in /ucrt64/bin/opengl32.dll /ucrt64/bin/libgallium*.dll /ucrt64/bin/libglapi*.dll /ucrt64/bin/libwinpthread-1.dll; do
             cp "$d" "$G/" 2>/dev/null || true
