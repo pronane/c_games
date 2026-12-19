@@ -39,21 +39,18 @@
  "credits_estimate": 35,
  "finished_at": 1797688380086,
  "files": {
-  "anim_running.fbx": "43742825cda16ddfcebae42e287b7dbabbed080fd4717c40b2a52ea9d790fb18",
-  "anim_running.glb": "8bfffd214e20b57b27de9e594b0311b958abc711c1c01ad6cfd495f99bc5416c",
+  "anim_running.glb": "2a3dc2ca3612f75e0d20a0b2a5292ee412fbc83ebeb52cf88cf5616e8dbbf762",
   "anim_running_armature.glb": "778eabc4dd516ed0312e0a14ffc1b10983f930c7312b09a2084e8e3c17e4fba4",
-  "anim_walking.fbx": "285c0b193b5c8d612bbb7617b4f28272fc67383f44129aaf1f4239f82fa5af0a",
-  "anim_walking.glb": "08ac9367350f7151e00f754867aed8f36afb8a833ee143676e18740592493ebb",
+  "anim_walking.glb": "e604e97724dcb7be497ec1756b4f66714c1d1984f8212980bf3c88de332aed1c",
   "anim_walking_armature.glb": "5d63bcfcef2214982108e120a760403e9bc93b23d8fee3e8523b7baab58ea970",
-  "base_color.png": "1bf860dd7193c9c526ffce8ea758f2c55d41e73afee816150bd970ddb86d17ec",
-  "metallic.png": "2369687e030b9db9b2f1687c45f75e7875a3d33c89cbacf109b5c100f834be35",
-  "model.fbx": "a5185d221fc39749a749e74d177589525e3c4755c82bbee32f4caf30661c903a",
-  "model.glb": "6e48ece756b289c9218b96e29431c0e9867930514fe8badd02d8dfee320dc00c",
-  "normal.png": "a8217603a6bb46f3dfddc491d202c1eb55602a2c483deaaaebbe151c18d4c517",
+  "base_color.png": "1c91f7d879d04ac14b65bfb9c11d12b6dc71bf2a3f012ec522c6c0137417980f",
+  "metallic.png": "a335194b220c673dd1c73112ae782e3233334e478827ada88ee507149ad6f28d",
+  "model.glb": "411a066407cbcbec0f49478e801ba5c3f8fead0a82267c6e05ac804ec716657a",
+  "normal.png": "f8c6df0a692fd214672e0ea56051c4c3293634b095cfeede7177f9be1303f160",
   "preview.png": "9461bbd81dda6e9e606c7a98d09e79309cc17cf975839fdc74ce79750aa89a98",
-  "rigged.fbx": "3c49220d048bc131fc1960725155734670f3b0afa99c489f2ab9565eead51b8d",
-  "rigged.glb": "dd94984482c5229061b3b5fec60769da0383cd971e9b0b440e9f4a57eba4b5ac",
-  "roughness.png": "1a37fbe590d96e1216116387873f9c47c01fdcd52e80ddc88b4c62b5a751a90a"
+  "rigged.glb": "1f1c2a77e0a0f59924dac78f356d25124f8c32d8604ad0db4015d34c7c371a0f",
+  "roughness.png": "8eef0b9240067d240d76331e159d382853fc27bca33f186425d97a4644c87a77",
+  "kit_clean_qa.png": "c0df1d5d32221bd4fee4d7842d75560bef0d773e55da3b0622856cba973224ac"
  },
  "licence": {
   "spdx": "LicenseRef-Owned-Meshy",
@@ -63,5 +60,96 @@
   "ml_training": "unknown",
   "notes": "Generated with Meshy Text to 3D and auto-rigging on the owner's paid plan plan; the owner holds the rights and allows it in this project's repo and builds. AI-generated fictional athlete: not a scan, not photogrammetry, no real person's likeness.",
   "meshy_plan": "paid plan"
+ },
+ "kit_clean": {
+  "tool": "sforge/kit_clean.py",
+  "colours": {
+   "jersey_teal": {
+    "hex": "#093341",
+    "inpaint": true
+   },
+   "cream_trim_and_shorts": {
+    "hex": "#ced0c8",
+    "inpaint": false
+   }
+  },
+  "marks": [
+   {
+    "colour": "jersey_teal",
+    "box": [
+     3095,
+     1499,
+     65,
+     151
+    ],
+    "area": 2963,
+    "contrast": 138.9,
+    "inpaint": true
+   },
+   {
+    "colour": "cream_trim_and_shorts",
+    "box": [
+     3574,
+     968,
+     320,
+     384
+    ],
+    "area": 55521,
+    "contrast": 97.1,
+    "inpaint": false
+   },
+   {
+    "colour": "cream_trim_and_shorts",
+    "box": [
+     3448,
+     1455,
+     356,
+     316
+    ],
+    "area": 53966,
+    "contrast": 95.5,
+    "inpaint": false
+   }
+  ],
+  "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
+  "inpainted": 1,
+  "before_sha256": {
+   "base_color.png": "1bf860dd7193c9c526ffce8ea758f2c55d41e73afee816150bd970ddb86d17ec",
+   "normal.png": "a8217603a6bb46f3dfddc491d202c1eb55602a2c483deaaaebbe151c18d4c517",
+   "roughness.png": "1a37fbe590d96e1216116387873f9c47c01fdcd52e80ddc88b4c62b5a751a90a",
+   "metallic.png": "2369687e030b9db9b2f1687c45f75e7875a3d33c89cbacf109b5c100f834be35",
+   "anim_running.glb": "8bfffd214e20b57b27de9e594b0311b958abc711c1c01ad6cfd495f99bc5416c",
+   "anim_running_armature.glb": "778eabc4dd516ed0312e0a14ffc1b10983f930c7312b09a2084e8e3c17e4fba4",
+   "anim_walking.glb": "08ac9367350f7151e00f754867aed8f36afb8a833ee143676e18740592493ebb",
+   "anim_walking_armature.glb": "5d63bcfcef2214982108e120a760403e9bc93b23d8fee3e8523b7baab58ea970",
+   "model.glb": "6e48ece756b289c9218b96e29431c0e9867930514fe8badd02d8dfee320dc00c",
+   "rigged.glb": "dd94984482c5229061b3b5fec60769da0383cd971e9b0b440e9f4a57eba4b5ac"
+  },
+  "after_sha256": {
+   "base_color.png": "1c91f7d879d04ac14b65bfb9c11d12b6dc71bf2a3f012ec522c6c0137417980f",
+   "normal.png": "f8c6df0a692fd214672e0ea56051c4c3293634b095cfeede7177f9be1303f160",
+   "roughness.png": "8eef0b9240067d240d76331e159d382853fc27bca33f186425d97a4644c87a77",
+   "metallic.png": "a335194b220c673dd1c73112ae782e3233334e478827ada88ee507149ad6f28d",
+   "anim_running.glb": "2a3dc2ca3612f75e0d20a0b2a5292ee412fbc83ebeb52cf88cf5616e8dbbf762",
+   "anim_running_armature.glb": "778eabc4dd516ed0312e0a14ffc1b10983f930c7312b09a2084e8e3c17e4fba4",
+   "anim_walking.glb": "e604e97724dcb7be497ec1756b4f66714c1d1984f8212980bf3c88de332aed1c",
+   "anim_walking_armature.glb": "5d63bcfcef2214982108e120a760403e9bc93b23d8fee3e8523b7baab58ea970",
+   "model.glb": "411a066407cbcbec0f49478e801ba5c3f8fead0a82267c6e05ac804ec716657a",
+   "rigged.glb": "1f1c2a77e0a0f59924dac78f356d25124f8c32d8604ad0db4015d34c7c371a0f"
+  },
+  "glb_images_cleaned": {
+   "anim_running.glb": 3,
+   "anim_running_armature.glb": 0,
+   "anim_walking.glb": 3,
+   "anim_walking_armature.glb": 0,
+   "model.glb": 3,
+   "rigged.glb": 3
+  },
+  "fbx_removed": {
+   "anim_running.fbx": "43742825cda16ddfcebae42e287b7dbabbed080fd4717c40b2a52ea9d790fb18",
+   "anim_walking.fbx": "285c0b193b5c8d612bbb7617b4f28272fc67383f44129aaf1f4239f82fa5af0a",
+   "model.fbx": "a5185d221fc39749a749e74d177589525e3c4755c82bbee32f4caf30661c903a",
+   "rigged.fbx": "3c49220d048bc131fc1960725155734670f3b0afa99c489f2ab9565eead51b8d"
+  }
  }
 }
