@@ -14,8 +14,9 @@ on:
 
 jobs:
   scenarios:
-    # ubuntu-24.04 pinned: the hybrid AI mode is libm-sensitive on 26.04 (#989).
-    runs-on: ubuntu-24.04
+    # Node 22 is pinned below (V8 math is deterministic per version); the
+    # C-side libm sensitivity behind #989 is fixed and this runner is libm-free.
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - name: Check out the exact candidate SHA

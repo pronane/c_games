@@ -47,6 +47,7 @@ import {
   pressureIntent,
   setupPressureFixture,
 } from '../src/sim/captureScenario';
+import { BroadcastDirector } from '../src/render/broadcastDirector';
 
 // ---------------------------------------------------------------- manifest
 
@@ -59,6 +60,10 @@ export interface FixtureExpect {
   minPossessionChanges?: number;
   /** sim.diagnostics.tackles must equal the number of 'tackle' events (#520). */
   tacklesMatchEvents?: boolean;
+  /** Bounded distributions: [min, max] per run metric (inclusive). */
+  metricBounds?: Record<string, [number, number]>;
+  /** #520 cross-checks: named diagnostics must equal the matching event count. */
+  crossChecks?: { diagnostics: 'tackles' | 'frees' | 'ballUps' | 'misses' | 'whistles'; event: string }[];
 }
 
 export interface Fixture {
@@ -70,8 +75,11 @@ export interface Fixture {
   difficulty: MatchSettings['difficulty'];
   /** 'default' (sim.start), 'capture-trace', or one of the pressure fixtures. */
   setup: string;
-  /** 'attract' (empty intents, AI vs AI) | 'capture-trace' | 'pressure'. */
-  input: 'attract' | 'capture-trace' | 'pressure';
+  /** 'attract' (empty intents, AI vs AI) | 'capture-trace' | 'pressure' | 'script'. */
+  input: 'attract' | 'capture-trace' | 'pressure' | 'script';
+  /** Open-loop human-intent script for input 'script'; entries cycle until ticks run out. */
+  script?: { ticks: number; moveX?: number; moveZ?: number; sprint?: boolean;
+             kickHeld?: boolean; kickReleased?: boolean; handball?: boolean; tackle?: boolean }[];
   ticks: number;
   expect?: FixtureExpect;
 }
@@ -83,8 +91,13 @@ export interface Manifest {
 
 // ------------------------------------------------------------------ runner
 
+function simDiagnosticsSnapshot(run: RunResult, which: string): number {
+  return (run.diagnostics as unknown as Record<string, number>)[which] ?? -1;
+}
+
 interface RunResult {
   finalHash: number;
+  diagnostics: Record<string, number>;
   events: (MatchEvent & { tick: number })[];
   telemetry: { tick: number; hash: number; phase: string; holder: number | null }[];
   metrics: {
@@ -93,6 +106,9 @@ interface RunResult {
     tackles: number;
     tackleEvents: number;
     scores: [number, number];
+    maxControlledSpeed: number;
+    meanControlledSpeed: number;
+    controlledDistance: number;
   };
   failures: string[];
 }
@@ -120,13 +136,32 @@ function scanState(state: MatchState, tick: number): string[] {
   return bad;
 }
 
-function intentFor(f: Fixture, tick: number): HumanIntent {
-  if (f.input === 'capture-trace') return captureIntent(tick);
-  if (f.input === 'pressure' && isPressureFixture(f.setup)) return pressureIntent(f.setup, tick);
+function scriptIntent(f: Fixture, tick: number): HumanIntent {
+  const script = f.script ?? [];
+  const total = script.reduce((a, k) => a + k.ticks, 0) || 1;
+  let t = tick % total; /* script entries cycle until ticks run out */
+  for (const k of script) {
+    if (t < k.ticks) {
+      return {
+        moveX: k.moveX ?? 0, moveZ: k.moveZ ?? 0, sprint: k.sprint ?? false,
+        kickHeld: k.kickHeld ?? false, kickReleased: k.kickReleased ?? false,
+        handball: k.handball ?? false, tackle: k.tackle ?? false,
+        switchPlayer: false, bounce: false, aimZ: 0,
+      };
+    }
+    t -= k.ticks;
+  }
   return emptyHumanIntent();
 }
 
-export function runFixtureOnce(f: Fixture): RunResult {
+function intentFor(f: Fixture, tick: number): HumanIntent {
+  if (f.input === 'capture-trace') return captureIntent(tick);
+  if (f.input === 'pressure' && isPressureFixture(f.setup)) return pressureIntent(f.setup, tick);
+  if (f.input === 'script') return scriptIntent(f, tick);
+  return emptyHumanIntent();
+}
+
+export function runFixtureOnce(f: Fixture, presentation: 'disabled' | 'enabled' = 'disabled'): RunResult {
   const settings: MatchSettings = {
     quarterSeconds: f.matchOptions.quarterSeconds,
     quarters: f.matchOptions.quarters,
@@ -142,15 +177,48 @@ export function runFixtureOnce(f: Fixture): RunResult {
   // start(), matching the vitest specs (tests/cameraMotion.spec.ts).
   if (isPressureFixture(f.setup)) setupPressureFixture(sim, f.setup);
 
+  // Presentation leg (#924 parity): attach the engine-independent presentation
+  // state machine the game loop (src/main.ts) drives each tick. It consumes
+  // (dt, events, state) and must never write authoritative state; the parity
+  // assertion in runFixture proves it. DOM/THREE surfaces (Hud, cameras) are
+  // pure consumers by construction and are not needed for the hash proof.
+  const director = presentation === 'enabled' ? new BroadcastDirector() : null;
+
   const events: (MatchEvent & { tick: number })[] = [];
   const telemetry: RunResult['telemetry'] = [];
   const failures: string[] = [];
   let acquisitions = 0;
   let changes = 0;
   let lastHolder: number | null = null;
+  let speedSum = 0;
+  let speedN = 0;
+  let maxSpeed = 0;
+  let distance = 0;
+  let lastCx = 0;
+  let lastCz = 0;
+  let lastCid = -2;
+  let settle = 0;
 
   for (let t = 0; t < f.ticks; t++) {
     const evs = sim.update(DT, intentFor(f, t));
+    if (director) director.update(DT, evs, sim.state, { homeName: 'Home', awayName: 'Away' });
+    {
+      const cid = sim.controlledId;
+      const p = cid >= 0 ? sim.state.players.find((pl) => pl.id === cid) : undefined;
+      if (cid !== lastCid) { settle = 20; lastCid = cid; if (p) { lastCx = p.x; lastCz = p.z; } }
+      // Control switches inject the new carrier's existing velocity; skip a
+      // short settle window so gait metrics measure the scripted input only.
+      if (p && settle === 0) {
+        const sp = Math.hypot(p.vx, p.vz);
+        speedSum += sp; speedN++;
+        if (sp > maxSpeed) maxSpeed = sp;
+        distance += Math.hypot(p.x - lastCx, p.z - lastCz);
+        lastCx = p.x; lastCz = p.z;
+      } else if (p && settle > 0) {
+        settle--;
+        lastCx = p.x; lastCz = p.z;
+      }
+    }
     for (const e of evs) events.push({ tick: t, ...e });
     if (t % 6 === 0) {
       telemetry.push({
@@ -178,8 +246,18 @@ export function runFixtureOnce(f: Fixture): RunResult {
     tackles: sim.diagnostics.tackles,
     tackleEvents: events.filter((e) => e.type === 'tackle').length,
     scores: [sim.state.scores[0].total ?? 0, sim.state.scores[1].total ?? 0] as [number, number],
+    maxControlledSpeed: maxSpeed,
+    meanControlledSpeed: speedN ? speedSum / speedN : 0,
+    controlledDistance: distance,
   };
-  return { finalHash: hashMatchState(sim.state), events, telemetry, metrics, failures };
+  const diagnostics: Record<string, number> = {
+    tackles: sim.diagnostics.tackles,
+    frees: sim.diagnostics.frees,
+    ballUps: sim.diagnostics.ballUps,
+    misses: sim.diagnostics.misses,
+    whistles: sim.diagnostics.whistles,
+  };
+  return { finalHash: hashMatchState(sim.state), events, telemetry, metrics, failures, diagnostics };
 }
 
 export interface FixtureSummary {
@@ -198,6 +276,7 @@ export function runFixture(f: Fixture, outDir: string, repoSha: string, wallTime
   const assertions: FixtureSummary['assertions'] = [];
   const run1 = runFixtureOnce(f);
   const run2 = runFixtureOnce(f);
+  const run3 = runFixtureOnce(f, 'enabled'); /* #924 presentation parity leg */
   const wall = Date.now() - t0;
   const timeout = wall > wallTimeoutMs;
 
@@ -213,6 +292,13 @@ export function runFixture(f: Fixture, outDir: string, repoSha: string, wallTime
   assertions.push({ name: 'no-timeout', pass: !timeout, detail: `${wall} ms (limit ${wallTimeoutMs})` });
   assertions.push({ name: 'telemetry-nonempty', pass: run1.telemetry.length > 0,
     detail: `${run1.telemetry.length} samples at 10 Hz` });
+  const parityHash = run1.finalHash === run3.finalHash;
+  const parityEvents = JSON.stringify(run1.events) === JSON.stringify(run3.events);
+  assertions.push({
+    name: 'presentation-hash-parity (#924)',
+    pass: parityHash && parityEvents,
+    detail: `core hash ${run1.finalHash} vs presentation hash ${run3.finalHash}; events ${parityEvents ? 'identical' : 'DIVERGED'}`,
+  });
 
   const exp = f.expect ?? {};
   for (const [key, min] of Object.entries(exp.minEvents ?? {})) {
@@ -233,6 +319,19 @@ export function runFixture(f: Fixture, outDir: string, repoSha: string, wallTime
     assertions.push({ name: 'tackles-match-events (#520)', pass: run1.metrics.tackles === run1.metrics.tackleEvents,
       detail: `diagnostics.tackles=${run1.metrics.tackles} tackle events=${run1.metrics.tackleEvents}` });
   }
+  for (const [key, [lo, hi]] of Object.entries(exp.metricBounds ?? {})) {
+    const v = (run1.metrics as unknown as Record<string, number | [number, number]>)[key];
+    const num = Array.isArray(v) ? Math.max(...v) : v;
+    const ok = typeof num === 'number' && Number.isFinite(num) && num >= lo && num <= hi;
+    assertions.push({ name: `metric:${key} in [${lo}, ${hi}]`, pass: ok, detail: `observed ${num}` });
+  }
+  for (const cc of exp.crossChecks ?? []) {
+    const diag = simDiagnosticsSnapshot(run1, cc.diagnostics);
+    const types = cc.event.split('|');
+    const n = run1.events.filter((e) => types.includes(e.type)).length;
+    assertions.push({ name: `cross-check:${cc.diagnostics}==${cc.event} (#520)`, pass: diag === n,
+      detail: `diagnostics.${cc.diagnostics}=${diag} ${cc.event} events=${n}` });
+  }
 
   const base = `${f.id}`;
   const artifacts = [
@@ -240,6 +339,7 @@ export function runFixture(f: Fixture, outDir: string, repoSha: string, wallTime
     `${base}.telemetry.jsonl`,
     `${base}.run1.json`,
     `${base}.run2.json`,
+    `${base}.run3.presentation.json`,
     `${base}.summary.json`,
   ];
   fs.mkdirSync(outDir, { recursive: true });
@@ -247,9 +347,10 @@ export function runFixture(f: Fixture, outDir: string, repoSha: string, wallTime
     run1.events.map((e) => JSON.stringify(e)).join('\n') + '\n');
   fs.writeFileSync(path.join(outDir, `${base}.telemetry.jsonl`),
     run1.telemetry.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  for (const [i, run] of [[1, run1], [2, run2]] as const) {
-    fs.writeFileSync(path.join(outDir, `${base}.run${i}.json`), JSON.stringify({
+  for (const [name, run] of [['run1', run1], ['run2', run2], ['run3.presentation', run3]] as const) {
+    fs.writeFileSync(path.join(outDir, `${base}.${name}.json`), JSON.stringify({
       finalHash: run.finalHash, metrics: run.metrics, failures: run.failures,
+      diagnostics: run.diagnostics,
     }, null, 2));
   }
 
@@ -322,7 +423,7 @@ function main(): void {
     command,
     toolchain: { node: process.version, platform: `${process.platform}-${process.arch}` },
     renderer: 'none (core-only)',
-    presentation: 'disabled',
+    presentation: 'parity-proven', /* every fixture asserts core vs presentation hash parity */
     startedAt,
     endedAt: new Date().toISOString(),
     pass: results.length > 0 && results.every((r) => r.pass),
