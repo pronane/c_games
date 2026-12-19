@@ -12,7 +12,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "arena_motion.h"
+#include "../../sports_core/portable_math.h"
 
 static unsigned fbits(float f)
 {
@@ -23,6 +23,8 @@ static unsigned fbits(float f)
 
 struct sin_cos_case { float x; unsigned sin_bits; unsigned cos_bits; };
 struct exp_case { float x; unsigned exp_bits; };
+struct atan2_case { float y; float x; unsigned bits; };
+struct hypot_case { float a; float b; unsigned bits; };
 
 /* Pinned from the #989 kernel design; regenerated only together with a
  * reviewed kernel change. Inputs cover quadrant reduction, negative angles,
@@ -57,6 +59,31 @@ static const struct exp_case e_cases[] = {
     { 0x1.b8p+6f,      0x7f800000u }, /* clamp: -> +inf */
 };
 
+static const struct atan2_case a2_cases[] = {
+    { 0x0p+0f, 0x1p+0f, 0x00000000u },
+    { 0x1p+0f, 0x1p+0f, 0x3f490fdbu }, /* pi/4 */
+    { 0x1p+0f, -0x1p+0f, 0x4016cbe4u }, /* 3pi/4 */
+    { -0x1p+0f, -0x1p+0f, 0xc016cbe4u }, /* -3pi/4 */
+    { -0x1p+0f, 0x1p+0f, 0xbf490fdbu },
+    { 0x1p+1f, 0x1.8p+1f, 0x3f168757u },
+    { -0x1.4p+2f, 0x1p-1f, 0xbfbc4de9u },
+    { 0x1.666666p-1f, -0x1.89999ap+3f, 0x40456c70u },
+    { 0x1.cp+3f, -0x1.a9999ap+3f, 0x401527e1u },
+    { -0x1.99999ap-4f, 0x0p+0f, 0xbfc90fdbu }, /* -pi/2 */
+    { 0x0p+0f, 0x0p+0f, 0x00000000u },
+    { 0x1.9p+6f, -0x1p+1f, 0x3fcb9f20u },
+};
+
+static const struct hypot_case hy_cases[] = {
+    { 0x1.8p+1f, 0x1p+2f, 0x40a00000u }, /* 5 exactly */
+    { -0x1.8p+1f, 0x1p+2f, 0x40a00000u },
+    { 0x0p+0f, 0x0p+0f, 0x00000000u },
+    { 0x1.99999ap-4f, 0x1.4484cp-100f, 0x3dcccccdu },
+    { 0x1.93e594p+99f, 0x1.93e594p+99f, 0x718ecc90u },
+    { 0x1.5af1d8p+66f, 0x1.5af1d8p+66f, 0x60f553b3u },
+    { 0x1.6p+2f, -0x1.dp+2f, 0x41119a2au },
+};
+
 int main(void)
 {
     size_t i;
@@ -83,6 +110,23 @@ int main(void)
         }
     }
 
+    for (i = 0; i < sizeof a2_cases / sizeof a2_cases[0]; ++i) {
+        const struct atan2_case *c = &a2_cases[i];
+        unsigned v = fbits(am_atan2f(c->y, c->x));
+        if (v != c->bits) {
+            printf("FAIL am_atan2f(%g,%g) = 0x%08x, pinned 0x%08x\n", (double)c->y, (double)c->x, v, c->bits);
+            ++fails;
+        }
+    }
+    for (i = 0; i < sizeof hy_cases / sizeof hy_cases[0]; ++i) {
+        const struct hypot_case *c = &hy_cases[i];
+        unsigned v = fbits(am_hypotf(c->a, c->b));
+        if (v != c->bits) {
+            printf("FAIL am_hypotf(%g,%g) = 0x%08x, pinned 0x%08x\n", (double)c->a, (double)c->b, v, c->bits);
+            ++fails;
+        }
+    }
+
     /* NaN clamps (deterministic, not libm domain-error side effects). */
     {
         float nan = 0.0f / 0.0f;
@@ -96,8 +140,10 @@ int main(void)
         printf("test_portable_math: FAIL (%d mismatches)\n", fails);
         return 1;
     }
-    printf("test_portable_math: ok (%d sin/cos pins, %d exp pins bit-exact)\n",
+    printf("test_portable_math: ok (%d sin/cos, %d exp, %d atan2, %d hypot pins bit-exact)\n",
            (int)(sizeof sc_cases / sizeof sc_cases[0]),
-           (int)(sizeof e_cases / sizeof e_cases[0]));
+           (int)(sizeof e_cases / sizeof e_cases[0]),
+           (int)(sizeof a2_cases / sizeof a2_cases[0]),
+           (int)(sizeof hy_cases / sizeof hy_cases[0]));
     return 0;
 }

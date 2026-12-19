@@ -174,7 +174,7 @@ human-control-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/human_control_tests.c $(SIM_LIB) -lm -o human_control_tests && ./human_control_tests
 
 ai-match-ab: $(SIM_LIB)
-	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
+	$(CC) -std=c99 -Wall -Wextra -ffp-contract=off -Isrc $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
 
 ai-intent-contract-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_tests.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_tests && ./ai_intent_ml_tests
@@ -200,7 +200,7 @@ test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/learned_match_ab.c ../shared/arena_motion/learned_match.c ../shared/arena_motion/arena_motion.c -lm -o learned_match_ab && ./learned_match_ab ../shared/arena_motion/tests/data/mm_scenarios.amsc ../shared/arena_motion/models/gait_v1.amlm learned_match_ab_report.json
 	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/matcher_sim_tests.c $(SIM_LIB) -lm -o matcher_sim_tests && ./matcher_sim_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/ai_sim_tests.c $(SIM_LIB) -lm -o ai_sim_tests && ./ai_sim_tests
-	$(CC) -std=c99 -Wall -Wextra -Isrc $(SIM_INC) tests/ai_outcome_collect.c $(SIM_LIB) -lm -o ai_outcome_collect && ./ai_outcome_collect --smoke
+	$(CC) -std=c99 -Wall -Wextra -ffp-contract=off -Isrc $(SIM_INC) tests/ai_outcome_collect.c $(SIM_LIB) -lm -o ai_outcome_collect && ./ai_outcome_collect --smoke
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_tests.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_acceptance.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_tests && ./ai_intent_ml_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_acceptance_tests.c ../shared/sports_core/ai_acceptance.c -lm -o ai_acceptance_tests && ./ai_acceptance_tests
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_ab.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_acceptance.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_ab && ./ai_intent_ml_ab ../shared/sports_core/models/tactical_v1.aai ai_ab_report.json
