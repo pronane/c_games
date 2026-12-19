@@ -172,7 +172,7 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
             share, _ = CK.through(b, p["socks"], float(p["boots"].V[:, 1].max()) - .02)
             rec("shipped %s: %.1f%% of the leg skin above the boots stands through the socks (< 7%%)" % (v, share * 100),
                 share < .07, share)
-    # modern match shorts on every identity (owner, 19 Dec: "the shorts now look like skirts")
+    # modern match shorts on every identity (owner, 19 Dec: "the shorts now look like skirts", then "shorts longer")
     ids = sorted({n["name"][:-5] for n in j["nodes"] if n.get("name", "").endswith("_body") and "mesh" in n
                   and n["name"][:-5][1:].isdigit()}, key=lambda t: int(t[1:]))
     for v in ids:
@@ -184,7 +184,7 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         cx = float(np.median(b.V[:, 0]))
         hem_y = float(sh.V[np.abs(sh.V[:, 0] - cx) > .04, 1].min())    # the leg hems, not the gusset between them
         hem = (hem_y - knee) * 100
-        rec("shipped %s: shorts' hem mid-thigh, %.0f cm above the knee (15-25)" % (v, hem), 15 <= hem <= 25, hem)
+        rec("shipped %s: shorts' hem near the knee, %.0f cm above it (6-14, as eFootball / FC 25)" % (v, hem), 6 <= hem <= 14, hem)
         rings = slice_rings(sh, hem_y + .02)
         across = [r for r in rings if r[:, 0].min() < cx - .03 and r[:, 0].max() > cx + .03]
         sides = {bool(r[:, 0].mean() > cx) for r in rings if len(r) > 6}

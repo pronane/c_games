@@ -2,13 +2,14 @@
 """Reshape every identity's tailored shorts (and their LODs) into modern match shorts, in place (#758).
 
 Owner, 19 Dec: "the shorts now look like skirts" - the 6 Dec cut (hem ~15 cm above the knee, 2.6 cm off the leg, a
-3.5 cm flare) hung as one straight tube on the leaner athletic legs.  Agreed the same day: modern football shorts,
-mid-thigh, close to the leg, the two legs clearly separate.  The shorts' source (MakeHuman's skin-tight clothes) is
+3.5 cm flare) hung as one straight tube on the leaner athletic legs.  A mid-thigh, close cut was tried the same day and
+rejected ("shorts for soccer players longer - you can see this from all the FIFA and eFootball videos"): the shorts
+are long, near the knee, and loose, with the two legs clearly separate.  The shorts' source (MakeHuman's skin-tight clothes) is
 not in a shipped GLB, so the tailored shorts are reshaped where they are:
 
-  1. shorter: each leg tube is drawn up towards the crotch so the hem sits HEM_ABOVE_KNEE over the knee (the knee
+  1. length: each leg tube is scaled from the crotch so the hem sits HEM_ABOVE_KNEE over the knee (the knee
      from the sock tops, which sit just under it); mesh, UVs and skin weights are kept
-  2. closer: below the crotch the cloth is pulled in to LEG_CAP off the thigh (tailor.follow_body, a per-vertex cap
+  2. legs: below the crotch the cloth is pulled in to LEG_CAP off the thigh (tailor.follow_body, a per-vertex cap
      easing from the hips' own fit), so the legs separate instead of a skirt's single tube
   3. never through: the skin stays tailor.clear_body's clearance under it
 
@@ -25,10 +26,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sforge import tailor as T  # noqa: E402
 
-HEM_ABOVE_KNEE = .21      # m: mid-thigh
+HEM_ABOVE_KNEE = .10      # m: near the knee, as in eFootball and FC 25 (owner, 6 and 19 Dec)
 KNEE_OVER_SOCK = .03      # m: the knee's centre over the sock tops (the socks end just under the knee)
-LEG_CAP = .012            # m: the most the leg tubes stand off the thigh
-HIP_CAP = .022             # m: the hips and seat keep their own fit (the shirt hem rides over the waistband)
+LEG_CAP = .028            # m: loose leg tubes, still two of them (a single tube read as a skirt)
+HIP_CAP = .03             # m: the hips and seat keep their own fit (the shirt hem rides over the waistband)
 CAP_BLEND = .05           # m under the crotch over which the cap eases from HIP_CAP to LEG_CAP
 CLEARANCE = .004          # m of skin always under the cloth
 
@@ -58,7 +59,7 @@ def shape(parts, hips, thighs, log=print, pre=""):
     if crotch is None:
         return {}
     hem_want = knee + HEM_ABOVE_KNEE
-    if hem_want >= crotch - .03 or hem_want <= hem_now:
+    if hem_want >= crotch - .03 or hem_want <= knee or abs(hem_want - hem_now) < .005:
         log("%sshorts: hem %.3f, crotch %.3f, want %.3f - left alone" % (pre, hem_now, crotch, hem_want))
         return {}
     s = (crotch - hem_want) / (crotch - hem_now)
