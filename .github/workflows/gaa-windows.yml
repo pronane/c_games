@@ -5,6 +5,7 @@
 # sim-test.yml determinism rule); the pinned report goldens are untouched.
 name: GAA Windows matrix
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - 'Gaelic_Football_3d/**'

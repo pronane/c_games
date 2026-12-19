@@ -4,6 +4,8 @@
  * -ffp-contract=off the float outputs are bit-identical across compilers,
  * platforms and libm versions. Pinned bit-for-bit by
  * shared/arena_motion/tests/test_portable_math.c.
+ * Consumers: arena_motion.c, ball_physics.c, gaelic_keeper.c,
+ * aussie_goal_line.c, gaa_kernel.c, Hurling_3d/src/game.c (relative includes).
  */
 #ifndef PORTABLE_MATH_H
 #define PORTABLE_MATH_H
