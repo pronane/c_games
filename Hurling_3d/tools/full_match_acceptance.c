@@ -138,7 +138,7 @@ static FILE *open_trace(const char *path)
 {
     FILE *fp;
     if (!path || !*path || strcmp(path, "-") == 0) return stdout;
-    fp = fopen(path, "w");
+    fp = fopen(path, "wb"); /* #827 byte-exact trace: matches the checked-in fixture on every platform */
     if (!fp) fprintf(stderr, "cannot open trace '%s': %s\n", path, strerror(errno));
     return fp;
 }
