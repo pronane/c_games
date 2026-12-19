@@ -47,9 +47,9 @@ def meshy_argv(sub, pack="", prompts="", moves="", mode="", max_credits="", dry_
     a = ["meshy", (sub or "balance").strip()]
     if a[1] == "kit-clean":                     # paint marks out of a generated hero's kit (no credits, #830)
         a.append((hero_dir or "").strip())
-        for xy in (search or "").split(";"):        # the Search field carries reviewer approvals: "X,Y;X,Y"
+        for xy in (search or "").split(";"):        # the Search field carries reviewer approvals: "X,Y;COLOUR:X,Y,W,H"
             if xy.strip():
-                a += ["--approve", xy.strip()]
+                a += ["--box" if ":" in xy else "--approve", xy.strip()]
         if dry_run:
             a.append("--dry-run")
         return a
@@ -178,7 +178,7 @@ class ToolsTab:
         self.v["msport"].set("hurling")
         field(wrap, "Hero identities (comma list)", "midentity")
         field(wrap, "Meshy plan (licence record)", "mplan", width=16)
-        field(wrap, "Hero folder (kit-clean; approve flagged marks as X,Y;X,Y in Search)", "mherodir", browse="dir")
+        field(wrap, "Hero folder (kit-clean; approve marks in Search: X,Y or COLOUR:X,Y,W,H, ;-separated)", "mherodir", browse="dir")
         check(wrap, "Dry run (show what would run)", "mdry")
         check(wrap, "Force regenerate", "mforce")
         ttk.Button(wrap, text="Run meshy", command=self.run_meshy).grid(row=row, column=1, sticky="w", **pad)

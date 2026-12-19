@@ -476,6 +476,12 @@ try:
     out2 = _cv2.imread(os.path.join(tmp, "base_color.png"))
     check("kit clean: a flagged mark a reviewer approves is painted out on the next pass",
           np.abs(out2[800, 350].astype(int) - cream).max() < 20, out2[800, 350])
+    img3 = _cv2.imread(os.path.join(tmp, "base_color.png")); _cv2.circle(img3, (200, 750), 12, (20, 20, 20), -1)
+    _cv2.imwrite(os.path.join(tmp, "base_color.png"), img3)
+    KC.clean_dir(tmp, cols, boxes_in=[("cream_trim_and_shorts", 180, 730, 40, 40)])
+    out3 = _cv2.imread(os.path.join(tmp, "base_color.png"))
+    check("kit clean: a reviewer box paints out the off-kit pixels inside it",
+          np.abs(out3[750, 200].astype(int) - cream).max() < 20, out3[750, 200])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 shipped_heroes = glob.glob(os.path.join(MC.HEROES, "*", "*", "provenance.json"))

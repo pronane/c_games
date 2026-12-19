@@ -74,6 +74,47 @@ def find_marks(img, colours, tol=24.0, min_area=150, max_frac=0.005, ring=20, en
     return out
 
 
+def find_dark_marks(img, colours, min_area=80, max_area=4000, around=25, kit_frac=0.6, darker=70.0):
+    """Dark, elongated marks lying in a light kit colour (a mark on the shorts that runs off its UV island). Always
+    flagged only: in a light colour the same test can find an iris or a seam, so a reviewer approves each one."""
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+    out = []
+    for name, v in colours.items():
+        v = _spec(v)
+        ref = measured(lab, v["hex"])
+        if ref is None or ref[0] < 150:
+            continue
+        kit = (np.linalg.norm(lab - ref, axis=-1) < 35).astype(np.uint8)
+        dark = (lab[..., 0] < ref[0] - darker).astype(np.uint8)
+        n, lbl, st, _ = cv2.connectedComponentsWithStats(dark, 8)
+        for i in range(1, n):
+            x, y, w, h, a = (int(q) for q in st[i])
+            if not (min_area <= a < max_area) or max(w, h) < 2 * min(w, h):
+                continue
+            if kit[max(0, y - around):y + h + around, max(0, x - around):x + w + around].mean() > kit_frac:
+                out.append(dict(colour=name, box=[x, y, w, h], area=a, contrast=None, inpaint=False, kind="dark_mark",
+                                _mask=(lbl == i)))
+    return out
+
+
+def _grow(img, m, colours, pad=40, tol=85.0):
+    """An approved mark's whole shape: nearby pixels of the mark's own colour that connect to it (the detector took
+    only its darkest or whitest part). Seams and island edges are a different colour and are left alone."""
+    H, W = img.shape[:2]
+    x, y, w, h = m["box"]
+    y0, y1, x0, x1 = max(0, y - pad), min(H, y + h + pad), max(0, x - pad), min(W, x + w + pad)
+    lab = cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2LAB).astype(np.float32)
+    seed = m["_mask"][y0:y1, x0:x1]
+    col = lab[seed].mean(0)
+    ref = measured(cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32), _spec(colours[m["colour"]])["hex"])
+    like = ((np.linalg.norm(lab - col, axis=-1) < tol) & (np.linalg.norm(lab - ref, axis=-1) > 25)).astype(np.uint8)
+    n, lbl = cv2.connectedComponents(like, connectivity=8)
+    keep = np.isin(lbl, np.unique(lbl[seed & (like > 0)])) & (lbl > 0)
+    out = m["_mask"].copy()
+    out[y0:y1, x0:x1] |= keep
+    return out
+
+
 def find_white_marks(img, colours, min_area=80, max_area=4000, around=25, kit_frac=0.6):
     """Pure white, elongated marks lying in the kit colour but not enclosed by it - a mark on a sock or a hem that runs
     off its UV island. Cream trim and piping are warm (CIELAB b* well above neutral) and are not taken."""
@@ -159,22 +200,34 @@ def _sha(p):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def clean_dir(d, colours, dry_run=False, approve=(), **kw):
+def clean_dir(d, colours, dry_run=False, approve=(), boxes_in=(), **kw):
     """Inpaint the marks found in d/base_color.png in every PBR map of d; write d/kit_clean_qa.png."""
     bc_p = os.path.join(d, "base_color.png")
     img = cv2.imread(bc_p, cv2.IMREAD_COLOR)
     if img is None:
         raise SystemExit("no base_color.png in %s" % d)
     marks = find_marks(img, colours, **kw)
-    for m in marks:                                         # a reviewer approved this flagged mark: paint it out too
-        if not m["inpaint"] and tuple(m["box"][:2]) in {tuple(a) for a in approve}:
-            m["inpaint"], m["approved_by_reviewer"] = True, True
     boxes = [m["box"] for m in marks]
-    for m in find_white_marks(img, colours):                  # not already taken by find_marks
+    for m in find_white_marks(img, colours) + find_dark_marks(img, colours):     # not already taken by find_marks
         x, y, w, h = m["box"]
         if not any(bx <= x + w and x <= bx + bw and by <= y + h and y <= by + bh for bx, by, bw, bh in boxes):
             marks.append(m)
+    for m in marks:                                         # a reviewer approved this flagged mark: paint it out too
+        if not m["inpaint"] and tuple(m["box"][:2]) in {tuple(a) for a in approve}:
+            m["inpaint"], m["approved_by_reviewer"] = True, True
+            if m.get("kind") in ("dark_mark", "white_mark"):
+                m["_mask"] = _grow(img, m, colours)
+    if boxes_in:                                            # reviewer-drawn boxes: every off-kit pixel inside them
+        lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+        for (name, x, y, w, h) in boxes_in:
+            ref = measured(lab, _spec(colours[name])["hex"])
+            mk = np.zeros(img.shape[:2], bool)
+            sub = np.linalg.norm(lab[y:y + h, x:x + w] - ref, axis=-1) > 25
+            mk[y:y + h, x:x + w] = sub
+            marks.append(dict(colour=name, box=[x, y, w, h], area=int(sub.sum()), contrast=None, inpaint=True,
+                              kind="reviewer_box", approved_by_reviewer=True, _mask=mk))
     rec = {"tool": "sforge/kit_clean.py", "colours": colours, "approved": [list(a) for a in approve],
+           "reviewer_boxes": [list(b) for b in boxes_in],
            "marks": [{k: v for k, v in m.items() if not k.startswith("_")} for m in marks],
            "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are "
                      "only flagged (that colour also covers eyes, teeth and trim)"}
