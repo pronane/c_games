@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "comment": "#924 M0 fixture manifest. Add fixtures here; the runner (tools/scenario_runner.ts) is generic. Keys in expect.minEvents are MatchEventType or type:text (e.g. stat:kick). See docs/SCENARIO_RUNNER.md.",
+  "fixtures": [
+    {
+      "id": "match-start-kickoff",
+      "group": "match",
+      "description": "11v11 match start: centre ball-up opens play; AI vs AI (attract) runs the opening phase through possession acquisition and at least one change.",
+      "seed": 3822,
+      "matchOptions": { "quarterSeconds": 60, "quarters": 1, "interchange": 5, "rotationCap": 75 },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 900,
+      "expect": {
+        "minEvents": { "centreBallUp": 1, "stat:kick": 1 },
+        "minPossessionAcquisitions": 1,
+        "minPossessionChanges": 1
+      }
+    },
+    {
+      "id": "possession-acquisition-change",
+      "group": "possession",
+      "description": "Scripted human input trace over live play; proves possession acquisition and change against the authoritative holder stream (regression for #520: diagnostics cross-checked against tackle events).",
+      "seed": 3822,
+      "matchOptions": { "quarterSeconds": 60, "quarters": 1, "interchange": 5, "rotationCap": 75 },
+      "difficulty": "afl",
+      "setup": "capture-trace",
+      "input": "capture-trace",
+      "ticks": 1800,
+      "expect": {
+        "minEvents": { "stat:kick": 1, "stat:handball": 1 },
+        "minPossessionAcquisitions": 1,
+        "minPossessionChanges": 1,
+        "tacklesMatchEvents": true
+      }
+    },
+    {
+      "id": "pressure-kick",
+      "group": "motion",
+      "description": "Isolated pressure fixture: carrier disposes with a kick under approach pressure (ball-approach + kick action coverage).",
+      "seed": 20261215,
+      "matchOptions": { "quarterSeconds": 60, "quarters": 1, "interchange": 5, "rotationCap": 75 },
+      "difficulty": "afl",
+      "setup": "pressure-kick",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": { "minEvents": { "stat:kick": 1 } }
+    },
+    {
+      "id": "pressure-handball",
+      "group": "motion",
+      "description": "Isolated pressure fixture: carrier disposes with a handball to a support runner (pass/receive action coverage).",
+      "seed": 20261215,
+      "matchOptions": { "quarterSeconds": 60, "quarters": 1, "interchange": 5, "rotationCap": 75 },
+      "difficulty": "afl",
+      "setup": "pressure-handball",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": { "minEvents": { "stat:handball": 1 } }
+    },
+    {
+      "id": "pressure-tackle",
+      "group": "motion",
+      "description": "Isolated pressure fixture: opponent tackles the carrier; the landing must appear as an authoritative tackle event and in diagnostics identically (#520).",
+      "seed": 20261215,
+      "matchOptions": { "quarterSeconds": 60, "quarters": 1, "interchange": 5, "rotationCap": 75 },
+      "difficulty": "afl",
+      "setup": "pressure-tackle",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": { "minEvents": { "tackle": 1 }, "tacklesMatchEvents": true }
+    },
+    {
+      "id": "pressure-escape",
+      "group": "motion",
+      "description": "Isolated pressure fixture: carrier escapes the approach with acceleration/breaking movement; play continues without a tackle landing.",
+      "seed": 20261215,
+      "matchOptions": { "quarterSeconds": 60, "quarters": 1, "interchange": 5, "rotationCap": 75 },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": { "minEvents": { "stat:kick": 1 } }
+    },
+    {
+      "id": "ai-buildup-counterattack",
+      "group": "ai",
+      "description": "Long AI vs AI spell through the phases: build-up, defensive pressure, turnover and counterattack all occur in the authoritative event stream or the possession counters.",
+      "seed": 20261216,
+      "matchOptions": { "quarterSeconds": 120, "quarters": 1, "interchange": 5, "rotationCap": 75 },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 3600,
+      "expect": {
+        "minEvents": { "stat:kick": 10, "stat:handball": 1, "tackle": 1 },
+        "minPossessionChanges": 3
+      }
+    }
+  ]
+}
