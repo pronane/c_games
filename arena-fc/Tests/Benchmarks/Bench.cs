@@ -476,6 +476,67 @@ else if (mode == "carrier")
             ["samples"] = sp.Count,
         };
     }
+    {
+        // #746 duel scenario: 1 v 1, then 2 v 1 - the ping-pong check.  After the
+        // secure first-touch window and the dispossessed-recovery rules the ball
+        // must not change hands more than once per 3 s on average (the #746 done
+        // when).  Everyone but the three duellists is parked wide and re-parked
+        // if they come near the duel zone.
+        var per3 = new List<double>(); var per3a = new List<double>(); var per3b = new List<double>();
+        foreach (int seed in Enumerable.Range(7600, seeds))
+        {
+            var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = seed, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+            var s = e.State; s.Phase = Phase.Play;
+            int sg = e.SideSign(0);
+            var me = s.Players.Where(q => q.Team == 0 && q.Role == Role.Midfielder).OrderBy(q => MathF.Abs(q.Pos.Z)).First();
+            me.Pos = new System.Numerics.Vector3(-sg * 10f, 0, 0); me.Facing = new System.Numerics.Vector3(sg, 0, 0);
+            var opps = s.Players.Where(q => q.Team == 1 && !q.IsKeeper).OrderBy(q => (q.Pos - me.Pos).LengthSquared()).ToList();
+            opps[0].Pos = me.Pos + new System.Numerics.Vector3(sg * 4f, 0, 1.2f);
+            opps[1].Pos = new System.Numerics.Vector3(-sg * 50f, 0, -55f);
+            foreach (var q in s.Players)
+                if (q.Index != me.Index && q.Index != opps[0].Index && q.Index != opps[1].Index)
+                    q.Pos = new System.Numerics.Vector3(q.Pos.X, 0, System.MathF.Sign(q.Pos.Z + .01f) * 64f);
+            s.Controlled = me.Index; s.ControlLock = 99f; s.Ball.Owner = me.Index; s.Ball.HasPending = false;
+            s.Ball.Pos = me.Pos + me.Facing * .5f + new System.Numerics.Vector3(0, Mx.BallRadius, 0);
+            int lastTeam = s.Players[s.Ball.Owner].Team, changes = 0, changesA = 0;
+            int half = (int)(5f / MatchEngine.Dt), total = 2 * half;
+            for (int t = 0; t < total; t++)
+            {
+                if (t == half)
+                {
+                    opps[1].Pos = me.Pos + new System.Numerics.Vector3(sg * 3f, 0, -2.5f);
+                    opps[1].Vel = new System.Numerics.Vector3();
+                }
+                s.Controlled = me.Index; s.ControlLock = 99f;
+                e.Step(MatchEngine.Dt, new PlayerCommand { Move = new System.Numerics.Vector2(sg, 0), Shield = true });
+                if (s.Phase != Phase.Play) s.Phase = Phase.Play;
+                if (t % 30 == 0)
+                    foreach (var q in s.Players)
+                        if (q.Index != me.Index && q.Index != opps[0].Index && q.Index != opps[1].Index)
+                        {
+                            var dd = s.Ball.Pos - q.Pos; dd.Y = 0;
+                            if (dd.Length() < 30f)
+                                q.Pos = new System.Numerics.Vector3(q.Pos.X, 0, System.MathF.Sign(q.Pos.Z + .01f) * 64f);
+                        }
+                if (s.Ball.Owner >= 0 && s.Players[s.Ball.Owner].Team != lastTeam)
+                {
+                    changes++;
+                    if (t < half) changesA++;
+                    lastTeam = s.Players[s.Ball.Owner].Team;
+                }
+            }
+            per3.Add(changes * 3.0 / (total * MatchEngine.Dt));
+            per3a.Add(changesA * 3.0 / (half * MatchEngine.Dt));
+            per3b.Add((changes - changesA) * 3.0 / (half * MatchEngine.Dt));
+        }
+        res["duel"] = new Dictionary<string, double>
+        {
+            ["possession_changes_per_3s"] = Math.Round(per3.Average(), 3),
+            ["possession_changes_per_3s_1v1"] = Math.Round(per3a.Average(), 3),
+            ["possession_changes_per_3s_2v1"] = Math.Round(per3b.Average(), 3),
+            ["seeds"] = seeds,
+        };
+    }
     result["carrier"] = res;
     result["seeds"] = seeds;
 }

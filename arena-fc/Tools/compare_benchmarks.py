@@ -165,13 +165,16 @@ def main(argv=None):
         hc = hc[0] if hc else {}
         lines += ["", "### Shape and flow vs reference bands (#747, information only)", "",
                   "| field | ours | reference band | status | basis |", "|---|---|---|---|---|"]
-        for section in ("shape", "flow", "scenario"):
+        for section in ("shape", "flow", "scenario", "duel"):
             for key, rec in (refs.get(section) or {}).items():
                 if key.startswith("_"):
                     continue
                 ours = get(hm, key)
                 if ours is None and hc:
+                    # Bench carrier nests its sections under "carrier."
                     ours = get(hc, key)
+                    if ours is None:
+                        ours = get(hc, "carrier." + key)
                 band = rec.get("band")
                 lines.append("| %s | %s | %s | %s | %s |" % (
                     key, "n/a" if ours is None else "%.2f" % ours,
