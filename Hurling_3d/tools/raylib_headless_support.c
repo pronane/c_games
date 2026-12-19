@@ -60,3 +60,44 @@ const char *TextFormat(const char *fmt, ...)
  * reference it on some compilers; the headless binary has no real filesystem
  * navigation to do). */
 bool ChangeDirectory(const char *dir) { (void)dir; return true; }
+
+/* #827: headless stubs for rcore file/path/shot helpers. Some compilers inline
+ * main.c's startup and shot helpers far enough to reference these; the headless
+ * binary has no window or real asset navigation, so they are safe no-ops. */
+const char *GetApplicationDirectory(void) { return "./"; }
+const char *GetWorkingDirectory(void) { return "./"; }
+bool FileExists(const char *fileName)
+{
+    FILE *p = fileName ? fopen(fileName, "rb") : NULL;
+    if (!p) return false;
+    fclose(p);
+    return true;
+}
+char *LoadFileText(const char *fileName)
+{
+    FILE *p = fileName ? fopen(fileName, "rb") : NULL;
+    long n; char *buf;
+    if (!p) return NULL;
+    fseek(p, 0, SEEK_END); n = ftell(p); fseek(p, 0, SEEK_SET);
+    if (n < 0) { fclose(p); return NULL; }
+    buf = (char *)malloc((size_t)n + 1);
+    if (!buf) { fclose(p); return NULL; }
+    if (fread(buf, 1, (size_t)n, p) != (size_t)n) { /* short reads still usable */ }
+    buf[n] = 0;
+    fclose(p);
+    return buf;
+}
+void UnloadFileText(char *text) { free(text); }
+bool SaveFileText(const char *fileName, char *text)
+{
+    FILE *p = fileName ? fopen(fileName, "wb") : NULL;
+    if (!p) return false;
+    if (text) fwrite(text, 1, strlen(text), p);
+    fclose(p);
+    return true;
+}
+void TakeScreenshot(const char *fileName) { (void)fileName; }
+Texture2D LoadTexture(const char *fileName) { Texture2D t; (void)fileName; memset(&t, 0, sizeof t); return t; }
+void UnloadTexture(Texture2D texture) { (void)texture; }
+Image LoadImage(const char *fileName) { Image im; (void)fileName; memset(&im, 0, sizeof im); return im; }
+void UnloadImage(Image image) { (void)image; }
