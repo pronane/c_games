@@ -149,45 +149,24 @@ jobs:
           for d in /ucrt64/bin/opengl32.dll /ucrt64/bin/libgallium*.dll /ucrt64/bin/libglapi*.dll /ucrt64/bin/libwinpthread-1.dll; do
             cp "$d" "$G/" 2>/dev/null || true
           done
-          RL=../TurboTumble64/deps/raylib-5.5/src
-          diag() {
-            {
-              echo "### ${{ matrix.game }} diagnostics ($1) rc=$2"
-              echo '```'
-              if [ -f "$G/$1.log" ]; then echo "--- INIT_TRACE:"; grep "INIT_TRACE\|PROBE" "$G/$1.log" | tr -d '\r' || true; echo "--- tail:"; tail -14 "$G/$1.log" | tr -d '\r'; fi
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          }
-          P1=0; (cd "$G" && ./"$E" --ai-mode bogus > probe1.log 2>&1) || P1=$?
-          echo "::notice::probe1 arg-parse rc=$P1 (want 2)"
-          # probe2: 1-frame bench
           # GALLIUM_DRIVER=softpipe: mesa llvmpipe corrupts process teardown after
-          # glGenerateMipmap on large textures (exit 87 at CloseWindow; probes v5-v9).
-          P2=0; (cd "$G" && GALLIUM_DRIVER=softpipe GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe2.log 2>&1) || P2=$?
-          echo "::notice::probe2 one-frame rc=$P2 bench_report=$(grep -c BENCH_REPORT "$G/probe2.log")"
-          diag probe2 $P2
-          # probe4: kit_home.png renamed away - if init then survives, the crash is in the kit texture path
-          mv "$G/assets/textures/kit_home.png" "$G/assets/textures/kit_home.png.hidden" 2>/dev/null || true
-          P4=0; (cd "$G" && GALLIUM_DRIVER=softpipe GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe4.log 2>&1) || P4=$?
-          mv "$G/assets/textures/kit_home.png.hidden" "$G/assets/textures/kit_home.png" 2>/dev/null || true
-          echo "::notice::probe4 no-kit one-frame rc=$P4 bench_report=$(grep -c BENCH_REPORT "$G/probe4.log")"
-          diag probe4 $P4
-          # real bench
+          # glGenerateMipmap on large textures (the process exits 87 at CloseWindow).
+          # softpipe is slow but correct; the bench draws nothing. GPU skinning is
+          # forced off for the same reason (software GL has no usable skin path).
           RC=0
-          (cd "$G" && GALLIUM_DRIVER=softpipe GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
-          echo "::notice::bench rc=$RC bench_report=$(grep -c BENCH_REPORT "$G/bench_run.log" || true) trace_lines=$(grep -c INIT_TRACE "$G/bench_run.log" || true)"
-          tail -3 "$G/bench_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::error::bt|${l:0:220}"; done
-          diag bench_run $RC
-          if [ $RC -ne 0 ]; then exit $RC; fi
-      - name: Bench diagnostics artifact (always)
-        if: always()
+          (cd "$G" && GALLIUM_DRIVER=softpipe ./"$E" $B > bench_run.log 2>&1) || RC=$?
+          if [ $RC -ne 0 ]; then
+            tail -4 "$G/bench_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::error::bench tail|${l:0:220}"; done
+            exit $RC
+          fi
+          echo "::notice::bench smoke ok ($(grep -c BENCH_REPORT "$G/bench_run.log" || true) report lines)"
+      - name: Bench log (on failure)
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: bench-diag-${{ matrix.game }}-${{ matrix.raylib }}
+          name: bench-log-${{ matrix.game }}-${{ matrix.raylib }}
           if-no-files-found: ignore
           path: |
-            Gaelic_Football_3d/probe*.log
-            Hurling_3d/probe*.log
             Gaelic_Football_3d/bench_run.log
             Hurling_3d/bench_run.log
       - name: build_release.bat (build-only, pacman raylib)

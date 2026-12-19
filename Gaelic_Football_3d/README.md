@@ -46,6 +46,9 @@ raylib 6.x** source tag, side by side with a Linux reference:
   (`UpdateModelAnimationEx`, `DrawModelWiresEx`); each row exercises its own
   path, and a deliberately version-broken call fails exactly the row it
   breaks (demonstrated on the PR that introduced this matrix).
+- The headless bench forces mesa's software renderer to `GALLIUM_DRIVER=softpipe`:
+  llvmpipe corrupts process teardown after `glGenerateMipmap` on large textures
+  (the process exits 87 at `CloseWindow`), a driver bug invisible on real GPUs.
 - Each row uploads a release-candidate zip: the exe, its DLLs, `assets/` and
   `build_release.bat`, with the size reported in the job summary. The bat runs
   build-only in CI (`BUILD_ONLY=1`); locally it still builds and launches.

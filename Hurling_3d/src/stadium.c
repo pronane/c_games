@@ -1562,11 +1562,9 @@ static void stadiumInit(void)
     } else TraceLog(LOG_WARNING, "GAME: lit shader failed, using unlit fallback");
 
     double t0 = GetTime();
-    initTrace("stadium: shaders done");
     pitchTex = makePitchTexture();
     apronTex = makeNoiseGrass(256, 256, (Color){ 52, 110, 44, 255 }, 0.92f);
     skyTex = makeSkyTexture();
-    initTrace("stadium: generated textures");
     if (FileExists("assets/textures/kit_normal.png")) {
         kitNormalTex = LoadTexture("assets/textures/kit_normal.png");
         GenTextureMipmaps(&kitNormalTex); SetTextureFilter(kitNormalTex, TEXTURE_FILTER_TRILINEAR);
@@ -1583,8 +1581,6 @@ static void stadiumInit(void)
         SetTextureWrap(turfNormalTex, TEXTURE_WRAP_REPEAT);
         haveTurfNormal = turfNormalTex.id > 0;
     }
-    initTrace("stadium: kit map textures");
-    initTrace("stadium: before planes");
     pitchModel = planeModel(GAME_PITCH_LENGTH + 2 * PITCH_TEX_MARGIN, GAME_PITCH_WIDTH + 2 * PITCH_TEX_MARGIN, 0.0f, 1.0f, pitchTex);
     apronModel = planeModel(2 * HL + 60, 2 * HW + 60, -0.02f, 24.0f, apronTex);
     {
@@ -1593,7 +1589,6 @@ static void stadiumInit(void)
         groundModel.materials[0].maps[MATERIAL_MAP_DIFFUSE].color = (Color){ 88, 112, 80, 255 };
     }
     {
-        initTrace("stadium: before sky sphere");
         Mesh sm = GenMeshSphere(1900.0f, 24, 32);
         skyModel = LoadModelFromMesh(sm);
         skyModel.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = skyTex;
@@ -1614,13 +1609,9 @@ static void stadiumInit(void)
     }
     if (!haveSliotar) ballModel = LoadModelFromMesh(GenMeshSphere(BALL_R, 24, 32));
     if (haveLit) for (int m = 0; m < ballModel.materialCount; m++) ballModel.materials[m].shader = litShader;
-    initTrace("stadium: before buildStadium");
     buildStadium();
-    initTrace("stadium: after buildStadium");
     TraceLog(LOG_INFO, "GAME: stadium %d static meshes, %ld vertices", staticCount, staticVerts);
-    initTrace("stadium: before shadow maps");
     if (haveLit) { loadShadowMap(); loadPlayerShadowMap(); }
-    initTrace("stadium: after shadow maps");
     int verts = 0;
     for (int i = 0; i < staticCount; i++) verts += staticModels[i].meshes[0].vertexCount;
     TraceLog(LOG_INFO, "GAME: stadium built: %d meshes, %d vertices, %.2fs", staticCount, verts, GetTime() - t0);
