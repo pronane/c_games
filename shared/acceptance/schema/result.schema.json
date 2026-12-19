@@ -1,0 +1,149 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/pronane/c_games/shared/acceptance/schema/result.schema.json",
+  "title": "Acceptance result report (#1007 slice 1)",
+  "description": "Machine-readable acceptance results for Gaelic Football 3D, Hurling 3D and Aussie Rules 3D. An AcceptanceReport bundles per-suite evidence with per-family verdicts, explicit skipped-check accounting and optional baseline comparison. 'skippedChecks' must be empty and every family must be 'pass' for an overall pass; missing evidence is never a pass.",
+  "definitions": {
+    "Assertion": {
+      "type": "object",
+      "required": ["name", "pass", "detail"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "pass": { "type": "boolean" },
+        "detail": { "type": "string" }
+      }
+    },
+    "FixtureSummary": {
+      "type": "object",
+      "required": ["schemaVersion", "repoSha", "id", "group", "pass", "assertions", "metrics", "artifacts"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "repoSha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "fixture": { "type": "object" },
+        "id": { "type": "string", "minLength": 1 },
+        "group": { "type": "string" },
+        "pass": { "type": "boolean" },
+        "reproducible": { "type": "boolean" },
+        "finalHash": { "type": ["integer", "string"] },
+        "assertions": { "type": "array", "items": { "$ref": "#/definitions/Assertion" } },
+        "metrics": { "type": "object" },
+        "artifacts": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ScenarioSuiteSummary": {
+      "type": "object",
+      "required": ["schemaVersion", "repoSha", "command", "toolchain", "startedAt", "endedAt", "pass"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "repoSha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "command": { "type": "string" },
+        "toolchain": {
+          "type": "object",
+          "required": ["node", "platform"],
+          "properties": {
+            "node": { "type": "string" },
+            "platform": { "type": "string" },
+            "renderer": { "type": "string" }
+          }
+        },
+        "renderer": { "type": "string" },
+        "presentation": { "type": "string" },
+        "ruleset": { "type": "string" },
+        "startedAt": { "type": "string" },
+        "endedAt": { "type": "string" },
+        "pass": { "type": "boolean" },
+        "fixtures": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "FamilyVerdict": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["pass", "fail", "not-run"] },
+        "checks": { "type": "array", "items": { "type": "string" } },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "BaselineComparison": {
+      "type": "object",
+      "required": ["baselineId", "rows"],
+      "properties": {
+        "baselineId": { "type": "string" },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["metric", "base", "value", "verdict"],
+            "properties": {
+              "metric": { "type": "string" },
+              "base": { "type": "number" },
+              "value": { "type": "number" },
+              "limit": { "type": "number" },
+              "verdict": { "enum": ["within", "regression", "improvement", "unmeasurable"] }
+            }
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["schemaVersion", "repoSha", "sport", "families", "skippedChecks", "suites"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "repoSha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "sport": { "enum": ["gaelic-football-3d", "hurling-3d", "aussie-rules-3d"] },
+    "generatedAt": { "type": "string" },
+    "families": {
+      "type": "object",
+      "description": "Verdict per required test family (A match/rules, B tactical, C motion/contact, D ball/physics, E camera/render, F performance).",
+      "required": ["A", "B", "C", "D", "E", "F"],
+      "additionalProperties": { "$ref": "#/definitions/FamilyVerdict" },
+      "properties": {
+        "A": { "$ref": "#/definitions/FamilyVerdict" },
+        "B": { "$ref": "#/definitions/FamilyVerdict" },
+        "C": { "$ref": "#/definitions/FamilyVerdict" },
+        "D": { "$ref": "#/definitions/FamilyVerdict" },
+        "E": { "$ref": "#/definitions/FamilyVerdict" },
+        "F": { "$ref": "#/definitions/FamilyVerdict" }
+      }
+    },
+    "skippedChecks": {
+      "type": "array",
+      "description": "Explicit list of checks that could not run and why. A non-empty list forbids an overall pass ('missing evidence is not a pass').",
+      "items": {
+        "type": "object",
+        "required": ["check", "reason"],
+        "properties": {
+          "check": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "suites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "summary"],
+        "properties": {
+          "kind": { "enum": ["scenario-suite", "match-golden", "full-match-trace", "rendered-capture", "benchmark"] },
+          "summary": { "type": "object" },
+          "artifacts": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "baseline": { "$ref": "#/definitions/BaselineComparison" },
+    "humanReview": {
+      "type": "object",
+      "description": "Human authenticity review record. Its presence never substitutes for automated family verdicts; its absence never blocks an automated gate.",
+      "properties": {
+        "rubric": { "type": "string" },
+        "reviewer": { "type": "string" },
+        "date": { "type": "string" },
+        "verdict": { "enum": ["pending", "approve", "reject", "ambiguous"] },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

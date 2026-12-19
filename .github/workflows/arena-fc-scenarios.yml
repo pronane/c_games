@@ -41,6 +41,8 @@ jobs:
         run: |
           npm run scenarios --prefix aussies_rules_3d
           test -s aussies_rules_3d/scenario-artifacts/suite.summary.json
+          # #1007 slice 1: artifacts must match the shared acceptance schemas.
+          node shared/acceptance/validate.mjs aussies_rules_3d/scenario-artifacts
           python3 - <<'EOF'
           import json, sys
           s = json.load(open('aussies_rules_3d/scenario-artifacts/suite.summary.json'))

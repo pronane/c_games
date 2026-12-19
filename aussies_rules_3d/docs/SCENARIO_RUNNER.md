@@ -49,11 +49,18 @@ changes are needed for new scenarios that fit the schema.
 ## Artifacts (`--out`, one set per fixture)
 
 - `<id>.events.jsonl` — every authoritative event, one JSON object per line, tick-prefixed.
-- `<id>.telemetry.jsonl` — 10 Hz authoritative state digest (tick, state hash, phase, holder).
+- `<id>.telemetry.jsonl` — 10 Hz authoritative state digest records (`stateDigest`: tick, state hash, phase, holder, clock, quarter), one JSON object per line; the record shape is the shared `telemetry.schema.json` contract (#1007, `shared/acceptance/`).
 - `<id>.run1.json` / `<id>.run2.json` — the two independent core runs: final state hash, metrics, diagnostics, finite-scan failures.
 - `<id>.run3.presentation.json` — the presentation-enabled run (parity leg): same fields.
 - `<id>.summary.json` — pass/fail, per-assertion detail, metrics, artifact paths, repo SHA, fixture copy.
 - `suite.summary.json` — suite verdict, repo SHA, schema version, toolchain (node/platform), command line, start/end times.
+
+## Shared acceptance schemas (#1007)
+
+All artifacts validate against `shared/acceptance/schema/` (result + telemetry
+schemas) via `node shared/acceptance/validate.mjs <out>`; the CI suite runs the
+validator after the fixtures and fails closed on any violation. See
+`shared/acceptance/README.md` for the cross-sport contract.
 
 ## Determinism contract
 

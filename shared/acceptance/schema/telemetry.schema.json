@@ -1,0 +1,71 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/pronane/c_games/shared/acceptance/schema/telemetry.schema.json",
+  "title": "Acceptance telemetry records (#1007 slice 1)",
+  "description": "Line-delimited JSON records emitted by acceptance runs across Gaelic Football 3D, Hurling 3D and Aussie Rules 3D. Each JSONL line is one record; `record` selects the family. Simulation/tactical records (StateDigest, TeamShape) are authoritative MatchCore observations; motion/contact records are render-side observations joined to the authoritative event stream by (tick, playerId). Missing data MUST be listed in `missing`, never fabricated or silently dropped.",
+  "oneOf": [
+    { "$ref": "#/definitions/StateDigestRecord" },
+    { "$ref": "#/definitions/TeamShapeRecord" },
+    { "$ref": "#/definitions/MotionContactRecord" }
+  ],
+  "definitions": {
+    "StateDigestRecord": {
+      "type": "object",
+      "required": ["record", "tick", "hash", "phase"],
+      "additionalProperties": false,
+      "properties": {
+        "record": { "const": "stateDigest" },
+        "tick": { "type": "integer", "minimum": 0 },
+        "hash": { "type": "integer", "minimum": 0 },
+        "phase": { "type": "string", "minLength": 1 },
+        "holder": { "type": ["integer", "null"] },
+        "clock": { "type": ["number", "null"] },
+        "quarter": { "type": ["integer", "null"] }
+      }
+    },
+    "TeamShapeRecord": {
+      "type": "object",
+      "description": "Family B tactical/team-shape observation sampled per interval (#1007).",
+      "required": ["record", "tick", "missing"],
+      "additionalProperties": false,
+      "properties": {
+        "record": { "const": "teamShape" },
+        "tick": { "type": "integer", "minimum": 0 },
+        "minTeammateSeparation": { "type": ["number", "null"] },
+        "clusterCount": { "type": ["integer", "null"] },
+        "clusterDurationTicks": { "type": ["number", "null"] },
+        "roleOccupancy": { "type": ["object", "null"], "additionalProperties": { "type": "number" } },
+        "goalSideCoverage": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "supportLaneCount": { "type": ["integer", "null"] },
+        "movementOwnersPerPlayer": { "type": ["object", "null"], "additionalProperties": { "type": "integer" } },
+        "transitionPhase": { "type": ["string", "null"] },
+        "missing": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "MotionContactRecord": {
+      "type": "object",
+      "description": "Family C/D motion, pose and contact observation joined to the authoritative event stream (#1007). Contact fields must reference the authoritative event tick; absent tracking is listed in `missing`.",
+      "required": ["record", "tick", "playerId", "missing"],
+      "additionalProperties": false,
+      "properties": {
+        "record": { "const": "motionContact" },
+        "tick": { "type": "integer", "minimum": 0 },
+        "playerId": { "type": "integer" },
+        "actionPhase": { "type": ["string", "null"] },
+        "rootDisplacementErrorMetres": { "type": ["number", "null"] },
+        "footSlipMetres": { "type": ["number", "null"] },
+        "plantedFootDurationTicks": { "type": ["number", "null"] },
+        "kneeInversionDeg": { "type": ["number", "null"] },
+        "jointLimitViolations": { "type": ["integer", "null"] },
+        "groundPenetrationMetres": { "type": ["number", "null"] },
+        "contactEventTick": { "type": ["integer", "null"] },
+        "contactFrameErrorTicks": { "type": ["number", "null"] },
+        "socketGapMetres": { "type": ["number", "null"] },
+        "postContactSeparationMetres": { "type": ["number", "null"] },
+        "ballSpeedMetresPerSec": { "type": ["number", "null"] },
+        "spinRevsPerSec": { "type": ["number", "null"] },
+        "missing": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
