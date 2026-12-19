@@ -1,0 +1,58 @@
+name: Arena FC match-quality scenarios
+
+# #924 M0: deterministic scenario suite over the real MatchSim core.
+# Fail-closed by design: the runner exits non-zero on any fixture failure or
+# missing evidence, and the last step fails if the suite summary is absent.
+
+on:
+  pull_request:
+    paths:
+      - 'aussies_rules_3d/**'
+      - 'shared/sports_core/**'
+      - '.github/workflows/arena-fc-scenarios.yml'
+  workflow_dispatch:
+
+jobs:
+  scenarios:
+    # ubuntu-24.04 pinned: the hybrid AI mode is libm-sensitive on 26.04 (#989).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the exact candidate SHA
+        uses: actions/checkout@v4
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: aussies_rules_3d/package-lock.json
+
+      - name: Install
+        run: npm ci --prefix aussies_rules_3d
+
+      - name: Determinism + parity test suite
+        run: npm test --prefix aussies_rules_3d
+
+      - name: Scenario suite (core-only, fail-closed)
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          npm run scenarios --prefix aussies_rules_3d
+          test -s aussies_rules_3d/scenario-artifacts/suite.summary.json
+          python3 - <<'EOF'
+          import json, sys
+          s = json.load(open('aussies_rules_3d/scenario-artifacts/suite.summary.json'))
+          want = open('aussies_rules_3d/scenario-artifacts/suite.summary.json').read()
+          print(f"sha={s['repoSha']} pass={s['pass']} fixtures={len(s['fixtures'])}")
+          if not s['pass']:
+              sys.exit(1)
+          EOF
+
+      - name: Upload scenario evidence (JSON + telemetry + events)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenario-evidence-${{ github.sha }}
+          if-no-files-found: error
+          path: aussies_rules_3d/scenario-artifacts/
