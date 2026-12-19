@@ -1,10 +1,10 @@
 {
- "id": "01a2223b-3488-7567-8224-2e42d254dc79",
+ "id": "01a28e89-7fa0-7157-8f8c-3e91ef3c4d0e",
  "status": "SUCCEEDED",
- "consumed_credits": 3,
- "created_at": 1795870635852,
- "finished_at": 1795870653930,
+ "consumed_credits": 10,
+ "created_at": 1797687706668,
+ "finished_at": 1797687715808,
  "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands pulls first time on a moving ball on the ground with a short sharp swing.",
  "duration": 2.5,
- "mode": "swift"
+ "mode": "prime"
 }
