@@ -41,9 +41,15 @@ def autoskin_argv(mesh, skeleton="", name="", smooth="", glb=""):
     return a
 
 
-def meshy_argv(sub, pack="", prompts="", moves="", mode="", max_credits="", dry_run=False, force=False, search=""):
-    """forge.py meshy {balance|library|pack|motion|import} [options]"""
+def meshy_argv(sub, pack="", prompts="", moves="", mode="", max_credits="", dry_run=False, force=False, search="",
+               sport="", identity="", plan=""):
+    """forge.py meshy {balance|library|pack|motion|import|hero} [options]"""
     a = ["meshy", (sub or "balance").strip()]
+    if a[1] == "hero":                          # a rigged fictional athlete per identity (#830)
+        for flag, v in (("--sport", sport), ("--identity", identity), ("--plan", plan)):
+            if (v or "").strip():
+                a += [flag, v.strip()]
+        pack = prompts = moves = mode = search = ""
     if (pack or "").strip():
         a += ["--pack", pack.strip()]
     if (prompts or "").strip():
@@ -149,7 +155,7 @@ class ToolsTab:
         head(wrap, "Meshy AI - clips and models with prompts + provenance (forge.py meshy; needs MESHY_API_KEY)")
         field(wrap, "Subcommand", "msub", width=16)
         self.v["msub"].set("balance")
-        ttk.Combobox(wrap, textvariable=self.v["msub"], values=["balance", "library", "pack", "motion", "import"],
+        ttk.Combobox(wrap, textvariable=self.v["msub"], values=["balance", "library", "pack", "motion", "import", "hero"],
                      state="readonly", width=14).grid(row=row - 1, column=1, sticky="w", **pad)
         field(wrap, "Pack", "mpack", width=16)
         field(wrap, "Prompts folder", "mprompts", browse="dir")
@@ -160,6 +166,10 @@ class ToolsTab:
             .grid(row=row - 1, column=1, sticky="w", **pad)
         field(wrap, "Max credits", "mcredits", width=8)
         field(wrap, "Search", "msearch", width=16)
+        field(wrap, "Hero sport", "msport", width=16)
+        self.v["msport"].set("hurling")
+        field(wrap, "Hero identities (comma list)", "midentity")
+        field(wrap, "Meshy plan (licence record)", "mplan", width=16)
         check(wrap, "Dry run (show what would run)", "mdry")
         check(wrap, "Force regenerate", "mforce")
         ttk.Button(wrap, text="Run meshy", command=self.run_meshy).grid(row=row, column=1, sticky="w", **pad)
@@ -218,7 +228,8 @@ class ToolsTab:
     def run_meshy(self):
         self._run(meshy_argv(self.v["msub"].get(), self.v["mpack"].get(), self.v["mprompts"].get(),
                              self.v["mmoves"].get(), self.v["mmode"].get(), self.v["mcredits"].get(),
-                             self.b["mdry"].get(), self.b["mforce"].get(), self.v["msearch"].get()),
+                             self.b["mdry"].get(), self.b["mforce"].get(), self.v["msearch"].get(),
+                             self.v["msport"].get(), self.v["midentity"].get(), self.v["mplan"].get()),
                   "Running forge.py meshy %s..." % self.v["msub"].get())
 
     def run_package(self):
