@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: MSYS2 (Windows: mingw gcc + make)
+      - name: "MSYS2 (Windows: mingw gcc + make)"
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
