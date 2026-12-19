@@ -396,7 +396,8 @@ SKIN_HUE_GAIN = .08          # the tint's channels stay within 8% of its mean ga
 # the hue comes from the person's own visible body skin.
 CLEAN_FACE_TOP = .025        # clean faces: the portrait stops 2.5 cm + the band over the eyes, under its buzzed hairline
 FACE_FACING = (.45, .8)      # clean faces: the portrait's share fades in as the skin's normal turns to it (z .45 -> .8)
-FACE_DETAIL_SIGMA = 96.0     # ...and only its detail finer than res/96 px is kept (features, brows, grain)
+LIP_MIN_A = 24.0             # the base atlas's lips: Lab a* over 24 (its skin is 7-19)
+FACE_LIGHT_SIGMA = 24.0      # ...with its studio light (broader than res/24 px) evened out; its own colours kept
 SKIN_LIGHTNESS = {"very fair": 70.0, "fair": 66.0, "light olive": 61.0, "olive": 56.0, "light brown": 50.0,
                   "brown": 43.0, "dark brown": 34.0, "deep dark brown": 27.0}
 EYE_MATERIAL = {"brown": "eyes_brown", "dark brown": "eyes_brown", "hazel": "eyes_brownlight", "green": "eyes_green",
@@ -580,16 +581,54 @@ def face_skin(tpl_png, built_png, bm, shape, res=None, person=None):
         mf = np.zeros((res, res))
         mf[ok] = (bc[ok] * (w * facing)[bm.F[tid[ok]]]).sum(1)
         m = gaussian_filter(mf, res / 256.0)[..., None]
-        sig = res / FACE_DETAIL_SIGMA
+        # the portrait's own colours - its lips, chin and cheeks (19 Dec: the base's painted red MakeHuman lips under
+        # the portrait's detail read as a wide dark mouth) - with only its broad studio light taken out: its light
+        # field (blurred over res/FACE_LIGHT_SIGMA, from the facing face only) is evened to one level
+        sig = res / FACE_LIGHT_SIGMA
         blur = lambda x: np.stack([gaussian_filter(x[..., c], sig) for c in range(3)], -1)
         wsum = gaussian_filter(m[..., 0], sig)[..., None] + 1e-6
-        b_low = blur(b * m) / wsum                     # the portrait's own smooth light, from the facing face only
-        b = np.clip(blur(base) * np.clip((b + 1) / (b_low + 1), .25, 2.5), 0, 255)
+        b_low = blur(b * m) / wsum
+        level = np.median(b[m[..., 0] > .8], 0) if (m > .8).sum() > 100 else np.median(b_low.reshape(-1, 3), 0)
+        b = np.clip(b * np.clip((level + 1) / (b_low + 1), .5, 2.0), 0, 255)
     sel = m[..., 0] > .8
-    out = np.clip(base * (1 - m) + b * m, 0, 255).astype(np.uint8)
+    out = np.clip(base * (1 - m) + b * m, 0, 255)
+    if person is not None and person.get("clean"):
+        out = _base_lips(out, a, b, bm, V, tid, bc, ok, eye_y, zc, res, m[..., 0])
+    out = out.astype(np.uint8)
     # JPEG q97, 4:4:4: an opaque skin atlas at a fifth of the PNG's size (games re-encode skins as JPEG anyway)
     buf = io.BytesIO(); Image.fromarray(out).save(buf, "JPEG", quality=97, subsampling=0)
     return (buf.getvalue(), "image/jpeg"), dict(gain=gain.round(3).tolist(), face_texels=int(sel.sum()))
+
+
+def _base_lips(out, a, b, bm, V, tid, bc, ok, eye_y, zc, res, face_m):
+    """The base atlas's own lips - drawn for this mesh's mouth - recoloured to the person's lip colour from the
+    portrait (19 Dec, owner: "the mouth and chin is terrible": the portrait's smaller mouth, painted onto the mesh's
+    larger lips, left its hidden inner lip as a dark band the width of the mesh's mouth)."""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter, label
+    from .skintone import rgb_to_lab, lab_to_rgb
+    la = rgb_to_lab(a / 255.0)
+    red = la[..., 1] > LIP_MIN_A
+    # the mouth's height on the face: keep the red piece that lies there (not the nostrils' or eyes' corners)
+    zone = np.zeros(len(V))
+    zone[(V[:, 1] > eye_y - .095) & (V[:, 1] < eye_y - .045) & (V[:, 2] > zc)] = 1
+    mz = np.zeros((res, res)); mz[ok] = (bc[ok] * zone[bm.F[tid[ok]]]).sum(1)
+    lab_, n = label(red & (mz > .5))
+    if n == 0:
+        return out
+    # the piece on the visible face (the mouth's inside is red too, and painted nothing by the portrait)
+    seen = np.bincount(lab_.ravel(), weights=(face_m > .5).ravel().astype(float))[1:]
+    lips = lab_ == (seen.argmax() + 1)
+    if lips.sum() < 200:
+        return out
+    lb = rgb_to_lab(np.clip(b, 0, 255) / 255.0)
+    # the person's lip colour: the lit (not the shadowed inner) part of what the portrait painted there
+    lit = lips & (lb[..., 0] > np.percentile(lb[..., 0][lips], 50))
+    target = np.median(lb[lit], 0)
+    src = np.median(la[lips], 0)
+    toned = np.clip(lab_to_rgb(la + (target - src)), 0, 1) * 255.0      # the base lips' own shape and shading
+    w = gaussian_filter(lips.astype(float), res / 1024.0)[..., None]
+    return out * (1 - w) + toned * w
 
 
 def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, person=None):
@@ -651,6 +690,14 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
             continue
         V = T.follow_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V))[0], nbody, cap, J=p.J, W=p.W)
         parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
+    # #758 (owner, 19 Dec: "the knee comes out over the sock like it's deformed"): a new person's legs pushed
+    # through the template's socks (up to 35 mm under the knee); the socks are pushed back out over the skin
+    for name, p in list(parts.items()):
+        if p is None or not name.startswith(tuple(KIT_CLEAR)):
+            continue
+        clr = KIT_CLEAR[next(k for k in KIT_CLEAR if name.startswith(k))]
+        V = T.clear_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V))[0], nbody, clr, J=p.J, W=p.W)
+        parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
     # skin image: the template's, tinted, the face from the build
     j, buf = read_glb(squad_glb)
     mats = {m["name"]: m for m in j["materials"]}
@@ -701,7 +748,10 @@ TORSO_BONES = ("spine", "chest", "abdomen", "upperchest")   # (v11.51; supersede
 TORSO_CAP = .02
 ATHLETE_HEIGHT = (1.70, 1.92)     # m: a squad's range (v11.53)
 BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
-HEAD_BONES = ("head", "neck", "face")
+# the bones whose vertices keep the person's own shape exactly: since the HD skeleton (13 Dec) the lower lip and chin
+# are the jaw's and the eyelids the eyes' - left at the body's 1.2 cm cap, a new face's lower lip sat 18 mm behind its
+# upper lip and the chin 20 mm back (owner, 19 Dec: "the mouth and chin is terrible")
+HEAD_BONES = ("head", "neck", "face", "jaw", "leye", "reye")
 
 
 def athletic_disp(Vt, disp, J, W, joint_names, cap=BODY_CAP, heights=ATHLETE_HEIGHT):
@@ -726,6 +776,7 @@ def athletic_disp(Vt, disp, J, W, joint_names, cap=BODY_CAP, heights=ATHLETE_HEI
     hw = np.clip(hw, 0, 1)
     return (base + hw * d + (1 - hw) * dc - Vt).astype(np.float32)
 KIT_CAPS = {"jersey": .014, "shorts": .02}    # m: the tailored standoff caps (tailor.soccer_garments)
+KIT_CLEAR = {"socks": .004}                     # m: skin kept this far under the socks (and their LODs) - never through
 
 
 def _joint_names(glb):

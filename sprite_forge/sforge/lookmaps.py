@@ -593,7 +593,9 @@ def head_joints(glb):
     from .glbpack import read_glb
     j, _ = read_glb(glb)
     names = [j["nodes"][k].get("name", "") for k in j["skins"][0]["joints"]]
-    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01"))
+    # (the HD skeleton's jaw and eyes are the head's too: since 19 Dec a face keeps its own shape on them, and the
+    # jaw's cheeks and sideburns, left out, opened holes in the generated hair over the ears)
+    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01", "jaw", "leye", "reye"))
 
 
 def head_neck_joints(glb):
@@ -602,7 +604,8 @@ def head_neck_joints(glb):
     from .glbpack import read_glb
     j, _ = read_glb(glb)
     names = [j["nodes"][k].get("name", "") for k in j["skins"][0]["joints"]]
-    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01", "neck", "neck_01"))
+    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01", "jaw", "leye", "reye",
+                                                                                "neck", "neck_01"))
 
 
 def identity_skins(glb, source_png, out_dir, identities=None, size=SKIN_SIZE, dds=False, log=print):
