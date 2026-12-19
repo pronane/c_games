@@ -172,42 +172,11 @@ jobs:
           mv "$G/assets/textures/kit_home.png.hidden" "$G/assets/textures/kit_home.png" 2>/dev/null || true
           echo "::notice::probe4 no-kit one-frame rc=$P4 bench_report=$(grep -c BENCH_REPORT "$G/probe4.log")"
           diag probe4 $P4
-          # probe5: raylib texture crash isolation - one process per variant
-          cat > "$G/probe_tex.c" <<'PEOF'
-          #include "raylib.h"
-          #include <stdio.h>
-          #include <stdlib.h>
-          #define ST(x) do { fprintf(stderr, "P5 %s\n", x); fflush(stderr); } while (0)
-          int main(int argc, char **argv) {
-              int v = argc > 1 ? atoi(argv[1]) : 0;
-              SetTraceLogLevel(LOG_WARNING);
-              InitWindow(64, 64, "probe");
-              Texture2D t = {0};
-              if (v == 7) { Image c = GenImageChecked(2048, 2048, 64, 64, RED, BLUE); t = LoadTextureFromImage(c); UnloadImage(c); GenTextureMipmaps(&t); SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR); ST("v7 done"); CloseWindow(); return 0; }
-              if (v == 8 || v == 9 || v == 5) t = LoadTexture("assets/textures/kit_home.png");
-              GenTextureMipmaps(&t);
-              SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
-              ST("done");
-              if (v == 8) { ST("exit now"); _Exit(0); }
-              if (v == 9) { UnloadTexture(t); ST("unloaded"); }
-              CloseWindow();
-              return 0;
-          }
-          PEOF
-          (cd "$G" && gcc -std=c99 -O2 probe_tex.c -o probe_tex.exe -I$RL $RL/libraylib.a -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc 2> probe5_build.log) || echo "::notice::probe5 compile FAILED: $(tail -2 $G/probe5_build.log | tr -d '\r' | tr '\n' '~')"
-          report() { LAST=$(tr -d '\r' < "$G/$2" | grep "^P5 " | tail -1); echo "::notice::$1 rc=$3 last=$LAST"; }
-          PV=0; [ -f "$G/probe_tex.exe" ] && (cd "$G" && ./probe_tex.exe 7 > v7.log 2>&1) || PV=$?; report "P5 v7 POT2048+mm+tri" v7.log $PV
-          PV=0; (cd "$G" && ./probe_tex.exe 8 > v8.log 2>&1) || PV=$?; report "P5 v8 kit+mm+tri+_Exit" v8.log $PV
-          PV=0; (cd "$G" && ./probe_tex.exe 9 > v9.log 2>&1) || PV=$?; report "P5 v9 kit+mm+tri+unload" v9.log $PV
-          PV=0; (cd "$G" && LP_NUM_THREADS=1 ./probe_tex.exe 5 > v5lp1.log 2>&1) || PV=$?; report "P5 v5+LP_NUM_THREADS=1" v5lp1.log $PV
-          PV=0; (cd "$G" && GALLIUM_DRIVER=softpipe ./probe_tex.exe 5 > v5sp.log 2>&1) || PV=$?; report "P5 v5+softpipe" v5sp.log $PV
-          pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-raylib > "$G/pacman_rl.log" 2>&1 || true
-          (cd "$G" && gcc -std=c99 -O2 probe_tex.c -o probe_pacman.exe -I/ucrt64/include -L/ucrt64/lib -lraylib -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc 2> probe5_pacman_build.log) || echo "::notice::pacman link FAILED: $(tail -2 $G/probe5_pacman_build.log | tr -d '\r' | tr '\n' '~')"
-          PV=0; [ -f "$G/probe_pacman.exe" ] && (cd "$G" && ./probe_pacman.exe 5 > v5pac.log 2>&1) || PV=$?; report "P5 v5+pacman-raylib" v5pac.log $PV
           # real bench
           RC=0
           (cd "$G" && GALLIUM_DRIVER=softpipe GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
-          echo "::notice::bench rc=$RC bench_report=$(grep -c BENCH_REPORT "$G/bench_run.log")"
+          echo "::notice::bench rc=$RC bench_report=$(grep -c BENCH_REPORT "$G/bench_run.log" || true) trace_lines=$(grep -c INIT_TRACE "$G/bench_run.log" || true)"
+          tail -3 "$G/bench_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::error::bt|${l:0:220}"; done
           diag bench_run $RC
           if [ $RC -ne 0 ]; then exit $RC; fi
       - name: Bench diagnostics artifact (always)
