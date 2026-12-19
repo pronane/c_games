@@ -106,7 +106,7 @@ jobs:
           RC=0
           make -B -C "$G" CC=gcc ai-match-ab \
             SIM_CFLAGS="-std=c99 -O2 -Wall -Wextra -ffp-contract=off" > "$G/ab_hash_run.log" 2>&1 || RC=$?
-          tail -30 "$G/ab_hash_run.log" | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
+          tail -3 "$G/ab_hash_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
           if [ $RC -ne 0 ]; then
             ERR=$(grep -E "Error [0-9]|FAIL|Traceback|error:" "$G/ab_hash_run.log" | tail -3 | tr '\n' '~')
             echo "::error::hash build rc=$RC hits: ${ERR:0:500}"
@@ -170,32 +170,37 @@ jobs:
           mv "$G/assets/textures/kit_home.png.hidden" "$G/assets/textures/kit_home.png" 2>/dev/null || true
           echo "::notice::probe4 no-kit one-frame rc=$P4 bench_report=$(grep -c BENCH_REPORT "$G/probe4.log")"
           diag probe4 $P4
-          # probe5: minimal raylib repro of the kit texture path (same build, same asset)
+          # probe5: minimal raylib repro, one process per variant (argv selects)
           cat > "$G/probe_tex.c" <<'PEOF'
           #include "raylib.h"
           #include <stdio.h>
-          int main(void) {
-              SetTraceLogLevel(LOG_INFO);
+          #include <stdlib.h>
+          #define ST(x) do { fprintf(stderr, "P5 %s\n", x); fflush(stderr); } while (0)
+          int main(int argc, char **argv) {
+              int v = argc > 1 ? atoi(argv[1]) : 0;
+              SetTraceLogLevel(LOG_WARNING);
               InitWindow(64, 64, "probe");
-              Texture2D t = LoadTexture("assets/textures/kit_home.png");
-              GenTextureMipmaps(&t);
-              SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
-              fprintf(stderr, "PROBE tex id=%d %dx%d\n", t.id, t.width, t.height);
-              Image img = LoadImage("assets/textures/kit_home.png");
-              ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
-              Texture2D t2 = LoadTextureFromImage(img);
-              GenTextureMipmaps(&t2);
-              SetTextureFilter(t2, TEXTURE_FILTER_TRILINEAR);
-              UnloadImage(img);
-              fprintf(stderr, "PROBE done ok\n");
+              ST("window ok");
+              if (v == 0) { CloseWindow(); return 0; }
+              Texture2D t = {0};
+              if (v == 1 || v == 3 || v == 4 || v == 5) t = LoadTexture("assets/textures/kit_home.png");
+              if (v == 2) { Image c = GenImageChecked(256, 256, 32, 32, RED, BLUE); t = LoadTextureFromImage(c); UnloadImage(c); }
+              if (v == 6) { Image img = LoadImage("assets/textures/kit_home.png"); ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8); t = LoadTextureFromImage(img); UnloadImage(img); ST("v6 loaded"); CloseWindow(); return 0; }
+              ST("loaded");
+              if (v == 3 || v == 4 || v == 5) { GenTextureMipmaps(&t); ST("mipmaps"); }
+              if (v == 1 || v == 2 || v == 5) { SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR); ST("filter tri"); }
+              if (v == 3) { SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); ST("filter bi"); }
+              ST("done");
               CloseWindow();
               return 0;
           }
           PEOF
-          (cd "$G" && gcc -std=c99 -O2 probe_tex.c -o probe_tex.exe -I$RL $RL/libraylib.a -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc 2> probe5_build.log) || echo "::notice::probe5 compile failed: $(tail -3 $G/probe5_build.log | tr -d '\r')"
-          P5=0; [ -f "$G/probe_tex.exe" ] && (cd "$G" && ./probe_tex.exe > probe5.log 2>&1) || P5=$?
-          echo "::notice::probe5 minimal raylib repro rc=$P5"
-          diag probe5 $P5
+          (cd "$G" && gcc -std=c99 -O2 probe_tex.c -o probe_tex.exe -I$RL $RL/libraylib.a -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc 2> probe5_build.log) || echo "::notice::probe5 compile FAILED: $(tail -2 $G/probe5_build.log | tr -d '\r' | tr '\n' '~')"
+          for v in 0 1 2 3 4 5 6; do
+            PV=0; [ -f "$G/probe_tex.exe" ] && (cd "$G" && ./probe_tex.exe $v > probe5_$v.log 2>&1) || PV=$?
+            LAST=$(tr -d '\r' < "$G/probe5_$v.log" | grep "^P5 " | tail -1)
+            echo "::notice::P5 var$v rc=$PV last=$LAST"
+          done
           # real bench
           RC=0
           (cd "$G" && GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
