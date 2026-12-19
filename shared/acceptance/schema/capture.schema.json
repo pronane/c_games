@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/pronane/c_games/shared/acceptance/schema/capture.schema.json",
+  "title": "Rendered capture metadata (#1007 slice 1)",
+  "description": "Machine-readable metadata for rendered captures (family E) across the sports. A capture record points at the continuous unedited video and annotated frames, carries the camera path and scenario ids so runs are comparable, and lists missing frames explicitly. Software rendering is a regression tripwire and must be declared in `renderer`; GPU/device evidence is separate.",
+  "type": "object",
+  "required": ["schemaVersion", "repoSha", "sport", "scenarioId", "cameraPathId", "mode", "artifacts", "missing"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "repoSha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "sport": { "enum": ["gaelic-football-3d", "hurling-3d", "aussie-rules-3d"] },
+    "scenarioId": { "type": "string", "minLength": 1 },
+    "cameraPathId": { "type": "string", "minLength": 1 },
+    "seed": { "type": "integer" },
+    "mode": { "enum": ["software", "gpu"] },
+    "renderer": { "type": "string" },
+    "device": {
+      "type": "object",
+      "description": "Named target hardware for performance-class claims; never inferred across devices.",
+      "properties": {
+        "name": { "type": "string" },
+        "driver": { "type": "string" }
+      }
+    },
+    "durationSeconds": { "type": "number", "minimum": 0 },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["kind", "path"],
+        "properties": {
+          "kind": { "enum": ["video", "frames", "overlay", "report"] },
+          "path": { "type": "string" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "visibility": {
+      "type": "object",
+      "description": "Camera/player/ball visibility metrics with tolerant, explainable thresholds.",
+      "properties": {
+        "ballVisibleRatio": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "playerVisibleRatio": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "cameraJumps": { "type": ["integer", "null"], "minimum": 0 },
+        "occlusionSeconds": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "missing": {
+      "type": "array",
+      "description": "Explicit missing-data accounting (dropped frames, failed overlays). Never fabricate; missing evidence is not a pass.",
+      "items": { "type": "string" }
+    }
+  }
+}

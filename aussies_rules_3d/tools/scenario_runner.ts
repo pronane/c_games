@@ -99,7 +99,7 @@ interface RunResult {
   finalHash: number;
   diagnostics: Record<string, number>;
   events: (MatchEvent & { tick: number })[];
-  telemetry: { tick: number; hash: number; phase: string; holder: number | null }[];
+  telemetry: { record: 'stateDigest'; tick: number; hash: number; phase: string; holder: number | null; clock: number; quarter: number }[];
   metrics: {
     possessionAcquisitions: number;
     possessionChanges: number;
@@ -222,10 +222,13 @@ export function runFixtureOnce(f: Fixture, presentation: 'disabled' | 'enabled' 
     for (const e of evs) events.push({ tick: t, ...e });
     if (t % 6 === 0) {
       telemetry.push({
+        record: 'stateDigest', /* #1007 shared/acceptance/schema/telemetry.schema.json */
         tick: t,
         hash: hashMatchState(sim.state),
         phase: sim.state.phase,
         holder: sim.state.ball.holderId,
+        clock: sim.state.clock.secondsRemaining,
+        quarter: sim.state.clock.quarter,
       });
     }
     if (t % 60 === 0) failures.push(...scanState(sim.state, t));
