@@ -444,6 +444,34 @@ def template_for(person):
     return "v0"
 
 
+def muscle_relief(build_glb, bm, idx, body, joint_names, gain=None):
+    """(n, 3) displacement of the template body: the person's muscle definition (MakeHuman muscle MUSCLE_FROM ->
+    MUSCLE_TO, weight kept) as a signed offset along the skin's normal - pose-free, so the template's own pose and
+    normals carry it - fading out on the head and neck (they keep the person's own shape)."""
+    import numpy as np
+    cap = _capture_of(build_glb)
+    lo = bm.shape(dict(cap["macros"], muscle=MUSCLE_FROM), cap["sliders"], cap["height_m"]).V
+    hi = bm.shape(dict(cap["macros"], muscle=MUSCLE_TO), cap["sliders"], cap["height_m"]).V
+    n = np.zeros_like(lo)
+    fn = np.cross(lo[bm.F[:, 1]] - lo[bm.F[:, 0]], lo[bm.F[:, 2]] - lo[bm.F[:, 0]])
+    for k in range(3):
+        np.add.at(n, bm.F[:, k], fn)
+    n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+    d = ((hi - lo) * n).sum(1)[idx]
+    # broad muscle shape only: small features (nipples, navel) would push the jersey into lumps
+    F = np.asarray(body.F)
+    for _ in range(MUSCLE_SMOOTH):
+        acc = np.zeros_like(d); cnt = np.zeros_like(d)
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            np.add.at(acc, F[:, a], d[F[:, b]]); np.add.at(cnt, F[:, a], 1)
+            np.add.at(acc, F[:, b], d[F[:, a]]); np.add.at(cnt, F[:, b], 1)
+        d = .5 * d + .5 * acc / np.maximum(cnt, 1)
+    tn = body.N / np.maximum(np.linalg.norm(body.N, axis=1, keepdims=True), 1e-9)
+    headj = np.array([nm.split(":")[-1].lower().startswith(HEAD_BONES) for nm in joint_names])
+    hw = np.clip((body.W * headj[body.J]).sum(1), 0, 1)
+    return ((MUSCLE_GAIN if gain is None else gain) * d * (1 - hw))[:, None] * tn
+
+
 def _capture_of(glb):
     """The capture record (macros, sliders, height) a build wrote into its GLB's asset extras."""
     from .glbpack import read_glb
@@ -668,6 +696,8 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
     # most BODY_CAP of their own shape anywhere else; the rest is the template's athletic body
     disp = athletic_disp(body.V, disp, body.J, body.W, _joint_names(squad_glb),
                          cap=ATHLETE_CAP if (person or {}).get("clean") else BODY_CAP)
+    if (person or {}).get("clean"):
+        disp = disp + muscle_relief(build_glb, bm, idx, body, _joint_names(squad_glb))
     newV = (body.V + disp).astype(np.float32)
     # vertices that are one MakeHuman vertex (split at the template's UV seams) stay one point with one set of skin
     # weights: v14's old mesh carried different weights on the two sides of a seam round its head, so every shape
@@ -711,10 +741,11 @@ def squad_parts(build_glb, built_texture, squad_glb, template, new_prefix, perso
         parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
     # #758 (owner, 19 Dec: "the knee comes out over the sock like it's deformed"): a new person's legs pushed
     # through the template's socks (up to 35 mm under the knee); the socks are pushed back out over the skin
+    clears = CLEAN_KIT_CLEAR if (person or {}).get("clean") else KIT_CLEAR
     for name, p in list(parts.items()):
-        if p is None or not name.startswith(tuple(KIT_CLEAR)):
+        if p is None or not name.startswith(tuple(clears)):
             continue
-        clr = KIT_CLEAR[next(k for k in KIT_CLEAR if name.startswith(k))]
+        clr = clears[next(k for k in clears if name.startswith(k))]
         V = T.clear_body(p.V.astype(np.float64), p.N, T.neighbours(p.F, len(p.V))[0], nbody, clr, J=p.J, W=p.W)
         parts[name] = T.Part(p.name, V.astype(np.float32), _normals(V.astype(np.float32), p.F, p.N), p.UV, p.J, p.W, p.F, p.material)
     # skin image: the template's, tinted, the face from the build
@@ -769,7 +800,15 @@ ATHLETE_HEIGHT = (1.70, 1.92)     # m: a squad's range (v11.53)
 # a footballer's build for a clean person's body (MakeHuman macros, 0-1): lean and muscular, one build for the squad
 # (owner, 19 Dec, after .85/.45: "the legs still don't look right and need more muscle / definition")
 ATHLETE_MACROS = {"muscle": 1.0, "weight": .55}
-ATHLETE_CAP = .025                # m: a clean person's athletic build may differ this much from the slot's old body
+# m: a clean person's athletic build may differ this much from the slot's old body (owner, 19 Dec: "yes" to building the
+# body fully from the athletic shape - at 2.5 cm the old MakeHuman limbs still showed, thin and shapeless)
+# (8 cm let MakeHuman's own rest pose through - arms at another angle came out as detached sticks; the definition
+# comes instead as MUSCLE relief, below)
+ATHLETE_CAP = .025
+# muscle definition, pose-free: the same person at muscle 0.5 and 1.0 (same pose, same mesh), their difference along
+# the skin's normal, applied along the template's own normals (x MUSCLE_GAIN), below the neck
+MUSCLE_FROM, MUSCLE_TO, MUSCLE_GAIN = .5, 1.0, 1.3
+MUSCLE_SMOOTH = 12
 CLEAN_KIT_CAPS = {"jersey": .014, "shorts": .02}    # a clean person's kit caps (LODs too; .010 shorts dragged the
                                                      # waistband over the shirt hem, 19 Dec)
 BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
@@ -802,6 +841,8 @@ def athletic_disp(Vt, disp, J, W, joint_names, cap=BODY_CAP, heights=ATHLETE_HEI
     return (base + hw * d + (1 - hw) * dc - Vt).astype(np.float32)
 KIT_CAPS = {"jersey": .014, "shorts": .02}    # m: the tailored standoff caps (tailor.soccer_garments)
 KIT_CLEAR = {"socks": .004}                     # m: skin kept this far under the socks (and their LODs) - never through
+# a clean person's fuller athletic body must not come through the shirt, sleeves or shorts either
+CLEAN_KIT_CLEAR = {"socks": .004, "jersey": .004, "sleeves": .004, "shorts": .004}
 
 
 def _joint_names(glb):

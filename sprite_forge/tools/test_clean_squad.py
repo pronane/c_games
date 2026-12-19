@@ -26,6 +26,8 @@ from sforge import synthpeople as SP  # noqa: E402
 from sforge import hairshell as HS  # noqa: E402
 from sforge import tailor as T  # noqa: E402
 import clear_kit as CK  # noqa: E402
+import shape_shorts as SS  # noqa: E402
+import unfold_kit as UK  # noqa: E402
 
 fails = []
 ran = []
@@ -97,6 +99,51 @@ rec("tuck: skin through the sock is pulled back under it", before[0] > .02 and a
 rec("tuck: nothing above the knee blend moves", np.allclose(V2[BV[:, 1] > .52 + CK.KNEE_BLEND], BV[BV[:, 1] > .52 + CK.KNEE_BLEND]))
 
 # 4. the shipped squad
+# unfold_kit: a crumpled lump in a sheet is found and relaxed; the sheet's open edge is left alone
+g = np.linspace(-.1, .1, 21)
+X, Y = np.meshgrid(g, g)
+Vs = np.stack([X.ravel(), Y.ravel(), np.zeros(X.size)], 1)
+Vs[220, 2] = .02                                       # a 2 cm spike in the middle
+Fs = np.array([[i * 21 + j, i * 21 + j + 1, (i + 1) * 21 + j] for i in range(20) for j in range(20)]
+              + [[i * 21 + j + 1, (i + 1) * 21 + j + 1, (i + 1) * 21 + j] for i in range(20) for j in range(20)])
+Ns = np.tile([0, 0, 1.0], (len(Vs), 1))
+Js, Ws = np.zeros((len(Vs), 4), int), np.tile([1.0, 0, 0, 0], (len(Vs), 1))
+sheet = T.Part("sheet", Vs.astype(np.float32), Ns, np.zeros((len(Vs), 2)), Js, Ws, Fs, 0)
+skin = T.Part("skin", (Vs * [1, 1, 0] - [0, 0, .05]).astype(np.float32), Ns, np.zeros((len(Vs), 2)), Js, Ws, Fs, 0)
+lump = UK.folds(sheet)[0]
+rec("unfold_kit: the crumpled lump is found, and only there", lump[220] and lump.sum() < 10, int(lump.sum()))
+V2, _, b4, af = UK.unfold(sheet, skin)
+rec("unfold_kit: the lump is smoothed out (%.1f mm left), the edge untouched" % (V2[220, 2] * 1e3),
+    V2[220, 2] < .006 and af == 0 and np.allclose(V2[:21], Vs[:21], atol=1e-6), (b4, af))
+
+def slice_rings(part, y):
+    """-> [array of xz-points] per connected ring where the part's (welded) surface crosses height y."""
+    canon = T.weld(part.V)
+    F = canon[np.asarray(part.F)]
+    V = part.V.astype(np.float64)
+    d = V[:, 1] - y
+    parent = {}
+
+    def find(a):
+        while parent.setdefault(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    pts = {}
+    for f in F:
+        es = [tuple(sorted((int(f[i]), int(f[j])))) for i, j in ((0, 1), (1, 2), (2, 0)) if d[f[i]] * d[f[j]] < 0]
+        for e in es:
+            if e not in pts:
+                t = d[e[0]] / (d[e[0]] - d[e[1]])
+                pts[e] = (V[e[0]] + t * (V[e[1]] - V[e[0]]))[[0, 2]]
+        for e in es[1:]:
+            parent[find(es[0])] = find(e)
+    groups = {}
+    for e, q in pts.items():
+        groups.setdefault(find(e), []).append(q)
+    return [np.array(g) for g in groups.values()]
+
+
 glb = sys.argv[1] if len(sys.argv) > 1 else ""
 if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     from sforge import haircuts as HC, lookmaps as LM
@@ -125,5 +172,24 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
             share, _ = CK.through(b, p["socks"], float(p["boots"].V[:, 1].max()) - .02)
             rec("shipped %s: %.1f%% of the leg skin above the boots stands through the socks (< 7%%)" % (v, share * 100),
                 share < .07, share)
+    # modern match shorts on every identity (owner, 19 Dec: "the shorts now look like skirts")
+    ids = sorted({n["name"][:-5] for n in j["nodes"] if n.get("name", "").endswith("_body") and "mesh" in n
+                  and n["name"][:-5][1:].isdigit()}, key=lambda t: int(t[1:]))
+    for v in ids:
+        p = T.read_parts(glb, v + "_")
+        if not all(k in p for k in ("shorts", "socks", "body")):
+            continue
+        sh, b = p["shorts"], p["body"]
+        knee = float(p["socks"].V[:, 1].max()) + SS.KNEE_OVER_SOCK
+        hem = (float(sh.V[:, 1].min()) - knee) * 100
+        rec("shipped %s: shorts' hem mid-thigh, %.0f cm above the knee (15-25)" % (v, hem), 15 <= hem <= 25, hem)
+        cx = float(np.median(b.V[:, 0]))
+        rings = slice_rings(sh, float(sh.V[:, 1].min()) + .02)
+        across = [r for r in rings if r[:, 0].min() < cx - .03 and r[:, 0].max() > cx + .03]
+        sides = {bool(r[:, 0].mean() > cx) for r in rings if len(r) > 6}
+        rec("shipped %s: 2 cm over the hem the shorts are two leg tubes (%d rings, %d across both legs)"
+            % (v, len(rings), len(across)), not across and sides == {True, False}, (len(rings), len(across)))
+        lumps = int(UK.folds(p["jersey"])[0].sum()) if v in clean and "jersey" in p else 0
+        rec("shipped %s: no crumpled lumps in the shirt (%d)" % (v, lumps), lumps == 0, lumps)
 print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)
