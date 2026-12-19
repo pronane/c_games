@@ -472,6 +472,10 @@ try:
           and tuple(out[800, 350]) == (40, 140, 30) and tuple(out[330, 600]) == (235, 235, 235)
           and os.path.isfile(os.path.join(tmp, "kit_clean_qa.png")) and "normal.png" in rec["after_sha256"],
           (rec["marks"], out[350, 350], out[800, 350]))
+    KC.clean_dir(tmp, cols, approve=[tuple(m["box"][:2]) for m in rec["marks"] if not m["inpaint"]])
+    out2 = _cv2.imread(os.path.join(tmp, "base_color.png"))
+    check("kit clean: a flagged mark a reviewer approves is painted out on the next pass",
+          np.abs(out2[800, 350].astype(int) - cream).max() < 20, out2[800, 350])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 shipped_heroes = glob.glob(os.path.join(MC.HEROES, "*", "*", "provenance.json"))

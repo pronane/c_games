@@ -581,7 +581,8 @@ def run_kit_clean(a, log=print):
     pv_p = os.path.join(a.hero_dir, "provenance.json")
     prov = json.load(open(pv_p, encoding="utf-8")) if os.path.isfile(pv_p) else {}
     spec = json.load(open(a.prompt_file or os.path.join(PROMPTS, "hero_%s.json" % (prov.get("sport") or "hurling")), encoding="utf-8"))
-    rec = KC.clean_dir(a.hero_dir, spec["settings"]["kit_clean"], dry_run=a.dry_run)
+    approve = [tuple(int(v) for v in xy.split(",")) for xy in (a.approve or [])]
+    rec = KC.clean_dir(a.hero_dir, spec["settings"]["kit_clean"], dry_run=a.dry_run, approve=approve)
     for m in rec["marks"]:
         log("mark on %s at %s, %d px, %s%s" % (m["colour"], m["box"], m["area"], m.get("kind") or "contrast %.0f" % m["contrast"],
                                             "" if m["inpaint"] else " (flagged only)"))
@@ -628,6 +629,8 @@ def main(argv=None, client=None):
     kc.add_argument("hero_dir")
     kc.add_argument("--prompt-file")
     kc.add_argument("--dry-run", action="store_true")
+    kc.add_argument("--approve", action="append", metavar="X,Y",
+                    help="also paint out a flagged mark (its box's top-left, from the dry run) after review; repeatable")
     ig = sub.add_parser("ingest-pack", help="install an unpacked Meshy pack (hero, props, Gaelic textures, motions)")
     ig.add_argument("pack_dir", help="directory that contains MANIFEST.json")
     ig.add_argument("--root", help="Sprite Forge directory to write into (default: this install)")

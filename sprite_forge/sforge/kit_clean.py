@@ -159,19 +159,22 @@ def _sha(p):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def clean_dir(d, colours, dry_run=False, **kw):
+def clean_dir(d, colours, dry_run=False, approve=(), **kw):
     """Inpaint the marks found in d/base_color.png in every PBR map of d; write d/kit_clean_qa.png."""
     bc_p = os.path.join(d, "base_color.png")
     img = cv2.imread(bc_p, cv2.IMREAD_COLOR)
     if img is None:
         raise SystemExit("no base_color.png in %s" % d)
     marks = find_marks(img, colours, **kw)
+    for m in marks:                                         # a reviewer approved this flagged mark: paint it out too
+        if not m["inpaint"] and tuple(m["box"][:2]) in {tuple(a) for a in approve}:
+            m["inpaint"], m["approved_by_reviewer"] = True, True
     boxes = [m["box"] for m in marks]
     for m in find_white_marks(img, colours):                  # not already taken by find_marks
         x, y, w, h = m["box"]
         if not any(bx <= x + w and x <= bx + bw and by <= y + h and y <= by + bh for bx, by, bw, bh in boxes):
             marks.append(m)
-    rec = {"tool": "sforge/kit_clean.py", "colours": colours,
+    rec = {"tool": "sforge/kit_clean.py", "colours": colours, "approved": [list(a) for a in approve],
            "marks": [{k: v for k, v in m.items() if not k.startswith("_")} for m in marks],
            "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are "
                      "only flagged (that colour also covers eyes, teeth and trim)"}
