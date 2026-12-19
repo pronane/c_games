@@ -47,7 +47,6 @@
   "metallic.png": "a335194b220c673dd1c73112ae782e3233334e478827ada88ee507149ad6f28d",
   "model.glb": "411a066407cbcbec0f49478e801ba5c3f8fead0a82267c6e05ac804ec716657a",
   "normal.png": "f8c6df0a692fd214672e0ea56051c4c3293634b095cfeede7177f9be1303f160",
-  "preview.png": "9461bbd81dda6e9e606c7a98d09e79309cc17cf975839fdc74ce79750aa89a98",
   "rigged.glb": "1f1c2a77e0a0f59924dac78f356d25124f8c32d8604ad0db4015d34c7c371a0f",
   "roughness.png": "8eef0b9240067d240d76331e159d382853fc27bca33f186425d97a4644c87a77",
   "kit_clean_qa.png": "c0df1d5d32221bd4fee4d7842d75560bef0d773e55da3b0622856cba973224ac"
@@ -150,6 +149,7 @@
    "anim_walking.fbx": "285c0b193b5c8d612bbb7617b4f28272fc67383f44129aaf1f4239f82fa5af0a",
    "model.fbx": "a5185d221fc39749a749e74d177589525e3c4755c82bbee32f4caf30661c903a",
    "rigged.fbx": "3c49220d048bc131fc1960725155734670f3b0afa99c489f2ab9565eead51b8d"
-  }
+  },
+  "preview_removed": "Meshy thumbnail showed the kit before cleaning"
  }
 }
