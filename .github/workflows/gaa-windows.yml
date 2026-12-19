@@ -170,7 +170,7 @@ jobs:
           mv "$G/assets/textures/kit_home.png.hidden" "$G/assets/textures/kit_home.png" 2>/dev/null || true
           echo "::notice::probe4 no-kit one-frame rc=$P4 bench_report=$(grep -c BENCH_REPORT "$G/probe4.log")"
           diag probe4 $P4
-          # probe5: minimal raylib repro, one process per variant (argv selects)
+          # probe5: raylib texture crash isolation - one process per variant
           cat > "$G/probe_tex.c" <<'PEOF'
           #include "raylib.h"
           #include <stdio.h>
@@ -180,27 +180,28 @@ jobs:
               int v = argc > 1 ? atoi(argv[1]) : 0;
               SetTraceLogLevel(LOG_WARNING);
               InitWindow(64, 64, "probe");
-              ST("window ok");
-              if (v == 0) { CloseWindow(); return 0; }
               Texture2D t = {0};
-              if (v == 1 || v == 3 || v == 4 || v == 5) t = LoadTexture("assets/textures/kit_home.png");
-              if (v == 2) { Image c = GenImageChecked(256, 256, 32, 32, RED, BLUE); t = LoadTextureFromImage(c); UnloadImage(c); }
-              if (v == 6) { Image img = LoadImage("assets/textures/kit_home.png"); ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8); t = LoadTextureFromImage(img); UnloadImage(img); ST("v6 loaded"); CloseWindow(); return 0; }
-              ST("loaded");
-              if (v == 3 || v == 4 || v == 5) { GenTextureMipmaps(&t); ST("mipmaps"); }
-              if (v == 1 || v == 2 || v == 5) { SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR); ST("filter tri"); }
-              if (v == 3) { SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); ST("filter bi"); }
+              if (v == 7) { Image c = GenImageChecked(2048, 2048, 64, 64, RED, BLUE); t = LoadTextureFromImage(c); UnloadImage(c); GenTextureMipmaps(&t); SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR); ST("v7 done"); CloseWindow(); return 0; }
+              if (v == 8 || v == 9 || v == 5) t = LoadTexture("assets/textures/kit_home.png");
+              GenTextureMipmaps(&t);
+              SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
               ST("done");
+              if (v == 8) { ST("exit now"); _Exit(0); }
+              if (v == 9) { UnloadTexture(t); ST("unloaded"); }
               CloseWindow();
               return 0;
           }
           PEOF
           (cd "$G" && gcc -std=c99 -O2 probe_tex.c -o probe_tex.exe -I$RL $RL/libraylib.a -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc 2> probe5_build.log) || echo "::notice::probe5 compile FAILED: $(tail -2 $G/probe5_build.log | tr -d '\r' | tr '\n' '~')"
-          for v in 0 1 2 3 4 5 6; do
-            PV=0; [ -f "$G/probe_tex.exe" ] && (cd "$G" && ./probe_tex.exe $v > probe5_$v.log 2>&1) || PV=$?
-            LAST=$(tr -d '\r' < "$G/probe5_$v.log" | grep "^P5 " | tail -1)
-            echo "::notice::P5 var$v rc=$PV last=$LAST"
-          done
+          report() { LAST=$(tr -d '\r' < "$G/$2" | grep "^P5 " | tail -1); echo "::notice::$1 rc=$3 last=$LAST"; }
+          PV=0; [ -f "$G/probe_tex.exe" ] && (cd "$G" && ./probe_tex.exe 7 > v7.log 2>&1) || PV=$?; report "P5 v7 POT2048+mm+tri" v7.log $PV
+          PV=0; (cd "$G" && ./probe_tex.exe 8 > v8.log 2>&1) || PV=$?; report "P5 v8 kit+mm+tri+_Exit" v8.log $PV
+          PV=0; (cd "$G" && ./probe_tex.exe 9 > v9.log 2>&1) || PV=$?; report "P5 v9 kit+mm+tri+unload" v9.log $PV
+          PV=0; (cd "$G" && LP_NUM_THREADS=1 ./probe_tex.exe 5 > v5lp1.log 2>&1) || PV=$?; report "P5 v5+LP_NUM_THREADS=1" v5lp1.log $PV
+          PV=0; (cd "$G" && GALLIUM_DRIVER=softpipe ./probe_tex.exe 5 > v5sp.log 2>&1) || PV=$?; report "P5 v5+softpipe" v5sp.log $PV
+          pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-raylib > "$G/pacman_rl.log" 2>&1 || true
+          (cd "$G" && gcc -std=c99 -O2 probe_tex.c -o probe_pacman.exe -I/ucrt64/include -L/ucrt64/lib -lraylib -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc 2> probe5_pacman_build.log) || echo "::notice::pacman link FAILED: $(tail -2 $G/probe5_pacman_build.log | tr -d '\r' | tr '\n' '~')"
+          PV=0; [ -f "$G/probe_pacman.exe" ] && (cd "$G" && ./probe_pacman.exe 5 > v5pac.log 2>&1) || PV=$?; report "P5 v5+pacman-raylib" v5pac.log $PV
           # real bench
           RC=0
           (cd "$G" && GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
