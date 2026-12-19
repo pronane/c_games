@@ -117,7 +117,7 @@ jobs:
           make -C "$G" CC=gcc test > test.log 2>&1 || RC=$?
           cat test.log
           if [ $RC -ne 0 ]; then
-            ERR=$(grep -E "Error [0-9]|FAIL|Assertion|Traceback|error:" test.log | tail -3 | tr '\n' '~')
+            ERR=$(grep -E "FAIL:|ERROR:|Error [0-9]|Assertion|Traceback" test.log | tail -4 | tr '\n' '~')
             echo "::error::make test rc=$RC hits: ${ERR:0:500}"
             LAST=$(tail -4 test.log | tr '\n' '~')
             echo "::error::tail: ${LAST:0:500}"
