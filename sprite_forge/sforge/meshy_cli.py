@@ -583,10 +583,13 @@ def run_kit_clean(a, log=print):
     spec = json.load(open(a.prompt_file or os.path.join(PROMPTS, "hero_%s.json" % (prov.get("sport") or "hurling")), encoding="utf-8"))
     rec = KC.clean_dir(a.hero_dir, spec["settings"]["kit_clean"], dry_run=a.dry_run)
     for m in rec["marks"]:
-        log("mark on %s at %s, %d px, contrast %.0f" % (m["colour"], m["box"], m["area"], m["contrast"]))
+        log("mark on %s at %s, %d px, %s%s" % (m["colour"], m["box"], m["area"], m.get("kind") or "contrast %.0f" % m["contrast"],
+                                            "" if m["inpaint"] else " (flagged only)"))
     log("%d mark(s)%s" % (len(rec["marks"]), " (dry run)" if a.dry_run else ""))
     if a.dry_run or not prov:
         return 0
+    if prov.get("kit_clean"):                   # keep the record of earlier passes
+        prov.setdefault("kit_clean_earlier", []).append(prov["kit_clean"])
     prov["kit_clean"] = rec
     for nm in list(prov.get("files", {})) + (["kit_clean_qa.png"] if rec["marks"] else []):
         fp = os.path.join(a.hero_dir, nm)

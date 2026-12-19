@@ -74,6 +74,29 @@ def find_marks(img, colours, tol=24.0, min_area=150, max_frac=0.005, ring=20, en
     return out
 
 
+def find_white_marks(img, colours, min_area=80, max_area=4000, around=25, kit_frac=0.6):
+    """Pure white, elongated marks lying in the kit colour but not enclosed by it - a mark on a sock or a hem that runs
+    off its UV island. Cream trim and piping are warm (CIELAB b* well above neutral) and are not taken."""
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+    white = ((lab[..., 0] > 235) & (np.abs(lab[..., 1] - 128) < 5) & (np.abs(lab[..., 2] - 128) < 6)).astype(np.uint8)
+    n, lbl, st, _ = cv2.connectedComponentsWithStats(white, 8)
+    out = []
+    for name, v in colours.items():
+        v = _spec(v)
+        ref = measured(lab, v["hex"]) if v.get("inpaint", True) else None
+        if ref is None:
+            continue
+        kit = (np.linalg.norm(lab - ref, axis=-1) < 35).astype(np.uint8)
+        for i in range(1, n):
+            x, y, w, h, a = (int(q) for q in st[i])
+            if not (min_area <= a < max_area) or max(w, h) < 2 * min(w, h):
+                continue
+            if kit[max(0, y - around):y + h + around, max(0, x - around):x + w + around].mean() > kit_frac:
+                out.append(dict(colour=name, box=[x, y, w, h], area=a, contrast=None, inpaint=True, kind="white_mark",
+                                _mask=(lbl == i)))
+    return out
+
+
 def _inpaint(m_img, mask):
     mm = mask if m_img.shape[:2] == mask.shape else cv2.resize(mask, (m_img.shape[1], m_img.shape[0]), interpolation=cv2.INTER_NEAREST)
     if m_img.ndim == 3 and m_img.shape[2] == 4:
@@ -143,6 +166,11 @@ def clean_dir(d, colours, dry_run=False, **kw):
     if img is None:
         raise SystemExit("no base_color.png in %s" % d)
     marks = find_marks(img, colours, **kw)
+    boxes = [m["box"] for m in marks]
+    for m in find_white_marks(img, colours):                  # not already taken by find_marks
+        x, y, w, h = m["box"]
+        if not any(bx <= x + w and x <= bx + bw and by <= y + h and y <= by + bh for bx, by, bw, bh in boxes):
+            marks.append(m)
     rec = {"tool": "sforge/kit_clean.py", "colours": colours,
            "marks": [{k: v for k, v in m.items() if not k.startswith("_")} for m in marks],
            "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are "
@@ -185,7 +213,7 @@ def clean_dir(d, colours, dry_run=False, **kw):
     tiles = []
     for m in marks:
         x, y, w, h = m["box"]
-        pad = max(w, h) // 2 + 24
+        pad = max(w, h) // 2 + 40
         y0, y1, x0, x1 = max(0, y - pad), y + h + pad, max(0, x - pad), x + w + pad
         pair = cv2.hconcat([cv2.resize(before[y0:y1, x0:x1], (256, 256)), cv2.resize(after[y0:y1, x0:x1], (256, 256))])
         if not m["inpaint"]:
