@@ -469,7 +469,20 @@ def muscle_relief(build_glb, bm, idx, body, joint_names, gain=None):
     tn = body.N / np.maximum(np.linalg.norm(body.N, axis=1, keepdims=True), 1e-9)
     headj = np.array([nm.split(":")[-1].lower().startswith(HEAD_BONES) for nm in joint_names])
     hw = np.clip((body.W * headj[body.J]).sum(1), 0, 1)
-    return ((MUSCLE_GAIN if gain is None else gain) * d * (1 - hw))[:, None] * tn
+    # ...and round the knees: MakeHuman's muscle bulges the lower thigh over the knee, which read as a flared,
+    # stubby leg above the socks (CI close-up, 19 Dec); the knee keeps the template's own shape
+    keep = 1 - hw
+    for side in "LR":
+        thigh = np.array([nm.split(":")[-1] in (side + "Thigh", side + "ThighTwist") for nm in joint_names])
+        shin = np.array([nm.split(":")[-1] in (side + "Shin", side + "ShinTwist") for nm in joint_names])
+        wt, ws = (body.W * thigh[body.J]).sum(1), (body.W * shin[body.J]).sum(1)
+        joint = (wt > .2) & (ws > .2)
+        if joint.any():
+            ky = float(np.median(body.V[joint, 1]))
+            leg = (wt + ws) > .5
+            t = np.clip((np.abs(body.V[:, 1] - ky) - KNEE_HOLD) / KNEE_FADE, 0, 1)
+            keep = np.where(leg, keep * t * t * (3 - 2 * t), keep)
+    return ((MUSCLE_GAIN if gain is None else gain) * d * keep)[:, None] * tn
 
 
 def _capture_of(glb):
@@ -809,6 +822,7 @@ ATHLETE_CAP = .025
 # the skin's normal, applied along the template's own normals (x MUSCLE_GAIN), below the neck
 MUSCLE_FROM, MUSCLE_TO, MUSCLE_GAIN = .5, 1.0, 1.3
 MUSCLE_SMOOTH = 12
+KNEE_HOLD, KNEE_FADE = .04, .12   # m round the knee joint with no muscle relief, then eased in over
 CLEAN_KIT_CAPS = {"jersey": .014, "shorts": .02}    # a clean person's kit caps (LODs too; .010 shorts dragged the
                                                      # waistband over the shirt hem, 19 Dec)
 BODY_CAP = .012                   # m: the most a person's own shape may differ from the athletic template below the neck
