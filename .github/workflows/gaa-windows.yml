@@ -138,8 +138,15 @@ jobs:
           fi
       - name: Headless --bench smoke (120 frames, no draws)
         run: |
-          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; else G=Hurling_3d; E=hurling_3d.exe; fi
-          (cd "$G" && ./"$E" --bench 120 --bench-nodraw | tail -5)
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; B="--bench 120 --bench-nodraw"; else G=Hurling_3d; E=hurling_3d.exe; B="--bench 120 --bench-skip 3 --bench-report"; fi
+          RC=0
+          (cd "$G" && ./"$E" $B > bench_run.log 2>&1) || RC=$?
+          tail -8 "$G/bench_run.log" | while IFS= read -r l; do echo "::notice::${l:0:220}"; done
+          if [ $RC -ne 0 ]; then
+            LAST=$(tail -4 "$G/bench_run.log" | tr '\n' '~')
+            echo "::error::bench rc=$RC tail: ${LAST:0:500}"
+            exit $RC
+          fi
       - name: build_release.bat (build-only, pacman raylib)
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi

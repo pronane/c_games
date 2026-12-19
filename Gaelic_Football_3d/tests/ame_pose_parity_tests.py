@@ -103,3 +103,6 @@ with tempfile.TemporaryDirectory(prefix='ame-pose-parity-') as td:
     assert worst <= EPSILON, f'pose mismatch {worst_joint}: {worst:.7g} > {EPSILON}'
     print(f'AME Gaelic selected-pose parity joints={len(names)} row={selected} '
           f'clip={c_pose["clip"]} time={c_pose["time"]} max_matrix_error={worst:.7g} tolerance={EPSILON}')
+    del engine
+    import gc
+    gc.collect()
