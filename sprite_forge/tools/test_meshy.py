@@ -451,6 +451,29 @@ try:
           and os.path.isfile(os.path.join(tmp, "v0", "prompts.json")), (posts and posts[0], sorted(pv.get("files", {}))))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
+# kit clean: a mark inside the jersey colour is painted out; a mark in a report-only colour and an island at a seam stay
+import cv2 as _cv2  # noqa: E402
+from sforge import kit_clean as KC  # noqa: E402
+tmp = tempfile.mkdtemp(prefix="meshy_kit_")
+try:
+    teal, cream, skin = (65, 51, 9), (200, 208, 206), (120, 150, 200)
+    img = np.zeros((1024, 1024, 3), np.uint8); img[:] = skin
+    img[100:600, 100:600] = teal; img[650:950, 100:600] = cream
+    _cv2.ellipse(img, (350, 350), (40, 12), 30, 0, 360, (235, 235, 235), -1)      # a light mark on the jersey
+    _cv2.circle(img, (350, 800), 25, (40, 140, 30), -1)                          # a dark mark on the cream
+    img[300:360, 560:640] = (235, 235, 235)                                      # an island across the jersey's edge
+    _cv2.imwrite(os.path.join(tmp, "base_color.png"), img)
+    _cv2.imwrite(os.path.join(tmp, "normal.png"), np.full((1024, 1024, 3), (255, 128, 128), np.uint8))
+    cols = hspec["settings"]["kit_clean"]
+    rec = KC.clean_dir(tmp, cols)
+    out = _cv2.imread(os.path.join(tmp, "base_color.png"))
+    check("kit clean: the jersey mark is painted out; the cream mark is flagged only; the seam island is untouched",
+          len(rec["marks"]) == 2 and rec["inpainted"] == 1 and np.abs(out[350, 350].astype(int) - teal).max() < 20
+          and tuple(out[800, 350]) == (40, 140, 30) and tuple(out[330, 600]) == (235, 235, 235)
+          and os.path.isfile(os.path.join(tmp, "kit_clean_qa.png")) and "normal.png" in rec["after_sha256"],
+          (rec["marks"], out[350, 350], out[800, 350]))
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
 shipped_heroes = glob.glob(os.path.join(MC.HEROES, "*", "*", "provenance.json"))
 check("every shipped hero is licensed, AI-generated, no real likeness, with task ids and a plan (%d)" % len(shipped_heroes),
       all((lambda d: d["licence"]["spdx"] == "LicenseRef-Owned-Meshy" and d["licence"].get("meshy_plan") and d["task_id"]

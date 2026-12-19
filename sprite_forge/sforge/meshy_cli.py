@@ -9,6 +9,7 @@
     forge.py meshy catalogue --pack soccer_full         what the catalogue covers, by category
     forge.py meshy retexture --part jersey,shorts,socks,boots,skin --identity v0,v1 --dry-run
     forge.py meshy hero --sport hurling --dry-run       # rigged fictional athletes from Text to 3D (#830)
+    forge.py meshy kit-clean HERO_DIR [--dry-run]       # paint marks out of a hero's kit textures (no credits)
     forge.py meshy prop --name boot --dry-run           # a rigid prop from Text to 3D (#546), refit by lookprops
                                                         Meshy Retexture on our own meshes and UVs (#546)
     forge.py meshy ingest-pack PACK_DIR                 # install an unpacked Meshy pack (no credits):
@@ -538,6 +539,8 @@ def run_hero(a, client=None, log=print):
             prov["consumed_credits"] = sum(int((x or {}).get("consumed_credits") or 0) for x in (task, task.get("preview"), rig))
             prov["files"] = {}
             for nm in sorted(set(saved.values())):
+                if not os.path.isfile(os.path.join(out, nm)):     # e.g. an FBX kit clean removed
+                    continue
                 with open(os.path.join(out, nm), "rb") as f:
                     prov["files"][nm] = hashlib.sha256(f.read()).hexdigest()
             with open(os.path.join(out, "provenance.json"), "w", encoding="utf-8") as f:
@@ -555,11 +558,45 @@ def run_hero(a, client=None, log=print):
                 rig_err = str(e)
                 prov.update(rig_status="rig_failed", rig_error=rig_err[:300])
             write_prov()
+        if st.get("kit_clean"):                   # paint out any mark Meshy put on the blank kit (#830), GLBs included
+            from . import kit_clean as KC
+            prov["kit_clean"] = KC.clean_dir(out, st["kit_clean"])
+            if os.path.isfile(os.path.join(out, "kit_clean_qa.png")):
+                saved["kit_clean_qa.png"] = "kit_clean_qa.png"
+            log("%s: kit clean painted out %d mark(s), flagged %d" % (i, prov["kit_clean"].get("inpainted", 0),
+                len(prov["kit_clean"]["marks"]) - prov["kit_clean"].get("inpainted", 0)))
+            write_prov()
         credits_used = prov["consumed_credits"]
         files = prov["files"]
         done += 1
         log("%s: %d files, %d credits, rig %s%s" % (i, len(files), credits_used, prov["rig_status"],
                                                     (" (" + rig_err + ")") if rig_err else ""))
+    return 0
+
+
+def run_kit_clean(a, log=print):
+    """forge.py meshy kit-clean HERO_DIR: the hero's kit_clean step on a hero already generated (no credits)."""
+    import hashlib
+    from . import kit_clean as KC
+    pv_p = os.path.join(a.hero_dir, "provenance.json")
+    prov = json.load(open(pv_p, encoding="utf-8")) if os.path.isfile(pv_p) else {}
+    spec = json.load(open(a.prompt_file or os.path.join(PROMPTS, "hero_%s.json" % (prov.get("sport") or "hurling")), encoding="utf-8"))
+    rec = KC.clean_dir(a.hero_dir, spec["settings"]["kit_clean"], dry_run=a.dry_run)
+    for m in rec["marks"]:
+        log("mark on %s at %s, %d px, contrast %.0f" % (m["colour"], m["box"], m["area"], m["contrast"]))
+    log("%d mark(s)%s" % (len(rec["marks"]), " (dry run)" if a.dry_run else ""))
+    if a.dry_run or not prov:
+        return 0
+    prov["kit_clean"] = rec
+    for nm in list(prov.get("files", {})) + (["kit_clean_qa.png"] if rec["marks"] else []):
+        fp = os.path.join(a.hero_dir, nm)
+        if not os.path.isfile(fp):
+            prov.get("files", {}).pop(nm, None)
+        else:
+            with open(fp, "rb") as f:
+                prov.setdefault("files", {})[nm] = hashlib.sha256(f.read()).hexdigest()
+    with open(pv_p, "w", encoding="utf-8") as f:
+        json.dump(prov, f, indent=1)
     return 0
 
 
@@ -584,6 +621,10 @@ def main(argv=None, client=None):
     hp.add_argument("--dry-run", action="store_true")
     hp.add_argument("--max-credits", type=int)
     hp.add_argument("--force", action="store_true")
+    kc = sub.add_parser("kit-clean", help="paint marks out of a generated hero's kit textures (no credits, #830)")
+    kc.add_argument("hero_dir")
+    kc.add_argument("--prompt-file")
+    kc.add_argument("--dry-run", action="store_true")
     ig = sub.add_parser("ingest-pack", help="install an unpacked Meshy pack (hero, props, Gaelic textures, motions)")
     ig.add_argument("pack_dir", help="directory that contains MANIFEST.json")
     ig.add_argument("--root", help="Sprite Forge directory to write into (default: this install)")
@@ -638,6 +679,8 @@ def main(argv=None, client=None):
             return run_prop(a, client)
         if a.cmd == "hero":
             return run_hero(a, client)
+        if a.cmd == "kit-clean":
+            return run_kit_clean(a)
         if a.cmd == "ingest-pack":
             from .meshy_ingest import ingest_pack
             ingest_pack(a.pack_dir, root=a.root, wire=not a.no_wire, previews=a.previews)

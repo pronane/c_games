@@ -22,6 +22,16 @@
    "skeleton_template": "mixamo",
    "include_fingers": false,
    "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_teal": {
+    "hex": "#093341",
+    "inpaint": true
+   },
+   "cream_trim_and_shorts": {
+    "hex": "#ced0c8",
+    "inpaint": false
+   }
   }
  },
  "credits_estimate": {
