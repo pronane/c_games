@@ -105,7 +105,7 @@ class ToolsTab:
         self._q: "queue.Queue" = queue.Queue()
         self.v = {k: tk.StringVar() for k in
                   ("mesh", "skeleton", "aname", "smooth", "aglb",
-                   "msub", "mpack", "mprompts", "mmoves", "mmode", "mcredits", "msearch",
+                   "msub", "mpack", "mprompts", "mmoves", "mmode", "mcredits", "msearch", "msport", "midentity", "mplan",
                    "pchar", "pout", "pimages", "pmaxmb",
                    "simages", "sout", "sheight", "smaxw", "stitle")}
         self.b = {"mdry": tk.BooleanVar(), "mforce": tk.BooleanVar(), "pverify": tk.BooleanVar()}
