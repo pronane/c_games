@@ -1,0 +1,153 @@
+{
+ "role": "hero",
+ "sport": "hurling",
+ "identity": "v2",
+ "issue": "https://github.com/pronane/c_games/issues/830#issuecomment-7803666365",
+ "generator": "meshy text-to-3d + rigging (Sprite Forge forge.py meshy hero)",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "task_id": "01a28ea6-285c-7746-b49a-3d6ec4af88d5",
+ "preview_task_id": "01a28ea4-b6c8-723c-9545-aca67f4b9239",
+ "rig_task_id": "01a28ea7-1496-7313-88a2-3cc22f6ec1e9",
+ "rig_status": "needs_inspection",
+ "rig_notes": "Meshy humanoid auto-rig. Inspect weights and the hurley grip before game use.",
+ "prompt": "One full-body, original fictional adult Hurling player, age 25-35, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. Realistic close-cropped black hair, broad powerful build. Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Blank solid-colour Hurling jersey, blank shorts, plain socks and plain boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos or props. A single complete human with believable, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+ "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, realistic close-cropped black hair, dark brown skin tone, dark brown eyes. Completely blank training kit: the jersey front, back and sleeves are one solid deep-teal fabric with thin cream collar and cuff trim and nothing else; the shorts are solid blank cream fabric; socks solid deep teal with a cream band; boots plain matte black. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows.",
+ "issue_prompt": "One full-body, original fictional adult Hurling player, age 25\u201335, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. Premium realistic sports-game character, believable human anatomy, natural skin detail, realistic short dark-brown hair. Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Wearing a plain, unbranded deep-teal Hurling jersey with simple cream trim, plain cream shorts, matching socks and generic dark boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos, or background objects. Create a single complete human character with clean, coherent anatomy and no extra or fused limbs/fingers. Game-ready mesh with sensible topology and deformation-friendly loops at shoulders, elbows, hips and knees; separate usable material regions for skin, hair, eyes, jersey, shorts, socks and boots; clean non-overlapping UVs and realistic PBR base-colour, normal and roughness textures. Full figure in frame, plain neutral studio presentation.",
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_teal": {
+    "hex": "#093341",
+    "inpaint": true
+   },
+   "cream_trim_and_shorts": {
+    "hex": "#ced0c8",
+    "inpaint": false
+   }
+  }
+ },
+ "consumed_credits": 40,
+ "credits_estimate": 35,
+ "finished_at": 1797689639546,
+ "files": {
+  "anim_running.glb": "b3876eecc4c13c969f49451c9a8db133c25075fe3966ade839b9ae646dbb9550",
+  "anim_running_armature.glb": "b87f8105c787d1745143f7cf2a51aded2b320bb5c97d19b4ffa33f66a3b8d7c7",
+  "anim_walking.glb": "23e3a7d38e0895b2559585badb0ee801e30088152f0e257b623a9c090fa338e5",
+  "anim_walking_armature.glb": "986fd2132fbc6ce9eef1f8ddbaa191c7f95067191e284a2985b5940589f8a1a6",
+  "base_color.png": "2a41b5773dce2fbf63d061ac0c55f88d336f799737f40f3a69c4320ad20f87e8",
+  "kit_clean_qa.png": "c43f8014f6fc9f492cad04da23218b37d239f3ec2fb4a2d4cb24754fea2c8b9f",
+  "metallic.png": "d1977f0e614aed9041fc698eae21f45f3b70ddaa8d892fc79582792c2560484c",
+  "model.glb": "ab4bf0d6b5117f2704057ea7ce0dc8e002827ed72049f0b89b7ea6009684e83a",
+  "normal.png": "89d8cc4e8b57350c4b23bc8c5f5162202429372da3d1510744559bfc47c4fd8a",
+  "preview.png": "1db8d88a920b047855a40591e13005c9e55483ade4aa4dc7121289830b90f5c8",
+  "rigged.glb": "763b4979f2b4335ec6e2e96405a35eb2e5ba2d51d4e70b7a558e52331b4ca4de",
+  "roughness.png": "66815ef354b2217957135e63da51f2df58c702a345617b8af72aea2cd9f587ab"
+ },
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D, Rigging)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Text to 3D and auto-rigging on the owner's paid plan plan; the owner holds the rights and allows it in this project's repo and builds. AI-generated fictional athlete: not a scan, not photogrammetry, no real person's likeness.",
+  "meshy_plan": "paid plan"
+ },
+ "kit_clean": {
+  "tool": "sforge/kit_clean.py",
+  "colours": {
+   "jersey_teal": {
+    "hex": "#093341",
+    "inpaint": true
+   },
+   "cream_trim_and_shorts": {
+    "hex": "#ced0c8",
+    "inpaint": false
+   }
+  },
+  "marks": [
+   {
+    "colour": "jersey_teal",
+    "box": [
+     2094,
+     2531,
+     80,
+     249
+    ],
+    "area": 8822,
+    "contrast": 154.2,
+    "inpaint": true
+   },
+   {
+    "colour": "cream_trim_and_shorts",
+    "box": [
+     1546,
+     109,
+     72,
+     90
+    ],
+    "area": 421,
+    "contrast": 76.1,
+    "inpaint": false
+   }
+  ],
+  "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
+  "inpainted": 1,
+  "before_sha256": {
+   "base_color.png": "117fb6d971ed52f45d2bfea32cd2bfc77edcb47f7c8395f1138b2aac73737eba",
+   "normal.png": "56df1d852dafbf6958a4c28b8707533587f033335cc80101b4d30e75aa463b6a",
+   "roughness.png": "e1b500a6d18c79b9a7d0df6c4e2b069c49f1731ac231e295ad6211ac2b210a08",
+   "metallic.png": "fcaf716494e4ce2b726bafc7092a0f95ed524f5d496f81c11c98d85ed99b022c",
+   "anim_running.glb": "027f6251124b6ff86a161a9311a623424e8d9e064306aba97b200d840a6d511a",
+   "anim_running_armature.glb": "b87f8105c787d1745143f7cf2a51aded2b320bb5c97d19b4ffa33f66a3b8d7c7",
+   "anim_walking.glb": "8927d353e5ee8d90a11cfe4471f406c4853a03710f747f69c5033463ce2535e8",
+   "anim_walking_armature.glb": "986fd2132fbc6ce9eef1f8ddbaa191c7f95067191e284a2985b5940589f8a1a6",
+   "model.glb": "45e861eed363220090f82b985eed0e3ef8abe77280eae9a0a7f6c330c86c3085",
+   "rigged.glb": "c61f46479a54ab61fda9680ceff70bd7cf72be3329b137b312efd798cb416fef"
+  },
+  "after_sha256": {
+   "base_color.png": "2a41b5773dce2fbf63d061ac0c55f88d336f799737f40f3a69c4320ad20f87e8",
+   "normal.png": "89d8cc4e8b57350c4b23bc8c5f5162202429372da3d1510744559bfc47c4fd8a",
+   "roughness.png": "66815ef354b2217957135e63da51f2df58c702a345617b8af72aea2cd9f587ab",
+   "metallic.png": "d1977f0e614aed9041fc698eae21f45f3b70ddaa8d892fc79582792c2560484c",
+   "anim_running.glb": "b3876eecc4c13c969f49451c9a8db133c25075fe3966ade839b9ae646dbb9550",
+   "anim_running_armature.glb": "b87f8105c787d1745143f7cf2a51aded2b320bb5c97d19b4ffa33f66a3b8d7c7",
+   "anim_walking.glb": "23e3a7d38e0895b2559585badb0ee801e30088152f0e257b623a9c090fa338e5",
+   "anim_walking_armature.glb": "986fd2132fbc6ce9eef1f8ddbaa191c7f95067191e284a2985b5940589f8a1a6",
+   "model.glb": "ab4bf0d6b5117f2704057ea7ce0dc8e002827ed72049f0b89b7ea6009684e83a",
+   "rigged.glb": "763b4979f2b4335ec6e2e96405a35eb2e5ba2d51d4e70b7a558e52331b4ca4de"
+  },
+  "glb_images_cleaned": {
+   "anim_running.glb": 3,
+   "anim_running_armature.glb": 0,
+   "anim_walking.glb": 3,
+   "anim_walking_armature.glb": 0,
+   "model.glb": 3,
+   "rigged.glb": 3
+  },
+  "fbx_removed": {
+   "anim_running.fbx": "637cf7a90347200eafa9cb4c8d437b1ad21de3857ff45def0378f688ebe08f15",
+   "anim_walking.fbx": "21c0ec62f6e0f438d6ae3b84941a07ef4517b63f324e0f6fa0dde40d50565163",
+   "model.fbx": "4771743e1ae711b7fdd1f6366547e4f8d62e0344205ed7cc25883f23edf7b436",
+   "rigged.fbx": "8eebd9b95efcbcd3758e4e37a9ce7d22c7a62e7aa95d5ab700dfcc74d24104be"
+  }
+ }
+}
