@@ -149,18 +149,58 @@ jobs:
           for d in /ucrt64/bin/opengl32.dll /ucrt64/bin/libgallium*.dll /ucrt64/bin/libglapi*.dll /ucrt64/bin/libwinpthread-1.dll; do
             cp "$d" "$G/" 2>/dev/null || true
           done
+          RL=../TurboTumble64/deps/raylib-5.5/src
+          diag() {
+            {
+              echo "### ${{ matrix.game }} diagnostics ($1) rc=$2"
+              echo '```'
+              if [ -f "$G/$1.log" ]; then echo "--- INIT_TRACE:"; grep "INIT_TRACE\|PROBE" "$G/$1.log" | tr -d '\r' || true; echo "--- tail:"; tail -14 "$G/$1.log" | tr -d '\r'; fi
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
           P1=0; (cd "$G" && ./"$E" --ai-mode bogus > probe1.log 2>&1) || P1=$?
           echo "::notice::probe1 arg-parse rc=$P1 (want 2)"
+          # probe2: 1-frame bench
           P2=0; (cd "$G" && GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe2.log 2>&1) || P2=$?
-          M2=$(grep -c "BENCH_REPORT" "$G/probe2.log" 2>/dev/null || echo 0)
-          echo "::notice::probe2 one-frame rc=$P2 BENCH_REPORT_lines=$M2"
-          tail -6 "$G/probe2.log" | tr -d '\r' | while IFS= read -r l; do echo "::notice::p2|${l:0:200}"; done
+          echo "::notice::probe2 one-frame rc=$P2 bench_report=$(grep -c BENCH_REPORT "$G/probe2.log")"
+          diag probe2 $P2
+          # probe4: kit_home.png renamed away - if init then survives, the crash is in the kit texture path
+          mv "$G/assets/textures/kit_home.png" "$G/assets/textures/kit_home.png.hidden" 2>/dev/null || true
+          P4=0; (cd "$G" && GAA_INIT_TRACE=1 ./"$E" --bench 1 --bench-skip 3 --bench-report --cpu-skin > probe4.log 2>&1) || P4=$?
+          mv "$G/assets/textures/kit_home.png.hidden" "$G/assets/textures/kit_home.png" 2>/dev/null || true
+          echo "::notice::probe4 no-kit one-frame rc=$P4 bench_report=$(grep -c BENCH_REPORT "$G/probe4.log")"
+          diag probe4 $P4
+          # probe5: minimal raylib repro of the kit texture path (same build, same asset)
+          cat > "$G/probe_tex.c" <<'PEOF'
+          #include "raylib.h"
+          #include <stdio.h>
+          int main(void) {
+              SetTraceLogLevel(LOG_INFO);
+              InitWindow(64, 64, "probe");
+              Texture2D t = LoadTexture("assets/textures/kit_home.png");
+              GenTextureMipmaps(&t);
+              SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+              fprintf(stderr, "PROBE tex id=%d %dx%d\n", t.id, t.width, t.height);
+              Image img = LoadImage("assets/textures/kit_home.png");
+              ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+              Texture2D t2 = LoadTextureFromImage(img);
+              GenTextureMipmaps(&t2);
+              SetTextureFilter(t2, TEXTURE_FILTER_TRILINEAR);
+              UnloadImage(img);
+              fprintf(stderr, "PROBE done ok\n");
+              CloseWindow();
+              return 0;
+          }
+          PEOF
+          (cd "$G" && gcc -std=c99 -O2 probe_tex.c -o probe_tex.exe -I$RL $RL/libraylib.a -lopengl32 -lgdi32 -lwinmm -lm -static-libgcc 2> probe5_build.log) || echo "::notice::probe5 compile failed: $(tail -3 $G/probe5_build.log | tr -d '\r')"
+          P5=0; [ -f "$G/probe_tex.exe" ] && (cd "$G" && ./probe_tex.exe > probe5.log 2>&1) || P5=$?
+          echo "::notice::probe5 minimal raylib repro rc=$P5"
+          diag probe5 $P5
+          # real bench
           RC=0
           (cd "$G" && GAA_INIT_TRACE=1 ./"$E" $B > bench_run.log 2>&1) || RC=$?
-          MB=$(grep -c "BENCH_REPORT" "$G/bench_run.log" 2>/dev/null || echo 0)
-          echo "::notice::bench rc=$RC BENCH_REPORT_lines=$MB log_bytes=$(wc -c < "$G/bench_run.log")"
-          grep "INIT_TRACE" "$G/bench_run.log" | tail -8 | tr -d '\r' | while IFS= read -r l; do echo "::notice::${l:0:200}"; done
-          tail -6 "$G/bench_run.log" | tr -d '\r' | while IFS= read -r l; do echo "::error::t|${l:0:200}"; done
+          echo "::notice::bench rc=$RC bench_report=$(grep -c BENCH_REPORT "$G/bench_run.log")"
+          diag bench_run $RC
           if [ $RC -ne 0 ]; then exit $RC; fi
       - name: build_release.bat (build-only, pacman raylib)
         run: |
