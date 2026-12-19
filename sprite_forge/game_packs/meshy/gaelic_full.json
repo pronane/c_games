@@ -27,7 +27,8 @@
    "duration": 3.0,
    "loop": true,
    "library": "walk",
-   "prompt": "A Gaelic football player marks an opponent, facing straight ahead, knees bent, arms out low in front, shuffling a small step left then a small step right and back to the start, the same short shuffle repeated. The body never turns."
+   "prompt": "A Gaelic football player marks an opponent, facing straight ahead, knees bent, arms out low in front, shuffling a small step left then a small step right and back to the start, the same short shuffle repeated. The body never turns.",
+   "mode": "prime"
   },
   "idle_tired": {
    "category": "Locomotion",
@@ -304,7 +305,8 @@
    "duration": 2.5,
    "loop": false,
    "library": "save",
-   "prompt": "A Gaelic football player is a goalkeeper in the ready stance who dives full length to the left, both arms reaching out together to catch a shot in both hands at waist height, lands on the left side holding the ball and gets up."
+   "prompt": "A Gaelic football player is a goalkeeper in the ready stance who dives full length to the left, both arms reaching out together to catch a shot in both hands at waist height, lands on the left side holding the ball and gets up.",
+   "mode": "prime"
   },
   "goalkeeper_dive_right": {
    "category": "Goalkeeper",
