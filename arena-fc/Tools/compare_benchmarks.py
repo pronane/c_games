@@ -113,6 +113,10 @@ def main(argv=None):
     ap.add_argument("--base-gameplay-real", help="base run of Bench gameplay --profile real")
     ap.add_argument("--head-gameplay-real", help="this change's run of Bench gameplay --profile real")
     ap.add_argument("--targets", default=os.path.join(HERE, "benchmark_targets.json"))
+    ap.add_argument("--references", default=os.path.join(HERE, "reference_targets_efootball27.json"),
+                    help="#747 shape/flow reference bands (information only)")
+    ap.add_argument("--head-carrier", help="Bench carrier --out (the scripted human-carrier scenarios)")
+    ap.add_argument("--base-carrier", help="base run of Bench carrier")
     ap.add_argument("--summary")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
@@ -152,6 +156,30 @@ def main(argv=None):
         hr = load_all([a.head_gameplay_real])[0]
         br = load_all([a.base_gameplay_real])
         gameplay_table(lines, rows, fails, T["gameplay_real"], hr, br[0] if br else None, "real", "real-football pace")
+
+    # ---- #747 shape/flow reference bands (information only: never gates
+    # without the owner's OK - #760 A).  Our numbers printed next to the bands.
+    if os.path.isfile(a.references):
+        refs = json.load(open(a.references))
+        hc = load_all([a.head_carrier]) if a.head_carrier else []
+        hc = hc[0] if hc else {}
+        lines += ["", "### Shape and flow vs reference bands (#747, information only)", "",
+                  "| field | ours | reference band | status | basis |", "|---|---|---|---|---|"]
+        for section in ("shape", "flow", "scenario"):
+            for key, rec in (refs.get(section) or {}).items():
+                if key.startswith("_"):
+                    continue
+                ours = get(hm, key)
+                if ours is None and hc:
+                    ours = get(hc, key)
+                band = rec.get("band")
+                lines.append("| %s | %s | %s | %s | %s |" % (
+                    key, "n/a" if ours is None else "%.2f" % ours,
+                    "%g-%g" % (band[0], band[1]) if band else "pending",
+                    rec.get("status", "?"), rec.get("basis", "")))
+        lines.append("")
+        lines.append("_Bands marked pending wait for measurements from the owner's "
+                     "eFootball 27 / FC 25 clips (#760 D). Nothing here is a gate._")
 
     # ---- must rules (judged on the FC 25 run)
     lines += ["", "### Must rules", "", "| | rule | | base | this change | |", "|---|---|---|---|---|---|"]
