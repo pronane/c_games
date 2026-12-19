@@ -102,11 +102,12 @@ void UnloadTexture(Texture2D texture) { (void)texture; }
 Image LoadImage(const char *fileName) { Image im; (void)fileName; memset(&im, 0, sizeof im); return im; }
 void UnloadImage(Image image) { (void)image; }
 
-/* #827: auto-generated headless stubs for every raylib/rlgl symbol the
- * headless motion tools reference (main.c inlining exposes different subsets
- * per compiler). Only the headless test binary sees these; the real game
- * links real raylib. Generated from raylib.h + rlgl.h, skipping symbols the
- * recipe-flag rmodels.c already provides. */
+/* #827: auto-generated headless stubs for every raylib/rlgl symbol any
+ * translation unit of the headless motion tools references (gcc inlining
+ * keeps different subsets alive per version, including rmodels.c internals).
+ * Only the headless test binary sees these; the real game links real
+ * raylib. Generated from raylib.h + rlgl.h, skipping symbols the
+ * recipe-flag rmodels.c provides. */
 void BeginDrawing(void)
 {
 }
@@ -307,6 +308,12 @@ int GetFPS(void)
     return 0;
 }
 
+const char* GetFileNameWithoutExt(const char *filePath)
+{
+    (void)filePath;
+    return 0;
+}
+
 float GetFrameTime(void)
 {
     return 0;
@@ -458,6 +465,16 @@ Color* LoadImageColors(Image image)
     return 0;
 }
 
+Image LoadImageFromMemory(const char *fileType, const unsigned char *fileData, int dataSize)
+{
+    (void)fileType;
+    (void)fileData;
+    (void)dataSize;
+    Image r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
 Image LoadImageFromScreen(void)
 {
     Image r;
@@ -595,6 +612,11 @@ void UnloadRenderTexture(RenderTexture2D target)
     (void)target;
 }
 
+void UnloadShader(Shader shader)
+{
+    (void)shader;
+}
+
 void UpdateAudioStream(AudioStream stream, const void *data, int frameCount)
 {
     (void)stream;
@@ -621,6 +643,13 @@ void rlClearScreenBuffers(void)
 {
 }
 
+void rlColor3f(float x, float y, float z)
+{
+    (void)x;
+    (void)y;
+    (void)z;
+}
+
 void rlColor4ub(unsigned char r, unsigned char g, unsigned char b, unsigned char a)
 {
     (void)r;
@@ -641,7 +670,15 @@ void rlDisableFramebuffer(void)
 {
 }
 
+void rlDisableShader(void)
+{
+}
+
 void rlDisableTexture(void)
+{
+}
+
+void rlDisableTextureCubemap(void)
 {
 }
 
@@ -649,8 +686,53 @@ void rlDisableVertexArray(void)
 {
 }
 
+void rlDisableVertexAttribute(unsigned int index)
+{
+    (void)index;
+}
+
+void rlDisableVertexBuffer(void)
+{
+}
+
+void rlDisableVertexBufferElement(void)
+{
+}
+
+void rlDisableWireMode(void)
+{
+}
+
 void rlDrawRenderBatchActive(void)
 {
+}
+
+void rlDrawVertexArray(int offset, int count)
+{
+    (void)offset;
+    (void)count;
+}
+
+void rlDrawVertexArrayElements(int offset, int count, const void *buffer)
+{
+    (void)offset;
+    (void)count;
+    (void)buffer;
+}
+
+void rlDrawVertexArrayElementsInstanced(int offset, int count, const void *buffer, int instances)
+{
+    (void)offset;
+    (void)count;
+    (void)buffer;
+    (void)instances;
+}
+
+void rlDrawVertexArrayInstanced(int offset, int count, int instances)
+{
+    (void)offset;
+    (void)count;
+    (void)instances;
 }
 
 void rlEnableBackfaceCulling(void)
@@ -666,12 +748,21 @@ void rlEnableFramebuffer(unsigned int id)
     (void)id;
 }
 
+void rlEnablePointMode(void)
+{
+}
+
 void rlEnableShader(unsigned int id)
 {
     (void)id;
 }
 
 void rlEnableTexture(unsigned int id)
+{
+    (void)id;
+}
+
+void rlEnableTextureCubemap(unsigned int id)
 {
     (void)id;
 }
@@ -685,6 +776,20 @@ bool rlEnableVertexArray(unsigned int vaoId)
 void rlEnableVertexAttribute(unsigned int index)
 {
     (void)index;
+}
+
+void rlEnableVertexBuffer(unsigned int id)
+{
+    (void)id;
+}
+
+void rlEnableVertexBufferElement(unsigned int id)
+{
+    (void)id;
+}
+
+void rlEnableWireMode(void)
+{
 }
 
 void rlEnd(void)
@@ -706,6 +811,16 @@ bool rlFramebufferComplete(unsigned int id)
     return 0;
 }
 
+int rlGetFramebufferHeight(void)
+{
+    return 0;
+}
+
+int rlGetFramebufferWidth(void)
+{
+    return 0;
+}
+
 Matrix rlGetMatrixModelview(void)
 {
     Matrix r;
@@ -715,6 +830,29 @@ Matrix rlGetMatrixModelview(void)
 
 Matrix rlGetMatrixProjection(void)
 {
+    Matrix r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Matrix rlGetMatrixProjectionStereo(int eye)
+{
+    (void)eye;
+    Matrix r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Matrix rlGetMatrixTransform(void)
+{
+    Matrix r;
+    memset(&r, 0, sizeof r);
+    return r;
+}
+
+Matrix rlGetMatrixViewOffsetStereo(int eye)
+{
+    (void)eye;
     Matrix r;
     memset(&r, 0, sizeof r);
     return r;
@@ -731,6 +869,11 @@ int* rlGetShaderLocsDefault(void)
 }
 
 unsigned int rlGetTextureIdDefault(void)
+{
+    return 0;
+}
+
+bool rlIsStereoRenderEnabled(void)
 {
     return 0;
 }
@@ -758,12 +901,40 @@ unsigned int rlLoadTextureDepth(int width, int height, bool useRenderBuffer)
     return 0;
 }
 
+unsigned int rlLoadVertexArray(void)
+{
+    return 0;
+}
+
 unsigned int rlLoadVertexBuffer(const void *buffer, int size, bool dynamic)
 {
     (void)buffer;
     (void)size;
     (void)dynamic;
     return 0;
+}
+
+unsigned int rlLoadVertexBufferElement(const void *buffer, int size, bool dynamic)
+{
+    (void)buffer;
+    (void)size;
+    (void)dynamic;
+    return 0;
+}
+
+void rlNormal3f(float x, float y, float z)
+{
+    (void)x;
+    (void)y;
+    (void)z;
+}
+
+void rlPopMatrix(void)
+{
+}
+
+void rlPushMatrix(void)
+{
 }
 
 unsigned char* rlReadScreenPixels(int width, int height)
@@ -773,10 +944,40 @@ unsigned char* rlReadScreenPixels(int width, int height)
     return 0;
 }
 
+void rlRotatef(float angle, float x, float y, float z)
+{
+    (void)angle;
+    (void)x;
+    (void)y;
+    (void)z;
+}
+
+void rlScalef(float x, float y, float z)
+{
+    (void)x;
+    (void)y;
+    (void)z;
+}
+
 void rlSetClipPlanes(double nearPlane, double farPlane)
 {
     (void)nearPlane;
     (void)farPlane;
+}
+
+void rlSetMatrixModelview(Matrix view)
+{
+    (void)view;
+}
+
+void rlSetMatrixProjection(Matrix proj)
+{
+    (void)proj;
+}
+
+void rlSetTexture(unsigned int id)
+{
+    (void)id;
 }
 
 void rlSetUniform(int locIndex, const void *value, int uniformType, int count)
@@ -794,6 +995,12 @@ void rlSetUniformMatrices(int locIndex, const Matrix *mat, int count)
     (void)count;
 }
 
+void rlSetUniformMatrix(int locIndex, Matrix mat)
+{
+    (void)locIndex;
+    (void)mat;
+}
+
 void rlSetVertexAttribute(unsigned int index, int compSize, int type, bool normalized, int stride, int offset)
 {
     (void)index;
@@ -804,6 +1011,33 @@ void rlSetVertexAttribute(unsigned int index, int compSize, int type, bool norma
     (void)offset;
 }
 
+void rlSetVertexAttributeDefault(int locIndex, const void *value, int attribType, int count)
+{
+    (void)locIndex;
+    (void)value;
+    (void)attribType;
+    (void)count;
+}
+
+void rlSetVertexAttributeDivisor(unsigned int index, int divisor)
+{
+    (void)index;
+    (void)divisor;
+}
+
+void rlTexCoord2f(float x, float y)
+{
+    (void)x;
+    (void)y;
+}
+
+void rlTranslatef(float x, float y, float z)
+{
+    (void)x;
+    (void)y;
+    (void)z;
+}
+
 void rlUnloadFramebuffer(unsigned int id)
 {
     (void)id;
@@ -812,6 +1046,16 @@ void rlUnloadFramebuffer(unsigned int id)
 void rlUnloadTexture(unsigned int id)
 {
     (void)id;
+}
+
+void rlUnloadVertexArray(unsigned int vaoId)
+{
+    (void)vaoId;
+}
+
+void rlUnloadVertexBuffer(unsigned int vboId)
+{
+    (void)vboId;
 }
 
 void rlUpdateVertexBuffer(unsigned int bufferId, const void *data, int dataSize, int offset)
@@ -827,4 +1071,12 @@ void rlVertex3f(float x, float y, float z)
     (void)x;
     (void)y;
     (void)z;
+}
+
+void rlViewport(int x, int y, int width, int height)
+{
+    (void)x;
+    (void)y;
+    (void)width;
+    (void)height;
 }
