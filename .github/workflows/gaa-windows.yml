@@ -46,6 +46,7 @@ jobs:
             mingw-w64-ucrt-x86_64-python-pillow
             mingw-w64-ucrt-x86_64-raylib
             mingw-w64-ucrt-x86_64-glfw
+            mingw-w64-ucrt-x86_64-mesa
       - name: python3 shim (the make recipes call python3)
         run: |
           command -v python3 || { P="$(command -v python)"; cp "$P" "$(dirname "$P")/python3.exe"; }
@@ -64,7 +65,13 @@ jobs:
           TAG=$(git ls-remote --tags --refs https://github.com/raysan5/raylib | sed 's#.*refs/tags/##' | grep -E '^v?6\.' | sort -V | tail -1)
           echo "raylib 6.x tag: ${TAG:-NONE FOUND}"
           test -n "$TAG"
-          git clone --depth 1 --branch "$TAG" https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6"
+          for i in 1 2 3; do
+            git clone --depth 1 --branch "$TAG" https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
+            echo "clone attempt $i failed; retrying"
+            rm -rf "$RUNNER_TEMP/raylib6"
+            sleep 5
+          done
+          test -d "$RUNNER_TEMP/raylib6/src"
           make -C "$RUNNER_TEMP/raylib6/src" PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
       - name: Raylib header version for this row
         run: |

@@ -24,7 +24,15 @@ from inspect_shorts_motion import sample, trs, mul
 tool, model = map(lambda x: Path(x).resolve(), sys.argv[1:])
 # Compare model-space 3x4 transform elements; quaternion signs are equivalent.
 EPSILON = 5e-4
-with tempfile.TemporaryDirectory(prefix='ame-pose-parity-') as td:
+class _TmpDir(tempfile.TemporaryDirectory):
+    """#827: Windows keeps loaded DLLs locked; never fail the test on teardown."""
+    def cleanup(self):
+        try:
+            super().cleanup()
+        except PermissionError:
+            pass
+
+with _TmpDir(prefix='ame-pose-parity-') as td:
     td = Path(td)
     subprocess.run([str(tool), '--export-contract-pose', str(model), str(td/'pose.json')], check=True)
     c_pose = json.loads((td/'pose.json').read_text(encoding="utf-8"))
