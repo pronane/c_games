@@ -174,6 +174,10 @@ static void reset_positions(GameState *game)
             member->action_released = 1;
             member->tackle_cooldown = 0.0f;
             member->stamina = 1.0f;
+            tactical_observation_reset(&member->tactical_observation, game->tactical_tick,
+                                       member->x, member->z);
+            tactical_observation_set_enabled(&member->tactical_observation,
+                                             game->tactical_observations_enabled);
         }
     }
 }
@@ -295,9 +299,20 @@ void game_init(GameState *game)
     game->referee.signal_dir = 1.0f;
     game->on_release = NULL;
     game->user = NULL;
+    game->tactical_observations_enabled = 1;
     reset_positions(game);
     reset_ball(game, 0, game->selected_player);
     sync_selected_player(game);
+}
+
+void game_set_tactical_observations_enabled(GameState *game, int enabled)
+{
+    int team, player;
+    game->tactical_observations_enabled = enabled;
+    for (team = 0; team < 2; ++team)
+        for (player = 0; player < GAME_TEAM_SIZE; ++player)
+            tactical_observation_set_enabled(&game->players[team][player].tactical_observation,
+                                             enabled);
 }
 
 void game_set_tactical_shape(GameState *game, int team, int shape)
@@ -722,6 +737,8 @@ static void clear_radius(GameState *game, int kicker_team, int kicker,
             if (gaa_clearance_push(profile, cx, cz, member->x, member->z, radius, &nx, &nz)) {
                 member->x = nx;
                 member->z = nz;
+                tactical_observe_physics(&member->tactical_observation,
+                                         TACTICAL_PHYSICS_RESTART_PLACEMENT);
             }
         }
     }
@@ -743,10 +760,15 @@ static void enforce_penalty_positions(GameState *game)
             if (team != kicker_team && player == 0) {
                 gaa_penalty_keeper_pose(profile, kicker_team, gx, 0, member->x, 0,
                                         &member->x, &member->z, &member->facing_x, &member->facing_z);
+                tactical_observe_physics(&member->tactical_observation,
+                                         TACTICAL_PHYSICS_RESTART_PLACEMENT);
                 continue;
             }
-            if (fabsf(member->x - gx) < profile->penalty_hold_depth)
+            if (fabsf(member->x - gx) < profile->penalty_hold_depth) {
                 member->x = gaa_penalty_hold_line_x(kicker_team, gx, profile->penalty_hold_depth);
+                tactical_observe_physics(&member->tactical_observation,
+                                         TACTICAL_PHYSICS_RESTART_PLACEMENT);
+            }
         }
     }
 }
@@ -767,6 +789,8 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     member->facing_x = team == 0 ? 1.0f : -1.0f;
     member->facing_z = 0.0f;
     member->movement = 0.0f;
+    tactical_observe_physics(&member->tactical_observation,
+                             TACTICAL_PHYSICS_RESTART_PLACEMENT);
     game->ball_team = team;
     game->ball_player = kicker;
     game->ball.x = x;
@@ -1426,17 +1450,30 @@ static int restart_kick_action(const GameState *game)
     return GAME_ACT_FREE_KICK;
 }
 
-static void cpu_release_toward_team(GameState *game, int team, int player_index,
-                                    float target_x, float target_z, float speed,
-                                    float lift, GameEvent event)
+static void cpu_release_toward_team_player(GameState *game, int team, int player_index,
+                                           float target_x, float target_z, float speed,
+                                           float lift, GameEvent event, int target_player)
 {
     GamePlayer *player = &game->players[team][player_index];
     int action = event == GAME_EVENT_HANDPASSED ? GAME_ACT_HANDPASS :
                  restart_kick_action(game);
+    /* The caller records the authoritative decision: open-play callers already
+     * record shoot/handpass/kickpass, while cpu_kick_in records the restart. */
+    tactical_observe_target(&player->tactical_observation, game->tactical_tick,
+                            target_x, target_z,
+                            target_player >= 0 ? team : -1, target_player);
     queue_release(game, team, player_index, target_x - player->x,
                   target_z - player->z, speed, lift, 0.0f, event, action);
     if (team == 1) game->cpu_possession_time = 0.0f;
     if (team >= 0 && team <= 1) game->team_possession_time[team] = 0.0f;
+}
+
+static void cpu_release_toward_team(GameState *game, int team, int player_index,
+                                    float target_x, float target_z, float speed,
+                                    float lift, GameEvent event)
+{
+    cpu_release_toward_team_player(game, team, player_index, target_x, target_z,
+                                   speed, lift, event, -1);
 }
 
 /* Smart puck-out zone selector: evaluates short corner-back space, left/right
@@ -1495,6 +1532,11 @@ static void cpu_kick_in(GameState *game, int team)
     float gx = goal_x_of(team);
     if (kicker < 0 || kicker >= GAME_TEAM_SIZE) return;
     k = &game->players[team][kicker];
+    tactical_observe_decision(&k->tactical_observation, game->tactical_tick,
+                              game->restart_type == GAME_RESTART_KICKOUT ?
+                              "puckout" : "restart_disposal",
+                              "authoritative CPU restart release decision",
+                              TACTICAL_OWNER_RESTART);
     if (game->restart_type == GAME_RESTART_PENALTY) {
         float sgn = frand01(game) < 0.5f ? -1.0f : 1.0f;
         float z = GAME_PITCH_WIDTH * 0.5f +
@@ -1553,8 +1595,8 @@ static void cpu_kick_in(GameState *game, int team)
         GamePlayer *r = &game->players[team][receiver];
         float d = sqrtf(distance_squared(k->x, k->z, r->x, r->z));
         float speed = 14.0f + d * 0.35f;
-        cpu_release_toward_team(game, team, kicker, r->x, r->z, speed,
-                                lift_for(d, speed, 1.0f, 1.8f), GAME_EVENT_KICKED);
+        cpu_release_toward_team_player(game, team, kicker, r->x, r->z, speed,
+                                       lift_for(d, speed, 1.0f, 1.8f), GAME_EVENT_KICKED, receiver);
     } else {
         float dir = team == 1 ? -50.0f : 50.0f;
         cpu_release_toward_team(game, team, kicker, k->x + dir, k->z, 24.0f, 9.0f,
@@ -1606,6 +1648,21 @@ static void update_formation(GameState *game, float delta_time, const int *chase
  * no rule is touched; players moved here skip the formation drift. */
 static int ai_handled[2][GAME_TEAM_SIZE];
 
+static int formation_player_available(const GameState *game, int team, int player,
+                                      const int *chasers)
+{
+    const GamePlayer *m = &game->players[team][player];
+    if (m->off || ai_handled[team][player]) return 0;
+    if (team == 0 && game->human_team[0] && player == game->selected_player) return 0;
+    if (team == 1 && game->human_team[1] && player == game->team_selected[1]) return 0;
+    if (player == chasers[team]) return 0;
+    if (game->ball_team == team && game->ball_player == player) return 0;
+    if (game->pickup_team == team && game->pickup_player == player) return 0;
+    if (!game->tactical_ai && team == 1 && game->ball_team == 1 &&
+        (player == 7 || player == 8 || player == 12)) return 0;
+    return !player_busy(m);
+}
+
 static int ai_free(const GameState *game, int team, int player, const int *chasers)
 {
     const GamePlayer *m = &game->players[team][player];
@@ -1622,13 +1679,15 @@ static int ai_free(const GameState *game, int team, int player, const int *chase
     return 1;
 }
 
-static void ai_move_to(GamePlayer *m, int team, int player, float tx, float tz, float delta_time)
+static void ai_move_to(GameState *game, GamePlayer *m, int team, int player, float tx, float tz, float delta_time)
 {
     float dx, dz, d, step;
     if (player >= 1 && player <= 3) tx = team == 0 ? fminf(tx, 66.0f) : fmaxf(tx, 74.0f);
     if (player >= 12) tx = team == 0 ? fmaxf(tx, 74.0f) : fminf(tx, 66.0f);
     tx = clampf(tx, 1.0f, GAME_PITCH_LENGTH - 1.0f);
     tz = clampf(tz, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+    tactical_observe_target(&m->tactical_observation, game->tactical_tick,
+                            tx, tz, -1, -1);
     dx = tx - m->x; dz = tz - m->z;
     d = sqrtf(dx * dx + dz * dz);
     if (d < 0.8f) { m->movement *= 0.5f; return; }
@@ -1639,8 +1698,18 @@ static void ai_move_to(GamePlayer *m, int team, int player, float tx, float tz, 
     m->movement = clampf(step / (AI_SPEED * delta_time), 0.0f, 1.0f);
 }
 
-/* During a kick-out, teammates show short / long / wing and the other side holds a press line. */
-static void shape_kickout(GameState *game, float delta_time)
+static void hurling_observe_decision(GameState *game, GamePlayer *player,
+                                     const char *intent, const char *reason,
+                                     unsigned int owner)
+{
+    tactical_observe_decision(&player->tactical_observation, game->tactical_tick,
+                              intent, reason, owner);
+}
+
+/* During a kick-out, teammates show short / long / wing and the other side holds a press line.
+ * This planner runs before formation and marks its players handled, so each
+ * player has one movement author rather than a formation hold plus a puck-out role. */
+static void shape_kickout(GameState *game, float delta_time, const int *chasers)
 {
     int kicking, i, plan;
     float tx, tz, depth, dir, line;
@@ -1673,7 +1742,14 @@ static void shape_kickout(GameState *game, float delta_time)
         if (idx == game->ball_player || game->players[kicking][idx].off) continue;
         if (kicking == 0 && game->human_team[0] && idx == game->selected_player) continue;
         if (kicking == 1 && game->human_team[1] && idx == game->team_selected[1]) continue;
-        ai_move_to(&game->players[kicking][idx], kicking, idx, ox, oz, delta_time);
+        /* Match the movement initialization formation would have performed;
+         * players formation would have skipped keep their previous movement. */
+        if (formation_player_available(game, kicking, idx, chasers))
+            game->players[kicking][idx].movement = 0.0f;
+        ai_move_to(game, &game->players[kicking][idx], kicking, idx, ox, oz, delta_time);
+        hurling_observe_decision(game, &game->players[kicking][idx], "puckout_receiver",
+                                 "show for puck-out plan", TACTICAL_OWNER_RESTART);
+        ai_handled[kicking][idx] = 1;
     }
     dir = kicking == 0 ? 1.0f : -1.0f;
     depth = game->press_height == 2 ? 43.0f : game->press_height == 0 ? 70.0f : 54.0f;
@@ -1687,13 +1763,20 @@ static void shape_kickout(GameState *game, float delta_time)
         if (m->off) continue;
         if ((1 - kicking) == 0 && game->human_team[0] && i == game->selected_player) continue;
         if ((1 - kicking) == 1 && game->human_team[1] && i == game->team_selected[1]) continue;
+        if (formation_player_available(game, 1 - kicking, i, chasers))
+            m->movement = 0.0f;
         if (fabsf(m->x - line) > 3.5f) {
             float fz;
             gaa_team_formation(1 - kicking, i, NULL, &fz);
-            ai_move_to(m, 1 - kicking, i, line, fz, delta_time);
+            ai_move_to(game, m, 1 - kicking, i, line, fz, delta_time);
         } else {
+            tactical_observe_target(&m->tactical_observation, game->tactical_tick,
+                                    m->x, m->z, -1, -1);
             m->movement *= 0.4f;
         }
+        hurling_observe_decision(game, m, "puckout_press", "hold puck-out press line",
+                                 TACTICAL_OWNER_RESTART);
+        ai_handled[1 - kicking][i] = 1;
     }
 }
 
@@ -1741,12 +1824,23 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                     float u = intents[AI_INTENT_SHORT].utility;
                     if (intents[AI_INTENT_OUTLET].utility > u || intents[AI_INTENT_LEAD].utility > u) close = 0;
                 }
-                if (close) ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
-                else       ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+                if (close) {
+                    ai_move_to(game, &game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+                    hurling_observe_decision(game, &game->players[att][best], "support_close",
+                                             "scorer-ranked close support", TACTICAL_OWNER_SUPPORT);
+                } else {
+                    ai_move_to(game, &game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+                    hurling_observe_decision(game, &game->players[att][best], "support_deep",
+                                             "scorer-ranked deep support", TACTICAL_OWNER_SUPPORT);
+                }
             } else if (k == 0) {
-                ai_move_to(&game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+                ai_move_to(game, &game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
+                hurling_observe_decision(game, &game->players[att][best], "support_close",
+                                         "close support lane", TACTICAL_OWNER_SUPPORT);
             } else {
-                ai_move_to(&game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+                ai_move_to(game, &game->players[att][best], att, best, c->x + dir * 15.0f, c->z + side * 12.0f, delta_time);
+                hurling_observe_decision(game, &game->players[att][best], "support_deep",
+                                         "deep support lane", TACTICAL_OWNER_SUPPORT);
             }
         }
     }
@@ -1777,7 +1871,11 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                 const GamePlayer *a = &game->players[att][best];
                 float mx, mz;
                 gaa_goalside_point(a->x, a->z, goal, GAME_PITCH_WIDTH * 0.5f, 1.8f, &mx, &mz);
-                ai_move_to(&game->players[team][player], team, player, mx, mz, delta_time);
+                ai_move_to(game, &game->players[team][player], team, player, mx, mz, delta_time);
+                tactical_observe_target(&game->players[team][player].tactical_observation,
+                                        game->tactical_tick, mx, mz, att, best);
+                hurling_observe_decision(game, &game->players[team][player], "mark_goalside",
+                                         "mark attacker goal-side", TACTICAL_OWNER_MARKING);
             }
         }
     }
@@ -1988,14 +2086,31 @@ static int attempt_air_or_ground_strike(GameState *game, int team, int player_id
     return 1;
 }
 
-static void update_cpu_players(GameState *game, float delta_time)
+static int update_cpu_players_impl(GameState *game, float delta_time)
 {
     int team;
     int player;
     int chasers[2] = { -1, -1 };
-    if (game->shootout_active) return;
+    if (game->shootout_active) return 2;
     if (game->restart_type == GAME_RESTART_THROW_IN && game->ball_team < 0) {
         /* 1v1 throw-in: only the two midfielders contest; everyone else holds */
+        for (team = 0; team < 2; ++team) {
+            int player;
+            for (player = 0; player < GAME_TEAM_SIZE; ++player) {
+                GamePlayer *m = &game->players[team][player];
+                if (m->off) continue;
+                if (player == 7) {
+                    tactical_observe_target(&m->tactical_observation, game->tactical_tick,
+                                            game->ball.x, game->ball.z, -1, -1);
+                    hurling_observe_decision(game, m, "contest_loose", "contest throw-in",
+                                             TACTICAL_OWNER_CHASER);
+                } else {
+                    tactical_observe_hold_owner(&m->tactical_observation, game->tactical_tick,
+                                                "throw_in_hold", "hold throw-in shape",
+                                                TACTICAL_OWNER_RESTART);
+                }
+            }
+        }
         {
             /* One roll shared by both midfielders, so the break mirrors. */
             float roll = frand01(game);
@@ -2007,7 +2122,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                     m->jump_time = 0.7f;
             }
         }
-        return;
+        return 3;
     }
     float target_x = game->ball.x;
     float target_z = game->ball.z;
@@ -2038,10 +2153,27 @@ static void update_cpu_players(GameState *game, float delta_time)
             if (team == 0 && game->human_team[0] && player == game->selected_player) continue;
             if (team == 1 && game->human_team[1] && player == game->team_selected[1]) continue;
             member->movement *= 0.2f;
-            if (player_busy(member) || game->restart_pending) continue;
+            if (player_busy(member)) {
+                int is_carrier = game->ball_team == team && game->ball_player == player;
+                /* A release earlier in this tick is already the authoritative
+                 * decision; do not replace it with a second generic hold. */
+                if (member->tactical_observation.decision_count == 0)
+                    tactical_observe_hold_owner(&member->tactical_observation, game->tactical_tick,
+                                                is_carrier ? "carrier_action_hold" : "action_hold",
+                                                is_carrier ? "carrier action in progress" :
+                                                             "authoritative action in progress",
+                                                is_carrier ? TACTICAL_OWNER_CARRIER : TACTICAL_OWNER_OTHER_AI);
+                continue;
+            }
+            /* Restart shape/planner functions below record the actual movement
+             * decision. This candidate-selection skip is not another decision. */
+            if (game->restart_pending) continue;
             if (game->pickup_team == team &&
                 game->pickup_player == player) {
                 member->movement = 0.0f;
+                tactical_observe_hold_owner(&member->tactical_observation, game->tactical_tick,
+                                            "pickup_hold", "authoritative pickup in progress",
+                                            TACTICAL_OWNER_OTHER_AI);
                 continue;
             }
             if (player != 0 && member->jump_time <= 0.0f && game->ball_team < 0 && game->ball.in_flight &&
@@ -2067,7 +2199,17 @@ static void update_cpu_players(GameState *game, float delta_time)
             }
         }
 
-        if (closest >= 0) chasers[team] = closest;
+        if (closest >= 0) {
+            GamePlayer *chaser = &game->players[team][closest];
+            chasers[team] = closest;
+            tactical_observe_target(&chaser->tactical_observation, game->tactical_tick,
+                                    chase_x, chase_z,
+                                    game->ball_team >= 0 ? game->ball_team : -1,
+                                    game->ball_team >= 0 ? game->ball_player : -1);
+            hurling_observe_decision(game, chaser,
+                                     game->ball_team >= 0 ? "press_carrier" : "contest_loose",
+                                     "authoritative chaser selection", TACTICAL_OWNER_CHASER);
+        }
         if (closest >= 0 && closest_distance > 1.2f * 1.2f) {
             GamePlayer *chaser = &game->players[team][closest];
             float dx = chase_x - chaser->x;
@@ -2116,6 +2258,10 @@ static void update_cpu_players(GameState *game, float delta_time)
                         else game->cpu_tackle_plan = 0;
                     }
                 }
+                tactical_observe_target(&chaser->tactical_observation, game->tactical_tick,
+                                        chaser->x + dx, chaser->z + dz,
+                                        game->ball_team >= 0 ? game->ball_team : -1,
+                                        game->ball_team >= 0 ? game->ball_player : -1);
                 if (length <= 0.001f) continue;
                 step = cap * delta_time;
                 if (game->ball_team >= 0 && step > length - 1.0f) step = length - 1.0f;
@@ -2185,7 +2331,7 @@ static void update_cpu_players(GameState *game, float delta_time)
             (carrier->action == GAME_ACT_KICK || carrier->action == GAME_ACT_FREE_KICK ||
              carrier->action == GAME_ACT_GROUND_KICK) &&
             !carrier->action_released && frand01(game) < 0.35f) {
-            if (attempt_hook_or_block(game, def, nearest_def)) return;
+            if (attempt_hook_or_block(game, def, nearest_def)) return 1;
         }
         if (nearest_distance <= CPU_TACKLE_RANGE * CPU_TACKLE_RANGE) {
             *t_time += delta_time;
@@ -2220,7 +2366,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                     if (call != GAME_TACKLE_OK && *t_plan == 2) {
                         /* still getting in front: no swing this time */
                     } else if (who->tackle_cooldown > 0.0f) {
-                        return;
+                        return 1;
                     } else {
                         begin_action(who, GAME_ACT_TACKLE);
                         who->tackle_cooldown = 1.15f;
@@ -2229,7 +2375,7 @@ static void update_cpu_players(GameState *game, float delta_time)
                                         carrier->x, carrier->z,
                                         call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
                                                                   : GAME_EVENT_TACKLE_SHOULDER);
-                            return;
+                            return 1;
                         }
                         roll = frand01(game);
                         miss_at = heavy ? 0.40f : 0.62f;
@@ -2239,9 +2385,9 @@ static void update_cpu_players(GameState *game, float delta_time)
                                 begin_action(&game->players[def][tackler], GAME_ACT_TRIP);
                             commit_foul(game, def, tackler, game->ball_player, foul, carrier->x, carrier->z,
                                         GAME_EVENT_FOUL_TACKLE);
-                            return;
+                            return 1;
                         }
-                        if (roll > miss_at) return;    /* tackle missed */
+                        if (roll > miss_at) return 1;    /* tackle missed */
                         swung = 1;
                     }
                     if (swung) {
@@ -2301,12 +2447,40 @@ static void update_cpu_players(GameState *game, float delta_time)
             member->z = clampf(member->z + member->facing_z * step,
                                1.0f, GAME_PITCH_WIDTH - 1.0f);
             member->movement = clampf(step / (AI_JOG_SPEED * delta_time), 0.0f, 1.0f);
+            tactical_observe_target(&member->tactical_observation, game->tactical_tick,
+                                    target_x, target_z, -1, -1);
+            hurling_observe_decision(game, member,
+                                     support < 2 ? "support_close" : "support_deep",
+                                     "legacy CPU support lane", TACTICAL_OWNER_SUPPORT);
         }
     }
     memset(ai_handled, 0, sizeof ai_handled);
     if (game->ai_support && !game->restart_pending) update_support_and_marking(game, delta_time, chasers);
+    shape_kickout(game, delta_time, chasers);
     update_formation(game, delta_time, chasers);
-    shape_kickout(game, delta_time);
+    return 0;
+}
+
+static void update_cpu_players(GameState *game, float delta_time)
+{
+    int team, player;
+    int early = update_cpu_players_impl(game, delta_time);
+    /* Only status 1 returns after the candidate loop's actual movement *= 0.2.
+     * Shootout returns before that loop; throw-in records its own planners.
+     * Never invent a hold for those paths or relabel a human-skipped candidate. */
+    if (early != 1) return;
+    for (team = 0; team < 2; ++team) {
+        for (player = 0; player < GAME_TEAM_SIZE; ++player) {
+            GamePlayer *member = &game->players[team][player];
+            if (member->off || member->tactical_observation.decision_count != 0) continue;
+            if ((team == 0 && game->human_team[0] && player == game->selected_player) ||
+                (team == 1 && game->human_team[1] && player == game->team_selected[team])) continue;
+            tactical_observe_hold_owner(&member->tactical_observation, game->tactical_tick,
+                                        "candidate_decay",
+                                        "candidate selection decayed movement before CPU planner early return",
+                                        TACTICAL_OWNER_OTHER_AI);
+        }
+    }
 }
 
 /* Everyone not chasing/supporting drifts to a ball-relative formation spot.
@@ -2327,15 +2501,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
             float hx = fx;
             float hz = fz;
             float tx, tz, dx, dz, d, step;
-            if (team == 0 && game->human_team[0] && player == game->selected_player) continue;
-            if (team == 1 && game->human_team[1] && player == game->team_selected[1]) continue;
-            if (ai_handled[team][player]) continue;
-            if (player == chasers[team]) continue;
-            if (game->ball_team == team && game->ball_player == player) continue;
-            if (game->pickup_team == team && game->pickup_player == player) continue;
-            if (!game->tactical_ai && team == 1 && game->ball_team == 1 &&
-                (player == 7 || player == 8 || player == 12)) continue;
-            if (player_busy(m)) continue;
+            if (!formation_player_available(game, team, player, chasers)) continue;
             tx = hx + (game->ball.x - GAME_PITCH_LENGTH * 0.5f) * 0.45f +
                  (possession == team ? 9.0f : -5.0f) * dir;
             tz = hz + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.3f;
@@ -2377,8 +2543,15 @@ static void update_formation(GameState *game, float delta_time, const int *chase
             tz = clampf(tz, 1.0f, GAME_PITCH_WIDTH - 1.0f);
             if (game->restart_pending) {      /* hold position during a restart */
                 m->movement = 0.0f;
+                hurling_observe_decision(game, m, "hold_restart", "hold shape for restart",
+                                         TACTICAL_OWNER_RESTART);
+                tactical_observe_hold(&m->tactical_observation, game->tactical_tick,
+                                      "hold_restart", "hold shape for restart");
                 continue;
             }
+            tactical_observe_target(&m->tactical_observation, game->tactical_tick, tx, tz, -1, -1);
+            hurling_observe_decision(game, m, "formation", "hold team formation",
+                                     TACTICAL_OWNER_FORMATION);
             dx = tx - m->x; dz = tz - m->z;
             d = sqrtf(dx * dx + dz * dz);
             if (d < 1.0f) { m->movement = 0.0f; continue; }
@@ -2436,7 +2609,20 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
     float shot_range = game->tactical_ai ? 64.0f : 36.0f;
     float shot_off_max = game->tactical_ai ? 24.0f : 20.0f;
 
-    if (player_busy(carrier) || game->restart_pending) return;
+    if (player_busy(carrier)) {
+        /* update_cpu_players already recorded this tick's single carrier owner. */
+        return;
+    }
+    if (game->restart_pending) {
+        /* This exact branch holds the carrier; do not replace an earlier
+         * restart release or kickout-shape decision with a second owner. */
+        if (carrier->tactical_observation.decision_count == 0)
+            tactical_observe_hold_owner(&carrier->tactical_observation, game->tactical_tick,
+                                        "restart_carrier_hold",
+                                        "restart pending; CPU carrier planner holds position",
+                                        TACTICAL_OWNER_RESTART);
+        return;
+    }
 
     if (t > 0.3f && goal_distance <= shot_range && goal_offset <= shot_off_max &&
         (!game->tactical_ai || goal_distance <= 48.0f || pressure > 3.2f || t > 0.75f)) {
@@ -2455,6 +2641,8 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             }
         }
         lift = lift_for(goal_distance, speed, 1.0f, go_for_goal ? 1.35f : 4.4f);
+        hurling_observe_decision(game, carrier, "shoot", "CPU strike toward goal",
+                                 TACTICAL_OWNER_CARRIER);
         cpu_release_toward_team(game, team, game->ball_player, target_goal_x, target_z,
                                 speed, lift, GAME_EVENT_KICKED);
         return;
@@ -2495,9 +2683,11 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         distance = sqrtf(distance_squared(carrier->x, carrier->z, lead_x, lead_z));
         hand = distance <= 13.0f;
         speed = hand ? 8.0f + distance * 0.6f : 15.5f + distance * 0.3f;
-        cpu_release_toward_team(game, team, game->ball_player, lead_x, lead_z, speed,
-                                lift_for(distance, speed, 1.1f, hand ? 1.3f : 2.1f),
-                                hand ? GAME_EVENT_HANDPASSED : GAME_EVENT_KICKED);
+        hurling_observe_decision(game, carrier, hand ? "handpass" : "kickpass",
+                                 "CPU disposal to selected receiver", TACTICAL_OWNER_CARRIER);
+        cpu_release_toward_team_player(game, team, game->ball_player, lead_x, lead_z, speed,
+                                       lift_for(distance, speed, 1.1f, hand ? 1.3f : 2.1f),
+                                       hand ? GAME_EVENT_HANDPASSED : GAME_EVENT_KICKED, receiver);
         return;
     }
 
@@ -2510,20 +2700,31 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         if (length > 0.001f) {
             float step = CPU_CARRY_SPEED * delta_time;
             if (step > length) step = length;
+            float raw_x, raw_z;
             carrier->facing_x = dx / length;
             carrier->facing_z = dz / length;
-            carrier->x = clampf(carrier->x + carrier->facing_x * step,
-                                1.0f, GAME_PITCH_LENGTH - 1.0f);
-            carrier->z = clampf(carrier->z + carrier->facing_z * step,
-                                1.0f, GAME_PITCH_WIDTH - 1.0f);
+            raw_x = carrier->x + carrier->facing_x * step;
+            raw_z = carrier->z + carrier->facing_z * step;
+            carrier->x = clampf(raw_x, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            carrier->z = clampf(raw_z, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+            tactical_observe_boundary_clamp(&carrier->tactical_observation,
+                                            raw_x, raw_z, carrier->x, carrier->z);
             carrier->movement = step > 0.0f ? 1.0f : 0.0f;
+            tactical_observe_target(&carrier->tactical_observation, game->tactical_tick,
+                                    target_goal_x, target_z, -1, -1);
+            hurling_observe_decision(game, carrier, "carry_advance", "carry toward scoring zone",
+                                     TACTICAL_OWNER_CARRIER);
             if (count_steps(game, step)) {
                 award_free(game, 1 - team, carrier->x, carrier->z, GAME_EVENT_FOUR_STEPS);
                 return;
             }
             if (carrier->action == GAME_ACT_NONE && !game->ball_on_hurley &&
-                game->steps_carried >= GAME_CARRY_STEPS)
+                game->steps_carried >= GAME_CARRY_STEPS) {
                 start_solo(game, carrier);
+                tactical_observe_hold_owner(&carrier->tactical_observation, game->tactical_tick,
+                                            "solo", "balance sliotar on hurley",
+                                            TACTICAL_OWNER_CARRIER);
+            }
         }
     }
 }
@@ -3214,6 +3415,9 @@ static int step_human_move(GameState *game, int team, int player_idx,
     }
     if (game->pickup_team == team && game->pickup_player == player_idx)
         move_length *= (game->last_lift_type == 2) ? 0.55f : 0.0f;
+    if (move_length > 0.01f)
+        tactical_observe_aim(&controlled->tactical_observation, game->tactical_tick,
+                             input.move_x, input.move_z);
 
     if (input.jockey && !team_has_ball && game->ball_team == (1 - team) && game->ball_player >= 0 &&
         !game->restart_pending && !busy) {
@@ -3225,19 +3429,41 @@ static int step_human_move(GameState *game, int team, int player_idx,
         if (gl < 0.01f) gl = 0.01f;
         tx = a->x + gx / gl * 2.05f + input.move_x * 1.6f;
         tz = a->z + gz / gl * 2.05f + input.move_z * 1.6f;
+        tactical_observe_target(&controlled->tactical_observation, game->tactical_tick,
+                                tx, tz, 1 - team, game->ball_player);
+        tactical_observe_decision(&controlled->tactical_observation, game->tactical_tick,
+                                  "human_jockey", "human goal-side jockey",
+                                  TACTICAL_OWNER_HUMAN);
         dx = tx - controlled->x; dz = tz - controlled->z;
         d = sqrtf(dx * dx + dz * dz);
         speed = JOCKEY_SPEED * stamina_scale(controlled) * role_speed_scale(game, team, player_idx);
         if (d > 0.35f) {
+            float raw_x, raw_z;
             step = fminf(speed * delta_time, d);
-            controlled->x = clampf(controlled->x + dx / d * step, 1.0f, GAME_PITCH_LENGTH - 1.0f);
-            controlled->z = clampf(controlled->z + dz / d * step, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+            raw_x = controlled->x + dx / d * step;
+            raw_z = controlled->z + dz / d * step;
+            controlled->x = clampf(raw_x, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            controlled->z = clampf(raw_z, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+            tactical_observe_boundary_clamp(&controlled->tactical_observation,
+                                            raw_x, raw_z, controlled->x, controlled->z);
             controlled->movement = clampf(step / (PLAYER_SPEED * delta_time), 0.0f, 0.85f);
         } else controlled->movement *= 0.5f;
         dx = a->x - controlled->x; dz = a->z - controlled->z;
         d = sqrtf(dx * dx + dz * dz);
         if (d > 0.05f) { controlled->facing_x = dx / d; controlled->facing_z = dz / d; }
         move_length = 0.0f;   /* the stick has been used as a shade, not a sprint */
+    }
+    if (controlled->tactical_observation.decision_count == 0) {
+        if (move_length > 0.01f)
+            tactical_observe_decision(&controlled->tactical_observation, game->tactical_tick,
+                                      game->restart_pending && team_has_ball ? "human_aim" : "human_move",
+                                      game->restart_pending && team_has_ball ?
+                                      "human free-taker aim" : "authoritative human movement input",
+                                      TACTICAL_OWNER_HUMAN);
+        else
+            tactical_observe_hold_owner(&controlled->tactical_observation, game->tactical_tick,
+                                        "human_hold", "human controller holds position",
+                                        TACTICAL_OWNER_HUMAN);
     }
     if (move_length > 0.01f) {
         float speed = (input.sprint ? SPRINT_SPEED : PLAYER_SPEED) *
@@ -3249,11 +3475,13 @@ static int step_human_move(GameState *game, int team, int player_idx,
             controlled->movement = 0.0f;          /* free taker: aim only */
         } else {
             float step = speed * move_length * delta_time;
+            float raw_x = controlled->x + controlled->facing_x * step;
+            float raw_z = controlled->z + controlled->facing_z * step;
             controlled->movement = move_length;
-            controlled->x = clampf(controlled->x + controlled->facing_x * step,
-                                   1.0f, GAME_PITCH_LENGTH - 1.0f);
-            controlled->z = clampf(controlled->z + controlled->facing_z * step,
-                                   1.0f, GAME_PITCH_WIDTH - 1.0f);
+            controlled->x = clampf(raw_x, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            controlled->z = clampf(raw_z, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+            tactical_observe_boundary_clamp(&controlled->tactical_observation,
+                                            raw_x, raw_z, controlled->x, controlled->z);
             if (team_has_ball && count_steps(game, step)) {
                 if (team == 0) sync_selected_player(game);
                 award_free(game, 1 - team, controlled->x, controlled->z, GAME_EVENT_FOUR_STEPS);
@@ -3395,15 +3623,31 @@ static int step_human_actions(GameState *game, int team, int player_idx,
     return 0;
 }
 
+static void finish_tactical_observation_tick(GameState *game, int early_return,
+                                               const char *early_return_reason)
+{
+    int team, player;
+    for (team = 0; team < 2; ++team)
+        for (player = 0; player < GAME_TEAM_SIZE; ++player)
+            tactical_observation_finish_tick(&game->players[team][player].tactical_observation,
+                                             early_return, early_return_reason);
+}
+
 void game_update_two(GameState *game, const GameInput *home_in,
                      const GameInput *away_in, float delta_time)
 {
     GameInput home = home_in ? *home_in : (GameInput){ 0 };
     GameInput away = away_in ? *away_in : (GameInput){ 0 };
     int any_pickup;
+    int t, p;
 
     if (delta_time <= 0.0f) return;
     if (delta_time > 0.1f) delta_time = 0.1f;
+
+    game->tactical_tick++;
+    for (t = 0; t < 2; ++t)
+        for (p = 0; p < GAME_TEAM_SIZE; ++p)
+            tactical_observation_begin_tick(&game->players[t][p].tactical_observation);
 
     game->human_team[0] = (home_in != NULL);
     game->human_team[1] = (away_in != NULL);
@@ -3454,8 +3698,16 @@ void game_update_two(GameState *game, const GameInput *home_in,
     update_actions(game, delta_time);
     sync_selected_player(game);
 
-    if (home_in && step_human_move(game, 0, game->selected_player, home, delta_time)) return;
-    if (away_in && step_human_move(game, 1, game->team_selected[1], away, delta_time)) return;
+    if (home_in && step_human_move(game, 0, game->selected_player, home, delta_time)) {
+        finish_tactical_observation_tick(game, 1,
+            "home step_human_move returned early; remaining planners not run");
+        return;
+    }
+    if (away_in && step_human_move(game, 1, game->team_selected[1], away, delta_time)) {
+        finish_tactical_observation_tick(game, 1,
+            "away step_human_move returned early; remaining planners not run");
+        return;
+    }
 
     if (game->throw_in_active) {
         if (game->ball_team >= 0 ||
@@ -3476,6 +3728,8 @@ void game_update_two(GameState *game, const GameInput *home_in,
                 game->throw_in_active = 0;
                 award_free(game, fouled, GAME_PITCH_LENGTH * 0.5f, GAME_PITCH_WIDTH * 0.5f,
                            GAME_EVENT_THROW_IN_FOUL);
+                finish_tactical_observation_tick(game, 1,
+                    "throw-in early-entry foul returned before the remaining planners");
                 return;
             }
         }
@@ -3507,8 +3761,16 @@ void game_update_two(GameState *game, const GameInput *home_in,
         }
     }
 
-    if (home_in && step_human_actions(game, 0, game->selected_player, home)) return;
-    if (away_in && step_human_actions(game, 1, game->team_selected[1], away)) return;
+    if (home_in && step_human_actions(game, 0, game->selected_player, home)) {
+        finish_tactical_observation_tick(game, 1,
+            "home step_human_actions returned early; remaining planners not run");
+        return;
+    }
+    if (away_in && step_human_actions(game, 1, game->team_selected[1], away)) {
+        finish_tactical_observation_tick(game, 1,
+            "away step_human_actions returned early; remaining planners not run");
+        return;
+    }
 
     update_cpu_players(game, delta_time);
 
@@ -3538,6 +3800,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
         game->event_time -= delta_time;
         if (game->event_time <= 0.0f) game->event = GAME_EVENT_NONE;
     }
+    finish_tactical_observation_tick(game, 0, NULL);
 }
 
 static void fixed_tick(void *ctx, const void *home, const void *away, float dt)

@@ -5,6 +5,7 @@
 #include "gaa_match_settings.h"
 #include "gaa_presentation.h"
 #include "contest_impulse.h"
+#include "tactical_telemetry.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
 #define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
@@ -209,6 +210,8 @@ typedef struct GamePlayer {
     float give_and_go_time; /* >0 while bursting into space on a 1-2 overlap run */
     int ai_intent;          /* GameAiIntent: traceable tactical reason */
     const char *ai_reason;  /* human-readable intent description */
+    /* #1007 observation only: excluded from hashes; reads only guard observation writes. */
+    TacticalPlayerObservation tactical_observation;
 } GamePlayer;
 
 typedef struct GaelicRoleProfile {
@@ -406,6 +409,9 @@ typedef struct GameState {
     int sim_dropped_steps;
     int sim_last_dropped_steps;
     float sim_dropped_seconds;
+    /* #1007 observation-only clock/A-B switch; excluded from game_state_hash. */
+    unsigned int tactical_tick;
+    int tactical_observations_enabled;
 } GameState;
 
 /* #781 S4: loads contest parameters from the `key = value` data format. Returns
@@ -413,6 +419,7 @@ typedef struct GameState {
 int game_set_contest_params_from_text(GameState *game, const char *text);
 
 void game_init(GameState *game);
+void game_set_tactical_observations_enabled(GameState *game, int enabled);
 void game_set_tactical_shape(GameState *game, int team, int shape);
 const char *game_tactical_shape_name(int shape);
 void game_start_half(GameState *game, int half);

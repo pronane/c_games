@@ -5,15 +5,18 @@ on:
       - 'Gaelic_Football_3d/src/**'
       - 'Gaelic_Football_3d/tests/**'
       - 'Gaelic_Football_3d/tools/tactical_quota_probe.c'
+      - 'Gaelic_Football_3d/tools/motion_headless.c'
       - 'Gaelic_Football_3d/Makefile'
       - 'Gaelic_Football_3d/assets/models/**'
       - 'Hurling_3d/src/**'
       - 'Hurling_3d/tests/**'
+      - 'Hurling_3d/tools/motion_headless.c'
       - 'Hurling_3d/Makefile'
       - 'Hurling_3d/assets/**'
       - 'aussies_rules_3d/**'
       - 'shared/gaa/**'
       - 'shared/sports_core/**'
+      - 'shared/gameplay_acceptance/**'
       - 'shared/arena_motion/**'
       - 'sprite_forge/game_packs/**'
       - 'sprite_forge/motion_library/**'
@@ -120,3 +123,71 @@ jobs:
           python3 shared/arena_motion/tests/test_parity_vectors.py "$RUNNER_TEMP/motion-contract"
           cd aussies_rules_3d
           MOTION_CONTRACT_PROBE="$RUNNER_TEMP/motion-contract" npm test -- tests/motionParity.spec.ts
+
+  tactical-matrix:
+    # This is a fail-closed tactical screen, not an overall authenticity pass.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Aussie Rules tools
+        working-directory: aussies_rules_3d
+        run: ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
+      - name: Run shared acceptance contract tests
+        # These are software/schema and existing client-smoke regressions only.
+        # Provisional motion analysis is not promoted to an acceptance gate here.
+        id: contracts
+        run: |
+          python3 -m unittest \
+            shared.gameplay_acceptance.tests.test_acceptance \
+            shared.gameplay_acceptance.tests.test_baseline \
+            shared.gameplay_acceptance.tests.test_matrix \
+            shared.gameplay_acceptance.tests.test_native_exporter \
+            shared.gameplay_acceptance.tests.test_motion_acceptance -v
+          python3 shared/arena_motion/tests/test_trace_validator.py
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -Ishared/arena_motion \
+            shared/arena_motion/tests/capture_harness_tests.c \
+            shared/arena_motion/capture_harness.c \
+            -o "$RUNNER_TEMP/capture_harness_tests"
+          "$RUNNER_TEMP/capture_harness_tests"
+          make -C Gaelic_Football_3d -j2 motion_headless
+          make -C Hurling_3d -j2 motion_headless
+          AM_CAPTURE_REQUIRE_LIVE=1 \
+          AM_CAPTURE_TEST_OUTPUT="$RUNNER_TEMP/motion-contact-smoke" \
+            python3 shared/arena_motion/tests/test_capture_harness.py
+          cd aussies_rules_3d
+          npx vitest run tests/tacticalTelemetry.spec.ts tests/syncTraceAdapter.spec.ts --reporter=verbose
+      - name: Upload native motion capture smoke artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-contact-smoke-${{ github.sha }}
+          path: ${{ runner.temp }}/motion-contact-smoke
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Run deterministic three-sport tactical matrix
+        id: matrix
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          python3 -m shared.gameplay_acceptance.matrix \
+            --out "$RUNNER_TEMP/tactical-acceptance-matrix" \
+            --commit "$GITHUB_SHA"
+      - name: Upload tactical traces, reports, logs, and manifest
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tactical-acceptance-matrix-${{ github.sha }}
+          path: ${{ runner.temp }}/tactical-acceptance-matrix
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Return the contract and tactical matrix status
+        if: ${{ always() }}
+        run: |
+          if [ "${{ steps.contracts.outcome }}" != "success" ] || \
+             [ "${{ steps.matrix.outcome }}" != "success" ]; then
+            echo "::error title=Tactical acceptance matrix::contract or tactical screening failed; inspect the uploaded reports"
+            exit 1
+          fi

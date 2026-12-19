@@ -4,6 +4,7 @@
 #include "gaa_rules.h"
 #include "gaa_match_settings.h"
 #include "gaa_presentation.h"
+#include "tactical_telemetry.h"
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
 #define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
@@ -194,6 +195,8 @@ typedef struct GamePlayer {
     float sin_bin;          /* real seconds left in the sin bin */
     int fouls_committed;
     float stamina;          /* v3.4: 0..1, drained by sprinting */
+    /* #1007 observation only: excluded from hashes; reads only guard observation writes. */
+    TacticalPlayerObservation tactical_observation;
 } GamePlayer;
 
 typedef struct GameOfficial {
@@ -355,11 +358,15 @@ typedef struct GameState {
     int sim_dropped_steps;
     int sim_last_dropped_steps;
     float sim_dropped_seconds;
+    /* #1007 observation-only clock/A-B switch; excluded from game_state_hash. */
+    unsigned int tactical_tick;
+    int tactical_observations_enabled;
 } GameState;
 
 HurlingRoleProfile game_role_profile(int player_index);
 HurlingCountyProfile game_county_profile(int county_index);
 void game_init(GameState *game);
+void game_set_tactical_observations_enabled(GameState *game, int enabled);
 void game_set_tactical_shape(GameState *game, int team, int shape);
 const char *game_tactical_shape_name(int shape);
 void game_start_half(GameState *game, int half);

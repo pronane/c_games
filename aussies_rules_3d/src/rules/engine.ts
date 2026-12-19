@@ -19,6 +19,7 @@ import {
   TeamId,
   totalPoints,
 } from './types';
+import type { TacticalPhysicsObserver } from './types';
 import {
   attackGoalX,
   boundaryCrossing,
@@ -121,6 +122,8 @@ interface PossessionMeta {
 
 export class RulesEngine {
   state: MatchState;
+  /** Optional #1007 observation hook; not match state and not used by laws. */
+  physicsObserver?: TacticalPhysicsObserver;
   private rng: () => number;
   private possession: PossessionMeta = {
     holderSince: 0,
@@ -268,6 +271,7 @@ export class RulesEngine {
           const s = slots[i % slots.length];
           p.x = s.x + (this.rng() - 0.5) * 2;
           p.z = s.z + (this.rng() - 0.5) * 2;
+          this.physicsObserver?.(p.id, 'restart_placement', 'authoritative 6-6-6 restart slot');
           p.vx = 0;
           p.vz = 0;
           p.y = 0;
@@ -298,6 +302,7 @@ export class RulesEngine {
       if (!away) continue;
       away.x = -home.x;
       away.z = -home.z;
+      this.physicsObserver?.(away.id, 'restart_placement', 'authoritative mirrored 6-6-6 restart slot');
       away.vx = 0;
       away.vz = 0;
       away.y = 0;
@@ -432,6 +437,7 @@ export class RulesEngine {
     if (taker) {
       taker.x = spot.x;
       taker.z = spot.z;
+      this.physicsObserver?.(taker.id, 'restart_placement', 'authoritative kick-in taker placement');
       this.giveBallTo(taker.id);
     }
     s.freeKick = makeFreeKick(defendingTeam, taker ? taker.id : -1, spot.x, spot.z, 'advantage', {
@@ -467,6 +473,7 @@ export class RulesEngine {
     if (taker) {
       taker.x = fk.x;
       taker.z = fk.z;
+      this.physicsObserver?.(taker.id, 'restart_placement', 'authoritative free-kick taker placement');
       this.giveBallTo(taker.id);
     } else if (s.players.length > 0) {
       // pick the nearest eligible player to take it
@@ -475,6 +482,7 @@ export class RulesEngine {
         fk.takerId = t.id;
         t.x = fk.x;
         t.z = fk.z;
+        this.physicsObserver?.(t.id, 'restart_placement', 'authoritative free-kick taker placement');
         this.giveBallTo(t.id);
       }
     }
@@ -937,6 +945,7 @@ export class RulesEngine {
     if (!off || !on) return false;
     on.x = off.x;
     on.z = off.z;
+    this.physicsObserver?.(on.id, 'restart_placement', 'authoritative interchange entry placement');
     on.y = 0;
     on.vx = 0;
     on.vy = 0;

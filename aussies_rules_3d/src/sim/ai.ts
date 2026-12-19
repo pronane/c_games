@@ -4,6 +4,7 @@
  */
 import type { Difficulty, TeamJob } from './teamPlan';
 import { MatchState, PlayerState, TeamId } from '../rules/types';
+import type { TacticalDecisionObservation, TacticalDecisionObserver } from '../rules/types';
 import { attackGoalX, clampInside, defendGoalX, insideAttackArc } from '../rules/field';
 import { decideGoalLineDefence } from './goalLine';
 // #831 shared learned tactical scorer (TS port of shared/sports_core/ai_intent_ml.c).
@@ -33,6 +34,17 @@ export function emptyIntent(): AiIntent {
     wantKick: false, wantHandball: false, wantTackle: false, wantBounce: false,
     aimX: 1, aimZ: 0, power: 0.6,
   };
+}
+
+function observeDecision(
+  ctx: AiContext,
+  p: PlayerState,
+  intent: AiIntent,
+  observation: TacticalDecisionObservation,
+): AiIntent {
+  // Observers receive a snapshot, never the mutable authoritative intent.
+  ctx.decisionObserver?.(p.id, { ...intent }, observation);
+  return intent;
 }
 
 const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: number; speed: number }> = {
@@ -139,6 +151,8 @@ export interface AiContext {
   liveTime: number;
   /** Seeded RNG for deterministic sims. */
   rng: () => number;
+  /** Optional #1007 observer; never read by decision logic or RNG. */
+  decisionObserver?: TacticalDecisionObserver;
 }
 
 /** Decide what one AI player does this frame. */
@@ -164,9 +178,15 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     if (s.phase === 'kickIn') {
       intent.wantKick = true;
       intent.power = 0.75;
-      const target = bestKickTarget(p, ctx) ?? { x: dir * 30, z: (p.number % 2 ? 1 : -1) * 40 };
+      const selected = bestKickTarget(p, ctx);
+      const target = selected ?? { x: dir * 30, z: (p.number % 2 ? 1 : -1) * 40 };
       aim(intent, p, target.x, target.z);
-      return intent;
+      return observeDecision(ctx, p, intent, {
+        intent: 'kick_in', reason: 'authoritative kick-in disposal decision', owner: 'carrier',
+        targetStatus: 'observed', target: { x: target.x, z: target.z },
+        targetPlayerId: selected?.player.id,
+        assignmentStatus: selected ? 'observed' : 'not_applicable',
+      });
     }
 
     if (insideAttackArc(p.x, p.z, p.team) && distGoal < 52) {
@@ -175,7 +195,10 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       const spread = (1 - diff.accuracy) * (distGoal / 60);
       const z = (ctx.rng() - 0.5) * spread * 10;
       aim(intent, p, goalX, z);
-      return intent;
+      return observeDecision(ctx, p, intent, {
+        intent: 'shot', reason: 'authoritative set/open-play shot decision', owner: 'carrier',
+        targetStatus: 'observed', target: { x: goalX, z }, assignmentStatus: 'not_applicable',
+      });
     }
 
     const handballRate = ctx.difficulty === 'afl' ? 0.05 : ctx.difficulty === 'club' ? 0.038 : 0.025;
@@ -184,7 +207,11 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       if (mate) {
         intent.wantHandball = true;
         aim(intent, p, mate.x, mate.z);
-        return intent;
+        return observeDecision(ctx, p, intent, {
+          intent: 'handball', reason: 'authoritative pressured handball decision', owner: 'carrier',
+          targetStatus: 'observed', target: { x: mate.x, z: mate.z },
+          targetPlayerId: mate.player.id, assignmentStatus: 'observed',
+        });
       }
     }
 
@@ -192,9 +219,15 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       const target = bestKickTarget(p, ctx);
       intent.wantKick = true;
       intent.power = 0.55 + ctx.rng() * 0.35;
-      if (target) aim(intent, p, target.x, target.z);
-      else aim(intent, p, p.x + dir * 40, p.z * 0.4);
-      return intent;
+      const fallback = { x: p.x + dir * 40, z: p.z * 0.4 };
+      const destination = target ?? fallback;
+      aim(intent, p, destination.x, destination.z);
+      return observeDecision(ctx, p, intent, {
+        intent: 'kick', reason: 'authoritative timed disposal decision', owner: 'carrier',
+        targetStatus: 'observed', target: { x: destination.x, z: destination.z },
+        targetPlayerId: target?.player.id,
+        assignmentStatus: target ? 'observed' : 'not_applicable',
+      });
     }
 
     // run into open space (auto-bounce handled by the sim)
@@ -202,7 +235,11 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     intent.moveX = gap.x;
     intent.moveZ = gap.z;
     intent.sprint = true;
-    return intent;
+    return observeDecision(ctx, p, intent, {
+      intent: 'carrier_advance', reason: 'authoritative open-space run direction; no destination recorded',
+      owner: 'carrier', targetStatus: 'direction_only', aim: { x: gap.x, z: gap.z },
+      assignmentStatus: 'not_applicable',
+    });
   }
 
   // --------------------------------------------------------- ball contest
@@ -227,7 +264,15 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     if (distBall < 1.6 && ctx.possessingTeam !== null && ctx.possessingTeam !== p.team) {
       intent.wantTackle = true;
     }
-    return intent;
+    const chaseTarget = aerial
+      ? { x: job!.x, z: job!.z }
+      : { x: b.x + b.vx * lead, z: b.z + b.vz * lead };
+    return observeDecision(ctx, p, intent, {
+      intent: intent.wantTackle ? 'tackle' : 'contest',
+      reason: aerial ? 'authoritative aerial contest job' : 'authoritative predicted-ball chase',
+      owner: 'chaser', targetStatus: 'observed', target: chaseTarget,
+      assignmentStatus: 'not_applicable',
+    });
   }
 
   // -------------------------------------- TeamPlan tactical assignments
@@ -247,7 +292,17 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       intent.moveZ = normalize(spot.z - p.z);
       intent.sprint = d > (job.kind === 'lead' || job.kind === 'outlet' ? 8 : 11);
     }
-    return intent;
+    const marked = job.kind === 'mark' && job.targetId !== undefined;
+    return observeDecision(ctx, p, intent, {
+      intent: job.kind,
+      reason: d > 1.5 ? 'authoritative utility-scored team job' : 'team job inside 1.5 m arrival tolerance',
+      owner: job.kind === 'short' || job.kind === 'outlet' || job.kind === 'lead'
+        ? 'support'
+        : job.kind === 'mark' ? 'marking' : job.kind === 'stage' ? 'restart' : 'formation',
+      targetStatus: 'observed', target: { x: spot.x, z: spot.z },
+      targetPlayerId: marked ? job.targetId : undefined,
+      assignmentStatus: job.kind === 'mark' ? marked ? 'observed' : 'unavailable' : 'not_applicable',
+    });
   }
 
   // ------------------------------------------------ AFL goal-line spoil / guard
@@ -257,7 +312,11 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       intent.moveX = normalize(gl.targetX - p.x);
       intent.moveZ = normalize(gl.targetZ - p.z);
       intent.sprint = true;
-      return intent;
+      return observeDecision(ctx, p, intent, {
+        intent: 'goal_line_defence', reason: 'authoritative goal-line interception decision',
+        owner: 'other_ai', targetStatus: 'observed', target: { x: gl.targetX, z: gl.targetZ },
+        assignmentStatus: 'not_applicable',
+      });
     }
   }
 
@@ -310,7 +369,11 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       intent.moveX = normalize(tx - p.x);
       intent.moveZ = normalize(tz - p.z);
       intent.sprint = dd > 6;
-      return intent;
+      return observeDecision(ctx, p, intent, {
+        intent: 'mark', reason: 'authoritative goal-side marking fallback', owner: 'marking',
+        targetStatus: 'observed', target: { x: tx, z: tz }, targetPlayerId: mark.id,
+        assignmentStatus: 'observed',
+      });
     }
   }
 
@@ -325,7 +388,11 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     intent.sprint = d > 16;
   }
 
-  return intent;
+  return observeDecision(ctx, p, intent, {
+    intent: 'shape', reason: d > 2.2 ? 'authoritative role-home shape command' : 'role home inside 2.2 m arrival tolerance',
+    owner: 'formation', targetStatus: 'observed', target: { x: home.x, z: home.z },
+    assignmentStatus: 'not_applicable',
+  });
 }
 
 /** How many teammates are closer to the ball than this player — caps the pack. */
@@ -451,8 +518,8 @@ export function bestKickTarget(
   return best ? { x: best.x, z: best.z, player: best.player } : null;
 }
 
-function bestHandballTarget(p: PlayerState, ctx: AiContext): { x: number; z: number } | null {
-  let best: { x: number; z: number; score: number } | null = null;
+function bestHandballTarget(p: PlayerState, ctx: AiContext): { x: number; z: number; player: PlayerState } | null {
+  let best: { x: number; z: number; player: PlayerState; score: number } | null = null;
   for (const q of ctx.state.players) {
     if (q.team !== p.team || q.id === p.id || q.onBench) continue;
     const d = Math.hypot(q.x - p.x, q.z - p.z);
@@ -466,9 +533,9 @@ function bestHandballTarget(p: PlayerState, ctx: AiContext): { x: number; z: num
     const qJob = ctx.jobs?.get(q.id)?.kind;
     const jobBonus = qJob === 'short' || qJob === 'outlet' ? 5 : 0;
     const score = minOpp * 1.8 + jobBonus - d * 0.35;
-    if (!best || score > best.score) best = { x: q.x + q.vx * 0.2, z: q.z + q.vz * 0.2, score };
+    if (!best || score > best.score) best = { x: q.x + q.vx * 0.2, z: q.z + q.vz * 0.2, player: q, score };
   }
-  return best ? { x: best.x, z: best.z } : null;
+  return best ? { x: best.x, z: best.z, player: best.player } : null;
 }
 
 /** Run direction that opens the best kicking lane. */
