@@ -58,15 +58,17 @@ def main():
     a.add_argument("--steps", type=int, default=40)
     a.add_argument("--skip-gen", action="store_true")
     a.add_argument("--body-retries", type=int, default=3)
+    a.add_argument("--clean", action="store_true", help="clean-shaven people with very short hair (owner, 14 Dec): "
+                   "the game's own hair and brows go on clean skin; portraits with facial hair or faint brows fail QA")
     args = a.parse_args()
     imgs = os.path.join(args.out, "imgs")
     if not args.skip_gen:
-        SP.generate(SP.sample(args.n, args.seed), imgs, steps=args.steps)
+        SP.generate(SP.sample(args.n, args.seed, clean=args.clean), imgs, steps=args.steps)
     people = json.load(open(os.path.join(imgs, "people.json")))
     qa = {}
     for p in people:
         por, bod = (os.path.join(imgs, "%s_%s.png" % (p["id"], k)) for k in ("portrait", "body"))
-        okp, whyp, np_ = SP.qa_portrait(por)
+        okp, whyp, np_ = SP.qa_portrait(por, clean=bool(p.get("clean")))
         okb, whyb, nb = SP.qa_body(bod)
         qa[p["id"]] = dict(ok=okp and okb, portrait=np_ if okp else {}, body=nb, why=whyp + whyb, portrait_why=whyp)
         print("%s %s %s" % (p["id"], "ok " if okp and okb else "NO ", "; ".join(whyp + whyb)), flush=True)
@@ -74,7 +76,7 @@ def main():
     # a good portrait gets up to --body-retries new body photos on other seeds before they are given up
     for k in range(1, args.body_retries + 1):
         redo = [p for p in people if qa[p["id"]]["portrait"] and not qa[p["id"]]["ok"]
-                and not any("face" in w or "black" in w or "jewellery" in w or "mouth" in w or "head" in w
+                and not any("face" in w or "black" in w or "brows" in w or "jewellery" in w or "mouth" in w or "head" in w
                             for w in qa[p["id"]]["why"])]
         if not redo or sum(v["ok"] for v in qa.values()) >= args.keep or args.skip_gen and k == 1 and False:
             break

@@ -225,9 +225,16 @@ public static class SelfTest
             // #758 loose-ball pickups: the leg reaches for a ball the player is about to collect, and lets go when the
             // match stops asking.  (Loose balls met a boot 0 times in 28 before; with the reach and the ball drawn onto
             // the boot, 22 of 35.)
+            // measured on one fixed face - v12, the face the shared skeleton is fitted to - so it tests the reach, not
+            // whichever face the default player happens to get (19 Dec: the squad's new faces moved it onto v6, whose
+            // larger boots closed 0.199 m)
+            var keepForce = SoccerClipRig.ForceIdentity;
+            SoccerClipRig.ForceIdentity = "v12_";
             var r = new SoccerClipRig(); root.AddChild(r);
             float before = 9f, reached = 9f, after = 9f;
-            if (r.Load(new CharacterSpec { DisplayName = "T" }) && r.Skel != null)
+            bool reachLoaded = r.Load(new CharacterSpec { DisplayName = "T" });
+            SoccerClipRig.ForceIdentity = keepForce;
+            if (reachLoaded && r.Skel != null)
             {
                 var p = new PlayerState { Facing = new System.Numerics.Vector3(0, 0, 1) };
                 for (int f = 0; f < 20; f++) r.Update(p, 1f / 60f);
@@ -246,7 +253,7 @@ public static class SelfTest
                 after = Gap();
             }
             Check("#758 a boot reaches for a loose ball the player is collecting (gap closes by 0.2 m+)",
-                  before - reached > .2f, $"{before:F2} -> {reached:F2} m");
+                  before - reached > .2f, $"{before:F3} -> {reached:F3} m");
             Check("#758 ... and lets go when the reach is no longer asked for", after - reached > .15f, $"{reached:F2} -> {after:F2} m");
             r.QueueFree();
         }

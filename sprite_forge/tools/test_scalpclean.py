@@ -91,6 +91,17 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     missing = sorted({m["name"] for m in skins if "skin_luminance" not in m.get("extras", {})})
     rec("every face has its stored tone (the game's picker and shading read it, not the atlas)", not missing, missing)
     imgs = LM.glb_images(glb)
+    # a stored tone belongs to the face it was measured on: a face swapped in with an old tone left on it would put
+    # players on the wrong face (cleaning painted hair moved atlases by up to 0.06; a new face moves them far more)
+    from sforge.skintone import game_luminance
+    stale = {}
+    for m in skins:
+        st = m.get("extras", {}).get("skin_luminance")
+        if st is not None and m["name"] in imgs:
+            now = game_luminance(imgs[m["name"]])
+            if now is not None and abs(now - st) > .08:
+                stale[m["name"]] = (round(st, 3), round(now, 3))
+    rec("every stored tone still belongs to its face (within 0.08 of the atlas)", not stale, stale)
     heads, fj = LM.head_joints(glb), FH.face_joints(glb)
     mats = {m["name"]: m for m in j["materials"]}
     for v in sorted({*HC.IDENTITY_CUTS, *FH.IDENTITY_BEARDS}, key=lambda t: int(t[1:])):
@@ -110,8 +121,12 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         if any(r is not None for r in rows[:2]) and (mats.get("hair_shell_" + v)):
             rows.append(body_v.F[HS.scalp_region_faces(body_v, heads, eyes)])     # and round the hair
         atlas = np.asarray(Image.open(io.BytesIO(imgs["skin_" + v])).convert("RGB"), np.float32) / 255
-        share = SC.painted_share(atlas, body_v, np.concatenate(rows), forehead_faces=body_v.F[HS.forehead_faces(body_v, heads, eyes)])
-        rec("shipped %s: no painted hair under or round its generated hair (%.1f%%)" % (v, 100 * share), share < .03, share)
+        # a clean-shaven synthetic face has no painted hair to find but strong paint (scalpclean.clean_identity)
+        clean_face = bool(mats.get("skin_" + v, {}).get("extras", {}).get("clean_synthetic"))
+        share = SC.painted_share(atlas, body_v, np.concatenate(rows), forehead_faces=body_v.F[HS.forehead_faces(body_v, heads, eyes)],
+                                 outer=clean_face)
+        rec("shipped %s: no %spainted hair under or round its generated hair (%.1f%%)" % (v, "strong " if clean_face else "", 100 * share),
+            share < .03, share)
         # the rest of the head and neck: nothing hides old paint there now (owner, 14 Dec: v1's ginger temples)
         rest = SC.painted_share(atlas, body_v, body_v.F[HS.head_skin_faces(body_v, LM.head_neck_joints(glb), eyes)],
                                 forehead_faces=body_v.F[HS.forehead_faces(body_v, heads, eyes)], outer=True)
