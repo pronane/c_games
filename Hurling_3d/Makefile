@@ -25,7 +25,7 @@ endif
 ifeq ($(OS),Windows_NT)
 TARGET := hurling_3d.exe
 LIBS := -lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc
-NET_EXTRA := -lwinhttp
+NET_EXTRA := -lwinhttp -lopengl32 -lglfw3
 else
 TARGET := hurling_3d
 NET_EXTRA :=
