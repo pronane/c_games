@@ -35,6 +35,10 @@ public sealed class CommandDto
     [JsonPropertyName("ct")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ct { get; set; }
     [JsonPropertyName("wx")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public float Wx { get; set; }
     [JsonPropertyName("wy")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public float Wy { get; set; }
+    // #924: the frame a shot is first pressed (power-bar start) and dribble apart from shield never went over the
+    // wire, so a replayed or remote shot diverged.  Optional: an old client's "sd" still means both.
+    [JsonPropertyName("sx")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Sx { get; set; }
+    [JsonPropertyName("dr")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Dr { get; set; }
 
     private static float Q(float v) => MathF.Round(Math.Clamp(v, -1f, 1f) * 256f) / 256f;
 
@@ -42,7 +46,8 @@ public sealed class CommandDto
     {
         Mx = Q(c.Move.X), My = Q(c.Move.Y), Sp = c.Sprint, Pa = c.Pass, Sh = c.Shoot,
         Ch = Q(c.Charge), Th = c.Through, Ta = c.Tackle, Sw = c.Switch, Lo = c.Lob,
-        Sl = c.Slide, Sd = c.Shield || c.Dribble,
+        Sl = c.Slide, Sd = c.Shield || c.Dribble, Sx = c.ShootPress,
+        Dr = c.Shield == c.Dribble ? 0 : (c.Dribble ? 1 : 2),
         Sk = (int)c.Skill, Cb = c.CallForBall, Pu = c.Punch, Hb = c.Headbutt,
         Ss = (int)c.ShotStyle, Ct = c.Contain, Wx = c.SwitchDir.X, Wy = c.SwitchDir.Y,
     };
@@ -51,7 +56,7 @@ public sealed class CommandDto
     {
         Move = new Vector2(Mx, My), Sprint = Sp, Pass = Pa, Shoot = Sh, Charge = Ch,
         Through = Th, Tackle = Ta, Switch = Sw, Lob = Lo, Slide = Sl,
-        Shield = Sd, Dribble = Sd,
+        Shield = Sd && Dr != 1, Dribble = Sd && Dr != 2, ShootPress = Sx,
         Skill = Enum.IsDefined(typeof(SkillMove), Sk) ? (SkillMove)Sk : SkillMove.None,
         CallForBall = Cb, Punch = Pu, Headbutt = Hb,
         ShotStyle = Enum.IsDefined(typeof(ShotStyle), Ss) ? (ShotStyle)Ss : ShotStyle.Auto,

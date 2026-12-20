@@ -38,6 +38,8 @@ try
     foreach (var fixture in fixtures)
     {
         var name = fixture.GetProperty("name").GetString() ?? throw new InvalidDataException("Fixture name is required.");
+        var only = Environment.GetEnvironmentVariable("SCENARIO_ONLY");   // local debugging: one fixture
+        if (!string.IsNullOrEmpty(only) && !only.Split(',').Contains(name)) continue;
         var seed = fixture.GetProperty("seed").GetInt32();
         var teamSize = fixture.GetProperty("teamSize").GetInt32();
         var duration = fixture.GetProperty("durationSeconds").GetSingle();
@@ -113,8 +115,8 @@ try
             minimumPasses, minimumShots, minimumTackles, minimumGoals, minimumSuccessfulReceives, minimumReceiveQuality, minimumTacticalRoleChanges = minimumRoleChanges,
             minimumPressAssignments, minimumCoverAssignments, minimumSupportRunPlayers, minimumPressingPlayers, requiredAnyEventKinds = requiredAnyEvents, requiredEventSequence,
             passed, deterministic, firstDifference, firstDifferenceContext,
-            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.Passes, first.Shots, first.Tackles, first.Goals, first.SuccessfulReceives, first.ReceiveQualityMin, first.TacticalRoleChanges, first.TacticalPressAssignments, first.TacticalCoverAssignments, first.SupportRunPlayers, first.PressingPlayers, first.EventKinds, first.Inputs, first.Telemetry, first.AuthoritativeTicks, first.ReplayHash, first.ReplayEqual, first.CheckpointEqual, first.PresentationOptionsEqual, first.OffsideLawPassed },
-            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.Passes, second.Shots, second.Tackles, second.Goals, second.SuccessfulReceives, second.ReceiveQualityMin, second.TacticalRoleChanges, second.TacticalPressAssignments, second.TacticalCoverAssignments, second.SupportRunPlayers, second.PressingPlayers, second.EventKinds, second.Inputs, second.Telemetry, second.AuthoritativeTicks, second.ReplayHash, second.ReplayEqual, second.CheckpointEqual, second.PresentationOptionsEqual, second.OffsideLawPassed },
+            firstRun = new { first.Hash, first.Ticks, first.PlayerCount, first.Finite, first.PossessionAcquisitions, first.OwnerChanges, first.Passes, first.Shots, first.Tackles, first.Goals, first.SuccessfulReceives, first.ReceiveQualityMin, first.TacticalRoleChanges, first.TacticalPressAssignments, first.TacticalCoverAssignments, first.SupportRunPlayers, first.PressingPlayers, first.EventKinds, InputSamples = first.Inputs.Count, TelemetrySamples = first.Telemetry.Count, AuthoritativeTickCount = first.AuthoritativeTicks.Count, first.ReplayHash, first.ReplayEqual, first.CheckpointEqual, first.PresentationOptionsEqual, first.OffsideLawPassed },
+            repeatRun = new { second.Hash, second.Ticks, second.PlayerCount, second.Finite, second.PossessionAcquisitions, second.OwnerChanges, second.Passes, second.Shots, second.Tackles, second.Goals, second.SuccessfulReceives, second.ReceiveQualityMin, second.TacticalRoleChanges, second.TacticalPressAssignments, second.TacticalCoverAssignments, second.SupportRunPlayers, second.PressingPlayers, second.EventKinds, InputSamples = second.Inputs.Count, TelemetrySamples = second.Telemetry.Count, AuthoritativeTickCount = second.AuthoritativeTicks.Count, second.ReplayHash, second.ReplayEqual, second.CheckpointEqual, second.PresentationOptionsEqual, second.OffsideLawPassed },
             assertions = new[]
             {
                 new { name = "expected-player-count", passed = first.PlayerCount == expectedPlayers },
@@ -146,12 +148,46 @@ try
                 new { name = "required-ordered-event-sequence", passed = orderedEventAssertion }
             }
         });
+        if (!passed)
+        {
+            var failedChecks = new List<string>();
+            if (!(first.PlayerCount == expectedPlayers)) failedChecks.Add("expected-player-count");
+            if (!first.Passed || !second.Passed) failedChecks.Add("required-event-kinds");
+            if (!stateEqual) failedChecks.Add("repeat-state"); if (!eventEqual) failedChecks.Add("repeat-events");
+            if (!inputEqual) failedChecks.Add("repeat-inputs"); if (!telemetryEqual) failedChecks.Add("repeat-telemetry");
+            if (!authoritativeTicksEqual) failedChecks.Add("repeat-ticks"); if (!replayEqual) failedChecks.Add("replay");
+            if (!checkpointEqual) failedChecks.Add("checkpoint"); if (!presentationOptionsEqual) failedChecks.Add("presentation");
+            if (!acquisitionAssertion) failedChecks.Add($"acquisitions {first.PossessionAcquisitions}<{minimumAcquisitions}");
+            if (!ownerChangeAssertion) failedChecks.Add($"ownerChanges {first.OwnerChanges}<{minimumOwnerChanges}");
+            if (!passAssertion) failedChecks.Add($"passes {first.Passes}<{minimumPasses}");
+            if (!shotAssertion) failedChecks.Add($"shots {first.Shots}<{minimumShots}");
+            if (!tackleAssertion) failedChecks.Add($"tackles {first.Tackles}<{minimumTackles}");
+            if (!goalAssertion) failedChecks.Add($"goals {first.Goals}<{minimumGoals}");
+            if (!receiveAssertion) failedChecks.Add($"receives {first.SuccessfulReceives}<{minimumSuccessfulReceives}");
+            if (!receiveQualityAssertion) failedChecks.Add($"receiveQuality {first.ReceiveQualityMin}<{minimumReceiveQuality}");
+            if (!roleAssertion) failedChecks.Add($"roleChanges {first.TacticalRoleChanges}<{minimumRoleChanges}");
+            if (!pressAssertion) failedChecks.Add($"press {first.TacticalPressAssignments}<{minimumPressAssignments}");
+            if (!coverAssertion) failedChecks.Add($"cover {first.TacticalCoverAssignments}<{minimumCoverAssignments}");
+            if (!supportRunAssertion) failedChecks.Add($"supportRuns {first.SupportRunPlayers}<{minimumSupportRunPlayers}");
+            if (!pressingPlayerAssertion) failedChecks.Add($"pressing {first.PressingPlayers}<{minimumPressingPlayers}");
+            if (!anyEventAssertion) failedChecks.Add("any-event");
+            if (!orderedEventAssertion) failedChecks.Add("ordered-sequence");
+            if (!offsideLawPassed) failedChecks.Add("offside-law");
+            Console.WriteLine($"  failed: {string.Join(", ", failedChecks)}  events: {string.Join(" ", first.EventKinds.Take(40))}");
+        }
         Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}: hash={first.Hash[..12]}/{second.Hash[..12]} replay={first.ReplayEqual}/{second.ReplayEqual} finite={first.Finite}/{second.Finite} events={first.EventKinds.Length}/{second.EventKinds.Length} pass/shot/tackle={first.Passes}/{first.Shots}/{first.Tackles} ownerChanges={first.OwnerChanges}/{second.OwnerChanges} offsideLaw={offsideLawPassed} firstDiff={firstDifference}");
     }
+
+    // Tackling as a rate, not one dice roll (#924, priority 1: "standing and sliding tackles make contact and can
+    // win possession"): many staged challenges from in front, each judged by the engine's duel model
+    var duels = CheckTackleDuels();
+    Console.WriteLine($"{(duels.Passed ? "PASS" : "FAIL")} tackle-duel-rates: {duels.Summary}");
+    failed |= !duels.Passed;
 
     var report = new
     {
         schemaVersion = SchemaVersion,
+        tackleDuels = new { duels.Passed, duels.Summary, duels.Standing, duels.Slide },
         repositorySha = sha.ToLowerInvariant(),
         manifest = Path.GetFileName(manifestPath),
         startedUtc = DateTimeOffset.UtcNow,
@@ -183,6 +219,7 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var previousOwner = engine.State.Ball.Owner;
     var acquisitions = 0;
     var ownerChanges = 0;
+    var lastOwner = -1;
     var successfulReceives = 0;
     var supportRunPlayers = new HashSet<int>();
     var pressingPlayers = new HashSet<int>();
@@ -226,7 +263,13 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
             && engine.State.Players.All(p => IsFinite(p.Pos) && IsFinite(p.Vel));
         var owner = engine.State.Ball.Owner;
         if (previousOwner < 0 && owner >= 0) acquisitions++;
-        if (previousOwner >= 0 && owner >= 0 && previousOwner != owner) ownerChanges++;
+        // a change of owner counts across a loose ball too (a completed pass, an interception or a tackle leaves
+        // the ball free for a tick or more between owners)
+        if (owner >= 0)
+        {
+            if (lastOwner >= 0 && owner != lastOwner) ownerChanges++;
+            lastOwner = owner;
+        }
         previousOwner = owner;
         authoritativeTicks.Add(new AuthoritativeTick(i, engine.State.Clock, engine.State.Phase.ToString(),
             engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y,
@@ -252,6 +295,8 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var pressAssignments = engine.TacticalPressAssignments;
     var coverAssignments = engine.TacticalCoverAssignments;
     // Playback uses the production Replay serializer/deserializer and Replay.Play path.
+    if (Environment.GetEnvironmentVariable("SCENARIO_DEBUG") == "1")
+        Console.WriteLine($"  {name}: duels {string.Join(",", Enum.GetNames(typeof(DuelOutcome)).Select((n, k) => n + "=" + engine.DuelCounts[k]))}");
     var replayJson = replay.ToJson();
     var decodedReplay = Replay.FromJson(replayJson) ?? throw new InvalidDataException($"{name}: canonical replay failed to deserialize.");
     var replayEngine = new MatchEngine(new MatchOptions { Seed = seed, TeamSize = teamSize, TimeSpeed = timeSpeed });
@@ -275,7 +320,14 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     resumedEngine.Restore(checkpoint);
     new Replay { Seed = seed, TeamSize = teamSize, Ticks = replay.Ticks.Skip(midpoint).ToList() }.Play(resumedEngine);
     var resumedSnapshot = JsonSerializer.Serialize(new { resumedEngine.State, Events = resumedEngine.Events }, new JsonSerializerOptions { IncludeFields = true });
-    var checkpointEqual = snapshot == resumedSnapshot;
+    // compared with an uninterrupted playback of the same canonical ticks (not the live run, whose own replay
+    // parity is a separate check)
+    var checkpointEqual = replaySnapshot == resumedSnapshot;
+    if (!checkpointEqual && Environment.GetEnvironmentVariable("SCENARIO_DEBUG") == "1")
+    {
+        var d = FirstDifference(replaySnapshot, resumedSnapshot);
+        Console.WriteLine($"  checkpoint diff @{d}: {DifferenceContext(replaySnapshot, resumedSnapshot, d)}");
+    }
     // Presentation-only quality/lighting/camera options must not alter authoritative simulation.
     var visualLow = new MatchEngine(new MatchOptions { Seed = seed, TeamSize = teamSize, TimeSpeed = timeSpeed,
         Quality = QualityPreset.Low, Lighting = "day", CameraMode = 0, CameraZoom = .68f });
@@ -347,6 +399,41 @@ static Dictionary<int, PlayerCommand> CommandsAt(JsonElement actions, int tick, 
         };
     }
     return commands;
+}
+
+static (bool Passed, string Summary, Dictionary<string, int> Standing, Dictionary<string, int> Slide) CheckTackleDuels(int n = 40)
+{
+    Dictionary<string, int> Run(bool slide)
+    {
+        var tally = Enum.GetNames(typeof(DuelOutcome)).ToDictionary(x => x, _ => 0);
+        for (int k = 0; k < n; k++)
+        {
+            var e = new MatchEngine(new MatchOptions { Seed = 77000 + k, TeamSize = 11, TimeSpeed = 15 });
+            var fixture = JsonDocument.Parse("{\"setup\":{\"kind\":\"defending\",\"controlledPlayer\":3}}").RootElement;
+            ConfigureScenario(e, fixture);
+            var before = (int[])e.DuelCounts.Clone();
+            for (int t = 0; t < 60; t++)
+            {
+                var cmd = new Dictionary<int, PlayerCommand>();
+                if (t == 1) cmd[3] = new PlayerCommand { Tackle = !slide, Slide = slide };
+                e.StepOneTick(cmd);
+            }
+            var names = Enum.GetNames(typeof(DuelOutcome));
+            for (int j = 1; j < names.Length; j++) tally[names[j]] += e.DuelCounts[j] - before[j];
+        }
+        return tally;
+    }
+    var st = Run(false);
+    var sl = Run(true);
+    float Rate(Dictionary<string, int> d, params string[] keys)
+    {
+        float judged = d.Where(kv => kv.Key != "None").Sum(kv => kv.Value);
+        return judged == 0 ? 0f : keys.Sum(x => d[x]) / judged;
+    }
+    float stWin = Rate(st, "Clean", "Deflect"), stFoul = Rate(st, "Foul"), slWin = Rate(sl, "Clean", "Deflect"), slFoul = Rate(sl, "Foul");
+    // real football: most front-on challenges that reach the ball win or knock it loose; fouls are the minority
+    bool ok = stWin >= .35f && stFoul <= .35f && slWin >= .30f && slFoul <= .45f;
+    return (ok, $"standing win {stWin:P0} foul {stFoul:P0}; slide win {slWin:P0} foul {slFoul:P0} ({n} duels each)", st, sl);
 }
 
 static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
@@ -498,13 +585,20 @@ static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
     }
     else if (kind == "defending")
     {
-        int opponentIndex = controlled.Team == 0 ? engine.Options.TeamSize : 0;
+        // an outfield carrier (the other side's last slot, a forward), not their goalkeeper
+        int opponentIndex = (controlled.Team == 0 ? engine.Options.TeamSize : 0) + engine.Options.TeamSize - 1;
         var opponent = state.Players[opponentIndex];
+        // the carrier runs at the defender with the ball at his feet between them - a challenge from in front, as
+        // a defender makes it (the first version put the defender behind him, where the engine rightly holds a
+        // challenge off: from behind is a foul, not a tackle)
+        // in midfield, so the carrier's choice is to beat his man, not to shoot
+        controlled.Pos = new Vector3(0f, 0f, 6f); controlled.Target = controlled.Pos; controlled.Vel = Vector3.Zero;
         opponent.Pos = controlled.Pos + new Vector3(1.2f, 0f, 0f);
-        opponent.Facing = new Vector3(1f, 0f, 0f);
+        opponent.Facing = new Vector3(-1f, 0f, 0f);
         opponent.Target = opponent.Pos;
+        controlled.Facing = new Vector3(1f, 0f, 0f);
         state.Ball.Owner = opponentIndex;
-        state.Ball.Pos = new Vector3(opponent.Pos.X + .4f, .11f, opponent.Pos.Z);
+        state.Ball.Pos = new Vector3(opponent.Pos.X - .45f, .11f, opponent.Pos.Z);
         state.Ball.Vel = Vector3.Zero; state.Ball.Spin = Vector3.Zero;
         state.Ball.FreeTime = .2f; state.Ball.NoPickup = 0f;
     }

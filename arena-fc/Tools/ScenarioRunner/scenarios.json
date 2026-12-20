@@ -99,20 +99,33 @@
       "timeSpeed": 15,
       "setup": {
         "kind": "defending",
-        "controlledPlayer": 0
+        "controlledPlayer": 3
       },
       "actions": [
         {
           "startTick": 1,
           "endTick": 2,
-          "player": 0,
+          "player": 3,
+          "tackle": true
+        },
+        {
+          "startTick": 55,
+          "endTick": 56,
+          "player": 3,
+          "tackle": true
+        },
+        {
+          "startTick": 110,
+          "endTick": 111,
+          "player": 3,
           "tackle": true
         }
       ],
-      "requiredEventKinds": [
-        "Tackle"
+      "requiredAnyEventKinds": [
+        "Tackle",
+        "Foul"
       ],
-      "minimumTackles": 1
+      "note": "one challenge is one dice roll: this fixture checks the challenge is made and judged; win and foul rates are checked over 40 duels (tackle-duel-rates)"
     },
     {
       "name": "matchcore-free-kick-restart-pass",
@@ -252,13 +265,13 @@
       "timeSpeed": 15,
       "setup": {
         "kind": "defending",
-        "controlledPlayer": 0
+        "controlledPlayer": 3
       },
       "actions": [
         {
           "startTick": 1,
           "endTick": 2,
-          "player": 0,
+          "player": 3,
           "slide": true
         }
       ],

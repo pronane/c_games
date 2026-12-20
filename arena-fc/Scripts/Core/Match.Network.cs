@@ -20,6 +20,10 @@ public sealed class EngineCheckpoint
     public float Acc;
     public float GlobalTime;
     public List<MatchEvent> Events = new();
+    /// <summary>The engine's own private match state (goal celebration, net, timers, the referee's counts...):
+    /// every non-readonly private field of plain data, by reflection (#924: a checkpoint taken before a goal
+    /// resumed with no celebration and the players walked off elsewhere).</summary>
+    public Dictionary<string, object?> Private = new();
 }
 
 public sealed partial class MatchEngine
@@ -43,16 +47,28 @@ public sealed partial class MatchEngine
         _tick = other._tick;
         Events.Clear();
         Events.AddRange(other.Events.Select(CloneEvent));
+        EnginePrivate.Apply(this, EnginePrivate.Capture(other));
         ResetTacticalCache();   // per-tick caches are keyed on _tick and would be stale
     }
 
     /// <summary>One authoritative fixed tick with per-player human commands.</summary>
     public void StepNetwork(float dt, Dictionary<int, PlayerCommand> cmds) =>
-        Tick(dt <= 0f ? Dt : dt, PlayerCommand.None, cmds);
+        Tick(dt <= 0f ? Dt : dt, PlayerCommand.None, Canonical(cmds));
 
     /// <summary>Exact 1/60 s step (used by replay, checkpoints and the server loop).</summary>
     public void StepOneTick(Dictionary<int, PlayerCommand> cmds) =>
-        Tick(Dt, PlayerCommand.None, cmds);
+        Tick(Dt, PlayerCommand.None, Canonical(cmds));
+
+    /// <summary>Commands as they travel on the wire and in a replay (CommandDto: quantised stick and charge).  The
+    /// authoritative tick consumes exactly that form, so a live match, its replay and a remote peer step the same
+    /// numbers (#924: a 0.7 stick replayed as 0.69921875 and shots diverged).</summary>
+    private static Dictionary<int, PlayerCommand> Canonical(Dictionary<int, PlayerCommand>? cmds)
+    {
+        if (cmds == null || cmds.Count == 0) return cmds ?? new Dictionary<int, PlayerCommand>();
+        var outp = new Dictionary<int, PlayerCommand>(cmds.Count);
+        foreach (var kv in cmds) outp[kv.Key] = CommandDto.From(kv.Value).To();
+        return outp;
+    }
 
     /// <summary>Nearest outfield player of the requested team to a world position.</summary>
     public int FindNearestForTeam(int team, Vector3 pos, bool excludeKeeper = true)
@@ -79,6 +95,7 @@ public sealed partial class MatchEngine
         Acc = _acc,
         GlobalTime = _globalTime,
         Events = Events.Select(CloneEvent).ToList(),
+        Private = EnginePrivate.Capture(this),
     };
 
     public void Restore(EngineCheckpoint c)
@@ -90,6 +107,7 @@ public sealed partial class MatchEngine
         _tick = c.Tick;
         Events.Clear();
         Events.AddRange(c.Events.Select(CloneEvent));
+        EnginePrivate.Apply(this, c.Private);
         ResetTacticalCache();
     }
 
@@ -224,102 +242,109 @@ public sealed partial class MatchEngine
     /// <summary>Every mutable gameplay word of a player.  A partial copy used to
     /// lose dribbling, skill timers, jockey/run state and tactics multipliers, so a
     /// rollback or a resume handoff silently diverged from the authoritative tick.</summary>
-    private static PlayerState ClonePlayer(PlayerState p) => new()
-    {
-        Spec = p.Spec, Index = p.Index, Team = p.Team, Slot = p.Slot, Role = p.Role,
-        Pos = p.Pos, Vel = p.Vel, Facing = p.Facing, Home = p.Home, Target = p.Target,
-        Stamina = p.Stamina, AnimPhase = p.AnimPhase, ActionTimer = p.ActionTimer,
-        ActionDuration = p.ActionDuration, ActionContactAt = p.ActionContactAt,
-        ActionReleased = p.ActionReleased, MustPlayBall = p.MustPlayBall, RestartHold = p.RestartHold,
-        TouchDir = p.TouchDir, TouchKnock = p.TouchKnock, EncroachedAt = p.EncroachedAt,
-        DecisionTimer = p.DecisionTimer, PossessionLock = p.PossessionLock,
-        TackleLock = p.TackleLock, Action = p.Action, IsKeeper = p.IsKeeper,
-        Pressing = p.Pressing, Shielding = p.Shielding,
-        Dribbling = p.Dribbling, Sprinting = p.Sprinting, Cards = p.Cards, SentOff = p.SentOff,
-        FirstTouchQuality = p.FirstTouchQuality,
-        DribbleTouchTimer = p.DribbleTouchTimer, DribbleBurstCd = p.DribbleBurstCd,
-        DribbleMomentum = p.DribbleMomentum, JockeyState = p.JockeyState, RunType = p.RunType,
-        Tackle = p.Tackle, TackleClock = p.TackleClock,
-        ShieldLeanX = p.ShieldLeanX, ShieldLeanZ = p.ShieldLeanZ, ShieldRotY = p.ShieldRotY,
-        CurrentSkill = p.CurrentSkill, SkillTimer = p.SkillTimer,
-        TacticsPressMult = p.TacticsPressMult, TacticsRunMult = p.TacticsRunMult,
-        TacticsPassMult = p.TacticsPassMult, TacticsWidthMult = p.TacticsWidthMult,
-        PreferredFoot = p.PreferredFoot, ShotTimingQuality = p.ShotTimingQuality,
-        CalledForBall = p.CalledForBall, CallForBallTimer = p.CallForBallTimer,
-        Personality = p.Personality, Morale = p.Morale,
-        IsInjured = p.IsInjured, InjurySeverity = p.InjurySeverity,
-        ActionIntent = p.ActionIntent, TacticalRole = p.TacticalRole, TacticalRoleHold = p.TacticalRoleHold,
-    };
+    private static PlayerState ClonePlayer(PlayerState p) => StateCopy.Clone(p);
 
-    private static BallState CloneBall(BallState b) => new()
-    {
-        Pos = b.Pos, Vel = b.Vel, Spin = b.Spin, Roll = b.Roll, SinceTouch = b.SinceTouch, CarryVel = b.CarryVel, CarryPos = b.CarryPos, CarryLead = b.CarryLead, CarryGap = b.CarryGap, CarryOwner = b.CarryOwner, PassTarget = b.PassTarget,
-        Owner = b.Owner, LastTouch = b.LastTouch, LastTouchSide = b.LastTouchSide,
-        PassFrom = b.PassFrom, PassReceiver = b.PassReceiver,
-        LastTouchPos = b.LastTouchPos, FreeTime = b.FreeTime, NoPickup = b.NoPickup,
-        HasPending = b.HasPending, PendingKind = b.PendingKind, PendingFrom = b.PendingFrom,
-        PendingVel = b.PendingVel, PendingSpin = b.PendingSpin, PendingPos = b.PendingPos,
-        PendingTarget = b.PendingTarget, PendingNoPickup = b.PendingNoPickup,
-        PendingReceiver = b.PendingReceiver,
-    };
+    private static BallState CloneBall(BallState b) => StateCopy.Clone(b);
 
-    internal static MatchState CloneState(MatchState s)
-    {
-        var copy = new MatchState
-        {
-            Phase = s.Phase, PhaseTimer = s.PhaseTimer, Clock = s.Clock, Half = s.Half,
-            Score = (int[])s.Score.Clone(), Shots = (int[])s.Shots.Clone(),
-            TacticalPresser = (int[])s.TacticalPresser.Clone(),
-            ShotsOnTarget = (int[])s.ShotsOnTarget.Clone(), Passes = (int[])s.Passes.Clone(),
-            Fouls = (int[])s.Fouls.Clone(), Corners = (int[])s.Corners.Clone(),
-            PossessionTime = (float[])s.PossessionTime.Clone(),
-            YellowCards = (int[])s.YellowCards.Clone(), RedCards = (int[])s.RedCards.Clone(),
-            AddedTime = s.AddedTime, Xg = (float[])s.Xg.Clone(),
-            ShootoutKicksHome = s.ShootoutKicksHome, ShootoutKicksAway = s.ShootoutKicksAway,
-            ShootoutTakerSide = s.ShootoutTakerSide, ShootoutShotTaken = s.ShootoutShotTaken,
-            ShootoutTimer = s.ShootoutTimer,
-            Ball = CloneBall(s.Ball),
-            Controlled = s.Controlled, ControlledAway = s.ControlledAway,
-            KickoffSide = s.KickoffSide, RestartSide = s.RestartSide, RestartId = s.RestartId,
-            SetPieceTaker = s.SetPieceTaker, SetPieceLeftFoot = s.SetPieceLeftFoot, SetPieceTimer = s.SetPieceTimer,
-            VarOffender = s.VarOffender, VarVictimTeam = s.VarVictimTeam, VarSpot = s.VarSpot, VarTimer = s.VarTimer,
-            ShootoutTaker = s.ShootoutTaker,
-            AttackSign = s.AttackSign, ControlLock = s.ControlLock,
-            RestartPos = s.RestartPos, Commentary = s.Commentary, GoalScorer = s.GoalScorer,
-        };
-        copy.Players = new PlayerState[s.Players.Length];
-        for (int i = 0; i < s.Players.Length; i++) copy.Players[i] = ClonePlayer(s.Players[i]);
-        return copy;
-    }
+    // Every field, by reflection (#924): the hand-kept lists here had fallen behind MatchState - possession
+    // (PossTeam/PossSince) and the net state were never copied, so a restored checkpoint or a rollback quietly
+    // diverged from the engine it came from.
+    internal static MatchState CloneState(MatchState s) => StateCopy.Clone(s);
 
     /// <summary>Copy a foreign state into THIS engine's State object without aliasing it.</summary>
-    internal void OverwriteState(MatchState src)
+    internal void OverwriteState(MatchState src) => StateCopy.CopyInto(src, State);
+}
+
+/// <summary>Deep copy of the authoritative state classes, every public instance field (#924).  MatchState,
+/// PlayerState and BallState (and arrays of them) are copied deeply; value arrays are cloned; anything else
+/// (a player's CharacterSpec, strings) is shared, as before.</summary>
+internal static class StateCopy
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.FieldInfo[]> Fields = new();
+    private static readonly HashSet<Type> Deep = new() { typeof(MatchState), typeof(PlayerState), typeof(BallState) };
+
+    private static System.Reflection.FieldInfo[] Of(Type t) => Fields.GetOrAdd(t, x =>
+        x.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public));
+
+    public static T Clone<T>(T src) where T : class, new()
     {
-        var s = State;
-        s.Phase = src.Phase; s.PhaseTimer = src.PhaseTimer; s.Clock = src.Clock; s.Half = src.Half;
-        s.Score = (int[])src.Score.Clone(); s.Shots = (int[])src.Shots.Clone();
-        s.TacticalPresser = (int[])src.TacticalPresser.Clone();
-        s.ShotsOnTarget = (int[])src.ShotsOnTarget.Clone(); s.Passes = (int[])src.Passes.Clone();
-        s.Fouls = (int[])src.Fouls.Clone(); s.Corners = (int[])src.Corners.Clone();
-        s.PossessionTime = (float[])src.PossessionTime.Clone();
-        // RestoreFrom() goes through here, so anything missing silently diverged
-        // the mirror/predictor from the authoritative server.
-        s.YellowCards = (int[])src.YellowCards.Clone();
-        s.RedCards = (int[])src.RedCards.Clone();
-        s.AddedTime = src.AddedTime;
-        s.Xg = (float[])src.Xg.Clone();
-        s.ShootoutKicksHome = src.ShootoutKicksHome; s.ShootoutKicksAway = src.ShootoutKicksAway;
-        s.ShootoutTakerSide = src.ShootoutTakerSide; s.ShootoutShotTaken = src.ShootoutShotTaken;
-        s.ShootoutTimer = src.ShootoutTimer; s.ShootoutDive = src.ShootoutDive;
-        s.Ball = CloneBall(src.Ball);
-        s.Controlled = src.Controlled; s.ControlledAway = src.ControlledAway;
-        s.KickoffSide = src.KickoffSide; s.RestartSide = src.RestartSide; s.RestartId = src.RestartId;
-        s.SetPieceTaker = src.SetPieceTaker; s.SetPieceLeftFoot = src.SetPieceLeftFoot; s.SetPieceTimer = src.SetPieceTimer;
-        s.VarOffender = src.VarOffender; s.VarVictimTeam = src.VarVictimTeam; s.VarSpot = src.VarSpot; s.VarTimer = src.VarTimer;
-        s.ShootoutTaker = src.ShootoutTaker;
-        s.AttackSign = src.AttackSign; s.ControlLock = src.ControlLock;
-        s.RestartPos = src.RestartPos; s.Commentary = src.Commentary; s.GoalScorer = src.GoalScorer;
-        s.Players = new PlayerState[src.Players.Length];
-        for (int i = 0; i < src.Players.Length; i++) s.Players[i] = ClonePlayer(src.Players[i]);
+        var dst = new T();
+        CopyInto(src, dst);
+        return dst;
+    }
+
+    public static void CopyInto(object src, object dst)
+    {
+        foreach (var f in Of(src.GetType()))
+        {
+            if (f.IsInitOnly) continue;
+            f.SetValue(dst, DeepValue(f.GetValue(src)));
+        }
+    }
+
+    private static object? DeepValue(object? v)
+    {
+        switch (v)
+        {
+            case null:
+                return null;
+            case Array a:
+            {
+                var et = a.GetType().GetElementType()!;
+                if (!Deep.Contains(et)) return a.Clone();
+                var copy = Array.CreateInstance(et, a.Length);
+                for (int i = 0; i < a.Length; i++) copy.SetValue(DeepValue(a.GetValue(i)), i);
+                return copy;
+            }
+        }
+        var t = v.GetType();
+        if (!Deep.Contains(t)) return v;
+        var dst = Activator.CreateInstance(t)!;
+        CopyInto(v, dst);
+        return dst;
+    }
+}
+
+/// <summary>The private plain-data fields of MatchEngine and of the stateful helpers it owns (the referee), for
+/// checkpoints and engine copies (#924).  Value types, strings, nullable structs and arrays of value types are
+/// copied; caches and object references are left alone (Restore resets the tactical caches).</summary>
+internal static class EnginePrivate
+{
+    private const System.Reflection.BindingFlags Inst =
+        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.FieldInfo[]> Fields = new();
+
+    private static bool Plain(Type t) =>
+        t.IsValueType || t == typeof(string) || (t.IsArray && t.GetElementType()!.IsValueType);
+
+    private static System.Reflection.FieldInfo[] Of(Type t) => Fields.GetOrAdd(t, x =>
+        x.GetFields(Inst).Where(f => !f.IsInitOnly && Plain(f.FieldType)).ToArray());
+
+    private static IEnumerable<(string Key, object Target)> Owners(MatchEngine e)
+    {
+        yield return ("", e);
+        var referee = typeof(MatchEngine).GetField("_referee", Inst)?.GetValue(e);
+        if (referee != null) yield return ("referee.", referee);
+    }
+
+    public static Dictionary<string, object?> Capture(MatchEngine e)
+    {
+        var d = new Dictionary<string, object?>();
+        foreach (var (key, target) in Owners(e))
+            foreach (var f in Of(target.GetType()))
+            {
+                var v = f.GetValue(target);
+                d[key + f.Name] = v is Array a ? a.Clone() : v;
+            }
+        return d;
+    }
+
+    public static void Apply(MatchEngine e, Dictionary<string, object?>? d)
+    {
+        if (d == null || d.Count == 0) return;
+        foreach (var (key, target) in Owners(e))
+            foreach (var f in Of(target.GetType()))
+                if (d.TryGetValue(key + f.Name, out var v))
+                    f.SetValue(target, v is Array a ? a.Clone() : v);
     }
 }
