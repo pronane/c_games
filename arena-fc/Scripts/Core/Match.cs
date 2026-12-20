@@ -2607,8 +2607,10 @@ public sealed partial class MatchEngine
             }
             // #352 follow-on: an AI passer doesn't pick a team-mate standing offside (it
             // played them in whenever nothing else scored higher: ~42 offsides a match,
-            // real 2-6).  A human's aimed pass still goes where it is aimed.
-            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 30f; }
+            // real 2-6).  A human's aimed pass still goes where it is aimed (#924: the old -30 sent an aimed ball
+            // backwards instead, so a human could never be flagged); offside only breaks a near tie between two
+            // men in his line.
+            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 2f; }
             // AI build-up looks for the winger in the final 40 m (to get crosses in).
             if (!hasAim && !laneBlocked && MathF.Abs(q.Pos.Z) > Mx.HalfWidth * .45f
                 && MathF.Abs(GoalPos(from.Team).X - q.Pos.X) < 40f) score += 2.5f;

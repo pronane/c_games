@@ -421,10 +421,14 @@
         }
       ],
       "requiredEventKinds": [
-        "Shot",
-        "Save"
+        "Shot"
       ],
-      "minimumShots": 1
+      "minimumShots": 1,
+      "requiredAnyEventKinds": [
+        "Save",
+        "Goal"
+      ],
+      "note": "#924: one seeded shot (top corner from 16 m at 96 km/h) decides nothing about the keeper; keeper-save-rate runs the same set-up over 40 seeds and requires a 35-85 % save rate on shots on target (real ~70 %)."
     }
   ]
 }

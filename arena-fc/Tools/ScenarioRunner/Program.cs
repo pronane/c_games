@@ -183,11 +183,15 @@ try
     var duels = CheckTackleDuels();
     Console.WriteLine($"{(duels.Passed ? "PASS" : "FAIL")} tackle-duel-rates: {duels.Summary}");
     failed |= !duels.Passed;
+    var keeper = CheckKeeperSaves();
+    Console.WriteLine($"{(keeper.Passed ? "PASS" : "FAIL")} keeper-save-rate: {keeper.Summary}");
+    failed |= !keeper.Passed;
 
     var report = new
     {
         schemaVersion = SchemaVersion,
         tackleDuels = new { duels.Passed, duels.Summary, duels.Standing, duels.Slide },
+        keeperSaves = new { keeper.Passed, keeper.Summary, keeper.Saves, keeper.Goals, keeper.Other },
         repositorySha = sha.ToLowerInvariant(),
         manifest = Path.GetFileName(manifestPath),
         startedUtc = DateTimeOffset.UtcNow,
@@ -399,6 +403,36 @@ static Dictionary<int, PlayerCommand> CommandsAt(JsonElement actions, int tick, 
         };
     }
     return commands;
+}
+
+// #924: one seeded shot decides nothing (the keeper-save fixture's shot went top corner from 16 m at 96 km/h, which
+// keepers rarely reach); the same set-up over n seeds gives the keeper's save rate on shots on target.
+static (bool Passed, string Summary, int Saves, int Goals, int Other) CheckKeeperSaves(int n = 40)
+{
+    int saves = 0, goals = 0, other = 0;
+    for (int k = 0; k < n; k++)
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 78000 + k, TeamSize = 11, TimeSpeed = 15 });
+        var fixture = JsonDocument.Parse("{\"setup\":{\"kind\":\"shot-on-target\"}}").RootElement;
+        ConfigureScenario(e, fixture);
+        int ev0 = e.Events.Count;
+        for (int t = 0; t < 180; t++)
+        {
+            var cmd = new Dictionary<int, PlayerCommand>();
+            if (t == 1) cmd[e.State.Controlled] = new PlayerCommand { Shoot = true, Charge = .8f };
+            e.StepOneTick(cmd);
+        }
+        var kinds = e.Events.Skip(ev0).Select(x => x.Kind).ToList();
+        if (kinds.Contains(EventKind.Save)) saves++;
+        else if (kinds.Contains(EventKind.Goal)) goals++;
+        else other++;
+    }
+    float onTarget = saves + goals;
+    float rate = onTarget == 0 ? 0f : saves / onTarget;
+    // real football: keepers save ~70 % of shots on target overall, fewer from inside the box; a .95 keeper
+    // facing a clean 16 m strike should still stop roughly half
+    bool ok = onTarget >= n * .6f && rate >= .35f && rate <= .85f;
+    return (ok, $"keeper saves {rate:P0} of {onTarget:0} on target ({other} wide/blocked of {n})", saves, goals, other);
 }
 
 static (bool Passed, string Summary, Dictionary<string, int> Standing, Dictionary<string, int> Slide) CheckTackleDuels(int n = 40)
