@@ -1046,9 +1046,11 @@ public sealed partial class MatchEngine
                     float dBest = Mx.FlatDist(S.Players[best].Pos, S.Ball.Pos);
                     // 6.6: while you are steering your defender, only take him off you
                     // when a team-mate is clearly closer (the ring used to hop every
-                    // time someone got 1.6 m nearer, ~18 times a minute).
+                    // time someone got 1.6 m nearer, ~18 times a minute). #745: the
+                    // wider defensive lanes make 'nearest' flip between lane-owners
+                    // more often - hold the ring until a team-mate is clearly closer.
                     bool steering = cmd.Move.LengthSquared() > .09f;
-                    float margin = steering ? MathF.Max(4f, dCur * .4f) : 1.6f;
+                    float margin = steering ? MathF.Max(6f, dCur * .55f) : 1.6f;
                     if (S.Ball.Owner >= 0 && S.Players[S.Ball.Owner].Team == 0) S.Controlled = best;
                     else if (dBest + margin < dCur)
                     {
@@ -2083,38 +2085,38 @@ public sealed partial class MatchEngine
                 }
                 else
                 {
-                    // #745 loose balls: only the nearest one or two go for it - the
-                    // tactical cover is not a chaser (his target stays outside the
-                    // ball) but he holds a covering spot just goal-side of it, close
-                    // enough to tidy up if the ball squirts free.
-                    if (tacAssign != null && isCoverRole && !isPresser)
+                    // #745 loose balls: the nearest one or two players per team, by
+                    // time to reach the ball, go for it - the presser and the cover
+                    // are exactly those two (byReach 0 and 1).
+                    Vector3 focus = BallFocus();
+                    Vector3 intercept = focus != ball.Pos ? focus
+                        : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
+                    if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
                     {
-                        Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
-                        p.Target = ball.Pos + goalDirL * 6.5f;
+                        var pred = _tacticalBallPred ?? BallPred(1.2f);
+                        float maxSpd = p.MaxSpeed;
+                        float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
+                        if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
+                            intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
                     }
-                    else
-                    {
-                        Vector3 focus = BallFocus();
-                        Vector3 intercept = focus != ball.Pos ? focus
-                            : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
-                        if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
-                        {
-                            var pred = _tacticalBallPred ?? BallPred(1.2f);
-                            float maxSpd = p.MaxSpeed;
-                            float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
-                            if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
-                                intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
-                        }
-                        if (tacAssign != null && isPresser)
-                            intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
-                        p.Target = intercept;
-                    }
+                    if (tacAssign != null && isPresser)
+                        intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
+                    p.Target = intercept;
                 }
                 if (p.ActionTimer <= 0f) p.Action = "run";
             }
             else
             {
                 p.Target = slotPos;
+                // #745: the rest move back into shape - a shape spot that lands on a
+                // loose ball is pushed clear, so at most the two goers target it.
+                if (ball.Owner < 0)
+                {
+                    var awayN = p.Target - ball.Pos; awayN.Y = 0;
+                    float dN = awayN.Length();
+                    if (dN < 5f)
+                        p.Target = ball.Pos + (dN > 0.5f ? awayN * (5f / dN) : Mx.FlatDir(p.Pos, ball.Pos) * -5f);
+                }
                 // Goal-side marking: a defender or midfielder with an attacker in his
                 // zone sits between that man and his own goal, never in front of him.
                 if (oppOwns && (p.Role == Role.Defender || p.Role == Role.Midfielder))
