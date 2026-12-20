@@ -2267,7 +2267,7 @@ public sealed partial class MatchEngine
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .50f - .40f;
             x = centre + (slot.x + .34f) * .955f;
-            z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
+            z = (slot.z * .88f + bz * .21f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
             {
                 x = MathF.Min(x, bx - .03f);
@@ -2600,7 +2600,7 @@ public sealed partial class MatchEngine
             // An opponent who can step into the lane before the ball passes him
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
-            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .13f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
+            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
             score += (laneSafety - 0.55f) * 3.5f;
             if (laneSafety < 0.20f) score -= 5f;
             score -= recvReachPenalty;
@@ -2807,7 +2807,7 @@ public sealed partial class MatchEngine
                     * (1f + pressure * .9f) * (1f + MathF.Max(0f, dist - 15f) / 30f);
         dir = Mx.Norm(dir + new Vector3(Rng.Signed() * err * .12f, 0, Rng.Signed() * err * .12f));
         // Weight error: slightly over- or under-hit.
-        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .22f + pressure * .10f);
+        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .16f + pressure * .07f);
         // Phase 2.3: pass type by context — driven for short, lofted for long,
         // threaded for through, chip for short lob.
         PassType passType = lob ? PassType.Chip
