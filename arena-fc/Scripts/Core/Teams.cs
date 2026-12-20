@@ -278,7 +278,7 @@ public static class Clubs
     }
 
     public static Vector3 SlotToWorld(float x, float z, int attackSign)
-        => new(attackSign * x * Mx.HalfLength * .94f, 0f, z * Mx.HalfWidth * .88f);
+        => new(attackSign * x * Mx.HalfLength * .96f, 0f, z * Mx.HalfWidth * .88f);
 
     /// <summary>The roster's five hair colours (fair complexions) - the draw indexes these.</summary>
     public static readonly string[] RosterHair = { "#241811", "#4a2f1b", "#b06b2c", "#111111", "#7b4a2a" };
