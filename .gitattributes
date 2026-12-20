@@ -4,3 +4,4 @@ arena-fc/Data/models/soccer_player.glb filter=lfs diff=lfs merge=lfs -text
 # (Batch files keep CRLF for cmd.exe.)
 * text=auto eol=lf
 *.bat text eol=crlf
+sprite_forge/library_owned/src/trellis/**/*.glb filter=lfs diff=lfs merge=lfs -text

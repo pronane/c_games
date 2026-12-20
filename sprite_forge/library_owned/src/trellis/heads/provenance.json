@@ -1,0 +1,98 @@
+{
+ "what": "#758 open-model route for new heads and bodies (owner, 19 Dec: 'try both and open source models ... feed the results back to Sprite Forge as assets')",
+ "model": "TRELLIS image-large (github.com/microsoft/TRELLIS, MIT licence), run by tools/trellis_heads.py on one RunPod A40 (~50 min, ~$0.49)",
+ "inputs": "Sprite Forge synthetic people only (synthpeople.generate, SDXL, the squad's own seeds and prompts) - no real person's photo",
+ "licence": "LicenseRef-Owned-Synthetic: MIT model output from synthetic inputs; redistribution yes",
+ "people": [
+  {
+   "id": "sp000",
+   "seed": 1795425522,
+   "age": 29,
+   "skin": "very fair",
+   "build": "stocky",
+   "hair": "very short buzzed auburn hair",
+   "facial_hair": "clean shaven",
+   "eyes": "green",
+   "height_m": 1.9,
+   "clean": true,
+   "hair_colour": "auburn"
+  },
+  {
+   "id": "sp010",
+   "seed": 484084194,
+   "age": 25,
+   "skin": "light olive",
+   "build": "athletic",
+   "hair": "very short buzzed blond hair",
+   "facial_hair": "clean shaven",
+   "eyes": "hazel",
+   "height_m": 1.91,
+   "clean": true,
+   "hair_colour": "blond"
+  },
+  {
+   "id": "sp022",
+   "seed": 1392758609,
+   "age": 32,
+   "skin": "dark brown",
+   "build": "stocky",
+   "hair": "very short buzzed black hair",
+   "facial_hair": "clean shaven",
+   "eyes": "hazel",
+   "height_m": 1.74,
+   "clean": true,
+   "hair_colour": "black"
+  }
+ ],
+ "files": {
+  "sp000_body.glb": {
+   "sha256": "a5e88189349b1d353a445d3dd71e3eb9cfeebd2f77f8d08ab052fcc3838e7cec",
+   "bytes": 1449608,
+   "glb": "sp000_body.glb",
+   "seconds": 41.8,
+   "model": "JeffreyXiang/TRELLIS-image-large",
+   "licence": "MIT (TRELLIS); input synthetic (Sprite Forge)"
+  },
+  "sp000_portrait.glb": {
+   "sha256": "3e4a4790f8148c85422105b4434c163e3625d9a6ca9f45ed649717b45af95bad",
+   "bytes": 2569708,
+   "glb": "sp000_portrait.glb",
+   "seconds": 82.8,
+   "model": "JeffreyXiang/TRELLIS-image-large",
+   "licence": "MIT (TRELLIS); input synthetic (Sprite Forge)"
+  },
+  "sp010_body.glb": {
+   "sha256": "4e07e43df99c50fc755e6820a31e552231597e27b8a6af33bbddcb558e346946",
+   "bytes": 1445008,
+   "glb": "sp010_body.glb",
+   "seconds": 40.9,
+   "model": "JeffreyXiang/TRELLIS-image-large",
+   "licence": "MIT (TRELLIS); input synthetic (Sprite Forge)"
+  },
+  "sp010_portrait.glb": {
+   "sha256": "7ec11916d4d2881c59f13aeb69d2e84f362f1ece1bd6d2a7af07de619c614f72",
+   "bytes": 1611160,
+   "glb": "sp010_portrait.glb",
+   "seconds": 43.3,
+   "model": "JeffreyXiang/TRELLIS-image-large",
+   "licence": "MIT (TRELLIS); input synthetic (Sprite Forge)"
+  },
+  "sp022_body.glb": {
+   "sha256": "b9f1fbecd4652f908399c1aba4b4a3a93895ae5712ecdccb854cdada37f6d54e",
+   "bytes": 1433052,
+   "glb": "sp022_body.glb",
+   "seconds": 39.6,
+   "model": "JeffreyXiang/TRELLIS-image-large",
+   "licence": "MIT (TRELLIS); input synthetic (Sprite Forge)"
+  },
+  "sp022_portrait.glb": {
+   "sha256": "c07bd88d41a24edcf80e7ba7ca487d072f044cccb5548cff7b3782c988202a60",
+   "bytes": 2067796,
+   "glb": "sp022_portrait.glb",
+   "seconds": 46.8,
+   "model": "JeffreyXiang/TRELLIS-image-large",
+   "licence": "MIT (TRELLIS); input synthetic (Sprite Forge)"
+  }
+ },
+ "status": "raw generator output: not yet rigged or in the game; next: Sprite Forge fits a head onto the 63-bone skeleton and compares against Meshy"
+}

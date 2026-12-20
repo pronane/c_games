@@ -110,6 +110,12 @@ have checked those terms.
     Their prompts (`game_packs/meshy/textures_soccer.json`, `props_soccer.json`) forbid real clubs, brands, crests,
     sponsors and kit designs, and no reference image or game footage is ever sent.
   * Check the current terms: https://www.meshy.ai/terms-of-use
+* **TRELLIS (open model, #758):**
+  * Microsoft's TRELLIS image-to-3D is MIT-licensed; its output belongs to whoever runs it.
+  * `library_owned/src/trellis/heads/` holds heads and bodies made from Sprite Forge's own synthetic people
+    (`tools/trellis_heads.py`), never from a real person's photo: `LicenseRef-Owned-Synthetic`, redistribution yes,
+    with a `provenance.json` (model, inputs, seeds, hashes).
+  * Hunyuan3D is not used: its licence excludes the UK, the EU and South Korea.
 * **MakeHuman:**
   * The assets (base mesh, skeleton, weights, targets) are CC0, so characters made from them can be packed
     (`--preset makehuman`).
