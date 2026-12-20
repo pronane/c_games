@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'tools/gaelic_ai_trace.c'
+      - 'tools/gaelic_ai_trace_kernel_test.c'
+      - 'tools/test_gaelic_ai_trace.py'
       - 'tools/compare_gaelic_ai_traces.py'
       - 'tools/test_compare_gaelic_ai_traces.py'
       - 'Gaelic_Football_3d/src/game.c'
@@ -39,6 +41,8 @@ jobs:
             cat "$RUNNER_TEMP/match.log"
             exit 1
           fi
+      - name: Run tracer production-kernel regression
+        run: python3 tools/test_gaelic_ai_trace.py
       - name: Generate observational trace
         run: |
           # A command-line SIM_CFLAGS=... replaces the Makefile default. Capture
