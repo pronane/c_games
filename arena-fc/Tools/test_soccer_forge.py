@@ -392,8 +392,14 @@ def main():
         prim = prim_of(ids[0] + "body")
         wraw, wn, _ = acc_bytes(j, buf, prim["attributes"]["WEIGHTS_0"])
         import array
-        w = array.array("f")
-        w.frombytes(wraw[:wn * 4 * 4])
+        wacc = j["accessors"][prim["attributes"]["WEIGHTS_0"]]
+        if wacc["componentType"] == 5121:                 # normalized bytes (Sprite Forge tailor since #758): /255
+            w = [b / 255.0 for b in wraw[:wn * 4]]
+        elif wacc["componentType"] == 5123:
+            w = array.array("H"); w.frombytes(wraw[:wn * 4 * 2]); w = [x / 65535.0 for x in w]
+        else:
+            w = array.array("f")
+            w.frombytes(wraw[:wn * 4 * 4])
         sums = [sum(w[i * 4:(i + 1) * 4]) for i in range(min(wn, 200))]
         check("skin weights sum to 1", all(abs(s - 1) < 1e-3 for s in sums))
 

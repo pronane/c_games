@@ -450,10 +450,30 @@ def restore_skin(body, V, J, W, names, bones=("UpperArm",)):
 
 
 # triangles per garment in the game (the old kit: shirt 3812, shorts 1396; a player's LOD0 budget is ~43k)
-GAME_TRIS = {"jersey": 6000, "shorts": 3200}
-LOD_SHARES = {"body": (.43, .22)}          # LOD1 / LOD2 of LOD0, as the old meshes
+GAME_TRIS = {"jersey": 4000, "shorts": 2900}
+# LOD1 / LOD2 triangles, as the old meshes (the broadcast and close shots' budgets are measured on these)
+LOD_TRIS = {"body": (7735, 3999), "jersey": (1902, 1332), "shorts": (698, 570)}
 LOD_DEFAULT = (.5, .3)
-HEM_KEEP = .018                            # m from an opening kept at full detail in LOD0
+HEM_KEEP = .012                            # m from an opening kept at full detail in LOD0
+
+
+def drop_lips(p):
+    """The garment without its turned-in hems (the ring of faces on each opening): nobody sees inside a hem at
+    LOD1/LOD2 distances, and the lip's locked edge kept the coarse levels from simplifying."""
+    Fw = T.weld(p.V)[np.asarray(p.F)]
+    edge = np.zeros(len(p.V), bool)
+    for lp in T.boundary_loops(Fw):
+        edge[np.array(lp)] = True
+    canon = T.weld(p.V)
+    on_edge = edge[canon]
+    F = np.asarray(p.F)
+    keep = ~on_edge[F].any(1)
+    used = np.unique(F[keep])
+    remap = -np.ones(len(p.V), np.int64)
+    remap[used] = np.arange(len(used))
+    q = T.Part(p.name, p.V[used], p.N[used], p.UV[used], p.J[used], p.W[used], remap[F[keep]], material=p.material,
+               UV2=p.UV2[used] if p.UV2 is not None else None)
+    return q
 
 
 def game_parts(parts, log=print):
@@ -473,8 +493,10 @@ def game_parts(parts, log=print):
         p0 = SL.simplify(p, r, keep=keep) if r < 1 else p
         p0.name = p.name
         out[name] = p0
-        for k, sh in enumerate(LOD_SHARES.get(name, LOD_DEFAULT), start=1):
-            q = SL.simplify(p0, sh)
+        base = drop_lips(p0) if name != "body" else p0
+        for k in (1, 2):
+            sh = (LOD_TRIS[name][k - 1] / max(len(base.F), 1)) if name in LOD_TRIS else LOD_DEFAULT[k - 1]
+            q = SL.simplify(base, min(sh, 1.0), keep=None, max_angle=60.0)
             q.name = "%s_lod%d" % (p.name, k)
             out["%s_lod%d" % (name, k)] = q
         log("  %s: %d -> %s" % (p.name, len(p.F), " / ".join(str(len(out[n].F)) for n in (name, name + "_lod1", name + "_lod2"))))

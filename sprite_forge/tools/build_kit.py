@@ -48,8 +48,11 @@ def main(argv=None) -> int:
         have = {n.get("name", "") for n in oj["nodes"]}
         # only the identities that GLB ships (the web build lists its variants)
         variants = ((oj.get("asset", {}).get("extras", {}) or {}).get("arena_fc", {}) or {}).get("variants")
-        sub = {pre: parts for pre, parts in by_prefix.items()
-               if pre + "body" in have and (not variants or pre.rstrip("_") in variants)}
+        sub = {}
+        for pre, parts in by_prefix.items():
+            if pre + "body" in have and (not variants or pre.rstrip("_") in variants):
+                ships = set(T.read_parts(other, pre))           # only the levels that GLB ships (web: LOD1/LOD2)
+                sub[pre] = {k: q for k, q in parts.items() if k in ships}
         if sub:
             T.replace_parts(other, other, sub)
             print("%s: %s" % (os.path.basename(other), ", ".join(sorted(sub))))

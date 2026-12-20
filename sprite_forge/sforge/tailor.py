@@ -987,12 +987,28 @@ def _mesh(out, name, p, mat):
     jt = (np.uint8, 5121) if J.max() < 256 else (np.uint16, 5123)
     it = (np.uint16, 5123) if len(V) < 65535 else (np.uint32, 5125)
     attrs = {"POSITION": out.add(V, 5126, "VEC3", 34962, True), "NORMAL": out.add(N, 5126, "VEC3", 34962),
-             "JOINTS_0": out.add(J.astype(jt[0]), jt[1], "VEC4", 34962), "WEIGHTS_0": out.add(W, 5126, "VEC4", 34962),
+             "JOINTS_0": out.add(J.astype(jt[0]), jt[1], "VEC4", 34962), "WEIGHTS_0": _weights_u8(out, W),
              "TEXCOORD_0": out.add(np.asarray(p.UV, np.float32), 5126, "VEC2", 34962)}
     if getattr(p, "UV2", None) is not None and len(p.UV2) == len(V):
         attrs["TEXCOORD_1"] = out.add(np.asarray(p.UV2, np.float32), 5126, "VEC2", 34962)
     ind = out.add(np.asarray(p.F).astype(it[0]).reshape(-1), it[1], "SCALAR", 34963)
     return {"name": name, "primitives": [{"attributes": attrs, "indices": ind, "material": int(mat), "mode": 4}]}
+
+
+def _weights_u8(out, W):
+    """Skin weights as normalized bytes (a quarter of float32; 1/255 steps are far below what shows), each row
+    summing to exactly 255 so no vertex loses weight."""
+    q = np.floor(W * 255 + 1e-6).astype(np.int32)
+    rest = 255 - q.sum(1)
+    frac = W * 255 - q
+    order = np.argsort(-frac, axis=1)
+    for k in range(4):
+        add = rest > 0
+        q[add, order[add, k]] += 1
+        rest = rest - add
+    i = out.add(q.astype(np.uint8), 5121, "VEC4", 34962)
+    out.acc[i]["normalized"] = True
+    return i
 
 
 def layout_json():
