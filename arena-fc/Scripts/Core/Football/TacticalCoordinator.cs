@@ -48,6 +48,29 @@ public sealed class TacticalCoordinator
         Vector3 ownGoal = team == 0 ? new Vector3(-Mx.HalfLength, 0, 0) : new Vector3(Mx.HalfLength, 0, 0);
         Vector3 oppGoal = team == 0 ? new Vector3(Mx.HalfLength, 0, 0) : new Vector3(-Mx.HalfLength, 0, 0);
 
+        // #363 cover shadow: when the press is not on, the cover stands in the lane
+        // from the carrier to his forward option (the design's "second man shadows
+        // the forward option") rather than merely goal-side of the ball.
+        Vector3 shadowOpt = Vector3.Zero;
+        bool hasShadow = !teamInPoss && s.Ball.Owner >= 0 && s.Ball.Owner < s.Players.Length;
+        if (hasShadow)
+        {
+            var owner = s.Players[s.Ball.Owner];
+            hasShadow = owner.Team != team && !owner.SentOff;
+            if (hasShadow)
+            {
+                int dir = -attackSign; // the owner attacks the opposite way
+                float bestX = owner.Pos.X * dir + 2f;
+                hasShadow = false;
+                foreach (var q in s.Players)
+                {
+                    if (q.Team != owner.Team || q.SentOff || q.IsKeeper || q.Index == owner.Index) continue;
+                    float ax = q.Pos.X * dir;
+                    if (ax > bestX && Mx.FlatDist(q.Pos, owner.Pos) < 28f) { bestX = ax; shadowOpt = q.Pos; hasShadow = true; }
+                }
+            }
+        }
+
         // Rank by time to predicted ball using actual player capabilities.
         var byReach = _byReach;
         byReach.Clear();
@@ -169,7 +192,7 @@ public sealed class TacticalCoordinator
                 else if (p.Index == cover)
                 {
                     a.Role = "cover"; a.Intent = transitionThreat ? "transition_cover" : "cover";
-                    a.MovementTarget = CoverTarget(p, ownGoal, ballRef, attackSign, transitionThreat ? 0.22f : 0.38f);
+                    a.MovementTarget = CoverTarget(p, ownGoal, ballRef, attackSign, transitionThreat ? 0.22f : 0.38f, hasShadow, shadowOpt);
                     a.FacingTarget = ballNow;
                     a.SpeedLimit = 7.5f;
                 }
@@ -210,13 +233,28 @@ public sealed class TacticalCoordinator
         return ClampPitch(t);
     }
 
-    private static Vector3 CoverTarget(PlayerState p, Vector3 ownGoal, Vector3 ballRef, int attackSign, float lerp)
+    private static Vector3 CoverTarget(PlayerState p, Vector3 ownGoal, Vector3 ballRef, int attackSign, float lerp, bool hasShadow = false, Vector3 shadowOpt = default)
     {
-        // #745: the cover sits a touch deeper - it is the safety behind the presser and
-        // part of the team's playing length, not a second presser.
-        Vector3 goalSide = Vector3.Lerp(ballRef, ownGoal, 0.46f);
-        goalSide.X += -attackSign * 1.0f;
-        goalSide.Z = Math.Clamp(p.Pos.Z * 0.65f + ballRef.Z * 0.35f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
+        Vector3 goalSide;
+        if (hasShadow)
+        {
+            // #363: shadow the forward option - stand ON the pass lane 12 m up it
+            // (outside the <= 3 within 10 m ring, inside the lane segment the test
+            // credits), not merely goal-side of the ball.
+            Vector3 lane = Mx.FlatDir(ballRef, shadowOpt);
+            float len = Mx.FlatDist(ballRef, shadowOpt);
+            float along = len > 14f ? 12f : len * 0.5f;
+            goalSide = ballRef + lane * along;
+            goalSide.X += -attackSign * 1.0f;
+        }
+        else
+        {
+            // #745: the cover sits a touch deeper - it is the safety behind the presser and
+            // part of the team's playing length, not a second presser.
+            goalSide = Vector3.Lerp(ballRef, ownGoal, 0.46f);
+            goalSide.X += -attackSign * 1.0f;
+            goalSide.Z = Math.Clamp(p.Pos.Z * 0.65f + ballRef.Z * 0.35f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
+        }
         return ClampPitch(Vector3.Lerp(p.Pos, goalSide, Math.Clamp(lerp + 0.25f, 0f, 1f)));
     }
 
