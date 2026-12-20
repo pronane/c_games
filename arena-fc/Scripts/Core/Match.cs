@@ -2084,11 +2084,13 @@ public sealed partial class MatchEngine
                 else
                 {
                     // #745 loose balls: only the nearest one or two go for it - the
-                    // tactical cover holds his spot behind the chase instead of
-                    // joining it (he is "the rest" unless he is the presser).
+                    // tactical cover is not a chaser (his target stays outside the
+                    // ball) but he holds a covering spot just goal-side of it, close
+                    // enough to tidy up if the ball squirts free.
                     if (tacAssign != null && isCoverRole && !isPresser)
                     {
-                        p.Target = tacAssign.MovementTarget;
+                        Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
+                        p.Target = ball.Pos + goalDirL * 6.5f;
                     }
                     else
                     {
