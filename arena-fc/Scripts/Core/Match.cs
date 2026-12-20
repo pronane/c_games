@@ -2085,14 +2085,16 @@ public sealed partial class MatchEngine
                 }
                 else
                 {
-                    // #745 loose balls: only the nearest one or two players per team,
-                    // by time to reach the ball (PrimaryChaser 0/1), go for it - the
-                    // cover joins that chase only when he IS one of them and otherwise
-                    // holds his zone spot (the rest move back into shape).
-                    bool amongTwoNearest = p.Index == chaser1 || p.Index == chaser2;
-                    if (tacAssign != null && isCoverRole && !isPresser && !amongTwoNearest)
+                    // #745 loose balls: the nearest one or two go for it; the cover is
+                    // not a chaser - he holds a covering spot 6.5 m goal-side of the
+                    // ball in open play (close enough to tidy up and to keep the
+                    // dribble chains flowing, but outside the 3 m targeting radius),
+                    // and his zone spot at restarts so a throw-in taker is not
+                    // crowded into kicking.
+                    if (tacAssign != null && isCoverRole && !isPresser && S.Phase == Phase.Play)
                     {
-                        p.Target = tacAssign.MovementTarget;
+                        Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
+                        p.Target = ball.Pos + goalDirL * 6.5f;
                     }
                     else
                     {
@@ -2232,10 +2234,11 @@ public sealed partial class MatchEngine
         {
             // Defenders step up less than the rest: real teams in possession are
             // ~34 m long back-to-front (ours were 23 m - the back line pushed up to
-            // the forwards). #745: the back line holds a little deeper still - that
-            // is where the match-mean team length gets its reach into the Travassos
-            // band (33-43 m), not a deeper out-of-poss block (which cost shots).
-            float push = p.Role == Role.Defender ? .05f + .36f * progress : .235f + .66f * progress;
+            // the forwards). #745: the back line's depth here is load-bearing for
+            // the dribble-touch flow (the #758 TouchIn window dies when it drops
+            // deeper); the team length reaches the Travassos band via the out-of-
+            // possession block scale instead.
+            float push = p.Role == Role.Defender ? .10f + .45f * progress : .235f + .66f * progress;
             x = slot.x + push;
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
@@ -2257,7 +2260,7 @@ public sealed partial class MatchEngine
             // slot scale to keep the match-mean team length inside the #745/#747
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .50f - .40f;
-            x = centre + (slot.x + .34f) * .88f;
+            x = centre + (slot.x + .34f) * .93f;
             z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
             {
