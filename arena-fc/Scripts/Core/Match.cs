@@ -2085,16 +2085,14 @@ public sealed partial class MatchEngine
                 }
                 else
                 {
-                    // #745 loose balls: the nearest one or two players per team, by
-                    // time to reach the ball, go for it - the presser and the cover
-                    // are exactly those two (byReach 0 and 1). The cover is not a
-                    // chaser: he holds a covering spot just goal-side of the ball in
-                    // open play (outside the 3 m targeting radius), and his zone spot
-                    // at restarts so a throw-in taker is not crowded into kicking.
-                    if (tacAssign != null && isCoverRole && !isPresser && S.Phase == Phase.Play)
+                    // #745 loose balls: only the nearest one or two players per team,
+                    // by time to reach the ball (PrimaryChaser 0/1), go for it - the
+                    // cover joins that chase only when he IS one of them and otherwise
+                    // holds his zone spot (the rest move back into shape).
+                    bool amongTwoNearest = p.Index == chaser1 || p.Index == chaser2;
+                    if (tacAssign != null && isCoverRole && !isPresser && !amongTwoNearest)
                     {
-                        Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
-                        p.Target = ball.Pos + goalDirL * 6.5f;
+                        p.Target = tacAssign.MovementTarget;
                     }
                     else
                     {
