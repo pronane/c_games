@@ -2713,18 +2713,24 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             carrier->movement = step > 0.0f ? 1.0f : 0.0f;
             tactical_observe_target(&carrier->tactical_observation, game->tactical_tick,
                                     target_goal_x, target_z, -1, -1);
-            hurling_observe_decision(game, carrier, "carry_advance", "carry toward scoring zone",
-                                     TACTICAL_OWNER_CARRIER);
+            /* Preserve the existing count-then-solo action order. The carry
+             * waypoint and immediate solo are one composite planner branch,
+             * recorded once with both reasons visible rather than filtered. */
             if (count_steps(game, step)) {
+                hurling_observe_decision(game, carrier, "carry_advance", "carry toward scoring zone",
+                                         TACTICAL_OWNER_CARRIER);
                 award_free(game, 1 - team, carrier->x, carrier->z, GAME_EVENT_FOUR_STEPS);
                 return;
             }
             if (carrier->action == GAME_ACT_NONE && !game->ball_on_hurley &&
                 game->steps_carried >= GAME_CARRY_STEPS) {
                 start_solo(game, carrier);
-                tactical_observe_hold_owner(&carrier->tactical_observation, game->tactical_tick,
-                                            "solo", "balance sliotar on hurley",
-                                            TACTICAL_OWNER_CARRIER);
+                hurling_observe_decision(game, carrier, "solo",
+                                         "carry toward scoring zone; balance sliotar on hurley to reset steps",
+                                         TACTICAL_OWNER_CARRIER);
+            } else {
+                hurling_observe_decision(game, carrier, "carry_advance", "carry toward scoring zone",
+                                         TACTICAL_OWNER_CARRIER);
             }
         }
     }

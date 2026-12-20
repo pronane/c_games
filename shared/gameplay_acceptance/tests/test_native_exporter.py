@@ -90,6 +90,24 @@ class NativeExporterTests(unittest.TestCase):
                 self.assertIn("native_tick_lifecycle_ok tactical_tick=3 fixed_steps=1",
                               result.stdout)
 
+    def test_native_planner_ownership_regressions(self) -> None:
+        harness = ROOT / "shared/gameplay_acceptance/tests/native_ownership_regression_harness.c"
+        self.assertTrue(harness.is_file())
+        for sport, (directory, macro, library) in SPORTS.items():
+            with self.subTest(sport=sport):
+                source_dir = ROOT / directory
+                binary = self.out / f"{sport}-ownership-regression"
+                self.run_command([
+                    "gcc", *self.cflags[directory], f"-D{macro}",
+                    f"-I{source_dir / 'src'}", f"-I{ROOT / 'shared/gaa'}",
+                    f"-I{ROOT / 'shared/sports_core'}", f"-I{ROOT / 'shared/arena_motion'}",
+                    f"-I{ROOT / 'shared/netplay/c'}", str(harness),
+                    str(source_dir / "build" / library), "-lm", "-o", str(binary),
+                ])
+                result = self.run_command([str(binary)])
+                self.assertIn("native_ownership_regression_ok carrier_decisions=1",
+                              result.stdout)
+
     def test_native_overcarry_early_return_is_explicitly_unmeasurable(self) -> None:
         commit = self.run_command(["git", "rev-parse", "HEAD"]).stdout.strip()
         thresholds, thresholds_hash = cli.load_thresholds()

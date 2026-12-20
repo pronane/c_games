@@ -26,6 +26,8 @@ void ga_ai_clearance_observe(const GameState *, int, int, float, float, float, f
 static SportsBallParams gameBallParams;
 static int gameBallParamsReady;
 static unsigned game_ball_params_generation;
+/* Planner-owned, not observation state: reset for each game and CPU planner tick. */
+static int ai_handled[2][GAME_TEAM_SIZE];
 
 const SportsBallParams *game_ball_params(void)
 {
@@ -280,6 +282,7 @@ static void reset_ball(GameState *game, int team, int player)
 void game_init(GameState *game)
 {
     memset(game, 0, sizeof *game);
+    memset(ai_handled, 0, sizeof ai_handled);
     game->sin_bin_seconds = 600.0f;
     game->card_team = game->card_player = -1;
     game->selected_player = 9;
@@ -2007,7 +2010,6 @@ static void update_formation(GameState *game, float delta_time, const int *chase
 /* v3.2 (frontend flag ai_support): cheap support runs for the home carrier and
  * goal-side marking by the backs of the defending team.  Positioning only -
  * no rule is touched; players moved here skip the formation drift. */
-static int ai_handled[2][GAME_TEAM_SIZE];
 int game_player_is_busy(const GamePlayer *p);
 int game_player_is_busy(const GamePlayer *p) { return p->action != GAME_ACT_NONE && p->action != GAME_ACT_SOLO && p->action != GAME_ACT_BOUNCE; }
 int game_ai_handled(const GameState *game, int team, int player)
@@ -2015,6 +2017,13 @@ int game_ai_handled(const GameState *game, int team, int player)
     (void)game;
     if (team < 0 || team >= 2 || player < 0 || player >= GAME_TEAM_SIZE) return 0;
     return ai_handled[team][player];
+}
+
+void game_mark_ai_handled(GameState *game, int team, int player)
+{
+    (void)game;
+    if (team < 0 || team >= 2 || player < 0 || player >= GAME_TEAM_SIZE) return;
+    ai_handled[team][player] = 1;
 }
 
 static int formation_player_available(const GameState *game, int team, int player,
@@ -3285,15 +3294,20 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             carrier->movement = step > 0.0f ? 1.0f : 0.0f;
             tactical_observe_target(&carrier->tactical_observation, game->tactical_tick,
                                     target_goal_x, target_z, -1, -1);
-            set_ai_intent(game, carrier, GAME_AI_CARRY_ADVANCE, "carry toward scoring zone");
             /* Solo or bounce on the 4th step, before the 6th-step overcarry.
-             * The toe-tap itself still counts a couple of steps, so this stays early. */
+             * The toe-tap itself still counts a couple of steps, so this stays early.
+             * One planner branch owns the carry waypoint and immediate transition;
+             * record that composite decision once rather than filtering a second
+             * callback or changing the action/step order. */
             if (carrier->action == GAME_ACT_NONE && game->steps_carried >= 3) {
-                set_ai_intent(game, carrier, GAME_AI_CARRY_SOLO_OR_BOUNCE, "solo/bounce to reset steps");
-                tactical_observe_hold(&carrier->tactical_observation, game->tactical_tick,
-                                      "carry_solo_or_bounce", "solo/bounce to reset steps");
+                set_ai_intent(game, carrier, GAME_AI_CARRY_SOLO_OR_BOUNCE,
+                              "carry toward scoring zone; solo/bounce to reset steps");
+                /* The player still advanced this tick: retain the observed carry
+                 * target instead of mislabelling the composite branch as a hold. */
                 if (!game->last_was_bounce) start_bounce(game, team, carrier);
                 else start_solo(game, carrier);
+            } else {
+                set_ai_intent(game, carrier, GAME_AI_CARRY_ADVANCE, "carry toward scoring zone");
             }
             if (count_steps(game, step)) {
                 award_free(game, 1 - team, carrier->x, carrier->z, GAME_EVENT_FOUR_STEPS);

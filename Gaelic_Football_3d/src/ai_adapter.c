@@ -268,6 +268,10 @@ int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time) {
                     /* AiIntent has no targetId: export the gap, never infer a mark. */
                     tactical_observe_assignment_unavailable(&p->tactical_observation);
                 }
+                /* This adapter write is the player's movement author for the
+                 * tick. Mark the existing planner flag so formation genuinely
+                 * skips its later write; no observation is filtered or hidden. */
+                game_mark_ai_handled(game, team, idx);
                 assigned++;
             }
             flat++;

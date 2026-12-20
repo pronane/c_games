@@ -495,6 +495,7 @@ void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out);
 uint32_t game_state_hash(const GameState *game);
 /* #948 ownership guard: expose ai_handled / busy for tactical adapter single-writer checks */
 int game_ai_handled(const GameState *game, int team, int player);
+void game_mark_ai_handled(GameState *game, int team, int player);
 int game_player_is_busy(const GamePlayer *p);
 
 #endif
