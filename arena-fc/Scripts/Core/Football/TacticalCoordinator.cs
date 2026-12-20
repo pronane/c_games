@@ -234,11 +234,11 @@ public sealed class TacticalCoordinator
         // from the ball whenever there is room for it - the presser and the cover are
         // the only ones who may crowd the carrier.
         float dGoal = Mx.FlatDist(ballRef, ownGoal);
-        if (dGoal > 24f)
+        if (dGoal > 20f)
         {
             var away = t - ballRef; away.Y = 0;
             float d = away.Length();
-            if (d < 11f && d > 0.05f) t = ballRef + away * (11f / d);
+            if (d < 12f && d > 0.05f) t = ballRef + away * (12f / d);
         }
         return ClampPitch(t);
     }

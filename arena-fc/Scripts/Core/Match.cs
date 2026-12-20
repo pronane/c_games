@@ -2228,9 +2228,10 @@ public sealed partial class MatchEngine
             // The previous block sat ~12 m too far upfield relative to its
             // keeper (33 m versus the 21 m tracking reference). Shift the whole
             // defensive block goal-side while preserving its shape, then open the
-            // slot scale slightly to retain a 25-30 m team length.
+            // slot scale to keep the match-mean team length inside the #745/#747
+            // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .50f - .40f;
-            x = centre + (slot.x + .34f) * .79f;
+            x = centre + (slot.x + .34f) * .88f;
             z = (slot.z * .78f + bz * .26f) * width;      // #363: ~34 m wide (was ~28)
             if (p.Role == Role.Defender)
             {
