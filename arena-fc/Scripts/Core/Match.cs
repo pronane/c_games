@@ -2807,7 +2807,7 @@ public sealed partial class MatchEngine
                     * (1f + pressure * .9f) * (1f + MathF.Max(0f, dist - 15f) / 30f);
         dir = Mx.Norm(dir + new Vector3(Rng.Signed() * err * .095f, 0, Rng.Signed() * err * .095f));
         // Weight error: slightly over- or under-hit.
-        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .10f + pressure * .04f);
+        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .16f + pressure * .07f);
         // Phase 2.3: pass type by context — driven for short, lofted for long,
         // threaded for through, chip for short lob.
         PassType passType = lob ? PassType.Chip
