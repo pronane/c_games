@@ -2243,7 +2243,7 @@ public sealed partial class MatchEngine
             // the dribble-touch flow (the #758 TouchIn window dies when it drops
             // deeper); the team length reaches the Travassos band via the out-of-
             // possession block scale instead.
-            float push = p.Role == Role.Defender ? .10f + .45f * progress : .235f + .68f * progress;
+            float push = p.Role == Role.Defender ? .09f + .43f * progress : .235f + .68f * progress;
             x = slot.x + push;
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
