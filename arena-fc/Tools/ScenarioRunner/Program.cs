@@ -107,7 +107,9 @@ try
         var anyEventAssertion = requiredAnyEvents.Length == 0 || requiredAnyEvents.Any(k => first.EventKinds.Contains(k));
         var orderedEventAssertion = requiredEventSequence.Length == 0
             || (ContainsOrderedEventSequence(first.EventKinds, requiredEventSequence) && ContainsOrderedEventSequence(second.EventKinds, requiredEventSequence));
-        var passed = first.Passed && second.Passed && deterministic && acquisitionAssertion && ownerChangeAssertion && passAssertion && shotAssertion && tackleAssertion && goalAssertion && receiveAssertion && receiveQualityAssertion && roleAssertion && pressAssertion && coverAssertion && supportRunAssertion && pressingPlayerAssertion && anyEventAssertion && orderedEventAssertion && offsideLawPassed;
+        var recoveryAssertion = first.RecoveryOk && second.RecoveryOk;
+        if (first.RecoverySummary.Length > 0) Console.WriteLine($"  {name} post-outcome recovery: {first.RecoverySummary}");
+        var passed = recoveryAssertion && first.Passed && second.Passed && deterministic && acquisitionAssertion && ownerChangeAssertion && passAssertion && shotAssertion && tackleAssertion && goalAssertion && receiveAssertion && receiveQualityAssertion && roleAssertion && pressAssertion && coverAssertion && supportRunAssertion && pressingPlayerAssertion && anyEventAssertion && orderedEventAssertion && offsideLawPassed;
         failed |= !passed;
         results.Add(new
         {
@@ -145,7 +147,8 @@ try
                 new { name = "minimum-support-run-players", passed = supportRunAssertion },
                 new { name = "minimum-pressing-players", passed = pressingPlayerAssertion },
                 new { name = "required-any-event-kinds", passed = anyEventAssertion },
-                new { name = "required-ordered-event-sequence", passed = orderedEventAssertion }
+                new { name = "required-ordered-event-sequence", passed = orderedEventAssertion },
+                new { name = "post-outcome-recovery", passed = recoveryAssertion }
             }
         });
         if (!passed)
@@ -232,6 +235,10 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var telemetry = new List<TelemetrySample>();
     var authoritativeTicks = new List<AuthoritativeTick>();
     var replay = new Replay { Seed = seed, TeamSize = teamSize };
+    // #924 match flow (moved here from the 20 s recording, owner 20 Dec): every event with its tick, and every
+    // 0.25 s the defending side's mean distance from its home shape - the recorder's defensiveHomeDeviationM
+    var eventTicks = new List<(int Tick, string Kind)>();
+    var shapeSamples = new List<(int Tick, double Deviation)>();
     var ticks = (int)Math.Ceiling(duration / MatchEngine.Dt);
     for (var i = 0; i < ticks; i++)
     {
@@ -262,6 +269,16 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
             receiveQualities.Add(engine.State.Players[expectedReceiver].FirstTouchQuality);
         }
         var tickEvents = engine.Events.Skip(eventStart).Select(e => e.Kind.ToString()).ToArray();
+        foreach (var kind in tickEvents) eventTicks.Add((i, kind));
+        if (i % 15 == 0)
+        {
+            var st = engine.State;
+            int possTeam = st.Ball.Owner >= 0 && st.Ball.Owner < st.Players.Length ? st.Players[st.Ball.Owner].Team : -1;
+            double dev = possTeam >= 0
+                ? st.Players.Where(p => p.Team != possTeam && !p.IsKeeper).Select(p => (double)Mx.FlatDist(p.Pos, p.Home)).DefaultIfEmpty().Average()
+                : double.NaN;   // nobody on the ball: no defending side
+            shapeSamples.Add((i, dev));
+        }
         if (i % 6 == 0) telemetry.Add(new TelemetrySample(i, engine.State.Clock, engine.State.Phase.ToString(), engine.State.Ball.Owner, engine.State.PossTeam, engine.State.Ball.Pos.X, engine.State.Ball.Pos.Y, engine.State.Ball.Pos.Z, engine.State.Ball.TouchIn, engine.State.Ball.CarryLead, engine.State.Ball.CarryGap, engine.State.Ball.PassFrom, engine.State.Ball.PassReceiver, engine.State.Ball.LastTouch, engine.State.Ball.HasPending, engine.State.Score[0], engine.State.Score[1], engine.State.Shots[0], engine.State.Shots[1], engine.State.PossessionTime[0], engine.State.PossessionTime[1], engine.State.Passes[0], engine.State.Passes[1], engine.State.Fouls[0], engine.State.Fouls[1], engine.State.Players.Select(p => new PlayerTelemetry(p.Index, p.Team, p.Role.ToString(), p.Pos.X, p.Pos.Y, p.Pos.Z, p.Vel.X, p.Vel.Y, p.Vel.Z, p.Facing.X, p.Facing.Y, p.Facing.Z, p.AnimPhase, p.Stamina, p.Action, p.TacticalRole, p.TacticalRoleHold, p.Pressing, p.RunType, p.FirstTouchQuality, p.DribbleMomentum, p.Dribbling, p.Shielding)).ToArray()));
         finite &= IsFinite(engine.State.Ball.Pos) && IsFinite(engine.State.Ball.Vel)
             && engine.State.Players.All(p => IsFinite(p.Pos) && IsFinite(p.Vel));
@@ -346,7 +363,8 @@ static RunResult Run(string name, int seed, int teamSize, float duration, float 
     var visualHighSnapshot = JsonSerializer.Serialize(new { visualHigh.State, Events = visualHigh.Events }, new JsonSerializerOptions { IncludeFields = true });
     var presentationOptionsEqual = visualLowSnapshot == visualHighSnapshot;
     var offsideLawPassed = CheckOffsideLaw(seed, teamSize);
-    return new RunResult(hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, passes, shots, tackles, goals, successfulReceives, receiveQualityMin, roleChanges, pressAssignments, coverAssignments, supportRunPlayers.Count, pressingPlayers.Count, eventKinds, inputs, telemetry, authoritativeTicks, replayHash, replayEqual, checkpointEqual, presentationOptionsEqual, offsideLawPassed, finite && requiredEventsPresent);
+    var (recoveryOk, recoverySummary) = PostOutcomeRecovery(fixture, eventTicks, shapeSamples);
+    return new RunResult(recoveryOk, recoverySummary, hash, snapshot, ticks, engine.State.Players.Length, finite, acquisitions, ownerChanges, passes, shots, tackles, goals, successfulReceives, receiveQualityMin, roleChanges, pressAssignments, coverAssignments, supportRunPlayers.Count, pressingPlayers.Count, eventKinds, inputs, telemetry, authoritativeTicks, replayHash, replayEqual, checkpointEqual, presentationOptionsEqual, offsideLawPassed, finite && requiredEventsPresent);
 }
 
 static void ValidateActions(string name, JsonElement actions, int totalTicks, int totalPlayers)
@@ -664,6 +682,34 @@ static bool CheckOffsideLaw(int seed, int teamSize)
     return beyondBoth && !behindBall;
 }
 
+// In the windowSeconds after the required sequence's outcome (its last group, a save or a goal), play goes on:
+// at least minSamplesAfterOutcome 0.25 s samples with a side on the ball, and the defending side's distance
+// from its home shape in the last four is no more than maxDeviationIncreaseM worse than in the first four: the same test the
+// recording gate ran, on the whole match instead of a 20 s clip.
+static (bool Ok, string Summary) PostOutcomeRecovery(JsonElement fixture, List<(int Tick, string Kind)> events, List<(int Tick, double Deviation)> samples)
+{
+    if (!fixture.TryGetProperty("postOutcomeRecovery", out var rec)) return (true, "");
+    if (!fixture.TryGetProperty("requiredEventSequence", out var seqArray)) return (false, "postOutcomeRecovery needs requiredEventSequence");
+    var groups = seqArray.EnumerateArray().Select(x => (x.GetString() ?? "").Split('|')).ToArray();
+    int minAfter = rec.TryGetProperty("minSamplesAfterOutcome", out var m) ? m.GetInt32() : 4;
+    double maxIncrease = rec.TryGetProperty("maxDeviationIncreaseM", out var d) ? d.GetDouble() : 2.0;
+    double windowS = rec.TryGetProperty("windowSeconds", out var ws) ? ws.GetDouble() : 10.0;
+    int cursor = 0, outcomeTick = -1;
+    foreach (var g in groups)
+    {
+        int found = events.FindIndex(cursor, e => g.Contains(e.Kind));
+        if (found < 0) return (false, "sequence incomplete");
+        outcomeTick = events[found].Tick; cursor = found + 1;
+    }
+    int windowTicks = (int)Math.Round(windowS / MatchEngine.Dt);
+    var after = samples.Where(x => x.Tick > outcomeTick && x.Tick <= outcomeTick + windowTicks && !double.IsNaN(x.Deviation)).ToList();
+    if (after.Count < minAfter) return (false, $"{after.Count} samples after the outcome (need {minAfter})");
+    int w = Math.Min(4, after.Count);
+    double firstW = after.Take(w).Average(x => x.Deviation), lastW = after.Skip(after.Count - w).Average(x => x.Deviation);
+    bool ok = lastW <= firstW + maxIncrease;
+    return (ok, $"outcome at tick {outcomeTick}; {after.Count} samples in the {windowS:0} s after; defensive shape {firstW:0.00} m -> {lastW:0.00} m (allowed +{maxIncrease:0.0})");
+}
+
 static bool ContainsOrderedEventSequence(string[] actual, string[] expected)
 {
     int next = 0;
@@ -706,5 +752,5 @@ sealed record InputSample(int Tick, int Player, float MoveX, float MoveY, bool S
 sealed record PlayerTelemetry(int Index, int Team, string Role, float X, float Y, float Z, float VelocityX, float VelocityY, float VelocityZ, float FacingX, float FacingY, float FacingZ, float AnimationPhase, float Stamina, string Action, string TacticalRole, int TacticalRoleHold, bool Pressing, int RunType, float FirstTouchQuality, float DribbleMomentum, bool Dribbling, bool Shielding);
 sealed record TelemetrySample(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, float BallTouchIn, float BallCarryLead, float BallCarryGap, int PassFrom, int PassReceiver, int LastTouch, bool BallHasPending, int HomeScore, int AwayScore, int HomeShots, int AwayShots, float HomePossessionSeconds, float AwayPossessionSeconds, int HomePasses, int AwayPasses, int HomeFouls, int AwayFouls, PlayerTelemetry[] Players);
 sealed record AuthoritativeTick(int Tick, float MatchClock, string Phase, int BallOwner, int PossessionTeam, float BallX, float BallY, float BallZ, int HomeScore, int AwayScore, int PassFrom, int PassReceiver, int LastTouch, float BallTouchIn, float BallCarryLead, float BallCarryGap, bool BallHasPending, PlayerTelemetry[] Players, string[] EventKinds);
-sealed record RunResult(string Hash, string Snapshot, int Ticks, int PlayerCount, bool Finite,
+sealed record RunResult(bool RecoveryOk, string RecoverySummary, string Hash, string Snapshot, int Ticks, int PlayerCount, bool Finite,
     int PossessionAcquisitions, int OwnerChanges, int Passes, int Shots, int Tackles, int Goals, int SuccessfulReceives, float ReceiveQualityMin, int TacticalRoleChanges, int TacticalPressAssignments, int TacticalCoverAssignments, int SupportRunPlayers, int PressingPlayers, string[] EventKinds, List<InputSample> Inputs, List<TelemetrySample> Telemetry, List<AuthoritativeTick> AuthoritativeTicks, string ReplayHash, bool ReplayEqual, bool CheckpointEqual, bool PresentationOptionsEqual, bool OffsideLawPassed, bool Passed);

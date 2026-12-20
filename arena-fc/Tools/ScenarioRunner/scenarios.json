@@ -178,7 +178,13 @@
         "Pass",
         "Shot",
         "Save|Goal"
-      ]
+      ],
+      "postOutcomeRecovery": {
+        "minSamplesAfterOutcome": 4,
+        "maxDeviationIncreaseM": 2,
+        "windowSeconds": 10
+      },
+      "note": "#924 (owner 20 Dec): the match-flow gate lives here, on the whole match. The 20 s recording rarely holds pass-tackle-pass-shot-save (0 of 60 seeds; 34 of 60 in 90 s), so it keeps only its visual checks."
     },
     {
       "name": "matchcore-offside-pass-whistle",

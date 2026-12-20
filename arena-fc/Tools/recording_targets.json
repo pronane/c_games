@@ -52,15 +52,6 @@
     "max_rig_sync_ms_p95": 40
   },
   "match_flow": {
-    "required_event_sequence": [
-      "Pass",
-      "Tackle",
-      "Pass",
-      "Shot",
-      "Save|Goal"
-    ],
-    "min_samples_after_outcome": 4,
-    "max_recovery_deviation_increase_m": 2,
-    "_doc": "The event sequence must occur in the single recorded 11v11 match. At least four 0.25-second telemetry samples must follow the save/goal, and the defending side's mean distance from its home shape must not worsen by more than 2m between the first and final post-outcome windows."
+    "_doc": "#924 (owner 20 Dec): the event sequence (Pass, Tackle, Pass, Shot, Save|Goal) and the defensive recovery after it are checked on the whole deterministic match (matchcore-open-play-ai-full-match, postOutcomeRecovery). A 20 s clip held that sequence in 0 of 60 seeds, so the recording keeps its visual and telemetry checks only."
   }
 }
