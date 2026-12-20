@@ -186,11 +186,12 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         hem = (hem_y - knee) * 100
         rec("shipped %s: shorts' hem near the knee, %.0f cm above it (6-14, as eFootball / FC 25)" % (v, hem), 6 <= hem <= 14, hem)
         rings = slice_rings(sh, hem_y + .02)
-        across = [r for r in rings if r[:, 0].min() < cx - .03 and r[:, 0].max() > cx + .03]
+        # one ring round both legs is a skirt; a leg tube may lean a little past the middle where the thighs touch
+        across = [r for r in rings if r[:, 0].min() < cx - .06 and r[:, 0].max() > cx + .06]
         sides = {bool(r[:, 0].mean() > cx) for r in rings if len(r) > 6}
         rec("shipped %s: 2 cm over the hem the shorts are two leg tubes (%d rings, %d across both legs)"
             % (v, len(rings), len(across)), not across and sides == {True, False}, (len(rings), len(across)))
-        lumps = int(UK.folds(p["jersey"])[0].sum()) if v in clean and "jersey" in p else 0
-        rec("shipped %s: no crumpled lumps in the shirt (%d)" % (v, lumps), lumps == 0, lumps)
+        lumps = int(UK.inside_out(p["jersey"]).sum()) if "jersey" in p else 0
+        rec("shipped %s: no inside-out folds in the shirt (%d)" % (v, lumps), lumps == 0, lumps)
 print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)

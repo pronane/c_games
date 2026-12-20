@@ -61,6 +61,27 @@ def folds(p, lump=LUMP):
     return ((np.linalg.norm(V - S, axis=1) > lump) | flipped) & used & ~edge, F, canon, nb
 
 
+def inside_out(p):
+    """bool per vertex: turned against its neighbourhood (a pocket folded in on itself), away from the openings.
+    Unlike `folds`, a real drape fold (the new garments, sforge.garment) is not counted."""
+    canon, F = _welded(p)
+    nb = T.neighbours(F, len(p.V))[0]
+    edge = np.zeros(len(p.V), bool)
+    for loop in T.boundary_loops(F):
+        edge[loop] = True
+    for _ in range(EDGE_RINGS):
+        grow = edge.copy()
+        for i in np.nonzero(edge)[0]:
+            grow[nb[i]] = True
+        edge = grow
+    N = p.N / np.maximum(np.linalg.norm(p.N, axis=1, keepdims=True), 1e-9)
+    Nc = np.zeros_like(N)
+    np.add.at(Nc, canon, N)
+    used = np.zeros(len(p.V), bool)
+    used[F.ravel()] = True
+    return ((Nc * T.smooth_normals(Nc, nb, 12)).sum(1) < FLIP_DOT)[canon] & used[canon] & ~edge[canon]
+
+
 def unfold(p, body, lump=LUMP):
     """-> (V, N, lump vertices before, after)."""
     bad, F, canon, nb = folds(p, lump)

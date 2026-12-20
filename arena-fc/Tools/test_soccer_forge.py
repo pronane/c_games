@@ -285,6 +285,12 @@ def main():
                              os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
         check("#758 the clean squad: mouths and chins their own, hair off the ears, no skin through the socks", _r.returncode == 0,
               (_r.stdout + _r.stderr)[-400:])
+        # owner, 19 Dec: "considerable issues with the jerseys and collar and around the shorts" - new kit made from the
+        # body (sforge.garment): shirt worn over the shorts, clean openings, LODs, skin under the shorter sleeves
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_garment.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+        check("#758 the new kit: shirt over the shorts, no waistband through it, within budget, LODs, arm skin whole",
+              _r.returncode == 0, (_r.stdout + _r.stderr)[-400:])
         _worst = max(_hi)
         _over = [n for v, n in _hi if v > .55]
         check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",
