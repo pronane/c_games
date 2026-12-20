@@ -1,0 +1,10 @@
+{
+ "id": "01a28f29-c3e2-75d2-ac47-611754ea047f",
+ "status": "SUCCEEDED",
+ "consumed_credits": 10,
+ "created_at": 1797698209712,
+ "finished_at": 1797698233165,
+ "prompt": "A hurler holding a hurley (a short stick with a flat curved end) in the right hand stands and catches a high dropping ball: both arms go up above the head together, the open left hand takes the ball one-handed with the stick held up right beside it as a shield, then brings the ball down to the chest.",
+ "duration": 2.5,
+ "mode": "prime"
+}

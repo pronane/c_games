@@ -124,7 +124,10 @@
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
-    "footsteps": []
+    "footsteps": [
+     1,
+     4
+    ]
    },
    "desc": "",
    "prefer": [
@@ -463,8 +466,8 @@
    "loop": false,
    "category": "Defence",
    "events": {
-    "hit_start": -1,
-    "hit_end": -1,
+    "hit_start": 1,
+    "hit_end": 4,
     "ball_contact": -1,
     "throw_release": -1,
     "shoot": -1,
@@ -490,7 +493,10 @@
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
-    "footsteps": []
+    "footsteps": [
+     2,
+     6
+    ]
    },
    "desc": "",
    "prefer": [
@@ -537,7 +543,10 @@
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
-    "footsteps": []
+    "footsteps": [
+     2,
+     6
+    ]
    },
    "desc": "",
    "prefer": [
@@ -562,7 +571,10 @@
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
-    "footsteps": []
+    "footsteps": [
+     2,
+     6
+    ]
    },
    "desc": ""
   },
@@ -890,7 +902,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "knees bent, arms out wide, small shuffle steps left and right and back to the start, the same rhythm over and over. The "
+   "desc": "A Gaelic football player marks an opponent, facing straight ahead, knees bent, arms out low in front, shuffling a small ",
+   "prefer": [
+    "mz_gaelic_jockey"
+   ]
   },
   {
    "name": "idle_tired",
@@ -1271,6 +1286,48 @@
    ]
   },
   {
+   "name": "rise_from_slide",
+   "library": "get_up",
+   "frames": 12,
+   "fps": 12,
+   "loop": false,
+   "category": "Contact",
+   "events": {
+    "hit_start": -1,
+    "hit_end": -1,
+    "ball_contact": -1,
+    "throw_release": -1,
+    "shoot": -1,
+    "reload": -1,
+    "footsteps": []
+   },
+   "desc": "A Gaelic football player kneeling on both knees on the grass, holding the ball against the chest with both hands, plants",
+   "prefer": [
+    "mz_gaelic_rise_from_slide"
+   ]
+  },
+  {
+   "name": "shoulder_barge",
+   "library": "walk",
+   "frames": 10,
+   "fps": 12,
+   "loop": false,
+   "category": "Contact",
+   "events": {
+    "hit_start": -1,
+    "hit_end": -1,
+    "ball_contact": -1,
+    "throw_release": -1,
+    "shoot": -1,
+    "reload": -1,
+    "footsteps": []
+   },
+   "desc": "elbows tucked in, arms close to the body, drives the left shoulder into the opponent's shoulder with one foot on the gro",
+   "prefer": [
+    "mz_gaelic_shoulder_barge"
+   ]
+  },
+  {
    "name": "kickout_long",
    "library": "kick",
    "frames": 14,
@@ -1646,48 +1703,6 @@
    "desc": "A Gaelic football player applauds the supporters, clapping above the head.",
    "prefer": [
     "mz_gaelic_applaud"
-   ]
-  },
-  {
-   "name": "rise_from_slide",
-   "library": "get_up",
-   "frames": 12,
-   "fps": 12,
-   "loop": false,
-   "category": "Contact",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "A Gaelic football player kneeling on both knees on the grass, holding the ball against the chest with both hands, plants",
-   "prefer": [
-    "mz_gaelic_rise_from_slide"
-   ]
-  },
-  {
-   "name": "shoulder_barge",
-   "library": "walk",
-   "frames": 10,
-   "fps": 12,
-   "loop": false,
-   "category": "Contact",
-   "events": {
-    "hit_start": -1,
-    "hit_end": -1,
-    "ball_contact": -1,
-    "throw_release": -1,
-    "shoot": -1,
-    "reload": -1,
-    "footsteps": []
-   },
-   "desc": "A Gaelic football player jogging beside an opponent leans in and makes a fair side-on shoulder-to-shoulder charge: elbow",
-   "prefer": [
-    "mz_gaelic_shoulder_barge"
    ]
   }
  ]

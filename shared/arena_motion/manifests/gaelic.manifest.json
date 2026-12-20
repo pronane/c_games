@@ -3425,15 +3425,15 @@
     },
     {
       "id": "goalkeeper_dive_left",
-      "clip_id": "dive_left",
+      "clip_id": "mz_gaelic_goalkeeper_dive_left",
       "sport_profile": "gaelic",
       "category": "Goalkeeper",
       "loop": false,
       "frames": 8,
       "fps": 14.0,
-      "duration_s": 0.8,
+      "duration_s": 2.4667,
       "root_motion": "authored_planar",
-      "root_displacement_m": 1.1,
+      "root_displacement_m": 5.9787,
       "root_trajectory": {
         "space": "facing_root_xz",
         "times_s": [
@@ -3446,30 +3446,30 @@
             "sample_u": 0.0,
             "offsets_xz": [
               [
-                0.12,
-                0.0
+                0.2604,
+                -0.0853
               ],
               [
-                0.68,
-                0.0
+                1.0875,
+                -0.2407
               ],
               [
-                1.0167,
-                0.0
+                2.5123,
+                -0.5115
               ]
             ],
             "facings_xz": [
               [
-                0.0,
-                1.0
+                -0.061263,
+                0.998122
               ],
               [
-                0.0,
-                1.0
+                -0.067831,
+                0.997697
               ],
               [
-                0.0,
-                1.0
+                -0.295279,
+                0.955411
               ]
             ]
           },
@@ -3477,30 +3477,30 @@
             "sample_u": 0.5,
             "offsets_xz": [
               [
-                0.3367,
-                0.0
+                0.2134,
+                -0.0105
               ],
               [
-                0.42,
-                0.0
+                0.1568,
+                0.0141
               ],
               [
-                0.42,
-                0.0
+                0.0627,
+                0.0474
               ]
             ],
             "facings_xz": [
               [
-                0.0,
-                1.0
+                0.067316,
+                0.997732
               ],
               [
-                0.0,
-                1.0
+                0.094171,
+                0.995556
               ],
               [
-                0.0,
-                1.0
+                -0.271261,
+                0.962506
               ]
             ]
           }
@@ -3512,18 +3512,18 @@
         "hit_end_frac": -1.0,
         "footsteps_frac": []
       },
-      "seconds_until_contact": 0.5714,
-      "clip_path": "sprite_forge/motion_library/dive_left.json",
-      "clip_sha256": "b83766ab1821f03d74c97a895737cb9d99ef264ad3e63c46d0e16d65914cffc0",
+      "seconds_until_contact": 1.762,
+      "clip_path": "sprite_forge/motion_library_owned/mz_gaelic_goalkeeper_dive_left.json",
+      "clip_sha256": "363dd730f7ff80dfe8ee413d08a87407d10a963dfde7bec3e9eeb436a70fd118",
       "meshy": null,
       "provenance": {
-        "origin": "builtin",
-        "source": "procedural:gk_dive_left",
-        "licence_spdx": "CC0-1.0",
+        "origin": "import",
+        "source": "fbx:goalkeeper_dive_left.fbx:smplh_animation",
+        "licence_spdx": "LicenseRef-Owned-Meshy",
         "redistribution": "yes",
-        "author": "Sprite Forge Studio",
-        "source_url": "",
-        "notes": "Generated from Sprite Forge's own procedural motions. No third-party clips."
+        "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+        "source_url": "https://www.meshy.ai (Text to Motion)",
+        "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds."
       }
     },
     {
