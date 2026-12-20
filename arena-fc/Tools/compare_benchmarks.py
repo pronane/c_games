@@ -125,6 +125,9 @@ def main(argv=None):
     bg = load_all([a.base_gameplay])
     hg = load_all([a.head_gameplay])[0]
     bg = bg[0] if bg else None
+    # carrier runs (scripted scenarios, #745/#746) - may also feed must rules
+    hc = (load_all([a.head_carrier]) or [{}])[0]
+    bc = (load_all([a.base_carrier]) or [None])[0]
     rows, fails = [], []
 
     lines = ["## Benchmarks: %s", ""]
@@ -161,8 +164,6 @@ def main(argv=None):
     # without the owner's OK - #760 A).  Our numbers printed next to the bands.
     if os.path.isfile(a.references):
         refs = json.load(open(a.references))
-        hc = load_all([a.head_carrier]) if a.head_carrier else []
-        hc = hc[0] if hc else {}
         lines += ["", "### Shape and flow vs reference bands (#747, information only)", "",
                   "| field | ours | reference band | status | basis |", "|---|---|---|---|---|"]
         for section in ("shape", "flow", "scenario", "duel"):
@@ -182,13 +183,20 @@ def main(argv=None):
                     rec.get("status", "?"), rec.get("basis", "")))
         lines.append("")
         lines.append("_Bands marked pending wait for measurements from the owner's "
-                     "eFootball 27 / FC 25 clips (#760 D). Nothing here is a gate._")
+                     "eFootball 27 / FC 25 clips (#760 D). Rows with status 'target' are the "
+                     "owning issue's own done-when thresholds (#745, #746) and the same numbers "
+                     "are enforced as must rules above; the clip-derived shape/flow bands stay "
+                     "information only._")
 
     # ---- must rules (judged on the FC 25 run)
     lines += ["", "### Must rules", "", "| | rule | | base | this change | |", "|---|---|---|---|---|---|"]
     for key, rule in T.get("must", {}).items():
         h = get(hm, key) if "." not in key else get(hg, key)
+        if h is None and hc:
+            h = get(hc, key)     # carrier scenario rows (e.g. carrier.loose_ball.players_chasing, #745)
         b = (get(bm, key) if "." not in key else get(bg, key)) if bg else None
+        if b is None and bc:
+            b = get(bc, key)
         ok = True
         if h is None:
             continue
@@ -201,7 +209,7 @@ def main(argv=None):
         if not ok:
             fails.append(rule["label"])
             gate_annotate.error("benchmarks", rule["label"], h, b, ", ".join(
-                "%s %s" % (k, rule[k]) for k in ("min", "max_increase") if k in rule))
+                "%s %s" % (k, rule[k]) for k in ("min", "max", "max_increase") if k in rule))
         lines.append("| %s | %s | | %s | %s | must |" % ("✅" if ok else "❌", rule["label"],
                                                          "n/a" if b is None else round(b, 3), round(h, 3)))
         rows.append(dict(kind="must", key=key, base=b, head=h, ok=ok))
