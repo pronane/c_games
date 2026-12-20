@@ -2087,21 +2087,32 @@ public sealed partial class MatchEngine
                 {
                     // #745 loose balls: the nearest one or two players per team, by
                     // time to reach the ball, go for it - the presser and the cover
-                    // are exactly those two (byReach 0 and 1).
-                    Vector3 focus = BallFocus();
-                    Vector3 intercept = focus != ball.Pos ? focus
-                        : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
-                    if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
+                    // are exactly those two (byReach 0 and 1). The cover is not a
+                    // chaser: he holds a covering spot just goal-side of the ball in
+                    // open play (outside the 3 m targeting radius), and his zone spot
+                    // at restarts so a throw-in taker is not crowded into kicking.
+                    if (tacAssign != null && isCoverRole && !isPresser && S.Phase == Phase.Play)
                     {
-                        var pred = _tacticalBallPred ?? BallPred(1.2f);
-                        float maxSpd = p.MaxSpeed;
-                        float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
-                        if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
-                            intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
+                        Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
+                        p.Target = ball.Pos + goalDirL * 6.5f;
                     }
-                    if (tacAssign != null && isPresser)
-                        intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
-                    p.Target = intercept;
+                    else
+                    {
+                        Vector3 focus = BallFocus();
+                        Vector3 intercept = focus != ball.Pos ? focus
+                            : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
+                        if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
+                        {
+                            var pred = _tacticalBallPred ?? BallPred(1.2f);
+                            float maxSpd = p.MaxSpeed;
+                            float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
+                            if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
+                                intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
+                        }
+                        if (tacAssign != null && isPresser)
+                            intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
+                        p.Target = intercept;
+                    }
                 }
                 if (p.ActionTimer <= 0f) p.Action = "run";
             }

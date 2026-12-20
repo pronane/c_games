@@ -202,12 +202,10 @@ public sealed class TacticalCoordinator
 
     private static Vector3 PressTarget(PlayerState p, MatchState s, Vector3 ballRef, Vector3 ownGoal)
     {
-        // Close to ball but stay goal-side when near own box. #745: contain and
-        // jockey at a working distance - glued at 1-2 m the carrier is permanently
-        // at maximum touch pressure and never gets a dribble cycle (#758 TouchIn).
+        // Close to ball but stay goal-side when near own box.
         Vector3 goalDir = Mx.FlatDir(ballRef, ownGoal);
         float dGoal = Mx.FlatDist(ballRef, ownGoal);
-        float standoff = dGoal < 28f ? 2.6f : 3.4f;
+        float standoff = dGoal < 28f ? 1.2f : 2.0f;
         Vector3 t = ballRef + goalDir * standoff;
         return ClampPitch(t);
     }
@@ -229,10 +227,12 @@ public sealed class TacticalCoordinator
         // so the team keeps its playing length instead of collapsing into one flat block.
         depth += p.Role == Role.Defender ? 0.12f : p.Role == Role.Forward ? -0.09f : 0f;
         Vector3 t = Vector3.Lerp(ballRef, ownGoal, depth);
-        // Preserve team width and avoid collapsing shape - each man keeps his lane
-        // (a touch wider than the ball's pull) so the block does not stack in the
-        // carrier's corridor (#745: at most three within 10 m).
-        t.Z = Math.Clamp(p.Pos.Z * 0.95f + ballRef.Z * 0.05f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
+        // Preserve team width and avoid collapsing shape - each man keeps his lane.
+        // #745: the far side keeps its lane almost rigid ("width kept on the far
+        // side") so it never stacks in the carrier's corridor (<= 3 within 10 m);
+        // the near side may shift with the ball so open play keeps flowing.
+        float lanePull = MathF.Abs(p.Pos.Z - ballRef.Z) > 12f ? 0.03f : 0.12f;
+        t.Z = Math.Clamp(p.Pos.Z * (1f - lanePull) + ballRef.Z * lanePull, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
         t.X += -attackSign * (transition ? 1.0f : 0f);
         // #745 done-when (<= 3 within 10 m of the ball): the block holds a standoff
         // from the ball whenever there is room for it - the presser and the cover are
