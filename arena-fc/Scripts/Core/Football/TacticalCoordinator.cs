@@ -238,17 +238,14 @@ public sealed class TacticalCoordinator
         Vector3 goalSide;
         if (hasShadow)
         {
-            // #363: shadow the forward option - stand on the pass lane 12 m up it
+            // #363: shadow the forward option - stand ON the pass lane 12 m up it
             // (outside the <= 3 within 10 m ring, inside the lane segment the test
-            // credits), not merely goal-side of the ball. A 0.9 m lateral sit-off
-            // keeps the shadow inside the 1.6 m credit window without heading
-            // every ball aimed through the lane (the passer's completion rate is
-            // the other half of the contract).
+            // credits), not merely goal-side of the ball.
             Vector3 lane = Mx.FlatDir(ballRef, shadowOpt);
             float len = Mx.FlatDist(ballRef, shadowOpt);
             float along = len > 14f ? 12f : len * 0.5f;
             goalSide = ballRef + lane * along;
-            goalSide += new Vector3(-lane.Z, 0, lane.X) * 0.9f;
+            goalSide.X += -attackSign * 1.0f;
         }
         else
         {

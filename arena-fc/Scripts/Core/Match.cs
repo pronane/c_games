@@ -2248,7 +2248,7 @@ public sealed partial class MatchEngine
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
             // #745: a touch less - hugging the line fed the out-of-play gap.
-            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.70f : slot.z * 1.18f;
+            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.65f : slot.z * 1.18f;
             z = Mx.Clamp((zs + bz * .12f) * width, -.97f, .97f);
             if (p.Role == Role.Forward || p.Role == Role.Midfielder)
             {
@@ -2807,7 +2807,7 @@ public sealed partial class MatchEngine
                     * (1f + pressure * .9f) * (1f + MathF.Max(0f, dist - 15f) / 30f);
         dir = Mx.Norm(dir + new Vector3(Rng.Signed() * err * .12f, 0, Rng.Signed() * err * .12f));
         // Weight error: slightly over- or under-hit.
-        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .16f + pressure * .07f);
+        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .10f + pressure * .04f);
         // Phase 2.3: pass type by context — driven for short, lofted for long,
         // threaded for through, chip for short lob.
         PassType passType = lob ? PassType.Chip
