@@ -263,7 +263,7 @@ public sealed class TacticalCoordinator
         float depth = transition ? 0.50f : 0.38f;
         // #745: role-based depth - defenders drop goal-side and forwards stay higher,
         // so the team keeps its playing length instead of collapsing into one flat block.
-        depth += p.Role == Role.Defender ? 0.105f : p.Role == Role.Forward ? -0.09f : 0f;
+        depth += p.Role == Role.Defender ? 0.12f : p.Role == Role.Forward ? -0.09f : 0f;
         Vector3 t = Vector3.Lerp(ballRef, ownGoal, depth);
         // Preserve team width and avoid collapsing shape - each man keeps his lane.
         // #745: the far side keeps its lane almost rigid ("width kept on the far
