@@ -2094,7 +2094,7 @@ public sealed partial class MatchEngine
                     // targeting radius), and his zone spot at restarts so a throw-in
                     // taker is not crowded into kicking.
                     bool amongTwoNearest = p.Index == chaser1 || p.Index == chaser2;
-                    bool coverGoes = amongTwoNearest && S.Phase == Phase.Play && Mx.FlatDist(p.Pos, ball.Pos) < 12f;
+                    bool coverGoes = amongTwoNearest && S.Phase == Phase.Play && Mx.FlatDist(p.Pos, ball.Pos) < 18f;
                     if (tacAssign != null && isCoverRole && !isPresser && !coverGoes)
                     {
                         if (S.Phase == Phase.Play)
@@ -2246,11 +2246,12 @@ public sealed partial class MatchEngine
             // the dribble-touch flow (the #758 TouchIn window dies when it drops
             // deeper); the team length reaches the Travassos band via the out-of-
             // possession block scale instead.
-            float push = p.Role == Role.Defender ? .10f + .45f * progress : .235f + .68f * progress;
+            float push = p.Role == Role.Defender ? .08f + .42f * progress : .235f + .68f * progress;
             x = slot.x + push;
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
-            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.55f : slot.z * 1.25f;
+            // #745: a touch less - hugging the line fed the out-of-play gap.
+            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.45f : slot.z * 1.18f;
             z = Mx.Clamp((zs + bz * .12f) * width, -.97f, .97f);
             if (p.Role == Role.Forward || p.Role == Role.Midfielder)
             {
