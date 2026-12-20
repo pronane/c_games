@@ -160,5 +160,24 @@
    "status": "pending",
    "basis": "owner clips (#760 D)"
   }
+ },
+ "duel": {
+  "_doc": "the scripted duel scenario (Bench mode 'carrier', #746): 1 v 1 then 2 v 1 against the AI defence. The #746 done-when target is at most one possession change per 3 s on average.",
+  "duel.possession_changes_per_3s": {
+   "band": [
+    0.0,
+    1.0
+   ],
+   "status": "target",
+   "basis": "#746 done-when: no more than one change of possession per 3 s"
+  },
+  "duel.possession_changes_per_3s_1v1": {
+   "status": "informational",
+   "basis": "#746 duel scenario, 1 v 1 phase"
+  },
+  "duel.possession_changes_per_3s_2v1": {
+   "status": "informational",
+   "basis": "#746 duel scenario, 2 v 1 phase"
+  }
  }
 }
