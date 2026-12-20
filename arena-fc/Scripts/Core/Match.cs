@@ -2248,7 +2248,7 @@ public sealed partial class MatchEngine
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
             // #745: a touch less - hugging the line fed the out-of-play gap.
-            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.65f : slot.z * 1.18f;
+            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.70f : slot.z * 1.18f;
             z = Mx.Clamp((zs + bz * .12f) * width, -.97f, .97f);
             if (p.Role == Role.Forward || p.Role == Role.Midfielder)
             {
