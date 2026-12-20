@@ -1,10 +1,10 @@
 {
- "id": "01a22245-43c0-7788-a765-eebc4a0a3a37",
+ "id": "01a28f27-e1ab-7196-93c1-700ece5a3b04",
  "status": "SUCCEEDED",
- "consumed_credits": 3,
- "created_at": 1795871295025,
- "finished_at": 1795871304995,
- "prompt": "A Gaelic football player marks an opponent in place, facing straight ahead the whole time: knees bent, arms out wide, small shuffle steps left and right and back to the start, the same rhythm over and over. The body never turns.",
+ "consumed_credits": 10,
+ "created_at": 1797698086145,
+ "finished_at": 1797698108983,
+ "prompt": "A Gaelic football player marks an opponent, facing straight ahead, knees bent, arms out low in front, shuffling a small step left then a small step right and back to the start, the same short shuffle repeated. The body never turns.",
  "duration": 3.0,
- "mode": "swift"
+ "mode": "prime"
 }

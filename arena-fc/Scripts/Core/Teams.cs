@@ -278,7 +278,7 @@ public static class Clubs
     }
 
     public static Vector3 SlotToWorld(float x, float z, int attackSign)
-        => new(attackSign * x * Mx.HalfLength * .94f, 0f, z * Mx.HalfWidth * .88f);
+        => new(attackSign * x * Mx.HalfLength * .96f, 0f, z * Mx.HalfWidth * .88f);
 
     /// <summary>The roster's five hair colours (fair complexions) - the draw indexes these.</summary>
     public static readonly string[] RosterHair = { "#241811", "#4a2f1b", "#b06b2c", "#111111", "#7b4a2a" };
@@ -307,6 +307,9 @@ public static class Clubs
             string last = LastNames[rng.RangeInt(0, LastNames.Length - 1)];
             var p = new CharacterSpec
             {
+                // generated players get an id from the roster's seed, not a random GUID (#924: a substitute's random
+                // id made two runs of the same seeded match differ, and a remote peer's bench never matched)
+                Id = $"c{clubIndex}s{seed:x}n{i}",
                 Name = first + " " + last,
                 DisplayName = last.ToUpperInvariant(),
                 Number = i == 0 ? 1 : rng.RangeInt(2, 39),

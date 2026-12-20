@@ -19,6 +19,7 @@ standard library are needed.
 """
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -125,6 +126,117 @@ def main(argv=None):
         check(group, label, fmt % val, ok, target)
 
     lim("gameplay", "passes", "passes")
+
+    # Timestamped simulation evidence is emitted by the same Godot process that
+    # produced the video. Cross-check its event ledger against the aggregate report
+    # and require monotonic match samples with support/press/shape telemetry.
+    event_timeline = rep.get("event_timeline")
+    event_counts = rep.get("events")
+    if not isinstance(event_timeline, list) or not isinstance(event_counts, dict):
+        check("match-flow", "timestamped event ledger", "missing", False, "event_timeline and events present")
+    else:
+        observed = {}
+        monotonic_events = True
+        last_clock = -float("inf")
+        for event in event_timeline:
+            kind = event.get("kind")
+            clock = event.get("clock")
+            if not isinstance(kind, str) or not isinstance(clock, (int, float)) or not math.isfinite(clock):
+                monotonic_events = False
+                continue
+            monotonic_events &= clock >= last_clock
+            last_clock = clock
+            observed[kind] = observed.get(kind, 0) + 1
+        check("match-flow", "event ledger clock order", "monotonic" if monotonic_events else "invalid",
+              monotonic_events, "non-decreasing match clock")
+        check("match-flow", "event ledger matches aggregate counts", str(observed),
+              observed == event_counts, "exact event-kind count parity")
+
+    match_timeline = rep.get("match_timeline")
+    shapes_valid = False
+    if not isinstance(match_timeline, list) or not match_timeline:
+        check("match-flow", "timestamped player/shape telemetry", "missing", False, "non-empty match_timeline")
+    else:
+        ticks = [s.get("tick") for s in match_timeline]
+        clocks = [s.get("clock") for s in match_timeline]
+        ordered = all(isinstance(x, int) for x in ticks) and all(ticks[i] < ticks[i + 1] for i in range(len(ticks) - 1))
+        ordered &= all(isinstance(x, (int, float)) and math.isfinite(x) for x in clocks)
+        ordered &= all(clocks[i] <= clocks[i + 1] for i in range(len(clocks) - 1))
+        check("match-flow", "timeline samples ordered", "%d samples" % len(match_timeline),
+              ordered, "strictly increasing tick and non-decreasing clock")
+        support = max((s.get("supportRunPlayers", 0) for s in match_timeline), default=0)
+        pressing = max((s.get("pressingPlayers", 0) for s in match_timeline), default=0)
+        check("match-flow", "support-run activity recorded", str(support), support > 0, "> 0 players in a sample")
+        check("match-flow", "defensive pressing activity recorded", str(pressing), pressing > 0, "> 0 players in a sample")
+        def valid_shape(shape):
+            return isinstance(shape, dict) and all(
+                isinstance(shape.get(k), (int, float)) and math.isfinite(shape[k])
+                for k in ("lengthM", "widthM", "homeDeviationM")
+            )
+        shapes_valid = all(
+            valid_shape(s.get("homeShape")) and valid_shape(s.get("awayShape"))
+            and isinstance(s.get("defensiveHomeDeviationM"), (int, float))
+            and math.isfinite(s["defensiveHomeDeviationM"])
+            for s in match_timeline
+        )
+        check("match-flow", "team shape and recovery telemetry present", "valid" if shapes_valid else "missing/invalid",
+              shapes_valid, "home/away shape and defensive home deviation on every sample")
+
+    # The recording is the visual companion to the full-duration deterministic
+    # scenario. Require the same football passage in the event ledger and verify
+    # that play continues long enough afterwards to measure defensive recovery.
+    flow_targets = T.get("match_flow", {})
+    required_sequence = flow_targets.get("required_event_sequence", [])
+    # #924 (owner 20 Dec): with no sequence configured the match-flow passage is checked on the full
+    # deterministic match by the scenario runner instead
+    if required_sequence:
+        event_kinds = [e.get("kind") for e in event_timeline] if isinstance(event_timeline, list) else []
+        cursor, outcome_event = 0, None
+        sequence_ok = True
+        for group in required_sequence:
+            alternatives = group.split("|")
+            found = next((i for i in range(cursor, len(event_kinds)) if event_kinds[i] in alternatives), None)
+            if found is None:
+                sequence_ok = False
+                break
+            cursor = found + 1
+            outcome_event = event_timeline[found]
+        check("match-flow", "continuous football event sequence",
+              " → ".join(required_sequence) if sequence_ok else "sequence incomplete",
+              sequence_ok, "ordered event subsequence from the same recorded match")
+
+        if sequence_ok and outcome_event and isinstance(match_timeline, list) and match_timeline and shapes_valid:
+            after = [s for s in match_timeline if s.get("clock", -1) > outcome_event.get("clock", float("inf"))]
+            min_after = flow_targets.get("min_samples_after_outcome", 4)
+            enough_after = len(after) >= min_after
+            check("match-flow", "continued play after shot outcome", str(len(after)),
+                  enough_after, ">= %d timeline samples after save/goal" % min_after)
+            if enough_after:
+                window = min(4, len(after))
+                first_recovery = sum(s["defensiveHomeDeviationM"] for s in after[:window]) / window
+                last_recovery = sum(s["defensiveHomeDeviationM"] for s in after[-window:]) / window
+                max_increase = flow_targets.get("max_recovery_deviation_increase_m", 2.0)
+                recovery_ok = last_recovery <= first_recovery + max_increase
+                check("match-flow", "defensive shape recovery trend",
+                      "%.2f m → %.2f m" % (first_recovery, last_recovery),
+                      recovery_ok, "final window no more than %.1f m worse" % max_increase)
+        else:
+            check("match-flow", "continued play and recovery after shot outcome", "not measurable",
+                  False, "ordered sequence plus post-outcome telemetry")
+
+    scenario = rep.get("scenario")
+    expected_sha = os.environ.get("ARENA_FC_COMMIT_SHA", "")
+    scenario_ok = (
+        isinstance(scenario, dict) and scenario.get("teamSize") == 11
+        and bool(scenario.get("seed")) and isinstance(scenario.get("simulationTicks"), int)
+        and scenario.get("simulationTicks", 0) > 0
+        and bool(scenario.get("commitSha"))
+        and (not expected_sha or scenario.get("commitSha") == expected_sha)
+    )
+    check("match-flow", "deterministic scenario metadata",
+          "seed=%s sha=%s" % (scenario.get("seed"), scenario.get("commitSha")) if isinstance(scenario, dict) else "missing",
+          scenario_ok, "11v11, non-zero seed/ticks and exact candidate SHA")
+
     # Possession changes about once every 27 s in real football (~200 a match), so the
     # target is per 30 s of play: a 20 s clip where one side keeps the ball is normal
     # (it failed #515 and #521 on that alone).  Below 30 s it is reported, not judged.

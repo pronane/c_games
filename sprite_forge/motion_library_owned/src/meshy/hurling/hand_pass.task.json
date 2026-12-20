@@ -1,10 +1,10 @@
 {
- "id": "01a2216a-e799-714f-b271-db36157ce349",
+ "id": "01a28e80-d7d9-74d7-a2e8-f4d9a77d1555",
  "status": "SUCCEEDED",
- "consumed_credits": 3,
- "created_at": 1795856984657,
- "finished_at": 1795857006703,
+ "consumed_credits": 10,
+ "created_at": 1797687139084,
+ "finished_at": 1797687165236,
  "prompt": "A hurler holding a hurley (a short wooden stick with a flat curved end, held like a hockey stick) in the right hand, down by the side, hand passes: holds the ball on the open left palm and slaps it away with the left hand to a team-mate with a short sharp push.",
  "duration": 2.0,
- "mode": "swift"
+ "mode": "prime"
 }

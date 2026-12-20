@@ -219,6 +219,9 @@ public sealed class BallState
     /// <summary>Carry touch cycle: the ball's lead ahead of the carrier at the last touch
     /// (m) and how much faster than him it left his foot (m/s).</summary>
     public float CarryLead, CarryGap;
+    /// <summary>#924: when (in <see cref="SinceTouch"/> seconds) the next carry touch is due, fixed at the touch from
+    /// his speed then, so <see cref="TouchIn"/> holds even when a presser makes him check his stride.  -1 = not set.</summary>
+    public float TouchDue = -1f;
     /// <summary>Player whose carry the fields above belong to (-1 none).</summary>
     public int CarryOwner = -1;
     public int Owner = -1;
@@ -684,6 +687,19 @@ public sealed partial class MatchEngine
     private bool RealPace => Options.Pace == PaceProfile.RealFootball;
     /// <summary>#570: real-football pace - scale on the AI's per-second tackle rate.</summary>
     public const float RealTackleRate = 1.35f;
+    /// <summary>#924: a presser goal-side of the carrier and this close to the ball challenges at CloseChallengeRate
+    /// per second even when the touch is tight.</summary>
+    public const float CloseChallengeReach = 2.1f;
+    public const float CloseChallengeRate = 1.8f;
+    /// <summary>#924: how far goal-side the presser holds off the carrier, and the share of the time (cycled per player)
+    /// he steps right in.</summary>
+    public const float PresserStandOff = 2.6f;
+    /// <summary>At real pace (a 90-minute clock) the defenders reach the carrier ~7x as often as in a 12-minute
+    /// match, so the same per-second rate would triple the tackles there (41 -> 132 against 25-45).</summary>
+    public const float RealCloseChallengeShare = .06f;
+    private float CloseChallenge(PlayerState p) =>
+        (CloseChallengeRate + (p.Spec.Defending - .5f) * .30f) * (RealPace ? RealCloseChallengeShare : 1f);
+    public const float PresserCloseShare = .12f;
     /// <summary>#570: real-football pace - the shooting bar outside the box is this many times higher.</summary>
     public const float RealRangeBar = 1.5f;
     /// <summary>#570: real-football pace - scale on the referee's booking rate (cards per foul).</summary>
@@ -1046,9 +1062,11 @@ public sealed partial class MatchEngine
                     float dBest = Mx.FlatDist(S.Players[best].Pos, S.Ball.Pos);
                     // 6.6: while you are steering your defender, only take him off you
                     // when a team-mate is clearly closer (the ring used to hop every
-                    // time someone got 1.6 m nearer, ~18 times a minute).
+                    // time someone got 1.6 m nearer, ~18 times a minute). #745: the
+                    // wider defensive lanes make 'nearest' flip between lane-owners
+                    // more often - hold the ring until a team-mate is clearly closer.
                     bool steering = cmd.Move.LengthSquared() > .09f;
-                    float margin = steering ? MathF.Max(4f, dCur * .4f) : 1.6f;
+                    float margin = steering ? MathF.Max(6f, dCur * .55f) : 1.6f;
                     if (S.Ball.Owner >= 0 && S.Players[S.Ball.Owner].Team == 0) S.Controlled = best;
                     else if (dBest + margin < dCur)
                     {
@@ -2067,12 +2085,14 @@ public sealed partial class MatchEngine
                     else
                     {
                         p.JockeyState = 0;
-                        float lane = 2.6f / Mx.Clamp(p.TacticsPressMult, .6f, 1.7f);
+                        // #924: the presser holds PresserStandOff goal-side (was 2.6 m: out of a challenge's reach all
+                        // match - about 8 challenges and 2 tackles in an FC 25-length match against 8-24)
+                        float lane = PresserStandOff / Mx.Clamp(p.TacticsPressMult, .6f, 1.7f);
                         float gap = Mx.FlatDist(p.Pos, carrier.Pos);
                         bool heavy = Mx.FlatDist(carrier.Pos, ball.Pos) > 1.1f || carrier.FirstTouchQuality < .25f;   // #350 scale (ReceiveModel.Quality)
                         bool danger = Mx.FlatDist(carrier.Pos, GoalPos(carrier.Team)) < 28f;
                         float phase = (S.Clock / MathF.Max(1f, Options.TimeSpeed) * .5f + p.Index * .37f) % 1f;
-                        if (heavy || danger || phase < .12f || PressTrigger(carrier)) lane = .9f;
+                        if (heavy || danger || phase < PresserCloseShare || PressTrigger(carrier)) lane = .9f;
                         Vector3 pressTarget = carrier.Pos + goalDir * lane + Mx.Flat(carrier.Vel) * .22f;
                         if (tacAssign != null && isPresser)
                             pressTarget = Mx.Lerp(pressTarget, tacAssign.MovementTarget, 0.5f);
@@ -2083,26 +2103,55 @@ public sealed partial class MatchEngine
                 }
                 else
                 {
-                    Vector3 focus = BallFocus();
-                    Vector3 intercept = focus != ball.Pos ? focus
-                        : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
-                    if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
+                    // #745 loose balls: the nearest one or two go for it. The cover is
+                    // not a chaser but he is not parked either: he closes to a
+                    // covering spot 4 m goal-side of the ball in open play - inside
+                    // contest range for the second ball (the dribble chains live off
+                    // that presence) but outside the 3 m targeting radius (the
+                    // loose-ball <= 2 gate). At restarts he holds his zone spot so a
+                    // throw-in taker is not crowded into kicking.
+                    if (tacAssign != null && isCoverRole && !isPresser)
                     {
-                        var pred = _tacticalBallPred ?? BallPred(1.2f);
-                        float maxSpd = p.MaxSpeed;
-                        float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
-                        if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
-                            intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
+                        if (S.Phase == Phase.Play)
+                        {
+                            Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
+                            p.Target = ball.Pos + goalDirL * 4f;
+                        }
+                        else p.Target = tacAssign.MovementTarget;
                     }
-                    if (tacAssign != null && isPresser)
-                        intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
-                    p.Target = intercept;
+                    else
+                    {
+                        Vector3 focus = BallFocus();
+                        Vector3 intercept = focus != ball.Pos ? focus
+                            : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
+                        if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
+                        {
+                            var pred = _tacticalBallPred ?? BallPred(1.2f);
+                            float maxSpd = p.MaxSpeed;
+                            float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
+                            if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
+                                intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
+                        }
+                        if (tacAssign != null && isPresser)
+                            intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
+                        p.Target = intercept;
+                    }
                 }
                 if (p.ActionTimer <= 0f) p.Action = "run";
             }
             else
             {
                 p.Target = slotPos;
+                // #745: the rest move back into shape - a shape spot that lands on a
+                // loose ball is pushed clear (just outside the 3 m targeting radius),
+                // so at most the two goers target it.
+                if (ball.Owner < 0)
+                {
+                    var awayN = p.Target - ball.Pos; awayN.Y = 0;
+                    float dN = awayN.Length();
+                    if (dN < 3.2f)
+                        p.Target = ball.Pos + (dN > 0.5f ? awayN * (3.2f / dN) : Mx.FlatDir(p.Pos, ball.Pos) * -3.2f);
+                }
                 // Goal-side marking: a defender or midfielder with an attacker in his
                 // zone sits between that man and his own goal, never in front of him.
                 if (oppOwns && (p.Role == Role.Defender || p.Role == Role.Midfielder))
@@ -2160,6 +2209,11 @@ public sealed partial class MatchEngine
                     float perSec = 0f;
                     if (presser)
                         perSec = dBall < 2.1f && exposed ? .45f + (p.Spec.Defending - .5f) * .40f + Options.Difficulty * .06f
+                               // #924: within a stride of the ball and not behind the carrier, a defender puts a
+                               // foot in rather than shadowing for ever (FC 25 has 8-24 tackles a match; this
+                               // engine had ~2 from ~8 challenges - the presser stood 2.6 m off, and most carriers
+                               // receive side-on, which the old in-front-only rule never challenged)
+                               : dBall < CloseChallengeReach && front > -.3f ? CloseChallenge(p)
                                : dBall < 1.9f ? .06f                       // impatience
                                : 0f;
                     else if (tac?.Role == "cover" && exposed && dBall < 2.0f) perSec = .14f;
@@ -2208,12 +2262,16 @@ public sealed partial class MatchEngine
         {
             // Defenders step up less than the rest: real teams in possession are
             // ~34 m long back-to-front (ours were 23 m - the back line pushed up to
-            // the forwards).
-            float push = p.Role == Role.Defender ? .10f + .45f * progress : .235f + .66f * progress;
+            // the forwards). #745: the back line's depth here is load-bearing for
+            // the dribble-touch flow (the #758 TouchIn window dies when it drops
+            // deeper); the team length reaches the Travassos band via the out-of-
+            // possession block scale instead.
+            float push = p.Role == Role.Defender ? .10f + .45f * progress : .235f + .68f * progress;
             x = slot.x + push;
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
-            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.55f : slot.z * 1.25f;
+            // #745: a touch less - hugging the line fed the out-of-play gap.
+            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.65f : slot.z * 1.18f;
             z = Mx.Clamp((zs + bz * .12f) * width, -.97f, .97f);
             if (p.Role == Role.Forward || p.Role == Role.Midfielder)
             {
@@ -2228,10 +2286,11 @@ public sealed partial class MatchEngine
             // The previous block sat ~12 m too far upfield relative to its
             // keeper (33 m versus the 21 m tracking reference). Shift the whole
             // defensive block goal-side while preserving its shape, then open the
-            // slot scale slightly to retain a 25-30 m team length.
+            // slot scale to keep the match-mean team length inside the #745/#747
+            // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .50f - .40f;
-            x = centre + (slot.x + .34f) * .79f;
-            z = (slot.z * .78f + bz * .26f) * width;      // #363: ~34 m wide (was ~28)
+            x = centre + (slot.x + .34f) * .955f;
+            z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
             {
                 x = MathF.Min(x, bx - .03f);
@@ -2564,9 +2623,9 @@ public sealed partial class MatchEngine
             // An opponent who can step into the lane before the ball passes him
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
-            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
-            score += (laneSafety - 0.55f) * 3.5f;
-            if (laneSafety < 0.20f) score -= 5f;
+            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .20f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
+            score += (laneSafety - 0.55f) * 5.5f;
+            if (laneSafety < 0.20f) score -= 8f;
             score -= recvReachPenalty;
             // #746: just won it - the safe ball first (a clean lane counts double, forward ambition half)
             if (secure) { score += (laneSafety - 0.55f) * 6f - forward * .11f - MathF.Max(0f, d - 15f) * .4f; if (laneSafety < 0.55f) score -= 8f; }
@@ -2584,8 +2643,10 @@ public sealed partial class MatchEngine
             }
             // #352 follow-on: an AI passer doesn't pick a team-mate standing offside (it
             // played them in whenever nothing else scored higher: ~42 offsides a match,
-            // real 2-6).  A human's aimed pass still goes where it is aimed.
-            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 30f; }
+            // real 2-6).  A human's aimed pass still goes where it is aimed (#924: the old -30 sent an aimed ball
+            // backwards instead, so a human could never be flagged); offside only breaks a near tie between two
+            // men in his line.
+            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 2f; }
             // AI build-up looks for the winger in the final 40 m (to get crosses in).
             if (!hasAim && !laneBlocked && MathF.Abs(q.Pos.Z) > Mx.HalfWidth * .45f
                 && MathF.Abs(GoalPos(from.Team).X - q.Pos.X) < 40f) score += 2.5f;
@@ -2771,7 +2832,7 @@ public sealed partial class MatchEngine
                     * (1f + pressure * .9f) * (1f + MathF.Max(0f, dist - 15f) / 30f);
         dir = Mx.Norm(dir + new Vector3(Rng.Signed() * err * .12f, 0, Rng.Signed() * err * .12f));
         // Weight error: slightly over- or under-hit.
-        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .22f + pressure * .10f);
+        float weightErr = 1f + Rng.Signed() * ((1f - skill) * .16f + pressure * .07f);
         // Phase 2.3: pass type by context — driven for short, lofted for long,
         // threaded for through, chip for short lob.
         PassType passType = lob ? PassType.Chip
@@ -3975,6 +4036,7 @@ public sealed partial class MatchEngine
             b.CarryLead = Mx.Clamp(Vector3.Dot(Mx.Flat(b.Pos - owner.Pos), dir), .25f, 1.2f);
             b.CarryGap = 0f;
             b.SinceTouch = 0f;
+            b.TouchDue = -1f;
         }
         b.SinceTouch += dt;
         float lead;
@@ -3988,6 +4050,7 @@ public sealed partial class MatchEngine
             lead = b.CarryLead;
             relVel = Vector3.Zero;
             b.TouchIn = -1f;
+            b.TouchDue = -1f;
         }
         else
         {
@@ -3997,7 +4060,10 @@ public sealed partial class MatchEngine
             float gNow = b.CarryGap - decel * t;          // ball speed relative to him
             lead = b.CarryLead + b.CarryGap * t - .5f * decel * t * t;
             float touchAt = .38f + .1f * speedT;           // ball back at the striking foot
-            if ((lead <= touchAt && gNow <= 0f && t > .12f) || lead < .2f)
+            // #924: the touch comes when it was due (TouchIn told the view), not when a change of stride since
+            // moves the roll; a ball that has dropped well behind his foot is still played at once
+            bool due = b.TouchDue >= 0f ? t >= b.TouchDue : lead <= touchAt && gNow <= 0f && t > .12f;
+            if (due || lead < .2f)
             {
                 // Touch: lengths shrink under pressure; a knock-on needs space ahead.
                 float nearestOpp = 99f;
@@ -4022,9 +4088,12 @@ public sealed partial class MatchEngine
             // when the ball, rolling ahead and slowing, is back at the striking foot: the later root of
             // lead(t) = touchAt (or now, if it is already there)
             {
-                float c = b.CarryLead - touchAt, disc = b.CarryGap * b.CarryGap + 2f * decel * c;
-                float tTouch = decel > 1e-4f && disc >= 0f ? (b.CarryGap + MathF.Sqrt(disc)) / decel : 9f;
-                b.TouchIn = MathF.Max(0f, tTouch - b.SinceTouch);
+                if (b.TouchDue < 0f || b.SinceTouch == 0f)
+                {
+                    float c = b.CarryLead - touchAt, disc = b.CarryGap * b.CarryGap + 2f * decel * c;
+                    b.TouchDue = MathF.Max(.12f, decel > 1e-4f && disc >= 0f ? (b.CarryGap + MathF.Sqrt(disc)) / decel : 9f);
+                }
+                b.TouchIn = MathF.Max(0f, b.TouchDue - b.SinceTouch);
                 b.TouchLead = touchAt;
             }
             if (RecordDribbleSamples && planar > 5.5f) SprintCarryDistances.Add(Mx.FlatDist(b.CarryPos, owner.Pos));

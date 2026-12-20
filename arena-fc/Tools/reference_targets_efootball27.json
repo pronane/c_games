@@ -93,7 +93,7 @@
     43.0
    ],
    "status": "derived",
-   "basis": "Travassos et al. 2019 mean 38 m, +-5 m"
+   "basis": "Travassos et al. 2019 mean 38 m, +-5 m; #745 done-when: team shape stays within this band (gated)"
   },
   "shape_team_width_m": {
    "band": [
@@ -101,7 +101,7 @@
     48.0
    ],
    "status": "derived",
-   "basis": "Travassos et al. 2019 mean 43 m, +-5 m"
+   "basis": "Travassos et al. 2019 mean 43 m, +-5 m; #745 done-when: team shape stays within this band (gated)"
   },
   "shape_players_within_10m_of_ball": {
    "status": "pending",
@@ -135,30 +135,72 @@
   }
  },
  "scenario": {
-  "_doc": "the scripted human-carrier scenarios (Bench mode 'carrier', #747 part 2) report the forward_dribble and loose_ball swarming fields; their bands also wait for the owner's clips",
+  "_doc": "the scripted human-carrier scenarios (Bench mode 'carrier', #747 part 2). Rows with status 'target' carry the #745 done-when numbers and are enforced as must rules in benchmark_targets.json; rows that wait for the owner's clips stay pending and informational.",
   "forward_dribble_sprint.opponents_within_5m": {
-   "status": "pending",
-   "basis": "owner clips (#760 D)"
+   "band": [0.0, 2.0],
+   "status": "target",
+   "basis": "#745 done-when: <= 2 opponents within 5 m of the scripted human carrier, on average (gated)"
+  },
+  "forward_dribble_sprint.opponents_within_10m": {
+   "band": [0.0, 3.0],
+   "status": "target",
+   "basis": "#745 done-when: <= 3 per team within 10 m of the ball (gated)"
+  },
+  "forward_dribble_sprint.teammates_within_10m": {
+   "band": [0.0, 3.0],
+   "status": "target",
+   "basis": "#745 done-when: <= 3 per team within 10 m of the ball (gated)"
   },
   "forward_dribble_sprint.opponents_converging_25m": {
    "status": "pending",
    "basis": "owner clips (#760 D)"
   },
+  "forward_dribble_jog.opponents_within_5m": {
+   "band": [0.0, 2.0],
+   "status": "target",
+   "basis": "#745 done-when: <= 2 opponents within 5 m of the scripted human carrier, on average (gated)"
+  },
+  "forward_dribble_jog.opponents_within_10m": {
+   "band": [0.0, 3.0],
+   "status": "target",
+   "basis": "#745 done-when: <= 3 per team within 10 m of the ball (gated)"
+  },
   "forward_dribble_jog.teammates_within_10m": {
-   "status": "pending",
-   "basis": "owner clips (#760 D)"
+   "band": [0.0, 3.0],
+   "status": "target",
+   "basis": "#745 done-when: <= 3 per team within 10 m of the ball (gated)"
   },
   "loose_ball.players_chasing": {
-   "status": "pending",
-   "basis": "owner clips (#760 D)"
+   "status": "informational",
+   "basis": "unique movers per episode (rotation-prone); the #745 per-team gate is players_targeting_max_per_team"
   },
   "loose_ball.players_targeting_max_per_team": {
-   "status": "pending",
-   "basis": "owner clips (#760 D)"
+   "band": [0.0, 2.0],
+   "status": "target",
+   "basis": "#745 done-when: <= 2 players per team move towards the ball, on average (gated)"
   },
   "loose_ball.players_within_5m_at_claim": {
    "status": "pending",
    "basis": "owner clips (#760 D)"
+  }
+ },
+ "duel": {
+  "_doc": "the scripted duel scenario (Bench mode 'carrier', #746): 1 v 1 then 2 v 1 against the AI defence. The #746 done-when target is at most one possession change per 3 s on average.",
+  "duel.possession_changes_per_3s": {
+   "band": [
+    0.0,
+    1.0
+   ],
+   "status": "target",
+   "basis": "#746 done-when: no more than one change of possession per 3 s"
+  },
+  "duel.possession_changes_per_3s_1v1": {
+   "status": "informational",
+   "basis": "#746 duel scenario, 1 v 1 phase"
+  },
+  "duel.possession_changes_per_3s_2v1": {
+   "status": "informational",
+   "basis": "#746 duel scenario, 2 v 1 phase"
   }
  }
 }

@@ -1,0 +1,82 @@
+{
+ "sport": "gaelic",
+ "issue": "https://github.com/pronane/c_games/issues/830",
+ "notes": "Meshy Text to 3D for fictional Gaelic football athletes (AI-generated, not a scan). Same pipeline as hero_hurling.json: forge.py meshy hero --sport gaelic generates, rigs (needs_inspection), kit-cleans and records prompts, settings, task ids and licence in library_owned/src/meshy/hero/gaelic/<identity>/. Kit: the game's default North Coast home kit and the owner's reference stills (#725) - white jersey with red collar, cuffs and one red chest hoop, red shorts, white socks with a red band. The white jersey is flag-only in kit-clean (eye whites share its colour); marks on it need a reviewer --approve or --box.",
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   },
+   "shorts_red": {
+    "hex": "#b3121f",
+    "inpaint": true
+   }
+  }
+ },
+ "credits_estimate": {
+  "preview": 20,
+  "refine": 10,
+  "rig": 5,
+  "note": "Meshy's sample values; 4k geometry or textures may cost more. The run records consumed_credits from each task."
+ },
+ "base": {
+  "prompt": "One full-body, original fictional adult Gaelic football player, age 22-34, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. {identity} Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Short-sleeved blank Gaelic football jersey, short blank shorts, plain socks, plain boots. No ball; no text, numbers, jewelry, tattoos or props. A single complete human with believable, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+  "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, {identity_texture} Completely blank kit: a solid white jersey with a red collar, red cuffs and one red hoop across the chest and nothing else; solid blank red shorts; white socks with one red band; boots plain matte black. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows."
+ },
+ "identities": {
+  "v0": {
+   "identity": "Short dark-brown hair, lean athletic build.",
+   "identity_texture": "realistic short dark-brown hair, fair Irish skin tone, brown eyes."
+  },
+  "v1": {
+   "identity": "Short light-brown hair, tall rangy build.",
+   "identity_texture": "realistic short light-brown hair and light stubble, fair freckled skin, blue eyes."
+  },
+  "v2": {
+   "identity": "Close-cropped black hair, powerful build.",
+   "identity_texture": "realistic close-cropped black hair, medium brown skin tone, dark brown eyes."
+  },
+  "v3": {
+   "identity": "Short red hair and a short red beard, solid muscular build.",
+   "identity_texture": "realistic short red hair and a short red beard, very fair skin, green eyes."
+  },
+  "v4": {
+   "identity": "Short black wavy hair, compact athletic build.",
+   "identity_texture": "realistic short black wavy hair, light olive skin tone, hazel eyes."
+  }
+ },
+ "rules": {
+  "no_real_likeness": true,
+  "variants_change_only": [
+   "face",
+   "hair",
+   "skin tone",
+   "build"
+  ],
+  "never": [
+   "real person's photo, name or likeness",
+   "real club, county or team reference",
+   "logos, crests, sponsors"
+  ]
+ }
+}

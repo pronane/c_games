@@ -27,8 +27,8 @@
    "duration": 3.0,
    "loop": true,
    "library": "walk",
-   "prompt": "A Gaelic football player marks an opponent in place, facing straight ahead the whole time: knees bent, arms out wide, small shuffle steps left and right and back to the start, the same rhythm over and over. The body never turns.",
-   "no_clip": "two Meshy takes did not loop cleanly"
+   "prompt": "A Gaelic football player marks an opponent, facing straight ahead, knees bent, arms out low in front, shuffling a small step left then a small step right and back to the start, the same short shuffle repeated. The body never turns.",
+   "mode": "prime"
   },
   "idle_tired": {
    "category": "Locomotion",
@@ -299,6 +299,21 @@
    "library": "walk",
    "reuse": "mz_gaelic_shoulder_barge",
    "prompt": "A Gaelic football player jogging beside an opponent leans in and makes a fair side-on shoulder-to-shoulder charge: elbows tucked in, arms close to the body, drives the left shoulder into the opponent's shoulder with one foot on the ground, then regains balance and keeps running."
+  },
+  "goalkeeper_dive_left": {
+   "category": "Goalkeeper",
+   "duration": 2.5,
+   "loop": false,
+   "library": "save",
+   "prompt": "A Gaelic football player is a goalkeeper in the ready stance who dives full length to the left, both arms reaching out together to catch a shot in both hands at waist height, lands on the left side holding the ball and gets up.",
+   "mode": "prime"
+  },
+  "goalkeeper_dive_right": {
+   "category": "Goalkeeper",
+   "duration": 2.5,
+   "loop": false,
+   "library": "save",
+   "prompt": "A Gaelic football player is a goalkeeper in the ready stance who dives full length to the right, both arms reaching out together to catch a shot in both hands at waist height, lands on the right side holding the ball and gets up."
   }
  }
 }

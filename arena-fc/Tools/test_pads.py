@@ -400,8 +400,10 @@ def main() -> int:
     check("short pass, long ball, dribble and stronger sprint exist",
           "FindBestPassTarget(p, true, true" in match_core and "bool Dribble" in match_core
           and "1.42f" in match_core and "owner.Dribbling" in match_core)
+    # #924: dribble and shield travel apart ("dr"); an old client's "sd" alone still means both
     check("dribble survives the v2 wire format",
-          "Sd = c.Shield || c.Dribble" in packet and "Shield = Sd, Dribble = Sd" in packet)
+          "Sd = c.Shield || c.Dribble" in packet and "Dribble = Sd && Dr != 2" in packet
+          and "Shield = Sd && Dr != 1" in packet)
     check("one-shot pad edges are buffered across accumulator frames",
           "MergePending(cmd)" in match_view and "Engine.CurrentTick != before" in match_view)
     check("HUD and MatchView share one InputHub",
