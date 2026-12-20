@@ -2600,7 +2600,7 @@ public sealed partial class MatchEngine
             // An opponent who can step into the lane before the ball passes him
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
-            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .20f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
+            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .12f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
             score += (laneSafety - 0.55f) * 5.5f;
             if (laneSafety < 0.20f) score -= 8f;
             score -= recvReachPenalty;
