@@ -219,10 +219,6 @@ public sealed class BallState
     /// <summary>Carry touch cycle: the ball's lead ahead of the carrier at the last touch
     /// (m) and how much faster than him it left his foot (m/s).</summary>
     public float CarryLead, CarryGap;
-    /// <summary>Smoothed pressure on the carry (0-1) - the touch-cadence term uses this
-    /// rather than the tick-jittered raw nearest-opponent distance so the scheduled
-    /// touch time drifts smoothly and stays predictable (#758's TouchIn check).</summary>
-    public float CarryP;
     /// <summary>Player whose carry the fields above belong to (-1 none).</summary>
     public int CarryOwner = -1;
     public int Owner = -1;
@@ -2252,7 +2248,7 @@ public sealed partial class MatchEngine
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
             // #745: a touch less - hugging the line fed the out-of-play gap.
-            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.50f : slot.z * 1.21f;
+            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.55f : slot.z * 1.18f;
             z = Mx.Clamp((zs + bz * .12f) * width, -.97f, .97f);
             if (p.Role == Role.Forward || p.Role == Role.Midfielder)
             {
@@ -2270,7 +2266,7 @@ public sealed partial class MatchEngine
             // slot scale to keep the match-mean team length inside the #745/#747
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .50f - .40f;
-            x = centre + (slot.x + .34f) * .945f;
+            x = centre + (slot.x + .34f) * .95f;
             z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
             {
@@ -4044,11 +4040,6 @@ public sealed partial class MatchEngine
                 foreach (var q in State.Players)
                     if (q.Team != owner.Team && !q.SentOff) nearestOpp = MathF.Min(nearestOpp, Mx.FlatDist(q.Pos, owner.Pos));
                 float pressure = Mx.Clamp((5f - nearestOpp) / 3.5f, 0f, 1f);
-                // Smoothed: the interval sets the next carry's gap and through it the
-                // scheduled touch time - a tick-jittered pressure makes the schedule
-                // jump around and TouchIn then cannot predict the fire (#758).
-                b.CarryP += (pressure - b.CarryP) * .35f;
-                pressure = b.CarryP;
                 bool close = owner.Dribbling || pressure > .6f;
                 bool knock = planar > 5.5f && pressure < .2f;
                 float interval = TouchInterval(speedT, close, knock) * (1f - .55f * pressure);
