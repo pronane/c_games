@@ -2085,16 +2085,24 @@ public sealed partial class MatchEngine
                 }
                 else
                 {
-                    // #745 loose balls: the nearest one or two go for it; the cover is
-                    // not a chaser - he holds a covering spot 6.5 m goal-side of the
-                    // ball in open play (close enough to tidy up and to keep the
-                    // dribble chains flowing, but outside the 3 m targeting radius),
-                    // and his zone spot at restarts so a throw-in taker is not
-                    // crowded into kicking.
-                    if (tacAssign != null && isCoverRole && !isPresser && S.Phase == Phase.Play)
+                    // #745 loose balls: the nearest one or two go for it - the cover
+                    // joins that chase only when he genuinely IS one of them and is
+                    // already close (the safety only leaves his spot when he is
+                    // already out of position). Otherwise he holds a covering spot
+                    // 6.5 m goal-side of the ball in open play (close enough to tidy
+                    // up and to keep the dribble chains flowing, outside the 3 m
+                    // targeting radius), and his zone spot at restarts so a throw-in
+                    // taker is not crowded into kicking.
+                    bool amongTwoNearest = p.Index == chaser1 || p.Index == chaser2;
+                    bool coverGoes = amongTwoNearest && S.Phase == Phase.Play && Mx.FlatDist(p.Pos, ball.Pos) < 12f;
+                    if (tacAssign != null && isCoverRole && !isPresser && !coverGoes)
                     {
-                        Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
-                        p.Target = ball.Pos + goalDirL * 6.5f;
+                        if (S.Phase == Phase.Play)
+                        {
+                            Vector3 goalDirL = Mx.FlatDir(ball.Pos, OwnGoalPos(p.Team));
+                            p.Target = ball.Pos + goalDirL * 6.5f;
+                        }
+                        else p.Target = tacAssign.MovementTarget;
                     }
                     else
                     {
@@ -2238,7 +2246,7 @@ public sealed partial class MatchEngine
             // the dribble-touch flow (the #758 TouchIn window dies when it drops
             // deeper); the team length reaches the Travassos band via the out-of-
             // possession block scale instead.
-            float push = p.Role == Role.Defender ? .10f + .45f * progress : .235f + .66f * progress;
+            float push = p.Role == Role.Defender ? .10f + .45f * progress : .235f + .68f * progress;
             x = slot.x + push;
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
