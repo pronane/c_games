@@ -197,7 +197,7 @@ public sealed partial class MatchEngine
         s.Ball.Roll = new Vector3(b.Rx, b.Ry, b.Rz);
         s.Ball.SinceTouch = b.St;
         s.Ball.CarryVel = new Vector3(b.Cvx, 0f, b.Cvz); s.Ball.CarryOwner = b.Co;
-        s.Ball.CarryLead = b.Cl; s.Ball.CarryGap = b.Cg;
+        s.Ball.CarryLead = b.Cl; s.Ball.CarryGap = b.Cg; s.Ball.TouchDue = b.Td;
         s.Ball.CarryPos = new Vector3(b.Cpx, Mx.BallRadius, b.Cpz);
         s.Ball.Owner = b.O; s.Ball.LastTouch = b.Lt; s.Ball.LastTouchSide = b.Lts;
         s.Ball.PassFrom = b.Pf; s.Ball.PassReceiver = b.Pr;

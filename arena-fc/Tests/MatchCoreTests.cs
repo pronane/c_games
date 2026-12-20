@@ -3784,9 +3784,13 @@ Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers cele
 Section("#758 dribble touch prediction (owner, 13 Dec: ball and legs out of sync on the dribble)");
 {
     // BallState.TouchIn lets the view reach a boot to the ball before the touch: it must say when the touch comes
-    var e = new MatchEngine(new MatchOptions { Seed = 2026 });
-    var S = e.State;
+    // three seeds (#924): one seed gave ~20 touches, so a single carrier swerving away from a closer presser
+    // decided the check
     int checkedN = 0, good = 0; float worst = 0f;
+    foreach (int seed in new[] { 2026, 2027, 2028 })
+    {
+    var e = new MatchEngine(new MatchOptions { Seed = seed });
+    var S = e.State;
     int predOwner = -1; float predAt = -1f; float clock = 0f; int lastTouches = e.DribbleTouches;
     for (int t = 0; t < 60 * 90; t++)
     {
@@ -3805,6 +3809,7 @@ Section("#758 dribble touch prediction (owner, 13 Dec: ball and legs out of sync
         if (b.Owner >= 0 && b.TouchIn > .1f && b.TouchIn < .3f && predOwner < 0)
         { predOwner = b.Owner; predAt = clock + b.TouchIn; }
         if (b.Owner < 0) { predOwner = -1; predAt = -1f; }
+    }
     }
     Check("#758 dribble: touches to check", checkedN >= 20, $"{checkedN}");
     Check("#758 dribble: TouchIn predicts the touch to within 2.5 ticks (most of the time; direction changes move it)",

@@ -207,6 +207,7 @@ public sealed class FullBallDto
     [JsonPropertyName("co")] public int Co { get; set; } = -1;
     [JsonPropertyName("cl")] public float Cl { get; set; }
     [JsonPropertyName("cg")] public float Cg { get; set; }
+    [JsonPropertyName("td")] public float Td { get; set; } = -1f;
     [JsonPropertyName("cpx")] public float Cpx { get; set; }
     [JsonPropertyName("cpz")] public float Cpz { get; set; }
 
@@ -215,7 +216,7 @@ public sealed class FullBallDto
         X = b.Pos.X, Y = b.Pos.Y, Z = b.Pos.Z,
         Vx = b.Vel.X, Vy = b.Vel.Y, Vz = b.Vel.Z,
         Sx = b.Spin.X, Sy = b.Spin.Y, Sz = b.Spin.Z,
-        Rx = b.Roll.X, Ry = b.Roll.Y, Rz = b.Roll.Z, St = b.SinceTouch, Cvx = b.CarryVel.X, Cvz = b.CarryVel.Z, Co = b.CarryOwner, Cl = b.CarryLead, Cg = b.CarryGap, Cpx = b.CarryPos.X, Cpz = b.CarryPos.Z,
+        Rx = b.Roll.X, Ry = b.Roll.Y, Rz = b.Roll.Z, St = b.SinceTouch, Cvx = b.CarryVel.X, Cvz = b.CarryVel.Z, Co = b.CarryOwner, Cl = b.CarryLead, Cg = b.CarryGap, Td = b.TouchDue, Cpx = b.CarryPos.X, Cpz = b.CarryPos.Z,
         O = b.Owner, Lt = b.LastTouch, Lts = b.LastTouchSide, Pf = b.PassFrom, Pr = b.PassReceiver,
         Lx = b.LastTouchPos.X, Ly = b.LastTouchPos.Y, Lz = b.LastTouchPos.Z,
         Px = b.PassTarget.X, Pz = b.PassTarget.Z, Ft = b.FreeTime, Np = b.NoPickup,
