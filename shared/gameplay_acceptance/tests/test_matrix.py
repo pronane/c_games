@@ -5,8 +5,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
-from shared.gameplay_acceptance import matrix
+from shared.gameplay_acceptance import matrix, native_cflags
 from shared.gameplay_acceptance.tests import generate_fixtures
 
 
@@ -92,6 +93,35 @@ class MatrixTests(unittest.TestCase):
             result, errors = check()
             self.assertFalse(result["observation_disabled_configuration_verified"])
             self.assertTrue(any("schema validation failed" in error for error in errors))
+
+    def test_strict_native_flags_preserve_makefile_arithmetic_policy(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="tactical-cflags-test-") as temporary:
+            source = Path(temporary)
+            (source / "Makefile").write_text(
+                "SIM_CFLAGS := -std=c99 -O2 -ffp-contract=off\n", encoding="utf-8")
+            flags = native_cflags.strict_sim_cflags(source)
+            self.assertEqual(flags, [
+                "-std=c99", "-O2", "-ffp-contract=off", "-Werror", "-pedantic",
+            ])
+            self.assertEqual(native_cflags.sim_cflags_assignment(flags),
+                             "SIM_CFLAGS=-std=c99 -O2 -ffp-contract=off -Werror -pedantic")
+
+    def test_native_matrix_build_uses_preserved_flags_and_forces_rebuild(self) -> None:
+        flags = ["-std=c99", "-O2", "-ffp-contract=off", "-Werror", "-pedantic"]
+        with tempfile.TemporaryDirectory(prefix="tactical-build-command-test-") as temporary:
+            with mock.patch.object(matrix.native_cflags, "strict_sim_cflags", return_value=flags), \
+                    mock.patch.object(matrix, "_command", return_value=0) as command:
+                binary, records = matrix._build_native(
+                    "gaelic", Path(temporary), "0" * 40, False, False)
+            self.assertIsNotNone(binary)
+            self.assertEqual(records[0]["sim_cflags"], flags)
+            make_command = command.call_args_list[0].args[0]
+            gcc_command = command.call_args_list[1].args[0]
+            self.assertIn("-B", make_command)
+            assignment = next(value for value in make_command if value.startswith("SIM_CFLAGS="))
+            for flag in flags:
+                self.assertIn(flag, assignment)
+                self.assertIn(flag, gcc_command)
 
     def test_early_failure_still_writes_machine_readable_artifacts(self) -> None:
         with tempfile.TemporaryDirectory(prefix="tactical-matrix-test-") as temporary:

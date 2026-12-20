@@ -20,12 +20,12 @@ import subprocess
 import sys
 from typing import Any, Iterable
 
+from . import native_cflags
 from .telemetry import load_trace
 
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")
-STRICT_CFLAGS = "-std=c99 -O2 -Wall -Wextra -Werror -pedantic"
 NATIVE = {
     "gaelic": ("Gaelic_Football_3d", "SPORT_GAELIC", "libgaelic_sim.a"),
     "hurling": ("Hurling_3d", "SPORT_HURLING", "libhurling_sim.a"),
@@ -129,9 +129,18 @@ def _build_native(sport: str, out: Path, commit: str, allow_dirty: bool,
         return None, [{"stage": "build", "sport": sport, "returncode": 127,
                        "error": f"skip-build requested but {binary} is absent"}]
     binary.parent.mkdir(parents=True, exist_ok=True)
+    query_command = native_cflags.flag_command(source_dir)
+    try:
+        cflags = native_cflags.strict_sim_cflags(source_dir)
+    except RuntimeError as exc:
+        return None, [{"stage": "build-flags", "sport": sport, "returncode": 127,
+                       "command": query_command, "error": str(exc)}]
+    records.append({"stage": "build-flags", "sport": sport, "returncode": 0,
+                    "command": query_command, "sim_cflags": cflags})
     commands = [
-        ["make", "-C", str(source_dir), "CC=gcc", f"SIM_CFLAGS={STRICT_CFLAGS}", "sim-lib"],
-        ["gcc", *STRICT_CFLAGS.split(), f"-D{macro}", f"-I{source_dir / 'src'}",
+        ["make", "-B", "-C", str(source_dir), "CC=gcc",
+         native_cflags.sim_cflags_assignment(cflags), "sim-lib"],
+        ["gcc", *cflags, f"-D{macro}", f"-I{source_dir / 'src'}",
          f"-I{ROOT / 'shared/gaa'}", f"-I{ROOT / 'shared/sports_core'}",
          f"-I{ROOT / 'shared/arena_motion'}", f"-I{ROOT / 'shared/netplay/c'}",
          str(ROOT / "shared/gameplay_acceptance/c_telemetry_runner.c"),

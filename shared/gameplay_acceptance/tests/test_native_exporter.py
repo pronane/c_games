@@ -7,13 +7,12 @@ import subprocess
 import tempfile
 import unittest
 
-from shared.gameplay_acceptance import cli
+from shared.gameplay_acceptance import cli, native_cflags
 from shared.gameplay_acceptance.metrics import analyze_trace
 from shared.gameplay_acceptance.telemetry import load_trace
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CFLAGS = "-std=c99 -O2 -Wall -Wextra -Werror -pedantic"
 SPORTS = {
     "gaelic": ("Gaelic_Football_3d", "SPORT_GAELIC", "libgaelic_sim.a"),
     "hurling": ("Hurling_3d", "SPORT_HURLING", "libhurling_sim.a"),
@@ -26,9 +25,13 @@ class NativeExporterTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix="tactical-native-contracts-")
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.out = Path(cls.temporary.name)
+        cls.cflags = {}
         for directory, _, _ in SPORTS.values():
-            cls.run_command(["make", "-C", str(ROOT / directory), "CC=gcc",
-                     f"SIM_CFLAGS={CFLAGS}", "sim-lib"])
+            source_dir = ROOT / directory
+            cls.cflags[directory] = native_cflags.strict_sim_cflags(source_dir)
+            cls.run_command(["make", "-B", "-C", str(source_dir), "CC=gcc",
+                             native_cflags.sim_cflags_assignment(cls.cflags[directory]),
+                             "sim-lib"])
 
     @classmethod
     def run_command(cls, command: list[str], cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
@@ -49,7 +52,7 @@ class NativeExporterTests(unittest.TestCase):
                 source_dir = ROOT / directory
                 binary = self.out / f"{sport}-support-contract"
                 self.run_command([
-                    "gcc", *CFLAGS.split(), f"-D{macro}",
+                    "gcc", *self.cflags[directory], f"-D{macro}",
                     f"-I{source_dir / 'src'}", f"-I{ROOT / 'shared/gaa'}",
                     f"-I{ROOT / 'shared/sports_core'}", f"-I{ROOT / 'shared/arena_motion'}",
                     f"-I{ROOT / 'shared/netplay/c'}", str(harness),
@@ -77,7 +80,7 @@ class NativeExporterTests(unittest.TestCase):
                 source_dir = ROOT / directory
                 binary = self.out / f"{sport}-tick-lifecycle-contract"
                 self.run_command([
-                    "gcc", *CFLAGS.split(), f"-D{macro}",
+                    "gcc", *self.cflags[directory], f"-D{macro}",
                     f"-I{source_dir / 'src'}", f"-I{ROOT / 'shared/gaa'}",
                     f"-I{ROOT / 'shared/sports_core'}", f"-I{ROOT / 'shared/arena_motion'}",
                     f"-I{ROOT / 'shared/netplay/c'}", str(harness),
@@ -97,7 +100,7 @@ class NativeExporterTests(unittest.TestCase):
                 binary = self.out / f"{sport}-telemetry-runner"
                 trace_path = self.out / f"{sport}-early-return.jsonl"
                 self.run_command([
-                    "gcc", *CFLAGS.split(), f"-D{macro}",
+                    "gcc", *self.cflags[directory], f"-D{macro}",
                     f"-I{source_dir / 'src'}", f"-I{ROOT / 'shared/gaa'}",
                     f"-I{ROOT / 'shared/sports_core'}", f"-I{ROOT / 'shared/arena_motion'}",
                     f"-I{ROOT / 'shared/netplay/c'}", str(runner),

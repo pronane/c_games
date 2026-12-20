@@ -204,7 +204,11 @@ for explicitly labelled
 smoke/diagnostic runs; short traces do not satisfy calibrated presets.
 
 The matrix builds both native simulation libraries and exporters with strict
-C99 warnings. It runs each capture twice, compares native per-tick diagnostic
+C99 warnings. It queries each Makefile's effective `SIM_CFLAGS`, appends only
+`-Werror -pedantic` rather than replacing arithmetic policy, records the expanded
+flags, and forces a fresh build so earlier objects cannot leak into the matrix.
+The compiled native contracts use the same flag helper. The matrix runs each
+capture twice, compares native per-tick diagnostic
 hash streams with observations enabled and disabled, and checks Aussie’s two
 captured runs plus uncaptured authoritative `MatchState` comparison. Aussie’s
 exporter performs its own captured/uncaptured A/B on every invocation. Native
