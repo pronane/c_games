@@ -2083,20 +2083,29 @@ public sealed partial class MatchEngine
                 }
                 else
                 {
-                    Vector3 focus = BallFocus();
-                    Vector3 intercept = focus != ball.Pos ? focus
-                        : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
-                    if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
+                    // #745 loose balls: only the nearest one or two go for it - the
+                    // cover holds his spot behind the chase instead of joining it.
+                    if (tacAssign != null && isCoverRole && !isPresser)
                     {
-                        var pred = _tacticalBallPred ?? BallPred(1.2f);
-                        float maxSpd = p.MaxSpeed;
-                        float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
-                        if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
-                            intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
+                        p.Target = tacAssign.MovementTarget;
                     }
-                    if (tacAssign != null && isPresser)
-                        intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
-                    p.Target = intercept;
+                    else
+                    {
+                        Vector3 focus = BallFocus();
+                        Vector3 intercept = focus != ball.Pos ? focus
+                            : ball.Pos + Mx.Flat(ball.Vel) * Mx.Clamp(Mx.FlatDist(p.Pos, ball.Pos) / 14f, 0f, .7f);
+                        if (ball.Owner < 0 && !ball.HasPending && !IsSkill)
+                        {
+                            var pred = _tacticalBallPred ?? BallPred(1.2f);
+                            float maxSpd = p.MaxSpeed;
+                            float accel = Math.Clamp(9f + p.Spec.Pace * 6f + p.Spec.Defending * 3f, 8f, 18f);
+                            if (pred.TryInterceptXZ(p.Pos, maxSpd, accel, out var s, 0f))
+                                intercept = new Vector3(s.Position.X, 0f, s.Position.Z);
+                        }
+                        if (tacAssign != null && isPresser)
+                            intercept = Mx.Lerp(intercept, tacAssign.MovementTarget, 0.35f);
+                        p.Target = intercept;
+                    }
                 }
                 if (p.ActionTimer <= 0f) p.Action = "run";
             }
@@ -2231,7 +2240,7 @@ public sealed partial class MatchEngine
             // slot scale to keep the match-mean team length inside the #745/#747
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .50f - .40f;
-            x = centre + (slot.x + .34f) * .88f;
+            x = centre + (slot.x + .34f) * .93f;
             z = (slot.z * .78f + bz * .26f) * width;      // #363: ~34 m wide (was ~28)
             if (p.Role == Role.Defender)
             {

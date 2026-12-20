@@ -238,7 +238,7 @@ public sealed class TacticalCoordinator
         {
             var away = t - ballRef; away.Y = 0;
             float d = away.Length();
-            if (d < 12f && d > 0.05f) t = ballRef + away * (12f / d);
+            if (d < 13f && d > 0.05f) t = ballRef + away * (13f / d);
         }
         return ClampPitch(t);
     }
