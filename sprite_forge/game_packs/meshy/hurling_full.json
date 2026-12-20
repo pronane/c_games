@@ -269,7 +269,9 @@
    "duration": 2.5,
    "loop": false,
    "library": "catch",
-   "prompt": "A hurler holding a hurley (a short stick with a flat curved end) in the right hand stands and catches a high dropping ball: both arms go up above the head together, the open left hand takes the ball one-handed with the stick held up right beside it as a shield, then brings the ball down to the chest."
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end) in the right hand stands and catches a high dropping ball: both arms go up above the head together, the open left hand takes the ball one-handed with the stick held up right beside it as a shield, then brings the ball down to the chest.",
+   "reuse": "mz_hurling_catch",
+   "why": "until its own take passes the catch check (#1018), it plays the catch clip"
   },
   "puckout_long": {
    "category": "Goalkeeper",

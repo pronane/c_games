@@ -804,7 +804,10 @@
     "reload": -1,
     "footsteps": []
    },
-   "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand runs forwar"
+   "desc": "both arms go up above the head together, the open left hand takes the ball one-handed with the stick held up right besid",
+   "prefer": [
+    "catch"
+   ]
   },
   {
    "name": "shot_on_the_run",
