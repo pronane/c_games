@@ -2243,12 +2243,12 @@ public sealed partial class MatchEngine
             // the dribble-touch flow (the #758 TouchIn window dies when it drops
             // deeper); the team length reaches the Travassos band via the out-of-
             // possession block scale instead.
-            float push = p.Role == Role.Defender ? .09f + .43f * progress : .235f + .68f * progress;
+            float push = p.Role == Role.Defender ? .095f + .44f * progress : .235f + .68f * progress;
             x = slot.x + push;
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
             // #745: a touch less - hugging the line fed the out-of-play gap.
-            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.55f : slot.z * 1.18f;
+            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.65f : slot.z * 1.18f;
             z = Mx.Clamp((zs + bz * .12f) * width, -.97f, .97f);
             if (p.Role == Role.Forward || p.Role == Role.Midfielder)
             {
@@ -2600,7 +2600,7 @@ public sealed partial class MatchEngine
             // An opponent who can step into the lane before the ball passes him
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
-            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
+            float score = aimAlign * 8.0f + forward * .22f + openness * .80f - d * .10f + (through ? forward * .28f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
             score += (laneSafety - 0.55f) * 3.5f;
             if (laneSafety < 0.20f) score -= 5f;
             score -= recvReachPenalty;
