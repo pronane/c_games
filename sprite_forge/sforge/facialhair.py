@@ -43,7 +43,10 @@ BEARDS = {
     "chevron_stubble": dict(moustache=.008, chin=.0015, cheeks=.0015, stubble=True, line="crisp", moustache_style="chevron"),
 }
 # the squad's facial hair (identity -> recipe): v1 had a full beard, v2 and v14 a moustache, v5 a moustache + goatee
-IDENTITY_BEARDS = {"v1": "short_boxed_beard", "v2": "chevron_stubble", "v5": "circle_beard", "v14": "chevron_stubble"}
+# owner, 14-15 Dec: the beards and moustaches built on the old faces looked bad ("like someone put a marker on the
+# face"); the replacement squad is clean-shaven (synthpeople clean=True). The recipes stay for when facial hair
+# passes a GPU close-up; until then no face wears one.
+IDENTITY_BEARDS = {}
 
 
 def beard(name_or_dict):

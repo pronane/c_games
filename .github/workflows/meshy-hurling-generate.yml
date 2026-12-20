@@ -57,13 +57,14 @@ jobs:
           python forge.py meshy hero "${args[@]}" --dry-run
           python forge.py meshy hero "${args[@]}"
       - name: Motions (Text to Motion)
-        if: inputs.motion_max_credits != '0'
+        if: ${{ !cancelled() && inputs.motion_max_credits != '0' }}
         run: |
           # --force: retake every move in the chosen mode; a prime take replaces a clip only when it passes its checks
           python forge.py meshy motion --pack hurling --mode "$MODE" --force --max-credits "$MOTION_MAX"
           python forge.py meshy motion --pack hurling_full --mode "$MODE" --force --max-credits "$MOTION_MAX"
           python forge.py meshy pack --pack hurling_full
       - name: Keep large source files out of git (artifact only, hashes stay in provenance)
+        if: ${{ !cancelled() }}
         run: |
           python - <<'EOF'
           import glob, json, os, shutil
@@ -82,8 +83,10 @@ jobs:
                   json.dump(d, open(pv, "w"), indent=1)
           EOF
       - name: Provenance manifest and checks
+        if: ${{ !cancelled() }}
         run: |
           python tools/check_library_provenance.py --write-manifest
+          python ../shared/arena_motion/manifest.py --write
           python tools/check_library_provenance.py
           python tools/test_meshy.py
       - name: Push to a review branch
@@ -93,7 +96,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git checkout -b "meshy/hurling-${GITHUB_RUN_ID}"
-          git add sprite_forge/library_owned/src/meshy/hero sprite_forge/motion_library_owned sprite_forge/game_packs
+          git add -A sprite_forge/library_owned sprite_forge/motion_library_owned sprite_forge/game_packs shared/arena_motion/manifests
           git commit -m "Meshy hurling generation (run ${GITHUB_RUN_ID}, plan ${PLAN}) (#830)" || exit 0
           git push -u origin "meshy/hurling-${GITHUB_RUN_ID}"
       - uses: actions/upload-artifact@v4

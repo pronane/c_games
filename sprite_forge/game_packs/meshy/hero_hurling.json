@@ -1,7 +1,7 @@
 {
  "sport": "hurling",
  "issue": "https://github.com/pronane/c_games/issues/830#issuecomment-7803666365",
- "notes": "Meshy Text to 3D for fictional hurling athletes (AI-generated, not a scan or photogrammetry). forge.py meshy hero --sport hurling generates each identity, rigs it (humanoid auto-rig, marked needs_inspection) and keeps the GLB/FBX, PBR maps, task ids, prompts, settings and licence in library_owned/src/meshy/hero/hurling/<identity>/. Meshy allows 800 characters per prompt, so the issue prompt (kept verbatim in issue_prompt) is sent as a geometry prompt plus a texture prompt that between them carry every clause.",
+ "notes": "Meshy Text to 3D for fictional hurling athletes (AI-generated, not a scan or photogrammetry). forge.py meshy hero --sport hurling generates each identity, rigs it (humanoid auto-rig, marked needs_inspection) and keeps the GLB/FBX, PBR maps, task ids, prompts, settings and licence in library_owned/src/meshy/hero/hurling/<identity>/. Meshy allows 800 characters per prompt, so the issue prompt (kept verbatim in issue_prompt) is sent as a geometry prompt plus a texture prompt that between them carry every clause. Run 50491673494's v0 texture had a sportswear-brand mark and a crest despite the negative wording, so the texture prompt now describes a blank kit in positive terms and leaves brand nouns out. v2 and v4 of run 50496468820 came back sleeveless and v5 had marks on the socks, so the jersey is now short-sleeved in the geometry prompt and the socks are spelled out as plain.",
  "issue_prompt": "One full-body, original fictional adult Hurling player, age 25–35, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. Premium realistic sports-game character, believable human anatomy, natural skin detail, realistic short dark-brown hair. Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Wearing a plain, unbranded deep-teal Hurling jersey with simple cream trim, plain cream shorts, matching socks and generic dark boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos, or background objects. Create a single complete human character with clean, coherent anatomy and no extra or fused limbs/fingers. Game-ready mesh with sensible topology and deformation-friendly loops at shoulders, elbows, hips and knees; separate usable material regions for skin, hair, eyes, jersey, shorts, socks and boots; clean non-overlapping UVs and realistic PBR base-colour, normal and roughness textures. Full figure in frame, plain neutral studio presentation.",
  "settings": {
   "ai_model": "latest",
@@ -20,7 +20,18 @@
   "rig": {
    "height_meters": 1.82,
    "skeleton_template": "mixamo",
-   "include_fingers": true
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_teal": {
+    "hex": "#093341",
+    "inpaint": true
+   },
+   "cream_trim_and_shorts": {
+    "hex": "#ced0c8",
+    "inpaint": false
+   }
   }
  },
  "credits_estimate": {
@@ -30,8 +41,8 @@
   "note": "Meshy's sample values; 4k geometry or textures may cost more. The run records consumed_credits from each task."
  },
  "base": {
-  "prompt": "One full-body, original fictional adult Hurling player, age 25-35, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. {identity} Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Plain unbranded Hurling jersey, plain shorts, matching socks and generic boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos or props. A single complete human with believable, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
-  "texture_prompt": "Premium realistic sports-game character, natural skin detail with pores and subtle variation, {identity_texture} Plain unbranded deep-teal Hurling jersey with simple cream trim, plain cream shorts, matching deep-teal and cream socks, generic dark boots. No logos, crests, sponsors, text, numbers, jewelry or tattoos. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows."
+  "prompt": "One full-body, original fictional adult Hurling player, age 25-35, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. {identity} Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Short-sleeved blank Hurling jersey, blank shorts, plain socks, plain boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos or props. A single complete human with believable, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+  "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, {identity_texture} Completely blank training kit: the jersey front, back and sleeves are one solid deep-teal fabric with thin cream collar and cuff trim and nothing else; the shorts are solid blank cream fabric; socks one plain solid deep teal with a cream band at the top and no marks; boots plain matte black. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows."
  },
  "identities": {
   "v0": {
@@ -52,7 +63,7 @@
    "identity_texture": "realistic wavy light-brown hair, fair skin with a light tan, blue eyes."
   },
   "v4": {
-   "identity": "Realistic short sandy-blond hair, compact stocky build.",
+   "identity": "Short sandy-blond hair, muscular build, sleeves to mid upper arm.",
    "identity_texture": "realistic short sandy-blond hair, ruddy fair skin, grey-blue eyes."
   },
   "v5": {

@@ -53,6 +53,12 @@ def short_cut_identities(glb):
         style = next((v for k, v in H.STYLE_OF.items() if m["name"].startswith(k)), None)
         if style in H.SCALP_STYLES or tag in HC.IDENTITY_CUTS:     # scalp-style cards, or assigned a recipe cut
             out[pre] = HC.IDENTITY_CUTS.get(tag) or HC.STYLE_CUT.get(style, "crew_cut_taper")
+    # an identity assigned a cut but with no hair at all (a clean-shaven synthetic face swapped in, 15 Dec: its old
+    # hair parts are dropped) gets its cut too
+    bodies = {n.get("name", "")[:-len("body")] for n in j["nodes"] if n.get("name", "").endswith("_body") and "mesh" in n}
+    for tag, name in HC.IDENTITY_CUTS.items():
+        if tag + "_" in bodies:
+            out.setdefault(tag + "_", name)
     return out
 
 

@@ -512,7 +512,7 @@ HEAD_RELIEF = .6      # v11.52: the face's own relief (photo faces: synthpeople)
 
 
 def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, size=SKIN_SIZE, uv_mask=None, dds=False,
-              head_relief=HEAD_RELIEF, scan=False):
+              head_relief=HEAD_RELIEF, scan=False, body_relief=1.0):
     """One identity's skin: 2K albedo (JPEG q95), its own 2K normal and ORM (PNG), DDS mip chains.  The head keeps
     its albedo; from v11.52 it gets its own relief too (head_relief; 0 = the old flat normal).  ident_rgb: the
     identity's own skin (any size); source_rgb: the 2K MakeHuman source in the same UV layout.  scan (v12, opt-in):
@@ -541,10 +541,12 @@ def skin_maps(ident_rgb, source_rgb, body, head_joints, out_dir, name, seed=0, s
                   * (1 - .30 * (bundle["cavity"] * body_w)[..., None])
         hgt = bundle["height"] * body_w
     else:
-        hgt = pore_height((W, H), seed) * body_w
+        hgt = pore_height((W, H), seed) * body_w * body_relief
     own = srgb_to_lin(np.asarray(Image.fromarray((lin_to_srgb(alb) * 255).astype(np.uint8)), np.float32) / 255).mean(-1)
     hp = blur(own, 1.0) - blur(own, 4)              # its own knuckle / knee creases, band-limited (no 1-px grain)
-    hgt += np.clip(hp * 6, -.6, .6) * body_w
+    # (body_relief < 1: the owner, 19 Dec, found the legs "pock marked and grainy": every blotch of the albedo and
+    # every pore read as a dent at match distance)
+    hgt += np.clip(hp * 6 * body_relief, -.6, .6) * body_w
     # the face (v11.52): its own creases and pores from the photographed albedo, gentler than the body's and fine
     # (a flat normal and one roughness made a photographed face light like plastic - blotchy at a distance)
     head_w = np.clip(feather, 0, 1) * edge_feather(covered, 6) * head_relief
@@ -593,7 +595,9 @@ def head_joints(glb):
     from .glbpack import read_glb
     j, _ = read_glb(glb)
     names = [j["nodes"][k].get("name", "") for k in j["skins"][0]["joints"]]
-    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01"))
+    # (the HD skeleton's jaw and eyes are the head's too: since 19 Dec a face keeps its own shape on them, and the
+    # jaw's cheeks and sideburns, left out, opened holes in the generated hair over the ears)
+    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01", "jaw", "leye", "reye"))
 
 
 def head_neck_joints(glb):
@@ -602,10 +606,11 @@ def head_neck_joints(glb):
     from .glbpack import read_glb
     j, _ = read_glb(glb)
     names = [j["nodes"][k].get("name", "") for k in j["skins"][0]["joints"]]
-    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01", "neck", "neck_01"))
+    return tuple(i for i, n in enumerate(names) if n.lower().split(":")[-1] in ("head", "head_01", "jaw", "leye", "reye",
+                                                                                "neck", "neck_01"))
 
 
-def identity_skins(glb, source_png, out_dir, identities=None, size=SKIN_SIZE, dds=False, log=print):
+def identity_skins(glb, source_png, out_dir, identities=None, size=SKIN_SIZE, dds=False, log=print, body_relief=1.0):
     """skin_maps() for every identity of a player GLB (v0..v8): reads each identity's body part and its own skin
     image; the 2K MakeHuman source supplies fine detail.  Writes skin_maps.json."""
     from .tailor import read_parts
@@ -623,7 +628,7 @@ def identity_skins(glb, source_png, out_dir, identities=None, size=SKIN_SIZE, dd
         own = np.asarray(Image.open(io.BytesIO(imgs[key])).convert("RGB"), np.float32) / 255
         uvm, _ = raster(np.c_[body.UV[:, 0] * size, body.UV[:, 1] * size], body.F, (size, size))
         r = skin_maps(own, src, body, heads, out_dir, "skin_" + ident, seed=100 + i, size=size,
-                      uv_mask=uvm, dds=dds)
+                      uv_mask=uvm, dds=dds, body_relief=body_relief)
         r["source_image"] = key
         meta["identities"][ident] = r
         log("skin %s: %s head %.1f%% detail p95 %.3f" % (ident, r["files"]["albedo"], r["head_share"] * 100,
