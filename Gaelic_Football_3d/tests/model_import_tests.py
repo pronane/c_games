@@ -16,7 +16,7 @@ size, kind = struct.unpack_from('<II', data, 12)
 if kind != 0x4e4f534a or size > len(data) - 28:
     raise ValueError('invalid GLB JSON chunk')
 doc = json.loads(data[20:20+size])
-manifest = json.loads((model.parent / 'meshy_clips.json').read_text())
+manifest = json.loads((model.parent / 'meshy_clips.json').read_text(encoding="utf-8"))
 clips = manifest['clips']
 animations = doc['animations']
 names = [a['name'] for a in animations]
@@ -32,7 +32,7 @@ for a in animations:
     for sampler in a['samplers']:
         assert 0 <= sampler['input'] < len(doc['accessors'])
         assert 0 <= sampler['output'] < len(doc['accessors'])
-rows = [line.split() for line in (model.parent / 'gaelic_player.parts').read_text().splitlines()
+rows = [line.split() for line in (model.parent / 'gaelic_player.parts').read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith('#')]
 assert len(rows) == len(doc['meshes'])
 assert [int(row[0]) for row in rows] == list(range(len(doc['meshes'])))

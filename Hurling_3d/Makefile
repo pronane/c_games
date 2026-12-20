@@ -5,7 +5,8 @@ CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
 CFLAGS := -std=c99 -O2 -Wall -Wextra
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra
+# 827: -ffp-contract=off keeps the sim bit-identical across compilers/platforms.
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra -ffp-contract=off
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libhurling_sim.a
 FULL_MATCH_BIN := build/hurling_full_match_acceptance
@@ -24,8 +25,10 @@ endif
 ifeq ($(OS),Windows_NT)
 TARGET := hurling_3d.exe
 LIBS := -lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lwinhttp -lm -static-libgcc
+NET_EXTRA := -lwinhttp -lopengl32 -lglfw3
 else
 TARGET := hurling_3d
+NET_EXTRA :=
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
@@ -142,8 +145,8 @@ ai-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/ai_sim_tests.c $(SIM_LIB) -lm -o ai_sim_tests && ./ai_sim_tests
 
 ai-match-ab: $(SIM_LIB)
-	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
-	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/ai_outcome_collect.c $(SIM_LIB) -lm -o ai_outcome_collect && ./ai_outcome_collect --smoke
+	$(CC) -std=c99 -Wall -Wextra -ffp-contract=off $(SIM_INC) tests/ai_match_ab.c $(SIM_LIB) -lm -o ai_match_ab && ./ai_match_ab
+	$(CC) -std=c99 -Wall -Wextra -ffp-contract=off $(SIM_INC) tests/ai_outcome_collect.c $(SIM_LIB) -lm -o ai_outcome_collect && ./ai_outcome_collect --smoke
 human-control-tests: $(SIM_LIB)
 	$(CC) -std=c99 -Wall -Wextra $(SIM_INC) tests/human_control_tests.c $(SIM_LIB) -lm -o human_control_tests && ./human_control_tests
 broadcast-presentation-tests: src/broadcast_presentation.c tests/broadcast_presentation_tests.c src/broadcast_presentation.h src/game.h | build/sim
@@ -156,7 +159,7 @@ full-match-capture-tests: src/full_match_capture.c tests/full_match_capture_test
 	$(CC) -std=c99 -Wall -Wextra -Werror $(SIM_INC) src/full_match_capture.c tests/full_match_capture_tests.c $(SIM_LIB) -lm -o build/sim/full_match_capture_tests && build/sim/full_match_capture_tests
 
 $(FULL_MATCH_BIN): tools/full_match_acceptance.c $(SIM_LIB) | build/sim
-	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(SIM_INC) $< $(SIM_LIB) -lm -o $@
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -ffp-contract=off $(SIM_INC) $< $(SIM_LIB) -lm -o $@
 
 test-full-match: $(FULL_MATCH_BIN)
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(FULL_MATCH_BIN) --seed 20261204 --trace "$$tmp/first.jsonl"; $(FULL_MATCH_BIN) --seed 20261204 --trace "$$tmp/second.jsonl"; cmp "$$tmp/first.jsonl" "$$tmp/second.jsonl"; python3 tools/validate_full_match_trace.py "$$tmp/first.jsonl"; cmp "$$tmp/first.jsonl" "$(FULL_MATCH_TRACE)"; echo "full-match trace matches the checked-in deterministic fixture"
@@ -211,10 +214,12 @@ test: core-tests sidecar-tests sim-invariance-tests fixed-step-tests difficulty-
 	python3 tests/settings_screen_contract_tests.py
 
 RAYLIB55_SRC := ../TurboTumble64/deps/raylib-5.5/src
-motion_headless: tools/motion_headless.c tools/raylib_headless_support.c src/main.c src/game.c src/shared_adapter.c src/motion_bridge.c src/motion_meta.c src/ai_bridge.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.c ../shared/gaa/gaa_match_settings.h ../shared/gaa/pad_common.c ../shared/gaa/pad_common.h ../shared/gaa/frame_governor.c ../shared/gaa/frame_governor.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/learned_match.c ../shared/arena_motion/learned_match.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/broadcast_director.c ../shared/sports_core/replay_presentation.c ../shared/gaa/motion_sidecar.c
-	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DHURLING_HEADLESS -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/netplay/c -I../shared/arena_motion -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c src/game.c src/shared_adapter.c src/motion_bridge.c src/motion_meta.c src/ai_bridge.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/gaa/pad_common.c ../shared/gaa/frame_governor.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/learned_match.c ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent_ml.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/broadcast_director.c ../shared/sports_core/replay_presentation.c ../shared/sports_core/lower_third.c ../shared/sports_core/set_piece.c ../shared/sports_core/period_break.c -Wl,--gc-sections -lm -o $@ ../shared/gaa/motion_sidecar.c
+motion_headless: tools/motion_headless.c ../shared/sports_core/ai_acceptance.c ../shared/sports_core/ai_acceptance.h tools/raylib_headless_support.c src/main.c src/game.c src/shared_adapter.c src/motion_bridge.c src/motion_meta.c src/ai_bridge.c src/release_visual.c $(wildcard src/*.h) src/stadium.c src/sfx.c src/pad.c $(RAYLIB55_SRC)/rmodels.c $(RAYLIB55_SRC)/raylib.h $(RAYLIB55_SRC)/raymath.h ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_season.c ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.c ../shared/gaa/gaa_match_settings.h ../shared/gaa/pad_common.c ../shared/gaa/pad_common.h ../shared/gaa/frame_governor.c ../shared/gaa/frame_governor.h ../shared/gaa/gaa_rules.h ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.c ../shared/arena_motion/arena_motion.h ../shared/arena_motion/learned_match.c ../shared/arena_motion/learned_match.h ../shared/arena_motion/capture_harness.c ../shared/arena_motion/capture_harness.h ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/broadcast_director.c ../shared/sports_core/replay_presentation.c ../shared/gaa/motion_sidecar.c
+	$(CC) -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -DHURLING_HEADLESS -DEXTERNAL_CONFIG_FLAGS -DSUPPORT_MODULE_RMODELS -DSUPPORT_FILEFORMAT_GLTF -ffunction-sections -fdata-sections -I$(RAYLIB55_SRC) -Isrc -I../shared/gaa -I../shared/netplay/c -I../shared/arena_motion -I../shared/sports_core tools/motion_headless.c tools/raylib_headless_support.c $(RAYLIB55_SRC)/rmodels.c ../shared/sports_core/ai_acceptance.c src/game.c src/shared_adapter.c src/motion_bridge.c src/motion_meta.c src/ai_bridge.c src/release_visual.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/gaa/pad_common.c ../shared/gaa/frame_governor.c ../shared/netplay/c/netplay.c ../shared/netplay/c/netplay_ws.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/learned_match.c ../shared/sports_core/ai_intent.c ../shared/sports_core/ai_intent_ml.c ../shared/arena_motion/capture_harness.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c ../shared/sports_core/broadcast_director.c ../shared/sports_core/replay_presentation.c ../shared/sports_core/lower_third.c ../shared/sports_core/set_piece.c ../shared/sports_core/period_break.c -Wl,--gc-sections -lm $(NET_EXTRA) -o $@ ../shared/gaa/motion_sidecar.c
 
 test-motion-model: motion_headless
+	$(CC) -std=c99 -O2 -Wall -Wextra -ffp-contract=off -I../shared/arena_motion ../shared/arena_motion/tests/test_portable_math.c ../shared/arena_motion/arena_motion.c -lm -o test_portable_math
+	./test_portable_math
 	./motion_headless assets/hurler_squad.glb
 	./motion_headless assets/hurler_home.glb
 	python3 tests/squad_model_tests.py

@@ -65,7 +65,14 @@ static void run_mode(AiMlModel *model, AiMlMode mode, MaStats *out)
                 out->tackles[team]++;
             }
             prev_event = game.event;
+            /* #827 seeded cross-platform state hashes (stdout only - the
+               pinned report and its goldens are untouched). */
+            if (t == MA_TICKS / 2)
+                printf("game_state_hash mode=%s match=%d tick=%d h=%08x\n",
+                       mode_names[mode], m, t, (unsigned)game_state_hash(&game));
         }
+        printf("game_state_hash mode=%s match=%d tick=%d h=%08x\n",
+               mode_names[mode], m, t, (unsigned)game_state_hash(&game));
         out->goals[0] += game.team_goals[0];
         out->goals[1] += game.team_goals[1];
         out->points[0] += game.team_points[0];
@@ -91,6 +98,16 @@ static void render_json(const MaStats st[MA_MODES], char *buf, size_t cap)
     }
     snprintf(buf + n, cap - n, "  }\n}\n");
 }
+
+/* #989 cross-platform comparison policy (documented): every header line and
+ * every row - rule, learned AND hybrid - is byte-exact on every platform,
+ * compiler and libm, and fails on drift. The hybrid confidence gate consumes
+ * raw float features that used to include libm transcendentals (not
+ * bit-portable across libc implementations); #989 replaced them with the
+ * deterministic kernels am_expf/am_sinf/am_cosf in shared/arena_motion/
+ * arena_motion.c, pinned bit-for-bit by shared/arena_motion/tests/
+ * test_portable_math.c. No per-mode tolerance remains. Same seed, same
+ * platform stays run-to-run identical. */
 
 int main(int argc, char **argv)
 {
@@ -128,7 +145,7 @@ int main(int argc, char **argv)
     }
 
     if (write_golden) {
-        FILE *f = fopen(out_path, "w");
+        FILE *f = fopen(out_path, "wb"); /* #827 byte-exact on every platform */
         if (!f) return 3;
         fputs(report, f);
         fclose(f);
@@ -152,7 +169,7 @@ int main(int argc, char **argv)
         fclose(f);
         want[got] = 0;
         if (strcmp(report, want) != 0) {
-            fprintf(stderr, "ai_match_ab: FAIL report differs from pinned golden\n--- got ---\n%s--- want ---\n%s", report, want);
+            fprintf(stderr, "ai_match_ab: FAIL report differs from pinned golden (byte-exact since #989: portable transcendentals)\n--- got ---\n%s--- want ---\n%s", report, want);
             return 1;
         }
     }

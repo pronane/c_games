@@ -221,6 +221,10 @@ jobs:
             pids="$pids $!"
             (cd $side/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll gameplay --profile real --time-speed 1 --matches 64 --out "$out/${side}_gameplay_real.json" > /dev/null) &
             pids="$pids $!"
+            # #747: the scripted human-carrier scenarios (forward dribble + loose
+            # ball); information only, printed next to the reference bands
+            (cd $side/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll carrier --out "$out/${side}_carrier.json" > /dev/null) &
+            pids="$pids $!"
           done
           for p in $pids; do wait "$p"; done   # a failed run fails the job
       - name: Compare with the base
@@ -232,6 +236,9 @@ jobs:
             --head-gameplay "$out/head_gameplay.json" \
             $( [ -f "$out/base_gameplay_real.json" ] && echo --base-gameplay-real "$out/base_gameplay_real.json" ) \
             --head-gameplay-real "$out/head_gameplay_real.json" \
+            $( [ -f "$out/base_carrier.json" ] && echo --base-carrier "$out/base_carrier.json" ) \
+            $( [ -f "$out/head_carrier.json" ] && echo --head-carrier "$out/head_carrier.json" ) \
+            --references head/arena-fc/Tools/reference_targets_efootball27.json \
             --targets head/arena-fc/Tools/benchmark_targets.json \
             --summary "$GITHUB_STEP_SUMMARY" --out "$out/comparison.json"
       - name: Upload benchmark results

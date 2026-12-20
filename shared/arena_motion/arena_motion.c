@@ -1,7 +1,9 @@
 #include "arena_motion.h"
+#include "../sports_core/portable_math.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
+
 
 void am_init(AMDatabase *db)
 {
@@ -134,11 +136,11 @@ int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
     if (time_to_contact < 0) return 0;
     memcpy(out, foot, 8 * sizeof(float)); out[8] = vx; out[9] = vz; out[10] = yaw_rate;
     for (i = 0; i < 3; ++i) {
-        float t = times[i], gain = (1.0f - expf(-4.0f * t)) * .25f;
+        float t = times[i], gain = (float)(1.0 - am_expf(-4.0f * t)) * .25f;
         float yaw = desired_yaw_rate * t;
         out[11 + i*2] = desired_vx*t + (vx-desired_vx)*gain;
         out[12 + i*2] = desired_vz*t + (vz-desired_vz)*gain;
-        out[17 + i*2] = sinf(yaw); out[18 + i*2] = cosf(yaw);
+        out[17 + i*2] = am_sinf(yaw); out[18 + i*2] = am_cosf(yaw);
     }
     out[23] = fminf(time_to_contact, AM_NO_CONTACT);
     for (i = 0; i < AM_DIMENSIONS; ++i) if (!isfinite(out[i])) return 0;
@@ -821,7 +823,7 @@ int am_extract_root_trajectory(float out_traj[15],
     {
         float x0 = pos_x[frame_idx], z0 = pos_z[frame_idx];
         float y0 = yaw_rad ? yaw_rad[frame_idx] : 0.0f;
-        float sy = sinf(y0), cy = cosf(y0);
+        float sy = am_sinf(y0), cy = am_cosf(y0);
         float xb, zb, yb, xa, za, ya, span_s;
         if (loop) {
             if (!sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx - 1.0f, 1, &xb, &zb, &yb) ||
@@ -850,8 +852,8 @@ int am_extract_root_trajectory(float out_traj[15],
             dy = wrap_angle_pi(yt - y0);
             tmp[3 + i * 2] = dx * cy - dz * sy;
             tmp[4 + i * 2] = dx * sy + dz * cy;
-            tmp[9 + i * 2] = sinf(dy);
-            tmp[10 + i * 2] = cosf(dy);
+            tmp[9 + i * 2] = am_sinf(dy);
+            tmp[10 + i * 2] = am_cosf(dy);
         }
     }
     for (i = 0; i < 15; ++i) if (!isfinite(tmp[i])) return 0;

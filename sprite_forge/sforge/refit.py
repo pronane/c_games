@@ -25,6 +25,11 @@ from .glbpack import read_glb
 from .clipsplit import _write, read_values
 
 RING_W = .25
+# face bones (sforge.hdskel: the jaw and the eyes) move with the head: their "ring" - the vertices they share with
+# the head, the mouth line and the eyelids - is a feature of each face, not a joint to line up with another face's.
+# Fitting it sheared a new face's jaw against its upper face: a crease through the mouth and a misshapen chin
+# (owner, 19 Dec: "the mouth and chin is terrible")
+FACE_BONES = ("Jaw", "LEye", "REye")
 
 
 def _skeleton(j):
@@ -164,6 +169,8 @@ def refit(src, out_path, reference="v0", only=None, min_cm=3.0, log=print):
     j, buf = read_glb(src)
     buf = bytearray(buf)
     rings, joints, par, children = measure(j, bytes(buf))
+    face = {i for i, n in enumerate(joints) if n in FACE_BONES}
+    rings = {pre: {b: v for b, v in r.items() if b not in face} for pre, r in rings.items()}
     ref = rings[reference]
     report = {}
     for prefix, r in rings.items():
@@ -193,7 +200,7 @@ def refit(src, out_path, reference="v0", only=None, min_cm=3.0, log=print):
         j2, b2 = j, bytes(buf)
         after = joint_rings(*_attr(j2, b2, [n for n in j2["nodes"] if n.get("name") == prefix + "_body"]
                                    and j2["meshes"][[n for n in j2["nodes"] if n.get("name") == prefix + "_body"][0]["mesh"]]["primitives"][0]), par)
-        worst_after = max(offsets_cm(after, ref).values() or [0])
+        worst_after = max(offsets_cm({b: v for b, v in after.items() if b not in face}, ref).values() or [0])
         report[prefix] = {"meshes": nmesh, "worst_joint_off_cm_before": round(worst, 1),
                           "worst_joint_off_cm_after": round(worst_after, 1)}
         if log:

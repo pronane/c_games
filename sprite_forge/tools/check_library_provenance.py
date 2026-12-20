@@ -78,6 +78,46 @@ def find_prompt(base, cats):
 
 # ---------------------------------------------------------------- checks
 
+def _native_origin(d, name):
+    """Recoverable in-repo generator for an asset with no source.json.
+
+    True when the asset's own json records a generator hint
+    (meta.generator / meta.source / meta.source_file) or the asset name is
+    referenced by a builder script inside sforge/ or tools/ (test/audit
+    scripts never count - they only mention names as fixtures).
+    """
+    hints = {}
+    for cand in (os.path.join(d, "rig.json"),):
+        if os.path.isfile(cand):
+            try:
+                meta = json.load(open(cand)).get("meta", {})
+            except (OSError, ValueError):
+                meta = {}
+            for k in ("generator", "source", "source_file"):
+                if meta.get(k):
+                    hints[k] = meta[k]
+    token = hints.get("generator")
+    if token:
+        tok = str(token).split()[0]
+        for sub in ("sforge", "tools"):
+            if os.path.isfile(os.path.join(HERE, sub, tok + ".py")):
+                return True
+    needle = name.encode("utf-8")
+    for sub in ("sforge", "tools"):
+        base = os.path.join(HERE, sub)
+        if not os.path.isdir(base):
+            continue
+        for fn in sorted(os.listdir(base)):
+            if not fn.endswith(".py") or fn.startswith(("test_", "check_")):
+                continue
+            try:
+                if needle in open(os.path.join(base, fn), "rb").read():
+                    return True
+            except OSError:
+                continue
+    return bool(hints)
+
+
 def check_library(gaps, lib_root=None):
     lib = lib_root or os.path.join(HERE, "library")
     man_p = os.path.join(lib, "library.json")
@@ -107,6 +147,12 @@ def check_library(gaps, lib_root=None):
             authored = "sprite forge" in blob.lower() or "sample" in a["name"]
             if generated and not authored and not os.path.isfile(os.path.join(d, "source.json")):
                 gaps.append("library %s: generated/imported asset has no source.json" % a["path"])
+            # unknown origin: the licence heuristic alone cannot vouch for an
+            # asset with no source.json and no recoverable in-repo generator
+            if not generated and not authored and not os.path.isfile(os.path.join(d, "source.json")):
+                if not _native_origin(d, a["name"]):
+                    gaps.append("library %s: unknown origin (no source.json, no generator "
+                                "record and no in-repo builder references %r)" % (a["path"], a["name"]))
         # #830: ingested assets that name a generator record their prompt or reference images
         src_p = os.path.join(d, "source.json") if os.path.isdir(d) else None
         if src_p and os.path.isfile(src_p):
@@ -161,9 +207,9 @@ def check_owned_clips(gaps, write=False):
     return len(names)
 
 
-def check_ingested(gaps):
+def check_ingested(gaps, lib_root=None):
     """library dirs with prompts.json (Meshy hero / prop) must record prompt fields"""
-    lib = os.path.join(HERE, "library")
+    lib = lib_root or os.path.join(HERE, "library")
     for root, _dirs, files in os.walk(lib):
         if "prompts.json" not in files:
             continue
@@ -196,11 +242,22 @@ def check_roster(path, gaps):
 
 def main(argv):
     write = "--write-manifest" in argv
+    lib_root = None
+    rest = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--library" and i + 1 < len(argv):
+            lib_root = argv[i + 1]
+            i += 2
+            continue
+        rest.append(a)
+        i += 1
     gaps = []
-    check_library(gaps)
+    check_library(gaps, lib_root=lib_root)
     n = check_owned_clips(gaps, write=write)
-    check_ingested(gaps)
-    for a in argv:
+    check_ingested(gaps, lib_root=lib_root)
+    for a in rest:
         if a.endswith(".json") and not a.startswith("--"):
             check_roster(a, gaps)
     print("library provenance audit: %d Meshy clips, %d gaps" % (n, len(gaps)))

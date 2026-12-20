@@ -1,5 +1,6 @@
 @echo off
 rem Builds gaelic_football.exe with MSYS2 UCRT64 gcc + raylib and runs it.
+rem   Build only (CI / #827): set BUILD_ONLY=1 to skip the launch.
 rem   Install once (in an "MSYS2 UCRT64" shell):
 rem     pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-raylib mingw-w64-ucrt-x86_64-glfw
 rem   Override locations with: set MSYS2_ROOT=D:\msys64   or   set RAYLIB_DIR=C:\raylib
@@ -35,6 +36,10 @@ if errorlevel 1 (
 )
 rem MSYS2's raylib uses GLFW as a DLL, so copy the runtime DLLs next to the exe.
 for %%D in (glfw3.dll libwinpthread-1.dll libraylib.dll) do if exist "%RAYLIB_DIR%\bin\%%D" copy /y "%RAYLIB_DIR%\bin\%%D" . >nul
+if /i "%BUILD_ONLY%"=="1" (
+    echo Build complete. BUILD_ONLY=1 - not launching.
+    popd & exit /b 0
+)
 echo Build complete. Starting the game...
 gaelic_football.exe
 set "RC=%ERRORLEVEL%"

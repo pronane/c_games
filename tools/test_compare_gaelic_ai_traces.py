@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from compare_gaelic_ai_traces import (CHASER_FIELDS, CLEARANCE_FIELDS, FIELDS,
                                       HISTORY_FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS,
-                                      compare, compare_history, compare_logged_fields,
-                                      load, load_chasers, load_clearance, load_history,
-                                      load_snapshots)
+                                      STATE_FIELDS, compare, compare_history, compare_logged_fields,
+                                      compare_state, load, load_chasers, load_clearance,
+                                      load_history, load_snapshots, load_state)
 
 
 class TraceTests(unittest.TestCase):
@@ -146,6 +146,44 @@ class TraceTests(unittest.TestCase):
             trace[0]['hash'] = 'wrong'
             with self.assertRaisesRegex(ValueError, 'does not match'):
                 load_snapshots(path, trace)
+
+    def test_semantic_state_validation_and_earliest_difference(self):
+        self.assertEqual(len(STATE_FIELDS), len({field for field, _kind in STATE_FIELDS}))
+        with tempfile.TemporaryDirectory() as temp:
+            paths = [Path(temp) / 'baseline-state.csv', Path(temp) / 'candidate-state.csv']
+            for path, changed in zip(paths, (False, True)):
+                with path.open('w', newline='', encoding='utf-8') as out:
+                    writer = csv.DictWriter(out, fieldnames=('tick', 'field', 'kind', 'value'))
+                    writer.writeheader()
+                    for tick in range(1, 3):
+                        for field, kind in STATE_FIELDS:
+                            value = {'f': '0x0p+0', 'i': '0', 'u': '0', 's': 'reason, with "quote"'}[kind]
+                            if changed and tick == 1 and field == 'ball.velocity_x':
+                                value = '0x1p-20'
+                            writer.writerow({'tick': tick, 'field': field, 'kind': kind, 'value': value})
+            baseline, candidate = (load_state(path, max_tick=2) for path in paths)
+            difference = compare_state(baseline, candidate)
+            self.assertEqual((difference[0]['tick'], difference[0]['field']), ('1', 'ball.velocity_x'))
+            self.assertEqual((difference[0]['value'], difference[1]['value']), ('0x0p+0', '0x1p-20'))
+
+            with paths[1].open(newline='', encoding='utf-8') as source:
+                rows = list(csv.DictReader(source))
+            rows[0], rows[1] = rows[1], rows[0]
+            with paths[1].open('w', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=('tick', 'field', 'kind', 'value'))
+                writer.writeheader()
+                writer.writerows(rows)
+            with self.assertRaisesRegex(ValueError, 'incomplete, reordered, or duplicate'):
+                load_state(paths[1], max_tick=2)
+
+            with paths[1].open('w', newline='', encoding='utf-8') as out:
+                writer = csv.DictWriter(out, fieldnames=('tick', 'field', 'kind', 'value'))
+                writer.writeheader()
+                for field, kind in STATE_FIELDS:
+                    value = 'nan' if field == 'ball.velocity_x' else {'f': '0x0p+0', 'i': '0', 'u': '0', 's': '<null>'}[kind]
+                    writer.writerow({'tick': 1, 'field': field, 'kind': kind, 'value': value})
+            with self.assertRaisesRegex(ValueError, 'invalid f state value'):
+                load_state(paths[1], max_tick=1)
 
     def test_rejects_incomplete_file(self):
         with tempfile.TemporaryDirectory() as temp:

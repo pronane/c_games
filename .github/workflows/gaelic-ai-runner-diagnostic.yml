@@ -6,6 +6,9 @@ on:
       - 'tools/compare_gaelic_ai_traces.py'
       - 'tools/test_compare_gaelic_ai_traces.py'
       - 'Gaelic_Football_3d/src/game.c'
+      - 'Gaelic_Football_3d/src/game.h'
+      - 'shared/gaa/gaa_match_settings.h'
+      - 'shared/sports_core/contest_impulse.h'
       - 'Gaelic_Football_3d/Makefile'
       - 'shared/gaa/gaa_kernel.c'
       - 'shared/gaa/gaa_kernel.h'
@@ -52,7 +55,7 @@ jobs:
           cc "${sim_cflags[@]}" -Werror -DGA_AI_CHASER_PROBE -IGaelic_Football_3d/src \
             -Ishared/gaa -Ishared/sports_core -Ishared/arena_motion -Ishared/netplay/c \
             tools/gaelic_ai_trace.c Gaelic_Football_3d/build/libgaelic_sim.a -lm -o "$RUNNER_TEMP/gaelic-ai-chaser-trace"
-          (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-chaser-trace" "$RUNNER_TEMP/probe-snapshots.csv" "$RUNNER_TEMP/chasers.csv" "$RUNNER_TEMP/history.csv" "$RUNNER_TEMP/clearance.csv" > "$RUNNER_TEMP/probe-trace.csv")
+          (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-chaser-trace" "$RUNNER_TEMP/probe-snapshots.csv" "$RUNNER_TEMP/chasers.csv" "$RUNNER_TEMP/history.csv" "$RUNNER_TEMP/clearance.csv" "$RUNNER_TEMP/state.csv" > "$RUNNER_TEMP/probe-trace.csv")
           cmp "$RUNNER_TEMP/trace.csv" "$RUNNER_TEMP/probe-trace.csv"
           cmp "$RUNNER_TEMP/snapshots.csv" "$RUNNER_TEMP/probe-snapshots.csv"
           # Separate experiment build: the candidate is only compiled into this
@@ -71,6 +74,7 @@ jobs:
             ${{ runner.temp }}/chasers.csv
             ${{ runner.temp }}/history.csv
             ${{ runner.temp }}/clearance.csv
+            ${{ runner.temp }}/state.csv
             ${{ runner.temp }}/vector-trace.csv
           if-no-files-found: error
           retention-days: 7
@@ -88,7 +92,7 @@ jobs:
         with:
           name: gaelic-ai-trace-ubuntu-latest
           path: candidate
-      - name: Validate comparer and report first hash differences
+      - name: Validate comparer and report first state differences
         run: |
           python3 tools/test_compare_gaelic_ai_traces.py
-          python3 tools/compare_gaelic_ai_traces.py baseline/trace.csv candidate/trace.csv baseline/snapshots.csv candidate/snapshots.csv baseline/chasers.csv candidate/chasers.csv baseline/history.csv candidate/history.csv baseline/clearance.csv candidate/clearance.csv baseline/vector-trace.csv candidate/vector-trace.csv
+          python3 tools/compare_gaelic_ai_traces.py baseline/trace.csv candidate/trace.csv baseline/snapshots.csv candidate/snapshots.csv baseline/chasers.csv candidate/chasers.csv baseline/history.csv candidate/history.csv baseline/clearance.csv candidate/clearance.csv baseline/vector-trace.csv candidate/vector-trace.csv baseline/state.csv candidate/state.csv

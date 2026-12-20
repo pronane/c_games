@@ -17,3 +17,4 @@ tools/video/venv/
 
 # Candidate AFL squad GLB (built by tools/build_afl_motion_clips.py)
 /tools/out/
+scenario-artifacts/

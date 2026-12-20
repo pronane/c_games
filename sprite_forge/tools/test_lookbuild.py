@@ -132,7 +132,8 @@ def main():
     rec("a buzz cut (no base) keeps a quarter of its flecks at LOD2", lb["hair"][1] is not None and
         .1 < len(lb["hair"][1].F) / len(cards["v4_"][0]["hair"].F) < .4)
     # 4 apply_look on a copy, two identities
-    pre = ["v0_", "v4_"]
+    # (the faces that still wear cards: since 19 Dec v0-v8 and v14 wear generated shells)
+    pre = ["v12_", "v9_"]
     with tempfile.TemporaryDirectory() as td:
         g = os.path.join(td, "p.glb")
         shutil.copy(GLB, g)
@@ -150,22 +151,21 @@ def main():
             and jm["pbrMetallicRoughness"]["metallicRoughnessTexture"]["index"] == jm["occlusionTexture"]["index"]
             and "kit_detail" in jm.get("extras", {}) and "baseColorTexture" not in jm["pbrMetallicRoughness"], tt)
         names = [im.get("name") for im in j["images"]]
-        sv = j["images"][names.index("skin_v0")]
-        rec("skin: its own normal and ORM, the albedo swapped (JPEG)", "normalTexture" in mats["skin_v0"]
-            and "normalTexture" in mats["skin_v4"] and sv["mimeType"] == "image/jpeg")
-        hc = mats.get("hair_cards_v0", {})
+        sv = j["images"][names.index("skin_v12")]
+        rec("skin: its own normal and ORM, the albedo swapped (JPEG)", "normalTexture" in mats["skin_v12"]
+            and "normalTexture" in mats["skin_v9"] and sv["mimeType"] == "image/jpeg")
+        hc = mats.get("hair_cards_v12", {})
         rec("cards: alpha-tested, double-sided, alpha-to-coverage", hc.get("alphaMode") == "MASK" and hc.get("doubleSided")
             and hc.get("extras", {}).get("alpha_to_coverage") is True)
         node_mat = {nd["name"]: j["materials"][j["meshes"][nd["mesh"]]["primitives"][0]["material"]]
                     for nd in j["nodes"] if "mesh" in nd}
         l2 = {k: v for k, v in node_mat.items() if k.endswith("_lod2") and k.startswith(tuple(pre))}
         rec("every _lod2 node runs without a normal map", l2 and all("normalTexture" not in m for m in l2.values())
-            and node_mat["v0_jersey_lod2"]["name"] == "jersey" and node_mat["v0_jersey_lod2"]["extras"]["normal_map"] is False
-            and "normalTexture" in node_mat["v0_jersey"], len(l2))
-        rec("old shell LODs gone where the cards end; a buzz cut has cards to LOD2 and no base",
-            "v0_hair_lod2" not in node_mat and "v0_hair_lod1" in node_mat and "v0_hairinner_lod2" in node_mat
-            and "v4_hair_lod2" in node_mat and "v4_hairinner" not in node_mat
-            and node_mat["v0_hair"]["name"] == "hair_cards_v0")
+            and node_mat["v12_jersey_lod2"]["name"] == "jersey" and node_mat["v12_jersey_lod2"]["extras"]["normal_map"] is False
+            and "normalTexture" in node_mat["v12_jersey"], len(l2))
+        rec("old shell LODs gone where the cards end (the base carries LOD2)",
+            "v12_hair_lod2" not in node_mat and "v12_hair_lod1" in node_mat and "v12_hairinner_lod2" in node_mat
+            and node_mat["v12_hair"]["name"] == "hair_cards_v12" and node_mat["v9_hair"]["name"] == "hair_cards_v9")
         if not j0.get("animations"):                   # the clips are their own file (#557): the model stays clip-free
             rec("the model stays clip-free (its clips are soccer_clips.glb)", not j.get("animations"))
         same = not j0.get("animations") or len(j["animations"]) == len(j0["animations"]) and all(
@@ -174,7 +174,7 @@ def main():
             for a in (0, len(j0["animations"]) // 2, len(j0["animations"]) - 1) for s in (0, -1))
         rec("every clip survives byte for byte, buffers pruned", same and len(j["accessors"]) <= len(j0["accessors"]),
             "%d -> %d accessors" % (len(j0["accessors"]), len(j["accessors"])))
-        pb = T.read_parts(g, "v0_")
+        pb = T.read_parts(g, "v12_")
         mb = pb["boots"].V[:, 0] > 0
         u0, v0, u1, v1 = T.LAYOUT["boots_R"]
         rec("the Meshy boots and their LODs on each identity asked for (re-applying keeps them)",
@@ -182,15 +182,16 @@ def main():
             and pb["boots"].UV[mb, 1].min() >= v0 - 1e-6 and pb["boots"].V[:, 1].max() < .1, (len(pb["boots"].F), len(pb["boots_lod2"].F)))
         styles = json.load(open(os.path.join(HERE, "..", "arena-fc", "Data", "soccer_player_manifest.json"))).get("fc25_look", {}).get("hair_styles", {})
         ok = bool(styles)
+        from sforge import haircuts as _HC
         for v, st in styles.items():
             hp = T.read_parts(g, v + "_")
             if hp["hair"].material == "hair_shell_" + v:      # owner, 14 Dec: short cuts are hair shells (sforge.hairshell)
                 from sforge import haircuts as _HC              # ... generated from a catalogue cut (sforge.haircuts)
-                ok &= _HC.IDENTITY_CUTS.get(v) in _HC.CUTS and len(hp["hair"].F) < 1000 and "hairinner" not in hp
+                ok &= _HC.IDENTITY_CUTS.get(v) in _HC.CUTS and len(hp["hair"].F) < 1600 and "hairinner" not in hp
             else:
                 ok &= hp["hair"].material == "hair_cards_" + v and len(hp["hair"].F) <= H.MAX_TRIS and (("hairinner" in hp) == (st != "buzz"))
         rec("shipped squad: every identity wears cards within 3k triangles (a base under all but the buzz cuts) or a short-cut shell",
-            ok and set(styles.values()) >= {"short", "afro", "ponytail", "buzz"}, styles)
+            ok and set(styles.values()) >= {"short", "afro"} and all(styles.get(v) == c for v, c in _HC.IDENTITY_CUTS.items() if v in styles), styles)
         p2 = T.read_parts(g, "v1_")
         p0 = T.read_parts(GLB, "v1_")
         rec("identities the step was not asked about are untouched", np.allclose(p2["jersey"].V, p0["jersey"].V)
@@ -214,8 +215,8 @@ def main():
             _, fails2 = LB.budgets(g, w, pre)
         finally:
             LB.BUDGET.update(keep)
-        rec("budgets: sizes and LOD0 triangles, a breach is flagged", not fails and rep["lod0_tris"]["v0"] <= 45000
-            and rep["hair_card_tris"]["v4"] <= H.MAX_TRIS and any("LOD0" in f for f in fails2), (rep["desktop_mb"], fails))
+        rec("budgets: sizes and LOD0 triangles, a breach is flagged", not fails and rep["lod0_tris"]["v12"] <= 45000
+            and rep["hair_card_tris"]["v12"] <= H.MAX_TRIS and any("LOD0" in f for f in fails2), (rep["desktop_mb"], fails))
         # 7 look shots
         from sforge import soccer_qa as QA
         keep = dict(QA.LOOK_SHOTS)

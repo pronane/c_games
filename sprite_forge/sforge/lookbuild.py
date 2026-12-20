@@ -316,6 +316,49 @@ def _drop_unused_materials(j):
 
 
 
+def prune_empty_part_nodes(path):
+    """Identity part nodes left without a mesh (tailor.replace_parts drops a part's mesh but keeps its node: a face
+    swapped in with its old hair dropped kept an empty v14_hair beside the new one, 19 Dec) go, and every node index
+    (scene roots, children, skin joints and skeletons, animation targets) is renumbered.  -> nodes removed."""
+    import re
+    j, _ = read_glb(path)
+    nodes = j.get("nodes", [])
+    used = set()
+    for sk in j.get("skins", []):
+        used.update(sk.get("joints", []))
+        if "skeleton" in sk:
+            used.add(sk["skeleton"])
+    for an in j.get("animations", []):
+        for ch in an.get("channels", []):
+            if "node" in ch.get("target", {}):
+                used.add(ch["target"]["node"])
+    drop = {k for k, n in enumerate(nodes)
+            if re.match(r"v\d+_", n.get("name", "")) and k not in used
+            and not any(x in n for x in ("mesh", "children", "skin", "camera", "extensions"))}
+    if not drop:
+        return 0
+    keep = [k for k in range(len(nodes)) if k not in drop]
+    new = {old: i for i, old in enumerate(keep)}
+
+    def fix(jj):
+        jj["nodes"] = [jj["nodes"][k] for k in keep]
+        for n in jj["nodes"]:
+            if "children" in n:
+                n["children"] = [new[c] for c in n["children"] if c in new]
+        for sc in jj.get("scenes", []):
+            sc["nodes"] = [new[c] for c in sc.get("nodes", []) if c in new]
+        for sk in jj.get("skins", []):
+            sk["joints"] = [new[c] for c in sk["joints"]]
+            if "skeleton" in sk:
+                sk["skeleton"] = new[sk["skeleton"]]
+        for an in jj.get("animations", []):
+            for ch in an.get("channels", []):
+                if "node" in ch.get("target", {}):
+                    ch["target"]["node"] = new[ch["target"]["node"]]
+    patch_glb(path, fix)
+    return len(drop)
+
+
 def prune_unused(path):
     """materials, textures and images no mesh uses any more go, and their bytes with them (the buffer is rebuilt)"""
     from .tailor import replace_parts

@@ -1,0 +1,118 @@
+# #830: generate the hurling athletes (Meshy Text to 3D + auto-rig) and the hurling moves (Meshy Text to Motion, prime)
+# with the owner's Meshy key, then push the results to a new branch for review. Spends Meshy credits: run it by hand
+# (Actions -> Meshy hurling generate -> Run workflow). Needs the repository secret MESHY_API_KEY.
+name: Meshy hurling generate
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: "Your Meshy plan (goes in the licence record), e.g. Pro"
+        required: true
+      identities:
+        description: "Hero identities (comma list, empty = all six in hero_hurling.json, 'none' = skip heroes)"
+        default: ""
+      hero_max_credits:
+        description: "Credit cap for the heroes"
+        default: "600"
+      motion_mode:
+        description: "Text to Motion mode: prime (10 credits, best) or swift (3)"
+        default: "prime"
+      motion_max_credits:
+        description: "Credit cap for each motion pack run (hurling, then hurling_full); 0 = skip motions"
+        default: "500"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        working-directory: sprite_forge
+    env:
+      MESHY_API_KEY: ${{ secrets.MESHY_API_KEY }}
+      PLAN: ${{ inputs.plan }}
+      IDS: ${{ inputs.identities }}
+      HERO_MAX: ${{ inputs.hero_max_credits }}
+      MODE: ${{ inputs.motion_mode }}
+      MOTION_MAX: ${{ inputs.motion_max_credits }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lfs-pull
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-core.txt
+      - name: Key and balance
+        run: |
+          test -n "$MESHY_API_KEY" || { echo "::error::add the repository secret MESHY_API_KEY"; exit 1; }
+          python forge.py meshy balance
+      - name: Heroes (Text to 3D + rig)
+        if: inputs.identities != 'none'
+        run: |
+          args=(--sport hurling --plan "$PLAN" --max-credits "$HERO_MAX")
+          [ -n "$IDS" ] && args+=(--identity "$IDS")
+          python forge.py meshy hero "${args[@]}" --dry-run
+          python forge.py meshy hero "${args[@]}"
+      - name: Motions (Text to Motion)
+        if: ${{ !cancelled() && inputs.motion_max_credits != '0' }}
+        run: |
+          # --force: retake every move in the chosen mode; a prime take replaces a clip only when it passes its checks
+          python forge.py meshy motion --pack hurling --mode "$MODE" --force --max-credits "$MOTION_MAX"
+          python forge.py meshy motion --pack hurling_full --mode "$MODE" --force --max-credits "$MOTION_MAX"
+          python forge.py meshy pack --pack hurling_full
+      - name: Keep large source files out of git (artifact only, hashes stay in provenance)
+        if: ${{ !cancelled() }}
+        run: |
+          python - <<'EOF'
+          import glob, json, os, shutil
+          art = os.path.abspath("../meshy-large")
+          for pv in glob.glob("library_owned/src/meshy/hero/hurling/*/provenance.json"):
+              d = json.load(open(pv)); dirp = os.path.dirname(pv); moved = {}
+              for name, sha in list(d.get("files", {}).items()):
+                  p = os.path.join(dirp, name)
+                  if os.path.isfile(p) and os.path.getsize(p) > 45 * 1024 * 1024:
+                      dst = os.path.join(art, os.path.relpath(dirp, "library_owned/src/meshy"), name)
+                      os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.move(p, dst)
+                      moved[name] = sha; d["files"].pop(name)
+              if moved:
+                  d["source_files_not_shipped"] = dict(d.get("source_files_not_shipped", {}), **moved)
+                  d["source_files_artifact"] = "Actions run %s, artifact meshy-hurling-large" % os.environ.get("GITHUB_RUN_ID")
+                  json.dump(d, open(pv, "w"), indent=1)
+          EOF
+      - name: Provenance manifest and checks
+        if: ${{ !cancelled() }}
+        run: |
+          python tools/check_library_provenance.py --write-manifest
+          python ../shared/arena_motion/manifest.py --write
+          python tools/check_library_provenance.py
+          python tools/test_meshy.py
+      - name: Push to a review branch
+        if: always()
+        run: |
+          cd ..
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "meshy/hurling-${GITHUB_RUN_ID}"
+          git add -A sprite_forge/library_owned sprite_forge/motion_library_owned sprite_forge/game_packs shared/arena_motion/manifests
+          git commit -m "Meshy hurling generation (run ${GITHUB_RUN_ID}, plan ${PLAN}) (#830)" || exit 0
+          git push -u origin "meshy/hurling-${GITHUB_RUN_ID}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meshy-hurling-large
+          path: meshy-large
+          if-no-files-found: ignore
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meshy-hurling-all
+          path: |
+            sprite_forge/library_owned/src/meshy/hero/hurling
+            sprite_forge/motion_library_owned/src/meshy/hurling
+            sprite_forge/motion_library_owned/src/meshy/hurling_full
+          if-no-files-found: ignore
+          retention-days: 90
