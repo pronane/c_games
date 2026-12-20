@@ -1,10 +1,10 @@
 {
- "id": "01a2223c-5a82-75a0-bcda-4267ba0fab24",
+ "id": "01a28e8a-b343-7494-b7d9-5e198af75a79",
  "status": "SUCCEEDED",
- "consumed_credits": 3,
- "created_at": 1795870711047,
- "finished_at": 1795870731079,
+ "consumed_credits": 10,
+ "created_at": 1797687785209,
+ "finished_at": 1797687811539,
  "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand rolls the ball onto the stick with a stamp and roll, then lifts it to the hand.",
  "duration": 2.0,
- "mode": "swift"
+ "mode": "prime"
 }
