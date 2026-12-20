@@ -2109,13 +2109,14 @@ public sealed partial class MatchEngine
             {
                 p.Target = slotPos;
                 // #745: the rest move back into shape - a shape spot that lands on a
-                // loose ball is pushed clear, so at most the two goers target it.
+                // loose ball is pushed clear (just outside the 3 m targeting radius),
+                // so at most the two goers target it.
                 if (ball.Owner < 0)
                 {
                     var awayN = p.Target - ball.Pos; awayN.Y = 0;
                     float dN = awayN.Length();
-                    if (dN < 5f)
-                        p.Target = ball.Pos + (dN > 0.5f ? awayN * (5f / dN) : Mx.FlatDir(p.Pos, ball.Pos) * -5f);
+                    if (dN < 3.2f)
+                        p.Target = ball.Pos + (dN > 0.5f ? awayN * (3.2f / dN) : Mx.FlatDir(p.Pos, ball.Pos) * -3.2f);
                 }
                 // Goal-side marking: a defender or midfielder with an attacker in his
                 // zone sits between that man and his own goal, never in front of him.

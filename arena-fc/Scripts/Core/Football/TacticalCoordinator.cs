@@ -202,10 +202,12 @@ public sealed class TacticalCoordinator
 
     private static Vector3 PressTarget(PlayerState p, MatchState s, Vector3 ballRef, Vector3 ownGoal)
     {
-        // Close to ball but stay goal-side when near own box.
+        // Close to ball but stay goal-side when near own box. #745: contain and
+        // jockey at a working distance - glued at 1-2 m the carrier is permanently
+        // at maximum touch pressure and never gets a dribble cycle (#758 TouchIn).
         Vector3 goalDir = Mx.FlatDir(ballRef, ownGoal);
         float dGoal = Mx.FlatDist(ballRef, ownGoal);
-        float standoff = dGoal < 28f ? 1.2f : 2.0f;
+        float standoff = dGoal < 28f ? 2.6f : 3.4f;
         Vector3 t = ballRef + goalDir * standoff;
         return ClampPitch(t);
     }
