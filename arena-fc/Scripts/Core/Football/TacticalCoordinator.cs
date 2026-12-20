@@ -227,8 +227,10 @@ public sealed class TacticalCoordinator
         // so the team keeps its playing length instead of collapsing into one flat block.
         depth += p.Role == Role.Defender ? 0.12f : p.Role == Role.Forward ? -0.09f : 0f;
         Vector3 t = Vector3.Lerp(ballRef, ownGoal, depth);
-        // Preserve team width and avoid collapsing shape.
-        t.Z = Math.Clamp(p.Pos.Z * 0.82f + ballRef.Z * 0.18f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
+        // Preserve team width and avoid collapsing shape - each man keeps his lane
+        // (a touch wider than the ball's pull) so the block does not stack in the
+        // carrier's corridor (#745: at most three within 10 m).
+        t.Z = Math.Clamp(p.Pos.Z * 0.88f + ballRef.Z * 0.12f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
         t.X += -attackSign * (transition ? 1.0f : 0f);
         // #745 done-when (<= 3 within 10 m of the ball): the block holds a standoff
         // from the ball whenever there is room for it - the presser and the cover are

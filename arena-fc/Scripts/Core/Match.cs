@@ -2083,9 +2083,11 @@ public sealed partial class MatchEngine
                 }
                 else
                 {
-                    // #745 loose balls: only the nearest one or two go for it - the
-                    // cover holds his spot behind the chase instead of joining it.
-                    if (tacAssign != null && isCoverRole && !isPresser)
+                    // #745 loose balls: only the nearest one or two players per team, by
+                    // time to reach the ball, go for it - the rest (including the cover
+                    // when he is not one of them) move back into shape.
+                    bool amongTwoNearest = p.Index == chaser1 || p.Index == chaser2;
+                    if (tacAssign != null && isCoverRole && !isPresser && !amongTwoNearest)
                     {
                         p.Target = tacAssign.MovementTarget;
                     }
