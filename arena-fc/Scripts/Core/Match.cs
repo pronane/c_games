@@ -2601,8 +2601,8 @@ public sealed partial class MatchEngine
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
             float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .20f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
-            score += (laneSafety - 0.55f) * 3.5f;
-            if (laneSafety < 0.20f) score -= 5f;
+            score += (laneSafety - 0.55f) * 5.5f;
+            if (laneSafety < 0.20f) score -= 8f;
             score -= recvReachPenalty;
             // #746: just won it - the safe ball first (a clean lane counts double, forward ambition half)
             if (secure) { score += (laneSafety - 0.55f) * 6f - forward * .11f - MathF.Max(0f, d - 15f) * .4f; if (laneSafety < 0.55f) score -= 8f; }
