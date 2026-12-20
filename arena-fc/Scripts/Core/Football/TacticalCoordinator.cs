@@ -231,7 +231,7 @@ public sealed class TacticalCoordinator
         // #745: the far side keeps its lane almost rigid ("width kept on the far
         // side") so it never stacks in the carrier's corridor (<= 3 within 10 m);
         // the near side may shift with the ball so open play keeps flowing.
-        float lanePull = MathF.Abs(p.Pos.Z - ballRef.Z) > 12f ? 0.03f : 0.12f;
+        float lanePull = MathF.Abs(p.Pos.Z - ballRef.Z) > 12f ? 0.01f : 0.12f;
         t.Z = Math.Clamp(p.Pos.Z * (1f - lanePull) + ballRef.Z * lanePull, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
         t.X += -attackSign * (transition ? 1.0f : 0f);
         // #745 done-when (<= 3 within 10 m of the ball): the block holds a standoff

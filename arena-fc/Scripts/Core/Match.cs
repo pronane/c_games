@@ -2267,7 +2267,7 @@ public sealed partial class MatchEngine
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .50f - .40f;
             x = centre + (slot.x + .34f) * .955f;
-            z = (slot.z * .88f + bz * .21f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
+            z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
             {
                 x = MathF.Min(x, bx - .03f);
