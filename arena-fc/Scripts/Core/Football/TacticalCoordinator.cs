@@ -105,7 +105,10 @@ public sealed class TacticalCoordinator
         if (teamInPoss) BuildSupportSpots(attackSign, ballRef, oppPosArr);
 
         Vector3 ballVel = Mx.Flat(s.Ball.Vel);
-        bool transitionThreat = !teamInPoss && ballVel.LengthSquared() > 25f && (ballVel.X * -attackSign) > 2.5f;
+        // #745 design: the pressing budget (one presser + one cover) holds against any
+        // controlled carrier; only a genuinely loose/transition ball triggers the
+        // recovery shape (the nearest one or two go, the rest move back into shape).
+        bool transitionThreat = !teamInPoss && s.Ball.Owner < 0 && ballVel.LengthSquared() > 25f && (ballVel.X * -attackSign) > 2.5f;
 
         foreach (var p in s.Players)
         {
@@ -209,7 +212,9 @@ public sealed class TacticalCoordinator
 
     private static Vector3 CoverTarget(PlayerState p, Vector3 ownGoal, Vector3 ballRef, int attackSign, float lerp)
     {
-        Vector3 goalSide = Vector3.Lerp(ballRef, ownGoal, 0.40f);
+        // #745: the cover sits a touch deeper - it is the safety behind the presser and
+        // part of the team's playing length, not a second presser.
+        Vector3 goalSide = Vector3.Lerp(ballRef, ownGoal, 0.46f);
         goalSide.X += -attackSign * 1.0f;
         goalSide.Z = Math.Clamp(p.Pos.Z * 0.65f + ballRef.Z * 0.35f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
         return ClampPitch(Vector3.Lerp(p.Pos, goalSide, Math.Clamp(lerp + 0.25f, 0f, 1f)));
@@ -218,10 +223,23 @@ public sealed class TacticalCoordinator
     private static Vector3 RecoverTarget(PlayerState p, Vector3 ownGoal, Vector3 ballRef, int attackSign, bool transition)
     {
         float depth = transition ? 0.50f : 0.38f;
+        // #745: role-based depth - defenders drop goal-side and forwards stay higher,
+        // so the team keeps its playing length instead of collapsing into one flat block.
+        depth += p.Role == Role.Defender ? 0.12f : p.Role == Role.Forward ? -0.09f : 0f;
         Vector3 t = Vector3.Lerp(ballRef, ownGoal, depth);
         // Preserve team width and avoid collapsing shape.
         t.Z = Math.Clamp(p.Pos.Z * 0.82f + ballRef.Z * 0.18f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
         t.X += -attackSign * (transition ? 1.0f : 0f);
+        // #745 done-when (<= 3 within 10 m of the ball): the block holds a standoff
+        // from the ball whenever there is room for it - the presser and the cover are
+        // the only ones who may crowd the carrier.
+        float dGoal = Mx.FlatDist(ballRef, ownGoal);
+        if (dGoal > 24f)
+        {
+            var away = t - ballRef; away.Y = 0;
+            float d = away.Length();
+            if (d < 11f && d > 0.05f) t = ballRef + away * (11f / d);
+        }
         return ClampPitch(t);
     }
 
