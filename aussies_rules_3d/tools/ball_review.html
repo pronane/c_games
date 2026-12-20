@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ball review</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2430; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #label {
+      position: absolute; left: 16px; right: 16px; bottom: 12px;
+      color: #fff; font: 600 18px/1.35 "Segoe UI", sans-serif;
+      text-shadow: 0 1px 3px #000, 0 0 8px #000;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="label"></div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { BallReadability } from '../src/render/ballReadability.ts';
+    import BALL_RENDER from '../src/render/ballRender.json';
+
+    const params = new URLSearchParams(location.search);
+    const view = params.get('view') || 'closeup';
+    const label = params.get('label') || view;
+    document.getElementById('label').textContent = label;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(1);
+    renderer.setSize(1280, 720);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8eb6dc);
+    scene.fog = new THREE.Fog(0xbcd3e8, 18, 40);
+
+    const hemi = new THREE.HemisphereLight(0xbcd8f2, 0x2e4d2c, 0.85);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
+    sun.position.set(4.5, 6.8, -5.5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 0.1;
+    sun.shadow.camera.far = 20;
+    sun.shadow.camera.left = sun.shadow.camera.bottom = -2;
+    sun.shadow.camera.right = sun.shadow.camera.top = 2;
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.55);
+    fill.position.set(-3, 2.2, 4);
+    scene.add(fill);
+
+    const grass = new THREE.Mesh(
+      new THREE.CircleGeometry(12, 48),
+      new THREE.MeshStandardMaterial({ color: 0x2c6a34, roughness: 0.92, metalness: 0 }),
+    );
+    grass.rotation.x = -Math.PI / 2;
+    grass.receiveShadow = true;
+    scene.add(grass);
+
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync('/assets/ball.glb');
+    const ball = gltf.scene;
+    ball.scale.setScalar(BALL_RENDER.scale);
+    ball.traverse((node) => {
+      if (node.isMesh) {
+        node.castShadow = true;
+        node.receiveShadow = true;
+      }
+    });
+    scene.add(ball);
+
+    const tod = params.get('tod');
+    if (tod === 'dusk') {
+      scene.background = new THREE.Color(0x241628);
+      scene.fog = new THREE.Fog(0x6a4a5a, 12, 28);
+      hemi.color.set(0x8a6a9a);
+      hemi.groundColor.set(0x1a1a2e);
+      hemi.intensity = 0.6;
+      sun.color.set(0xff7a3a);
+      sun.intensity = 1.7;
+      sun.position.set(8.2, 2.2, -1.8);
+      fill.intensity = 0.25;
+      renderer.toneMappingExposure = 1.05;
+      grass.material.color.set(0x1a3320);
+    }
+    const readability = new BallReadability(scene, ball, tod || 'midday');
+    if (tod && typeof readability.setTimeOfDay === 'function') {
+      readability.setTimeOfDay(tod);
+    }
+    readability.locator.visible = false;
+
+    const camera = new THREE.PerspectiveCamera(32, 1280 / 720, 0.02, 80);
+    const loose = {
+      mode: 'loose', holderId: null,
+      x: 0, y: 1.55, z: 0, vx: 20, vy: 2, vz: 0, spin: 0, tumble: 0,
+    };
+
+    function frame(target, eye, fov) {
+      camera.fov = fov;
+      camera.position.set(eye.x, eye.y, eye.z);
+      camera.lookAt(target.x, target.y, target.z);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      sun.shadow.camera.position.copy(camera.position);
+      sun.target.position.set(target.x, target.y, target.z);
+      sun.target.updateMatrixWorld();
+    }
+
+    function addHand(at) {
+      const skin = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.7, metalness: 0 });
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skin);
+      palm.scale.set(0.11, 0.032, 0.075);
+      palm.position.set(at.x - 0.02, at.y - 0.095, at.z + 0.01);
+      palm.castShadow = palm.receiveShadow = true;
+      scene.add(palm);
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.05, 4, 8), skin);
+      thumb.position.set(at.x + 0.02, at.y - 0.07, at.z - 0.06);
+      thumb.rotation.z = 0.6;
+      thumb.castShadow = true;
+      scene.add(thumb);
+      for (let i = 0; i < 4; i++) {
+        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.055, 3, 8), skin);
+        finger.position.set(at.x + 0.02 + i * 0.002, at.y - 0.055, at.z + 0.03 + (i - 1.5) * 0.022);
+        finger.rotation.x = -0.9;
+        finger.castShadow = true;
+        scene.add(finger);
+      }
+    }
+
+    if (view === 'closeup') {
+      ball.position.set(0, 0.22, 0);
+      ball.quaternion.identity();
+      frame(ball.position, { x: 0.16, y: 0.40, z: 0.50 }, 30);
+    } else if (view === 'flight') {
+      // Two fixed steps of the game's own tumble, side-on to travel (+X).
+      readability.updateTransform(ball, loose, 1 / 60);
+      readability.updateTransform(ball, loose, 1 / 60);
+      const p = ball.position;
+      frame(p, { x: p.x, y: p.y + 0.22, z: p.z + 1.15 }, 28);
+    } else if (view === 'inhand') {
+      const held = { ...loose, mode: 'held', holderId: 1, y: 1.1, vx: 0, vy: 0, vz: 0 };
+      readability.updateTransform(ball, held, 1 / 60, { x: 0, y: 0, z: 0, facing: 0 });
+      const p = ball.position;
+      addHand(p);
+      frame(p, { x: p.x + 0.28, y: p.y + 0.22, z: p.z + 0.48 }, 30);
+    } else {
+      throw new Error('unknown view ' + view);
+    }
+
+    readability.update(ball, camera, 720, true);
+    renderer.render(scene, camera);
+    window.reviewReady = true;
+  </script>
+</body>
+</html>

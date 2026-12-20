@@ -7,6 +7,68 @@ A playable 3D hurling prototype built with C and raylib. The game uses a 15-play
 - Windows/MSYS2 UCRT64: install `mingw-w64-ucrt-x86_64-gcc`, `mingw-w64-ucrt-x86_64-raylib`, and `mingw-w64-ucrt-x86_64-glfw`, then run `build_release.bat`.
 - Other platforms: `make`, or `make test` for the rules-engine tests. Set `RAYLIB_DIR` if raylib is not in the compiler's default paths.
 
+### Full-match visual capture (Linux/macOS)
+
+Build the game, install `ffmpeg`, then run from `Hurling_3d/`:
+
+```sh
+./hurling_3d --record-match build/sim/hurling_full_match.mp4 --capture-seed 20261204 --tier broadcast --weather day
+```
+
+This records a fixed 70-minute regulation AI-vs-AI fixture at 30 fps (no extra time, no audio). It writes a `.trace.jsonl` sidecar with one state-hash/score checkpoint per displayed match minute and the corresponding MP4 frame index, plus a `.manifest.json` that reports capture completeness while leaving human visual approval `false`/`pending`. The MP4 and sidecars are review inputs, not an automated visual verdict; use `FULL_MATCH_VISUAL_REVIEW.md` and save the completed human record separately. Keep captures under ignored `build/` output; do not commit footage by default. The mode requires a working graphics display and `ffmpeg`; capture cannot be validated in a headless environment without them.
+
+## Supported build matrix (#827)
+
+CI (`gaa-windows.yml`) builds and tests every PR on `windows-latest` (MSYS2
+UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and the **latest
+raylib 6.x** source tag, side by side with a Linux reference:
+
+| row | toolchain | raylib | checked |
+| --- | --- | --- | --- |
+| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build_release.bat (BUILD_ONLY=1), seeded state hashes |
+| windows-6.x | MSYS2 UCRT64 gcc | 6.x (latest tag, source) | same |
+| linux (reference) | ubuntu-24.04 gcc | n/a (sim only) | seeded state hashes |
+
+- Seeded `game_state_hash` lines from `ai_match_ab` are emitted on every row
+  and compared Windows-vs-Linux (both built with `-ffp-contract=off`); the
+  compare job fails on drift in any row. The lines are stdout-only - the
+  pinned report goldens are untouched.
+- Cross-platform comparison policy (documented): every row - `rule`,
+  `learned` and `hybrid` - and its state hash is byte-exact on every platform,
+  compiler and libm, and fails on drift. The hybrid confidence gate consumes
+  raw float features that used to include libm transcendentals, which are not
+  bit-portable (glibc vs msvcrt, glibc release to release); #989 replaced them
+  with the deterministic kernels `am_expf/am_sinf/am_cosf` in
+  `shared/arena_motion/arena_motion.c` (double-only arithmetic, pinned bit
+  patterns in `shared/arena_motion/tests/test_portable_math.c`, built with
+  `-ffp-contract=off`). No per-mode tolerance remains. Same seed on the same
+  platform stays run-to-run identical.
+
+- Version differences go through the `RAYLIB_VERSION_MAJOR >= 6` guards
+  (`UpdateModelAnimationEx`, `DrawModelWiresEx`); each row exercises its own
+  path, and a deliberately version-broken call fails exactly the row it
+  breaks (demonstrated on the PR that introduced this matrix).
+- The headless bench forces mesa's software renderer to `GALLIUM_DRIVER=softpipe`:
+  llvmpipe corrupts process teardown after `glGenerateMipmap` on large textures
+  (the process exits 87 at `CloseWindow`), a driver bug invisible on real GPUs.
+- Each row uploads a release-candidate zip: the exe, its DLLs, `assets/` and
+  `build_release.bat`, with the size reported in the job summary. The bat runs
+  build-only in CI (`BUILD_ONLY=1`); locally it still builds and launches.
+
+## Active review queue
+
+`REVIEW_TRACKER.md` is the central list of pending user/human reviews, source requirements, and environment blockers. It links the browser-preview review, scan intake gate, motion-authenticity work, asset rights, full-match acceptance, and the related Aussie rules guernsey review. The scan preflight is read-only: `python3 tools/photogrammetry_preflight.py`; intake requirements are in `PHOTOGRAMMETRY_INTAKE.md`.
+
+A browser-based squad/kit/pose preview is available separately from the Raylib renderer:
+
+```sh
+cd tools/kit-preview
+npm install
+npm run dev -- --host 0.0.0.0
+```
+
+It displays the checked-in GLB, authored clips, kit maps, and pattern controls. It is a Three.js PBR approximation, not game-renderer or full-match acceptance.
+
 ## Hurling rules represented
 
 - A goal is 3 points and a point over the crossbar is 1 point. There is no two-point arc.
@@ -137,10 +199,10 @@ The delivery route to the NVIDIA Shield and the render budget table live in
 
 ## Assets and sources
 
-The generated hurler models and animation clips are in `assets/` (`hurler_home.glb`, `hurler_away.glb`, `sliotar.glb`, `clips.json`); regenerate them with `python tools/gen_hurling_assets.py assets --sheet` (requires NumPy and Pillow).
+The procedurally generated hurler models and animation clips are in `assets/` (`hurler_home.glb`, `hurler_away.glb`, `hurler_squad.glb`, `sliotar.glb`, `clips.json`); regenerate the base rig/clips with `python tools/gen_hurling_assets.py assets --sheet` (requires NumPy and Pillow), then rebuild the squad model/materials with `python tools/gen_hurler_squad.py` (standard library). These are authored procedural assets, not photogrammetry; there are no rights-cleared scan sources or scan-to-mesh pipeline in this repository. See `ASSET_PROVENANCE.md` and `ASSET_DETAIL_REVIEW.md` for evidence and limitations.
 Sprite Forge also maintains the hurling game pack (`sprite_forge/game_packs/hurling.json`), Meshy prompts, and owned clips (`sprite_forge/motion_library_owned/mz_hurling_*.json`), exported into `shared/arena_motion/manifests/hurling.manifest.json`.
 The simulation and frontend link against `shared/sports_core/` (`SPORTS_ID_HURLING` field contract, ball flight, H-post/crossbar rebound, goalkeeper positioning/saves) via `src/shared_adapter.{h,c}` and `shared/arena_motion/` via `src/motion_bridge.{h,c}`.
-Headless two-bone IK, inertial hip smoothing, and paired hurley-sliotar contact checks run via `make test-motion-model`; shared performance budgets and the CI/real-device evidence contract live in `shared/arena_motion/budget_targets.json` and `docs/architecture/CI_EVIDENCE_CONTRACT.md`.
+Headless two-bone IK, inertial hip smoothing, and paired hurley-sliotar contact checks run via `make test-motion-model`; shared performance budgets and the CI/real-device evidence contract live in `shared/arena_motion/budget_targets.json` and `docs/architecture/CI_EVIDENCE_CONTRACT.md`. For matched runtime LOD/per-tier measurements, see `LOD_BENCHMARKS.md` (`--bench` reports visible player-model counts and drawn triangles by actual LOD). Automatic highlight replay policy and its visual acceptance limits are documented in `BROADCAST_PRESENTATION.md`. Asset origins, generation scripts, integrity hashes, and unresolved rights review are tracked in `ASSET_PROVENANCE.md` and `ASSET_PROVENANCE.json` (`make test` checks the inventory). The initial fictional home-club/kit profile schema and CLI workflow are in `CLUB_PROFILES.md`.
 
 
 Rules reference: [GAA Official Guide Part 2 — Playing Rules](https://www.gaa.ie/the-gaa/rules-regulations) and the [GAA Coaching & Games Development rules resources](https://learning.gaa.ie/CoachingResources).

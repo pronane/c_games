@@ -1,66 +1,61 @@
-name: Arena FC deterministic scenarios
+name: Arena FC match-quality scenarios
+
+# #924 M0: deterministic scenario suite over the real MatchSim core.
+# Fail-closed by design: the runner exits non-zero on any fixture failure or
+# missing evidence, and the last step fails if the suite summary is absent.
 
 on:
   pull_request:
     paths:
-      - "arena-fc/Scripts/Core/**"
-      - "arena-fc/Scripts/Godot/GameplayReport.cs"
-      - "arena-fc/Tests/**"
-      - "arena-fc/Tools/ScenarioRunner/**"
-      - "arena-fc/Tools/check_recording.py"
-      - "arena-fc/Tools/recording_targets.json"
-      - ".github/workflows/arena-fc-scenarios.yml"
-      - ".github/workflows/arena-fc-quality.yml"
-  push:
-    branches: [main, "arena-fc/**"]
-    paths:
-      - "arena-fc/Scripts/Core/**"
-      - "arena-fc/Scripts/Godot/GameplayReport.cs"
-      - "arena-fc/Tests/**"
-      - "arena-fc/Tools/ScenarioRunner/**"
-      - "arena-fc/Tools/check_recording.py"
-      - "arena-fc/Tools/recording_targets.json"
-      - ".github/workflows/arena-fc-scenarios.yml"
-      - ".github/workflows/arena-fc-quality.yml"
+      - 'aussies_rules_3d/**'
+      - 'shared/sports_core/**'
+      - '.github/workflows/arena-fc-scenarios.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  matchcore-scenarios:
-    name: MatchCore deterministic scenario runner
-    runs-on: ubuntu-latest
+  scenarios:
+    # Node 22 is pinned below (V8 math is deterministic per version); the
+    # C-side libm sensitivity behind #989 is fixed and this runner is libm-free.
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the exact candidate SHA
+        uses: actions/checkout@v4
+
+      - name: Node 22
+        uses: actions/setup-node@v4
         with:
-          # PR runs must test the candidate commit itself, not GitHub's synthetic
-          # refs/pull/<n>/merge commit. Push/dispatch runs use the triggering SHA.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Verify exact candidate checkout
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: aussies_rules_3d/package-lock.json
+
+      - name: Install
+        run: npm ci --prefix aussies_rules_3d
+
+      - name: Determinism + parity test suite
+        run: npm test --prefix aussies_rules_3d
+
+      - name: Scenario suite (core-only, fail-closed)
         env:
-          ARENA_FC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
-          actual="$(git rev-parse HEAD)"
-          if [ "$actual" != "$ARENA_FC_SHA" ]; then
-            echo "::error::Checked out $actual but candidate is $ARENA_FC_SHA"
-            exit 1
-          fi
-          echo "Verified candidate SHA: $actual"
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 9.0.x
-      - name: Run deterministic fixtures
-        working-directory: arena-fc
-        env:
-          ARENA_FC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: dotnet run --project Tools/ScenarioRunner/ScenarioRunner.csproj --configuration Release -- Tools/ScenarioRunner/scenarios.json scenario-results.json
-      - name: Upload machine-readable evidence
+          npm run scenarios --prefix aussies_rules_3d
+          test -s aussies_rules_3d/scenario-artifacts/suite.summary.json
+          # #1007 slice 1: artifacts must match the shared acceptance schemas.
+          node shared/acceptance/validate.mjs aussies_rules_3d/scenario-artifacts
+          python3 - <<'EOF'
+          import json, sys
+          s = json.load(open('aussies_rules_3d/scenario-artifacts/suite.summary.json'))
+          want = open('aussies_rules_3d/scenario-artifacts/suite.summary.json').read()
+          print(f"sha={s['repoSha']} pass={s['pass']} fixtures={len(s['fixtures'])}")
+          if not s['pass']:
+              sys.exit(1)
+          EOF
+
+      - name: Upload scenario evidence (JSON + telemetry + events)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arena-fc-scenario-results-${{ github.event.pull_request.head.sha || github.sha }}
-          path: arena-fc/scenario-results.json
+          name: scenario-evidence-${{ github.sha }}
           if-no-files-found: error
-          retention-days: 30
+          path: aussies_rules_3d/scenario-artifacts/

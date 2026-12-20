@@ -178,7 +178,7 @@ def compare(model, tool, mode=1, fps=30, surface=False):
     with tempfile.TemporaryDirectory(prefix='hand-mesh-') as tmp:
         out=Path(tmp)/'poses.json'
         subprocess.run([str(Path(tool).resolve()),'--export-hand-poses',str(Path(model).resolve()),str(out),str(mode),str(fps)],check=True,stdout=subprocess.DEVNULL)
-        data=json.loads(out.read_text())
+        data=json.loads(out.read_text(encoding="utf-8"))
     doc,blob=load_glb(model)
     return measure(doc,blob,data,surface=surface)
 

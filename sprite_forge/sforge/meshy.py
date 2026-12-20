@@ -111,14 +111,14 @@ class Client:
         tid = self.call("POST", "/openapi/v1/text-to-motion", {"prompt": prompt, "mode": mode, "duration": duration})["result"]
         return self.wait("/openapi/v1/text-to-motion", tid, log)
 
-    def text_to_3d(self, prompt, texture_prompt=None, pose_mode="t-pose", log=None, **extra):
+    def text_to_3d(self, prompt, texture_prompt=None, pose_mode="t-pose", log=None, refine_extra=None, **extra):
         p = "/openapi/v2/text-to-3d"
-        pre = dict(mode="preview", prompt=prompt, ai_model="latest", target_formats=["glb", "fbx"], **extra)
+        pre = dict(dict(mode="preview", prompt=prompt, ai_model="latest", target_formats=["glb", "fbx"]), **extra)
         if pose_mode:                                   # a prop (a boot) has no pose: the key is left out
             pre["pose_mode"] = pose_mode
         pid = self.call("POST", p, pre)["result"]
         prev = self.wait(p, pid, log)
-        ref = dict(mode="refine", preview_task_id=pid, enable_pbr=True, target_formats=["glb", "fbx"])
+        ref = dict(dict(mode="refine", preview_task_id=pid, enable_pbr=True, target_formats=["glb", "fbx"]), **(refine_extra or {}))
         if texture_prompt:
             ref["texture_prompt"] = texture_prompt
         rid = self.call("POST", p, ref)["result"]
@@ -132,8 +132,10 @@ class Client:
                     target_formats=["glb", "fbx"], **extra)
         return self.wait(p, self.call("POST", p, body)["result"], log)
 
-    def rig(self, input_task_id=None, model_url=None, height_m=1.8, skeleton="mixamo", log=None):
+    def rig(self, input_task_id=None, model_url=None, height_m=1.8, skeleton="mixamo", log=None, fingers=False):
         body = dict(height_meters=height_m, skeleton_template=skeleton, animation_type="biped")
+        if fingers:
+            body["include_fingers"] = True
         body["input_task_id" if input_task_id else "model_url"] = input_task_id or model_url
         p = "/openapi/v1/rigging"
         return self.wait(p, self.call("POST", p, body)["result"], log)

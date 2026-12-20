@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
         out=Path(tmp)/'poses.json'
         cmd=[sys.argv[1],'--export-grip-poses',sys.argv[2],str(out),str(bind),'0.012',*(str(v) for v in offset),str(follow),str(replant)]
         subprocess.run(cmd,check=True,capture_output=True)
-        exports.append(json.loads(out.read_text()))
+        exports.append(json.loads(out.read_text(encoding="utf-8")))
     for a,b in zip(exports[0]['frames'], exports[1]['frames']):
         if a['state'].startswith('sprint'):
             assert a['raw']!=b['raw']
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rigid=[]
     for offset in ((0,0,0),(-.08,0,-.08)):
         cmd=[sys.argv[1],'--export-grip-poses',sys.argv[2],str(out),str(bind),'0.012',*(str(v) for v in offset),'0','0','1']
-        subprocess.run(cmd,check=True,capture_output=True); rigid.append(json.loads(out.read_text()))
+        subprocess.run(cmd,check=True,capture_output=True); rigid.append(json.loads(out.read_text(encoding="utf-8")))
     for a,b,c in zip(exports[0]['frames'],rigid[0]['frames'],rigid[1]['frames']):
         assert b['ball_center']==c['ball_center'] and b['raw']==b['adjusted'] and c['raw']==c['adjusted']
         if not a['state'].startswith('sprint'):
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
     articulated=[]
     for strength in ('0','2'):
         cmd=[sys.argv[1],'--export-grip-poses',sys.argv[2],str(out),str(bind),'0.012','-.08','0','-.08','0','0','1',strength]
-        subprocess.run(cmd,check=True,capture_output=True); articulated.append(json.loads(out.read_text()))
+        subprocess.run(cmd,check=True,capture_output=True); articulated.append(json.loads(out.read_text(encoding="utf-8")))
     nodes=doc['nodes']; parents={c:i for i,n in enumerate(nodes) for c in n.get('children',[])}
     byname={nodes[i].get('name'):i for i in doc['skins'][0]['joints']}
     for basepose,curled in zip(articulated[0]['frames'],articulated[1]['frames']):

@@ -4,6 +4,22 @@
 #include <string.h>
 #include <math.h>
 
+static const AiMlModel *gaAiModel;
+static AiMlMode gaAiMode = AI_ML_MODE_RULE;
+
+/* Diagnostic-only observer; omitted from normal game builds. */
+#ifdef GA_AI_QUOTA_PROBE
+void ga_quota_observe(const AiMlModel *, AiMlMode, const AiIntentConfig *,
+                      const AiPlayerState *, int, int, const AiBallState *,
+                      const AiIntent *);
+#endif
+
+void ga_ai_matcher(const AiMlModel *model, AiMlMode mode)
+{
+    gaAiModel = model;
+    gaAiMode = mode;
+}
+
 #ifndef GAME_PITCH_LENGTH
 #define GAME_PITCH_LENGTH 140.0f
 #define GAME_PITCH_WIDTH 85.0f
@@ -12,14 +28,23 @@
 #define GAME_TEAM_SIZE 15
 #endif
 
-static AiRole ga_role_for_player(int team, int idx) {
-    (void)team;
+/* Legacy model feature mapping; positional semantics are under review (#959).
+ * Do not change independently of the outcome collector and model evaluation. */
+AiRole ga_ai_legacy_role(int idx) {
     if (idx == 0) return AI_ROLE_KEEPER;
-    if (idx >= 1 && idx <= 3) return AI_ROLE_FORWARD; /* full forwards inside 50 */
-    if (idx >= 12) return AI_ROLE_BACK;                /* full backs */
-    if (idx == 4 || idx == 5) return AI_ROLE_RUCK;     /* midfield ruck */
+    if (idx >= 1 && idx <= 3) return AI_ROLE_FORWARD;
+    if (idx >= 12) return AI_ROLE_BACK;
+    if (idx == 4 || idx == 5) return AI_ROLE_RUCK;
     return AI_ROLE_MID;
 }
+
+/* Corrected mapping for retraining (#959, gaa_role_map.h). Not yet active in
+ * production — requires model + outcome-collector retrain and requalification.
+ * Guarded by GAA_CORRECTED_ROLES; default remains legacy. */
+#ifdef GAA_CORRECTED_ROLES
+#include "../../shared/gaa/gaa_role_map.h"
+AiRole ga_ai_corrected_role(int idx) { return gaa_corrected_role_gaelic(idx); }
+#endif
 
 static int ga_game_ai_from_intent(AiIntentKind k) {
     switch (k) {
@@ -67,13 +92,31 @@ static float clampf_(float v, float lo, float hi) {
     return v;
 }
 
-int ga_ai_update_shared(GameState *game, float delta_time) {
+/* #918: tactical intent (rule, learned or hybrid) never takes the stick.
+ * A human team owns its selected shirt and, while that team has the ball,
+ * the carrier — even when selection has not yet moved onto them. CPU teams
+ * keep every shirt, including the CPU-selected player and the CPU carrier.
+ * The fields are read every tick, so a player switch, a turnover or the
+ * restart ending hands the shirt to AI on the next step. Perception still
+ * includes the human shirts; only the movement write is skipped. */
+static int ga_human_owned(const GameState *game, int team, int idx) {
+    if (!game->human_team[team]) return 0;
+    if (team == 0 && idx == game->selected_player) return 1;
+    if (idx == game->team_selected[team]) return 1;
+    if (game->ball_team == team && game->ball_player == idx) return 1;
+    return 0;
+}
+
+int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time) {
     AiPlayerState all[AI_MAX_PLAYERS];
     AiBallState ball;
     AiIntentConfig cfg;
     AiIntent intents[AI_MAX_PLAYERS];
     int diag[AI_INTENT_COUNT] = {0};
     int n = 0, team, idx, assigned = 0;
+#ifdef GA_AI_QUOTA_PROBE
+    int home_count = 0;
+#endif
 
     if (!game || !game->tactical_ai) return 0;
     if (delta_time < 0 || !isfinite(delta_time)) return 0;
@@ -89,11 +132,18 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
             if (p->off) continue;
             all[n].pos.x = p->x;
             all[n].pos.z = p->z;
-            all[n].role = ga_role_for_player(team, idx);
+#ifdef GAA_CORRECTED_ROLES
+            all[n].role = ga_ai_corrected_role(idx);
+#else
+            all[n].role = ga_ai_legacy_role(idx);
+#endif
             all[n].stamina01 = clampf_(p->stamina, 0.0f, 1.0f);
             all[n].onField = 1;
             n++;
         }
+#ifdef GA_AI_QUOTA_PROBE
+        if (team == 0) home_count = n;
+#endif
     }
     if (n == 0) return 0;
 
@@ -101,8 +151,11 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
     ball.pos.z = game->ball.z;
     ball.teamInPossession = game->ball_team;
 
-    int onField = ai_team_intents(&cfg, all, n, &ball, intents, diag);
+    int onField = ai_team_intents_ex(gaAiModel, gaAiMode, &cfg, all, n, &ball, intents, diag);
     if (onField <= 0) return 0;
+#ifdef GA_AI_QUOTA_PROBE
+    ga_quota_observe(gaAiModel, gaAiMode, &cfg, all, n, home_count, &ball, intents);
+#endif
 
     int flat = 0;
     for (team = 0; team < 2; ++team) {
@@ -110,7 +163,19 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
             GamePlayer *p = &game->players[team][idx];
             if (p->off) continue;
             if (flat >= n) break;
+            if (ga_human_owned(game, team, idx)) {
+                flat++;
+                continue;
+            }
             AiIntentKind kind = intents[flat].kind;
+
+            /* #948 single-writer guard: same exclusions as ai_free/formation/cover.
+             * Adapter must not duplicate chaser, pickup, busy, carrier or 3v3-cover writes. */
+            if (chasers && chasers[team] == idx) { flat++; continue; }
+            if (game_ai_handled(game, team, idx)) { flat++; continue; }
+            if (game->pickup_team == team && game->pickup_player == idx) { flat++; continue; }
+            if (game_player_is_busy(p)) { flat++; continue; }
+            if (game->ball_team == team && game->ball_player == idx) { flat++; continue; }
 
             /* Respect legacy close/deep assignments (ai_support path) — do not overwrite tactical support lanes.
              * Adapter only fills SHAPE/COVER/MARK and any unassigned support where legacy left NONE.
@@ -127,6 +192,14 @@ int ga_ai_update_shared(GameState *game, float delta_time) {
 
                 float tx = intents[flat].target.x;
                 float tz = intents[flat].target.z;
+
+                /* The shared formation pack is not yet qualified for Gaelic's
+                 * pitch coordinates, flattened teams or legacy role mapping
+                 * (#969, #959). Preserve the previously qualified raw targets
+                 * before applying the sport-specific formation below. */
+                if (kind == AI_INTENT_LEAD) tx = p->x + 8.0f;
+                else if (kind == AI_INTENT_OUTLET) tz = ball.pos.z - 8.0f;
+                else if (kind == AI_INTENT_COVER) tx = p->x;
 
                 /* Formation-biased refinement: blend naive shared target with real GAA shape
                  * so the portable layer respects sport-specific zones and spreads play.

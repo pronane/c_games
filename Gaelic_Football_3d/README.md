@@ -17,6 +17,44 @@ brought over from `legacy/` and extended), with a raylib 3D frontend in `src/mai
 Works with raylib 5.5 and 6.x. Run the game from this folder, because `assets/` is loaded
 relative to the exe.
 
+## Supported build matrix (#827)
+
+CI (`gaa-windows.yml`) builds and tests every PR on `windows-latest` (MSYS2
+UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and the **latest
+raylib 6.x** source tag, side by side with a Linux reference:
+
+| row | toolchain | raylib | checked |
+| --- | --- | --- | --- |
+| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build_release.bat (BUILD_ONLY=1), seeded state hashes |
+| windows-6.x | MSYS2 UCRT64 gcc | 6.x (latest tag, source) | same |
+| linux (reference) | ubuntu-24.04 gcc | n/a (sim only) | seeded state hashes |
+
+- Seeded `game_state_hash` lines from `ai_match_ab` are emitted on every row
+  and compared Windows-vs-Linux (both built with `-ffp-contract=off`); the
+  compare job fails on drift in any row. The lines are stdout-only - the
+  pinned report goldens are untouched.
+- Cross-platform comparison policy (documented): every row - `rule`,
+  `learned` and `hybrid` - and its state hash is byte-exact on every platform,
+  compiler and libm, and fails on drift. The hybrid confidence gate consumes
+  raw float features that used to include libm transcendentals, which are not
+  bit-portable (glibc vs msvcrt, glibc release to release); #989 replaced them
+  with the deterministic kernels `am_expf/am_sinf/am_cosf` in
+  `shared/arena_motion/arena_motion.c` (double-only arithmetic, pinned bit
+  patterns in `shared/arena_motion/tests/test_portable_math.c`, built with
+  `-ffp-contract=off`). No per-mode tolerance remains. Same seed on the same
+  platform stays run-to-run identical.
+
+- Version differences go through the `RAYLIB_VERSION_MAJOR >= 6` guards
+  (`UpdateModelAnimationEx`, `DrawModelWiresEx`); each row exercises its own
+  path, and a deliberately version-broken call fails exactly the row it
+  breaks (demonstrated on the PR that introduced this matrix).
+- The headless bench forces mesa's software renderer to `GALLIUM_DRIVER=softpipe`:
+  llvmpipe corrupts process teardown after `glGenerateMipmap` on large textures
+  (the process exits 87 at `CloseWindow`), a driver bug invisible on real GPUs.
+- Each row uploads a release-candidate zip: the exe, its DLLs, `assets/` and
+  `build_release.bat`, with the size reported in the job summary. The bat runs
+  build-only in CI (`BUILD_ONLY=1`); locally it still builds and launches.
+
 ## v3.4: weight, defending, and the Sprite Forge footballer
 
 The rules engine is still `src/game.c`. This pass makes a match feel less like ice and less

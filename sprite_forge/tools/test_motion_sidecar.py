@@ -12,10 +12,12 @@ import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # sprite_forge/
 ROOT = os.path.dirname(HERE)
-PLAYER = os.path.join(ROOT, "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb")
 FORGE = os.path.join(HERE, "forge.py")
 sys.path.insert(0, HERE)
 from sforge import motion_sidecar  # noqa: E402
+from sforge.sport_profiles import resolve_asset  # noqa: E402
+
+PLAYER = resolve_asset("gaelic", "motion_models")
 
 FAILS = []
 
@@ -35,6 +37,9 @@ def run(cwd, *args):
 
 
 def main():
+    if not PLAYER or not os.path.isfile(PLAYER):
+        print("Set SPRITE_FORGE_MOTION_MODEL_GAELIC to the player GLB", file=sys.stderr)
+        return 1
     with tempfile.TemporaryDirectory() as td:
         out = os.path.join(td, "gaelic_player.motion.json")
 
@@ -124,6 +129,40 @@ def main():
         rc, _ = run(ROOT, PLAYER, "--grip", grip, "--out", out4)
         d4 = json.load(open(out4))
         check(rc == 0 and d4["ball"]["clearance_m"] == 0.03, "clearance_m taken from sibling .grip")
+
+        # 12. hurling profile: sliotar, no stride curve, no fingers, sockets,
+        #     hurley_bas contacts (mirrors Hurling_3d ACTION_CLIPS)
+        hurler = resolve_asset("hurling", "templates")
+        if hurler and os.path.isfile(hurler):
+            hout = os.path.join(td, "hurler.motion.json")
+            rc, log = run(ROOT, hurler, "--profile", "hurling", "--out", hout)
+            check(rc == 0 and os.path.exists(hout), "hurling profile: sidecar produced (%s)" % log.strip()[:60])
+            hd = json.load(open(hout))
+            check(not motion_sidecar.validate(hd), "hurling sidecar validates")
+            check(hd["provenance"].get("profile") == "hurling", "provenance.profile is hurling")
+            check(hd["ball"]["radius_m"] == 0.0365 and hd["ball"]["clearance_m"] == 0.012,
+                  "sliotar ball 0.0365 / clearance 0.012")
+            check("stride_limit" not in hd, "no stride curve for hurling")
+            check("fingers_named" not in hd["rig"] and "fingers_indexes" not in hd["rig"],
+                  "no finger joints in the hurler rig")
+            so = {s["name"]: s["bone"] for s in hd.get("sockets", [])}
+            check(so == {"helmet": "head", "hurley_grip": "R_hand",
+                         "hurley": "hurley", "ball_carry": "L_hand"},
+                  "hurling sockets resolve (helmet/hurley_grip/hurley/ball_carry)")
+            check("hurley" in hd["rig"]["tracked"] and hd["rig"]["tracked"]["hurley"] >= 0,
+                  "hurley bone tracked")
+            ha = hd["actions"]
+            check(len(ha) == 14 and "bounce" not in ha and "block" not in ha,
+                  "14 authored rows (no bounce; block is trigger-resolved)")
+            check(ha["kick"]["clip"] == "strike_overhead" and ha["kick"]["start_s"] == 0.00 and
+                  ha["kick"]["end_s"] == 1.20 and ha["kick"]["rate"] == 1.00 and
+                  ha["kick"]["contact"] == "hurley_bas", "kick row == Hurling ACTION_CLIPS")
+            check(ha["kick"].get("contact_bone") == "hurley" and ha["kick"].get("contact_frame", -1) >= 0,
+                  "hurley_bas contact measured on the hurley")
+            check(ha["handpass"]["clip"] == "handpass" and ha["handpass"]["contact"] == "hand",
+                  "handpass row == Hurling ACTION_CLIPS")
+            check(ha["ground_kick"]["clip"] == "strike_ground" and ha["kickout"]["clip"] == "puckout",
+                  "ground_kick/kickout clips == Hurling ACTION_CLIPS")
 
     if FAILS:
         print("motion-sidecar tests FAILED (%d)" % len(FAILS))

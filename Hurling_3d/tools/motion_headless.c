@@ -4,6 +4,16 @@
 #include "../src/main.c"
 #undef main
 
+#include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#define HM_MKDIR(p) _mkdir(p) /* #827 portable mkdir (POSIX 2-arg form is not on Windows) */
+#else
+#define HM_MKDIR(p) mkdir(p, 0700)
+#endif
+
 #if RAYLIB_VERSION_MAJOR >= 6
 int main(void)
 {
@@ -14,6 +24,244 @@ int main(void)
 
 static double headlessClock = 1.0;
 double GetTime(void) { return headlessClock; }
+
+static char SIDECAR_CASE_MODEL[1024];
+static char SIDECAR_CASE_JSON[1024];
+
+static char *read_text_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    long n;
+    char *text;
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) <= 0 || n > 16 * 1024 * 1024 ||
+        fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    text = (char *)malloc((size_t)n + 1);
+    if (!text) { fclose(f); return NULL; }
+    if (fread(text, 1, (size_t)n, f) != (size_t)n) { free(text); fclose(f); return NULL; }
+    fclose(f);
+    text[n] = '\0';
+    return text;
+}
+
+static int write_text_file(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+    size_t n = strlen(text);
+    int ok;
+    if (!f) return 0;
+    ok = fwrite(text, 1, n, f) == n;
+    if (fclose(f) != 0) ok = 0;
+    return ok;
+}
+
+static int copy_file(const char *src, const char *dst)
+{
+    FILE *in = fopen(src, "rb"), *out;
+    unsigned char buf[8192];
+    size_t n;
+    int ok = 1;
+    if (!in) return 0;
+    out = fopen(dst, "wb");
+    if (!out) { fclose(in); return 0; }
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+        if (fwrite(buf, 1, n, out) != n) { ok = 0; break; }
+    if (ferror(in)) ok = 0;
+    if (fclose(in) != 0) ok = 0;
+    if (fclose(out) != 0) ok = 0;
+    return ok;
+}
+
+static int refresh_content_hash(char *text)
+{
+    char digest[65];
+    char *field, *value;
+    if (!motion_sidecar_content_digest(text, digest)) return 0;
+    field = strstr(text, "\"content_sha256\"");
+    if (!field || !(value = strchr(field, ':'))) return 0;
+    ++value;
+    while (*value == ' ' || *value == '\t' || *value == '\n' || *value == '\r') ++value;
+    if (*value++ != '\"' || strlen(value) < 65 || value[64] != '\"') return 0;
+    memcpy(value, digest, 64);
+    return 1;
+}
+
+static char *copy_text(const char *text)
+{
+    size_t n = strlen(text) + 1;
+    char *copy = (char *)malloc(n);
+    if (copy) memcpy(copy, text, n);
+    return copy;
+}
+
+static int replace_once(char **text, const char *before, const char *after)
+{
+    char *at = strstr(*text, before);
+    size_t old_n = strlen(before), new_n = strlen(after), prefix_n, suffix_n;
+    char *next;
+    if (!at) return 0;
+    prefix_n = (size_t)(at - *text);
+    suffix_n = strlen(at + old_n);
+    next = (char *)malloc(prefix_n + new_n + suffix_n + 1);
+    if (!next) return 0;
+    memcpy(next, *text, prefix_n);
+    memcpy(next + prefix_n, after, new_n);
+    memcpy(next + prefix_n + new_n, at + old_n, suffix_n + 1);
+    free(*text);
+    *text = next;
+    return 1;
+}
+
+static int sidecar_defaults_restored(const ActionClip *defaults)
+{
+    return !hurlingSidecarLoaded && hurlingSidecar.n_actions == 0 &&
+           fabsf(sidecarStrideScaleMax - GA_LEG_MAX_STRIDE_SCALE) < 1e-6f &&
+           fabsf(sidecarStrideSpeedMin - 1.0f) < 1e-6f &&
+           fabsf(sidecarStrideSpeedRef - 6.0f) < 1e-6f &&
+           memcmp(ACTION_CLIPS, defaults, sizeof(ActionClip) * GAME_ACT_COUNT) == 0;
+}
+
+static int run_sidecar_case(const char *label, const char *text, int expect_loaded,
+                            const ActionClip *defaults)
+{
+    if (text) {
+        if (!write_text_file(SIDECAR_CASE_JSON, text)) return 0;
+    } else {
+        remove(SIDECAR_CASE_JSON);
+    }
+    loadHurlingMotionSidecar(SIDECAR_CASE_MODEL);
+    if (expect_loaded) {
+        if (!hurlingSidecarLoaded || strcmp(hurlingSidecar.sport, "hurling") != 0 ||
+            ACTION_CLIPS[GAME_ACT_KICK].contactBy != 5) {
+            fprintf(stderr, "sidecar case %s expected load: loaded=%d sport=%s contact=%d\n",
+                    label, hurlingSidecarLoaded, hurlingSidecar.sport,
+                    ACTION_CLIPS[GAME_ACT_KICK].contactBy);
+            return 0;
+        }
+    } else if (!sidecar_defaults_restored(defaults)) {
+        fprintf(stderr, "sidecar case %s did not restore all compiled defaults\n", label);
+        return 0;
+    }
+    printf("sidecar_case name=%s result=ok\n", label);
+    return 1;
+}
+
+static int run_rejected_mutation(const char *label, const char *base,
+                                 const char *before, const char *after,
+                                 const ActionClip *defaults)
+{
+    char *mutated = copy_text(base);
+    int ok = mutated && replace_once(&mutated, before, after) &&
+             refresh_content_hash(mutated) &&
+             run_sidecar_case(label, mutated, 0, defaults);
+    if (!ok) fprintf(stderr, "sidecar mutation setup/check failed: %s\n", label);
+    free(mutated);
+    return ok;
+}
+
+static int run_rejected_source_hash(const char *base, const ActionClip *defaults)
+{
+    char *mutated = copy_text(base);
+    char *field = mutated ? strstr(mutated, "\"source_sha256\"") : NULL;
+    char *value = field ? strchr(field, ':') : NULL;
+    int ok = 0;
+    if (value) value = strchr(value, '"');
+    if (value && value[1]) {
+        value[1] = value[1] == '0' ? '1' : '0';
+        ok = refresh_content_hash(mutated) &&
+             run_sidecar_case("source_hash_mismatch", mutated, 0, defaults);
+    }
+    if (!ok) fprintf(stderr, "sidecar source hash mismatch case failed\n");
+    free(mutated);
+    return ok;
+}
+
+static int validate_sidecar_fallbacks(const char *model_path)
+{
+    char source_json[1024];
+    char case_dir[256];
+    const char *slash = strrchr(model_path, '/');
+    const char *base_name = slash ? slash + 1 : model_path;
+    size_t stem_n = strlen(model_path);
+    char *dot;
+    char *base;
+    ActionClip defaults[GAME_ACT_COUNT];
+    int ok = 0;
+
+    if (stem_n + sizeof(".motion.json") > sizeof source_json) return 0;
+    snprintf(case_dir, sizeof case_dir, "hurling_motion_%ld", (long)getpid()); /* #827 cwd-relative (was /tmp) */
+    if (HM_MKDIR(case_dir) != 0 && errno != EEXIST) return 0;
+    snprintf(SIDECAR_CASE_MODEL, sizeof SIDECAR_CASE_MODEL, "%s/%s", case_dir, base_name);
+    if (strlen(SIDECAR_CASE_MODEL) + sizeof(".motion.json") > sizeof SIDECAR_CASE_JSON) return 0;
+    strcpy(SIDECAR_CASE_JSON, SIDECAR_CASE_MODEL);
+    dot = strrchr(SIDECAR_CASE_JSON, '.');
+    if (dot) *dot = '\0';
+    strcat(SIDECAR_CASE_JSON, ".motion.json");
+
+    if (strlen(model_path) + sizeof(".motion.json") > sizeof source_json) return 0;
+    strcpy(source_json, model_path);
+    dot = strrchr(source_json, '.');
+    if (dot) *dot = '\0';
+    strcat(source_json, ".motion.json");
+    if (!copy_file(model_path, SIDECAR_CASE_MODEL) ||
+        !copy_file(source_json, SIDECAR_CASE_JSON)) goto done;
+    base = read_text_file(SIDECAR_CASE_JSON);
+    if (!base) goto done;
+    memcpy(defaults, ACTION_CLIPS, sizeof defaults);
+
+    if (!run_sidecar_case("valid", base, 1, defaults) ||
+        !run_rejected_mutation("unsupported_schema", base,
+                               "sforge.motion_sidecar/1", "sforge.motion_sidecar/2", defaults) ||
+        !run_rejected_mutation("wrong_sport", base,
+                               "\"profile\": \"hurling\"", "\"profile\": \"gaelic\"", defaults) ||
+        !run_rejected_source_hash(base, defaults) ||
+        !run_rejected_mutation("unknown_action", base,
+                               "\"kick\": {", "\"unknown_action\": {", defaults) ||
+        !run_rejected_mutation("missing_bone", base,
+                               "\"contact_bone\": \"hurley\"", "\"contact_bone\": \"missing_bone\"", defaults) ||
+        !run_rejected_mutation("unknown_clip", base,
+                               "\"clip\": \"strike_overhead\"", "\"clip\": \"missing_clip\"", defaults) ||
+        !run_rejected_mutation("ball_radius_out_of_range", base,
+                               "\"radius_m\": 0.0365", "\"radius_m\": 0.11", defaults) ||
+        !run_rejected_mutation("contact_frame_out_of_range", base,
+                               "\"contact_frame\": 17", "\"contact_frame\": 999", defaults)) {
+        free(base);
+        goto done;
+    }
+
+    {
+        char *tampered = copy_text(base);
+        char *hash = tampered ? strstr(tampered, "\"content_sha256\"") : NULL;
+        char *value = hash ? strchr(hash, ':') : NULL;
+        if (!value || !(value = strchr(value, '\"')) || !value[1]) {
+            free(tampered); free(base); goto done;
+        }
+        value[1] = value[1] == '0' ? '1' : '0';
+        if (!run_sidecar_case("tampered_content_hash", tampered, 0, defaults)) {
+            free(tampered); free(base); goto done;
+        }
+        free(tampered);
+    }
+
+    {
+        char *malformed = copy_text(base);
+        size_t n = malformed ? strlen(malformed) : 0;
+        while (n > 0 && (malformed[n - 1] == ' ' || malformed[n - 1] == '\t' ||
+                         malformed[n - 1] == '\n' || malformed[n - 1] == '\r')) --n;
+        if (!malformed || n < 2 || malformed[n - 1] != '}') { free(malformed); free(base); goto done; }
+        malformed[n - 1] = '\0';
+        if (!run_sidecar_case("malformed_json", malformed, 0, defaults)) { free(malformed); free(base); goto done; }
+        free(malformed);
+    }
+    if (!run_sidecar_case("missing_file", NULL, 0, defaults)) { free(base); goto done; }
+    ok = 1;
+    free(base);
+done:
+    remove(SIDECAR_CASE_JSON);
+    remove(SIDECAR_CASE_MODEL);
+    rmdir(case_dir);
+    return ok;
+}
 
 static int findBoneName(const char *name)
 {
@@ -64,11 +312,84 @@ static int load_hurler_model(const char *path)
         return 0;
     }
     haveModel = 1;
+    if (!validate_sidecar_fallbacks(path)) {
+        fprintf(stderr, "Hurling sidecar positive/negative fallback matrix failed for %s\n", path);
+        return 0;
+    }
+    loadHurlingMotionSidecar(path);
+    if (!hurlingSidecarLoaded || sidecar_action_index(GAME_ACT_KICK) < 0 ||
+        ACTION_CLIPS[GAME_ACT_KICK].contactBy != 5) {
+        fprintf(stderr, "Hurling Sprite Forge sidecar was not applied for %s\n", path);
+        return 0;
+    }
     detectContacts();
+    {
+        int kick_row = sidecar_action_index(GAME_ACT_KICK);
+        float expected_contact = kick_row >= 0 && hurlingSidecar.action_contact_frame[kick_row] >= 0
+            ? (float)hurlingSidecar.action_contact_frame[kick_row] / ANIM_FPS : 0.6f;
+        if (fabsf(actionContactClip[GAME_ACT_KICK] - expected_contact) > (1.0f / ANIM_FPS)) {
+            fprintf(stderr, "Hurling overhead bas contact not aligned to sidecar metadata\n");
+            return 0;
+        }
+    }
+    buildHurlingPoseDatabase();
+    if (!hurlingPoseDbReadyInPlace && !hurlingPoseDbReadyPlanar) {
+        fprintf(stderr, "shared AME runtime pose database has no verified loaded-clip rows\n");
+        return 0;
+    }
+    printf("shared_ame rows_in_place=%d rows_planar=%d ready_in_place=%d ready_planar=%d\n",
+           hurlingPoseDbInPlace.count, hurlingPoseDbPlanar.count,
+           hurlingPoseDbReadyInPlace, hurlingPoseDbReadyPlanar);
+    {
+        AnimState entry = { 0 };
+        float matched_time = -1.0f;
+        entry.clip = C_IDLE;
+        entry.poseValid = 1;
+        entry.speed = 1.0f;
+        sampleClip(C_IDLE, 0.0f, entry.pose);
+        if (!matchHurlingLocomotionEntry(&entry, C_JOG, &matched_time) ||
+            !isfinite(matched_time) || matched_time < 0.0f) {
+            fprintf(stderr, "shared AME in-place locomotion search failed\n");
+            return 0;
+        }
+        printf("shared_ame entry_match idle_to_jog_t=%.3f\n", matched_time);
+    }
     return 1;
 }
 
 /* Verify poseBonePosition/poseBoneRotation do NOT double-apply parent transforms on model-space poses. */
+/* The sliotar must sit on the hand, not inside the hand bone. */
+static int validate_sliotar_in_hand(void)
+{
+    AnimState *s = &as[9];
+    ModelAnimation *idle = animFor(C_IDLE);
+    Vector3 hand, ball;
+    float gap;
+    if (!idle || boneHandL < 0 || boneSpine < 0) return 0;
+    game_init(&game);
+    game.ball_team = 0;
+    game.ball_player = 9;
+    game.ball_on_hurley = 0;
+    game.players[0][9].x = 40.0f;
+    game.players[0][9].z = 30.0f;
+    game.players[0][9].facing_x = 0.0f;
+    game.players[0][9].facing_z = 1.0f;
+    game.players[0][9].action = GAME_ACT_NONE;
+    memset(s, 0, sizeof *s);
+    memcpy(s->pose, ANIM_POSES(*idle)[0], (size_t)model.boneCount * sizeof(Transform));
+    s->poseValid = 1;
+    s->yawInit = 1;
+    s->speed = 0.0f;
+    cradleBall(s, C_IDLE);
+    if (!s->cradleValid) return 0;
+    hand = s->pose[boneHandL].translation;
+    ball = s->cradleCenter;
+    gap = Vector3Distance(hand, ball) - BALL_R;
+    printf("sliotar_in_hand hand_gap=%.4f\n", gap);
+    if (gap < ballClear - GRIP_CONTACT_TOLERANCE_M) return 0;
+    return 1;
+}
+
 static int validate_pose_bone_space(void)
 {
     AnimState s;
@@ -631,7 +952,8 @@ int main(int argc, char **argv)
         !validate_plant_envelope() ||
         !validate_hip_inertial() ||
         !validate_hurley_contact() ||
-        !validate_paired_contact()) {
+        !validate_paired_contact() ||
+        !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;
     }

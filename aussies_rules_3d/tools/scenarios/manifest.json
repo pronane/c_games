@@ -1,0 +1,769 @@
+{
+  "schemaVersion": 1,
+  "comment": "#924 fixture manifest (schemaVersion 1). Add fixtures here; the runner (tools/scenario_runner.ts) is generic. Keys in expect.minEvents are MatchEventType or type:text (e.g. stat:kick). expect.metricBounds maps run metrics to inclusive [min,max]; expect.crossChecks pins diagnostics against event counts (#520). See docs/SCENARIO_RUNNER.md.",
+  "fixtures": [
+    {
+      "id": "match-start-kickoff",
+      "group": "match",
+      "description": "11v11 match start: centre ball-up opens play; AI vs AI (attract) runs the opening phase through possession acquisition and at least one change.",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 900,
+      "expect": {
+        "minEvents": {
+          "centreBallUp": 1,
+          "stat:kick": 1
+        },
+        "minPossessionAcquisitions": 1,
+        "minPossessionChanges": 1,
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "possession-acquisition-change",
+      "group": "possession",
+      "description": "Scripted human input trace over live play; proves possession acquisition and change against the authoritative holder stream (regression for #520: diagnostics cross-checked against tackle events).",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "capture-trace",
+      "input": "capture-trace",
+      "ticks": 1800,
+      "expect": {
+        "minEvents": {
+          "stat:kick": 1,
+          "stat:handball": 1
+        },
+        "minPossessionAcquisitions": 1,
+        "minPossessionChanges": 1,
+        "tacklesMatchEvents": true,
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pressure-kick",
+      "group": "motion",
+      "description": "Isolated pressure fixture: carrier disposes with a kick under approach pressure (ball-approach + kick action coverage).",
+      "seed": 20261215,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-kick",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": {
+        "minEvents": {
+          "stat:kick": 1
+        }
+      }
+    },
+    {
+      "id": "pressure-handball",
+      "group": "motion",
+      "description": "Isolated pressure fixture: carrier disposes with a handball to a support runner (pass/receive action coverage).",
+      "seed": 20261215,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-handball",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": {
+        "minEvents": {
+          "stat:handball": 1
+        }
+      }
+    },
+    {
+      "id": "pressure-tackle",
+      "group": "motion",
+      "description": "Isolated pressure fixture: opponent tackles the carrier; the landing must appear as an authoritative tackle event and in diagnostics identically (#520).",
+      "seed": 20261215,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-tackle",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": {
+        "minEvents": {
+          "tackle": 1
+        },
+        "tacklesMatchEvents": true
+      }
+    },
+    {
+      "id": "pressure-escape",
+      "group": "motion",
+      "description": "Isolated pressure fixture: carrier escapes the approach with acceleration/breaking movement; play continues without a tackle landing.",
+      "seed": 20261215,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "pressure",
+      "ticks": 240,
+      "expect": {
+        "minEvents": {
+          "stat:kick": 1
+        }
+      }
+    },
+    {
+      "id": "ai-buildup-counterattack",
+      "group": "ai",
+      "description": "Long AI vs AI spell through the phases: build-up, defensive pressure, turnover and counterattack all occur in the authoritative event stream or the possession counters.",
+      "seed": 20261216,
+      "matchOptions": {
+        "quarterSeconds": 120,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 3600,
+      "expect": {
+        "minEvents": {
+          "stat:kick": 10,
+          "stat:handball": 1,
+          "tackle": 1
+        },
+        "minPossessionChanges": 3,
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-full-time",
+      "group": "match",
+      "description": "Full match flow: one short quarter runs to quarter end and final siren (quarterEnd + matchEnd authoritative events), exercising restarts (ball-ups/kick-ins/throw-ins) along the way.",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 20,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 9000,
+      "expect": {
+        "minEvents": {
+          "quarterEnd": 1,
+          "matchEnd": 1
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-dribble-bounce",
+      "group": "match",
+      "description": "Scripted solo run with periodic bounce: the controlled player carries the ball up the ground and re-bounces (stat:bounce), bounded distance.",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "script",
+      "ticks": 1500,
+      "script": [
+        {
+          "ticks": 170,
+          "moveX": 1,
+          "moveZ": 0
+        },
+        {
+          "ticks": 1,
+          "bounce": true
+        }
+      ],
+      "expect": {
+        "minEvents": {
+          "stat:bounce": 1
+        },
+        "metricBounds": {
+          "controlledDistance": [
+            25,
+            300
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "motion-idle",
+      "group": "motion",
+      "description": "Pure idle: scripted player holds no input; gait speed must collapse to ~0 (bounded max/mean speed and distance).",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "script",
+      "ticks": 90,
+      "script": [
+        {
+          "ticks": 360
+        }
+      ],
+      "expect": {
+        "metricBounds": {
+          "maxControlledSpeed": [
+            0,
+            1.5
+          ],
+          "meanControlledSpeed": [
+            0,
+            0.75
+          ],
+          "controlledDistance": [
+            0,
+            4
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "motion-walk",
+      "group": "motion",
+      "description": "Walk gait: partial stick without sprint; speed band below run speed (locomotion maxSpeed ~6.2-8.6 m/s scaled by stick magnitude).",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "script",
+      "ticks": 420,
+      "script": [
+        {
+          "ticks": 420,
+          "moveX": 0.45,
+          "moveZ": 0
+        }
+      ],
+      "expect": {
+        "metricBounds": {
+          "maxControlledSpeed": [
+            1.5,
+            4.5
+          ],
+          "meanControlledSpeed": [
+            1.8,
+            4.2
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "motion-run",
+      "group": "motion",
+      "description": "Run gait: full stick without the sprint flag; speed band at locomotion base maxSpeed (6.2 + speed stat * 2.4) m/s.",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "script",
+      "ticks": 420,
+      "script": [
+        {
+          "ticks": 420,
+          "moveX": 1,
+          "moveZ": 0
+        }
+      ],
+      "expect": {
+        "metricBounds": {
+          "maxControlledSpeed": [
+            5.0,
+            9.5
+          ],
+          "meanControlledSpeed": [
+            4.0,
+            8.8
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "motion-sprint",
+      "group": "motion",
+      "description": "Sprint gait: full stick with the sprint flag; the 1.17 sprint ramp must push top speed above the run band.",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "script",
+      "ticks": 420,
+      "script": [
+        {
+          "ticks": 420,
+          "moveX": 1,
+          "moveZ": 0,
+          "sprint": true
+        }
+      ],
+      "expect": {
+        "metricBounds": {
+          "maxControlledSpeed": [
+            5.5,
+            10.5
+          ],
+          "meanControlledSpeed": [
+            5.0,
+            10.2
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "motion-accel-brake",
+      "group": "motion",
+      "description": "Acceleration and braking: run/stop alternation must average below pure run speed while still reaching the run band at speed.",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "script",
+      "ticks": 480,
+      "script": [
+        {
+          "ticks": 150,
+          "moveX": 1
+        },
+        {
+          "ticks": 90
+        }
+      ],
+      "expect": {
+        "metricBounds": {
+          "maxControlledSpeed": [
+            5.0,
+            9.5
+          ],
+          "meanControlledSpeed": [
+            2.5,
+            6.0
+          ],
+          "controlledDistance": [
+            25,
+            300
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "motion-cut-reversal",
+      "group": "motion",
+      "description": "Cuts and reversal: alternating full-stick directions; speed is shed on each reversal yet distance keeps accumulating.",
+      "seed": 3822,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "pressure-escape",
+      "input": "script",
+      "ticks": 400,
+      "script": [
+        {
+          "ticks": 100,
+          "moveX": 1
+        },
+        {
+          "ticks": 100,
+          "moveX": -1
+        }
+      ],
+      "expect": {
+        "metricBounds": {
+          "maxControlledSpeed": [
+            5.0,
+            9.5
+          ],
+          "meanControlledSpeed": [
+            2.0,
+            6.0
+          ],
+          "controlledDistance": [
+            15,
+            300
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ai-support-overlap",
+      "group": "ai",
+      "description": "AI attacking shape: support and overlap runs emerge from attract play; possession keeps changing within a bounded distribution.",
+      "seed": 3823,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 3600,
+      "expect": {
+        "minPossessionChanges": 1,
+        "metricBounds": {
+          "possessionChanges": [
+            3,
+            60
+          ],
+          "possessionAcquisitions": [
+            1,
+            20
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ai-defensive-block-press",
+      "group": "ai",
+      "description": "AI defensive block and press: attract play produces tackle pressure whose diagnostics match tackle events exactly (#520), within a bounded tackle count.",
+      "seed": 3824,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 3600,
+      "expect": {
+        "tacklesMatchEvents": true,
+        "metricBounds": {
+          "tackles": [
+            0,
+            25
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ai-turnover-counterattack",
+      "group": "ai",
+      "description": "AI turnovers and counterattacks: disposals flow (stat:kick floor) while possession acquisition stays within bounds.",
+      "seed": 3825,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 3600,
+      "expect": {
+        "minEvents": {
+          "stat:kick": 5
+        },
+        "metricBounds": {
+          "possessionAcquisitions": [
+            1,
+            20
+          ],
+          "possessionChanges": [
+            3,
+            60
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ai-shape-recovery",
+      "group": "ai",
+      "description": "AI shape recovery: sustained attract play keeps scoring bounded and the state finite across the whole run.",
+      "seed": 3826,
+      "matchOptions": {
+        "quarterSeconds": 60,
+        "quarters": 1,
+        "interchange": 5,
+        "rotationCap": 75
+      },
+      "difficulty": "afl",
+      "setup": "default",
+      "input": "attract",
+      "ticks": 3600,
+      "expect": {
+        "metricBounds": {
+          "scores": [
+            0,
+            40
+          ]
+        },
+        "crossChecks": [
+          {
+            "diagnostics": "tackles",
+            "event": "tackle"
+          },
+          {
+            "diagnostics": "frees",
+            "event": "freeKick"
+          },
+          {
+            "diagnostics": "ballUps",
+            "event": "ballUp|centreBallUp|throwIn"
+          }
+        ]
+      }
+    }
+  ]
+}

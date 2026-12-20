@@ -9,7 +9,7 @@ ${CC:-cc} -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src -Ishared/g
   docs/architecture/baselines/gaelic_trace.c Gaelic_Football_3d/src/game.c Gaelic_Football_3d/src/ai_adapter.c \
   shared/gaa/gaa_common.c shared/gaa/gaa_kernel.c shared/gaa/gaa_match_settings.c shared/sports_core/goal_defence.c shared/sports_core/gaelic_keeper.c \
   shared/sports_core/sports_sim_adapter.c shared/sports_core/ball_physics.c \
-  shared/sports_core/contest_impulse.c shared/sports_core/ai_intent.c \
+  shared/sports_core/contest_impulse.c shared/sports_core/ai_intent.c shared/sports_core/ai_intent_ml.c \
   -lm -o "$out/trace"
 for scenario in kickout open-play high-field tackle goal; do
   "$out/trace" "$scenario" > "$out/reference"

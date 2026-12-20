@@ -37,6 +37,21 @@ It is practical guidance, not legal advice.
   * refuses unsafe paths;
   * records where each asset came from.
 
+## Ingested assets: tool, prompt and reference images (#830)
+
+Assets made **outside** Sprite Forge (Meshy, Rodin, photogrammetry rigs,
+scans) are ingested with their provenance recorded in `source.json`:
+
+* `generator` — the external tool that made the asset (`--tool`)
+* `prompt` / `prompt_file` — the prompt used to create it (AI tools; `--prompt`, `--prompt-file`)
+* `reference_images` — the images it came from (`--source-images`), copied
+  into the asset's `reference/` folder with sha256s — this is how reference
+  images used for the games are fed back into Sprite Forge
+
+A `generator` record without a prompt or reference images is refused at
+import and flagged by `tools/check_library_provenance.py`. The same fields
+are available on the Library tab's import dialog (UI parity).
+
 ## Training models on assets (`ml_training`)
 Redistribution and training are separate questions. A Mixamo clip may ship inside your game but Adobe's terms
 forbid using it to train models. A free pack whose terms say nothing about training is not a yes.

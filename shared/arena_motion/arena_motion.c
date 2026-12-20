@@ -1,7 +1,9 @@
 #include "arena_motion.h"
+#include "../sports_core/portable_math.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
+
 
 void am_init(AMDatabase *db)
 {
@@ -80,6 +82,47 @@ int am_search(const AMDatabase *db, const AMQuery *q)
     return am_search_if(db, q, NULL, NULL);
 }
 
+int am_search_contact_deadline(const AMDatabase *db, const AMQuery *q,
+                               float deadline_s, float rate_min, float rate_max,
+                               AMContactMatch *match)
+{
+    int i, j, best = -1;
+    double best_cost = DBL_MAX, best_ttc = 0.0;
+    if (!db || !q || !match || !db->ready || db->count <= 0 || db->count > AM_MAX_ROWS) return 0;
+    if (!isfinite(deadline_s) || deadline_s <= 0 ||
+        !isfinite(rate_min) || !isfinite(rate_max) || rate_min <= 0 || rate_min > rate_max) return 0;
+    for (j = 0; j < AM_DIMENSIONS; ++j)
+        if (!isfinite(q->feature[j]) || !isfinite(db->scale[j]) || db->scale[j] <= 0 ||
+            !isfinite(db->weight[j]) || db->weight[j] < 0) return 0;
+    for (i = 0; i < db->count; ++i) {
+        const AMRow *r = &db->rows[i];
+        double cost = 0, ttc, rate;
+        if ((q->clip != AM_ANY && q->clip != r->clip) ||
+            (q->category != AM_ANY && q->category != r->category) ||
+            (q->ball != AM_ANY && q->ball != r->ball) ||
+            (q->action != AM_ANY && q->action != r->action)) continue;
+        ttc = r->feature[23];
+        if (!(ttc >= 0.0) || ttc >= (double)AM_NO_CONTACT) continue;
+        rate = ttc / (double)deadline_s;
+        if (rate < (double)rate_min || rate > (double)rate_max) continue;
+        for (j = 0; j < AM_DIMENSIONS; ++j) {
+            double d = ((double)q->feature[j] - r->feature[j]) / db->scale[j];
+            cost += db->weight[j] * d * d;
+        }
+        if (cost < best_cost) { best_cost = cost; best = i; best_ttc = ttc; }
+    }
+    if (best < 0) {
+        match->row = -1;
+        match->entry_s = match->contact_s = match->rate = 0.0f;
+    } else {
+        match->row = best;
+        match->entry_s = db->rows[best].time;
+        match->contact_s = (float)((double)db->rows[best].time + best_ttc);
+        match->rate = (float)(best_ttc / (double)deadline_s);
+    }
+    return 1;
+}
+
 int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
                       float vx, float vz, float yaw_rate,
                       float desired_vx, float desired_vz, float desired_yaw_rate,
@@ -93,11 +136,11 @@ int am_build_features(float out[AM_DIMENSIONS], const float foot[8],
     if (time_to_contact < 0) return 0;
     memcpy(out, foot, 8 * sizeof(float)); out[8] = vx; out[9] = vz; out[10] = yaw_rate;
     for (i = 0; i < 3; ++i) {
-        float t = times[i], gain = (1.0f - expf(-4.0f * t)) * .25f;
+        float t = times[i], gain = (float)(1.0 - am_expf(-4.0f * t)) * .25f;
         float yaw = desired_yaw_rate * t;
         out[11 + i*2] = desired_vx*t + (vx-desired_vx)*gain;
         out[12 + i*2] = desired_vz*t + (vz-desired_vz)*gain;
-        out[17 + i*2] = sinf(yaw); out[18 + i*2] = cosf(yaw);
+        out[17 + i*2] = am_sinf(yaw); out[18 + i*2] = am_cosf(yaw);
     }
     out[23] = fminf(time_to_contact, AM_NO_CONTACT);
     for (i = 0; i < AM_DIMENSIONS; ++i) if (!isfinite(out[i])) return 0;
@@ -780,7 +823,7 @@ int am_extract_root_trajectory(float out_traj[15],
     {
         float x0 = pos_x[frame_idx], z0 = pos_z[frame_idx];
         float y0 = yaw_rad ? yaw_rad[frame_idx] : 0.0f;
-        float sy = sinf(y0), cy = cosf(y0);
+        float sy = am_sinf(y0), cy = am_cosf(y0);
         float xb, zb, yb, xa, za, ya, span_s;
         if (loop) {
             if (!sample_root_at(pos_x, pos_z, yaw_rad, frame_count, (float)frame_idx - 1.0f, 1, &xb, &zb, &yb) ||
@@ -809,8 +852,8 @@ int am_extract_root_trajectory(float out_traj[15],
             dy = wrap_angle_pi(yt - y0);
             tmp[3 + i * 2] = dx * cy - dz * sy;
             tmp[4 + i * 2] = dx * sy + dz * cy;
-            tmp[9 + i * 2] = sinf(dy);
-            tmp[10 + i * 2] = cosf(dy);
+            tmp[9 + i * 2] = am_sinf(dy);
+            tmp[10 + i * 2] = am_cosf(dy);
         }
     }
     for (i = 0; i < 15; ++i) if (!isfinite(tmp[i])) return 0;

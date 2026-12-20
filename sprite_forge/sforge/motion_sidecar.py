@@ -51,6 +51,32 @@ ACTION_SEED = {
     "fall":        {"clip": "knocked_down", "start_s": 0.00, "end_s": 1.50, "rate": 1.15, "contact": "none"},
 }
 
+# Seed data: mirrors today's Hurling_3d/src/main.c ACTION_CLIPS table. The
+# clip names are the GLB animation names (Hurling's CLIP_NAMES mapping).
+# GAME_ACT_BLOCK is trigger-resolved and has no authored row. contact kinds:
+# "hurley_bas" = peak hurley speed (contactBy 5).
+ACTION_SEED_HURLING = {
+    "kick":        {"clip": "strike_overhead", "start_s": 0.00, "end_s": 1.20, "rate": 1.00, "contact": "hurley_bas"},
+    "free_kick":   {"clip": "strike_ground", "start_s": 0.00, "end_s": 0.90, "rate": 1.00, "contact": "hurley_bas"},
+    "kickout":     {"clip": "puckout",        "start_s": 0.00, "end_s": 1.70, "rate": 1.00, "contact": "hurley_bas"},
+    "ground_kick": {"clip": "strike_ground", "start_s": 0.00, "end_s": 0.90, "rate": 1.00, "contact": "hurley_bas"},
+    "handpass":    {"clip": "handpass",       "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "hand"},
+    "solo":        {"clip": "solo_run",       "start_s": 0.00, "end_s": 0.74, "rate": 1.00, "contact": "none"},
+    "pickup":      {"clip": "pickup_flick",   "start_s": 0.00, "end_s": 1.00, "rate": 1.00, "contact": "none"},
+    "tackle":      {"clip": "block_hook",     "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "none"},
+    "dive":        {"clip": "block_hook",     "start_s": 0.00, "end_s": 1.56, "rate": 1.00, "contact": "none"},
+    "catch":       {"clip": "catch_high",     "start_s": 0.00, "end_s": 1.10, "rate": 1.00, "contact": "none"},
+    "hook":        {"clip": "block_hook",     "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "hand_reach"},
+    "head_hit":    {"clip": "hit_react",      "start_s": 0.00, "end_s": 0.70, "rate": 1.00, "contact": "head_reach"},
+    "trip":        {"clip": "shoulder_charge","start_s": 0.00, "end_s": 0.90, "rate": 1.00, "contact": "none"},
+    "fall":        {"clip": "knocked_down",   "start_s": 0.00, "end_s": 1.60, "rate": 1.00, "contact": "none"},
+}
+
+ACTION_SEED_BY_PROFILE = {"gaelic": ACTION_SEED, "hurling": ACTION_SEED_HURLING,
+                          "aussie": ACTION_SEED}
+# Games with a presentation stride curve record it; hurling has none today.
+STRIDE_PROFILES = ("gaelic", "aussie")
+
 # Today's C constants (Gaelic main.c) that the sidecar carries as data.
 STRIDE_LIMIT = {"scale_max": 1.75, "speed_min_mps": 1.0, "speed_ref_mps": 6.0}
 BALL_DEFAULT = {"radius_m": 0.11, "clearance_m": 0.012}
@@ -62,7 +88,8 @@ FINGER_ORDER = ["index", "middle", "ring", "pinky", "thumb"]
 FINGER_NAME = {"index": "index", "middle": "middle", "ring": "ring", "pinky": "pinky", "thumb": "thumb"}
 PHALANGE = {"01": "proximal", "02": "middle", "03": "distal"}
 
-TRACK_NODES = ("pelvis", "foot_l", "foot_r", "hand_l", "hand_r", "head")
+TRACK_NODES = ("pelvis", "hips", "foot_l", "foot_r", "hand_l", "hand_r", "head",
+               "L_foot", "R_foot", "L_hand", "R_hand", "hurley")
 
 
 # ---------------------------------------------------------------------------
@@ -144,6 +171,20 @@ class _ClipSampler:
             for c in nd.get("children", []):
                 parent[c] = i
         self.parent = parent
+        # FK needs parents before children (glTF node order is not guaranteed)
+        order, seen = [], set()
+
+        def visit(i):
+            if i in seen:
+                return
+            seen.add(i)
+            if i in parent:
+                visit(parent[i])
+            order.append(i)
+
+        for i in range(len(nodes)):
+            visit(i)
+        self.order = order
         self.rest = [_node_local(nd) for nd in nodes]
         # channels per node
         self.ch = {}
@@ -188,7 +229,7 @@ class _ClipSampler:
         for k in range(n):
             ti = float(self.times[k])
             W = [None] * len(self.rest)
-            for i in range(len(self.rest)):
+            for i in self.order:
                 L = self.rest[i].copy()
                 r = self._value(i, "rotation", ti)
                 if r is not None:
@@ -227,9 +268,18 @@ def _clip_metrics(sampler, worlds):
     n = sampler.n
     dur = sampler.duration if sampler.duration > 0 else 1.0
     res = {"frames": n, "duration_s": round(dur, 4), "fps": round((n - 1) / dur, 2) if n > 1 else 0.0}
+    def pick(*names):
+        for x in names:
+            if x in worlds:
+                return x
+        return None
+    role = {"foot_l": pick("foot_l", "L_foot"), "foot_r": pick("foot_r", "R_foot"),
+            "hand_l": pick("hand_l", "L_hand"), "hand_r": pick("hand_r", "R_hand"),
+            "pelvis": pick("pelvis", "hips"), "head": pick("head")}
     feet = {}
-    for foot in ("foot_l", "foot_r"):
-        if foot not in worlds:
+    for role_name in ("foot_l", "foot_r"):
+        foot = role[role_name]
+        if not foot:
             continue
         pos = worlds[foot]
         y = pos[:, 1]
@@ -257,8 +307,9 @@ def _clip_metrics(sampler, worlds):
             res["cadence_spm"] = round(60.0 / max(1e-3, float(np.mean(dts))), 1)
     # events: peaks used for ball-contact detection
     events = []
-    for f in ("foot_l", "foot_r"):
-        if f not in worlds:
+    for role_name in ("foot_l", "foot_r"):
+        f = role[role_name]
+        if not f:
             continue
         pos = worlds[f]
         speed = np.linalg.norm(np.diff(pos, axis=0), axis=1)
@@ -266,23 +317,31 @@ def _clip_metrics(sampler, worlds):
             k = int(np.argmax(speed)) + 1
             events.append({"frame": k, "time_s": round(float(sampler.times[k]), 4),
                            "kind": "foot_speed_peak", "bone": f})
-    for h in ("hand_l", "hand_r"):
-        if h not in worlds:
+    if "hurley" in worlds:                    # hurling: peak hurley speed = bas contact
+        pos = worlds["hurley"]
+        speed = np.linalg.norm(np.diff(pos, axis=0), axis=1)
+        if len(speed):
+            k = int(np.argmax(speed)) + 1
+            events.append({"frame": k, "time_s": round(float(sampler.times[k]), 4),
+                           "kind": "hurley_speed_peak", "bone": "hurley"})
+    for role_name in ("hand_l", "hand_r"):
+        h = role[role_name]
+        if not h:
             continue
         pos = worlds[h]
         k = int(np.argmax(pos[:, 1]))
         events.append({"frame": k, "time_s": round(float(sampler.times[k]), 4),
                        "kind": "hand_height_peak", "bone": h})
-        if "pelvis" in worlds:
-            d = np.linalg.norm(pos - worlds["pelvis"], axis=1)
+        if role["pelvis"]:
+            d = np.linalg.norm(pos - worlds[role["pelvis"]], axis=1)
             k = int(np.argmax(d))
             events.append({"frame": k, "time_s": round(float(sampler.times[k]), 4),
                            "kind": "hand_reach_peak", "bone": h})
-    if "head" in worlds and "pelvis" in worlds:
-        d = np.linalg.norm(worlds["head"] - worlds["pelvis"], axis=1)
+    if role["head"] and role["pelvis"]:
+        d = np.linalg.norm(worlds[role["head"]] - worlds[role["pelvis"]], axis=1)
         k = int(np.argmax(d))
         events.append({"frame": k, "time_s": round(float(sampler.times[k]), 4),
-                       "kind": "head_reach_peak", "bone": "head"})
+                       "kind": "head_reach_peak", "bone": role["head"]})
     res["events"] = events
     return res
 
@@ -314,7 +373,7 @@ def _grip_clearance(grip_path):
     return BALL_DEFAULT["clearance_m"]
 
 
-def analyze(glb_path, grip_path=None):
+def analyze(glb_path, grip_path=None, profile="gaelic"):
     """-> validated payload dict (without content_sha256)."""
     import numpy as np
     doc, buf = _read_glb(glb_path)
@@ -322,6 +381,7 @@ def analyze(glb_path, grip_path=None):
     with open(glb_path, "rb") as f:
         h.update(f.read())
     named, numeric, jidx = _finger_map(doc)
+    has_fingers = any(named[s]["fingers"] for s in ("left", "right"))
     clips = {}
     for anim in doc.get("animations", []):
         name = anim.get("name") or "unnamed"
@@ -329,12 +389,13 @@ def analyze(glb_path, grip_path=None):
         worlds = sampler.worlds()
         clips[name] = _clip_metrics(sampler, worlds)
     actions = {}
-    for act, seed in ACTION_SEED.items():
+    for act, seed in ACTION_SEED_BY_PROFILE.get(profile, ACTION_SEED).items():
         entry = dict(seed)
         cm = clips.get(seed["clip"])
         if cm:
             kind = {"foot": "foot_speed_peak", "hand": "hand_height_peak",
-                    "hand_reach": "hand_reach_peak", "head_reach": "head_reach_peak"}.get(seed["contact"])
+                    "hand_reach": "hand_reach_peak", "head_reach": "head_reach_peak",
+                    "hurley_bas": "hurley_speed_peak"}.get(seed["contact"])
             ev = None
             if kind:
                 cands = [e for e in cm.get("events", []) if e["kind"] == kind]
@@ -345,25 +406,42 @@ def analyze(glb_path, grip_path=None):
                 entry["contact_time_s"] = ev["time_s"]
                 entry["contact_bone"] = ev["bone"]
         actions[act] = entry
+    def _role(*names):
+        for n in names:
+            if n in jidx:
+                return jidx[n]
+        return -1
+    tracked = {"foot_l": _role("foot_l", "L_foot"), "foot_r": _role("foot_r", "R_foot"),
+               "hand_l": _role("hand_l", "L_hand"), "hand_r": _role("hand_r", "R_hand"),
+               "pelvis": _role("pelvis", "hips"), "head": _role("head", "head")}
+    if "hurley" in jidx:
+        tracked["hurley"] = jidx["hurley"]
+    from .sport_profiles import BALL as BALL_BY_PROFILE, PROFILES
+    ball = dict(BALL_BY_PROFILE.get(profile, BALL_DEFAULT))
+    ball["clearance_m"] = _grip_clearance(grip_path)
+    rig = {"joints": len(jidx), "tracked": tracked}
+    if has_fingers:
+        rig["fingers_named"] = named
+        rig["fingers_indexes"] = numeric
+    sockets = [{"name": s["name"], "bone": s["bone"]}
+               for s in PROFILES.get(profile, {}).get("sockets", [])]
     payload = {
         "schema": SCHEMA,
         "provenance": {
             "tool": "sprite_forge motion-sidecar",
             "source_glb": os.path.basename(glb_path),
             "source_sha256": h.hexdigest(),
+            "profile": profile,
         },
-        "ball": {"radius_m": BALL_DEFAULT["radius_m"],
-                 "clearance_m": _grip_clearance(grip_path)},
-        "stride_limit": dict(STRIDE_LIMIT),
-        "rig": {
-            "joints": len(jidx),
-            "fingers_named": named,
-            "fingers_indexes": numeric,
-            "tracked": {n: jidx.get(n, -1) for n in ("foot_l", "foot_r", "hand_l", "hand_r", "pelvis", "head")},
-        },
+        "ball": ball,
+        "rig": rig,
         "clips": clips,
         "actions": actions,
     }
+    if profile in STRIDE_PROFILES:
+        payload["stride_limit"] = dict(STRIDE_LIMIT)
+    if sockets:
+        payload["sockets"] = sockets
     return payload
 
 
@@ -374,41 +452,93 @@ def analyze(glb_path, grip_path=None):
 REQUIRED_FINGERS = ("index", "middle", "ring", "pinky", "thumb")
 
 
+def _resolve_contact(name):
+    """#922: contact kind resolution against the canonical vocabulary.
+
+    Aliases ("hurley" -> "hurley_bas") resolve; deprecated kinds are rejected
+    with a migration hint; unknown kinds are rejected. Mirrors the C reader's
+    contact_kind() exactly. Uses shared/arena_motion/motion_vocabulary.json
+    when present (standalone Sprite Forge falls back to the built-in set).
+    """
+    canon = {"none", "foot", "hand", "hand_reach", "head_reach", "hurley_bas"}
+    aliases = {"hurley": "hurley_bas"}
+    deprecated = {"hurley_speed": "hurley_bas"}
+    try:
+        import json as _json
+        import os as _os
+        vp = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(
+            _os.path.abspath(__file__)))), "..", "shared", "arena_motion", "motion_vocabulary.json")
+        if _os.path.exists(vp):
+            with open(vp, encoding="utf-8") as f:
+                v = _json.load(f)
+            canon = set(v["contact_kinds"])
+            aliases = dict(v.get("contact_aliases") or {})
+            deprecated = {k: d["replacement"] for k, d in (v.get("contact_deprecated") or {}).items()}
+    except Exception:                                              # noqa: BLE001
+        pass
+    if name in canon:
+        return name, None
+    if name in aliases:
+        return aliases[name], None
+    if name in deprecated:
+        return None, ("contact %r is deprecated (use %r)" % (name, deprecated[name]))
+    return None, ("contact %r is not a known contact kind" % name)
+
+
 def validate(payload):
     errors = []
     if payload.get("schema") != SCHEMA:
         errors.append("schema must be %s" % SCHEMA)
-    for key in ("provenance", "ball", "stride_limit", "rig", "clips", "actions"):
+    for key in ("provenance", "ball", "rig", "clips", "actions"):
         if key not in payload:
             errors.append("missing section: %s" % key)
     if errors:
         return errors
     b = payload["ball"]
-    if not (0.05 <= float(b.get("radius_m", 0)) <= 0.20):
+    if not (0.03 <= float(b.get("radius_m", 0)) <= 0.20):
         errors.append("ball.radius_m out of range")
     if not (0.012 <= float(b.get("clearance_m", 0)) <= 0.06):
         errors.append("ball.clearance_m out of range")
-    sl = payload["stride_limit"]
-    if float(sl.get("scale_max", 0)) < 1.0:
+    sl = payload.get("stride_limit")
+    if sl is not None and float(sl.get("scale_max", 0)) < 1.0:
         errors.append("stride_limit.scale_max must be >= 1")
-    for side in ("left", "right"):
-        fin = payload["rig"]["fingers_named"].get(side, {}).get("fingers", {})
-        for g in REQUIRED_FINGERS:
-            if g not in fin or "proximal" not in fin[g]:
-                errors.append("fingers_missing %s.%s" % (side, g))
-        idx = payload["rig"]["fingers_indexes"].get(side, {})
-        for g in REQUIRED_FINGERS:
-            if g not in idx or not all(k in idx[g] for k in ("proximal", "middle", "distal")):
-                errors.append("finger_indexes_incomplete %s.%s" % (side, g))
+    if "fingers_named" in payload["rig"] or "fingers_indexes" in payload["rig"]:
+        for side in ("left", "right"):
+            fin = payload["rig"].get("fingers_named", {}).get(side, {}).get("fingers", {})
+            for g in REQUIRED_FINGERS:
+                if g not in fin or "proximal" not in fin[g]:
+                    errors.append("fingers_missing %s.%s" % (side, g))
+            idx = payload["rig"].get("fingers_indexes", {}).get(side, {})
+            for g in REQUIRED_FINGERS:
+                if g not in idx or not all(k in idx[g] for k in ("proximal", "middle", "distal")):
+                    errors.append("finger_indexes_incomplete %s.%s" % (side, g))
+    for s in payload.get("sockets", []):
+        if not s.get("name") or not s.get("bone"):
+            errors.append("socket entry needs name and bone")
     for act, e in payload["actions"].items():
         clip = e.get("clip")
         if clip not in payload["clips"]:
             errors.append("action %s references unknown clip %s" % (act, clip))
             continue
+        # contact kind must match the C reader's mapping exactly (#922): known
+        # kinds plus the "hurley" alias resolve; deprecated/unknown kinds are
+        # rejected - the C loader returns 0 for them, so the exporter must too.
+        ck = e.get("contact", "none")
+        canon, cerr = _resolve_contact(ck)
+        if cerr:
+            errors.append("action %s %s" % (act, cerr))
         cm = payload["clips"][clip]
         for k in ("contact_frame",):
-            if k in e and not (0 <= int(e[k]) < int(cm["frames"])):
-                errors.append("action %s contact_frame out of range" % act)
+            if k in e:
+                f = int(e[k])
+                # schema: contact_frame is -1 exactly when the action has no
+                # contact event ("contact": "none"); otherwise it must land
+                # inside the clip.
+                if e.get("contact") == "none":
+                    if f != -1:
+                        errors.append("action %s contact_frame out of range" % act)
+                elif not (0 <= f < int(cm["frames"])):
+                    errors.append("action %s contact_frame out of range" % act)
     for name, cm in payload["clips"].items():
         for f, phases in cm.get("foot_contacts", {}).items():
             for a, b2 in phases:
@@ -445,6 +575,8 @@ def main(argv):
     p = argparse.ArgumentParser(prog="forge.py motion-sidecar",
                                 description="analyse a rigged GLB into <model>.motion.json (#829)")
     p.add_argument("glb", help="player GLB with rig + clips (e.g. Gaelic_Football_3d/assets/models/gaelic_player.glb)")
+    p.add_argument("--profile", default="gaelic", choices=("gaelic", "hurling", "aussie"),
+                   help="sport profile: action seed + ball + sockets (default gaelic)")
     p.add_argument("--out", help="output path (default: <glb without .glb>.motion.json)")
     p.add_argument("--grip", help="optional sibling .grip file supplying clearance_m")
     p.add_argument("--check", help="validate this existing sidecar against the GLB instead of writing")
@@ -453,19 +585,20 @@ def main(argv):
         if a.check:
             got = json.load(open(a.check, encoding="utf-8"))
             errors = validate(got)
-            want = with_hash(analyze(a.glb, a.grip))
+            prof = got.get("provenance", {}).get("profile", "gaelic")
+            want = with_hash(analyze(a.glb, a.grip, prof))
             if got.get("content_sha256") != want.get("content_sha256"):
                 errors.append("content_sha256 does not match a fresh analysis of %s" % a.glb)
             print(json.dumps({"ok": not errors, "errors": errors}, indent=1))
             return 0 if not errors else 1
-        payload = analyze(a.glb, a.grip)
+        payload = analyze(a.glb, a.grip, a.profile)
         errors = validate(payload)
         if errors:
             print(json.dumps({"ok": False, "errors": errors}, indent=1))
             return 1
         out = a.out or (os.path.splitext(a.glb)[0] + ".motion.json")
         written = write_sidecar(payload, out)
-        print(json.dumps({"ok": True, "out": out,
+        print(json.dumps({"ok": True, "out": out, "profile": a.profile,
                           "content_sha256": written["content_sha256"],
                           "clips": len(payload["clips"]),
                           "actions": len(payload["actions"])}, indent=1))

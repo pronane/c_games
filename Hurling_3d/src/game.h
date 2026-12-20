@@ -20,7 +20,8 @@
 #define GAME_CARRY_STEPS GAA_CARRY_STEPS              /* a player must play the sliotar before taking a fifth step */
 #define GAME_BALL_GRAVITY GAA_BALL_GRAVITY
 #define GAME_TEAM_SIZE GAA_TEAM_SIZE
-#define GAME_TEAM_COUNT GAA_TEAM_COUNT
+#define GAME_TEAM_COUNT GAA_TEAM_COUNT /* selectable county profiles, not match sides */
+#define GAME_MATCH_SIDE_COUNT 2
 #define GAME_MAX_SUBS GAA_MAX_SUBS
 #define GAME_SUB_NORMAL 0
 #define GAME_SUB_BLOOD 1
@@ -210,6 +211,8 @@ typedef struct GameBall {
     float velocity_z;
     float velocity_y;
     float curve;
+    float spin_angle;       /* visual seam rotation, radians; simulation-owned */
+    float spin_rate;        /* angular velocity driving visible seam rotation */
     int in_flight;
 } GameBall;
 
@@ -227,7 +230,7 @@ typedef struct HurlingCountyProfile {
 } HurlingCountyProfile;
 
 typedef struct GameState {
-    GamePlayer players[2][GAME_TEAM_SIZE];
+    GamePlayer players[GAME_MATCH_SIDE_COUNT][GAME_TEAM_SIZE];
     int selected_player;
     int team_selected[2];   /* selected player per team for 2-human local play */
     int human_team[2];      /* 1 when team is human-controlled in game_update_two */

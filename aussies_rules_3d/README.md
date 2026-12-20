@@ -108,7 +108,8 @@ Python module) in [`tools/blender/`](tools/blender/README.md):
    `public/assets/gaelic_player.glb` (52 joints, **49 clips**, 9 looks). The
    Blender `gen_player.py` 19-bone rig is the legacy fallback and is not used
    by the current build.
-2. `gen_ball.py` — the Sherrin-style oval ball with laces → `public/assets/ball.glb`
+2. `tools/build_sherrin.py` — the four-panel Sherrin → `public/assets/ball.glb`
+   (`tools/blender/gen_ball.py` only builds a stand-in for the offline Blender video)
 3. `gen_stadium.py` — the Melbourne arena bowl, roof, towers, screens and
    posts → `public/assets/stadium.glb`
 

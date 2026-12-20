@@ -280,6 +280,11 @@ def main():
                              os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
         check("#758 every face has a stored tone and no painted hair shows under or round its generated hair", _r.returncode == 0,
               (_r.stdout + _r.stderr)[-400:])
+        # owner, 19 Dec: "the mouth and chin is terrible and the knee comes out over the sock" - the clean squad's shape
+        _r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "sprite_forge", "tools", "test_clean_squad.py"),
+                             os.path.join(ROOT, "Data", "models", "soccer_player.glb")], capture_output=True, text=True)
+        check("#758 the clean squad: mouths and chins their own, hair off the ears, no skin through the socks", _r.returncode == 0,
+              (_r.stdout + _r.stderr)[-400:])
         _worst = max(_hi)
         _over = [n for v, n in _hi if v > .55]
         check("#758 running loops keep a footballer's low hands: 95%+ peak under 0.55 of hip-to-shoulder, none over 0.65",

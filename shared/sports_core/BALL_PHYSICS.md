@@ -571,25 +571,25 @@ surface feature and not a fourth dimension of the ball. Measured today:
 
 | | drawn | profile | source of the profile |
 |---|---|---|---|
-| AFL Sherrin, long axis | 0.2755 m | 0.2800 m | `params/ball_aussie_oval.txt`, `radius` x `axis_ratio` |
-| AFL Sherrin, minor axis | 0.1672 m | 0.1750 m | `params/ball_aussie_oval.txt`, `radius` |
-| AFL Sherrin, long:short | 1.648 | 1.600 | `axis_ratio` |
+| AFL Sherrin, long axis | 0.2800 m | 0.2800 m | `params/ball_aussie_oval.txt`, `radius` x `axis_ratio` |
+| AFL Sherrin, minor axis | 0.1750 m | 0.1750 m | `params/ball_aussie_oval.txt`, `radius` |
+| AFL Sherrin, long:short | 1.600 | 1.600 | `axis_ratio` |
 | Gaelic ball, diameter | 0.2200 m | 0.2200 m | `GAME_BALL_REST` in `Gaelic_Football_3d/src/game.h` |
 | Gaelic ball, bounding ratio | 1.000 | 1.05 or under | it must be a sphere |
 | Hurling sliotar, diameter | 0.0730 m | 0.0730 m | `GAME_BALL_REST` in `Hurling_3d/src/game.h` |
 | Hurling sliotar, seam | 5.2 mm wide, 1.071x proud | red against white leather | it must read as stitching, not a painted line |
 
-The drawn Sherrin is 1.6% short of the profile's length and 4.5% small across the minor
-axis: the GLB is modelled independently and brought to world size by the render scale
-in `aussies_rules_3d/src/render/ballRender.json`, which is why that number and the
-runtime leather colour live in data — the contract reads the same file the game does,
-so the two cannot drift apart quietly.
+The drawn Sherrin is the profile size. `tools/build_sherrin.py` models the ellipsoid
+at 280 × 175 mm (long circumference about 724 mm, short about 550 mm) and
+`ballRender.json` scale is 1, so the contract reads the same size the game draws.
+Day leather is the red match ball; dusk uses the yellow night colour in that same
+file. The mesh is four point-to-point seams plus a lace, not the old tip hoops.
 
 Three further checks make "distinct" testable rather than a claim: the oval's ratio
 must be 1.35 or more, the round ball's 1.05 or less, and the two must stay 0.40 apart;
 and each ball must be more than one flat colour — an accent material that differs from
-the body by 0.20 in some channel, or a texture. The Sherrin's bands stand 1.16x proud
-of the leather, the laces 1.05x, and the Gaelic ball carries a panel texture.
+the body by 0.20 in some channel, or a texture. The Sherrin's four seams and the lace
+stand proud of the leather, and the Gaelic ball carries a panel texture.
 
 `python3 shared/sports_capture/ball_assets.py` prints the table and exits non-zero on
 any violation; `sports-ball-parity.yml` runs it with its tests, and the tests include

@@ -214,7 +214,22 @@ class MotionTab:
         self.info.configure(text="\n".join(x for x in lines if x))
         for w in self.checks.winfo_children():
             w.destroy()
-        for c, ok, d in qa(r, name):
+        extra = []
+        import os as _os
+        _t = _os.environ.get("SFS_POSE_TARGETS")
+        try:
+            if _t and _os.path.exists(_t):
+                import json as _json
+                from . import pose_qa
+                with open(_t, encoding="utf-8") as f:
+                    tg = _json.load(f)
+                rep = pose_qa.check_pose(r["keys"][0][1] if r.get("keys") else {}, tg)
+                extra.append(("pose-qa", rep["pass"], "%d checks (%s)" % (rep["checked"], _t)))
+            else:
+                extra.append(("pose-qa", False, "set SFS_POSE_TARGETS to a targets file"))
+        except Exception as e:                                       # noqa: BLE001
+            extra.append(("pose-qa", False, "error: %s" % e))
+        for c, ok, d in list(qa(r, name)) + extra:
             if ok is None:
                 continue
             row = ttk.Frame(self.checks); row.pack(anchor="w")

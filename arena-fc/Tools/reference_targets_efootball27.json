@@ -3,7 +3,7 @@
  "frames": 36,
  "width": 1280,
  "every_s": 10.0,
- "note": "reference only - footage never committed or trained on (#732)",
+ "note": "reference only - footage never committed or trained on (#732)  |  shape/flow bands (#747): bands with status 'derived' come from the public literature cited in #747; fields with status 'pending' wait for measurements from the owner's eFootball 27 / FC 25 broadcast clips (#760 section D) - no numbers are invented for them. All shape/flow bands are information only: making one a gate changes how a gate measures and needs the owner's OK (#760 section A). The benchmark prints our numbers next to these bands.",
  "metrics": {
   "aa_edge_smoothness": {
    "median": 0.844,
@@ -69,6 +69,96 @@
    "median": 0.1545,
    "p25": 0.0825,
    "p75": 0.1582
+  }
+ },
+ "references": {
+  "travassos_2019": {
+   "claim": "team playing length about 38 m, width about 43 m",
+   "source": "Travassos et al. 2019, cited in issue #747"
+  },
+  "cooper_pulling_2020": {
+   "claim": "about 249 possessions per match",
+   "source": "Cooper & Pulling 2020, cited in issue #747"
+  },
+  "owner_clips": {
+   "claim": "eFootball 27 / FC 25 broadcast reference measurements",
+   "source": "owner's clips, measurement only, never committed or trained on (#760 section D)",
+   "status": "pending"
+  }
+ },
+ "shape": {
+  "shape_team_length_m": {
+   "band": [
+    33.0,
+    43.0
+   ],
+   "status": "derived",
+   "basis": "Travassos et al. 2019 mean 38 m, +-5 m"
+  },
+  "shape_team_width_m": {
+   "band": [
+    38.0,
+    48.0
+   ],
+   "status": "derived",
+   "basis": "Travassos et al. 2019 mean 43 m, +-5 m"
+  },
+  "shape_players_within_10m_of_ball": {
+   "status": "pending",
+   "basis": "person detector on the owner's broadcast frames with the pitch homography (#747 part 3)"
+  },
+  "shape_opponents_within_5m_of_carrier": {
+   "status": "pending",
+   "basis": "person detector on the owner's broadcast frames with the pitch homography (#747 part 3)"
+  }
+ },
+ "flow": {
+  "flow_possession_changes_per_10min": {
+   "band": [
+    22.0,
+    34.0
+   ],
+   "status": "derived",
+   "basis": "Cooper & Pulling 2020: ~249 possessions/match -> 27.7 per 10 min, +-20%"
+  },
+  "flow_median_spell_s": {
+   "status": "pending",
+   "basis": "possession spells labelled semi-automatically on the owner's clips (#747 part 3)"
+  },
+  "flow_spells_under_3s_pct": {
+   "status": "pending",
+   "basis": "possession spells labelled semi-automatically on the owner's clips (#747 part 3)"
+  },
+  "flow_regained_within_3s_pct": {
+   "status": "pending",
+   "basis": "possession spells labelled semi-automatically on the owner's clips (#747 part 3)"
+  }
+ },
+ "scenario": {
+  "_doc": "the scripted human-carrier scenarios (Bench mode 'carrier', #747 part 2) report the forward_dribble and loose_ball swarming fields; their bands also wait for the owner's clips",
+  "forward_dribble_sprint.opponents_within_5m": {
+   "status": "pending",
+   "basis": "owner clips (#760 D)"
+  },
+  "forward_dribble_sprint.opponents_converging_25m": {
+   "status": "pending",
+   "basis": "owner clips (#760 D)"
+  },
+  "forward_dribble_jog.teammates_within_10m": {
+   "status": "pending",
+   "basis": "owner clips (#760 D)"
+  },
+  "loose_ball.players_chasing": {
+   "status": "pending",
+   "basis": "owner clips (#760 D)"
+  },
+  "loose_ball.players_targeting_max_per_team": {
+   "status": "pending",
+   "basis": "owner clips (#760 D)"
+  },
+  "loose_ball.players_within_5m_at_claim": {
+   "status": "pending",
+   "basis": "owner clips (#760 D)"
   }
  }
 }

@@ -12,6 +12,13 @@
 #include <string.h>
 #include <stddef.h>
 
+#ifdef GA_AI_CHASER_PROBE
+/* Diagnostic callback is absent from normal builds and must not mutate state. */
+void ga_ai_chaser_observe(const GameState *, int, int, float, float, float, int, float);
+void ga_ai_clearance_observe(const GameState *, int, int, float, float, float, float,
+                             float, int, float, float);
+#endif
+
 /* #781: the ball model is shared (shared/sports_core/ball_physics.c). Gaelic
  * ships with the parameter set that reproduces its previous flight exactly; the
  * data file can override it without a rebuild, and a rejected file leaves the
@@ -975,14 +982,24 @@ static void clear_radius(GameState *game, int kicker_team, int kicker,
     const GaaSportProfile *profile = sport_profile();
     for (team = 0; team < 2; team++) {
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
-            float nx, nz;
+            float nx, nz, px, pz;
+            int pushed;
             GamePlayer *member;
             if (game->players[team][player].off) continue;
             member = &game->players[team][player];
             if (team == kicker_team && player == kicker) continue;
             if (game->restart_type == GAME_RESTART_PENALTY && player == 0 &&
                 team != kicker_team) continue;        /* keeper stays on the line */
-            if (gaa_clearance_push(profile, cx, cz, member->x, member->z, radius, &nx, &nz)) {
+            px = member->x;
+            pz = member->z;
+            nx = px;
+            nz = pz;
+            pushed = gaa_clearance_push(profile, cx, cz, px, pz, radius, &nx, &nz);
+#ifdef GA_AI_CHASER_PROBE
+            ga_ai_clearance_observe(game, team, player, cx, cz, px, pz,
+                                    radius, pushed, nx, nz);
+#endif
+            if (pushed) {
                 member->x = nx;
                 member->z = nz;
             }
@@ -1939,6 +1956,14 @@ static void update_formation(GameState *game, float delta_time, const int *chase
  * goal-side marking by the backs of the defending team.  Positioning only -
  * no rule is touched; players moved here skip the formation drift. */
 static int ai_handled[2][GAME_TEAM_SIZE];
+int game_player_is_busy(const GamePlayer *p);
+int game_player_is_busy(const GamePlayer *p) { return p->action != GAME_ACT_NONE && p->action != GAME_ACT_SOLO && p->action != GAME_ACT_BOUNCE; }
+int game_ai_handled(const GameState *game, int team, int player)
+{
+    (void)game;
+    if (team < 0 || team >= 2 || player < 0 || player >= GAME_TEAM_SIZE) return 0;
+    return ai_handled[team][player];
+}
 
 static int ai_free(const GameState *game, int team, int player, const int *chasers)
 {
@@ -2297,6 +2322,10 @@ static void update_cpu_players(GameState *game, float delta_time)
                     game_distance_to_goal(1 - team, chase_x, chase_z) < GAME_SCORING_ARC)
                     continue;
                 distance = distance_squared(member->x, member->z, chase_x, chase_z);
+#ifdef GA_AI_CHASER_PROBE
+                ga_ai_chaser_observe(game, team, player, chase_x, chase_z,
+                                     distance, closest, closest_distance);
+#endif
                 if (distance < closest_distance) {
                     closest_distance = distance;
                     closest = player;
@@ -2527,7 +2556,7 @@ position_off_ball:
     memset(ai_handled, 0, sizeof ai_handled);
     enforce_three_v_three_cover(game, delta_time);
     if (game->ai_support && !game->restart_pending) update_support_and_marking(game, delta_time, chasers);
-    if (game->tactical_ai && !game->ai_support && !game->restart_pending) ga_ai_update_shared(game, delta_time);
+    if (game->tactical_ai && !game->ai_support && !game->restart_pending) ga_ai_update_shared(game, chasers, delta_time);
     update_formation(game, delta_time, chasers);
     shape_kickout(game, delta_time);
 }

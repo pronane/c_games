@@ -400,6 +400,95 @@ check("the prop prompts pass the rules; every shipped prop is licensed and recor
       and all(json.load(open(p))["licence"]["spdx"] == "LicenseRef-Owned-Meshy" and json.load(open(p))["consumed_credits"] > 0
               for p in shipped_props))
 
+
+# -- heroes from Text to 3D + rigging (#830) --------------------------------------------------------------------------
+class FakeHero(FakeProp):
+    def __call__(self, method, url, body, headers):
+        if url.endswith("/openapi/v1/rigging") and method == "POST":
+            self.calls.append((method, url, json.loads(body), headers.get("Authorization")))
+            self.bal -= 5
+            return 200, json.dumps({"result": "rig-1"}).encode()
+        if "/openapi/v1/rigging/" in url:
+            return 200, json.dumps({"id": "rig-1", "status": "SUCCEEDED", "progress": 100, "consumed_credits": 5,
+                                    "result": {"rigged_character_glb_url": "https://assets.example/boot.glb",
+                                               "rigged_character_fbx_url": "https://assets.example/rig.fbx",
+                                               "basic_animations": None}}).encode()
+        if url == "https://assets.example/rig.fbx":
+            return 200, b"Kaydara FBX Binary"
+        return super().__call__(method, url, body, headers)
+
+
+hspec = json.load(open(os.path.join(HERE, "game_packs", "meshy", "hero_hurling.json")))
+check("hero prompts: every identity fits Meshy's 800 characters and the issue #830 prompt is kept verbatim",
+      all(len(x) <= 800 for i in hspec["identities"] for x in MC.hero_prompts(hspec, i))
+      and hspec["issue_prompt"].startswith("One full-body, original fictional adult Hurling player")
+      and "does not resemble any real person" in MC.hero_prompts(hspec, "v0")[0])
+tmp = tempfile.mkdtemp(prefix="meshy_hero_")
+try:
+    fh = FakeHero(balance=100)
+    hc = MZ.Client(key="msy_test", transport=fh, sleep=lambda s: None)
+    base = ["hero", "--sport", "hurling", "--identity", "v0", "--out", tmp]
+    MC.main(base + ["--dry-run"], client=hc)
+    refused = []
+    for extra in (["--max-credits", "20", "--plan", "Pro"], []):
+        try:
+            MC.main(base + extra, client=hc)
+        except SystemExit as e:
+            refused.append(str(e))
+    check("hero: --dry-run, --max-credits and a missing --plan spend nothing",
+          len(refused) == 2 and "max-credits" in refused[0] and "--plan" in refused[1] and not any(c[0] == "POST" for c in fh.calls), refused)
+    MC.main(base + ["--plan", "Pro"], client=hc)
+    posts = [c[2] for c in fh.calls if c[0] == "POST"]
+    pv = json.load(open(os.path.join(tmp, "v0", "provenance.json")))
+    check("hero: A-pose quad 4k preview, 4k PBR refine, rig (no fingers on quads); provenance has task ids, prompts, settings, plan, files",
+          len(posts) == 3 and posts[0]["pose_mode"] == "a-pose" and posts[0]["topology"] == "quad"
+          and posts[0]["geometry_resolution"] == "4k" and posts[1]["texture_resolution"] == "4k" and posts[1]["enable_pbr"]
+          and len(posts[1]["texture_prompt"]) <= 800 and posts[2]["input_task_id"] == "rf-1" and "include_fingers" not in posts[2]
+          and pv["task_id"] == "rf-1" and pv["preview_task_id"] == "pv-1" and pv["rig_task_id"] == "rig-1"
+          and pv["rig_status"] == "needs_inspection" and pv["consumed_credits"] == 35 and pv["licence"]["meshy_plan"] == "Pro"
+          and pv["issue_prompt"] == hspec["issue_prompt"] and pv["no_real_likeness"]
+          and {"model.glb", "rigged.glb", "rigged.fbx", "base_color.png", "normal.png", "roughness.png"} <= set(pv["files"])
+          and os.path.isfile(os.path.join(tmp, "v0", "prompts.json")), (posts and posts[0], sorted(pv.get("files", {}))))
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+# kit clean: a mark inside the jersey colour is painted out; a mark in a report-only colour and an island at a seam stay
+import cv2 as _cv2  # noqa: E402
+from sforge import kit_clean as KC  # noqa: E402
+tmp = tempfile.mkdtemp(prefix="meshy_kit_")
+try:
+    teal, cream, skin = (65, 51, 9), (200, 208, 206), (120, 150, 200)
+    img = np.zeros((1024, 1024, 3), np.uint8); img[:] = skin
+    img[100:600, 100:600] = teal; img[650:950, 100:600] = cream
+    _cv2.ellipse(img, (350, 350), (40, 12), 30, 0, 360, (235, 235, 235), -1)      # a light mark on the jersey
+    _cv2.circle(img, (350, 800), 25, (40, 140, 30), -1)                          # a dark mark on the cream
+    img[300:360, 560:640] = (235, 235, 235)                                      # an island across the jersey's edge
+    _cv2.imwrite(os.path.join(tmp, "base_color.png"), img)
+    _cv2.imwrite(os.path.join(tmp, "normal.png"), np.full((1024, 1024, 3), (255, 128, 128), np.uint8))
+    cols = hspec["settings"]["kit_clean"]
+    rec = KC.clean_dir(tmp, cols)
+    out = _cv2.imread(os.path.join(tmp, "base_color.png"))
+    check("kit clean: the jersey mark is painted out; the cream mark is flagged only; the seam island is untouched",
+          len(rec["marks"]) == 2 and rec["inpainted"] == 1 and np.abs(out[350, 350].astype(int) - teal).max() < 20
+          and tuple(out[800, 350]) == (40, 140, 30) and tuple(out[330, 600]) == (235, 235, 235)
+          and os.path.isfile(os.path.join(tmp, "kit_clean_qa.png")) and "normal.png" in rec["after_sha256"],
+          (rec["marks"], out[350, 350], out[800, 350]))
+    KC.clean_dir(tmp, cols, approve=[tuple(m["box"][:2]) for m in rec["marks"] if not m["inpaint"]])
+    out2 = _cv2.imread(os.path.join(tmp, "base_color.png"))
+    check("kit clean: a flagged mark a reviewer approves is painted out on the next pass",
+          np.abs(out2[800, 350].astype(int) - cream).max() < 20, out2[800, 350])
+    img3 = _cv2.imread(os.path.join(tmp, "base_color.png")); _cv2.circle(img3, (200, 750), 12, (20, 20, 20), -1)
+    _cv2.imwrite(os.path.join(tmp, "base_color.png"), img3)
+    KC.clean_dir(tmp, cols, boxes_in=[("cream_trim_and_shorts", 180, 730, 40, 40)])
+    out3 = _cv2.imread(os.path.join(tmp, "base_color.png"))
+    check("kit clean: a reviewer box paints out the off-kit pixels inside it",
+          np.abs(out3[750, 200].astype(int) - cream).max() < 20, out3[750, 200])
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+shipped_heroes = glob.glob(os.path.join(MC.HEROES, "*", "*", "provenance.json"))
+check("every shipped hero is licensed, AI-generated, no real likeness, with task ids and a plan (%d)" % len(shipped_heroes),
+      all((lambda d: d["licence"]["spdx"] == "LicenseRef-Owned-Meshy" and d["licence"].get("meshy_plan") and d["task_id"]
+           and d["no_real_likeness"] and d["ai_generated_not_scan"])(json.load(open(p))) for p in shipped_heroes))
+
 # -- 14-16: the shipped clips ----------------------------------------------------------------------------------------
 owned = sorted(glob.glob(os.path.join(motionlib.OWNED, "mz_*.json")))
 lib = motionlib.open_library(tempfile.mkdtemp(prefix="meshy_lib_"))

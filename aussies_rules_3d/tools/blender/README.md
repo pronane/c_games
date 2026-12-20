@@ -8,7 +8,8 @@ glTF binary (`.glb`), the runtime format loaded by three.js.
 gen_player.py    legacy Blender generator for the retired player.glb
                  (active model is now the trimmed Gaelic_Football_3d squad:
                  public/assets/gaelic_player.glb)
-gen_ball.py      Sherrin-style oval ball with laces           → public/assets/ball.glb
+gen_ball.py      Blender stand-in for the match video. The game
+                 ball is tools/build_sherrin.py → public/assets/ball.glb
 gen_stadium.py   Melbourne arena (bowl, roof, towers, screens)→ public/assets/stadium.glb
 ard_lib.py       shared helpers: armature building, deterministic FK posing,
                  proximity skinning, glTF export

@@ -67,14 +67,18 @@ CUTS = {
 }
 
 # the squad's short cuts (identity -> cut); the old shell styles map onto a cut each
-IDENTITY_CUTS = {"v4": "buzz_low_taper", "v5": "curly_taper", "v14": "textured_crop_mid_fade", "v16": "waves_low_fade",
-                 # owner, 14 Dec: v1 and v2 off their original strip hair (v1 messy over an orange painted scalp,
-                 # v2 balding with grey strips)
-                 "v1": "crew_cut_taper", "v2": "bald_horseshoe_clipper"}
+# owner, 15 Dec: the original MakeHuman faces (v0-v8) and v14 are replaced by clean-shaven synthetic people
+# (sforge.synthpeople clean=True): every one of them wears a Sprite Forge cut on clean skin
+IDENTITY_CUTS = {"v0": "textured_crop_mid_fade", "v1": "french_crop_high_fade", "v2": "buzz_low_taper",
+                 "v3": "crew_cut_taper", "v4": "french_crop_high_fade", "v5": "curly_taper",
+                 "v6": "textured_crop_mid_fade", "v7": "burst_fade_crop", "v8": "crew_cut_taper",
+                 "v14": "curly_taper", "v16": "waves_low_fade"}
 # a second cut per short-haired face, so players sharing a face need not share a haircut (owner, 14 Dec); the game
 # picks one of the two per player (Core HairCut.UseAlternate)
-IDENTITY_ALT_CUTS = {"v4": "french_crop_high_fade", "v5": "temple_fade", "v14": "crew_cut_taper", "v16": "curly_taper",
-                     "v1": "burst_fade_crop"}
+IDENTITY_ALT_CUTS = {"v0": "crew_cut_taper", "v1": "textured_crop_mid_fade", "v2": "crew_cut_taper",
+                     "v3": "burst_fade_crop", "v4": "buzz_low_taper", "v5": "temple_fade",
+                     "v6": "french_crop_high_fade", "v7": "crew_cut_taper", "v8": "textured_crop_mid_fade",
+                     "v14": "temple_fade", "v16": "curly_taper"}
 STYLE_CUT = {"buzz": "buzz_low_taper", "crop": "textured_crop_mid_fade", "coils": "curly_taper"}
 
 

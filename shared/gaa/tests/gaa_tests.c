@@ -178,6 +178,43 @@ static void test_presentation_abi(void)
     assert(calls == 1);
 }
 
+static void test_season_save_rejects_incomplete_or_invalid_state(void)
+{
+    GaaSeasonState original, loaded;
+    char valid[16384], damaged[16384];
+    char *field;
+
+    gaa_season_init(&original, 0, 2, 77u);
+    assert(gaa_season_save_text(&original, valid, sizeof valid));
+    gaa_season_init(&loaded, 1, 3, 99u);
+    loaded.matches_played = 42;
+
+    strcpy(damaged, valid);
+    memcpy(damaged, "gaa_season_v2=1", 15);
+    assert(!gaa_season_load_text(&loaded, damaged));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+    assert(!gaa_season_load_text(&loaded, "gaa"));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+
+    strcpy(damaged, valid);
+    field = strstr(damaged, "sport=0");
+    assert(field != NULL);
+    field[6] = '9';
+    assert(!gaa_season_load_text(&loaded, damaged));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+
+    strcpy(damaged, valid);
+    field = strstr(damaged, "career=");
+    assert(field != NULL);
+    memmove(field, strchr(field, '\n') + 1, strlen(strchr(field, '\n') + 1) + 1);
+    assert(!gaa_season_load_text(&loaded, damaged));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+
+    valid[strlen(valid) - 40] = '\0';
+    assert(!gaa_season_load_text(&loaded, valid));
+    assert(loaded.sport == 1 && loaded.user_county == 3 && loaded.matches_played == 42);
+}
+
 static void test_season_and_netplay(void)
 {
     GaaSeasonState s, loaded;
@@ -598,6 +635,7 @@ int main(void)
     test_cards_dissent_and_scoring();
     test_render_tiers();
     test_presentation_abi();
+    test_season_save_rejects_incomplete_or_invalid_state();
     test_season_and_netplay();
     test_match_settings();
     test_match_settings_summary();

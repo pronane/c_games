@@ -5,8 +5,9 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DIRECTORIES = ('Gaelic_Football_3d/assets/models', 'aussies_rules_3d/public/assets')
-SUFFIXES = {'.glb', '.gltf', '.json', '.parts', '.gfmotion'}
+DIRECTORIES = ('Gaelic_Football_3d/assets/models', 'aussies_rules_3d/public/assets',
+               'shared/arena_motion/models', 'shared/sports_core/models')
+SUFFIXES = {'.glb', '.gltf', '.json', '.parts', '.gfmotion', '.amlm', '.aai'}
 
 
 def verify(root, entries):

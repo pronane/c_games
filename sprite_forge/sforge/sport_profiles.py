@@ -9,15 +9,47 @@ Sockets are bone-anchored declarations only - no canonical asset is replaced.
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_ASSET_CONFIG = os.environ.get("SPRITE_FORGE_ASSET_CONFIG") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "monorepo_motion_assets.json")
+
+
+def _asset_config():
+    """Optional repo integration map; standalone Sprite Forge needs no sibling repo."""
+    import json
+    try:
+        with open(_ASSET_CONFIG, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def resolve_asset(sport, section):
+    env_section = {"templates": "TEMPLATE", "motion_models": "MOTION_MODEL",
+                   "clip_metadata": "CLIP_METADATA"}.get(section, section.upper())
+    env_key = "SPRITE_FORGE_%s_%s" % (env_section, sport.upper())
+    injected = os.environ.get(env_key)
+    if injected:
+        return os.path.abspath(injected)
+    rel = _asset_config().get(section, {}).get(sport)
+    return os.path.abspath(os.path.join(ROOT, rel)) if isinstance(rel, str) and rel else None
 
 # qa target: the acceptance thresholds for a healthy fit (bone-distance ratio
 # of skinned vertices to their dominant bone across clip samples).
 QA_TARGET = {"bone_dist_ratio_median": 1.05, "bone_dist_ratio_p95": 1.05}
 
+# Ball each sport plays (radius/clearance), matching the game constants:
+# Gaelic BALL_R 0.11, hurling GAME_BALL_REST 0.0365 (sliotar), clearance 0.012.
+BALL = {
+    "gaelic": {"radius_m": 0.11, "clearance_m": 0.012},
+    "hurling": {"radius_m": 0.0365, "clearance_m": 0.012},
+    "aussie": {"radius_m": 0.11, "clearance_m": 0.012},
+}
+
 PROFILES = {
     "gaelic": {
         "label": "Gaelic football",
-        "template": "Gaelic_Football_3d/assets/source/makehuman_template.glb",
+        "template_key": "gaelic",
         "qa_clips": ("idle", "run", "kick_run", "catch", "solo"),
         "sockets": [
             {"name": "ball_carry", "bone": "hand_l", "offset_m": [0, 0, 0],
@@ -28,7 +60,7 @@ PROFILES = {
     },
     "hurling": {
         "label": "Hurling",
-        "template": "Hurling_3d/assets/hurler_home.glb",
+        "template_key": "hurling",
         "qa_clips": ("idle", "jog", "strike_overhead"),   # idle / run / strike
         "sockets": [
             {"name": "helmet", "bone": "head", "offset_m": [0, 0, 0],
@@ -43,7 +75,7 @@ PROFILES = {
     },
     "aussie": {
         "label": "Aussie rules",
-        "template": "Gaelic_Football_3d/assets/source/makehuman_template.glb",
+        "template_key": "aussie",
         "qa_clips": ("idle", "run", "kick_run"),          # idle / run / strike
         "sockets": [
             {"name": "oval_ball_carry", "bone": "hand_l", "offset_m": [0, 0, 0],
@@ -67,7 +99,8 @@ def resolve(name, template_arg=None):
         raise KeyError("unknown sport profile: %s" % name)
     p = dict(PROFILES[name])
     p["name"] = name
-    tmpl = template_arg or os.path.join(ROOT, p["template"])
-    p["template_path"] = os.path.abspath(tmpl)
+    p.pop("template_key", None)
+    tmpl = template_arg or resolve_asset(name, "templates")
+    p["template_path"] = os.path.abspath(tmpl) if tmpl else None
     p["qa_target"] = dict(QA_TARGET)
     return p

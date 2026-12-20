@@ -1061,6 +1061,70 @@ static int validate_plant_envelope(void)
     return fabsf(values[0][0] - values[1][0]) < 1e-5f && fabsf(values[0][1] - values[1][1]) < 1e-5f;
 }
 
+/* Catch / hold / carry clips: finger bones must stay outside the leather. */
+static int validate_grip_contact(void)
+{
+    struct { int clip, action; float u; } cases[] = {
+        { C_CATCH, GAME_ACT_CATCH, 0.20f },
+        { C_CATCH, GAME_ACT_CATCH, 0.55f },
+        { C_CATCH, GAME_ACT_CATCH, 0.70f },
+        { C_CATCH, GAME_ACT_CATCH, 1.00f },
+        { C_IDLE, GAME_ACT_NONE, 0.25f },
+        { C_RUN_BALL, GAME_ACT_NONE, 0.40f },
+    };
+    AnimState *s = &as[9];
+    float worst = 1e9f;
+    int i;
+    game_init(&game);
+    game.ball_team = 0;
+    game.ball_player = 9;
+    game.players[0][9].x = 60.0f;
+    game.players[0][9].z = 42.0f;
+    game.players[0][9].facing_x = 0.0f;
+    game.players[0][9].facing_z = 1.0f;
+    if (boneHandL < 0 || boneHandR < 0) return 0;
+    for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {
+        ModelAnimation *a = animFor(cases[i].clip);
+        int frames, frame;
+        Vector3 ball, origin;
+        float gap = 1e9f;
+        int h, g, k;
+        if (!a) return 0;
+        frames = ANIM_FRAMES(*a);
+        frame = (int)(cases[i].u * (float)(frames - 1));
+        if (frame < 0) frame = 0;
+        if (frame >= frames) frame = frames - 1;
+        memset(s, 0, sizeof *s);
+        memcpy(s->pose, ANIM_POSES(*a)[frame], (size_t)model.boneCount * sizeof(Transform));
+        s->poseValid = 1;
+        s->yawInit = 1;
+        s->speed = (cases[i].clip == C_RUN_BALL) ? 3.0f : 0.0f;
+        game.players[0][9].action = cases[i].action;
+        game.players[0][9].action_time = game_action_duration(cases[i].action) * cases[i].u;
+        cradleBall(s, cases[i].clip);
+        ball = carriedBall(0, 9);
+        origin = W(game.players[0][9].x, 0, game.players[0][9].z);
+        ball = Vector3Subtract(ball, origin);
+        for (h = 0; h < 2; h++) {
+            for (g = 0; g < 5; g++) {
+                int b = msFingerBase[h][g];
+                if (b < 0 || b + 20 >= model.boneCount) continue;
+                for (k = 0; k < 3; k++) {
+                    float d = Vector3Distance(s->pose[b + k * 10].translation, ball) - BALL_R;
+                    if (d < gap) gap = d;
+                }
+            }
+        }
+        if (gap < worst) worst = gap;
+        if (gap < -GRIP_CONTACT_TOLERANCE_M) {
+            fprintf(stderr, "grip_contact clip %d u %.2f gap %.4f\n", cases[i].clip, cases[i].u, gap);
+            return 0;
+        }
+    }
+    printf("grip_contact clips worst_gap=%.4f (finger bone to leather)\n", worst);
+    return 1;
+}
+
 static int validate_torso_and_grip(void)
 {
     const int clips[] = {C_IDLE, C_JOG, C_RUN, C_RUN_BALL};
@@ -1339,39 +1403,47 @@ static int validate_trajectory_match_ab(void)
     return 1;
 }
 
+/* Check every baked row against the manifest-derived trajectory data. Clips
+ * with no authored entry must keep the zero-trajectory fallback. This checks
+ * wiring, not whether the authored data matches real motion or ball contact. */
 static int validate_authored_trajectory_rows(void)
 {
-    int i, authoredRows = 0, inPlaceZeroOk = 1, nonzeroAuthored = 0;
+    int authoredRows = 0, inPlaceRows = 0, runRows = 0, runNonzero = 0;
     int sprintIdx = -1, cutIdx = -1;
     float sprintEarly[AM_DIMENSIONS] = {0}, cutLate[AM_DIMENSIONS] = {0};
-    for (i = 0; i < motionDb.count; ++i) {
+    for (int i = 0; i < motionDb.count; ++i) {
         const AMRow *r = &motionDb.rows[i];
-        int isExtra = (r->clip == C_MZ_SPRINT || r->clip == C_MZ_CARRY ||
-                       r->clip == C_MZ_SIDESTEP || r->clip == C_MZ_STOP ||
-                       r->clip == C_MZ_CHANGE_DIR);
-        int anyTraj = 0;
-        for (int d = MM_DIMS; d < 23; ++d) {
-            if (fabsf(r->feature[d]) > 1e-5f) { anyTraj = 1; break; }
+        float expected[AM_DIMENSIONS - MM_DIMS];
+        int frame, n, authored, anyTraj = 0;
+        ModelAnimation *animation;
+        if (r->clip < 0 || r->clip >= C_COUNT || clipIdx[r->clip] < 0) return 0;
+        animation = animFor(r->clip);
+        n = ANIM_FRAMES(*animation) - 1;
+        if (n < 3) return 0;
+        frame = (int)lroundf(r->time * ANIM_FPS);
+        authored = gaelic_fill_authored_trajectory(CLIP_NAMES[r->clip], (float)frame / n, expected);
+        for (int d = 0; d < AM_DIMENSIONS - MM_DIMS; ++d) {
+            if (!isfinite(r->feature[MM_DIMS + d]) || !isfinite(expected[d]) ||
+                fabsf(r->feature[MM_DIMS + d] - expected[d]) > 1e-5f) return 0;
+            if (d < 15 && fabsf(r->feature[MM_DIMS + d]) > 1e-5f) anyTraj = 1;
         }
-        if (isExtra) {
-            ++authoredRows;
-            if (anyTraj) ++nonzeroAuthored;
-            if (r->clip == C_MZ_SPRINT && sprintIdx < 0) {
-                sprintIdx = i;
-                memcpy(sprintEarly, r->feature, sizeof sprintEarly);
-            }
-            if (r->clip == C_MZ_CHANGE_DIR && cutIdx < 0 && anyTraj) {
-                cutIdx = i;
-                memcpy(cutLate, r->feature, sizeof cutLate);
-            }
-        } else {
-            if (anyTraj) inPlaceZeroOk = 0;
+        if (authored) ++authoredRows;
+        else ++inPlaceRows;
+        if (r->clip == C_RUN) { ++runRows; if (anyTraj) ++runNonzero; }
+        if (r->clip == C_MZ_SPRINT && sprintIdx < 0) {
+            sprintIdx = i;
+            memcpy(sprintEarly, r->feature, sizeof sprintEarly);
+        }
+        if (r->clip == C_MZ_CHANGE_DIR && cutIdx < 0 && anyTraj) {
+            cutIdx = i;
+            memcpy(cutLate, r->feature, sizeof cutLate);
         }
     }
-    if (!inPlaceZeroOk || authoredRows <= 0 || nonzeroAuthored <= 0 || sprintIdx < 0 || cutIdx < 0) return 0;
+    if (!authoredRows || !inPlaceRows || !runRows || !runNonzero || sprintIdx < 0 || cutIdx < 0) return 0;
     if (mm_search_trajectory(&motionDb, C_MZ_SPRINT, sprintEarly) != sprintIdx) return 0;
     if (mm_search_trajectory(&motionDb, C_MZ_CHANGE_DIR, cutLate) < 0) return 0;
-    printf("authored_traj_rows=%d nonzero=%d in_place_zero=ok\n", authoredRows, nonzeroAuthored);
+    printf("authored_traj_rows=%d in_place_rows=%d run_nonzero=%d metadata_parity=ok\n",
+           authoredRows, inPlaceRows, runNonzero);
     return 1;
 }
 
@@ -2451,7 +2523,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }

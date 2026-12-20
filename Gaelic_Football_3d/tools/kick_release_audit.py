@@ -52,7 +52,7 @@ DEFAULT_KICK = {"clip": "kick_run", "start": 0.10, "end": 1.15, "rate": 1.12, "r
 
 def read_header(path: Path):
     """Pull the shipped windows out of the generated meshy_clips.h."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     pattern = re.compile(
         r'\{\s*(GAME_ACT_\w+),\s*"([^"]+)",\s*([\d.]+)f,\s*([\d.]+)f,\s*([\d.]+)f,\s*(\d)\s*\}'
     )

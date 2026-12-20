@@ -79,8 +79,8 @@ def compare(doc, blob, name, shared_fraction, meshy_fraction):
 def main():
     model = GAME / "assets/models/gaelic_player.glb"
     doc, blob = load_glb(model)
-    manifest = json.loads((REPO / "shared/arena_motion/manifests/gaelic.manifest.json").read_text())
-    meshy = json.loads((GAME / "assets/models/meshy_clips.json").read_text())
+    manifest = json.loads((REPO / "shared/arena_motion/manifests/gaelic.manifest.json").read_text(encoding="utf-8"))
+    meshy = json.loads((GAME / "assets/models/meshy_clips.json").read_text(encoding="utf-8"))
     records = inventory([a["name"] for a in doc["animations"]], manifest, meshy)
     results = []
     for row in records["clips"]:

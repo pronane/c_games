@@ -154,12 +154,24 @@ def clean_identity(glb, pre, faces, log=print, forehead_faces=None, outer_faces=
                     ex.update({"skin_luminance": round(v, 6), "skin_shading_luminance": round(v, 6),
                                "skin_tone_source": "scalpclean: stored before the atlas changed"})
     patch_glb(glb, ensure_tone)
+    from .glbpack import read_glb
+    clean_face = any(m.get("name") == name and m.get("extras", {}).get("clean_synthetic")
+                     for m in read_glb(glb)[0].get("materials", []))
+    if clean_face:
+        # a clean-shaven synthetic face (synthpeople clean=True) has no painted hair, only the portrait's buzzed
+        # hairline: strong paint is all there is to find. The fine detector read its head skin, a few shades off the
+        # forehead, as paint and patched it in triangle-edged blocks (19 Dec)
+        outer_faces = faces if outer_faces is None else np.concatenate([faces, outer_faces])
+        faces = faces[:0]
     body = read_parts(glb, pre)["body"]
     im = Image.open(io.BytesIO(imgs[name]))
     fmt = (im.format or "PNG").upper()
     rgb = np.asarray(im.convert("RGB"), np.float32) / 255
     fill = face_target(rgb, body, forehead_faces)
-    out, mask = clean(rgb, body, faces, fill=fill)
+    if len(faces):
+        out, mask = clean(rgb, body, faces, fill=fill)
+    else:
+        out, mask = rgb, np.zeros(rgb.shape[:2], bool)
     if outer_faces is not None and len(outer_faces):
         out, m2 = clean(out, body, outer_faces, fill=fill, outer=True)
         mask = mask | m2

@@ -45,7 +45,7 @@ def read_accessor(doc, blob, index):
 def looks():
     """look index -> (first mesh, mesh count) from the parts map."""
     out = {}
-    for line in PARTS.read_text().splitlines():
+    for line in PARTS.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         mesh, look, _role = line.split()
@@ -97,7 +97,7 @@ class FootProbeModel(unittest.TestCase):
 
     def test_the_probe_spans_the_whole_look(self):
         # The bug was searching one mesh. The picker must walk the look's meshes.
-        source = MAIN_C.read_text()
+        source = MAIN_C.read_text(encoding="utf-8")
         self.assertIn("lookCount[probeLook]", source)
         self.assertIn("first + lookCount[probeLook]", source)
 

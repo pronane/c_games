@@ -18,8 +18,11 @@
 #include "motion_match.h"
 #include "motion_cache.h"
 #include "action_motion.h"
+#include "ai_adapter.h"
+#include "../../shared/sports_core/ai_acceptance.h"
 #include "release_visual.h"
 #include "contact_ik.h"
+#include "grip_contact.h"
 #include "capture_harness.h"
 #include "meshy_clips.h"
 #include "gaelic_motion_traj.h"
@@ -29,6 +32,7 @@
 #include "gaa_season.h"
 #include "frame_governor.h"   /* #828 frame-time governor (presentation only) */
 #include "motion_sidecar.h"
+#include "ball_presentation.h"  /* #694 ball readability: presentation scale from camera geometry */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,6 +129,16 @@ static const int motionActions[] = {
     GAME_ACT_KICK, GAME_ACT_FREE_KICK, GAME_ACT_KICKOUT, GAME_ACT_GROUND_KICK
 };
 static int motionMatching = 1, trajectoryMatch = 1, motionReady = 0;
+/* #831 shared learned matcher (default database = legacy behaviour). */
+static ALMModel matchModel;
+static int matchModelLoaded = 0;
+static AMMatchMode matchMode = AM_MATCH_DATABASE;
+static const char *matchModelPath = NULL;
+/* #831 shared learned tactical scorer (default rule = legacy behaviour). */
+static AiMlModel aiModel;
+static int aiModelLoaded = 0;
+static AiMlMode aiMode = AI_ML_MODE_RULE;
+static const char *aiModelPath = NULL;
 static int reverseJog = 0;
 static int jogArmAssist = 0;    /* experimental opt-in, never simulation authority */
 static int jogHandRelax = 0;
@@ -664,6 +678,63 @@ static void buildMotionDatabase(const char *cachePath)
         }
     }
     motionReady = mm_finalize(&motionDb);
+    /* #831: shared learned matcher. Default DATABASE keeps legacy behaviour;
+     * learned/hybrid load the model and fall back to database if absent. */
+    {
+        const char *mp = matchModelPath ? matchModelPath : "../shared/arena_motion/models/gait_v1.amlm";
+        static const char *const modeNames[3] = { "database", "learned", "hybrid" };
+        if (matchMode != AM_MATCH_DATABASE) {
+            matchModelLoaded = am_match_load(mp, &matchModel);
+            if (!matchModelLoaded)
+                TraceLog(LOG_WARNING, "GAME: match model missing/refused (%s); %s matching falls back to database",
+                         mp, modeNames[matchMode]);
+        }
+        mm_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+        ga_action_matcher(matchModelLoaded ? &matchModel : NULL, matchMode);
+        if (matchMode != AM_MATCH_DATABASE)
+            TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
+                     matchModelLoaded ? "" : " (database fallback)");
+    }
+    /* #831: shared learned tactical scorer. Default RULE keeps legacy
+     * behaviour; learned/hybrid use the gate-accepted model (models/acceptance.json,
+     * owner decision on the 16-seed-family evidence) and fall back to rule when
+     * the sport has no accepted model or the mode is not accepted. An explicit
+     * --ai-model path overrides the registry (runtime switch). */
+    {
+        static const char *const aiModeNames[3] = { "rule", "learned", "hybrid" };
+        const char *dec = NULL;
+        const char *ap = aiModelPath;
+        ai_acceptance_load("../shared/sports_core/models/acceptance.json");
+        dec = ai_acceptance_decision("gaelic");
+        if (!ap) {
+            const char *acc = ai_acceptance_model("gaelic");
+            if (acc) {
+                static char accPath[256];
+                snprintf(accPath, sizeof accPath, "../shared/sports_core/models/%s", acc);
+                ap = accPath;
+            }
+        }
+        if (aiMode != AI_ML_MODE_RULE && !aiModelPath && !ai_acceptance_mode_ok("gaelic", aiMode)) {
+            TraceLog(LOG_WARNING, "GAME: tactical AI mode %s not accepted for gaelic after gate review (%s); staying on rule",
+                     aiModeNames[aiMode], dec ? dec : "no decision");
+            aiMode = AI_ML_MODE_RULE;
+        }
+        if (aiMode != AI_ML_MODE_RULE) {
+            if (!ap) {
+                TraceLog(LOG_WARNING, "GAME: no accepted tactical model for gaelic (%s); staying on rule",
+                         dec ? dec : "no decision");
+            } else {
+                aiModelLoaded = ai_ml_load(ap, &aiModel);
+                if (!aiModelLoaded)
+                    TraceLog(LOG_WARNING, "GAME: AI model missing/refused (%s); %s tactical AI falls back to rule",
+                             ap, aiModeNames[aiMode]);
+            }
+        }
+        ga_ai_matcher(aiModelLoaded ? &aiModel : NULL, aiMode);
+        if (aiMode != AI_ML_MODE_RULE)
+            TraceLog(LOG_INFO, "GAME: tactical AI mode %s%s (model %s)", aiModeNames[aiMode],
+                     aiModelLoaded ? "" : " (rule fallback)", ap ? ap : "none accepted");
+    }
     if (motionReady) TraceLog(LOG_INFO, "GAME: pose matching ready (%d frames, authored_traj=%d, trajectory=%s)",
                               motionDb.count, authoredTrajRows, trajectoryMatch ? "on" : "off");
 }
@@ -1271,7 +1342,9 @@ static void loadMotionSidecar(const char *glb)
     memcpy(path, glb, n);
     path[n] = 0;
     strcat(path, ".motion.json");
-    if (!motion_sidecar_load(path, &gMotionSidecar)) return;
+    if (!motion_sidecar_load(path, &gMotionSidecar) ||
+        strcmp(gMotionSidecar.sport, "gaelic") != 0 ||
+        !motion_sidecar_source_matches(&gMotionSidecar, glb)) return;
     hasMotionSidecar = 1;
     msStrideScaleMax = gMotionSidecar.stride_scale_max;
     msStrideSpeedMin = gMotionSidecar.stride_speed_min;
@@ -1344,6 +1417,85 @@ static void wrapHand(Transform *pose, int side, Vector3 ball)
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.114f, ball.y + 0.072f, ball.z - 0.015f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.068f, ball.y + 0.108f, ball.z + 0.042f }),
                 outsideBall(ball, (Vector3){ ball.x + (float)side * 0.028f, ball.y + 0.095f, ball.z + 0.096f }));
+}
+/* Finger joints in the grip solver's layout: 10 chains × base, middle, tip. */
+static int gripCollect(const Transform *pose, float *joints, int maxFingers)
+{
+    int n = 0, h, g, k;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5; g++) {
+            int b = msFingerBase[h][g];
+            if (b < 0 || b + 20 >= MODEL_BONECOUNT(model) || n >= maxFingers) continue;
+            for (k = 0; k < 3; k++) {
+                Vector3 p = pose[b + k * 10].translation;
+                joints[n * 9 + k * 3 + 0] = p.x;
+                joints[n * 9 + k * 3 + 1] = p.y;
+                joints[n * 9 + k * 3 + 2] = p.z;
+            }
+            n++;
+        }
+    }
+    return n;
+}
+static void gripPalmNormal(const Transform *pose, Vector3 ball, float palm[3], float normal[3])
+{
+    Vector3 wl = pose[boneHandL].translation, wr = pose[boneHandR].translation;
+    Vector3 chest = boneSpine >= 0 ? pose[boneSpine].translation : wl;
+    Vector3 n = Vector3Subtract(ball, chest);
+    float len;
+    palm[0] = (wl.x + wr.x) * 0.5f;
+    palm[1] = (wl.y + wr.y) * 0.5f;
+    palm[2] = (wl.z + wr.z) * 0.5f;
+    len = Vector3Length(n);
+    if (len < 1e-4f) n = (Vector3){ 0.0f, 0.0f, 1.0f };
+    else n = Vector3Scale(n, 1.0f / len);
+    normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
+}
+/* Open fingers that curl through the leather and, if a joint is still inside,
+ * push the ball out. A cradle that already clears is left where it is. */
+/* Fingertip skin sticks about 3 cm past the last bone on the squad mesh. */
+#define GRIP_SKIN_M 0.030f
+/* Ball only: the pose is already drawn, so the leather moves off the joints. */
+static Vector3 gripSeatBall(const Transform *pose, Vector3 ball)
+{
+    float joints[10 * 9];
+    float b[3], palm[3], normal[3];
+    int n;
+    if (boneHandL < 0 || boneHandR < 0) return ball;
+    n = gripCollect(pose, joints, 10);
+    if (n <= 0) return ball;
+    b[0] = ball.x; b[1] = ball.y; b[2] = ball.z;
+    gripPalmNormal(pose, ball, palm, normal);
+    grip_contact_place_ball(b, BALL_R, ballClear + GRIP_SKIN_M, palm, normal, joints, n * 3, 1);
+    return (Vector3){ b[0], b[1], b[2] };
+}
+/* Open curled fingers, then keep the ball on the leather. */
+static Vector3 gripSettlePose(Transform *pose, Vector3 ball)
+{
+    float joints[10 * 9];
+    float b[3], palm[3], normal[3];
+    float skin = ballClear + GRIP_SKIN_M;
+    int n, i, h, g;
+    if (boneHandL < 0 || boneHandR < 0) return ball;
+    n = gripCollect(pose, joints, 10);
+    if (n <= 0) return ball;
+    b[0] = ball.x; b[1] = ball.y; b[2] = ball.z;
+    gripPalmNormal(pose, ball, palm, normal);
+    grip_contact_solve(b, BALL_R, skin, palm, normal, joints, n, 1);
+    i = 0;
+    for (h = 0; h < 2; h++) {
+        for (g = 0; g < 5 && i < n; g++) {
+            int bone = msFingerBase[h][g];
+            Vector3 p1, p2, p3;
+            if (bone < 0 || bone + 20 >= MODEL_BONECOUNT(model)) continue;
+            p1 = (Vector3){ joints[i * 9 + 0], joints[i * 9 + 1], joints[i * 9 + 2] };
+            p2 = (Vector3){ joints[i * 9 + 3], joints[i * 9 + 4], joints[i * 9 + 5] };
+            p3 = (Vector3){ joints[i * 9 + 6], joints[i * 9 + 7], joints[i * 9 + 8] };
+            plantFinger(pose, bone, bone + 10, bone + 20, p1, p2, p3);
+            i++;
+        }
+    }
+    return (Vector3){ b[0], b[1], b[2] };
 }
 static float carrierFendTarget(const AnimState *s, float *outSide)
 {
@@ -1527,7 +1679,6 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
         ball = Vector3Lerp(twoBall, fendBall, fendBlend);
     }
 
-    if (w >= 0.999f) { s->cradleCenter = ball; s->cradleValid = 1; }
     if (w < 0.999f) {
         for (i = 0; i < nb; i++) {
             if (!boneUnder(i, boneArmUL) && !boneUnder(i, boneArmUR)) continue;
@@ -1535,6 +1686,11 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
             s->pose[i].rotation = QuaternionSlerp(saved[i].rotation, s->pose[i].rotation, w);
         }
     }
+    /* The blend can pull a fingertip back through the leather. Seat it on the
+     * ball, and keep the drawn centre on that same point. */
+    ball = gripSettlePose(s->pose, ball);
+    s->cradleCenter = ball;
+    s->cradleValid = 1;
 }
 static int gripReviewProbe;
 /* Scripted and headless comparison only; never enabled by normal gameplay. */
@@ -1542,13 +1698,13 @@ static void diagnosticGrip(AnimState *s, int clip, Vector3 offset, float follow,
 {
     Transform original[MAX_BONES]; Vector3 baseWrist, delta;
     if (follow <= 0) { cradleBallWithSprintOffset(s,clip,offset); return; }
-    memcpy(original,s->pose,sizeof(Transform)*(size_t)model.boneCount);
+    memcpy(original,s->pose,sizeof(Transform)*(size_t)MODEL_BONECOUNT(model));
     cradleBallWithSprintOffset(s,clip,(Vector3){0,0,0});
     baseWrist=s->pose[boneHandR].translation;
-    memcpy(s->pose,original,sizeof(Transform)*(size_t)model.boneCount);
+    memcpy(s->pose,original,sizeof(Transform)*(size_t)MODEL_BONECOUNT(model));
     cradleBallWithSprintOffset(s,clip,offset);
     delta=Vector3Scale(Vector3Subtract(s->pose[boneHandR].translation,baseWrist),follow);
-    for (int b=0;b<model.boneCount;++b)
+    for (int b=0;b<MODEL_BONECOUNT(model);++b)
         if (b!=boneHandR && boneUnder(b,boneHandR))
             s->pose[b].translation=Vector3Add(s->pose[b].translation,delta);
     if (replant && s->cradleValid) {
@@ -2600,8 +2756,15 @@ static Vector3 carriedBallRaw(int team, int idx)
     float u;
     /* Use the same centre the procedural grip was built around. Reconstructing
      * it from the wrists puts the ball inside the hand, especially in sprint. */
-    if (p->action == GAME_ACT_NONE && s->poseValid && s->cradleValid)
+    if ((p->action == GAME_ACT_NONE || p->action == GAME_ACT_CATCH) && s->poseValid && s->cradleValid)
         hold = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(s->cradleCenter, (Vector3){0, 1, 0}, yaw));
+    else if (p->action == GAME_ACT_CATCH && s->poseValid && boneHandL >= 0 && boneHandR >= 0) {
+        /* The catch clip still has the hands on the way in. The old hold was the
+         * wrist midpoint, which put the thumbs through the ball. */
+        Vector3 local = Vector3RotateByAxisAngle(Vector3Subtract(hold, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -yaw);
+        local = gripSeatBall(s->pose, local);
+        hold = Vector3Add(W(p->x, 0, p->z), Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw));
+    }
     switch (p->action) {
     case GAME_ACT_SOLO: {          /* onto the toe, not the ankle or the thigh */
         float d = game_action_duration(GAME_ACT_SOLO);
@@ -5071,7 +5234,15 @@ static void drawWorld(float dt)
             ballSpinRot = MatrixMultiply(ballSpinRot, MatrixRotate(axis, ang));
         }
     }
-    drawBallLit(ballDrawPos, ballSpinRot);
+    {
+        float dist = Vector3Distance(cam.position, ballDrawPos);
+        GaelicBallPresentation pres = gaelic_ball_presentation(dist, cam.fovy, (float)GetScreenHeight());
+        drawBallLit(ballDrawPos, ballSpinRot, pres.scale);
+        if (pres.minor_pixels < GAELIC_BALL_LOCATOR_PX) {
+            DrawCircle3D(ballDrawPos, pres.locator_metres, (Vector3){0,1,0}, 90.0f, (Color){255,255,255,90});
+            DrawCircle3D(ballDrawPos, pres.locator_metres * 0.92f, (Vector3){0,1,0}, 90.0f, (Color){0,0,0,50});
+        }
+    }
     drawWeatherFX(cam, (float)GetTime());}
 
 /* ---- match events -> sound + commentary --------------------------------------- */
@@ -6025,7 +6196,7 @@ static void shotScriptLower(int frame, int *state, float *stateT, int *introDemo
     game.ball.in_flight = 0;
     game.players[0][9].x = game.ball.x - 0.5f; game.players[0][9].z = game.ball.z;
     simPrevGame.players[0][9].x = game.players[0][9].x; simPrevGame.players[0][9].z = game.players[0][9].z;
-    for (int team = 0; team < GAME_TEAM_COUNT; ++team)
+    for (int team = 0; team < GAME_MATCH_SIDE_COUNT; ++team)
         for (int slot = 0; slot < GAME_TEAM_SIZE; ++slot) {
             if (team == 0 && slot == 9) continue;
             simPrevGame.players[team][slot].x = game.players[team][slot].x;
@@ -7085,6 +7256,12 @@ static void shotScriptMotion(int frame, int *state, float *stateT, int *introDem
     else if (frame >= 500 && frame < 580) { pad.axis[0] = 0.55f; camHands = 1; }
     else if (frame >= 580 && frame < 660) { pad.axis[0] = 1.0f; pad.btn[GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = 1; camHands = 1; }
     if (frame == 480 || frame == 640) checkHold(frame == 480 ? "motion-stand" : "motion-sprint");
+    if (getenv("GF_GRIP_SHOT") && (frame == 480 || frame == 640 || frame == 860 || frame == 895)) {
+        char name[64];
+        snprintf(name, sizeof name, "gaelic_%s_%d.png", getenv("GF_GRIP_SHOT"), frame);
+        TakeScreenshot(name);
+    }
+    if (getenv("GF_GRIP_SHOT") && frame == 870) motionDone = 1;
     if (getenv("GF_GRIP_REVIEW") && frame == 580) {
         camGripReview = 1; gripReviewProbe = getenv("GF_GRIP_PROBE") != NULL;
         printf("MOTION grip-camera begin frame 580 probe %d\n", gripReviewProbe);
@@ -7354,6 +7531,22 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
         else if (strcmp(argv[i], "--no-trajectory-match") == 0) trajectoryMatch = 0;
+        else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "database")) matchMode = AM_MATCH_DATABASE;
+            else if (!strcmp(m, "learned")) matchMode = AM_MATCH_LEARNED;
+            else if (!strcmp(m, "hybrid")) matchMode = AM_MATCH_HYBRID;
+            else { fprintf(stderr, "--match-mode: unknown mode '%s' (database|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--match-model") == 0 && i + 1 < argc) matchModelPath = argv[++i];
+        else if (strcmp(argv[i], "--ai-mode") == 0 && i + 1 < argc) {
+            const char *m = argv[++i];
+            if (!strcmp(m, "rule")) aiMode = AI_ML_MODE_RULE;
+            else if (!strcmp(m, "learned")) aiMode = AI_ML_MODE_LEARNED;
+            else if (!strcmp(m, "hybrid")) aiMode = AI_ML_MODE_HYBRID;
+            else { fprintf(stderr, "--ai-mode: unknown mode '%s' (rule|learned|hybrid)\n", m); return 2; }
+        }
+        else if (strcmp(argv[i], "--ai-model") == 0 && i + 1 < argc) aiModelPath = argv[++i];
         else if (strcmp(argv[i], "--no-meshy") == 0) useMeshy = 0;
         else if (strcmp(argv[i], "--kick-release-assist") == 0) kickReleaseAssist = 1;
         else if (strcmp(argv[i], "--jog-arm-assist") == 0) jogArmAssist = 1;
@@ -8394,12 +8587,12 @@ int main(int argc, char **argv)
                     qsort(brHud, (size_t)brN, sizeof(float), brCmp);
                     qsort(brSwap, (size_t)brN, sizeof(float), brCmp);
                     printf("BENCH_REPORT_TABLE stage=p50/p95/max(ms) over %d frames\n", brN);
-                    printf("  frame  %.2f / %.2f / %.2f\n", brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brFrame[brN - 1]);
-                    printf("  update %.2f / %.2f / %.2f\n", brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f), brUpdate[brN - 1]);
-                    printf("  skin   %.2f / %.2f / %.2f\n", brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f), brSkin[brN - 1]);
-                    printf("  world  %.2f / %.2f / %.2f\n", brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f), brWorld[brN - 1]);
-                    printf("  hud    %.2f / %.2f / %.2f\n", brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f), brHud[brN - 1]);
-                    printf("  swap   %.2f / %.2f / %.2f\n", brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f), brSwap[brN - 1]);
+                    printf("  frame  %.2f / %.2f / %.2f\n", brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brPct(brFrame, brN, 1.0f));
+                    printf("  update %.2f / %.2f / %.2f\n", brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f), brPct(brUpdate, brN, 1.0f));
+                    printf("  skin   %.2f / %.2f / %.2f\n", brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f), brPct(brSkin, brN, 1.0f));
+                    printf("  world  %.2f / %.2f / %.2f\n", brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f), brPct(brWorld, brN, 1.0f));
+                    printf("  hud    %.2f / %.2f / %.2f\n", brPct(brHud, brN, 0.5f), brPct(brHud, brN, 0.95f), brPct(brHud, brN, 1.0f));
+                    printf("  swap   %.2f / %.2f / %.2f\n", brPct(brSwap, brN, 0.5f), brPct(brSwap, brN, 0.95f), brPct(brSwap, brN, 1.0f));
                     printf("BENCH_REPORT game=gaelic device=\"%s\" gl=\"%s\" raylib=%d.%d.%d res=%dx%d tier=%s quality=%s skin=%s gov=%s gov_step=%d frames=%d avg_fps=%.1f "
                            "frame_p50=%.2f frame_p95=%.2f frame_max=%.2f "
                            "update_p50=%.2f update_p95=%.2f skin_p50=%.2f skin_p95=%.2f "
@@ -8409,7 +8602,7 @@ int main(int argc, char **argv)
                            GetScreenWidth(), GetScreenHeight(),
                            gaa_render_tier_id(renderTier), QUALITY_NAMES[gfxQuality], gpuSkin ? "GPU" : "CPU",
                            fgov.enabled ? "on" : "off", fgov.step, brN, (double)brN / el,
-                           brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brFrame[brN - 1],
+                           brPct(brFrame, brN, 0.5f), brPct(brFrame, brN, 0.95f), brPct(brFrame, brN, 1.0f),
                            brPct(brUpdate, brN, 0.5f), brPct(brUpdate, brN, 0.95f),
                            brPct(brSkin, brN, 0.5f), brPct(brSkin, brN, 0.95f),
                            brPct(brWorld, brN, 0.5f), brPct(brWorld, brN, 0.95f),

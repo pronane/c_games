@@ -1,0 +1,1643 @@
+{
+  "sport": "gaelic",
+  "model": "shared/sports_core/models/tactical_outcome_v1.aai",
+  "model_sha256": "ce21ba2fc0883fe18c9b5e8e69e736af88078e2dc23450a30058f8a27bc334dd",
+  "seed_families": [
+    3822,
+    10007,
+    271828,
+    65537,
+    4201,
+    9001,
+    13337,
+    24601,
+    31415,
+    55555,
+    77777,
+    90210,
+    123457,
+    262147,
+    524287,
+    999983
+  ],
+  "matches_per_family": 24,
+  "ticks_per_match": 3600,
+  "families": [
+    {
+      "seed_base": 3822,
+      "modes": {
+        "rule": {
+          "poss": [
+            13526,
+            13275
+          ],
+          "goals": [
+            4,
+            0
+          ],
+          "points": [
+            16,
+            0
+          ],
+          "two_pointers": [
+            7,
+            0
+          ],
+          "tackles": [
+            10,
+            2
+          ],
+          "turnovers_won": [
+            2,
+            10
+          ]
+        },
+        "learned": {
+          "poss": [
+            17853,
+            14267
+          ],
+          "goals": [
+            18,
+            0
+          ],
+          "points": [
+            17,
+            2
+          ],
+          "two_pointers": [
+            4,
+            0
+          ],
+          "tackles": [
+            22,
+            11
+          ],
+          "turnovers_won": [
+            13,
+            20
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            13497,
+            16454
+          ],
+          "goals": [
+            1,
+            8
+          ],
+          "points": [
+            3,
+            7
+          ],
+          "two_pointers": [
+            0,
+            0
+          ],
+          "tackles": [
+            22,
+            31
+          ],
+          "turnovers_won": [
+            38,
+            15
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 42,
+        "learned": 81,
+        "hybrid": 37
+      },
+      "possession": {
+        "rule": 26801,
+        "learned": 32120,
+        "hybrid": 29951
+      }
+    },
+    {
+      "seed_base": 10007,
+      "modes": {
+        "rule": {
+          "poss": [
+            13679,
+            14856
+          ],
+          "goals": [
+            6,
+            0
+          ],
+          "points": [
+            11,
+            0
+          ],
+          "two_pointers": [
+            3,
+            0
+          ],
+          "tackles": [
+            11,
+            8
+          ],
+          "turnovers_won": [
+            2,
+            17
+          ]
+        },
+        "learned": {
+          "poss": [
+            17751,
+            15730
+          ],
+          "goals": [
+            15,
+            1
+          ],
+          "points": [
+            24,
+            1
+          ],
+          "two_pointers": [
+            3,
+            0
+          ],
+          "tackles": [
+            32,
+            19
+          ],
+          "turnovers_won": [
+            26,
+            25
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            12537,
+            16558
+          ],
+          "goals": [
+            1,
+            10
+          ],
+          "points": [
+            1,
+            7
+          ],
+          "two_pointers": [
+            0,
+            0
+          ],
+          "tackles": [
+            23,
+            33
+          ],
+          "turnovers_won": [
+            36,
+            20
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 35,
+        "learned": 79,
+        "hybrid": 41
+      },
+      "possession": {
+        "rule": 28535,
+        "learned": 33481,
+        "hybrid": 29095
+      }
+    },
+    {
+      "seed_base": 271828,
+      "modes": {
+        "rule": {
+          "poss": [
+            14310,
+            14999
+          ],
+          "goals": [
+            5,
+            0
+          ],
+          "points": [
+            22,
+            1
+          ],
+          "two_pointers": [
+            9,
+            0
+          ],
+          "tackles": [
+            14,
+            4
+          ],
+          "turnovers_won": [
+            3,
+            15
+          ]
+        },
+        "learned": {
+          "poss": [
+            17747,
+            14746
+          ],
+          "goals": [
+            15,
+            0
+          ],
+          "points": [
+            25,
+            0
+          ],
+          "two_pointers": [
+            6,
+            0
+          ],
+          "tackles": [
+            15,
+            20
+          ],
+          "turnovers_won": [
+            12,
+            23
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11902,
+            17231
+          ],
+          "goals": [
+            1,
+            9
+          ],
+          "points": [
+            1,
+            15
+          ],
+          "two_pointers": [
+            0,
+            2
+          ],
+          "tackles": [
+            22,
+            30
+          ],
+          "turnovers_won": [
+            36,
+            16
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 56,
+        "learned": 82,
+        "hybrid": 50
+      },
+      "possession": {
+        "rule": 29309,
+        "learned": 32493,
+        "hybrid": 29133
+      }
+    },
+    {
+      "seed_base": 65537,
+      "modes": {
+        "rule": {
+          "poss": [
+            14121,
+            14701
+          ],
+          "goals": [
+            6,
+            0
+          ],
+          "points": [
+            13,
+            0
+          ],
+          "two_pointers": [
+            6,
+            0
+          ],
+          "tackles": [
+            11,
+            9
+          ],
+          "turnovers_won": [
+            1,
+            19
+          ]
+        },
+        "learned": {
+          "poss": [
+            17749,
+            14774
+          ],
+          "goals": [
+            15,
+            0
+          ],
+          "points": [
+            30,
+            0
+          ],
+          "two_pointers": [
+            4,
+            0
+          ],
+          "tackles": [
+            27,
+            16
+          ],
+          "turnovers_won": [
+            18,
+            25
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            12300,
+            17414
+          ],
+          "goals": [
+            0,
+            7
+          ],
+          "points": [
+            4,
+            9
+          ],
+          "two_pointers": [
+            1,
+            1
+          ],
+          "tackles": [
+            27,
+            35
+          ],
+          "turnovers_won": [
+            37,
+            25
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 43,
+        "learned": 83,
+        "hybrid": 38
+      },
+      "possession": {
+        "rule": 28822,
+        "learned": 32523,
+        "hybrid": 29714
+      }
+    },
+    {
+      "seed_base": 4201,
+      "modes": {
+        "rule": {
+          "poss": [
+            14269,
+            14527
+          ],
+          "goals": [
+            6,
+            0
+          ],
+          "points": [
+            11,
+            0
+          ],
+          "two_pointers": [
+            4,
+            0
+          ],
+          "tackles": [
+            10,
+            5
+          ],
+          "turnovers_won": [
+            1,
+            15
+          ]
+        },
+        "learned": {
+          "poss": [
+            18238,
+            15577
+          ],
+          "goals": [
+            14,
+            2
+          ],
+          "points": [
+            22,
+            1
+          ],
+          "two_pointers": [
+            2,
+            0
+          ],
+          "tackles": [
+            34,
+            15
+          ],
+          "turnovers_won": [
+            27,
+            22
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11802,
+            17265
+          ],
+          "goals": [
+            0,
+            5
+          ],
+          "points": [
+            1,
+            5
+          ],
+          "two_pointers": [
+            0,
+            1
+          ],
+          "tackles": [
+            32,
+            35
+          ],
+          "turnovers_won": [
+            36,
+            31
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 37,
+        "learned": 75,
+        "hybrid": 23
+      },
+      "possession": {
+        "rule": 28796,
+        "learned": 33815,
+        "hybrid": 29067
+      }
+    },
+    {
+      "seed_base": 9001,
+      "modes": {
+        "rule": {
+          "poss": [
+            14542,
+            14540
+          ],
+          "goals": [
+            4,
+            0
+          ],
+          "points": [
+            11,
+            0
+          ],
+          "two_pointers": [
+            5,
+            0
+          ],
+          "tackles": [
+            12,
+            6
+          ],
+          "turnovers_won": [
+            1,
+            17
+          ]
+        },
+        "learned": {
+          "poss": [
+            16893,
+            16370
+          ],
+          "goals": [
+            15,
+            1
+          ],
+          "points": [
+            17,
+            1
+          ],
+          "two_pointers": [
+            0,
+            0
+          ],
+          "tackles": [
+            21,
+            22
+          ],
+          "turnovers_won": [
+            23,
+            21
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            12607,
+            17715
+          ],
+          "goals": [
+            0,
+            11
+          ],
+          "points": [
+            1,
+            9
+          ],
+          "two_pointers": [
+            0,
+            1
+          ],
+          "tackles": [
+            23,
+            30
+          ],
+          "turnovers_won": [
+            35,
+            18
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 33,
+        "learned": 66,
+        "hybrid": 45
+      },
+      "possession": {
+        "rule": 29082,
+        "learned": 33263,
+        "hybrid": 30322
+      }
+    },
+    {
+      "seed_base": 13337,
+      "modes": {
+        "rule": {
+          "poss": [
+            13607,
+            14683
+          ],
+          "goals": [
+            6,
+            0
+          ],
+          "points": [
+            23,
+            0
+          ],
+          "two_pointers": [
+            9,
+            0
+          ],
+          "tackles": [
+            12,
+            11
+          ],
+          "turnovers_won": [
+            3,
+            20
+          ]
+        },
+        "learned": {
+          "poss": [
+            17855,
+            14211
+          ],
+          "goals": [
+            17,
+            0
+          ],
+          "points": [
+            19,
+            0
+          ],
+          "two_pointers": [
+            3,
+            0
+          ],
+          "tackles": [
+            22,
+            17
+          ],
+          "turnovers_won": [
+            17,
+            22
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11793,
+            16530
+          ],
+          "goals": [
+            1,
+            3
+          ],
+          "points": [
+            2,
+            14
+          ],
+          "two_pointers": [
+            0,
+            2
+          ],
+          "tackles": [
+            21,
+            31
+          ],
+          "turnovers_won": [
+            35,
+            17
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 59,
+        "learned": 76,
+        "hybrid": 32
+      },
+      "possession": {
+        "rule": 28290,
+        "learned": 32066,
+        "hybrid": 28323
+      }
+    },
+    {
+      "seed_base": 24601,
+      "modes": {
+        "rule": {
+          "poss": [
+            13687,
+            14111
+          ],
+          "goals": [
+            6,
+            0
+          ],
+          "points": [
+            20,
+            0
+          ],
+          "two_pointers": [
+            8,
+            0
+          ],
+          "tackles": [
+            16,
+            6
+          ],
+          "turnovers_won": [
+            2,
+            20
+          ]
+        },
+        "learned": {
+          "poss": [
+            17286,
+            14945
+          ],
+          "goals": [
+            11,
+            1
+          ],
+          "points": [
+            26,
+            2
+          ],
+          "two_pointers": [
+            6,
+            0
+          ],
+          "tackles": [
+            22,
+            18
+          ],
+          "turnovers_won": [
+            17,
+            23
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11990,
+            16701
+          ],
+          "goals": [
+            0,
+            9
+          ],
+          "points": [
+            1,
+            12
+          ],
+          "two_pointers": [
+            0,
+            1
+          ],
+          "tackles": [
+            21,
+            29
+          ],
+          "turnovers_won": [
+            31,
+            19
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 54,
+        "learned": 76,
+        "hybrid": 42
+      },
+      "possession": {
+        "rule": 27798,
+        "learned": 32231,
+        "hybrid": 28691
+      }
+    },
+    {
+      "seed_base": 31415,
+      "modes": {
+        "rule": {
+          "poss": [
+            13347,
+            14190
+          ],
+          "goals": [
+            4,
+            0
+          ],
+          "points": [
+            16,
+            0
+          ],
+          "two_pointers": [
+            6,
+            0
+          ],
+          "tackles": [
+            17,
+            9
+          ],
+          "turnovers_won": [
+            5,
+            21
+          ]
+        },
+        "learned": {
+          "poss": [
+            17257,
+            15299
+          ],
+          "goals": [
+            10,
+            1
+          ],
+          "points": [
+            19,
+            1
+          ],
+          "two_pointers": [
+            4,
+            0
+          ],
+          "tackles": [
+            17,
+            17
+          ],
+          "turnovers_won": [
+            16,
+            18
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11232,
+            15933
+          ],
+          "goals": [
+            0,
+            7
+          ],
+          "points": [
+            1,
+            9
+          ],
+          "two_pointers": [
+            0,
+            2
+          ],
+          "tackles": [
+            30,
+            28
+          ],
+          "turnovers_won": [
+            39,
+            19
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 40,
+        "learned": 61,
+        "hybrid": 35
+      },
+      "possession": {
+        "rule": 27537,
+        "learned": 32556,
+        "hybrid": 27165
+      }
+    },
+    {
+      "seed_base": 55555,
+      "modes": {
+        "rule": {
+          "poss": [
+            14881,
+            14759
+          ],
+          "goals": [
+            5,
+            0
+          ],
+          "points": [
+            26,
+            0
+          ],
+          "two_pointers": [
+            11,
+            0
+          ],
+          "tackles": [
+            15,
+            2
+          ],
+          "turnovers_won": [
+            5,
+            12
+          ]
+        },
+        "learned": {
+          "poss": [
+            17528,
+            15190
+          ],
+          "goals": [
+            15,
+            0
+          ],
+          "points": [
+            15,
+            0
+          ],
+          "two_pointers": [
+            1,
+            0
+          ],
+          "tackles": [
+            26,
+            14
+          ],
+          "turnovers_won": [
+            15,
+            25
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11842,
+            17818
+          ],
+          "goals": [
+            0,
+            6
+          ],
+          "points": [
+            3,
+            8
+          ],
+          "two_pointers": [
+            0,
+            1
+          ],
+          "tackles": [
+            26,
+            31
+          ],
+          "turnovers_won": [
+            35,
+            22
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 63,
+        "learned": 62,
+        "hybrid": 31
+      },
+      "possession": {
+        "rule": 29640,
+        "learned": 32718,
+        "hybrid": 29660
+      }
+    },
+    {
+      "seed_base": 77777,
+      "modes": {
+        "rule": {
+          "poss": [
+            14343,
+            15327
+          ],
+          "goals": [
+            6,
+            0
+          ],
+          "points": [
+            16,
+            0
+          ],
+          "two_pointers": [
+            6,
+            0
+          ],
+          "tackles": [
+            7,
+            8
+          ],
+          "turnovers_won": [
+            1,
+            14
+          ]
+        },
+        "learned": {
+          "poss": [
+            17451,
+            15655
+          ],
+          "goals": [
+            11,
+            0
+          ],
+          "points": [
+            18,
+            0
+          ],
+          "two_pointers": [
+            2,
+            0
+          ],
+          "tackles": [
+            27,
+            15
+          ],
+          "turnovers_won": [
+            14,
+            28
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11896,
+            17394
+          ],
+          "goals": [
+            1,
+            3
+          ],
+          "points": [
+            5,
+            11
+          ],
+          "two_pointers": [
+            0,
+            0
+          ],
+          "tackles": [
+            32,
+            38
+          ],
+          "turnovers_won": [
+            47,
+            23
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 46,
+        "learned": 55,
+        "hybrid": 28
+      },
+      "possession": {
+        "rule": 29670,
+        "learned": 33106,
+        "hybrid": 29290
+      }
+    },
+    {
+      "seed_base": 90210,
+      "modes": {
+        "rule": {
+          "poss": [
+            13330,
+            15007
+          ],
+          "goals": [
+            6,
+            0
+          ],
+          "points": [
+            17,
+            0
+          ],
+          "two_pointers": [
+            7,
+            0
+          ],
+          "tackles": [
+            10,
+            5
+          ],
+          "turnovers_won": [
+            0,
+            15
+          ]
+        },
+        "learned": {
+          "poss": [
+            16472,
+            15118
+          ],
+          "goals": [
+            18,
+            0
+          ],
+          "points": [
+            10,
+            1
+          ],
+          "two_pointers": [
+            1,
+            0
+          ],
+          "tackles": [
+            24,
+            19
+          ],
+          "turnovers_won": [
+            28,
+            15
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            12524,
+            16878
+          ],
+          "goals": [
+            0,
+            7
+          ],
+          "points": [
+            6,
+            0
+          ],
+          "two_pointers": [
+            0,
+            0
+          ],
+          "tackles": [
+            20,
+            34
+          ],
+          "turnovers_won": [
+            33,
+            21
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 49,
+        "learned": 67,
+        "hybrid": 27
+      },
+      "possession": {
+        "rule": 28337,
+        "learned": 31590,
+        "hybrid": 29402
+      }
+    },
+    {
+      "seed_base": 123457,
+      "modes": {
+        "rule": {
+          "poss": [
+            13839,
+            14967
+          ],
+          "goals": [
+            8,
+            0
+          ],
+          "points": [
+            20,
+            0
+          ],
+          "two_pointers": [
+            8,
+            0
+          ],
+          "tackles": [
+            11,
+            3
+          ],
+          "turnovers_won": [
+            3,
+            11
+          ]
+        },
+        "learned": {
+          "poss": [
+            15938,
+            15339
+          ],
+          "goals": [
+            16,
+            0
+          ],
+          "points": [
+            23,
+            5
+          ],
+          "two_pointers": [
+            3,
+            2
+          ],
+          "tackles": [
+            27,
+            18
+          ],
+          "turnovers_won": [
+            24,
+            21
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            12009,
+            17426
+          ],
+          "goals": [
+            0,
+            3
+          ],
+          "points": [
+            3,
+            2
+          ],
+          "two_pointers": [
+            0,
+            0
+          ],
+          "tackles": [
+            28,
+            37
+          ],
+          "turnovers_won": [
+            40,
+            25
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 60,
+        "learned": 86,
+        "hybrid": 14
+      },
+      "possession": {
+        "rule": 28806,
+        "learned": 31277,
+        "hybrid": 29435
+      }
+    },
+    {
+      "seed_base": 262147,
+      "modes": {
+        "rule": {
+          "poss": [
+            14766,
+            14937
+          ],
+          "goals": [
+            3,
+            0
+          ],
+          "points": [
+            19,
+            0
+          ],
+          "two_pointers": [
+            7,
+            0
+          ],
+          "tackles": [
+            15,
+            7
+          ],
+          "turnovers_won": [
+            4,
+            18
+          ]
+        },
+        "learned": {
+          "poss": [
+            17049,
+            15480
+          ],
+          "goals": [
+            17,
+            0
+          ],
+          "points": [
+            15,
+            0
+          ],
+          "two_pointers": [
+            2,
+            0
+          ],
+          "tackles": [
+            26,
+            15
+          ],
+          "turnovers_won": [
+            20,
+            21
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11775,
+            17187
+          ],
+          "goals": [
+            0,
+            9
+          ],
+          "points": [
+            5,
+            12
+          ],
+          "two_pointers": [
+            1,
+            2
+          ],
+          "tackles": [
+            17,
+            33
+          ],
+          "turnovers_won": [
+            32,
+            18
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 42,
+        "learned": 70,
+        "hybrid": 50
+      },
+      "possession": {
+        "rule": 29703,
+        "learned": 32529,
+        "hybrid": 28962
+      }
+    },
+    {
+      "seed_base": 524287,
+      "modes": {
+        "rule": {
+          "poss": [
+            14490,
+            14491
+          ],
+          "goals": [
+            9,
+            0
+          ],
+          "points": [
+            8,
+            0
+          ],
+          "two_pointers": [
+            2,
+            0
+          ],
+          "tackles": [
+            8,
+            4
+          ],
+          "turnovers_won": [
+            1,
+            11
+          ]
+        },
+        "learned": {
+          "poss": [
+            17405,
+            14230
+          ],
+          "goals": [
+            14,
+            1
+          ],
+          "points": [
+            18,
+            3
+          ],
+          "two_pointers": [
+            2,
+            1
+          ],
+          "tackles": [
+            26,
+            7
+          ],
+          "turnovers_won": [
+            12,
+            21
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            12966,
+            17051
+          ],
+          "goals": [
+            1,
+            7
+          ],
+          "points": [
+            4,
+            8
+          ],
+          "two_pointers": [
+            1,
+            0
+          ],
+          "tackles": [
+            18,
+            40
+          ],
+          "turnovers_won": [
+            34,
+            24
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 39,
+        "learned": 72,
+        "hybrid": 38
+      },
+      "possession": {
+        "rule": 28981,
+        "learned": 31635,
+        "hybrid": 30017
+      }
+    },
+    {
+      "seed_base": 999983,
+      "modes": {
+        "rule": {
+          "poss": [
+            13802,
+            14629
+          ],
+          "goals": [
+            5,
+            0
+          ],
+          "points": [
+            18,
+            0
+          ],
+          "two_pointers": [
+            7,
+            0
+          ],
+          "tackles": [
+            8,
+            6
+          ],
+          "turnovers_won": [
+            2,
+            12
+          ]
+        },
+        "learned": {
+          "poss": [
+            15631,
+            15273
+          ],
+          "goals": [
+            13,
+            1
+          ],
+          "points": [
+            16,
+            1
+          ],
+          "two_pointers": [
+            1,
+            0
+          ],
+          "tackles": [
+            20,
+            15
+          ],
+          "turnovers_won": [
+            23,
+            12
+          ]
+        },
+        "hybrid": {
+          "poss": [
+            11926,
+            16850
+          ],
+          "goals": [
+            0,
+            10
+          ],
+          "points": [
+            2,
+            10
+          ],
+          "two_pointers": [
+            0,
+            1
+          ],
+          "tackles": [
+            20,
+            30
+          ],
+          "turnovers_won": [
+            31,
+            19
+          ]
+        }
+      },
+      "total_scoring": {
+        "rule": 47,
+        "learned": 61,
+        "hybrid": 44
+      },
+      "possession": {
+        "rule": 28431,
+        "learned": 30904,
+        "hybrid": 28776
+      }
+    }
+  ],
+  "total_scoring_by_family": {
+    "rule": [
+      42,
+      35,
+      56,
+      43,
+      37,
+      33,
+      59,
+      54,
+      40,
+      63,
+      46,
+      49,
+      60,
+      42,
+      39,
+      47
+    ],
+    "learned": [
+      81,
+      79,
+      82,
+      83,
+      75,
+      66,
+      76,
+      76,
+      61,
+      62,
+      55,
+      67,
+      86,
+      70,
+      72,
+      61
+    ],
+    "hybrid": [
+      37,
+      41,
+      50,
+      38,
+      23,
+      45,
+      32,
+      42,
+      35,
+      31,
+      28,
+      27,
+      14,
+      50,
+      38,
+      44
+    ]
+  },
+  "mean_total_scoring": {
+    "rule": 46.5625,
+    "learned": 72.0,
+    "hybrid": 35.9375
+  },
+  "possession_by_family": {
+    "rule": [
+      26801,
+      28535,
+      29309,
+      28822,
+      28796,
+      29082,
+      28290,
+      27798,
+      27537,
+      29640,
+      29670,
+      28337,
+      28806,
+      29703,
+      28981,
+      28431
+    ],
+    "learned": [
+      32120,
+      33481,
+      32493,
+      32523,
+      33815,
+      33263,
+      32066,
+      32231,
+      32556,
+      32718,
+      33106,
+      31590,
+      31277,
+      32529,
+      31635,
+      30904
+    ],
+    "hybrid": [
+      29951,
+      29095,
+      29133,
+      29714,
+      29067,
+      30322,
+      28323,
+      28691,
+      27165,
+      29660,
+      29290,
+      29402,
+      29435,
+      28962,
+      30017,
+      28776
+    ]
+  },
+  "mean_possession": {
+    "rule": 28658.625,
+    "learned": 32394.1875,
+    "hybrid": 29187.6875
+  },
+  "wins_vs_rule": {
+    "learned": 15,
+    "hybrid": 3
+  },
+  "determinism": "each family run twice internally; rows identical",
+  "notes": "measured numbers on sixteen seed families; not quality claims"
+}

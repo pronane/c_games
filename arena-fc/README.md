@@ -1,24 +1,14 @@
-# Arena FC — 3D football + in‑game rigged character studio
+# Arena FC — original 3D football game
 
-**Arena FC** is an original 3D football game written in **C# / Godot 4.7.2 (.NET 9)**.
-Every player is a procedurally generated, **skeleton‑rigged, skinned 3D mesh** (18 bones,
-four bone weights per vertex, nine PBR material surfaces). A **character editor inside the
-game** lets you change proportions, kit, face, attributes and individual bone poses of
-every squad member before taking that squad into a match, save/load them as JSON, or
-export them as a standard **`.glb`** file.
+Arena FC is an original football game built with C#/.NET 9 and Godot 4.7.2. The authoritative football simulation is engine-free C#; Godot supplies the desktop/mobile presentation layer. The project also generates a separate GDScript/WebGL Browser Edition because upstream Godot 4 does not export C# projects to the web.
 
-No FIFA, PES, eFootball or other copyrighted assets, branding, likenesses, kits, audio or
-proprietary code are used. All clubs, players, meshes, shaders and UI are original and
-generated at runtime.
+The current player pipeline is not exclusively procedural. The desktop rig can load the Sprite Forge sculpted player GLB and animation library, with a procedural CharacterRig fallback when the GLB is unavailable. The imported player uses an 18-bone skeleton. The checked-in soccer player manifest describes 698 animation entries and 13 identity variants; these are manifest entries, not 698 independently verified, production-ready motions. See the technical audit and clip-corpus issues for quality/provenance status.
 
-**v2 online (27 Oct 2026):** mid‑match **reconnect** with a 256‑bit secure resume
-token, **host migration** that keeps the match running (optional live simulation
-handoff with `--peer-host`), and **rollback prediction** so your own player
-responds on the next frame instead of after a round trip. Five stable broadcast
-camera views, distinct ball / ball-owner / controlled-player markers, pad-selectable
-menus, short/long passing, close-control dribbling, shoulder-charge tackling and a
-clearly faster sprint are also in. See `ONLINE.md` §7 for the protocol, tests and
-honest limits; `GAMEPLAY_CAMERA_FIX_REPORT.md` covers the 06.11.2026 gameplay fixes.
+Arena FC includes a deterministic fixed-step match engine, 5/7/11-a-side rules and AI, ball actions and physics, an Arena Motion Engine (AME), optional learned locomotion, a character editor, procedural stadium presentation and private-room online multiplayer. Implemented code is not automatically equivalent to a finished or release-ready feature: see the acceptance gates and current limitations below.
+
+**Product reference:** the latest recorded owner decision (5 December 2026, [issue #741](https://github.com/pronane/c_games/issues/741)) makes eFootball 27 the primary look-and-feel/gameplay reference and FC 25 the secondary reference. Arena FC remains independently authored; no proprietary code, assets, branding, kits, audio or likenesses are to be copied.
+
+See [ONLINE.md](ONLINE.md) for private-room multiplayer and its security limits, [TEST_REPORT.md](TEST_REPORT.md) for historical verification evidence, and [TECHNICAL_AUDIT_2026-12-15.md](TECHNICAL_AUDIT_2026-12-15.md) for the current source-based gap assessment and automated implementation gates.
 
 ---
 
@@ -55,7 +45,9 @@ Shortcuts: `run.sh` / `run.bat`, `selftest.sh` / `selftest.bat`, `build.sh` / `b
 
 ---
 
-## 2. Tested platform matrix (measured, not claimed)
+## 2. Platform matrix (historical verification evidence)
+
+The table below records the last documented export/host execution, not a claim that every target was rebuilt and re-tested at the current main SHA. Re-run the clean-checkout workflow and record the exact commit SHA before treating a platform as currently verified.
 
 Tested on **Debian 13 x86_64, Godot 4.7.2.stable (commit `ed1daf0bf`), .NET SDK 9.0.320**,
 with software OpenGL (Mesa llvmpipe) for the visual checks.
@@ -95,41 +87,29 @@ hand‑maintained twice) from the main project by `Tools/build.py`.
 
 ---
 
-## 4. Realistic limits of gameplay / graphics parity
+## 4. Current implementation and honest limits
 
-I did not reproduce "all the gameplay of FIFA or PES". No small project can: those are
-multi‑hundred‑person products with licensed teams, motion‑capture libraries and bespoke
-rendering. Here is what Arena FC actually has, and what it does not.
+The source has advanced beyond the original procedural-character prototype. This is a source inventory, not a claim that every feature has passed end-to-end acceptance.
 
-**Implemented (all original code):**
-* 5/7/11‑a‑side matches, four difficulty levels, formations, two halves with switched
-  ends, kickoffs, goal kicks, throw‑ins, corners, free kicks, penalties, offside, fouls,
-  cards, stamina, possession/shot/foul/corner stats and a live commentary feed.
-* Possession and dribbling; ground/lofted/through passes; charged shots with goal
-  height/posts/crossbar, goalkeeper saves and dives; tackles; AI teammates and opponents;
-  switchable controlled player; three cameras (broadcast / player / tactical).
-* Ball physics with gravity, bounce, friction, Magnus‑style curl and spin visualisation.
-* Procedural stadium: marked pitch (shader), goals and netting (shader), stepped stands,
-  a 2,400‑instance animated crowd, floodlights, ad boards, sky, sun, fog, glow, filmic
-  tonemapping. Procedural ball shader.
-* Skeletal animation driven entirely from C# (run cycle, kick, tackle, dive, celebrate),
-  plus editor bone‑pose overrides.
-* Full keyboard, gamepad and touch input producing the same commands.
-* Deterministic fixed‑step simulation (seedable) — used by the replay/determinism tests.
+**Authoritative football simulation —** Scripts/Core/Match.cs and related core files contain deterministic fixed-step match state, 5/7/11-a-side setup, teams/formations, possession, first touch, dribbling/shielding, ground and lofted passing, through balls/crosses, shooting, tackles/duels, goalkeeper actions, fouls/cards/offside/restarts, stamina, commentary and match events. Player action intent and contact timing are represented in simulation state. The core is intended to remain independent of Godot; animation must never become authoritative for ball/player outcomes.
 
-**Not implemented / lower fidelity than FIFA/PES:**
-* No licensed clubs/players/stadiums/commentary/audio/music, no photoreal textures,
-  no motion capture, no advanced IK, no facial animation, no cloth/hair simulation.
-  Characters are stylised low‑poly procedural figures — clearly not AAA graphics.
-* No career mode, transfers, online multiplayer, VAR, skill moves, tactical depth,
-  replay editor, or thousands of animation clips.
-* Sound is procedural only (`Scripts/Core/Audio/ProceduralAudio.gd`: kicks, tackles, whistle, goal, crowd). There are no recorded samples, music or commentary.
-* Web edition is a deliberately reduced 5‑a‑side game (see §3).
-* iOS requires a Mac; Android/macOS packages are unsigned.
+**Arena Motion Engine —** Scripts/Core/Animation/MotionEngine.cs provides deterministic clip selection, trajectory/ball-approach conditioning, phase selection, crossfades, gait dwell/query cadence, contact metrics and footstep/foot-plant state. The Godot rig adds imported animation playback, IK/foot locking, inertial transitions and presentation effects. The implementation is real, but issues #340–#347 and #384–#386 remain the quality/coverage/performance workstream.
 
-The graphics are original, shader‑driven and resolution independent, but "graphics that
-approach FIFA/PES" is **not** achieved — that would require a large art team and licensed
-assets. This is an honest, working, extensible 3D football game, not a commercial clone.
+**Learned Motion Matching —** Scripts/Core/Animation/LearnedMotion.cs implements plain-C# inference for decompressor, stepper and projector networks. Scripts/Godot/SoccerClipRig.cs can load Data/models/lmm_v2.bin and use the learned model for locomotion while retaining authored action clips and a database fallback. The v2 report records 22,659 frames from 508 clips and a 2.66 MB model. This is an implemented optional path, not evidence that it beats conventional database matching in gameplay: the report still shows high absolute foot-slide values and a much higher jump rate than the database baseline. See #385 and the technical audit.
+
+**Player assets —** Data/soccer_player_manifest.json declares an 18-bone rig, 13 identity variants and 698 animation entries. SoccerClipRig loads the sculpted Sprite Forge GLB/clip library when available and falls back to the procedural rig. The manifest count must not be confused with unique, provenance-complete, quality-approved clips; #340 and #384 govern that distinction. Face, kit fit, deformation, LOD and render quality remain active work.
+
+**Presentation and platform split —** the Godot client builds stadium, pitch, crowd, lighting, cameras, HUD, controls and match rendering. The Web edition is a separate, reduced GDScript 5-a-side experience sharing rig data; it is not the full C# 11v11 game. Platform export success is not the same as signed, device-tested release readiness.
+
+**Online play —** ONLINE.md documents local two-player and private-room authoritative WebSocket multiplayer, reconnect, host migration and rollback/prediction. The documented server still lacks built-in authentication, rate limiting and production security hardening. Do not expose it as a public ranked service until #377 passes.
+
+**Known gaps that materially affect the target:**
+- Motion quality is not yet proven at match scale: stance-foot slide, pose pops, gait stability, ball-contact timing and 22-player CPU budgets need reproducible gates.
+- AI has formation/role and run foundations, but coordinated attack/defence/transition quality remains incomplete. #517 documents excessive offside outcomes from AI crossing; #520 records an unresolved possession-change recording-gate failure.
+- Visual parity is materially behind the current eFootball 27 reference. Issue #741 records the 5 December baseline: smooth-edge score 0.43 vs 0.81, grass brightness 94 vs 109, player height 4.7% vs approximately 8–10%, and player-face/skin response gaps.
+- Career/product modes, content database, editor/community sharing, online security, save migration, accessibility, signed builds and platform certification are not established as release-ready merely because related classes or menu routes exist.
+
+The target is a credible, original football game inspired by the feel and product depth of eFootball/FC, not a claim of parity today. Progress is measured by repeatable automated scenario results and shipped player-visible behaviour, not file/class/menu counts.
 
 ---
 
@@ -179,86 +159,38 @@ Animation preview: idle / run / kick / celebrate / keeper dive. User files live 
 
 ## 7. Architecture
 
-```
-Scripts/Core/      pure C#, zero Godot references — testable outside the engine
-  MathX.cs          deterministic math, xorshift RNG, colours
-  CharacterSpec.cs  editable character (JSON + clamping + bone pose overrides)
-  RigDefinition.cs  RigBuilder → 18 bones, mesh, 4 weights/vertex, 9 surfaces
-  Teams.cs          fictional clubs, formations, roster generation
-  Match.cs          fixed-step deterministic match engine + rules + AI + events
-Scripts/Godot/     Godot glue
-  RigFactory.cs     Skeleton3D + Skin + skinned ArrayMesh + PBR materials
-  World3D.cs        stadium, goals, nets, crowd, ball, cameras, skeletal animation
-  MatchView.cs      simulation → 3D transforms/HUD each physics tick
-  CharacterEditor.cs, Hud.cs, Controls.cs, Ui.cs, GameApp.cs, GlbExporter.cs
-  SelfTest.cs       in-engine integration tests
-Web/               GDScript Browser Edition (same Data/rig_default.json)
-Tests/             standalone `dotnet test`-style console runner (47 assertions)
-Tools/build.py     cross-platform export/bootstrap tool
-```
+- Scripts/Core: engine-free authoritative simulation, shared logic, AME and learned-motion inference.
+- Scripts/Godot: Godot presentation and integration; SoccerClipRig loads the Sprite Forge GLB/clip library and optional LMM path; RigFactory retains the procedural rig fallback; World3D/MatchView render the match; GameApp and SelfTest provide the application shell and integration tests.
+- Data: player manifest, models, motion clips and rig data.
+- Web: separate GDScript Browser Edition.
+- Tests: standalone .NET tests.
+- Tools: build, asset validation, corpus, recording and CI tools.
+- Server: authoritative private-room multiplayer server.
 
-`RigFactory` seeds each bone's `pose_position` from its rest translation — required by
-Godot 4.7, where animated global poses are independent of `bone_rest`. Without that, a
-skinned mesh collapses to the origin; the self test asserts the bind matrices are the
-exact inverse of the bone global rest.
+The architectural boundary is deliberate: MatchCore owns authoritative player/ball state; AME and the Godot rig are presentation-only. Any change to animation, rigging, LMM or rendering must prove that authoritative deterministic state hashes are unchanged when the presentation feature is enabled or disabled.
 
----
+## 8. Testing and evidence
 
-## 8. Testing (see `TEST_REPORT.md`)
+Run the repository's current build/test orchestrator from this directory:
 
 ```bash
-python3 selftest.sh                 # 88 core + 47 in-engine assertions
-# or manually:
-dotnet run --project Tests/CoreTests.csproj -c Release
-godot --headless --path . -- --selftest
-godot --headless --path . --quit-after 300 -- --match       # 5 s of live match loop
+python3 Tools/build.py --check
+python3 Tools/build.py --platforms linux
+python3 Tools/build.py --run
+python3 Tools/build.py --serve
 ```
 
-The exported Linux binary was also executed with `-- --selftest` and rendered a
-frame under Xvfb. `screenshots/` contains real renders. `media/` contains **seven real
-gameplay videos** (match, character editor, menu/settings, six-camera & zoom showcase,
-an online Play With Friends match, the WebGL browser edition, and the v2 reconnect/
-rollback online match) plus 32 screenshots and a self-contained
-`media/gallery.html`. They were captured from the running exported build with
-`Tools/record_media.py` (deterministic `--fixed-fps` viewport frame dumps + injected
-keyboard/mouse input) and indexed with `Tools/make_gallery.py`; see `media/README.md`
-for the exact commands. Start at `media/gallery.html`.
+The exact test inventory and dated execution logs are in TEST_REPORT.md. Its historical test counts and platform matrix must not be represented as a current-main pass without a fresh run at the exact commit SHA. A CI job that is skipped, missing or run against another SHA is not a passing gate.
 
-### Play with friends (online / LAN / local 2P)
+The required next quality layer is automated scenario evidence: deterministic 11v11 fixtures; match telemetry; AME foot-slide/contact/pop/query-cost metrics; replay/state-hash equivalence; AI shape/offside/turnover metrics; deterministic rendered captures and image measurements; online latency/loss/reconnect tests; and per-platform frame-time/memory budgets. Thresholds, commands, artifacts and failure rules are specified in TECHNICAL_AUDIT_2026-12-15.md, tracked by #378, and implemented through the deterministic scenario-runner issue #924.
 
-**PLAY WITH FRIENDS** in the main menu gives three modes: **Local 2 Player**
-(two humans, one machine, no server), **CREATE MATCH** and **JOIN WITH CODE**
-(1–4 humans over a room-code WebSocket server). One friend runs
-`./run-server.sh` (or `run-server.bat` / Docker); everyone enters
-`ws://HOST-IP:7777`, shares the 6-letter room code, and the host presses START.
-The server is authoritative — it owns the seed, ball, score and rules — and
-clients send only input. The GDScript WebGL build joins the same rooms, so a
-phone browser can play against a desktop C# client. Full setup, architecture,
-protocol, verification commands and honest limits: **`ONLINE.md`**.
+### Play with friends
 
-The server source is `Server/` (no NuGet dependencies), the shared wire
-protocol + full-state codec + rollback predictor + Godot-free client are
-`Scripts/Core/Net/`, and the desktop **PLAY WITH FRIENDS** lobby lives in
-`Scripts/Godot/GameApp.cs` (driving `Scripts/Godot/MatchView.cs`).
-`Tools/net_smoketest.py`,
-`Tools/net_v2_smoketest.py`, `Tools/net_reconnect_e2e.py` and
-`Tools/net_hostmigration_e2e.py` are dependency-free end-to-end tests. `media/videos/06_friends.mp4`, `07_online_v2.mp4` and
-screenshots `27`–`32` are real captures of online play.
+PLAY WITH FRIENDS supports local two-player and private-room WebSocket multiplayer. The server is authoritative for match state. The documented service is not production-secure: authentication, rate limiting, abuse controls and operational hardening remain open. See ONLINE.md and #377 before exposing it beyond trusted/private use.
 
-**v2 adds** secure mid-match reconnect (same slot/team/player, no restart),
-host migration that keeps the match alive, and rollback prediction. Start the
-server with `--peer-host` to also hand the running simulation to the new host
-when the old one drops. `ONLINE.md` §7 has the full protocol and test results.
+### Cameras and presentation
 
-### Cameras and the selection ring
-
-`C` cycles six views — Broadcast, Telephoto, Player cam, Tactical, Behind goal and
-Orbit — or press `1`–`6` to jump straight to one. Zoom with the mouse wheel,
-trackpad pinch, `+`/`-`, gamepad right stick, the on-screen `+`/`−` buttons, or
-the buttons in the pause menu. Right-drag steers the Orbit camera. The controlled
-player has a pulsing ring and a floating arrow that stay readable at every zoom
-level. Default view and zoom are configurable under **Match Settings**. See
-`ROADMAP.md` for why the first videos showed tiny players and what else is planned.
+The game includes multiple camera views, zoom, player-selection markers, stadium and HUD presentation. Their existence does not establish the current eFootball 27 visual target; image quality, player scale, face/kit fit and material response are measured by #734–#739 and #741.
 
 ---
 

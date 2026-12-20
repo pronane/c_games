@@ -20,7 +20,7 @@ PAIR = re.compile(r"\{\s*(-?[0-9.]+)f,\s*(-?[0-9.]+)f\s*\}")
 
 
 def load_paths():
-    text = HEADER.read_text()
+    text = HEADER.read_text(encoding="utf-8")
     body = text.split("GAELIC_ACTION_PATHS[] = {", 1)[1].split("\n};", 1)[0]
     rows = {}
     for name, count, u_start, u_contact, pairs in ROW.findall(body):
@@ -55,7 +55,7 @@ def interp(offs, u):
 class ActionPathTable(unittest.TestCase):
     def setUp(self):
         self.paths = load_paths()
-        self.clips = CLIPS.read_text()
+        self.clips = CLIPS.read_text(encoding="utf-8")
 
     def test_header_is_generated_for_every_mapped_clip(self):
         self.assertEqual(len(self.paths), 9)
