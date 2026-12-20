@@ -5208,7 +5208,8 @@ static void drawWorld(float dt)
         const AnimState *s = &as[9];
         int drawn = poseDrawnThisFrame(s) && boneHandL >= 0 && boneHandR >= 0;
         float yaw = poseYaw(s, p);
-        float ap[3] = { p->x, 0.0f, p->z };
+        Vector3 actorWorld = W(p->x, 0.0f, p->z);
+        float ap[3] = { actorWorld.x, actorWorld.y, actorWorld.z };
         float pp[3] = { ballDrawPos.x, ballDrawPos.y, ballDrawPos.z };
         char jbuf[320] = "{}";
         if (drawn) {
@@ -6876,10 +6877,17 @@ static void shotScriptCarryReview(int frame, int *state, int *introDemo)
         {
             const char *tracePath = getenv("GF_CAPTURE_TRACE");
             if (tracePath && *tracePath) {
-                am_sync_trace_open(&captureTrace, tracePath, "gaelic_football",
-                                   bounceReview ? "moving_bounce" : "carry_handpass",
-                                   useMeshy ? "default" : "fallback", 30, 30,
-                                   "{\"max_tick_gap\": 1, \"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true}");
+                if (am_sync_trace_open(&captureTrace, tracePath, "gaelic_football",
+                                       bounceReview ? "moving_bounce" : "carry_handpass",
+                                       useMeshy ? "default" : "fallback", 30, 30,
+                                       "{\"max_tick_gap\": 1, \"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true}") == 0)
+                    am_sync_trace_set_coordinate_spaces(&captureTrace,
+                        "{\"actor_pos\":\"render_world\",\"prop_pos\":\"render_world\","
+                        "\"joints\":\"render_world\",\"units\":\"m\","
+                        "\"origin\":\"pitch_center\",\"up_axis\":\"y\","
+                        "\"actor_pos_role\":\"simulation_root_transformed\","
+                        "\"prop_pos_role\":\"rendered_prop\","
+                        "\"joints_role\":\"rendered_bone_proxy\"}");
             }
         }
         if (bounceReview) printf("BOUNCE_REVIEW begin clip=%d duration=%.6f\n",

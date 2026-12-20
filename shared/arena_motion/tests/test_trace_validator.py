@@ -39,6 +39,12 @@ def _make_valid_trace(mode: str = "default") -> dict:
         "mode": mode,
         "sim_hz": 30,
         "render_hz": 30,
+        "coordinate_spaces": {
+            "actor_pos": "test_world", "prop_pos": "test_world", "joints": "test_world",
+            "units": "m", "origin": "test_origin", "up_axis": "y",
+            "actor_pos_role": "rendered_root", "prop_pos_role": "rendered_prop",
+            "joints_role": "rendered_joints",
+        },
         "expectations": {
             "max_tick_gap": 1,
             "max_time_skew_s": 0.0025,
@@ -172,6 +178,64 @@ def test_separate_default_and_fallback_reports() -> None:
         assert json.loads(r_fb.read_text())["mode"] == "fallback"
 
 
+def test_coordinate_spaces_gate_geometric_acceptance() -> None:
+    declared = _make_valid_trace()
+    report = TV.validate_trace(declared)
+    assert report["valid"] is True, report["errors"]
+    geometry = report["metrics"]["geometry"]
+    assert geometry["coordinate_status"] == "declared_shared_frame"
+    assert geometry["contact_geometry_eligible"] is True
+    assert geometry["contact_geometry_ineligible_reasons"] == []
+    assert geometry["roles"]["actor_pos_role"] == "rendered_root"
+    assert geometry["joint_sample_counts"] == {"right_wrist": 10}
+
+    mixed = _make_valid_trace()
+    mixed["coordinate_spaces"]["prop_pos_role"] = "mixed_carried_presentation_and_loose_simulation"
+    report = TV.validate_trace(mixed)
+    assert report["valid"] is True, report["errors"]  # raw diagnostic arithmetic remains readable
+    geometry = report["metrics"]["geometry"]
+    assert geometry["contact_geometry_eligible"] is False
+    assert any("prop_pos_role" in reason for reason in geometry["contact_geometry_ineligible_reasons"])
+
+    legacy = _make_valid_trace()
+    del legacy["coordinate_spaces"]
+    report = TV.validate_trace(legacy)
+    assert report["valid"] is True  # legacy structural/contact diagnosis remains readable
+    assert report["metrics"]["geometry"]["coordinate_status"] == "undeclared"
+    assert report["metrics"]["geometry"]["contact_geometry_eligible"] is False
+    assert any("geometric acceptance" in warning for warning in report["warnings"])
+
+    for field, value in (("prop_pos", "another_world"), ("units", "cm"), ("up_axis", "z"),
+                         ("actor_pos_role", ""), ("actor_pos_role", "unreviewed_role")):
+        mismatched = _make_valid_trace()
+        mismatched["coordinate_spaces"][field] = value
+        report = TV.validate_trace(mismatched)
+        assert report["valid"] is False
+        assert report["metrics"]["geometry"]["contact_geometry_eligible"] is False
+
+    for field in ("actor_pos_role", "prop_pos_role", "joints_role"):
+        incomplete = _make_valid_trace()
+        del incomplete["coordinate_spaces"][field]
+        report = TV.validate_trace(incomplete)
+        assert report["valid"] is False, field
+        assert report["metrics"]["geometry"]["contact_geometry_eligible"] is False
+
+    root_only = _make_valid_trace()
+    root_only["expectations"]["contact_windows"] = []
+    for sample in root_only["render_samples"]:
+        sample["joints"] = {}
+    report = TV.validate_trace(root_only)
+    assert report["valid"] is True
+    assert report["metrics"]["geometry"]["contact_geometry_eligible"] is False
+
+    for bad in ([0.0, 1.0], [0.0, True, 2.0], [0.0, 1.0, "2"]):
+        malformed = _make_valid_trace()
+        malformed["render_samples"][0]["joints"]["right_wrist"] = bad
+        report = TV.validate_trace(malformed)
+        assert report["valid"] is False
+        assert any("invalid joint" in error for error in report["errors"])
+
+
 def test_nonfinite_values_fail_closed() -> None:
     for value in (float('nan'), float('inf'), float('-inf')):
         for stream in ('client_events', 'render_samples'):
@@ -203,4 +267,5 @@ if __name__ == "__main__":
     test_alignment_dropped_and_duplicate_samples()
     test_contact_timing_and_client_expectations()
     test_separate_default_and_fallback_reports()
+    test_coordinate_spaces_gate_geometric_acceptance()
     print("Shared trace_validator tests passed.")

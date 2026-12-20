@@ -3,12 +3,18 @@ on:
   pull_request:
     paths:
       - 'tools/gaelic_ai_trace.c'
+      - 'tools/gaelic_ai_trace_kernel_test.c'
+      - 'tools/test_gaelic_ai_trace.py'
       - 'tools/compare_gaelic_ai_traces.py'
       - 'tools/test_compare_gaelic_ai_traces.py'
       - 'Gaelic_Football_3d/src/game.c'
       - 'Gaelic_Football_3d/src/game.h'
       - 'shared/gaa/gaa_match_settings.h'
       - 'shared/sports_core/contest_impulse.h'
+      - 'Gaelic_Football_3d/Makefile'
+      - 'shared/gaa/gaa_kernel.c'
+      - 'shared/gaa/gaa_kernel.h'
+      - 'shared/sports_core/portable_math.h'
       - '.github/workflows/gaelic-ai-runner-diagnostic.yml'
   workflow_dispatch:
 permissions:
@@ -35,16 +41,22 @@ jobs:
             cat "$RUNNER_TEMP/match.log"
             exit 1
           fi
+      - name: Run tracer production-kernel regression
+        run: python3 tools/test_gaelic_ai_trace.py
       - name: Generate observational trace
         run: |
-          cc -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src \
+          # A command-line SIM_CFLAGS=... replaces the Makefile default. Capture
+          # and reuse that default so every variant has identical FP semantics.
+          read -r -a sim_cflags <<< "$(make -s -C Gaelic_Football_3d --eval='arena-print-sim-cflags: ; @echo $(SIM_CFLAGS)' arena-print-sim-cflags)"
+          echo "::notice title=Diagnostic simulation flags::${sim_cflags[*]}"
+          cc "${sim_cflags[@]}" -Werror -IGaelic_Football_3d/src \
             -Ishared/gaa -Ishared/sports_core -Ishared/arena_motion -Ishared/netplay/c \
             tools/gaelic_ai_trace.c Gaelic_Football_3d/build/libgaelic_sim.a -lm -o "$RUNNER_TEMP/gaelic-ai-trace"
           (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-trace" "$RUNNER_TEMP/snapshots.csv" > "$RUNNER_TEMP/trace.csv")
           # Build an isolated observational callback into the sim; normal builds
           # never define it. Fail rather than accept a probe that changes traces.
-          make -C Gaelic_Football_3d -B SIM_CFLAGS='-std=c99 -O2 -Wall -Wextra -DGA_AI_CHASER_PROBE' sim-lib
-          cc -std=c99 -O2 -Wall -Wextra -Werror -DGA_AI_CHASER_PROBE -IGaelic_Football_3d/src \
+          make -C Gaelic_Football_3d -B SIM_CFLAGS="${sim_cflags[*]} -DGA_AI_CHASER_PROBE" sim-lib
+          cc "${sim_cflags[@]}" -Werror -DGA_AI_CHASER_PROBE -IGaelic_Football_3d/src \
             -Ishared/gaa -Ishared/sports_core -Ishared/arena_motion -Ishared/netplay/c \
             tools/gaelic_ai_trace.c Gaelic_Football_3d/build/libgaelic_sim.a -lm -o "$RUNNER_TEMP/gaelic-ai-chaser-trace"
           (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-chaser-trace" "$RUNNER_TEMP/probe-snapshots.csv" "$RUNNER_TEMP/chasers.csv" "$RUNNER_TEMP/history.csv" "$RUNNER_TEMP/clearance.csv" "$RUNNER_TEMP/state.csv" > "$RUNNER_TEMP/probe-trace.csv")
@@ -52,8 +64,8 @@ jobs:
           cmp "$RUNNER_TEMP/snapshots.csv" "$RUNNER_TEMP/probe-snapshots.csv"
           # Separate experiment build: the candidate is only compiled into this
           # trace and never replaces the normal or observer-only simulation.
-          make -C Gaelic_Football_3d -B SIM_CFLAGS='-std=c99 -O2 -Wall -Wextra -DGA_AI_CLEARANCE_VECTOR_CANDIDATE' sim-lib
-          cc -std=c99 -O2 -Wall -Wextra -Werror -IGaelic_Football_3d/src \
+          make -C Gaelic_Football_3d -B SIM_CFLAGS="${sim_cflags[*]} -DGA_AI_CLEARANCE_VECTOR_CANDIDATE" sim-lib
+          cc "${sim_cflags[@]}" -Werror -IGaelic_Football_3d/src \
             -Ishared/gaa -Ishared/sports_core -Ishared/arena_motion -Ishared/netplay/c \
             tools/gaelic_ai_trace.c Gaelic_Football_3d/build/libgaelic_sim.a -lm -o "$RUNNER_TEMP/gaelic-ai-clearance-vector-candidate"
           (cd Gaelic_Football_3d && "$RUNNER_TEMP/gaelic-ai-clearance-vector-candidate" "$RUNNER_TEMP/vector-snapshots.csv" > "$RUNNER_TEMP/vector-trace.csv")

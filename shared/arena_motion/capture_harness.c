@@ -256,6 +256,18 @@ int am_sync_trace_open(AMSyncTraceWriter *w,
     return 0;
 }
 
+int am_sync_trace_set_coordinate_spaces(AMSyncTraceWriter *w,
+                                        const char *coordinate_spaces_json)
+{
+    if (!w || !w->active || !coordinate_spaces_json || !*coordinate_spaces_json)
+        return -1;
+    if (strlen(coordinate_spaces_json) >= sizeof w->coordinate_spaces_json)
+        return -1;
+    snprintf(w->coordinate_spaces_json, sizeof w->coordinate_spaces_json, "%s",
+             coordinate_spaces_json);
+    return 0;
+}
+
 int am_sync_trace_add_event(AMSyncTraceWriter *w,
                             int sim_tick,
                             double sim_time,
@@ -334,11 +346,13 @@ int am_sync_trace_close(AMSyncTraceWriter *w)
             "  \"mode\": \"%s\",\n"
             "  \"sim_hz\": %d,\n"
             "  \"render_hz\": %d,\n"
+            "  \"coordinate_spaces\": %s,\n"
             "  \"expectations\": %s,\n"
             "  \"client_events\": [\n",
             AM_SYNC_TRACE_SCHEMA_VERSION,
             w->client, w->scenario, w->mode,
             w->sim_hz, w->render_hz,
+            w->coordinate_spaces_json[0] ? w->coordinate_spaces_json : "null",
             w->expectations_json);
     for (i = 0; i < w->events.count; i++) {
         fprintf(fp, "%s%s\n", w->events.items[i], (i + 1 < w->events.count) ? "," : "");

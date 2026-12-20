@@ -97,6 +97,7 @@ typedef struct {
     int sim_hz;
     int render_hz;
     char expectations_json[2048];
+    char coordinate_spaces_json[512]; /* explicit shared frame and position-role metadata */
     AMJsonLines events;
     AMJsonLines samples;
     int next_event_id;
@@ -112,6 +113,12 @@ int am_sync_trace_open(AMSyncTraceWriter *w,
                        int sim_hz,
                        int render_hz,
                        const char *expectations_json);
+
+/* Declare the shared coordinate frame, units, and position roles for actor_pos,
+ * prop_pos and joints. Legacy writers may leave this unset; validators then
+ * withhold geometric/contact eligibility rather than guessing position semantics. */
+int am_sync_trace_set_coordinate_spaces(AMSyncTraceWriter *w,
+                                        const char *coordinate_spaces_json);
 
 int am_sync_trace_add_event(AMSyncTraceWriter *w,
                             int sim_tick,

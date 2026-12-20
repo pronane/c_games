@@ -20,6 +20,7 @@ import { RulesEngine } from '../rules/engine';
 import { launchHandball, launchKick, stepBall, predictDrop } from './ball';
 import { AiContext, AiIntent, Difficulty, aiIntentFor, emptyIntent } from './ai';
 import { mulberry32 } from '../rules/engine';
+import type { TacticalDecisionObserver, TacticalPhysicsObserver } from '../rules/types';
 
 export interface HumanIntent {
   moveX: number;
@@ -90,6 +91,9 @@ export class MatchSim {
   /** Player who last disposed of the ball; can't regather it briefly (smother/protection). */
   private kickGraceId = -1;
   private kickGraceT = 0;
+  /** Optional #1007 observation hooks. Decision logic never reads these. */
+  decisionObserver?: TacticalDecisionObserver;
+  physicsObserver?: TacticalPhysicsObserver;
   /** Attract/demo mode — both sides play themselves (menu backdrop). */
   attract = false;
   /** Gaelic-style assisted targets for the human carrier — -1 when none. */
@@ -105,6 +109,9 @@ export class MatchSim {
 
   constructor(settings: MatchSettings, difficulty: Difficulty = 'afl', humanTeam: TeamId = 0) {
     this.engine = new RulesEngine(settings);
+    this.engine.physicsObserver = (playerId, owner, reason) => {
+      this.physicsObserver?.(playerId, owner, reason);
+    };
     this.difficulty = difficulty;
     this.humanTeam = humanTeam;
     this.rng = mulberry32(settings.seed ^ 0x5f5f);
@@ -277,6 +284,15 @@ export class MatchSim {
     }
 
     if (s.phase === 'matchEnd') {
+      // Observation-only: make the authoritative early-return hold visible to
+      // the all-tick ownership audit instead of fabricating it in the exporter.
+      for (const p of s.players) {
+        if (p.onBench) continue;
+        this.decisionObserver?.(p.id, { ...emptyIntent() }, {
+          intent: 'match_end_hold', reason: 'authoritative matchEnd early return',
+          owner: 'restart', targetStatus: 'not_applicable', assignmentStatus: 'not_applicable',
+        });
+      }
       this.eventsOut = this.engine.drainEvents();
       return this.eventsOut;
     }
@@ -296,6 +312,7 @@ export class MatchSim {
       liveTime: this.liveTime,
       rng: this.rng,
       jobs: this.teamPlan.update(s, dt, this.difficulty),
+      decisionObserver: this.decisionObserver,
     };
 
     // assisted pass options for the human carrier (drives the rings)
@@ -321,6 +338,18 @@ export class MatchSim {
         const assisted = { ...human };
         this.applyMagnetism(p, assisted, b);
         intent = humanToIntents(assisted, this.kickCharge);
+        const moving = mag2(assisted) > 0.0001;
+        const assistedTarget = human.handball ? this.handTargetId : human.kickReleased ? this.kickTargetId : -1;
+        const hasAim = moving || intent.wantKick || intent.wantHandball;
+        this.decisionObserver?.(p.id, { ...intent }, {
+          intent: human.handball ? 'human_handball' : human.kickReleased ? 'human_kick'
+            : human.tackle ? 'human_tackle' : moving ? 'human_control' : 'human_hold',
+          reason: 'authoritative human input after pickup magnetism and pass assistance',
+          owner: 'human', targetStatus: hasAim ? 'direction_only' : 'not_applicable',
+          aim: hasAim ? { x: intent.aimX, z: intent.aimZ } : undefined,
+          targetPlayerId: assistedTarget >= 0 ? assistedTarget : undefined,
+          assignmentStatus: assistedTarget >= 0 ? 'observed' : 'not_applicable',
+        });
       } else if (p.disposalWindup) {
         intent = {
           moveX: p.disposalWindup.aimX * 0.25,
@@ -334,6 +363,13 @@ export class MatchSim {
           aimZ: p.disposalWindup.aimZ,
           power: p.disposalWindup.power,
         };
+        this.decisionObserver?.(p.id, { ...intent }, {
+          intent: 'disposal_windup',
+          reason: `${p.disposalWindup.kind} wind-up owns movement; release direction retained, receiver assignment unavailable`,
+          owner: 'carrier', targetStatus: 'direction_only',
+          aim: { x: p.disposalWindup.aimX, z: p.disposalWindup.aimZ },
+          assignmentStatus: 'unavailable',
+        });
       } else {
         intent = aiIntentFor(p, ctx);
       }
@@ -458,6 +494,7 @@ export class MatchSim {
       p.z = spot.z;
       p.vx *= 0.4;
       p.vz *= 0.4;
+      this.physicsObserver?.(p.id, 'boundary_clamp', 'authoritative oval-boundary position clamp');
     }
 
     const speed = Math.hypot(p.vx, p.vz);
@@ -488,6 +525,8 @@ export class MatchSim {
           a.z -= nz * push;
           c.x += nx * push;
           c.z += nz * push;
+          this.physicsObserver?.(a.id, 'contact', 'authoritative player-separation correction');
+          this.physicsObserver?.(c.id, 'contact', 'authoritative player-separation correction');
         }
       }
     }

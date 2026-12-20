@@ -16,7 +16,7 @@ SIM_HDRS := src/game.h src/shared_adapter.h src/motion_bridge.h src/motion_meta.
 SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_bridge.o build/sim/motion_meta.o build/sim/ai_bridge.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_kernel.o build/sim/gaa_season.o build/sim/gaa_match_settings.o build/sim/motion_sidecar.o build/sim/pad_common.o build/sim/frame_governor.o build/sim/arena_motion.o build/sim/learned_match.o build/sim/ai_intent.o build/sim/ai_intent_ml.o build/sim/ai_acceptance.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/broadcast_director.o build/sim/replay_presentation.o build/sim/lower_third.o build/sim/set_piece.o build/sim/period_break.o
 NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
 # game.c includes ai_bridge.h, which in turn exposes shared tactical types.
-SIM_HDRS += src/ai_bridge.h ../shared/sports_core/ai_acceptance.h
+SIM_HDRS += src/ai_bridge.h ../shared/sports_core/ai_acceptance.h ../shared/sports_core/tactical_telemetry.h
 
 ifneq ($(RAYLIB_DIR),)
 CFLAGS += -I$(RAYLIB_DIR)/include -I$(RAYLIB_DIR)

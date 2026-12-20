@@ -1,0 +1,579 @@
+{
+  "schema": "arena-tactical-thresholds-v1",
+  "version": "2026-12-18.6",
+  "calibration": "existing-scenario-gates-plus-provisional-families",
+  "calibration_review": {
+    "status": "pending_human",
+    "approved": false,
+    "required_for": [
+      "cluster",
+      "support",
+      "marking",
+      "defensive_coverage",
+      "transition_recovery",
+      "hurling shape",
+      "contest/disposal interpretation"
+    ],
+    "positive_negative_fixtures": "shared/gameplay_acceptance/tests/fixtures/",
+    "note": "Synthetic fixtures test analyzer arithmetic only; they are not human gameplay calibration or authenticity approval."
+  },
+  "description": "Versioned tactical screening thresholds. Hard gates apply only to named calibrated scenario presets. Provisional, skipped and unmeasurable evidence never counts as acceptance. Recovery uses defender goal-side geometry, not whole-team formation width.",
+  "max_failure_examples": 50,
+  "sports": {
+    "gaelic": {
+      "expected_active_players": 30,
+      "expected_roster_players": 30,
+      "expected_per_team": 15,
+      "require_full_active": false,
+      "pitch": {
+        "length_m": 140.0,
+        "width_m": 85.0,
+        "half_x_m": 70.0,
+        "defend_goal_x_m": [
+          0.0,
+          140.0
+        ]
+      },
+      "spacing": {
+        "gate": false,
+        "basis": "provisional until reviewed for this exact scenario/configuration",
+        "radius_m": 5.0,
+        "outer_radius_m": 10.0,
+        "swarm_player_count": 6,
+        "max_mean_within": 4.0,
+        "max_within": 7,
+        "min_mean_nearest_m": 4.5,
+        "min_longitudinal_spread_m": 60.0,
+        "min_lateral_spread_m": 35.0,
+        "excluded_phases": [
+          "restart"
+        ],
+        "included_phases": [],
+        "comparisons": {
+          "mean_within": "lt",
+          "max_within": "le",
+          "mean_nearest": "gt",
+          "longitudinal_spread": "gt",
+          "lateral_spread": "gt"
+        }
+      },
+      "cluster": {
+        "gate": false,
+        "basis": "provisional outer-radius and sampled swarm-duration screen; positive/negative continuous-footage review pending",
+        "max_mean_within_outer": 6.0,
+        "max_swarm_seconds": 0.5,
+        "comparisons": {
+          "mean_outer": "le",
+          "swarm_duration": "lt"
+        }
+      },
+      "support": {
+        "gate": false,
+        "basis": "provisional geometry screen; reviewed positive/negative lane footage and destination calibration pending",
+        "excluded_phases": [
+          "restart",
+          "throw_in"
+        ],
+        "min_range_m": 4.5,
+        "max_range_m": 42.0,
+        "min_lane_clearance_m": 2.0,
+        "min_receiver_space_m": 3.0,
+        "min_mean_useful_options": 1.0,
+        "max_no_option_ratio": 0.5,
+        "min_declared_target_useful_ratio": 0.5,
+        "support_intents": [
+          "support_close",
+          "support_deep",
+          "short",
+          "outlet",
+          "lead",
+          "kickout_receiver",
+          "kickout-arc-clear"
+        ]
+      },
+      "marking": {
+        "gate": false,
+        "basis": "provisional authoritative-target screen; executed goal-side position is reported separately and requires review",
+        "intents": [
+          "mark_goalside",
+          "mark"
+        ],
+        "tolerance_m": 2.0,
+        "min_target_goal_side_ratio": 0.95
+      },
+      "defensive_coverage": {
+        "gate": false,
+        "basis": "provisional executed goal-side/defensive-cover screen; human calibration pending",
+        "min_current_goal_side_ratio": 0.8,
+        "max_mean_goal_side_shortfall_m": 2.0
+      },
+      "transition_recovery": {
+        "gate": false,
+        "basis": "provisional sampled defender goal-side recovery plus explicit restart-shape coverage; durations are not continuous proof",
+        "recovery_window_seconds": 2.0,
+        "restart_phases": [
+          "restart",
+          "throw_in"
+        ],
+        "live_phases": [
+          "live",
+          "loose"
+        ],
+        "goal_side_tolerance_m": 2.0,
+        "min_recovery_goal_side_ratio": 0.8,
+        "max_mean_goal_side_shortfall_m": 12.0
+      },
+      "participation": {
+        "basis": "descriptive sampled authoritative contest/disposal decision census; wind-ups and event text are separate; no artificial quotas or authenticity claim",
+        "contest_intents": [
+          "contest_loose",
+          "press_carrier",
+          "contest",
+          "chase",
+          "tackle",
+          "hook",
+          "block",
+          "smother",
+          "spoil",
+          "ruck_contest"
+        ],
+        "disposal_intents": [
+          "handpass",
+          "kickpass",
+          "shoot",
+          "kickout",
+          "puckout",
+          "restart_disposal",
+          "human_handpass",
+          "human_kick"
+        ],
+        "disposal_windup_intents": [],
+        "receiver_disposal_intents": [
+          "handpass",
+          "kickpass",
+          "kickout",
+          "puckout",
+          "restart_disposal",
+          "human_handpass",
+          "human_kick"
+        ]
+      },
+      "shape": {
+        "gate": true,
+        "basis": "GAA three-in-each-half structure used by the existing Gaelic simulation",
+        "type": "half_occupancy",
+        "excluded_phases": [
+          "restart",
+          "throw_in"
+        ],
+        "min_players_per_half": 3,
+        "tolerance_m": 2.0,
+        "max_violation_ratio": 0.05
+      },
+      "scenario_overrides": {
+        "open-play": {
+          "spacing": {
+            "gate": true,
+            "basis": "existing Gaelic #693/core-test spacing assertions; preset reproduces the calibrated input, shape and sampling configuration",
+            "min_sample_count_exclusive": 30
+          },
+          "require_verified_provenance": true,
+          "required_header": {
+            "ticks": 1350,
+            "tick_hz": 30,
+            "sample_hz": 2.0
+          },
+          "required_configuration": {
+            "cpu_vs_cpu": true,
+            "zero_input_human": false,
+            "scripted_human": false,
+            "tactical_ai": true,
+            "ai_support": true,
+            "canonical_action_timing": true,
+            "sample_every_ticks": 15,
+            "scenario_preset": "open-play",
+            "input_script": "cpu-v1",
+            "home_shape": "BALANCED",
+            "away_shape": "BALANCED"
+          }
+        },
+        "core-spacing": {
+          "spacing": {
+            "gate": true,
+            "basis": "existing Gaelic #693/core-test spacing assertions; preset reproduces the calibrated input, shape and sampling configuration",
+            "min_sample_count_exclusive": 30
+          },
+          "require_verified_provenance": true,
+          "required_header": {
+            "ticks": 1350,
+            "tick_hz": 30,
+            "sample_hz": 2.0
+          },
+          "required_configuration": {
+            "cpu_vs_cpu": false,
+            "zero_input_human": true,
+            "scripted_human": false,
+            "tactical_ai": true,
+            "ai_support": true,
+            "canonical_action_timing": true,
+            "sample_every_ticks": 15,
+            "scenario_preset": "core-spacing",
+            "input_script": "zero-v1"
+          }
+        }
+      }
+    },
+    "hurling": {
+      "expected_active_players": 30,
+      "expected_roster_players": 30,
+      "expected_per_team": 15,
+      "require_full_active": false,
+      "pitch": {
+        "length_m": 140.0,
+        "width_m": 85.0,
+        "half_x_m": 70.0,
+        "defend_goal_x_m": [
+          0.0,
+          140.0
+        ]
+      },
+      "spacing": {
+        "gate": false,
+        "basis": "provisional until reviewed for this exact scenario/configuration",
+        "radius_m": 5.0,
+        "outer_radius_m": 10.0,
+        "swarm_player_count": 6,
+        "max_mean_within": 4.5,
+        "max_within": 7,
+        "min_mean_nearest_m": 4.0,
+        "min_longitudinal_spread_m": 55.0,
+        "min_lateral_spread_m": 35.0,
+        "excluded_phases": [
+          "restart"
+        ],
+        "included_phases": [],
+        "comparisons": {
+          "mean_within": "le",
+          "max_within": "le",
+          "mean_nearest": "ge",
+          "longitudinal_spread": "ge",
+          "lateral_spread": "ge"
+        }
+      },
+      "cluster": {
+        "gate": false,
+        "basis": "provisional outer-radius and sampled swarm-duration screen; positive/negative continuous-footage review pending",
+        "max_mean_within_outer": 6.5,
+        "max_swarm_seconds": 0.5,
+        "comparisons": {
+          "mean_outer": "le",
+          "swarm_duration": "le"
+        }
+      },
+      "support": {
+        "gate": false,
+        "basis": "provisional geometry screen; reviewed positive/negative lane footage and destination calibration pending",
+        "excluded_phases": [
+          "restart",
+          "throw_in"
+        ],
+        "min_range_m": 5.0,
+        "max_range_m": 46.0,
+        "min_lane_clearance_m": 2.0,
+        "min_receiver_space_m": 3.0,
+        "min_mean_useful_options": 0.8,
+        "max_no_option_ratio": 0.6,
+        "min_declared_target_useful_ratio": 0.45,
+        "support_intents": [
+          "support_close",
+          "support_deep",
+          "short",
+          "outlet",
+          "lead",
+          "kickout_receiver",
+          "puckout_receiver"
+        ]
+      },
+      "marking": {
+        "gate": false,
+        "basis": "provisional authoritative-target screen; executed goal-side position is reported separately and requires review",
+        "intents": [
+          "mark_goalside",
+          "mark"
+        ],
+        "tolerance_m": 2.0,
+        "min_target_goal_side_ratio": 0.95
+      },
+      "defensive_coverage": {
+        "gate": false,
+        "basis": "provisional executed goal-side/defensive-cover screen; human calibration pending",
+        "min_current_goal_side_ratio": 0.8,
+        "max_mean_goal_side_shortfall_m": 2.0
+      },
+      "transition_recovery": {
+        "gate": false,
+        "basis": "provisional sampled defender goal-side recovery plus explicit restart-shape coverage; durations are not continuous proof",
+        "recovery_window_seconds": 2.0,
+        "restart_phases": [
+          "restart",
+          "throw_in"
+        ],
+        "live_phases": [
+          "live",
+          "loose"
+        ],
+        "goal_side_tolerance_m": 2.0,
+        "min_recovery_goal_side_ratio": 0.8,
+        "max_mean_goal_side_shortfall_m": 12.0
+      },
+      "participation": {
+        "basis": "descriptive sampled authoritative contest/disposal decision census; wind-ups and event text are separate; no artificial quotas or authenticity claim",
+        "contest_intents": [
+          "contest_loose",
+          "press_carrier",
+          "contest",
+          "chase",
+          "tackle",
+          "hook",
+          "block",
+          "smother",
+          "spoil",
+          "ruck_contest"
+        ],
+        "disposal_intents": [
+          "handpass",
+          "kickpass",
+          "shoot",
+          "kickout",
+          "puckout",
+          "restart_disposal",
+          "human_handpass",
+          "human_kick"
+        ],
+        "disposal_windup_intents": [],
+        "receiver_disposal_intents": [
+          "handpass",
+          "kickpass",
+          "kickout",
+          "puckout",
+          "restart_disposal",
+          "human_handpass",
+          "human_kick"
+        ]
+      },
+      "shape": {
+        "gate": false,
+        "basis": "Hurling-specific sweeper/line targets; existing core assertion is regression evidence, not full quality calibration",
+        "type": "hurling_formation",
+        "applicable_scenarios": [
+          "sweeper-press"
+        ],
+        "min_target_role_ratio": 0.95,
+        "tolerance_m": 2.0,
+        "sweeper_player_number": 6,
+        "sweeper_min_goal_distance_m": 24.0,
+        "sweeper_max_goal_distance_m": 32.0,
+        "inside_forward_player_numbers": [
+          13,
+          15
+        ],
+        "inside_forward_goal_distance_m": 21.0
+      },
+      "scenario_overrides": {}
+    },
+    "aussie": {
+      "expected_active_players": 36,
+      "expected_roster_players": 46,
+      "expected_per_team": 18,
+      "require_full_active": true,
+      "pitch": {
+        "length_m": 138.0,
+        "width_m": 146.0,
+        "half_x_m": 0.0,
+        "defend_goal_x_m": [
+          -69.0,
+          69.0
+        ],
+        "attack_goal_x_m": [
+          69.0,
+          -69.0
+        ],
+        "arc_radius_m": 50.0
+      },
+      "spacing": {
+        "gate": false,
+        "basis": "provisional until reviewed for this exact scenario/configuration",
+        "radius_m": 5.0,
+        "outer_radius_m": 10.0,
+        "swarm_player_count": 7,
+        "max_mean_within": 3.0,
+        "max_within": 6,
+        "min_mean_nearest_m": 4.8,
+        "min_longitudinal_spread_m": 80.0,
+        "min_lateral_spread_m": 40.0,
+        "excluded_phases": [],
+        "included_phases": [
+          "live"
+        ],
+        "comparisons": {
+          "mean_within": "lt",
+          "max_within": "le",
+          "mean_nearest": "gt",
+          "longitudinal_spread": "gt",
+          "lateral_spread": "gt"
+        }
+      },
+      "cluster": {
+        "gate": false,
+        "basis": "provisional outer-radius and sampled swarm-duration screen; positive/negative continuous-footage review pending",
+        "max_mean_within_outer": 5.0,
+        "max_swarm_seconds": 0.5,
+        "comparisons": {
+          "mean_outer": "le",
+          "swarm_duration": "lt"
+        }
+      },
+      "support": {
+        "gate": false,
+        "basis": "provisional geometry screen; reviewed positive/negative lane footage and destination calibration pending",
+        "excluded_phases": [
+          "preMatch",
+          "centreBallUp",
+          "ballUp",
+          "throwIn",
+          "freeKick",
+          "kickIn",
+          "scoreCelebration",
+          "quarterBreak",
+          "quarterEnd",
+          "matchEnd"
+        ],
+        "min_range_m": 8.0,
+        "max_range_m": 64.0,
+        "min_lane_clearance_m": 2.5,
+        "min_receiver_space_m": 4.0,
+        "min_mean_useful_options": 1.0,
+        "max_no_option_ratio": 0.55,
+        "min_declared_target_useful_ratio": 0.45,
+        "support_intents": [
+          "short",
+          "outlet",
+          "lead",
+          "support_close",
+          "support_deep"
+        ]
+      },
+      "marking": {
+        "gate": false,
+        "basis": "provisional authoritative-target screen; executed goal-side position is reported separately and requires review",
+        "intents": [
+          "mark"
+        ],
+        "tolerance_m": 2.5,
+        "min_target_goal_side_ratio": 0.95
+      },
+      "defensive_coverage": {
+        "gate": false,
+        "basis": "provisional executed goal-side/defensive-cover screen; human calibration pending",
+        "min_current_goal_side_ratio": 0.8,
+        "max_mean_goal_side_shortfall_m": 2.5
+      },
+      "transition_recovery": {
+        "gate": false,
+        "basis": "provisional sampled defender goal-side recovery plus explicit restart-shape coverage; durations are not continuous proof",
+        "recovery_window_seconds": 3.0,
+        "restart_phases": [
+          "centreBallUp",
+          "ballUp",
+          "throwIn",
+          "freeKick",
+          "kickIn",
+          "scoreCelebration",
+          "quarterBreak",
+          "quarterEnd"
+        ],
+        "live_phases": [
+          "live"
+        ],
+        "goal_side_tolerance_m": 2.5,
+        "min_recovery_goal_side_ratio": 0.8,
+        "max_mean_goal_side_shortfall_m": 16.0
+      },
+      "participation": {
+        "basis": "descriptive sampled authoritative contest/disposal decision census; wind-ups and event text are separate; no artificial quotas or authenticity claim",
+        "contest_intents": [
+          "contest_loose",
+          "press_carrier",
+          "contest",
+          "chase",
+          "tackle",
+          "hook",
+          "block",
+          "smother",
+          "spoil",
+          "ruck_contest"
+        ],
+        "disposal_intents": [
+          "kick",
+          "handball",
+          "shot",
+          "kick_in",
+          "free_kick",
+          "human_kick",
+          "human_handball"
+        ],
+        "disposal_windup_intents": [
+          "disposal_windup"
+        ],
+        "receiver_disposal_intents": [
+          "kick",
+          "handball",
+          "kick_in",
+          "free_kick",
+          "human_kick",
+          "human_handball"
+        ]
+      },
+      "shape": {
+        "gate": true,
+        "basis": "AFL 6-6-6 restart occupancy asserted by teamSpacing.spec.ts",
+        "type": "six_six_six_restart",
+        "phase": "centreBallUp",
+        "tolerance_m": 2.0,
+        "max_violation_ratio": 0.0,
+        "applicable_scenarios": [
+          "open-play",
+          "human-open-play",
+          "short-match",
+          "centre-ball-up"
+        ]
+      },
+      "scenario_overrides": {
+        "open-play": {
+          "spacing": {
+            "gate": true,
+            "basis": "aussies_rules_3d/tests/teamSpacing.spec.ts live-only 60 Hz CPU spacing assertions",
+            "min_sample_count_exclusive": 40
+          },
+          "require_verified_provenance": true,
+          "required_header": {
+            "ticks": 3600,
+            "tick_hz": 60,
+            "sample_hz": 2.0
+          },
+          "required_configuration": {
+            "cpu_vs_cpu": true,
+            "attract": true,
+            "difficulty": "afl",
+            "sample_every_ticks": 30,
+            "scenario_preset": "open-play",
+            "input_script": "teamSpacing-v1-alternating-empty-captureIntent",
+            "match_settings.quarterSeconds": 180,
+            "match_settings.quarters": 4,
+            "match_settings.difficulty": "afl"
+          }
+        }
+      }
+    }
+  }
+}
