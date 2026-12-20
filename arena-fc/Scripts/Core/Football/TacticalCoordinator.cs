@@ -230,7 +230,7 @@ public sealed class TacticalCoordinator
         // Preserve team width and avoid collapsing shape - each man keeps his lane
         // (a touch wider than the ball's pull) so the block does not stack in the
         // carrier's corridor (#745: at most three within 10 m).
-        t.Z = Math.Clamp(p.Pos.Z * 0.88f + ballRef.Z * 0.12f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
+        t.Z = Math.Clamp(p.Pos.Z * 0.95f + ballRef.Z * 0.05f, -Mx.HalfWidth + 2f, Mx.HalfWidth - 2f);
         t.X += -attackSign * (transition ? 1.0f : 0f);
         // #745 done-when (<= 3 within 10 m of the ball): the block holds a standoff
         // from the ball whenever there is room for it - the presser and the cover are
@@ -240,7 +240,7 @@ public sealed class TacticalCoordinator
         {
             var away = t - ballRef; away.Y = 0;
             float d = away.Length();
-            if (d < 13f && d > 0.05f) t = ballRef + away * (13f / d);
+            if (d < 12f && d > 0.05f) t = ballRef + away * (12f / d);
         }
         return ClampPitch(t);
     }
