@@ -287,6 +287,12 @@ else if (mode == "gameplay")
             ["passes"] = s.Passes[0] + s.Passes[1],
             ["tackles"] = kinds.GetValueOrDefault(EventKind.Tackle),
             ["fouls"] = s.Fouls[0] + s.Fouls[1],
+            // #924: challenges made and how each was judged (the tackle count alone can't tell too few
+            // challenges from challenges that miss)
+            ["challenges"] = e.DuelCounts[0],
+            ["challenges_won"] = e.DuelCounts[1] + e.DuelCounts[2],
+            ["challenges_fouled"] = e.DuelCounts[3],
+            ["challenges_missed"] = e.DuelCounts[4] + e.DuelCounts[5], ["challenges_whiffed"] = e.DuelCounts[5],
             ["cards"] = s.YellowCards[0] + s.YellowCards[1] + s.RedCards[0] + s.RedCards[1],
             ["corners"] = s.Corners[0] + s.Corners[1],
             ["offsides"] = kinds.GetValueOrDefault(EventKind.Offside),

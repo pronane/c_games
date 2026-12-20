@@ -307,6 +307,9 @@ public static class Clubs
             string last = LastNames[rng.RangeInt(0, LastNames.Length - 1)];
             var p = new CharacterSpec
             {
+                // generated players get an id from the roster's seed, not a random GUID (#924: a substitute's random
+                // id made two runs of the same seeded match differ, and a remote peer's bench never matched)
+                Id = $"c{clubIndex}s{seed:x}n{i}",
                 Name = first + " " + last,
                 DisplayName = last.ToUpperInvariant(),
                 Number = i == 0 ? 1 : rng.RangeInt(2, 39),
