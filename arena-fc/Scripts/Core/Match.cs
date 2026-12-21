@@ -2178,7 +2178,7 @@ public sealed partial class MatchEngine
                     if (tacAssign != null)
                     {
                         if (tacAssign.Role == "cover")
-                            p.Target = Mx.Lerp(p.Target, tacAssign.MovementTarget, 0.18f);
+                            p.Target = Mx.Lerp(p.Target, tacAssign.MovementTarget, 0.26f);
                         else if (tacAssign.Role == "recover" && tacAssign.Intent.StartsWith("transition", StringComparison.Ordinal))
                             p.Target = Mx.Lerp(p.Target, tacAssign.MovementTarget, 0.12f);
                     }
@@ -4063,7 +4063,7 @@ public sealed partial class MatchEngine
             // #924: the touch comes when it was due (TouchIn told the view), not when a change of stride since
             // moves the roll; a ball that has dropped well behind his foot is still played at once
             bool due = b.TouchDue >= 0f ? t >= b.TouchDue : lead <= touchAt && gNow <= 0f && t > .12f;
-            if (due || lead < .2f)
+            if (due || lead < .08f)
             {
                 // Touch: lengths shrink under pressure; a knock-on needs space ahead.
                 float nearestOpp = 99f;
