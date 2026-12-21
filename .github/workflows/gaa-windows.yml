@@ -318,7 +318,7 @@ jobs:
       - name: Linux raylib 6.2 hash parity and bench smoke
         run: |
           set -e
-          R="$RUNNER_TEMP/raylib6"
+          R="$RUNNER_TEMP/raylib6/src"
           for G in Gaelic_Football_3d Hurling_3d; do
             if [ "$G" = Gaelic_Football_3d ]; then E=gaelic_football; B="--bench 5 --bench-nodraw --bench-skip 3"; else E=hurling_3d; B="--bench 5 --bench-skip 3"; fi
             make -B -C "$G" CC=gcc RAYLIB_DIR="$R" > "$G/linux-build-6.log" 2>&1 || { cat "$G/linux-build-6.log"; exit 1; }
