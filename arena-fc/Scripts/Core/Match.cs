@@ -2178,7 +2178,7 @@ public sealed partial class MatchEngine
                     if (tacAssign != null)
                     {
                         if (tacAssign.Role == "cover")
-                            p.Target = Mx.Lerp(p.Target, tacAssign.MovementTarget, 0.26f);
+                            p.Target = Mx.Lerp(p.Target, tacAssign.MovementTarget, 0.18f);
                         else if (tacAssign.Role == "recover" && tacAssign.Intent.StartsWith("transition", StringComparison.Ordinal))
                             p.Target = Mx.Lerp(p.Target, tacAssign.MovementTarget, 0.12f);
                     }
