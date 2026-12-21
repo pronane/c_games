@@ -2073,7 +2073,7 @@ public sealed partial class MatchEngine
                         }
                         else
                         {
-                            float lane = p.Index == chaser2 ? (nearBox ? -3f : -5.5f) : (nearBox ? -5f : -9f);
+                            float lane = p.Index == chaser2 ? (nearBox ? -3f : -5.5f) : (nearBox ? -5f : -11f);
                             float sz = nearBox ? 3f : 5f;
                             Vector3 side = new Vector3(0, 0, p.Index == chaser2 ? sz : -sz);
                             p.Target = carrier.Pos + goalDir * lane + side;
