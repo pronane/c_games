@@ -95,9 +95,8 @@ int main(void)
     size_t n;
 
     am_capture_config_init(&cfg, "test_client", "smoke_bounce", "default", 30, 20);
-    /* Relative path: MinGW fopen does not see the MSYS /tmp mount. */
-    cfg.artifact_dir = "build/am_c_harness_test";
-    cfg.trace_path = "build/am_c_harness_test/trace.json";
+    cfg.artifact_dir = "/tmp/am_c_harness_test";
+    cfg.trace_path = "/tmp/am_c_harness_test/trace.json";
 
     memset(&hooks, 0, sizeof hooks);
     hooks.init_scenario = dummy_init;
@@ -114,7 +113,7 @@ int main(void)
     assert(stats.client_events_logged == 1);
     assert(stats.acceptance_passed == 1);
 
-    mf = fopen("build/am_c_harness_test/capture_manifest.json", "rb");
+    mf = fopen("/tmp/am_c_harness_test/capture_manifest.json", "rb");
     assert(mf != NULL);
     n = fread(buf, 1, sizeof buf - 1, mf);
     fclose(mf);

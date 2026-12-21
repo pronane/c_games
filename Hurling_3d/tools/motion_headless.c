@@ -6,15 +6,12 @@
 
 #include <errno.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #ifdef _WIN32
 #include <direct.h>
-#include <process.h>
-#define hm_mkdir(path) _mkdir(path)
-#define hm_getpid() _getpid()
+#define HM_MKDIR(p) _mkdir(p) /* #827 portable mkdir (POSIX 2-arg form is not on Windows) */
 #else
-#include <unistd.h>
-#define hm_mkdir(path) mkdir((path), 0700)
-#define hm_getpid() getpid()
+#define HM_MKDIR(p) mkdir(p, 0700)
 #endif
 
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -192,9 +189,8 @@ static int validate_sidecar_fallbacks(const char *model_path)
     int ok = 0;
 
     if (stem_n + sizeof(".motion.json") > sizeof source_json) return 0;
-    /* Relative directory: MinGW cannot create files under the MSYS /tmp mount (#827 cwd-relative). */
-    snprintf(case_dir, sizeof case_dir, "hurling_motion_%ld", (long)hm_getpid());
-    if (hm_mkdir(case_dir) != 0 && errno != EEXIST) return 0;
+    snprintf(case_dir, sizeof case_dir, "hurling_motion_%ld", (long)getpid()); /* #827 cwd-relative (was /tmp) */
+    if (HM_MKDIR(case_dir) != 0 && errno != EEXIST) return 0;
     snprintf(SIDECAR_CASE_MODEL, sizeof SIDECAR_CASE_MODEL, "%s/%s", case_dir, base_name);
     if (strlen(SIDECAR_CASE_MODEL) + sizeof(".motion.json") > sizeof SIDECAR_CASE_JSON) return 0;
     strcpy(SIDECAR_CASE_JSON, SIDECAR_CASE_MODEL);
