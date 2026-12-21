@@ -66,6 +66,11 @@ jobs:
         run: |
           set -o pipefail
           python Tools/test_gate_tools.py | sed 's/^::error/(expected) error/'
+      - name: Footage movement tool measures known paths (stage 3)
+        working-directory: arena-fc
+        run: |
+          python -m pip install -q numpy scipy opencv-python-headless
+          python Tools/test_footage_movement.py
       - name: Result JSON for agents (ci-result; see AGENTS.md)
         if: always()
         uses: ./.github/actions/ci-result
@@ -420,6 +425,7 @@ jobs:
       actions: write     # to delete this branch's older recordings
     env:
       RECORD_FRAMES: "600"     # 20 s at 30 fps
+      ARENA_FC_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:

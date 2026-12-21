@@ -16,6 +16,92 @@ def _dist3(a, b):
     return math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)
 
 
+def _vec3(value):
+    """Return whether value is an unambiguous finite numeric 3D position."""
+    return (isinstance(value, list) and len(value) == 3
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                    and math.isfinite(v) for v in value))
+
+
+POSITION_ROLE_VALUES = {
+    "actor_pos_role": frozenset(("simulation_root_transformed", "rendered_root")),
+    "prop_pos_role": frozenset((
+        "rendered_prop", "carried_presentation", "loose_simulation_transformed",
+        "mixed_carried_presentation_and_loose_simulation",
+    )),
+    "joints_role": frozenset(("rendered_joints", "rendered_bone_proxy", "not_captured")),
+}
+CONTACT_PROP_ROLES = frozenset(("rendered_prop",))
+CONTACT_JOINT_ROLES = frozenset(("rendered_joints", "rendered_bone_proxy"))
+
+
+def _validate_coordinate_spaces(trace, errors, warnings):
+    """Validate frame and role metadata without inventing legacy semantics.
+
+    A wholly absent coordinate declaration remains structurally inspectable for
+    legacy diagnosis. A declaration that is present but incomplete, unknown, or
+    inconsistent is invalid. Even a valid shared frame does not make mixed
+    carried/loose prop semantics eligible for contact interpretation.
+    """
+    result = {
+        "coordinate_status": "undeclared",
+        "shared_frame": None,
+        "units": None,
+        "origin": None,
+        "up_axis": None,
+        "roles": {},
+        "contact_geometry_eligible": False,
+        "contact_geometry_ineligible_reasons": [
+            "coordinate_spaces and position roles are undeclared",
+        ],
+        "joint_names": [],
+        "joint_sample_counts": {},
+    }
+    spaces = trace.get("coordinate_spaces")
+    if spaces is None:
+        warnings.append("coordinate_spaces and position roles are undeclared; geometric acceptance is not eligible")
+        return result
+    result["coordinate_status"] = "invalid"
+    result["contact_geometry_ineligible_reasons"] = ["invalid coordinate/position-role metadata"]
+    if not isinstance(spaces, dict):
+        errors.append("coordinate_spaces must be an object when present")
+        return result
+    fields = ("actor_pos", "prop_pos", "joints")
+    frames = [spaces.get(field) for field in fields]
+    if any(not isinstance(frame, str) or not frame.strip() for frame in frames):
+        errors.append("coordinate_spaces actor_pos, prop_pos and joints must be non-empty strings")
+        return result
+    if len(set(frames)) != 1:
+        errors.append("coordinate_spaces actor_pos, prop_pos and joints must share one frame")
+        return result
+    for field in ("units", "origin", "up_axis"):
+        if not isinstance(spaces.get(field), str) or not spaces[field].strip():
+            errors.append(f"coordinate_spaces.{field} must be a non-empty string")
+            return result
+    if spaces["units"] != "m" or spaces["up_axis"] != "y":
+        errors.append("coordinate_spaces must declare metres and a y-up axis")
+        return result
+    roles = {field: spaces.get(field) for field in POSITION_ROLE_VALUES}
+    if any(not isinstance(role, str) or not role.strip() for role in roles.values()):
+        errors.append("coordinate_spaces actor_pos_role, prop_pos_role and joints_role must be non-empty strings")
+        return result
+    for field, role in roles.items():
+        if role not in POSITION_ROLE_VALUES[field]:
+            errors.append(f"coordinate_spaces.{field} has unknown position role {role!r}")
+    if any(role not in POSITION_ROLE_VALUES[field] for field, role in roles.items()):
+        return result
+    result.update({
+        "coordinate_status": "declared_shared_frame",
+        "shared_frame": frames[0],
+        "units": spaces["units"],
+        "origin": spaces["origin"],
+        "up_axis": spaces["up_axis"],
+        "roles": roles,
+        "contact_geometry_ineligible_reasons": [],
+    })
+    return result
+
+
 def validate_trace(trace):
     errors = []
     warnings = []
@@ -76,6 +162,7 @@ def validate_trace(trace):
     if not isinstance(exp, dict):
         errors.append("expectations must be a JSON object")
         exp = {}
+    geometry = _validate_coordinate_spaces(trace, errors, warnings)
 
     max_tick_gap = int(exp.get("max_tick_gap", 1))
     max_time_skew_s = float(exp.get("max_time_skew_s", 0.0025))
@@ -132,6 +219,7 @@ def validate_trace(trace):
     drawn_count = 0
     dropped_ticks = 0
     duplicate_samples = 0
+    joint_sample_counts = {}
 
     for idx, s in enumerate(samples):
         if not isinstance(s, dict):
@@ -192,11 +280,35 @@ def validate_trace(trace):
 
         for pos_key in ("actor_pos", "prop_pos"):
             pv = s.get(pos_key)
-            if not (isinstance(pv, list) and len(pv) == 3 and all(isinstance(v, (int, float)) for v in pv)):
+            if not _vec3(pv):
                 errors.append(f"render_samples[{idx}] invalid {pos_key}: {pv!r}")
         joints = s.get("joints")
         if not isinstance(joints, dict):
             errors.append(f"render_samples[{idx}] joints must be an object")
+        else:
+            for joint_name, joint_pos in joints.items():
+                if not isinstance(joint_name, str) or not joint_name:
+                    errors.append(f"render_samples[{idx}] has an invalid joint name")
+                    continue
+                if not _vec3(joint_pos):
+                    errors.append(f"render_samples[{idx}] invalid joint {joint_name!r}: {joint_pos!r}")
+                    continue
+                joint_sample_counts[joint_name] = joint_sample_counts.get(joint_name, 0) + 1
+
+    geometry["joint_names"] = sorted(joint_sample_counts)
+    geometry["joint_sample_counts"] = dict(sorted(joint_sample_counts.items()))
+    if geometry["coordinate_status"] == "declared_shared_frame":
+        reasons = geometry["contact_geometry_ineligible_reasons"]
+        roles = geometry["roles"]
+        if not joint_sample_counts:
+            reasons.append("no joint samples were captured")
+        if roles["prop_pos_role"] not in CONTACT_PROP_ROLES:
+            reasons.append("prop_pos_role is not a uniform rendered_prop stream")
+        if roles["joints_role"] not in CONTACT_JOINT_ROLES:
+            reasons.append("joints_role is not rendered joint or bone-proxy geometry")
+        geometry["contact_geometry_eligible"] = not reasons
+    else:
+        geometry["contact_geometry_eligible"] = False
 
     if not samples:
         errors.append("render_samples is empty")
@@ -260,7 +372,7 @@ def validate_trace(trace):
             for s in in_win:
                 jpos = (s.get("joints") or {}).get(joint_name)
                 ppos = s.get("prop_pos")
-                if isinstance(jpos, list) and len(jpos) == 3 and isinstance(ppos, list) and len(ppos) == 3:
+                if _vec3(jpos) and _vec3(ppos):
                     dists.append((_dist3(jpos, ppos), float(s["sim_time"]) - float(anc["sim_time"]), s["sim_tick"]))
             if not dists:
                 errors.append(
@@ -304,6 +416,7 @@ def validate_trace(trace):
             "pose_drawn_ratio": round(drawn_ratio, 6),
             "dropped_ticks": dropped_ticks,
             "duplicate_samples": duplicate_samples,
+            "geometry": geometry,
             "contact_windows": window_results,
         },
     }

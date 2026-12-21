@@ -35,6 +35,10 @@ public sealed class CommandDto
     [JsonPropertyName("ct")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ct { get; set; }
     [JsonPropertyName("wx")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public float Wx { get; set; }
     [JsonPropertyName("wy")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public float Wy { get; set; }
+    // #924: the frame a shot is first pressed (power-bar start) and dribble apart from shield never went over the
+    // wire, so a replayed or remote shot diverged.  Optional: an old client's "sd" still means both.
+    [JsonPropertyName("sx")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Sx { get; set; }
+    [JsonPropertyName("dr")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Dr { get; set; }
 
     private static float Q(float v) => MathF.Round(Math.Clamp(v, -1f, 1f) * 256f) / 256f;
 
@@ -42,7 +46,8 @@ public sealed class CommandDto
     {
         Mx = Q(c.Move.X), My = Q(c.Move.Y), Sp = c.Sprint, Pa = c.Pass, Sh = c.Shoot,
         Ch = Q(c.Charge), Th = c.Through, Ta = c.Tackle, Sw = c.Switch, Lo = c.Lob,
-        Sl = c.Slide, Sd = c.Shield || c.Dribble,
+        Sl = c.Slide, Sd = c.Shield || c.Dribble, Sx = c.ShootPress,
+        Dr = c.Shield == c.Dribble ? 0 : (c.Dribble ? 1 : 2),
         Sk = (int)c.Skill, Cb = c.CallForBall, Pu = c.Punch, Hb = c.Headbutt,
         Ss = (int)c.ShotStyle, Ct = c.Contain, Wx = c.SwitchDir.X, Wy = c.SwitchDir.Y,
     };
@@ -51,7 +56,7 @@ public sealed class CommandDto
     {
         Move = new Vector2(Mx, My), Sprint = Sp, Pass = Pa, Shoot = Sh, Charge = Ch,
         Through = Th, Tackle = Ta, Switch = Sw, Lob = Lo, Slide = Sl,
-        Shield = Sd, Dribble = Sd,
+        Shield = Sd && Dr != 1, Dribble = Sd && Dr != 2, ShootPress = Sx,
         Skill = Enum.IsDefined(typeof(SkillMove), Sk) ? (SkillMove)Sk : SkillMove.None,
         CallForBall = Cb, Punch = Pu, Headbutt = Hb,
         ShotStyle = Enum.IsDefined(typeof(ShotStyle), Ss) ? (ShotStyle)Ss : ShotStyle.Auto,
@@ -202,6 +207,7 @@ public sealed class FullBallDto
     [JsonPropertyName("co")] public int Co { get; set; } = -1;
     [JsonPropertyName("cl")] public float Cl { get; set; }
     [JsonPropertyName("cg")] public float Cg { get; set; }
+    [JsonPropertyName("td")] public float Td { get; set; } = -1f;
     [JsonPropertyName("cpx")] public float Cpx { get; set; }
     [JsonPropertyName("cpz")] public float Cpz { get; set; }
 
@@ -210,7 +216,7 @@ public sealed class FullBallDto
         X = b.Pos.X, Y = b.Pos.Y, Z = b.Pos.Z,
         Vx = b.Vel.X, Vy = b.Vel.Y, Vz = b.Vel.Z,
         Sx = b.Spin.X, Sy = b.Spin.Y, Sz = b.Spin.Z,
-        Rx = b.Roll.X, Ry = b.Roll.Y, Rz = b.Roll.Z, St = b.SinceTouch, Cvx = b.CarryVel.X, Cvz = b.CarryVel.Z, Co = b.CarryOwner, Cl = b.CarryLead, Cg = b.CarryGap, Cpx = b.CarryPos.X, Cpz = b.CarryPos.Z,
+        Rx = b.Roll.X, Ry = b.Roll.Y, Rz = b.Roll.Z, St = b.SinceTouch, Cvx = b.CarryVel.X, Cvz = b.CarryVel.Z, Co = b.CarryOwner, Cl = b.CarryLead, Cg = b.CarryGap, Td = b.TouchDue, Cpx = b.CarryPos.X, Cpz = b.CarryPos.Z,
         O = b.Owner, Lt = b.LastTouch, Lts = b.LastTouchSide, Pf = b.PassFrom, Pr = b.PassReceiver,
         Lx = b.LastTouchPos.X, Ly = b.LastTouchPos.Y, Lz = b.LastTouchPos.Z,
         Px = b.PassTarget.X, Pz = b.PassTarget.Z, Ft = b.FreeTime, Np = b.NoPickup,

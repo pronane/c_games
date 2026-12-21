@@ -4,6 +4,7 @@
  */
 #include "game.h"
 #include "ai_adapter.h"
+#include "gaa_kernel.h"
 #include "gaa_netplay.h"
 #include <inttypes.h>
 #include <math.h>
@@ -42,13 +43,13 @@ void ga_ai_clearance_observe(const GameState *game, int team, int player,
                              float radius, int pushed, float nx, float nz)
 {
     float dx, dz, distance, angle, cosine, sine, radial, raw_x, raw_z;
-    float unit_x, unit_z, vector_raw_x, vector_raw_z;
-    int replay_matches_actual;
+    float unit_x, unit_z, vector_raw_x, vector_raw_z, replay_x, replay_z;
+    int replay_pushed, replay_matches_actual;
     if (!clearance_log || probe_mode != AI_ML_MODE_HYBRID || probe_seed != 27579u ||
         !((probe_tick == 900 && team == 0 && player == 2) ||
           (probe_tick == 1483 && team == 0 && player == 9))) return;
-    /* Re-evaluate the exact float expression from gaa_clearance_push so the
-     * cross-runner trace can localize which math intermediate first diverges. */
+    /* Record the libm intermediates as a diagnostic reference. Production may
+     * use portable math instead, so these values are not a replay oracle. */
     dx = px - cx;
     dz = pz - cz;
     distance = sqrtf(dx * dx + dz * dz);
@@ -69,7 +70,14 @@ void ga_ai_clearance_observe(const GameState *game, int team, int player,
     }
     vector_raw_x = cx + unit_x * radial;
     vector_raw_z = cz + unit_z * radial;
-    replay_matches_actual = raw_x == nx && raw_z == nz;
+    /* clear_radius uses gaa_profile_gaelic through sport_profile(). Call the
+     * production kernel itself: duplicating its transcendental implementation
+     * here would silently stale when that kernel changes. */
+    replay_x = px;
+    replay_z = pz;
+    replay_pushed = gaa_clearance_push(gaa_profile_gaelic(), cx, cz, px, pz,
+                                       radius, &replay_x, &replay_z);
+    replay_matches_actual = replay_pushed == pushed && replay_x == nx && replay_z == nz;
     fprintf(clearance_log,
             "%d,%d,%d,%d,%d,%d,%a,%a,%a,%a,%a,%d,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%a,%d\n",
             probe_tick, game->restart_type, (int)game->event, game->restart_pending,

@@ -3536,6 +3536,17 @@ Section("M6 clip manifest provenance/root velocity");
     lawPasser.Pos = new Vector3(gx - sg * 8f, 0, 25f); S.Ball.Pos = lawPasser.Pos;   // cut-back from the byline
     Check("#517 offside: level with or behind the ball is not (a cut-back from the byline)", !(bool)lawIsOff.Invoke(e, new object[] { lawRunner, lawPasser })!);
 
+    // #924: a human pass aimed at the man beyond the line goes to him and is flagged (the -30 sent it backwards)
+    {
+        var findPass = typeof(MatchEngine).GetMethod("FindBestPassTarget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        lawPasser.Pos = new Vector3(gx - sg * 30f, 0, 0); S.Ball.Pos = lawPasser.Pos;
+        foreach (var q in S.Players.Where(q => q.Team == 0 && q != lawPasser && q != lawRunner)) q.Pos = new Vector3(gx - sg * 45f, 0, q.Pos.Z * .25f);
+        int aimed = (int)findPass.Invoke(e, new object[] { lawPasser, false, false, new Vector2(sg, 0f), false })!;
+        Check("#924 offside: a pass aimed at the man beyond the line goes to him", aimed == lawRunner.Index, $"picked {aimed}, runner {lawRunner.Index}");
+        int ai = (int)findPass.Invoke(e, new object[] { lawPasser, false, false, default(Vector2), false })!;
+        Check("#924 offside: the AI's unaimed pass still doesn't pick him", ai != lawRunner.Index, $"picked {ai}");
+    }
+
     // a shot struck straight at a defender's legs is usually blocked; one 5 m wide of him is not
     var lawShooter = lawRunner; var lawBlocker = S.Players.First(q => q.Team == 1 && q.Role == Role.Defender);
     lawBlocker.Spec = new CharacterSpec { Defending = .8f, Height = 1.85f, Bulk = 1f, Pace = .6f, Passing = .5f, Shooting = .3f };
@@ -3784,9 +3795,13 @@ Section("#758 goal celebrations happen on the pitch (owner, 13 Dec: scorers cele
 Section("#758 dribble touch prediction (owner, 13 Dec: ball and legs out of sync on the dribble)");
 {
     // BallState.TouchIn lets the view reach a boot to the ball before the touch: it must say when the touch comes
-    var e = new MatchEngine(new MatchOptions { Seed = 2026 });
-    var S = e.State;
+    // three seeds (#924): one seed gave ~20 touches, so a single carrier swerving away from a closer presser
+    // decided the check
     int checkedN = 0, good = 0; float worst = 0f;
+    foreach (int seed in new[] { 2026, 2027, 2028 })
+    {
+    var e = new MatchEngine(new MatchOptions { Seed = seed });
+    var S = e.State;
     int predOwner = -1; float predAt = -1f; float clock = 0f; int lastTouches = e.DribbleTouches;
     for (int t = 0; t < 60 * 90; t++)
     {
@@ -3805,6 +3820,7 @@ Section("#758 dribble touch prediction (owner, 13 Dec: ball and legs out of sync
         if (b.Owner >= 0 && b.TouchIn > .1f && b.TouchIn < .3f && predOwner < 0)
         { predOwner = b.Owner; predAt = clock + b.TouchIn; }
         if (b.Owner < 0) { predOwner = -1; predAt = -1f; }
+    }
     }
     Check("#758 dribble: touches to check", checkedN >= 20, $"{checkedN}");
     Check("#758 dribble: TouchIn predicts the touch to within 2.5 ticks (most of the time; direction changes move it)",

@@ -1,7 +1,7 @@
 # Aussie adapter to shared synchronized traces (#636)
 
 This slice reuses `shared/arena_motion/TRACE_SCHEMA.md` (`am-sync-trace-v1`)
-and the unmodified shared Python validator. It does not introduce a shared schema.
+and the shared Python validator. It does not introduce a separate schema.
 
 Manual match captures now include actual rendered actor-root and ball-mesh world
 positions and root visibility. The offline exporter reads a complete recording
@@ -19,6 +19,11 @@ python3 ../shared/arena_motion/trace_validator.py build/pressure/sync-trace-defa
 The pressure workflow exports/validates the default trace and archives it with
 the existing artifact. Legacy captures lacking `tracePose` are rejected by the
 exporter; missing observations are not synthesized from simulation coordinates.
+The exporter declares `three_world` metres/y-up for root, prop and the joint
+frame, with `rendered_root`/`rendered_prop`/`not_captured` position roles.
+Since `joints` is empty and its role is `not_captured`, the validator reports
+`geometry.contact_geometry_eligible=false`; declared root/prop coordinates do
+not qualify as joint/contact acceptance.
 
 ## Explicit limitations
 

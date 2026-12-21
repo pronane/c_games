@@ -1,0 +1,213 @@
+{
+ "role": "hero",
+ "sport": "hurling",
+ "identity": "v1",
+ "issue": "https://github.com/pronane/c_games/issues/830#issuecomment-7803666365",
+ "generator": "meshy text-to-3d + rigging (Sprite Forge forge.py meshy hero)",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "task_id": "01a28ea2-ee11-7585-8d99-0f83179efc21",
+ "preview_task_id": "01a28ea1-049e-726f-a923-e51917592e5a",
+ "rig_task_id": "01a28ea3-db80-7020-8b51-853fa50836f3",
+ "rig_status": "needs_inspection",
+ "rig_notes": "Meshy humanoid auto-rig. Inspect weights and the hurley grip before game use.",
+ "prompt": "One full-body, original fictional adult Hurling player, age 25-35, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. Realistic short ginger hair, light stubble, lean build. Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Blank solid-colour Hurling jersey, blank shorts, plain socks and plain boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos or props. A single complete human with believable, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+ "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, realistic short ginger hair and light ginger stubble, very fair freckled skin, green eyes. Completely blank training kit: the jersey front, back and sleeves are one solid deep-teal fabric with thin cream collar and cuff trim and nothing else; the shorts are solid blank cream fabric; socks solid deep teal with a cream band; boots plain matte black. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows.",
+ "issue_prompt": "One full-body, original fictional adult Hurling player, age 25\u201335, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. Premium realistic sports-game character, believable human anatomy, natural skin detail, realistic short dark-brown hair. Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Wearing a plain, unbranded deep-teal Hurling jersey with simple cream trim, plain cream shorts, matching socks and generic dark boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos, or background objects. Create a single complete human character with clean, coherent anatomy and no extra or fused limbs/fingers. Game-ready mesh with sensible topology and deformation-friendly loops at shoulders, elbows, hips and knees; separate usable material regions for skin, hair, eyes, jersey, shorts, socks and boots; clean non-overlapping UVs and realistic PBR base-colour, normal and roughness textures. Full figure in frame, plain neutral studio presentation.",
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_teal": {
+    "hex": "#093341",
+    "inpaint": true
+   },
+   "cream_trim_and_shorts": {
+    "hex": "#ced0c8",
+    "inpaint": false
+   }
+  }
+ },
+ "consumed_credits": 40,
+ "credits_estimate": 35,
+ "finished_at": 1797689428368,
+ "files": {
+  "base_color.png": "c4229ae2d32fb2a37d5ee7041d99ab8b62f671cf62fb2c7da3ac860f27f55622",
+  "kit_clean_qa.png": "aee4ed497ad18f5f25364c4cd4a92be823574f1584561ac193e559e8a7d86f96",
+  "metallic.png": "f529696b3399091ec1e09d4c2ca432d173767fabb090a8afbce4ba822cdc878e",
+  "model.glb": "d9a5fa8294929f2b0169078f31e6051fbc2f817ae84c1864924de62b2083c7f3",
+  "normal.png": "c1ad4fb79413339b7b5e1790b0b7cf21495a6e27454e4f223d597689478bbf0d",
+  "rigged.glb": "2d29574c21134e49f6993459880ee894290c67cb9eb8fbc2cdd5e813535aa326",
+  "roughness.png": "a6a460ab75609e81af89eb3d68eae2876f53f9bf9a01cc8ae7f36996ea1b1f4e",
+  "prompts.json": "e3611a7fe437aeee3b1d4fd038074a6d4bb89ed6e20139d99ff6a58abc0722bb",
+  "review_sheet.png": "7935d9929d5f030f0cb141d4e352f8d5bb37a720e014f9ae116b29aef71c8c12"
+ },
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D, Rigging)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Text to 3D and auto-rigging on the owner's paid plan plan; the owner holds the rights and allows it in this project's repo and builds. AI-generated fictional athlete: not a scan, not photogrammetry, no real person's likeness.",
+  "meshy_plan": "paid plan"
+ },
+ "kit_clean": {
+  "tool": "sforge/kit_clean.py",
+  "colours": {
+   "jersey_teal": {
+    "hex": "#093341",
+    "inpaint": true
+   },
+   "cream_trim_and_shorts": {
+    "hex": "#ced0c8",
+    "inpaint": false
+   }
+  },
+  "marks": [
+   {
+    "colour": "jersey_teal",
+    "box": [
+     1453,
+     307,
+     101,
+     100
+    ],
+    "area": 2378,
+    "contrast": 68.9,
+    "inpaint": true
+   },
+   {
+    "colour": "jersey_teal",
+    "box": [
+     854,
+     2351,
+     154,
+     398
+    ],
+    "area": 37804,
+    "contrast": 156.0,
+    "inpaint": true
+   },
+   {
+    "colour": "jersey_teal",
+    "box": [
+     1801,
+     2731,
+     142,
+     129
+    ],
+    "area": 3841,
+    "contrast": 151.0,
+    "inpaint": true
+   },
+   {
+    "colour": "cream_trim_and_shorts",
+    "box": [
+     3415,
+     572,
+     431,
+     404
+    ],
+    "area": 38919,
+    "contrast": 87.3,
+    "inpaint": false
+   },
+   {
+    "colour": "cream_trim_and_shorts",
+    "box": [
+     3391,
+     1229,
+     105,
+     54
+    ],
+    "area": 2533,
+    "contrast": 90.2,
+    "inpaint": false
+   },
+   {
+    "colour": "cream_trim_and_shorts",
+    "box": [
+     3114,
+     2998,
+     35,
+     36
+    ],
+    "area": 629,
+    "contrast": 68.7,
+    "inpaint": false
+   }
+  ],
+  "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
+  "inpainted": 3,
+  "before_sha256": {
+   "base_color.png": "2f359f80e98202ecd5df7b278d57a62e9faf7cb63725d15d22a862d62bdfd054",
+   "normal.png": "df2f4ebf4bf68cbef8de41769a0df1d9af1782dcaa1dab068fbb004fcac6bf81",
+   "roughness.png": "4a612411363afdb6681e59b826382ed6ca9ec345915890f57d091e47203ebd17",
+   "metallic.png": "fcc389c1c36ce69f9b31be13afc533b3c578c2e246f28c7fb0827d79059e7a82",
+   "anim_running.glb": "b37c8a89644aa46c7cc653660bca4bcaae78fefd9e7b4f76a7a3e7b9114e50dd",
+   "anim_running_armature.glb": "533913f9c9a13b6e95f44d14f8b5f82b302ad45fe88efc9f279731ac19d05663",
+   "anim_walking.glb": "6321482d4b2c9118ae654df5b7583999a2b4c509e7d9d54b7578518b54466110",
+   "anim_walking_armature.glb": "22c7c466e8354ecfd8eb6514da60632516b9eb8b5db57c7e6c4796dc74e7130b",
+   "model.glb": "aa727b22d25828db31bd399b06e558637283a91f4ee6c4fb6ca86c28eeaebe27",
+   "rigged.glb": "fff4f93c89a0ab89bf6deccca955bcee4c5ed11a253b413dd87a5f8de8cd7f21"
+  },
+  "after_sha256": {
+   "base_color.png": "c4229ae2d32fb2a37d5ee7041d99ab8b62f671cf62fb2c7da3ac860f27f55622",
+   "normal.png": "c1ad4fb79413339b7b5e1790b0b7cf21495a6e27454e4f223d597689478bbf0d",
+   "roughness.png": "a6a460ab75609e81af89eb3d68eae2876f53f9bf9a01cc8ae7f36996ea1b1f4e",
+   "metallic.png": "f529696b3399091ec1e09d4c2ca432d173767fabb090a8afbce4ba822cdc878e",
+   "anim_running.glb": "c17b4561dbeefec507b121f958aebb29fc426262090282a3643b18bc3e527ff3",
+   "anim_running_armature.glb": "533913f9c9a13b6e95f44d14f8b5f82b302ad45fe88efc9f279731ac19d05663",
+   "anim_walking.glb": "c1b7d84a194a029632e306ec4de9dbefe307e97bbbe73a4dfc2e0afedc377dca",
+   "anim_walking_armature.glb": "22c7c466e8354ecfd8eb6514da60632516b9eb8b5db57c7e6c4796dc74e7130b",
+   "model.glb": "d9a5fa8294929f2b0169078f31e6051fbc2f817ae84c1864924de62b2083c7f3",
+   "rigged.glb": "2d29574c21134e49f6993459880ee894290c67cb9eb8fbc2cdd5e813535aa326"
+  },
+  "glb_images_cleaned": {
+   "anim_running.glb": 3,
+   "anim_running_armature.glb": 0,
+   "anim_walking.glb": 3,
+   "anim_walking_armature.glb": 0,
+   "model.glb": 3,
+   "rigged.glb": 3
+  },
+  "fbx_removed": {
+   "anim_running.fbx": "099c7c63f884818f0af667c6dab8fa61c736e90c648c89529c0670fdb17f6a01",
+   "anim_walking.fbx": "4fa82e09e88a7c08e83368eb9ee46f64e55cfaf66d1b051c369e80441d54714b",
+   "model.fbx": "0033e21510a2a8cc7df6eb51a30935586d29ca7b2939be7d6b4300122b7be9d5",
+   "rigged.fbx": "6a3b10c32209826dccefb9992523e1f3e1a89887b08ea863ade7c814fd386d50"
+  }
+ },
+ "source_files_not_shipped": {
+  "anim_running.glb": "c17b4561dbeefec507b121f958aebb29fc426262090282a3643b18bc3e527ff3",
+  "anim_running_armature.glb": "533913f9c9a13b6e95f44d14f8b5f82b302ad45fe88efc9f279731ac19d05663",
+  "anim_walking.glb": "c1b7d84a194a029632e306ec4de9dbefe307e97bbbe73a4dfc2e0afedc377dca",
+  "anim_walking_armature.glb": "22c7c466e8354ecfd8eb6514da60632516b9eb8b5db57c7e6c4796dc74e7130b",
+  "preview.png": "1d236322c759e578890163bfa6045cc167d47faf534364190b283272f068cc1c"
+ },
+ "source_files_artifact": "GitHub Actions run 50496468820, artifact meshy-hurling-all (90 days); Meshy task 01a28ea2-ee11-7585-8d99-0f83179efc21",
+ "not_shipped_why": "Meshy's walking/running test animations and thumbnail are not needed in the library; the thumbnail shows the kit before kit-clean",
+ "review": {
+  "status": "pending owner review",
+  "agent_notes": "clean",
+  "sheet": "review_sheet.png",
+  "rig": "Mixamo-named skeleton, no finger bones; inspect weights before game use"
+ }
+}

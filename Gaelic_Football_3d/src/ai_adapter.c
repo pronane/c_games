@@ -259,6 +259,19 @@ int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time) {
                     p->movement *= 0.5f;
                 }
                 p->ai_intent = ga_game_ai_from_intent(kind);
+                tactical_observe_target(&p->tactical_observation, game->tactical_tick,
+                                        tx, tz, -1, -1);
+                tactical_observe_decision(&p->tactical_observation, game->tactical_tick,
+                                          game_ai_intent_name((GameAiIntent)p->ai_intent),
+                                          "shared tactical adapter", TACTICAL_OWNER_SHARED_AI);
+                if (kind == AI_INTENT_MARK) {
+                    /* AiIntent has no targetId: export the gap, never infer a mark. */
+                    tactical_observe_assignment_unavailable(&p->tactical_observation);
+                }
+                /* This adapter write is the player's movement author for the
+                 * tick. Mark the existing planner flag so formation genuinely
+                 * skips its later write; no observation is filtered or hidden. */
+                game_mark_ai_handled(game, team, idx);
                 assigned++;
             }
             flat++;

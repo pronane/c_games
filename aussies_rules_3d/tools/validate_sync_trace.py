@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Archive Aussie trace validation evidence; shared validation remains unchanged."""
+"""Archive Aussie trace validation evidence using the shared validator."""
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,8 @@ def main():
         'trace': source.name,
         'command': 'python3 tools/validate_sync_trace.py build/pressure/sync-trace-default.json',
         'limitations': ['default mode only', 'root visibility is not pixel visibility',
-                        'no joint/contact timing observations', 'scripted inputs, not real-input capture'],
+                        'no joint/contact timing observations; declared root/prop coordinates are not contact eligibility',
+                        'scripted inputs, not real-input capture'],
     }
     report_path.write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
     summary = json.dumps({'valid': report['valid'], 'scenario': report.get('scenario'),

@@ -423,6 +423,10 @@ check("hero prompts: every identity fits Meshy's 800 characters and the issue #8
       all(len(x) <= 800 for i in hspec["identities"] for x in MC.hero_prompts(hspec, i))
       and hspec["issue_prompt"].startswith("One full-body, original fictional adult Hurling player")
       and "does not resemble any real person" in MC.hero_prompts(hspec, "v0")[0])
+gspec = json.load(open(os.path.join(HERE, "game_packs", "meshy", "hero_gaelic.json")))
+check("gaelic hero prompts fit Meshy's 800 characters; the white jersey is flag-only in kit-clean (eye whites share it)",
+      all(len(x) <= 800 for i in gspec["identities"] for x in MC.hero_prompts(gspec, i))
+      and gspec["settings"]["kit_clean"]["jersey_white"]["inpaint"] is False)
 tmp = tempfile.mkdtemp(prefix="meshy_hero_")
 try:
     fh = FakeHero(balance=100)

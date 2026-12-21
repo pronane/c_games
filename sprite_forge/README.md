@@ -54,6 +54,29 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.52: rigged lifelike athletes from Meshy, with brand marks painted out (fed back from Hurling and Gaelic, #830)
+
+`forge.py meshy hero --sport hurling|gaelic` makes fictional, AI-generated athletes from Meshy Text to 3D, one per
+identity in `game_packs/meshy/hero_<sport>.json`. Every identity wears the same kit and changes only the face, hair,
+skin and build. Each player gets an A-pose model with 4k geometry and quad topology, 4k PBR maps and Meshy's humanoid
+auto-rig (Mixamo bone names, no finger bones, marked `needs_inspection`). Everything lands in
+`library_owned/src/meshy/hero/<sport>/<id>/` with the prompts, settings, task IDs, credits and licence in
+`provenance.json`. Text to 3D learns kits from real ones, so a "blank" jersey can come back with a sportswear mark or
+crest. `forge.py meshy kit-clean HERO_DIR` paints these marks out of the PNG maps and the GLBs' embedded textures, drops
+the FBX and Meshy's thumbnail, and writes `kit_clean_qa.png`:
+
+- **Removed automatically:** marks enclosed by a kit colour, and white marks that run off a UV island.
+- **Flagged only:** marks on a colour that eyes or trim share. A reviewer removes one with `--approve X,Y`, or draws a
+  box with `--box COLOUR:X,Y,W,H`. In the Studio, enter these in the Tools tab's Search field.
+
+`tools/render_meshy_hero.py` renders the review sheet: four views and a face close-up. The GitHub Actions workflow
+`meshy-hurling-generate.yml` runs any sport and any motion retakes with the repository secret `MESHY_API_KEY`
+(inputs `sport`, `identities`, `motion_spec` such as `gaelic_full:jockey;hurling_full:one_hand_catch`).
+
+What we learned: prompts must describe the kit in positive terms, because brand nouns in a negative still produce
+marks. White-and-red or blond and stocky prompts tend to come back sleeveless, so say "sleeves to mid upper arm". The
+review sheets need a human look before any player ships.
+
 ## New in v11.51: synthetic people as squad identities (`synthpeople.squad_parts`, `tools/synth_squad.py`)
 
 A built synthetic person (v11.50) becomes a new identity in a squad GLB: Arena FC and Gaelic Football 3D take their

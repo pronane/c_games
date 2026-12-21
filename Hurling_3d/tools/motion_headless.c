@@ -741,7 +741,14 @@ static int hur_adapter_init(void *ctx, const AMCaptureConfig *cfg)
 
     if (cfg->trace_path && *cfg->trace_path) {
         if (am_sync_trace_open(&ad->trace, cfg->trace_path, cfg->client_id, cfg->scenario_id,
-                               cfg->mode_id, cfg->fps, cfg->fps, exp_json) != 0)
+                               cfg->mode_id, cfg->fps, cfg->fps, exp_json) != 0 ||
+            am_sync_trace_set_coordinate_spaces(&ad->trace,
+                "{\"actor_pos\":\"render_world\",\"prop_pos\":\"render_world\","
+                "\"joints\":\"render_world\",\"units\":\"m\","
+                "\"origin\":\"pitch_center\",\"up_axis\":\"y\","
+                "\"actor_pos_role\":\"simulation_root_transformed\","
+                "\"prop_pos_role\":\"mixed_carried_presentation_and_loose_simulation\","
+                "\"joints_role\":\"rendered_bone_proxy\"}") != 0)
             return -1;
     }
     return 0;
@@ -771,6 +778,7 @@ static int hur_adapter_step(void *ctx, int frame, const AMCaptureInputFrame *in,
     HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
     GameInput gi = {0};
     int ev_logged = 0;
+    int releases_before = ad->release_count;
     const GamePlayer *p;
     gi.move_x = in->move_x;
     gi.move_z = in->move_z;
@@ -785,6 +793,7 @@ static int hur_adapter_step(void *ctx, int frame, const AMCaptureInputFrame *in,
     }
     ad->cur_frame = frame;
     game_update(&ad->g, gi, dt);
+    ev_logged += ad->release_count - releases_before;
     p = &ad->g.players[0][9];
     if (ad->trace.active) {
         const char *aname = p->action == GAME_ACT_SOLO ? "solo" :
@@ -858,12 +867,14 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
         as[9] = *s;
         ball = carriedBall(0, 9);
     } else {
-        ball = (Vector3){ game.ball.x, game.ball.height, game.ball.z };
+        ball = W(game.ball.x, game.ball.height, game.ball.z);
     }
     game = savedGame;
 
     if (!ad->is_strike && p->action == GAME_ACT_SOLO) ad->pose_samples++;
-    ap[0] = p->x; ap[1] = 0.0f; ap[2] = p->z;
+    /* Keep actor, prop and joints in the same centered render-world frame.
+     * The simulation's raw pitch coordinates are not render-world coordinates. */
+    ap[0] = p->x - HL; ap[1] = 0.0f; ap[2] = p->z - HW;
     pp[0] = ball.x; pp[1] = ball.y; pp[2] = ball.z;
     snprintf(jbuf, sizeof jbuf,
              "{\"hurley_bas\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",

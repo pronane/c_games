@@ -219,6 +219,9 @@ public sealed class BallState
     /// <summary>Carry touch cycle: the ball's lead ahead of the carrier at the last touch
     /// (m) and how much faster than him it left his foot (m/s).</summary>
     public float CarryLead, CarryGap;
+    /// <summary>#924: when (in <see cref="SinceTouch"/> seconds) the next carry touch is due, fixed at the touch from
+    /// his speed then, so <see cref="TouchIn"/> holds even when a presser makes him check his stride.  -1 = not set.</summary>
+    public float TouchDue = -1f;
     /// <summary>Player whose carry the fields above belong to (-1 none).</summary>
     public int CarryOwner = -1;
     public int Owner = -1;
@@ -684,6 +687,19 @@ public sealed partial class MatchEngine
     private bool RealPace => Options.Pace == PaceProfile.RealFootball;
     /// <summary>#570: real-football pace - scale on the AI's per-second tackle rate.</summary>
     public const float RealTackleRate = 1.35f;
+    /// <summary>#924: a presser goal-side of the carrier and this close to the ball challenges at CloseChallengeRate
+    /// per second even when the touch is tight.</summary>
+    public const float CloseChallengeReach = 2.1f;
+    public const float CloseChallengeRate = 1.8f;
+    /// <summary>#924: how far goal-side the presser holds off the carrier, and the share of the time (cycled per player)
+    /// he steps right in.</summary>
+    public const float PresserStandOff = 2.6f;
+    /// <summary>At real pace (a 90-minute clock) the defenders reach the carrier ~7x as often as in a 12-minute
+    /// match, so the same per-second rate would triple the tackles there (41 -> 132 against 25-45).</summary>
+    public const float RealCloseChallengeShare = .06f;
+    private float CloseChallenge(PlayerState p) =>
+        (CloseChallengeRate + (p.Spec.Defending - .5f) * .30f) * (RealPace ? RealCloseChallengeShare : 1f);
+    public const float PresserCloseShare = .12f;
     /// <summary>#570: real-football pace - the shooting bar outside the box is this many times higher.</summary>
     public const float RealRangeBar = 1.5f;
     /// <summary>#570: real-football pace - scale on the referee's booking rate (cards per foul).</summary>
@@ -2069,12 +2085,14 @@ public sealed partial class MatchEngine
                     else
                     {
                         p.JockeyState = 0;
-                        float lane = 2.6f / Mx.Clamp(p.TacticsPressMult, .6f, 1.7f);
+                        // #924: the presser holds PresserStandOff goal-side (was 2.6 m: out of a challenge's reach all
+                        // match - about 8 challenges and 2 tackles in an FC 25-length match against 8-24)
+                        float lane = PresserStandOff / Mx.Clamp(p.TacticsPressMult, .6f, 1.7f);
                         float gap = Mx.FlatDist(p.Pos, carrier.Pos);
                         bool heavy = Mx.FlatDist(carrier.Pos, ball.Pos) > 1.1f || carrier.FirstTouchQuality < .25f;   // #350 scale (ReceiveModel.Quality)
                         bool danger = Mx.FlatDist(carrier.Pos, GoalPos(carrier.Team)) < 28f;
                         float phase = (S.Clock / MathF.Max(1f, Options.TimeSpeed) * .5f + p.Index * .37f) % 1f;
-                        if (heavy || danger || phase < .12f || PressTrigger(carrier)) lane = .9f;
+                        if (heavy || danger || phase < PresserCloseShare || PressTrigger(carrier)) lane = .9f;
                         Vector3 pressTarget = carrier.Pos + goalDir * lane + Mx.Flat(carrier.Vel) * .22f;
                         if (tacAssign != null && isPresser)
                             pressTarget = Mx.Lerp(pressTarget, tacAssign.MovementTarget, 0.5f);
@@ -2191,6 +2209,11 @@ public sealed partial class MatchEngine
                     float perSec = 0f;
                     if (presser)
                         perSec = dBall < 2.1f && exposed ? .45f + (p.Spec.Defending - .5f) * .40f + Options.Difficulty * .06f
+                               // #924: within a stride of the ball and not behind the carrier, a defender puts a
+                               // foot in rather than shadowing for ever (FC 25 has 8-24 tackles a match; this
+                               // engine had ~2 from ~8 challenges - the presser stood 2.6 m off, and most carriers
+                               // receive side-on, which the old in-front-only rule never challenged)
+                               : dBall < CloseChallengeReach && front > -.3f ? CloseChallenge(p)
                                : dBall < 1.9f ? .06f                       // impatience
                                : 0f;
                     else if (tac?.Role == "cover" && exposed && dBall < 2.0f) perSec = .14f;
@@ -2620,8 +2643,10 @@ public sealed partial class MatchEngine
             }
             // #352 follow-on: an AI passer doesn't pick a team-mate standing offside (it
             // played them in whenever nothing else scored higher: ~42 offsides a match,
-            // real 2-6).  A human's aimed pass still goes where it is aimed.
-            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 30f; }
+            // real 2-6).  A human's aimed pass still goes where it is aimed (#924: the old -30 sent an aimed ball
+            // backwards instead, so a human could never be flagged); offside only breaks a near tie between two
+            // men in his line.
+            if (Options.Offside && IsOffside(q, from)) { if (!hasAim) continue; score -= 2f; }
             // AI build-up looks for the winger in the final 40 m (to get crosses in).
             if (!hasAim && !laneBlocked && MathF.Abs(q.Pos.Z) > Mx.HalfWidth * .45f
                 && MathF.Abs(GoalPos(from.Team).X - q.Pos.X) < 40f) score += 2.5f;
@@ -4011,6 +4036,7 @@ public sealed partial class MatchEngine
             b.CarryLead = Mx.Clamp(Vector3.Dot(Mx.Flat(b.Pos - owner.Pos), dir), .25f, 1.2f);
             b.CarryGap = 0f;
             b.SinceTouch = 0f;
+            b.TouchDue = -1f;
         }
         b.SinceTouch += dt;
         float lead;
@@ -4024,6 +4050,7 @@ public sealed partial class MatchEngine
             lead = b.CarryLead;
             relVel = Vector3.Zero;
             b.TouchIn = -1f;
+            b.TouchDue = -1f;
         }
         else
         {
@@ -4033,7 +4060,10 @@ public sealed partial class MatchEngine
             float gNow = b.CarryGap - decel * t;          // ball speed relative to him
             lead = b.CarryLead + b.CarryGap * t - .5f * decel * t * t;
             float touchAt = .38f + .1f * speedT;           // ball back at the striking foot
-            if ((lead <= touchAt && gNow <= 0f && t > .12f) || lead < .2f)
+            // #924: the touch comes when it was due (TouchIn told the view), not when a change of stride since
+            // moves the roll; a ball that has dropped well behind his foot is still played at once
+            bool due = b.TouchDue >= 0f ? t >= b.TouchDue : lead <= touchAt && gNow <= 0f && t > .12f;
+            if (due || lead < .2f)
             {
                 // Touch: lengths shrink under pressure; a knock-on needs space ahead.
                 float nearestOpp = 99f;
@@ -4058,9 +4088,12 @@ public sealed partial class MatchEngine
             // when the ball, rolling ahead and slowing, is back at the striking foot: the later root of
             // lead(t) = touchAt (or now, if it is already there)
             {
-                float c = b.CarryLead - touchAt, disc = b.CarryGap * b.CarryGap + 2f * decel * c;
-                float tTouch = decel > 1e-4f && disc >= 0f ? (b.CarryGap + MathF.Sqrt(disc)) / decel : 9f;
-                b.TouchIn = MathF.Max(0f, tTouch - b.SinceTouch);
+                if (b.TouchDue < 0f || b.SinceTouch == 0f)
+                {
+                    float c = b.CarryLead - touchAt, disc = b.CarryGap * b.CarryGap + 2f * decel * c;
+                    b.TouchDue = MathF.Max(.12f, decel > 1e-4f && disc >= 0f ? (b.CarryGap + MathF.Sqrt(disc)) / decel : 9f);
+                }
+                b.TouchIn = MathF.Max(0f, b.TouchDue - b.SinceTouch);
                 b.TouchLead = touchAt;
             }
             if (RecordDribbleSamples && planar > 5.5f) SprintCarryDistances.Add(Mx.FlatDist(b.CarryPos, owner.Pos));

@@ -1,15 +1,18 @@
 # #830: generate the hurling athletes (Meshy Text to 3D + auto-rig) and the hurling moves (Meshy Text to Motion, prime)
 # with the owner's Meshy key, then push the results to a new branch for review. Spends Meshy credits: run it by hand
 # (Actions -> Meshy hurling generate -> Run workflow). Needs the repository secret MESHY_API_KEY.
-name: Meshy hurling generate
+name: Meshy hurling generate (any sport via inputs.sport)
 on:
   workflow_dispatch:
     inputs:
       plan:
         description: "Your Meshy plan (goes in the licence record), e.g. Pro"
         required: true
+      sport:
+        description: "Hero sport: hurling or gaelic (game_packs/meshy/hero_<sport>.json)"
+        default: "hurling"
       identities:
-        description: "Hero identities (comma list, empty = all six in hero_hurling.json, 'none' = skip heroes)"
+        description: "Hero identities (comma list, empty = all in hero_<sport>.json, 'none' = skip heroes)"
         default: ""
       hero_max_credits:
         description: "Credit cap for the heroes"
@@ -18,8 +21,11 @@ on:
         description: "Text to Motion mode: prime (10 credits, best) or swift (3)"
         default: "prime"
       motion_max_credits:
-        description: "Credit cap for each motion pack run (hurling, then hurling_full); 0 = skip motions"
+        description: "Credit cap for each motion pack run; 0 = skip motions"
         default: "500"
+      motion_spec:
+        description: "Motion packs to retake, ';'-separated, each PACK or PACK:move,move (e.g. gaelic_full:jockey)"
+        default: "hurling;hurling_full"
 
 permissions:
   contents: write
@@ -34,6 +40,8 @@ jobs:
     env:
       MESHY_API_KEY: ${{ secrets.MESHY_API_KEY }}
       PLAN: ${{ inputs.plan }}
+      SPORT: ${{ inputs.sport }}
+      MOTION_SPEC: ${{ inputs.motion_spec }}
       IDS: ${{ inputs.identities }}
       HERO_MAX: ${{ inputs.hero_max_credits }}
       MODE: ${{ inputs.motion_mode }}
@@ -52,24 +60,29 @@ jobs:
       - name: Heroes (Text to 3D + rig)
         if: inputs.identities != 'none'
         run: |
-          args=(--sport hurling --plan "$PLAN" --max-credits "$HERO_MAX")
+          args=(--sport "$SPORT" --plan "$PLAN" --max-credits "$HERO_MAX")
           [ -n "$IDS" ] && args+=(--identity "$IDS")
           python forge.py meshy hero "${args[@]}" --dry-run
           python forge.py meshy hero "${args[@]}"
       - name: Motions (Text to Motion)
         if: ${{ !cancelled() && inputs.motion_max_credits != '0' }}
         run: |
-          # --force: retake every move in the chosen mode; a prime take replaces a clip only when it passes its checks
-          python forge.py meshy motion --pack hurling --mode "$MODE" --force --max-credits "$MOTION_MAX"
-          python forge.py meshy motion --pack hurling_full --mode "$MODE" --force --max-credits "$MOTION_MAX"
-          python forge.py meshy pack --pack hurling_full
+          # --force: retake the moves in the chosen mode; a prime take replaces a clip only when it passes its checks
+          IFS=';' read -ra runs <<< "$MOTION_SPEC"
+          for r in "${runs[@]}"; do
+            pack="${r%%:*}"; moves=""; [ "$r" != "$pack" ] && moves="${r#*:}"
+            args=(--pack "$pack" --mode "$MODE" --force --max-credits "$MOTION_MAX")
+            [ -n "$moves" ] && args+=(--moves "$moves")
+            python forge.py meshy motion "${args[@]}"
+            case "$pack" in *_full) python forge.py meshy pack --pack "$pack";; esac
+          done
       - name: Keep large source files out of git (artifact only, hashes stay in provenance)
         if: ${{ !cancelled() }}
         run: |
           python - <<'EOF'
           import glob, json, os, shutil
           art = os.path.abspath("../meshy-large")
-          for pv in glob.glob("library_owned/src/meshy/hero/hurling/*/provenance.json"):
+          for pv in glob.glob("library_owned/src/meshy/hero/*/*/provenance.json"):
               d = json.load(open(pv)); dirp = os.path.dirname(pv); moved = {}
               for name, sha in list(d.get("files", {}).items()):
                   p = os.path.join(dirp, name)
@@ -95,10 +108,10 @@ jobs:
           cd ..
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "meshy/hurling-${GITHUB_RUN_ID}"
+          git checkout -b "meshy/${SPORT}-${GITHUB_RUN_ID}"
           git add -A sprite_forge/library_owned sprite_forge/motion_library_owned sprite_forge/game_packs shared/arena_motion/manifests
-          git commit -m "Meshy hurling generation (run ${GITHUB_RUN_ID}, plan ${PLAN}) (#830)" || exit 0
-          git push -u origin "meshy/hurling-${GITHUB_RUN_ID}"
+          git commit -m "Meshy ${SPORT} generation (run ${GITHUB_RUN_ID}, plan ${PLAN}) (#830)" || exit 0
+          git push -u origin "meshy/${SPORT}-${GITHUB_RUN_ID}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -111,8 +124,7 @@ jobs:
         with:
           name: meshy-hurling-all
           path: |
-            sprite_forge/library_owned/src/meshy/hero/hurling
-            sprite_forge/motion_library_owned/src/meshy/hurling
-            sprite_forge/motion_library_owned/src/meshy/hurling_full
+            sprite_forge/library_owned/src/meshy/hero
+            sprite_forge/motion_library_owned/src/meshy
           if-no-files-found: ignore
           retention-days: 90
