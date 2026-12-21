@@ -2288,7 +2288,7 @@ public sealed partial class MatchEngine
             // defensive block goal-side while preserving its shape, then open the
             // slot scale to keep the match-mean team length inside the #745/#747
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
-            float centre = bx * .50f - .40f;
+            float centre = bx * .47f - .40f;
             x = centre + (slot.x + .34f) * .955f;
             z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
