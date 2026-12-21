@@ -26,8 +26,12 @@ void ga_ai_clearance_observe(const GameState *, int, int, float, float, float, f
 static SportsBallParams gameBallParams;
 static int gameBallParamsReady;
 static unsigned game_ball_params_generation;
-/* Planner-owned, not observation state: reset for each game and CPU planner tick. */
+/* Planner-owned, not observation state: reset for each game and CPU planner tick.
+ * ai_composite identifies marks made by the shared adapter. Its formation
+ * waypoint remains in the original planner order but belongs to the same
+ * explicit composite decision rather than becoming a second owner. */
 static int ai_handled[2][GAME_TEAM_SIZE];
+static int ai_composite[2][GAME_TEAM_SIZE];
 
 const SportsBallParams *game_ball_params(void)
 {
@@ -283,6 +287,7 @@ void game_init(GameState *game)
 {
     memset(game, 0, sizeof *game);
     memset(ai_handled, 0, sizeof ai_handled);
+    memset(ai_composite, 0, sizeof ai_composite);
     game->sin_bin_seconds = 600.0f;
     game->card_team = game->card_player = -1;
     game->selected_player = 9;
@@ -2024,13 +2029,16 @@ void game_mark_ai_handled(GameState *game, int team, int player)
     (void)game;
     if (team < 0 || team >= 2 || player < 0 || player >= GAME_TEAM_SIZE) return;
     ai_handled[team][player] = 1;
+    ai_composite[team][player] = 1;
 }
 
-static int formation_player_available(const GameState *game, int team, int player,
-                                      const int *chasers)
+static int formation_player_available_ex(const GameState *game, int team, int player,
+                                         const int *chasers, int composite)
 {
     const GamePlayer *m = &game->players[team][player];
-    if (m->off || ai_handled[team][player]) return 0;
+    /* The adapter's own mark must not erase the staged formation waypoint that
+     * its composite owns. Every other availability condition remains authoritative. */
+    if (m->off || (ai_handled[team][player] && !composite)) return 0;
     if (team == 0 && game->human_team[0] && player == game->selected_player) return 0;
     if (team == 1 && game->human_team[1] && player == game->team_selected[1]) return 0;
     if (player == chasers[team]) return 0;
@@ -2039,6 +2047,12 @@ static int formation_player_available(const GameState *game, int team, int playe
     if (!game->ai_support && !game->tactical_ai && team == 1 && game->ball_team == 1 &&
         (player == 7 || player == 8 || player == 12)) return 0;
     return !player_busy(m);
+}
+
+static int formation_player_available(const GameState *game, int team, int player,
+                                      const int *chasers)
+{
+    return formation_player_available_ex(game, team, player, chasers, 0);
 }
 
 static int ai_free(const GameState *game, int team, int player, const int *chasers)
@@ -2103,11 +2117,33 @@ static unsigned int ai_observation_owner(GameAiIntent intent)
     }
 }
 
+static int ai_composite_member(const GameState *game, const GamePlayer *member)
+{
+    int team, player;
+    for (team = 0; team < 2; ++team)
+        for (player = 0; player < GAME_TEAM_SIZE; ++player)
+            if (member == &game->players[team][player])
+                return ai_composite[team][player];
+    return 0;
+}
+
 static void set_ai_intent_owner(GameState *game, GamePlayer *m, GameAiIntent intent,
                                 const char *reason, unsigned int owner)
 {
     m->ai_intent = (int)intent;
     m->ai_reason = reason;
+    if (owner == TACTICAL_OWNER_FORMATION && ai_composite_member(game, m)) {
+        /* This staged formation waypoint belongs to the adapter's composite;
+         * the single deferred commit prevents an independent authoritative
+         * write. The helper fails closed if that precondition is ever violated
+         * instead of silently discarding another owner. */
+        tactical_observe_composite_decision(
+            &m->tactical_observation, game->tactical_tick,
+            game_ai_intent_name(intent),
+            "composite shared adapter + formation: shared tactical adapter; hold team formation",
+            TACTICAL_OWNER_SHARED_AI);
+        return;
+    }
     tactical_observe_decision(&m->tactical_observation, game->tactical_tick,
                               game_ai_intent_name(intent), reason, owner);
 }
@@ -2866,11 +2902,32 @@ position_off_ball:
         }
     }
     memset(ai_handled, 0, sizeof ai_handled);
+    memset(ai_composite, 0, sizeof ai_composite);
     enforce_three_v_three_cover(game, delta_time);
-    if (game->ai_support && !game->restart_pending) update_support_and_marking(game, delta_time, chasers);
-    if (game->tactical_ai && !game->ai_support && !game->restart_pending) ga_ai_update_shared(game, chasers, delta_time);
-    shape_kickout(game, delta_time, chasers);
-    update_formation(game, delta_time, chasers);
+    {
+        GameState deferred;
+        GameState *planner_game = game;
+        int composite = game->tactical_ai && !game->ai_support && !game->restart_pending;
+
+        if (composite) {
+            /* Plan on a private post-cover snapshot. Formation still reads the
+             * adapter's post-write positions in the original planner order, but
+             * neither planner publishes an independent authoritative motion. */
+            deferred = *game;
+            planner_game = &deferred;
+            ga_ai_update_shared(planner_game, chasers, delta_time);
+        } else if (game->ai_support && !game->restart_pending) {
+            update_support_and_marking(game, delta_time, chasers);
+        }
+        shape_kickout(planner_game, delta_time, chasers);
+        update_formation(planner_game, delta_time, chasers);
+        if (composite) {
+            /* One composite commit publishes the adapter, kickout and formation
+             * waypoints together. Observation folding never substitutes for this
+             * arbitration: all planners above really ran on the deferred state. */
+            *game = deferred;
+        }
+    }
     return 0;
 }
 
@@ -2984,7 +3041,8 @@ static void update_formation(GameState *game, float delta_time, const int *chase
             float hx = team == 0 ? fx : GAME_PITCH_LENGTH - fx;
             float hz = team == 0 ? fz : GAME_PITCH_WIDTH - fz;
             float tx, tz, dx, dz, d, step;
-            if (!formation_player_available(game, team, player, chasers)) continue;
+            if (!formation_player_available_ex(game, team, player, chasers,
+                                               ai_composite[team][player])) continue;
             tx = hx + (game->ball.x - GAME_PITCH_LENGTH * 0.5f) * 0.45f +
                  (possession == team ? 9.0f : -5.0f) * dir;
             tz = hz + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.3f;

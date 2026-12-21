@@ -65,6 +65,8 @@ int main(void)
     {
         const char *bad = "ms_bad.motion.json"; /* #827 portable cwd path */
         FILE *f = fopen(bad, "w");
+        CHECK(f != NULL, "create malformed sidecar fixture");
+        if (!f) return 1;
         fputs("{ this is not json ]]] \"schema\": 42", f);
         fclose(f);
         MotionSidecar ms;

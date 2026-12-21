@@ -7,8 +7,8 @@ brought over from `legacy/` and extended), with a raylib 3D frontend in `src/mai
 ## Build & run on Windows (MSYS2 UCRT64)
 1. In an **MSYS2 UCRT64** shell, once:
    `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-raylib mingw-w64-ucrt-x86_64-glfw`
-2. Double-click `build_release.bat`. It builds `gaelic_football.exe` from the sources in `src/` and `../shared/arena_motion/`,
-   linking `-lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -static-libgcc`. It then copies `glfw3.dll`,
+2. Double-click `build_release.bat`, or run `build_release.bat build` / set `BUILD_ONLY=1` to build without launching. It builds `gaelic_football.exe` from the sources in `src/` and `../shared/`,
+   linking `-lraylib -lglfw3 -lopengl32 -lgdi32 -lwinmm -lwinhttp -static-libgcc`. It then copies `glfw3.dll`,
    `libwinpthread-1.dll` and `libraylib.dll` from `%RAYLIB_DIR%\bin` and starts the game.
    Set `MSYS2_ROOT` or `RAYLIB_DIR` if MSYS2 is installed somewhere else.
    You can also build in the UCRT64 shell with `make && ./gaelic_football.exe`.
@@ -17,22 +17,29 @@ brought over from `legacy/` and extended), with a raylib 3D frontend in `src/mai
 Works with raylib 5.5 and 6.x. Run the game from this folder, because `assets/` is loaded
 relative to the exe.
 
+`--sim-hash [ticks]` (default 180, cap 3600) runs a seeded 60 Hz headless simulation
+from seed `0x827` and prints `game_state_hash` lines without opening a window.
+
 ## Supported build matrix (#827)
 
 CI (`gaa-windows.yml`) builds and tests every PR on `windows-latest` (MSYS2
-UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and the **latest
-raylib 6.x** source tag, side by side with a Linux reference:
+UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and **raylib 6.2**
+(source tag `6.2`, commit `02566453880e06bec97f5b8160fa6fe1e98397ca`), side by
+side with a Linux reference:
 
 | row | toolchain | raylib | checked |
 | --- | --- | --- | --- |
-| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build_release.bat (BUILD_ONLY=1), seeded state hashes |
-| windows-6.x | MSYS2 UCRT64 gcc | 6.x (latest tag, source) | same |
-| linux (reference) | ubuntu-24.04 gcc | n/a (sim only) | seeded state hashes |
+| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build-only bat interface, seeded AI A/B, fixed-step and --sim-hash state hashes |
+| windows-6.2 | MSYS2 UCRT64 gcc | 6.2 (pinned tag and commit, source) | same |
+| linux (reference) | ubuntu-26.04 gcc | bundled 5.5 and pinned 6.2 | seeded AI A/B, fixed-step and --sim-hash state hashes, xvfb --bench smoke |
 
 - Seeded `game_state_hash` lines from `ai_match_ab` are emitted on every row
   and compared Windows-vs-Linux (both built with `-ffp-contract=off`); the
   compare job fails on drift in any row. The lines are stdout-only - the
   pinned report goldens are untouched.
+- Fixed-step conformance and headless `--sim-hash` lines are collected separately
+  and compared byte-for-byte between Linux and every Windows raylib row. The
+  Linux job also checks that its 5.5 and pinned 6.2 `--sim-hash` rows agree.
 - Cross-platform comparison policy (documented): every row - `rule`,
   `learned` and `hybrid` - and its state hash is byte-exact on every platform,
   compiler and libm, and fails on drift. The hybrid confidence gate consumes
@@ -52,8 +59,9 @@ raylib 6.x** source tag, side by side with a Linux reference:
   llvmpipe corrupts process teardown after `glGenerateMipmap` on large textures
   (the process exits 87 at `CloseWindow`), a driver bug invisible on real GPUs.
 - Each row uploads a release-candidate zip: the exe, its DLLs, `assets/` and
-  `build_release.bat`, with the size reported in the job summary. The bat runs
-  build-only in CI (`BUILD_ONLY=1`); locally it still builds and launches.
+  `build_release.bat`, its recursive runtime DLL list, and version records, with
+  the size reported in the job summary. CI alternates `BUILD_ONLY=1` and the
+  `build` argument; a normal local invocation still builds and launches.
 
 ## v3.4: weight, defending, and the Sprite Forge footballer
 

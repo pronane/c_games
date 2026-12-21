@@ -493,7 +493,8 @@ typedef struct GameSpacingTelemetry {
 void game_set_wind(GameState *game, float wind_x, float wind_z);
 void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out);
 uint32_t game_state_hash(const GameState *game);
-/* #948 ownership guard: expose ai_handled / busy for tactical adapter single-writer checks */
+/* #948 ownership guard: expose ai_handled / busy for tactical adapter single-writer checks.
+ * The marker starts an adapter-owned composite; legacy planners set their own marks internally. */
 int game_ai_handled(const GameState *game, int team, int player);
 void game_mark_ai_handled(GameState *game, int team, int player);
 int game_player_is_busy(const GamePlayer *p);
