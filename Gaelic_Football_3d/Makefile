@@ -4,9 +4,11 @@
 CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
-CFLAGS := -std=c99 -O2 -Wall -Wextra
-# 827: -ffp-contract=off keeps the sim bit-identical across compilers/platforms.
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra -ffp-contract=off
+# 827: keep the frontend's headless hash path and the sim bit-identical across
+# compilers/platforms. Do not add -ffast-math.
+FP_CFLAGS := -ffp-contract=off
+CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libgaelic_sim.a
 SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h src/gaelic_motion_traj.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/broadcast_director.h ../shared/sports_core/lower_third.h ../shared/sports_core/set_piece.h ../shared/sports_core/period_break.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
@@ -30,7 +32,7 @@ NET_EXTRA :=
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c src/meshy_clips.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
+$(TARGET): src/main.c ../shared/sports_core/sim_hash_dump.h src/meshy_clips.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
 	$(CC) $(CFLAGS) $(SIM_INC) src/main.c src/contact_ik.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 build/sim:

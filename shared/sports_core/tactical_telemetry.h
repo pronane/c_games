@@ -224,6 +224,26 @@ static inline void tactical_observe_decision(TacticalPlayerObservation *observat
     if (duplicate) ++observation->duplicate_decision_observations;
 }
 
+/* Update the single authoritative decision of an explicit composite planner.
+ * The caller must already have recorded that planner's first waypoint and must
+ * genuinely arbitrate later writers into the same composite. If that
+ * precondition is not met, retain the normal decision/owner accounting so the
+ * all-tick audit fails closed rather than hiding a conflicting writer. */
+static inline void tactical_observe_composite_decision(
+    TacticalPlayerObservation *observation, unsigned int tick, const char *intent,
+    const char *reason, unsigned int owner)
+{
+    if (!observation->enabled) return;
+    if (observation->decision_count == 1 && observation->decision_tick == tick &&
+        observation->movement_owners == owner) {
+        observation->valid = 1;
+        observation->intent = intent;
+        observation->reason = reason;
+        return;
+    }
+    tactical_observe_decision(observation, tick, intent, reason, owner);
+}
+
 static inline void tactical_observe_hold(TacticalPlayerObservation *observation,
                                   unsigned int tick, const char *intent,
                                   const char *reason)

@@ -1,5 +1,5 @@
 # 827: GAA (Gaelic + Hurling) on Windows MSYS2 UCRT64 across raylib 5.5 and
-# 6.x source builds, with seeded cross-platform state hashes vs Linux, a
+# pinned 6.2 source builds, with seeded cross-platform state hashes vs Linux, a
 # release-candidate artifact, and the build_release.bat build-only path.
 # Windows/Linux hash parity uses -ffp-contract=off on both sides (the
 # sim-test.yml determinism rule); the pinned report goldens are untouched.
@@ -13,7 +13,14 @@ on:
       - 'shared/gaa/**'
       - 'shared/sports_core/**'
       - 'shared/arena_motion/**'
+      - 'shared/netplay/c/**'
+      - 'TurboTumble64/deps/raylib-5.5/**'
       - '.github/workflows/gaa-windows.yml'
+
+concurrency:
+  group: gaa-windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -26,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         game: [gaelic, hurling]
-        raylib: ['5.5', '6.x']
+        raylib: ['5.5', '6.2']
     defaults:
       run:
         shell: msys2 {0}
@@ -35,12 +42,17 @@ jobs:
         shell: pwsh
         run: git config --global http.version HTTP/1.1
       - uses: actions/checkout@v4
+      - name: Keep the blob bytes (LF) that the motion hashes were recorded from
+        shell: pwsh
+        run: |
+          git config --local core.autocrlf false
+          git checkout-index -a -f
       - uses: ./.github/actions/lfs-pull
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
           install: >-
-            git make zip diffutils
+            git make zip unzip diffutils
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-python-numpy
@@ -60,19 +72,18 @@ jobs:
       - name: Build raylib 5.5 (bundled with TurboTumble64)
         if: matrix.raylib == '5.5'
         run: make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
-      - name: Build raylib 6.x (source, latest 6.* tag)
-        if: matrix.raylib == '6.x'
+      - name: Build raylib 6.2 (source, pinned tag and commit)
+        if: matrix.raylib == '6.2'
         run: |
-          TAG=$(git ls-remote --tags --refs https://github.com/raysan5/raylib | sed 's#.*refs/tags/##' | grep -E '^v?6\.' | sort -V | tail -1)
-          echo "raylib 6.x tag: ${TAG:-NONE FOUND}"
-          test -n "$TAG"
+          echo "raylib 6.2 tag; commit 02566453880e06bec97f5b8160fa6fe1e98397ca"
           for i in 1 2 3; do
-            git clone --depth 1 --branch "$TAG" https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
+            git clone --depth 1 --branch 6.2 https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
             echo "clone attempt $i failed; retrying"
             rm -rf "$RUNNER_TEMP/raylib6"
             sleep 5
           done
           test -d "$RUNNER_TEMP/raylib6/src"
+          test "$(git -C "$RUNNER_TEMP/raylib6" rev-parse HEAD)" = 02566453880e06bec97f5b8160fa6fe1e98397ca
           make -C "$RUNNER_TEMP/raylib6/src" PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
       - name: Raylib header version for this row
         run: |
@@ -131,6 +142,26 @@ jobs:
             echo "::error::tail: ${LAST:0:500}"
             exit $RC
           fi
+          H="$G-win-raylib${{ matrix.raylib }}-conformance-hashes.txt"
+          grep '^game_state_hash .*schedule=' test.log | tr -d '\r' > "$H"
+          test -s "$H"
+      - name: Headless --sim-hash smoke
+        run: |
+          if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; else G=Hurling_3d; E=hurling_3d.exe; fi
+          for d in /ucrt64/bin/libwinpthread-1.dll /ucrt64/bin/libglfw3.dll /ucrt64/bin/libraylib.dll; do
+            cp "$d" "$G/" 2>/dev/null || true
+          done
+          RC=0
+          (cd "$G" && ./"$E" --sim-hash 180) > "$G/sim_hash_run.log" 2>&1 || RC=$?
+          cat "$G/sim_hash_run.log"
+          if [ $RC -ne 0 ]; then
+            echo "::error::sim-hash rc=$RC"
+            exit $RC
+          fi
+          H="$G-win-raylib${{ matrix.raylib }}-sim-hashes.txt"
+          grep '^game_state_hash ' "$G/sim_hash_run.log" | tr -d '\r' > "$H"
+          grep -q 'schedule=sim-hash' "$H"
+          test -s "$H"
       - name: make test-motion-model
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
@@ -170,43 +201,86 @@ jobs:
           path: |
             Gaelic_Football_3d/bench_run.log
             Hurling_3d/bench_run.log
-      - name: build_release.bat (build-only, pacman raylib)
+      - name: build_release.bat (both build-only interfaces, pacman raylib)
         run: |
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; else G=Hurling_3d; fi
-          cmd.exe /c "set BUILD_ONLY=1 && $G\\build_release.bat"
-      - name: Release-candidate artifact (exe + DLLs + assets + build_release.bat)
+          if [ "${{ matrix.raylib }}" = 5.5 ]; then
+            cmd.exe /c "set BUILD_ONLY=1 && $G\\build_release.bat"
+          else
+            cmd.exe /c "$G\\build_release.bat build"
+          fi
+      - name: Release-candidate artifact (exe + recursive DLLs + assets + build_release.bat)
         run: |
+          set -e
           if [ "${{ matrix.game }}" = gaelic ]; then G=Gaelic_Football_3d; E=gaelic_football.exe; else G=Hurling_3d; E=hurling_3d.exe; fi
           D="dist/$G-win64-raylib${{ matrix.raylib }}"
+          Z="$G-win64-raylib${{ matrix.raylib }}.zip"
+          rm -rf "$D"
           mkdir -p "$D"
-          cp "$G/$E" "$D/"
-          cp "$G/build_release.bat" "$D/"
+          cp "$G/$E" "$G/build_release.bat" pacman-raylib-version.txt row-raylib-version.txt "$D/"
           cp -r "$G/assets" "$D/assets"
-          (cd "$G" && ldd "$E" | grep -ioE '[^ ]+\.dll' | sort -u | while read -r d; do
-             find /ucrt64/bin -iname "$d" -exec cp {} "../$D/" \; 2>/dev/null || true
-          done)
-          (cd dist && zip -qr "$G-win64-raylib${{ matrix.raylib }}.zip" "$G-win64-raylib${{ matrix.raylib }}")
-          SIZE=$(wc -c < "dist/$G-win64-raylib${{ matrix.raylib }}.zip")
+          : > "$D/dll-list.txt"
+          : > "$D/dll-queue.txt"
+          objdump -p "$G/$E" | awk '/DLL Name:/{print $3}' >> "$D/dll-queue.txt"
+          while [ -s "$D/dll-queue.txt" ]; do
+            name=$(head -n 1 "$D/dll-queue.txt")
+            tail -n +2 "$D/dll-queue.txt" > "$D/dll-queue.next"
+            mv "$D/dll-queue.next" "$D/dll-queue.txt"
+            [ -n "$name" ] || continue
+            case "$name" in
+              api-ms-*|ext-ms-*) continue ;;
+            esac
+            if grep -Fqx "$name" "$D/dll-list.txt"; then
+              continue
+            fi
+            if [ -f "/ucrt64/bin/$name" ]; then
+              cp "/ucrt64/bin/$name" "$D/$name"
+              echo "$name" >> "$D/dll-list.txt"
+              objdump -p "$D/$name" | awk '/DLL Name:/{print $3}' >> "$D/dll-queue.txt"
+            elif [ -f "/c/Windows/System32/$name" ] || [ -f "/c/Windows/SysWOW64/$name" ]; then
+              :
+            else
+              echo "missing runtime DLL $name" >&2
+              exit 1
+            fi
+          done
+          rm -f "$D/dll-queue.txt" "$D/dll-queue.next"
+          test -s "$D/dll-list.txt"
+          (cd dist && zip -qr "$Z" "${Z%.zip}")
+          unzip -l "dist/$Z" > "dist/$Z.list"
+          grep -q "$E" "dist/$Z.list"
+          grep -q 'build_release.bat' "dist/$Z.list"
+          grep -q 'assets/' "dist/$Z.list"
+          grep -q 'dll-list.txt' "dist/$Z.list"
+          grep -q 'pacman-raylib-version.txt' "dist/$Z.list"
+          SIZE=$(wc -c < "dist/$Z")
           echo "$G raylib ${{ matrix.raylib }} artifact size: $SIZE bytes"
           echo "artifact $G raylib ${{ matrix.raylib }}: $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: win-${{ matrix.game }}-raylib${{ matrix.raylib }}-release
           path: dist/*.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: win-${{ matrix.game }}-raylib${{ matrix.raylib }}-hashes
           path: '*-win-raylib*-hashes.txt'
+          if-no-files-found: error
 
   linux-hashes:
     name: linux hashes (reference)
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/lfs-pull
-      - name: Seeded game_state_hash lines (same flags as Windows)
+      - name: X11 / GL headers and xvfb
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev xvfb xauth
+      - name: Build raylib 5.5 (bundled with TurboTumble64)
+        run: make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
+      - name: Seeded AI A/B game_state_hash lines (same flags as Windows)
         run: |
+          set -e
           for G in Gaelic_Football_3d Hurling_3d; do
             make -B -C "$G" CC=gcc ai-match-ab \
               SIM_CFLAGS="-std=c99 -O2 -Wall -Wextra -ffp-contract=off" > "$G/ab_hash_run.log" 2>&1
@@ -214,10 +288,52 @@ jobs:
             grep "game_state_hash" "$G/ab_hash_run.log" | tr -d '\r' > "$G-linux-hashes.txt"
             test "$(wc -l < "$G-linux-hashes.txt")" -gt 0
           done
+      - name: Linux raylib 5.5 conformance and headless sim hashes
+        run: |
+          set -e
+          R="$PWD/TurboTumble64/deps/raylib-5.5/src"
+          for G in Gaelic_Football_3d Hurling_3d; do
+            if [ "$G" = Gaelic_Football_3d ]; then E=gaelic_football; else E=hurling_3d; fi
+            make -C "$G" CC=gcc RAYLIB_DIR="$R" > "$G/linux-build-5.log" 2>&1 || { cat "$G/linux-build-5.log"; exit 1; }
+            make -B -C "$G" CC=gcc core-tests > "$G/conformance_run.log" 2>&1 || { cat "$G/conformance_run.log"; exit 1; }
+            grep '^game_state_hash .*schedule=' "$G/conformance_run.log" | tr -d '\r' > "$G-conformance-linux-hashes.txt"
+            test -s "$G-conformance-linux-hashes.txt"
+            (cd "$G" && ./"$E" --sim-hash 180) > "$G/sim_hash_run.log" 2>&1 || { cat "$G/sim_hash_run.log"; exit 1; }
+            grep '^game_state_hash ' "$G/sim_hash_run.log" | tr -d '\r' > "$G-sim-linux-hashes.txt"
+            grep -q 'schedule=sim-hash' "$G-sim-linux-hashes.txt"
+          done
+      - name: Build raylib 6.2 (source, pinned tag and commit)
+        run: |
+          set -e
+          echo "raylib 6.2 tag; commit 02566453880e06bec97f5b8160fa6fe1e98397ca"
+          for i in 1 2 3; do
+            git clone --depth 1 --branch 6.2 https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
+            echo "clone attempt $i failed; retrying"
+            rm -rf "$RUNNER_TEMP/raylib6"
+            sleep 5
+          done
+          test -d "$RUNNER_TEMP/raylib6/src"
+          test "$(git -C "$RUNNER_TEMP/raylib6" rev-parse HEAD)" = 02566453880e06bec97f5b8160fa6fe1e98397ca
+          make -C "$RUNNER_TEMP/raylib6/src" PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
+      - name: Linux raylib 6.2 hash parity and bench smoke
+        run: |
+          set -e
+          R="$RUNNER_TEMP/raylib6/src"
+          for G in Gaelic_Football_3d Hurling_3d; do
+            if [ "$G" = Gaelic_Football_3d ]; then E=gaelic_football; B="--bench 5 --bench-nodraw --bench-skip 3"; else E=hurling_3d; B="--bench 5 --bench-skip 3"; fi
+            make -B -C "$G" CC=gcc RAYLIB_DIR="$R" > "$G/linux-build-6.log" 2>&1 || { cat "$G/linux-build-6.log"; exit 1; }
+            (cd "$G" && ./"$E" --sim-hash 180) > "$G/sim_hash_run_6.log" 2>&1 || { cat "$G/sim_hash_run_6.log"; exit 1; }
+            grep '^game_state_hash ' "$G/sim_hash_run_6.log" | tr -d '\r' > "$G/sim-linux-6-hashes.txt"
+            diff -u "$G-sim-linux-hashes.txt" "$G/sim-linux-6-hashes.txt"
+            (cd "$G" && LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 1280x720x24' \
+              ./"$E" --cpu-skin --quality 0 $B --bench-report > bench_run.log 2>&1) || { cat "$G/bench_run.log"; exit 1; }
+            grep -q '^BENCH_REPORT ' "$G/bench_run.log"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: linux-gaa-hashes
           path: '*-linux-hashes.txt'
+          if-no-files-found: error
 
   compare:
     name: Windows vs Linux state hashes
@@ -239,10 +355,14 @@ jobs:
           # hybrid - byte-exact across platforms, compilers and libm versions.
           # Any row difference fails; no per-mode tolerance remains.
           for G in Gaelic_Football_3d Hurling_3d; do
-            for R in 5.5 6.x; do
+            for R in 5.5 6.2; do
               F="$G-win-raylib$R-hashes.txt"
               diff -u "$G-linux-hashes.txt" "$F" \
-                && echo "OK $G raylib $R: Windows == Linux (all rows byte-exact)"
+                && echo "OK $G raylib $R: AI A/B rows byte-exact"
+              diff -u "$G-conformance-linux-hashes.txt" "$G-win-raylib$R-conformance-hashes.txt" \
+                && echo "OK $G raylib $R: fixed-step conformance rows byte-exact"
+              diff -u "$G-sim-linux-hashes.txt" "$G-win-raylib$R-sim-hashes.txt" \
+                && echo "OK $G raylib $R: headless sim-hash rows byte-exact"
             done
           done
-          echo "All rows agree with Linux on every platform"
+          echo "All AI A/B, fixed-step conformance, and headless sim-hash rows agree with Linux"

@@ -75,6 +75,23 @@ static void test_carrier_transition_is_one_composite_decision(void)
 #endif
 }
 
+static void test_composite_observation_conflict_remains_visible(void)
+{
+    TacticalPlayerObservation observation;
+    memset(&observation, 0, sizeof observation);
+    tactical_observation_reset(&observation, 9, 0.0f, 0.0f);
+    tactical_observe_decision(&observation, 9, "formation", "independent formation",
+                              TACTICAL_OWNER_FORMATION);
+    tactical_observe_composite_decision(&observation, 9, "formation",
+                                        "invalid composite without adapter decision",
+                                        TACTICAL_OWNER_SHARED_AI);
+    if (observation.decision_count != 2)
+        fail("composite fallback hid a conflicting decision", -1, -1);
+    if (observation.movement_owners !=
+        (TACTICAL_OWNER_FORMATION | TACTICAL_OWNER_SHARED_AI))
+        fail("composite fallback hid a conflicting owner", -1, -1);
+}
+
 #ifdef SPORT_GAELIC
 static void test_adapter_marks_its_real_movement_writes(void)
 {
@@ -89,7 +106,11 @@ static void test_adapter_marks_its_real_movement_writes(void)
         game.ai_support = 0;
         game.enforce_three_v_three = 1;
         game.rng = seeds[seed_index];
-        for (int tick = 0; tick < 120; ++tick) {
+        /* The movement-preserving parent trajectory first exercises an
+         * independent (non-adapter) formation writer at tick 394. The longer
+         * window retains that coverage with margin alongside the duplicate-
+         * writer cases from the first ticks. */
+        for (int tick = 0; tick < 600; ++tick) {
             game_update_two(&game, NULL, NULL, 1.0f / 30.0f);
             for (team = 0; team < 2; ++team) {
                 for (player = 0; player < GAME_TEAM_SIZE; ++player) {
@@ -103,6 +124,12 @@ static void test_adapter_marks_its_real_movement_writes(void)
                         shared++;
                         if (!game_ai_handled(&game, team, player))
                             fail("adapter movement was not marked ai_handled", team, player);
+                        if (observation->decision_count != 1)
+                            fail("adapter composite must contain exactly one decision", team, player);
+                        if (!observation->reason ||
+                            !strstr(observation->reason, "composite shared adapter + formation"))
+                            fail("adapter formation waypoint lacks an explicit composite reason",
+                                 team, player);
                     }
                     if (observation->movement_owners & TACTICAL_OWNER_FORMATION)
                         formation++;
@@ -150,6 +177,7 @@ static void test_adapter_marks_reset_with_game_init(void)
 int main(void)
 {
     test_carrier_transition_is_one_composite_decision();
+    test_composite_observation_conflict_remains_visible();
 #ifdef SPORT_GAELIC
     test_adapter_marks_its_real_movement_writes();
     test_adapter_marks_reset_with_game_init();

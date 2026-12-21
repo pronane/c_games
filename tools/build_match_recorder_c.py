@@ -211,7 +211,7 @@ def build_game(key: str, work: Path, ray: Path, jobs: int, cc: str) -> Path:
         "-I../shared/netplay/c",
     ]
     cmd = [
-        cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Wno-sign-compare", "-Wno-unused-parameter",
+        cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", "-Wno-sign-compare", "-Wno-unused-parameter",
         "-DPLATFORM_MEMORY", "-DGRAPHICS_API_OPENGL_SOFTWARE",
         *incs, "src/main.c", *info["extra_srcs"], str(ROOT / "tools" / "rlsw_soft_compat.c"),
         *net_objs, info["sim_lib"],

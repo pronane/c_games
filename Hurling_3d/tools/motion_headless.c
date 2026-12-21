@@ -6,12 +6,15 @@
 
 #include <errno.h>
 #include <sys/stat.h>
-#include <unistd.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <process.h>
 #define HM_MKDIR(p) _mkdir(p) /* #827 portable mkdir (POSIX 2-arg form is not on Windows) */
+#define HM_GETPID() _getpid()
 #else
+#include <unistd.h>
 #define HM_MKDIR(p) mkdir(p, 0700)
+#define HM_GETPID() getpid()
 #endif
 
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -189,7 +192,7 @@ static int validate_sidecar_fallbacks(const char *model_path)
     int ok = 0;
 
     if (stem_n + sizeof(".motion.json") > sizeof source_json) return 0;
-    snprintf(case_dir, sizeof case_dir, "hurling_motion_%ld", (long)getpid()); /* #827 cwd-relative (was /tmp) */
+    snprintf(case_dir, sizeof case_dir, "hurling_motion_%ld", (long)HM_GETPID()); /* #827 cwd-relative (was /tmp) */
     if (HM_MKDIR(case_dir) != 0 && errno != EEXIST) return 0;
     snprintf(SIDECAR_CASE_MODEL, sizeof SIDECAR_CASE_MODEL, "%s/%s", case_dir, base_name);
     if (strlen(SIDECAR_CASE_MODEL) + sizeof(".motion.json") > sizeof SIDECAR_CASE_JSON) return 0;
