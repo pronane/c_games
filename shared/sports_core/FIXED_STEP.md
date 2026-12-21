@@ -69,6 +69,12 @@ The same seeded per-tick input stream, stepped with frame deltas of 30 Hz,
 that stay inside the catch-up cap drop nothing, so they cover the same 60 s
 of ticks. Inputs are applied once per tick, not once per render frame.
 
+The conformance run prints `game_state_hash <sport> schedule=<name> tick=<n> hash=<8 hex>`
+every 600 ticks. `--sim-hash` on the Gaelic and Hurling exes prints the same
+shape for a shorter headless run (seed `0x827`, no window). Linux and the
+Windows MSYS2 UCRT64 builds compare those lines exactly. Both compile the sim
+with `-ffp-contract=off` and without `-ffast-math`.
+
 ## Randomness
 
 Authoritative Aussie simulation (`src/sim`, `src/rules`) takes its samples from
