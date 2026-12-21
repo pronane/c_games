@@ -103,7 +103,7 @@ jobs:
             python3 tools/test_match_recording_c.py "${args[@]}"
             SECS=3; FPS=10; W=960; H=540; MAX_WALL=1800
           else
-            SECS="$DISP_SECS"; FPS="$DISP_FPS"; W=1280; H=720; MAX_WALL=5400
+            SECS="$DISP_SECS"; FPS="$DISP_FPS"; W=960; H=540; MAX_WALL=5400
           fi
 
           mkdir -p "$OUT_DIR"
@@ -150,10 +150,10 @@ jobs:
           cache: npm
           cache-dependency-path: aussies_rules_3d/package-lock.json
 
-      - name: Install ffmpeg and locate Chrome
+      - name: Install ffmpeg, xvfb and locate Chrome
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg xvfb
           CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
           test -n "$CHROME_BIN"
           echo "CHROME_PATH=$CHROME_BIN" >> "$GITHUB_ENV"
@@ -177,26 +177,34 @@ jobs:
           set -e
           npx vitest run tests/matchRecording.spec.ts
 
+          # record_match.mjs drives Chrome without --headless via CDP (as verified locally), so on
+          # ubuntu-latest's full google-chrome we provide an X server via xvfb-run (DISPLAY is inherited).
           if [ "$EVENT" = "pull_request" ]; then
-            node tools/test_match_recording_aussie.mjs \
-              --seconds 3 \
-              --artifact-dir "$OUT_DIR"
+            xvfb-run -a -s "-screen 0 1920x1080x24" \
+              node tools/test_match_recording_aussie.mjs \
+                --seconds 3 \
+                --chrome "$CHROME_PATH" \
+                --ffmpeg ffmpeg \
+                --artifact-dir "$OUT_DIR"
             ls -la "$OUT_DIR"/runA
             node ../shared/acceptance/validate_capture_manifest.mjs --complete "$OUT_DIR"/runA/runA.mp4.manifest.json
           else
             mkdir -p "$OUT_DIR/full"
             MP4="$OUT_DIR/full/aussie_rules_3d_${DISP_SECS}s.mp4"
-            node tools/record_match.mjs \
-              --record-match "$MP4" \
-              --record-seconds "$DISP_SECS" \
-              --record-fps "$DISP_FPS" \
-              --record-width 1280 --record-height 720 \
-              --record-max-wall-seconds 5400 \
-              --seed 20261030 \
-              --record-camera broadcast \
-              --lod high --post off \
-              --record-contact-sheet \
-              --record-frames "$OUT_DIR/full/stills"
+            xvfb-run -a -s "-screen 0 1920x1080x24" \
+              node tools/record_match.mjs \
+                --record-match "$MP4" \
+                --record-seconds "$DISP_SECS" \
+                --record-fps "$DISP_FPS" \
+                --record-width 640 --record-height 360 \
+                --record-max-wall-seconds 5400 \
+                --seed 20261030 \
+                --record-camera broadcast \
+                --lod performance --post off \
+                --chrome "$CHROME_PATH" \
+                --ffmpeg ffmpeg \
+                --record-contact-sheet \
+                --record-frames "$OUT_DIR/full/stills"
             node ../shared/acceptance/validate_capture_manifest.mjs --complete "$MP4.manifest.json"
           fi
 
