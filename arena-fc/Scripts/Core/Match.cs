@@ -2073,8 +2073,8 @@ public sealed partial class MatchEngine
                         }
                         else
                         {
-                            float lane = p.Index == chaser2 ? (nearBox ? -3f : -5.5f) : (nearBox ? -5f : -11f);
-                            float sz = nearBox ? 3f : 5f;
+                            float lane = p.Index == chaser2 ? (nearBox ? -3f : -8f) : (nearBox ? -5f : -11f);
+                            float sz = nearBox ? 3f : 7f;
                             Vector3 side = new Vector3(0, 0, p.Index == chaser2 ? sz : -sz);
                             p.Target = carrier.Pos + goalDir * lane + side;
                         }
@@ -2290,7 +2290,7 @@ public sealed partial class MatchEngine
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
             float centre = bx * .47f - .40f;
             x = centre + (slot.x + .34f) * .955f;
-            z = (slot.z * .94f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
+            z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
             {
                 x = MathF.Min(x, bx - .03f);
@@ -4006,7 +4006,7 @@ public sealed partial class MatchEngine
     /// strides), and a knock-on sprint longer still.</summary>
     internal static float TouchInterval(float speedT, bool closeControl, bool knockOn)
     {
-        float t = closeControl ? Mx.Lerp(.28f, .48f, speedT) : Mx.Lerp(.40f, .88f, speedT);
+        float t = closeControl ? Mx.Lerp(.28f, .48f, speedT) : Mx.Lerp(.36f, .88f, speedT);
         return knockOn ? t * 1.45f : t;
     }
 
