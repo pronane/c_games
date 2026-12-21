@@ -1,5 +1,5 @@
 # 827: GAA (Gaelic + Hurling) on Windows MSYS2 UCRT64 across raylib 5.5 and
-# 6.x source builds, with seeded cross-platform state hashes vs Linux, a
+# pinned 6.2 source builds, with seeded cross-platform state hashes vs Linux, a
 # release-candidate artifact, and the build_release.bat build-only path.
 # Windows/Linux hash parity uses -ffp-contract=off on both sides (the
 # sim-test.yml determinism rule); the pinned report goldens are untouched.
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         game: [gaelic, hurling]
-        raylib: ['5.5', '6.x']
+        raylib: ['5.5', '6.2']
     defaults:
       run:
         shell: msys2 {0}
@@ -72,19 +72,18 @@ jobs:
       - name: Build raylib 5.5 (bundled with TurboTumble64)
         if: matrix.raylib == '5.5'
         run: make -C TurboTumble64/deps/raylib-5.5/src PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
-      - name: Build raylib 6.x (source, latest 6.* tag)
-        if: matrix.raylib == '6.x'
+      - name: Build raylib 6.2 (source, pinned tag and commit)
+        if: matrix.raylib == '6.2'
         run: |
-          TAG=$(git ls-remote --tags --refs https://github.com/raysan5/raylib | sed 's#.*refs/tags/##' | grep -E '^v?6\.' | sort -V | tail -1)
-          echo "raylib 6.x tag: ${TAG:-NONE FOUND}"
-          test -n "$TAG"
+          echo "raylib 6.2 tag; commit 02566453880e06bec97f5b8160fa6fe1e98397ca"
           for i in 1 2 3; do
-            git clone --depth 1 --branch "$TAG" https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
+            git clone --depth 1 --branch 6.2 https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
             echo "clone attempt $i failed; retrying"
             rm -rf "$RUNNER_TEMP/raylib6"
             sleep 5
           done
           test -d "$RUNNER_TEMP/raylib6/src"
+          test "$(git -C "$RUNNER_TEMP/raylib6" rev-parse HEAD)" = 02566453880e06bec97f5b8160fa6fe1e98397ca
           make -C "$RUNNER_TEMP/raylib6/src" PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
       - name: Raylib header version for this row
         run: |
@@ -303,21 +302,20 @@ jobs:
             grep '^game_state_hash ' "$G/sim_hash_run.log" | tr -d '\r' > "$G-sim-linux-hashes.txt"
             grep -q 'schedule=sim-hash' "$G-sim-linux-hashes.txt"
           done
-      - name: Build raylib 6.x (source, latest 6.* tag)
+      - name: Build raylib 6.2 (source, pinned tag and commit)
         run: |
           set -e
-          TAG=$(git ls-remote --tags --refs https://github.com/raysan5/raylib | sed 's#.*refs/tags/##' | grep -E '^v?6\.' | sort -V | tail -1)
-          echo "raylib 6.x tag: ${TAG:-NONE FOUND}"
-          test -n "$TAG"
+          echo "raylib 6.2 tag; commit 02566453880e06bec97f5b8160fa6fe1e98397ca"
           for i in 1 2 3; do
-            git clone --depth 1 --branch "$TAG" https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
+            git clone --depth 1 --branch 6.2 https://github.com/raysan5/raylib "$RUNNER_TEMP/raylib6" && break
             echo "clone attempt $i failed; retrying"
             rm -rf "$RUNNER_TEMP/raylib6"
             sleep 5
           done
           test -d "$RUNNER_TEMP/raylib6/src"
+          test "$(git -C "$RUNNER_TEMP/raylib6" rev-parse HEAD)" = 02566453880e06bec97f5b8160fa6fe1e98397ca
           make -C "$RUNNER_TEMP/raylib6/src" PLATFORM=PLATFORM_DESKTOP CC=gcc -j4
-      - name: Linux raylib 6.x hash parity and bench smoke
+      - name: Linux raylib 6.2 hash parity and bench smoke
         run: |
           set -e
           R="$RUNNER_TEMP/raylib6"
@@ -357,7 +355,7 @@ jobs:
           # hybrid - byte-exact across platforms, compilers and libm versions.
           # Any row difference fails; no per-mode tolerance remains.
           for G in Gaelic_Football_3d Hurling_3d; do
-            for R in 5.5 6.x; do
+            for R in 5.5 6.2; do
               F="$G-win-raylib$R-hashes.txt"
               diff -u "$G-linux-hashes.txt" "$F" \
                 && echo "OK $G raylib $R: AI A/B rows byte-exact"
