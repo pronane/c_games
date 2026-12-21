@@ -547,8 +547,8 @@ int sports_ball_params_parse(SportsBallParams *out, const char *text)
             const char *k = cursor;
             const char *k_end = eq;
             size_t key_len;
-            while (k < k_end && (*k == ' ' || *k == '\t')) k++;
-            while (k_end > k && (k_end[-1] == ' ' || k_end[-1] == '\t')) k_end--;
+            while (k < k_end && (*k == ' ' || *k == '\t' || *k == '\r')) k++;
+            while (k_end > k && (k_end[-1] == ' ' || k_end[-1] == '\t' || k_end[-1] == '\r')) k_end--;
             key_len = (size_t)(k_end - k);
             if (key_len == 0 || key_len >= sizeof key) return -1;
             memcpy(key, k, key_len);
@@ -556,14 +556,14 @@ int sports_ball_params_parse(SportsBallParams *out, const char *text)
 
             value = strtof(eq + 1, &value_end);
             if (value_end == eq + 1) return -1;
-            while (*value_end == ' ' || *value_end == '\t') value_end++;
+            while (*value_end == ' ' || *value_end == '\t' || *value_end == '\r') value_end++;
             if (value_end != line_end) return -1;
             if (!isfinite(value)) return -1;
             if (!ball_params_apply_key(&p, key, value)) return -1; /* a typo, not a default */
             applied++;
         } else {
             const char *k = cursor;
-            while (k < line_end && (*k == ' ' || *k == '\t')) k++;
+            while (k < line_end && (*k == ' ' || *k == '\t' || *k == '\r')) k++;
             if (k != line_end) return -1;   /* a value with no key */
         }
 

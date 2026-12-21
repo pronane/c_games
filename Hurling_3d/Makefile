@@ -4,9 +4,11 @@
 CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
-CFLAGS := -std=c99 -O2 -Wall -Wextra
-# 827: -ffp-contract=off keeps the sim bit-identical across compilers/platforms.
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra -ffp-contract=off
+# 827: keep the frontend's headless hash path and the sim bit-identical across
+# compilers/platforms. Do not add -ffast-math.
+FP_CFLAGS := -ffp-contract=off
+CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libhurling_sim.a
 FULL_MATCH_BIN := build/hurling_full_match_acceptance
@@ -32,7 +34,7 @@ NET_EXTRA :=
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c $(SIM_LIB) $(NET_OBJS) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
+$(TARGET): src/main.c ../shared/sports_core/sim_hash_dump.h $(SIM_LIB) $(NET_OBJS) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
 	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 build/sim:
