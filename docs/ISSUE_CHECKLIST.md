@@ -34,12 +34,12 @@ Legend:
 - [ ] [#783](https://github.com/pronane/c_games/issues/783) Roadmap & priority order: Shared AME + Sprite Forge → Gaelic, Hurling & Aussie Rules parity — open roadmap epic for sequencing.
 
 ### Next follow-up issues identified (not yet implemented by this branch)
-- [ ] [#1031](https://github.com/pronane/c_games/issues/1031) `[P1][GAA]` Make Gaelic Football AI-vs-AI broadcast camera and HUD readable — not started here. User-supplied `minute.mp4` baseline is **not** in the repo; a reproducible same-seed baseline can now be recorded on `main` via `tools/build_match_recorder_c.py` + `--record-match` (#1030). Its acceptance includes human review (keep pending until a human accepts).
-- [ ] [#1032](https://github.com/pronane/c_games/issues/1032) `[P1][AFL]` Replace fly-around demo framing with a live-match broadcast camera and match HUD — not started here. Useful starting facts from #1030 on `main`:
+- [ ] [#1031](https://github.com/pronane/c_games/issues/1031) `[P1][GAA]` Make Gaelic Football AI-vs-AI broadcast camera and HUD readable — **implemented on this branch** (see §3): context-aware spectator camera + compact scorebug + fixed tactical map + one deduped context line for Gaelic and Hurling demo modes; same-seed BEFORE/AFTER 60s clips recorded clean. User-supplied `minute.mp4` baseline is **not** in the repo and was not fabricated. Human review pending — keep open.
+- [ ] [#1032](https://github.com/pronane/c_games/issues/1032) `[P1][AFL]` Replace fly-around demo framing with a live-match broadcast camera and match HUD — **implemented on this branch** (see §3): plain `?ab=1` is now a live-match spectator demo (safe-lane broadcast camera, clean scorebug, oval map, one context line); `?attract=1` keeps the old attract fly-around. Human review pending — keep open. Useful starting facts from #1030 on `main`:
   - Committed `aussies_rules_3d/tools/record_match.mjs` already records **genuine AI-vs-AI** from `MatchSim` (`?ab=1&drive=manual&recordMatch=1`, `sim.attract = true` before `start()` → `controlledId = -1`, `emptyHumanIntent()` at fixed `1/60 s` ticks, shipped `AFL_SETTINGS` 20-minute quarters) and displays the live score/quarter/clock HUD (`North Harbour` vs `Ironbark City`, Q1 clock ~`20:00` → `~19:07` over 60s sim at 1× clock speed).
   - Real framing findings from our clean 60s contact sheet at `640×360` `--lod performance`: players remain small on-screen and a few `broadcast` shots pan along the grey boundary wall — concrete composition targets for #1032.
   - Locked `framing` / `cameraMotion` / `boundary*` / `attractCamera` / `presentationIsolation` specs and #491/#672 limits must not be relaxed. Do not edit Arena FC.
-- [ ] [#1033](https://github.com/pronane/c_games/issues/1033) `[P1][SHARED]` Add tactical player map and context-aware broadcast camera modes across Gaelic, Hurling and Aussie Rules — not started here. Write the short code-path design note first, reuse existing radar where present, reuse #1030 recorders for before/after continuous clips. Reference clips `IMG_0384.mp4`, `IMG_0385.mp4`, `IMG_0386(1).mp4` are **not** in the repo — do not fabricate them; state that limitation honestly.
+- [ ] [#1033](https://github.com/pronane/c_games/issues/1033) `[P1][SHARED]` Add tactical player map and context-aware broadcast camera modes across Gaelic, Hurling and Aussie Rules — **implemented on this branch** (see §3): design note `docs/tactical_map_and_context_camera.md` committed first; fixed full-pitch/oval maps + five named camera contexts + one context line in all three sports; #1030 recorders reused for clean same-seed BEFORE/AFTER clips. Reference clips `IMG_0384.mp4`, `IMG_0385.mp4`, `IMG_0386(1).mp4` are **not** in the repo — not fabricated; stated honestly in §3. Human review pending — keep open.
 
 ---
 
@@ -73,3 +73,48 @@ All verified from a clean detached git worktree of branch commit `c1676f64f2833d
 ### Pre-existing CI failures to be aware of (present on `main` itself, outside #1030 scope)
 - `Sports baseline traces` → `tactical-matrix` fails at `Return the contract and tactical matrix status` (fail-closed matrix step outcome) — also fails on `main` commit `bbb04d8a2f` (PR #1029 head, run `50873575920`) and its predecessors (`traces` passes).
 - `Arena FC quality gates` → `.NET core coverage report` fails in `Collect match-core test coverage` — also fails on `main` (`db9aad9e` schedule run `50782344662`). `Arena FC quality gates` triggers on `.github/workflows/**` changes; Arena FC source was not modified by #1030 ("Do not edit Arena FC").
+
+---
+
+## 3. #1031 / #1032 / #1033 — tactical map + context spectator camera (this branch)
+
+Design note first: `docs/tactical_map_and_context_camera.md` (179 lines) committed before code. The user-supplied reference clips (`minute.mp4`, `IMG_0384.mp4`, `IMG_0385.mp4`, `IMG_0386(1).mp4`) are **not in the repo**; they were not fabricated — acceptance uses reproducible same-seed BEFORE/AFTER recordings from the #1030 harnesses instead. All recording manifests keep `humanReview: "pending"`, `humanReviewApproved: false` — human visual sign-off is still outstanding and the three issues stay open.
+
+### What landed
+
+- **Gaelic Football (#1031)** and **Hurling (#1031 shared pattern)**: pure header-only `src/tactical_map.h` / `src/tactical_camera.h` (kept out of `sim-lib`/`SIM_HDRS`; Makefile `TARGET` prereqs + `make tactical-map-camera-tests` targets). `main.c` spectator hooks: `spectatorMatchMode()` = plain AI-vs-AI demo minus shot scripts/director/broadcast-demo/showControls; compact `248×46` scorebug (period + match minute; Gaelic wind mini-compass only when `wind_enabled`); fixed `150×91` bottom-right map (never mirrored; team 0 circles, team 1 triangles, carrier ring, ball last, landing cross clamped to map); **one** deduped context line bottom-left; commentary/lower-third/set-piece/period-break/director text suppressed in spectator mode (sim `sp_update` still ticks); `C` cycles spectator preference (auto/broadcast/tactical/close-action) in demo only, `M` toggles the spectator map; human `camMode`/director/radar paths untouched. Hurling uses hurling law labels (`Puck-out`, `65m free`, `Sideline cut`, no 40m arc) and strips human selection/assist rings from the spectator map.
+- **Aussie Rules (#1032)**: plain `?ab=1` now runs a **live-match spectator demo** (`stepSpectator` in `main.ts`): the same attract `MatchSim` match (seed `0x5eed5eed`, 300 s quarters) with **no view cycling and no attract cutaway framing**. New `BroadcastCamera.updateSpectator` (`aussies_rules_3d/src/render/spectatorCamera.ts`) works inside a safe TV lane (`|x|≤68`, `y∈[18,42]`, `z∈[38,64]`) with speed-capped damping and lens fit; `update()` is byte-identical and locked specs pass untouched. `#hud.spectator` skin: clean scorebug top-left, clutter hidden, `156px` oval radar bottom-right (`spectatorContext.ts` transform), one deduped `#contextLine` bottom-left. `?attract=1` and the title menu keep the old attract behaviour (opt-in). The recording bridge's `broadcast` view uses the spectator camera; manual views (`wing`/`behind`/`aerial`/`tactical`) keep the existing paths, and GOAL/BEHIND callouts are suppressed only for the bridge broadcast view. New standalone recorder `aussies_rules_3d/tools/record_spectator_demo.mjs` captures plain `?ab=1` with the same manifest discipline as #1030.
+- **Shared (#1033)**: fixed-orientation maps in all three sports (on-pitch players only, ball drawn last); five named camera contexts (`live-play`, `restart`, `goal-restart`, `long-flight`, `close-action`); per-sport restart labels from the actual laws; deterministic unit tests — `make tactical-map-camera-tests` in both C games (map transform/model, context selection/labels, safe-lane/NDC/continuity at dt `1/60` & `1/15`, 3600-tick sim-invariance hash parity) and `aussies_rules_3d/tests/spectatorCameraMap.spec.ts` (12 tests incl. 20 s real-track framing at both step sizes, oval transform, deduped line, tick-identical sim with/without the planner).
+
+### Presentation-only guarantee
+
+No sim, rules, AI or tick changes: pure helpers are header/TS-only and never linked into the sim libraries; locked literals and regexes (`matchRecording.spec.ts`, `presentationIsolation.spec.ts`, `BroadcastCamera.update()` body, `updateStadiumCutaway` body, `LOD_DISTANCES`, #491/#672 limits) untouched. Verified by the invariance tests above and by identical trace hashes in the BEFORE/AFTER recordings below.
+
+### Recordings (clean worktrees, 640×360 @ 15 fps, 60 s, software renderers — not GPU evidence)
+
+BEFORE from clean detached worktree `b21d86079e949438ef0ee7b12764754bca4b46d8` (`dirtyWorktree: false`, `--record-camera legacy` for C, plain `?ab=1` for AFL); AFTER from clean detached worktree `867ce48f` (same flags/seeds). All six manifests pass `validate_capture_manifest.mjs --complete` with `duplicateFrames == 0`.
+
+| Run | Sport | Sim ticks | Decoded/unique/dup | Wall s | `simTraceSha256` | `eventTraceSha256` |
+|---|---|---|---|---|---|---|
+| BEFORE | Gaelic | 3600 | 900/900/0 | 1211.2 | `661d8bd4…64e8` | `cceb1576…aec42` |
+| BEFORE | Hurling | 3600 | 900/900/0 | 371.8 | `20ec5d10…f345` | `be04f0a8…82dc` |
+| BEFORE | Aussie (`?ab=1`) | 3600 | 900/900/0 | 2121.7 | `c1ae6697…f44d` | `bd71c465…6d00d` |
+| AFTER | Gaelic | 3600 | 900/900/0 | 776.6 | `661d8bd4…64e8` | `cceb1576…aec42` |
+| AFTER | Hurling | 3600 | 900/900/0 | 172.2 | `20ec5d10…f345` | `be04f0a8…82dc` |
+| AFTER | Aussie (`?ab=1`) | 3600 | 900/900/0 | 1653.2 | `c1ae6697…f44d` | `bd71c465…6d00d` |
+
+`simTraceSha256` and `eventTraceSha256` are **identical BEFORE vs AFTER for all three sports** — the presentation changes do not alter a single sim tick (C seed `20261030`, `--record-camera legacy` both runs; AFL plain `?ab=1`, seed `0x5eed5eed`). Full hashes: Gaelic sim `661d8bd46943b285b94e44bc986a72805744fd571fee50aff6422c80e66c34e8`, event `cceb1576797ab9d926994f36bca07166091a1758cbe14ad0415f8156f96aec42`; Hurling sim `20ec5d109e9821c304ebe32deb13382e9650e9ab18a12e64c116700a84daf345`, event `be04f0a8a45ce6e80315ab5064e6bd81da0bb2f1c10b146f6ff3b566069482dc`; Aussie sim `c1ae6697ba602183731d9e56aace3253aedc4821af644a1e9939f157afe9c44d`, event `bd71c46503d5af82cfb43a5da7bb08fa4be12a66c3ddfd4cfb6b1cad6e63d00d`.
+
+
+Frame analysis (from per-frame `.frames.jsonl` traces; C uses recorded `ballScreen`, AFL re-projects `ballRender` through the recorded camera):
+
+- **Gaelic**: ball in-frame **90.8% → 100%**; max per-frame camera jump **56.8 m → 1.73 m** (p99 31.4 m → 1.73 m; the old director hard cuts are gone); mean ball distance from frame centre **0.40 → 0.13** (normalised).
+- **Hurling**: ball in-frame **98.0% → 100%**; max jump **143.0 m → 1.73 m**; ball-from-centre p95 0.45 → 0.44.
+- **Aussie**: ball projects in-frame 100% in both (the BEFORE defects were composition, not literal off-screen ball): BEFORE cycles `broadcast`/`aerial`/`wing` (359/270/271 frames) with max jump **69.4 m** and HUD visible **0%** of frames; AFTER is a single broadcast spectator view (**900/900** frames), max jump **3.0 m**, HUD visible **100%**, worst ball NDC 0.89. Contact sheets confirm: BEFORE shows macro cutaways, roof-mesh intrusion and commentary spam; AFTER shows one stable broadcast framing with scorebug, oval map and a single context line throughout.
+
+### Honest limitations
+
+- Reference clips absent from repo (see top) — visual acceptance against them is impossible; same-seed reproducible baselines used instead.
+- Software renderers only (`rlsw` / SwiftShader): wall times are evidence of determinism, not device performance.
+- AFL lens fit can transiently open to 105° in the rarest turnover geometry (documented in `spectatorCamera.ts`); the 20 s real-track test proves ball/anchor/contest stay inside NDC `0.8` at both step sizes.
+- **Human review remains pending** (`humanReviewApproved: false` in every manifest). Do not tick the three issues from tooling.
