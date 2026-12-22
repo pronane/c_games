@@ -48,6 +48,14 @@ import {
   setupPressureFixture,
 } from '../src/sim/captureScenario';
 import { BroadcastDirector } from '../src/render/broadcastDirector';
+/* #1007 slice 2 — family B/C/D telemetry producers (schema-record shaped). */
+import {
+  ClusterTracker,
+  contactTicksByPlayer,
+  motionContactAt,
+  teamShapeAt,
+} from './acceptance_telemetry';
+import type { MotionContactRecord, TeamShapeRecord } from './acceptance_telemetry';
 
 // ---------------------------------------------------------------- manifest
 
@@ -99,7 +107,11 @@ interface RunResult {
   finalHash: number;
   diagnostics: Record<string, number>;
   events: (MatchEvent & { tick: number })[];
-  telemetry: { record: 'stateDigest'; tick: number; hash: number; phase: string; holder: number | null; clock: number; quarter: number }[];
+  telemetry: (
+    | { record: 'stateDigest'; tick: number; hash: number; phase: string; holder: number | null; clock: number; quarter: number }
+    | TeamShapeRecord
+    | MotionContactRecord
+  )[];
   metrics: {
     possessionAcquisitions: number;
     possessionChanges: number;
@@ -190,6 +202,10 @@ export function runFixtureOnce(f: Fixture, presentation: 'disabled' | 'enabled' 
   let acquisitions = 0;
   let changes = 0;
   let lastHolder: number | null = null;
+  /* #1007 slice 2: family B/C/D producers share the run's trackers. */
+  const clusterTracker = new ClusterTracker();
+  let holderSinceTick: number | null = null;
+  let holderPrevForSince: number | null = null;
   let speedSum = 0;
   let speedN = 0;
   let maxSpeed = 0;
@@ -231,10 +247,22 @@ export function runFixtureOnce(f: Fixture, presentation: 'disabled' | 'enabled' 
         quarter: sim.state.clock.quarter,
       });
     }
+    if (t % 30 === 0) {
+      /* #1007 slice 2: family B (team shape) and C/D (motion/contact) records.
+         The motion records join the authoritative event stream by (tick, playerId);
+         render-side pose fields are listed in `missing`, never faked. */
+      telemetry.push(teamShapeAt(sim.state, t, clusterTracker, holderSinceTick));
+      const contacts = contactTicksByPlayer(events);
+      for (const p of sim.state.players) {
+        if (p.onBench) continue;
+        telemetry.push(motionContactAt(sim.state, t, p, contacts.get(p.id) ?? []));
+      }
+    }
     if (t % 60 === 0) failures.push(...scanState(sim.state, t));
     const holder = sim.state.ball.holderId;
     if (holder !== null && lastHolder === null) acquisitions++;
     if (holder !== null && lastHolder !== null && holder !== lastHolder) changes++;
+    if (holder !== holderPrevForSince) { holderSinceTick = holder === null ? null : t; holderPrevForSince = holder; }
     if (holder !== null) lastHolder = holder;
     if (failures.length > 20) {
       failures.push(`tick ${t}: aborting scan (too many non-finite values)`);
