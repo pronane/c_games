@@ -3527,6 +3527,42 @@ Section("M6 clip manifest provenance/root velocity");
     Check("#348 players brake harder than they accelerate", 6f - stop.X > go.X - .7f, $"brake {6f - stop.X:F2} vs go {go.X - .7f:F2} m/s in 0.1 s");
 }
 
+// Stage 3: off-ball movement at FC 25 pace - a team-mate shows for the ball; a beaten defender recovers wide
+{
+    var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var show = typeof(MatchEngine).GetMethod("ShowForBall", flags)!;
+    var recover = typeof(MatchEngine).GetMethod("RecoveryLane", flags)!;
+    foreach (var pace in new[] { PaceProfile.Fc25, PaceProfile.RealFootball })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3301, TeamSize = 11, Pace = pace, TimeSpeed = 7.5f }); var S = e.State;
+        S.Phase = Phase.Play;
+        int sg = e.SideSign(0);
+        var carrier = S.Players.First(q => q.Team == 0 && q.Role == Role.Midfielder);
+        carrier.Pos = new Vector3(0, 0, 0); carrier.Vel = new Vector3(sg * 7f, 0, 0);
+        S.Ball.Owner = carrier.Index; S.Ball.Pos = carrier.Pos;
+        var mate = S.Players.First(q => q.Team == 0 && q.Role == Role.Midfielder && q != carrier);
+        mate.Pos = mate.Target = new Vector3(-sg * 5f, 0, 15f);               // in his spot, 15 m from the ball
+        var off = (Vector3)show.Invoke(e, new object[] { mate })!;
+        var beaten = S.Players.First(q => q.Team == 1 && q.Role == Role.Midfielder);
+        beaten.Pos = new Vector3(-sg * 5f, 0, 1f); beaten.Target = carrier.Pos; // 5 m behind him, chasing his heels
+        beaten.Pressing = false; beaten.JockeyState = 0;
+        var lane = (Vector3)recover.Invoke(e, new object[] { beaten })!;
+        var ahead = S.Players.First(q => q.Team == 1 && q.Role == Role.Defender);
+        ahead.Pos = new Vector3(sg * 8f, 0, 1f); ahead.Target = carrier.Pos; ahead.Pressing = false; ahead.JockeyState = 0;
+        var aheadLane = (Vector3)recover.Invoke(e, new object[] { ahead })!;
+        if (pace == PaceProfile.Fc25)
+        {
+            Check("stage 3: a team-mate in his spot shows for the ball (2-4 m off it)", off.Length() is >= 2f and <= 4f, $"{off.Length():F1} m");
+            var lt = Mx.Flat(beaten.Target + lane - carrier.Pos);
+            Check("stage 3: a beaten defender recovers 8 m wide of the carrier's path, not at his heels",
+                  MathF.Abs(lt.Z) >= 7.9f && MathF.Abs(lane.X) < .01f, $"lateral {lt.Z:F1} m");
+            Check("stage 3: a defender still goal-side of the carrier is left alone", aheadLane == Vector3.Zero, $"{aheadLane}");
+        }
+        else
+            Check("stage 3: real pace keeps its own off-ball movement", off == Vector3.Zero && lane == Vector3.Zero, $"{off} / {lane}");
+    }
+}
+
 // #517: Law 11 and blocks
 {
     var e = new MatchEngine(new MatchOptions { Seed = 5170, TimeSpeed = 7.5f }); var S = e.State;

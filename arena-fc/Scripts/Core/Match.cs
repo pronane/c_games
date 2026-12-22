@@ -3792,6 +3792,29 @@ public sealed partial class MatchEngine
         float depth = ((int)MathF.Floor(phase * .7f + .5f) & 1) == 0 ? 1.2f : -1.2f;
         return side * (sign * ShowRadius) + toBall / dist * depth;
     }
+    /// <summary>Stage 3 (FC 25 pace): a defender the carrier has already gone past - not the presser or a man containing him - recovers
+    /// on a lane RecoveryWidth wide of the carrier's path towards his own goal rather than running at the carrier's heels.
+    /// With the footage's slower sprint (7.5 m/s with the ball, was 8.8) the beaten men otherwise trail within 10 m of
+    /// him: the #745 sprint-dribble crowding gate (<= 3 opponents within 10 m) went 2.9 -> 3.2.</summary>
+    private Vector3 RecoveryLane(PlayerState p)
+    {
+        if (Options.Pace != PaceProfile.Fc25 || p.IsKeeper || p.Pressing || p.JockeyState == 2 || State.Phase != Phase.Play)
+            return Vector3.Zero;
+        int owner = State.Ball.Owner;
+        if (owner < 0 || State.Players[owner].Team == p.Team) return Vector3.Zero;
+        var carrier = State.Players[owner];
+        Vector3 toGoal = Mx.FlatDir(carrier.Pos, OwnGoalPos(p.Team));
+        Vector3 rel = Mx.Flat(p.Pos - carrier.Pos);
+        if (Vector3.Dot(rel, toGoal) > -1f || rel.Length() > 14f) return Vector3.Zero;   // goal-side of him, or well away
+        Vector3 tRel = Mx.Flat(p.Target - carrier.Pos);
+        Vector3 side = new Vector3(-toGoal.Z, 0f, toGoal.X);
+        float lat = Vector3.Dot(tRel, side);
+        if (MathF.Abs(lat) >= RecoveryWidth) return Vector3.Zero;
+        float sgn = MathF.Abs(lat) > .5f ? MathF.Sign(lat) : (Vector3.Dot(rel, side) >= 0f ? 1f : -1f);
+        return side * (sgn * RecoveryWidth - lat);
+    }
+    public const float RecoveryWidth = 8f;
+
     public const float ShowRadius = 2.6f, ShowPeriod = 2.8f;
 
     private void MovePlayer(PlayerState p, float dt, PlayerCommand cmd, bool human)
@@ -3807,7 +3830,7 @@ public sealed partial class MatchEngine
         }
         else
         {
-            Vector3 d = Mx.Flat(p.Target + ShowForBall(p) - p.Pos);
+            Vector3 d = Mx.Flat(p.Target + ShowForBall(p) + RecoveryLane(p) - p.Pos);
             if (d.Length() > .35f) wish = Mx.Norm(d);
             // Assisted dribble/positioning keeps the match flowing when the human lets
             // go of the stick; active stick input always overrides p.Target above.
