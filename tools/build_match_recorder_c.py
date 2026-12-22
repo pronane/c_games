@@ -185,11 +185,15 @@ def ensure_raylib(work: Path, jobs: int, cc: str, raylib_src: str | None, backen
     # builds over a desktop PLATFORM_DESKTOP tree would reuse rcore.o compiled for GLFW/X11.
     run(["make", "-C", str(src_dir), "clean"], check=False)
     platform = "PLATFORM_MEMORY" if backend == "rlsw" else "PLATFORM_DESKTOP"
-    mk = ["make", "-C", str(src_dir), f"PLATFORM={platform}", f"CC={cc}", f"-j{jobs}"]
+    # raylib 6.x turned JPEG loading off by default (5.5 had it on). gaelic_player.glb stores its skin as
+    # JPEG, so without this every Gaelic player is recorded with plain white skin (#1049).
+    cflags = ["-DSUPPORT_FILEFORMAT_JPG=1"]
     if backend == "rlsw":
         # #1049: rlsw returns BGRA by default, but the recorder hands ffmpeg RGBA. Without this, red and
         # blue are swapped in every video.
-        mk.append("CUSTOM_CFLAGS=-DRLSW_FRAMEBUFFER_OUTPUT_BGRA=false")
+        cflags.append("-DRLSW_FRAMEBUFFER_OUTPUT_BGRA=false")
+    mk = ["make", "-C", str(src_dir), f"PLATFORM={platform}", f"CC={cc}", f"-j{jobs}",
+          "CUSTOM_CFLAGS=" + " ".join(cflags)]
     r = run(mk, check=False)
     if r.returncode != 0:
         sys.stderr.write(r.stdout[-6000:] + "\n" + r.stderr[-6000:] + "\n")
@@ -199,6 +203,8 @@ def ensure_raylib(work: Path, jobs: int, cc: str, raylib_src: str | None, backen
     ar_t = run(["ar", "t", str(lib)]).stdout.split()
     if "rcore.o" not in ar_t or ("rglfw.o" in ar_t) != (backend == "gl"):
         raise SystemExit(f"Unexpected libraylib.a objects {ar_t} for backend {backend}")
+    if "stbi__jpeg" not in run(["nm", str(lib)]).stdout:
+        raise SystemExit(f"raylib {platform} was built without JPEG loading; player skin would be white (#1049)")
     return ray
 
 

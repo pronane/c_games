@@ -91,6 +91,8 @@ Before recording, the C recorder draws known red, green and blue strips and one 
 - Wrong colours: it refuses to record. Earlier `rlsw` videos had red and blue swapped.
 - Shader strip missing: it records, but prints `RECORD_MATCH_WARNING` and sets `renderProbe.visualReviewEligible: false` in the manifest.
 
+Both backends build raylib with `SUPPORT_FILEFORMAT_JPG=1`. raylib 6.x turned JPEG off by default, and `gaelic_player.glb` stores its skin as JPEG, so without the flag players are drawn with white skin. The build script stops if JPEG support is missing, and the contract tests fail if any texture does not load.
+
 `capture_report.mjs` reports this as `visual-review-eligibility`. The Aussie recorder has no probe yet, so its report lists the check as skipped. Passing means only that the picture is trustworthy; human review is still pending.
 
 ### Build and record — exact commands from a clean checkout

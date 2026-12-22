@@ -149,6 +149,10 @@ def test_game(sport_key: str, binary: Path, ffmpeg: str) -> None:
                 args += ["--record-contact-sheet", "--record-frames", str(odir / "stills")]
             r = run_recorder(binary, gdir, ffmpeg, args, timeout_s=600)
             assert r.returncode == 0, f"{label} failed rc={r.returncode}:\nstderr={r.stderr[-1000:]}\nstdout={r.stdout[-1000:]}"
+            # #1049: a texture raylib cannot decode only logs a warning and draws white.
+            log = r.stdout + r.stderr
+            assert "MODEL: " in log, f"{label}: no raylib model log, cannot tell whether textures loaded"
+            assert "IMAGE: Failed to load" not in log, f"{label}: a texture failed to load, so models are drawn untextured"
             mpath = Path(str(mp4) + ".manifest.json")
             m = json.loads(mpath.read_text())
             run_validator(mpath, require_complete=True)
