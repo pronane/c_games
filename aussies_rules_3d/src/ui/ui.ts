@@ -3,6 +3,7 @@ import { MatchState, TeamId, scoreString, totalPoints } from '../rules/types';
 import { formatClock, formatInterchange } from '../rules/laws';
 import { FIELD } from '../rules/types';
 import { TOUCH_BUTTONS } from '../input/mappings';
+import { ovalMapPoint } from '../render/spectatorContext';
 
 export interface TeamColors {
   name: string;
@@ -66,6 +67,9 @@ export class Hud {
   }
 
   update(dt: number, state: MatchState, homeName: string, awayName: string): void {
+    // Human play never wears the spectator skin or its context line.
+    document.getElementById('hud')?.classList.remove('spectator');
+    document.getElementById('contextLine')?.classList.add('hidden');
     const scores = state.scores;
     $('homeName').textContent = homeName.toUpperCase();
     $('awayName').textContent = awayName.toUpperCase();
@@ -83,6 +87,49 @@ export class Hud {
     if (this.subTimer > 0) {
       this.subTimer -= dt;
       if (this.subTimer <= 0) $('subcallout').classList.remove('show');
+    }
+  }
+
+  private ensureContextLine(): HTMLElement {
+    let el = document.getElementById('contextLine');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'contextLine';
+      el.className = 'hidden';
+      $('hud').appendChild(el);
+    }
+    return el;
+  }
+
+  /**
+   * #1032 spectator scorebug: same score/quarter/clock hierarchy as human
+   * play, but no time-on/interchange/sim-debug clutter and at most one
+   * short context line. Human update() above is untouched for real matches.
+   */
+  updateSpectator(dt: number, state: MatchState, homeName: string, awayName: string, line: string): void {
+    const hudEl = $('hud');
+    hudEl.classList.add('spectator');
+    $('homeName').textContent = homeName.toUpperCase();
+    $('awayName').textContent = awayName.toUpperCase();
+    $('homeScore').textContent = scoreString(state.scores[0]);
+    $('awayScore').textContent = scoreString(state.scores[1]);
+    $('quarter').textContent = `Q${state.clock.quarter}`;
+    $('clock').textContent = formatClock(state.clock.secondsRemaining);
+    $('timeon').textContent = '';
+    $('interchange').textContent = '';
+    const dbg = document.getElementById('simDebug');
+    if (dbg && dbg.textContent) dbg.textContent = '';
+    document.getElementById('callout')?.classList.remove('show');
+    document.getElementById('subcallout')?.classList.remove('show');
+    this.calloutTimer = 0;
+    this.subTimer = 0;
+    void dt;
+    const cl = this.ensureContextLine();
+    if (line) {
+      cl.textContent = line;
+      cl.classList.remove('hidden');
+    } else {
+      cl.classList.add('hidden');
     }
   }
 
@@ -143,7 +190,127 @@ export class Hud {
     $('hint').textContent = text;
   }
 
-  drawRadar(state: MatchState, controlledId: number): void {
+  /** #1033 spectator oval map: full shape, team shapes, carrier ring, ball last. */
+  private drawSpectatorRadar(state: MatchState): void {
+    const canvas = $('radar') as HTMLCanvasElement;
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    const W = canvas.width;
+    const H = canvas.height;
+    const M = 10;
+    const pt = (x: number, z: number) => ovalMapPoint(x, z, W, H, M);
+    g.clearRect(0, 0, W, H);
+
+    // Boundary (superellipse, same shape the sim clamps to).
+    g.strokeStyle = 'rgba(255,255,255,0.4)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const tt = (i / 72) * Math.PI * 2;
+      const c = Math.cos(tt);
+      const s = Math.sin(tt);
+      const x = Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * FIELD.boundaryA;
+      const z = Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * FIELD.boundaryB;
+      const { px, py } = pt(x, z);
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.stroke();
+
+    const line = (x0: number, z0: number, x1: number, z1: number) => {
+      const a = pt(x0, z0);
+      const b = pt(x1, z1);
+      g.beginPath(); g.moveTo(a.px, a.py); g.lineTo(b.px, b.py); g.stroke();
+    };
+    g.strokeStyle = 'rgba(255,255,255,0.28)';
+    g.lineWidth = 1;
+    // Goal lines + goal squares.
+    for (const side of [-1, 1]) {
+      const gx = side * FIELD.goalLineX;
+      line(gx, -FIELD.behindPostHalf, gx, FIELD.behindPostHalf);
+      const ix = gx - side * FIELD.goalSquareDepth;
+      line(ix, -FIELD.goalPostHalf, gx, -FIELD.goalPostHalf);
+      line(ix, FIELD.goalPostHalf, gx, FIELD.goalPostHalf);
+      line(ix, -FIELD.goalPostHalf, ix, FIELD.goalPostHalf);
+    }
+    // 50 m arcs centred on each goal-line midpoint, clipped to the oval.
+    g.strokeStyle = 'rgba(255,255,255,0.2)';
+    for (const gx of [-FIELD.goalLineX, FIELD.goalLineX]) {
+      let started = false;
+      g.beginPath();
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const x = gx + Math.cos(a) * FIELD.arcRadius;
+        const z = Math.sin(a) * FIELD.arcRadius;
+        const inside = Math.pow(Math.abs(x) / FIELD.boundaryA, FIELD.shapeN)
+          + Math.pow(Math.abs(z) / FIELD.boundaryB, FIELD.shapeN) <= 1;
+        if (!inside) { started = false; continue; }
+        const { px, py } = pt(x, z);
+        if (!started) { g.moveTo(px, py); started = true; } else g.lineTo(px, py);
+      }
+      g.stroke();
+    }
+    // Centre square + centre circles.
+    g.strokeStyle = 'rgba(255,255,255,0.28)';
+    {
+      const a = pt(-FIELD.centreSquareHalf, -FIELD.centreSquareHalf);
+      const b = pt(FIELD.centreSquareHalf, FIELD.centreSquareHalf);
+      g.strokeRect(a.px, a.py, b.px - a.px, b.py - a.py);
+      for (const r of [FIELD.centreCircleRadius, 3]) {
+        const c0 = pt(0, 0);
+        const e = pt(r, 0);
+        g.beginPath();
+        g.arc(c0.px, c0.py, Math.max(1, e.px - c0.px), 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+    // Attack-direction ticks in the top margin (team 0 -> +x right, team 1 -> -x left).
+    g.fillStyle = '#9bdcff';
+    g.beginPath();
+    g.moveTo(W - 5, 13); g.lineTo(W - 13, 9); g.lineTo(W - 13, 17); g.closePath(); g.fill();
+    g.fillStyle = '#ffa6a6';
+    g.beginPath();
+    g.moveTo(5, 13); g.lineTo(13, 9); g.lineTo(13, 17); g.closePath(); g.fill();
+
+    const ball = state.ball;
+    const carrierId = ball.mode === 'held' ? ball.holderId : null;
+    for (const pl of state.players) {
+      if (pl.onBench) continue;
+      const { px, py } = pt(pl.x, pl.z);
+      if (pl.team === 0) {
+        g.fillStyle = '#9bdcff';
+        g.beginPath(); g.arc(px, py, 3, 0, Math.PI * 2); g.fill();
+      } else {
+        g.fillStyle = '#ffa6a6';
+        g.beginPath();
+        g.moveTo(px, py - 3.6); g.lineTo(px - 3.2, py + 2.8); g.lineTo(px + 3.2, py + 2.8);
+        g.closePath(); g.fill();
+      }
+      if (carrierId != null && pl.id === carrierId) {
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 1.4;
+        g.beginPath(); g.arc(px, py, 5.6, 0, Math.PI * 2); g.stroke();
+      }
+    }
+
+    const bp = pt(ball.x, ball.z);
+    if (ball.y > 3) {
+      g.strokeStyle = 'rgba(255,255,255,0.45)';
+      g.lineWidth = 1;
+      g.beginPath(); g.arc(bp.px, bp.py, 5.4, 0, Math.PI * 2); g.stroke();
+    }
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(bp.px, bp.py, 3.4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#000000';
+    g.lineWidth = 1;
+    g.stroke();
+  }
+
+  drawRadar(state: MatchState, controlledId: number, spectator = false): void {
+    if (spectator) {
+      this.drawSpectatorRadar(state);
+      return;
+    }
     const canvas = $('radar') as HTMLCanvasElement;
     const g = canvas.getContext('2d');
     if (!g) return;

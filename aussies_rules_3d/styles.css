@@ -761,3 +761,50 @@ select {
   margin-top: 10px;
   gap: 8px;
 }
+
+/* #1032/#1033 spectator demo skin: compact top-left scorebug, clean oval map
+   bottom-right, one context line bottom-left. Human HUD is unaffected. */
+#hud.spectator #scorebar {
+  left: 10px;
+  transform: none;
+  max-width: 440px;
+}
+#hud.spectator #timeon,
+#hud.spectator #interchange,
+#hud.spectator #simDebug,
+#hud.spectator #playerTag,
+#hud.spectator #hint,
+#hud.spectator #offscreen,
+#hud.spectator #charge,
+#hud.spectator #callout,
+#hud.spectator #subcallout,
+#hud.spectator #lowerThird,
+#hud.spectator #replayBanner,
+#hud.spectator #quarterSummary {
+  display: none !important;
+}
+#hud.spectator #radar {
+  width: 156px;
+  right: 8px;
+  bottom: 8px;
+  background: rgba(8, 14, 24, 0.78);
+  padding: 4px;
+  border-radius: 8px;
+}
+#contextLine {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: 300px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: #ffffff;
+  background: rgba(8, 14, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
