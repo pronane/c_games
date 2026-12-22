@@ -209,6 +209,23 @@ const ok = (label) => { n++; console.log(`  ok ${label}`); };
   const off = run(fixture('fps-off', { mutateManifest: { actualEncodedFps: 9.5 } }));
   assert.strictEqual(byId(off.report, 'pinned-scenario').verdict, 'fail');
   ok('pinned variant fps match: 0.05 tolerance for measured fps, beyond fails');
+
+// 8c. pinned baselines on disk must match a registry scenario (sport/scenarioId/seed/cameraPathId)
+{
+  const registry = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+  const baseDir = path.join(ROOT, 'shared', 'acceptance', 'pinned_baselines');
+  const files = fs.readdirSync(baseDir).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 3, `expected >=3 pinned baselines, found ${files.length}`);
+  for (const f of files) {
+    const b = JSON.parse(fs.readFileSync(path.join(baseDir, f), 'utf8'));
+    const hit = registry.scenarios.find((s) => s.sport === b.sport && s.scenarioId === b.scenarioId && s.seed === b.seed);
+    assert.ok(hit, `${f}: no registry scenario matches sport=${b.sport} scenarioId=${b.scenarioId} seed=${b.seed}`);
+    assert.strictEqual(b.cameraPathId, hit.cameraPathId, `${f}: cameraPathId ${b.cameraPathId} != registry ${hit.cameraPathId}`);
+    assert.ok(/^[0-9a-f]{64}$/.test(b.simTraceSha256), `${f}: simTraceSha256 not sha256 hex`);
+    assert.ok(/^[0-9a-f]{64}$/.test(b.eventTraceSha256), `${f}: eventTraceSha256 not sha256 hex`);
+  }
+  ok('pinned baselines match registry scenarios (sport/cameraPathId/hashes)');
+}
 }
 }
 
