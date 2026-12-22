@@ -1,10 +1,10 @@
 {
- "id": "01a2223e-87c2-71ee-8135-0a4fa630fdf7",
+ "id": "01a28e8d-8d3a-7030-8dde-3a89a4eb13f3",
  "status": "SUCCEEDED",
- "consumed_credits": 3,
- "created_at": 1795870853686,
- "finished_at": 1795870864350,
+ "consumed_credits": 10,
+ "created_at": 1797687972208,
+ "finished_at": 1797687998652,
  "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) is a goalkeeper holding a hurley with a bigger flat end in the ready stance, stick out in front, bouncing on the toes.",
  "duration": 3.0,
- "mode": "swift"
+ "mode": "prime"
 }

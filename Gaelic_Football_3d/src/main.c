@@ -8,9 +8,11 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "tactical_camera.h"   /* #1031/#1033 pure spectator map+camera (presentation only) */
 #include "gaa_kernel.h"
 #include "ball_physics.h"
 #include "sports_contracts.h"
+#include "sim_hash_dump.h"
 #include "broadcast_director.h"
 #include "lower_third.h"
 #include "set_piece.h"
@@ -52,13 +54,13 @@ extern int pclose(FILE *stream);
 #define ANIM_FRAMES(a) ((a).keyframeCount)
 #define ANIM_POSES(a) ((a).keyframePoses)
 #define MODEL_BONES(m) ((m).skeleton.bones)
-#define MODEL_BONECOUNT(m) ((m).skeleton.boneCount)
+#define MODEL_BONECOUNT(m) ((int)(m).skeleton.boneCount)
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (float)(f))
 #else
 #define ANIM_FRAMES(a) ((a).frameCount)
 #define ANIM_POSES(a) ((a).framePoses)
 #define MODEL_BONES(m) ((m).bones)
-#define MODEL_BONECOUNT(m) ((m).boneCount)
+#define MODEL_BONECOUNT(m) ((int)(m).boneCount)
 #define ANIM_UPDATE(m, a, f) UpdateModelAnimation((m), (a), (int)(f))
 #endif
 
@@ -329,6 +331,8 @@ static int poseDrawnThisFrame(const AnimState *s)
 static GameState game;
 static int camMode = 0;
 static int radarMode = GAME_RADAR_FULL;
+static int shotsScriptMode = 0;      /* --screenshots family owns the camera; set in main() */
+static int spectatorMatchMode(void); /* defined after the script-mode statics below */
 static const char *CAM_NAMES[] = { "Broadcast (side)", "TV close (side)", "Chase", "Behind goal", "Tactical", "Player close-up" };
 #define CAM_COUNT 6
 static float charge = -1.0f;
@@ -3907,6 +3911,51 @@ static int directorCamera(Vector3 *pos, Vector3 *target, float *fovy)
     }
 }
 
+/* ---- #1031/#1033 spectator context camera (AI-vs-AI demo only) ------------- */
+static TcsCamState specCam;
+static int specCamPref = TCS_PREF_AUTO;   /* auto/broadcast/tactical/close action (C key) */
+static TcsCard specCard;                    /* #695 lower-third score card */
+static int specPrevGoals[2], specPrevPoints[2];
+static int specCardReady;
+
+static void updateSpectatorCamera(float dt)
+{
+    /* #695: raise/step the lower-third score card from sim score data. */
+    if (!specCardReady) {
+        tcs_card_init(&specCard);
+        specPrevGoals[0] = game.team_goals[0]; specPrevGoals[1] = game.team_goals[1];
+        specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
+        specCardReady = 1;
+    } else {
+        tcs_card_on_scores(&specCard, specPrevGoals, specPrevPoints,
+                           game.team_goals, game.team_points,
+                           game_team_name(game.home_team), game_team_name(game.away_team));
+        specPrevGoals[0] = game.team_goals[0]; specPrevGoals[1] = game.team_goals[1];
+        specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
+    }
+    tcs_card_step(&specCard, dt);
+    if (!specCam.inited) {
+        /* One-shot seed on entry (before anything of this mode is drawn): clamp the
+           current pose into the safe spectator box so the damped integrator starts
+           inside it; every later frame is eased by tcs_step_camera with no snaps. */
+        specCam.pos = (TcsVec3){ tm_clampf(cam.position.x, -48.0f, 48.0f),
+                                 tm_clampf(cam.position.y, 22.0f, 26.0f),
+                                 tm_clampf(cam.position.z, 34.0f, 41.0f) };
+        specCam.tgt = (TcsVec3){ tm_clampf(cam.target.x, -68.0f, 68.0f),
+                                 tm_clampf(cam.target.y, 0.9f, 3.5f),
+                                 tm_clampf(cam.target.z, -37.5f, 38.0f) };
+        specCam.softFovy = cam.fovy > 5.0f ? cam.fovy : 40.0f;
+        specCam.fovy = specCam.softFovy;
+        specCam.mode = TCS_BROADCAST_FOLLOW;
+        specCam.modeAge = 0.0f;
+        specCam.inited = 1;
+    }
+    tcs_step_camera(&specCam, &game, specCamPref, dt);
+    cam.position = (Vector3){ specCam.pos.x, specCam.pos.y, specCam.pos.z };
+    cam.target = (Vector3){ specCam.tgt.x, specCam.tgt.y, specCam.tgt.z };
+    cam.fovy = specCam.fovy;
+}
+
 static void updateCamera(float dt)
 {
     Vector3 b = W(game.ball.x, 0, game.ball.z);
@@ -3950,10 +3999,14 @@ static void updateCamera(float dt)
         cam.fovy = fovy;
         return;
     }
+    if (spectatorMatchMode()) {
+        updateSpectatorCamera(dt);
+        return;
+    }
     {
         Vector3 dpos, dtgt;
         float dfovy;
-        if (!replayActive && directorCamera(&dpos, &dtgt, &dfovy)) {
+        if (!replayActive && !spectatorMatchMode() && directorCamera(&dpos, &dtgt, &dfovy)) {
             cam.position = dpos;
             cam.target = dtgt;
             cam.fovy = dfovy;
@@ -4541,8 +4594,189 @@ static void drawWindCompass(int cx, int cy, float wx, float wz)
     DrawText(TextFormat("%.0fm/s", spd), cx - 16, cy + 22, 12, SKYBLUE);
 }
 
+/* ---- #1031/#1033 spectator HUD: compact scorebug, tactical map, one line -- */
+static void drawSpecMapRect(float rx, float ry, float rw, float rh, int side, int smallRect, Color col)
+{
+    float x0, x1, z0, z1, ax, ay, bx2, by2;
+    if (smallRect) tm_small_rect_bounds(side, &x0, &x1, &z0, &z1);
+    else tm_large_rect_bounds(side, &x0, &x1, &z0, &z1);
+    tm_point(x0, z0, rx, ry, rw, rh, &ax, &ay);
+    tm_point(x1, z1, rx, ry, rw, rh, &bx2, &by2);
+    DrawRectangleLines((int)ax, (int)ay, (int)(bx2 - ax), (int)(by2 - ay), col);
+}
+
+static void drawSpectatorMap(int sw, int sh)
+{
+    TmMapModel m;
+    float rx, ry, rw, rh;
+    int i, side;
+    Color lineCol = { 235, 245, 235, 110 };
+    tm_default_rect((float)sw, (float)sh, &rx, &ry, &rw, &rh);
+    tm_build_model(&game, rx, ry, rw, rh, 1, -1, -1, &m);
+    DrawRectangleRounded((Rectangle){ rx - 4, ry - 4, rw + 8, rh + 8 }, 0.08f, 4, (Color){ 6, 20, 12, 190 });
+    DrawRectangleLines((int)(rx - 4), (int)(ry - 4), (int)(rw + 8), (int)(rh + 8), (Color){ 235, 245, 235, 90 });
+    DrawRectangle((int)rx, (int)ry, (int)rw, (int)rh, (Color){ 18, 64, 32, 200 });
+    for (i = 0; i < m.lawLineCount; i++) {
+        float lx, ly;
+        tm_point(m.lawLines[i], 0.0f, rx, ry, rw, rh, &lx, &ly);
+        DrawLine((int)lx, (int)ry, (int)lx, (int)(ry + rh), lineCol);
+    }
+    {
+        float hx, hy;
+        tm_point(tm_halfway_x(), 0.0f, rx, ry, rw, rh, &hx, &hy);
+        DrawLine((int)hx, (int)ry, (int)hx, (int)(ry + rh), (Color){ 235, 245, 235, 150 });
+    }
+    for (side = 0; side < 2; side++) {
+        float px, py, dist = tm_penalty_spot_dist();
+        drawSpecMapRect(rx, ry, rw, rh, side, 1, lineCol);
+        drawSpecMapRect(rx, ry, rw, rh, side, 0, lineCol);
+        tm_point(side == 0 ? dist : GAME_PITCH_LENGTH - dist, GAME_PITCH_WIDTH * 0.5f,
+                 rx, ry, rw, rh, &px, &py);
+        DrawCircle((int)px, (int)py, 1.6f, (Color){ 235, 245, 235, 180 });
+    }
+    if (tm_scoring_arc_radius() > 0.0f) {
+        for (side = 0; side < 2; side++) {
+            float px0 = 0.0f, py0 = 0.0f;
+            int have = 0, sg;
+            for (sg = 0; sg <= 24; sg++) {
+                float a = -1.35f + 2.7f * (float)sg / 24.0f;
+                float ax, az, qx, qy;
+                tm_scoring_arc_point(side, a, &ax, &az);
+                if (az < 0.0f || az > GAME_PITCH_WIDTH) { have = 0; continue; }
+                tm_point(ax, az, rx, ry, rw, rh, &qx, &qy);
+                if (have) DrawLine((int)px0, (int)py0, (int)qx, (int)qy, (Color){ 255, 220, 110, 140 });
+                px0 = qx; py0 = qy; have = 1;
+            }
+        }
+    }
+    {
+        int team;
+        for (team = 0; team < 2; team++) {
+            float ax, ay;
+            int dir;
+            Color col = team == 0 ? COUNTY_COLORS[game.home_team].primary
+                                  : COUNTY_COLORS[game.away_team].primary;
+            tm_attack_arrow(team, rx, ry, rw, rh, &ax, &ay, &dir);
+            if (dir > 0) {
+                DrawTriangle((Vector2){ ax + 3.0f, ay }, (Vector2){ ax - 2.0f, ay - 3.0f },
+                             (Vector2){ ax - 2.0f, ay + 3.0f }, col);
+            } else {
+                DrawTriangle((Vector2){ ax - 3.0f, ay }, (Vector2){ ax + 2.0f, ay - 3.0f },
+                             (Vector2){ ax + 2.0f, ay + 3.0f }, col);
+            }
+        }
+    }
+    for (i = 0; i < m.playerCount; i++) {
+        const TmPlayerDot *d = &m.players[i];
+        if (d->team == 0) {
+            DrawCircle((int)d->sx, (int)d->sy, 3.0f, COUNTY_COLORS[game.home_team].primary);
+        } else {
+            DrawTriangle((Vector2){ d->sx, d->sy - 4.0f }, (Vector2){ d->sx - 3.5f, d->sy + 3.0f },
+                         (Vector2){ d->sx + 3.5f, d->sy + 3.0f }, COUNTY_COLORS[game.away_team].primary);
+        }
+    }
+    if (m.carrierDotIdx >= 0) {
+        const TmPlayerDot *d = &m.players[m.carrierDotIdx];
+        DrawCircleLines((int)d->sx, (int)d->sy, 5.5f, RAYWHITE);
+    }
+    if (m.restartPending) {
+        DrawCircleLines((int)m.restartPxX, (int)m.restartPxY, 6.0f, YELLOW);
+    }
+    if (m.landingVisible) {
+        int lx = (int)m.landPxX, ly = (int)m.landPxY;
+        DrawLine(lx - 4, ly - 4, lx + 4, ly + 4, GOLD);
+        DrawLine(lx - 4, ly + 4, lx + 4, ly - 4, GOLD);
+    }
+    DrawCircle((int)m.ballPxX, (int)m.ballPxY, 3.2f, (Color){ 255, 240, 120, 255 });
+    DrawCircleLines((int)m.ballPxX, (int)m.ballPxY, 3.2f, (Color){ 20, 20, 20, 255 });
+}
+
+static void drawSpectatorHUD(int sw, int sh)
+{
+    char sa[40], sb[40], hn[16], an[16], clk[24];
+    int bx = 8, by = 8, bw = 248, bh = 46;
+    int mins, sinbins = 0, i, t;
+    const char *halfLbl;
+    snprintf(sa, sizeof sa, "%d-%02d (%d)", game.team_goals[0], game.team_points[0],
+             game.team_goals[0] * 3 + game.team_points[0]);
+    snprintf(sb, sizeof sb, "%d-%02d (%d)", game.team_goals[1], game.team_points[1],
+             game.team_goals[1] * 3 + game.team_points[1]);
+    snprintf(hn, sizeof hn, "%s", game_team_name(game.home_team));
+    snprintf(an, sizeof an, "%s", game_team_name(game.away_team));
+    if (strlen(hn) > 10) hn[10] = '\0';
+    if (strlen(an) > 10) an[10] = '\0';
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < GAME_TEAM_SIZE; i++)
+            if (game.players[t][i].off == 1) sinbins++;
+
+    DrawRectangle(bx, by, bw, bh, (Color){ 10, 14, 24, 215 });
+    DrawRectangle(bx, by, 4, bh, GOLD);
+    DrawRectangleLines(bx, by, bw, bh, (Color){ 80, 110, 160, 180 });
+    DrawRectangle(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].primary);
+    DrawRectangleLines(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].trim);
+    DrawText(hn, bx + 24, by + 4, 13, RAYWHITE);
+    DrawText(sa, bx + 182 - MeasureText(sa, 14), by + 4, 14, RAYWHITE);
+    DrawRectangle(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].primary);
+    DrawRectangleLines(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].trim);
+    DrawText(an, bx + 24, by + 24, 13, RAYWHITE);
+    DrawText(sb, bx + 182 - MeasureText(sb, 14), by + 24, 14, RAYWHITE);
+
+    mins = gaa_match_minute(gaa_profile_gaelic(), game.half, clockT);
+    halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" : game.half == 3 ? "ET1" : "ET2";
+    if (game.shootout_active) snprintf(clk, sizeof clk, "SO %d-%d", game.shootout_score[0], game.shootout_score[1]);
+    else snprintf(clk, sizeof clk, "%s %02d'", halfLbl, mins);
+    DrawText(clk, bx + 188, by + 6, 12, YELLOW);
+    if (sinbins > 0) DrawText(TextFormat("sin-bin %d", sinbins), bx + 188, by + 33, 9, GOLD);
+
+    if (game.wind_enabled) {
+        float spd = sqrtf(game.wind_x * game.wind_x + game.wind_z * game.wind_z);
+        int wcx = bx + bw + 14, wcy = by + 11;
+        DrawRectangle(wcx - 11, wcy - 11, 22, 22, (Color){ 10, 16, 28, 200 });
+        DrawRectangleLines(wcx - 11, wcy - 11, 22, 22, (Color){ 110, 150, 210, 200 });
+        if (spd > 0.1f) {
+            float dx = game.wind_x / spd, dz = game.wind_z / spd;
+            int txp = wcx + (int)(dx * 8.0f), typ = wcy + (int)(dz * 8.0f);
+            DrawLine(wcx, wcy, txp, typ, SKYBLUE);
+            DrawCircle(txp, typ, 2.0f, SKYBLUE);
+        } else {
+            DrawCircle(wcx, wcy, 2.0f, LIGHTGRAY);
+        }
+        DrawText(TextFormat("%.0fm/s", spd), wcx - 11, wcy + 12, 8, SKYBLUE);
+    }
+
+    if (radarMode != GAME_RADAR_OFF) drawSpectatorMap(sw, sh);
+
+    {
+        int isFull = fullTime || (pb_active(&periodSeq) && periodSeq.kind == PB_FULL_TIME);
+        int isHalf = !isFull && ((pb_active(&periodSeq) && periodSeq.kind != PB_FULL_TIME) || halfTimeBanner > 0.0f);
+        if (tcs_card_active(&specCard)) {
+            /* #695 lower-third score card supersedes the context line. */
+            Color bar = (specCard.team == 0) ? COUNTY_COLORS[game.home_team].primary
+                                             : COUNTY_COLORS[game.away_team].primary;
+            int cw = MeasureText(specCard.sub, 13) + 56;
+            if (cw > sw - 178) cw = sw - 178;
+            DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
+            DrawRectangleRounded((Rectangle){ 10, sh - 66, 6, 44 }, 0.35f, 8, bar);
+            DrawText(specCard.title, 26, sh - 60, 17, RAYWHITE);
+            DrawText(specCard.sub, 26, sh - 38, 13, (Color){ 210, 220, 235, 255 });
+        } else {
+            const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
+            if (label && label[0]) {
+                char plabel[64];
+                int maxW = sw - 178, w;
+                snprintf(plabel, sizeof plabel, "%s", label);
+                while (plabel[0] && MeasureText(plabel, 14) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
+                w = MeasureText(plabel, 14);
+                DrawRectangleRounded((Rectangle){ 10, sh - 26, w + 20, 20 }, 0.5f, 8, (Color){ 10, 14, 24, 200 });
+                DrawText(plabel, 20, sh - 23, 14, RAYWHITE);
+            }
+        }
+    }
+}
+
 static void drawHUD(int sw, int sh)
 {
+    if (spectatorMatchMode()) { drawSpectatorHUD(sw, sh); return; }
     char a[32], b[32];
     snprintf(a, sizeof a, "%d-%02d (%d)", game.team_goals[0], game.team_points[0], game.team_goals[0] * 3 + game.team_points[0]);
     snprintf(b, sizeof b, "%d-%02d (%d)", game.team_goals[1], game.team_points[1], game.team_goals[1] * 3 + game.team_points[1]);
@@ -5208,7 +5442,8 @@ static void drawWorld(float dt)
         const AnimState *s = &as[9];
         int drawn = poseDrawnThisFrame(s) && boneHandL >= 0 && boneHandR >= 0;
         float yaw = poseYaw(s, p);
-        float ap[3] = { p->x, 0.0f, p->z };
+        Vector3 actorWorld = W(p->x, 0.0f, p->z);
+        float ap[3] = { actorWorld.x, actorWorld.y, actorWorld.z };
         float pp[3] = { ballDrawPos.x, ballDrawPos.y, ballDrawPos.z };
         char jbuf[320] = "{}";
         if (drawn) {
@@ -6313,6 +6548,16 @@ static void shotScriptSetPiece(int frame, int *state, float *stateT, int *introD
  * shots fire on the schedule's own beats rather than on frame numbers.
  */
 static int breakShotMode;
+
+/* AI-vs-AI spectator (demo) presentation gate: true only for a watched demo match
+   that no capture script owns. Recorder runs (demo=1, directorLock=0) qualify;
+   --screenshots/shot scripts/bench/training/human modes never do. */
+static int spectatorMatchMode(void)
+{
+    return demo && !training && !local2P && !onlineActive && !benchMode &&
+           !shotsScriptMode && !directorShotMode && !lowerShotMode &&
+           !setPieceShotMode && !breakShotMode && !broadcastDemoMode && !showControls;
+}
 static const char *breakShotDir;
 static void shotScriptBreaks(int frame, int *state, float *stateT, int *introDemo)
 {
@@ -6876,10 +7121,17 @@ static void shotScriptCarryReview(int frame, int *state, int *introDemo)
         {
             const char *tracePath = getenv("GF_CAPTURE_TRACE");
             if (tracePath && *tracePath) {
-                am_sync_trace_open(&captureTrace, tracePath, "gaelic_football",
-                                   bounceReview ? "moving_bounce" : "carry_handpass",
-                                   useMeshy ? "default" : "fallback", 30, 30,
-                                   "{\"max_tick_gap\": 1, \"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true}");
+                if (am_sync_trace_open(&captureTrace, tracePath, "gaelic_football",
+                                       bounceReview ? "moving_bounce" : "carry_handpass",
+                                       useMeshy ? "default" : "fallback", 30, 30,
+                                       "{\"max_tick_gap\": 1, \"require_unique_sample_ids\": true, \"require_unique_sim_ticks\": true}") == 0)
+                    am_sync_trace_set_coordinate_spaces(&captureTrace,
+                        "{\"actor_pos\":\"render_world\",\"prop_pos\":\"render_world\","
+                        "\"joints\":\"render_world\",\"units\":\"m\","
+                        "\"origin\":\"pitch_center\",\"up_axis\":\"y\","
+                        "\"actor_pos_role\":\"simulation_root_transformed\","
+                        "\"prop_pos_role\":\"rendered_prop\","
+                        "\"joints_role\":\"rendered_bone_proxy\"}");
             }
         }
         if (bounceReview) printf("BOUNCE_REVIEW begin clip=%d duration=%.6f\n",
@@ -7523,9 +7775,85 @@ static void render_frame(const GameState *sim, float alpha, const GaaRenderConfi
     gaa_presentation_submit(&raylibBackend, &frameSnapshot, cfg);
 }
 
+/* Normal match-clock advance (exact live logic, factored verbatim from main's loop for #1030).
+ * Called once per fixed simulation tick by runMatchRecording; called once per live loop dt by main. */
+static void advanceMatchClock(float dt)
+{
+            if (!training && !game.shootout_active && !onlineActive) clockT += dt;
+            float periodSecs = gaa_period_seconds(gaa_profile_gaelic(), game.half);
+            /* #825 match length: 35 min/half = today's clock; extra time stays
+             * 10-minute periods whatever the half length. */
+            if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
+            if (!game.shootout_active && clockT >= periodSecs) {
+                clockT = 0;
+                if (game.half == 1) {
+                    game_start_half(&game, 2);
+                    halfTimeBanner = 3.5f;
+                    simPrevValid = 0;
+                    startPeriodBreak(PB_HALF_TIME);
+                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                    commentarySay(0, "Half-time whistle... and we're back for the second half.");
+                } else if (game.half == 2) {
+                    if (game.extra_time_enabled && game_is_level(&game)) {
+                        game_start_extra_time(&game, 1);
+                        halfTimeBanner = 3.5f;
+                        simPrevValid = 0;
+                        startPeriodBreak(PB_EXTRA_TIME);
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
+                    } else {
+                        fullTime = 1;
+                        startPeriodBreak(PB_FULL_TIME);
+                        if (seasonActive) seasonRecordCompletedMatch();
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
+                } else if (game.half == 3) {
+                    game_start_extra_time(&game, 2);
+                    halfTimeBanner = 3.5f;
+                    simPrevValid = 0;
+                    startPeriodBreak(PB_EXTRA_TIME);
+                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                    commentarySay(0, "Second period of extra time underway!");
+                } else {
+                    if (game_is_level(&game)) {
+                        game_start_shootout(&game);
+                        halfTimeBanner = 3.5f;
+                        simPrevValid = 0;
+                        startPeriodBreak(PB_SHOOTOUT);
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Still level after extra time! 11-metre penalty shootout!");
+                    } else {
+                        fullTime = 1;
+                        startPeriodBreak(PB_FULL_TIME);
+                        if (seasonActive) seasonRecordCompletedMatch();
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
+                }
+            }
+            if (game.shootout_winner >= 0 && !fullTime) {
+                fullTime = 1;
+                startPeriodBreak(PB_FULL_TIME);
+                if (seasonActive) seasonRecordCompletedMatch();
+                sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                commentarySay(0, "%s win the penalty shootout %d-%d!", teamName(game.shootout_winner),
+                              game.shootout_score[0], game.shootout_score[1]);
+            }
+}
+
+// Deterministic AI-vs-AI match recording (#1030) shared across all three sports.
+#define MREC_SPORT_ENUM "gaelic-football-3d"
+#define MREC_BALL_ASSET "assets/models/gaelic_ball.glb"
+#define MREC_AWAY_ASSET ((const char *)0)
+#define MREC_EXTRA_ASSET ((const char *)0)
+#define MREC_ASSET_PREFIX "Gaelic_Football_3d/"
+#include "../../shared/sports_core/match_recorder.h"
+
 int main(int argc, char **argv)
 {
-    int shots = 0, skipIntro = 0, bench = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    { int mrecEarlyRc = recEarlyParse(argc, argv); if (mrecEarlyRc) return mrecEarlyRc; }
+    int shots = 0, skipIntro = 0, bench = 0, simHashTicks = -1, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL, *motionCache = NULL, *motionBake = NULL, *bindDump = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
@@ -7571,6 +7899,7 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench-nodraw") == 0) benchNoDraw = 1;
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
+        else if (strcmp(argv[i], "--sim-hash") == 0) simHashTicks = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 180;
         else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) cliQuality = atoi(argv[++i]);
         else if (strncmp(argv[i], "--tier=", 7) == 0) {
             GaaRenderTier parsed = GAA_RENDER_TIER_LAPTOP;
@@ -7604,11 +7933,12 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--gov-pin") == 0 && i + 1 < argc) govPin = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench-report") == 0) benchReport = 1;
     }
+    if (simHashTicks >= 0) return gaa_dump_sim_hash("gaelic", simHashTicks);
     if (benchReport && !bench) bench = 600, benchMode = 1, skipIntro = 1;
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
-    ChangeDirectory(GetApplicationDirectory());
-    loadSettings();
+    if (!recordMatchPath) ChangeDirectory(GetApplicationDirectory());
+    if (!recordMatchPath) loadSettings();
     /* #828 frame-time governor: active in interactive play by default; bench
      * and screenshot runs keep fixed quality unless --gov-on forces it (the
      * capture paths must stay deterministic). */
@@ -7690,12 +8020,12 @@ int main(int argc, char **argv)
         benchNoDraw = 0; /* --bench-nodraw only means something alongside --bench N */
     }
     unsigned int flags = FLAG_WINDOW_RESIZABLE;
-    if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath) flags |= FLAG_VSYNC_HINT;
+    if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath && !recordMatchPath) flags |= FLAG_VSYNC_HINT;
     if (renderCfg.msaa_hint || gfxQuality == 2) flags |= FLAG_MSAA_4X_HINT;
     SetConfigFlags(flags);
-    InitWindow(1280, 720, "Sunday League: Gaelic Football");
+    InitWindow(recordMatchPath ? s_rec.width : 1280, recordMatchPath ? s_rec.height : 720, "Sunday League: Gaelic Football");
     SetExitKey(KEY_NULL);
-    ChangeDirectory(GetApplicationDirectory());
+    if (!recordMatchPath) ChangeDirectory(GetApplicationDirectory());
     SetTargetFPS(bench ? 0 : 60);
     padLoadMappings();
     SetRandomSeed(7);
@@ -7789,8 +8119,9 @@ int main(int argc, char **argv)
     }
     rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
-    sfxInit(recordPath == NULL);
+    sfxInit(recordPath == NULL && !recordMatchPath);
     replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
+    if (recordMatchPath) replayAutoAllowed = 0;
 
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
@@ -7809,6 +8140,7 @@ int main(int argc, char **argv)
        it off. */
     directorLock = shots || shots31 || shots34 || shotsMotion || directorShotMode || lowerShotMode ||
                    setPieceShotMode || breakShotMode || recordPath;
+    shotsScriptMode = shots || shots31 || shots34 || shotsMotion || bench;
     directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     const int benchEvidence = bench && getenv("GF_BENCH_EVIDENCE") != NULL;
@@ -7824,6 +8156,7 @@ int main(int argc, char **argv)
     GameEvent lastEv = GAME_EVENT_NONE; float lastEvTime = 0;
     int frame = 0;
     int quit = 0;
+    if (recordMatchPath) { int mrecRunRc = runMatchRecording(argc, argv, cliWeather); CloseWindow(); return mrecRunRc; }
     while (!WindowShouldClose() && !quit) {
         double frameStart = GetTime();
         /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
@@ -8117,13 +8450,19 @@ int main(int argc, char **argv)
                 replayStop();
                 confirm = 0;
             }
-            if (IsKeyPressed(KEY_C)) camMode = (camMode + 1) % CAM_COUNT;
-            if (!(game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT)) {
-                if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP)) camMode = (camMode + 1) % CAM_COUNT;
-                if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) camMode = (camMode + CAM_COUNT - 1) % CAM_COUNT;
+            if (spectatorMatchMode()) {
+                if (IsKeyPressed(KEY_C)) specCamPref = tcs_pref_next(specCamPref);
+                if (IsKeyPressed(KEY_M))
+                    radarMode = (radarMode == GAME_RADAR_OFF) ? GAME_RADAR_FULL : GAME_RADAR_OFF;
+            } else {
+                if (IsKeyPressed(KEY_C)) camMode = (camMode + 1) % CAM_COUNT;
+                if (!(game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT)) {
+                    if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP)) camMode = (camMode + 1) % CAM_COUNT;
+                    if (padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) camMode = (camMode + CAM_COUNT - 1) % CAM_COUNT;
+                }
+                for (int k = 0; k < CAM_COUNT; k++) if (IsKeyPressed(KEY_ONE + k)) camMode = k;
+                if (IsKeyPressed(KEY_M)) radarMode = (radarMode + 1) % 3;
             }
-            for (int k = 0; k < CAM_COUNT; k++) if (IsKeyPressed(KEY_ONE + k)) camMode = k;
-            if (IsKeyPressed(KEY_M)) radarMode = (radarMode + 1) % 3;
             if (IsKeyPressed(KEY_T)) game.solo_rhythm = !game.solo_rhythm;
             if (!onlineActive && (IsKeyPressed(KEY_P) || (padPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) && !fullTime))) paused = !paused;
             if (confirm && fullTime) {
@@ -8402,67 +8741,7 @@ int main(int argc, char **argv)
                 }
                 if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
             }
-            if (!training && !game.shootout_active && !onlineActive) clockT += dt;
-            float periodSecs = gaa_period_seconds(gaa_profile_gaelic(), game.half);
-            /* #825 match length: 35 min/half = today's clock; extra time stays
-             * 10-minute periods whatever the half length. */
-            if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
-            if (!game.shootout_active && clockT >= periodSecs) {
-                clockT = 0;
-                if (game.half == 1) {
-                    game_start_half(&game, 2);
-                    halfTimeBanner = 3.5f;
-                    simPrevValid = 0;
-                    startPeriodBreak(PB_HALF_TIME);
-                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                    commentarySay(0, "Half-time whistle... and we're back for the second half.");
-                } else if (game.half == 2) {
-                    if (game.extra_time_enabled && game_is_level(&game)) {
-                        game_start_extra_time(&game, 1);
-                        halfTimeBanner = 3.5f;
-                        simPrevValid = 0;
-                        startPeriodBreak(PB_EXTRA_TIME);
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
-                    } else {
-                        fullTime = 1;
-                        startPeriodBreak(PB_FULL_TIME);
-                        if (seasonActive) seasonRecordCompletedMatch();
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
-                    }
-                } else if (game.half == 3) {
-                    game_start_extra_time(&game, 2);
-                    halfTimeBanner = 3.5f;
-                    simPrevValid = 0;
-                    startPeriodBreak(PB_EXTRA_TIME);
-                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                    commentarySay(0, "Second period of extra time underway!");
-                } else {
-                    if (game_is_level(&game)) {
-                        game_start_shootout(&game);
-                        halfTimeBanner = 3.5f;
-                        simPrevValid = 0;
-                        startPeriodBreak(PB_SHOOTOUT);
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Still level after extra time! 11-metre penalty shootout!");
-                    } else {
-                        fullTime = 1;
-                        startPeriodBreak(PB_FULL_TIME);
-                        if (seasonActive) seasonRecordCompletedMatch();
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
-                    }
-                }
-            }
-            if (game.shootout_winner >= 0 && !fullTime) {
-                fullTime = 1;
-                startPeriodBreak(PB_FULL_TIME);
-                if (seasonActive) seasonRecordCompletedMatch();
-                sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                commentarySay(0, "%s win the penalty shootout %d-%d!", teamName(game.shootout_winner),
-                              game.shootout_score[0], game.shootout_score[1]);
-            }
+            advanceMatchClock(dt);
             if (state == ST_MENU && !shots && stateT > 60.0f) { newMatch(); stateT = 0; }   /* keep the attract loop fresh */
         }
         {

@@ -12,6 +12,8 @@ Run the unified deterministic full-match/long-passage runner from the repository
 python3 docs/architecture/baselines/full_match_acceptance.py --out /tmp/acceptance-report.json
 ```
 
+The JSON separates `automation_status` from `overall_acceptance`. Exit `1` denotes an observed automation failure or malformed report; exit `2` denotes incomplete evidence; exit `0` is reserved for a report with no failed or missing requirements. This deterministic proxy does not capture continuous video, named-device performance, a pinned before/after comparison, or human approval, so its standalone report remains incomplete even when every automated check passes. `--skip-aussie` records that skip and also returns `2`; it is not a passing shortcut.
+
 This executes:
 1. **Gaelic Football 3D (`Gaelic_Football_3d`)**: `docs/architecture/baselines/gaelic_trace.sh` (10-run SHA-256 repeatability across `kickout`, `open-play`, `high-field`, `tackle`, `goal`).
 2. **Aussie Rules 3D (`aussies_rules_3d`)**: Vitest deterministic baseline & spacing telemetry (`tests/deterministicBaseline.spec.ts`, `tests/teamSpacing.spec.ts`, `tests/ballFidelity.spec.ts`, `tests/locomotionDirection.spec.ts`).

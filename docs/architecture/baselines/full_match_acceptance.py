@@ -38,9 +38,49 @@ def build_report(
     budget_summary: dict[str, object],
     ame_parity: dict[str, object],
 ) -> dict[str, object]:
+    """Build a proxy report without promoting it to full acceptance.
+
+    The caller has already established Gaelic trace and budget command success.
+    Aussie and AME summaries carry their own statuses, so explicit skips and
+    failures remain visible instead of being converted into a successful run.
+    """
+    automation_failures: list[str] = []
+    automation_incomplete: list[str] = []
+    skipped_checks: list[str] = []
+
+    if aussie_summary.get("skipped") is True:
+        automation_incomplete.append("aussie_rules_checks")
+        skipped_checks.append("aussie_rules_checks")
+    elif aussie_summary.get("status") in ("fail", "failed"):
+        automation_failures.append("aussie_rules_checks")
+    elif aussie_summary.get("status") != "passed":
+        automation_incomplete.append("aussie_rules_checks")
+
+    ame_status = ame_parity.get("status")
+    if ame_status == "fail":
+        automation_failures.append("ame_parity")
+    elif ame_status != "pass":
+        automation_incomplete.append("ame_parity")
+
+    automation_status = ("fail" if automation_failures else
+                         "incomplete" if automation_incomplete else "pass")
+    unmeasured_checks = {
+        "continuous_video": "this deterministic runner does not capture continuous footage",
+        "camera_readability": "no pinned-camera visual analysis is attached by this runner",
+        "named_device_performance": "no named-hardware frame-time/memory evidence is attached",
+        "pinned_baseline_comparison": "no pinned before/after report is supplied by this invocation",
+        "human_review": "sport-specific human review and GPU sign-off remain pending",
+    }
+    missing_requirements = automation_incomplete + list(unmeasured_checks)
+    overall_status = "failed" if automation_failures else "incomplete"
     return {
         "schema": "arena-full-match-acceptance-v1",
         "commit": commit,
+        # Top-level status can never claim full acceptance from this proxy runner.
+        "status": overall_status,
+        "automation_status": automation_status,
+        "automation_failures": automation_failures,
+        "automation_incomplete": automation_incomplete,
         "acceptance_scope": "ci_proxy_verified",
         "human_signoff_required": True,
         "human_gpu_signoff": {
@@ -52,8 +92,30 @@ def build_report(
         "aussie_checks": aussie_summary,
         "asset_budgets": budget_summary,
         "ame_parity": ame_parity,
+        "skipped_checks": skipped_checks,
+        "unmeasured_checks": unmeasured_checks,
+        "overall_acceptance": {
+            "accepted": False,
+            "status": overall_status,
+            "failed_requirements": automation_failures,
+            "missing_requirements": missing_requirements,
+        },
         "checklist": {pillar: "pending_human_review" for pillar in CHECKLIST_PILLARS},
     }
+
+
+def report_exit_status(report: dict[str, object]) -> int:
+    """Return nonzero for observed failures and for incomplete evidence."""
+    failures = report.get("automation_failures")
+    overall = report.get("overall_acceptance")
+    if not isinstance(failures, list) or not isinstance(overall, dict):
+        return 1
+    if failures:
+        return 1
+    missing = overall.get("missing_requirements")
+    if not isinstance(missing, list):
+        return 1
+    return 2 if missing else 0
 
 
 def run_cmd(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -123,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n", encoding="utf-8")
     print(text)
-    return 0 if ame_parity["status"] == "pass" else 2
+    return report_exit_status(report)
 
 
 if __name__ == "__main__":

@@ -6,12 +6,15 @@
 
 #include <errno.h>
 #include <sys/stat.h>
-#include <unistd.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <process.h>
 #define HM_MKDIR(p) _mkdir(p) /* #827 portable mkdir (POSIX 2-arg form is not on Windows) */
+#define HM_GETPID() _getpid()
 #else
+#include <unistd.h>
 #define HM_MKDIR(p) mkdir(p, 0700)
+#define HM_GETPID() getpid()
 #endif
 
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -189,7 +192,7 @@ static int validate_sidecar_fallbacks(const char *model_path)
     int ok = 0;
 
     if (stem_n + sizeof(".motion.json") > sizeof source_json) return 0;
-    snprintf(case_dir, sizeof case_dir, "hurling_motion_%ld", (long)getpid()); /* #827 cwd-relative (was /tmp) */
+    snprintf(case_dir, sizeof case_dir, "hurling_motion_%ld", (long)HM_GETPID()); /* #827 cwd-relative (was /tmp) */
     if (HM_MKDIR(case_dir) != 0 && errno != EEXIST) return 0;
     snprintf(SIDECAR_CASE_MODEL, sizeof SIDECAR_CASE_MODEL, "%s/%s", case_dir, base_name);
     if (strlen(SIDECAR_CASE_MODEL) + sizeof(".motion.json") > sizeof SIDECAR_CASE_JSON) return 0;
@@ -741,7 +744,14 @@ static int hur_adapter_init(void *ctx, const AMCaptureConfig *cfg)
 
     if (cfg->trace_path && *cfg->trace_path) {
         if (am_sync_trace_open(&ad->trace, cfg->trace_path, cfg->client_id, cfg->scenario_id,
-                               cfg->mode_id, cfg->fps, cfg->fps, exp_json) != 0)
+                               cfg->mode_id, cfg->fps, cfg->fps, exp_json) != 0 ||
+            am_sync_trace_set_coordinate_spaces(&ad->trace,
+                "{\"actor_pos\":\"render_world\",\"prop_pos\":\"render_world\","
+                "\"joints\":\"render_world\",\"units\":\"m\","
+                "\"origin\":\"pitch_center\",\"up_axis\":\"y\","
+                "\"actor_pos_role\":\"simulation_root_transformed\","
+                "\"prop_pos_role\":\"mixed_carried_presentation_and_loose_simulation\","
+                "\"joints_role\":\"rendered_bone_proxy\"}") != 0)
             return -1;
     }
     return 0;
@@ -771,6 +781,7 @@ static int hur_adapter_step(void *ctx, int frame, const AMCaptureInputFrame *in,
     HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
     GameInput gi = {0};
     int ev_logged = 0;
+    int releases_before = ad->release_count;
     const GamePlayer *p;
     gi.move_x = in->move_x;
     gi.move_z = in->move_z;
@@ -785,6 +796,7 @@ static int hur_adapter_step(void *ctx, int frame, const AMCaptureInputFrame *in,
     }
     ad->cur_frame = frame;
     game_update(&ad->g, gi, dt);
+    ev_logged += ad->release_count - releases_before;
     p = &ad->g.players[0][9];
     if (ad->trace.active) {
         const char *aname = p->action == GAME_ACT_SOLO ? "solo" :
@@ -858,12 +870,14 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
         as[9] = *s;
         ball = carriedBall(0, 9);
     } else {
-        ball = (Vector3){ game.ball.x, game.ball.height, game.ball.z };
+        ball = W(game.ball.x, game.ball.height, game.ball.z);
     }
     game = savedGame;
 
     if (!ad->is_strike && p->action == GAME_ACT_SOLO) ad->pose_samples++;
-    ap[0] = p->x; ap[1] = 0.0f; ap[2] = p->z;
+    /* Keep actor, prop and joints in the same centered render-world frame.
+     * The simulation's raw pitch coordinates are not render-world coordinates. */
+    ap[0] = p->x - HL; ap[1] = 0.0f; ap[2] = p->z - HW;
     pp[0] = ball.x; pp[1] = ball.y; pp[2] = ball.z;
     snprintf(jbuf, sizeof jbuf,
              "{\"hurley_bas\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",

@@ -1,0 +1,10 @@
+{
+ "id": "01a28e96-c2c4-7572-bcb6-b8fbc2363e0a",
+ "status": "SUCCEEDED",
+ "consumed_credits": 10,
+ "created_at": 1797688575582,
+ "finished_at": 1797688602559,
+ "prompt": "A goalkeeper holding a hurley (a short stick with a flat curved end) in both hands takes a long puckout: balances the ball on the flat of the stick, flicks it up into the left hand, takes three running steps, tosses the ball up, swings back and strikes it with a full powerful swing, following through high over the left shoulder.",
+ "duration": 3.5,
+ "mode": "prime"
+}

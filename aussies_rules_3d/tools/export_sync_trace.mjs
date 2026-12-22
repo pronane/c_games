@@ -25,7 +25,11 @@ export function exportTrace(recording, states) {
       actor_pos:pose.actor_pos,prop_pos:pose.prop_pos,joints:{}});
   }
   return {schema_version:'am-sync-trace-v1',client:'aussie_rules',scenario:fixture,mode:'default',
-    sim_hz:60,render_hz:30,expectations:{max_tick_gap:2,max_time_skew_s:0,
+    sim_hz:60,render_hz:30,
+    coordinate_spaces:{actor_pos:'three_world',prop_pos:'three_world',joints:'three_world',
+      units:'m',origin:'field',up_axis:'y',actor_pos_role:'rendered_root',
+      prop_pos_role:'rendered_prop',joints_role:'not_captured'},
+    expectations:{max_tick_gap:2,max_time_skew_s:0,
       require_unique_sample_ids:true,require_unique_sim_ticks:true,min_pose_drawn_ratio:1},
     client_events:events,render_samples:samples};
 }

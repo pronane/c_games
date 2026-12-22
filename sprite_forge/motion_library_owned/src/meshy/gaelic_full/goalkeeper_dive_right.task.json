@@ -1,0 +1,10 @@
+{
+ "id": "01a28f29-2173-701e-bbb5-0cb3a76f6b93",
+ "status": "SUCCEEDED",
+ "consumed_credits": 10,
+ "created_at": 1797698168542,
+ "finished_at": 1797698192345,
+ "prompt": "A Gaelic football player is a goalkeeper in the ready stance who dives full length to the right, both arms reaching out together to catch a shot in both hands at waist height, lands on the right side holding the ball and gets up.",
+ "duration": 2.5,
+ "mode": "prime"
+}

@@ -4,15 +4,17 @@
 CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
-CFLAGS := -std=c99 -O2 -Wall -Wextra
-# 827: -ffp-contract=off keeps the sim bit-identical across compilers/platforms.
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra -ffp-contract=off
+# 827: keep the frontend's headless hash path and the sim bit-identical across
+# compilers/platforms. Do not add -ffast-math.
+FP_CFLAGS := -ffp-contract=off
+CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libgaelic_sim.a
 SIM_HDRS := src/game.h src/shared_adapter.h src/motion_match.h src/motion_cache.h src/action_motion.h src/release_visual.h src/gaelic_motion_traj.h ../shared/gaa/gaa_common.h ../shared/gaa/gaa_kernel.h ../shared/gaa/gaa_rules.h ../shared/gaa/gaa_render_tier.h ../shared/gaa/gaa_presentation.h ../shared/gaa/gaa_season.h ../shared/gaa/gaa_match_settings.h ../shared/gaa/gaa_netplay.h ../shared/netplay/c/netplay.h ../shared/arena_motion/arena_motion.h ../shared/arena_motion/capture_harness.h ../shared/sports_core/broadcast_director.h ../shared/sports_core/lower_third.h ../shared/sports_core/set_piece.h ../shared/sports_core/period_break.h ../shared/sports_core/goal_defence.h ../shared/sports_core/gaelic_keeper.h ../shared/sports_core/sports_sim_adapter.h
 # shared AI headers are struct-layout inputs (#969): every object that includes
 # ai_adapter.h (which includes ai_intent.h) must rebuild when they change.
-SIM_HDRS += ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_acceptance.h
+SIM_HDRS += ../shared/sports_core/ai_intent.h ../shared/sports_core/ai_intent_ml.h ../shared/sports_core/ai_acceptance.h ../shared/sports_core/tactical_telemetry.h
 SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_match.o build/sim/motion_cache.o build/sim/action_motion.o build/sim/release_visual.o build/sim/ai_adapter.o build/sim/ai_intent.o build/sim/ai_intent_ml.o build/sim/ai_acceptance.o build/sim/ball_presentation.o build/sim/gaa_common.o build/sim/gaa_kernel.o build/sim/gaa_season.o build/sim/gaa_match_settings.o build/sim/pad_common.o build/sim/frame_governor.o build/sim/motion_sidecar.o build/sim/arena_motion.o build/sim/learned_match.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/contest_impulse.o build/sim/broadcast_director.o build/sim/lower_third.o build/sim/set_piece.o build/sim/period_break.o
 NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
 
@@ -30,7 +32,7 @@ NET_EXTRA :=
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c src/meshy_clips.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
+$(TARGET): src/main.c ../shared/sports_core/sim_hash_dump.h src/meshy_clips.h src/tactical_map.h src/tactical_camera.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
 	$(CC) $(CFLAGS) $(SIM_INC) src/main.c src/contact_ik.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 build/sim:
@@ -136,6 +138,9 @@ $(SIM_LIB): $(SIM_OBJS)
 
 sim-lib: $(SIM_LIB)
 
+tactical-map-camera-tests: $(SIM_LIB)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(FP_CFLAGS) $(SIM_INC) tests/tactical_map_camera_tests.c $(SIM_LIB) -lm -o build/tactical_map_camera_tests && ./build/tactical_map_camera_tests
+
 # Observation-only adapter build; normal builds do not compile the observer.
 tactical-quota-probe: $(SIM_LIB)
 	$(CC) $(SIM_CFLAGS) -Werror $(SIM_INC) -DGA_AI_QUOTA_PROBE tools/tactical_quota_probe.c src/ai_adapter.c $(SIM_LIB) -lm -o build/tactical_quota_probe
@@ -179,7 +184,7 @@ ai-match-ab: $(SIM_LIB)
 ai-intent-contract-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_tests.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_tests && ./ai_intent_ml_tests
 
-test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests ai-match-ab ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests
+test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests ai-match-ab ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests tactical-map-camera-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -Isrc src/ball_presentation.c tests/ball_presentation_tests.c -lm -o ball_presentation_tests && ./ball_presentation_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_creation_suite_tests.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_match_settings.c -lm -o gaa_creation_suite_tests && ./gaa_creation_suite_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
@@ -261,4 +266,4 @@ shots: $(TARGET)
 clean:
 	rm -f tactical_ownership_probe tactical_ownership_probe.exe build/tactical_quota_probe build/tactical_quota_probe_ref
 	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_sidecar_tests motion_sidecar_tests.exe learned_match_tests learned_match_tests.exe learned_match_ab learned_match_ab.exe learned_match_ab_report.json matcher_sim_tests matcher_sim_tests.exe ai_intent_ml_tests ai_intent_ml_tests.exe ai_intent_ml_ab ai_intent_ml_ab.exe ai_intent_ml_ab_O0 ai_intent_ml_ab_O0.exe ai_acceptance_tests ai_acceptance_tests.exe ai_ab_report.json ai_ab_report_O0.json aiml_o2.txt aiml_o0.txt ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe ai_outcome_collect ai_outcome_collect.exe motion_headless motion_headless.exe team_spacing_probe team_spacing_probe.exe v2_*.png human_control_tests human_control_tests.exe
-.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean human-control-tests tactical-ownership-probe tactical-quota-probe tactical-quota-probe-tests ai-match-ab ai-intent-contract-tests tactical-ownership-full-update-tests
+.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean human-control-tests tactical-ownership-probe tactical-quota-probe tactical-quota-probe-tests ai-match-ab ai-intent-contract-tests tactical-ownership-full-update-tests tactical-map-camera-tests

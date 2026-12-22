@@ -19,6 +19,10 @@ import { FIELD, MatchState } from '../rules/types';
 import { contestContext } from './contestContext';
 import { attackGoalX } from '../rules/field';
 import { enforceFraming, SAFE_MARGIN, type FitSubject } from './framing';
+import {
+  createSpectatorCamState, stepSpectatorCamera,
+  type SpectatorCamState, type SpectatorPref,
+} from './spectatorCamera';
 
 export type CameraMode = 'broadcast' | 'setShot' | 'celebration' | 'menu';
 export type ViewName = 'broadcast' | 'wing' | 'behind' | 'aerial' | 'tactical';
@@ -293,6 +297,50 @@ export class BroadcastCamera {
     };
     this.diagnostics.contextPlayers = context.players.length;
     this.diagnostics.contextVisible = context.players.filter(p => visible(p.x, 1, p.z)).length;
+    this.diagnostics.landingVisible = visible(context.anchor.x, 0.15, context.anchor.z);
+  }
+
+  private spectatorCam: SpectatorCamState | null = null;
+
+  /**
+   * #1032/#1033 spectator camera: smooth context-following pose inside the
+   * safe TV lane (see spectatorCamera.ts). Unlike update() this never runs
+   * enforceFraming post-ease snapping, so no emergency corrections and no
+   * hard cuts; the lens fit at the final pose keeps ball + anchor framed.
+   */
+  updateSpectator(dt: number, state: MatchState, pref: SpectatorPref = 'auto'): void {
+    if (!this.spectatorCam) {
+      const p = this.camera.position;
+      const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+      this.spectatorCam = createSpectatorCamState({
+        pos: {
+          x: clampN(p.x, -68, 68), y: clampN(p.y, 18, 42), z: clampN(p.z, 38, 64),
+        },
+        aim: {
+          x: clampN(this.renderedAim.x, -83, 83),
+          y: clampN(this.renderedAim.y, 0.5, 4),
+          z: clampN(this.renderedAim.z, -71, 71),
+        },
+        fov: this.camera.fov > 5 ? this.camera.fov : 38,
+      });
+    }
+    const pose = stepSpectatorCamera(this.spectatorCam, state, dt, pref, this.camera.aspect);
+    this.camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+    this.renderedAim.set(pose.aim.x, pose.aim.y, pose.aim.z);
+    if (Math.abs(pose.fov - this.camera.fov) > 0.01) {
+      this.camera.fov = pose.fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.lookAt(this.renderedAim);
+    this.camera.updateMatrixWorld(true);
+    const context = contestContext(state);
+    const visible = (x: number, y: number, z: number) => {
+      const pt = new THREE.Vector3(x, y, z).project(this.camera);
+      return Number.isFinite(pt.x) && Math.abs(pt.x) <= 0.9 && Math.abs(pt.y) <= 0.9 && Math.abs(pt.z) <= 1;
+    };
+    this.diagnostics.playerExcluded = false;
+    this.diagnostics.contextPlayers = context.players.length;
+    this.diagnostics.contextVisible = context.players.filter((pl) => visible(pl.x, 1, pl.z)).length;
     this.diagnostics.landingVisible = visible(context.anchor.x, 0.15, context.anchor.z);
   }
 

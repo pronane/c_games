@@ -4,9 +4,11 @@
 CC ?= gcc
 AR ?= ar
 RAYLIB_DIR ?=
-CFLAGS := -std=c99 -O2 -Wall -Wextra
-# 827: -ffp-contract=off keeps the sim bit-identical across compilers/platforms.
-SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra -ffp-contract=off
+# 827: keep the frontend's headless hash path and the sim bit-identical across
+# compilers/platforms. Do not add -ffast-math.
+FP_CFLAGS := -ffp-contract=off
+CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
+SIM_CFLAGS := -std=c99 -O2 -Wall -Wextra $(FP_CFLAGS)
 SIM_INC := -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c
 SIM_LIB := build/libhurling_sim.a
 FULL_MATCH_BIN := build/hurling_full_match_acceptance
@@ -16,7 +18,7 @@ SIM_HDRS := src/game.h src/shared_adapter.h src/motion_bridge.h src/motion_meta.
 SIM_OBJS := build/sim/game.o build/sim/shared_adapter.o build/sim/motion_bridge.o build/sim/motion_meta.o build/sim/ai_bridge.o build/sim/release_visual.o build/sim/gaa_common.o build/sim/gaa_kernel.o build/sim/gaa_season.o build/sim/gaa_match_settings.o build/sim/motion_sidecar.o build/sim/pad_common.o build/sim/frame_governor.o build/sim/arena_motion.o build/sim/learned_match.o build/sim/ai_intent.o build/sim/ai_intent_ml.o build/sim/ai_acceptance.o build/sim/capture_harness.o build/sim/goal_defence.o build/sim/gaelic_keeper.o build/sim/sports_sim_adapter.o build/sim/ball_physics.o build/sim/broadcast_director.o build/sim/replay_presentation.o build/sim/lower_third.o build/sim/set_piece.o build/sim/period_break.o
 NET_OBJS := build/sim/netplay.o build/sim/netplay_ws.o
 # game.c includes ai_bridge.h, which in turn exposes shared tactical types.
-SIM_HDRS += src/ai_bridge.h ../shared/sports_core/ai_acceptance.h
+SIM_HDRS += src/ai_bridge.h ../shared/sports_core/ai_acceptance.h ../shared/sports_core/tactical_telemetry.h
 
 ifneq ($(RAYLIB_DIR),)
 CFLAGS += -I$(RAYLIB_DIR)/include -I$(RAYLIB_DIR)
@@ -32,7 +34,7 @@ NET_EXTRA :=
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c $(SIM_LIB) $(NET_OBJS) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
+$(TARGET): src/main.c ../shared/sports_core/sim_hash_dump.h src/tactical_map.h src/tactical_camera.h $(SIM_LIB) $(NET_OBJS) src/stadium.c src/sfx.c src/pad.c $(SIM_HDRS)
 	$(CC) $(CFLAGS) $(SIM_INC) src/main.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 build/sim:
@@ -132,6 +134,9 @@ $(SIM_LIB): $(SIM_OBJS)
 
 sim-lib: $(SIM_LIB)
 
+tactical-map-camera-tests: $(SIM_LIB)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(FP_CFLAGS) $(SIM_INC) tests/tactical_map_camera_tests.c $(SIM_LIB) -lm -o build/tactical_map_camera_tests && ./build/tactical_map_camera_tests
+
 core-tests: $(SIM_LIB)
 	$(CC) -std=c99 $(SIM_INC) tests/core_tests.c $(SIM_LIB) -lm -o core_tests && ./core_tests
 
@@ -205,7 +210,7 @@ set-piece-tests:
 lower-third-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/lower_third_tests.c ../shared/sports_core/lower_third.c -lm -o lower_third_tests && ./lower_third_tests
 
-test: core-tests sidecar-tests sim-invariance-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests ai-tests ai-match-ab broadcast-presentation-tests club-profile-tests full-match-capture-tests asset-provenance-tests test-full-match human-control-tests
+test: core-tests sidecar-tests sim-invariance-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests ai-tests ai-match-ab broadcast-presentation-tests club-profile-tests full-match-capture-tests asset-provenance-tests test-full-match human-control-tests tactical-map-camera-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py
@@ -233,4 +238,4 @@ shots: $(TARGET)
 clean:
 	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe sidecar_sim_invariance_tests sidecar_sim_invariance_tests.exe matcher_sim_tests matcher_sim_tests.exe ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe ai_outcome_collect ai_outcome_collect.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe difficulty_tests difficulty_tests.exe pad_common_tests pad_common_tests.exe frame_governor_tests frame_governor_tests.exe governor_sim_guard_tests governor_sim_guard_tests.exe grip_contact_tests grip_contact_tests.exe motion_headless motion_headless.exe v2_*.png $(FULL_MATCH_BIN) human_control_tests human_control_tests.exe
 
-.PHONY: sim-lib run shots test core-tests matcher-tests ai-tests human-control-tests sidecar-tests fixed-step-tests test-motion-model test-full-match full-match-capture-tests broadcast-presentation-tests club-profile-tests asset-provenance-tests clean
+.PHONY: sim-lib run shots test core-tests matcher-tests ai-tests human-control-tests sidecar-tests fixed-step-tests test-motion-model test-full-match full-match-capture-tests broadcast-presentation-tests club-profile-tests asset-provenance-tests clean tactical-map-camera-tests

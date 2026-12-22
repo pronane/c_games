@@ -27,11 +27,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadMotionAssets, type MotionAssets } from './render/motionBinding';
 import { MatchSim, HumanIntent, emptyHumanIntent } from './sim/match';
+import { buildRecordConfig, type AussieRecordConfig } from './recording/config';
+import { Sha256 } from './recording/sha256';
+import { formatAussieTickLine, formatAussieEventLine, TRACE_HASH_SCOPE_NOTE } from './recording/trace';
 import { SPORTS_FIXED_DT, sportsSimFrame, sportsSimOverloadLine } from './sim/fixedStep';
 import type { PlayerState } from './rules/types';
 import { RulesEngine } from './rules/engine';
 import { AFL_SETTINGS, FIELD, MatchEvent, MatchSettings, scoreString } from './rules/types';
 import { BroadcastCamera } from './render/camera';
+import {
+  createSpectatorCardState, createSpectatorLineState, spectatorPhaseLabel, stepSpectatorCard, stepSpectatorLine,
+  type SpectatorCardState, type SpectatorCardView, type SpectatorLineState,
+} from './render/spectatorContext';
+import { nextSpectatorPref, spectatorAnchor, type SpectatorPref } from './render/spectatorCamera';
 import { ReplayBuffer, ReplayDirector } from './render/replayBuffer';
 import { BroadcastDirector } from './render/broadcastDirector';
 import { createWorld, drawScoreboard, updateLedScorebug, World } from './render/scene';
@@ -78,6 +86,8 @@ const AB_MATCH = AB_MODE && AB_PARAMS?.get('scenario') === 'match';
 const GPU_HARNESS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('gpuHarness');
 const AB_FIXTURE = AB_PARAMS?.get('fixture') ?? '';
 const AB_MANUAL = AB_MODE && AB_PARAMS?.get('drive') === 'manual';
+/** #1030: opt-in deterministic AI-vs-AI match recorder bridge; inert unless recordMatch=1 with ?ab=1&drive=manual. */
+const RECORD_MATCH_MODE = AB_MODE && AB_PARAMS?.get('recordMatch') === '1';
 /**
  * `?ab=1&ball=oval` steps the ball with the oval profile (#694).
  *
@@ -236,6 +246,13 @@ class Game {
   private demoViews = new Map<number, PlayerView>();
   private demoAccum = 0;
   private demoTime = 0;
+  private spectatorLine: SpectatorLineState | null = null;
+  private spectatorLineText = '';
+  private spectatorCard: SpectatorCardState | null = null;
+  private spectatorCardView: SpectatorCardView | null = null;
+  private spectatorPref: SpectatorPref = 'auto';
+  private spectatorHudOn = false;
+  private spectatorMenuAttract = AB_PARAMS?.get('attract') === '1';
   private menuCamT = 0;
   // pass-assist target rings + switch flash
   private lastSwitchCount = 0;
@@ -333,6 +350,7 @@ class Game {
     if (AB_MODE) {
       // capture the unobstructed attract demo (deterministic — see AB_PARAMS)
       document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+      if (RECORD_MATCH_MODE) this.installMatchRecordingBridge();
     }
 
     // mouse-wheel zoom on the broadcast cam (auto-recentres after 3 s)
@@ -594,6 +612,258 @@ class Game {
     this.redrawScoreboards();
   }
 
+  /**
+   * #1030 deterministic AI-vs-AI match recording bridge (`window.__matchRecording`).
+   * Installed ONLY when URL has ab=1&recordMatch=1 (the driver also passes drive=manual so RAF is idle).
+   * Leaves `stepAttract`, `startAttract`, `__advanceCapture` and `scenario=match` untouched for other callers.
+   * Sim steps `MatchSim.update(SPORTS_FIXED_DT, emptyHumanIntent())` at exactly 60 Hz per sim tick with
+   * `attract = true` set BEFORE `sim.start()` so `controlledId` is -1 and all 36 on-field players run
+   * normal `aiIntentFor` decisions (same path `stepAttract` uses, never `stepMatch`'s scripted AB intents).
+   * Game clock settings use shipped `AFL_SETTINGS` (20:00 quarter length; clock speed never altered).
+   * Trace hashes fold per SIM TICK (never per render frame) so they are independent of capture fps and wall load.
+   */
+  private installMatchRecordingBridge(): void {
+    const host = this;
+    interface ActiveRec {
+      cfg: AussieRecordConfig;
+      sim: MatchSim;
+      ticksPerFrame: number;
+      simTicks: number;
+      capturedFrames: number;
+      simHash: Sha256;
+      eventHash: Sha256;
+      simLines: string[];
+      eventLines: string[];
+      frameLines: string[];
+      clockRunSec: number;
+      firstLiveTick: number;
+      onFieldTicksSum: number;
+      rendererStr: string;
+      mode: 'software' | 'gpu';
+      lineState: SpectatorLineState;
+      lineText: string;
+      cardState: SpectatorCardState;
+      card: SpectatorCardView | null;
+    }
+    let active: ActiveRec | null = null;
+
+    const syncPresentation = (sim: MatchSim, frameDt: number, views: Map<number, PlayerView>, line = '', card: SpectatorCardView | null = null): void => {
+      const viewCam = active ? active.cfg.cameraView : host.broadcast.view;
+      host.broadcast.setMode('broadcast');
+      const st = sim.state;
+      const b = st.ball;
+      syncPlayerViews(views, st, frameDt, false, -1, false, undefined, undefined, host.world.camera, LOD_DISTANCES[host.lodQuality]);
+      host.ballMesh.position.set(b.x, b.y, b.z);
+      host.ballShadow.position.set(b.x, 0.022, b.z);
+      const air = Math.max(0, b.y - 0.11);
+      host.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
+      host.ballShadow.scale.setScalar(1 + air * 0.08);
+      if (viewCam === 'broadcast') {
+        host.broadcast.view = 'broadcast';
+        host.broadcast.updateSpectator(frameDt, st, 'auto');
+      } else {
+        host.broadcast.view = viewCam;
+        host.broadcast.update(frameDt, st, null);
+      }
+      host.world.update(frameDt, b);
+      host.scoreboardTimer -= frameDt;
+      if (host.scoreboardTimer <= 0) {
+        host.drawBoardsFor(sim, host.teamsForDemo());
+        host.scoreboardTimer = 4;
+      }
+      // Spectator scorebug + clean oval map + one deduped context line (#1032).
+      // Manual bridge views (wing/behind/aerial/tactical) share the clean HUD
+      // with their own camera so their pixels genuinely differ from broadcast.
+      host.hud.updateSpectator(frameDt, st, host.teamsForDemo().home.name, host.teamsForDemo().away.name, card ? spectatorPhaseLabel(st) : line);
+      host.hud.drawRadar(st, -1, true);
+      host.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: card, quarterSummary: null });
+      host.updateSpectatorCutaway(sim);
+      host.ballReadability.update(host.ballMesh, host.world.camera, host.world.renderer.domElement.clientHeight, true);
+    };
+
+    const api = {
+      setup(cfgRaw: Record<string, unknown>): Record<string, unknown> {
+        const parsed = buildRecordConfig(cfgRaw);
+        if (!parsed.ok) return { ok: false, errors: parsed.errors };
+        const cfg = parsed.config;
+
+        for (const v of host.demoViews.values()) host.world.scene.remove(v.root);
+        host.demoViews.clear();
+        for (const v of host.views.values()) host.world.scene.remove(v.root);
+        host.views.clear();
+        host.sim = null;
+        host.demoSim = null;
+        host.phase = 'menu';
+        // Menus stay hidden; TV scorebar + radar HUD are shown inside the unedited MP4.
+        document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+        for (const id of ['touch-ui', 'playerTag', 'hint', 'offscreen', 'simDebug']) {
+          document.getElementById(id)?.classList.add('hidden');
+        }
+        document.getElementById('callout')?.classList.remove('show');
+        document.getElementById('subcallout')?.classList.remove('show');
+        host.hud.show();
+        host.hud.setSimDebug('');
+
+        const teams = { home: { ...CLUBS[0] }, away: { ...CLUBS[1] } };
+        // Shipped AFL_SETTINGS (including quarterSeconds; clock speed never altered).
+        const sim = new MatchSim({ ...AFL_SETTINGS, difficulty: 'afl', seed: cfg.seed }, 'afl', 0);
+        sim.attract = true;
+        sim.start();
+        host.demoSim = sim;
+
+        const views = createPlayerViews(host.playerGltf!, sim.state, teams, host.motionAssets);
+        host.demoViews = views;
+        for (const v of views.values()) host.world.scene.add(v.root);
+
+        host.broadcast.setMode('broadcast');
+        host.broadcast.view = cfg.cameraView;
+        host.world.renderer.setPixelRatio(1);
+        resizeViewport(host.world.camera, host.world.renderer, cfg.width, cfg.height);
+        if (host.world.post) host.world.post.setSize(cfg.width, cfg.height);
+        host.scoreboardTimer = 0;
+
+        const gl = host.world.renderer.getContext();
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        const rendererStr = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+        const mode: 'software' | 'gpu' = /swiftshader|llvmpipe|softpipe|software/i.test(rendererStr) ? 'software' : 'gpu';
+
+        active = {
+          cfg, sim, ticksPerFrame: 60 / cfg.fps,
+          simTicks: 0, capturedFrames: 0,
+          simHash: new Sha256(), eventHash: new Sha256(),
+          simLines: [], eventLines: [], frameLines: [],
+          clockRunSec: 0, firstLiveTick: -1, onFieldTicksSum: 0,
+          rendererStr, mode,
+          lineState: createSpectatorLineState(teams.home.name, teams.away.name), lineText: '',
+          cardState: createSpectatorCardState(teams.home.name, teams.away.name), card: null,
+        };
+        syncPresentation(sim, SPORTS_FIXED_DT, views);
+        if (host.world.post) host.world.post.render(); else host.world.renderer.render(host.world.scene, host.world.camera);
+        return {
+          ok: true, seed: cfg.seed, fps: cfg.fps, ticksPerFrame: 60 / cfg.fps,
+          targetTicks: cfg.targetTicks, width: cfg.width, height: cfg.height,
+          cameraView: cfg.cameraView, renderer: rendererStr, mode,
+          canvasWidth: host.world.renderer.domElement.width,
+          canvasHeight: host.world.renderer.domElement.height,
+          quarterSecondsSetting: sim.state.settings.quarterSeconds,
+          teams: [teams.home.name, teams.away.name],
+        };
+      },
+
+      /** Advance `ticksPerFrame` (or remaining) 60Hz sim ticks, folding traces per tick, then update view once. */
+      advanceFrame(): Record<string, unknown> {
+        if (!active) return { ok: false, error: 'recording bridge not set up' };
+        const a = active;
+        if (a.simTicks < a.cfg.targetTicks) {
+          const nTicks = Math.min(a.ticksPerFrame, a.cfg.targetTicks - a.simTicks);
+          const empty = emptyHumanIntent();
+          for (let k = 0; k < nTicks; k++) {
+            const prevClock = a.sim.state.clock.secondsRemaining;
+            const prevQuarter = a.sim.state.clock.quarter;
+            // MatchSim.update() drains and RETURNS this tick's MatchEvent[] (state.events is cleared inside update).
+            const events = a.sim.update(SPORTS_FIXED_DT, empty);
+            a.simTicks++;
+            const s = a.sim.state;
+            const clockNow = s.clock;
+            if (a.firstLiveTick < 0 && s.phase === 'live') a.firstLiveTick = a.simTicks;
+            a.onFieldTicksSum += s.players.reduce((acc, pl) => acc + (pl.onBench ? 0 : 1), 0);
+            if (clockNow.quarter === prevQuarter && prevClock >= clockNow.secondsRemaining &&
+                prevClock - clockNow.secondsRemaining < 1) {
+              a.clockRunSec += prevClock - clockNow.secondsRemaining;
+            }
+            const g: [number, number] = [s.scores[0].goals, s.scores[1].goals];
+            const bh: [number, number] = [s.scores[0].behinds, s.scores[1].behinds];
+            const line = formatAussieTickLine(a.simTicks, s);
+            a.simLines.push(line);
+            a.simHash.update(line + '\n');
+            for (const ev of events) {
+              const eline = formatAussieEventLine(a.simTicks, ev, g, bh);
+              a.eventLines.push(eline);
+              a.eventHash.update(eline + '\n');
+            }
+            a.lineText = stepSpectatorLine(a.lineState, a.sim.state, events, SPORTS_FIXED_DT);
+            a.card = stepSpectatorCard(a.cardState, a.sim.state, events, SPORTS_FIXED_DT);
+          }
+          const frameDt = nTicks * SPORTS_FIXED_DT;
+          syncPresentation(a.sim, frameDt, host.demoViews, a.lineText, a.card);
+          if (host.world.post) host.world.post.render(); else host.world.renderer.render(host.world.scene, host.world.camera);
+          const st = a.sim.state;
+          const b = st.ball;
+          const cam = host.world.camera;
+          a.capturedFrames++;
+          // #1007 slice 4: capture-side visibility + camera-jump evidence per frame.
+          const ballNdc = new THREE.Vector3(b.x, b.y, b.z).project(cam);
+          const camDir = new THREE.Vector3();
+          cam.getWorldDirection(camDir);
+          const camToBall = Math.hypot(b.x - cam.position.x, b.y - cam.position.y, b.z - cam.position.z);
+          const camTarget = [
+            Number((cam.position.x + camDir.x * camToBall).toFixed(3)),
+            Number((cam.position.y + camDir.y * camToBall).toFixed(3)),
+            Number((cam.position.z + camDir.z * camToBall).toFixed(3)),
+          ];
+          let playersOnField = 0, playersVisible = 0;
+          for (const p of st.players) {
+            if (p.onBench) continue;
+            playersOnField++;
+            const ndc = new THREE.Vector3(p.x, 1 + (p.y ?? 0), p.z).project(cam);
+            if (Number.isFinite(ndc.x) && Math.abs(ndc.z) <= 1 && Math.abs(ndc.x) <= 0.78 && Math.abs(ndc.y) <= 0.78) playersVisible++;
+          }
+          const rig = host.broadcast.diagnostics;
+          a.frameLines.push(JSON.stringify({
+            frame: a.capturedFrames - 1, tick: a.simTicks, simTime: Number((a.simTicks / 60).toFixed(6)),
+            quarter: st.clock.quarter, clock: Number(st.clock.secondsRemaining.toFixed(3)), phase: st.phase,
+            goals: [st.scores[0].goals, st.scores[1].goals],
+            behinds: [st.scores[0].behinds, st.scores[1].behinds],
+            ball: [Number(b.x.toFixed(3)), Number(b.y.toFixed(3)), Number(b.z.toFixed(3))],
+            ballNdc: [Number(ballNdc.x.toFixed(4)), Number(ballNdc.y.toFixed(4)), Number(ballNdc.z.toFixed(4))],
+            camPos: [Number(cam.position.x.toFixed(3)), Number(cam.position.y.toFixed(3)), Number(cam.position.z.toFixed(3))],
+            camTarget,
+            fovy: Number(cam.fov.toFixed(3)),
+            playersOnField, playersVisible,
+            camera: {
+              landingVisible: !!rig.landingVisible,
+              contextVisible: rig.contextVisible | 0,
+              contextPlayers: rig.contextPlayers | 0,
+              emergencyCorrections: rig.emergencyCorrections | 0,
+              playerExcluded: !!rig.playerExcluded,
+            },
+            view: host.broadcast.view,
+          }));
+        }
+        return {
+          ok: true, simTicks: a.simTicks, targetTicks: a.cfg.targetTicks,
+          capturedFrames: a.capturedFrames, ticksPerFrame: a.ticksPerFrame,
+          done: a.simTicks >= a.cfg.targetTicks,
+        };
+      },
+
+      finish(): Record<string, unknown> {
+        if (!active) return { ok: false, error: 'recording bridge not set up' };
+        const a = active;
+        const st = a.sim.state;
+        const onField = st.players.filter(p => !p.onBench).length;
+        return {
+          ok: true, seed: a.cfg.seed, fps: a.cfg.fps, width: a.cfg.width, height: a.cfg.height,
+          cameraView: a.cfg.cameraView,
+          simTicks: a.simTicks, requestedSimTicks: a.cfg.targetTicks, capturedFrames: a.capturedFrames,
+          ticksPerFrame: a.ticksPerFrame, simTraceSha256: a.simHash.hex(), eventTraceSha256: a.eventHash.hex(),
+          simTraceText: a.simLines.length ? a.simLines.join('\n') + '\n' : '',
+          eventTraceText: a.eventLines.length ? a.eventLines.join('\n') + '\n' : '',
+          frameTraceText: a.frameLines.length ? a.frameLines.join('\n') + '\n' : '',
+          matchClockRunningSeconds: Number(a.clockRunSec.toFixed(4)),
+          firstLiveTick: a.firstLiveTick,
+          meanOnFieldPlayers: a.simTicks > 0 ? a.onFieldTicksSum / a.simTicks : 0,
+          quarter: st.clock.quarter, clockSecondsRemaining: Number(st.clock.secondsRemaining.toFixed(3)),
+          onFieldCount: onField, phase: st.phase, phaseScoreHome: st.scores[0], phaseScoreAway: st.scores[1],
+          quarterSecondsSetting: st.settings.quarterSeconds,
+          teams: [host.teamsForDemo().home.name, host.teamsForDemo().away.name],
+          renderer: a.rendererStr, mode: a.mode, traceHashScopeNote: TRACE_HASH_SCOPE_NOTE,
+        };
+      },
+    };
+    (window as unknown as Record<string, unknown>).__matchRecording = api;
+  }
+
   // -------------------------------------------------------- attract mode
 
   private startAttract(): void {
@@ -611,6 +881,11 @@ class Game {
     this.demoAccum = 0;
     this.demoTime = 0;
     this.menuCamT = 0;
+    this.spectatorLine = null;
+    this.spectatorLineText = '';
+    this.spectatorCard = null;
+    this.spectatorCardView = null;
+    this.spectatorHudOn = false;
     this.demoViews = createPlayerViews(
       this.playerGltf!, sim.state,
       { home: { ...CLUBS[0] }, away: { ...CLUBS[1] } },
@@ -651,6 +926,81 @@ class Game {
       this.drawBoardsFor(sim, this.teamsForDemo());
       this.scoreboardTimer = 4;
     }
+  }
+
+  /** Plain ?ab=1 (non-manual) AI-vs-AI spectator mode (#1032): continuous live-match
+    * broadcast camera and clean scorebug/map instead of the stadium fly-around.
+    * Explicit ?ab=1&attract=1 and the normal title menu keep stepAttract. */
+  private spectatorDemoActive(): boolean {
+    return AB_MODE && !AB_MANUAL && !AB_MATCH && !RECORD_MATCH_MODE &&
+      this.phase === 'menu' && !this.spectatorMenuAttract;
+  }
+
+  private updateSpectatorCutaway(sim: MatchSim): void {
+    if (!this.stadiumCutaway || (AB_MODE && AB_PARAMS?.get('cutaway') === 'off')) return;
+    const b = sim.state.ball;
+    const anchor = spectatorAnchor(sim.state);
+    const targets = [{ x: b.x, y: b.y, z: b.z }];
+    if (Math.abs(anchor.x - b.x) > 0.01 || Math.abs(anchor.z - b.z) > 0.01) {
+      targets.push({ x: anchor.x, y: 0.5, z: anchor.z });
+    }
+    this.stadiumCutawayMeshes = this.stadiumCutaway(this.world.camera, targets);
+  }
+
+  private stepSpectator(dt: number): void {
+    const sim = this.demoSim;
+    if (!sim) return;
+    if (!this.spectatorLine) {
+      const teams = this.teamsForDemo();
+      this.spectatorLine = createSpectatorLineState(teams.home.name, teams.away.name);
+      this.spectatorLineText = '';
+      this.spectatorCard = createSpectatorCardState(teams.home.name, teams.away.name);
+      this.spectatorCardView = null;
+    }
+    if (!this.spectatorHudOn) {
+      this.hud.show();
+      this.spectatorHudOn = true;
+    }
+    const empty = emptyHumanIntent();
+    const budget = sportsSimFrame(this.demoAccum, dt, false);
+    this.demoAccum = budget.accumulator;
+    this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
+    if (budget.steps > 0) {
+      for (let i = 0; i < budget.steps; i++) {
+        const events = sim.update(SPORTS_FIXED_DT, empty);
+        this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, events, SPORTS_FIXED_DT);
+        if (this.spectatorCard) this.spectatorCardView = stepSpectatorCard(this.spectatorCard, sim.state, events, SPORTS_FIXED_DT);
+      }
+    } else {
+      this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, [], dt);
+      if (this.spectatorCard) this.spectatorCardView = stepSpectatorCard(this.spectatorCard, sim.state, [], dt);
+    }
+    this.demoTime += dt;
+    if (sim.state.phase === 'matchEnd') {
+      this.startAttract();
+      return;
+    }
+    const st = sim.state;
+    const b = st.ball;
+    syncPlayerViews(this.demoViews, st, dt, false, -1, false, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+    this.ballMesh.position.set(b.x, b.y, b.z);
+    this.ballShadow.position.set(b.x, 0.022, b.z);
+    const air = Math.max(0, b.y - 0.11);
+    this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
+    this.ballShadow.scale.setScalar(1 + air * 0.08);
+    this.broadcast.updateSpectator(dt, st, this.spectatorPref);
+    this.world.update(dt, b);
+    this.scoreboardTimer -= dt;
+    if (this.scoreboardTimer <= 0) {
+      this.drawBoardsFor(sim, this.teamsForDemo());
+      this.scoreboardTimer = 2;
+    }
+    const teams = this.teamsForDemo();
+    const shownLine = this.spectatorCardView ? spectatorPhaseLabel(st) : this.spectatorLineText;
+    this.hud.updateSpectator(dt, st, teams.home.name, teams.away.name, shownLine);
+    this.hud.drawRadar(st, -1, true);
+    this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: this.spectatorCardView, quarterSummary: null });
+    this.updateSpectatorCutaway(sim);
   }
 
   private teamsForDemo(): Teams {
@@ -872,15 +1222,20 @@ class Game {
       if (!AB_MANUAL) this.stepMatch(dt, timing);
     } else {
       // menu-like phase: controller/keyboard navigation for the visible screen
-      this.updateMenuInput(this.input.poll(0));
+      const menuFrame = this.input.poll(0);
+      if (this.spectatorDemoActive() && menuFrame.camera) {
+        this.spectatorPref = nextSpectatorPref(this.spectatorPref);
+      }
+      this.updateMenuInput(menuFrame);
     }
     if (this.phase === 'menu' && !AB_MANUAL) {
-      this.stepAttract(dt);
+      if (this.spectatorDemoActive()) this.stepSpectator(dt);
+      else this.stepAttract(dt);
     }
 
     this.ballReadability.update(this.ballMesh, this.world.camera,
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
-    this.updateStadiumCutaway();
+    if (!this.spectatorDemoActive()) this.updateStadiumCutaway();
     const renderStart = timing ? performance.now() : 0;
     if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
     if (this.gpuHarness) {

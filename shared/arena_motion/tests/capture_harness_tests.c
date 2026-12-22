@@ -25,7 +25,14 @@ static int dummy_init(void *ctx, const AMCaptureConfig *cfg)
             "\"contact_windows\": [{\"event_type\": \"contact\", \"action\": \"bounce\", \"joint\": \"right_wrist\", "
             "\"min_offset_s\": -0.02, \"max_offset_s\": 0.02, \"max_dist_m\": 0.1, \"require_sample_in_window\": true}]}";
         if (am_sync_trace_open(&c->trace, cfg->trace_path, cfg->client_id, cfg->scenario_id,
-                               cfg->mode_id, cfg->fps, cfg->fps, exp) != 0)
+                               cfg->mode_id, cfg->fps, cfg->fps, exp) != 0 ||
+            am_sync_trace_set_coordinate_spaces(&c->trace,
+                "{\"actor_pos\":\"test_world\",\"prop_pos\":\"test_world\","
+                "\"joints\":\"test_world\",\"units\":\"m\","
+                "\"origin\":\"test_origin\",\"up_axis\":\"y\","
+                "\"actor_pos_role\":\"simulation_root_transformed\","
+                "\"prop_pos_role\":\"rendered_prop\","
+                "\"joints_role\":\"rendered_bone_proxy\"}") != 0)
             return -1;
     }
     return 0;
@@ -88,8 +95,9 @@ int main(void)
     size_t n;
 
     am_capture_config_init(&cfg, "test_client", "smoke_bounce", "default", 30, 20);
-    cfg.artifact_dir = "/tmp/am_c_harness_test";
-    cfg.trace_path = "/tmp/am_c_harness_test/trace.json";
+    /* Relative path: MinGW fopen does not see the MSYS /tmp mount. */
+    cfg.artifact_dir = "build/am_c_harness_test";
+    cfg.trace_path = "build/am_c_harness_test/trace.json";
 
     memset(&hooks, 0, sizeof hooks);
     hooks.init_scenario = dummy_init;
@@ -106,13 +114,21 @@ int main(void)
     assert(stats.client_events_logged == 1);
     assert(stats.acceptance_passed == 1);
 
-    mf = fopen("/tmp/am_c_harness_test/capture_manifest.json", "rb");
+    mf = fopen("build/am_c_harness_test/capture_manifest.json", "rb");
     assert(mf != NULL);
     n = fread(buf, 1, sizeof buf - 1, mf);
     fclose(mf);
     buf[n] = '\0';
     assert(strstr(buf, "\"schema_version\": \"am-capture-manifest-v1\"") != NULL);
     assert(strstr(buf, "\"acceptance_passed\": true") != NULL);
+
+    mf = fopen(cfg.trace_path, "rb");
+    assert(mf != NULL);
+    n = fread(buf, 1, sizeof buf - 1, mf);
+    fclose(mf);
+    buf[n] = '\0';
+    assert(strstr(buf, "\"coordinate_spaces\": {\"actor_pos\":\"test_world\"") != NULL);
+    assert(strstr(buf, "\"joints\":\"test_world\"") != NULL);
 
     printf("capture_harness_tests passed.\n");
     return 0;

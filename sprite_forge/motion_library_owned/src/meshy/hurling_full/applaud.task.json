@@ -1,10 +1,10 @@
 {
- "id": "01a22242-8319-71d1-bb7c-816b6f426582",
+ "id": "01a28e95-8865-71ce-8c9c-ba036ae804bb",
  "status": "SUCCEEDED",
- "consumed_credits": 3,
- "created_at": 1795871114696,
- "finished_at": 1795871123147,
+ "consumed_credits": 10,
+ "created_at": 1797688495340,
+ "finished_at": 1797688517726,
  "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) tucks the hurley under the arm and applauds the supporters.",
  "duration": 3.0,
- "mode": "swift"
+ "mode": "prime"
 }

@@ -4,8 +4,10 @@ A playable 3D hurling prototype built with C and raylib. The game uses a 15-play
 
 ## Build and run
 
-- Windows/MSYS2 UCRT64: install `mingw-w64-ucrt-x86_64-gcc`, `mingw-w64-ucrt-x86_64-raylib`, and `mingw-w64-ucrt-x86_64-glfw`, then run `build_release.bat`.
+- Windows/MSYS2 UCRT64: install `mingw-w64-ucrt-x86_64-gcc`, `mingw-w64-ucrt-x86_64-raylib`, and `mingw-w64-ucrt-x86_64-glfw`, then run `build_release.bat`. Use `build_release.bat build` or set `BUILD_ONLY=1` to link without opening a window.
 - Other platforms: `make`, or `make test` for the rules-engine tests. Set `RAYLIB_DIR` if raylib is not in the compiler's default paths.
+- `--sim-hash [ticks]` (default 180, cap 3600) runs that many 60 Hz steps from seed `0x827` and prints `game_state_hash` lines. It does not open a window.
+- `--bench [frames]` runs an AI-vs-AI timing pass and needs a display.
 
 ### Full-match visual capture (Linux/macOS)
 
@@ -20,19 +22,23 @@ This records a fixed 70-minute regulation AI-vs-AI fixture at 30 fps (no extra t
 ## Supported build matrix (#827)
 
 CI (`gaa-windows.yml`) builds and tests every PR on `windows-latest` (MSYS2
-UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and the **latest
-raylib 6.x** source tag, side by side with a Linux reference:
+UCRT64) against **raylib 5.5** (bundled with TurboTumble64) and **raylib 6.2**
+(source tag `6.2`, commit `02566453880e06bec97f5b8160fa6fe1e98397ca`), side by
+side with a Linux reference:
 
 | row | toolchain | raylib | checked |
 | --- | --- | --- | --- |
-| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build_release.bat (BUILD_ONLY=1), seeded state hashes |
-| windows-6.x | MSYS2 UCRT64 gcc | 6.x (latest tag, source) | same |
-| linux (reference) | ubuntu-24.04 gcc | n/a (sim only) | seeded state hashes |
+| windows-5.5 | MSYS2 UCRT64 gcc | 5.5 (bundled source) | make, make test, make test-motion-model, --bench smoke, build-only bat interface, seeded AI A/B, fixed-step and --sim-hash state hashes |
+| windows-6.2 | MSYS2 UCRT64 gcc | 6.2 (pinned tag and commit, source) | same |
+| linux (reference) | ubuntu-26.04 gcc | bundled 5.5 and pinned 6.2 | seeded AI A/B, fixed-step and --sim-hash state hashes, xvfb --bench smoke |
 
 - Seeded `game_state_hash` lines from `ai_match_ab` are emitted on every row
   and compared Windows-vs-Linux (both built with `-ffp-contract=off`); the
   compare job fails on drift in any row. The lines are stdout-only - the
   pinned report goldens are untouched.
+- Fixed-step conformance and headless `--sim-hash` lines are collected separately
+  and compared byte-for-byte between Linux and every Windows raylib row. The
+  Linux job also checks that its 5.5 and pinned 6.2 `--sim-hash` rows agree.
 - Cross-platform comparison policy (documented): every row - `rule`,
   `learned` and `hybrid` - and its state hash is byte-exact on every platform,
   compiler and libm, and fails on drift. The hybrid confidence gate consumes
@@ -52,8 +58,9 @@ raylib 6.x** source tag, side by side with a Linux reference:
   llvmpipe corrupts process teardown after `glGenerateMipmap` on large textures
   (the process exits 87 at `CloseWindow`), a driver bug invisible on real GPUs.
 - Each row uploads a release-candidate zip: the exe, its DLLs, `assets/` and
-  `build_release.bat`, with the size reported in the job summary. The bat runs
-  build-only in CI (`BUILD_ONLY=1`); locally it still builds and launches.
+  `build_release.bat`, its recursive runtime DLL list, and version records, with
+  the size reported in the job summary. CI alternates `BUILD_ONLY=1` and the
+  `build` argument; a normal local invocation still builds and launches.
 
 ## Active review queue
 
@@ -206,3 +213,22 @@ Headless two-bone IK, inertial hip smoothing, and paired hurley-sliotar contact 
 
 
 Rules reference: [GAA Official Guide Part 2 — Playing Rules](https://www.gaa.ie/the-gaa/rules-regulations) and the [GAA Coaching & Games Development rules resources](https://learning.gaa.ie/CoachingResources).
+
+## Deterministic AI-vs-AI match recording (#1030)
+
+`src/main.c` includes the shared `--record-match` recorder (`shared/sports_core/match_recorder.h`), built for headless software rendering with `tools/build_match_recorder_c.py` (`PLATFORM_MEMORY` / `rlsw` raylib 6.2). It records AI-vs-AI on the real match loop for the requested simulation seconds/ticks at the requested capture fps (`fps` must divide 60) without changing game clock speed, and writes the continuous unedited MP4 plus a JSON manifest (sim seconds vs encoded FPS vs unique frame cadence, traces, asset hashes, `humanReview: "pending"`).
+
+```bash
+# From repo root:
+python3 tools/build_match_recorder_c.py --work-dir /tmp/cg_match_recorder --ffmpeg ffmpeg
+# From Hurling_3d/ (assets and git metadata resolve from here):
+cd Hurling_3d
+FFMPEG=ffmpeg /tmp/cg_match_recorder/bin/hurling_3d_rlsw \
+  --record-match /tmp/hu_match.mp4 \
+  --record-seconds 60 --record-fps 15 \
+  --record-width 1280 --record-height 720 \
+  --seed 20261030 --record-camera legacy \
+  --record-contact-sheet --record-frames /tmp/hu_stills
+```
+
+Contract tests: `python3 tools/test_match_recording_c.py --sport hurling` (with `--hurling-bin` path). Full reference: [`docs/MATCH_RECORDING.md`](../docs/MATCH_RECORDING.md).

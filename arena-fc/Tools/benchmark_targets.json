@@ -216,6 +216,44 @@
     "dribble.fast_carry_dist_p95": {
       "max": 3.0,
       "label": "carried ball stays within 3 m at pace (p95)"
+    },
+    "carrier.forward_dribble_sprint.opponents_within_5m": {
+      "max": 2.0,
+      "label": "#745 sprint dribble: <= 2 opponents within 5 m of the human carrier"
+    },
+    "carrier.forward_dribble_sprint.opponents_within_10m": {
+      "max": 3.0,
+      "label": "#745 sprint dribble: <= 3 opponents within 10 m of the ball"
+    },
+    "carrier.forward_dribble_sprint.teammates_within_10m": {
+      "max": 3.0,
+      "label": "#745 sprint dribble: <= 3 team-mates within 10 m of the ball"
+    },
+    "carrier.forward_dribble_jog.opponents_within_5m": {
+      "max": 2.0,
+      "label": "#745 jog dribble: <= 2 opponents within 5 m of the human carrier"
+    },
+    "carrier.forward_dribble_jog.opponents_within_10m": {
+      "max": 3.0,
+      "label": "#745 jog dribble: <= 3 opponents within 10 m of the ball"
+    },
+    "carrier.forward_dribble_jog.teammates_within_10m": {
+      "max": 3.0,
+      "label": "#745 jog dribble: <= 3 team-mates within 10 m of the ball"
+    },
+    "carrier.loose_ball.players_targeting_max_per_team": {
+      "max": 2.0,
+      "label": "#745 loose ball: <= 2 players per team target the ball"
+    },
+    "shape_team_length_m": {
+      "min": 33.0,
+      "max": 43.0,
+      "label": "#745 team shape: playing length inside the #747 reference band (m)"
+    },
+    "shape_team_width_m": {
+      "min": 38.0,
+      "max": 48.0,
+      "label": "#745 team shape: playing width inside the #747 reference band (m)"
     }
   },
   "_doc_gameplay": "#348 (owner): gameplay is judged as per-match totals at FC 25's clock (TimeSpeed 7.5, 6-minute halves, 12 real minutes a match). 'fc25' bands are PROVISIONAL typical FC 25 match totals (6-min halves vs World Class AI) - not yet measured; replace them from FC 25 Match Facts screenshots. Tolerances = 0.53 x per-match sd over 64 matches at TimeSpeed 7.5 (3 standard errors of a difference); cards floored at 0.3.",

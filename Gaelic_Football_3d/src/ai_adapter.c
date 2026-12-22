@@ -259,6 +259,19 @@ int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time) {
                     p->movement *= 0.5f;
                 }
                 p->ai_intent = ga_game_ai_from_intent(kind);
+                tactical_observe_target(&p->tactical_observation, game->tactical_tick,
+                                        tx, tz, -1, -1);
+                tactical_observe_decision(&p->tactical_observation, game->tactical_tick,
+                                          game_ai_intent_name((GameAiIntent)p->ai_intent),
+                                          "shared tactical adapter", TACTICAL_OWNER_SHARED_AI);
+                if (kind == AI_INTENT_MARK) {
+                    /* AiIntent has no targetId: export the gap, never infer a mark. */
+                    tactical_observe_assignment_unavailable(&p->tactical_observation);
+                }
+                /* Start one adapter-owned composite decision. Formation still
+                 * evaluates its original waypoint in the original planner order
+                 * on deferred state; one later commit publishes both waypoints. */
+                game_mark_ai_handled(game, team, idx);
                 assigned++;
             }
             flat++;

@@ -2425,6 +2425,54 @@
    "prompt": "A professional football (soccer) player stands in a defensive wall, hands covering the groin, then jumps straight up together.",
    "source_url": "https://www.meshy.ai (Text to Motion)",
    "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_puckout_long.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "puckout_long",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A goalkeeper holding a hurley (a short stick with a flat curved end) in both hands takes a long puckout: balances the ball on the flat of the stick, flicks it up into the left hand, takes three running steps, tosses the ball up, swings back and strikes it with a full powerful swing, following through high over the left shoulder.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_ready_stance.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "ready_stance",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands stands still in the ready stance, facing straight ahead, knees bent, stick held low in front, bouncing lightly on the spot, the same small bounce over and over.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_shot_on_the_run.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "shot_on_the_run",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in both hands, left hand at the bottom, runs at goal, tosses the ball up from the left hand without stopping, swings the stick back over the right shoulder and strikes it hard across the body on the run, following through high over the left shoulder, then keeps running.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_goalkeeper_dive_left.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "goalkeeper_dive_left",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player is a goalkeeper in the ready stance who dives full length to the left, both arms reaching out together to catch a shot in both hands at waist height, lands on the left side holding the ball and gets up.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_jockey.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "jockey",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player marks an opponent, facing straight ahead, knees bent, arms out low in front, shuffling a small step left then a small step right and back to the start, the same short shuffle repeated. The body never turns.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_one_hand_catch.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "one_hand_catch",
+   "prompt_file": "game_packs/meshy/hurling_full.json",
+   "prompt": "A hurler holding a hurley (a short stick with a flat curved end) in the right hand stands and catches a high dropping ball: both arms go up above the head together, the open left hand takes the ball one-handed with the stick held up right beside it as a shield, then brings the ball down to the chest.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
   }
  },
  "updated_by": "tools/check_library_provenance.py --write-manifest"

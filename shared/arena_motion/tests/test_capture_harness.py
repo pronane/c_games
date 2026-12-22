@@ -60,12 +60,24 @@ def test_end_to_end_gaelic_and_hurling_smoke() -> None:
         ("gaelic_football", "moving_bounce", "fallback", REPO_ROOT / "Gaelic_Football_3d",
          ["./motion_headless", "--capture-harness", "--model", "assets/models/gaelic_player.glb",
           "--scenario", "moving_bounce", "--mode", "fallback"]),
+        ("gaelic_football", "carry_handpass", "default", REPO_ROOT / "Gaelic_Football_3d",
+         ["./motion_headless", "--capture-harness", "--model", "assets/models/gaelic_player.glb",
+          "--scenario", "carry_handpass", "--mode", "default"]),
+        ("gaelic_football", "carry_handpass", "fallback", REPO_ROOT / "Gaelic_Football_3d",
+         ["./motion_headless", "--capture-harness", "--model", "assets/models/gaelic_player.glb",
+          "--scenario", "carry_handpass", "--mode", "fallback"]),
         ("hurling", "solo_carry", "default", REPO_ROOT / "Hurling_3d",
          ["./motion_headless", "--capture-harness", "--model", "assets/hurler_squad.glb",
           "--scenario", "solo_carry", "--mode", "default"]),
         ("hurling", "solo_carry", "fallback", REPO_ROOT / "Hurling_3d",
          ["./motion_headless", "--capture-harness", "--model", "assets/hurler_home.glb",
           "--scenario", "solo_carry", "--mode", "fallback"]),
+        ("hurling", "strike", "default", REPO_ROOT / "Hurling_3d",
+         ["./motion_headless", "--capture-harness", "--model", "assets/hurler_squad.glb",
+          "--scenario", "strike", "--mode", "default"]),
+        ("hurling", "strike", "fallback", REPO_ROOT / "Hurling_3d",
+         ["./motion_headless", "--capture-harness", "--model", "assets/hurler_home.glb",
+          "--scenario", "strike", "--mode", "fallback"]),
     ]
 
     output = os.environ.get("AM_CAPTURE_TEST_OUTPUT")
@@ -87,11 +99,51 @@ def test_end_to_end_gaelic_and_hurling_smoke() -> None:
             rep = trace_validator.validate_file(str(trace), str(Path(tmp) / f"report_{client}_{mode}.json"))
             assert rep["valid"] is True, f"Trace invalid for {client}/{mode}: {rep['errors']}"
             assert rep["mode"] == mode
+            geometry = rep["metrics"]["geometry"]
+            assert geometry["coordinate_status"] == "declared_shared_frame"
+            assert geometry["roles"] == {
+                "actor_pos_role": "simulation_root_transformed",
+                "prop_pos_role": "mixed_carried_presentation_and_loose_simulation",
+                "joints_role": "rendered_bone_proxy",
+            }
+            # The raw client windows remain diagnostic, but a stream that switches
+            # between carried presentation and loose simulation is not uniform
+            # rendered-prop geometry and cannot receive a contact-geometry pass.
+            assert geometry["contact_geometry_eligible"] is False
+            assert any("prop_pos_role" in reason
+                       for reason in geometry["contact_geometry_ineligible_reasons"])
+            assert rep["metrics"]["contact_windows"]
+            expected_joints = ({"left_wrist", "right_wrist"} if client == "gaelic_football"
+                               else {"hurley_bas", "right_wrist"})
+            assert expected_joints <= set(geometry["joint_names"])
+            payload = json.loads(trace.read_text())
+            capture_manifest = res["manifest"]
+            assert capture_manifest["client_events_logged"] == len(payload["client_events"])
+            assert capture_manifest["pose_samples"] == len(payload["render_samples"])
+            assert capture_manifest["frames_executed"] == capture_manifest["total_frames"] == len(payload["render_samples"])
+            first = payload["render_samples"][0]
+            # Both fixtures start at simulation (70, 42) on a 140 x 85 m pitch.
+            # W() centers that at (0, -0.5); raw pitch coordinates here would
+            # reintroduce the actor/joint frame mismatch this test guards.
+            assert abs(first["actor_pos"][0]) <= 0.0001, first["actor_pos"]
+            assert abs(first["actor_pos"][2] + 0.5) <= 0.0001, first["actor_pos"]
+            releases = [event for event in payload["client_events"]
+                        if event["event_type"] == "release"]
+            if scenario in ("carry_handpass", "strike"):
+                assert len(releases) == 1
+                release_tick = releases[0]["sim_tick"]
+                at_release = next(sample for sample in payload["render_samples"]
+                                  if sample["sim_tick"] >= release_tick)
+                # A raw pitch-space loose-ball position would be about 70 m
+                # from this centered root instead of within the releasing stride.
+                distance = sum((a - b) ** 2 for a, b in zip(
+                    at_release["actor_pos"], at_release["prop_pos"])) ** 0.5
+                assert distance < 5.0, (scenario, mode, release_tick, distance)
             runs.append(res)
 
         summary = capture_runner.write_capture_summary(str(Path(tmp) / "capture_summary.json"), runs)
         assert summary["all_passed"] is True
-        assert len(summary["runs"]) == 4
+        assert len(summary["runs"]) == 8
 
 
 if __name__ == "__main__":

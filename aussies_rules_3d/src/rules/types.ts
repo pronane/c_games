@@ -232,6 +232,42 @@ export interface MatchState {
   setShotDeadline: number;
 }
 
+/** Observation-only tactical telemetry contracts (#1007).
+ * These types are not match state and are never consumed by rules or physics.
+ * A missing destination or assignment must remain explicit, never inferred
+ * from a player's displacement.
+ */
+export type TacticalTargetStatus = 'observed' | 'direction_only' | 'not_applicable' | 'missing';
+export type TacticalAssignmentStatus = 'observed' | 'not_applicable' | 'unavailable' | 'missing';
+export type TacticalMovementOwner =
+  | 'formation' | 'chaser' | 'support' | 'marking' | 'carrier' | 'restart'
+  | 'shared_ai' | 'human' | 'other_ai';
+export type TacticalPhysicsOwner =
+  | 'contact' | 'restart_placement' | 'discipline' | 'boundary_clamp' | 'other_physics';
+
+export interface TacticalPoint { x: number; z: number }
+export interface TacticalIntentVector { moveX: number; moveZ: number }
+export interface TacticalDecisionObservation {
+  intent: string;
+  reason: string;
+  owner: TacticalMovementOwner;
+  targetStatus: TacticalTargetStatus;
+  target?: TacticalPoint;
+  aim?: TacticalPoint;
+  targetPlayerId?: number;
+  assignmentStatus: TacticalAssignmentStatus;
+}
+export type TacticalDecisionObserver = (
+  playerId: number,
+  command: TacticalIntentVector,
+  observation: TacticalDecisionObservation,
+) => void;
+export type TacticalPhysicsObserver = (
+  playerId: number,
+  owner: TacticalPhysicsOwner,
+  reason: string,
+) => void;
+
 export type MatchEventType =
   | 'goal'
   | 'behind'

@@ -8,9 +8,10 @@ are the shared layer; each sport's evidence producers validate against them.
 
 | schema | covers | produced by today |
 |---|---|---|
-| `telemetry.schema.json` | line-delimited telemetry records: `stateDigest` (authoritative MatchCore state digests), `teamShape` (family B tactical observations), `motionContact` (family C/D motion, pose and contact observations joined to the authoritative event stream) | Aussie scenario runner emits `stateDigest` (`<fixture>.telemetry.jsonl`); `teamShape`/`motionContact` are the contract for the tactical/motion gates |
+| `telemetry.schema.json` | line-delimited telemetry records: `stateDigest` (authoritative MatchCore state digests), `teamShape` (family B tactical observations), `motionContact` (family C/D motion, pose and contact observations joined to the authoritative event stream) | Aussie scenario runner emits all three families (`<fixture>.telemetry.jsonl`; slice 2: `teamShape`/`motionContact` via `tools/acceptance_telemetry.ts`, render-side fields listed in `missing`) |
 | `result.schema.json` | `FixtureSummary` and `ScenarioSuiteSummary` (the scenario-suite artifacts) and `AcceptanceReport` (per-family verdicts A–F, explicit `skippedChecks`, suites bundle, baseline comparison, human-review record) | scenario runner emits the two summary shapes; `AcceptanceReport` is the per-sport acceptance-run envelope |
-| `capture.schema.json` | rendered capture metadata (family E): scenario/camera-path ids, artifacts with sha256, visibility metrics, renderer mode (software vs GPU), explicit `missing` accounting | graphics shots / gameplay recording jobs (arena-fc-quality) map onto this shape |
+| `capture.schema.json` | rendered capture metadata (family E): scenario/camera-path ids, artifacts with sha256, visibility metrics, renderer mode (software vs GPU), explicit `missing` accounting | the #1030 match recording (`docs/MATCH_RECORDING.md`) emits these manifests for all three sports; `validate_capture_manifest.mjs` checks them in `match-recording.yml` |
+| `capture-report.schema.json` | annotated capture regression report (slice 3): per-check verdicts with frame/tick/time annotations, `skippedChecks`, `missing`, fail-closed `pass` | `capture_report.mjs` emits one per recorded capture in `match-recording.yml`, matched against the pinned scenario matrix (`capture_scenarios.json`, versioned thresholds) |
 
 ## Design rules (from #1007)
 
@@ -40,6 +41,38 @@ node shared/acceptance/validate.mjs <artifacts-dir>
 # e.g. (Aussie Rules 3D):
 node shared/acceptance/validate.mjs scenario-artifacts
 ```
+
+## Capture regression reports (slice 3)
+
+`capture_report.mjs` turns one rendered capture (manifest + frame-trace
+sidecar + optional pinned baseline) into an annotated regression report:
+
+```bash
+node shared/acceptance/capture_report.mjs --manifest <out.mp4.manifest.json> \
+  [--baseline <pinned-manifest.json>] [--registry shared/acceptance/capture_scenarios.json] \
+  --out <out.capture-report.json> [--gate]
+```
+
+- Checks: manifest contract, artifact/trace sha256 on disk, frame accounting
+  (unique+duplicate == decoded; complete captures decode back exactly),
+  cadence and duplicate mass against `capture_scenarios.json` thresholds,
+  per-frame tick cadence with frame/tick/time annotations, camera-jump /
+  ball-visibility / target-loss / player-visibility screening (slice 4,
+  NDC safe-region rule `|x|,|y| <= 0.78` from `captureVisibility.ts`), the
+  landing-context switch defect class (slice 4, BroadcastCamera rig
+  diagnostics per frame — mirrors the `cameraMotion.spec` gates of
+  #491/#672), pinned-scenario identity (sport/scenarioId/cameraPathId/seed
+  + variant), and same-seed sim-trace determinism against a pinned baseline.
+  Required-check sets are declared per pinned scenario in the registry
+  (`checks`), so sport-specific applicability is explicit (e.g.
+  landing-context is Aussie-only).
+- Fail-closed: `pass` requires every required check green **and** an empty
+  `missing` list — missing evidence is never a pass. Out-of-scope checks
+  (e.g. baseline comparison before slice 5 pins baselines) land in
+  `skippedChecks` with a reason.
+- `--gate` exits 1 on findings for CI gating; default mode is evidence-only.
+- Tests: `node shared/acceptance/tests/test_capture_report.mjs` (synthetic
+  fixtures; no renders required).
 
 Exit codes: `0` valid, `2` violations or missing artifacts (fail closed),
 `3` usage. `arena-fc-scenarios.yml` runs the validator as a required step.

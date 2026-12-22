@@ -1,0 +1,22 @@
+{
+  "schema": "synthetic-analyzer-fixtures-v1",
+  "warning": "Arithmetic/schema fixtures only; not reviewed gameplay, threshold calibration, video, or authenticity evidence.",
+  "fixtures": {
+    "positive/synthetic-valid.jsonl": "valid full-roster schema/derived geometry; partial-active shape and absent external evidence remain incomplete",
+    "negative/multiple-owners.jsonl": "sampled movement_ownership hard failure",
+    "negative/between-sample-owner-conflict.jsonl": "all-tick audit hard failure despite clean sampled owner arrays",
+    "negative/between-sample-decision-conflict.jsonl": "same-owner multiple decisions fail when multiplicity is measured",
+    "negative/unmeasured-decision-multiplicity.jsonl": "unmeasured same-owner multiplicity keeps the hard gate incomplete",
+    "negative/missing-ownership-audit.jsonl": "missing all-tick evidence fails closed",
+    "negative/physics-only-owner.jsonl": "physics owner cannot substitute for tactical owner",
+    "negative/missing-target.jsonl": "telemetry schema hard failure",
+    "negative/broken-geometry.jsonl": "independent derived-geometry hard failure",
+    "negative/malformed-reference.jsonl": "unresolvable assignment reference fails closed",
+    "negative/wrong-commit.jsonl": "commit/provenance mismatch; CLI exact-commit check also rejects it",
+    "negative/wrong-preset.jsonl": "rejected when the analyzer is given the synthetic-positive preset requirement",
+    "negative/inconsistent-provenance.jsonl": "dirty/unverified/non-diagnostic flags fail closed",
+    "negative/insufficient-samples.jsonl": "incomplete configured tick sequence fails closed",
+    "negative/invalid-value.jsonl": "invalid numeric evidence produces a readable failure, not a metric crash",
+    "negative/no-contest-evidence.jsonl": "contest_disposal unmeasurable; approved calibration still incomplete"
+  }
+}
