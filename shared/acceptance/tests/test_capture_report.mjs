@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * #1007 slice 3 tests for shared/acceptance/capture_report.mjs.
+ * #1007 slices 3 + 4 tests for shared/acceptance/capture_report.mjs.
  * Synthetic fixtures only (no ffmpeg, no renders): proves the annotated
  * regression report, the fail-closed rules ("missing evidence is never a
- * pass"), baseline comparison and the pinned-scenario contract.
+ * pass"), baseline comparison, the pinned-scenario contract, and the
+ * camera/player/ball visibility + landing-context defect-class checks.
  *
  *   node shared/acceptance/tests/test_capture_report.mjs
  */
@@ -21,7 +22,23 @@ const REGISTRY = path.join(ROOT, 'shared', 'acceptance', 'capture_scenarios.json
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cap-report-test-'));
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
-function fixture(name, { mutateManifest = {}, frames = 'good', artifacts = 'good', baseline = null, registry = true, seed = 424242, fps = 10, simTicks = 180 } = {}) {
+function frameLine(i, kind) {
+  const base = {
+    frame: i, tick: i * 6, simTime: Number((i * 0.1).toFixed(3)), clock: 60, half: 1,
+    ballRender: [i * 0.5, 0.5, 4], ballNdc: [0.1, 0.1, 0.5],
+    camPos: [i * 0.5, 12, 5], camTarget: [i * 0.5, 1, 4], fovy: 46,
+    playersOnField: 30, playersVisible: 28,
+  };
+  if (kind === 'jump' && i === 7) base.camPos = [200, 12, 5];
+  if (kind === 'ball-hidden' && i >= 10 && i <= 25) base.ballNdc = [0.95, 0.95, 0.5];
+  if (kind === 'target-loss' && i >= 5 && i <= 25) base.camTarget = [i * 0.5 + 90, 1, 4];
+  if (kind === 'players-low') base.playersVisible = 5;
+  if (kind === 'landing') base.camera = { landingVisible: !(i >= 3 && i <= 8), contextVisible: 4, contextPlayers: 4, emergencyCorrections: 2, playerExcluded: false };
+  if (kind === 'landing-ok') base.camera = { landingVisible: true, contextVisible: 4, contextPlayers: 4, emergencyCorrections: 0, playerExcluded: false };
+  return JSON.stringify(base);
+}
+
+function fixture(name, { frames = 'good', artifacts = 'good', baseline = null, registry = true, seed = 424242, fps = 10, simTicks = 180, mutateManifest = {}, frameKind = null, aussie = false } = {}) {
   const dir = path.join(tmp, name);
   fs.mkdirSync(dir, { recursive: true });
   const video = path.join(dir, 'cap.mp4');
@@ -30,23 +47,24 @@ function fixture(name, { mutateManifest = {}, frames = 'good', artifacts = 'good
   const framesPath = path.join(dir, 'cap.frames.jsonl');
   if (frames === 'good') {
     const lines = [];
-    for (let i = 0; i < 30; i++) lines.push(JSON.stringify({ frame: i, tick: i * 6, simTime: i * 0.1, clock: 60, half: 1 }));
+    for (let i = 0; i < 30; i++) lines.push(frameLine(i, frameKind));
     fs.writeFileSync(framesPath, lines.join('\n') + '\n');
   } else if (frames === 'bad-cadence') {
     const lines = [];
-    for (let i = 0; i < 30; i++) lines.push(JSON.stringify({ frame: i, tick: i === 7 ? 999 : i * 6, simTime: i * 0.1, clock: 60, half: 1 }));
+    for (let i = 0; i < 30; i++) lines.push(frameLine(i, frameKind).replace(`"tick":${i * 6}`, `"tick":${i === 7 ? 999 : i * 6}`));
     fs.writeFileSync(framesPath, lines.join('\n') + '\n');
   } else if (frames !== 'none') throw new Error(`unknown frames fixture ${frames}`);
 
   const manifest = {
     schemaVersion: 1,
     repoSha: 'abcdef1234567890',
-    sport: 'gaelic-football-3d',
+    sport: aussie ? 'aussie-rules-3d' : 'gaelic-football-3d',
     scenarioId: 'ai-vs-ai-live-match',
-    cameraPathId: 'legacy',
-    seed,
+    cameraPathId: aussie ? 'broadcast' : 'legacy',
+    seed: aussie ? 20261030 : seed,
     mode: 'software',
-    renderer: 'rlsw',
+    renderer: aussie ? 'swiftshader' : 'rlsw',
+    width: 960, height: 540,
     durationSeconds: 3,
     simTicks,
     ticksPerFrame: 6,
@@ -59,21 +77,17 @@ function fixture(name, { mutateManifest = {}, frames = 'good', artifacts = 'good
     duplicateFrames: artifacts === 'dup-heavy' ? 29 : 6,
     complete: true,
     missing: [],
-    simTraceSha256: sha(Buffer.from(`sim-${name}-base`)),
-    eventTraceSha256: sha(Buffer.from(`evt-${name}-base`)),
     tracePath: 'cap.mp4.trace.jsonl',
     eventTracePath: 'cap.mp4.events.jsonl',
     frameTracePath: frames === 'none' ? 'absent.frames.jsonl' : 'cap.frames.jsonl',
     artifacts: [
       { kind: 'video', path: 'cap.mp4', sha256: artifacts === 'bad-hash' ? sha(Buffer.from('WRONG')) : sha(videoBytes) },
-      { kind: 'frames', path: 'cap.frames.jsonl', sha256: frames === 'none' ? undefined : sha(fs.readFileSync(framesPath)) },
+      ...(frames === 'none' ? [] : [{ kind: 'frames', path: 'cap.frames.jsonl', sha256: sha(fs.readFileSync(framesPath)) }]),
     ],
     ...mutateManifest,
   };
-  if (frames === 'none') manifest.artifacts = manifest.artifacts.filter((a) => a.kind !== 'frames');
   fs.writeFileSync(path.join(dir, 'cap.mp4.trace.jsonl'), `sim-${name}-base`);
   fs.writeFileSync(path.join(dir, 'cap.mp4.events.jsonl'), `evt-${name}-base`);
-  // sidecar hashes must match manifest hash fields
   manifest.simTraceSha256 = sha(fs.readFileSync(path.join(dir, 'cap.mp4.trace.jsonl')));
   manifest.eventTraceSha256 = sha(fs.readFileSync(path.join(dir, 'cap.mp4.events.jsonl')));
 
@@ -82,7 +96,6 @@ function fixture(name, { mutateManifest = {}, frames = 'good', artifacts = 'good
   if (baseline) {
     const b = JSON.parse(JSON.stringify(manifest));
     if (baseline === 'diverged') { b.simTraceSha256 = sha(Buffer.from('other-sim')); b.eventTraceSha256 = sha(Buffer.from('other-evt')); }
-    b.seed = seed; b.sport = manifest.sport; b.scenarioId = manifest.scenarioId;
     fs.writeFileSync(path.join(dir, 'baseline.json'), JSON.stringify(b, null, 1));
     return { dir, manifestPath, baselinePath: path.join(dir, 'baseline.json'), registry };
   }
@@ -108,12 +121,13 @@ const ok = (label) => { n++; console.log(`  ok ${label}`); };
 {
   const r = run(fixture('clean'));
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.strictEqual(r.report.pass, true);
+  assert.strictEqual(r.report.pass, true, JSON.stringify(r.report.checks, null, 1));
   assert.strictEqual(r.report.complete, true);
-  for (const id of ['manifest-contract', 'artifact-hashes', 'frame-accounting', 'cadence', 'frame-trace-cadence', 'pinned-scenario']) {
+  for (const id of ['manifest-contract', 'artifact-hashes', 'frame-accounting', 'cadence', 'frame-trace-cadence', 'camera-jumps', 'ball-visibility', 'target-loss', 'player-visibility', 'pinned-scenario']) {
     assert.strictEqual(byId(r.report, id).verdict, 'pass', `${id}: ${JSON.stringify(byId(r.report, id))}`);
   }
   assert.ok(r.report.skippedChecks.some((s) => s.id === 'sim-trace-determinism'), 'baseline gap must be listed as skipped, not silently passed');
+  assert.ok(r.report.skippedChecks.some((s) => s.id === 'landing-context'), 'C sports must not require landing-context (skipped as not applicable)');
   ok('clean capture: all required checks pass, baseline gap listed');
 }
 
@@ -123,7 +137,7 @@ const ok = (label) => { n++; console.log(`  ok ${label}`); };
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.report.pass, false, 'missing evidence must forbid pass');
   assert.strictEqual(r.report.complete, false);
-  assert.ok(r.report.missing.some((m) => m.includes('frame trace')), JSON.stringify(r.report.missing));
+  assert.ok(r.report.missing.some((mm) => mm.includes('frame trace')), JSON.stringify(r.report.missing));
   assert.strictEqual(byId(r.report, 'frame-trace-cadence').verdict, 'skipped');
   ok('missing frame trace: pass=false (missing evidence is never a pass)');
 }
@@ -207,6 +221,69 @@ const ok = (label) => { n++; console.log(`  ok ${label}`); };
   assert.strictEqual(r.status, 2);
   assert.ok(!fs.existsSync(path.join(dir, 'report.json')), 'no report may be written on contract error');
   ok('unreadable manifest: exit 2, no report written');
+}
+
+// 11. camera teleport is annotated with frame/tick/time
+{
+  const r = run(fixture('cam-jump', { frameKind: 'jump' }));
+  assert.strictEqual(r.report.pass, false);
+  const c = byId(r.report, 'camera-jumps');
+  assert.strictEqual(c.verdict, 'fail');
+  assert.ok(c.annotations.some((a) => a.frame === 7 && /camera position jumped/.test(a.note)), JSON.stringify(c.annotations));
+  ok('camera teleport: annotated with frame 7 + jump speed');
+}
+
+// 12. ball hidden outside the safe region fails ball-visibility
+{
+  const r = run(fixture('ball-hidden', { frameKind: 'ball-hidden' }));
+  assert.strictEqual(r.report.pass, false);
+  const c = byId(r.report, 'ball-visibility');
+  assert.strictEqual(c.verdict, 'fail');
+  assert.ok(c.annotations.some((a) => /ball outside safe region/.test(a.note)), JSON.stringify(c.annotations));
+  ok('ball hidden for 16 frames: ball-visibility fails with annotated run');
+}
+
+// 13. sustained camera target loss is annotated as a run
+{
+  const r = run(fixture('target-loss', { frameKind: 'target-loss' }));
+  assert.strictEqual(r.report.pass, false);
+  const c = byId(r.report, 'target-loss');
+  assert.strictEqual(c.verdict, 'fail');
+  assert.ok(c.annotations.some((a) => /off the play/.test(a.note)), JSON.stringify(c.annotations));
+  ok('target off the play for 2.1 s: target-loss fails with annotated run');
+}
+
+// 14. low player visibility fails player-visibility
+{
+  const r = run(fixture('players-low', { frameKind: 'players-low' }));
+  assert.strictEqual(r.report.pass, false);
+  const c = byId(r.report, 'player-visibility');
+  assert.strictEqual(c.verdict, 'fail');
+  assert.ok(c.annotations.length >= 1 && /safe region/.test(c.annotations[0].note));
+  ok('players mostly off-frame: player-visibility fails with worst-frame annotation');
+}
+
+// 15. landing-context switch defect class (Aussie rig diagnostics)
+{
+  const bad = run(fixture('landing-bad', { frameKind: 'landing', aussie: true }));
+  assert.strictEqual(bad.report.pass, false, JSON.stringify(bad.report.checks));
+  const c = byId(bad.report, 'landing-context');
+  assert.strictEqual(c.verdict, 'fail');
+  assert.ok(c.annotations.some((a) => /landing point outside the frame/.test(a.note)), JSON.stringify(c.annotations));
+  assert.ok(c.annotations.some((a) => /emergency camera corrections/.test(a.note)), 'corrections must be annotated');
+  const good = run(fixture('landing-good', { frameKind: 'landing-ok', aussie: true }));
+  assert.strictEqual(byId(good.report, 'landing-context').verdict, 'pass');
+  assert.strictEqual(good.report.pass, true, JSON.stringify(good.report.checks));
+  ok('landing-context switch: hidden landing frames fail + corrections annotated; clean rig passes');
+}
+
+// 16. landing-context required but data absent = missing evidence (fail closed)
+{
+  const r = run(fixture('landing-missing', { aussie: true }));
+  assert.strictEqual(r.report.pass, false);
+  assert.strictEqual(byId(r.report, 'landing-context').verdict, 'skipped');
+  assert.ok(r.report.missing.some((mm) => mm.includes('landing-context')), JSON.stringify(r.report.missing));
+  ok('landing-context required (Aussie) with no rig data: missing evidence forbids pass');
 }
 
 console.log(`capture-report tests passed (${n} cases)`);
