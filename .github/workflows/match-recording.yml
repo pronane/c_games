@@ -27,6 +27,10 @@ on:
       - 'tools/rlsw_soft_compat.c'
       - 'tools/test_match_recording_c.py'
       - 'shared/acceptance/validate_capture_manifest.mjs'
+      - 'shared/acceptance/capture_report.mjs'
+      - 'shared/acceptance/capture_scenarios.json'
+      - 'shared/acceptance/schema/capture-report.schema.json'
+      - 'shared/acceptance/tests/test_capture_report.mjs'
       - 'docs/MATCH_RECORDING.md'
       - '.github/workflows/match-recording.yml'
   workflow_dispatch:
@@ -79,6 +83,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential ffmpeg git python3
 
+      - name: Capture regression report tool tests (#1007 slice 3)
+        run: node shared/acceptance/tests/test_capture_report.mjs
+
       - name: Build software (PLATFORM_MEMORY / rlsw) recorder
         run: |
           python3 tools/build_match_recorder_c.py \
@@ -124,6 +131,9 @@ jobs:
               --ffmpeg ffmpeg
           )
           node shared/acceptance/validate_capture_manifest.mjs --complete "$MP4.manifest.json"
+          node shared/acceptance/capture_report.mjs --manifest "$MP4.manifest.json" \
+            --registry shared/acceptance/capture_scenarios.json \
+            --out "$OUT_DIR/${GAME}.capture-report.json"
 
       - name: Upload MP4, manifest, traces, contact sheet and stills (kept even on partial failure)
         if: always()
@@ -188,6 +198,9 @@ jobs:
                 --artifact-dir "$OUT_DIR"
             ls -la "$OUT_DIR"/runA
             node ../shared/acceptance/validate_capture_manifest.mjs --complete "$OUT_DIR"/runA/runA.mp4.manifest.json
+            node ../shared/acceptance/capture_report.mjs --manifest "$OUT_DIR"/runA/runA.mp4.manifest.json \
+              --registry ../shared/acceptance/capture_scenarios.json \
+              --out "$OUT_DIR/runA.capture-report.json"
           else
             mkdir -p "$OUT_DIR/full"
             MP4="$OUT_DIR/full/aussie_rules_3d_${DISP_SECS}s.mp4"
@@ -206,6 +219,9 @@ jobs:
                 --record-contact-sheet \
                 --record-frames "$OUT_DIR/full/stills"
             node ../shared/acceptance/validate_capture_manifest.mjs --complete "$MP4.manifest.json"
+            node ../shared/acceptance/capture_report.mjs --manifest "$MP4.manifest.json" \
+              --registry ../shared/acceptance/capture_scenarios.json \
+              --out "$OUT_DIR/full/aussie.capture-report.json"
           fi
 
       - name: Upload MP4s, manifests, traces, contact sheets and stills (kept even on partial failure)

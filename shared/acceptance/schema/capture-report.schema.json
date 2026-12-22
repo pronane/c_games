@@ -1,0 +1,90 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/pronane/c_games/shared/acceptance/schema/capture-report.schema.json",
+  "title": "Annotated capture regression report (#1007 slice 3)",
+  "description": "Screening report produced by shared/acceptance/capture_report.mjs from one rendered capture (manifest + optional frame trace + optional precomputed/ffmpeg frame hashes + optional pinned baseline). Every finding carries annotations (frame/tick/time + note). This is a regression SCREENING artifact, not an acceptance verdict (family E acceptance verdicts live in result.schema.json). `pass` is true only when every required check passed and no evidence is missing: missing evidence is never a pass. Checks that are out of scope for a run (e.g. baseline comparison before baselines are pinned) are listed in skippedChecks with a reason and do not block `pass`.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "kind",
+    "generatedAt",
+    "repoSha",
+    "sport",
+    "scenarioId",
+    "cameraPathId",
+    "captureManifest",
+    "thresholdsVersion",
+    "checks",
+    "skippedChecks",
+    "missing",
+    "complete",
+    "pass"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "kind": { "const": "captureRegressionReport" },
+    "generatedAt": { "type": "string", "minLength": 1 },
+    "repoSha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "sport": { "enum": ["gaelic-football-3d", "hurling-3d", "aussie-rules-3d"] },
+    "scenarioId": { "type": "string", "minLength": 1 },
+    "cameraPathId": { "type": "string", "minLength": 1 },
+    "seed": { "type": ["integer", "null"] },
+    "captureManifest": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" },
+        "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "complete": { "type": ["boolean", "null"] }
+      }
+    },
+    "thresholdsVersion": { "type": "integer", "minimum": 1 },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "verdict"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "verdict": { "enum": ["pass", "fail", "skipped"] },
+          "required": { "type": "boolean" },
+          "expected": { "type": ["string", "number", "integer", "object", "null"] },
+          "observed": { "type": ["string", "number", "integer", "object", "null"] },
+          "note": { "type": "string" },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["note"],
+              "properties": {
+                "frame": { "type": ["integer", "null"], "minimum": 0 },
+                "tick": { "type": ["integer", "null"] },
+                "timeSeconds": { "type": ["number", "null"], "minimum": 0 },
+                "note": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "skippedChecks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "reason"],
+        "properties": {
+          "id": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "missing": {
+      "type": "array",
+      "description": "Evidence the required checks needed but could not obtain. Non-empty forbids pass and complete.",
+      "items": { "type": "string" }
+    },
+    "complete": { "type": "boolean" },
+    "pass": { "type": "boolean" }
+  }
+}
