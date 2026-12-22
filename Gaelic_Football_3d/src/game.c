@@ -2011,6 +2011,8 @@ static void update_referee(GameState *game, float delta_time)
 
 static void enforce_three_v_three_cover(GameState *game, float delta_time);
 static void update_formation(GameState *game, float delta_time, const int *chasers);
+static void update_tactical_formation_composite(GameState *game, const int *chasers,
+                                                float delta_time);
 
 /* v3.2 (frontend flag ai_support): cheap support runs for the home carrier and
  * goal-side marking by the backs of the defending team.  Positioning only -
@@ -2140,7 +2142,7 @@ static void set_ai_intent_owner(GameState *game, GamePlayer *m, GameAiIntent int
         tactical_observe_composite_decision(
             &m->tactical_observation, game->tactical_tick,
             game_ai_intent_name(intent),
-            "composite shared adapter + formation: shared tactical adapter; hold team formation",
+            "composite shared adapter + formation: shared tactical adapter + formation composite; hold team formation",
             TACTICAL_OWNER_SHARED_AI);
         return;
     }
@@ -2904,29 +2906,13 @@ position_off_ball:
     memset(ai_handled, 0, sizeof ai_handled);
     memset(ai_composite, 0, sizeof ai_composite);
     enforce_three_v_three_cover(game, delta_time);
-    {
-        GameState deferred;
-        GameState *planner_game = game;
-        int composite = game->tactical_ai && !game->ai_support && !game->restart_pending;
-
-        if (composite) {
-            /* Plan on a private post-cover snapshot. Formation still reads the
-             * adapter's post-write positions in the original planner order, but
-             * neither planner publishes an independent authoritative motion. */
-            deferred = *game;
-            planner_game = &deferred;
-            ga_ai_update_shared(planner_game, chasers, delta_time);
-        } else if (game->ai_support && !game->restart_pending) {
+    if (game->tactical_ai && !game->ai_support && !game->restart_pending) {
+        update_tactical_formation_composite(game, chasers, delta_time);
+    } else {
+        if (game->ai_support && !game->restart_pending)
             update_support_and_marking(game, delta_time, chasers);
-        }
-        shape_kickout(planner_game, delta_time, chasers);
-        update_formation(planner_game, delta_time, chasers);
-        if (composite) {
-            /* One composite commit publishes the adapter, kickout and formation
-             * waypoints together. Observation folding never substitutes for this
-             * arbitration: all planners above really ran on the deferred state. */
-            *game = deferred;
-        }
+        shape_kickout(game, delta_time, chasers);
+        update_formation(game, delta_time, chasers);
     }
     return 0;
 }
@@ -3133,6 +3119,26 @@ static void update_formation(GameState *game, float delta_time, const int *chase
             m->movement = clampf(step / (AI_SPEED * delta_time), 0.0f, 1.0f);
         }
     }
+}
+
+static void update_tactical_formation_composite(GameState *game, const int *chasers,
+                                                float delta_time)
+{
+    GameState deferred;
+
+    /* Keep the dirty tree's private planner snapshot, but arbitrate the
+     * adapter and formation writes while they run. No observation is folded
+     * or filtered after the fact: the helper records a conflict if the
+     * single-decision precondition is not met. */
+    memcpy(&deferred, game, sizeof deferred);
+    ga_ai_update_shared(&deferred, chasers, delta_time);
+    shape_kickout(&deferred, delta_time, chasers);
+    update_formation(&deferred, delta_time, chasers);
+
+    /* One authoritative commit publishes the adapter, kickout and formation
+     * waypoints together. The planner marks remain explicit for the ownership
+     * contracts and are reset at the next CPU planner tick or game_init. */
+    memcpy(game, &deferred, sizeof *game);
 }
 
 static float nearest_defender_distance(const GameState *game, int team,

@@ -226,6 +226,61 @@ static void test_adapter_ownership(const AiMlModel *model, AiMlMode mode)
           "CPU-selected away shirt still receives intent");
 }
 
+/* Repeated direct adapter calls must not inherit planner marks from a previous
+ * game. In particular, a CPU-selected shirt is AI-controlled and must still
+ * receive intent after game_init, without an intervening full CPU planner tick. */
+static void test_adapter_fresh_game_reset(const AiMlModel *model, AiMlMode mode)
+{
+    GameState g;
+    int repetition;
+
+    for (repetition = 0; repetition < 3; repetition++) {
+        char label[128];
+        int home_moved, away_moved;
+
+        /* Prime the file-scope planner marks through the direct adapter path. */
+        arm(&g, model, mode);
+        g.human_team[0] = 1;
+        g.human_team[1] = 1;
+        g.selected_player = 8;
+        g.team_selected[0] = 8;
+        g.team_selected[1] = 8;
+        park(&g);
+        g.players[0][8].x = 65.0f; g.players[0][8].z = 30.0f;
+        g.players[1][8].x = 65.0f; g.players[1][8].z = 30.0f;
+        g.players[0][9].x = 80.0f; g.players[0][9].z = 42.0f;
+        give_ball(&g, 0, 9);
+        g.players[0][4].x = 12.0f; g.players[0][4].z = 12.0f;
+        g.players[1][4].x = 18.0f; g.players[1][4].z = 70.0f;
+        ga_ai_update_shared(&g, NULL, DT);
+        check(game_ai_handled(&g, 1, 10),
+              "fresh-game prime marks the away shirt");
+
+        /* Reinitialize directly; no full CPU tick clears the planner state. */
+        arm(&g, model, mode);
+        g.human_team[0] = 0;
+        g.human_team[1] = 0;
+        g.selected_player = 8;
+        g.team_selected[0] = 8;
+        g.team_selected[1] = 10;
+        park(&g);
+        g.players[0][8].x = 12.0f; g.players[0][8].z = 12.0f;
+        g.players[1][10].x = 18.0f; g.players[1][10].z = 70.0f;
+        give_ball(&g, 0, 9);
+        ga_ai_update_shared(&g, NULL, DT);
+        home_moved = g.players[0][8].x != 12.0f || g.players[0][8].z != 12.0f;
+        away_moved = g.players[1][10].x != 18.0f || g.players[1][10].z != 70.0f;
+        snprintf(label, sizeof label,
+                 "CPU-selected home shirt receives intent after fresh game (mode %d repetition %d)",
+                 (int)mode, repetition);
+        check(home_moved, label);
+        snprintf(label, sizeof label,
+                 "CPU-selected away shirt receives intent after fresh game (mode %d repetition %d)",
+                 (int)mode, repetition);
+        check(away_moved, label);
+    }
+}
+
 static int script(GameState *g, int team, uint32_t *hashes, int *nh)
 {
     float x, z, fx, fz, mv;
@@ -366,6 +421,7 @@ int main(void)
         for (poss = 0; poss < 2; poss++)
             test_idle_issue(&model, modes[m], poss);
         test_adapter_ownership(&model, modes[m]);
+        test_adapter_fresh_game_reset(&model, modes[m]);
         for (team = 0; team < 2; team++) {
             test_script(&model, modes[m], team);
             test_script_hashes(&model, modes[m], team);
