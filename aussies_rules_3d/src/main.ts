@@ -35,6 +35,8 @@ import type { PlayerState } from './rules/types';
 import { RulesEngine } from './rules/engine';
 import { AFL_SETTINGS, FIELD, MatchEvent, MatchSettings, scoreString } from './rules/types';
 import { BroadcastCamera } from './render/camera';
+import { createSpectatorLineState, stepSpectatorLine, type SpectatorLineState } from './render/spectatorContext';
+import { nextSpectatorPref, spectatorAnchor, type SpectatorPref } from './render/spectatorCamera';
 import { ReplayBuffer, ReplayDirector } from './render/replayBuffer';
 import { BroadcastDirector } from './render/broadcastDirector';
 import { createWorld, drawScoreboard, updateLedScorebug, World } from './render/scene';
@@ -241,6 +243,11 @@ class Game {
   private demoViews = new Map<number, PlayerView>();
   private demoAccum = 0;
   private demoTime = 0;
+  private spectatorLine: SpectatorLineState | null = null;
+  private spectatorLineText = '';
+  private spectatorPref: SpectatorPref = 'auto';
+  private spectatorHudOn = false;
+  private spectatorMenuAttract = AB_PARAMS?.get('attract') === '1';
   private menuCamT = 0;
   // pass-assist target rings + switch flash
   private lastSwitchCount = 0;
@@ -628,33 +635,42 @@ class Game {
       onFieldTicksSum: number;
       rendererStr: string;
       mode: 'software' | 'gpu';
+      lineState: SpectatorLineState;
+      lineText: string;
     }
     let active: ActiveRec | null = null;
 
-    const syncPresentation = (sim: MatchSim, frameDt: number, views: Map<number, PlayerView>): void => {
+    const syncPresentation = (sim: MatchSim, frameDt: number, views: Map<number, PlayerView>, line = ''): void => {
       const viewCam = active ? active.cfg.cameraView : host.broadcast.view;
       host.broadcast.setMode('broadcast');
-      host.broadcast.view = viewCam;
       const st = sim.state;
       const b = st.ball;
-      syncPlayerViews(views, st, frameDt, false, -1, true, undefined, undefined, host.world.camera, LOD_DISTANCES[host.lodQuality]);
+      syncPlayerViews(views, st, frameDt, false, -1, false, undefined, undefined, host.world.camera, LOD_DISTANCES[host.lodQuality]);
       host.ballMesh.position.set(b.x, b.y, b.z);
       host.ballShadow.position.set(b.x, 0.022, b.z);
       const air = Math.max(0, b.y - 0.11);
       host.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
       host.ballShadow.scale.setScalar(1 + air * 0.08);
-      host.broadcast.update(frameDt, st, null);
-      host.broadcast.view = viewCam;
+      if (viewCam === 'broadcast') {
+        host.broadcast.view = 'broadcast';
+        host.broadcast.updateSpectator(frameDt, st, 'auto');
+      } else {
+        host.broadcast.view = viewCam;
+        host.broadcast.update(frameDt, st, null);
+      }
       host.world.update(frameDt, b);
       host.scoreboardTimer -= frameDt;
       if (host.scoreboardTimer <= 0) {
         host.drawBoardsFor(sim, host.teamsForDemo());
         host.scoreboardTimer = 4;
       }
-      // Broadcast TV scorebar + radar only (no human-controlled player tag, hints or offscreen arrow).
-      host.hud.update(frameDt, st, host.teamsForDemo().home.name, host.teamsForDemo().away.name);
-      host.hud.drawRadar(st, -1);
+      // Spectator scorebug + clean oval map + one deduped context line (#1032).
+      // Manual bridge views (wing/behind/aerial/tactical) share the clean HUD
+      // with their own camera so their pixels genuinely differ from broadcast.
+      host.hud.updateSpectator(frameDt, st, host.teamsForDemo().home.name, host.teamsForDemo().away.name, line);
+      host.hud.drawRadar(st, -1, true);
       host.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: null, quarterSummary: null });
+      host.updateSpectatorCutaway(sim);
       host.ballReadability.update(host.ballMesh, host.world.camera, host.world.renderer.domElement.clientHeight, true);
     };
 
@@ -711,6 +727,7 @@ class Game {
           simLines: [], eventLines: [], frameLines: [],
           clockRunSec: 0, firstLiveTick: -1, onFieldTicksSum: 0,
           rendererStr, mode,
+          lineState: createSpectatorLineState(teams.home.name, teams.away.name), lineText: '',
         };
         syncPresentation(sim, SPORTS_FIXED_DT, views);
         if (host.world.post) host.world.post.render(); else host.world.renderer.render(host.world.scene, host.world.camera);
@@ -755,15 +772,11 @@ class Game {
               const eline = formatAussieEventLine(a.simTicks, ev, g, bh);
               a.eventLines.push(eline);
               a.eventHash.update(eline + '\n');
-              if (ev.type === 'goal') {
-                host.hud.callout('GOAL', '', '#ffd23f');
-              } else if (ev.type === 'behind') {
-                host.hud.callout('BEHIND', '', '#cfe3ff');
-              }
             }
+            a.lineText = stepSpectatorLine(a.lineState, a.sim.state, events, SPORTS_FIXED_DT);
           }
           const frameDt = nTicks * SPORTS_FIXED_DT;
-          syncPresentation(a.sim, frameDt, host.demoViews);
+          syncPresentation(a.sim, frameDt, host.demoViews, a.lineText);
           if (host.world.post) host.world.post.render(); else host.world.renderer.render(host.world.scene, host.world.camera);
           const st = a.sim.state;
           const b = st.ball;
@@ -830,6 +843,9 @@ class Game {
     this.demoAccum = 0;
     this.demoTime = 0;
     this.menuCamT = 0;
+    this.spectatorLine = null;
+    this.spectatorLineText = '';
+    this.spectatorHudOn = false;
     this.demoViews = createPlayerViews(
       this.playerGltf!, sim.state,
       { home: { ...CLUBS[0] }, away: { ...CLUBS[1] } },
@@ -870,6 +886,76 @@ class Game {
       this.drawBoardsFor(sim, this.teamsForDemo());
       this.scoreboardTimer = 4;
     }
+  }
+
+  /** Plain ?ab=1 (non-manual) AI-vs-AI spectator mode (#1032): continuous live-match
+    * broadcast camera and clean scorebug/map instead of the stadium fly-around.
+    * Explicit ?ab=1&attract=1 and the normal title menu keep stepAttract. */
+  private spectatorDemoActive(): boolean {
+    return AB_MODE && !AB_MANUAL && !AB_MATCH && !RECORD_MATCH_MODE &&
+      this.phase === 'menu' && !this.spectatorMenuAttract;
+  }
+
+  private updateSpectatorCutaway(sim: MatchSim): void {
+    if (!this.stadiumCutaway || (AB_MODE && AB_PARAMS?.get('cutaway') === 'off')) return;
+    const b = sim.state.ball;
+    const anchor = spectatorAnchor(sim.state);
+    const targets = [{ x: b.x, y: b.y, z: b.z }];
+    if (Math.abs(anchor.x - b.x) > 0.01 || Math.abs(anchor.z - b.z) > 0.01) {
+      targets.push({ x: anchor.x, y: 0.5, z: anchor.z });
+    }
+    this.stadiumCutawayMeshes = this.stadiumCutaway(this.world.camera, targets);
+  }
+
+  private stepSpectator(dt: number): void {
+    const sim = this.demoSim;
+    if (!sim) return;
+    if (!this.spectatorLine) {
+      const teams = this.teamsForDemo();
+      this.spectatorLine = createSpectatorLineState(teams.home.name, teams.away.name);
+      this.spectatorLineText = '';
+    }
+    if (!this.spectatorHudOn) {
+      this.hud.show();
+      this.spectatorHudOn = true;
+    }
+    const empty = emptyHumanIntent();
+    const budget = sportsSimFrame(this.demoAccum, dt, false);
+    this.demoAccum = budget.accumulator;
+    this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
+    if (budget.steps > 0) {
+      for (let i = 0; i < budget.steps; i++) {
+        const events = sim.update(SPORTS_FIXED_DT, empty);
+        this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, events, SPORTS_FIXED_DT);
+      }
+    } else {
+      this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, [], dt);
+    }
+    this.demoTime += dt;
+    if (sim.state.phase === 'matchEnd') {
+      this.startAttract();
+      return;
+    }
+    const st = sim.state;
+    const b = st.ball;
+    syncPlayerViews(this.demoViews, st, dt, false, -1, false, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+    this.ballMesh.position.set(b.x, b.y, b.z);
+    this.ballShadow.position.set(b.x, 0.022, b.z);
+    const air = Math.max(0, b.y - 0.11);
+    this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
+    this.ballShadow.scale.setScalar(1 + air * 0.08);
+    this.broadcast.updateSpectator(dt, st, this.spectatorPref);
+    this.world.update(dt, b);
+    this.scoreboardTimer -= dt;
+    if (this.scoreboardTimer <= 0) {
+      this.drawBoardsFor(sim, this.teamsForDemo());
+      this.scoreboardTimer = 2;
+    }
+    const teams = this.teamsForDemo();
+    this.hud.updateSpectator(dt, st, teams.home.name, teams.away.name, this.spectatorLineText);
+    this.hud.drawRadar(st, -1, true);
+    this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: null, quarterSummary: null });
+    this.updateSpectatorCutaway(sim);
   }
 
   private teamsForDemo(): Teams {
@@ -1091,15 +1177,20 @@ class Game {
       if (!AB_MANUAL) this.stepMatch(dt, timing);
     } else {
       // menu-like phase: controller/keyboard navigation for the visible screen
-      this.updateMenuInput(this.input.poll(0));
+      const menuFrame = this.input.poll(0);
+      if (this.spectatorDemoActive() && menuFrame.camera) {
+        this.spectatorPref = nextSpectatorPref(this.spectatorPref);
+      }
+      this.updateMenuInput(menuFrame);
     }
     if (this.phase === 'menu' && !AB_MANUAL) {
-      this.stepAttract(dt);
+      if (this.spectatorDemoActive()) this.stepSpectator(dt);
+      else this.stepAttract(dt);
     }
 
     this.ballReadability.update(this.ballMesh, this.world.camera,
       this.world.renderer.domElement.clientHeight, this.phase === 'playing' || this.phase === 'menu');
-    this.updateStadiumCutaway();
+    if (!this.spectatorDemoActive()) this.updateStadiumCutaway();
     const renderStart = timing ? performance.now() : 0;
     if (this.world.post) this.world.post.render(); else this.world.renderer.render(this.world.scene, this.world.camera);
     if (this.gpuHarness) {
