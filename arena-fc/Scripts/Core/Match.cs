@@ -2073,8 +2073,8 @@ public sealed partial class MatchEngine
                         }
                         else
                         {
-                            float lane = p.Index == chaser2 ? (nearBox ? -3f : -5.5f) : (nearBox ? -5f : -9f);
-                            float sz = nearBox ? 3f : 5f;
+                            float lane = p.Index == chaser2 ? (nearBox ? -3f : -8f) : (nearBox ? -5f : -11f);
+                            float sz = nearBox ? 3f : 7f;
                             Vector3 side = new Vector3(0, 0, p.Index == chaser2 ? sz : -sz);
                             p.Target = carrier.Pos + goalDir * lane + side;
                         }
@@ -2271,7 +2271,7 @@ public sealed partial class MatchEngine
             // Wide players and full-backs stretch to the touchline in possession
             // (the ball used to never go wider than ~25 m from the centre line).
             // #745: a touch less - hugging the line fed the out-of-play gap.
-            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.65f : slot.z * 1.18f;
+            float zs = MathF.Abs(slot.z) > .45f ? slot.z * 1.75f : slot.z * 1.18f;
             z = Mx.Clamp((zs + bz * .12f) * width, -.97f, .97f);
             if (p.Role == Role.Forward || p.Role == Role.Midfielder)
             {
@@ -2288,9 +2288,9 @@ public sealed partial class MatchEngine
             // defensive block goal-side while preserving its shape, then open the
             // slot scale to keep the match-mean team length inside the #745/#747
             // Travassos band (33-43 m): .79 compressed the block to ~27 m long.
-            float centre = bx * .50f - .40f;
+            float centre = bx * .47f - .40f;
             x = centre + (slot.x + .34f) * .955f;
-            z = (slot.z * .88f + bz * .18f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
+            z = (slot.z * .94f + bz * .12f) * width;      // #363: ~34 m wide (was ~28); #745: lanes hold
             if (p.Role == Role.Defender)
             {
                 x = MathF.Min(x, bx - .03f);
@@ -2623,7 +2623,7 @@ public sealed partial class MatchEngine
             // An opponent who can step into the lane before the ball passes him
             // turns the pass into an interception (61% of AI passes went past an
             // opponent within 1.5 m of the line; real completion is ~80%).
-            float score = aimAlign * 8.0f + forward * .22f + openness * .55f - d * .10f + (through ? forward * .20f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
+            float score = aimAlign * 8.0f + forward * .22f + openness * .48f - d * .10f + (through ? forward * .12f : 0f) - (laneBlocked ? (hasAim ? 6f : 14f) : 0f);
             score += (laneSafety - 0.55f) * 5.5f;
             if (laneSafety < 0.20f) score -= 8f;
             score -= recvReachPenalty;
@@ -2830,7 +2830,7 @@ public sealed partial class MatchEngine
         float pressure = Mx.Clamp(1f - pressDist / 3f, 0f, 1f);
         float err = ((1f - skill) * 2.2f + (through ? .8f : 0f) + (lob ? .6f : 0f))
                     * (1f + pressure * .9f) * (1f + MathF.Max(0f, dist - 15f) / 30f);
-        dir = Mx.Norm(dir + new Vector3(Rng.Signed() * err * .12f, 0, Rng.Signed() * err * .12f));
+        dir = Mx.Norm(dir + new Vector3(Rng.Signed() * err * .095f, 0, Rng.Signed() * err * .095f));
         // Weight error: slightly over- or under-hit.
         float weightErr = 1f + Rng.Signed() * ((1f - skill) * .16f + pressure * .07f);
         // Phase 2.3: pass type by context — driven for short, lofted for long,
@@ -4006,7 +4006,7 @@ public sealed partial class MatchEngine
     /// strides), and a knock-on sprint longer still.</summary>
     internal static float TouchInterval(float speedT, bool closeControl, bool knockOn)
     {
-        float t = closeControl ? Mx.Lerp(.35f, .6f, speedT) : Mx.Lerp(.45f, 1.1f, speedT);
+        float t = closeControl ? Mx.Lerp(.28f, .48f, speedT) : Mx.Lerp(.36f, .88f, speedT);
         return knockOn ? t * 1.45f : t;
     }
 
@@ -4063,7 +4063,7 @@ public sealed partial class MatchEngine
             // #924: the touch comes when it was due (TouchIn told the view), not when a change of stride since
             // moves the roll; a ball that has dropped well behind his foot is still played at once
             bool due = b.TouchDue >= 0f ? t >= b.TouchDue : lead <= touchAt && gNow <= 0f && t > .12f;
-            if (due || lead < .2f)
+            if (due || lead < .08f)
             {
                 // Touch: lengths shrink under pressure; a knock-on needs space ahead.
                 float nearestOpp = 99f;
