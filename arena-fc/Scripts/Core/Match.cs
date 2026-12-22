@@ -689,8 +689,11 @@ public sealed partial class MatchEngine
     public const float RealTackleRate = 1.35f;
     /// <summary>#924: a presser goal-side of the carrier and this close to the ball challenges at CloseChallengeRate
     /// per second even when the touch is tight.</summary>
+    /// <summary>Stage 3: FC 25 off-ball arrival pace multiplier and the jog an outfield player keeps until he is
+    /// within 0.8 m of his spot.</summary>
+    public const float OffBallPaceFc25 = 1.45f, OffBallJogFloorFc25 = 2.4f;
     public const float CloseChallengeReach = 2.1f;
-    public const float CloseChallengeRate = 1.8f;
+    public const float CloseChallengeRate = 2.2f;
     /// <summary>#924: how far goal-side the presser holds off the carrier, and the share of the time (cycled per player)
     /// he steps right in.</summary>
     public const float PresserStandOff = 2.6f;
@@ -3732,6 +3735,29 @@ public sealed partial class MatchEngine
         S.PhaseTimer = 1.5f;
     }
 
+    /// <summary>Stage 3 (FC 25 pace): a team-mate of the carrier who is already in his spot keeps showing for the ball
+    /// - a few metres either side of his line to it, switching every few seconds - as eFootball 27 / FC 25 players do
+    /// (radar footage: outfield players under 2 m/s 27-30% of the time; ours stood on their spot 29% of it).  Off the
+    /// spot, attacking the box, at a restart or out of possession: none.  Deterministic: from the match clock and his index.</summary>
+    private Vector3 ShowForBall(PlayerState p)
+    {
+        if (Options.Pace != PaceProfile.Fc25 || p.IsKeeper || State.Phase != Phase.Play) return Vector3.Zero;
+        if (Mx.FlatDist(p.Target, GoalPos(p.Team)) < 18f) return Vector3.Zero;   // box runs: near post, far post, spot
+        int owner = State.Ball.Owner;
+        if (owner < 0 || owner == p.Index || State.Players[owner].Team != p.Team) return Vector3.Zero;
+        Vector3 toBall = Mx.Flat(State.Ball.Pos - p.Target);
+        float dist = toBall.Length();
+        if (dist < 6f || Mx.FlatDist(p.Target, p.Pos) > ShowRadius + 1.5f) return Vector3.Zero;
+        Vector3 side = new Vector3(-toBall.Z, 0f, toBall.X) / dist;
+        float realT = State.Clock / MathF.Max(1f, Options.TimeSpeed);
+        float phase = realT / ShowPeriod + p.Index * .37f;
+        float sign = ((int)MathF.Floor(phase) & 1) == 0 ? 1f : -1f;
+        // and a step towards or away from the ball to open the angle, alternating on a different beat
+        float depth = ((int)MathF.Floor(phase * .7f + .5f) & 1) == 0 ? 1.2f : -1.2f;
+        return side * (sign * ShowRadius) + toBall / dist * depth;
+    }
+    public const float ShowRadius = 2.6f, ShowPeriod = 2.8f;
+
     private void MovePlayer(PlayerState p, float dt, PlayerCommand cmd, bool human)
     {
         Vector3 wish = Vector3.Zero;
@@ -3745,7 +3771,7 @@ public sealed partial class MatchEngine
         }
         else
         {
-            Vector3 d = Mx.Flat(p.Target - p.Pos);
+            Vector3 d = Mx.Flat(p.Target + ShowForBall(p) - p.Pos);
             if (d.Length() > .35f) wish = Mx.Norm(d);
             // Assisted dribble/positioning keeps the match flowing when the human lets
             // go of the stick; active stick input always overrides p.Target above.
@@ -3778,7 +3804,14 @@ public sealed partial class MatchEngine
                 // Arrival in real units: walk (<2 m away), jog (~2.5-3.5 m/s up to 10 m),
                 // run (~5 m/s) to 20 m; sprint beyond (above).
                 float want = dist < 2f ? 1.0f + dist * .35f : dist < 10f ? 2.2f + (dist - 2f) * .16f : 3.5f + MathF.Min(1f, (dist - 10f) / 10f) * 1.6f;
-                if (fc25 && !p.IsKeeper) want *= 1.28f;     // #348: FC 25 jogs and runs quicker (keepers still shuffle)
+                if (fc25 && !p.IsKeeper)
+                {
+                    // #348: FC 25 jogs and runs quicker (keepers still shuffle).  Stage 3 (radar footage, 22 Dec): in
+                    // eFootball 27 and FC 25 outfield players are under 2 m/s only 27-30% of the time and cover ~200 m a
+                    // minute (ours 56%, 130 m): they keep moving into shape rather than easing up a few metres short.
+                    want *= OffBallPaceFc25;
+                    if (dist > .8f) want = MathF.Max(want, OffBallJogFloorFc25);
+                }
                 // #758: a carrier's target is a dribble point a few metres ahead - that is not "arriving", he runs with
                 // it: about 4.6 m/s with nobody within 6 m, 3.4 m/s when closed down (real carriers ~4-6 m/s).
                 if (State.Ball.Owner == p.Index && !p.MustPlayBall)
@@ -3833,7 +3866,9 @@ public sealed partial class MatchEngine
         float fatigue = Mx.Lerp(.72f, 1f, p.Stamina);
         // Phase 2.9 preset: Authentic is slightly slower, Competitive faster.
         float presetPace = Options.Preset == MatchPreset.Authentic ? .94f : 1.03f;
-        float speed = p.MaxSpeed * fatigue * presetPace * (sprint ? 1.42f : 1f) * (p.Pressing ? 1.12f : 1f);
+        bool fc25Pace = Options.Pace == PaceProfile.Fc25;
+        float speed = p.MaxSpeed * fatigue * presetPace * (sprint ? (fc25Pace ? Locomotion.Fc25SprintBoost : 1.42f) : 1f)
+                      * (p.Pressing ? (fc25Pace ? Locomotion.Fc25PressBoost : 1.12f) : 1f);
         if (p.Action == "tackle") speed *= 1.35f;
         if (human && p.JockeyState > 0) speed *= .72f;           // jockeying: short side-on steps
         if (p.Dribbling) speed *= .88f;
@@ -3869,7 +3904,9 @@ public sealed partial class MatchEngine
         // #348: tapering acceleration, harder braking, limited grip across - a sharp turn at pace is a
         // plant and go (Locomotion).  The dribble turn cost above still takes pace off the carrier.
         var lim = Locomotion.For(Options.Pace, human, sprint, p.Pressing, p.Dribbling, p.Spec.Archetype);
-        if (p.Action == "tackle") { lim.AccelPeak *= 1.3f; lim.Grip *= 1.2f; }
+        // a tackle is a lunge, all-out from the first step whatever the running build-up (stage 3: FC 25 running
+        // acceleration came down from 13 to 5.4 m/s^2 to match the footage; the lunge keeps its old bite)
+        if (p.Action == "tackle") { lim.AccelPeak = MathF.Max(lim.AccelPeak * 1.3f, Locomotion.LungeAccel); lim.TaperSpeed = MathF.Max(lim.TaperSpeed, 10.5f); lim.Grip *= 1.2f; }
         if (p.Dribbling) lim.AccelPeak *= turnCost;
         if (p.IsKeeper)
         {
