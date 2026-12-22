@@ -791,13 +791,42 @@ class Game {
           const b = st.ball;
           const cam = host.world.camera;
           a.capturedFrames++;
+          // #1007 slice 4: capture-side visibility + camera-jump evidence per frame.
+          const ballNdc = new THREE.Vector3(b.x, b.y, b.z).project(cam);
+          const camDir = new THREE.Vector3();
+          cam.getWorldDirection(camDir);
+          const camToBall = Math.hypot(b.x - cam.position.x, b.y - cam.position.y, b.z - cam.position.z);
+          const camTarget = [
+            Number((cam.position.x + camDir.x * camToBall).toFixed(3)),
+            Number((cam.position.y + camDir.y * camToBall).toFixed(3)),
+            Number((cam.position.z + camDir.z * camToBall).toFixed(3)),
+          ];
+          let playersOnField = 0, playersVisible = 0;
+          for (const p of st.players) {
+            if (p.onBench) continue;
+            playersOnField++;
+            const ndc = new THREE.Vector3(p.x, 1 + (p.y ?? 0), p.z).project(cam);
+            if (Number.isFinite(ndc.x) && Math.abs(ndc.z) <= 1 && Math.abs(ndc.x) <= 0.78 && Math.abs(ndc.y) <= 0.78) playersVisible++;
+          }
+          const rig = host.broadcast.diagnostics;
           a.frameLines.push(JSON.stringify({
             frame: a.capturedFrames - 1, tick: a.simTicks, simTime: Number((a.simTicks / 60).toFixed(6)),
             quarter: st.clock.quarter, clock: Number(st.clock.secondsRemaining.toFixed(3)), phase: st.phase,
             goals: [st.scores[0].goals, st.scores[1].goals],
             behinds: [st.scores[0].behinds, st.scores[1].behinds],
             ball: [Number(b.x.toFixed(3)), Number(b.y.toFixed(3)), Number(b.z.toFixed(3))],
+            ballNdc: [Number(ballNdc.x.toFixed(4)), Number(ballNdc.y.toFixed(4)), Number(ballNdc.z.toFixed(4))],
             camPos: [Number(cam.position.x.toFixed(3)), Number(cam.position.y.toFixed(3)), Number(cam.position.z.toFixed(3))],
+            camTarget,
+            fovy: Number(cam.fov.toFixed(3)),
+            playersOnField, playersVisible,
+            camera: {
+              landingVisible: !!rig.landingVisible,
+              contextVisible: rig.contextVisible | 0,
+              contextPlayers: rig.contextPlayers | 0,
+              emergencyCorrections: rig.emergencyCorrections | 0,
+              playerExcluded: !!rig.playerExcluded,
+            },
             view: host.broadcast.view,
           }));
         }

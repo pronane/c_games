@@ -56,9 +56,16 @@ node shared/acceptance/capture_report.mjs --manifest <out.mp4.manifest.json> \
 - Checks: manifest contract, artifact/trace sha256 on disk, frame accounting
   (unique+duplicate == decoded; complete captures decode back exactly),
   cadence and duplicate mass against `capture_scenarios.json` thresholds,
-  per-frame tick cadence with frame/tick/time annotations, pinned-scenario
-  identity (sport/scenarioId/cameraPathId/seed + variant), and same-seed
-  sim-trace determinism against a pinned baseline.
+  per-frame tick cadence with frame/tick/time annotations, camera-jump /
+  ball-visibility / target-loss / player-visibility screening (slice 4,
+  NDC safe-region rule `|x|,|y| <= 0.78` from `captureVisibility.ts`), the
+  landing-context switch defect class (slice 4, BroadcastCamera rig
+  diagnostics per frame — mirrors the `cameraMotion.spec` gates of
+  #491/#672), pinned-scenario identity (sport/scenarioId/cameraPathId/seed
+  + variant), and same-seed sim-trace determinism against a pinned baseline.
+  Required-check sets are declared per pinned scenario in the registry
+  (`checks`), so sport-specific applicability is explicit (e.g.
+  landing-context is Aussie-only).
 - Fail-closed: `pass` requires every required check green **and** an empty
   `missing` list — missing evidence is never a pass. Out-of-scope checks
   (e.g. baseline comparison before slice 5 pins baselines) land in

@@ -974,15 +974,28 @@ static int runMatchRecording(int argc, char **argv, int cliWeather)
         if (frameFp) {
             Vector3 br = W(game.ball.x, game.ball.height, game.ball.z);
             Vector2 sp = GetWorldToScreen(br, cam);
+            /* #1007 slice 4: per-frame on-field player visibility (screen-space count). */
+            int rvOnField = 0, rvVisible = 0, rvTi, rvPi;
+            for (rvTi = 0; rvTi < GAME_MATCH_SIDE_COUNT; ++rvTi) for (rvPi = 0; rvPi < GAME_TEAM_SIZE; ++rvPi) {
+                const GamePlayer *gp = &game.players[rvTi][rvPi];
+                Vector3 pw; Vector2 ps;
+                if (gp->off) continue;
+                rvOnField++;
+                pw = W(gp->x, 1.0f, gp->z);
+                ps = GetWorldToScreen(pw, cam);
+                if (ps.x >= 0.0f && ps.y >= 0.0f && ps.x <= (float)sw && ps.y <= (float)sh) rvVisible++;
+            }
             if (fprintf(frameFp, "{\"frame\":%d,\"tick\":%lld,\"simTime\":%.6f,\"clock\":%.4f,\"half\":%d,\"goals\":[%d,%d],\"points\":[%d,%d],"
                     "\"ballSimXzh\":[%d,%d,%d],\"ballRender\":[%.3f,%.3f,%.3f],\"ballScreen\":[%.2f,%.2f],"
-                    "\"camPos\":[%.3f,%.3f,%.3f],\"camTarget\":[%.3f,%.3f,%.3f],\"fovy\":%.3f}\n",
+                    "\"camPos\":[%.3f,%.3f,%.3f],\"camTarget\":[%.3f,%.3f,%.3f],\"fovy\":%.3f,"
+                    "\"playersOnField\":%d,\"playersVisible\":%d}\n",
                     capturedFrames - 1, simTicks, simTimeSec, clockT, game.half,
                     game.team_goals[0], game.team_goals[1], game.team_points[0], game.team_points[1],
                     (int)(game.ball.x * 100.0f), (int)(game.ball.z * 100.0f), (int)(game.ball.height * 100.0f),
                     br.x, br.y, br.z, sp.x, sp.y,
                     cam.position.x, cam.position.y, cam.position.z,
-                    cam.target.x, cam.target.y, cam.target.z, cam.fovy) < 0)
+                    cam.target.x, cam.target.y, cam.target.z, cam.fovy,
+                    rvOnField, rvVisible) < 0)
                 snprintf(errMsg, sizeof errMsg, "write failed on frame trace %s (disk full?)", s_rec.frameTracePath);
         }
         if (s_rec.wallDelayMs > 0) {

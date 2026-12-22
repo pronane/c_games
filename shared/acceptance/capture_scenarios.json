@@ -1,11 +1,21 @@
 {
   "schemaVersion": 1,
-  "thresholdsVersion": 1,
+  "thresholdsVersion": 2,
   "updatedUtc": "2026-12-22",
-  "rationale": "Pinned rendered-capture scenarios and screening thresholds for #1007 slice 3. Seeds/cameras/durations mirror .github/workflows/match-recording.yml exactly (the named acceptance captures, not the recorder contract-smoke recordings). Thresholds are screening bounds for capture integrity and cadence only; they are versioned here and must never be weakened silently to make a failing build green. Family E visibility thresholds land with slice 4; calibrated baseline hashes land with slice 5.",
+  "rationale": "Pinned rendered-capture scenarios and screening thresholds for #1007 slices 3-4. Seeds/cameras/durations mirror .github/workflows/match-recording.yml exactly (the named acceptance captures, not the recorder contract-smoke recordings). Thresholds are screening bounds for capture integrity, cadence, camera continuity and visibility only; they are versioned here and must never be weakened silently to make a failing build green. The landing-context limits mirror the shipped cameraMotion.spec gates (#491/#672 landing-context switch defect class). Per-sport baseline hashes land with slice 5.",
+  "defaultChecks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility"],
   "defaults": {
     "minUniqueFrameRatio": 0.05,
-    "maxDuplicateSeconds": 4.0
+    "maxDuplicateSeconds": 4.0,
+    "maxCameraSpeedMetresPerSec": 80,
+    "maxTargetSpeedMetresPerSec": 120,
+    "maxFovySpeedDegPerSec": 90,
+    "minBallVisibleRatio": 0.85,
+    "maxTargetDistanceMetres": 30,
+    "maxTargetLossSeconds": 2.0,
+    "minPlayerVisibleRatio": 0.85,
+    "maxLandingHiddenFrames": 0,
+    "maxContextHiddenFrames": 0
   },
   "scenarios": [
     {
@@ -14,6 +24,7 @@
       "scenarioId": "ai-vs-ai-live-match",
       "cameraPathId": "legacy",
       "seed": 424242,
+      "checks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility"],
       "variants": [
         { "durationSeconds": 3, "fps": 10, "width": 960, "height": 540, "context": "pull_request smoke (match-recording.yml)" },
         { "durationSeconds": 60, "fps": 15, "width": 960, "height": 540, "context": "workflow_dispatch / weekly schedule" }
@@ -25,6 +36,7 @@
       "scenarioId": "ai-vs-ai-live-match",
       "cameraPathId": "legacy",
       "seed": 424242,
+      "checks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility"],
       "variants": [
         { "durationSeconds": 3, "fps": 10, "width": 960, "height": 540, "context": "pull_request smoke (match-recording.yml)" },
         { "durationSeconds": 60, "fps": 15, "width": 960, "height": 540, "context": "workflow_dispatch / weekly schedule" }
@@ -36,6 +48,7 @@
       "scenarioId": "ai-vs-ai-live-match",
       "cameraPathId": "broadcast",
       "seed": 20261030,
+      "checks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility", "landing-context"],
       "variants": [
         { "durationSeconds": 3, "fps": 10, "context": "pull_request smoke runA (test_match_recording_aussie.mjs)" },
         { "durationSeconds": 60, "fps": 15, "width": 640, "height": 360, "context": "workflow_dispatch / weekly schedule (lod performance, post off)" }
