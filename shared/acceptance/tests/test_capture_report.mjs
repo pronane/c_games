@@ -60,7 +60,7 @@ function fixture(name, { frames = 'good', artifacts = 'good', baseline = null, r
     repoSha: 'abcdef1234567890',
     sport: aussie ? 'aussie-rules-3d' : 'gaelic-football-3d',
     scenarioId: 'ai-vs-ai-live-match',
-    cameraPathId: aussie ? 'broadcast' : 'legacy',
+    cameraPathId: aussie ? 'broadcast-camera-view:broadcast' : 'fixed-broadcast-side',
     seed: aussie ? 20261030 : seed,
     mode: 'software',
     renderer: aussie ? 'swiftshader' : 'rlsw',

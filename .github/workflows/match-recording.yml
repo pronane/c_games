@@ -8,6 +8,10 @@ name: Match recording (#1030)
 # - Artifacts (including partial MP4s and manifests on failure) upload with `if: always()`.
 # - `complete` manifests are additionally checked with `shared/acceptance/validate_capture_manifest.mjs --complete`.
 # - Tooling never sets `humanReviewApproved: true` (human visual review stays pending — #708/#1030 boundary).
+# - Pinned matrix (#1030 Stage 1): shared/acceptance/capture_scenarios.json pins scenario/camera/seed/variants;
+#   full 60s report steps pass --baseline pinned_baselines/<sport>-60s.json and fail the job unless the
+#   pinned-scenario and sim-trace-determinism verdicts pass. Visibility/jump screens stay evidence-mode
+#   in the report artifacts until their Stage-5 recalibration (docs/ISSUE_CHECKLIST.md section 5).
 
 on:
   pull_request:
@@ -125,15 +129,20 @@ jobs:
               --record-height "$H" \
               --record-max-wall-seconds "$MAX_WALL" \
               --seed 424242 \
-              --record-camera legacy \
+              --record-camera broadcast \
               --record-contact-sheet \
               --record-frames "$OUT_DIR/stills" \
               --ffmpeg ffmpeg
           )
           node shared/acceptance/validate_capture_manifest.mjs --complete "$MP4.manifest.json"
-          node shared/acceptance/capture_report.mjs --manifest "$MP4.manifest.json" \
-            --registry shared/acceptance/capture_scenarios.json \
-            --out "$OUT_DIR/${GAME}.capture-report.json"
+          REPORT_ARGS=(--manifest "$MP4.manifest.json" --registry shared/acceptance/capture_scenarios.json --out "$OUT_DIR/${GAME}.capture-report.json")
+          if [ "$SECS" = "60" ]; then
+            REPORT_ARGS+=(--baseline "shared/acceptance/pinned_baselines/${GAME}-60s.json")
+          fi
+          node shared/acceptance/capture_report.mjs "${REPORT_ARGS[@]}"
+          if [ "$SECS" = "60" ]; then
+          python3 -c "import json,sys; r=json.load(open('$OUT_DIR/${GAME}.capture-report.json')); v={c['id']:c['verdict'] for c in r['checks']}; bad=[k for k in ('pinned-scenario','sim-trace-determinism') if v.get(k)!='pass']; print('STAGE-1 GATE FAIL:', bad) if bad else print('stage-1 gate: pinned-scenario + sim-trace-determinism pass'); sys.exit(1 if bad else 0)"
+          fi
 
       - name: Upload MP4, manifest, traces, contact sheet and stills (kept even on partial failure)
         if: always()
@@ -209,7 +218,7 @@ jobs:
                 --record-match "$MP4" \
                 --record-seconds "$DISP_SECS" \
                 --record-fps "$DISP_FPS" \
-                --record-width 640 --record-height 360 \
+                --record-width 960 --record-height 540 \
                 --record-max-wall-seconds 5400 \
                 --seed 20261030 \
                 --record-camera broadcast \
@@ -219,9 +228,14 @@ jobs:
                 --record-contact-sheet \
                 --record-frames "$OUT_DIR/full/stills"
             node ../shared/acceptance/validate_capture_manifest.mjs --complete "$MP4.manifest.json"
-            node ../shared/acceptance/capture_report.mjs --manifest "$MP4.manifest.json" \
-              --registry ../shared/acceptance/capture_scenarios.json \
-              --out "$OUT_DIR/full/aussie.capture-report.json"
+            REPORT_ARGS=(--manifest "$MP4.manifest.json" --registry ../shared/acceptance/capture_scenarios.json --out "$OUT_DIR/full/aussie.capture-report.json")
+            if [ "$DISP_SECS" = "60" ]; then
+              REPORT_ARGS+=(--baseline ../shared/acceptance/pinned_baselines/aussie-60s.json)
+            fi
+            node ../shared/acceptance/capture_report.mjs "${REPORT_ARGS[@]}"
+            if [ "$DISP_SECS" = "60" ]; then
+            python3 -c "import json,sys; r=json.load(open('$OUT_DIR/full/aussie.capture-report.json')); v={c['id']:c['verdict'] for c in r['checks']}; bad=[k for k in ('pinned-scenario','sim-trace-determinism') if v.get(k)!='pass']; print('STAGE-1 GATE FAIL:', bad) if bad else print('stage-1 gate: pinned-scenario + sim-trace-determinism pass'); sys.exit(1 if bad else 0)"
+            fi
           fi
 
       - name: Upload MP4s, manifests, traces, contact sheets and stills (kept even on partial failure)
