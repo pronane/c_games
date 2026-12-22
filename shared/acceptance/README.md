@@ -8,7 +8,7 @@ are the shared layer; each sport's evidence producers validate against them.
 
 | schema | covers | produced by today |
 |---|---|---|
-| `telemetry.schema.json` | line-delimited telemetry records: `stateDigest` (authoritative MatchCore state digests), `teamShape` (family B tactical observations), `motionContact` (family C/D motion, pose and contact observations joined to the authoritative event stream) | Aussie scenario runner emits `stateDigest` (`<fixture>.telemetry.jsonl`); `teamShape`/`motionContact` are the contract for the tactical/motion gates |
+| `telemetry.schema.json` | line-delimited telemetry records: `stateDigest` (authoritative MatchCore state digests), `teamShape` (family B tactical observations), `motionContact` (family C/D motion, pose and contact observations joined to the authoritative event stream) | Aussie scenario runner emits all three families (`<fixture>.telemetry.jsonl`; slice 2: `teamShape`/`motionContact` via `tools/acceptance_telemetry.ts`, render-side fields listed in `missing`) |
 | `result.schema.json` | `FixtureSummary` and `ScenarioSuiteSummary` (the scenario-suite artifacts) and `AcceptanceReport` (per-family verdicts A–F, explicit `skippedChecks`, suites bundle, baseline comparison, human-review record) | scenario runner emits the two summary shapes; `AcceptanceReport` is the per-sport acceptance-run envelope |
 | `capture.schema.json` | rendered capture metadata (family E): scenario/camera-path ids, artifacts with sha256, visibility metrics, renderer mode (software vs GPU), explicit `missing` accounting | graphics shots / gameplay recording jobs (arena-fc-quality) map onto this shape |
 
