@@ -1,0 +1,15 @@
+{
+  "sport": "aussie-rules-3d",
+  "scenarioId": "ai-vs-ai-live-match",
+  "seed": 20261030,
+  "cameraPathId": "broadcast-camera-view:broadcast",
+  "simTraceSha256": "debb6769ed1f698c633a503e5fb67fc85d038a462bd0434204e55a65a8fe7266",
+  "eventTraceSha256": "941148432fe020cdf63d0e41576c4c8586460865e37ca21e03d7a2896e82f54d",
+  "durationSeconds": 60,
+  "provenance": {
+    "repoSha": "2e3c9dd14cdbbc22c9ff6560f16f5736c0115d4f",
+    "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256); sim hash cross-checked identical to the #1030 checklist CI value debb6769...",
+    "recordedUtc": "2026-12-22",
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes."
+  }
+}
