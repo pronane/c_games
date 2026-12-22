@@ -3902,7 +3902,7 @@ public sealed partial class MatchEngine
         float fatigue = Mx.Lerp(.72f, 1f, p.Stamina);
         // Phase 2.9 preset: Authentic is slightly slower, Competitive faster.
         float presetPace = Options.Preset == MatchPreset.Authentic ? .94f : 1.03f;
-        bool fc25Pace = Options.Pace == PaceProfile.Fc25;
+        bool fc25Pace = Options.Pace == PaceProfile.Fc25 && !p.IsKeeper;   // stage 3 measured outfield running only
         float speed = p.MaxSpeed * fatigue * presetPace * (sprint ? (fc25Pace ? Locomotion.Fc25SprintBoost : 1.42f) : 1f)
                       * (p.Pressing ? (fc25Pace ? Locomotion.Fc25PressBoost : 1.12f) : 1f);
         if (p.Action == "tackle") speed *= 1.35f;
@@ -3939,7 +3939,7 @@ public sealed partial class MatchEngine
         }
         // #348: tapering acceleration, harder braking, limited grip across - a sharp turn at pace is a
         // plant and go (Locomotion).  The dribble turn cost above still takes pace off the carrier.
-        var lim = Locomotion.For(Options.Pace, human, sprint, p.Pressing, p.Dribbling, p.Spec.Archetype);
+        var lim = Locomotion.For(Options.Pace, human, sprint, p.Pressing, p.Dribbling, p.Spec.Archetype, p.IsKeeper);
         // a tackle is a lunge, all-out from the first step whatever the running build-up (stage 3: FC 25 running
         // acceleration came down from 13 to 5.4 m/s^2 to match the footage; the lunge keeps its old bite)
         if (p.Action == "tackle") { lim.AccelPeak = MathF.Max(lim.AccelPeak * 1.3f, Locomotion.LungeAccel); lim.TaperSpeed = MathF.Max(lim.TaperSpeed, 10.5f); lim.Grip *= 1.2f; }
