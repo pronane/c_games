@@ -470,6 +470,46 @@ static void test_sim_invariance(void)
     }
 }
 
+
+/* #695 lower-third score card: goal/point detection, subtitle, expiry. */
+static void test_score_card(void)
+{
+    TcsCard c;
+    int pg[2] = { 0, 0 }, pp[2] = { 0, 0 };
+    int cg[2] = { 1, 0 }, cp[2] = { 0, 2 };
+    tcs_card_init(&c);
+    assert(!tcs_card_active(&c));
+    /* goal for team 0 wins over team 1's points in the same snapshot pair */
+    assert(tcs_card_on_scores(&c, pg, pp, cg, cp, "North Coast", "River County") == 1);
+    assert(tcs_card_active(&c));
+    assert(c.team == 0);
+    assert(strcmp(c.title, "GOAL") == 0);
+    assert(strstr(c.sub, "North Coast 1-00 (3)") != NULL);
+    /* expiry */
+    tcs_card_step(&c, 5.0f);
+    assert(!tcs_card_active(&c));
+    /* unchanged scores trigger nothing */
+    assert(tcs_card_on_scores(&c, cg, cp, cg, cp, "North Coast", "River County") == 0);
+    assert(!tcs_card_active(&c));
+    /* point for team 1 */
+    {
+        int cg2[2] = { 1, 0 }, cp2[2] = { 0, 3 };
+        assert(tcs_card_on_scores(&c, cg, cp, cg2, cp2, "North Coast", "River County") == 1);
+        assert(c.team == 1);
+        assert(strcmp(c.title, "POINT") == 0);
+        assert(strstr(c.sub, "River County 0-03 (3)") != NULL);
+    }
+    /* a fresh goal replaces a live point card and refreshes the ttl */
+    {
+        int pg2[2] = { 1, 0 }, pp2[2] = { 0, 3 };
+        int cg3[2] = { 1, 1 }, cp3[2] = { 0, 3 };
+        float before = c.ttl;
+        assert(tcs_card_on_scores(&c, pg2, pp2, cg3, cp3, "North Coast", "River County") == 1);
+        assert(strcmp(c.title, "GOAL") == 0);
+        assert(c.ttl >= before);
+    }
+}
+
 int main(void)
 {
     test_map_transform();
@@ -478,6 +518,7 @@ int main(void)
     test_context_labels();
     test_camera_sequences();
     test_sim_invariance();
+    test_score_card();
     printf("tactical_map_camera_tests: all passed\n");
     return 0;
 }

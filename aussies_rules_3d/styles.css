@@ -772,13 +772,15 @@ select {
 #hud.spectator #timeon,
 #hud.spectator #interchange,
 #hud.spectator #simDebug,
+/* #695 spectator: score lower-third card (#lowerThird) shows via
+   setBroadcastOverlay; replay banner + quarter summary remain
+   hidden in spectator mode (human-director features). */
 #hud.spectator #playerTag,
 #hud.spectator #hint,
 #hud.spectator #offscreen,
 #hud.spectator #charge,
 #hud.spectator #callout,
 #hud.spectator #subcallout,
-#hud.spectator #lowerThird,
 #hud.spectator #replayBanner,
 #hud.spectator #quarterSummary {
   display: none !important;

@@ -16,6 +16,7 @@
 #include "tactical_map.h"
 #include <math.h>
 #include <string.h>
+#include <stdio.h>
 
 typedef enum TcsContext {
     TCS_TACTICAL_WIDE = 0,
@@ -431,6 +432,70 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     nfv = s->softFovy > fHard ? s->softFovy : fHard;
     if (nfv > 85.0f) nfv = 85.0f;
     s->fovy = nfv;
+}
+
+
+/* ---- #695 broadcast lower-third score card (pure, driven by score data) ----
+ * Detects goal/point changes between snapshots and raises a timed card the
+ * spectator HUD draws in place of the one context line. Presentation only:
+ * reads score fields, never writes sim state. */
+#define TCS_CARD_TTL 4.5f
+
+typedef struct {
+    float ttl;
+    int team; /* 0 = home/first team, 1 = away/second team, -1 = none */
+    char title[20];
+    char sub[72];
+} TcsCard;
+
+static inline void tcs_card_init(TcsCard *c)
+{
+    c->ttl = 0.0f;
+    c->team = -1;
+    c->title[0] = '\0';
+    c->sub[0] = '\0';
+}
+
+static inline int tcs_card_active(const TcsCard *c)
+{
+    return c->ttl > 0.0f;
+}
+
+static inline void tcs_card_step(TcsCard *c, float dt)
+{
+    if (c->ttl > 0.0f) {
+        c->ttl -= dt;
+        if (c->ttl < 0.0f) c->ttl = 0.0f;
+    }
+}
+
+/* Compare previous/current scores; raise (or replace) the card on the first
+ * goal found, else the first point. Returns 1 when a card was triggered. */
+static inline int tcs_card_on_scores(TcsCard *c, const int prevG[2], const int prevP[2],
+                                     const int curG[2], const int curP[2],
+                                     const char *name0, const char *name1)
+{
+    int kind, team;
+    for (kind = 0; kind < 2; kind++) {
+        for (team = 0; team < 2; team++) {
+            const char *nm = (team == 0) ? name0 : name1;
+            if (kind == 0 && curG[team] > prevG[team]) {
+                c->team = team;
+                c->ttl = TCS_CARD_TTL;
+                snprintf(c->title, sizeof c->title, "GOAL");
+                snprintf(c->sub, sizeof c->sub, "%s %d-%02d (%d)", nm, curG[team], curP[team], curG[team] * 3 + curP[team]);
+                return 1;
+            }
+            if (kind == 1 && curP[team] > prevP[team]) {
+                c->team = team;
+                c->ttl = TCS_CARD_TTL;
+                snprintf(c->title, sizeof c->title, "POINT");
+                snprintf(c->sub, sizeof c->sub, "%s %d-%02d (%d)", nm, curG[team], curP[team], curG[team] * 3 + curP[team]);
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 #endif /* HUR_TACTICAL_CAMERA_H */

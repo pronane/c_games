@@ -35,7 +35,10 @@ import type { PlayerState } from './rules/types';
 import { RulesEngine } from './rules/engine';
 import { AFL_SETTINGS, FIELD, MatchEvent, MatchSettings, scoreString } from './rules/types';
 import { BroadcastCamera } from './render/camera';
-import { createSpectatorLineState, stepSpectatorLine, type SpectatorLineState } from './render/spectatorContext';
+import {
+  createSpectatorCardState, createSpectatorLineState, spectatorPhaseLabel, stepSpectatorCard, stepSpectatorLine,
+  type SpectatorCardState, type SpectatorCardView, type SpectatorLineState,
+} from './render/spectatorContext';
 import { nextSpectatorPref, spectatorAnchor, type SpectatorPref } from './render/spectatorCamera';
 import { ReplayBuffer, ReplayDirector } from './render/replayBuffer';
 import { BroadcastDirector } from './render/broadcastDirector';
@@ -245,6 +248,8 @@ class Game {
   private demoTime = 0;
   private spectatorLine: SpectatorLineState | null = null;
   private spectatorLineText = '';
+  private spectatorCard: SpectatorCardState | null = null;
+  private spectatorCardView: SpectatorCardView | null = null;
   private spectatorPref: SpectatorPref = 'auto';
   private spectatorHudOn = false;
   private spectatorMenuAttract = AB_PARAMS?.get('attract') === '1';
@@ -637,10 +642,12 @@ class Game {
       mode: 'software' | 'gpu';
       lineState: SpectatorLineState;
       lineText: string;
+      cardState: SpectatorCardState;
+      card: SpectatorCardView | null;
     }
     let active: ActiveRec | null = null;
 
-    const syncPresentation = (sim: MatchSim, frameDt: number, views: Map<number, PlayerView>, line = ''): void => {
+    const syncPresentation = (sim: MatchSim, frameDt: number, views: Map<number, PlayerView>, line = '', card: SpectatorCardView | null = null): void => {
       const viewCam = active ? active.cfg.cameraView : host.broadcast.view;
       host.broadcast.setMode('broadcast');
       const st = sim.state;
@@ -667,9 +674,9 @@ class Game {
       // Spectator scorebug + clean oval map + one deduped context line (#1032).
       // Manual bridge views (wing/behind/aerial/tactical) share the clean HUD
       // with their own camera so their pixels genuinely differ from broadcast.
-      host.hud.updateSpectator(frameDt, st, host.teamsForDemo().home.name, host.teamsForDemo().away.name, line);
+      host.hud.updateSpectator(frameDt, st, host.teamsForDemo().home.name, host.teamsForDemo().away.name, card ? spectatorPhaseLabel(st) : line);
       host.hud.drawRadar(st, -1, true);
-      host.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: null, quarterSummary: null });
+      host.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: card, quarterSummary: null });
       host.updateSpectatorCutaway(sim);
       host.ballReadability.update(host.ballMesh, host.world.camera, host.world.renderer.domElement.clientHeight, true);
     };
@@ -728,6 +735,7 @@ class Game {
           clockRunSec: 0, firstLiveTick: -1, onFieldTicksSum: 0,
           rendererStr, mode,
           lineState: createSpectatorLineState(teams.home.name, teams.away.name), lineText: '',
+          cardState: createSpectatorCardState(teams.home.name, teams.away.name), card: null,
         };
         syncPresentation(sim, SPORTS_FIXED_DT, views);
         if (host.world.post) host.world.post.render(); else host.world.renderer.render(host.world.scene, host.world.camera);
@@ -774,9 +782,10 @@ class Game {
               a.eventHash.update(eline + '\n');
             }
             a.lineText = stepSpectatorLine(a.lineState, a.sim.state, events, SPORTS_FIXED_DT);
+            a.card = stepSpectatorCard(a.cardState, a.sim.state, events, SPORTS_FIXED_DT);
           }
           const frameDt = nTicks * SPORTS_FIXED_DT;
-          syncPresentation(a.sim, frameDt, host.demoViews, a.lineText);
+          syncPresentation(a.sim, frameDt, host.demoViews, a.lineText, a.card);
           if (host.world.post) host.world.post.render(); else host.world.renderer.render(host.world.scene, host.world.camera);
           const st = a.sim.state;
           const b = st.ball;
@@ -845,6 +854,8 @@ class Game {
     this.menuCamT = 0;
     this.spectatorLine = null;
     this.spectatorLineText = '';
+    this.spectatorCard = null;
+    this.spectatorCardView = null;
     this.spectatorHudOn = false;
     this.demoViews = createPlayerViews(
       this.playerGltf!, sim.state,
@@ -914,6 +925,8 @@ class Game {
       const teams = this.teamsForDemo();
       this.spectatorLine = createSpectatorLineState(teams.home.name, teams.away.name);
       this.spectatorLineText = '';
+      this.spectatorCard = createSpectatorCardState(teams.home.name, teams.away.name);
+      this.spectatorCardView = null;
     }
     if (!this.spectatorHudOn) {
       this.hud.show();
@@ -927,9 +940,11 @@ class Game {
       for (let i = 0; i < budget.steps; i++) {
         const events = sim.update(SPORTS_FIXED_DT, empty);
         this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, events, SPORTS_FIXED_DT);
+        if (this.spectatorCard) this.spectatorCardView = stepSpectatorCard(this.spectatorCard, sim.state, events, SPORTS_FIXED_DT);
       }
     } else {
       this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, [], dt);
+      if (this.spectatorCard) this.spectatorCardView = stepSpectatorCard(this.spectatorCard, sim.state, [], dt);
     }
     this.demoTime += dt;
     if (sim.state.phase === 'matchEnd') {
@@ -952,9 +967,10 @@ class Game {
       this.scoreboardTimer = 2;
     }
     const teams = this.teamsForDemo();
-    this.hud.updateSpectator(dt, st, teams.home.name, teams.away.name, this.spectatorLineText);
+    const shownLine = this.spectatorCardView ? spectatorPhaseLabel(st) : this.spectatorLineText;
+    this.hud.updateSpectator(dt, st, teams.home.name, teams.away.name, shownLine);
     this.hud.drawRadar(st, -1, true);
-    this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: null, quarterSummary: null });
+    this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: this.spectatorCardView, quarterSummary: null });
     this.updateSpectatorCutaway(sim);
   }
 

@@ -29,7 +29,7 @@ Legend:
 
 ### Other open programme / parent items
 - [ ] [#1007](https://github.com/pronane/c_games/issues/1007) Automated gameplay realism acceptance: telemetry, motion, team shape, video and device gates (epic) — open; measurement-only progress landed via PR #1022.
-- [ ] [#695](https://github.com/pronane/c_games/issues/695) Broadcast presentation layer: director cuts, instant replay, lower-thirds, set-piece and score presentation — open shared presentation parent for #1031/#1032/#1033.
+- [ ] [#695](https://github.com/pronane/c_games/issues/695) Broadcast presentation layer: director cuts, instant replay, lower-thirds, set-piece and score presentation — open shared presentation parent; **slice 1 (spectator score lower-thirds) landed — see §4**; replay/ceremony/acceptance remain.
 - [ ] [#491](https://github.com/pronane/c_games/issues/491) / [#672](https://github.com/pronane/c_games/issues/672) Aussie ball-and-contest camera composition / stadium obstruction regression — locked camera gates; never relax thresholds.
 - [ ] [#783](https://github.com/pronane/c_games/issues/783) Roadmap & priority order: Shared AME + Sprite Forge → Gaelic, Hurling & Aussie Rules parity — open roadmap epic for sequencing.
 
@@ -118,3 +118,53 @@ Frame analysis (from per-frame `.frames.jsonl` traces; C uses recorded `ballScre
 - Software renderers only (`rlsw` / SwiftShader): wall times are evidence of determinism, not device performance.
 - AFL lens fit can transiently open to 105° in the rarest turnover geometry (documented in `spectatorCamera.ts`); the 20 s real-track test proves ball/anchor/contest stay inside NDC `0.8` at both step sizes.
 - **Human review remains pending** (`humanReviewApproved: false` in every manifest). Do not tick the three issues from tooling.
+
+---
+
+## 4. #695 slice 1 — spectator broadcast lower-thirds (this branch)
+
+Design/implementation note: `docs/broadcast_presentation_layer.md`.
+
+Scoping finding: human play already implements most of #695 — the Aussie
+`broadcastDirector` lower-thirds/quarter summaries from shared `MatchEvent`s,
+the `replayDirector` instant-replay ring buffer (slow-mo, named cuts, skip),
+and the C human director. The gap was the **spectator** (AI-vs-AI demo)
+presentation from #1031–#1033, which nulled the broadcast overlay every frame.
+
+This slice wires spectator score events into the same presentation data:
+- Aussie: pure `stepSpectatorCard` (`render/spectatorContext.ts`) maps
+  goal/behind events to `setBroadcastOverlay` lower-third views (GOAL/BEHIND
+  badge, team title, `scoreString` subtitle, scorebar accent colours,
+  4.0 s/3.0 s TTL, replace-on-new-score). Both spectator paths feed it per
+  tick next to the context line (live demo `stepSpectator`; recording bridge
+  `syncPresentation`). `#hud.spectator` CSS no longer hides `#lowerThird`
+  (replay banner + quarter summary stay hidden). Card-active suppresses the
+  context line except phase labels — no duplicated "Goal — X" text.
+- Gaelic/Hurling: pure `tcs_card_on_scores` in `tactical_camera.h`
+  (goal-priority detection, `Name G-P (total)` subtitle, 4.5 s TTL) driven by
+  `updateSpectatorCamera`; `drawSpectatorHUD` draws the card with the scoring
+  team's county-colour bar in place of the context line.
+- Tests: `test_score_card` in both C tactical suites; 3 new tests in
+  `spectatorCameraMap.spec.ts`. Locked specs (`presentationIsolation`,
+  `matchRecording`, `broadcastPresentation`) pass untouched; `tsc --noEmit`
+  clean; both C `main.c` files pass `gcc -fsyntax-only` against raylib 6.2.
+
+Deferred honestly: spectator instant replay (needs snapshot-render design;
+human `replayDirector` unaffected), `quarterSummary` in spectator (small
+follow-up), ceremony sequences beyond phase labels, player-ID lower-thirds in
+spectator. Director hard cuts deliberately remain human-mode only — smooth
+event-driven spectator framing is the #1031–#1033 fix. #695 remains **open**
+(human acceptance criterion outstanding).
+
+### Regression + CI sweep on `main` @ `5d92abd5` (before this slice)
+- Gaelic `make test`: exit 0. Hurling `make test`: exit 0. Aussie full vitest:
+  **607 passed / 3 skipped** (93 files passed, 2 skipped).
+- `match-recording` workflow manually dispatched on `main`
+  (`capture_seconds=60`, run `51159956022`): **Hurling 60 s ✔**; **Gaelic ✘**
+  failed in the "Install build and encoding dependencies" step — first setup
+  step, before any build (step-level evidence; log download unavailable);
+  Aussie job cancelled after the failure. Re-dispatched as run `51161404118`
+  (in progress at commit time) — if Gaelic fails at the same step again it is
+  systematic runner provisioning, not a flake, and needs a workflow fix.
+- #1007 slice 3 (annotated capture regression reports) already landed on
+  `main` via PR #1042 during this work.

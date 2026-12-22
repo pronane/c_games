@@ -3102,9 +3102,26 @@ static Vector3 ballDrawnPos(void)
 /* ---- #1033 spectator context camera (AI-vs-AI demo only) ------------------- */
 static TcsCamState specCam;
 static int specCamPref = TCS_PREF_AUTO;   /* auto/broadcast/tactical/close action (C key) */
+static TcsCard specCard;                    /* #695 lower-third score card */
+static int specPrevGoals[2], specPrevPoints[2];
+static int specCardReady;
 
 static void updateSpectatorCamera(float dt)
 {
+    /* #695: raise/step the lower-third score card from sim score data. */
+    if (!specCardReady) {
+        tcs_card_init(&specCard);
+        specPrevGoals[0] = game.team_goals[0]; specPrevGoals[1] = game.team_goals[1];
+        specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
+        specCardReady = 1;
+    } else {
+        tcs_card_on_scores(&specCard, specPrevGoals, specPrevPoints,
+                           game.team_goals, game.team_points,
+                           game_team_name(game.home_team), game_team_name(game.away_team));
+        specPrevGoals[0] = game.team_goals[0]; specPrevGoals[1] = game.team_goals[1];
+        specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
+    }
+    tcs_card_step(&specCard, dt);
     if (!specCam.inited) {
         /* One-shot seed on entry (before anything of this mode is drawn): clamp the
            current pose into the safe spectator box so the damped integrator starts
@@ -3662,15 +3679,27 @@ static void drawSpectatorHUD(int sw, int sh)
     {
         int isFull = fullTime || (pb_active(&periodSeq) && periodSeq.kind == PB_FULL_TIME);
         int isHalf = !isFull && ((pb_active(&periodSeq) && periodSeq.kind != PB_FULL_TIME) || halfTimeBanner > 0.0f);
-        const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
-        if (label && label[0]) {
-            char plabel[64];
-            int maxW = sw - 178, w;
-            snprintf(plabel, sizeof plabel, "%s", label);
-            while (plabel[0] && MeasureText(plabel, 14) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
-            w = MeasureText(plabel, 14);
-            DrawRectangleRounded((Rectangle){ 10, sh - 26, w + 20, 20 }, 0.5f, 8, (Color){ 10, 14, 24, 200 });
-            DrawText(plabel, 20, sh - 23, 14, RAYWHITE);
+        if (tcs_card_active(&specCard)) {
+            /* #695 lower-third score card supersedes the context line. */
+            Color bar = (specCard.team == 0) ? COUNTY_COLORS[game.home_team].primary
+                                             : COUNTY_COLORS[game.away_team].primary;
+            int cw = MeasureText(specCard.sub, 13) + 56;
+            if (cw > sw - 178) cw = sw - 178;
+            DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
+            DrawRectangleRounded((Rectangle){ 10, sh - 66, 6, 44 }, 0.35f, 8, bar);
+            DrawText(specCard.title, 26, sh - 60, 17, RAYWHITE);
+            DrawText(specCard.sub, 26, sh - 38, 13, (Color){ 210, 220, 235, 255 });
+        } else {
+            const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
+            if (label && label[0]) {
+                char plabel[64];
+                int maxW = sw - 178, w;
+                snprintf(plabel, sizeof plabel, "%s", label);
+                while (plabel[0] && MeasureText(plabel, 14) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
+                w = MeasureText(plabel, 14);
+                DrawRectangleRounded((Rectangle){ 10, sh - 26, w + 20, 20 }, 0.5f, 8, (Color){ 10, 14, 24, 200 });
+                DrawText(plabel, 20, sh - 23, 14, RAYWHITE);
+            }
         }
     }
 }
