@@ -517,3 +517,21 @@ so kicks release on the true contact frame.
 
 Performance budgets (`shared/arena_motion/budget_targets.json`), quality tiers (`shared/gaa/gaa_render_tier.h`), real-device GPU rules, and the PR CI evidence contract are documented in `docs/architecture/CI_EVIDENCE_CONTRACT.md`.
 
+## Deterministic AI-vs-AI match recording (#1030)
+
+A committed `--record-match` path is included in `src/main.c` and runs on the software `PLATFORM_MEMORY` (`rlsw`) raylib build so recordings reproduce on a headless checkout (no X11/GPU needed). Same seed and simulation config reproduce byte-identical `simTraceSha256` and `eventTraceSha256` across capture fps, wall-clock delays and camera policy; each manifest reports simulated seconds separately from actual encoded FPS and unique decoded-frame cadence, never sets `humanReviewApproved: true`, and fails explicitly (`complete:false`, non-empty `missing[]`, exit 1) on failure or safety ceilings.
+
+Build and run from a clean checkout (from repo root, then game directory):
+
+```bash
+python3 tools/build_match_recorder_c.py --work-dir /tmp/cg_match_recorder --ffmpeg ffmpeg
+cd Gaelic_Football_3d
+FFMPEG=ffmpeg /tmp/cg_match_recorder/bin/gaelic_football_rlsw \
+  --record-match /tmp/gf_match.mp4 \
+  --record-seconds 60 --record-fps 15 \
+  --record-width 1280 --record-height 720 \
+  --seed 20261030 --record-camera legacy \
+  --record-contact-sheet --record-frames /tmp/gf_stills
+```
+
+Full flags, defaults, duration/tick semantics, exit codes and contract tests are documented in [`docs/MATCH_RECORDING.md`](../docs/MATCH_RECORDING.md).

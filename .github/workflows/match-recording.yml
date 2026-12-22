@@ -1,0 +1,218 @@
+name: Match recording (#1030)
+
+# #1030 recording policy:
+# - Short PR smoke is strictly OPT-IN: apply the label `match-recording` to a PR that
+#   touches recorder/game files (or push to an already-labelled PR). Ordinary PRs never wait.
+# - Full 60-second captures run ONLY via manual `workflow_dispatch` (default `capture_seconds: 60`)
+#   or the weekly `schedule` — NEVER automatically on `pull_request`.
+# - Artifacts (including partial MP4s and manifests on failure) upload with `if: always()`.
+# - `complete` manifests are additionally checked with `shared/acceptance/validate_capture_manifest.mjs --complete`.
+# - Tooling never sets `humanReviewApproved: true` (human visual review stays pending — #708/#1030 boundary).
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'shared/sports_core/**'
+      - 'shared/gaa/**'
+      - 'Gaelic_Football_3d/src/**'
+      - 'Gaelic_Football_3d/Makefile'
+      - 'Hurling_3d/src/**'
+      - 'Hurling_3d/Makefile'
+      - 'aussies_rules_3d/src/**'
+      - 'aussies_rules_3d/public/assets/**'
+      - 'aussies_rules_3d/tools/record_match.mjs'
+      - 'aussies_rules_3d/tools/test_match_recording_aussie.mjs'
+      - 'tools/build_match_recorder_c.py'
+      - 'tools/rlsw_soft_compat.c'
+      - 'tools/test_match_recording_c.py'
+      - 'shared/acceptance/validate_capture_manifest.mjs'
+      - 'docs/MATCH_RECORDING.md'
+      - '.github/workflows/match-recording.yml'
+  workflow_dispatch:
+    inputs:
+      capture_seconds:
+        description: 'Simulated match seconds per sport (default 60 = full minute; use 3 for a manual smoke run)'
+        required: false
+        default: '60'
+        type: string
+      capture_fps:
+        description: 'Requested capture fps — must divide 60 (e.g. 15, 10, 5)'
+        required: false
+        default: '15'
+        type: string
+  schedule:
+    # Weekly Sunday 04:00 UTC — full 60-second recordings for all three sports.
+    - cron: '0 4 * * 0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: match-recording-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  c-sports:
+    name: ${{ matrix.sport-label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'match-recording')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - game: gaelic
+            sport-label: Gaelic Football 3D
+            dir: Gaelic_Football_3d
+            bin: gaelic_football_rlsw
+          - game: hurling
+            sport-label: Hurling 3D
+            dir: Hurling_3d
+            bin: hurling_3d_rlsw
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build and encoding dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ffmpeg git python3
+
+      - name: Build software (PLATFORM_MEMORY / rlsw) recorder
+        run: |
+          python3 tools/build_match_recorder_c.py \
+            --game "${{ matrix.game }}" \
+            --work-dir "${RUNNER_TEMP}/mrec" \
+            --ffmpeg ffmpeg
+
+      - name: Contract smoke tests + short/full requested recording
+        env:
+          GAME: ${{ matrix.game }}
+          GAME_DIR: ${{ matrix.dir }}
+          BIN_PATH: ${{ runner.temp }}/mrec/bin/${{ matrix.bin }}
+          OUT_DIR: ${{ runner.temp }}/mrec_artifacts/${{ matrix.game }}
+          EVENT: ${{ github.event_name }}
+          DISP_SECS: ${{ inputs.capture_seconds || '60' }}
+          DISP_FPS: ${{ inputs.capture_fps || '15' }}
+        run: |
+          set -e
+          if [ "$EVENT" = "pull_request" ]; then
+            args=(--sport "$GAME" --ffmpeg ffmpeg)
+            if [ "$GAME" = "gaelic" ]; then args+=(--gaelic-bin "$BIN_PATH"); else args+=(--hurling-bin "$BIN_PATH"); fi
+            python3 tools/test_match_recording_c.py "${args[@]}"
+            SECS=3; FPS=10; W=960; H=540; MAX_WALL=1800
+          else
+            SECS="$DISP_SECS"; FPS="$DISP_FPS"; W=960; H=540; MAX_WALL=5400
+          fi
+
+          mkdir -p "$OUT_DIR"
+          MP4="$OUT_DIR/${GAME}_${SECS}s_${FPS}fps.mp4"
+          (
+            cd "$GAME_DIR"
+            "$BIN_PATH" \
+              --record-match "$MP4" \
+              --record-seconds "$SECS" \
+              --record-fps "$FPS" \
+              --record-width "$W" \
+              --record-height "$H" \
+              --record-max-wall-seconds "$MAX_WALL" \
+              --seed 424242 \
+              --record-camera legacy \
+              --record-contact-sheet \
+              --record-frames "$OUT_DIR/stills" \
+              --ffmpeg ffmpeg
+          )
+          node shared/acceptance/validate_capture_manifest.mjs --complete "$MP4.manifest.json"
+
+      - name: Upload MP4, manifest, traces, contact sheet and stills (kept even on partial failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-recording-${{ matrix.game }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/mrec_artifacts/${{ matrix.game }}
+          if-no-files-found: warn
+          retention-days: 14
+
+  aussie-rules:
+    name: Aussie Rules 3D
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'match-recording')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: aussies_rules_3d/package-lock.json
+
+      - name: Install ffmpeg, xvfb and locate Chrome
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg xvfb
+          CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          echo "CHROME_PATH=$CHROME_BIN" >> "$GITHUB_ENV"
+          "$CHROME_BIN" --version
+
+      - name: Build Aussie Rules 3D (tsc --noEmit + vite production dist)
+        working-directory: aussies_rules_3d
+        run: |
+          npm ci
+          npm run build
+
+      - name: Pure unit tests + contract smoke / full simulation recording
+        working-directory: aussies_rules_3d
+        env:
+          FFMPEG: ffmpeg
+          OUT_DIR: ${{ runner.temp }}/afl_artifacts
+          EVENT: ${{ github.event_name }}
+          DISP_SECS: ${{ inputs.capture_seconds || '60' }}
+          DISP_FPS: ${{ inputs.capture_fps || '15' }}
+        run: |
+          set -e
+          npx vitest run tests/matchRecording.spec.ts
+
+          # record_match.mjs drives Chrome without --headless via CDP (as verified locally), so on
+          # ubuntu-latest's full google-chrome we provide an X server via xvfb-run (DISPLAY is inherited).
+          if [ "$EVENT" = "pull_request" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" \
+              node tools/test_match_recording_aussie.mjs \
+                --seconds 3 \
+                --chrome "$CHROME_PATH" \
+                --ffmpeg ffmpeg \
+                --artifact-dir "$OUT_DIR"
+            ls -la "$OUT_DIR"/runA
+            node ../shared/acceptance/validate_capture_manifest.mjs --complete "$OUT_DIR"/runA/runA.mp4.manifest.json
+          else
+            mkdir -p "$OUT_DIR/full"
+            MP4="$OUT_DIR/full/aussie_rules_3d_${DISP_SECS}s.mp4"
+            xvfb-run -a -s "-screen 0 1920x1080x24" \
+              node tools/record_match.mjs \
+                --record-match "$MP4" \
+                --record-seconds "$DISP_SECS" \
+                --record-fps "$DISP_FPS" \
+                --record-width 640 --record-height 360 \
+                --record-max-wall-seconds 5400 \
+                --seed 20261030 \
+                --record-camera broadcast \
+                --lod performance --post off \
+                --chrome "$CHROME_PATH" \
+                --ffmpeg ffmpeg \
+                --record-contact-sheet \
+                --record-frames "$OUT_DIR/full/stills"
+            node ../shared/acceptance/validate_capture_manifest.mjs --complete "$MP4.manifest.json"
+          fi
+
+      - name: Upload MP4s, manifests, traces, contact sheets and stills (kept even on partial failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-recording-aussie-rules-3d-${{ github.run_id }}
+          path: ${{ runner.temp }}/afl_artifacts
+          if-no-files-found: warn
+          retention-days: 14

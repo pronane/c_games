@@ -146,3 +146,23 @@ Shared web/GLB/animation budgets and the real-device vs CI-proxy evidence contra
 
 MIT licensed. Independent fan project — not affiliated with the AFL or any club.
 
+## Deterministic AI-vs-AI match recording (#1030)
+
+For reproducible 3D AI-vs-AI match clips with sidecar JSON manifests (`humanReview: "pending"`, continuous unedited MP4, traces hashed per 60 Hz sim tick), use `tools/record_match.mjs`. It drives a fresh `MatchSim` with `attract = true` before `start()` (all 36 on-field players AI-driven, `emptyHumanIntent()`), shipped `AFL_SETTINGS` quarter clock speed, and captures real Chromium/SwiftShader WebGL frames over CDP.
+
+```bash
+# From aussies_rules_3d/:
+npm ci
+npm run build
+
+node tools/record_match.mjs \
+  --record-match /tmp/afl_match.mp4 \
+  --record-seconds 60 --record-fps 15 \
+  --seed 20261030 --record-width 1280 --record-height 720 \
+  --record-camera broadcast --lod high --post off \
+  --record-contact-sheet --record-frames /tmp/afl_stills
+
+node ../shared/acceptance/validate_capture_manifest.mjs --complete /tmp/afl_match.mp4.manifest.json
+```
+
+Note: `tools/video/*` (`export_match.mjs` / `render_tactical.py`) is a legacy telemetry exporter that uses scripted `Math.random()` human-team intents and renders 2D PIL frames — it is retired for #1030 match evidence. Migration notes and the full flag table are in [`docs/MATCH_RECORDING.md`](../docs/MATCH_RECORDING.md).

@@ -7532,8 +7532,84 @@ static void render_frame(const GameState *sim, float alpha, const GaaRenderConfi
     gaa_presentation_submit(&raylibBackend, &frameSnapshot, cfg);
 }
 
+/* Normal match-clock advance (exact live logic, factored verbatim from main's loop for #1030).
+ * Called once per fixed simulation tick by runMatchRecording; called once per live loop dt by main. */
+static void advanceMatchClock(float dt)
+{
+            if (!training && !game.shootout_active && !onlineActive) clockT += dt;
+            float periodSecs = gaa_period_seconds(gaa_profile_gaelic(), game.half);
+            /* #825 match length: 35 min/half = today's clock; extra time stays
+             * 10-minute periods whatever the half length. */
+            if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
+            if (!game.shootout_active && clockT >= periodSecs) {
+                clockT = 0;
+                if (game.half == 1) {
+                    game_start_half(&game, 2);
+                    halfTimeBanner = 3.5f;
+                    simPrevValid = 0;
+                    startPeriodBreak(PB_HALF_TIME);
+                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                    commentarySay(0, "Half-time whistle... and we're back for the second half.");
+                } else if (game.half == 2) {
+                    if (game.extra_time_enabled && game_is_level(&game)) {
+                        game_start_extra_time(&game, 1);
+                        halfTimeBanner = 3.5f;
+                        simPrevValid = 0;
+                        startPeriodBreak(PB_EXTRA_TIME);
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
+                    } else {
+                        fullTime = 1;
+                        startPeriodBreak(PB_FULL_TIME);
+                        if (seasonActive) seasonRecordCompletedMatch();
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
+                } else if (game.half == 3) {
+                    game_start_extra_time(&game, 2);
+                    halfTimeBanner = 3.5f;
+                    simPrevValid = 0;
+                    startPeriodBreak(PB_EXTRA_TIME);
+                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                    commentarySay(0, "Second period of extra time underway!");
+                } else {
+                    if (game_is_level(&game)) {
+                        game_start_shootout(&game);
+                        halfTimeBanner = 3.5f;
+                        simPrevValid = 0;
+                        startPeriodBreak(PB_SHOOTOUT);
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Still level after extra time! 11-metre penalty shootout!");
+                    } else {
+                        fullTime = 1;
+                        startPeriodBreak(PB_FULL_TIME);
+                        if (seasonActive) seasonRecordCompletedMatch();
+                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                        commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
+                    }
+                }
+            }
+            if (game.shootout_winner >= 0 && !fullTime) {
+                fullTime = 1;
+                startPeriodBreak(PB_FULL_TIME);
+                if (seasonActive) seasonRecordCompletedMatch();
+                sfxPlay(SND_WHISTLE_LONG, 1.0f);
+                commentarySay(0, "%s win the penalty shootout %d-%d!", teamName(game.shootout_winner),
+                              game.shootout_score[0], game.shootout_score[1]);
+            }
+}
+
+// Deterministic AI-vs-AI match recording (#1030) shared across all three sports.
+#define MREC_SPORT_ENUM "gaelic-football-3d"
+#define MREC_BALL_ASSET "assets/models/gaelic_ball.glb"
+#define MREC_AWAY_ASSET ((const char *)0)
+#define MREC_EXTRA_ASSET ((const char *)0)
+#define MREC_ASSET_PREFIX "Gaelic_Football_3d/"
+#include "../../shared/sports_core/match_recorder.h"
+
 int main(int argc, char **argv)
 {
+    { int mrecEarlyRc = recEarlyParse(argc, argv); if (mrecEarlyRc) return mrecEarlyRc; }
     int shots = 0, skipIntro = 0, bench = 0, simHashTicks = -1, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL, *motionCache = NULL, *motionBake = NULL, *bindDump = NULL;
     for (int i = 1; i < argc; i++) {
@@ -7618,8 +7694,8 @@ int main(int argc, char **argv)
     if (benchReport && !bench) bench = 600, benchMode = 1, skipIntro = 1;
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
-    ChangeDirectory(GetApplicationDirectory());
-    loadSettings();
+    if (!recordMatchPath) ChangeDirectory(GetApplicationDirectory());
+    if (!recordMatchPath) loadSettings();
     /* #828 frame-time governor: active in interactive play by default; bench
      * and screenshot runs keep fixed quality unless --gov-on forces it (the
      * capture paths must stay deterministic). */
@@ -7701,12 +7777,12 @@ int main(int argc, char **argv)
         benchNoDraw = 0; /* --bench-nodraw only means something alongside --bench N */
     }
     unsigned int flags = FLAG_WINDOW_RESIZABLE;
-    if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath) flags |= FLAG_VSYNC_HINT;
+    if (!bench && !shots && !shots31 && !shots34 && !shotsMotion && !recordPath && !recordMatchPath) flags |= FLAG_VSYNC_HINT;
     if (renderCfg.msaa_hint || gfxQuality == 2) flags |= FLAG_MSAA_4X_HINT;
     SetConfigFlags(flags);
-    InitWindow(1280, 720, "Sunday League: Gaelic Football");
+    InitWindow(recordMatchPath ? s_rec.width : 1280, recordMatchPath ? s_rec.height : 720, "Sunday League: Gaelic Football");
     SetExitKey(KEY_NULL);
-    ChangeDirectory(GetApplicationDirectory());
+    if (!recordMatchPath) ChangeDirectory(GetApplicationDirectory());
     SetTargetFPS(bench ? 0 : 60);
     padLoadMappings();
     SetRandomSeed(7);
@@ -7800,8 +7876,9 @@ int main(int argc, char **argv)
     }
     rebuildTeamKits();
     for (int i = 0; i < N_CHAR; i++) { as[i].clip = C_IDLE; as[i].prevClip = -1; as[i].blend = 1; }
-    sfxInit(recordPath == NULL);
+    sfxInit(recordPath == NULL && !recordMatchPath);
     replayAutoAllowed = !(bench || shots || shots31 || shots34 || shotsMotion || recordPath != NULL);
+    if (recordMatchPath) replayAutoAllowed = 0;
 
     newMatch();
     cam.up = (Vector3){ 0, 1, 0 }; cam.fovy = 40; cam.projection = CAMERA_PERSPECTIVE;
@@ -7835,6 +7912,7 @@ int main(int argc, char **argv)
     GameEvent lastEv = GAME_EVENT_NONE; float lastEvTime = 0;
     int frame = 0;
     int quit = 0;
+    if (recordMatchPath) { int mrecRunRc = runMatchRecording(argc, argv, cliWeather); CloseWindow(); return mrecRunRc; }
     while (!WindowShouldClose() && !quit) {
         double frameStart = GetTime();
         /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
@@ -8413,67 +8491,7 @@ int main(int argc, char **argv)
                 }
                 if (subIdx >= 0) as[subIdx].grassStain = 0.0f;
             }
-            if (!training && !game.shootout_active && !onlineActive) clockT += dt;
-            float periodSecs = gaa_period_seconds(gaa_profile_gaelic(), game.half);
-            /* #825 match length: 35 min/half = today's clock; extra time stays
-             * 10-minute periods whatever the half length. */
-            if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
-            if (!game.shootout_active && clockT >= periodSecs) {
-                clockT = 0;
-                if (game.half == 1) {
-                    game_start_half(&game, 2);
-                    halfTimeBanner = 3.5f;
-                    simPrevValid = 0;
-                    startPeriodBreak(PB_HALF_TIME);
-                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                    commentarySay(0, "Half-time whistle... and we're back for the second half.");
-                } else if (game.half == 2) {
-                    if (game.extra_time_enabled && game_is_level(&game)) {
-                        game_start_extra_time(&game, 1);
-                        halfTimeBanner = 3.5f;
-                        simPrevValid = 0;
-                        startPeriodBreak(PB_EXTRA_TIME);
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Level after 70 minutes! Extra time - two ten-minute periods.");
-                    } else {
-                        fullTime = 1;
-                        startPeriodBreak(PB_FULL_TIME);
-                        if (seasonActive) seasonRecordCompletedMatch();
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Full time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
-                    }
-                } else if (game.half == 3) {
-                    game_start_extra_time(&game, 2);
-                    halfTimeBanner = 3.5f;
-                    simPrevValid = 0;
-                    startPeriodBreak(PB_EXTRA_TIME);
-                    sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                    commentarySay(0, "Second period of extra time underway!");
-                } else {
-                    if (game_is_level(&game)) {
-                        game_start_shootout(&game);
-                        halfTimeBanner = 3.5f;
-                        simPrevValid = 0;
-                        startPeriodBreak(PB_SHOOTOUT);
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Still level after extra time! 11-metre penalty shootout!");
-                    } else {
-                        fullTime = 1;
-                        startPeriodBreak(PB_FULL_TIME);
-                        if (seasonActive) seasonRecordCompletedMatch();
-                        sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                        commentarySay(0, "Full time after extra time! %s %d-%02d, %s %d-%02d.", teamName(0), game.team_goals[0], game.team_points[0], teamName(1), game.team_goals[1], game.team_points[1]);
-                    }
-                }
-            }
-            if (game.shootout_winner >= 0 && !fullTime) {
-                fullTime = 1;
-                startPeriodBreak(PB_FULL_TIME);
-                if (seasonActive) seasonRecordCompletedMatch();
-                sfxPlay(SND_WHISTLE_LONG, 1.0f);
-                commentarySay(0, "%s win the penalty shootout %d-%d!", teamName(game.shootout_winner),
-                              game.shootout_score[0], game.shootout_score[1]);
-            }
+            advanceMatchClock(dt);
             if (state == ST_MENU && !shots && stateT > 60.0f) { newMatch(); stateT = 0; }   /* keep the attract loop fresh */
         }
         {

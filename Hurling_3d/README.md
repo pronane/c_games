@@ -213,3 +213,22 @@ Headless two-bone IK, inertial hip smoothing, and paired hurley-sliotar contact 
 
 
 Rules reference: [GAA Official Guide Part 2 — Playing Rules](https://www.gaa.ie/the-gaa/rules-regulations) and the [GAA Coaching & Games Development rules resources](https://learning.gaa.ie/CoachingResources).
+
+## Deterministic AI-vs-AI match recording (#1030)
+
+`src/main.c` includes the shared `--record-match` recorder (`shared/sports_core/match_recorder.h`), built for headless software rendering with `tools/build_match_recorder_c.py` (`PLATFORM_MEMORY` / `rlsw` raylib 6.2). It records AI-vs-AI on the real match loop for the requested simulation seconds/ticks at the requested capture fps (`fps` must divide 60) without changing game clock speed, and writes the continuous unedited MP4 plus a JSON manifest (sim seconds vs encoded FPS vs unique frame cadence, traces, asset hashes, `humanReview: "pending"`).
+
+```bash
+# From repo root:
+python3 tools/build_match_recorder_c.py --work-dir /tmp/cg_match_recorder --ffmpeg ffmpeg
+# From Hurling_3d/ (assets and git metadata resolve from here):
+cd Hurling_3d
+FFMPEG=ffmpeg /tmp/cg_match_recorder/bin/hurling_3d_rlsw \
+  --record-match /tmp/hu_match.mp4 \
+  --record-seconds 60 --record-fps 15 \
+  --record-width 1280 --record-height 720 \
+  --seed 20261030 --record-camera legacy \
+  --record-contact-sheet --record-frames /tmp/hu_stills
+```
+
+Contract tests: `python3 tools/test_match_recording_c.py --sport hurling` (with `--hurling-bin` path). Full reference: [`docs/MATCH_RECORDING.md`](../docs/MATCH_RECORDING.md).
