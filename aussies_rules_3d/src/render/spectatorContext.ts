@@ -7,7 +7,7 @@
  * stores only presentation strings/timers (never sim data), so feeding it
  * per-tick with a fixed dt is deterministic across capture fps.
  */
-import { FIELD, type MatchEvent, type MatchState, type TeamId } from '../rules/types';
+import { FIELD, scoreString, type MatchEvent, type MatchState, type TeamId } from '../rules/types';
 
 /**
  * Fixed oval-map transform: sim (x,z) metres -> canvas px.
@@ -108,4 +108,58 @@ export function stepSpectatorLine(
   const phase = spectatorPhaseLabel(state);
   if (phase) return phase;
   return s.ttl > 0 ? s.text : '';
+}
+
+/* ---- #695 spectator lower-third score card (shared overlay data) ---- */
+
+export interface SpectatorCardState {
+  homeName: string;
+  awayName: string;
+  ttl: number;
+  badge: string;
+  title: string;
+  subtitle: string;
+  accent: string;
+}
+
+/** Shape consumed by Hud.setBroadcastOverlay's lowerThird option. */
+export interface SpectatorCardView {
+  badge: string;
+  title: string;
+  subtitle: string;
+  accent: string;
+}
+
+export function createSpectatorCardState(homeName: string, awayName: string): SpectatorCardState {
+  return { homeName, awayName, ttl: 0, badge: '', title: '', subtitle: '', accent: '#ffd23f' };
+}
+
+const CARD_TEAM_ACCENT = ['#7fd0ff', '#ffb3b3'] as const; // matches #scorebar CSS colours
+
+/**
+ * Advance the score-event lower-third by one tick/frame. Goal/behind events
+ * from the shared MatchEvent stream raise (or replace) the card using the
+ * same overlay data shape as the human broadcastDirector's lower-thirds;
+ * other events are ignored here (the context line owns marks/frees/phases).
+ * Returns the view for Hud.setBroadcastOverlay, or null when no card shows.
+ * Presentation only: reads scores for the subtitle, never mutates state.
+ */
+export function stepSpectatorCard(
+  s: SpectatorCardState,
+  state: MatchState,
+  events: readonly MatchEvent[],
+  dt: number,
+): SpectatorCardView | null {
+  s.ttl = Math.max(0, s.ttl - Math.max(0, dt));
+  for (const ev of events) {
+    if (ev.type !== 'goal' && ev.type !== 'behind') continue;
+    const team = ev.team;
+    if (team !== 0 && team !== 1) continue;
+    s.badge = ev.type === 'goal' ? 'GOAL' : 'BEHIND';
+    s.title = team === 0 ? s.homeName : s.awayName;
+    s.subtitle = scoreString(state.scores[team]);
+    s.accent = CARD_TEAM_ACCENT[team];
+    s.ttl = ev.type === 'goal' ? 4.0 : 3.0;
+  }
+  return s.ttl > 0 ? { badge: s.badge, title: s.title, subtitle: s.subtitle, accent: s.accent } : null;
 }

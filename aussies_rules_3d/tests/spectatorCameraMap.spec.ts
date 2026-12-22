@@ -10,7 +10,8 @@ import {
   stepSpectatorCamera,
 } from '../src/render/spectatorCamera';
 import {
-  createSpectatorLineState, ovalMapPoint, spectatorPhaseLabel, stepSpectatorLine,
+  createSpectatorCardState, createSpectatorLineState, ovalMapPoint, spectatorPhaseLabel,
+  stepSpectatorCard, stepSpectatorLine,
 } from '../src/render/spectatorContext';
 
 function freshState(): MatchState {
@@ -259,5 +260,37 @@ describe('deduped spectator context line (#1032)', () => {
     liveBall(s, 0, 0);
     const ls2 = createSpectatorLineState('North Harbour', 'Ironbark City');
     expect(stepSpectatorLine(ls2, s, [{ type: 'behind', team: 1 }], 1 / 60)).toBe('Behind — IRONBARK');
+  });
+});
+
+describe('spectator lower-third score card (#695)', () => {
+  function fakeState(g0: number, b0: number, g1: number, b1: number): MatchState {
+    return { scores: [{ goals: g0, behinds: b0 }, { goals: g1, behinds: b1 }] } as unknown as MatchState;
+  }
+
+  it('goal event raises a card with team name and score subtitle', () => {
+    const cs = createSpectatorCardState('North Harbour', 'Ironbark City');
+    const view = stepSpectatorCard(cs, fakeState(1, 2, 0, 1), [{ type: 'goal', team: 0 }], 1 / 60);
+    expect(view).toEqual({ badge: 'GOAL', title: 'North Harbour', subtitle: '1.2 (8)', accent: '#7fd0ff' });
+  });
+
+  it('behind event raises BEHIND card for team 1; routine events do not', () => {
+    const cs = createSpectatorCardState('North Harbour', 'Ironbark City');
+    expect(stepSpectatorCard(cs, fakeState(0, 0, 0, 1), [{ type: 'tackle', team: 1 }], 1 / 60)).toBeNull();
+    const view = stepSpectatorCard(cs, fakeState(0, 0, 0, 1), [{ type: 'behind', team: 1 }], 1 / 60);
+    expect(view?.badge).toBe('BEHIND');
+    expect(view?.title).toBe('Ironbark City');
+    expect(view?.subtitle).toBe('0.1 (1)');
+    expect(view?.accent).toBe('#ffb3b3');
+  });
+
+  it('card expires after its ttl and a new score replaces it', () => {
+    const cs = createSpectatorCardState('North Harbour', 'Ironbark City');
+    stepSpectatorCard(cs, fakeState(1, 0, 0, 0), [{ type: 'goal', team: 0 }], 1 / 60);
+    expect(stepSpectatorCard(cs, fakeState(1, 0, 0, 0), [], 3.0)).not.toBeNull();
+    expect(stepSpectatorCard(cs, fakeState(1, 0, 0, 0), [], 1.5)).toBeNull();
+    const view = stepSpectatorCard(cs, fakeState(1, 0, 2, 0), [{ type: 'goal', team: 1 }], 1 / 60);
+    expect(view?.title).toBe('Ironbark City');
+    expect(view?.subtitle).toBe('2.0 (12)');
   });
 });
