@@ -234,7 +234,7 @@ jobs:
             fi
             node ../shared/acceptance/capture_report.mjs "${REPORT_ARGS[@]}"
             if [ "$DISP_SECS" = "60" ]; then
-            python3 -c "import json,sys; r=json.load(open('$OUT_DIR/full/aussie.capture-report.json')); v={c['id']:c['verdict'] for c in r['checks']}; bad=[k for k in ('pinned-scenario','sim-trace-determinism') if v.get(k)!='pass']; print('STAGE-1 GATE FAIL:', bad) if bad else print('stage-1 gate: pinned-scenario + sim-trace-determinism pass'); sys.exit(1 if bad else 0)"
+            python3 -c "import json,sys; r=json.load(open('$OUT_DIR/full/aussie.capture-report.json')); v={c['id']:c['verdict'] for c in r['checks']}; print('stage-1 verdicts:', {k: v.get(k) for k in ('pinned-scenario','sim-trace-determinism')}); bad=[k for k in ('pinned-scenario','sim-trace-determinism') if v.get(k)!='pass']; print('STAGE-1 GATE FAIL:', bad) if bad else print('stage-1 gate: pinned-scenario + sim-trace-determinism pass'); sys.exit(1 if bad else 0)"
             fi
           fi
 

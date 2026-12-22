@@ -201,6 +201,15 @@ const ok = (label) => { n++; console.log(`  ok ${label}`); };
   assert.strictEqual(r.report.pass, false);
   assert.strictEqual(byId(r.report, 'pinned-scenario').verdict, 'fail');
   ok('capture outside the pinned matrix: pinned-scenario fails');
+
+// 8b. measured-fps float drift: within recorder tolerance (0.05) passes, beyond fails
+{
+  const drift = run(fixture('fps-drift', { mutateManifest: { actualEncodedFps: 9.99 } }));
+  assert.strictEqual(byId(drift.report, 'pinned-scenario').verdict, 'pass', JSON.stringify(drift.report.checks.find(c => c.id === 'pinned-scenario')));
+  const off = run(fixture('fps-off', { mutateManifest: { actualEncodedFps: 9.5 } }));
+  assert.strictEqual(byId(off.report, 'pinned-scenario').verdict, 'fail');
+  ok('pinned variant fps match: 0.05 tolerance for measured fps, beyond fails');
+}
 }
 
 // 9. --gate flips the exit code for CI gating (slice 7)
