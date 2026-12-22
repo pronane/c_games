@@ -91,6 +91,7 @@ typedef struct {
 } RecConfig;
 static RecConfig s_rec;
 
+#ifndef _WIN32
 typedef struct { uint32_t s[8]; uint64_t bytes; unsigned char buf[64]; size_t used; } RecSha;
 static uint32_t recRor(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 static void recShaBlock(RecSha *c, const unsigned char *p)
@@ -193,10 +194,12 @@ static void recJsonStr(FILE *f, const char *s)
     }
     fputc('"', f);
 }
+#endif /* !_WIN32 */
 static void recUsageErr(const char *msg, const char *arg)
 {
     fprintf(stderr, "RECORD_MATCH_CONFIG_ERROR: %s%s%s\n", msg, arg ? ": " : "", arg ? arg : "");
 }
+#ifndef _WIN32
 #define REC_ISFINITE(x) ((x) == (x) && (x) < 1e300 && (x) > -1e300)
 
 static char *recStrdup(const char *s)
@@ -243,7 +246,6 @@ static int recStrictDouble(const char *s, double lo, double hi, double *out)
 }
 static int recAbsPath(const char *inPath, char **out)
 {
-#ifndef _WIN32
     if (!inPath || !inPath[0]) return 0;
     if (inPath[0] == '/') { *out = recStrdup(inPath); return *out != NULL; }
     char cwd[2048];
@@ -254,10 +256,8 @@ static int recAbsPath(const char *inPath, char **out)
     snprintf(full, need, "%s/%s", cwd, inPath);
     *out = full;
     return 1;
-#else
-    (void)inPath; (void)out; return 0;
-#endif
 }
+#endif /* !_WIN32 */
 
 static int recEarlyParse(int argc, char **argv)
 {
@@ -271,8 +271,11 @@ static int recEarlyParse(int argc, char **argv)
     s_rec.homeCounty = homeCounty;
     s_rec.awayCounty = awayCounty;
 
-    const char *outArg = NULL, *manArg = NULL, *trArg = NULL, *evArg = NULL, *ftArg = NULL, *ffArg = NULL, *frArg = NULL;
+    const char *outArg = NULL;
+#ifndef _WIN32
+    const char *manArg = NULL, *trArg = NULL, *evArg = NULL, *ftArg = NULL, *ffArg = NULL, *frArg = NULL;
     int secGiven = 0, tickGiven = 0;
+#endif
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         /* Never touch the legacy --record-intro / --record-motion flags. */
