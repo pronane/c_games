@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Build assets/hurler_squad.glb from the six Meshy hurlers stored in Sprite Forge.
+
+The heroes (sprite_forge/library_owned/src/meshy/hero/hurling/v0..v5) are fitted to the skeleton the game already
+uses, so every clip, contact time and simulation result stays the same; only what is drawn changes.  The generic work
+is in sprite_forge/sforge/herofit.py.  Skeleton and clips are copied from the previous squad file.
+
+    python3 tools/build_meshy_squad.py            # writes assets/hurler_squad.glb + .parts
+
+Needs the Sprite Forge Python packages (numpy, scipy, opencv, pyfqmr, xatlas).
+Looks: 0-8 outfield, 9 goalkeeper, 10 referee, 11 umpire.  Parts per look: body (boots, helmet shell, hurley),
+skin (skin and hair), kit, hair (faceguard and strap: thin, so it is dropped with distance).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import struct
+import sys
+
+import cv2
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GAME = os.path.dirname(HERE)
+SF = os.path.join(os.path.dirname(GAME), "sprite_forge")
+sys.path[:0] = [SF, HERE]
+
+import gen_hurler_squad as OLD  # noqa: E402  (bind pose, joint order, equipment colours)
+from sforge import gltfread as GR  # noqa: E402
+from sforge import herofit as HF  # noqa: E402
+
+HEROES = os.path.join(SF, "library_owned", "src", "meshy", "hero", "hurling")
+OUT = os.path.join(GAME, "assets", "hurler_squad.glb")
+BIND = {k: np.array(v, float) for k, v in OLD.BIND.items()}
+IDX = OLD.IDX
+# mixamo joint -> game joint
+TO_GAME = {"Hips": "hips", "Spine": "spine", "Spine1": "chest", "Spine2": "chest", "Neck": "neck", "Head": "head",
+           "HeadTop_End": "head", "headfront": "head", "LeftShoulder": "chest", "RightShoulder": "chest"}
+for _s, _S in (("L", "Left"), ("R", "Right")):
+    TO_GAME.update({_S + "Arm": _s + "_arm", _S + "ForeArm": _s + "_fore", _S + "Hand": _s + "_hand",
+                    _S + "HandMiddle4": _s + "_hand", _S + "UpLeg": _s + "_thigh", _S + "Leg": _s + "_shin",
+                    _S + "Foot": _s + "_foot", _S + "ToeBase": _s + "_foot", _S + "Toe_End": _s + "_foot"})
+# look -> hero.  Three heroes are used twice; helmet, faceguard and grip colours differ.
+LOOK_HERO = [0, 1, 2, 3, 4, 5, 0, 3, 4, 1, 3, 0]
+TEX = 1024
+
+
+def game_weights(W, bones):
+    G = np.zeros((len(W), len(OLD.NAMES)))
+    for i, b in enumerate(bones):
+        G[:, IDX[TO_GAME[b]]] += W[:, i]
+    top = np.argsort(-G, 1)[:, :4]
+    w = np.take_along_axis(G, top, 1)
+    w /= w.sum(1, keepdims=True)
+    q = np.floor(w * 255).astype(int)
+    q[:, 0] += 255 - q.sum(1)
+    top[q == 0] = 0
+    return top.astype(np.uint8), q.astype(np.uint8)
+
+
+def hurley(tb, wood, grip):
+    d, h0 = np.array(OLD.HURLEY_D), BIND["hurley"]
+    face = np.array([0.0, 0.0, 1.0])                          # flat of the bas looks forward
+    across = np.cross(d, face)
+    t = np.array([-0.075, -0.062, 0.0, 0.25, 0.44, 0.54, 0.61, 0.67, 0.715, 0.74])
+    wide = np.array([0.017, 0.014, 0.0135, 0.0145, 0.018, 0.026, 0.040, 0.050, 0.046, 0.028])
+    thick = np.array([0.013, 0.011, 0.0105, 0.010, 0.009, 0.0085, 0.0075, 0.0065, 0.006, 0.004])
+    bend = np.array([0, 0, 0, 0, 0.002, 0.007, 0.016, 0.025, 0.030, 0.033])
+    path = h0 + d * t[:, None] + across * bend[:, None]
+    grain = np.outer(0.95 + 0.05 * np.sin(np.arange(len(t)) * 2.1), wood)
+    tb.tube(path, wide, thick, grain, "hurley", 10, up=face)
+    g = np.linspace(-0.070, 0.17, 15)
+    tb.tube(h0 + d * g[:, None], 0.0165 + 0.0012 * (np.arange(15) % 2), 0.0140 + 0.0012 * (np.arange(15) % 2), grip, "hurley", 8, up=face)
+    for a in (0.60, 0.665):                                   # the metal bands round the bas
+        k = np.interp([a, a + 0.012], t, wide) + 0.0012
+        c = h0 + d * np.array([[a], [a + 0.012]]) + across * np.interp([a, a + 0.012], t, bend)[:, None]
+        tb.tube(c, k, np.interp([a, a + 0.012], t, thick) + 0.0012, (0.62, 0.64, 0.66), "hurley", 10, up=face)
+
+
+def build_hero(v):
+    h = HF.load_hero(os.path.join(HEROES, f"v{v}", "rigged.glb"))
+    st = HF.split_regions(h)
+    skin = HF.reduce_region(st, HF.SKIN, 6300, 0.58)
+    kit = [HF.reduce_region(st, r, n) for r, n in ((HF.JERSEY, 3200), (HF.SHORTS, 1600), (HF.SOCKS, 1000))]
+    boots = HF.reduce_region(st, HF.BOOTS, 850)
+    (skin, boots), tex = HF.bake_skin(st, h.image, [skin, boots], TEX, head_y=h.heads["Neck"][1] + 0.01)
+    pose = HF.Conform(h, st, BIND)
+    for p in [skin, boots] + kit:
+        p.V, p.N = pose(p.V, p.N, p.W)
+    hi = {b: i for i, b in enumerate(h.bones)}
+    whand = skin.W[:, hi["RightHand"]] + skin.W[:, hi["RightHandMiddle4"]]
+    fist = HF.close_hand(skin.V, whand, BIND["R_hand"], np.array(OLD.ARM_DIR["R"]), np.array([1.0, 0, 0.2]))
+    moved = np.linalg.norm(fist - skin.V, axis=1) > 1e-6
+    # normals of the curled hand: recompute on welded positions so the UV seams stay smooth
+    _, inv = np.unique(np.round(fist, 5), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    wn = HF.GM.vertex_normals(np.stack([np.bincount(inv, fist[:, k]) / np.bincount(inv) for k in range(3)], 1), inv[skin.F])[inv]
+    skin.V, skin.N = fist, np.where(moved[:, None], wn, skin.N)
+    lift = min(p.V[:, 1].min() for p in [boots])              # soles on the turf
+    boots.V[:, 1] -= lift * np.clip((0.10 - boots.V[:, 1]) / 0.10, 0, 1)
+    return {"skin": skin, "boots": boots, "kit": kit, "tex": tex, "bones": h.bones}
+
+
+class Glb:
+    def __init__(self):
+        self.bin, self.views, self.acc = bytearray(), [], []
+
+    def view(self, raw, target=None):
+        while len(self.bin) % 4:
+            self.bin.append(0)
+        v = {"buffer": 0, "byteOffset": len(self.bin), "byteLength": len(raw)}
+        if target:
+            v["target"] = target
+        self.bin += raw
+        self.views.append(v)
+        return len(self.views) - 1
+
+    def add(self, a, kind, target=None, norm=False, bounds=False):
+        ct = {"float32": 5126, "uint8": 5121, "uint16": 5123}[a.dtype.name]
+        o = {"bufferView": self.view(a.tobytes(), target), "componentType": ct, "count": len(a), "type": kind}
+        if norm:
+            o["normalized"] = True
+        if bounds:
+            o["min"], o["max"] = (np.atleast_2d(a.min(0)).ravel().tolist(), np.atleast_2d(a.max(0)).ravel().tolist())
+        self.acc.append(o)
+        return len(self.acc) - 1
+
+    def prim(self, V, N, UV, C, J, W, F, mat):
+        assert len(V) < 65536
+        f = np.float32
+        C = np.c_[np.clip(C, 0, 1), np.ones(len(C))]
+        at = {"POSITION": self.add(V.astype(f), "VEC3", 34962, bounds=True), "NORMAL": self.add(N.astype(f), "VEC3", 34962),
+              "TEXCOORD_0": self.add(UV.astype(f), "VEC2", 34962, bounds=True),
+              "COLOR_0": self.add((C * 255).round().astype(np.uint8), "VEC4", 34962, norm=True),
+              "JOINTS_0": self.add(J.astype(np.uint8), "VEC4", 34962), "WEIGHTS_0": self.add(W.astype(np.uint8), "VEC4", 34962, norm=True)}
+        return {"attributes": at, "indices": self.add(F.astype(np.uint16).ravel(), "SCALAR", 34963), "material": mat}
+
+
+def png(img):
+    """Palette PNG: a third of the size of RGB and loaded by every raylib build (JPEG is not, see #1049)."""
+    from PIL import Image
+    import io
+    q = Image.fromarray(img).quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+    b = io.BytesIO()
+    q.save(b, "PNG", optimize=True)
+    return b.getvalue()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--base", default=OUT, help="squad GLB whose skeleton and clips are kept")
+    ap.add_argument("--out", default=OUT)
+    a = ap.parse_args()
+    old, bufs = GR.read(a.base)
+    heroes = {v: build_hero(v) for v in sorted(set(LOOK_HERO))}
+    g = Glb()
+    remap = {}
+
+    def copy(i):
+        if i not in remap:
+            src = old["accessors"][i]
+            bv = old["bufferViews"][src["bufferView"]]
+            o = bv.get("byteOffset", 0)
+            n = dict(src, bufferView=g.view(bytes(bufs[0][o:o + bv["byteLength"]])))
+            g.acc.append(n)
+            remap[i] = len(g.acc) - 1
+        return remap[i]
+
+    images, textures, materials = [], [], [
+        {"name": "body", "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 0.7}},
+        {"name": "kit", "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 0.85}}]
+    skin_mat = {}
+    for v, h in heroes.items():
+        images.append({"name": f"hero_v{v}_skin", "mimeType": "image/png", "bufferView": g.view(png(h["tex"]))})
+        textures.append({"source": len(images) - 1})
+        skin_mat[v] = len(materials)
+        materials.append({"name": f"hero_v{v}_skin", "extras": {"role": "skin", "source": f"meshy/hero/hurling/v{v}"},
+                          "pbrMetallicRoughness": {"baseColorTexture": {"index": len(textures) - 1}, "metallicFactor": 0, "roughnessFactor": 0.65}})
+    white = lambda n: np.ones((n, 3))  # noqa: E731
+    meshes, parts, cache = [], ["# mesh look role  (0-8 outfield, 9 goalkeeper, 10 referee, 11 umpire)"], {}
+    stats = []
+    for look, v in enumerate(LOOK_HERO):
+        h, bones = heroes[v], heroes[v]["bones"]
+        official = look >= 10
+        sk, bt = h["skin"], h["boots"]
+        body, cage = HF.Tubes(), None
+        hidden = np.zeros(len(sk.V), bool)
+        if not official:
+            head = sk.V[sk.V[:, 1] > BIND["head"][1] - 0.01]
+            shell = (0.94, 0.76, 0.12) if look == 9 else OLD.HELMETS[look % len(OLD.HELMETS)]
+            body, cage, cover = HF.fit_helmet(head, shell, OLD.CAGES[look % 3], bars=4 + look % 2, uprights=3)
+            hidden = cover(sk.V) & (sk.V[:, 1] > BIND["head"][1])
+            hurley(body, (0.80, 0.64, 0.39), OLD.GRIPS[look % len(OLD.GRIPS)])
+        prims = {}
+        # body: boots, helmet, hurley.  Boots keep their baked colour as vertex colour so the part needs no texture.
+        lum = HF.sample(h["tex"], bt.UV) @ [0.3, 0.59, 0.11]
+        bc = np.repeat(np.clip(lum, 0.05, 0.9)[:, None], 3, 1)   # neutral: the sheet's own sock colour bleeds in here
+        J, W = game_weights(bt.W, bones)
+        V, N, F, C = bt.V, bt.N, bt.F, bc
+        if body.n:
+            v2, n2, f2, c2, b2 = body.arrays()
+            j2 = np.zeros((len(v2), 4), np.uint8)
+            j2[:, 0] = [IDX[b] for b in b2]
+            w2 = np.zeros((len(v2), 4), np.uint8)
+            w2[:, 0] = 255
+            F = np.concatenate([F, f2 + len(V)])
+            V, N, C, J, W = (np.concatenate(x) for x in ((V, v2), (N, n2), (C, c2), (J, j2), (W, w2)))
+        prims["body"] = g.prim(V, N, np.full((len(V), 2), 0.5), C, J, W, F, 0)
+        key = (v, official and look)
+        # skin
+        ks = (v, look == 11, official)
+        if ks not in cache:
+            F = sk.F[~hidden[sk.F].all(1)]
+            limb = None
+            if look == 11:                                    # the umpire's white coat and trousers cover arms and legs
+                y, x = sk.V[sk.F][:, :, 1].mean(1), np.abs(sk.V[sk.F][:, :, 0].mean(1))
+                limb = ((x > 0.16) & (y > BIND["L_hand"][1] + 0.02) & (y < 1.45)) | ((y < 0.80) & (x < 0.25))
+                F = sk.F[~limb]
+            u, f = HF._sub(F)
+            J, W = game_weights(sk.W[u], bones)
+            cache[ks] = (g.prim(sk.V[u], sk.N[u], sk.UV[u], white(len(u)), J, W, f, skin_mat[v]), limb)
+        prims["skin"], limb = cache[ks]
+        kk = (v, look == 11)
+        if kk not in cache:
+            Vs, Ns, Us, Cs, Js, Ws, Fs, n = [], [], [], [], [], [], [], 0
+            for p in h["kit"]:
+                J, W = game_weights(p.W, bones)
+                uv = HF.kit_uv(p)
+                for lst, x in ((Vs, p.V), (Ns, p.N), (Us, uv), (Cs, np.repeat(HF.kit_shade(p)[:, None], 3, 1)), (Js, J), (Ws, W), (Fs, p.F + n)):
+                    lst.append(x)
+                n += len(p.V)
+            if limb is not None:
+                u, f = HF._sub(sk.F[limb])
+                J, W = game_weights(sk.W[u], bones)
+                vy = np.where(sk.V[u, 1] > 0.80, 0.30, 0.66)
+                for lst, x in ((Vs, sk.V[u] + sk.N[u] * 0.006), (Ns, sk.N[u]), (Us, np.stack([np.full(len(u), 0.4), vy], 1)),
+                               (Cs, white(len(u))), (Js, J), (Ws, W), (Fs, f + n)):
+                    lst.append(x)
+            cache[kk] = g.prim(*(np.concatenate(x) for x in (Vs, Ns, Us, Cs, Js, Ws, Fs)), 1)
+        prims["kit"] = cache[kk]
+        if cage is not None:
+            v2, n2, f2, c2, b2 = cage.arrays()
+            j2 = np.zeros((len(v2), 4), np.uint8)
+            j2[:, 0] = [IDX[b] for b in b2]
+            w2 = np.zeros((len(v2), 4), np.uint8)
+            w2[:, 0] = 255
+            prims["hair"] = g.prim(v2, n2, np.full((len(v2), 2), 0.5), c2, j2, w2, f2, 0)
+        tri = 0
+        for role, p in prims.items():
+            parts.append(f"{len(meshes)} {look} {role}")
+            meshes.append({"name": f"v{look}_{role}", "primitives": [p]})
+            tri += g.acc[p["indices"]]["count"] // 3
+        stats.append(tri)
+        del key
+    # skeleton and clips come from the previous file, unchanged
+    joints = old["skins"][0]["joints"]
+    skel = [dict(n) for n in old["nodes"] if "mesh" not in n]
+    old_ix = [i for i, n in enumerate(old["nodes"]) if "mesh" not in n]
+    ren = {o: i for i, o in enumerate(old_ix)}
+    for n in skel:
+        if "children" in n:
+            n["children"] = [ren[c] for c in n["children"] if c in ren]
+            if not n["children"]:
+                del n["children"]
+    nodes = skel + [{"name": m["name"], "mesh": i, "skin": 0} for i, m in enumerate(meshes)]
+    child = {c for n in skel for c in n.get("children", [])}
+    roots = [i for i in range(len(skel)) if i not in child] + list(range(len(skel), len(nodes)))
+    skin = dict(old["skins"][0], joints=[ren[j] for j in joints], inverseBindMatrices=copy(old["skins"][0]["inverseBindMatrices"]))
+    if "skeleton" in skin:
+        skin["skeleton"] = ren[skin["skeleton"]]
+    anims = []
+    for an in old["animations"]:
+        anims.append({"name": an["name"], "samplers": [dict(s, input=copy(s["input"]), output=copy(s["output"])) for s in an["samplers"]],
+                      "channels": [dict(c, target=dict(c["target"], node=ren[c["target"]["node"]])) for c in an["channels"]]})
+    doc = {"asset": {"version": "2.0", "generator": "Hurling_3d/tools/build_meshy_squad.py",
+                     "extras": {"licence": "LicenseRef-Owned-Meshy", "heroes": [f"hurling/v{v}" for v in heroes],
+                                "ai_generated_not_scan": True, "no_real_likeness": True}},
+           "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes, "meshes": meshes, "skins": [skin], "materials": materials,
+           "images": images, "textures": textures, "accessors": g.acc, "bufferViews": g.views, "animations": anims}
+    while len(g.bin) % 4:
+        g.bin.append(0)
+    doc["buffers"] = [{"byteLength": len(g.bin)}]
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    blob = struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(g.bin)) + struct.pack("<II", len(js), 0x4E4F534A) + js \
+        + struct.pack("<II", len(g.bin), 0x004E4942) + bytes(g.bin)
+    with open(a.out, "wb") as f:
+        f.write(blob)
+    with open(a.out[:-4] + ".parts", "w") as f:
+        f.write("\n".join(parts) + "\n")
+    print("wrote %s: %.2f MB, triangles per look %s, textures %.2f MB, sha256 %s" % (
+        a.out, len(blob) / 1e6, stats, sum(g.views[i["bufferView"]]["byteLength"] for i in images) / 1e6, hashlib.sha256(blob).hexdigest()[:16]))
+
+
+if __name__ == "__main__":
+    main()

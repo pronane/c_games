@@ -1330,11 +1330,11 @@
    "stride_m": 0.5372
   }
  },
- "content_sha256": "2b2307ccf883861861f7b43457c58669d2a08e6809e3ad25f593be680ad66290",
+ "content_sha256": "dc60a463be5ed26fa82b244a74d9512fe618f67fa6ee3d47777f896fab3852b5",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_squad.glb",
-  "source_sha256": "46781171a015079ae695f1e56d5c87c4237d86317c5355d928954b11ee8b5f67",
+  "source_sha256": "0a09eed88f82432903c9e19344dc6338e3f0c3e625ed5e73c07f27ab466658fd",
   "tool": "sprite_forge motion-sidecar"
  },
  "rig": {

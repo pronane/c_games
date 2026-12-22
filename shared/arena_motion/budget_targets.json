@@ -52,9 +52,9 @@
       "variant_mode": "parts",
       "per_player_lod0_max_tris": 15000,
       "broadcast_35_actors_max_tris": 525000,
-      "glb_max_mb": 4.0,
+      "glb_max_mb": 8.0,
       "animation_buffer_max_mb": 2.0,
-      "embedded_images_max_mb": 2.0,
+      "embedded_images_max_mb": 3.0,
       "runtime_textures_dir": "Hurling_3d/assets/textures",
       "runtime_textures_max_mb": 4.0
     },
