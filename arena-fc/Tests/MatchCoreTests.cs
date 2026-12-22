@@ -1908,7 +1908,9 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     // spans: mean 3.4 m/s, above 7 m/s 8.3% of the time (real football 2.1 m/s, 0.6%).  These
     // are instantaneous speeds, so the sprint band allows for bursts inside a second.
     Check("calibration: mean running speed 2.6-4.2 m/s (FC 25 3.4, real 2.1)", sm is >= 2.6 and <= 4.2, $"{sm:0.00}");
-    Check("calibration: sprinting (> 7 m/s) 3-15% of the time (FC 25 8.3%, real 0.6%)", s7 is >= .03 and <= .15, $"{s7:P1}");
+    // Stage 3 (owner approved 22 Dec): the radar footage puts time above 7 m/s at 3.5% (eFootball 27) and 4.0% (FC 25);
+    // the 8.3% above came from the broadcast view, where camera motion adds speed.
+    Check("calibration: sprinting (> 7 m/s) 1.5-8% of the time (eFootball 3.5%, FC 25 4.0%, real 0.6%)", s7 is >= .015 and <= .08, $"{s7:P1}");
 }
 
 
@@ -3510,7 +3512,12 @@ Section("M6 clip manifest provenance/root velocity");
     }
     float fcUp = LocoTime(PaceProfile.Fc25, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
     float realUp = LocoTime(PaceProfile.RealFootball, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
-    Check("#348 FC 25 pace: 0-7 m/s in 0.5-0.9 s (was 0.47 s at a constant 15 m/s^2)", fcUp is >= .5f and <= .9f, $"{fcUp:F2}s");
+    // Stage 3 (owner approved 22 Dec): measured on the eFootball 27 and FC 25 radar (Tools/footage_movement.py, ~158
+    // tracked player-minutes each): a burst from 2 to 6 m/s takes 1.28 s / 1.22 s (ours was 0.44 s).  The old
+    // 0.5-0.9 s band for 0-7 m/s was an estimate from the broadcast view.
+    float fcBurst = LocoTime(PaceProfile.Fc25, new Vector3(2f, 0, 0), new Vector3(9, 0, 0), v => v.Length() >= 6f, out _);
+    Check("stage 3 FC 25 pace: 2-6 m/s in 1.0-1.4 s (eFootball 1.28, FC 25 1.22)", fcBurst is >= 1.0f and <= 1.4f, $"{fcBurst:F2}s");
+    Check("#348 FC 25 pace: 0-7 m/s in 1.6-2.1 s (radar footage; was 0.47 s at a constant 15 m/s^2)", fcUp is >= 1.6f and <= 2.1f, $"{fcUp:F2}s");
     Check("#348 real pace: 0-7 m/s in 0.9-1.5 s (elite 0-10 m in ~1.8 s)", realUp is >= .9f and <= 1.5f, $"{realUp:F2}s");
     LocoTime(PaceProfile.Fc25, new Vector3(7, 0, 0), new Vector3(0, 0, 8), v => v.Z >= 5f && MathF.Abs(v.X) < 1f, out float cutMin);
     Check("#348 a 90-degree cut at 7 m/s plants: speed dips below 4.5 m/s (the old rule held 5.3)", cutMin < 4.5f, $"min {cutMin:F1} m/s");
