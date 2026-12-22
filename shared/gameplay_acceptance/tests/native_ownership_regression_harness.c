@@ -96,7 +96,7 @@ static void test_composite_observation_conflict_remains_visible(void)
 static void test_adapter_marks_its_real_movement_writes(void)
 {
     static const unsigned int seeds[] = {11, 42, 123};
-    int shared = 0, formation = 0;
+    int shared = 0, formation = 0, formation_only = 0, composite = 0;
     size_t seed_index;
     for (seed_index = 0; seed_index < sizeof seeds / sizeof seeds[0]; ++seed_index) {
         GameState game;
@@ -106,10 +106,8 @@ static void test_adapter_marks_its_real_movement_writes(void)
         game.ai_support = 0;
         game.enforce_three_v_three = 1;
         game.rng = seeds[seed_index];
-        /* The movement-preserving parent trajectory first exercises an
-         * independent (non-adapter) formation writer at tick 394. The longer
-         * window retains that coverage with margin alongside the duplicate-
-         * writer cases from the first ticks. */
+        /* Retain the long window: it exercises independent formation writers
+         * as well as the adapter/formation duplicate-writer cases. */
         for (int tick = 0; tick < 600; ++tick) {
             game_update_two(&game, NULL, NULL, 1.0f / 30.0f);
             for (team = 0; team < 2; ++team) {
@@ -133,13 +131,57 @@ static void test_adapter_marks_its_real_movement_writes(void)
                     }
                     if (observation->movement_owners & TACTICAL_OWNER_FORMATION)
                         formation++;
+                    if (observation->reason &&
+                        strstr(observation->reason, "shared tactical adapter + formation composite")) {
+                        composite++;
+                        if (observation->decision_count != 1)
+                            fail("adapter/formation composite did not record exactly one decision", team, player);
+                        if (observation->movement_owners != TACTICAL_OWNER_SHARED_AI)
+                            fail("adapter/formation composite did not retain one explicit owner", team, player);
+                        /* The mark records the adapter's real write; formation
+                         * remains eligible only through the explicit composite. */
+                    }
+                }
+            }
+        }
+    }
+
+    /* Keep independent formation coverage explicit: in the tactical fixture
+     * the exact composite aggregates adapter and formation into one owner, so
+     * a formation-only control must prove that the formation path still runs. */
+    {
+        GameState control;
+        int tick, team, player;
+        game_init(&control);
+        control.tactical_ai = 0;
+        control.ai_support = 0;
+        control.enforce_three_v_three = 1;
+        control.rng = 11;
+        for (tick = 0; tick < 120; ++tick) {
+            game_update_two(&control, NULL, NULL, 1.0f / 30.0f);
+            for (team = 0; team < 2; ++team) {
+                for (player = 0; player < GAME_TEAM_SIZE; ++player) {
+                    const GamePlayer *member = &control.players[team][player];
+                    const TacticalPlayerObservation *observation = &member->tactical_observation;
+                    if (member->off) continue;
+                    if (observation->movement_owners & TACTICAL_OWNER_SHARED_AI)
+                        fail("formation-only control recorded shared_ai", team, player);
+                    if (observation->movement_owners & TACTICAL_OWNER_FORMATION) {
+                        formation++;
+                        formation_only++;
+                    }
                 }
             }
         }
     }
     if (shared == 0) fail("adapter regression fixture did not exercise shared_ai", -1, -1);
     if (formation == 0) fail("adapter fix suppressed every formation writer", -1, -1);
-    printf("adapter ownership coverage shared_ai=%d formation=%d\n", shared, formation);
+    if (formation_only == 0) fail("formation-only control did not exercise formation", -1, -1);
+    if (composite == 0) fail("adapter fixture did not exercise the exact composite", -1, -1);
+    if (composite != shared)
+        fail("adapter writes were not all preserved by the formation composite", -1, -1);
+    printf("adapter ownership coverage shared_ai=%d formation=%d formation_only=%d composite=%d\n",
+           shared, formation, formation_only, composite);
 }
 
 static void test_adapter_marks_reset_with_game_init(void)
