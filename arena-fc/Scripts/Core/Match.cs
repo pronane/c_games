@@ -693,7 +693,7 @@ public sealed partial class MatchEngine
     /// within 0.8 m of his spot.</summary>
     public const float OffBallPaceFc25 = 1.45f, OffBallJogFloorFc25 = 2.4f;
     public const float CloseChallengeReach = 2.1f;
-    public const float CloseChallengeRate = 2.2f;
+    public const float CloseChallengeRate = 2.8f;
     /// <summary>#924: how far goal-side the presser holds off the carrier, and the share of the time (cycled per player)
     /// he steps right in.</summary>
     public const float PresserStandOff = 2.6f;
