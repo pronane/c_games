@@ -75,6 +75,24 @@ Desktop builds (`make` in each game dir) link OpenGL + GLFW and need a display/G
 2. Builds the games' own sim libraries with each game's normal `make` targets (`sim-lib`, with `-ffp-contract=off`).
 3. Compiles the **exact same game frontend** `src/main.c` (plus stadium/contact sources for Gaelic, `tools/rlsw_soft_compat.c` for rlsw-specific soft-compat glue) and links against that `PLATFORM_MEMORY` raylib. Binaries are written to `<work-dir>/bin/` (outside the repo) so `gaelic_football` / `hurling_3d` executables never appear in `git status` (`build/` inside game dirs is gitignored).
 
+### Which backend may be used for visual review (#1049)
+
+`tools/build_match_recorder_c.py --backend` picks the renderer:
+
+| Backend | Binary | Shaders | Use it for |
+|---|---|---|---|
+| `gl` (used by CI) | `*_gl` | Yes. Desktop OpenGL; Mesa under `xvfb-run` when there is no GPU | Judging models, kits, lighting, pitch and animation |
+| `rlsw` (script default) | `*_rlsw` | No | Simulation and event traces, or machines with no OpenGL |
+
+Both give the same simulation and event traces. The `gl` build needs the X11 and Mesa development packages listed in `match-recording.yml`.
+
+Before recording, the C recorder draws known red, green and blue strips and one strip through a custom shader, then reads them back:
+
+- Wrong colours: it refuses to record. Earlier `rlsw` videos had red and blue swapped.
+- Shader strip missing: it records, but prints `RECORD_MATCH_WARNING` and sets `renderProbe.visualReviewEligible: false` in the manifest.
+
+`capture_report.mjs` reports this as `visual-review-eligibility`. The Aussie recorder has no probe yet, so its report lists the check as skipped. Passing means only that the picture is trustworthy; human review is still pending.
+
 ### Build and record — exact commands from a clean checkout
 
 Linux prerequisites: `git`, `make`, `gcc`, `binutils` (`ar`), `python3` (3.10+), `ffmpeg` (with `libx264`; on PATH or pass `--ffmpeg`), and optionally Node ≥18/22 to run `validate_capture_manifest.mjs`.
@@ -295,8 +313,8 @@ No existing workflows were modified. The new `match-recording.yml` is intentiona
   - `schedule` (`cron: '0 4 * * 0'`, weekly Sunday 04:00 UTC): 60 simulated seconds per sport at `capture_fps=15`.
   - Full-run software-render settings (all three still simulate the full `capture_seconds` — 3,600 ticks at `1.0×` clock by default — never wall-trimmed):
     - C games: `960×540`, `--record-fps "$capture_fps"` (default `15`), `--record-camera broadcast`, `--seed 424242`.
-    - Aussie: `960×540`, `--record-fps "$capture_fps"` (default `15`), `--record-camera broadcast --lod performance --post off`, `--seed 20261030`, on Chrome SwiftShader via `xvfb-run`.
-  - Pinned matrix + baselines (Stage 1, #1030): `shared/acceptance/capture_scenarios.json` pins scenario/camera/seed/variants per sport (C: `fixed-broadcast-side` seed 424242 at 960×540; Aussie: `broadcast-camera-view:broadcast` seed 20261030 at 960×540). Full 60 s report steps pass `--baseline shared/acceptance/pinned_baselines/<sport>-60s.json` and fail the job unless `pinned-scenario` and `sim-trace-determinism` both pass; visibility/jump screening verdicts remain visible in the report artifacts pending Stage-5 recalibration (see `docs/ISSUE_CHECKLIST.md` §5).
+    - Aussie: `960×540`, `--record-fps "$capture_fps"` (default `15`), `--record-camera broadcast --lod high --post on`, `--seed 20261030`, on Chrome SwiftShader via `xvfb-run`.
+  - Pinned matrix + baselines (Stage 1, #1030): `shared/acceptance/capture_scenarios.json` pins scenario/camera/seed/variants per sport (C: `fixed-broadcast-side` seed 424242 at 960×540; Aussie: `broadcast-camera-view:broadcast` seed 20261030 at 960×540). Full 60 s report steps pass `--baseline shared/acceptance/pinned_baselines/<sport>-60s.json` and fail the job unless `pinned-scenario` and `sim-trace-determinism` both pass (C games must also pass `visual-review-eligibility`, see §2); visibility/jump screening verdicts remain visible in the report artifacts pending Stage-5 recalibration (see `docs/ISSUE_CHECKLIST.md` §5).
   - Safety ceilings are kept strictly below GitHub's job timeout (`--record-max-wall-seconds 5400` = 90 min vs `timeout-minutes: 120` = 120 min) so a too-slow runner aborts through our own ceiling handler — writing a finalized partial MP4 and an honest `complete:false` manifest before exiting `1` — rather than being hard-killed without a manifest.
   - On full runs the workflow records the requested full simulation duration (never trimming for a wall clock), validates `--complete` manifests, and uploads all outputs (even partial ones on failure, which still fails the job honestly with exit code 1).
 
