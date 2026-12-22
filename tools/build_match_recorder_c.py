@@ -52,13 +52,13 @@ GAMES = {
     "gaelic": {
         "dir": "Gaelic_Football_3d",
         "sim_lib": "build/libgaelic_sim.a",
-        "bin_name": "gaelic_football_rlsw",
+        "bin_name": "gaelic_football",
         "extra_srcs": ["src/contact_ik.c"],
     },
     "hurling": {
         "dir": "Hurling_3d",
         "sim_lib": "build/libhurling_sim.a",
-        "bin_name": "hurling_3d_rlsw",
+        "bin_name": "hurling_3d",
         "extra_srcs": [],
     },
 }
@@ -141,10 +141,11 @@ def patch_rlsw_work_copy(ray: Path) -> None:
     print(f"Patched in-work rlsw nearest-sampler bounds in {hdr} (#1030-rlsw-oob-fix)", flush=True)
 
 
-def ensure_raylib(work: Path, jobs: int, cc: str, raylib_src: str | None) -> Path:
+def ensure_raylib(work: Path, jobs: int, cc: str, raylib_src: str | None, backend: str = "rlsw") -> Path:
     # Always build raylib in an isolated work directory outside the repo and never mutate a
     # caller-supplied --raylib-src checkout.
-    ray = work / f"raylib-{RAYLIB_TAG}"
+    # The two backends compile the same object names differently, so each gets its own tree.
+    ray = work / (f"raylib-{RAYLIB_TAG}" if backend == "rlsw" else f"raylib-{RAYLIB_TAG}-{backend}")
     if raylib_src:
         src = Path(raylib_src).resolve()
         if not (src / "src" / "Makefile").is_file():
@@ -176,30 +177,37 @@ def ensure_raylib(work: Path, jobs: int, cc: str, raylib_src: str | None) -> Pat
         if hr.stdout.strip() != RAYLIB_COMMIT:
             raise SystemExit(f"raylib tag {RAYLIB_TAG} resolved to {hr.stdout.strip()}, expected pinned {RAYLIB_COMMIT}")
 
-    patch_rlsw_work_copy(ray)
+    if backend == "rlsw":
+        patch_rlsw_work_copy(ray)
     src_dir = ray / "src"
     lib = src_dir / "libraylib.a"
     # Always clean first: raylib's Makefile does not vary object names by PLATFORM, so incremental
     # builds over a desktop PLATFORM_DESKTOP tree would reuse rcore.o compiled for GLFW/X11.
     run(["make", "-C", str(src_dir), "clean"], check=False)
-    r = run(["make", "-C", str(src_dir), "PLATFORM=PLATFORM_MEMORY", f"CC={cc}", f"-j{jobs}"], check=False)
+    platform = "PLATFORM_MEMORY" if backend == "rlsw" else "PLATFORM_DESKTOP"
+    mk = ["make", "-C", str(src_dir), f"PLATFORM={platform}", f"CC={cc}", f"-j{jobs}"]
+    if backend == "rlsw":
+        # #1049: rlsw returns BGRA by default, but the recorder hands ffmpeg RGBA. Without this, red and
+        # blue are swapped in every video.
+        mk.append("CUSTOM_CFLAGS=-DRLSW_FRAMEBUFFER_OUTPUT_BGRA=false")
+    r = run(mk, check=False)
     if r.returncode != 0:
         sys.stderr.write(r.stdout[-6000:] + "\n" + r.stderr[-6000:] + "\n")
-        raise SystemExit("Failed to build raylib 6.2 with PLATFORM=PLATFORM_MEMORY")
+        raise SystemExit(f"Failed to build raylib {RAYLIB_TAG} with PLATFORM={platform}")
     if not lib.is_file():
-        raise SystemExit(f"raylib PLATFORM_MEMORY build did not produce {lib}")
+        raise SystemExit(f"raylib {platform} build did not produce {lib}")
     ar_t = run(["ar", "t", str(lib)]).stdout.split()
-    if "rcore.o" not in ar_t or "rglfw.o" in ar_t:
-        raise SystemExit(f"Unexpected libraylib.a objects {ar_t}: expected PLATFORM_MEMORY rcore.o and no rglfw.o")
+    if "rcore.o" not in ar_t or ("rglfw.o" in ar_t) != (backend == "gl"):
+        raise SystemExit(f"Unexpected libraylib.a objects {ar_t} for backend {backend}")
     return ray
 
 
-def build_game(key: str, work: Path, ray: Path, jobs: int, cc: str) -> Path:
+def build_game(key: str, work: Path, ray: Path, jobs: int, cc: str, backend: str = "rlsw") -> Path:
     info = GAMES[key]
     gdir = ROOT / info["dir"]
     net_objs = ["build/sim/netplay.o", "build/sim/netplay_ws.o"]
     run(["make", f"-j{jobs}", "sim-lib", *net_objs], cwd=gdir)
-    out_bin = work / "bin" / info["bin_name"]
+    out_bin = work / "bin" / f"{info['bin_name']}_{backend}"
     out_bin.parent.mkdir(parents=True, exist_ok=True)
 
     incs = [
@@ -212,16 +220,18 @@ def build_game(key: str, work: Path, ray: Path, jobs: int, cc: str) -> Path:
     ]
     cmd = [
         cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", "-Wno-sign-compare", "-Wno-unused-parameter",
-        "-DPLATFORM_MEMORY", "-DGRAPHICS_API_OPENGL_SOFTWARE",
-        *incs, "src/main.c", *info["extra_srcs"], str(ROOT / "tools" / "rlsw_soft_compat.c"),
+        *(["-DPLATFORM_MEMORY", "-DGRAPHICS_API_OPENGL_SOFTWARE"] if backend == "rlsw" else []),
+        *incs, "src/main.c", *info["extra_srcs"],
+        *([str(ROOT / "tools" / "rlsw_soft_compat.c")] if backend == "rlsw" else []),
         *net_objs, info["sim_lib"],
-        str(ray / "src" / "libraylib.a"), "-lm", "-lpthread", "-ldl",
+        str(ray / "src" / "libraylib.a"), *(["-lGL", "-lX11", "-lrt"] if backend == "gl" else []),
+        "-lm", "-lpthread", "-ldl",
         "-o", str(out_bin),
     ]
     r = run(cmd, cwd=gdir, check=False)
     if r.returncode != 0:
         sys.stderr.write(r.stderr[-10000:] + "\n")
-        raise SystemExit(f"Failed to compile rlsw recorder for {key}")
+        raise SystemExit(f"Failed to compile {backend} recorder for {key}")
     return out_bin
 
 
@@ -259,6 +269,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--game", choices=["gaelic", "hurling", "all"], default="all", help="which C game(s) to build")
     ap.add_argument("--work-dir", default=str(Path(tempfile.gettempdir()) / "cg_match_recorder"))
+    ap.add_argument("--backend", choices=["gl", "rlsw"], default="rlsw",
+                    help="gl: the game's normal desktop OpenGL build, needs an X display (use xvfb-run) and is the only "
+                         "one fit for visual review; rlsw: no display needed, no shaders, traces and smoke tests only (#1049)")
     ap.add_argument("--raylib-src", default=os.environ.get("RAYLIB_SRC") or None)
     ap.add_argument("--cc", default=os.environ.get("CC") or "gcc")
     ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 2))
@@ -291,9 +304,9 @@ def main() -> int:
 
     built: dict[str, Path | None] = {}
     # Raylib is built once shared by all selected games.
-    ray = ensure_raylib(work, args.jobs, args.cc, args.raylib_src)
+    ray = ensure_raylib(work, args.jobs, args.cc, args.raylib_src, args.backend)
     for key in which:
-        built[key] = build_game(key, work, ray, args.jobs, args.cc)
+        built[key] = build_game(key, work, ray, args.jobs, args.cc, args.backend)
         print(f"BUILT {key}: {built[key]}", flush=True)
 
     rc_all = 0
@@ -305,7 +318,7 @@ def main() -> int:
         # Never run more than 1 recording at a time: shared 2-CPU/limited-RAM runners stay predictable.
         for key in rkeys:
             if built.get(key) is None:
-                built[key] = build_game(key, work, ray, args.jobs, args.cc)
+                built[key] = build_game(key, work, ray, args.jobs, args.cc, args.backend)
             gdir = ROOT / GAMES[key]["dir"]
             mp4 = out_dir / f"{key}_{int(round((args.record_seconds or 60.0)))}s_seed{args.seed}_{args.record_fps}fps.mp4"
             cmd = [
