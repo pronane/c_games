@@ -7,7 +7,8 @@ from compare_gaelic_ai_traces import (CHASER_FIELDS, CLEARANCE_FIELDS, FIELDS,
                                       HISTORY_FIELDS, SNAPSHOT_FIELDS, SNAPSHOT_KEYS,
                                       STATE_FIELDS, compare, compare_history, compare_logged_fields,
                                       compare_state, load, load_chasers, load_clearance,
-                                      load_history, load_snapshots, load_state)
+                                      load_history, load_snapshots, load_state,
+                                      require_same_moments)
 
 
 class TraceTests(unittest.TestCase):
@@ -99,6 +100,26 @@ class TraceTests(unittest.TestCase):
                 writer.writerow(row)
             with self.assertRaisesRegex(ValueError, 'non-finite'):
                 load_clearance(path)
+
+    def test_targeted_moments_may_be_absent_from_both_runners_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            chasers, clearance = Path(temp) / 'chasers.csv', Path(temp) / 'clearance.csv'
+            for path, fields in ((chasers, CHASER_FIELDS), (clearance, CLEARANCE_FIELDS)):
+                with path.open('w', newline='', encoding='utf-8') as out:
+                    csv.writer(out).writerow(fields)
+            no_chasers, no_calls = load_chasers(chasers), load_clearance(clearance)
+            require_same_moments((no_chasers, no_chasers), (no_calls, no_calls))
+            row = dict.fromkeys(CLEARANCE_FIELDS, '0')
+            row.update(tick='1483', team='0', player='9', pushed='1', replay_matches_actual='1')
+            with self.assertRaisesRegex(ValueError, 'only one runner'):
+                require_same_moments((no_chasers, no_chasers), (no_calls, [row]))
+            with self.assertRaisesRegex(ValueError, 'only one runner'):
+                require_same_moments((no_chasers, ([{'player': '4'}], 4)), (no_calls, no_calls))
+            with clearance.open('a', newline='', encoding='utf-8') as out:
+                row['replay_matches_actual'] = '0'
+                csv.DictWriter(out, fieldnames=CLEARANCE_FIELDS).writerow(row)
+            with self.assertRaisesRegex(ValueError, 'unreproduced'):
+                load_clearance(clearance)
 
     def test_history_validation_finds_first_raw_state_difference(self):
         with tempfile.TemporaryDirectory() as temp:

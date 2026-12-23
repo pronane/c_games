@@ -1312,7 +1312,8 @@ looked set into the head: a seam ran from the temple to the jaw (Mike, Tmon).
 
 ## New in v11.11: the moves the game packs were missing, and a check for any clip
 
-* **12 more CMU moves** (`tools/import_cmu.py`, into your own library - CMU clips are never shipped):
+* **12 more CMU moves** (`tools/import_cmu.py`, into your own library - CMU takes and library clips are never shipped;
+  a game may ship what is fitted from them, see below):
   `block_left`, `dodge_duck`, `stumble` (hit reaction), `ko_fall_back`, `stop_sudden`, `sidestep_shuffle`,
   `juke_feint`, `swing_forehand`, `celebrate_jump`, `limp_walk`, `catch_chest`, `catch_low`.
 * **11 CC0 moves from Quaternius' Universal Animation Library 1 and 2** (`tools/import_quaternius.py`). These are
@@ -1485,7 +1486,8 @@ swung with the leg in a kick. v11.7 treats a garment edge as what it is - a ring
   `--peak hand_R` cut one move out of a long take; loops are narrowed to their best cycle.
 * **Free real motion** (`tools/import_cmu.py --library ~/my_motions`): 23 moves from the CMU Graphics Lab
   database into your own folder. CMU allows them in products, not redistribution of the clips, so they stay out
-  of the repo. Build with `--motion-library`.
+  of the repo. Build with `--motion-library`. Owner's decision (2026-12-23): a finished game file may contain clips
+  fitted from CMU takes, with the CMU credit line beside it (first used for hurling's strikes, `sforge/clipfit.py`).
 * **Packs prefer specific clips** (`"prefer": ["jab"]` before `"library": "punch"`): boxing's jab, cross and
   hook, fighting's roundhouse and side kick, soccer's kick and shot, gaelic's fist pass and leap catch, basketball's
   dribble, shot and layup use that clip when you have imported it. Without it, a move that has its own

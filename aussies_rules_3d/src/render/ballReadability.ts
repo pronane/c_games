@@ -30,7 +30,9 @@ const OVAL_ROLL_RATE = rollingTumbleRate(AUSSIE_OVAL_BALL_PARAMS.radius);
 
 /** The drawn ball's short axis, metres: 175 mm across, from the same profile. */
 const OVAL_MINOR_DIAMETER = AUSSIE_OVAL_BALL_PARAMS.radius * 2;
-const LOCATOR_THRESHOLD_PX = 5.5;
+const LOCATOR_THRESHOLD_PX = 3.5;
+/** Most the drawn ball may be enlarged. At 2.5 it looked like a beach ball beside a player. */
+const MAX_ENLARGEMENT = 1.25;
 /** Nose up from horizontal when the ball is cradled for a handball. */
 export const HELD_NOSE_UP = 0.28;
 
@@ -108,7 +110,7 @@ export function ballPresentation(depth: number, fov: number, height: number) {
   // The minor diameter is the part that has to stay readable - an oval seen end-on
   // is a dot - so the policy is written against the profile's short axis rather
   // than a number typed in beside it (#694).
-  const scale = Math.min(2.5, Math.max(1, 6 * metresPerPixel / OVAL_MINOR_DIAMETER));
+  const scale = Math.min(MAX_ENLARGEMENT, Math.max(1, 6 * metresPerPixel / OVAL_MINOR_DIAMETER));
   return {
     scale,
     minorPixels: OVAL_MINOR_DIAMETER * scale / metresPerPixel,
@@ -242,7 +244,7 @@ export class BallReadability {
     const policy = ballPresentation(-view.z, camera.fov, height);
     ball.scale.setScalar(BALL_RENDER.scale * policy.scale);
     this.minorPixels = policy.minorPixels;
-    // Show locator only when tiny (< 5.5 px) so normal views show the unobstructed 3D oval ball.
+    // Show locator only when tiny (< 3.5 px) so normal views show the unobstructed 3D oval ball.
     this.locator.visible = active && view.z < -camera.near && policy.minorPixels < LOCATOR_THRESHOLD_PX;
     this.locator.position.copy(ball.position);
     this.locator.scale.setScalar(policy.locatorMetres);

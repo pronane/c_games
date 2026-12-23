@@ -26,6 +26,7 @@ typedef struct Stats {
     double carried_m;
     int solos, handpasses, kicks, shots, set_kicks, overcarry, hooks;
     int fouls, tackles, turnovers, spills, scores, wides, passes, completed, saves, goals, max_steps, swings;
+    long overlaps, frames;
 } Stats;
 
 static Stats *live;
@@ -112,6 +113,17 @@ static void run(unsigned seed, int ticks, Stats *s, int trace)
             const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
             s->swings += p->action == GAME_ACT_TACKLE && p->action_time == 0.0f;
         }
+        if (!g.restart_pending) {      /* bodies sharing the same ground: closer than 0.45 m, both on their feet */
+            s->frames++;
+            for (int a = 0; a < 2 * GAME_TEAM_SIZE; a++)
+                for (int b = a + 1; b < 2 * GAME_TEAM_SIZE; b++) {
+                    const GamePlayer *p = &g.players[a / GAME_TEAM_SIZE][a % GAME_TEAM_SIZE];
+                    const GamePlayer *q = &g.players[b / GAME_TEAM_SIZE][b % GAME_TEAM_SIZE];
+                    float dx = p->x - q->x, dz = p->z - q->z;
+                    s->overlaps += !p->off && !q->off && p->action != GAME_ACT_FALL && q->action != GAME_ACT_FALL &&
+                                   p->action != GAME_ACT_DIVE && q->action != GAME_ACT_DIVE && dx * dx + dz * dz < 0.45f * 0.45f;
+                }
+        }
         last_event = g.event;
         last_time = g.event_time;
         if (g.ball_team >= 0 && g.ball_player >= 0) {
@@ -185,7 +197,7 @@ int main(int argc, char **argv)
         ADD(held); ADD(open); ADD(still); ADD(slow); ADD(still_busy); ADD(still_free);
         ADD(possessions); ADD(runs_over_12m); ADD(carried_m); ADD(solos); ADD(handpasses); ADD(kicks);
         ADD(shots); ADD(set_kicks); ADD(overcarry); ADD(hooks); ADD(fouls); ADD(tackles); ADD(turnovers);
-        ADD(spills); ADD(swings); if (s.max_steps > sum.max_steps) sum.max_steps = s.max_steps; ADD(scores); ADD(wides); ADD(passes); ADD(completed); ADD(saves); ADD(goals);
+        ADD(spills); ADD(swings); if (s.max_steps > sum.max_steps) sum.max_steps = s.max_steps; ADD(scores); ADD(wides); ADD(passes); ADD(completed); ADD(saves); ADD(overlaps); ADD(frames); ADD(goals);
     }
     if (trace) return 0;
     {
@@ -201,12 +213,14 @@ int main(int argc, char **argv)
                sum.solos, sum.handpasses, sum.kicks, sum.shots, sum.set_kicks);
         printf("  releases kept by own side %d/%d; tackles tried %d, ball won %d, spills %d, fouls %d, most steps %d, four-step frees %d, hooks and block-downs %d, scores %d (goals %d), wides %d, saves %d\n",
                sum.completed, sum.passes, sum.swings, sum.tackles, sum.spills, sum.fouls, sum.max_steps, sum.overcarry, sum.hooks, sum.scores, sum.goals, sum.wides, sum.saves);
+        printf("  players sharing the same ground (under 0.45 m): %.3f pairs a frame\n", sum.frames ? (double)sum.overlaps / (double)sum.frames : 0.0);
         if (check) {
 #define NEED(ok, what) do { if (!(ok)) { printf("  MISSED: %s\n", what); bad = 1; } } while (0)
             NEED(still <= 5.0, "carrier completely still in open play for at most 5% of held time");
             NEED(sum.hooks * 2 <= sum.kicks, "at most one strike in two is hooked or blocked down");
             NEED(sum.solos >= seeds, "at least one solo per match");
             NEED(sum.overcarry == 0, "CPU carriers never overcarry");
+            NEED(sum.overlaps * 50 <= sum.frames, "bodies share the same ground at most once in fifty frames");
             if (!bad) printf("  all #1050 targets met\n");
         }
         return bad;

@@ -1075,3 +1075,19 @@ void rlViewport(int x, int y, int width, int height)
     (void)width;
     (void)height;
 }
+
+/* Painted boards, broadcast lettering, cast shadows and the ball.  Linux drops these unused calls at link time, Windows does not. */
+Image ImageText(const char *text, int fontSize, Color color)
+{
+    (void)color;
+    return GenImageColor(text && text[0] ? fontSize * (int)strlen(text) / 2 + 1 : 1, fontSize, BLANK);
+}
+void ImageDrawRectangle(Image *dst, int x, int y, int w, int h, Color color) { (void)dst; (void)x; (void)y; (void)w; (void)h; (void)color; }
+Vector2 GetWorldToScreen(Vector3 position, Camera camera) { return GetWorldToScreenEx(position, camera, 1280, 720); }
+Font LoadFontEx(const char *name, int size, int *codepoints, int count) { (void)name; (void)size; (void)codepoints; (void)count; return (Font){ 0 }; }
+Font GetFontDefault(void) { return (Font){ 0 }; }
+void DrawTextEx(Font font, const char *text, Vector2 at, float size, float spacing, Color tint) { (void)font; (void)text; (void)at; (void)size; (void)spacing; (void)tint; }
+Vector2 MeasureTextEx(Font font, const char *text, float size, float spacing) { (void)font; (void)spacing; return (Vector2){ text ? strlen(text) * size * 0.5f : 0.0f, size }; }
+void rlSetBlendFactors(int src, int dst, int equation) { (void)src; (void)dst; (void)equation; }
+void rlSetBlendMode(int mode) { (void)mode; }
+void SetWindowSize(int width, int height) { (void)width; (void)height; }
