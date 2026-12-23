@@ -20,7 +20,8 @@
         "Pass"
       ],
       "minimumPossessionAcquisitions": 1,
-      "minimumOwnerChanges": 1
+      "minimumOwnerChanges": 1,
+      "minimumTeamPossessionChanges": 1
     },
     {
       "name": "matchcore-7v7-smoke",
@@ -28,7 +29,9 @@
       "teamSize": 7,
       "expectedPlayers": 14,
       "durationSeconds": 20,
-      "timeSpeed": 15
+      "timeSpeed": 15,
+      "minimumPossessionAcquisitions": 1,
+      "minimumTeamPossessionChanges": 1
     },
     {
       "name": "matchcore-5v5-smoke",
@@ -36,7 +39,9 @@
       "teamSize": 5,
       "expectedPlayers": 10,
       "durationSeconds": 20,
-      "timeSpeed": 15
+      "timeSpeed": 15,
+      "minimumPossessionAcquisitions": 1,
+      "minimumTeamPossessionChanges": 1
     },
     {
       "name": "matchcore-pass-and-receive",
@@ -184,7 +189,10 @@
         "maxDeviationIncreaseM": 2,
         "windowSeconds": 10
       },
-      "note": "#924 (owner 20 Dec): the match-flow gate lives here, on the whole match. The 20 s recording rarely holds pass-tackle-pass-shot-save (0 of 60 seeds; 34 of 60 in 90 s), so it keeps only its visual checks."
+      "note": "#924 (owner 20 Dec): the match-flow gate lives here, on the whole match. The 20 s recording rarely holds pass-tackle-pass-shot-save (0 of 60 seeds; 34 of 60 in 90 s), so it keeps only its visual checks.",
+      "minimumPossessionAcquisitions": 10,
+      "minimumOwnerChanges": 20,
+      "minimumTeamPossessionChanges": 5
     },
     {
       "name": "matchcore-offside-pass-whistle",
@@ -436,5 +444,6 @@
       ],
       "note": "#924: one seeded shot (top corner from 16 m at 96 km/h) decides nothing about the keeper; keeper-save-rate runs the same set-up over 40 seeds and requires a 35-85 % save rate on shots on target (real ~70 %)."
     }
-  ]
+  ],
+  "_520": "#520 (23 Dec): the recording gate once read zero possession changes; these deterministic fixtures now require possession to be won and to change between the teams (full match: >= 10 acquisitions, 20 owner changes, 5 team changes; it gives 128 / 118 / 29). Smoke fixtures: >= 1 acquisition and 1 team change."
 }
