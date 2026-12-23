@@ -19,6 +19,9 @@ Double-click **Guitar Lab**. A window opens ("close this window to stop") and th
 browser at `http://localhost:8000`. Use Chrome or Edge. The microphone and USB guitar cables work
 because the page runs on this computer.
 
+To use a phone on the same Wi-Fi (remote, or the phone as the microphone), see [PHONE_LAN.md](../PHONE_LAN.md).
+Double-click `start-lan.bat` or `start-lan-https.bat`. The desktop shortcut stays on this computer only.
+
 ## Update, uninstall
 
 - **update.bat**: gets the latest code (if you used git) and rebuilds.
