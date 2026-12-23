@@ -1578,6 +1578,15 @@ Section("Controls: every move reachable and doing what it says");
     Check("the coach teaches every control (27 lessons)", new TrainingCoach().Lessons.Count >= 27);
 }
 
+// ---- #758: no running ticker in open play (eFootball 27 / FC 25 have none) ----
+{
+    var quiet = new[] { EventKind.Pass, EventKind.Shot, EventKind.Save, EventKind.Tackle, EventKind.Info, EventKind.Out, EventKind.Corner };
+    var shown = new[] { EventKind.Goal, EventKind.Card, EventKind.Foul, EventKind.Offside, EventKind.Whistle };
+    Check("open play puts no caption over the pitch", quiet.All(k => !Presentation.ShowsCaption(k, true)));
+    Check("goals, cards, fouls, offsides and the whistle are captioned", shown.All(k => Presentation.ShowsCaption(k, true)));
+    Check("training keeps every line", Enum.GetValues<EventKind>().All(k => Presentation.ShowsCaption(k, false)));
+}
+
 // ---- 9.2/9.3: preview stadium and weather reach the engine ----
 {
     Check("preview shows the home club's ground", Presentation.StadiumFor(Clubs.All[0].Name) == Clubs.All[0].Stadium
