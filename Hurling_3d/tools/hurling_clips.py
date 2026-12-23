@@ -27,7 +27,7 @@ CLIPS = {
 }
 
 
-# The strikes and runs are real movement from the Carnegie Mellon motion capture database: golf for the ground strike, baseball
+# The strikes, the lift and the runs are real movement from the Carnegie Mellon motion capture database: golf for the ground strike, baseball
 # for the strike from the hand and the puck-out, straight running for jog, sprint and solo run.  Owner's decision (2026-12-23): the fitted clips ship inside the game file, the takes
 # themselves never enter the repository.  Get them from github.com/una-dinosauria/cmu-mocap (commit 09a07f5).
 CMU_CREDIT = ("The data used in this project was obtained from mocap.cs.cmu.edu. "
@@ -37,6 +37,8 @@ CMU_CLIPS = {
     "strike_ground": dict(take="064/64_03", sha="3eb920b3feb3cf1a", yaw=180, contact=0.3, at=292, cut=(0.55, 0.80), reach=(0.16, 22)),
     "strike_overhead": dict(take="124/124_07", sha="fe848034a77cac57", yaw=0, contact=17 / 30, at=342, cut=(0.80, 0.75)),
     "puckout": dict(take="124/124_07", sha="fe848034a77cac57", yaw=0, contact=1.2, at=342, cut=(1.30, 0.75)),
+    # lift: a man strides up, plants his left foot, folds over the object, reaches down with the left hand and walks on
+    "pickup_flick": dict(take="069/69_74", sha="6b7d005ada37aa3c", yaw=95, contact=0.40, at=785, cut=(0.80, 0.95), reach=(0.30, 12), keep_right=True),
 }
 
 
@@ -65,6 +67,9 @@ def cmu_strikes(folder, bind, old):
         Q, H = CF.fit_facing(t, bind, n, fps, cut, contact=c["contact"], take_contact=c["at"], travel=0.5, smooth=0.3, snap=1.5)
         if "reach" in c:
             Q, H = CF.reach_down(Q, H, bind, fps, c["contact"], *c["reach"])
+        if c.get("keep_right"):                               # the hurley hand keeps the authored grip and reach
+            right = [CF.ORDER.index(k) for k in ("R_arm", "R_fore", "R_hand", "hurley")]
+            Q[:, right] = old[name][0][:, right]
         out[name] = (Q, H, fps)
     return out
 

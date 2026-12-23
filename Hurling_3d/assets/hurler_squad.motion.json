@@ -791,31 +791,32 @@
    "frames": 49
   },
   "pickup_flick": {
+   "cadence_spm": 150.0,
    "duration_s": 1.0,
    "events": [
     {
      "bone": "L_foot",
-     "frame": 11,
+     "frame": 1,
      "kind": "foot_speed_peak",
-     "time_s": 0.3667
+     "time_s": 0.0333
     },
     {
      "bone": "R_foot",
-     "frame": 4,
+     "frame": 26,
      "kind": "foot_speed_peak",
-     "time_s": 0.1333
+     "time_s": 0.8667
     },
     {
      "bone": "hurley",
-     "frame": 11,
+     "frame": 16,
      "kind": "hurley_speed_peak",
-     "time_s": 0.3667
+     "time_s": 0.5333
     },
     {
      "bone": "L_hand",
-     "frame": 0,
+     "frame": 30,
      "kind": "hand_height_peak",
-     "time_s": 0.0
+     "time_s": 1.0
     },
     {
      "bone": "L_hand",
@@ -825,9 +826,9 @@
     },
     {
      "bone": "R_hand",
-     "frame": 0,
+     "frame": 19,
      "kind": "hand_height_peak",
-     "time_s": 0.0
+     "time_s": 0.6333
     },
     {
      "bone": "R_hand",
@@ -837,27 +838,32 @@
     },
     {
      "bone": "head",
-     "frame": 0,
+     "frame": 30,
      "kind": "head_reach_peak",
-     "time_s": 0.0
+     "time_s": 1.0
     }
    ],
    "foot_contacts": {
     "L_foot": [
      [
       4,
-      10
+      17
+     ],
+     [
+      23,
+      30
      ]
     ],
     "R_foot": [
      [
-      18,
-      24
+      28,
+      30
      ]
     ]
    },
    "fps": 30.0,
-   "frames": 31
+   "frames": 31,
+   "stride_m": 1.0034
   },
   "puckout": {
    "cadence_spm": 105.9,
@@ -1298,11 +1304,11 @@
    "stride_m": 1.2068
   }
  },
- "content_sha256": "81a91f862fac6c0f3d1a7937326f0454f444acb6b229ea440eeb0ef3cdb6a646",
+ "content_sha256": "744e13653ee4e1a89f654e0eb2dd56cfa853eef7e7415f9aa659fd6d56d594dd",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_squad.glb",
-  "source_sha256": "28c06a606361c87641112129cd8abcf6a138c8b5936e8ede013126ed0c05b10d",
+  "source_sha256": "d81a7a58642dd2940facca0a076b7f81f8238bbdd894a810873b657fc1705c19",
   "tool": "sprite_forge motion-sidecar"
  },
  "rig": {
