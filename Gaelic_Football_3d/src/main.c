@@ -902,6 +902,17 @@ static float strideLimit(float speed)
 /* Shared cadence for the active locomotion clip and the outgoing clip during
  * a cross-fade. Continuing the outgoing cycle avoids freezing its arms and
  * legs for up to 0.4 seconds whenever movement state changes. */
+/* #1045: measured per-loop foot travel (m) of the shipped locomotion clips,
+ * FK-measured from the GLB by shared/arena_motion/locomotion_audit.py
+ * (root-relative forward range x steps/loop). 0 = unmeasured (no cap). */
+static float locoCycleDist(int clip)
+{
+    if (clip == C_JOG) return 1.44f;
+    if (clip == C_RUN) return 2.08f;
+    if (clip == C_RUN_BALL) return 1.65f;
+    if (clip == C_SIDESTEP) return 1.96f;
+    return 0.0f;
+}
 static float locomotionRate(const AnimState *s, int clip)
 {
     float prefer;
@@ -913,7 +924,14 @@ static float locomotionRate(const AnimState *s, int clip)
     if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);
     if (s->accel < -2.2f) prefer *= .84f;
     if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
-    return Clamp(prefer * clipLen(clip), .70f, 1.70f);
+    {   /* #1045: never cycle faster than the clip's authored ground speed:
+         * faster playback is backward skating, not speed (measured by
+         * locomotion_audit.py). The floor keeps slow gait alive. */
+        float cd = locoCycleDist(clip);
+        if (cd > 0.01f && s->speed > 0.05f)
+            prefer = fminf(prefer, fmaxf(s->speed / cd, 0.45f));
+    }
+    return Clamp(prefer * clipLen(clip), .30f, 1.70f);
 }
 static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
 {
@@ -1948,6 +1966,17 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
     delta = Vector3Subtract(footP, hip);
     delta.z *= scale;                 /* model +Z is the way he runs */
     target = Vector3Add(hip, delta);
+    {   /* #1045: cap horizontal excursion at 45 deg from vertical (hip height
+         * in pose space) so stride stretching cannot rotate the leg toward a
+         * split. The reach clamp below preserves length but not direction,
+         * which is how the near-horizontal legs in the Dec recordings arose. */
+        float hx = target.x - hip.x, hz = target.z - hip.z;
+        float horiz = hypotf(hx, hz), maxHoriz = fmaxf(hip.y, 0.05f);
+        if (horiz > maxHoriz && horiz > 1e-4f) {
+            float k = maxHoriz / horiz;
+            target.x = hip.x + hx * k; target.z = hip.z + hz * k;
+        }
+    }
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, footP);
     reach = (L1 + L2) * GA_LEG_MAX_REACH;

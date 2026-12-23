@@ -271,6 +271,7 @@ public partial class Boot : Node3D
             if (Has("--camera")) view.Cam.Mode = Math.Clamp(ArgInt("--camera", 0), 0, BroadcastCamera.ModeCount - 1);
             // --freeze-sim: hold the match at kick-off and only draw it (graphics benchmark).
             view.FreezeSim = Has("--freeze-sim");
+            Stadium.StagedBoardClock = view.FreezeSim;
         }
         else if (Has("--editor"))
         {
