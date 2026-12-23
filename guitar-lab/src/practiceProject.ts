@@ -7,6 +7,7 @@ export type Review = 'confirmed' | 'dismissed' | 'unsure';
 export type PracticeSeed = {
   title: string; part: string; tuning: string; capo: number; bpm: number;
   duration: number; notes: PracticeNote[]; origin: 'chart' | 'transcription';
+  sections?: { name: string; start: number; end: number }[];
 };
 export type Attempt = {
   id: string; created: number; revision: number; start: number; end: number; speed: number;
@@ -15,7 +16,7 @@ export type Attempt = {
   audio?: Blob; comparison?: Comparison; reviews: Record<string, Review>;
   audible?: string; useful?: string; improved?: string; latencyMeasured: boolean;
 };
-export type PracticeProject = PracticeSeed & {
+export type PracticeProject = Omit<PracticeSeed, 'sections'> & {
   version: 1; id: string; revision: number; goal: string;
   practiceSpeed: number; activeSection: string;
   reference?: { name: string; file: Blob };
@@ -23,9 +24,12 @@ export type PracticeProject = PracticeSeed & {
   ignored: string[]; attempts: Attempt[]; updated: number;
 };
 export function newProject(seed: PracticeSeed): PracticeProject {
-  return { ...seed, notes: seed.notes.map(n => ({ time: n.time, duration: n.duration, midi: n.midi })),
+  const { sections: lessonSections, ...rest } = seed;
+  return { ...rest, notes: seed.notes.map(n => ({ time: n.time, duration: n.duration, midi: n.midi })),
     version: 1, id: crypto.randomUUID(), revision: 1, goal: '', practiceSpeed: .7, activeSection: '', trust: 'unverified',
-    sections: [{ id: crypto.randomUUID(), name: 'Practice phrase', start: 0, end: Math.min(20, seed.duration) }],
+    sections: (lessonSections?.length ? lessonSections : [{ name: 'Practice phrase', start: 0, end: Math.min(20, seed.duration) }])
+      .slice(0, 100)
+      .map(s => ({ id: crypto.randomUUID(), name: s.name.slice(0, 500) || 'Practice phrase', start: Math.max(0, s.start), end: Math.min(seed.duration, Math.max(s.start + .1, s.end)) })),
     ignored: [], attempts: [], updated: Date.now() };
 }
 export function phraseNotes(project: PracticeProject, section: Section, speed: number) {
