@@ -24,7 +24,7 @@ from sforge import skinlod as SL  # noqa: E402
 from sforge import tailor as T  # noqa: E402
 from sforge.glbpack import read_glb  # noqa: E402
 
-SRC = os.path.join(HERE, "..", "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb")
+SRC = os.path.join(HERE, "tools", "fixtures", "makehuman_squad.glb")
 R = []
 
 

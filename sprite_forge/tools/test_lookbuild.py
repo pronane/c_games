@@ -44,7 +44,7 @@ from sforge import tailor as T  # noqa: E402
 from sforge.glbpack import _acc_bytes, read_glb  # noqa: E402
 
 GLB = os.path.join(HERE, "..", "arena-fc", "Data", "models", "soccer_player.glb")
-SHELLS = os.path.join(HERE, "..", "Gaelic_Football_3d", "assets", "models", "gaelic_player.glb")   # still has hair shells
+SHELLS = os.path.join(HERE, "tools", "fixtures", "makehuman_squad.glb")   # still has hair shells
 MESHY = os.path.join(HERE, "library_owned", "src", "meshy", "textures")
 BOOT = os.path.join(HERE, "library_owned", "src", "meshy", "props", "boot")
 SRC_SKIN = os.path.join(HERE, "..", "arena-fc", "Data", "source", "young_lightskinned_male_diffuse.png")
