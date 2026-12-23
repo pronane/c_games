@@ -88,18 +88,12 @@
  },
  "shape": {
   "shape_team_length_m": {
-   "band": [
-    33.0,
-    43.0
-   ],
+   "band": [33.0, 43.0],
    "status": "derived",
    "basis": "Travassos et al. 2019 mean 38 m, +-5 m; #745 done-when: team shape stays within this band (gated)"
   },
   "shape_team_width_m": {
-   "band": [
-    38.0,
-    48.0
-   ],
+   "band": [38.0, 48.0],
    "status": "derived",
    "basis": "Travassos et al. 2019 mean 43 m, +-5 m; #745 done-when: team shape stays within this band (gated)"
   },
@@ -114,10 +108,7 @@
  },
  "flow": {
   "flow_possession_changes_per_10min": {
-   "band": [
-    22.0,
-    34.0
-   ],
+   "band": [22.0, 34.0],
    "status": "derived",
    "basis": "Cooper & Pulling 2020: ~249 possessions/match -> 27.7 per 10 min, +-20%"
   },
@@ -187,10 +178,7 @@
  "duel": {
   "_doc": "the scripted duel scenario (Bench mode 'carrier', #746): 1 v 1 then 2 v 1 against the AI defence. The #746 done-when target is at most one possession change per 3 s on average.",
   "duel.possession_changes_per_3s": {
-   "band": [
-    0.0,
-    1.0
-   ],
+   "band": [0.0, 1.0],
    "status": "target",
    "basis": "#746 done-when: no more than one change of possession per 3 s"
   },
@@ -201,6 +189,103 @@
   "duel.possession_changes_per_3s_2v1": {
    "status": "informational",
    "basis": "#746 duel scenario, 2 v 1 phase"
+  }
+ },
+ "movement_radar": {
+  "_doc": "Stage 3 (22-23 Dec): measured on the owner's clips from the in-game radar by Tools/footage_movement.py (anonymous dot tracks; aggregates only, #732). 'value' pools all eFootball 27 clips weighted by tracked time; 'band' is the spread between clips (clips with under 5 tracked player-minutes left out); 'fc25' is FC 25 pooled over 7 clips, for reference. Information only: not read by compare_benchmarks.",
+  "speed_p99": {
+   "value": 7.799,
+   "band": [7.596, 8.145],
+   "fc25": 7.724,
+   "unit": "m/s, top 1% of speeds",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "m_per_min": {
+   "value": 195.586,
+   "band": [192.46, 202.475],
+   "fc25": 208.036,
+   "unit": "metres a minute",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "share_walk": {
+   "value": 0.299,
+   "band": [0.286, 0.341],
+   "fc25": 0.272,
+   "unit": "share of time under 2 m/s",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "share_sprint": {
+   "value": 0.035,
+   "band": [0.025, 0.068],
+   "fc25": 0.041,
+   "unit": "share of time above 7 m/s",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "accel_p95": {
+   "value": 4.857,
+   "band": [4.608, 5.087],
+   "fc25": 5.249,
+   "unit": "m/s^2, 95th percentile while moving",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "decel_p95": {
+   "value": 5.225,
+   "band": [5.101, 5.591],
+   "fc25": 6.276,
+   "unit": "m/s^2",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "burst_2to6_s_median": {
+   "value": 1.283,
+   "band": [1.2, 1.38],
+   "fc25": 1.21,
+   "unit": "s, from under 2 to over 6 m/s",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "turn_deg_s_p90_run": {
+   "value": 54.573,
+   "band": [53.236, 58.048],
+   "fc25": 69.321,
+   "unit": "deg/s at 4-6 m/s (90th pct)",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "turn_deg_s_p90_sprint": {
+   "value": 29.684,
+   "band": [23.982, 31.857],
+   "fc25": 42.699,
+   "unit": "deg/s above 6 m/s (90th pct)",
+   "status": "measured",
+   "basis": "radar tracks, 158 tracked player-minutes (eFootball 27, 4 clips)"
+  },
+  "ball_flights_per_live_min": {
+   "value": 18.1,
+   "band": [15.0, 21.5],
+   "fc25": 19.2,
+   "unit": "flights (ball > 7 m/s for >= 0.24 s over > 6 m) a minute of live radar",
+   "status": "measured",
+   "basis": "radar ball marker, 145 flights over 8.0 live minutes"
+  },
+  "ball_flight_over_30m_share": {
+   "value": 0.07,
+   "fc25": 0.04,
+   "unit": "share of flights longer than 30 m",
+   "status": "measured",
+   "basis": "3 clips per game (#758 item 13)"
+  },
+  "ball_flight_m_median": {
+   "value": 13.0,
+   "fc25": 11.2,
+   "unit": "m",
+   "status": "measured",
+   "basis": "flight-weighted over the clips"
   }
  }
 }

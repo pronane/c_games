@@ -82,5 +82,28 @@ err = max(min(math.hypot(x - dx, y - dy) for dx, dy, _, _ in det) for x, y, _, _
 check("drawn radar: three dots found", len(det) == 3, f"{len(det)}")
 check("drawn radar: positions within 0.35 m", err < .35, f"{err:.2f} m")
 
+# 9. ball flights: three 12 m/s passes of ~14 m among 4 m/s dribbling, with marker noise and one jump to another blob
+rng = np.random.default_rng(5)
+path, x, y, t = [], 30.0, 30.0, 0.0
+def go(v, secs, dx):
+    global x, t
+    for _ in range(int(secs * HZ)):
+        x += v * dx / HZ; t += 1 / HZ
+        path.append((t, x + rng.normal(0, .12), y + rng.normal(0, .12)))
+for k in range(3):
+    go(4.0, 2.0, 1)       # dribble
+    go(12.0, 1.2, 1 if k % 2 == 0 else -1)   # pass
+go(4.0, 2.0, 1)
+fr = [(tt, [(xx, yy, -1, True)], False) for tt, xx, yy in path]
+fr[40] = (fr[40][0], [(90.0, 60.0, -1, True)], False)                # the marker jumps once
+f = fm.flights(fr)
+check("ball flights: three passes counted, dribbling and a marker jump not", f["flights"] == 3, f"{f}")
+check("ball flights: pass length ~14 m", f["flight_m_median"] is not None and 12 <= f["flight_m_median"] <= 16, f"{f['flight_m_median']}")
+
+# 10. the drawn radar shows the ball, and the detector finds it as the ball
+det = fm.draw_radar([(0.0, [(30.0, 30.0, 0, False), (50.0, 34.0, -1, True)], False)])[0][1]
+balls = [q for q in det if q[3]]
+check("drawn radar: the ball is found", len(balls) == 1 and math.hypot(balls[0][0] - 50, balls[0][1] - 34) < .5, f"{balls}")
+
 print(f"\n{len(failures)} failed" if failures else "\nall passed")
 sys.exit(1 if failures else 0)

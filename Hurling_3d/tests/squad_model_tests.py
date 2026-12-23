@@ -23,17 +23,6 @@ def check_png(path, min_w=64, min_h=64):
         assert w >= min_w and h >= min_h and bd == 8 and col in (2, 6), (path, w, h, bd, col)
 
 
-def read_float_accessor(doc, binary, accessor_index, component_count):
-    accessor = doc["accessors"][accessor_index]
-    view = doc["bufferViews"][accessor["bufferView"]]
-    offset = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
-    stride = view.get("byteStride", component_count * 4)
-    values = []
-    for index in range(accessor["count"]):
-        values.append(struct.unpack_from("<" + "f" * component_count, binary, offset + index * stride))
-    return values
-
-
 def main():
     assert os.path.isfile(GLB_PATH), f"Missing {GLB_PATH}"
     assert os.path.isfile(PARTS_PATH), f"Missing {PARTS_PATH}"
@@ -47,75 +36,40 @@ def main():
         glb_bin = f.read(bl)
 
     meshes = doc["meshes"]
-    assert len(meshes) == 84, f"Expected 84 meshes (12 looks * 7 parts), got {len(meshes)}"
-    assert len(doc["skins"]) == 1 and len(doc["skins"][0]["joints"]) == 18
-    skin_materials = [m for m in doc["materials"] if m.get("extras", {}).get("role") == "skin"]
-    assert len(skin_materials) == 1 and skin_materials[0]["extras"].get("scan_target_only") is True
-    assert skin_materials[0]["extras"].get("uv_layout") == "hurling-skin-4x3-v1"
+    assert len(meshes) == 46, f"Expected 46 meshes (10 looks * 4 parts + 2 officials * 3), got {len(meshes)}"
+    assert len(doc["skins"]) == 1 and len(doc["skins"][0]["joints"]) == 62
+    names = [doc["nodes"][j]["name"] for j in doc["skins"][0]["joints"]]
+    assert names[:5] == ["hips", "spine", "chest", "neck", "head"] and names[17] == "hurley"
+    for side in "LR":    # joints the shared motion engine drives
+        for stem in ("clav", "elbow", "knee", "glute", "arm_tw", "fore_tw", "toe"):
+            assert f"{side}_{stem}" in names
+        assert sum(n.startswith(f"{side}_f") and n[3].isdigit() for n in names) == 15, "three joints in each of five fingers"
     assert len(doc["animations"]) == 16
+    assert doc["asset"]["extras"]["no_real_likeness"] is True
+
+    # Six generated players, each with its own skin texture.  PNG only: raylib 6.x is built without JPEG by default,
+    # and a texture it cannot read is silently drawn white (#1049).
+    skin_materials = [m for m in doc["materials"] if m.get("extras", {}).get("role") == "skin"]
+    assert len(skin_materials) == 6
+    assert len(doc["images"]) == 6 and all(i["mimeType"] == "image/png" for i in doc["images"])
+    for im in doc["images"]:
+        bv = doc["bufferViews"][im["bufferView"]]
+        head = glb_bin[bv.get("byteOffset", 0):][:24]
+        assert head[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", head[16:24]) == (1024, 1024), im["name"]
+
+    def bytes4(accessor_index):
+        acc = doc["accessors"][accessor_index]
+        assert acc["componentType"] == 5121 and acc["type"] == "VEC4"
+        off = doc["bufferViews"][acc["bufferView"]].get("byteOffset", 0) + acc.get("byteOffset", 0)
+        return [struct.unpack_from("<4B", glb_bin, off + i * 4) for i in range(acc["count"])]
 
     for mi, m in enumerate(meshes):
-        attrs = m["primitives"][0]["attributes"]
+        prim = m["primitives"][0]
+        attrs = prim["attributes"]
         for k in ("POSITION", "NORMAL", "TEXCOORD_0", "COLOR_0", "JOINTS_0", "WEIGHTS_0"):
             assert k in attrs, f"Mesh {mi} missing {k}"
-
-    # Guard the added procedural close-up detail from being silently stripped.
-    v0_counts = {}
-    for mi, m in enumerate(meshes[:7]):
-        role = m["name"][3:]
-        pos = doc["accessors"][m["primitives"][0]["attributes"]["POSITION"]]
-        v0_counts[role] = pos["count"]
-    assert v0_counts["body"] >= 1000, f"Player body detail regressed: {v0_counts}"
-    assert v0_counts["skin"] >= 300, f"Skin scan-target geometry regressed: {v0_counts}"
-    assert v0_counts["kit"] >= 300, f"Kit seam geometry regressed: {v0_counts}"
-    assert v0_counts["hair"] >= 280, f"Helmet/faceguard detail regressed: {v0_counts}"
-
-    # Each skin target's UVs occupy six disjoint islands inside its own 4x3 look cell.
-    skin_colors = [
-        (0.92, 0.74, 0.62), (0.86, 0.66, 0.54), (0.80, 0.58, 0.44),
-        (0.72, 0.50, 0.36), (0.56, 0.36, 0.25), (0.38, 0.24, 0.16),
-        (0.89, 0.70, 0.58), (0.83, 0.62, 0.48), (0.65, 0.44, 0.31),
-    ]
-    for variant in range(12):
-        mesh = next(m for m in meshes if m["name"] == f"v{variant}_skin")
-        attrs = mesh["primitives"][0]["attributes"]
-        uv_accessor = doc["accessors"][attrs["TEXCOORD_0"]]
-        col, row = variant % 4, variant // 4
-        u0, v0 = col / 4.0, row / 3.0
-        cell_u, cell_v = 0.25, 1.0 / 3.0
-        assert uv_accessor["min"][0] >= u0 - 1e-6
-        assert uv_accessor["max"][0] <= u0 + cell_u + 1e-6
-        assert uv_accessor["min"][1] >= v0 - 1e-6
-        assert uv_accessor["max"][1] <= v0 + cell_v + 1e-6
-        assert uv_accessor["max"][0] > uv_accessor["min"][0]
-        assert uv_accessor["max"][1] > uv_accessor["min"][1]
-
-        regions = {"head": 0, "neck": 0, "arm_l": 0, "arm_r": 0, "shin_l": 0, "shin_r": 0}
-        for u, v in read_float_accessor(doc, glb_bin, attrs["TEXCOORD_0"], 2):
-            lu, lv = (u - u0) / cell_u, (v - v0) / cell_v
-            if 0.04 - 1e-6 <= lu <= 0.96 + 1e-6 and 0.52 - 1e-6 <= lv <= 0.96 + 1e-6:
-                regions["head"] += 1
-                continue
-            found = False
-            for slot, name in enumerate(("neck", "arm_l", "arm_r", "shin_l", "shin_r")):
-                ix, iy = slot % 3, slot // 3
-                left, bottom = 0.04 + ix * 0.31, 0.04 + iy * 0.21
-                if left - 1e-6 <= lu <= left + 0.29 + 1e-6 and bottom - 1e-6 <= lv <= bottom + 0.18 + 1e-6:
-                    regions[name] += 1
-                    found = True
-                    break
-            assert found, f"look {variant} skin UV lies outside its six documented islands: {(lu, lv)}"
-        required_regions = set(regions)
-        if variant == 11:  # the umpire's trousers cover the lower legs
-            required_regions.difference_update({"shin_l", "shin_r"})
-        assert all(regions[name] > 0 for name in required_regions), (variant, regions)
-        assert all(regions[name] == 0 for name in set(regions) - required_regions), (variant, regions)
-
-        # Future scan bakes must not erase the existing per-look procedural skin tone.
-        expected_color = skin_colors[variant % len(skin_colors)] + (1.0,)
-        colors = read_float_accessor(doc, glb_bin, attrs["COLOR_0"], 4)
-        assert colors and all(all(abs(got - want) < 1e-6 for got, want in zip(color, expected_color))
-                              for color in colors), f"look {variant} lost its vertex-color fallback"
+        assert all(sum(w) == 255 for w in bytes4(attrs["WEIGHTS_0"])), f"{m['name']}: skin weights do not sum to 1"
+        assert all(max(j) < 62 for j in bytes4(attrs["JOINTS_0"])), f"{m['name']}: joint out of range"
 
     # The sliotar seam and leather surface use a finer tessellation than the legacy low-poly ball.
     ball_path = os.path.join(ASSETS, "sliotar.glb")
@@ -135,7 +89,7 @@ def main():
 
     # Verify .parts aligns 1:1 with 12 variants (0..8 squad, 9 GK, 10 referee, 11 umpire)
     variants = {}
-    valid_roles = {"body", "skin", "kit", "hair", "brows", "lashes", "eyes"}
+    valid_roles = {"body", "skin", "kit", "hair"}
     with open(PARTS_PATH) as f:
         for line in f:
             s = line.strip()
@@ -150,7 +104,22 @@ def main():
 
     assert len(variants) == 12, f"Expected 12 variants, got {len(variants)}"
     for v in range(12):
-        assert set(variants[v].keys()) == valid_roles, f"Variant {v} roles: {variants[v]}"
+        want = valid_roles if v < 10 else valid_roles - {"hair"}    # officials wear no helmet or faceguard
+        assert set(variants[v].keys()) == want, f"Variant {v} roles: {variants[v]}"
+
+    # Whole players at a believable size, on the turf, and detailed enough to read as people up close.
+    for v in range(12):
+        tris, lo, hi = 0, 9.0, -9.0
+        for role, mi in variants[v].items():
+            prim = meshes[mi]["primitives"][0]
+            tris += doc["accessors"][prim["indices"]]["count"] // 3
+            if role != "body":
+                continue
+            lo = doc["accessors"][prim["attributes"]["POSITION"]]["min"][1]
+        hi = max(doc["accessors"][meshes[mi]["primitives"][0]["attributes"]["POSITION"]]["max"][1] for mi in variants[v].values())
+        assert 24000 <= tris <= 30000, f"look {v}: {tris} triangles"
+        assert -0.03 < lo < 0.03, f"look {v}: soles at {lo:.3f} m"
+        assert 1.74 < hi < 1.90, f"look {v}: {hi:.3f} m tall"
 
     # Check joint 17 (hurley) presence: present in players/GK (0..9), absent in ref/umpire (10..11)
     def has_hurley_verts(mesh_idx):
@@ -178,7 +147,7 @@ def main():
     for u in ("uNormalMap", "uRoughAoMap", "uHasNormalMap", "uHasRoughAoMap", "uCountyId", "uShirtNum"):
         assert u in st, f"Missing uniform {u} in Hurling_3d/src/stadium.c"
 
-    print("Hurling squad model + PBR shader checks passed (12 looks, 84 meshes, 18 joints, 16 clips; 12 isolated skin UV cells).")
+    print("Hurling squad model + PBR shader checks passed (12 looks, 46 meshes, 6 textured players, 62 joints, 16 clips).")
 
 
 if __name__ == "__main__":

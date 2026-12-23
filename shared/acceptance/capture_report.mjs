@@ -461,6 +461,22 @@ const ndcVisible = (ndc) => Math.abs(ndc[0]) <= NDC_SAFE && Math.abs(ndc[1]) <= 
   }
 }
 
+/* ---------- visual-review-eligibility (#1049): is this picture the real game? ---------- */
+if (m.renderProbe && typeof m.renderProbe === 'object') {
+  const problems = [];
+  if (m.renderProbe.channelOrderOk !== true) problems.push('captured colours are wrong (red/blue swap or similar)');
+  if (m.renderProbe.shadersActive !== true) problems.push("the renderer did not run the game's shaders");
+  checks.push({
+    id: 'visual-review-eligibility', verdict: problems.length ? 'fail' : 'pass', required: true,
+    expected: 'render probe reads back true colours and an active shader, so the video shows the real game',
+    observed: problems.length ? `${problems.join('; ')} - do not judge models, lighting or animation from this video` : `true colours, shaders active (${m.renderer ?? 'renderer not stated'})`,
+    note: 'simulation and event traces stay valid either way',
+    annotations: [],
+  });
+} else {
+  skippedChecks.push({ id: 'visual-review-eligibility', reason: 'manifest has no renderProbe - picture correctness was not measured' });
+}
+
 /* ---------- check 11: pinned-scenario identity (registry) ---------- */
 if (registry) {
   if (!registryEntry) {

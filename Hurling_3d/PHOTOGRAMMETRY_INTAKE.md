@@ -4,9 +4,9 @@ See [`REVIEW_TRACKER.md`](REVIEW_TRACKER.md) for the live status of all human re
 
 ## Current state
 
-There is no rights-cleared scan package in this checkout. The checked-in Hurling visuals are generated assets, not scans. The squad GLB now has 84 mesh primitives, including 12 dedicated `skin` primitives with non-overlapping per-look cells in a documented 4x3 `TEXCOORD_0` bake atlas (head, neck and exposed limb islands; the umpire has no bare-shin islands). The general `body` material still contains equipment and other non-skin surfaces; scan data must target only the new `skin` material and must not replace `body`.
+There is no rights-cleared scan package in this checkout. The squad GLB has 46 mesh primitives, including 12 dedicated `skin` primitives over six skin materials (`hero_v0_skin` to `hero_v5_skin`), one per generated player. Each has its own 1024 x 1024 base-colour image. The `body` material holds boots, helmet and hurley; a scan must target only the skin materials.
 
-This is a procedural UV/material target only: it has no scan base-color image, no photogrammetry-derived geometry, and no scan baked into it. Existing procedural vertex colors/materials remain the fallback. The runtime does not auto-load or apply a scan. See [`evidence/skin_uv_target_layout.png`](evidence/skin_uv_target_layout.png) for a schematic of the generated UV cells; it is not a texture map or 3D render. The browser kit viewer is a supplemental visual aid and does not provide a scan bake or Raylib acceptance.
+The skin images come from AI-generated fictional players (`tools/build_meshy_squad.py`). They are not scans. The earlier 4x3 placeholder UV cells (`evidence/skin_uv_target_layout.png`) no longer apply. The runtime does not auto-load or apply a scan.
 
 ## Package preparation
 
