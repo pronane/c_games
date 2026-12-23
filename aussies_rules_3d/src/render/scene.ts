@@ -163,7 +163,7 @@ function makeSky(scene: THREE.Scene, preset: TimeOfDay = 'midday'): THREE.Shader
 // -------------------------------------------------------------------- grass
 
 /** Mown bands: natural olive greens, matched on screen to the owner's Arena FC reference footage. */
-export const TURF = { light: '#44712f', dark: '#3c652a' } as const;
+export const TURF = { light: '#4e763f', dark: '#496c3f' } as const;
 
 export function makeGrassTexture(): THREE.CanvasTexture {
   const W = 2048;
@@ -293,29 +293,12 @@ export function makeGrassTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function makeGrassRoughnessTexture(): THREE.CanvasTexture {
-  const W = 1024, H = 880;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#a0a0a0'; g.fillRect(0,0,W,H);
-  // variation stripes mirror diffuse
-  for (let i=0;i<22;i++){ g.fillStyle = i%2===0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'; g.fillRect((i*W)/22,0,W/22+1,H); }
-  // wear is slightly smoother (lower roughness)
-  for(let i=0;i<800;i++){ const x=Math.random()*W, y=Math.random()*H; g.fillStyle=`rgba(0,0,0,${0.02+Math.random()*0.03})`; g.fillRect(x,y,18,2); }
-  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.NoColorSpace; tex.wrapS=tex.wrapT=THREE.RepeatWrapping; return tex;
-}
-
 function makeGrass(scene: THREE.Scene): THREE.Mesh {
   const tex = makeGrassTexture();
-  const roughMap = makeGrassRoughnessTexture();
   const size = 2 * (FIELD.boundaryA + 6);
   const geo = new THREE.PlaneGeometry(size, 2 * (FIELD.boundaryB + 6), 1, 1);
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughnessMap: roughMap,
-    roughness: 0.88,
-    metalness: 0.0,
-  });
+  // Blades scatter light every way. With an ordinary highlight the field turns milky from a low camera facing the sun.
+  const mat = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 1, metalness: 0, specularIntensity: 0.12 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = '__grass';
   mesh.rotation.x = -Math.PI / 2;
