@@ -133,4 +133,37 @@ describe('move library (tools/build_moves.py)', () => {
     expect(lowest).toBeLessThan(0.6);
     expect(p.at('head').y).toBeGreaterThan(standing * 0.93);
   });
+
+  it('repeats a recorded kick in a replay, frame for frame', () => {
+    const live = player(4);
+    for (let i = 0; i < 40; i++) live.step('Possessed', 'move');
+    expect(live.binding.shown).toBeNull();
+    live.binding.forceOneShot('kick');
+    const tape: ({ clip: string; phase: number } | null)[] = [];
+    for (let i = 0; i < 50; i++) { live.step('None', 'move'); tape.push(live.binding.shown); }
+    expect(tape.filter(Boolean).length).toBeGreaterThan(15);
+    const again = player(4);
+    for (let i = 0; i < 40; i++) again.step('None', 'move');
+    let matched = 0;
+    for (const shot of tape) {
+      again.binding.follow(shot);
+      again.step('None', 'move');
+      const now = again.binding.shown;
+      if (shot && now?.clip === shot.clip && Math.abs(now.phase - shot.phase) < 0.05) matched++;
+    }
+    expect(matched / tape.filter(Boolean).length).toBeGreaterThan(0.75);
+    again.binding.follow(null);
+    for (let i = 0; i < 40; i++) again.step('None', 'move');
+    expect(again.binding.shown).toBeNull();
+  });
+
+  it('lunges at a missed tackle and runs on', () => {
+    const p = player(5);
+    for (let i = 0; i < 30; i++) p.step('None', 'move');
+    p.binding.forceOneShot('missed_tackle');
+    p.step('None', 'move');
+    expect(p.binding.move).toBe('stumble');
+    for (let i = 0; i < 120; i++) p.step('None', 'move');
+    expect(p.binding.move).toBeNull();
+  });
 });

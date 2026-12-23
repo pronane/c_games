@@ -244,6 +244,7 @@ const ONE_SHOT_ANIMS: Record<string, string> = {
   pickup: 'pickup',
   celebrate: 'celebrate_jump',
   hit_deck: 'knocked_down',
+  missed_tackle: 'stumble',
   tackled_forward: 'tackled_forward',
   tackled_back: 'tackled_back',
 };
@@ -355,6 +356,21 @@ export class MotionBinding {
   /** The move being played, or null once it is over. */
   get move(): string | null {
     return this.forcedClip;
+  }
+
+  /** The kick, mark, tackle or fall on show and how far through it he is; null when he is just moving. */
+  get shown(): { clip: string; phase: number } | null {
+    const meta = this.assets.meta.get(this.state.renderClipId);
+    if (!meta || (meta.loop && meta.id !== 'kick_run') || ['Locomotion', 'Idle', 'Cut'].includes(meta.category)) return null;
+    return { clip: meta.id, phase: this.state.renderPhase };
+  }
+
+  /** Repeat a recorded move, frame by frame; null lets him run on. */
+  follow(shown: { clip: string; phase: number } | null): void {
+    if (!shown) { this.forcedClip = null; return; }
+    if (this.forcedClip !== shown.clip) this.playMove(shown.clip, shown.phase);
+    else if (this.state.nextClipId === shown.clip) this.state.nextPhase = shown.phase;
+    else if (this.state.currentClipId === shown.clip) this.state.phase = shown.phase;
   }
 
   /** Foot-plant flags for audio/FX; updated every frame. */

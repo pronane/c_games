@@ -59,6 +59,8 @@ export interface PlayerState {
   tackleCooldown: number;
   /** Held, on the ground or getting up after a tackle: he takes no part until he is on his feet. */
   down?: boolean;
+  /** Tackles he has lunged into and missed, for the drawing side to show each one. */
+  missedTackles?: number;
   /** Active AI disposal wind-up countdown until contact/release (#692). */
   disposalWindup?: DisposalWindup | null;
   /** Position on the field (x = goal-to-goal axis, z = wing axis), metres. */

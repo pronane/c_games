@@ -18,6 +18,15 @@ export interface ReplayPlayerSnapshot {
   vz: number;
   facing: number;
   onBench: boolean;
+  /** The kick, mark, tackle or fall he was drawn in. */
+  move?: ShownMove | null;
+}
+
+export interface ShownMove { clip: string; phase: number }
+/** What the drawing side adds to a frame: each player's move, and the umpires. */
+export interface DrawnExtras {
+  move(playerId: number): ShownMove | null;
+  officials: ReplayPlayerSnapshot[];
 }
 
 export interface ReplayBallSnapshot {
@@ -41,6 +50,7 @@ export interface ReplayFrame {
   scores: [ReplayScoreSnapshot, ReplayScoreSnapshot];
   ball: ReplayBallSnapshot;
   players: ReplayPlayerSnapshot[];
+  officials?: ReplayPlayerSnapshot[];
 }
 
 export type ReplayCutName = 'BEHIND GOAL' | 'TIGHT FOLLOW' | 'HIGH WING';
@@ -50,7 +60,7 @@ export const REPLAY_CUT_NAMES: readonly ReplayCutName[] = [
   'HIGH WING',
 ];
 
-export function snapshotMatchState(state: MatchState): ReplayFrame {
+export function snapshotMatchState(state: MatchState, drawn?: DrawnExtras): ReplayFrame {
   return {
     quarter: state.clock.quarter,
     secondsRemaining: state.clock.secondsRemaining,
@@ -80,7 +90,9 @@ export function snapshotMatchState(state: MatchState): ReplayFrame {
       vz: p.vz,
       facing: p.facing,
       onBench: p.onBench,
+      move: drawn?.move(p.id) ?? null,
     })),
+    officials: drawn?.officials,
   };
 }
 
@@ -99,8 +111,8 @@ export class ReplayBuffer {
     return this.count;
   }
 
-  push(state: MatchState): void {
-    this.frames[this.head] = snapshotMatchState(state);
+  push(state: MatchState, drawn?: DrawnExtras): void {
+    this.frames[this.head] = snapshotMatchState(state, drawn);
     this.head = (this.head + 1) % this.capacity;
     if (this.count < this.capacity) this.count++;
   }

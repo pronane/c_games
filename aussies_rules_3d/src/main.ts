@@ -1201,6 +1201,13 @@ class Game {
     }
   }
 
+  /** Back to live play: nobody carries on with a move from the replay. */
+  private endReplay(): void {
+    this.replayDirector.stop();
+    for (const v of this.views.values()) v.motion?.follow(null);
+    this.officials?.release();
+  }
+
   private noteSimOverload(droppedSteps: number, droppedSeconds: number, line: string | null): void {
     if (droppedSteps <= 0) return;
     this.simDroppedSteps += droppedSteps;
@@ -1382,7 +1389,7 @@ class Game {
 
     if (this.replayDirector.active) {
       if (frame.pause || frame.kickReleased || frame.replay || frame.confirm) {
-        this.replayDirector.stop();
+        this.endReplay();
         this.hud.setBroadcastOverlay({
           replayLabel: null,
           lowerThird: this.broadcastDirector.lowerThird,
@@ -1391,7 +1398,7 @@ class Game {
       } else {
         const rep = this.replayDirector.step(dt);
         if (!rep || rep.finished) {
-          this.replayDirector.stop();
+          this.endReplay();
           this.hud.setBroadcastOverlay({
             replayLabel: null,
             lowerThird: this.broadcastDirector.lowerThird,
@@ -1403,6 +1410,8 @@ class Game {
             this.views, rep.frame, replaySpeedDt,
             this.world.camera, LOD_DISTANCES[this.lodQuality]
           );
+          this.officials?.drawReplay(rep.frame, replaySpeedDt, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+          this.hud.clearCallouts();
           const repHolder = rep.frame.ball.mode === 'held' && rep.frame.ball.holderId !== null
             ? rep.frame.players.find(p => p.id === rep.frame.ball.holderId) ?? null
             : null;
@@ -1453,6 +1462,7 @@ class Game {
     this.accum = budget.accumulator;
     this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
     const stepEvents: MatchEvent[] = [];
+    const drawn = { move: (id: number) => this.views.get(id)?.motion?.shown ?? null, officials: this.officials?.snapshot() ?? [] };
     for (let i = 0; i < budget.steps; i++) {
       const sub: HumanIntent = {
         ...intent,
@@ -1464,7 +1474,7 @@ class Game {
       if (sim.state.ball.mode === 'held') this.prevHolderId = sim.state.ball.holderId;
       const events = sim.update(SPORTS_FIXED_DT, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) || isBallFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
       if (timing) timing.update += performance.now() - updateStart;
-      if (!AB_MATCH) this.replayBuffer.push(sim.state);
+      if (!AB_MATCH) this.replayBuffer.push(sim.state, drawn);
       if (AB_MATCH) {
         for (const e of events) this.captureEvents.push({ tick: this.captureTick, type: e.type, playerId: e.playerId, text: e.text });
         this.captureEvents = this.captureEvents.slice(-128);
