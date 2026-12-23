@@ -1101,6 +1101,7 @@ enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES, ROLE_
 #define MAX_LOOKS 32
 static int partRole[MAX_PARTS], partLook[MAX_PARTS], partKitType[MAX_PARTS], nParts = 0, nLooks = 1;
 static int lookFirst[MAX_LOOKS], lookCount[MAX_LOOKS];
+static int nCoatLooks = 0;   /* the last looks of the file: men in the umpire's long coat, never players */
 
 /* Put every look's meshes side by side, keeping their order. Two looks have hair that was added at the end
  * of the file; taking everything between their first and last mesh drew five players in one. */
@@ -1130,23 +1131,26 @@ static void loadParts(const char *glb)
     char path[512]; snprintf(path, sizeof path, "%.*s.parts", (int)(strlen(glb) - 4), glb);
     FILE *f = fopen(path, "r");
     if (!f) return;
-    char line[256], role[32]; int i, v, maxv = -1;
+    char line[256], role[32]; int i, v, maxv = -1, coats = 0;
     for (int k = 0; k < MAX_LOOKS; k++) { lookFirst[k] = -1; lookCount[k] = 0; }
     memset(partKitType, 0, sizeof partKitType);
     for (int k = 0; k < MAX_PARTS; k++) partLook[k] = -1;
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || sscanf(line, "%d %d %31s", &i, &v, role) != 3) continue;
         if (i < 0 || i >= MAX_PARTS || v < 0 || v >= MAX_LOOKS) continue;
-        partRole[i] = !strcmp(role, "kit") ? ROLE_KIT : !strcmp(role, "hair") ? ROLE_HAIR : !strcmp(role, "brows") ? ROLE_BROWS :
+        partRole[i] = !strcmp(role, "kit") || !strcmp(role, "coat") ? ROLE_KIT : !strcmp(role, "hair") ? ROLE_HAIR : !strcmp(role, "brows") ? ROLE_BROWS :
                       !strcmp(role, "lashes") ? ROLE_LASHES : !strcmp(role, "eyes") ? ROLE_EYES :
                       !strcmp(role, "boots") ? ROLE_BOOTS : ROLE_BODY;
+        if (!strcmp(role, "coat")) coats++;
         partLook[i] = v;
         if (v > maxv) maxv = v;
         if (i + 1 > nParts) nParts = i + 1;
     }
     fclose(f);
+    nCoatLooks = 0;
     if (nParts > model.meshCount || maxv < 0) { nParts = 0; nLooks = 1; return; }
     nLooks = maxv + 1;
+    nCoatLooks = coats < nLooks ? coats : 0;
     groupLooks();
     for (i = 0; i < nParts; i++) {
         if (partRole[i] == ROLE_BOOTS) partKitType[i] = 4;
@@ -1178,7 +1182,8 @@ static Model lookModel(int look)
 static int lookOf(const AnimState *s)
 {
     int i = (int)(s - as);
-    return (i * 7 + 3) % (nLooks > 0 ? nLooks : 1);
+    if (nCoatLooks > 0 && i > 2 * GAME_TEAM_SIZE) return nLooks - nCoatLooks + i % nCoatLooks;   /* umpires */
+    return (i * 7 + 3) % (nLooks - nCoatLooks > 0 ? nLooks - nCoatLooks : 1);
 }
 
 static int poseFar = 0;   /* skip the cross-fade on players the camera can barely read */
@@ -2816,7 +2821,7 @@ static void pickFootProbe(void)
      * the body part: in gaelic_player.glb the body mesh carries foot_l at weight 0.035 while the
      * boot mesh carries it at 1.000. Looking only at the look's first mesh found nothing above the
      * old 0.2 threshold and the probe reported "never sampled a posed mesh" on every run. */
-    probeLook = nParts ? (9 * 7 + 3) % (nLooks > 0 ? nLooks : 1) : 0;
+    probeLook = nParts ? lookOf(&as[9]) : 0;
     first = nParts ? lookFirst[probeLook] : 0;
     last = nParts ? first + lookCount[probeLook] : model.meshCount;
     if (first < 0) { first = 0; last = model.meshCount; }

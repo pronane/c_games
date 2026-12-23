@@ -91,8 +91,9 @@ class FootProbeModel(unittest.TestCase):
                                         f"{name} vertex above {MIN_WEIGHT} (best {best:.3f})")
 
     def test_the_carrier_look_is_the_one_the_probe_uses(self):
-        # main.c probes character 9, whose look is (9*7+3) % nLooks.
-        carrier = (9 * 7 + 3) % len(self.looks)
+        # main.c probes character 9, whose look is lookOf(): (9*7+3) % the players' looks (umpires' coats come last).
+        coats = sum(line.split()[-1] == "coat" for line in PARTS.read_text(encoding="utf-8").splitlines() if not line.startswith("#"))
+        carrier = (9 * 7 + 3) % (len(self.looks) - coats)
         self.assertIn(carrier, self.looks)
 
     def test_the_probe_spans_the_whole_look(self):

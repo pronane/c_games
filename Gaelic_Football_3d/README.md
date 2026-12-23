@@ -494,7 +494,8 @@ so kicks release on the true contact frame.
   texture `young_lightskinned_male_diffuse.png` and the eye texture `brown_eye.png`.
 * **Players:** `assets/models/gaelic_player.glb` holds eleven footballers generated with Meshy (fictional, owned) and stored in
   Sprite Forge (`sprite_forge/library_owned/src/meshy/fitted/squad52`), about 37k triangles each, on the game's 52-joint
-  skeleton with all 97 clips. `assets/models/gaelic_player.parts` says which look and role (body, kit, boots) each mesh has.
+  skeleton with all 97 clips. `assets/models/gaelic_player.parts` says which look and role (body, kit, boots, coat) each mesh has; the last two
+  looks are the umpires in their white coats.
   Each player draws one look and the kit sheet is swapped per team. Rebuild with `python3 tools/build_sforge_players.py`
   (numpy only); `sprite_forge/tools/fit_squad52.py` fits the players themselves. Provenance is in
   `assets/models/MODEL_PROVENANCE.md`.

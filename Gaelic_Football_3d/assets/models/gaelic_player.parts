@@ -1,4 +1,4 @@
-# mesh look role  (Sprite Forge squad52 players; roles: body kit boots)
+# mesh look role  (Sprite Forge squad52 players; roles: body kit boots coat)
 0 0 body
 1 0 kit
 2 0 kit
@@ -54,3 +54,9 @@
 52 10 kit
 53 10 kit
 54 10 boots
+55 11 body
+56 11 boots
+57 11 coat
+58 12 body
+59 12 boots
+60 12 coat
