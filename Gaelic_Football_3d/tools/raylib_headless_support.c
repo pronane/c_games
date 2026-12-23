@@ -1089,3 +1089,10 @@ void rlSetBlendFactorsSeparate(int srcRGB, int dstRGB, int srcAlpha, int dstAlph
 {
     (void)srcRGB; (void)dstRGB; (void)srcAlpha; (void)dstAlpha; (void)eqRGB; (void)eqAlpha;
 }
+/* Painted sponsor boards. */
+Image ImageText(const char *text, int fontSize, Color color)
+{
+    (void)color;
+    return GenImageColor(text && text[0] ? fontSize * (int)strlen(text) / 2 + 1 : 1, fontSize, BLANK);
+}
+void ImageDrawRectangle(Image *dst, int x, int y, int w, int h, Color color) { (void)dst; (void)x; (void)y; (void)w; (void)h; (void)color; }

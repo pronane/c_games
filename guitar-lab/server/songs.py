@@ -440,6 +440,15 @@ def run_song(song: Song):
         checked = reference_check(audio, sr, song.reference)
         if checked is not None:
             song.result['reference_check'] = checked
+        # Tone match is advisory and runs after every transcription output is final.
+        # A failure here must not change notes, thresholds, or the rest of the breakdown.
+        if song.instrument != 'piano':
+            try:
+                from .tone_match import analyze_tone
+                stem_audio = stems[stem_name]
+                song.result['tone_match'] = analyze_tone(stem_audio, sr_s)
+            except Exception as exc:  # noqa: BLE001 — advisory only
+                song.result['tone_match'] = {'error': str(exc), 'note': 'Tone match could not be estimated.'}
         song.status, song.stage = 'complete', 'Breakdown ready'
     except Exception as exc:
         song.status, song.stage = 'failed', 'Processing stopped; no substitute was used'
@@ -802,6 +811,42 @@ async def compare_song_take(key: str, take: UploadFile = File(...), parts: str =
     return dict(result, take_id=entry['id'],
                 history=[{'id': h['id'], 'created': h['created'], 'label': h['label'], 'overall': h['overall']}
                          for h in song.comparisons])
+
+
+@router.post('/{key}/tone-compare')
+async def compare_song_tone(key: str, take: UploadFile = File(...),
+                            x_fretwork_client: str | None = Header(None)):
+    """Compare a take's tone with the song guitar. Does not transcribe or change notes."""
+    client(x_fretwork_client)
+    song = get_song(key)
+    if song.instrument == 'piano':
+        raise HTTPException(422, 'Tone match is for guitar and bass.')
+    if song.status != 'complete' or not song.result:
+        raise HTTPException(409, 'Wait for the breakdown to finish.')
+    path = song.folder / f'tone-take-{uuid4().hex}.wav'
+    try:
+        await save_upload(take, path)
+        try:
+            take_audio, take_sr = sf.read(path, dtype='float32', always_2d=False)
+        except Exception as exc:
+            raise HTTPException(422, 'The take must be a WAV recording.') from exc
+        if np.asarray(take_audio).ndim > 1:
+            take_audio = np.mean(take_audio, axis=1)
+        if len(take_audio) < int(0.4 * take_sr):
+            raise HTTPException(422, 'The take is shorter than 0.4 seconds.')
+        stem_name = song.result.get('selected_stem') or 'guitar'
+        stem_path = song.folder / 'tracks' / f'{stem_name}.flac'
+        if not stem_path.is_file():
+            raise HTTPException(404, 'The guitar stem is no longer available.')
+        from .tone_match import analyze_tone, compare_tones
+        song_match = song.result.get('tone_match')
+        if not song_match or song_match.get('error'):
+            stem_audio, stem_sr = sf.read(stem_path, dtype='float32')
+            song_match = analyze_tone(stem_audio, stem_sr)
+        take_match = analyze_tone(take_audio, take_sr)
+        return compare_tones(song_match, take_match)
+    finally:
+        path.unlink(missing_ok=True)
 
 
 @router.delete('/{key}', status_code=204)
