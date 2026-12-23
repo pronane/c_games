@@ -65,7 +65,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Runtime motion metadata",
-   "sha256": "be90b4b617e9fa2d492322e8d7298ebc5be8981fa8fbe9dd01b23f55e12b54de",
+   "sha256": "205021f2eb500c9e6ef6cc11a011d5c04d2efb495c6f5de18d5f11d74f83bdf3",
    "status": "unverified"
   },
   "aussies_rules_3d/public/assets/afl_motion_features.json": {
@@ -76,7 +76,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Baked motion feature database",
-   "sha256": "7467179c55e515bb0af025e55b5b3d6e04d55a9a9086c868eed09f3941ae7c3c",
+   "sha256": "b2319e09482f746354a46729b7e8116b42b49f6e49daae4878833119c6989a81",
    "status": "unverified"
   },
   "aussies_rules_3d/public/assets/afl_owned_motion_sources.json": {

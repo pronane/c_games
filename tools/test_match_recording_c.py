@@ -149,6 +149,10 @@ def test_game(sport_key: str, binary: Path, ffmpeg: str) -> None:
                 args += ["--record-contact-sheet", "--record-frames", str(odir / "stills")]
             r = run_recorder(binary, gdir, ffmpeg, args, timeout_s=600)
             assert r.returncode == 0, f"{label} failed rc={r.returncode}:\nstderr={r.stderr[-1000:]}\nstdout={r.stdout[-1000:]}"
+            # #1049: a texture raylib cannot decode only logs a warning and draws white.
+            log = r.stdout + r.stderr
+            assert "MODEL: " in log, f"{label}: no raylib model log, cannot tell whether textures loaded"
+            assert "IMAGE: Failed to load" not in log, f"{label}: a texture failed to load, so models are drawn untextured"
             mpath = Path(str(mp4) + ".manifest.json")
             m = json.loads(mpath.read_text())
             run_validator(mpath, require_complete=True)
@@ -164,6 +168,11 @@ def test_game(sport_key: str, binary: Path, ffmpeg: str) -> None:
             assert sha256_file(tpath) == m["simTraceSha256"]
             assert sha256_file(Path(m["eventTracePath"])) == m["eventTraceSha256"]
             assert mp4.is_file() and mp4.stat().st_size > 1000
+            # #1049: the picture must be the real game, end to end (probe + kit colours decoded from the MP4).
+            pr = m["renderProbe"]
+            assert pr["channelOrderOk"] is True, f"{label}: render probe colours wrong: {pr}"
+            assert pr["shadersActive"] is ("rlsw" not in m["renderer"]), f"{label}: shadersActive {pr} vs renderer {m['renderer']}"
+            check_kit_swatch(sport_key, mp4, ffmpeg, m["width"], m["height"])
             video_arts = [a for a in m["artifacts"] if a.get("kind") == "video"]
             assert video_arts and Path(video_arts[0]["path"]) == mp4
             assert video_arts[0].get("sha256") == sha256_file(mp4)
@@ -190,6 +199,25 @@ def test_game(sport_key: str, binary: Path, ffmpeg: str) -> None:
         assert out["fps10"]["requestedFps"] != out["fps15_delay"]["requestedFps"]
         assert out["cam_broadcast"]["cameraPathId"] != out["fps15_delay"]["cameraPathId"]
         print("  [ok] simTraceSha256 & eventTraceSha256 identical across fps (10 vs 15), +80ms wall delay per frame, and camera policy", flush=True)
+
+
+# Away-team swatch on the spectator score bug: River County is royal blue, Red Valley is red.
+AWAY_KIT = {"gaelic": (26, 108, 214), "hurling": (196, 26, 38)}
+AWAY_SWATCH_XY = (20, 38)
+
+
+def check_kit_swatch(sport_key: str, mp4: Path, ffmpeg: str, w: int, h: int) -> None:
+    """Decode the last frame of the MP4 and compare the away kit swatch with the colour in main.c."""
+    r = subprocess.run([ffmpeg, "-v", "error", "-i", str(mp4), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True)
+    n = w * h * 3
+    assert r.returncode == 0 and len(r.stdout) >= n, f"could not decode {mp4}: {r.stderr[-300:]!r}"
+    frame = r.stdout[-n:]
+    x, y = AWAY_SWATCH_XY
+    px = tuple(frame[(y * w + x) * 3 + c] for c in range(3))
+    want = AWAY_KIT[sport_key]
+    dist = lambda a, b: sum(abs(i - j) for i, j in zip(a, b))  # noqa: E731
+    assert dist(px, want) < dist(px, want[::-1]) and dist(px, want) < 120, (
+        f"{sport_key}: away kit swatch reads {px}, expected about {want} (swapped would be {want[::-1]})")
 
 
 def main() -> int:

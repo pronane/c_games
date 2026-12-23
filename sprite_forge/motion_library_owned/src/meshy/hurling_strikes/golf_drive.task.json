@@ -1,0 +1,10 @@
+{
+ "id": "01a2a1b4-c22e-75de-a1cf-4e8c3eaca9fe",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "created_at": 1798009310613,
+ "finished_at": 1798009316095,
+ "prompt": "A man stands side-on and hits a golf ball off the ground with a golf club: both hands together on the grip, arms straight, full backswing over the shoulder, then a fast downswing with the hands low beside the knees at impact, hips turning through, and a high follow-through. One swing.",
+ "duration": 2.5,
+ "mode": "swift"
+}

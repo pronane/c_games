@@ -312,5 +312,21 @@ const ok = (label) => { n++; console.log(`  ok ${label}`); };
   ok('landing-context required (Aussie) with no rig data: missing evidence forbids pass');
 }
 
+// 17. visual-review eligibility (#1049): a capture may only stand as visual evidence if its probe passed
+{
+  const probe = (channelOrderOk, shadersActive) => ({ renderProbe: { channelOrderOk, shadersActive, visualReviewEligible: channelOrderOk && shadersActive, red: [220, 30, 20], green: [30, 210, 40], blue: [20, 40, 230], shader: shadersActive ? [255, 128, 0] : [90, 0, 0] } });
+  const good = run(fixture('probe-good', { mutateManifest: probe(true, true) }));
+  assert.strictEqual(byId(good.report, 'visual-review-eligibility').verdict, 'pass');
+  assert.strictEqual(good.report.pass, true, JSON.stringify(good.report.checks));
+  for (const [name, colour, shaders] of [['probe-swapped', false, true], ['probe-no-shaders', true, false]]) {
+    const bad = run(fixture(name, { mutateManifest: probe(colour, shaders) }));
+    assert.strictEqual(byId(bad.report, 'visual-review-eligibility').verdict, 'fail', name);
+    assert.strictEqual(bad.report.pass, false, name);
+  }
+  const none = run(fixture('probe-absent'));
+  assert.ok(none.report.skippedChecks.some((s) => s.id === 'visual-review-eligibility'), 'absent probe must be listed as skipped');
+  ok('visual-review eligibility: swapped colours or inactive shaders fail; absent probe is listed as skipped');
+}
+
 console.log(`capture-report tests passed (${n} cases)`);
 fs.rmSync(tmp, { recursive: true, force: true });
