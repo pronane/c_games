@@ -88,6 +88,10 @@ import { practiceSections, type Grade, type Lesson } from "./arrangement";
 import { buildLessonView, lessonsFor, transcriptionPiece } from "./lessonView";
 import { exportGuitarPro, gpDownloadName } from "./guitarPro";
 import LessonControls from "./LessonControls";
+import { useHostAdapter } from "./useHostAdapter";
+import { markLesson } from "./companionBus";
+import { decodePhoneTake } from "./phoneTake";
+import type { CompanionCommand, IncomingTake } from "./companion";
 // alphaTab is large; load it only when someone opens the tab view.
 const Notation = lazy(() => import("./Notation"));
 
@@ -1081,6 +1085,87 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     }
   }
 
+  async function acceptPhoneTake(incoming: IncomingTake) {
+    if (!song || !target) throw Error("Load a song on the TV before sending a take.");
+    const c = context();
+    await c.resume();
+    const buffer = await decodePhoneTake(c, incoming);
+    const startAt = loopOn ? range.start : 0;
+    const endAt = loopOn ? range.end : Math.min(duration, startAt + buffer.duration);
+    const reference = render("only", startAt, endAt, c.sampleRate, { speed });
+    const refMono = new Float32Array(Math.min(buffer.length, reference[0].length));
+    for (let i = 0; i < refMono.length; i++) refMono[i] = (reference[0][i] + reference[1][i]) / 2;
+    const est = estimateOffset(refMono, buffer.getChannelData(0).subarray(0, refMono.length), c.sampleRate, 0.3);
+    const shift = est ? Math.round(est.seconds * c.sampleRate) : 0;
+    const aligned = buffer.getChannelData(0).subarray(Math.max(0, shift));
+    const length = Math.max(1, Math.round((endAt - startAt) * c.sampleRate / Math.max(0.5, speed)));
+    const final = aligned.subarray(0, Math.min(aligned.length, length));
+    const takeBuffer = c.createBuffer(1, Math.max(1, final.length), c.sampleRate);
+    takeBuffer.getChannelData(0).set(final);
+    setTake({
+      buffer: takeBuffer,
+      start: startAt,
+      end: endAt,
+      speed,
+      target: target.id,
+      detail:
+        "Recorded on the paired phone and sent to this session." +
+        (est ? ` Lined up by matching attacks (${Math.round(est.seconds * 1000)} ms).` : "") +
+        (speed !== 1 ? ` Played at ${Math.round(speed * 100)}% speed.` : ""),
+    });
+    setMixUrl("");
+  }
+
+  async function companionCommand(cmd: CompanionCommand) {
+    markLesson("song");
+    if (cmd.op === "play") {
+      if (!playing) await play();
+    } else if (cmd.op === "pause" || cmd.op === "stop" || cmd.op === "phoneRecordStop") stop();
+    else if (cmd.op === "phoneRecordStart") {
+      if (!playing) await play();
+    } else if (cmd.op === "setSpeed" && cmd.speed) setSpeed(cmd.speed);
+    else if (cmd.op === "setLoop") {
+      setLoopOn(cmd.on !== false);
+      if (cmd.fromBar) setFromBar(Math.max(1, cmd.fromBar));
+      if (cmd.toBar) setToBar(Math.max(cmd.fromBar ?? fromBar, cmd.toBar));
+    } else if (cmd.op === "setSmartLoop") {
+      setSmart({ ...smart, on: cmd.on !== false });
+    } else if (cmd.op === "selectSection") {
+      const lesson = lessons.find((l) => l.id === cmd.id);
+      if (lesson) {
+        showSongVersion(grade, lesson.id);
+        setLoopOn(true);
+        setFromBar(lesson.startBar);
+        setToBar(lesson.endBar);
+      } else if (cmd.fromBar && cmd.toBar) {
+        setLoopOn(true);
+        setFromBar(cmd.fromBar);
+        setToBar(cmd.toBar);
+      }
+    }
+  }
+
+  useHostAdapter("song", {
+    getState: () => ({
+      surface: "song",
+      title: song?.name ?? "",
+      playing,
+      recording,
+      speed,
+      loopOn,
+      fromBar,
+      toBar,
+      barCount: bars.length,
+      sections: lessons.map((l) => ({ id: l.id, label: l.name, fromBar: l.startBar, toBar: l.endBar })),
+      canPlay: !!song && Object.keys(buffers).length > 0,
+      canRecord: !!song && !!target,
+      smartLoopOn: smart.on,
+      phoneHint: song ? "Play, loop or pick a section. Record on the phone to send a take to this song." : "Load a song on the TV first.",
+    }),
+    command: companionCommand,
+    receiveTake: acceptPhoneTake,
+  });
+
   const playSources: PlayAlongAudio[] = [
     {
       id: "original",
@@ -1100,7 +1185,7 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
   ];
 
   return (
-    <section className="panel song-lab" aria-labelledby="song-lab-title">
+    <section className="panel song-lab" id="song-lab" aria-labelledby="song-lab-title" onPointerDown={() => markLesson("song")}>
       <div className="eyebrow">LEARN A SONG</div>
       <h2 id="song-lab-title">Break a song into its instruments</h2>
       <p className="panel-desc">
