@@ -304,6 +304,8 @@ typedef struct {
     float plantX[2], plantZ[2];
     int plantOn[2];
     float plantWeight[2];
+    int kickPlantOn;               /* standing foot fixed for this kick (#1046) */
+    float kickPlantX, kickPlantZ, kickPlantWeight;
     float handRelaxEnvelope;       /* visual-only, hard reset when guarded or culled */
     AMInertialState hipInertialY;  /* C1 vertical pelvis transition smoothing */
     float lastPelvisY;
@@ -2058,6 +2060,81 @@ static void plantFeet(AnimState *s, float dt)
     plantOne(s, 0, boneThighL, boneCalfL, boneFootL, boneToeL, dt);
     plantOne(s, 1, boneThighR, boneCalfR, boneFootR, boneToeR, dt);
 }
+/* #1046: a running kick needs a planted standing foot. The clip was captured in place, so with
+ * the body moving at about 4 m/s that foot skated through the strike. Put it down where the body
+ * will be at contact, hold it there while the hips pass over it, then let it go. The body dips
+ * a little so the leg can reach. The striking leg, the ball and the release are not touched. */
+/* Which foot swings in the clip that is really playing (the kick picks its clip by loft), found
+ * from the foot that travels further through contact. 0 left, 1 right. */
+static int kickStandingSide(int clip)
+{
+    static signed char known[C_COUNT];      /* 0 not looked at, else side + 1 */
+    if (clip < 0 || clip >= C_COUNT || clipIdx[clip] < 0) return -1;
+    if (!known[clip]) {
+        float at = clip == C_MZ_SHOOT_POINT ? 0.799f : clip == C_MZ_LOW_KICK ? 1.700f : actionContactClip[GAME_ACT_KICK];
+        Transform *a = clipPose(clip, at - 0.10f), *b = clipPose(clip, at + 0.02f);
+        float left = Vector3Distance(a[boneFootL].translation, b[boneFootL].translation);
+        float right = Vector3Distance(a[boneFootR].translation, b[boneFootR].translation);
+        known[clip] = left > right ? 2 : 1;     /* the other one stands */
+    }
+    return known[clip] - 1;
+}
+#define KICK_PLANT_HALF 0.10f   /* s held each side of contact */
+#define KICK_PLANT_EASE 0.05f
+#define KICK_PLANT_DIP 0.075f
+static void plantKickingBase(AnimState *s, int clip)
+{
+    int idx = (int)(s - as), side, thigh, calf, foot, toe, b;
+    const GamePlayer *p;
+    float contact, t, w, L1, L2, reach, distance;
+    Vector3 root, local, hip, old;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    side = p->action == GAME_ACT_KICK && boneFootL >= 0 && boneFootR >= 0 ? kickStandingSide(clip) : -1;
+    contact = game_action_contact(GAME_ACT_KICK);
+    t = p->action_time;
+    if (p->action != GAME_ACT_KICK || side < 0 || t < contact - KICK_PLANT_HALF - KICK_PLANT_EASE ||
+        t > contact + KICK_PLANT_HALF + KICK_PLANT_EASE || (s->speed < 0.8f && !s->kickPlantOn)) {
+        s->kickPlantOn = 0;
+        return;
+    }
+    thigh = side ? boneThighR : boneThighL; calf = side ? boneCalfR : boneCalfL;
+    foot = side ? boneFootR : boneFootL; toe = side ? boneToeR : boneToeL;
+    if (thigh < 0 || calf < 0 || foot < 0 || bonePelvis < 0) return;
+    root = W(s->lastX, 0, s->lastZ);
+    if (!s->kickPlantOn) {
+        /* beside where the ball will be struck, under where that hip will be */
+        float left = fmaxf(contact - t, 0.0f);
+        Vector3 at = Vector3RotateByAxisAngle((Vector3){ s->pose[foot].translation.x, 0, s->pose[thigh].translation.z },
+                                              (Vector3){ 0, 1, 0 }, s->bodyYaw);
+        s->kickPlantX = root.x + at.x + p->vel_x * left * 0.94f;
+        s->kickPlantZ = root.z + at.z + p->vel_z * left * 0.94f;
+        s->kickPlantOn = 1;
+    }
+    w = am_smoothstep((t - (contact - KICK_PLANT_HALF - KICK_PLANT_EASE)) / KICK_PLANT_EASE) *
+        (1.0f - am_smoothstep((t - contact - KICK_PLANT_HALF) / KICK_PLANT_EASE));
+    if (w <= 0.0f) return;
+    for (b = 0; b < MODEL_BONECOUNT(model); b++) s->pose[b].translation.y -= KICK_PLANT_DIP * w;
+    local = Vector3RotateByAxisAngle((Vector3){ s->kickPlantX - root.x, 0, s->kickPlantZ - root.z },
+                                     (Vector3){ 0, 1, 0 }, -s->bodyYaw);
+    local.y = 0.085f;
+    old = s->pose[foot].translation;
+    local = Vector3Lerp(old, local, w);
+    hip = s->pose[thigh].translation;
+    L1 = Vector3Distance(hip, s->pose[calf].translation);
+    L2 = Vector3Distance(s->pose[calf].translation, old);
+    if (L1 < 0.05f || L2 < 0.05f) return;
+    reach = (L1 + L2) * GA_LEG_MAX_REACH;
+    distance = Vector3Distance(hip, local);
+    if (distance > reach) {      /* keep it on the grass: shorten along the ground, not up the leg */
+        float drop = hip.y - local.y, flat = sqrtf(fmaxf(reach * reach - drop * drop, 0.0f));
+        float dx = local.x - hip.x, dz = local.z - hip.z, d = sqrtf(dx * dx + dz * dz);
+        if (d > 1e-4f && flat > 0.0f) { local.x = hip.x + dx / d * flat; local.z = hip.z + dz / d * flat; }
+    }
+    solveArm(s->pose, thigh, calf, foot, -1, local, legPole(hip, s->pose[calf].translation, local), local);
+    if (toe >= 0)
+        s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, old));
+}
 /* Small extra swing about each shoulder, phase-linked to the opposite knee.
  * Rotate the whole arm subtree rigidly, retaining elbow/hand/finger shape.
  * Excluded from ball carrying, actions, jumping and ambiguous source clips. */
@@ -2354,8 +2431,8 @@ static void sampleBlendedPose(AnimState *s, int clip, float t, float w)
 
 /* #1050: a player who catches or hand-passes on the run keeps running. The action clips were
  * captured standing, so take the legs and hips from the run cycle, at the phase the run left
- * off, and carry the action's upper body on top. Kicks, solos and the toe-lift need their own
- * legs and are left alone. Presentation only. */
+ * off, and carry the action's upper body on top. A running kick uses it for the approach and
+ * the run-on only; solos and the toe-lift need their own legs and are left alone. Presentation only. */
 static void keepLegsRunning(AnimState *s, float dt)
 {
     int idx = (int)(s - as), clip, b, n, f0, f1;
@@ -2369,6 +2446,10 @@ static void keepLegsRunning(AnimState *s, float dt)
     if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
     else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
     else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
+    else if (p->action == GAME_ACT_KICK)      /* run up on the run cycle, strike, then run on */
+        w = p->action_time < game_action_contact(GAME_ACT_KICK) ?
+            1.0f - am_smoothstep((p->action_time - 0.08f) / 0.15f) :
+            am_smoothstep((p->action_time - 0.56f) / 0.22f);
     else return;
     w *= am_smoothstep((s->speed - 1.2f) / 1.6f);
     if (w <= 0.001f) return;
@@ -2470,6 +2551,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     clearHandpassFingers(s);
     lengthenStride(s);
     plantFeet(s, dt);
+    plantKickingBase(s, clip);
     coordinateTurn(s);
     uploadPose(s, &lm);
     if ((int)(s - as) == 9) measureCarrierFoot();
@@ -2650,6 +2732,9 @@ static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
           am_smoothstep(Clamp((1.0f - u) / 0.15f, 0.0f, 1.0f));
     if (env <= 0.0f) return (Vector3){ 0, 0, 0 };
     local = actionPathSample(path, u);
+    /* The path stands in for travel the simulation used to leave out. A player who is really
+     * running already has it (#1046). */
+    if (p->action == GAME_ACT_KICK) env *= 1.0f - am_smoothstep((s->speed - 0.8f) / 1.6f);
     local.x *= env; local.z *= env;
     return Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw);
 }
