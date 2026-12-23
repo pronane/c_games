@@ -548,6 +548,9 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = false;
       obj.receiveShadow = true;
+      // The concrete surround lies in the same plane as the turf and flickered
+      // through it once the camera could see it from above.
+      if (obj.name.startsWith('Apron')) obj.position.y += 0.04;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const mat of mats as THREE.MeshStandardMaterial[]) {
         if (!mat) continue;

@@ -184,7 +184,9 @@ export function stepSpectatorCamera(
     clamp(b.z * (1 - w) + anchor.z * w + leadZ * 0.5, -68, 68),
     2,
   );
-  const desAim: V3 = { x: tgt2.x, y: clamp(0.9 + b.y * 0.12, 0.9, 3), z: tgt2.z };
+  // Near the camera-side wing, aim a little infield: more ground, less dugout roof.
+  const nearWing = clamp((tgt2.z - 45) / 25, 0, 1);
+  const desAim: V3 = { x: tgt2.x, y: clamp(0.9 + b.y * 0.12, 0.9, 3), z: tgt2.z - 6 * nearWing };
   const desPos: V3 = {
     // Pan more than track, as a gantry camera does.
     x: clamp(tgt2.x * 0.7 + leadX * 0.2, -SPECTATOR_LANE.x, SPECTATOR_LANE.x),
