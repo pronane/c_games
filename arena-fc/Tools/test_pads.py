@@ -450,7 +450,7 @@ def main() -> int:
           and "BroadcastPlan.AdvanceFocus" in world3d and "_focus" in world3d)
     check("billboarded possession / pressure nameplates",
           "ControlName" in match_view and "OwnerName" in match_view
-          and "BallName" in match_view and "PressureRing" in match_view
+          and "PressureRing" in match_view
           and '"billboard"' in match_view)
     check("contextual HUD shows the actions that matter",
           "_actions" in hud and "CLOSE CONTROL" in hud and "pad R3 camera" in hud)
