@@ -414,6 +414,39 @@ static void test_cpu_can_take_a_point_attempt(void)
     assert(game.team_goals[1] == 0);
 }
 
+/* #1045: off the ball, nobody goes from standing to a sprint or turns about between two ticks. */
+static void test_runners_have_inertia(void)
+{
+    static GameState g;
+    int t, k, sudden = 0, steps = 0, quick = 0;
+    game_init(&g);
+    g.rng = 424242u;
+    g.tactical_ai = 1;
+    for (t = 0; t < 3600; t++) {
+        float vx[2 * GAME_TEAM_SIZE], vz[2 * GAME_TEAM_SIZE];
+        int free_before[2 * GAME_TEAM_SIZE];
+        for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+            const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+            vx[k] = p->vel_x;
+            vz[k] = p->vel_z;
+            free_before[k] = !p->off && p->action == GAME_ACT_NONE && !g.restart_pending &&
+                             !(g.ball_team == k / GAME_TEAM_SIZE && g.ball_player == k % GAME_TEAM_SIZE);
+        }
+        game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+        for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+            const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+            float dx = p->vel_x - vx[k], dz = p->vel_z - vz[k];
+            if (!free_before[k] || p->action != GAME_ACT_NONE) continue;
+            steps++;
+            if (p->vel_x * p->vel_x + p->vel_z * p->vel_z > 49.0f) quick++;
+            if (dx * dx + dz * dz > 1.0f) sudden++;     /* 1 m/s in a sixtieth: 60 m/s^2 */
+        }
+    }
+    printf("inertia: %d sudden changes in %d player-ticks, %d of them above 7 m/s\n", sudden, steps, quick);
+    assert(steps > 20000 && quick > steps / 50);
+    assert(sudden * 500 < steps);
+}
+
 static void test_tackle_wins_possession(void)
 {
     GameState game;
@@ -1987,6 +2020,7 @@ int main(void)
     test_cpu_carrier_looks_for_forward_pass_under_pressure();
     test_cpu_takes_goal_opportunity();
     test_cpu_can_take_a_point_attempt();
+    test_runners_have_inertia();
     test_tackle_wins_possession();
     test_cpu_tackles_home_carrier_after_closing_down();
     test_kick_curve_changes_ball_lateral_path();

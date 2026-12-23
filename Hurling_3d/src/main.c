@@ -18,6 +18,7 @@
 #include "set_piece.h"
 #include "period_break.h"
 #include "motion_bridge.h"
+#include "../../shared/arena_motion/run_gait.h"
 #include "ai_bridge.h"
 #include "../../shared/sports_core/ai_acceptance.h"
 #include "motion_sidecar.h"
@@ -240,6 +241,9 @@ typedef struct {
     float turnBank;                /* smoothed torso/pelvis turn banking */
     float contactWeight;           /* smoothed shoulder/hook/block/stumble blend */
     float runPhase;
+    float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
+    float gaitWeight;              /* how much of the drawn legs is the gait */
+    float gaitDirX, gaitDirZ;      /* which way he travels, in his own frame */
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
@@ -737,9 +741,31 @@ static float locomotionRate(const AnimState *s, int clip)
     return Clamp(prefer * clipLen(clip), .30f, 1.70f);
 }
 
+static int gaitLegs = 1;          /* 0 draws the clip's own legs, for before/after measurements */
+/* Clip time that matches a point of the running cycle: find where the clip's left foot lands. */
+static float gaitClipTime(int clip, float phase)
+{
+    static float landing[C_COUNT];      /* 0 not looked at, else time + 1 */
+    float len = clipLen(clip);
+    if (landing[clip] == 0.0f && boneToeL >= 0) {
+        float low = 1e9f, t, before = 1e9f;
+        for (t = 0.0f; t < len; t += 1.0f / 60.0f) low = fminf(low, clipPose(clip, t)[boneToeL].translation.y);
+        landing[clip] = 1.0f;
+        before = clipPose(clip, len - 0.02f)[boneToeL].translation.y;
+        for (t = 0.0f; t < len; t += 1.0f / 60.0f) {
+            float y = clipPose(clip, t)[boneToeL].translation.y;
+            if (y < low + 0.025f && before >= low + 0.025f) { landing[clip] = 1.0f + t; break; }
+            before = y;
+        }
+    }
+    return fmodf(landing[clip] - 1.0f + phase * len, len);
+}
+
 static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
 {
-    if (s->blend < 1.0f && motionLocomotion(s->prevClip) && motionLocomotion(clip))
+    if (s->blend >= 1.0f || !motionLocomotion(s->prevClip) || !motionLocomotion(clip)) return;
+    if (gaitLegs && s->prevClip != C_IDLE && s->speed > 0.55f) s->prevT = gaitClipTime(s->prevClip, s->gait);
+    else
         s->prevT = am_loop_advance(s->prevT, dt, locomotionRate(s, s->prevClip), clipLen(s->prevClip));
 }
 
@@ -790,6 +816,14 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     if (celebT > 0 && team == celebTeam && idx == celebIdx && !carrying) {
         *clip = C_CELEBRATE; *t = fminf(2.6f - celebT, clipLen(C_CELEBRATE) - 0.02f);
+        return;
+    }
+    if (s->speed > 0.55f && gaitLegs) {
+        /* The captured run supplies the arms and trunk; runGait() draws the legs from the speed.
+         * Both follow the same cycle, so the arms swing against the legs. */
+        *clip = carrying ? C_RUN_BALL : s->speed < 4.6f ? C_JOG : C_RUN;
+        s->strideScale = 1.0f;
+        *t = s->runPhase = gaitClipTime(*clip, s->gait);
         return;
     }
     if (s->speed > 0.55f) {
@@ -1450,13 +1484,13 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
 }
 static void lengthenStride(AnimState *s)
 {
-    if (s->strideScale < 1.04f || s->speed < 0.7f || legBusy(s)) return;
+    if (s->gaitWeight > 0.0f || s->strideScale < 1.04f || s->speed < 0.7f || legBusy(s)) return;
     stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale, 0);
     stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale, 1);
 }
 static void plantFeet(AnimState *s, float dt)
 {
-    if (s->speed < 0.45f || legBusy(s) || boneThighL < 0) {
+    if (s->speed < 0.45f || s->gaitWeight > 0.0f || legBusy(s) || boneThighL < 0) {
         s->plantOn[0] = s->plantOn[1] = 0;
         s->plantWeight[0] = am_smooth(s->plantWeight[0], 0.0f, dt, 0.040f);
         s->plantWeight[1] = am_smooth(s->plantWeight[1], 0.0f, dt, 0.040f);
@@ -1469,7 +1503,7 @@ static void plantFeet(AnimState *s, float dt)
 static void weightOntoStance(AnimState *s)
 {
     float shift;
-    if (bonePelvis < 0 || boneFootL < 0 || s->speed < 0.5f || legBusy(s)) return;
+    if (bonePelvis < 0 || boneFootL < 0 || s->speed < 0.5f || s->gaitWeight > 0.0f || legBusy(s)) return;
     shift = s->pose[boneFootL].translation.y < s->pose[boneFootR].translation.y ? 0.028f : -0.028f;
     s->pose[bonePelvis].translation.x += shift;
 }
@@ -1710,7 +1744,8 @@ static void keepLegsRunning(AnimState *s, float dt)
     }
     legTurn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, legs);
     clip = s->speed < 4.0f ? C_JOG : C_RUN;
-    s->runPhase += dt * locomotionRate(s, clip);
+    if (gaitLegs) s->runPhase = gaitClipTime(clip, s->gait);
+    else s->runPhase += dt * locomotionRate(s, clip);
     anim = &anims[clipIdx[clip]];
     n = ANIM_FRAMES(*anim);
     if (n < 2) return;
@@ -1735,6 +1770,97 @@ static void keepLegsRunning(AnimState *s, float dt)
                 QuaternionMultiply(legTurn, QuaternionSlerp(A[b].rotation, B[b].rotation, a)), w);
         } else s->pose[b].translation = Vector3Add(s->pose[b].translation, lift);
     }
+}
+
+/* How much of the legs the running gait owns. A strike, a lift or a jump has its own legs;
+ * everything else is done on the run. */
+static float gaitShare(const AnimState *s, int clip)
+{
+    int idx = (int)(s - as);
+    const GamePlayer *p;
+    float w = am_smoothstep((s->speed - 0.8f) / 0.9f), way;
+    if (!gaitLegs) return 0.0f;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return motionLocomotion(clip) ? w : 0.0f;    /* officials */
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    switch (p->action) {
+    case GAME_ACT_NONE: return p->jump_time > 0.0f || !motionLocomotion(clip) ? 0.0f : w;
+    case GAME_ACT_SOLO: case GAME_ACT_HANDPASS: return w;
+    case GAME_ACT_CATCH:  return w * am_smoothstep((p->action_time - 0.02f) / 0.16f);
+    case GAME_ACT_PICKUP: return w * am_smoothstep((p->action_time - 0.40f) / 0.15f);
+    case GAME_ACT_KICK:     /* struck on the run; striking back over the shoulder he plants and turns */
+        way = fabsf(wrapAngle(yawOf(p->vel_x, p->vel_z) - s->bodyYaw));
+        return w * am_smoothstep((s->speed - 1.2f) / 1.6f) * am_smoothstep(p->action_time / 0.12f) *
+               (1.0f - am_smoothstep((way - 1.4f) / 0.6f));
+    default: return 0.0f;
+    }
+}
+
+/* #1045: draw the legs of a running player from his speed, so a foot that is down does not slide. */
+static void runGait(AnimState *s, int clip)
+{
+    const int thigh[2] = { boneThighL, boneThighR }, calf[2] = { boneCalfL, boneCalfR };
+    const int foot[2] = { boneFootL, boneFootR }, toe[2] = { boneToeL, boneToeR };
+    const float ankle = 0.085f;
+    int side, b, nb = MODEL_BONECOUNT(model);
+    const Transform *flat;
+    ArenaGaitParams g;
+    Vector3 shift, pelvis;
+    float w = gaitShare(s, clip), leg;
+    s->gaitWeight = w;
+    if (w <= 0.001f || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 ||
+        boneFootL < 0 || boneFootR < 0 || clipIdx[C_IDLE] < 0) { s->gaitWeight = 0.0f; return; }
+    flat = clipPose(C_IDLE, 0.0f);
+    leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
+          Vector3Distance(flat[boneCalfL].translation, flat[boneFootL].translation);
+    g = arena_gait_params(s->speed, leg);
+
+    /* hips over the root, at the height the gait asks for; the captured trunk rides on them */
+    pelvis = s->pose[bonePelvis].translation;
+    shift = (Vector3){ -pelvis.x * w,
+                       (ankle + arena_gait_hip(&g, s->gait) * leg -
+                        0.5f * (s->pose[boneThighL].translation.y + s->pose[boneThighR].translation.y)) * w,
+                       -pelvis.z * w };
+    for (b = 0; b < nb; b++) s->pose[b].translation = Vector3Add(s->pose[b].translation, shift);
+
+    for (side = 0; side < 2; side++) {
+        ArenaGaitFoot f = arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f));
+        Vector3 hip = s->pose[thigh[side]].translation, target, old = s->pose[foot[side]].translation;
+        Quaternion turn, footWant, toeWant;
+        float tuck = 0.25f + 0.35f * g.drive, reach = leg * 0.985f, distance;
+        /* measured from the hips' centre, not the turning hip joint, so a planted foot stays put */
+        target.x = (flat[thigh[side]].translation.x - flat[bonePelvis].translation.x) * (1.0f - tuck) + f.along * leg * s->gaitDirX;
+        target.y = ankle + f.up * leg;
+        target.z = f.along * leg * s->gaitDirZ;
+        target = Vector3Lerp(old, target, w);
+        distance = Vector3Distance(hip, target);
+        if (distance > reach) target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / distance));
+        solveArm(s->pose, thigh[side], calf[side], foot[side], -1, target,
+                 (Vector3){ 0.06f * (side ? -1.0f : 1.0f), 0.10f, 1.0f }, target);
+        turn = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, f.pitch * (s->gaitDirZ >= -0.2f ? 1.0f : 0.4f));
+        footWant = QuaternionNormalize(QuaternionMultiply(turn, flat[foot[side]].rotation));
+        s->pose[foot[side]].rotation = QuaternionSlerp(s->pose[foot[side]].rotation, footWant, w);
+        if (toe[side] >= 0 && toe[side] != foot[side]) {
+            Vector3 along = Vector3Subtract(flat[toe[side]].translation, flat[foot[side]].translation);
+            /* toes bend at push-off: the ball of the foot stays on the grass */
+            toeWant = f.down ? flat[toe[side]].rotation :
+                      QuaternionNormalize(QuaternionMultiply(turn, flat[toe[side]].rotation));
+            s->pose[toe[side]].translation = Vector3Lerp(Vector3Add(s->pose[toe[side]].translation, Vector3Subtract(target, old)),
+                                                         Vector3Add(target, Vector3RotateByQuaternion(along, turn)), w);
+            s->pose[toe[side]].rotation = QuaternionSlerp(s->pose[toe[side]].rotation, toeWant, w);
+        }
+    }
+}
+
+/* Advance the cycle once a frame, drawn or not. `vx, vz` is where he is going on the pitch. */
+static void advanceGait(AnimState *s, float vx, float vz, float dt)
+{
+    if (dt <= 0.0f) return;
+    if (s->speed > 0.3f) s->gait = arena_gait_wrap(s->gait + arena_gait_params(s->speed, 0.863f).cadence * dt);
+    if (vx * vx + vz * vz > 0.64f) {
+        float way = wrapAngle(yawOf(vx, vz) - s->bodyYaw), a = am_smooth(0.0f, 1.0f, dt, 0.06f);
+        s->gaitDirX += (sinf(way) - s->gaitDirX) * a;
+        s->gaitDirZ += (cosf(way) - s->gaitDirZ) * a;
+    } else if (s->gaitDirX == 0.0f && s->gaitDirZ == 0.0f) s->gaitDirZ = 1.0f;
 }
 
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
@@ -1845,6 +1971,8 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     memcpy(s->pose, scratchPose, sizeof(Transform) * (size_t)nb);
 #endif
     keepLegsRunning(s, dt);
+    runGait(s, clip);
+    if (s->gaitWeight > 0.5f) s->hipInertialY.active = 0;
     balanceTorso(s, clip);
     if (bonePelvis >= 0) {
         float targetY = s->pose[bonePelvis].translation.y;
@@ -1984,6 +2112,60 @@ static Vector3 hurleyBasWorld(const AnimState *s, const GamePlayer *p, float yaw
     return Vector3Add(origin, Vector3Scale(direction, 0.74f));
 }
 
+/* Cast shadow for the TV distance: each limb's shadow as a rounded strip on the grass, about 150 triangles a player where the
+ * full mesh is 27,000.  Overlaps are not darkened twice: the darker of grass and shadow is kept. */
+static void shadowStrip(Vector3 a, Vector3 b, float ra, float rb)
+{
+    float ka = (a.y - 0.03f) / -sunDir.y, kb = (b.y - 0.03f) / -sunDir.y, dx, dz, len;
+    Vector3 p = { a.x + sunDir.x * ka, 0.03f, a.z + sunDir.z * ka }, q = { b.x + sunDir.x * kb, 0.03f, b.z + sunDir.z * kb };
+    dx = q.x - p.x; dz = q.z - p.z; len = sqrtf(dx * dx + dz * dz);
+    if (len < 1e-4f) { dx = 1; dz = 0; } else { dx /= len; dz /= len; }
+    rlVertex3f(p.x - dz * ra, p.y, p.z + dx * ra); rlVertex3f(p.x + dz * ra, p.y, p.z - dx * ra); rlVertex3f(q.x + dz * rb, q.y, q.z - dx * rb);
+    rlVertex3f(p.x - dz * ra, p.y, p.z + dx * ra); rlVertex3f(q.x + dz * rb, q.y, q.z - dx * rb); rlVertex3f(q.x - dz * rb, q.y, q.z + dx * rb);
+    for (int k = 0; k < 6; k++) {                                            /* rounded far end */
+        float t0 = k * PI / 3, t1 = (k + 1) * PI / 3;
+        rlVertex3f(q.x, q.y, q.z); rlVertex3f(q.x + cosf(t0) * rb, q.y, q.z + sinf(t0) * rb); rlVertex3f(q.x + cosf(t1) * rb, q.y, q.z + sinf(t1) * rb);
+    }
+}
+
+static int drawLimbShadow(const AnimState *s, float x, float z, float yaw, int hurley)
+{
+    if (!s->poseValid || bonePelvis < 0 || boneSpine1 < 0 || boneHead < 0 || boneCalfL < 0 || boneCalfR < 0 || boneFootL < 0 || boneFootR < 0 ||
+        boneArmUL < 0 || boneArmLL < 0 || boneHandL < 0 || boneArmUR < 0 || boneArmLR < 0 || boneHandR < 0) return 0;
+#define AT(b) boneWorld(s, b, x, z, yaw)
+    Vector3 hip = AT(bonePelvis), chest = AT(boneSpine1), head = AT(boneHead);
+    Vector3 up = Vector3Scale(Vector3Normalize(Vector3Subtract(head, chest)), 0.13f);
+    rlDrawRenderBatchActive();
+    rlSetBlendFactors(RL_ONE, RL_ONE, RL_MIN);
+    rlSetBlendMode(RL_BLEND_CUSTOM);
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    rlBegin(RL_TRIANGLES);
+    rlColor4ub(CAST_SHADOW.r, CAST_SHADOW.g, CAST_SHADOW.b, 255);
+    shadowStrip(hip, chest, 0.15f, 0.19f);
+    shadowStrip(chest, Vector3Add(head, up), 0.10f, 0.125f);
+    for (int side = 0; side < 2; side++) {
+        Vector3 thigh = AT(side ? boneThighR : boneThighL), knee = AT(side ? boneCalfR : boneCalfL), foot = AT(side ? boneFootR : boneFootL);
+        Vector3 shoulder = AT(side ? boneArmUR : boneArmUL), elbow = AT(side ? boneArmLR : boneArmLL), hand = AT(side ? boneHandR : boneHandL);
+        shadowStrip(thigh, knee, 0.10f, 0.065f);
+        shadowStrip(knee, foot, 0.065f, 0.055f);
+        shadowStrip(foot, Vector3Add(foot, (Vector3){ sinf(yaw) * 0.14f, -0.03f, cosf(yaw) * 0.14f }), 0.05f, 0.045f);
+        shadowStrip(shoulder, elbow, 0.065f, 0.05f);
+        shadowStrip(elbow, hand, 0.048f, 0.05f);
+    }
+    if (hurley && boneHurley >= 0) {
+        Vector3 bas = Vector3Add(W(x, 0, z), Vector3RotateByAxisAngle(hurleyBasLocal(s), (Vector3){ 0, 1, 0 }, yaw));
+        shadowStrip(AT(boneHurley), bas, 0.018f, 0.045f);
+    }
+#undef AT
+    rlEnd();
+    rlDrawRenderBatchActive();
+    rlSetBlendMode(RL_BLEND_ALPHA);
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
+    return 1;
+}
+
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
 {
     int away = kit == KIT_AWAY || kit == KIT_GK_AWAY;
@@ -2048,7 +2230,8 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                     (Vector3){ 1, 1, 1 }, tint);
         resetCharacterShaderUniforms();
     }
-    if (haveLit && dist <= (renderCfg.planar_shadow_dist > 0.0f ? renderCfg.planar_shadow_dist : 40.0f)) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
+    if (haveLit && gfxQuality > 0 && dist > 14.0f && dist <= CAST_SHADOW_DIST && drawLimbShadow(s, x, z, yaw, isPlayer)) { }
+    else if (haveLit && gfxQuality > 0 && dist <= CAST_SHADOW_DIST) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
     else DrawCylinder(W(x, 0.01f, z), 0.42f, 0.42f, 0.005f, 12, (Color){ 0, 0, 0, 70 });
     *activeModel = model;
     model = savedModel;
@@ -2293,6 +2476,7 @@ static void drawOfficials(float dt)
         rs->bodyYaw += Clamp(err, -maxw, maxw);
         ryaw = rs->bodyYaw;
     }
+    advanceGait(rs, r->facing_x * rs->speed, r->facing_z * rs->speed, dt);
     if (showingCard && rs->speed < 1.0f) {
         clip = C_CATCH; t = 0.75f;                                   /* card held high */
     } else if (r->signal == GAME_SIGNAL_POINT || r->signal == GAME_SIGNAL_GOAL ||
@@ -2302,11 +2486,8 @@ static void drawOfficials(float dt)
         clip = C_HAND_PASS; t = 0.40f;                               /* arms out toward the free */
         ryaw = r->signal_dir > 0 ? PI / 2 : -PI / 2;
     } else if (rs->speed > 0.6f) {
-        float authored;
         clip = rs->speed < 4.6f ? C_JOG : C_RUN;
-        authored = clip == C_JOG ? 1.02f : 1.58f;
-        rs->runPhase += dt * Clamp(rs->speed / authored, 0.85f, 2.15f);
-        t = fmodf(rs->runPhase, clipLen(clip));
+        t = rs->runPhase = gaitClipTime(clip, rs->gait);
     }
     if (r->signal == GAME_SIGNAL_FREE || r->signal == GAME_SIGNAL_WIDE) {
         rs->bodyYaw = ryaw; rs->faceYaw = ryaw;
@@ -3776,42 +3957,98 @@ static void drawSpectatorMap(int sw, int sh, int spectator)
     DrawCircleLines((int)m.ballPxX, (int)m.ballPxY, 3.2f, (Color){ 20, 20, 20, 255 });
 }
 
+/* Broadcast lettering: Barlow Semi Condensed (SIL Open Font Licence, assets/OFL-Barlow.txt). */
+static Font hudFont;
+static void hudText(const char *text, float x, float y, float size, Color col)
+{
+    static int tried;
+    if (!hudFont.texture.id && !tried) {
+        tried = 1;
+        if (FileExists("assets/BarlowSemiCondensed-Bold.ttf")) {
+            hudFont = LoadFontEx("assets/BarlowSemiCondensed-Bold.ttf", 64, NULL, 0);
+            GenTextureMipmaps(&hudFont.texture);
+            SetTextureFilter(hudFont.texture, TEXTURE_FILTER_TRILINEAR);
+        }
+        if (!hudFont.texture.id) hudFont = GetFontDefault();
+    }
+    DrawTextEx(hudFont, text, (Vector2){ x, y }, size, size * 0.02f, col);
+}
+static float hudWidth(const char *text, float size) { return MeasureTextEx(hudFont.texture.id ? hudFont : GetFontDefault(), text, size, size * 0.02f).x; }
+
+/* Ordinary surnames, handed out at random: no real panel. */
+static const char *shirtSurname(int team, int idx)
+{
+    static const char *N[2][GAME_TEAM_SIZE] = {
+        { "Tierney", "Mannion", "Devane", "Looney", "Harkin", "Scully", "Farrelly", "Noone", "Cusack", "Tuohy", "Garvey", "Lavelle", "Prunty", "Shiels", "Roche" },
+        { "Wrenn", "Culhane", "Dolan", "Mellett", "Igoe", "Rafter", "Tansey", "Bohan", "Clancy", "Hession", "Nestor", "Varley", "Ormonde", "Peyton", "Quilty" } };
+    return idx >= 0 && idx < GAME_TEAM_SIZE ? N[team ? 1 : 0][idx] : "";
+}
+
+/* Name and marker over the player on the ball.  It fades in, so quick hand-passes do not flicker. */
+static void drawCarrierTag(int sw, int sh)
+{
+    static int team = -1, idx = -1;
+    static float shown;
+    float k = sh / 720.0f, size = 17.0f * k;
+    char name[24];
+    Vector2 at;
+    if (game.ball_team < 0 || game.ball_player < 0) { shown = fmaxf(0.0f, shown - 0.12f); team = -1; return; }
+    if (team != game.ball_team || idx != game.ball_player) { team = game.ball_team; idx = game.ball_player; shown = 0.0f; }
+    shown = fminf(1.0f, shown + 0.06f);
+    if (shown < 0.35f) return;
+    at = GetWorldToScreenEx(W(game.players[team][idx].x, 2.15f, game.players[team][idx].z), cam, sw, sh);
+    if (at.x < 20 || at.x > sw - 20 || at.y < 40 || at.y > sh - 10) return;
+    snprintf(name, sizeof name, "%s", shirtSurname(team, idx));
+    for (char *c = name; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+    {
+        float a = Clamp((shown - 0.35f) / 0.4f, 0, 1), w = 6.5f * k;
+        Color col = Fade((Color){ 255, 226, 120, 255 }, a), dark = Fade(BLACK, 0.65f * a);
+        DrawTriangle((Vector2){ at.x - w - 1, at.y - w - 1 }, (Vector2){ at.x, at.y + 2 }, (Vector2){ at.x + w + 1, at.y - w - 1 }, dark);
+        DrawTriangle((Vector2){ at.x - w, at.y - w }, (Vector2){ at.x, at.y }, (Vector2){ at.x + w, at.y - w }, col);
+        float tw = hudWidth(name, size);
+        hudText(name, at.x - tw / 2 + 1, at.y - w - size + 1, size, dark);
+        hudText(name, at.x - tw / 2, at.y - w - size, size, col);
+    }
+}
+
 static void drawSpectatorHUD(int sw, int sh)
 {
-    char sa[40], sb[40], hn[16], an[16], clk[24];
-    int bx = 8, by = 8, bw = 248, bh = 46;
+    char line[2][24], clk[24];
+    float k = sh / 720.0f, x = 24.0f * k, y = 20.0f * k, h = 34.0f * k, size = 24.0f * k, pad = 11.0f * k;
     int mins, sinbins = 0, i, t;
     const char *halfLbl;
-    snprintf(sa, sizeof sa, "%d-%02d (%d)", game.team_goals[0], game.team_points[0],
-             game.team_goals[0] * 3 + game.team_points[0]);
-    snprintf(sb, sizeof sb, "%d-%02d (%d)", game.team_goals[1], game.team_points[1],
-             game.team_goals[1] * 3 + game.team_points[1]);
-    snprintf(hn, sizeof hn, "%s", game_team_name(game.home_team));
-    snprintf(an, sizeof an, "%s", game_team_name(game.away_team));
-    if (strlen(hn) > 10) hn[10] = '\0';
-    if (strlen(an) > 10) an[10] = '\0';
     for (t = 0; t < 2; t++)
         for (i = 0; i < GAME_TEAM_SIZE; i++)
             if (game.players[t][i].off == 1) sinbins++;
-
-    DrawRectangle(bx, by, bw, bh, (Color){ 10, 14, 24, 215 });
-    DrawRectangle(bx, by, 4, bh, GOLD);
-    DrawRectangleLines(bx, by, bw, bh, (Color){ 80, 110, 160, 180 });
-    DrawRectangle(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].primary);
-    DrawRectangleLines(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].trim);
-    DrawText(hn, bx + 24, by + 4, 13, RAYWHITE);
-    DrawText(sa, bx + 182 - MeasureText(sa, 14), by + 4, 14, RAYWHITE);
-    DrawRectangle(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].primary);
-    DrawRectangleLines(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].trim);
-    DrawText(an, bx + 24, by + 24, 13, RAYWHITE);
-    DrawText(sb, bx + 182 - MeasureText(sb, 14), by + 24, 14, RAYWHITE);
-
+    drawCarrierTag(sw, sh);
+    /* one slim strip: kit colour, three letters, score, twice, then the clock */
+    hudText("", 0, 0, size, BLANK);
+    for (t = 0; t < 2; t++) {
+        const char *full = game_team_name(t == 0 ? game.home_team : game.away_team);
+        CountyColors cc = COUNTY_COLORS[t == 0 ? game.home_team : game.away_team];
+        char abbr[4] = { 0 };
+        int n = 0;
+        float w;
+        for (const char *c = full; *c && n < 3; c++) if (*c != ' ') abbr[n++] = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
+        snprintf(line[t], sizeof line[t], "%d-%02d", game.team_goals[t], game.team_points[t]);
+        w = 6 * k + pad + 48 * k + 60 * k + pad;
+        DrawRectangle((int)x, (int)y, (int)w, (int)h, (Color){ 12, 16, 26, 225 });
+        DrawRectangle((int)x, (int)y, (int)(6 * k), (int)h, cc.primary);
+        hudText(abbr, x + 6 * k + pad, y + 5 * k, size, (Color){ 214, 222, 236, 255 });
+        hudText(line[t], x + w - pad - hudWidth(line[t], size), y + 5 * k, size, RAYWHITE);
+        x += w + 2 * k;
+    }
     mins = gaa_match_minute(gaa_profile_hurling(), game.half, clockT);
-    halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" : game.half == 3 ? "ET1" : "ET2";
+    halfLbl = game.half == 1 ? "1H" : game.half == 2 ? "2H" : game.half == 3 ? "ET1" : "ET2";
     if (game.shootout_active) snprintf(clk, sizeof clk, "SO %d-%d", game.shootout_score[0], game.shootout_score[1]);
     else snprintf(clk, sizeof clk, "%s %02d'", halfLbl, mins);
-    DrawText(clk, bx + 188, by + 6, 12, YELLOW);
-    if (sinbins > 0) DrawText(TextFormat("sin-bin %d", sinbins), bx + 188, by + 33, 9, GOLD);
+    {
+        float w = hudWidth(clk, size * 0.86f) + 2 * pad;
+        DrawRectangle((int)x, (int)y, (int)w, (int)h, (Color){ 236, 238, 242, 235 });
+        hudText(clk, x + pad, y + 7 * k, size * 0.86f, (Color){ 16, 20, 30, 255 });
+        x += w;
+    }
+    if (sinbins > 0) hudText(TextFormat("SIN BIN %d", sinbins), x + pad, y + 9 * k, size * 0.72f, GOLD);
 
     if (hMapMode == 0) drawSpectatorMap(sw, sh, 1);
 
@@ -3822,22 +4059,22 @@ static void drawSpectatorHUD(int sw, int sh)
             /* #695 lower-third score card supersedes the context line. */
             Color bar = (specCard.team == 0) ? COUNTY_COLORS[game.home_team].primary
                                              : COUNTY_COLORS[game.away_team].primary;
-            int cw = MeasureText(specCard.sub, 13) + 56;
+            int cw = (int)hudWidth(specCard.sub, 20) + 56;
             if (cw > sw - 178) cw = sw - 178;
             DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
             DrawRectangleRounded((Rectangle){ 10, sh - 66, 6, 44 }, 0.35f, 8, bar);
-            DrawText(specCard.title, 26, sh - 60, 17, RAYWHITE);
-            DrawText(specCard.sub, 26, sh - 38, 13, (Color){ 210, 220, 235, 255 });
+            hudText(specCard.title, 26, sh - 64, 24, RAYWHITE);
+            hudText(specCard.sub, 26, sh - 43, 20, (Color){ 210, 220, 235, 255 });
         } else {
             const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
             if (label && label[0]) {
                 char plabel[64];
                 int maxW = sw - 178, w;
                 snprintf(plabel, sizeof plabel, "%s", label);
-                while (plabel[0] && MeasureText(plabel, 14) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
-                w = MeasureText(plabel, 14);
+                while (plabel[0] && (int)hudWidth(plabel, 18) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
+                w = (int)hudWidth(plabel, 18);
                 DrawRectangleRounded((Rectangle){ 10, sh - 26, w + 20, 20 }, 0.5f, 8, (Color){ 10, 14, 24, 200 });
-                DrawText(plabel, 20, sh - 23, 14, RAYWHITE);
+                hudText(plabel, 20, sh - 25, 18, RAYWHITE);
             }
         }
     }
@@ -4438,8 +4675,10 @@ static void drawWorld(float dt)
             if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL))
                 s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
+            if (dt > 0.0f) advanceGait(s, dx / dt, dz / dt, dt);
             desiredClip(team, i, p, s, dt, &clip, &t);
-            if (clip != s->clip && motionLocomotion(clip) && motionLocomotion(s->clip)) {
+            if (clip != s->clip && motionLocomotion(clip) && motionLocomotion(s->clip) &&
+                !(gaitLegs && s->speed > 0.55f)) {     /* the gait already keeps runs in step */
                 float matched_time;
                 if (matchHurlingLocomotionEntry(s, clip, &matched_time)) {
                     t = matched_time;
@@ -4474,7 +4713,7 @@ static void drawWorld(float dt)
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
         ballDrawPos = (Vector3){ visual[0], visual[1], visual[2] };
     }
-    drawBallLit(ballDrawPos);
+    drawBallLit(cam, ballDrawPos, dt, game.ball_team < 0 && (game.ball.in_flight || game.ball.height > 0.5f));
     drawWeatherFX(cam, (float)GetTime());
 }
 

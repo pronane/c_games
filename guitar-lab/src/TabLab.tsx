@@ -25,6 +25,10 @@ import TakeReport from "./TakeReport";
 import { rememberTake, shownReport, type Comparison } from "./compare";
 import { resolveInstrument, instruments, type InstrumentSettings } from "./instruments";
 import { names } from "./analysis";
+import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
+import Progress from "./Progress";
+import { addEntry, clearProgress, loadProgress, saveProgress, songKey, type ProgressEntry } from "./progress";
+import type { BoardNote } from "./Fretboard";
 const Notation = lazy(() => import("./Notation"));
 
 type Clip = { name: string; buffer: AudioBuffer };
@@ -82,7 +86,9 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
     [band, setBand] = useState(true),
     [rendering, setRendering] = useState(false),
     [textTab, setTextTab] = useState(false),
-    [sound, setSound] = useGuitarSound();
+    [sound, setSound] = useGuitarSound(),
+    [playAlong, setPlayAlong] = useState(false),
+    [history, setHistory] = useState<ProgressEntry[]>([]);
   const ctx = useRef<AudioContext | null>(null),
     rec = useRef<Recorder | null>(null),
     current = useRef<AudioBufferSourceNode | null>(null),
@@ -470,6 +476,19 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
 
   const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   const barAt = (t: number) => Math.max(1, bars.filter((b) => b.time <= t + 1e-3).length);
+  const progressKey = piece ? songKey(piece.title || source?.name || "tab", duration) : "";
+  useEffect(() => {
+    setHistory(progressKey ? loadProgress(progressKey) : []);
+  }, [progressKey]);
+  const playSources: PlayAlongAudio[] = piece
+    ? [
+        {
+          id: "tab",
+          label: "The tab",
+          render: async (from, to, sp) => toBuffer(await render(from, to, { atSpeed: sp, click: clickOn, band })),
+        },
+      ]
+    : [];
 
   return (
     <section className="panel song-lab tab-lab" id="tab-lesson" aria-labelledby="tab-lab-title">
@@ -578,6 +597,20 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
             </a>
           )}
 
+          <div className="play-along-launch">
+            <button
+              className="primary"
+              disabled={recording || rendering || !piece.notes.length || profile.openStrings.length === 0}
+              onClick={() => {
+                stop();
+                setPlayAlong(true);
+              }}
+            >
+              Play-along highway
+            </button>
+            <p className="helper">Full-screen scrolling tab: string lanes, fret numbers, live hits from your mic or amp. Existing tab playback is unchanged.</p>
+          </div>
+
           <h3 className="section-title">Hear it and play along</h3>
           <div className="sound-choice">
             {score && source && !textTab && (
@@ -671,6 +704,49 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
             )}
             {recording && <span className="job-stage"><span className="status-dot" /> Recording · bar {barAt(position)}</span>}
           </div>
+          <Progress
+            history={history}
+            pass={85}
+            onPractise={(from, to) => {
+              setLoopOn(true);
+              setFromBar(from);
+              setToBar(to);
+            }}
+            onClear={() => {
+              if (progressKey) clearProgress(progressKey);
+              setHistory([]);
+            }}
+          />
+          {playAlong && piece && (
+            <PlayAlong
+              title={piece.title || source?.name || "Tab"}
+              notes={piece.notes as BoardNote[]}
+              openStrings={profile.openStrings}
+              maxFret={profile.maxFret}
+              duration={duration}
+              bars={bars}
+              sources={playSources}
+              initialSpeed={speed}
+              initialLoop={loopOn ? { from: fromBar, to: toBar } : null}
+              latency={latency}
+              onLatency={setLatency}
+              midiMin={profile.midi_min}
+              onClose={() => setPlayAlong(false)}
+              onFinished={(summary, playedSpeed, from, to) => {
+                if (!progressKey) return;
+                const next = addEntry(history, {
+                  at: Date.now(),
+                  from,
+                  to,
+                  speed: playedSpeed,
+                  score: summary.percent,
+                  against: "play-along: tab",
+                });
+                setHistory(next);
+                saveProgress(progressKey, next);
+              }}
+            />
+          )}
           {take && (
             <div className="take-card">
               <p className="helper">{take.detail}</p>

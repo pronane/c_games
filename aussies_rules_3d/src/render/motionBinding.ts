@@ -7,8 +7,10 @@
  * the outgoing and incoming clips are weighted (1-blend, blend).
  */
 import * as THREE from 'three';
-import { ownedClip } from '../motion/ownedClips';
-import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { CHEST_MARK_CLIP, MARK_CLIPS, ownedClip } from '../motion/ownedClips';
+import { RunningLegs, clipPhaseOffsets } from './runningLegs';
+import { wrapPhase } from '../motion/runGait';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MotionDatabase,
   MotionEngine,
@@ -36,6 +38,8 @@ import {
 export interface MotionAssets {
   engine: MotionEngine;
   meta: Map<string, ClipMeta>;
+  /** Clips that come with the assets instead of the squad file. */
+  moves?: readonly THREE.AnimationClip[];
 }
 
 let cached: Promise<MotionAssets | null> | null = null;
@@ -66,12 +70,13 @@ export function loadMotionAssets(): Promise<MotionAssets | null> {
         } catch (err) {
           console.warn('[motion] sidecar rejected, keeping the clip manifest:', err);
         }
+        clips = clips.concat(await loadMoveLibrary());
         const database = MotionDatabase.parse(featuresJson);
         const engine = new MotionEngine();
         engine.loadClips(clips);
         engine.database = database;
         await attachLearnedMatcher(database);
-        return { engine, meta: new Map(clips.map((c) => [c.id, c])) };
+        return { engine, meta: new Map(clips.map((c) => [c.id, c])), moves: moveClips };
       } catch (err) {
         console.warn('[motion] baked motion assets unavailable, using legacy clips:', err);
         return null;
@@ -79,6 +84,27 @@ export function loadMotionAssets(): Promise<MotionAssets | null> {
     })();
   }
   return cached;
+}
+
+let moveClips: THREE.AnimationClip[] = [];
+
+/** The extra moves in afl_moves.glb with their timings. Without them the older clips are used. */
+async function loadMoveLibrary(): Promise<ClipMeta[]> {
+  try {
+    const [json, glb] = await Promise.all([
+      fetch('./assets/afl_moves.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+      new GLTFLoader().loadAsync('./assets/afl_moves.glb'),
+    ]);
+    const clips = parseClipManifest(json);
+    const names = new Set(glb.animations.map((a) => a.name));
+    if (clips.some((c) => !names.has(c.id))) throw new Error('afl_moves.json lists a clip the GLB lacks');
+    moveClips = glb.animations;
+    return clips;
+  } catch (err) {
+    moveClips = [];
+    console.warn('[motion] move library unavailable, keeping the older clips:', err);
+    return [];
+  }
 }
 
 /** #831 learned transition scorer: `?matchmode=database|learned|hybrid`
@@ -131,6 +157,11 @@ export function parsePlantIkFlag(search: string): boolean {
     return false;
   }
 }
+/** Speed-driven running legs are on; `?rungait=0` shows the plain clips for comparison. */
+export const RUN_GAIT_ENABLED =
+  typeof window === 'undefined' || !window.location || new URLSearchParams(window.location.search).get('rungait') !== '0';
+/** Clip arms are lined up with the gait once per squad file. */
+const phaseOffsets = new WeakMap<object, Map<string, number>>();
 export const PLANT_IK_ENABLED =
   typeof window !== 'undefined' ? parsePlantIkFlag(window.location.search) : false;
 
@@ -207,6 +238,7 @@ const ONE_SHOT_ANIMS: Record<string, string> = {
   kick: 'kick_run',
   handball: 'hand_pass',
   tackle: 'tackle_reach',
+  mark_chest: 'chest_mark',
   mark_jump: 'catch',
   mark_speccy: 'speccy',
   pickup: 'pickup',
@@ -231,6 +263,8 @@ export class MotionBinding {
   private forcedClip: string | null = null;
   private pendingStartPhase: number | null = null;
   private lastSpeed = 0;
+  private readonly legs: RunningLegs | null = null;
+  private offsets: Map<string, number> = new Map();
   private readonly plants: [PlantSide, PlantSide] = [createPlantSide(), createPlantSide()];
   private bones: {
     thigh: [THREE.Object3D, THREE.Object3D];
@@ -250,7 +284,17 @@ export class MotionBinding {
     this.state.phase = initialPhase(playerIndex);
     this.style = gaitStyle(playerIndex);
     this.prevFacing = facing;
-    for (const clip of gltf.animations) {
+    const root = mixer.getRoot();
+    if (RUN_GAIT_ENABLED && root instanceof THREE.Object3D) {
+      const legs = new RunningLegs(root, playerIndex);
+      if (legs.ready) {
+        this.legs = legs;
+        let offsets = phaseOffsets.get(gltf);
+        if (!offsets) phaseOffsets.set(gltf, offsets = clipPhaseOffsets(root, gltf.animations));
+        this.offsets = offsets;
+      }
+    }
+    for (const clip of [...gltf.animations, ...(assets.moves ?? [])]) {
       const action = mixer.clipAction(clip);
       action.paused = true; // engine owns the clock
       action.clampWhenFinished = true;
@@ -271,9 +315,7 @@ export class MotionBinding {
       if (!curMeta) return false;
       if (anim === 'kick') return curMeta.category === 'Kick';
       if (anim === 'handball') return curMeta.category === 'Pass';
-      if (anim === 'mark_jump' || anim === 'mark_speccy') {
-        return curMeta.id === 'catch' || curMeta.id === 'mz_aussie_mark' || curMeta.id === 'mz_aussie_speccy';
-      }
+      if (anim === 'mark_chest' || anim === 'mark_jump' || anim === 'mark_speccy') return MARK_CLIPS.has(curMeta.id);
       if (anim === 'pickup') return curMeta.id === 'pickup' || curMeta.id === 'mz_aussie_pick_up';
       return false;
     })();
@@ -302,15 +344,15 @@ export class MotionBinding {
 
   /** Foot-plant flags for audio/FX; updated every frame. */
   get footPlantedLeft(): boolean {
-    return this.state.footPlantedLeft;
+    return this.legs && this.legs.weight * this.legs.moving > 0.5 ? this.legs.plantedLeft : this.state.footPlantedLeft;
   }
   get footPlantedRight(): boolean {
-    return this.state.footPlantedRight;
+    return this.legs && this.legs.weight * this.legs.moving > 0.5 ? this.legs.plantedRight : this.state.footPlantedRight;
   }
 
   update(
     dt: number,
-    p: { vx: number; vz: number; facing: number },
+    p: { vx: number; vz: number; facing: number; y?: number },
     ballState: BallState,
     intent: PlayerIntent,
     secondsUntilContact = -1
@@ -334,7 +376,7 @@ export class MotionBinding {
       } else if (intent === 'pass') {
         windupClip = ownedClip('hand_pass', this.actions);
       } else if (ballState === 'Aerial') {
-        const key = intent === 'dive' ? 'speccy' : 'catch';
+        const key = intent === 'dive' ? 'speccy' : intent === 'control' ? 'chest_mark' : 'catch';
         windupClip = ownedClip(key, this.actions);
         if (!this.actions.has(windupClip)) windupClip = ownedClip('catch', this.actions);
       } else if (ballState === 'Approaching') {
@@ -343,7 +385,7 @@ export class MotionBinding {
       if (windupClip && !this.actions.has(windupClip)) windupClip = null;
     }
     const sprint = speed > 5.4 && ballState === 'None' && (intent === 'move' || intent === 'sprint')
-      ? ownedClip('sprint', this.actions) : null;
+      ? (this.legs ? 'run' : ownedClip('sprint', this.actions)) : null; // the run clip has the better sprinting arms
     const forced = this.forcedClip ?? windupClip ?? (sprint && this.actions.has(sprint) ? sprint : null);
     const startPhase = this.pendingStartPhase;
     this.pendingStartPhase = null;
@@ -365,7 +407,39 @@ export class MotionBinding {
       }
     }
 
+    this.legs?.advance(dt, { vx: localVel.x, vz: localVel.z, share: this.gaitShare(p.y ?? 0) });
     this.applyPose();
+    this.legs?.restore();
+  }
+
+  /** How much of the legs the running gait owns. A jump, a strike, a scoop or a fall has its own
+   * legs; a handball is done on the run, and a kicker runs on after his follow-through. */
+  private gaitShare(height: number): number {
+    if (height > 0.03) return 0;
+    const meta = this.assets.meta.get(this.state.renderClipId);
+    if (!meta) return 0;
+    if (meta.id === CHEST_MARK_CLIP) return 1;
+    if (meta.id === 'kick_run' || meta.category === 'Kick' || meta.category === 'Approach') {
+      const contact = effectiveContactFraction(meta);
+      return contact > 0 && (this.state.renderPhase - contact) * meta.duration > 0.26 ? 1 : 0;
+    }
+    return meta.category === 'Locomotion' || meta.category === 'Idle' || meta.category === 'Pass'
+      || meta.category === 'Cut' ? 1 : 0;
+  }
+
+  /** Draw the running legs over the clip. Call after `mixer.update(dt)` and with the root in place. */
+  drawLegs(dt = 0): void {
+    this.legs?.apply();
+    this.legs?.hold('l', this.kickPlanted(), dt);
+  }
+
+  /** A right-foot kick stands on the left foot from just before the strike until just after it. */
+  private kickPlanted(): boolean {
+    const meta = this.assets.meta.get(this.state.renderClipId);
+    if (!meta || meta.category !== 'Kick' || this.lastSpeed < 0.8) return false;
+    const contact = effectiveContactFraction(meta);
+    const since = (this.state.renderPhase - contact) * meta.duration;
+    return contact > 0 && since > -0.13 && since < 0.1;
   }
 
   /**
@@ -448,7 +522,9 @@ export class MotionBinding {
       const action = this.actions.get(name);
       const meta = this.assets.meta.get(name);
       if (!action || !meta) return;
-      action.time = Math.min(Math.max(phase, 0), 1) * meta.duration;
+      const offset = this.legs && this.legs.weight > 0 && this.legs.moving > 0.02 ? this.offsets.get(name) : undefined;
+      const at = offset === undefined ? phase : wrapPhase(this.legs!.phase + offset);
+      action.time = Math.min(Math.max(at, 0), 1) * meta.duration;
     };
     setTime(cur, st.phase);
     setTime(nxt, st.nextPhase);

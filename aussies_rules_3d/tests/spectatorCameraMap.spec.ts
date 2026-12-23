@@ -7,7 +7,7 @@ import { BroadcastCamera } from '../src/render/camera';
 import { contestContext } from '../src/render/contestContext';
 import {
   chooseSpectatorContext, createSpectatorCamState, nextSpectatorPref, spectatorAnchor,
-  stepSpectatorCamera, SPECTATOR_LANE,
+  stepSpectatorCamera, FRAMED_CONTEST_RADIUS, FRAMED_DROP_DISTANCE, SPECTATOR_LANE,
 } from '../src/render/spectatorCamera';
 import {
   createSpectatorCardState, createSpectatorLineState, ovalMapPoint, spectatorPhaseLabel,
@@ -97,7 +97,7 @@ describe('spectator context selection (#1032/#1033)', () => {
 
 describe('spectator camera safe lane, framing and continuity', () => {
   for (const dt of [1 / 60, 1 / 15]) {
-    it(`keeps ball+anchor in frame over a 20s real track at dt=${dt}`, () => {
+    it(`keeps the ball framed and the contest in shot over a 20s real track at dt=${dt}`, () => {
       const sim = new MatchSim({ ...AFL_SETTINGS, seed: 0x5eed5eed, quarterSeconds: 300, difficulty: 'afl' }, 'afl', 0);
       sim.attract = true;
       sim.start();
@@ -107,6 +107,9 @@ describe('spectator camera safe lane, framing and continuity', () => {
       let prevPos = new Vector3();
       let prevDir = new Vector3(0, -1, 0);
       let havePrev = false;
+      let prevBall: { x: number; z: number } | null = null;
+      let contestSeen = 0;
+      let contestTotal = 0;
       const frames = Math.round(20 / dt);
       for (let f = 0; f < frames; f++) {
         for (let k = 0; k < stepsPerFrame; k++) sim.update(1 / 60, emptyHumanIntent());
@@ -128,22 +131,26 @@ describe('spectator camera safe lane, framing and continuity', () => {
           if (Math.abs(z) >= 76 && Math.abs(z) <= 81) expect(y).toBeGreaterThanOrEqual(4);
           expect(Math.abs(z)).toBeLessThan(95);
         }
-        // Ball, contest anchor and contest players inside NDC safe box.
+        // The ball stays inside the NDC safe box on every frame. The contest joins the picture as
+        // the ball nears it, so it is counted, and must be in shot nearly all the time.
         const b = st.ball;
         const anchor = spectatorAnchor(st);
-        const pts: Array<[number, number, number]> = [
-          [b.x, Math.max(b.y, 0.15), b.z],
-          [anchor.x, 0.5, anchor.z],
-          ...contestContext(st).players.map((p): [number, number, number] => [p.x, 1, p.z]),
-        ];
-        for (const [x, y, z] of pts) {
-          const ndc = new Vector3(x, y, z).project(camera);
-          expect(Number.isFinite(ndc.x)).toBe(true);
-          expect(Math.abs(ndc.x)).toBeLessThanOrEqual(0.8);
-          expect(Math.abs(ndc.y)).toBeLessThanOrEqual(0.8);
+        const ballNdc = new Vector3(b.x, Math.max(b.y, 0.15), b.z).project(camera);
+        expect(Number.isFinite(ballNdc.x)).toBe(true);
+        expect(Math.abs(ballNdc.x)).toBeLessThanOrEqual(0.8);
+        expect(Math.abs(ballNdc.y)).toBeLessThanOrEqual(0.8);
+        if (Math.hypot(b.x - anchor.x, b.z - anchor.z) <= FRAMED_DROP_DISTANCE) {
+          for (const p of contestContext(st).players) {
+            if (Math.hypot(p.x - anchor.x, p.z - anchor.z) > FRAMED_CONTEST_RADIUS) continue;
+            const ndc = new Vector3(p.x, 1, p.z).project(camera);
+            contestSeen += Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 ? 1 : 0;
+            contestTotal++;
+          }
         }
-        // Bounded motion: no hard cuts.
-        if (havePrev) {
+        // Bounded motion: no hard cuts while the ball is in play.
+        const restarted = !!prevBall && Math.hypot(b.x - prevBall.x, b.z - prevBall.z) > 20;
+        prevBall = { x: b.x, z: b.z };
+        if (havePrev && !restarted) {
           const speed = pos.distanceTo(prevPos) / dt;
           expect(speed).toBeLessThan(60);
           const dir = new Vector3().subVectors(aim, pos).normalize();
@@ -154,12 +161,14 @@ describe('spectator camera safe lane, framing and continuity', () => {
         prevDir = new Vector3().subVectors(aim, pos).normalize();
         havePrev = true;
       }
+      expect(contestTotal).toBeGreaterThan(50);
+      expect(contestSeen / contestTotal).toBeGreaterThan(0.98);
       expect(rig.diagnostics.playerExcluded).toBe(false);
       expect(rig.diagnostics.emergencyCorrections).toBe(0);
     }, 60000);
   }
 
-  it('keeps players readable: median at least 30 px tall in a 540-line frame', () => {
+  it('keeps players readable: median at least 44 px tall in a 540-line frame', () => {
     const sim = new MatchSim({ ...AFL_SETTINGS, seed: 20261030, difficulty: 'afl' }, 'afl', 0);
     sim.attract = true;
     sim.start();
@@ -175,8 +184,33 @@ describe('spectator camera safe lane, framing and continuity', () => {
       heights.push((1.9 * upright * 540) / (2 * range * Math.tan((cam.fov * Math.PI) / 360)));
     }
     heights.sort((x, y) => x - y);
-    // Was 19 px with the old fixed lenses.
-    expect(heights[Math.floor(heights.length / 2)]).toBeGreaterThan(30);
+    // The owner's reference footage has players at about 8 to 12% of the picture.
+    expect(heights[Math.floor(heights.length / 2)]).toBeGreaterThan(44);
+  });
+
+  it('holds the lens steady in open play and cuts when the ball is taken back to the middle', () => {
+    const sim = new MatchSim({ ...AFL_SETTINGS, seed: 20261030, difficulty: 'afl' }, 'afl', 0);
+    sim.attract = true;
+    sim.start();
+    const cam = createSpectatorCamState();
+    const rates: number[] = [];
+    for (let tick = 0; tick < 3600; tick++) {
+      sim.update(1 / 60, emptyHumanIntent());
+      const before = cam.fov;
+      stepSpectatorCamera(cam, sim.state, 1 / 60);
+      if (tick) rates.push(Math.abs(Math.log(cam.fov / before)) * 60);
+    }
+    rates.sort((x, y) => x - y);
+    // Share of the picture's width gained or lost per second. The old lens was near 0.17 all the time.
+    expect(rates[Math.floor(rates.length / 2)]).toBeLessThan(0.06);
+
+    liveBall(sim.state, 60, 0);
+    for (let i = 0; i < 120; i++) stepSpectatorCamera(cam, sim.state, 1 / 60);
+    const settled = cam.fov;
+    liveBall(sim.state, 0, 0);
+    stepSpectatorCamera(cam, sim.state, 1 / 60);
+    expect(Math.abs(cam.aim.x)).toBeLessThan(8);
+    expect(cam.fov).toBeLessThan(settled * 1.5);
   });
 
   it('planner never mutates match state and sim is tick-identical with/without it', () => {

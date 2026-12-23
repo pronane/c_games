@@ -136,8 +136,8 @@ const ATLAS_SIZE = 1024;
 /**
  * Paint a 1024×1024 AFL guernsey onto the tailor kit-atlas layout
  * (torso_front: [0..0.5, 0..0.5], torso_back: [0.5..1.0, 0..0.5]) so club
- * patterns, ribbed collar/armhole trim, fictional crest, and front/back squad
- * numbers align seamlessly with the Meshy fabric normal & roughness/AO maps.
+ * patterns, the ribbed lace-up collar and the back number land where they should.
+ * The front carries no number, as on a real guernsey.
  */
 export function guernseyAtlasTexture(spec: GuernseySpec): THREE.CanvasTexture {
   const S = ATLAS_SIZE;
@@ -183,16 +183,6 @@ export function guernseyAtlasTexture(spec: GuernseySpec): THREE.CanvasTexture {
     g.fillRect(ox, 0, PW, PH);
 
     g.strokeStyle = spec.secondary;
-    g.lineWidth = PW * 0.048;
-    for (const side of [0, 1]) {
-      const sx = ox + side * PW;
-      g.beginPath();
-      g.moveTo(sx, PH * 0.04);
-      g.quadraticCurveTo(ox + (side === 0 ? PW * 0.06 : PW * 0.94), PH * 0.26, sx, PH * 0.50);
-      g.stroke();
-    }
-
-    g.strokeStyle = spec.secondary;
     g.lineWidth = PH * 0.056;
     g.beginPath();
     g.moveTo(ox + PW * 0.24, 0);
@@ -216,35 +206,6 @@ export function guernseyAtlasTexture(spec: GuernseySpec): THREE.CanvasTexture {
         g.lineTo(ox + PW * 0.47, PH * (dy + 0.022));
         g.stroke();
       }
-
-      const cx = ox + PW * 0.67;
-      const cy = PH * 0.41;
-      const cw = PW * 0.11;
-      const ch = PH * 0.13;
-      g.fillStyle = spec.secondary;
-      g.beginPath();
-      g.moveTo(cx - cw / 2, cy - ch / 2);
-      g.lineTo(cx + cw / 2, cy - ch / 2);
-      g.lineTo(cx + cw / 2, cy + ch * 0.1);
-      g.quadraticCurveTo(cx, cy + ch * 0.62, cx, cy + ch * 0.62);
-      g.quadraticCurveTo(cx, cy + ch * 0.62, cx - cw / 2, cy + ch * 0.1);
-      g.closePath();
-      g.fill();
-      g.strokeStyle = trim;
-      g.lineWidth = 3;
-      g.stroke();
-
-      if (spec.number !== null) {
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.font = '900 58px system-ui, "Arial Black", sans-serif';
-        g.lineJoin = 'round';
-        g.strokeStyle = spec.secondary;
-        g.lineWidth = 6;
-        g.strokeText(String(spec.number), ox + PW * 0.34, PH * 0.43);
-        g.fillStyle = contrastInk(spec.primary);
-        g.fillText(String(spec.number), ox + PW * 0.34, PH * 0.43);
-      }
     } else if (spec.number !== null) {
       const ink = contrastInk(spec.primary);
       const n = String(spec.number);
@@ -256,8 +217,14 @@ export function guernseyAtlasTexture(spec: GuernseySpec): THREE.CanvasTexture {
         if (g.measureText(n).width <= PW * 0.62 || fontPx <= 64) break;
         fontPx -= 10;
       }
+      if (geo.kind === 'vstripes') {
+        // Striped guernseys carry the number on a plain panel; on the stripes it cannot be read.
+        const half = Math.min(PW * 0.36, g.measureText(n).width / 2 + fontPx * 0.16);
+        g.fillStyle = spec.primary;
+        g.fillRect(ox + PW * 0.5 - half, PH * 0.53 - fontPx * 0.56, half * 2, fontPx * 1.08);
+      }
       g.lineJoin = 'round';
-      g.strokeStyle = spec.secondary;
+      g.strokeStyle = spec.primary;
       g.lineWidth = fontPx * 0.10;
       g.strokeText(n, ox + PW * 0.5, PH * 0.53);
       g.fillStyle = ink;

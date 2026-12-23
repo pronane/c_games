@@ -79,6 +79,27 @@
    "sha256": "b2319e09482f746354a46729b7e8116b42b49f6e49daae4878833119c6989a81",
    "status": "unverified"
   },
+  "aussies_rules_3d/public/assets/afl_moves.glb": {
+   "evidence": [
+    "aussies_rules_3d/public/assets/afl_moves.json",
+    "aussies_rules_3d/tools/build_moves.py"
+   ],
+   "licence_status": "Three owned Meshy moves with recorded licences; the running kick inherits afl_player.glb status",
+   "new_derived_use": "blocked",
+   "rig": "52-joint squad; inherits gaelic_player.glb bindings",
+   "role": "Aussie Rules move library: running kick, two overhead marks and a tackle on the 52-joint rig (no meshes)",
+   "sha256": "d2b708a0de8d1e77b6e0dc4b8b3761542745cfddf6b2f2dae038dabf9c6bdacf",
+   "status": "evidence-recorded"
+  },
+  "aussies_rules_3d/public/assets/afl_moves.json": {
+   "evidence": [],
+   "licence_status": "Records declarations; does not grant permission",
+   "new_derived_use": "blocked",
+   "rig": null,
+   "role": "Timings, sources and licences of the Aussie Rules move library",
+   "sha256": "f77a5bbc125014e2effeba6c4cedd3357c537b740bf2d6b50303cbf772a75d19",
+   "status": "evidence-recorded"
+  },
   "aussies_rules_3d/public/assets/afl_owned_motion_sources.json": {
    "evidence": [],
    "licence_status": "Records declarations; does not grant permission",
@@ -97,7 +118,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Provenance sidecar \u2014 AAA squad source & licence (CC0/Meshy owned)",
-   "sha256": "11aaaca7ee5063bb0dd08f17400a5e766b93b82cfaea8b6edb044c103ea606c7",
+   "sha256": "a2f2efeb8dc6861a4c65c329a4e1a05fe54577cb60ceba0173ffe07a8a66c076",
    "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/afl_player.glb": {
@@ -108,8 +129,8 @@
    "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
    "new_derived_use": "blocked",
    "rig": "52-joint squad; inherits gaelic_player.glb bindings",
-   "role": "AAA Aussie Rules squad model with embedded motion and PBR textures",
-   "sha256": "ed11a80bb70973ac466a26cd7a5f86418adc08df426e634cf31fc0e58f897870",
+   "role": "Aussie Rules squad: five generated Sprite Forge footballers on the 52-joint rig, with embedded motion",
+   "sha256": "87ae0bc0732d4bedaeec5ed4521dd51ca3f5023ce20cbf5424a6b9f3df8b679d",
    "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/afl_player.motion.json": {

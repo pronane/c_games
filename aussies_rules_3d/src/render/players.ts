@@ -1,11 +1,10 @@
 import { ownedClip } from '../motion/ownedClips';
 import { playerModelYaw } from '../sim/locomotion';
 /**
- * Players — the rigged, skinned, animated footballers from Gaelic_Football_3d
- * (`assets/gaelic_player.glb`, Sprite Forge squad, all nine appearance
- * variants), trimmed of the painted GAA kit (AFL club colours are flat
- * tints applied at runtime), cloned per player with squad numbers, driven
- * by an animation state machine.
+ * Players — the rigged, skinned, animated footballers in `assets/afl_player.glb`
+ * (five detailed Sprite Forge players, see tools/build_sforge_players.py; the
+ * older `gaelic_player.glb` squad is the fallback). Club colours are applied at
+ * runtime: home sides wear dark shorts and away sides light ones, as in the AFL.
  */
 import * as THREE from 'three';
 import { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -57,10 +56,23 @@ export interface Teams {
 
 export type PlayerAnim =
   | 'idle' | 'walk' | 'run' | 'sprint' | 'run_ball' | 'kick' | 'handball'
-  | 'tackle' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck';
+  | 'tackle' | 'mark_chest' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck';
 
-/** All nine Sprite Forge appearances (v0..v8) — squad variety over download size. */
-const VARIANT_PREFIXES = ['v0_', 'v1_', 'v2_', 'v3_', 'v4_', 'v5_', 'v6_', 'v7_', 'v8_'];
+/** Appearances a squad file carries: `v0_`, `v1_`... taken from its node names. */
+export function variantPrefixes(scene: THREE.Object3D): string[] {
+  const found = new Set<string>();
+  scene.traverse((o) => {
+    // Only drawn parts count: a leftover helper node on its own would be an invisible player.
+    const m = (o as THREE.Mesh).isMesh ? /^v\d+_/.exec(o.name ?? '') : null;
+    if (m) found.add(m[0]);
+  });
+  return [...found].sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10));
+}
+
+/** Small, fixed height differences, so players who share a face do not look like copies. */
+export function playerStature(id: number): number {
+  return 0.975 + 0.055 * (((id * 7) % 11) / 10);
+}
 
 /** Game-facing anim name → Gaelic_Football_3d clip. */
 const CLIP_ALIASES: Record<string, string> = {
@@ -72,6 +84,7 @@ const CLIP_ALIASES: Record<string, string> = {
   kick: 'kick_run',
   handball: 'hand_pass',
   tackle: 'tackle_reach',
+  mark_chest: 'catch',
   mark_jump: 'catch',
   mark_speccy: 'catch',
   pickup: 'pickup',
@@ -175,7 +188,7 @@ function tintKits(root: THREE.Object3D, team: TeamId, teams: Teams, number: numb
           return mat;
         }
         const mat = upgradeToPhysical(m);
-        mat.color = new THREE.Color(meshName.endsWith('socks') ? kit.primary : kit.secondary);
+        mat.color = new THREE.Color(meshName.endsWith('socks') || team === 0 ? kit.primary : kit.secondary);
         mat.roughness = 1.0;
         mat.metalness = 0.0;
         mat.sheen = 0.22;
@@ -253,7 +266,7 @@ export function createPlayerViews(
 
   // Pre-build one pruned template per appearance variant so per-player clones
   // don't carry the other variants' meshes around.
-  const templates = VARIANT_PREFIXES.map((prefix) => {
+  const templates = variantPrefixes(gltf.scene).map((prefix) => {
     const t = skeletonClone(gltf.scene) as THREE.Group;
     const drop: THREE.Object3D[] = [];
     t.traverse((o) => {
@@ -265,12 +278,12 @@ export function createPlayerViews(
   });
 
   for (const p of state.players) {
-    const template = templates[p.id % templates.length];
+    const template = templates[(p.id + p.team * 2) % templates.length];
     const root = skeletonClone(template) as THREE.Group;
     const lodKits = collectLodKits(root);
     if (lodKits.length) setLodLevel(lodKits, 0);
     tintKits(root, p.team, teams, p.number);
-    root.scale.setScalar(1.0);
+    root.scale.setScalar(playerStature(p.id));
     root.position.set(p.x, 0, p.z);
     root.rotation.y = playerModelYaw(p.facing);
 
@@ -357,7 +370,7 @@ export function createPlayerViews(
 
     // blob contact shadow — cheap, grounds the player at broadcast distance
     const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(1.32, 20),
+      new THREE.CircleGeometry(0.62, 20),
       new THREE.MeshBasicMaterial({
         map: getShadowTexture(),
         transparent: true,
@@ -432,6 +445,13 @@ export function pickDisposalTiming(
   return { intent: speed > 6.2 ? 'sprint' : 'move', secondsUntilContact: -1 };
 }
 
+/** How a ball at this height is marked: on the chest without breaking stride, overhead, or with a leap. */
+export function markStyle(ballHeight: number): 'mark_chest' | 'mark_jump' | 'mark_speccy' {
+  if (ballHeight > 2.2) return 'mark_speccy';
+  return ballHeight > 1.6 ? 'mark_jump' : 'mark_chest';
+}
+const MARK_INTENT = { mark_chest: 'control', mark_jump: 'trap', mark_speccy: 'dive' } as const;
+
 /** Pre-contact approach timing for airborne marks and ground scoops (#675 / #692). */
 export function pickApproachTiming(
   p: PlayerState,
@@ -440,6 +460,8 @@ export function pickApproachTiming(
   const b = state.ball;
   if (b.mode !== 'loose' || p.onBench) return null;
   const dist = Math.hypot(b.x - p.x, b.z - p.z);
+  // Only a ball on its way to him: a kicker does not reach for the ball he has just kicked.
+  if (dist > 0.6 && (p.x - b.x) * (b.vx - p.vx) + (p.z - b.z) * (b.vz - p.vz) <= 0) return null;
   const aerialCandidate = b.y >= 1.25 && b.y <= 3.8 && b.vy <= 6.5 && dist <= 3.2;
   const groundCandidate = b.y < 1.15 && dist <= 2.4 && Math.hypot(b.vx, b.vz) < 12;
   if (!aerialCandidate && !groundCandidate) return null;
@@ -457,7 +479,7 @@ export function pickApproachTiming(
   if (aerialCandidate && eta <= 0.45) {
     return {
       ballState: 'Aerial',
-      intent: b.y > 2.05 ? 'dive' : 'trap',
+      intent: MARK_INTENT[markStyle(b.y)],
       secondsUntilContact: Math.max(0.05, eta),
     };
   }
@@ -736,6 +758,7 @@ export function syncPlayerViews(
     // the shipped squad glTF (gaelic_player.glb) faces +Z; sim facing is radians where 0 = +x
     view.root.rotation.y = playerModelYaw(p.facing);
     view.mixer.update(dt);
+    view.motion?.drawLegs(dt);
     // Planted-foot IK (experimental, ?plantik=1) — re-solve legs post-pose.
     view.motion?.plantIk(dt, view.root, Math.cos(p.facing), Math.sin(p.facing));
   }
@@ -799,5 +822,6 @@ export function syncReplayPlayerViews(
     view.shadow.scale.setScalar(1 + jump * 0.35);
     view.root.rotation.y = playerModelYaw(p.facing);
     view.mixer.update(dt);
+    view.motion?.drawLegs(dt);
   }
 }

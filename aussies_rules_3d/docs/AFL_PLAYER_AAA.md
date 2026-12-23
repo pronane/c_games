@@ -1,5 +1,9 @@
 # AAA Player Models — Aussie Rules 3D (`#691`)
 
+> **Update, 23 Dec 2026:** `afl_player.glb` is now built by `tools/build_sforge_players.py` from the five
+> Sprite Forge footballers in `sprite_forge/library_owned/src/meshy/hero/gaelic/`. It keeps the 52 joints and
+> 49 clips. The rest of this page describes the older model and is kept as history.
+
 ## Overview
 `public/assets/afl_player.glb` replaces the painted-skin, flat-shaded MakeHuman fallback at runtime (`src/main.ts` prefers `./assets/afl_player.glb` and preserves `./assets/gaelic_player.glb` as fallback and contract baseline).
 
