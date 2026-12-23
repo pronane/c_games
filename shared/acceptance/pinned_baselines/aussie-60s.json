@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "eaeb19bfc8fe1b417cecf5e0cadc56b50813806fa4d5b0462ec66c2d04b2def4",
-  "eventTraceSha256": "65532377168e1c5ef0498df54fe2de13dbf43e903e5de30a80a0feb8b55c8d16",
+  "simTraceSha256": "d25a82a5e06ba7823a1dd5e2b7d7232ebacc225f47155ab9fa856a442bd74ca5",
+  "eventTraceSha256": "12234d4ea711bc2bd40239134c81edf187366671295768b32f9a8fe1c0d0d8fe",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "2959a848b74110d576a30dc9656f5649330fc127",
+    "repoSha": "a1e399c54c12dccb06744c73cffa31a18fc53061",
     "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22 and in Chromium 159 with identical hashes",
     "recordedUtc": "2026-12-23",
-    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once."
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once. Re-pinned again for ruck contests at ball-ups and throw-ins."
   }
 }
