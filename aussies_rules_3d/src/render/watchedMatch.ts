@@ -6,7 +6,7 @@
  */
 import type { MatchEvent, MatchState } from '../rules/types';
 import type { BallReadability } from './ballReadability';
-import { getPlayerContactBoneWorldPos, markStyle, triggerOneShot, type PlayerView } from './players';
+import { getPlayerContactBoneWorldPos, markStyle, triggerOneShot, triggerTackle, type PlayerView } from './players';
 import { ReleaseVisual, type Vec3Like } from './releaseVisual';
 import type * as THREE from 'three';
 
@@ -17,11 +17,13 @@ export class WatchedMatch {
   private contact: Contact | null = null;
   private ballY = 0;
   private ballMode = '';
+  private holderId: number | null = null;
 
   /** Call before each simulation tick. */
   before(state: MatchState): void {
     this.ballY = state.ball.y;
     this.ballMode = state.ball.mode;
+    if (state.ball.mode === 'held') this.holderId = state.ball.holderId;
   }
 
   /** Call after each tick with the events it returned. */
@@ -36,7 +38,7 @@ export class WatchedMatch {
         triggerOneShot(view, markStyle(this.ballY));
         this.contact = { playerId: id, kind: 'catch' };
       } else if (e.type === 'tackle') {
-        triggerOneShot(view, 'tackle');
+        triggerTackle(views, state, id, this.holderId);
       } else if (e.type === 'stat' && (e.text === 'kick' || e.text === 'handball')) {
         triggerOneShot(view, e.text);
         this.contact = { playerId: id, kind: e.text };

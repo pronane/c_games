@@ -57,6 +57,8 @@ export interface PlayerState {
   sprintRamp: number;
   /** Seconds until this player may legally attempt another tackle. */
   tackleCooldown: number;
+  /** Held, on the ground or getting up after a tackle: he takes no part until he is on his feet. */
+  down?: boolean;
   /** Active AI disposal wind-up countdown until contact/release (#692). */
   disposalWindup?: DisposalWindup | null;
   /** Position on the field (x = goal-to-goal axis, z = wing axis), metres. */

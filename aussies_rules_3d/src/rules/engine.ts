@@ -120,6 +120,9 @@ interface PossessionMeta {
   shrugOrFend: boolean;
 }
 
+/** From a tackle that locks the ball in to the ball-up. */
+const TACKLE_BALL_UP_S = 1.7;
+
 export class RulesEngine {
   state: MatchState;
   /** Optional #1007 observation hook; not match state and not used by laws. */
@@ -132,6 +135,8 @@ export class RulesEngine {
     shrugOrFend: false,
   };
   private phaseTimer = 0;
+  /** Seconds until a ball-up or throw-in puts the ball back in play. */
+  get restartIn(): number { return this.phaseTimer; }
   private kickInTimer = 0;
   private celebrationIsGoal = false;
   private celebrationDefendingTeam: TeamId = 1;
@@ -649,7 +654,8 @@ export class RulesEngine {
       case 'incorrectDisposal':
         this.emit({ type: 'tackle', playerId: tacklerId, x: carrier.x, z: carrier.z });
         this.awardFreeKick(
-          makeFreeKick(tackler.team, tacklerId, carrier.x, carrier.z,
+          // Taken from where he made the tackle, so he is not moved on top of his man.
+          makeFreeKick(tackler.team, tacklerId, tackler.x, tackler.z,
             decision.kind === 'holdingTheBall' ? 'holdingTheBall' : 'throwing')
         );
         break;
@@ -662,14 +668,25 @@ export class RulesEngine {
         );
         break;
       case 'legalTacklePlayOn': {
+        // Knocked out as he disposed of it: nobody's ball, and play goes on.
         this.emit({ type: 'tackle', playerId: tacklerId });
-        this.giveBallTo(tacklerId);
+        const b = s.ball;
+        b.mode = 'loose';
+        b.holderId = null;
+        b.lastDisposal = 'none';
+        b.touched = true;
+        b.bounced = false;
+        b.kickDistance = 0;
         break;
       }
-      case 'noPriorBallUp':
+      case 'noPriorBallUp': {
         this.emit({ type: 'tackle', playerId: tacklerId });
-        this.startBallUp(carrier.x, carrier.z);
+        // Clear of the two on the ground, and long enough for the umpire to get the ball off them.
+        const out = Math.hypot(carrier.x, carrier.z) || 1;
+        this.startBallUp(carrier.x - (carrier.x / out) * 2.5, carrier.z - (carrier.z / out) * 2.5);
+        this.phaseTimer = TACKLE_BALL_UP_S;
         break;
+      }
     }
   }
 

@@ -6,12 +6,13 @@ export const OWNED_MOVES = ['bounce', 'celebrate', 'drop_punt', 'fall', 'get_up'
 const REPLACEMENTS: Record<string, string> = {
   drop_kick: 'set_shot', kick_run: 'drop_punt', hand_pass: 'handball',
   tackle_reach: 'tackle', catch: 'mark', celebrate_jump: 'celebrate',
-  knocked_down: 'fall', get_up: 'get_up', pickup: 'pick_up', sidestep: 'sidestep',
+  knocked_down: 'fall', tackled_forward: 'fall', tackled_back: 'fall', get_up: 'get_up', pickup: 'pick_up', sidestep: 'sidestep',
 };
 
 /** Moves from public/assets/afl_moves.glb (tools/build_moves.py), preferred over both older sets. */
 const LIBRARY: Record<string, string> = {
   kick_run: 'afl_running_kick', catch: 'afl_overhead_mark', speccy: 'afl_leaping_mark', tackle_reach: 'afl_wrap_tackle',
+  tackled_forward: 'afl_tackled_forward', tackled_back: 'afl_tackled_back',
 };
 /** Every clip that is a mark, so a wind-up already under way is kept when the ball arrives. */
 export const MARK_CLIPS: ReadonlySet<string> = new Set([

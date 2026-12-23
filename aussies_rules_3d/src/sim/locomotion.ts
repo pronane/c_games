@@ -10,7 +10,10 @@ export function stepLocomotion(
   const speed = Math.hypot(p.vx, p.vz);
   const heading = mag > 0.05 ? Math.atan2(mz, mx) : p.facing;
   const error = angleDelta(heading, p.facing);
-  const turnLimit = (speed > 3 ? 2.8 : 7) * dt;
+  let turnLimit = (speed > 3 ? 2.8 : 7) * dt;
+  // At a run the body does not swing far off the way it is still travelling: the feet have to catch up first.
+  const drift = speed > 3 ? angleDelta(p.facing, Math.atan2(p.vz, p.vx)) : 0;
+  if (drift * error > 0 && Math.abs(drift) > MAX_DRIFT) turnLimit *= 0.5;
   p.facing += Math.max(-turnLimit, Math.min(turnLimit, error));
   // Brake before reversing: a forward run cannot accelerate through a 180° pivot.
   const alignment = Math.max(0, Math.cos(angleDelta(heading, p.facing)));
@@ -24,6 +27,9 @@ export function stepLocomotion(
   p.vx += dx * step;
   p.vz += dz * step;
 }
+
+/** Radians between where a running man faces and where he is going before his turn waits for his feet. */
+const MAX_DRIFT = 0.8;
 
 /** Shipped squad asset (gaelic_player.glb) local forward axis (+Z in glTF). */
 export const MODEL_FORWARD = [0, 0, 1] as const;

@@ -458,7 +458,7 @@ function teammatesCloserToBall(p: PlayerState, ctx: AiContext): number {
   const d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2;
   let n = 0;
   for (const q of ctx.state.players) {
-    if (q.team !== p.team || q.id === p.id || q.onBench) continue;
+    if (q.team !== p.team || q.id === p.id || q.onBench || q.down) continue;
     if ((b.x - q.x) ** 2 + (b.z - q.z) ** 2 < d) n++;
   }
   return n;
@@ -466,7 +466,7 @@ function teammatesCloserToBall(p: PlayerState, ctx: AiContext): number {
 
 function isPressured(p: PlayerState, ctx: AiContext, within = 3.2): boolean {
   for (const q of ctx.state.players) {
-    if (q.team === p.team || q.onBench) continue;
+    if (q.team === p.team || q.onBench || q.down) continue;
     if (Math.hypot(q.x - p.x, q.z - p.z) < within) return true;
   }
   return false;
@@ -477,7 +477,7 @@ function isNearestChaser(p: PlayerState, ctx: AiContext): boolean {
   let best = Infinity;
   let mine = Infinity;
   for (const q of ctx.state.players) {
-    if (q.onBench) continue;
+    if (q.onBench || q.down) continue;
     const d = (q.x - b.x) ** 2 + (q.z - b.z) ** 2;
     if (d < best) best = d;
     if (q.team === p.team && d < mine) mine = d;
@@ -540,7 +540,7 @@ export function bestKickTarget(
   const scorerActive = aiMlActive();
   let best: { x: number; z: number; player: PlayerState; score: number } | null = null;
   for (const q of ctx.state.players) {
-    if (q.team !== p.team || q.id === p.id || q.onBench) continue;
+    if (q.team !== p.team || q.id === p.id || q.onBench || q.down) continue;
     const dx = q.x - p.x;
     if (dx * dir < minForward) continue;
     const dist = Math.hypot(dx, q.z - p.z);
@@ -555,7 +555,7 @@ export function bestKickTarget(
       let minOpp = 20;
       let pressure = 0;
       for (const o of ctx.state.players) {
-        if (o.team === p.team || o.onBench) continue;
+        if (o.team === p.team || o.onBench || o.down) continue;
         const od = Math.hypot(o.x - q.x, o.z - q.z);
         if (od < minOpp) minOpp = od;
         pressure += Math.max(0, 8 - od);
@@ -593,12 +593,12 @@ export function bestKickTarget(
 function bestHandballTarget(p: PlayerState, ctx: AiContext): { x: number; z: number; player: PlayerState } | null {
   let best: { x: number; z: number; player: PlayerState; score: number } | null = null;
   for (const q of ctx.state.players) {
-    if (q.team !== p.team || q.id === p.id || q.onBench) continue;
+    if (q.team !== p.team || q.id === p.id || q.onBench || q.down) continue;
     const d = Math.hypot(q.x - p.x, q.z - p.z);
     if (d < 2.5 || d > 24) continue;
     let minOpp = 15;
     for (const o of ctx.state.players) {
-      if (o.team === p.team || o.onBench) continue;
+      if (o.team === p.team || o.onBench || o.down) continue;
       const od = Math.hypot(o.x - q.x, o.z - q.z);
       if (od < minOpp) minOpp = od;
     }
@@ -622,7 +622,7 @@ function bestRunGap(p: PlayerState, ctx: AiContext): { x: number; z: number } {
     const dz = Math.sin(a);
     let pressure = 0;
     for (const o of ctx.state.players) {
-      if (o.team === p.team || o.onBench) continue;
+      if (o.team === p.team || o.onBench || o.down) continue;
       const px = p.x + dx * 6 - o.x;
       const pz = p.z + dz * 6 - o.z;
       pressure += Math.max(0, 7 - Math.hypot(px, pz));

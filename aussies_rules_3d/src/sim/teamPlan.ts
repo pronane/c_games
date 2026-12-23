@@ -119,7 +119,7 @@ export class TeamPlan {
     // --------------------------------------------------------- 1. Perception
     const landing = b.mode === 'loose' && (b.y > 2 || b.vy > 2) ? predictDrop(b) : b;
     const anchor = clampInside(landing.x, landing.z, 4);
-    const activePlayers = state.players.filter((p) => !p.onBench);
+    const activePlayers = state.players.filter((p) => !p.onBench && !p.down);
 
     const spaceAt = (x: number, z: number, team: 0 | 1): number => {
       let best = 30;
