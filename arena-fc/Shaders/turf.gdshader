@@ -1,6 +1,5 @@
 // Arena FC - turf from Sprite Forge sforge.pitch (v11.33): R line markings, G mowing band, B wear.
-// The mowing bands are shaded by viewing direction like real cut grass (a band is light seen one way,
-// dark the other); wear browns the goalmouths and the assistants' channels; rain darkens and glosses it.
+// The mowing bands are a fixed light and dark; wear browns the goalmouths and the assistants' channels; rain darkens and glosses it.
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -39,9 +38,10 @@ void fragment() {
 	float lines = max(t.r, max(max(texture(turf, uv + vec2(fw.x, 0.0)).r, texture(turf, uv - vec2(fw.x, 0.0)).r),
 	                          max(texture(turf, uv + vec2(0.0, fw.y)).r, texture(turf, uv - vec2(0.0, fw.y)).r)));
 	// cut grass: the blade lean flips the band's brightness with the view direction along the pitch
-	vec3 view_w = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
-	float facing = sign(view_w.x + 1e-4);
-	float band = (t.g * 2.0 - 1.0) * facing;
+	// #758 (owner, 23 Dec: "the pitch is disappearing in the lining"): the flip was a hard switch at the point straight in
+	// front of the camera, so a seam slid across the pitch with every pan and cut a stripe into slivers.  The bands
+	// now keep their shade, as on eFootball's pitch.
+	float band = t.g * 2.0 - 1.0;
 	vec3 g = grass * (1.0 + mow_contrast * band);
 	// blades: fine multi-scale variation and a micro-normal
 	// #734: each octave fades out once its cells are smaller than about two pixels (px = metres per pixel).

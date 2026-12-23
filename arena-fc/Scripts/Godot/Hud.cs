@@ -137,6 +137,7 @@ public partial class Hud : CanvasLayer
     private bool _toastFromPhase;
     private bool _hintPinned;
     private int _feedSeen;
+    private string _caption = "";
     private PanelContainer _fpsCounterPanel = null!;
     private Label _fpsCounterLabel = null!;
     private Control _pauseButtons = null!;
@@ -506,12 +507,13 @@ public partial class Hud : CanvasLayer
                     + (s.YellowCards[0] + s.YellowCards[1] + s.RedCards[0] + s.RedCards[1] > 0
                         ? $"   |   Yellow {s.YellowCards[0]}-{s.YellowCards[1]}  Red {s.RedCards[0]}-{s.RedCards[1]}"
                         : "");
-        if (e.Events.Count < _feedSeen) { _feedSeen = 0; _feed.Text = ""; }     // a new match
+        if (e.Events.Count < _feedSeen) { _feedSeen = 0; _caption = ""; }     // a new match
         _feedAge += dt;
         bool isMatch = !e.IsSkill && !e.IsTraining;
         for (; _feedSeen < e.Events.Count; _feedSeen++)
             if (Presentation.ShowsCaption(e.Events[_feedSeen].Kind, isMatch))
-            { _feed.Text = e.Events[_feedSeen].Text; _feedAge = 0f; }
+            { _caption = e.Events[_feedSeen].Text; _feedAge = 0f; }
+        _feed.Text = _caption;      // (AddCommentary's spoken lines are not captions: they never stay on the pitch)
         float feedAlpha = Math.Clamp(1.6f - _feedAge / 5f, 0f, 1f);
         _feedPanel.Visible = _feed.Text.Length > 0 && feedAlpha > 0f;
         _feedPanel.Modulate = new Color(1, 1, 1, feedAlpha);

@@ -1854,6 +1854,7 @@ public sealed partial class SoccerClipRig : Node3D
         UpdateFootIk(worldPos, yaw + _yawOff, dt);
         if (pr) st += $" ik={Tilt():F0}";
         LimitNeckAndHead();
+        ApplyHold(yaw + _yawOff);
         DriveHdBones(p, speed, dt);
         if (pr) _probeStages = st;
         _lastMotionDriven = motionDriven;
@@ -1864,6 +1865,48 @@ public sealed partial class SoccerClipRig : Node3D
         if (ProbeDrawOn && !_drawHooked) { _drawHooked = true; RenderingServer.FramePreDraw += () => { if (IsInstanceValid(this) && _probeP != null) ProbeFeet(_probeP, "DRAW:" + _probeClip); }; }
         _prevFacing = Mx.Norm(Mx.Flat(p.Facing));
         if (_prevFacing.LengthSquared() < 0.001f) _prevFacing = new System.Numerics.Vector3(0, 0, 1);
+    }
+
+    /// <summary>#758 (owner, 23 Dec): a thrower and a keeper with the ball had it at their feet.  Set by the view before
+    /// <see cref="Update"/>: where the ball is held this frame (world), and how much the hands go to it (0 = not held).</summary>
+    public Vector3 HoldPoint; public float HoldWeight;
+    private readonly int[] _armL = { -1, -1, -1 }, _armR = { -1, -1, -1 };
+
+    /// <summary>Both hands on the sides of the held ball: two-bone arms, elbows out and down.</summary>
+    private void ApplyHold(float yaw)
+    {
+        if (HoldWeight <= .01f || Skel == null) return;
+        if (_armL[0] < 0)
+        {
+            _armL[0] = FindBoneLoose(Skel, "LUpperArm"); _armL[1] = FindBoneLoose(Skel, "LForearm"); _armL[2] = FindBoneLoose(Skel, "LHand");
+            _armR[0] = FindBoneLoose(Skel, "RUpperArm"); _armR[1] = FindBoneLoose(Skel, "RForearm"); _armR[2] = FindBoneLoose(Skel, "RHand");
+        }
+        var inv = Skel.GlobalTransform.AffineInverse();
+        Vector3 ball = inv * HoldPoint;
+        foreach (var arm in new[] { _armL, _armR })
+        {
+            if (arm[0] < 0 || arm[1] < 0 || arm[2] < 0) continue;
+            Vector3 shoulder = Skel.GetBoneGlobalPose(arm[0]).Origin, other = Skel.GetBoneGlobalPose(arm == _armL ? _armR[0] : _armL[0]).Origin;
+            Vector3 outward = (shoulder - other).Normalized();
+            // the wrist sits a hand's length behind the point where the palm meets the ball
+            Vector3 palm = ball + outward * .10f;
+            Vector3 wrist = palm + (shoulder - palm).Normalized() * .08f;
+            float l1 = Skel.GetBoneGlobalRest(arm[1]).Origin.DistanceTo(Skel.GetBoneGlobalRest(arm[0]).Origin);
+            float l2 = Skel.GetBoneGlobalRest(arm[2]).Origin.DistanceTo(Skel.GetBoneGlobalRest(arm[1]).Origin);
+            var pole = outward + Vector3.Down * .8f;
+            if (!TwoBoneIK.Solve(N(shoulder), N(wrist), l1, l2, N(pole), out var elbow, out var end)) continue;
+            Quaternion q0 = Skel.GetBonePoseRotation(arm[0]), q1 = Skel.GetBonePoseRotation(arm[1]);
+            RotateSegmentToward(arm[0], arm[1], G(elbow) - shoulder);
+            Vector3 e = Skel.GetBoneGlobalPose(arm[1]).Origin;
+            RotateSegmentToward(arm[1], arm[2], G(end) - e);
+            if (HoldWeight < .99f)
+            {
+                Skel.SetBonePoseRotation(arm[0], q0.Slerp(Skel.GetBonePoseRotation(arm[0]), HoldWeight));
+                Skel.SetBonePoseRotation(arm[1], q1.Slerp(Skel.GetBonePoseRotation(arm[1]), HoldWeight));
+            }
+        }
+        static System.Numerics.Vector3 N(Vector3 v) => new(v.X, v.Y, v.Z);
+        static Vector3 G(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
     }
 
     /// <summary>Ball position (world, metres) for this frame, set by the view before <see cref="Update"/>.</summary>
@@ -1889,7 +1932,8 @@ public sealed partial class SoccerClipRig : Node3D
     /// header as a trap).</summary>
     private static bool Dedicated(string action)
         => action.StartsWith("skill_") || action is "chip_shot" or "trivela" or "bicycle" or "thigh_control"
-           or "chest_control" or "header" or "volley" or "punch" or "headbutt" or "keeper_penalty_set";
+           or "chest_control" or "header" or "volley" or "punch" or "headbutt" or "keeper_penalty_set"
+           or "throw_in";      // #758: a throw played the motion engine's nearest pass - he kicked at it
 
     private string SelectClip(PlayerState p, float speed, out bool oneShot)
     {

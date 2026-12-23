@@ -1293,7 +1293,8 @@ Section("The referee enforces the Laws (nothing is physically prevented)");
         var m = new MatchEngine(new MatchOptions { Seed = seed });
         var S = m.State;
         S.Phase = Phase.FreeKick; S.RestartSide = side; S.RestartPos = spot; S.PhaseTimer = .01f;
-        m.Step(MatchEngine.Dt, PlayerCommand.None);
+        // (#758: the taker runs to the ball now, so the restart is ready when he is, not a tick later)
+        for (int i = 0; i < 360 && S.Phase == Phase.FreeKick; i++) m.Step(MatchEngine.Dt, PlayerCommand.None);
         taker = S.Players[S.Ball.Owner];
         return m;
     }
@@ -1619,6 +1620,8 @@ Section("Controls: every move reachable and doing what it says");
     Check("a keeper finds his own side", given <= releases * .15f, $"to an opponent {given}/{releases}");
     Check("a keeper's throw is not a goal against him", against <= 1, $"conceded within 8 s: {against}");
     Check("a keeper does not hold it past 8 s", longest <= 8f, $"longest={longest:0.0}s");
+}
+
 // ---- #758: no running ticker in open play (eFootball 27 / FC 25 have none) ----
 {
     var quiet = new[] { EventKind.Pass, EventKind.Shot, EventKind.Save, EventKind.Tackle, EventKind.Info, EventKind.Out, EventKind.Corner };
@@ -1626,6 +1629,44 @@ Section("Controls: every move reachable and doing what it says");
     Check("open play puts no caption over the pitch", quiet.All(k => !Presentation.ShowsCaption(k, true)));
     Check("goals, cards, fouls, offsides and the whistle are captioned", shown.All(k => Presentation.ShowsCaption(k, true)));
     Check("training keeps every line", Enum.GetValues<EventKind>().All(k => Presentation.ShowsCaption(k, false)));
+}
+
+// ---- #758 (owner, 23 Dec): the review of the 23 Dec video ----
+{
+    float worstJump = 0f; int restarts = 0, stacked = 0, goalKicks = 0, keeperKicks = 0, blocks = 0, blockedBackwards = 0, throughPasser = 0;
+    for (int m = 0; m < 6; m++)
+    {
+        var e = new MatchEngine(new MatchOptions { TeamSize = 11, Seed = 2075 + m, HalfMinutes = 45, TimeSpeed = 7.5f, Pace = PaceProfile.Fc25 });
+        var S = e.State; var was = S.Players.Select(p => p.Pos).ToArray(); var phase = S.Phase; int seen = 0;
+        var vel = Vector3.Zero; int from = -1;
+        for (int i = 0; i < 300 * 60; i++)
+        {
+            S.Controlled = -1; var before = S.Phase; vel = S.Ball.Vel; from = S.Ball.PassFrom;
+            e.Step(1f / 60f, PlayerCommand.None);
+            if (before is Phase.ThrowIn or Phase.Corner or Phase.GoalKick or Phase.FreeKick && S.Phase == Phase.Play && S.Ball.Owner >= 0)
+            {
+                restarts++;
+                worstJump = MathF.Max(worstJump, Mx.FlatDist(S.Players[S.Ball.Owner].Pos, was[S.Ball.Owner]));
+                if (before == Phase.GoalKick) { goalKicks++; if (S.Players[S.Ball.Owner].IsKeeper) keeperKicks++; }
+                foreach (var p in S.Players) foreach (var q in S.Players)
+                    if (p.Index < q.Index && !p.SentOff && !q.SentOff && Mx.FlatDist(p.Pos, q.Pos) < .3f) stacked++;
+            }
+            for (; seen < e.Events.Count; seen++)
+                if (e.Events[seen].Text.EndsWith("blocks the cross!"))
+                {
+                    blocks++; int t = S.Players[S.Ball.LastTouch].Team; float toGoal = S.Half == 1 ? (t == 1 ? 1f : -1f) : (t == 1 ? -1f : 1f);
+                    if (vel.X * toGoal < 0f) blockedBackwards++;
+                    if (Vector3.Dot(Mx.FlatDir(S.Ball.Pos, S.Players[from].Pos), Mx.Norm(Mx.Flat(S.Ball.Vel))) > .05f) throughPasser++;
+                }
+            for (int k = 0; k < was.Length; k++) was[k] = S.Players[k].Pos;
+        }
+    }
+    Check("restarts to judge", restarts >= 40, $"{restarts}");
+    Check("a restart taker gets to the ball on his feet, not in one frame", worstJump < .6f, $"worst jump {worstJump:0.0} m over {restarts} restarts");
+    Check("the keeper takes his goal kicks", goalKicks > 0 && keeperKicks == goalKicks, $"{keeperKicks}/{goalKicks}");
+    Check("nobody waits for a restart inside a team-mate", stacked <= restarts * .05f, $"{stacked} pairs at {restarts} restarts");
+    Check("only a ball played towards the goal line is a blocked cross, and it never flies back through the passer",
+          blockedBackwards == 0 && throughPasser == 0, $"{blocks} blocks, backwards {blockedBackwards}, through {throughPasser}");
 }
 
 // ---- 9.2/9.3: preview stadium and weather reach the engine ----

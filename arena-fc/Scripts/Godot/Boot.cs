@@ -245,6 +245,9 @@ public partial class Boot : Node3D
             view.Init(mo, null, () => GetTree().Quit());
             AddChild(view);
             _view = view;
+            // --start-at S: play the first S seconds before the first frame, to film one moment without rendering up to it
+            if (float.TryParse(Value("--start-at"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float startAt) && startAt > 0f) view.SimulateForTest(MathF.Min(startAt, 600f));
             // --officials-shot K: a QA camera that follows official K (0 ref, 1/2 assistants, 3 fourth)
             if (Has("--officials-shot"))
             {
