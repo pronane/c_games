@@ -48,12 +48,16 @@ LOOK_HERO = [0, 1, 2, 3, 4, 5, 0, 3, 4, 1, 3, 0]
 TEX = 1024
 
 
-def game_weights(W, bones):
+def main_weights(W, bones):
     G = np.zeros((len(W), len(OLD.NAMES)))
     for i, b in enumerate(bones):
         G[:, IDX[TO_GAME[b]]] += W[:, i]
-    top = np.argsort(-G, 1)[:, :4]
-    w = np.take_along_axis(G, top, 1)
+    return G
+
+
+def pack_weights(W):
+    top = np.argsort(-W, 1, kind="stable")[:, :4]
+    w = np.take_along_axis(W, top, 1)
     w /= w.sum(1, keepdims=True)
     q = np.floor(w * 255).astype(int)
     q[:, 0] += 255 - q.sum(1)
@@ -83,25 +87,36 @@ def hurley(tb, wood, grip):
 def build_hero(v):
     h = HF.load_hero(os.path.join(HEROES, f"v{v}", "rigged.glb"))
     st = HF.split_regions(h)
-    skin = HF.reduce_region(st, HF.SKIN, 6300, 0.58)
-    kit = [HF.reduce_region(st, r, n) for r, n in ((HF.JERSEY, 3200), (HF.SHORTS, 1600), (HF.SOCKS, 1000))]
-    boots = HF.reduce_region(st, HF.BOOTS, 850)
+    skin = HF.reduce_region(st, HF.SKIN, 15000, 0.52)
+    kit = [HF.reduce_region(st, r, n) for r, n in ((HF.JERSEY, 7000), (HF.SHORTS, 3200), (HF.SOCKS, 2200))]
+    boots = HF.reduce_region(st, HF.BOOTS, 2200)
     (skin, boots), tex = HF.bake_skin(st, h.image, [skin, boots], TEX, head_y=h.heads["Neck"][1] + 0.01)
     pose = HF.Conform(h, st, BIND)
     for p in [skin, boots] + kit:
         p.V, p.N = pose(p.V, p.N, p.W)
     hi = {b: i for i, b in enumerate(h.bones)}
-    whand = skin.W[:, hi["RightHand"]] + skin.W[:, hi["RightHandMiddle4"]]
-    fist = HF.close_hand(skin.V, whand, BIND["R_hand"], np.array(OLD.ARM_DIR["R"]), np.array([1.0, 0, 0.2]))
-    moved = np.linalg.norm(fist - skin.V, axis=1) > 1e-6
-    # normals of the curled hand: recompute on welded positions so the UV seams stay smooth
-    _, inv = np.unique(np.round(fist, 5), axis=0, return_inverse=True)
-    inv = inv.ravel()
-    wn = HF.GM.vertex_normals(np.stack([np.bincount(inv, fist[:, k]) / np.bincount(inv) for k in range(3)], 1), inv[skin.F])[inv]
-    skin.V, skin.N = fist, np.where(moved[:, None], wn, skin.N)
+    fingers, normals, labels = {}, {}, {}
+    for S, sd, x in (("Left", "L", -1.0), ("Right", "R", 1.0)):
+        inh = skin.W[:, hi[S + "Hand"]] + skin.W[:, hi[S + "HandMiddle4"]] > 0.5
+        wrist, d = BIND[sd + "_hand"], np.array(OLD.ARM_DIR[sd])
+        hint = np.array([x, 0, 0.2])
+        if sd == "R":                                         # the hurley hand
+            skin.V, normals[sd] = HF.seat_grip(skin.V, inh, wrist, d, hint)
+        else:
+            normals[sd] = HF.palm_normal(skin.V, inh, wrist, d, hint)
+        # weld first: UV seams would otherwise split fingers into loose pieces
+        _, one, inv = np.unique(np.round(skin.V, 5), axis=0, return_index=True, return_inverse=True)
+        inv = inv.ravel()
+        lab, fingers[sd] = HF.find_fingers(skin.V[one], inv[skin.F], inh[one], wrist, d, normals[sd], np.array([0, 0, 1.0]))
+        labels[sd] = lab[inv]
+    extra = HF.detail_skeleton(BIND, fingers, normals)
+    names = OLD.NAMES + [e[0] for e in extra]
+    for p in [skin, boots] + kit:
+        on = p is skin
+        p.W = HF.detail_weights(p.V, main_weights(p.W, h.bones), names, BIND, fingers if on else None, labels if on else None)
     lift = min(p.V[:, 1].min() for p in [boots])              # soles on the turf
     boots.V[:, 1] -= lift * np.clip((0.10 - boots.V[:, 1]) / 0.10, 0, 1)
-    return {"skin": skin, "boots": boots, "kit": kit, "tex": tex, "bones": h.bones}
+    return {"skin": skin, "boots": boots, "kit": kit, "tex": tex, "extra": extra}
 
 
 class Glb:
@@ -149,13 +164,39 @@ def png(img):
     return b.getvalue()
 
 
+def shared_skeleton(heroes):
+    """Hands differ a little between players but the squad shares one skeleton: average the finger joints and move each
+    player's fingers onto them (a few millimetres)."""
+    hs = list(heroes.values())
+    out = []
+    for i, (name, parent, _, _) in enumerate(hs[0]["extra"]):
+        head = np.mean([h["extra"][i][2] for h in hs], 0)
+        fr = np.mean([h["extra"][i][3] for h in hs], 0)
+        u, _, vt = np.linalg.svd(fr)
+        out.append((name, parent, head, u @ vt))
+    n0 = len(OLD.NAMES)
+    for h in hs:
+        W = h["skin"].W
+        A = np.zeros_like(h["skin"].V)
+        for i, (name, _, head, fr) in enumerate(out):
+            if "_f" in name and name[2] == "f" and name[3].isdigit():
+                p0, f0 = h["extra"][i][2], h["extra"][i][3]
+                w = W[:, n0 + i:n0 + i + 1]
+                A += w * ((h["skin"].V - p0) @ (fr @ f0.T).T + head - h["skin"].V)
+        h["skin"].V = h["skin"].V + A
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default=OUT, help="squad GLB whose skeleton and clips are kept")
     ap.add_argument("--out", default=OUT)
+    ap.add_argument("--keep-clips", action="store_true", help="keep the clips of --base")
+    ap.add_argument("--takes", action="store_true", help="review file: the raw Meshy takes, each as its own clip")
     a = ap.parse_args()
     old, bufs = GR.read(a.base)
     heroes = {v: build_hero(v) for v in sorted(set(LOOK_HERO))}
+    extra = shared_skeleton(heroes)
     g = Glb()
     remap = {}
 
@@ -183,7 +224,7 @@ def main():
     meshes, parts, cache = [], ["# mesh look role  (0-8 outfield, 9 goalkeeper, 10 referee, 11 umpire)"], {}
     stats = []
     for look, v in enumerate(LOOK_HERO):
-        h, bones = heroes[v], heroes[v]["bones"]
+        h = heroes[v]
         official = look >= 10
         sk, bt = h["skin"], h["boots"]
         body, cage = HF.Tubes(), None
@@ -198,7 +239,7 @@ def main():
         # body: boots, helmet, hurley.  Boots keep their baked colour as vertex colour so the part needs no texture.
         lum = HF.sample(h["tex"], bt.UV) @ [0.3, 0.59, 0.11]
         bc = np.repeat(np.clip(lum, 0.05, 0.9)[:, None], 3, 1)   # neutral: the sheet's own sock colour bleeds in here
-        J, W = game_weights(bt.W, bones)
+        J, W = pack_weights(bt.W)
         V, N, F, C = bt.V, bt.N, bt.F, bc
         if body.n:
             v2, n2, f2, c2, b2 = body.arrays()
@@ -209,7 +250,6 @@ def main():
             F = np.concatenate([F, f2 + len(V)])
             V, N, C, J, W = (np.concatenate(x) for x in ((V, v2), (N, n2), (C, c2), (J, j2), (W, w2)))
         prims["body"] = g.prim(V, N, np.full((len(V), 2), 0.5), C, J, W, F, 0)
-        key = (v, official and look)
         # skin
         ks = (v, look == 11, official)
         if ks not in cache:
@@ -220,21 +260,21 @@ def main():
                 limb = ((x > 0.16) & (y > BIND["L_hand"][1] + 0.02) & (y < 1.45)) | ((y < 0.80) & (x < 0.25))
                 F = sk.F[~limb]
             u, f = HF._sub(F)
-            J, W = game_weights(sk.W[u], bones)
+            J, W = pack_weights(sk.W[u])
             cache[ks] = (g.prim(sk.V[u], sk.N[u], sk.UV[u], white(len(u)), J, W, f, skin_mat[v]), limb)
         prims["skin"], limb = cache[ks]
         kk = (v, look == 11)
         if kk not in cache:
             Vs, Ns, Us, Cs, Js, Ws, Fs, n = [], [], [], [], [], [], [], 0
             for p in h["kit"]:
-                J, W = game_weights(p.W, bones)
+                J, W = pack_weights(p.W)
                 uv = HF.kit_uv(p)
                 for lst, x in ((Vs, p.V), (Ns, p.N), (Us, uv), (Cs, np.repeat(HF.kit_shade(p)[:, None], 3, 1)), (Js, J), (Ws, W), (Fs, p.F + n)):
                     lst.append(x)
                 n += len(p.V)
             if limb is not None:
                 u, f = HF._sub(sk.F[limb])
-                J, W = game_weights(sk.W[u], bones)
+                J, W = pack_weights(sk.W[u])
                 vy = np.where(sk.V[u, 1] > 0.80, 0.30, 0.66)
                 for lst, x in ((Vs, sk.V[u] + sk.N[u] * 0.006), (Ns, sk.N[u]), (Us, np.stack([np.full(len(u), 0.4), vy], 1)),
                                (Cs, white(len(u))), (Js, J), (Ws, W), (Fs, f + n)):
@@ -254,27 +294,77 @@ def main():
             meshes.append({"name": f"v{look}_{role}", "primitives": [p]})
             tri += g.acc[p["indices"]]["count"] // 3
         stats.append(tri)
-        del key
     # skeleton and clips come from the previous file, unchanged
     joints = old["skins"][0]["joints"]
-    skel = [dict(n) for n in old["nodes"] if "mesh" not in n]
-    old_ix = [i for i, n in enumerate(old["nodes"]) if "mesh" not in n]
+    main_nodes = set(joints[:len(OLD.NAMES)])
+    keep = lambda i, n: "mesh" not in n and (i in main_nodes or i not in joints)  # noqa: E731
+    skel = [dict(n) for i, n in enumerate(old["nodes"]) if keep(i, n)]
+    old_ix = [i for i, n in enumerate(old["nodes"]) if keep(i, n)]
     ren = {o: i for i, o in enumerate(old_ix)}
     for n in skel:
         if "children" in n:
             n["children"] = [ren[c] for c in n["children"] if c in ren]
             if not n["children"]:
                 del n["children"]
+    # helper joints hang off the main ones; the main bind frames are unrotated, so a local frame is a plain difference
+    at = {n["name"]: i for i, n in enumerate(skel) if "name" in n}
+    ibm = np.array(GR.accessor(old, bufs, old["skins"][0]["inverseBindMatrices"]), np.float32).reshape(-1, 16)[:len(OLD.NAMES)]
+    world = {k: (np.linalg.inv(m.T)[:3, 3], np.linalg.inv(m.T)[:3, :3]) for k, m in zip(OLD.NAMES, ibm.reshape(-1, 4, 4))}
+    mats = [m for m in ibm.reshape(-1, 4, 4)]
+    order = [ren[j] for j in joints[:len(OLD.NAMES)]]
+    from scipy.spatial.transform import Rotation
+    for name, parent, head, fr in extra:
+        pt, pr = world[parent]
+        q = Rotation.from_matrix(pr.T @ fr).as_quat()
+        skel.append({"name": name, "translation": (pr.T @ (head - pt)).tolist(), "rotation": q.tolist()})
+        skel[at[parent]].setdefault("children", []).append(len(skel) - 1)
+        at[name] = len(skel) - 1
+        order.append(len(skel) - 1)
+        world[name] = (head, fr)
+        m = np.eye(4)
+        m[:3, :3], m[:3, 3] = fr.T, -fr.T @ head
+        mats.append(m.T.astype(np.float32))
     nodes = skel + [{"name": m["name"], "mesh": i, "skin": 0} for i, m in enumerate(meshes)]
     child = {c for n in skel for c in n.get("children", [])}
     roots = [i for i in range(len(skel)) if i not in child] + list(range(len(skel), len(nodes)))
-    skin = dict(old["skins"][0], joints=[ren[j] for j in joints], inverseBindMatrices=copy(old["skins"][0]["inverseBindMatrices"]))
+    skin = dict(old["skins"][0], joints=order, inverseBindMatrices=g.add(np.stack(mats).reshape(-1, 16).astype(np.float32), "MAT4"))
     if "skeleton" in skin:
         skin["skeleton"] = ren[skin["skeleton"]]
     anims = []
+    clips = {an["name"]: None for an in old["animations"]}
+    if not a.keep_clips:
+        import hurling_clips
+        authored = {}
+        rest = np.array([BIND[k] - (BIND[hurling_clips.CF.PARENT[k]] if hurling_clips.CF.PARENT[k] else 0) for k in OLD.NAMES])
+        for an in old["animations"]:
+            ch = {(old["nodes"][c["target"]["node"]]["name"], c["target"]["path"]): an["samplers"][c["sampler"]] for c in an["channels"]}
+            rd = lambda i: np.array(GR.accessor(old, bufs, i), float)  # noqa: E731
+            tm = rd(next(iter(ch.values()))["input"]).ravel()
+            Q = np.tile([0, 0, 0, 1.0], (len(tm), len(OLD.NAMES), 1))
+            for i, b in enumerate(OLD.NAMES):
+                if (b, "rotation") in ch:
+                    Q[:, i] = rd(ch[b, "rotation"]["output"])
+            H = rd(ch["hips", "translation"]["output"]) if ("hips", "translation") in ch else np.tile(rest[0], (len(tm), 1))
+            authored[an["name"]] = (Q, H, (len(tm) - 1) / tm[-1])
+        clips.update(hurling_clips.build(BIND, only=a.takes, old=authored))
     for an in old["animations"]:
-        anims.append({"name": an["name"], "samplers": [dict(s, input=copy(s["input"]), output=copy(s["output"])) for s in an["samplers"]],
-                      "channels": [dict(c, target=dict(c["target"], node=ren[c["target"]["node"]])) for c in an["channels"]]})
+        if clips[an["name"]] is None:
+            anims.append({"name": an["name"], "samplers": [dict(s, input=copy(s["input"]), output=copy(s["output"])) for s in an["samplers"]],
+                          "channels": [dict(c, target=dict(c["target"], node=ren[c["target"]["node"]])) for c in an["channels"]]})
+    for name, c in clips.items():
+        if c is None:
+            continue
+        Q, T, fps = c
+        tm = g.add((np.arange(len(Q)) / fps).astype(np.float32), "SCALAR", bounds=True)
+        sm = [{"input": tm, "output": g.add(T.astype(np.float32), "VEC3"), "interpolation": "LINEAR"}]
+        cs = [{"sampler": 0, "target": {"node": at["hips"], "path": "translation"}}]
+        for k, bone in enumerate(OLD.NAMES):
+            sm.append({"input": tm, "output": g.add(Q[:, k].astype(np.float32), "VEC4"), "interpolation": "LINEAR"})
+            cs.append({"sampler": len(sm) - 1, "target": {"node": at[bone], "path": "rotation"}})
+        anims.append({"name": name, "samplers": sm, "channels": cs})
+    if not a.takes:
+        o = [an["name"] for an in old["animations"]]
+        anims.sort(key=lambda x: o.index(x["name"]))
     doc = {"asset": {"version": "2.0", "generator": "Hurling_3d/tools/build_meshy_squad.py",
                      "extras": {"licence": "LicenseRef-Owned-Meshy", "heroes": [f"hurling/v{v}" for v in heroes],
                                 "ai_generated_not_scan": True, "no_real_likeness": True}},

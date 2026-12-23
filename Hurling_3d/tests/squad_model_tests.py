@@ -37,7 +37,13 @@ def main():
 
     meshes = doc["meshes"]
     assert len(meshes) == 46, f"Expected 46 meshes (10 looks * 4 parts + 2 officials * 3), got {len(meshes)}"
-    assert len(doc["skins"]) == 1 and len(doc["skins"][0]["joints"]) == 18
+    assert len(doc["skins"]) == 1 and len(doc["skins"][0]["joints"]) == 62
+    names = [doc["nodes"][j]["name"] for j in doc["skins"][0]["joints"]]
+    assert names[:5] == ["hips", "spine", "chest", "neck", "head"] and names[17] == "hurley"
+    for side in "LR":    # joints the shared motion engine drives
+        for stem in ("clav", "elbow", "knee", "glute", "arm_tw", "fore_tw", "toe"):
+            assert f"{side}_{stem}" in names
+        assert sum(n.startswith(f"{side}_f") and n[3].isdigit() for n in names) == 15, "three joints in each of five fingers"
     assert len(doc["animations"]) == 16
     assert doc["asset"]["extras"]["no_real_likeness"] is True
 
@@ -63,7 +69,7 @@ def main():
         for k in ("POSITION", "NORMAL", "TEXCOORD_0", "COLOR_0", "JOINTS_0", "WEIGHTS_0"):
             assert k in attrs, f"Mesh {mi} missing {k}"
         assert all(sum(w) == 255 for w in bytes4(attrs["WEIGHTS_0"])), f"{m['name']}: skin weights do not sum to 1"
-        assert all(max(j) < 18 for j in bytes4(attrs["JOINTS_0"])), f"{m['name']}: joint out of range"
+        assert all(max(j) < 62 for j in bytes4(attrs["JOINTS_0"])), f"{m['name']}: joint out of range"
 
     # The sliotar seam and leather surface use a finer tessellation than the legacy low-poly ball.
     ball_path = os.path.join(ASSETS, "sliotar.glb")
@@ -111,7 +117,7 @@ def main():
                 continue
             lo = doc["accessors"][prim["attributes"]["POSITION"]]["min"][1]
         hi = max(doc["accessors"][meshes[mi]["primitives"][0]["attributes"]["POSITION"]]["max"][1] for mi in variants[v].values())
-        assert 11000 <= tris <= 15000, f"look {v}: {tris} triangles"
+        assert 24000 <= tris <= 30000, f"look {v}: {tris} triangles"
         assert -0.03 < lo < 0.03, f"look {v}: soles at {lo:.3f} m"
         assert 1.74 < hi < 1.90, f"look {v}: {hi:.3f} m tall"
 
@@ -141,7 +147,7 @@ def main():
     for u in ("uNormalMap", "uRoughAoMap", "uHasNormalMap", "uHasRoughAoMap", "uCountyId", "uShirtNum"):
         assert u in st, f"Missing uniform {u} in Hurling_3d/src/stadium.c"
 
-    print("Hurling squad model + PBR shader checks passed (12 looks, 46 meshes, 6 textured players, 18 joints, 16 clips).")
+    print("Hurling squad model + PBR shader checks passed (12 looks, 46 meshes, 6 textured players, 62 joints, 16 clips).")
 
 
 if __name__ == "__main__":

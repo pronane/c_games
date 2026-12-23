@@ -185,7 +185,7 @@
     },
     {
       "path": "assets/hurler_squad.glb",
-      "sha256": "0a09eed88f82432903c9e19344dc6338e3f0c3e625ed5e73c07f27ab466658fd",
+      "sha256": "4bf5526c5b84a4920111ab9980de8e022ab3ed13e4beedee21844cf9eb01e137",
       "asset_role": "hurler squad model (generated players) with authored animation data",
       "provenance_status": "generated_in_repo",
       "source": "Six fictional players generated with Meshy on the project owner's paid plan, stored with prompts, task IDs and licence records in sprite_forge/library_owned/src/meshy/hero/hurling/v0..v5; helmet, faceguard and hurley are built in code. Skeleton and clips are carried over unchanged from tools/gen_hurler_squad.py.",

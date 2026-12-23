@@ -593,7 +593,7 @@ def audit_all(repo_root: Path) -> dict[str, Any]:
         repo_root / "Hurling_3d" / "assets" / "hurler_squad.glb",
         verify_rig=False,
         root_bone="hips",
-        expected_joints=18,
+        expected_joints=62,
     )
     afl_glb = audit_glb_animations(
         repo_root / "aussies_rules_3d" / "public" / "assets" / "gaelic_player.glb",
