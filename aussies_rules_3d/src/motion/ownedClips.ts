@@ -21,6 +21,9 @@ export const MARK_CLIPS: ReadonlySet<string> = new Set([
 /** Taken on the chest without breaking stride: the arms come from this clip, the legs keep running. */
 export const CHEST_MARK_CLIP = 'mz_aussie_mark';
 
+/** The ruckman's leap at a ball-up; his hand is at full stretch LEAP_S (sim/ruckContest.ts) into it. */
+export const RUCK_CLIP = 'afl_ruck_tap';
+
 /** Resolve only when installed, retaining the original squad as a fallback. */
 export function ownedClip(id: string, available: { has(id: string): boolean }): string {
   const library = LIBRARY[id];

@@ -124,6 +124,11 @@ interface PossessionMeta {
 const PRIOR_OPPORTUNITY_S = 0.65;
 /** From a tackle that locks the ball in to the ball-up. */
 const TACKLE_BALL_UP_S = 1.7;
+/** The umpire's throw at a ball-up or throw-in, upwards: it comes down to the ruckmen after about 1.2 s. */
+const THROW_UP_SPEED = 6.5;
+const THROW_IN_FLIGHT_S = 1.27;
+/** How far in from the line a boundary throw-in comes down. */
+const THROW_IN_METRES = 10;
 
 export class RulesEngine {
   state: MatchState;
@@ -409,12 +414,22 @@ export class RulesEngine {
     b.touched = false;
     b.bounced = false;
     b.kickDistance = 0;
-    b.x = s.restartX;
-    b.z = s.restartZ;
-    b.y = 2.1;
-    b.vx = (this.rng() - 0.5) * 1.5;
-    b.vy = 1.2;
-    b.vz = (this.rng() - 0.5) * 1.5;
+    b.kickedById = null;
+    b.handballedById = null;
+    if (s.phase === 'throwIn') {
+      // Back over the boundary umpire's head, dropping where the ruckmen meet it.
+      b.y = 2.4;
+      b.vx = 0;
+      b.vy = THROW_UP_SPEED;
+      b.vz = (s.restartZ - b.z) / THROW_IN_FLIGHT_S;
+    } else {
+      b.x = s.restartX;
+      b.z = s.restartZ;
+      b.y = 2.1;
+      b.vx = (this.rng() - 0.5) * 0.5;
+      b.vy = THROW_UP_SPEED;
+      b.vz = (this.rng() - 0.5) * 0.5;
+    }
     s.phase = 'live';
     s.freeKick = null;
   }
@@ -455,17 +470,19 @@ export class RulesEngine {
 
   startBallUp(x: number, z: number, throwIn = false): void {
     const s = this.state;
-    const spot = clampInside(x, z);
+    const line = clampInside(x, z);
+    const inward = Math.min(THROW_IN_METRES, Math.abs(line.z) * 0.5);
+    const spot = throwIn ? { x: line.x, z: line.z - Math.sign(line.z) * inward } : line;
     s.restartX = spot.x;
     s.restartZ = spot.z;
     s.phase = throwIn ? 'throwIn' : 'ballUp';
-    this.phaseTimer = throwIn ? 1.1 : 0.8;
+    this.phaseTimer = throwIn ? 1.6 : 1.4;
     s.freeKick = null;
     const b = s.ball;
     b.mode = 'dead';
     b.holderId = null;
-    b.x = spot.x;
-    b.z = spot.z;
+    b.x = line.x;
+    b.z = line.z;
     b.y = 2.0;
     this.emit({ type: throwIn ? 'throwIn' : 'ballUp', x: spot.x, z: spot.z });
   }

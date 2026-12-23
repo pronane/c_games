@@ -242,7 +242,7 @@
       "id": "match-dribble-bounce",
       "group": "match",
       "description": "Scripted solo run with periodic bounce: the controlled player carries the ball up the ground and re-bounces (stat:bounce), bounded distance.",
-      "seed": 3823,
+      "seed": 3834,
       "matchOptions": {
         "quarterSeconds": 60,
         "quarters": 1,

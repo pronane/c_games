@@ -6,7 +6,7 @@ import {
 } from './sharedBall';
 
 export const BALL_RADIUS = 0.15;
-const GRAVITY = 9.81;
+export const GRAVITY = 9.81;
 const AIR_DRAG = 0.06;
 const BOUNCE_RESTITUTION = 0.52;
 const GROUND_FRICTION = 0.8;

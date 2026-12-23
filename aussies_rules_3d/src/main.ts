@@ -1829,8 +1829,8 @@ class Game {
     if (phase === 'kickIn') {
       return 'KICK-IN — hold SPACE to charge, release to clear it downfield';
     }
-    if (phase === 'centreBallUp') {
-      return 'BALL-UP — win the tap: F to ruck / contest, Q to switch to support';
+    if (sim.ruck.isRuck(sim.state, sim.controlledId)) {
+      return 'RUCK — F to leap as the ball starts to drop · point where you want the tap to go';
     }
     if (hasBall) {
       const num = (id: number) => sim.state.players.find((p) => p.id === id)?.number ?? 0;

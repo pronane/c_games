@@ -70,6 +70,7 @@ export class TeamPlan {
   private holder: number | null = null;
   private lastPossessingTeam: number | null = null;
   private phase = '';
+  private ruckUp = false;
   private roster = '';
   private difficulty: Difficulty = 'afl';
   readonly diagnostics: TeamPlanDiagnostics = {
@@ -84,11 +85,14 @@ export class TeamPlan {
 
   update(state: MatchState, dt: number, difficulty: Difficulty = 'afl'): Map<number, TeamJob> {
     this.remaining -= dt;
+    // From the whistle until a hand gets to the ball, everyone but the ruckmen waits around the drop.
+    const ruckUp = state.nominatedRucks[0] !== null || state.nominatedRucks[1] !== null;
     const roster = state.players.filter((p) => !p.onBench).map((p) => p.id).join(',');
     if (
       this.remaining > 0 &&
       this.holder === state.ball.holderId &&
       this.phase === state.phase &&
+      this.ruckUp === ruckUp &&
       this.roster === roster &&
       this.difficulty === difficulty
     ) {
@@ -108,6 +112,7 @@ export class TeamPlan {
     if (possessingTeam !== null) this.lastPossessingTeam = possessingTeam;
 
     this.phase = state.phase;
+    this.ruckUp = ruckUp;
     this.roster = roster;
     this.difficulty = difficulty;
     this.diagnostics.replans++;
@@ -117,7 +122,7 @@ export class TeamPlan {
     this.jobs = new Map();
 
     // --------------------------------------------------------- 1. Perception
-    const landing = b.mode === 'loose' && (b.y > 2 || b.vy > 2) ? predictDrop(b) : b;
+    const landing = ruckUp ? { x: state.restartX, z: state.restartZ } : b.mode === 'loose' && (b.y > 2 || b.vy > 2) ? predictDrop(b) : b;
     const anchor = clampInside(landing.x, landing.z, 4);
     const activePlayers = state.players.filter((p) => !p.onBench && !p.down);
 
@@ -162,13 +167,13 @@ export class TeamPlan {
       // Restarts retain role homes, not inherited contest/receiving pressure.
       // A set kick is not one of them: the taker's side leads, the other mans up.
       const setKick = state.phase === 'freeKick' && carrier !== null;
-      if (state.phase !== 'live' && !setKick) {
-        if (state.phase === 'ballUp' || state.phase === 'throwIn') {
+      if ((state.phase !== 'live' && !setKick) || ruckUp) {
+        if (state.phase === 'ballUp' || state.phase === 'throwIn' || (ruckUp && state.phase === 'live')) {
           const length = Math.hypot(anchor.x, anchor.z) || 1;
           const ix = length > 1 ? -anchor.x / length : 1;
           const iz = length > 1 ? -anchor.z / length : 0;
           const side = team === 0 ? 1 : -1;
-          players.slice(0, 2).forEach((p, rank) => {
+          players.filter((p) => !state.nominatedRucks.includes(p.id)).slice(0, 2).forEach((p, rank) => {
             const lateral = side * (rank === 0 ? 2.5 : 4);
             const spot = clampInside(
               anchor.x + ix * (4 + rank * 5) - iz * lateral,
