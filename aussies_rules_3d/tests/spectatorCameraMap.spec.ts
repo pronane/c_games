@@ -7,7 +7,7 @@ import { BroadcastCamera } from '../src/render/camera';
 import { contestContext } from '../src/render/contestContext';
 import {
   chooseSpectatorContext, createSpectatorCamState, nextSpectatorPref, spectatorAnchor,
-  stepSpectatorCamera,
+  stepSpectatorCamera, SPECTATOR_LANE,
 } from '../src/render/spectatorCamera';
 import {
   createSpectatorCardState, createSpectatorLineState, ovalMapPoint, spectatorPhaseLabel,
@@ -113,16 +113,18 @@ describe('spectator camera safe lane, framing and continuity', () => {
         const st = sim.state;
         rig.updateSpectator(dt, st, 'auto');
         const pos = camera.position;
-        // Safe lane: never in stands/crowd, never behind fence or canopy.
-        expect(Math.abs(pos.z)).toBeLessThanOrEqual(70);
+        // Safe lane: open air over the near lower tier (7 m high at z = 90),
+        // in front of the upper tier (z >= 105) and under the roof (y >= 32).
+        expect(pos.z).toBeGreaterThanOrEqual(SPECTATOR_LANE.zMin);
+        expect(pos.z).toBeLessThanOrEqual(SPECTATOR_LANE.zMax);
         expect(pos.y).toBeGreaterThanOrEqual(16);
+        expect(pos.y).toBeLessThan(32);
         expect(Math.abs(pos.x)).toBeLessThanOrEqual(68);
         // Sightline segment stays clear of dugout canopies (|z| in [76,81], y<4) and stands (|z|>95).
         const aim = rig['renderedAim'] as Vector3;
-        for (let u = 0; u <= 1.0001; u += 0.1) {
+        for (let u = 0; u <= 1.0001; u += 0.02) {
           const z = pos.z + (aim.z - pos.z) * u;
           const y = pos.y + (aim.y - pos.y) * u;
-          expect(Math.abs(z)).toBeLessThan(76);
           if (Math.abs(z) >= 76 && Math.abs(z) <= 81) expect(y).toBeGreaterThanOrEqual(4);
           expect(Math.abs(z)).toBeLessThan(95);
         }
@@ -156,6 +158,26 @@ describe('spectator camera safe lane, framing and continuity', () => {
       expect(rig.diagnostics.emergencyCorrections).toBe(0);
     }, 60000);
   }
+
+  it('keeps players readable: median at least 30 px tall in a 540-line frame', () => {
+    const sim = new MatchSim({ ...AFL_SETTINGS, seed: 20261030, difficulty: 'afl' }, 'afl', 0);
+    sim.attract = true;
+    sim.start();
+    const cam = createSpectatorCamState();
+    const heights: number[] = [];
+    for (let tick = 0; tick < 3600; tick++) {
+      sim.update(1 / 60, emptyHumanIntent());
+      if (tick % 4) continue;
+      stepSpectatorCamera(cam, sim.state, 4 / 60);
+      const a = spectatorAnchor(sim.state);
+      const range = Math.hypot(cam.pos.x - a.x, cam.pos.y - 1, cam.pos.z - a.z);
+      const upright = Math.hypot(cam.pos.x - a.x, cam.pos.z - a.z) / range;
+      heights.push((1.9 * upright * 540) / (2 * range * Math.tan((cam.fov * Math.PI) / 360)));
+    }
+    heights.sort((x, y) => x - y);
+    // Was 19 px with the old fixed lenses.
+    expect(heights[Math.floor(heights.length / 2)]).toBeGreaterThan(30);
+  });
 
   it('planner never mutates match state and sim is tick-identical with/without it', () => {
     const make = () => {
