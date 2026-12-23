@@ -352,6 +352,9 @@ typedef struct GameState {
     int tactical_shape[2];  /* GameTacticalShape per team */
     float team_possession_time[2];
     float tick_seconds;     /* length of the tick being stepped */
+    int puckout_plan;       /* the keeper's settled choice (0 none yet) and where it goes */
+    float puckout_x, puckout_z;
+    float puckout_mix;      /* 0..1, settled at each puck-out: short, wing or long */
     float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
     float team_tackle_time[2];
     int team_tackle_plan[2];

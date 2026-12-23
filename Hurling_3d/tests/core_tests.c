@@ -1720,10 +1720,57 @@ static void test_hurling_smart_puckout_reads_open_wing(void)
             game.players[1][i].z = 13.5f;
         }
     }
-    for (i = 0; i < 65 && game.restart_pending; i++)
+    for (i = 0; i < 480 && game.restart_pending; i++)      /* he waits for his man to get there */
         game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
     assert(game.kickout_plan == 3);
     assert(game.ball.velocity_z > 0.5f);
+}
+
+/* Puck-outs once ran out over the sideline more than half the time and nothing noticed; and points struck
+ * from close in were hit so flat that half were caught. Whole matches, so the men have to get there. */
+static int outcome_puckouts, outcome_own, outcome_out, outcome_team;
+static int close_tries, close_points, close_open;
+static void watch_release(GameState *g, int team, int player, int action, void *user)
+{
+    const GamePlayer *m = &g->players[team][player];
+    (void)user;
+    outcome_team = -1;
+    close_open = 0;
+    if (action == GAME_ACT_KICKOUT) { outcome_team = team; outcome_puckouts++; }
+    if (action == GAME_ACT_KICK && m->release_speed > 25.0f && m->release_speed < 28.0f) {
+        float d = game_distance_to_goal(team, m->x, m->z);
+        if (d > 15.0f && d < 32.0f && (team == 0 ? m->release_dx : -m->release_dx) > 0.5f) { close_open = 1; close_tries++; }
+    }
+}
+static void test_puckouts_and_close_points_come_off(void)
+{
+    static GameState g;
+    int seed, t;
+    for (seed = 0; seed < 16; seed++) {
+        int points = 0;
+        game_init(&g);
+        game_set_teams(&g, 0, 1, 9);
+        g.rng = 1000u + (unsigned)seed * 7919u;
+        g.tactical_ai = g.ai_support = 1;
+        g.on_release = watch_release;
+        game_start_half(&g, 1);
+        outcome_team = -1;
+        close_open = 0;
+        for (t = 0; t < 18000; t++) {
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (g.team_points[0] + g.team_points[1] > points) { if (close_open) close_points++; close_open = 0; }
+            points = g.team_points[0] + g.team_points[1];
+            if (outcome_team < 0) continue;
+            if (g.restart_pending && g.restart_type != GAME_RESTART_KICKOUT) { outcome_out++; outcome_team = -1; }
+            else if (!g.restart_pending && g.ball_team >= 0) { outcome_own += g.ball_team == outcome_team; outcome_team = -1; }
+        }
+    }
+    printf("puck-outs %d: own side %d, out of play %d; points from 15-32 m %d of %d\n",
+           outcome_puckouts, outcome_own, outcome_out, close_points, close_tries);
+    assert(outcome_puckouts > 100);
+    assert(outcome_own * 100 >= outcome_puckouts * 60);
+    assert(outcome_out * 100 <= outcome_puckouts * 10);
+    assert(close_tries > 20 && close_points * 100 >= close_tries * 55);
 }
 
 static void test_hurling_assist_profiles(void)
@@ -2062,6 +2109,7 @@ int main(void)
     test_hurling_throw_in_early_entry_infringement();
     test_hurling_sweeper_and_press_formations();
     test_hurling_smart_puckout_reads_open_wing();
+    test_puckouts_and_close_points_come_off();
     test_hurling_assist_profiles();
     test_hurling_seeded_ai_match_pacing();
     test_hurling_legal_hook_and_block_down();

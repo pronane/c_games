@@ -24,6 +24,7 @@ export type CompanionState = {
   sections: CompanionSection[];
   canPlay: boolean;
   canRecord: boolean;
+  smartLoopOn: boolean;
   phoneHint: string;
 };
 
@@ -33,6 +34,7 @@ export type CompanionOp =
   | "stop"
   | "setSpeed"
   | "setLoop"
+  | "setSmartLoop"
   | "selectSection"
   | "phoneRecordStart"
   | "phoneRecordStop";
@@ -73,6 +75,7 @@ export const EMPTY_STATE: CompanionState = {
   sections: [],
   canPlay: false,
   canRecord: false,
+  smartLoopOn: false,
   phoneHint: "Load a song or tab on the TV, then use this phone as a remote or microphone.",
 };
 
@@ -138,6 +141,7 @@ export function asState(data: Record<string, unknown>): CompanionState {
     sections,
     canPlay: !!data.canPlay,
     canRecord: !!data.canRecord,
+    smartLoopOn: !!data.smartLoopOn,
     phoneHint: typeof data.phoneHint === "string" ? data.phoneHint : EMPTY_STATE.phoneHint,
   };
 }

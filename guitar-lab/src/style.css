@@ -2608,6 +2608,8 @@ footer span:first-child {
   top: 50%;
   transform: translate(-50%, -50%);
   width: min(720px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
   padding: 28px 32px;
   border-radius: 18px;
   background: rgba(8, 12, 20, 0.94);
@@ -2911,4 +2913,65 @@ footer span:first-child {
   textarea {
     font-size: 16px;
   }
+}
+.bar-strip {
+  margin: 10px 0 14px;
+}
+.bar-strip small {
+  display: block;
+  margin-bottom: 6px;
+  opacity: 0.8;
+}
+.bar-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bar-strip-row button {
+  min-width: 2em;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.bar-strip-row button.on {
+  background: #1f8a4c;
+  color: #fff;
+  border-color: #7cff6b;
+}
+.smart-loop,
+.coach-plan,
+.todays-practice {
+  margin: 12px 0;
+}
+.coach-plan h4,
+.todays-practice h2 {
+  margin: 0 0 6px;
+}
+.coach-plan ol,
+.coach-patterns {
+  margin: 8px 0;
+  padding-left: 1.2em;
+}
+.play-along-menu .bar-strip-row button {
+  background: #1b2433;
+  color: #fff;
+}
+.play-along-menu .consent,
+.play-along-menu .consent span,
+.play-along-menu .bar-strip,
+.play-along-menu .bar-strip small,
+.song-lab .play-along-menu .primary,
+.play-along-menu button.primary {
+  font-size: inherit;
+  color: #fff;
+}
+.play-along-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(72px, 16vw, 180px);
+  font-weight: 900;
+  color: #ffe14a;
+  text-shadow: 0 4px 18px #000;
+  pointer-events: none;
 }

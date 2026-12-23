@@ -236,6 +236,14 @@ export default function PhoneCompanion() {
               />
               Loop bars
             </label>
+            <label className="consent">
+              <input
+                type="checkbox"
+                checked={state.smartLoopOn}
+                onChange={(e) => send(command("setSmartLoop", { on: e.target.checked }))}
+              />
+              Smart loop
+            </label>
             <div className="phone-loop">
               <input
                 aria-label="Loop from bar"

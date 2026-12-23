@@ -38,6 +38,7 @@ describe("companion protocol", () => {
     assert.equal(state.title, "Etude");
     assert.equal(state.speed, 0.8);
     assert.equal(state.playing, true);
+    assert.equal(asState({ smartLoopOn: true }).smartLoopOn, true);
     assert.equal(parseCompanionMessage("nope"), null);
     assert.deepEqual(command("setSpeed", { speed: 0.7 }), { type: "command", op: "setSpeed", speed: 0.7 });
   });
@@ -85,6 +86,7 @@ describe("companion host bus", () => {
         sections: [],
         canPlay: true,
         canRecord: true,
+        smartLoopOn: false,
         phoneHint: "",
       }),
       command: (cmd) => {
@@ -110,6 +112,7 @@ describe("companion host bus", () => {
         sections: [],
         canPlay: true,
         canRecord: true,
+        smartLoopOn: false,
         phoneHint: "",
       }),
       command: (cmd) => {
@@ -134,6 +137,7 @@ describe("companion host bus", () => {
         sections: [],
         canPlay: true,
         canRecord: false,
+        smartLoopOn: true,
         phoneHint: "",
       }),
       command: (cmd) => {

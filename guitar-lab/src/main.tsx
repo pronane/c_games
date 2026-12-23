@@ -31,6 +31,7 @@ import LiveTuner from "./LiveTuner";
 import CompanionPanel from "./CompanionPanel";
 import PhoneCompanion from "./PhoneCompanion";
 import { registerPwa } from "./pwa";
+import TodaysPractice from "./TodaysPractice";
 import ProcessingToggle, { type Processing } from "./ProcessingToggle";
 import TranscriberSelect from "./TranscriberSelect";
 import type { BarMark } from "./feedback";
@@ -327,6 +328,7 @@ function App() {
         <TranscriberSelect disabled={recording || busy} />
         <LiveTuner settings={settings} />
         <CompanionPanel />
+        <TodaysPractice />
         <SongLab
           onPracticeProject={setPracticeSeed}
           settings={settings}

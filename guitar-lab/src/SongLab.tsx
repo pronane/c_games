@@ -62,6 +62,19 @@ import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import type { BoardNote } from "./Fretboard";
 import Progress, { TrainerControls } from "./Progress";
 import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progress";
+import BarStrip from "./BarStrip";
+import SmartLoopControls from "./SmartLoopControls";
+import {
+  DEFAULT_SMART_LOOP,
+  emptyProgress,
+  judgePass,
+  loadLoopProgress,
+  saveLoopProgress,
+  scheduleCountIn,
+  selectBars,
+  type SmartLoop,
+} from "./smartLoop";
+import { eventsFromReport, planForSong, rememberSongTake, type PracticePlan } from "./coach";
 import { reamp, usePlayerSound } from "./liveTone";
 import { rememberTake, shownReport, type Comparison } from "./compare";
 import { captureError } from "./audioInputs";
@@ -158,7 +171,10 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     [trainerStatus, setTrainerStatus] = useState(""),
     [history, setHistory] = useState<ProgressEntry[]>([]),
     [playAlong, setPlayAlong] = useState(false),
-    [playNotes, setPlayNotes] = useState<BoardNote[]>([]);
+    [playNotes, setPlayNotes] = useState<BoardNote[]>([]),
+    [smart, setSmartState] = useState<SmartLoop>(DEFAULT_SMART_LOOP),
+    [smartStatus, setSmartStatus] = useState(""),
+    [plan, setPlan] = useState<PracticePlan | null>(null);
   const [toneCompare, setToneCompare] = useState<ToneCompareResult | null>(null),
     [toneBusy, setToneBusy] = useState(false);
   const ctx = useRef<AudioContext | null>(null),
@@ -417,7 +433,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     await new Promise((r) => setTimeout(r, 0));
     try {
       const audio = toBuffer(render(how, from, to, c.sampleRate, { click: clickOn }), c.sampleRate);
-      start(audio, c.currentTime + 0.05, from, speed, loopOn ? range : null);
+      let when = c.currentTime + 0.05;
+      if (loopOn && smart.on && smart.countIn) when = scheduleCountIn(c, result?.tempo.bpm || 100, speed, when);
+      start(audio, when, from, speed, loopOn ? range : null);
       setPlaying(true);
       tick();
     } finally {
@@ -568,7 +586,27 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
   const progressKey = song && duration ? songKey(song.name, duration) : "";
   useEffect(() => {
     setHistory(progressKey ? loadProgress(progressKey) : []);
+    setPlan(progressKey && song ? planForSong(progressKey, song.name, grade) : null);
   }, [progressKey]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (!song || recording) return;
+      if (e.key === "l" || e.key === "L") setLoopOn((v) => !v);
+      if (e.key === "[") {
+        setFromBar(barAt(position));
+        setLoopOn(true);
+      }
+      if (e.key === "]") {
+        setToBar(Math.max(fromBar, barAt(position)));
+        setLoopOn(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [song, recording, position, fromBar]);
 
   function setTrainer(next: Trainer) {
     if (next.on && !trainer.on) {
@@ -581,9 +619,32 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     setTrainerState(next);
   }
 
-  // With the trainer on, every take is reviewed straight away.
+  function setSmart(next: SmartLoop) {
+    if (next.on && !smart.on) {
+      setSpeed(next.start);
+      setLoopOn(true);
+      setSmartStatus(`Smart loop from ${Math.round(next.start * 100)}%. Record bars ${fromBar}–${toBar}.`);
+    }
+    if (!next.on) setSmartStatus("");
+    setSmartState(next);
+  }
+
+  function pickBars(bar: number, extend: boolean) {
+    const next = selectBars({ from: fromBar, to: toBar }, bar, extend);
+    setFromBar(next.from);
+    setToBar(next.to);
+    setLoopOn(true);
+  }
+
+  function applyPlan(from: number, to: number, at: number, nextGrade?: PracticePlan["steps"][0]["grade"]) {
+    practiseBars(from, to);
+    setSpeed(at);
+    if (nextGrade) setGrade(nextGrade);
+  }
+
+  // With the trainer or smart loop on, every take is reviewed straight away.
   useEffect(() => {
-    if (take && trainer.on && song?.instrument === "guitar") checkTake();
+    if (take && (trainer.on || smart.on) && song?.instrument === "guitar") checkTake();
   }, [take]);
 
   /** Tab parts that play somewhere in the take's stretch of the song: the ones it can be marked against. */
@@ -756,6 +817,34 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                 : `${score}% at ${at}%: aim for ${trainer.pass}%. Try again at ${at}%.`,
           );
         }
+      }
+      const report = shownReport(comparison);
+      const from = barAt(take.start + 1e-3);
+      const to = Math.max(from, barAt(take.end - 0.05));
+      if (progressKey && report) {
+        rememberSongTake({
+          at: Date.now(),
+          song: progressKey,
+          from,
+          to,
+          speed: take.speed,
+          score,
+          grade,
+          events: eventsFromReport(report, {
+            song: progressKey,
+            speed: take.speed,
+            sectionBars: lessons.map((l) => l.startBar),
+          }),
+        });
+        setPlan(planForSong(progressKey, song.name, grade));
+        window.dispatchEvent(new Event("guitar-lab-coach"));
+      }
+      if (smart.on && progressKey) {
+        const prev = loadLoopProgress(progressKey, from, to) ?? emptyProgress(from, to, take.speed);
+        const judged = judgePass(smart, { ...prev, from, to, speed: take.speed }, score);
+        saveLoopProgress(progressKey, judged.progress);
+        setSpeed(judged.speed);
+        setSmartStatus(judged.status);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -1039,6 +1128,8 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
       setLoopOn(cmd.on !== false);
       if (cmd.fromBar) setFromBar(Math.max(1, cmd.fromBar));
       if (cmd.toBar) setToBar(Math.max(cmd.fromBar ?? fromBar, cmd.toBar));
+    } else if (cmd.op === "setSmartLoop") {
+      setSmart({ ...smart, on: cmd.on !== false });
     } else if (cmd.op === "selectSection") {
       const lesson = lessons.find((l) => l.id === cmd.id);
       if (lesson) {
@@ -1068,6 +1159,7 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
       sections: lessons.map((l) => ({ id: l.id, label: l.name, fromBar: l.startBar, toBar: l.endBar })),
       canPlay: !!song && Object.keys(buffers).length > 0,
       canRecord: !!song && !!target,
+      smartLoopOn: smart.on,
       phoneHint: song ? "Play, loop or pick a section. Record on the phone to send a take to this song." : "Load a song on the TV first.",
     }),
     command: companionCommand,
@@ -1478,8 +1570,21 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                       ? shownReport(checks[checkAt].comparison)?.notes
                       : undefined
                   }
+                  onBarSelect={pickBars}
                 />
               </Suspense>
+              <BarStrip
+                count={bars.length}
+                from={fromBar}
+                to={toBar}
+                loopOn={loopOn}
+                disabled={recording}
+                onRange={(from, to) => {
+                  setFromBar(from);
+                  setToBar(to);
+                  setLoopOn(true);
+                }}
+              />
               <a className="download" href={xmlUrl} download={`${song!.name.replace(/\.[^.]+$/, "")} - ${score.label}.musicxml`}>
                 <Download size={14} /> Download MusicXML (opens in MuseScore, Guitar Pro, Sibelius)
               </a>
@@ -1544,6 +1649,7 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             drops into the song in its place.
           </p>
           <TrainerControls trainer={trainer} onChange={setTrainer} status={trainerStatus} disabled={recording} />
+          <SmartLoopControls loop={smart} onChange={setSmart} status={smartStatus} disabled={recording} />
           <YourSound
             sound={mySound}
             onChange={(next) => {
@@ -1675,7 +1781,14 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                   ))}
                 </div>
               )}
-              {checks[checkAt] && <TakeReport comparison={checks[checkAt].comparison} onPractise={practiseBars} />}
+              {checks[checkAt] && (
+                <TakeReport
+                  comparison={checks[checkAt].comparison}
+                  onPractise={practiseBars}
+                  plan={plan}
+                  onPlanLoop={applyPlan}
+                />
+              )}
               {!tabNames.length && song?.instrument === "guitar" && (
                 <p className="helper">
                   {tabParts.length
@@ -1727,6 +1840,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
               onLatency={setLatency}
               midiMin={profile.midi_min}
               monitorSound={mySound.monitor ? mySound : null}
+              songKey={progressKey}
+              bpm={result?.tempo.bpm || 100}
+              initialSmart={smart}
               onClose={() => setPlayAlong(false)}
               onFinished={(summary, playedSpeed, from, to) => {
                 if (!progressKey) return;
