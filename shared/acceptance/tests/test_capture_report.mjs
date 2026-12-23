@@ -60,7 +60,7 @@ function fixture(name, { frames = 'good', artifacts = 'good', baseline = null, r
     repoSha: 'abcdef1234567890',
     sport: aussie ? 'aussie-rules-3d' : 'gaelic-football-3d',
     scenarioId: 'ai-vs-ai-live-match',
-    cameraPathId: aussie ? 'broadcast' : 'legacy',
+    cameraPathId: aussie ? 'broadcast-camera-view:broadcast' : 'fixed-broadcast-side',
     seed: aussie ? 20261030 : seed,
     mode: 'software',
     renderer: aussie ? 'swiftshader' : 'rlsw',
@@ -201,6 +201,32 @@ const ok = (label) => { n++; console.log(`  ok ${label}`); };
   assert.strictEqual(r.report.pass, false);
   assert.strictEqual(byId(r.report, 'pinned-scenario').verdict, 'fail');
   ok('capture outside the pinned matrix: pinned-scenario fails');
+
+// 8b. measured-fps float drift: within recorder tolerance (0.05) passes, beyond fails
+{
+  const drift = run(fixture('fps-drift', { mutateManifest: { actualEncodedFps: 9.99 } }));
+  assert.strictEqual(byId(drift.report, 'pinned-scenario').verdict, 'pass', JSON.stringify(drift.report.checks.find(c => c.id === 'pinned-scenario')));
+  const off = run(fixture('fps-off', { mutateManifest: { actualEncodedFps: 9.5 } }));
+  assert.strictEqual(byId(off.report, 'pinned-scenario').verdict, 'fail');
+  ok('pinned variant fps match: 0.05 tolerance for measured fps, beyond fails');
+
+// 8c. pinned baselines on disk must match a registry scenario (sport/scenarioId/seed/cameraPathId)
+{
+  const registry = JSON.parse(fs.readFileSync(REGISTRY, 'utf8'));
+  const baseDir = path.join(ROOT, 'shared', 'acceptance', 'pinned_baselines');
+  const files = fs.readdirSync(baseDir).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 3, `expected >=3 pinned baselines, found ${files.length}`);
+  for (const f of files) {
+    const b = JSON.parse(fs.readFileSync(path.join(baseDir, f), 'utf8'));
+    const hit = registry.scenarios.find((s) => s.sport === b.sport && s.scenarioId === b.scenarioId && s.seed === b.seed);
+    assert.ok(hit, `${f}: no registry scenario matches sport=${b.sport} scenarioId=${b.scenarioId} seed=${b.seed}`);
+    assert.strictEqual(b.cameraPathId, hit.cameraPathId, `${f}: cameraPathId ${b.cameraPathId} != registry ${hit.cameraPathId}`);
+    assert.ok(/^[0-9a-f]{64}$/.test(b.simTraceSha256), `${f}: simTraceSha256 not sha256 hex`);
+    assert.ok(/^[0-9a-f]{64}$/.test(b.eventTraceSha256), `${f}: eventTraceSha256 not sha256 hex`);
+  }
+  ok('pinned baselines match registry scenarios (sport/cameraPathId/hashes)');
+}
+}
 }
 
 // 9. --gate flips the exit code for CI gating (slice 7)
