@@ -1908,7 +1908,9 @@ Section("Realism gate (0.1): four full AI matches stay inside football's bands")
     // spans: mean 3.4 m/s, above 7 m/s 8.3% of the time (real football 2.1 m/s, 0.6%).  These
     // are instantaneous speeds, so the sprint band allows for bursts inside a second.
     Check("calibration: mean running speed 2.6-4.2 m/s (FC 25 3.4, real 2.1)", sm is >= 2.6 and <= 4.2, $"{sm:0.00}");
-    Check("calibration: sprinting (> 7 m/s) 3-15% of the time (FC 25 8.3%, real 0.6%)", s7 is >= .03 and <= .15, $"{s7:P1}");
+    // Stage 3 (owner approved 22 Dec): the radar footage puts time above 7 m/s at 3.5% (eFootball 27) and 4.0% (FC 25);
+    // the 8.3% above came from the broadcast view, where camera motion adds speed.
+    Check("calibration: sprinting (> 7 m/s) 1.5-8% of the time (eFootball 3.5%, FC 25 4.0%, real 0.6%)", s7 is >= .015 and <= .08, $"{s7:P1}");
 }
 
 
@@ -3510,7 +3512,12 @@ Section("M6 clip manifest provenance/root velocity");
     }
     float fcUp = LocoTime(PaceProfile.Fc25, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
     float realUp = LocoTime(PaceProfile.RealFootball, Vector3.Zero, new Vector3(9, 0, 0), v => v.Length() >= 7f, out _);
-    Check("#348 FC 25 pace: 0-7 m/s in 0.5-0.9 s (was 0.47 s at a constant 15 m/s^2)", fcUp is >= .5f and <= .9f, $"{fcUp:F2}s");
+    // Stage 3 (owner approved 22 Dec): measured on the eFootball 27 and FC 25 radar (Tools/footage_movement.py, ~158
+    // tracked player-minutes each): a burst from 2 to 6 m/s takes 1.28 s / 1.22 s (ours was 0.44 s).  The old
+    // 0.5-0.9 s band for 0-7 m/s was an estimate from the broadcast view.
+    float fcBurst = LocoTime(PaceProfile.Fc25, new Vector3(2f, 0, 0), new Vector3(9, 0, 0), v => v.Length() >= 6f, out _);
+    Check("stage 3 FC 25 pace: 2-6 m/s in 1.0-1.4 s (eFootball 1.28, FC 25 1.22)", fcBurst is >= 1.0f and <= 1.4f, $"{fcBurst:F2}s");
+    Check("#348 FC 25 pace: 0-7 m/s in 1.6-2.1 s (radar footage; was 0.47 s at a constant 15 m/s^2)", fcUp is >= 1.6f and <= 2.1f, $"{fcUp:F2}s");
     Check("#348 real pace: 0-7 m/s in 0.9-1.5 s (elite 0-10 m in ~1.8 s)", realUp is >= .9f and <= 1.5f, $"{realUp:F2}s");
     LocoTime(PaceProfile.Fc25, new Vector3(7, 0, 0), new Vector3(0, 0, 8), v => v.Z >= 5f && MathF.Abs(v.X) < 1f, out float cutMin);
     Check("#348 a 90-degree cut at 7 m/s plants: speed dips below 4.5 m/s (the old rule held 5.3)", cutMin < 4.5f, $"min {cutMin:F1} m/s");
@@ -3518,6 +3525,70 @@ Section("M6 clip manifest provenance/root velocity");
     var stop = Locomotion.Step(new Vector3(6, 0, 0), Vector3.Zero, .1f, lim);
     var go = Locomotion.Step(new Vector3(.7f, 0, 0), new Vector3(6.7f, 0, 0), .1f, lim);
     Check("#348 players brake harder than they accelerate", 6f - stop.X > go.X - .7f, $"brake {6f - stop.X:F2} vs go {go.X - .7f:F2} m/s in 0.1 s");
+}
+
+// Stage 3: off-ball movement at FC 25 pace - a team-mate shows for the ball; a beaten defender recovers wide
+{
+    var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    var show = typeof(MatchEngine).GetMethod("ShowForBall", flags)!;
+    var recover = typeof(MatchEngine).GetMethod("RecoveryLane", flags)!;
+    foreach (var pace in new[] { PaceProfile.Fc25, PaceProfile.RealFootball })
+    {
+        var e = new MatchEngine(new MatchOptions { Seed = 3301, TeamSize = 11, Pace = pace, TimeSpeed = 7.5f }); var S = e.State;
+        S.Phase = Phase.Play;
+        int sg = e.SideSign(0);
+        var carrier = S.Players.First(q => q.Team == 0 && q.Role == Role.Midfielder);
+        carrier.Pos = new Vector3(0, 0, 0); carrier.Vel = new Vector3(sg * 7f, 0, 0);
+        S.Ball.Owner = carrier.Index; S.Ball.Pos = carrier.Pos;
+        var mate = S.Players.First(q => q.Team == 0 && q.Role == Role.Midfielder && q != carrier);
+        mate.Pos = mate.Target = new Vector3(-sg * 5f, 0, 15f);               // in his spot, 15 m from the ball
+        var off = (Vector3)show.Invoke(e, new object[] { mate })!;
+        var beaten = S.Players.First(q => q.Team == 1 && q.Role == Role.Midfielder);
+        beaten.Pos = new Vector3(-sg * 5f, 0, 1f); beaten.Target = carrier.Pos; // 5 m behind him, chasing his heels
+        beaten.Pressing = false; beaten.JockeyState = 0;
+        var lane = (Vector3)recover.Invoke(e, new object[] { beaten })!;
+        var ahead = S.Players.First(q => q.Team == 1 && q.Role == Role.Defender);
+        ahead.Pos = new Vector3(sg * 8f, 0, 1f); ahead.Target = carrier.Pos; ahead.Pressing = false; ahead.JockeyState = 0;
+        var aheadLane = (Vector3)recover.Invoke(e, new object[] { ahead })!;
+        if (pace == PaceProfile.Fc25)
+        {
+            Check("stage 3: a team-mate in his spot shows for the ball (2-4 m off it)", off.Length() is >= 2f and <= 4f, $"{off.Length():F1} m");
+            var lt = Mx.Flat(beaten.Target + lane - carrier.Pos);
+            Check("stage 3: a beaten defender recovers 8 m wide of the carrier's path, not at his heels",
+                  MathF.Abs(lt.Z) >= 7.9f && MathF.Abs(lane.X) < .01f, $"lateral {lt.Z:F1} m");
+            Check("stage 3: a defender still goal-side of the carrier is left alone", aheadLane == Vector3.Zero, $"{aheadLane}");
+        }
+        else
+            Check("stage 3: real pace keeps its own off-ball movement", off == Vector3.Zero && lane == Vector3.Zero, $"{off} / {lane}");
+    }
+}
+
+// #758 item 13: a wide player crosses from the edge of the box, rarely from deep (radar footage: 72% of our crosses flew
+// over 30 m; eFootball 27 plays 7% of its ball flights over 30 m)
+{
+    var cross = typeof(MatchEngine).GetMethod("AiCross", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    int Crosses(float depth)
+    {
+        int n = 0;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var e = new MatchEngine(new MatchOptions { Seed = 7580 + seed, TeamSize = 11, Pace = PaceProfile.Fc25, TimeSpeed = 7.5f }); var S = e.State;
+            S.Phase = Phase.Play;
+            var goal = e.GoalPos(0); int sg = MathF.Sign(goal.X);
+            foreach (var q in S.Players) q.Pos = new Vector3(-sg * 40f, 0, q.Pos.Z * .3f);      // everyone out of the way
+            var winger = S.Players.First(q => q.Team == 0 && q.Role == Role.Midfielder);
+            winger.Pos = new Vector3(goal.X - sg * depth, 0, 26f);
+            var striker = S.Players.First(q => q.Team == 0 && q.Role == Role.Forward);
+            striker.Pos = new Vector3(goal.X - sg * 14f, 0, 2f);
+            foreach (var q in S.Players.Where(q => q.Team == 1 && !q.IsKeeper)) q.Pos = new Vector3(goal.X - sg * 6f, 0, q.Pos.Z * .2f);   // a deep line: nobody offside
+            S.Ball.Owner = winger.Index; S.Ball.Pos = winger.Pos;
+            if ((bool)cross.Invoke(e, new object[] { winger })!) n++;
+        }
+        return n;
+    }
+    int crossNear = Crosses(22f), crossDeep = Crosses(32f);
+    Check("#758: a wide player 22 m out crosses (~30% a decision)", crossNear is >= 40 and <= 80, $"{crossNear}/200");
+    Check("#758: from 32 m out a cross is the exception (<= 15% a decision)", crossDeep <= 30 && crossDeep < crossNear / 2, $"{crossDeep}/200");
 }
 
 // #517: Law 11 and blocks

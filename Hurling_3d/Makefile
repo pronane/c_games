@@ -134,6 +134,10 @@ $(SIM_LIB): $(SIM_OBJS)
 
 sim-lib: $(SIM_LIB)
 
+# #1050: what carriers do over ten seeded AI matches, held to the targets proposed on the issue.
+possession-probe: $(SIM_LIB)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -ffp-contract=off -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c tools/possession_probe.c $(SIM_LIB) -lm -o build/possession_probe && ./build/possession_probe --check
+
 tactical-map-camera-tests: $(SIM_LIB)
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(FP_CFLAGS) $(SIM_INC) tests/tactical_map_camera_tests.c $(SIM_LIB) -lm -o build/tactical_map_camera_tests && ./build/tactical_map_camera_tests
 
@@ -210,7 +214,7 @@ set-piece-tests:
 lower-third-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/lower_third_tests.c ../shared/sports_core/lower_third.c -lm -o lower_third_tests && ./lower_third_tests
 
-test: core-tests sidecar-tests sim-invariance-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests ai-tests ai-match-ab broadcast-presentation-tests club-profile-tests full-match-capture-tests asset-provenance-tests test-full-match human-control-tests tactical-map-camera-tests
+test: core-tests sidecar-tests sim-invariance-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests director-tests replay-tests lower-third-tests set-piece-tests period-break-tests presentation-cost matcher-tests ai-tests ai-match-ab broadcast-presentation-tests club-profile-tests full-match-capture-tests asset-provenance-tests possession-probe test-full-match human-control-tests tactical-map-camera-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py

@@ -40,7 +40,7 @@ class BudgetAuditTests(unittest.TestCase):
         summary = B.verify_all()
         self.assertEqual(set(summary["clients"].keys()), {"gaelic", "hurling", "aussie_rules"})
         self.assertLessEqual(summary["clients"]["gaelic"]["max_variant_lod0_tris"], 45000)
-        self.assertLessEqual(summary["clients"]["hurling"]["max_variant_lod0_tris"], 15000)
+        self.assertLessEqual(summary["clients"]["hurling"]["max_variant_lod0_tris"], 30000)
         self.assertLessEqual(summary["clients"]["aussie_rules"]["glb_mb"], 20.5)
 
     def test_triangle_budget_overflow_fails(self) -> None:

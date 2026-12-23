@@ -1,0 +1,10 @@
+{
+ "id": "01a2a1b7-c425-7299-bc8e-8549efc43481",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "created_at": 1798009505887,
+ "finished_at": 1798009510144,
+ "prompt": "A man standing side-on holds a ball in his open left hand at waist height, then slaps it forward out of the hand with his open right palm in one short quick swing across the body.",
+ "duration": 2.0,
+ "mode": "swift"
+}
