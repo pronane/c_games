@@ -52,6 +52,6 @@
     "max_rig_sync_ms_p95": 40
   },
   "match_flow": {
-    "_doc": "#924 (owner 20 Dec): the event sequence (Pass, Tackle, Pass, Shot, Save|Goal) and the defensive recovery after it are checked on the whole deterministic match (matchcore-open-play-ai-full-match, postOutcomeRecovery). A 20 s clip held that sequence in 0 of 60 seeds, so the recording keeps its visual and telemetry checks only."
+    "_doc": "#924 (owner 20 Dec): the event sequence (Pass, Tackle, Pass, Shot, Save|Goal) and the defensive recovery after it are checked on the whole deterministic match (matchcore-open-play-ai-full-match; recovery: the runner's save-recovery over 12 matches). A 20 s clip held that sequence in 0 of 60 seeds, so the recording keeps its visual and telemetry checks only."
   }
 }

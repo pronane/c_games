@@ -3591,6 +3591,32 @@ Section("M6 clip manifest provenance/root velocity");
     Check("#758: from 32 m out a cross is the exception (<= 15% a decision)", crossDeep <= 30 && crossDeep < crossNear / 2, $"{crossDeep}/200");
 }
 
+// #738: at FC 25 pace passes are struck firmer and long ones hang longer (eFootball 27 radar footage); real pace is unchanged
+{
+    var passTo = typeof(MatchEngine).GetMethod("PassTo", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    (float Ground, float Up) Strike(PaceProfile pace, float metres)
+    {
+        float g = 0f, u = 0f; const int n = 40;
+        for (int seed = 0; seed < n; seed++)
+        {
+            var e = new MatchEngine(new MatchOptions { Seed = 7380 + seed, TeamSize = 11, Pace = pace, TimeSpeed = 7.5f }); var S = e.State;
+            S.Phase = Phase.Play;
+            var mates = S.Players.Where(q => q.Team == 0 && !q.IsKeeper).Take(2).ToArray();
+            foreach (var q in S.Players) { q.Vel = Vector3.Zero; if (!mates.Contains(q)) q.Pos = new Vector3(q.Pos.X, 0, 30f); }
+            mates[0].Pos = new Vector3(0, 0, -20f); mates[1].Pos = new Vector3(metres, 0, -20f);
+            S.Ball.Owner = mates[0].Index; S.Ball.Pos = mates[0].Pos;
+            passTo.Invoke(e, new object?[] { mates[0], mates[1], 14f, false, false, null });
+            g += Mx.Flat(S.Ball.PendingVel).Length() / n; u += S.Ball.PendingVel.Y / n;
+        }
+        return (g, u);
+    }
+    var fcShort = Strike(PaceProfile.Fc25, 11f); var realShort = Strike(PaceProfile.RealFootball, 11f);
+    var fcLong = Strike(PaceProfile.Fc25, 28f); var realLong = Strike(PaceProfile.RealFootball, 28f);
+    Check("#738: an 11 m pass is struck at least 8% firmer at FC 25 pace", fcShort.Ground > realShort.Ground * 1.08f, $"{fcShort.Ground:F1} vs {realShort.Ground:F1} m/s");
+    Check("#738: a 28 m lofted pass hangs ~1.5 s and travels slower at FC 25 pace", fcLong.Up is > 7f and < 7.7f && fcLong.Ground < realLong.Ground * .85f, $"up {fcLong.Up:F1}, {fcLong.Ground:F1} vs {realLong.Ground:F1} m/s");
+    Check("#738: real pace keeps its lofted launch (5.5 m/s up)", MathF.Abs(realLong.Up - 5.5f) < .01f, $"{realLong.Up:F2}");
+}
+
 // #517: Law 11 and blocks
 {
     var e = new MatchEngine(new MatchOptions { Seed = 5170, TimeSpeed = 7.5f }); var S = e.State;
