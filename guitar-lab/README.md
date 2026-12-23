@@ -123,6 +123,14 @@ Note F1 is at onset/frame thresholds 0.6/0.4, up from 0.78 overall at 0.7/0.5 (c
 
 Earlier synthetic checks (FluidSynth instruments): three guitars split into the right parts and lead bars; centre lead 32/32 notes; E minor, 110 BPM and Em–C–G–D found; an E♭-tuned song correctly suggests half step down.
 
+## Play-along highway and live tuner
+
+**Play-along highway** opens from a finished song breakdown or from **Learn from a tab or score**. It draws a full-screen, high-contrast scrolling tab (string lanes, fret numbers, chords joined) from the tab, chart or transcription already loaded. Playback reuses the song mixer (original, separated guitar, or backing without guitar) or the tab lesson's own rendition, with the existing pitch-preserving speed control, bar loops, latency check and speed-trainer progress history. Live scoring listens to the microphone or amp: each note is a hit, early, late or missed, with a streak and a percentage. Low-confidence pitch is marked uncertain and left out of the percentage. A gamepad is optional (A select, B back, Start pause).
+
+**Live tuner** sits under the instrument picker. It is chromatic or open-string, follows the tunings in the instrument catalogue, and while you play it reports right / wrong / uncertain against the notes that should be sounding. Weak readings stay uncertain.
+
+These modes do not change transcription defaults, the decoder, or notation-upload playback.
+
 ## Instrument profiles and tuning
 
 Choose guitar, four-string bass or piano before playing. Shared instrument profiles drive pitch limits, stem/method selection, tuning/capo-aware tab, notation and feedback policy. An optional live single-note tuner works through the selected audio input. See [instrument profiles and limitations](INSTRUMENT_PROFILES.md). Bass/piano routing is experimental, not validated instrument-specific coaching.

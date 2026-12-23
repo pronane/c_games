@@ -1,3 +1,6 @@
+/** Clarity at or above this is a reading the tuner will call sharp, flat or in tune. */
+export const TUNER_SURE = 0.9;
+
 // YIN-style cumulative mean-normalised difference. Single sustained notes only.
 export function detectPitch(
   input: Float32Array,
@@ -69,4 +72,18 @@ export function tuningReading(
     cents: 1200 * Math.log2(hz / (a4 * 2 ** ((target - 69) / 12))),
     hz,
   };
+}
+
+export type TunerStatus = "silent" | "uncertain" | "in-tune" | "sharp" | "flat";
+
+/** Honest tuner label: low clarity is uncertain, never "out of tune". */
+export function tunerStatus(
+  pitch: { hz: number; clarity: number } | null,
+  cents: number | null,
+  sure = TUNER_SURE,
+): TunerStatus {
+  if (!pitch) return "silent";
+  if (pitch.clarity < sure || cents == null) return "uncertain";
+  if (Math.abs(cents) <= 5) return "in-tune";
+  return cents > 0 ? "sharp" : "flat";
 }

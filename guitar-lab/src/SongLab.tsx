@@ -55,6 +55,7 @@ import type { BarMark } from "./feedback";
 import TakeReport from "./TakeReport";
 import YourSound from "./YourSound";
 import FollowAlong from "./FollowAlong";
+import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import type { BoardNote } from "./Fretboard";
 import Progress, { TrainerControls } from "./Progress";
 import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progress";
@@ -139,7 +140,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     [markAgainst, setMarkAgainst] = useState(""),
     [trainer, setTrainerState] = useState<Trainer>(DEFAULT_TRAINER),
     [trainerStatus, setTrainerStatus] = useState(""),
-    [history, setHistory] = useState<ProgressEntry[]>([]);
+    [history, setHistory] = useState<ProgressEntry[]>([]),
+    [playAlong, setPlayAlong] = useState(false),
+    [playNotes, setPlayNotes] = useState<BoardNote[]>([]);
   const ctx = useRef<AudioContext | null>(null),
     current = useRef<AudioBufferSourceNode | null>(null),
     clock = useRef({ context: 0, song: 0, speed: 1, loop: null as null | { start: number; end: number } }),
@@ -819,6 +822,57 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     (Math.floor(m / 12) - 1);
   const barAt = (t: number) => Math.max(1, bars.filter((b) => b <= t + 1e-3).length);
 
+  async function openPlayAlong() {
+    stop();
+    setError("");
+    const fromTab = tabParts.find((p) => !/vocal|voice|bass|drum|percussion/i.test(p.name))?.notes ?? [];
+    if (fromTab.length) {
+      setPlayNotes(fromTab);
+      setPlayAlong(true);
+      return;
+    }
+    if (score?.notes.length) {
+      setPlayNotes(score.notes);
+      setPlayAlong(true);
+      return;
+    }
+    if (!song) return;
+    setScoreBusy(true);
+    try {
+      const written = await requestScore(song.id, {
+        part: scorePart,
+        role: scoreRole,
+        tuning: settings.tuning,
+        capo: settings.capo,
+      });
+      setScore(written);
+      setPlayNotes(written.notes);
+      setPlayAlong(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setScoreBusy(false);
+    }
+  }
+
+  const playSources: PlayAlongAudio[] = [
+    {
+      id: "original",
+      label: "The original",
+      render: async (from, to, sp) => toBuffer(render("mixer", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+    },
+    {
+      id: "guitar",
+      label: "The separated guitar",
+      render: async (from, to, sp) => toBuffer(render("only", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+    },
+    {
+      id: "backing",
+      label: "Backing without guitar",
+      render: async (from, to, sp) => toBuffer(render("without", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+    },
+  ];
+
   return (
     <section className="panel song-lab" aria-labelledby="song-lab-title">
       <div className="eyebrow">LEARN A SONG</div>
@@ -1096,6 +1150,13 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             ))}
           </div>
 
+          <div className="play-along-launch">
+            <button className="primary" disabled={loading || recording || preparing || !Object.keys(buffers).length || profile.openStrings.length === 0} onClick={openPlayAlong}>
+              Play-along highway
+            </button>
+            <p className="helper">Full-screen scrolling tab for a TV: six string lanes, fret numbers, live scoring from your mic or amp.</p>
+          </div>
+
           <FollowAlong
             chords={result.chords}
             trainedChords={!!result.provenance?.chords?.startsWith("BTC")}
@@ -1362,6 +1423,37 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
               setHistory([]);
             }}
           />
+          {playAlong && song && (
+            <PlayAlong
+              title={song.name}
+              notes={playNotes}
+              openStrings={profile.openStrings}
+              maxFret={profile.maxFret}
+              duration={duration}
+              bars={bars.map((time, i) => ({ number: i + 1, time }))}
+              sources={playSources}
+              initialSpeed={speed}
+              initialLoop={loopOn ? { from: fromBar, to: toBar } : null}
+              latency={latency}
+              onLatency={setLatency}
+              midiMin={profile.midi_min}
+              monitorSound={mySound.monitor ? mySound : null}
+              onClose={() => setPlayAlong(false)}
+              onFinished={(summary, playedSpeed, from, to) => {
+                if (!progressKey) return;
+                const next = addEntry(history, {
+                  at: Date.now(),
+                  from,
+                  to,
+                  speed: playedSpeed,
+                  score: summary.percent,
+                  against: playNotes === score?.notes ? "play-along: transcription" : "play-along: tab",
+                });
+                setHistory(next);
+                saveProgress(progressKey, next);
+              }}
+            />
+          )}
           <details className="provenance">
             <summary>How reliable is this?</summary>
             <ul>{result.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
