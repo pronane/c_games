@@ -1021,29 +1021,80 @@ static void buildPosts(MB *m)
     }
 }
 
+/* Boards carry invented names only: no real sponsor. */
+#define BOARDS 6
+static MB boardMB;
+static Model boardModel;
+static Texture2D boardTex;
+
+static Image paintBoards(void)
+{
+    enum { BW = 640, BH = 96 };
+    static const struct { const char *text; Color back, ink; } B[BOARDS] = {
+        { "ASHGRAIN HURLEYS", { 20, 52, 120, 255 }, { 245, 245, 245, 255 } }, { "BOGLIGHT TEA", { 176, 30, 38, 255 }, { 250, 226, 150, 255 } },
+        { "TWELVE HILLS MILK", { 236, 237, 238, 255 }, { 24, 84, 60, 255 } }, { "MUDLARK BOOTS", { 22, 112, 62, 255 }, { 245, 245, 245, 255 } },
+        { "WOOLLY OX KNITS", { 226, 176, 34, 255 }, { 34, 34, 40, 255 } }, { "TOWNLAND RADIO", { 28, 30, 38, 255 }, { 120, 208, 226, 255 } } };
+    Image im = GenImageColor(BW, BH * BOARDS, BLACK);
+    for (int b = 0; b < BOARDS; b++) {
+        Image t = ImageText(B[b].text, 40, B[b].ink);
+        float k = fminf((BW - 70.0f) / t.width, 1.9f);
+        int w = (int)(t.width * k), h = (int)(t.height * 1.75f);
+        ImageDrawRectangle(&im, 0, b * BH, BW, BH, B[b].back);
+        ImageDrawRectangle(&im, 0, b * BH + BH - 7, BW, 7, B[b].ink);
+        ImageResize(&t, w, h);
+        ImageFormat(&t, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            Color c = ((Color *)t.data)[y * w + x];
+            pc_blend(&((Color *)im.data)[(b * BH + (BH - 7 - h) / 2 + y) * BW + (BW - w) / 2 + x], B[b].ink, c.a / 255.0f);
+        }
+        UnloadImage(t);
+    }
+    return im;
+}
+
+/* A board from a to b (left to right as seen from the pitch), leaning back a little. */
+static void board(Vector3 a, Vector3 b, Vector3 face, int name)
+{
+    Vector3 lean = Vector3Scale(face, -0.12f), up = { 0, 0.95f, 0 }, n = Vector3Normalize((Vector3){ face.x, 0.13f, face.z });
+    Vector3 q[4] = { a, b, Vector3Add(Vector3Add(b, up), lean), Vector3Add(Vector3Add(a, up), lean) };
+    float v0 = (float)name / BOARDS, v1 = (float)(name + 1) / BOARDS, uv[4][2] = { { 0, v1 }, { 1, v1 }, { 1, v0 }, { 0, v0 } };
+    static const int order[6] = { 0, 1, 2, 0, 2, 3 };
+    for (int k = 0; k < 6; k++) { int o = order[k]; mbVert(&boardMB, q[o], n, uv[o][0], uv[o][1], WHITE); }
+}
+
+/* Bench under a low roof: open to the pitch, see-through ends, substitutes sitting in it. */
+static void buildDugout(MB *m, float x0, float x1, int band)
+{
+    float back = -HW - 7.6f, front = -HW - 5.7f;
+    Color frame = { 206, 210, 214, 255 }, wall = { 58, 66, 78, 255 }, seat = { 34, 40, 52, 255 };
+    mbBox(m, (Vector3){ x0, 0, back }, (Vector3){ x1, 0.12f, front }, (Color){ 104, 106, 110, 255 });
+    mbBox(m, (Vector3){ x0, 0.12f, back }, (Vector3){ x1, 1.95f, back + 0.08f }, wall);
+    mbBox(m, (Vector3){ x0, 1.95f, back }, (Vector3){ x1, 2.03f, back + 0.95f }, frame);       /* roof covers the bench, not the front */
+    mbBox(m, (Vector3){ x0 + 0.3f, 0.12f, back + 0.25f }, (Vector3){ x1 - 0.3f, 0.52f, back + 0.75f }, seat);
+    for (int k = 0; k <= 5; k++) {
+        float x = x0 + (x1 - x0) * k / 5.0f;
+        mbBox(m, (Vector3){ x - 0.04f, 0.12f, back + 0.86f }, (Vector3){ x + 0.04f, 1.95f, back + 0.94f }, frame);
+    }
+    crowdStrip((Vector3){ x0 + 0.5f, 0.45f, back + 0.52f }, (Vector3){ x1 - 0.5f, 0.45f, back + 0.52f }, (Vector3){ 0, 0, 1 }, 0.0f, 1.12f, band,
+               0.0f, (x1 - x0 - 1.0f) / (0.62f * CROWD_SEATS));
+}
+
 static void buildPerimeter(MB *m)
 {
-    /* advertising boards around the pitch (far side behind the dugouts) */
-    static const Color ads[] = { { 20, 60, 150, 255 }, { 220, 30, 40, 255 }, { 245, 245, 245, 255 }, { 20, 140, 70, 255 }, { 240, 190, 20, 255 }, { 30, 30, 40, 255 } };
     float bx = HL + 6.5f, bzN = HW + 6.0f, bzF = -HW - 8.0f;
-    for (float x = -bx; x < bx; x += 6.0f) {
-        Color c = ads[(int)((x + bx) / 6.0f) % 6];
-        mbBox(m, (Vector3){ x + 0.05f, 0, bzN }, (Vector3){ x + 5.95f, 0.9f, bzN + 0.15f }, c);
-        mbBox(m, (Vector3){ x + 0.05f, 0, bzF - 0.15f }, (Vector3){ x + 5.95f, 0.9f, bzF }, ads[(int)((x + bx) / 6.0f + 3) % 6]);
+    int k = 0;
+    for (float x = -bx; x < bx; x += 6.0f, k++) {
+        board((Vector3){ x + 5.95f, 0, bzN }, (Vector3){ x + 0.05f, 0, bzN }, (Vector3){ 0, 0, -1 }, k % BOARDS);
+        board((Vector3){ x + 0.05f, 0, bzF }, (Vector3){ x + 5.95f, 0, bzF }, (Vector3){ 0, 0, 1 }, (k + 3) % BOARDS);
     }
-    for (float z = -HW - 6.0f; z < HW + 5.0f; z += 6.0f)
-        for (int e = 0; e < 2; e++) {
-            float x = e ? bx : -bx;
-            mbBox(m, (Vector3){ x - 0.08f, 0, z + 0.05f }, (Vector3){ x + 0.08f, 0.9f, z + 5.95f }, ads[(int)(z + 60) / 6 % 6]);
-        }
-    /* dugouts on the far side, either side of halfway */
-    for (int s = -1; s <= 1; s += 2) {
-        float x0 = s * 6.0f, x1 = s * 21.0f;
-        Vector3 lo = { fminf(x0, x1), 0, -HW - 7.6f }, hi = { fmaxf(x0, x1), 2.2f, -HW - 5.2f };
-        mbBox(m, lo, (Vector3){ hi.x, 0.5f, hi.z }, (Color){ 90, 90, 95, 255 });
-        mbBox(m, (Vector3){ lo.x, 2.1f, lo.z }, hi, (Color){ 30, 70, 50, 255 });
-        mbBox(m, lo, (Vector3){ hi.x, 2.2f, lo.z + 0.15f }, (Color){ 30, 70, 50, 255 });
+    k = 0;
+    for (float z = -HW - 6.0f; z < HW + 5.0f; z += 6.0f, k++) {
+        board((Vector3){ bx, 0, z + 0.05f }, (Vector3){ bx, 0, z + 5.95f }, (Vector3){ -1, 0, 0 }, k % BOARDS);
+        board((Vector3){ -bx, 0, z + 5.95f }, (Vector3){ -bx, 0, z + 0.05f }, (Vector3){ 1, 0, 0 }, (k + 2) % BOARDS);
     }
+    /* dugouts on the far side, either side of halfway: home on the left */
+    buildDugout(m, -21.0f, -6.0f, 1);
+    buildDugout(m, 6.0f, 21.0f, 4);
 }
 
 /* distant city roofs and hills, with haze from the shader */
@@ -1152,6 +1203,15 @@ static void buildStadium(void)
     buildBackdrop(&m);
     addStatic(&m);
     RL_FREE(pp);
+    if (boardMB.count) {
+        Image im = paintBoards();
+        boardModel = mbModel(&boardMB);
+        boardTex = LoadTextureFromImage(im);
+        UnloadImage(im);
+        GenTextureMipmaps(&boardTex);
+        SetTextureFilter(boardTex, TEXTURE_FILTER_ANISOTROPIC_8X);
+        boardModel.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = boardTex;
+    }
     if (crowdMB.count) {
         Image im = pc_paint_crowd();
         TraceLog(LOG_INFO, "GAME: crowd %d vertices, %d rows of people", crowdMB.count, CROWD_BANDS);
@@ -1718,6 +1778,7 @@ static void drawStadium(void)
     DrawModel(pitchModel, (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
     rlDisableBackfaceCulling();      /* thin roofs/boards are seen from both sides */
     for (int i = 0; i < staticCount; i++) DrawModel(staticModels[i], (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
+    if (boardModel.meshCount > 0) DrawModel(boardModel, (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
     if (crowdModel.meshCount > 0) DrawModel(crowdModel, (Vector3){ 0, 0, 0 }, 1.0f, (Color){ 205, 205, 205, 255 });   /* held back: the players are the picture */
     /* fluttering county corner flags & Hill-16 / stand terrace flags */
     {
