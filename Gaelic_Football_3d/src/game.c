@@ -2404,9 +2404,28 @@ static void apply_running_inertia(GameState *game, float delta_time)
         }
 }
 
+#define TEAM_SPREAD 3.0f     /* metres team-mates leave between each other */
+
+/* Team-mates running to the same part of the pitch fan out instead of bunching. */
+static void spread_target(const GameState *game, const GamePlayer *m, int team, float *tx, float *tz)
+{
+    float ax = 0.0f, az = 0.0f;
+    int i;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *o = &game->players[team][i];
+        float dx = m->x - o->x, dz = m->z - o->z, d = sqrtf(dx * dx + dz * dz);
+        if (o == m || o->off || d >= TEAM_SPREAD || d < 0.05f) continue;
+        ax += dx / d * (TEAM_SPREAD - d);
+        az += dz / d * (TEAM_SPREAD - d);
+    }
+    *tx += ax * 2.5f;
+    *tz += az * 2.5f;
+}
+
 static void ai_move_to(GameState *game, GamePlayer *m, int team, int player, float tx, float tz, float delta_time)
 {
     float dx, dz, d, step;
+    if (game->tactical_ai && !game->restart_pending) spread_target(game, m, team, &tx, &tz);
     if (player >= 1 && player <= 3) tx = team == 0 ? fminf(tx, 66.0f) : fmaxf(tx, 74.0f);
     if (player >= 12) tx = team == 0 ? fmaxf(tx, 74.0f) : fminf(tx, 66.0f);
     tx = clampf(tx, 1.0f, GAME_PITCH_LENGTH - 1.0f);
@@ -2770,6 +2789,11 @@ static void shape_kickout(GameState *game, float delta_time, const int *chasers)
     if (walking) game->ball_team = game->ball_player = -1;
 }
 
+#define SUPPORT_RUNS 4
+#define COVER_MEN 2
+static const float cover_depth[COVER_MEN] = { 6.5f, 7.5f };    /* metres goal-side of the ball */
+static const float cover_across[COVER_MEN] = { 0.0f, 8.0f };   /* and towards the open side */
+
 static void update_support_and_marking(GameState *game, float delta_time, const int *chasers)
 {
     int team, player, k;
@@ -2794,29 +2818,54 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
         const GamePlayer *c = &game->players[att][game->ball_player];
         float side = c->z < GAME_PITCH_WIDTH * 0.5f ? 1.0f : -1.0f;
         float dir = att == 0 ? 1.0f : -1.0f;
-        for (k = 0; k < 2; k++) {
+        /* Tactical AI: a man off the shoulder, one ahead, one wide and one behind to recycle it, so the
+         * carrier always has a pass on. Ahead and across are where he runs and the open side of the pitch. */
+        static const float run_ahead[SUPPORT_RUNS] = { 2.2f, 14.0f, 4.0f, -8.0f };
+        static const float run_across[SUPPORT_RUNS] = { -5.2f, 12.0f, 13.5f, 3.0f };
+        int runs = game->tactical_ai ? SUPPORT_RUNS : 2;
+        for (k = 0; k < runs; k++) {
             int best = -1; float bd = 34.0f * 34.0f;
-            float rx = k == 0 ? (c->x + dir * (game->tactical_ai ? 2.2f : 3.0f))
-                              : (c->x + dir * (game->tactical_ai ? 14.0f : 13.0f));
-            float rz = k == 0 ? (c->z - side * (game->tactical_ai ? 5.2f : 7.5f))
-                              : (c->z + side * (game->tactical_ai ? 12.0f : 11.0f));
+            float rx = c->x + dir * (game->tactical_ai ? run_ahead[k] : k == 0 ? 3.0f : 13.0f);
+            float rz = c->z + side * (game->tactical_ai ? run_across[k] : k == 0 ? -7.5f : 11.0f);
             for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                const GamePlayer *m = &game->players[att][player];
                 float d;
                 if (!ai_free(game, att, player, chasers)) continue;
                 if (game->tactical_ai && game->enforce_three_v_three &&
                     !game_can_cross_half(game, att, player, rx))
                     continue;
-                d = distance_squared(game->players[att][player].x, game->players[att][player].z, c->x, c->z);
+                d = k < 2 ? distance_squared(m->x, m->z, c->x, c->z) : distance_squared(m->x, m->z, rx, rz);
                 if (d < bd) { bd = d; best = player; }
             }
             if (best < 0) break;
             ai_handled[att][best] = 1;
-            if (k == 0) {
-                ai_move_to(game, &game->players[att][best], att, best, rx, rz, delta_time);
-                set_ai_intent(game, &game->players[att][best], GAME_AI_SUPPORT_CLOSE, "loop off shoulder for handpass");
-            } else {
-                ai_move_to(game, &game->players[att][best], att, best, rx, rz, delta_time);
-                set_ai_intent(game, &game->players[att][best], GAME_AI_SUPPORT_DEEP, "burst into arc / overlap pocket");
+            ai_move_to(game, &game->players[att][best], att, best, rx, rz, delta_time);
+            set_ai_intent(game, &game->players[att][best], k == 0 || k == 3 ? GAME_AI_SUPPORT_CLOSE : GAME_AI_SUPPORT_DEEP,
+                          k == 0 ? "loop off shoulder for handpass" : k == 1 ? "burst into arc / overlap pocket" :
+                          k == 2 ? "hold the width for the switch" : "sit behind the ball to recycle");
+        }
+        if (game->tactical_ai) {
+            /* Behind the man who presses: one covers the line to goal, one shuts the nearest pass inside. */
+            int def = 1 - att;
+            float gx = goal_x_of(att) - c->x, gz = GAME_PITCH_WIDTH * 0.5f - c->z;
+            float gl = sqrtf(gx * gx + gz * gz);
+            for (k = 0; k < COVER_MEN && gl > 12.0f; k++) {
+                int best = -1; float bd = 24.0f * 24.0f;
+                float cx = c->x + gx / gl * cover_depth[k] - gz / gl * side * dir * cover_across[k];
+                float cz = c->z + gz / gl * cover_depth[k] + gx / gl * side * dir * cover_across[k];
+                for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                    const GamePlayer *m = &game->players[def][player];
+                    float d;
+                    if (!ai_free(game, def, player, chasers)) continue;
+                    if (game->enforce_three_v_three && !game_can_cross_half(game, def, player, cx)) continue;
+                    d = distance_squared(m->x, m->z, cx, cz);
+                    if (d < bd) { bd = d; best = player; }
+                }
+                if (best < 0) break;
+                ai_handled[def][best] = 1;
+                ai_move_to(game, &game->players[def][best], def, best, cx, cz, delta_time);
+                set_ai_intent(game, &game->players[def][best], GAME_AI_MARK_GOALSIDE,
+                              k == 0 ? "cover behind the presser" : "shut the inside pass");
             }
         }
     }
@@ -3454,6 +3503,11 @@ static void update_formation(GameState *game, float delta_time, const int *chase
             tx = hx + (game->ball.x - GAME_PITCH_LENGTH * 0.5f) * 0.45f +
                  (possession == team ? 9.0f : -5.0f) * dir;
             tz = hz + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.3f;
+            if (game->tactical_ai && player > 0) {      /* slide over and close up towards the ball */
+                float pull = possession == team ? 0.14f : 0.24f;
+                tx += (game->ball.x - tx) * pull;
+                tz += (game->ball.z - tz) * pull;
+            }
             if (shape == GAME_TACTIC_ZONAL_12) {
                 if (possession != team && player >= 4 && player <= 11) {
                     /* 12-behind-the-ball screen: bands between 24m and 44m from own goal */
@@ -3678,6 +3732,9 @@ static float defender_ahead(const GameState *game, int team, const GamePlayer *c
     return best;
 }
 
+#define HANDPASS_EARLY_TIME 0.9f
+#define HANDPASS_EARLY_SCORE 9.0f   /* metres of space and progress, roughly */
+
 /* The CPU carrier's choice between running on, a hand-pass and a kick-pass (#1050).
  *
  * He runs while there is grass in front of him and his run is young. Closed down, or once he
@@ -3733,7 +3790,8 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     /* A really good ball over the top is worth an early kick; otherwise work it by hand. */
     if (can_kick && foot >= 0 && !pressed && t > 0.9f && foot_score > KICK_EARLY_SCORE &&
         frand01(game) < 0.02f) hand = -1;
-    else if (!pressed && !tired_of_it) return 0;
+    else if (!pressed && !tired_of_it &&      /* a free man in a better place, and somebody coming */
+             !(hand >= 0 && t > HANDPASS_EARLY_TIME && pressure < 6.0f && hand_score > HANDPASS_EARLY_SCORE)) return 0;
     if (hand >= 0) {
         float speed = HANDPASS_SPEED + hand_d * 0.45f;
         set_ai_intent(game, carrier, GAME_AI_HANDPASS, "handpass to open support");
