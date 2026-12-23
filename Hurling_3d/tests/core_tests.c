@@ -754,12 +754,12 @@ static void test_non_scoring_endline_awards_defender(void)
 
     game_update(&game, input, 0.05f);
 
-    /* wide: kick-out by the goalkeeper from the 20m line */
+    /* wide: puck-out by the goalkeeper */
     assert(game.event == GAME_EVENT_WIDE);
     assert(game.ball_team == 0);
     assert(game.ball_player == 0);
     assert(game.restart_pending);
-    assert(game.ball.x > GAME_KICKOUT_LINE - 0.5f && game.ball.x < GAME_KICKOUT_LINE + 0.5f);
+    assert(game.ball.x > 0.0f && game.ball.x <= 4.5f);     /* from inside the small rectangle */
 
     /* defender put it wide: 65m free to the attackers */
     game_init(&game);
@@ -1710,10 +1710,10 @@ static void test_hurling_smart_puckout_reads_open_wing(void)
     /* Pack both short pockets and left wing (low z) so only right wing (high z) is open */
     for (i = 1; i < GAME_TEAM_SIZE; i++) {
         if (i <= 4) {
-            game.players[1][i].x = GAME_KICKOUT_LINE + 22.0f;
+            game.players[1][i].x = GAME_KICKOUT_LINE + 10.0f;
             game.players[1][i].z = 14.0f;
         } else if (i <= 8) {
-            game.players[1][i].x = GAME_KICKOUT_LINE + 22.0f;
+            game.players[1][i].x = GAME_KICKOUT_LINE + 10.0f;
             game.players[1][i].z = GAME_PITCH_WIDTH - 14.0f;
         } else {
             game.players[1][i].x = GAME_KICKOUT_LINE + 38.0f;
@@ -1724,6 +1724,37 @@ static void test_hurling_smart_puckout_reads_open_wing(void)
         game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
     assert(game.kickout_plan == 3);
     assert(game.ball.velocity_z > 0.5f);
+}
+
+/* #1052: takers run to the ball and the rest move clear. Nobody jumps, and every restart is taken. */
+static void test_nobody_teleports_at_restarts(void)
+{
+    static GameState g, was;
+    int seed, t, k, jumps = 0, taken = 0;
+    float waited = 0.0f, longest = 0.0f;
+    for (seed = 0; seed < 8; seed++) {
+        game_init(&g);
+        game_set_teams(&g, 0, 1, 9);
+        g.rng = 1000u + (unsigned)seed;
+        g.tactical_ai = g.ai_support = 1;
+        game_start_half(&g, 1);
+        for (t = 0; t < 10800; t++) {
+            was = g;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (!g.restart_pending) { taken += was.restart_pending; waited = 0.0f; continue; }
+            waited = was.restart_pending ? waited + 1.0f / 60.0f : 0.0f;
+            longest = fmaxf(longest, waited);
+            for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+                const GamePlayer *a = &was.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+                const GamePlayer *b = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+                if (!a->off && !b->off && hypotf(b->x - a->x, b->z - a->z) > 1.0f) jumps++;
+            }
+        }
+    }
+    printf("restarts %d: jumps over 1 m %d, longest %.1f s\n", taken, jumps, longest);
+    assert(taken > 60);
+    assert(jumps <= taken / 20);
+    assert(longest < 12.0f);
 }
 
 /* Puck-outs once ran out over the sideline more than half the time and nothing noticed; and points struck
@@ -1744,8 +1775,19 @@ static void watch_release(GameState *g, int team, int player, int action, void *
 }
 static void test_puckouts_and_close_points_come_off(void)
 {
+    /* swing timings the game reads from its real clips; the built-in ones are quicker placeholders */
+    static const struct { int action; float contact, duration; } REAL[] = {
+        { GAME_ACT_KICK, 0.5667f, 1.2f }, { GAME_ACT_KICKOUT, 1.2f, 1.7f }, { GAME_ACT_HANDPASS, 0.2333f, 0.8f },
+        { GAME_ACT_PICKUP, 0.0f, 1.0f }, { GAME_ACT_CATCH, 0.0f, 1.1f } };
+    enum { REAL_COUNT = sizeof REAL / sizeof REAL[0] };
+    float old_contact[REAL_COUNT], old_duration[REAL_COUNT];
     static GameState g;
-    int seed, t;
+    int seed, t, k;
+    for (k = 0; k < REAL_COUNT; k++) {
+        old_contact[k] = game_action_contact(REAL[k].action);
+        old_duration[k] = game_action_duration(REAL[k].action);
+        game_set_action_timing(REAL[k].action, REAL[k].contact, REAL[k].duration);
+    }
     for (seed = 0; seed < 16; seed++) {
         int points = 0;
         game_init(&g);
@@ -1765,6 +1807,7 @@ static void test_puckouts_and_close_points_come_off(void)
             else if (!g.restart_pending && g.ball_team >= 0) { outcome_own += g.ball_team == outcome_team; outcome_team = -1; }
         }
     }
+    for (k = 0; k < REAL_COUNT; k++) game_set_action_timing(REAL[k].action, old_contact[k], old_duration[k]);
     printf("puck-outs %d: own side %d, out of play %d; points from 15-32 m %d of %d\n",
            outcome_puckouts, outcome_own, outcome_out, close_points, close_tries);
     assert(outcome_puckouts > 100);
@@ -2110,6 +2153,7 @@ int main(void)
     test_hurling_sweeper_and_press_formations();
     test_hurling_smart_puckout_reads_open_wing();
     test_puckouts_and_close_points_come_off();
+    test_nobody_teleports_at_restarts();
     test_hurling_assist_profiles();
     test_hurling_seeded_ai_match_pacing();
     test_hurling_legal_hook_and_block_down();
