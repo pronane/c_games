@@ -21,9 +21,11 @@ describe('post stack', () => {
     });
   }
 
-  it('keeps sunlit white paint below the bloom threshold', () => {
-    // White paint under the midday rig reaches about 1.0 in linear light.
-    expect(BLOOM.threshold).toBeGreaterThan(1.2);
+  it('lets floodlights bloom but not sunlit paint or roofs', () => {
+    // Linear light under the midday rig: paint about 1, dugout roofs about 2,
+    // floodlight panels 6 (emissiveStrength in stadium.glb).
+    expect(BLOOM.threshold).toBeGreaterThan(2.5);
+    expect(BLOOM.threshold).toBeLessThan(5);
   });
 
   it('has no post stack on the performance tier', () => {
