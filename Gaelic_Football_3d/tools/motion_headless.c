@@ -577,6 +577,64 @@ static int validate_kick_anchor_draw_guard(void)
     return 1;
 }
 
+/* #1046: the standing foot of a running kick stays on its spot from just before contact to just
+ * after, and the striking foot is left to the clip. Runs the shipped clips through the shipped
+ * plant at a match-like 4.2 m/s, with the bare clip as the control. No rendering. */
+static int validate_kick_plant(void)
+{
+    static const struct { int clip; float start, contact, end; } takes[2] = {
+        { C_MZ_LOW_KICK, 1.150f, 1.700f, 2.250f }, { C_MZ_SHOOT_POINT, 0.320f, 0.799f, 1.900f } };
+    const float speed = 4.2f, dt = 1.0f / 60.0f, contact = game_action_contact(GAME_ACT_KICK);
+    GameState original = game;
+    AnimState keep = as[9];
+    int k, ok = 1;
+    for (k = 0; k < 2; ++k) {
+        int side = kickStandingSide(takes[k].clip), frame;
+        int foot = side ? boneFootR : boneFootL, striker = side ? boneFootL : boneFootR;
+        float x = 0, z = 0, bareX = 0, slip = 0, bare = 0, striker_moved = 0;
+        AnimState *s = &as[9];
+        GamePlayer *p = &game.players[0][9];
+        if (clipIdx[takes[k].clip] < 0 || side < 0) return 0;
+        memset(s, 0, sizeof *s);
+        s->speed = speed;
+        s->bodyYaw = 0.0f;                          /* model +Z is the way he runs */
+        p->action = GAME_ACT_KICK;
+        p->vel_x = 0.0f;
+        p->vel_z = speed;
+        for (frame = 0; frame < 40; ++frame) {
+            float t = (float)frame * dt, u, clipT;
+            Transform before;
+            Vector3 at, was;
+            p->action_time = t;
+            s->lastX = 70.0f;
+            s->lastZ = 42.5f + speed * t;
+            u = t <= contact ? t / contact : 1.0f + (t - contact) / (game_action_duration(GAME_ACT_KICK) - contact);
+            clipT = u <= 1.0f ? takes[k].start + u * (takes[k].contact - takes[k].start)
+                              : takes[k].contact + (u - 1.0f) * (takes[k].end - takes[k].contact);
+            memcpy(s->pose, clipPose(takes[k].clip, clipT), sizeof(Transform) * (size_t)MODEL_BONECOUNT(model));
+            was = s->pose[foot].translation;
+            before = s->pose[striker];
+            plantKickingBase(s, takes[k].clip);
+            at = s->pose[foot].translation;
+            if (fabsf(s->pose[striker].translation.x - before.translation.x) +
+                fabsf(s->pose[striker].translation.z - before.translation.z) > striker_moved)
+                striker_moved = fabsf(s->pose[striker].translation.x - before.translation.x) +
+                                fabsf(s->pose[striker].translation.z - before.translation.z);
+            if (fabsf(t - contact) <= 0.09f) {
+                float wx = at.x, wz = at.z + speed * t, bz = was.z + speed * t;
+                if (z != 0) { slip += hypotf(wx - x, wz - z); bare += fabsf(bz - bareX); }
+                x = wx; z = wz; bareX = bz;
+            }
+        }
+        printf("kick_plant clip=%s standing=%s slip_cm=%.1f without_plant_cm=%.1f striker_moved_cm=%.1f (no rendering)\n",
+               CLIP_NAMES[takes[k].clip], side ? "right" : "left", slip * 100, bare * 100, striker_moved * 100);
+        if (slip > 0.12f || bare < 0.40f || striker_moved > 0.001f) ok = 0;
+    }
+    game = original;
+    as[9] = keep;
+    return ok;
+}
+
 /* Exercise the exact moving-review input schedule against the rules at all
  * supported rates. This does not validate rendering or a contested match. */
 static int validate_moving_kick_fixture(const char *mode, int fps)
@@ -2542,7 +2600,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Kick take policy wrong: default must be the Meshy take (GF_KICK_LEGACY_KICK=1 is comparison-only)\n");
         return 1;
     }
-    if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
+    if (!validate_carry_review_fixture() || !validate_kick_plant() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
         !validate_bounce_lean_and_contact() || !validate_fend_off_carry() || !validate_phase1_kick_solo_handpass()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
