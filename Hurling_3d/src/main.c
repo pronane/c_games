@@ -18,6 +18,7 @@
 #include "set_piece.h"
 #include "period_break.h"
 #include "motion_bridge.h"
+#include "../../shared/arena_motion/run_gait.h"
 #include "ai_bridge.h"
 #include "../../shared/sports_core/ai_acceptance.h"
 #include "motion_sidecar.h"
@@ -240,6 +241,9 @@ typedef struct {
     float turnBank;                /* smoothed torso/pelvis turn banking */
     float contactWeight;           /* smoothed shoulder/hook/block/stumble blend */
     float runPhase;
+    float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
+    float gaitWeight;              /* how much of the drawn legs is the gait */
+    float gaitDirX, gaitDirZ;      /* which way he travels, in his own frame */
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
@@ -737,9 +741,31 @@ static float locomotionRate(const AnimState *s, int clip)
     return Clamp(prefer * clipLen(clip), .30f, 1.70f);
 }
 
+static int gaitLegs = 1;          /* 0 draws the clip's own legs, for before/after measurements */
+/* Clip time that matches a point of the running cycle: find where the clip's left foot lands. */
+static float gaitClipTime(int clip, float phase)
+{
+    static float landing[C_COUNT];      /* 0 not looked at, else time + 1 */
+    float len = clipLen(clip);
+    if (landing[clip] == 0.0f && boneToeL >= 0) {
+        float low = 1e9f, t, before = 1e9f;
+        for (t = 0.0f; t < len; t += 1.0f / 60.0f) low = fminf(low, clipPose(clip, t)[boneToeL].translation.y);
+        landing[clip] = 1.0f;
+        before = clipPose(clip, len - 0.02f)[boneToeL].translation.y;
+        for (t = 0.0f; t < len; t += 1.0f / 60.0f) {
+            float y = clipPose(clip, t)[boneToeL].translation.y;
+            if (y < low + 0.025f && before >= low + 0.025f) { landing[clip] = 1.0f + t; break; }
+            before = y;
+        }
+    }
+    return fmodf(landing[clip] - 1.0f + phase * len, len);
+}
+
 static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
 {
-    if (s->blend < 1.0f && motionLocomotion(s->prevClip) && motionLocomotion(clip))
+    if (s->blend >= 1.0f || !motionLocomotion(s->prevClip) || !motionLocomotion(clip)) return;
+    if (gaitLegs && s->prevClip != C_IDLE && s->speed > 0.55f) s->prevT = gaitClipTime(s->prevClip, s->gait);
+    else
         s->prevT = am_loop_advance(s->prevT, dt, locomotionRate(s, s->prevClip), clipLen(s->prevClip));
 }
 
@@ -790,6 +816,14 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     if (celebT > 0 && team == celebTeam && idx == celebIdx && !carrying) {
         *clip = C_CELEBRATE; *t = fminf(2.6f - celebT, clipLen(C_CELEBRATE) - 0.02f);
+        return;
+    }
+    if (s->speed > 0.55f && gaitLegs) {
+        /* The captured run supplies the arms and trunk; runGait() draws the legs from the speed.
+         * Both follow the same cycle, so the arms swing against the legs. */
+        *clip = carrying ? C_RUN_BALL : s->speed < 4.6f ? C_JOG : C_RUN;
+        s->strideScale = 1.0f;
+        *t = s->runPhase = gaitClipTime(*clip, s->gait);
         return;
     }
     if (s->speed > 0.55f) {
@@ -1450,13 +1484,13 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
 }
 static void lengthenStride(AnimState *s)
 {
-    if (s->strideScale < 1.04f || s->speed < 0.7f || legBusy(s)) return;
+    if (s->gaitWeight > 0.0f || s->strideScale < 1.04f || s->speed < 0.7f || legBusy(s)) return;
     stretchLeg(s, boneThighL, boneCalfL, boneFootL, boneToeL, s->strideScale, 0);
     stretchLeg(s, boneThighR, boneCalfR, boneFootR, boneToeR, s->strideScale, 1);
 }
 static void plantFeet(AnimState *s, float dt)
 {
-    if (s->speed < 0.45f || legBusy(s) || boneThighL < 0) {
+    if (s->speed < 0.45f || s->gaitWeight > 0.0f || legBusy(s) || boneThighL < 0) {
         s->plantOn[0] = s->plantOn[1] = 0;
         s->plantWeight[0] = am_smooth(s->plantWeight[0], 0.0f, dt, 0.040f);
         s->plantWeight[1] = am_smooth(s->plantWeight[1], 0.0f, dt, 0.040f);
@@ -1469,7 +1503,7 @@ static void plantFeet(AnimState *s, float dt)
 static void weightOntoStance(AnimState *s)
 {
     float shift;
-    if (bonePelvis < 0 || boneFootL < 0 || s->speed < 0.5f || legBusy(s)) return;
+    if (bonePelvis < 0 || boneFootL < 0 || s->speed < 0.5f || s->gaitWeight > 0.0f || legBusy(s)) return;
     shift = s->pose[boneFootL].translation.y < s->pose[boneFootR].translation.y ? 0.028f : -0.028f;
     s->pose[bonePelvis].translation.x += shift;
 }
@@ -1710,7 +1744,8 @@ static void keepLegsRunning(AnimState *s, float dt)
     }
     legTurn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, legs);
     clip = s->speed < 4.0f ? C_JOG : C_RUN;
-    s->runPhase += dt * locomotionRate(s, clip);
+    if (gaitLegs) s->runPhase = gaitClipTime(clip, s->gait);
+    else s->runPhase += dt * locomotionRate(s, clip);
     anim = &anims[clipIdx[clip]];
     n = ANIM_FRAMES(*anim);
     if (n < 2) return;
@@ -1735,6 +1770,97 @@ static void keepLegsRunning(AnimState *s, float dt)
                 QuaternionMultiply(legTurn, QuaternionSlerp(A[b].rotation, B[b].rotation, a)), w);
         } else s->pose[b].translation = Vector3Add(s->pose[b].translation, lift);
     }
+}
+
+/* How much of the legs the running gait owns. A strike, a lift or a jump has its own legs;
+ * everything else is done on the run. */
+static float gaitShare(const AnimState *s, int clip)
+{
+    int idx = (int)(s - as);
+    const GamePlayer *p;
+    float w = am_smoothstep((s->speed - 0.8f) / 0.9f), way;
+    if (!gaitLegs) return 0.0f;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return motionLocomotion(clip) ? w : 0.0f;    /* officials */
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    switch (p->action) {
+    case GAME_ACT_NONE: return p->jump_time > 0.0f || !motionLocomotion(clip) ? 0.0f : w;
+    case GAME_ACT_SOLO: case GAME_ACT_HANDPASS: return w;
+    case GAME_ACT_CATCH:  return w * am_smoothstep((p->action_time - 0.02f) / 0.16f);
+    case GAME_ACT_PICKUP: return w * am_smoothstep((p->action_time - 0.40f) / 0.15f);
+    case GAME_ACT_KICK:     /* struck on the run; striking back over the shoulder he plants and turns */
+        way = fabsf(wrapAngle(yawOf(p->vel_x, p->vel_z) - s->bodyYaw));
+        return w * am_smoothstep((s->speed - 1.2f) / 1.6f) * am_smoothstep(p->action_time / 0.12f) *
+               (1.0f - am_smoothstep((way - 1.4f) / 0.6f));
+    default: return 0.0f;
+    }
+}
+
+/* #1045: draw the legs of a running player from his speed, so a foot that is down does not slide. */
+static void runGait(AnimState *s, int clip)
+{
+    const int thigh[2] = { boneThighL, boneThighR }, calf[2] = { boneCalfL, boneCalfR };
+    const int foot[2] = { boneFootL, boneFootR }, toe[2] = { boneToeL, boneToeR };
+    const float ankle = 0.085f;
+    int side, b, nb = MODEL_BONECOUNT(model);
+    const Transform *flat;
+    ArenaGaitParams g;
+    Vector3 shift, pelvis;
+    float w = gaitShare(s, clip), leg;
+    s->gaitWeight = w;
+    if (w <= 0.001f || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 ||
+        boneFootL < 0 || boneFootR < 0 || clipIdx[C_IDLE] < 0) { s->gaitWeight = 0.0f; return; }
+    flat = clipPose(C_IDLE, 0.0f);
+    leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
+          Vector3Distance(flat[boneCalfL].translation, flat[boneFootL].translation);
+    g = arena_gait_params(s->speed, leg);
+
+    /* hips over the root, at the height the gait asks for; the captured trunk rides on them */
+    pelvis = s->pose[bonePelvis].translation;
+    shift = (Vector3){ -pelvis.x * w,
+                       (ankle + arena_gait_hip(&g, s->gait) * leg -
+                        0.5f * (s->pose[boneThighL].translation.y + s->pose[boneThighR].translation.y)) * w,
+                       -pelvis.z * w };
+    for (b = 0; b < nb; b++) s->pose[b].translation = Vector3Add(s->pose[b].translation, shift);
+
+    for (side = 0; side < 2; side++) {
+        ArenaGaitFoot f = arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f));
+        Vector3 hip = s->pose[thigh[side]].translation, target, old = s->pose[foot[side]].translation;
+        Quaternion turn, footWant, toeWant;
+        float tuck = 0.25f + 0.35f * g.drive, reach = leg * 0.985f, distance;
+        /* measured from the hips' centre, not the turning hip joint, so a planted foot stays put */
+        target.x = (flat[thigh[side]].translation.x - flat[bonePelvis].translation.x) * (1.0f - tuck) + f.along * leg * s->gaitDirX;
+        target.y = ankle + f.up * leg;
+        target.z = f.along * leg * s->gaitDirZ;
+        target = Vector3Lerp(old, target, w);
+        distance = Vector3Distance(hip, target);
+        if (distance > reach) target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / distance));
+        solveArm(s->pose, thigh[side], calf[side], foot[side], -1, target,
+                 (Vector3){ 0.06f * (side ? -1.0f : 1.0f), 0.10f, 1.0f }, target);
+        turn = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, f.pitch * (s->gaitDirZ >= -0.2f ? 1.0f : 0.4f));
+        footWant = QuaternionNormalize(QuaternionMultiply(turn, flat[foot[side]].rotation));
+        s->pose[foot[side]].rotation = QuaternionSlerp(s->pose[foot[side]].rotation, footWant, w);
+        if (toe[side] >= 0 && toe[side] != foot[side]) {
+            Vector3 along = Vector3Subtract(flat[toe[side]].translation, flat[foot[side]].translation);
+            /* toes bend at push-off: the ball of the foot stays on the grass */
+            toeWant = f.down ? flat[toe[side]].rotation :
+                      QuaternionNormalize(QuaternionMultiply(turn, flat[toe[side]].rotation));
+            s->pose[toe[side]].translation = Vector3Lerp(Vector3Add(s->pose[toe[side]].translation, Vector3Subtract(target, old)),
+                                                         Vector3Add(target, Vector3RotateByQuaternion(along, turn)), w);
+            s->pose[toe[side]].rotation = QuaternionSlerp(s->pose[toe[side]].rotation, toeWant, w);
+        }
+    }
+}
+
+/* Advance the cycle once a frame, drawn or not. `vx, vz` is where he is going on the pitch. */
+static void advanceGait(AnimState *s, float vx, float vz, float dt)
+{
+    if (dt <= 0.0f) return;
+    if (s->speed > 0.3f) s->gait = arena_gait_wrap(s->gait + arena_gait_params(s->speed, 0.863f).cadence * dt);
+    if (vx * vx + vz * vz > 0.64f) {
+        float way = wrapAngle(yawOf(vx, vz) - s->bodyYaw), a = am_smooth(0.0f, 1.0f, dt, 0.06f);
+        s->gaitDirX += (sinf(way) - s->gaitDirX) * a;
+        s->gaitDirZ += (cosf(way) - s->gaitDirZ) * a;
+    } else if (s->gaitDirX == 0.0f && s->gaitDirZ == 0.0f) s->gaitDirZ = 1.0f;
 }
 
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
@@ -1845,6 +1971,8 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     memcpy(s->pose, scratchPose, sizeof(Transform) * (size_t)nb);
 #endif
     keepLegsRunning(s, dt);
+    runGait(s, clip);
+    if (s->gaitWeight > 0.5f) s->hipInertialY.active = 0;
     balanceTorso(s, clip);
     if (bonePelvis >= 0) {
         float targetY = s->pose[bonePelvis].translation.y;
@@ -2348,6 +2476,7 @@ static void drawOfficials(float dt)
         rs->bodyYaw += Clamp(err, -maxw, maxw);
         ryaw = rs->bodyYaw;
     }
+    advanceGait(rs, r->facing_x * rs->speed, r->facing_z * rs->speed, dt);
     if (showingCard && rs->speed < 1.0f) {
         clip = C_CATCH; t = 0.75f;                                   /* card held high */
     } else if (r->signal == GAME_SIGNAL_POINT || r->signal == GAME_SIGNAL_GOAL ||
@@ -2357,11 +2486,8 @@ static void drawOfficials(float dt)
         clip = C_HAND_PASS; t = 0.40f;                               /* arms out toward the free */
         ryaw = r->signal_dir > 0 ? PI / 2 : -PI / 2;
     } else if (rs->speed > 0.6f) {
-        float authored;
         clip = rs->speed < 4.6f ? C_JOG : C_RUN;
-        authored = clip == C_JOG ? 1.02f : 1.58f;
-        rs->runPhase += dt * Clamp(rs->speed / authored, 0.85f, 2.15f);
-        t = fmodf(rs->runPhase, clipLen(clip));
+        t = rs->runPhase = gaitClipTime(clip, rs->gait);
     }
     if (r->signal == GAME_SIGNAL_FREE || r->signal == GAME_SIGNAL_WIDE) {
         rs->bodyYaw = ryaw; rs->faceYaw = ryaw;
@@ -4549,8 +4675,10 @@ static void drawWorld(float dt)
             if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL))
                 s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
+            if (dt > 0.0f) advanceGait(s, dx / dt, dz / dt, dt);
             desiredClip(team, i, p, s, dt, &clip, &t);
-            if (clip != s->clip && motionLocomotion(clip) && motionLocomotion(s->clip)) {
+            if (clip != s->clip && motionLocomotion(clip) && motionLocomotion(s->clip) &&
+                !(gaitLegs && s->speed > 0.55f)) {     /* the gait already keeps runs in step */
                 float matched_time;
                 if (matchHurlingLocomotionEntry(s, clip, &matched_time)) {
                     t = matched_time;
