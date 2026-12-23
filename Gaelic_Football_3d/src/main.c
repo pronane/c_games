@@ -313,6 +313,8 @@ typedef struct {
     float plantWeight[2];
     float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
     float gaitWeight;              /* how much of the drawn legs is the gait */
+    int squared, unwinding;        /* GAA-1101: facing the ball while he moves another way */
+    float drawFace, headTurn;
     float gaitDirX, gaitDirZ;      /* which way he travels, in his own frame */
     int soloFoot;                  /* foot this solo comes off: 0 none, else bone + 1 */
     int kickPlantOn;               /* standing foot fixed for this kick (#1046) */
@@ -2442,6 +2444,10 @@ static void coordinateTurn(AnimState *s)
 {
     float lead;
     if (!s->yawInit) return;
+    if (fabsf(s->headTurn) > 0.02f) {       /* GAA-1101: eyes on the ball, whichever way he is going */
+        if (boneSpine >= 0) twistBone(&s->pose[boneSpine], s->headTurn * 0.15f);
+        if (boneHead >= 0) twistBone(&s->pose[boneHead], s->headTurn * 0.70f);
+    }
     lead = Clamp(wrapAngle(s->faceYaw - s->bodyYaw), -0.45f, 0.45f);
     if (fabsf(lead) < 0.04f) return;
     if (boneSpine1 >= 0) twistBone(&s->pose[boneSpine1], lead * 0.55f);
@@ -2510,6 +2516,47 @@ static float gaitShare(const AnimState *s, int clip)
     }
 }
 
+static float yawOf(float fx, float fz);
+
+/* GAA-1101: side-stepping or going backwards he takes shorter, quicker steps, sits lower and leans in. */
+static ArenaGaitParams gaitFor(const AnimState *s, float leg)
+{
+    ArenaGaitParams g = arena_gait_params(s->speed, leg);
+    float off = Clamp(1.0f - s->gaitDirZ, 0.0f, 1.0f), k = 1.0f - 0.40f * off, mean = 0.5f * (g.ahead + g.behind);
+    if (off < 0.02f || (s->gaitDirX == 0.0f && s->gaitDirZ == 0.0f)) return g;
+    g.ahead = Lerp(g.ahead, mean, off) * k;
+    g.behind = Lerp(g.behind, mean, off) * k;
+    g.cadence /= k;                 /* same ground covered, so a planted foot still does not slide */
+    g.hip -= 0.045f * off;
+    g.drive *= 1.0f - 0.7f * off;
+    g.lean += 0.10f * off;
+    return g;
+}
+
+/* Which way to draw him. At speed he faces where he runs; slower, and off the ball, he squares up to it
+ * and side-steps or backpedals. Drawing only: the simulation's facing is untouched. */
+static float watchfulFace(AnimState *s, const GamePlayer *p, int team, int i, float px, float pz, float face, float dt)
+{
+    float dx = game.ball.x - px, dz = game.ball.z - pz, d = sqrtf(dx * dx + dz * dz), fast, err, want;
+    int free = !p->off && p->action == GAME_ACT_NONE && p->jump_time <= 0.0f && p->stumble_time <= 0.0f && d > 1.2f &&
+               !(game.ball_team == team && game.ball_player == i) && !(p->shove_x != 0.0f || p->shove_z != 0.0f);
+    if (game.human_team[team] && i == (team ? game.team_selected[1] : game.selected_player)) free = 0;       /* he goes where the stick points him */
+    want = wrapAngle(yawOf(dx, dz) - s->bodyYaw);
+    want = p->off || p->action != GAME_ACT_NONE || (game.ball_team == team && game.ball_player == i) || fabsf(want) > 2.6f ?
+           0.0f : Clamp(want, -1.15f, 1.15f);       /* he does not look over his own shoulder */
+    s->headTurn += (want - s->headTurn) * (1.0f - expf(-7.0f * dt));
+    fast = i == 0 ? 4.6f : d < 16.0f ? 3.9f : 2.7f;
+    if (s->squared) s->squared = free && s->speed < fast + 0.9f;
+    else s->squared = free && s->speed < fast;
+    if (s->squared) s->unwinding = 1;
+    if (!s->unwinding) { s->drawFace = face; return face; }
+    want = s->squared ? yawOf(dx, dz) : face;
+    err = wrapAngle(want - s->drawFace);
+    s->drawFace = wrapAngle(s->drawFace + Clamp(err, -6.5f * dt, 6.5f * dt));
+    if (!s->squared && fabsf(err) < 0.10f) s->unwinding = 0;
+    return s->drawFace;
+}
+
 /* #1045: draw the legs, hips and trunk of a running player from his speed. */
 static void runGait(AnimState *s, int clip)
 {
@@ -2528,7 +2575,7 @@ static void runGait(AnimState *s, int clip)
     leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
           Vector3Distance(flat[boneCalfL].translation, flat[boneFootL].translation);
     ankle = 0.085f;
-    g = arena_gait_params(s->speed, leg);
+    g = gaitFor(s, leg);
 
     /* trunk: a run leans a little, more when he is speeding up, and never folds at the waist */
     pelvis = s->pose[bonePelvis].translation;
@@ -2563,7 +2610,7 @@ static void runGait(AnimState *s, int clip)
             pitch += (-0.35f - pitch) * soloU;
         }
         /* measured from the hips' centre, not the turning hip joint, so a planted foot stays put */
-        target.x = (flat[thigh[side]].translation.x - flat[bonePelvis].translation.x) * (1.0f - tuck) + f.along * leg * s->gaitDirX;
+        target.x = (flat[thigh[side]].translation.x - flat[bonePelvis].translation.x) * (1.0f - tuck + 1.1f * fabsf(s->gaitDirX)) + f.along * leg * s->gaitDirX;
         target.y = ankle + f.up * leg;
         target.z = f.along * leg * s->gaitDirZ;
         target = Vector3Lerp(old, target, w);
@@ -2623,7 +2670,7 @@ static void advanceGait(AnimState *s, const GamePlayer *p, float dt)
 {
     float rate, vx = s->localVx, vz = s->localVz, v = sqrtf(vx * vx + vz * vz);
     if (dt <= 0.0f) return;
-    rate = s->speed > 0.3f ? arena_gait_params(s->speed, 0.863f).cadence : 0.0f;
+    rate = s->speed > 0.3f ? gaitFor(s, 0.863f).cadence : 0.0f;
     if (p && p->action == GAME_ACT_SOLO) {
         float left = game_action_contact(GAME_ACT_SOLO) - p->action_time;
         if (left > 0.0f) {
@@ -5672,7 +5719,8 @@ static void drawWorld(float dt)
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (p->action == GAME_ACT_DIVE) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
-            if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
+            if (!s->yawInit) { s->bodyYaw = s->faceYaw = s->drawFace = face; s->yawInit = 1; }
+            face = watchfulFace(s, p, team, i, px, pz, face, dt);
             s->signedTurnRate = dt > 0 ? wrapAngle(face - s->faceYaw) / dt : 0;
             s->turnRate = fabsf(s->signedTurnRate);
             s->faceYaw = face;
