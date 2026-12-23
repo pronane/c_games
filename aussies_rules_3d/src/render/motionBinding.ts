@@ -7,10 +7,10 @@
  * the outgoing and incoming clips are weighted (1-blend, blend).
  */
 import * as THREE from 'three';
-import { ownedClip } from '../motion/ownedClips';
+import { CHEST_MARK_CLIP, MARK_CLIPS, ownedClip } from '../motion/ownedClips';
 import { RunningLegs, clipPhaseOffsets } from './runningLegs';
 import { wrapPhase } from '../motion/runGait';
-import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MotionDatabase,
   MotionEngine,
@@ -38,6 +38,8 @@ import {
 export interface MotionAssets {
   engine: MotionEngine;
   meta: Map<string, ClipMeta>;
+  /** Clips that come with the assets instead of the squad file. */
+  moves?: readonly THREE.AnimationClip[];
 }
 
 let cached: Promise<MotionAssets | null> | null = null;
@@ -68,12 +70,13 @@ export function loadMotionAssets(): Promise<MotionAssets | null> {
         } catch (err) {
           console.warn('[motion] sidecar rejected, keeping the clip manifest:', err);
         }
+        clips = clips.concat(await loadMoveLibrary());
         const database = MotionDatabase.parse(featuresJson);
         const engine = new MotionEngine();
         engine.loadClips(clips);
         engine.database = database;
         await attachLearnedMatcher(database);
-        return { engine, meta: new Map(clips.map((c) => [c.id, c])) };
+        return { engine, meta: new Map(clips.map((c) => [c.id, c])), moves: moveClips };
       } catch (err) {
         console.warn('[motion] baked motion assets unavailable, using legacy clips:', err);
         return null;
@@ -81,6 +84,27 @@ export function loadMotionAssets(): Promise<MotionAssets | null> {
     })();
   }
   return cached;
+}
+
+let moveClips: THREE.AnimationClip[] = [];
+
+/** The extra moves in afl_moves.glb with their timings. Without them the older clips are used. */
+async function loadMoveLibrary(): Promise<ClipMeta[]> {
+  try {
+    const [json, glb] = await Promise.all([
+      fetch('./assets/afl_moves.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+      new GLTFLoader().loadAsync('./assets/afl_moves.glb'),
+    ]);
+    const clips = parseClipManifest(json);
+    const names = new Set(glb.animations.map((a) => a.name));
+    if (clips.some((c) => !names.has(c.id))) throw new Error('afl_moves.json lists a clip the GLB lacks');
+    moveClips = glb.animations;
+    return clips;
+  } catch (err) {
+    moveClips = [];
+    console.warn('[motion] move library unavailable, keeping the older clips:', err);
+    return [];
+  }
 }
 
 /** #831 learned transition scorer: `?matchmode=database|learned|hybrid`
@@ -214,6 +238,7 @@ const ONE_SHOT_ANIMS: Record<string, string> = {
   kick: 'kick_run',
   handball: 'hand_pass',
   tackle: 'tackle_reach',
+  mark_chest: 'chest_mark',
   mark_jump: 'catch',
   mark_speccy: 'speccy',
   pickup: 'pickup',
@@ -269,7 +294,7 @@ export class MotionBinding {
         this.offsets = offsets;
       }
     }
-    for (const clip of gltf.animations) {
+    for (const clip of [...gltf.animations, ...(assets.moves ?? [])]) {
       const action = mixer.clipAction(clip);
       action.paused = true; // engine owns the clock
       action.clampWhenFinished = true;
@@ -290,9 +315,7 @@ export class MotionBinding {
       if (!curMeta) return false;
       if (anim === 'kick') return curMeta.category === 'Kick';
       if (anim === 'handball') return curMeta.category === 'Pass';
-      if (anim === 'mark_jump' || anim === 'mark_speccy') {
-        return curMeta.id === 'catch' || curMeta.id === 'mz_aussie_mark' || curMeta.id === 'mz_aussie_speccy';
-      }
+      if (anim === 'mark_chest' || anim === 'mark_jump' || anim === 'mark_speccy') return MARK_CLIPS.has(curMeta.id);
       if (anim === 'pickup') return curMeta.id === 'pickup' || curMeta.id === 'mz_aussie_pick_up';
       return false;
     })();
@@ -353,7 +376,7 @@ export class MotionBinding {
       } else if (intent === 'pass') {
         windupClip = ownedClip('hand_pass', this.actions);
       } else if (ballState === 'Aerial') {
-        const key = intent === 'dive' ? 'speccy' : 'catch';
+        const key = intent === 'dive' ? 'speccy' : intent === 'control' ? 'chest_mark' : 'catch';
         windupClip = ownedClip(key, this.actions);
         if (!this.actions.has(windupClip)) windupClip = ownedClip('catch', this.actions);
       } else if (ballState === 'Approaching') {
@@ -395,6 +418,7 @@ export class MotionBinding {
     if (height > 0.03) return 0;
     const meta = this.assets.meta.get(this.state.renderClipId);
     if (!meta) return 0;
+    if (meta.id === CHEST_MARK_CLIP) return 1;
     if (meta.id === 'kick_run' || meta.category === 'Kick' || meta.category === 'Approach') {
       const contact = effectiveContactFraction(meta);
       return contact > 0 && (this.state.renderPhase - contact) * meta.duration > 0.26 ? 1 : 0;
@@ -403,9 +427,19 @@ export class MotionBinding {
       || meta.category === 'Cut' ? 1 : 0;
   }
 
-  /** Draw the running legs over the clip. Call after `mixer.update(dt)`. */
-  drawLegs(): void {
+  /** Draw the running legs over the clip. Call after `mixer.update(dt)` and with the root in place. */
+  drawLegs(dt = 0): void {
     this.legs?.apply();
+    this.legs?.hold('l', this.kickPlanted(), dt);
+  }
+
+  /** A right-foot kick stands on the left foot from just before the strike until just after it. */
+  private kickPlanted(): boolean {
+    const meta = this.assets.meta.get(this.state.renderClipId);
+    if (!meta || meta.category !== 'Kick' || this.lastSpeed < 0.8) return false;
+    const contact = effectiveContactFraction(meta);
+    const since = (this.state.renderPhase - contact) * meta.duration;
+    return contact > 0 && since > -0.13 && since < 0.1;
   }
 
   /**

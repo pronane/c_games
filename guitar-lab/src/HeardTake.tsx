@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Play, Square, Download, Music2 } from "lucide-react";
-import * as alphaTab from "@coderline/alphatab";
 import { synthesize } from "./tabScore";
+import { exportGuitarPro } from "./guitarPro";
 import { useGuitarSound } from "./guitarTone";
 import GuitarSoundPicker from "./GuitarSoundPicker";
 import { api, type EngineNote } from "./engineApi";
@@ -144,14 +144,22 @@ export default function HeardTake({
   const gpUrl = useMemo(() => {
     if (!scored) return "";
     try {
-      const settings = new alphaTab.Settings();
-      const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(scored.musicxml), settings);
-      const data = new alphaTab.exporter.Gp7Exporter().export(score, settings);
+      const notes = scored.notes
+        .filter((n) => n.string && n.fret != null)
+        .map((n) => ({ time: n.time, duration: n.duration, midi: n.midi, string: n.string ?? null, fret: n.fret ?? null, bar: 1 }));
+      const duration = Math.max(1, ...notes.map((n) => n.time + n.duration));
+      const data = exportGuitarPro({
+        title: "My take",
+        bpm,
+        duration,
+        bars: (bars?.length ? bars : [{ number: 1, time: 0 }]).map((b, i) => ({ number: i + 1, time: b.time })),
+        tracks: [{ name: profile.name, notes, tuning: profile.openStrings.map((m) => m - profile.settings.capo), capo: profile.settings.capo }],
+      });
       return URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "application/octet-stream" }));
     } catch {
       return "";
     }
-  }, [scored]);
+  }, [scored, bpm, bars, profile]);
   useEffect(() => () => {
     if (gpUrl) URL.revokeObjectURL(gpUrl);
   }, [gpUrl]);
