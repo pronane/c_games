@@ -250,7 +250,7 @@ int ga_ai_update_shared(GameState *game, const int *chasers, float delta_time) {
                     float speed = d > 5.0f ? 8.2f : 5.8f;
                     /* fatigue: low stamina jogs */
                     if (p->stamina < 0.40f) speed *= 0.82f + 0.18f * (p->stamina / 0.40f);
-                    float step = fminf(speed * delta_time, d);
+                    float step = fminf(game_arrive_speed(game, speed, d) * delta_time, d);
                     p->facing_x = dx / d; p->facing_z = dz / d;
                     p->x += p->facing_x * step;
                     p->z += p->facing_z * step;
