@@ -71,6 +71,9 @@ int game_set_contest_params_from_text(GameState *game, const char *text)
 #define SPRINT_SPEED 9.0f      /* v3: inter-county sprint ~9 m/s */
 #define AI_SPEED 8.2f
 #define AI_JOG_SPEED 5.8f
+#define RUN_ACCEL 7.0f          /* m/s^2: standing to a sprint in a little over a second */
+#define RUN_BRAKE 10.0f         /* m/s^2: braking, and bending a run */
+#define RUN_ARRIVE_BRAKE 5.0f   /* m/s^2: easing into a position */
 #define CPU_CARRY_SPEED 7.6f
 #define HANDPASS_SPEED 9.0f     /* m/s off the fist, plus a little with distance */
 #define CUT_OFF_TIME 0.5f
@@ -2177,6 +2180,60 @@ static int ai_free(const GameState *game, int team, int player, const int *chase
     return 1;
 }
 
+/* Slow down into the spot he is running to, so he stops on it instead of running past (#1045). */
+float game_arrive_speed(const GameState *game, float speed, float distance)
+{
+    if (!game->tactical_ai) return speed;
+    return fminf(speed, 0.6f + sqrtf(2.0f * RUN_ARRIVE_BRAKE * fmaxf(distance - 0.6f, 0.0f)));
+}
+
+/* #1045: nobody goes from standing to a sprint, or turns about, between two frames. The planners say
+ * where a player would be if he could; this holds the change in his velocity to what legs can do.
+ * One pass after every planner, so two writers in a tick cannot add their steps. Left alone: humans,
+ * the ball carrier and run-through actions (they have their own), anyone placed or held by the rules. */
+static void apply_running_inertia(GameState *game, float delta_time)
+{
+    int team, player;
+    if (!game->tactical_ai || game->shootout_active) return;
+    for (team = 0; team < 2; ++team)
+        for (player = 0; player < GAME_TEAM_SIZE; ++player) {
+            GamePlayer *m = &game->players[team][player];
+            int capped = 0;
+            float want_x, want_z, want, dvx, dvz, dv, most, vx, vz, v;
+            if (m->off || player_busy(m) || human_controls(game, team, player)) continue;
+            if (game->ball_team == team && game->ball_player == player) continue;
+            if (game->pickup_team == team && game->pickup_player == player) continue;
+            want_x = (m->x - m->last_x) / delta_time;
+            want_z = (m->z - m->last_z) / delta_time;
+            want = sqrtf(want_x * want_x + want_z * want_z);
+            if (want > 2.5f * AI_SPEED) continue;       /* placed there, not running */
+            if (want > AI_SPEED + 0.01f) { want_x *= AI_SPEED / want; want_z *= AI_SPEED / want; want = AI_SPEED; capped = 1; }
+            /* Positions far from the origin round the velocity, and feeding that back would drift. */
+            vx = m->vel_x;
+            vz = m->vel_z;
+            if (fabsf(m->run_vx - vx) < 0.01f && fabsf(m->run_vz - vz) < 0.01f) { vx = m->run_vx; vz = m->run_vz; }
+            v = sqrtf(vx * vx + vz * vz);
+            m->run_vx = want_x;
+            m->run_vz = want_z;
+            if (v < 0.05f && want < 0.05f) continue;
+            dvx = want_x - vx;
+            dvz = want_z - vz;
+            dv = sqrtf(dvx * dvx + dvz * dvz);
+            most = (want > v ? RUN_ACCEL : RUN_BRAKE) / cpu_tune(game, team)->reaction * delta_time;   /* sharper sides are quicker off the mark */
+            if (dv <= most && !capped) continue;       /* a change he can make */
+            if (dv > most) { dvx *= most / dv; dvz *= most / dv; }
+            vx += dvx;
+            vz += dvz;
+            v = sqrtf(vx * vx + vz * vz);
+            m->run_vx = vx;
+            m->run_vz = vz;
+            m->x = clampf(m->last_x + vx * delta_time, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            m->z = clampf(m->last_z + vz * delta_time, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+            if (v > 1.2f) { m->facing_x = vx / v; m->facing_z = vz / v; }
+            m->movement = clampf(v / AI_SPEED, 0.0f, 1.0f);
+        }
+}
+
 static void ai_move_to(GameState *game, GamePlayer *m, int team, int player, float tx, float tz, float delta_time)
 {
     float dx, dz, d, step;
@@ -2189,7 +2246,7 @@ static void ai_move_to(GameState *game, GamePlayer *m, int team, int player, flo
     dx = tx - m->x; dz = tz - m->z;
     d = sqrtf(dx * dx + dz * dz);
     if (d < 0.8f) { m->movement *= 0.5f; return; }
-    step = fminf((d > 5.0f ? AI_SPEED : AI_JOG_SPEED) * delta_time, d);
+    step = fminf(game_arrive_speed(game, d > 5.0f ? AI_SPEED : AI_JOG_SPEED, d) * delta_time, d);
     m->facing_x = dx / d; m->facing_z = dz / d;
     m->x += m->facing_x * step;
     m->z += m->facing_z * step;
@@ -2323,7 +2380,7 @@ static enum KickoutInitializer kickout_own_restart_initialization(
         float rdx = rx - m->x, rdz = rz - m->z;
         float rd = sqrtf(rdx * rdx + rdz * rdz);
         if (rd > 0.8f) {
-            float rstep = fminf(AI_SPEED * delta_time, rd);
+            float rstep = fminf(game_arrive_speed(game, AI_SPEED, rd) * delta_time, rd);
             m->facing_x = rdx / rd;
             m->facing_z = rdz / rd;
             m->x += m->facing_x * rstep;
@@ -2905,6 +2962,9 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                                         game->ball_team >= 0 ? game->ball_team : -1,
                                         game->ball_team >= 0 ? game->ball_player : -1);
                 if (length <= 0.001f) continue;
+                if (game->tactical_ai && game->ball_team >= 0 && !game->human_team[game->ball_team])   /* arrive at his pace, not through him */
+                    cap = fminf(cap, player_speed_now(&game->players[game->ball_team][game->ball_player]) +
+                                     sqrtf(2.0f * RUN_BRAKE * fmaxf(length - 1.0f, 0.0f)) + 1.0f);
                 step = cap * delta_time;
                 if (game->ball_team >= 0 && step > length - 1.0f) step = length - 1.0f;
                 if (step < 0.0f) step = 0.0f;
@@ -2938,7 +2998,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
         }
         if (nearest_distance <= CPU_TACKLE_RANGE * CPU_TACKLE_RANGE) {
             *t_time += delta_time;
-            if (*t_time >= (game->tactical_ai ? TACTICAL_TACKLE_COMMIT : CPU_TACKLE_COMMIT_TIME) * cpu_tune(game, team)->tackle_commit &&
+            if (*t_time >= (game->tactical_ai ? TACTICAL_TACKLE_COMMIT : CPU_TACKLE_COMMIT_TIME) * cpu_tune(game, def)->tackle_commit &&
                 game->protect_time <= 0.0f && !game->restart_pending &&
                 !player_busy(carrier)) {
                 int tackler = 0;
@@ -3159,7 +3219,7 @@ static void enforce_three_v_three_cover(GameState *game, float delta_time)
             float tx = team == 0 ? 64.0f : 76.0f;
             float dx = tx - m->x, d = fabsf(dx);
             if (d > 0.2f) {
-                float step = fminf(AI_SPEED * delta_time, d);
+                float step = fminf(game_arrive_speed(game, AI_SPEED, d) * delta_time, d);
                 m->facing_x = dx > 0.0f ? 1.0f : -1.0f;
                 m->facing_z = 0.0f;
                 m->x = clampf(m->x + m->facing_x * step, 1.0f, GAME_PITCH_LENGTH - 1.0f);
@@ -3175,7 +3235,7 @@ static void enforce_three_v_three_cover(GameState *game, float delta_time)
             float tx = team == 0 ? 76.0f : 64.0f;
             float dx = tx - m->x, d = fabsf(dx);
             if (d > 0.2f) {
-                float step = fminf(AI_SPEED * delta_time, d);
+                float step = fminf(game_arrive_speed(game, AI_SPEED, d) * delta_time, d);
                 m->facing_x = dx > 0.0f ? 1.0f : -1.0f;
                 m->facing_z = 0.0f;
                 m->x = clampf(m->x + m->facing_x * step, 1.0f, GAME_PITCH_LENGTH - 1.0f);
@@ -3261,7 +3321,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                     float rdx = rx - m->x, rdz = rz - m->z;
                     float rd = sqrtf(rdx * rdx + rdz * rdz);
                     if (rd > 0.8f) {
-                        float rstep = fminf(AI_SPEED * delta_time, rd);
+                        float rstep = fminf(game_arrive_speed(game, AI_SPEED, rd) * delta_time, rd);
                         m->facing_x = rdx / rd;
                         m->facing_z = rdz / rd;
                         m->x += m->facing_x * rstep;
@@ -3291,7 +3351,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                                  player >= 4 && player <= 11 &&
                                  (team == 0 ? (m->x > game->ball.x + 2.0f && tx < m->x - 1.5f)
                                             : (m->x < game->ball.x - 2.0f && tx > m->x + 1.5f));
-                step = fminf(((d > 10.0f || recovering) ? AI_SPEED : AI_JOG_SPEED) * delta_time, d);
+                step = fminf(game_arrive_speed(game, d > 10.0f || recovering ? AI_SPEED : AI_JOG_SPEED, d) * delta_time, d);
             }
             m->facing_x = dx / d; m->facing_z = dz / d;
             m->x += m->facing_x * step;
@@ -3675,7 +3735,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         float length = sqrtf(dx * dx + dz * dz);
         if (length > 0.001f) {
             float now = player_speed_now(carrier);
-            float step = fminf(CPU_CARRY_SPEED, fmaxf(now, 1.5f) + CARRY_ACCEL * delta_time) *
+            float step = fminf(CPU_CARRY_SPEED, fmaxf(now, 1.5f) + CARRY_ACCEL / cpu_tune(game, team)->reaction * delta_time) *
                          (carrier->stumble_time > 0.0f ? 0.90f : 1.0f) * delta_time;
             if (step > length) step = length;
             float raw_x, raw_z;
@@ -3684,7 +3744,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             if (game->tactical_ai) steer_past_defenders(game, team, carrier, &dx, &dz);
             if (now > 2.0f) {
                 /* a running man bends his run; he does not turn on the spot */
-                float turn = CARRY_TURN * delta_time;
+                float turn = CARRY_TURN / cpu_tune(game, team)->reaction * delta_time;
                 dx = carrier->vel_x / now + dx * turn;
                 dz = carrier->vel_z / now + dz * turn;
                 length = sqrtf(dx * dx + dz * dz);
@@ -4972,6 +5032,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
             update_cpu_carrier_team(game, game->ball_team, delta_time);
     }
 
+    apply_running_inertia(game, delta_time);
     if (!game->restart_pending) resolve_player_collisions(game);
 
     any_pickup = home.pickup || (away_in && away.pickup);

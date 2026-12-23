@@ -113,8 +113,8 @@ class NativeExporterTests(unittest.TestCase):
         thresholds, thresholds_hash = cli.load_thresholds()
         runner = ROOT / "shared/gameplay_acceptance/c_telemetry_runner.c"
         # The tick on which the scripted runner is whistled for a fifth step. In Gaelic he rides a
-        # tackle on the way since #1050, which slows him, so the same whistle comes five ticks later.
-        whistle_tick = {"gaelic": 39}
+        # tackle on the way since #1050, which slows him, so the same whistle comes a few ticks later.
+        whistle_tick = {"gaelic": 38}
         for sport, (directory, macro, library) in SPORTS.items():
             whistle = whistle_tick.get(sport, 34)
             with self.subTest(sport=sport):
