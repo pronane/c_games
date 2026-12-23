@@ -22,7 +22,9 @@ for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture},
     // placed where the ball actually crosses catching height, not short of it.
     // The mark survives, which is the point of the fixture.
     const mark=a.events.find(e=>e.type==='mark');
-    expect(mark?.tick).toBe(seed===42?127:125);
+    // #1053: contesting players run at the ball for the whole flight, not only once
+    // it is close, so seed 42 marks two ticks sooner (127 -> 125).
+    expect(mark?.tick).toBe(125);
     expect(a.samples.filter(s=>s.tick<mark!.tick).every(s=>s.ball.holderId===null)).toBe(true);
   }
   if(fixture==='aerial-ground') {
@@ -33,7 +35,9 @@ for(const fixture of AERIAL_FIXTURES) it(`replays setup-only flight: ${fixture},
     const award=a.events.find(e=>e.type==='freeKick' && e.text==='outOnTheFull');
     expect(award?.tick).toBe(33);
     expect(a.events.some(e=>e.type==='playOn' && e.tick>award!.tick)).toBe(true);
-    expect(a.samples.some(s=>s.tick>33 && s.tick<205 && s.phase==='live')).toBe(true);
+    // #1053: the taker now stands over a free kick for 4.5 s (270 ticks) before a
+    // 17-tick wind-up; he used to play on almost at once (by tick 205).
+    expect(a.samples.some(s=>s.tick>33 && s.tick<33+270+17+10 && s.phase==='live')).toBe(true);
   }
   if(fixture==='boundary-throw-in') {
     const restart=a.events.find(e=>e.type==='throwIn');

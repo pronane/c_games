@@ -14,6 +14,7 @@ import {
 } from '../rules/types';
 import { attackGoalX, clampInside, defendGoalX, isOutOfBounds } from '../rules/field';
 import { stepLocomotion } from './locomotion';
+import { goalWindow, normalSample, kickSpread } from './shot';
 import { TeamPlan } from './teamPlan';
 import { TackleProbe } from './tackleProbe';
 import { RulesEngine } from '../rules/engine';
@@ -50,6 +51,12 @@ const CPU_TACKLE_RANGE = 1.95;
 const CPU_TACKLE_COMMIT_TIME = 0.3;
 const CPU_TACKLE_COOLDOWN = 0.9;
 const HUMAN_TACKLE_RADIUS = 2.15;
+/** A kick is still climbing off the boot for this far. */
+const OFF_THE_BOOT_METRES = 6;
+/** A fist reaches further than two hands; bodies are also held ~1.7 m apart. */
+const SPOIL_RADIUS = 2.4;
+/** Chance an evenly matched opponent in the contest spoils a mark. */
+const SPOIL_CHANCE = 0.7;
 // Keep bodies from stacking, but stay below the tackle range (1.55 m) so the
 // contest resolves — and resolve softly so a standing player isn't bulldozed.
 const SEPARATION_RADIUS = 0.85;
@@ -87,6 +94,8 @@ export class MatchSim {
   readonly diagnostics = { tackles: 0, misses: 0, frees: 0, ballUps: 0, whistles: 0, liveSeconds: 0,
     freesByReason: {} as Record<string, number>, lastTackles: [] as { tackler: number; carrier: number; phase: string; distance: number; outcome: string }[] };
   private runSinceBounce = 0;
+  private heldTime = 0;
+  private lastHolderId: number | null = null;
   private eventsOut: MatchEvent[] = [];
   /** Player who last disposed of the ball; can't regather it briefly (smother/protection). */
   private kickGraceId = -1;
@@ -304,12 +313,17 @@ export class MatchSim {
         ? s.players.find((p) => p.id === b.holderId) ?? null
         : null;
 
+    const holderId = carrier ? carrier.id : null;
+    this.heldTime = holderId !== null && holderId === this.lastHolderId ? this.heldTime + dt : 0;
+    this.lastHolderId = holderId;
+
     const ctx: AiContext = {
       state: s,
       difficulty: this.difficulty,
       possessingTeam: carrier ? carrier.team : null,
       carrierId: carrier ? carrier.id : null,
       liveTime: this.liveTime,
+      heldTime: this.heldTime,
       rng: this.rng,
       jobs: this.teamPlan.update(s, dt, this.difficulty),
       decisionObserver: this.decisionObserver,
@@ -542,8 +556,13 @@ export class MatchSim {
     // overhead in a catchable window (mark). A kicked ball flies out untouched.
     const ballSpeed = Math.hypot(b.vx, b.vz);
     const groundPickup = b.y < 1.25 && ballSpeed < 9;
-    const markCatch = b.y >= 1.8 && b.y < 2.65;
-    if (!groundPickup && !markCatch) return;
+    // Nor is a kick caught as it leaves the boot: that is a smother, not a mark.
+    // A spoiled ball has to come to ground before anyone can take it cleanly.
+    const markCatch = b.y >= 1.8 && b.y < 2.65 && !b.touched &&
+      !(b.lastDisposal === 'kick' && !b.bounced && b.kickDistance < OFF_THE_BOOT_METRES);
+    // A handball is meant for the hands: it is taken on the full at any pace.
+    const handballReceive = b.lastDisposal === 'handball' && !b.bounced && b.y < 2.2;
+    if (!groundPickup && !markCatch && !handballReceive) return;
     const candidates = s.players.filter(
       (p) =>
         !p.onBench &&
@@ -561,13 +580,36 @@ export class MatchSim {
     });
     const winner = candidates[0];
     const airborne = b.y > 0.85;
-    if (airborne) {
+    if (markCatch && b.lastDisposal === 'kick' && !b.bounced) {
+      let spoiler: PlayerState | null = null;
+      let reach = SPOIL_RADIUS;
+      for (const p of s.players) {
+        if (p.onBench || p.team === winner.team) continue;
+        // In reach of the ball, or body to body with the man under it.
+        const d = Math.min(Math.hypot(p.x - b.x, p.z - b.z), Math.hypot(p.x - winner.x, p.z - winner.z));
+        if (d < reach) { reach = d; spoiler = p; }
+      }
+      if (spoiler && this.rng() < SPOIL_CHANCE + 0.4 * (spoiler.stats.marking - winner.stats.marking)) {
+        this.spoil(spoiler, b);
+        return;
+      }
+    }
+    if (airborne && !handballReceive) {
       this.engine.onBallCaught(winner.id);
     } else {
       this.engine.onPossessionGained(winner.id);
     }
     this.runSinceBounce = 0;
-    void this.rng;
+  }
+
+  /** A defender gets a fist to a marking contest: the ball drops to the pack. */
+  private spoil(p: PlayerState, b: BallState): void {
+    this.engine.onBallTouched(p.id);
+    // Punched away from the goal he is defending, with most of the flight taken off it.
+    const dir = p.team === 0 ? 1 : -1;
+    b.vx = b.vx * 0.2 + dir * (1 + this.rng() * 3);
+    b.vz = b.vz * 0.2 + dir * (this.rng() - 0.5) * 5;
+    b.vy = -1;
   }
 
   private tryTackles(carrier: PlayerState, dt: number, human: HumanIntent): void {
@@ -897,13 +939,25 @@ export class MatchSim {
       this.runSinceBounce = 0;
       return;
     }
-    const setShot = s.phase === 'freeKick' && s.freeKick?.isSetShot;
-    const goalX = attackGoalX(p.team);
-    const dist = setShot ? Math.hypot(goalX - p.x, p.z) : 40;
-    const acc = p.stats.kicking * (this.difficulty === 'afl' ? 0.9 : this.difficulty === 'club' ? 0.8 : 0.68);
-    const power = setShot ? Math.min(1, 0.55 + dist / 95) : w.power;
+    const setShot = s.phase === 'freeKick';
     this.engine.onKick(p.id);
-    launchKick(b, p.x, 1.15, p.z, w.aimX, w.aimZ, power, acc, this.rng);
+    // Spray is judged where the ball leaves the boot, not where he chose to kick.
+    const pressured = s.players.some((q) => q.team !== p.team && !q.onBench && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
+    const spread = kickSpread(p, this.difficulty, { setShot, pressured });
+    let { aimX, aimZ, power } = w;
+    if (w.shot) {
+      const window = goalWindow(p.x, p.z, p.team);
+      aimX = window.dirX;
+      aimZ = window.dirZ;
+      power = Math.min(1, 0.55 + window.dist / 95);
+    } else {
+      power = Math.max(0, Math.min(1, power * (1 + normalSample(this.rng) * spread)));
+    }
+    let off = normalSample(this.rng) * spread;
+    // A kick aimed to -z is the reflection of the same kick aimed to +z.
+    if (aimZ < 0) off = -off;
+    const ang = Math.atan2(aimZ, aimX) + off;
+    launchKick(b, p.x, 1.15, p.z, Math.cos(ang), Math.sin(ang), power, 1, this.rng);
     this.runSinceBounce = 0;
   }
 
@@ -932,6 +986,7 @@ export class MatchSim {
         aimX: intent.aimX,
         aimZ: intent.aimZ,
         power: intent.power,
+        shot: intent.shot,
       };
     }
     void ctx;
