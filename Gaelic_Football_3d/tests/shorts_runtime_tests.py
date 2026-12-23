@@ -34,7 +34,9 @@ for fps in (30, 60):
     summary = report['scenario_summary']
     assert report['samples'] == fps*5
     assert summary['turn_frames'] >= fps - 1 and summary['crossfade_frames'] > 0
-    for clip in ('jog', 'sidestep', 'run', 'idle'): assert summary['clip_frame_counts'].get(clip, 0) > 0
+    for clip in ('jog', 'run', 'idle'): assert summary['clip_frame_counts'].get(clip, 0) > 0
+    # #1045: a man who turns while running keeps running; he no longer drops into a sidestep.
+    assert summary['clip_frame_counts'].get('sidestep', 0) == 0
     for mesh in report['frame_steps']:
         for side in mesh['sides'].values():
             assert all(name in side and side[name]['samples'] > 0 for name in ('turn', 'crossfade', 'steady'))

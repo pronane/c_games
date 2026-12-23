@@ -61,6 +61,7 @@ static int load_model_animation(const char *path)
     boneToeL = findBone("ball_l"); boneToeR = findBone("ball_r");
     boneHandL = findBone("hand_l"); boneHandR = findBone("hand_r"); boneHead = findBone("head");
     bonePelvis = findBone("pelvis");
+    boneSpine = findBone("spine_03"); boneSpine1 = findBone("spine_01"); boneNeck = findBone("neck_01");
     if (boneFootL < 0 || boneFootR < 0 || boneHandL < 0 || boneHandR < 0 || boneHead < 0 || bonePelvis < 0) return 0;
     haveModel = 1;
     return 1;
@@ -68,18 +69,14 @@ static int load_model_animation(const char *path)
 
 /* Check the actual frontend mappings, including missing-clip fallback. This is
  * structural validation, not evidence that the motion or contact looks right. */
-/* #646: the shipped kick is the Meshy low driven take; GF_KICK_LEGACY_KICK=1 keeps the running
- * clip for comparison captures. */
+/* #1046: the shipped kick is the captured running kick; GF_KICK_MESHY_KICK=1 plays the Meshy take
+ * for comparison captures. */
 static int validate_kick_take_policy(void)
 {
-    const char *legacy = getenv("GF_KICK_LEGACY_KICK");
+    const int meshy = kickMeshyTake();
     const int clip = ACTION_CLIPS[GAME_ACT_KICK].clip;
-    if (legacy && *legacy) {
-        printf("kick_take policy=legacy clip=%s\n", CLIP_NAMES[clip]);
-        return clip == C_KICK_RUN;
-    }
-    printf("kick_take policy=meshy clip=%s\n", CLIP_NAMES[clip]);
-    return clip >= C_MZ_0;
+    printf("kick_take policy=%s clip=%s\n", meshy ? "meshy" : "running", CLIP_NAMES[clip]);
+    return meshy ? clip >= C_MZ_0 : clip == C_KICK_RUN;
 }
 
 static int validate_meshy_mappings(void)
@@ -577,6 +574,66 @@ static int validate_kick_anchor_draw_guard(void)
     return 1;
 }
 
+/* #1046: the standing foot of a running kick stays on its spot from just before contact to just
+ * after, and the striking foot is left to the clip. Runs the shipped clips through the shipped
+ * plant at a match-like 4.2 m/s, with the bare clip as the control. No rendering. */
+static int validate_kick_plant(void)
+{
+    const struct { int clip; float start, contact, end; } takes[3] = {
+        { C_KICK_RUN, 0.10f, actionContactClip[GAME_ACT_KICK], 1.15f },
+        { C_MZ_LOW_KICK, 1.150f, 1.700f, 2.250f }, { C_MZ_SHOOT_POINT, 0.320f, 0.799f, 1.900f } };
+    const float speed = 4.2f, dt = 1.0f / 60.0f, contact = game_action_contact(GAME_ACT_KICK);
+    GameState original = game;
+    AnimState keep = as[9];
+    int k, ok = 1;
+    for (k = 0; k < 3; ++k) {
+        int side = kickStandingSide(takes[k].clip), frame;
+        int foot = side ? boneFootR : boneFootL, striker = side ? boneFootL : boneFootR;
+        float x = 0, z = 0, bareX = 0, slip = 0, bare = 0, striker_moved = 0;
+        AnimState *s = &as[9];
+        GamePlayer *p = &game.players[0][9];
+        if (clipIdx[takes[k].clip] < 0 || side < 0) return 0;
+        memset(s, 0, sizeof *s);
+        s->speed = speed;
+        s->bodyYaw = 0.0f;                          /* model +Z is the way he runs */
+        p->action = GAME_ACT_KICK;
+        p->vel_x = 0.0f;
+        p->vel_z = speed;
+        for (frame = 0; frame < 40; ++frame) {
+            float t = (float)frame * dt, u, clipT;
+            Transform before;
+            Vector3 at, was;
+            p->action_time = t;
+            s->lastX = 70.0f;
+            s->lastZ = 42.5f + speed * t;
+            u = t <= contact ? t / contact : 1.0f + (t - contact) / (game_action_duration(GAME_ACT_KICK) - contact);
+            clipT = u <= 1.0f ? takes[k].start + u * (takes[k].contact - takes[k].start)
+                              : takes[k].contact + (u - 1.0f) * (takes[k].end - takes[k].contact);
+            memcpy(s->pose, clipPose(takes[k].clip, clipT), sizeof(Transform) * (size_t)MODEL_BONECOUNT(model));
+            was = s->pose[foot].translation;
+            before = s->pose[striker];
+            plantKickingBase(s, takes[k].clip);
+            at = s->pose[foot].translation;
+            if (fabsf(s->pose[striker].translation.x - before.translation.x) +
+                fabsf(s->pose[striker].translation.z - before.translation.z) > striker_moved)
+                striker_moved = fabsf(s->pose[striker].translation.x - before.translation.x) +
+                                fabsf(s->pose[striker].translation.z - before.translation.z);
+            if (fabsf(t - contact) <= 0.09f) {
+                float wx = at.x, wz = at.z + speed * t, bz = was.z + speed * t;
+                if (z != 0) { slip += hypotf(wx - x, wz - z); bare += fabsf(bz - bareX); }
+                x = wx; z = wz; bareX = bz;
+            }
+        }
+        printf("kick_plant clip=%s standing=%s slip_cm=%.1f without_plant_cm=%.1f striker_moved_cm=%.1f (no rendering)\n",
+               CLIP_NAMES[takes[k].clip], side ? "right" : "left", slip * 100, bare * 100, striker_moved * 100);
+        /* bare is only the control: the running clip nearly holds its foot already, the Meshy takes do not */
+        if (slip > 0.12f || bare < (k == 0 ? 0.20f : 0.40f) || striker_moved > 0.001f) ok = 0;
+    }
+    game = original;
+    as[9] = keep;
+    return ok;
+}
+
 /* Exercise the exact moving-review input schedule against the rules at all
  * supported rates. This does not validate rendering or a contested match. */
 static int validate_moving_kick_fixture(const char *mode, int fps)
@@ -953,22 +1010,50 @@ static int validate_extra_hand_relax(int mode)
     jogHandRelax=0; return 1;
 }
 
-static int validate_jog_stride_ramp(void)
+/* #1045: the legs of a running player come from his speed. On the real model, at each speed, a foot
+ * that carries weight must stay where it landed, knees must not lock or split, and nothing may jump. */
+static int validate_run_gait(float dt)
 {
-    const float speeds[] = {2.0f, 2.2f, 2.2001f, 2.7f, 3.2f, 3.5f};
-    float scale[6]; int clip; float t; AnimState slot = {0};
-    GamePlayer p = {0};
-    game_init(&game); game.ball_team = -1; game.ball_player = -1;
+    const float speeds[] = {1.8f, 3.0f, 4.5f, 6.0f, 7.4f, 8.2f};
     for (int i = 0; i < 6; ++i) {
-        slot.speed = speeds[i]; desiredClip(0, 9, &p, &slot, 1.f/60, &clip, &t);
-        if (clip != C_JOG || !isfinite(slot.strideScale)) return 0;
-        scale[i] = slot.strideScale;
+        AnimState *s = &as[9]; GamePlayer *p;
+        float prev[2][2] = {{0}}, slip = 0, spread = 0, jump = 0, prevLocal[2][2] = {{0}}, legLen, low = 9;
+        double slid = 0, held = 0; int have[2] = {0}, had = 0;
+        game_init(&game); game.ball_team = game.ball_player = -1;
+        p = &game.players[0][9]; p->action = GAME_ACT_NONE; p->jump_time = 0;
+        memset(s, 0, sizeof *s); s->speed = s->localVz = speeds[i]; s->blend = 1; s->gaitDirZ = 1;
+        s->clip = s->prevClip = speeds[i] < 4 ? C_JOG : C_RUN;
+        for (int step = 0; step < (int)(3.0f / dt); ++step) {
+            int clip; float t;
+            advanceGait(s, p, dt);
+            desiredClip(0, 9, p, s, dt, &clip, &t);
+            if (clip != C_JOG && clip != C_RUN) return 0;
+            sampleClip(clip, t, s->pose);
+            runGait(s, clip);
+            s->lastZ += speeds[i] * dt;
+            ArenaGaitParams g = arena_gait_params(speeds[i], .863f);
+            legLen = Vector3Distance(s->pose[boneThighL].translation, s->pose[boneCalfL].translation) +
+                     Vector3Distance(s->pose[boneCalfL].translation, s->pose[boneFootL].translation);
+            for (int side = 0; side < 2; ++side) {
+                Vector3 f = s->pose[side ? boneFootR : boneFootL].translation;
+                ArenaGaitFoot foot = arena_gait_foot(&g, s->gait + (side ? .5f : 0));
+                if (!finite3(f)) return 0;
+                if (foot.down && have[side]) {
+                    float d = hypotf(f.x - prev[side][0], f.z + s->lastZ - prev[side][1]);
+                    slid += d; held += dt; slip = fmaxf(slip, d / dt);
+                }
+                if (had) jump = fmaxf(jump, hypotf(f.y - prevLocal[side][0], f.z - prevLocal[side][1]) / dt);
+                prev[side][0] = f.x; prev[side][1] = f.z + s->lastZ; have[side] = foot.down;
+                prevLocal[side][0] = f.y; prevLocal[side][1] = f.z; low = fminf(low, f.y);
+            }
+            had = 1;
+            spread = fmaxf(spread, fabsf(s->pose[boneFootL].translation.z - s->pose[boneFootR].translation.z) / legLen);
+        }
+        printf("run_gait dt=%.4f speed=%.1f slip_mean_mps=%.3f slip_max_mps=%.3f spread_legs=%.2f foot_max_mps=%.1f low_ankle_m=%.3f\n",
+               dt, speeds[i], held > 0 ? slid / held : 0, slip, spread, jump, low);
+        if (held <= 0 || slid / held > .10 || slip > .6f || spread > 1.35f || jump > 3.2f * speeds[i] + 2 || low < .05f || low > .12f) return 0;
     }
-    printf("jog_stride_ramp %.4f %.4f %.4f %.4f %.4f %.4f\n",
-           scale[0], scale[1], scale[2], scale[3], scale[4], scale[5]);
-    return scale[0] == 1.0f && scale[1] == 1.0f && fabsf(scale[2]-scale[1]) < .0001f &&
-           scale[3] > scale[2] && scale[4] > scale[3] && scale[5] >= scale[4] &&
-           scale[5] <= strideLimit(speeds[5]) + .0001f;
+    return 1;
 }
 
 /* Drive the actual presentation gait at constant world velocity. The ankle
@@ -2534,15 +2619,15 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_jog_stride_ramp() || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60) || !validate_run_gait(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
     if (!validate_kick_take_policy()) {
-        fprintf(stderr, "Kick take policy wrong: default must be the Meshy take (GF_KICK_LEGACY_KICK=1 is comparison-only)\n");
+        fprintf(stderr, "Kick take policy wrong: default must be the running kick (GF_KICK_MESHY_KICK=1 is comparison-only)\n");
         return 1;
     }
-    if (!validate_carry_review_fixture() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
+    if (!validate_carry_review_fixture() || !validate_kick_plant() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
         !validate_bounce_lean_and_contact() || !validate_fend_off_carry() || !validate_phase1_kick_solo_handpass()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");

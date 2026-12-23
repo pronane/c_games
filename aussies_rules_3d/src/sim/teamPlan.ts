@@ -1,5 +1,5 @@
 import { predictDrop } from './ball';
-import { attackGoalX, clampInside, defendGoalX } from '../rules/field';
+import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals } from '../rules/field';
 import type { MatchState } from '../rules/types';
 
 export type Difficulty = 'rookie' | 'club' | 'afl';
@@ -160,7 +160,9 @@ export class TeamPlan {
       }
 
       // Restarts retain role homes, not inherited contest/receiving pressure.
-      if (state.phase !== 'live') {
+      // A set kick is not one of them: the taker's side leads, the other mans up.
+      const setKick = state.phase === 'freeKick' && carrier !== null;
+      if (state.phase !== 'live' && !setKick) {
         if (state.phase === 'ballUp' || state.phase === 'throwIn') {
           const length = Math.hypot(anchor.x, anchor.z) || 1;
           const ix = length > 1 ? -anchor.x / length : 1;
@@ -188,9 +190,22 @@ export class TeamPlan {
       const assigned = new Set<number>();
 
       // --- 2a. Contest assignment (capped pack: <= 2 chasers per team) ---
-      if (!attack) {
-        const contestQuota = !carrier ? 2 : difficulty === 'rookie' ? 1 : 2;
+      if (setKick && !attack && players.length > 0) {
+        // One man stands the mark, 5 m goal-side; nobody else crowds the kicker.
+        const onMark = players[0];
+        const spot = clampInside(inFrontOfGoals(anchor.x - dir * 5, 1), anchor.z, 3);
+        assigned.add(onMark.id);
+        this.jobs.set(onMark.id, {
+          kind: 'stage',
+          x: spot.x,
+          z: spot.z,
+          utility: { space: 0, pressure: 0.9, role: 0.9, fatigue: round2(onMark.stamina), total: 0.85 },
+        });
+      } else if (!attack) {
         const ballDistFromOwnGoal = Math.abs(anchor.x - defendGoal);
+        // A third man comes across to a ball dropping inside his own 50.
+        const helpInFifty = !carrier && difficulty !== 'rookie' && ballDistFromOwnGoal < 45;
+        const contestQuota = helpInFifty ? 3 : !carrier ? 2 : difficulty === 'rookie' ? 1 : 2;
         const scoredContest = players
           .map((p) => {
             const dBall = Math.hypot(p.x - anchor.x, p.z - anchor.z);
@@ -226,12 +241,12 @@ export class TeamPlan {
       if (!carrier || attack) {
         const side = anchor.z > 0 ? -1 : 1;
         const shortSpot = clampInside(
-          anchor.x + dir * (attack ? 11 : 6),
+          inFrontOfGoals(anchor.x + dir * (attack ? 11 : 6)),
           anchor.z + side * (attack ? 13 : 10),
           8
         );
         const outletSpot = clampInside(
-          anchor.x + dir * (attack ? 22 : 16),
+          inFrontOfGoals(anchor.x + dir * (attack ? 22 : 16)),
           anchor.z - side * (attack ? 24 : 18),
           8
         );
@@ -327,13 +342,18 @@ export class TeamPlan {
       }
 
       // --- 2c. Defensive structure: goal-side 1-on-1 marking + corridor cover ---
-      if (carrier && !attack) {
+      // Stay on the man while the kick is in the air, or every forward leads unmarked.
+      const kickInFlight = !carrier && b.mode === 'loose' && b.lastDisposal === 'kick' && !b.bounced;
+      const defending = carrier
+        ? !attack
+        : kickInFlight && this.lastPossessingTeam !== null && this.lastPossessingTeam !== team;
+      if (defending) {
         const markRange = difficulty === 'afl' ? 68 : difficulty === 'club' ? 58 : 45;
         const markCushion = difficulty === 'afl' ? 1.7 : difficulty === 'club' ? 2.1 : 3.0;
         const available = activePlayers.filter(
           (p) =>
             p.team !== team &&
-            p.id !== carrier.id &&
+            p.id !== carrier?.id &&
             Math.abs(p.x - defendGoal) < markRange
         );
         const taken = new Set<number>();

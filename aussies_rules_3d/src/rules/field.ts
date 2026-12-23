@@ -1,14 +1,31 @@
 /** Field geometry for the MCG-scale oval. Pure functions, metres. */
 import { FIELD } from './types';
 
-/** Signed "oval radius" at an angle: distance from centre to boundary. */
+/**
+ * Distance from the centre to the boundary in the direction `angle` (a true
+ * polar angle, as `atan2(z, x)` gives). Not the superellipse parameter: the two
+ * only agree on the axes, see `boundaryCurvePoint`.
+ */
 export function boundaryRadiusAt(angle: number): number {
   const { boundaryA: a, boundaryB: b, shapeN: n } = FIELD;
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  const x = Math.sign(c) * Math.pow(Math.abs(c), 2 / n) * a;
-  const y = Math.sign(s) * Math.pow(Math.abs(s), 2 / n) * b;
-  return Math.hypot(x, y);
+  return Math.pow(
+    Math.pow(Math.abs(Math.cos(angle)) / a, n) + Math.pow(Math.abs(Math.sin(angle)) / b, n),
+    -1 / n
+  );
+}
+
+/**
+ * Point on the boundary line at superellipse parameter `t` (0..2π) - what the
+ * pitch line and the minimaps draw. `t` is not the polar angle of the point.
+ */
+export function boundaryCurvePoint(t: number): { x: number; z: number } {
+  const { boundaryA: a, boundaryB: b, shapeN: n } = FIELD;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return {
+    x: Math.sign(c) * Math.pow(Math.abs(c), 2 / n) * a,
+    z: Math.sign(s) * Math.pow(Math.abs(s), 2 / n) * b,
+  };
 }
 
 /** True when the whole ball is outside the boundary (given as ball radius). */
@@ -34,6 +51,15 @@ export function attackGoalX(team: 0 | 1): number {
 
 export function defendGoalX(team: 0 | 1): number {
   return -attackGoalX(team);
+}
+
+/**
+ * Keep a target spot in front of both goal lines. The oval runs on 16 m behind
+ * them, so an unclamped team shape parks its deepest players behind the goals.
+ */
+export function inFrontOfGoals(x: number, margin = 4): number {
+  const limit = FIELD.goalLineX - margin;
+  return Math.max(-limit, Math.min(limit, x));
 }
 
 /** Inside the 50 m arc of the goal a team attacks (or defends). */

@@ -379,11 +379,12 @@ static const char *LIT_FS =
 "    vec4 lp = lightVP*vec4(fragPosition,1.0); vec3 sc = lp.xyz/lp.w*0.5 + 0.5;\n"
 "    if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0) {\n"
 "      float bias = 0.0006 + 0.0012*(1.0 - max(rawNdl, 0.0)); float s = 0.0;\n"
-"      if (useShadow == 2) {\n"
-"        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)\n"
-"          s += (sc.z - bias > texture(shadowMap, sc.xy + vec2(x,y)*shadowTexel).r) ? 1.0 : 0.0;\n"
-"        sh = 1.0 - s/9.0;\n"
-"      } else sh = (sc.z - bias > texture(shadowMap, sc.xy).r) ? 0.0 : 1.0;\n"
+     /* 4x4 texels weighted by position: a soft edge about half a metre wide, no stair steps */
+"      vec2 st = sc.xy/shadowTexel - 0.5; vec2 fr = fract(st); vec2 b0 = (floor(st) + 0.5)*shadowTexel;\n"
+"      vec4 wx = vec4(1.0 - fr.x, 1.0, 1.0, fr.x), wy = vec4(1.0 - fr.y, 1.0, 1.0, fr.y);\n"
+"      for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++)\n"
+"        s += (sc.z - bias > texture(shadowMap, b0 + vec2(x - 1, y - 1)*shadowTexel).r) ? wx[x]*wy[y] : 0.0;\n"
+"      sh = 1.0 - s/9.0;\n"
 "    }\n"
 "  }\n"
 "  if (usePlayerShadow >= 1 && fragPosition.y < 4.5) {\n"
@@ -618,7 +619,7 @@ static const char *POST_FS =
 "    mapped = clamp(mix(vec3(lm), mapped, sat), 0.0, 1.0);\n"
 "    vec2 vc = uv*2.0 - 1.0;\n"
 "    mapped *= (1.0 - (0.05 + 0.09*uReplayDof)*dot(vc, vc));\n"
-"    c = pow(max(mapped, vec3(0.0)), vec3(1.0/2.2));\n"
+"    c = mapped;   /* the AgX curve is already display-encoded; encoding it again bleached the picture */\n"
 "  }\n"
 "  finalColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
 "}\n";
@@ -1123,7 +1124,7 @@ static Texture2D makePitchTexture(void)
                 float d2 = ex * ex * 0.5f + ez * ez * 0.15f;
                 if (ex > -1 && d2 < 30.0f) wear = 0.86f + 0.14f * d2 / 30.0f;
             }
-            float r = 58 * k * n, g = 128 * k * n * wear, b = 46 * k * n;
+            float r = 84 * k * n, g = 122 * k * n * wear, b = 52 * k * n;
             if (wear < 1.0f) { r += (1 - wear) * 120; b += (1 - wear) * 60; }
             px[y * PITCH_TEX_W + x] = (Color){ (unsigned char)Clamp(r, 0, 255), (unsigned char)Clamp(g, 0, 255), (unsigned char)Clamp(b, 0, 255), 255 };
         }
@@ -1819,7 +1820,7 @@ static void stadiumInit(void)
 
     double t0 = GetTime();
     pitchTex = makePitchTexture();
-    apronTex = makeNoiseGrass(256, 256, (Color){ 52, 110, 44, 255 }, 0.92f);
+    apronTex = makeNoiseGrass(256, 256, (Color){ 74, 106, 47, 255 }, 0.92f);
     skyTex = makeSkyTexture();
     if (FileExists("assets/textures/kit_normal.png")) {
         kitNormalTex = LoadTexture("assets/textures/kit_normal.png");
@@ -2031,10 +2032,12 @@ static void drawStadium(void)
 }
 
 /* Planar projected shadow of the currently posed skinned model onto the grass.
- * Depth-tested at one height so overlapping limbs never double-darken. */
+ * Each pixel is darkened once, however many limbs or players overlap: by stencil on the back buffer,
+ * and in the post target, which has none, by using up its otherwise unused alpha. `dist` is how far
+ * off he looks through the lens. */
 static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
 {
-    if (!haveLit || gfxQuality == 0 || dist > renderCfg.planar_shadow_dist || postActive) {
+    if (!haveLit || gfxQuality == 0 || dist > renderCfg.planar_shadow_dist || (postActive && renderCfg.dynamic_player_shadows)) {
         DrawCylinder((Vector3){ pos.x, 0.02f, pos.z }, 0.48f, 0.48f, 0.004f, 14, (Color){ 0, 0, 0, 82 });
         DrawCylinder((Vector3){ pos.x, 0.021f, pos.z }, 0.30f, 0.30f, 0.004f, 14, (Color){ 0, 0, 0, 58 });
         return;
@@ -2049,7 +2052,11 @@ static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
     Shader keep = mo->materials[mo->meshMaterial[0]].shader;
     Color kc = mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color;
     mo->materials[mo->meshMaterial[0]].shader = gpuSkin ? flatSkinShader : flatShader;
-    mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = (Color){ 8, 18, 6, 150 };
+    if (postActive) {
+        float sun = Clamp((weatherCfg.sun_color[0] + weatherCfg.sun_color[1] + weatherCfg.sun_color[2]) / 3.0f, 0.25f, 1.0f);
+        mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color =
+            (Color){ (unsigned char)(38 * sun), (unsigned char)(56 * sun), (unsigned char)(28 * sun), 255 };
+    } else mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = (Color){ 8, 18, 6, 150 };
     T = MatrixMultiply(mo->transform, T);
     if (gpuSkin) {
         int loc = flatSkinShader.locs[GF_LOC_BONES];
@@ -2069,13 +2076,19 @@ static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
     rlDrawRenderBatchActive();
     rlDisableBackfaceCulling();
     /* stencil: each shadow pixel is darkened once, however many limbs/players overlap */
-    glEnable(GL_STENCIL_TEST);
-    glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
-    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    if (postActive) {       /* picture -= shade x alpha, then alpha = 0 */
+        rlSetBlendFactorsSeparate(RL_DST_ALPHA, RL_ONE, RL_ZERO, RL_ZERO, RL_FUNC_REVERSE_SUBTRACT, RL_FUNC_ADD);
+        rlSetBlendMode(RL_BLEND_CUSTOM_SEPARATE);
+    } else {
+        glEnable(GL_STENCIL_TEST);
+        glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    }
     rlDisableDepthMask();
     for (int i = 0; i < mo->meshCount; i++) DrawMesh(mo->meshes[i], mo->materials[mo->meshMaterial[0]], T);
     rlEnableDepthMask();
-    glDisable(GL_STENCIL_TEST);
+    if (postActive) rlSetBlendMode(RL_BLEND_ALPHA);
+    else glDisable(GL_STENCIL_TEST);
     rlEnableBackfaceCulling();
     mo->materials[mo->meshMaterial[0]].shader = keep;
     mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = kc;

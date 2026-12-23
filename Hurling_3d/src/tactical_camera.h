@@ -42,6 +42,7 @@ typedef struct TcsVec3 {
 typedef struct TcsCamState {
     TcsVec3 pos, tgt;       /* world metres */
     float fovy;             /* applied vertical FOV degrees (>= fHard fit) */
+    float flightAge; /* seconds since the ball left the striker */
     float softFovy;         /* damped base lens before hard fit guarantee */
     int inited;             /* 1 once initialised; never reset to 0 mid-match */
     int mode;               /* current TcsContext */
@@ -237,19 +238,20 @@ static inline void tcs_mode_params(int m, float *yOut, float *zOut, float *fracO
 {
     /* A TV gantry on the front edge of the near stand's roof (roof edge: z 50.5, y 13.5).  The camera used to stand
      * on the sideline 23 m up, which tipped it to 49 degrees at the median and 75 at worst; players read as helmets
-     * from above.  Fractions are the target player height on screen: TV match footage is about 8 to 12%. */
+     * from above.  Fractions are the target player height on screen: TV match footage is about 8 to 12%.
+     * The modes stay close together: a calm picture that shows the play around the ball, not one that keeps zooming. */
     switch (m) {
     case TCS_TACTICAL_WIDE:
-        *yOut = 18.6f; *zOut = 50.0f; *fracOut = 0.085f; *wCtxOut = 0.44f; break;
+        *yOut = 18.6f; *zOut = 50.0f; *fracOut = 0.075f; *wCtxOut = 0.44f; break;
     case TCS_CLOSE_CONTEST:
-        *yOut = 15.0f; *zOut = 50.0f; *fracOut = 0.150f; *wCtxOut = 0.24f; break;
+        *yOut = 15.0f; *zOut = 50.0f; *fracOut = 0.105f; *wCtxOut = 0.24f; break;
     case TCS_GOAL_RESTART:
-        *yOut = 16.6f; *zOut = 50.0f; *fracOut = 0.120f; *wCtxOut = 0.30f; break;
+        *yOut = 16.6f; *zOut = 50.0f; *fracOut = 0.095f; *wCtxOut = 0.30f; break;
     case TCS_REPLAY_CUTAWAY:
-        *yOut = 16.0f; *zOut = 50.0f; *fracOut = 0.130f; *wCtxOut = 0.35f; break;
+        *yOut = 16.0f; *zOut = 50.0f; *fracOut = 0.115f; *wCtxOut = 0.35f; break;
     case TCS_BROADCAST_FOLLOW:
     default:
-        *yOut = 16.2f; *zOut = 50.0f; *fracOut = 0.115f; *wCtxOut = 0.30f; break;
+        *yOut = 16.2f; *zOut = 50.0f; *fracOut = 0.088f; *wCtxOut = 0.30f; break;
     }
 }
 
@@ -300,6 +302,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     float leadX, leadZ, tx, tz, wA, posX, txW, tyW, tzW, wantFv, fHard, nfv;
     TcsVec3 ctxW, ballW, desTgt, desPos, dP, prevF, newF;
     TcsVec3 ptsFit[2];
+    float follow;
     const float PI_F = 3.14159265358979323846f;
 
     if (dt < 0.0f) dt = 0.0f;
@@ -314,8 +317,13 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     s->mode = mode;
     tcs_mode_params(mode, &yMode, &zMode, &frac, &wCtx);
 
-    ctxW = tcs_context_point(g);
+    /* Stay on the striker for a beat, as a TV operator does, then ease out to where the ball will land.  It used to
+     * zoom out within one frame of the strike, so nobody saw the follow-through. */
+    s->flightAge = (!g->has_ball && (g->ball.in_flight || bh > 2.5f)) ? s->flightAge + dt : 0.0f;
+    follow = tm_clampf((s->flightAge - 0.25f) / 0.90f, 0.0f, 1.0f);
+    follow = (g->has_ball || !s->inited) ? 1.0f : follow * follow * (3.0f - 2.0f * follow);
     ballW = tcs_ball_world(g);
+    ctxW = s->flightAge > 0.0f ? tcs_vlerp(ballW, tcs_context_point(g), follow) : tcs_context_point(g);
     /* Context sim position from context world point (invert W translation). */
     cxS = ctxW.x + GAME_PITCH_LENGTH * 0.5f;
     czS = ctxW.z + GAME_PITCH_WIDTH * 0.5f;
@@ -336,8 +344,11 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         float lx2 = bx, lz2 = bz;
         tm_land_point(bx, bz, bh, g->ball.velocity_x, g->ball.velocity_y, g->ball.velocity_z, &lx2, &lz2);
         if (g->ball.in_flight || bh > 2.5f) {
-            cxS = lx2;
-            czS = lz2;
+            float w = s->flightAge > 0.0f ? follow : 1.0f;
+            cxS = bx + (lx2 - bx) * w;
+            czS = bz + (lz2 - bz) * w;
+            leadX *= w;
+            leadZ *= w;
         }
     }
 
@@ -368,7 +379,8 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         float dist = tcs_vlen(tcs_vsub(desPos, desTgt));
         const float PI_F2 = 3.14159265358979323846f;
         float halfH = 0.925f / frac;
-        wantFv = 2.0f * atanf(halfH / (dist > 8.0f ? dist : 8.0f)) * (180.0f / PI_F2);
+        dist = 0.45f * dist + 0.55f * 58.0f;    /* a real lens is not re-zoomed for every metre: far play looks a bit smaller */
+        wantFv = 2.0f * atanf(halfH / dist) * (180.0f / PI_F2);
         wantFv = tm_clampf(wantFv, 11.0f, 46.0f);
     }
 
@@ -383,7 +395,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     } else {
         float aPos = 1.0f - expf(-2.8f * dt);
         float aTgt = 1.0f - expf(-4.2f * dt);
-        float aFv = 1.0f - expf(-2.2f * dt);
+        float aFv = 1.0f - expf(-1.1f * dt);
         TcsVec3 newPos = tcs_vlerp(s->pos, desPos, aPos);
         TcsVec3 newTgt = tcs_vlerp(s->tgt, desTgt, aTgt);
 
@@ -434,10 +446,11 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
 
     /* Ball point fitted is the exact tcs_ball_world (max(0.15, bh)) so ball NDC always fits. */
     ptsFit[0] = ballW;
-    ptsFit[1] = tcs_context_point(g);
+    ptsFit[1] = ctxW;
     fHard = tcs_fit_fovy(s->pos, s->tgt, ptsFit, 2, 0.72f, 0.68f);
     nfv = s->softFovy > fHard ? s->softFovy : fHard;
     if (nfv > 85.0f) nfv = 85.0f;
+    if (s->fovy > 0.0f && nfv < s->fovy - 40.0f * dt) nfv = s->fovy - 40.0f * dt; /* no snap back in either */
     s->fovy = nfv;
 }
 

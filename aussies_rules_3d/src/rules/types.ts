@@ -34,6 +34,8 @@ export interface DisposalWindup {
   aimX: number;
   aimZ: number;
   power: number;
+  /** A shot at goal, aimed and sprayed as one. */
+  shot?: boolean;
 }
 
 export const AI_DISPOSAL_WINDUP_S = {

@@ -460,6 +460,8 @@ export function pickApproachTiming(
   const b = state.ball;
   if (b.mode !== 'loose' || p.onBench) return null;
   const dist = Math.hypot(b.x - p.x, b.z - p.z);
+  // Only a ball on its way to him: a kicker does not reach for the ball he has just kicked.
+  if (dist > 0.6 && (p.x - b.x) * (b.vx - p.vx) + (p.z - b.z) * (b.vz - p.vz) <= 0) return null;
   const aerialCandidate = b.y >= 1.25 && b.y <= 3.8 && b.vy <= 6.5 && dist <= 3.2;
   const groundCandidate = b.y < 1.15 && dist <= 2.4 && Math.hypot(b.vx, b.vz) < 12;
   if (!aerialCandidate && !groundCandidate) return null;

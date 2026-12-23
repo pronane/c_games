@@ -420,7 +420,8 @@ static void test_camera_sequences(void)
             project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_ball_world(&g), &nx, &ny, &zcB);
             assert(zcB > 0.0f && fabsf(nx) <= 0.88f && fabsf(ny) <= 0.86f);
             project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_context_point(&g), &nx, &ny, &zcC);
-            assert(zcC > 0.0f && fabsf(nx) <= 0.88f && fabsf(ny) <= 0.86f);
+            if (cam.flightAge <= 0.0f || cam.flightAge > 1.15f)   /* the landing spot is eased into view after a strike */
+                assert(zcC > 0.0f && fabsf(nx) <= 0.88f && fabsf(ny) <= 0.86f);
 
             /* Continuity: bounded speed and angular speed, no hard cuts. */
             if (havePrev && dt > 0.0f) {
@@ -434,6 +435,40 @@ static void test_camera_sequences(void)
             prevPos = cam.pos;
             prevF = tcs_vnorm(tcs_vsub(cam.tgt, cam.pos));
             havePrev = 1;
+        }
+    }
+}
+
+/* A strike must not cut away from the striker: held for a beat, then a pan without a zoom jump. */
+static void test_strike_is_followed_not_cut(void)
+{
+    const float dt = 1.0f / 60.0f;
+    int dir, i;
+    for (dir = -1; dir <= 1; dir += 2) {
+        TcsCamState cam;
+        GameState g;
+        float bx = 60.0f, prev, held;
+        memset(&cam, 0, sizeof cam);
+        clear_state(&g);
+        g.ball.x = bx; g.ball.z = 40.0f; g.ball.height = 1.0f;
+        g.has_ball = 1; g.ball_team = 0; g.ball_player = 5;
+        g.players[0][5].x = bx; g.players[0][5].z = 40.0f;
+        for (i = 0; i < 240; i++) tcs_step_camera(&cam, &g, TCS_PREF_AUTO, dt);
+        held = prev = cam.fovy;
+        g.has_ball = 0; g.ball.in_flight = 1;
+        g.ball.velocity_x = 26.0f * (float)dir; g.ball.velocity_y = 12.0f;
+        for (i = 0; i < 90; i++) {
+            float nx, ny, zc;
+            g.ball.x += g.ball.velocity_x * dt; g.ball.height += g.ball.velocity_y * dt; g.ball.velocity_y -= 9.8f * dt;
+            tcs_step_camera(&cam, &g, TCS_PREF_AUTO, dt);
+            assert(fabsf(cam.fovy - prev) < 2.0f);
+            project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_ball_world(&g), &nx, &ny, &zc);
+            assert(zc > 0.0f && fabsf(nx) <= 0.88f && fabsf(ny) <= 0.86f);
+            if (i == 14) {   /* a quarter of a second later the striker is still in shot */
+                project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_world_of(bx, 1.0f, 40.0f), &nx, &ny, &zc);
+                assert(zc > 0.0f && fabsf(nx) < 0.9f && fabsf(ny) < 0.9f && cam.fovy < held * 1.8f);
+            }
+            prev = cam.fovy;
         }
     }
 }
@@ -517,6 +552,7 @@ int main(void)
     test_context_selection();
     test_context_labels();
     test_camera_sequences();
+    test_strike_is_followed_not_cut();
     test_sim_invariance();
     test_score_card();
     printf("tactical_map_camera_tests: all passed\n");

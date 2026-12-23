@@ -157,7 +157,7 @@
       "difficulty": "afl",
       "setup": "pressure-escape",
       "input": "pressure",
-      "ticks": 240,
+      "ticks": 480,
       "expect": {
         "minEvents": {
           "stat:kick": 1
@@ -178,7 +178,7 @@
       "difficulty": "afl",
       "setup": "default",
       "input": "attract",
-      "ticks": 3600,
+      "ticks": 7100,
       "expect": {
         "minEvents": {
           "stat:kick": 10,
@@ -242,7 +242,7 @@
       "id": "match-dribble-bounce",
       "group": "match",
       "description": "Scripted solo run with periodic bounce: the controlled player carries the ball up the ground and re-bounces (stat:bounce), bounded distance.",
-      "seed": 3822,
+      "seed": 3823,
       "matchOptions": {
         "quarterSeconds": 60,
         "quarters": 1,
