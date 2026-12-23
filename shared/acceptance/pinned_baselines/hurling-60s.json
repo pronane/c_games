@@ -7,7 +7,7 @@
   "eventTraceSha256": "c9c7c2fc57386daa008c4c99d6ff1f0eec3b2e5fd53e7a9b47eedce58b2785d5",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "bf314c030943addec817548a999d05a9ca895704",
+    "repoSha": "6c52e1c644de64df993d364b0440e50c18117105",
     "method": "local OpenGL recorder at the pinned seed on the broadcast camera path (repoSha plus the solid-bodies change this baseline was committed with; trace hashes are fps/camera/resolution independent)",
     "recordedUtc": "2026-12-23",
     "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes."
