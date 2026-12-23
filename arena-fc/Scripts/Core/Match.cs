@@ -1146,8 +1146,10 @@ public sealed partial class MatchEngine
             bool human = humans.Contains(p.Index);
             // A human who doesn't take a set piece within 8 s has it taken for him;
             // otherwise an idle player stalls the match (opponents must wait 9.15 m off).
-            if (p.MustPlayBall && S.Ball.Owner == p.Index) p.RestartHold += dt; else p.RestartHold = 0f;
+            if ((p.MustPlayBall || p.IsKeeper) && S.Ball.Owner == p.Index) p.RestartHold += dt; else p.RestartHold = 0f;
             if (human && p.MustPlayBall && p.RestartHold > 8f) human = false;
+            // #758: the same for your keeper with it in his hands - nobody may challenge him, so left alone he throws it out
+            if (human && p.IsKeeper && !p.MustPlayBall && p.RestartHold > KeeperHoldMax) human = false;
             // A pad / key press lasts one fixed tick.  It must NOT wait for the
             // 0.08-0.18 s AI decision timer: that used to silently discard most
             // pass / shoot / tackle presses and made the controller look dead.
@@ -1620,10 +1622,14 @@ public sealed partial class MatchEngine
             if (p.ActionTimer <= 0f) p.Action = "run";
             if (p.PossessionLock <= 0f && p.ActionTimer <= 0f && Rng.Next() < .09f)
             {
+                // #758: he looks before he lets it go.  He used to release at random whoever stood in front of him: 72%
+                // of releases had an opponent within 3 m and a quarter of all goals came within 8 s of one.
+                bool late = p.RestartHold > KeeperHoldMax;
                 bool punt = Rng.Next() < .35f;
                 int t = FindBestPassTarget(p, false, longPass: punt);
                 if (t < 0) t = FindBestPassTarget(p, false);
-                if (t >= 0) PassTo(p, S.Players[t], punt ? 24f : 15f, false);
+                if (t >= 0 && (late || (!LastPassTargetBlocked && ReleaseClear(p, S.Players[t].Pos)))) PassTo(p, S.Players[t], punt ? 24f : 15f, false);
+                else if (p.RestartHold > KeeperHoldMax + 1f) GroundClearance(p);     // nobody to find: get rid of it
             }
             return;
         }
@@ -1893,6 +1899,22 @@ public sealed partial class MatchEngine
         // Keep challenges coordinated: one defender engages a loose ball; against
         // a carrier, one engages and two stagger across the passing lanes to contain.
         // The cover defenders jockey instead of all diving into the same scrum.
+        // #758: nobody can challenge a keeper with the ball in his hands - they turn away and drop off, as in eFootball
+        // and FC 25, instead of three men crowding him.
+        if (!human && KeeperHasIt(p.Team))
+        {
+            Vector3 k = S.Players[ball.Owner].Pos;
+            Vector3 spot = slotPos;
+            if (Mx.FlatDist(spot, k) < KeeperStandOff || Mx.FlatDist(p.Pos, k) < KeeperStandOff)
+            {
+                Vector3 away = Mx.FlatDir(k, p.Pos) + new Vector3(-attack * .8f, 0, 0);     // out towards his own half
+                spot = p.Pos + Mx.Norm(away) * 6f;
+            }
+            p.Pressing = false;
+            p.Target = spot;
+            if (p.ActionTimer <= 0f) p.Action = "run";
+            return;
+        }
         bool oppOwns = ball.Owner >= 0 && S.Players[ball.Owner].Team != p.Team;
         int chaser1 = PrimaryChaser(p.Team, 0), chaser2 = PrimaryChaser(p.Team, 1);
         int chaser3 = oppOwns ? PrimaryChaser(p.Team, 2) : -1;
@@ -2723,6 +2745,31 @@ public sealed partial class MatchEngine
         if (MathF.Abs(z) > Mx.GoalHalfWidth + .3f || y > Mx.GoalHeight + .3f) return false;   // going wide: let it go
         cross = new Vector3(planeX, MathF.Max(Mx.BallRadius, y), z);
         return true;
+    }
+
+    /// <summary>#758: the longest a keeper waits for a clear throw (s; the Law gives him 8), how much room he wants in
+    /// front of him, and how far opponents back off while he has it in his hands (m).</summary>
+    public const float KeeperHoldMax = 5f, KeeperReleaseRoom = 5f, KeeperStandOff = 9f;
+
+    /// <summary>Nobody from the other side stands within <see cref="KeeperReleaseRoom"/> on the side he is releasing to.</summary>
+    private bool ReleaseClear(PlayerState k, Vector3 to)
+    {
+        Vector3 dir = Mx.FlatDir(k.Pos, to);
+        foreach (var q in State.Players)
+        {
+            if (q.Team == k.Team || q.SentOff) continue;
+            Vector3 rel = Mx.Flat(q.Pos - k.Pos); float d = rel.Length();
+            if (d < 1.5f || (d < KeeperReleaseRoom && Vector3.Dot(rel / d, dir) > .5f)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The other side's keeper has the ball in his hands in open play.</summary>
+    private bool KeeperHasIt(int againstTeam)
+    {
+        int o = State.Ball.Owner;
+        return o >= 0 && State.Players[o].IsKeeper && State.Players[o].Team != againstTeam && !State.Players[o].MustPlayBall
+               && State.Phase == Phase.Play;
     }
 
     /// <summary>Set by FindBestPassTarget: the chosen lane can be cut out.</summary>
