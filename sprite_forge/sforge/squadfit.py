@@ -26,7 +26,7 @@ from .glbwrite import Glb
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 REGIONS = (HF.SKIN, HF.JERSEY, HF.SHORTS, HF.SOCKS, HF.BOOTS)
 PART = {HF.SKIN: "body", HF.JERSEY: "jersey", HF.SHORTS: "shorts", HF.SOCKS: "socks", HF.BOOTS: "boots"}
-TRIS = {HF.SKIN: 17000, HF.JERSEY: 7500, HF.SHORTS: 3200, HF.SOCKS: 2400, HF.BOOTS: 2600}
+TRIS = {HF.SKIN: 14500, HF.JERSEY: 6000, HF.SHORTS: 2600, HF.SOCKS: 1900, HF.BOOTS: 2200}
 
 # mixamo joint -> game joint
 TO_GAME = {"Hips": "pelvis", "Spine": "spine_01", "Spine1": "spine_02", "Spine2": "spine_03", "Neck": "neck_01",

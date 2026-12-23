@@ -28,6 +28,7 @@ ROLE = {"body": "body", "boots": "boots", "jersey": "kit", "shorts": "kit", "soc
 LOOKS = ["gaelic_v0", "hurling_v1", "gaelic_v1", "hurling_v3", "gaelic_v4", "hurling_v0", "gaelic_v3", "hurling_v4", "gaelic_v2",
          "hurling_v5", "hurling_v2"]
 # two men in the long white coat at the posts: looks after the players', drawn for umpires only
+FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 UMPIRES = ["hurling_v0", "gaelic_v1"]
 
 
@@ -172,7 +173,13 @@ def main():
         made = coat({m["name"]: as_part(doc, raw, m, len(names)) for m in doc["meshes"]}, names)
         for src, role in ((first, "body"), (first + 4, "boots")):
             parts.append(f"{len(meshes)} {look} {role}")
-            meshes.append({"name": meshes[src]["name"].replace(f"v{first // 5}_", f"v{look}_"), "primitives": meshes[src]["primitives"]})
+            prim = dict(meshes[src]["primitives"][0])
+            if role == "body":                                # only the head and hands show
+                p = as_part(doc, raw, doc["meshes"][0], len(names))
+                hand = sum(p.W[:, i] for i, k in enumerate(names) if k[:-2] == "hand" or k[:-5] in FINGERS)
+                shows = (p.V[:, 1] > 1.40) | (hand > 0.02)
+                prim["indices"] = g.add(p.F[shows[p.F].any(1)].astype(np.uint16).ravel(), "SCALAR", 34963)
+            meshes.append({"name": meshes[src]["name"].replace(f"v{first // 5}_", f"v{look}_"), "primitives": [prim]})
         parts.append(f"{len(meshes)} {look} coat")
         meshes.append({"name": f"v{look}_coat", "primitives": [g.prim(made, 0)]})
     for i, m in enumerate(meshes):

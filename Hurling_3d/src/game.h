@@ -11,6 +11,7 @@
 #define GAME_GOAL_WIDTH 6.4f
 #define GAME_CROSSBAR_HEIGHT 2.44f
 #define GAME_KICKOUT_LINE GAA_RESTART_LINE
+#define GAME_PUCKOUT_SPOT 4.0f      /* m from the end line, inside the 4.5 m small rectangle */
 #define GAME_KICKOUT_ARC_RADIUS GAA_CLEARANCE_RADIUS
 #define GAME_65M_LINE 65.0f
 #define GAME_LARGE_RECT_DEPTH GAA_LARGE_RECT_DEPTH
@@ -278,7 +279,11 @@ typedef struct GameState {
     GameBall ball;
     /* --- 2025/26 rules additions --- */
     int restart_type;       /* GameRestart while restart_pending */
-    float restart_time;
+    float restart_time;     /* seconds since the taker has had the ball and the area was clear */
+    int restart_walk_team, restart_walk_player;     /* who is on his way to take it (#1052); team -1 = nobody */
+    float restart_walk_facing;                      /* which way he will face, +1 or -1 along the pitch */
+    float restart_wait;     /* seconds since the whistle */
+    int restart_clear;      /* 1 once everyone else is far enough away */
     int prev_ball_team, prev_ball_player;
     float protect_time;     /* solo & go: 4m protection */
     int penalty_active, keeper_guess;
@@ -354,6 +359,8 @@ typedef struct GameState {
     float tick_seconds;     /* length of the tick being stepped */
     int puckout_plan;       /* the keeper's settled choice (0 none yet) and where it goes */
     float puckout_x, puckout_z;
+    int puckout_men[2];     /* the two he calls for it */
+    int toss_side;          /* first-half throw-in leans towards team 1 (+1) or team 0 (-1) */
     float puckout_mix;      /* 0..1, settled at each puck-out: short, wing or long */
     float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
     float team_tackle_time[2];
@@ -422,6 +429,8 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
                                 GaaWeatherMode weather,
                                 float match_clock, float crowd_excite,
                                 GaaRenderSnapshot *out);
+/* Side taking the pending restart, also while its taker is still on his way to the ball; -1 if none. */
+int game_restart_team(const GameState *game);
 /* Running speed that still lets a player stop on a spot `distance` metres away. */
 float game_arrive_speed(const GameState *game, float speed, float distance);
 uint32_t game_state_hash(const GameState *game);

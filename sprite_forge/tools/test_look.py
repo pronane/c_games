@@ -86,7 +86,7 @@ def main():
     if os.path.isfile(parts):
         jg, _ = glbpack.read_glb(os.path.join(GAME, "assets", "models", "gaelic_player.glb"))
         rows = [l.split() for l in open(parts) if l.strip() and not l.startswith("#")]
-        if len(rows) != len(jg["meshes"]) or {r[2] for r in rows} - {"body", "kit", "hair", "brows", "lashes", "eyes"}:
+        if len(rows) != len(jg["meshes"]) or {r[2] for r in rows} - {"body", "kit", "boots", "coat", "hair", "brows", "lashes", "eyes"}:
             fails.append("gaelic_player.parts does not match the GLB meshes")
         if len({r[1] for r in rows}) < 5:
             fails.append("squad has fewer than 5 looks")
