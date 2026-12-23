@@ -28,6 +28,7 @@ import type { PracticeSeed } from "./practiceProject";
 import { MEDIA_ACCEPT } from "./audioFiles";
 import TabLab, { type TabSource } from "./TabLab";
 import LiveTuner from "./LiveTuner";
+import TodaysPractice from "./TodaysPractice";
 import ProcessingToggle, { type Processing } from "./ProcessingToggle";
 import TranscriberSelect from "./TranscriberSelect";
 import type { BarMark } from "./feedback";
@@ -317,6 +318,7 @@ function App() {
         <ProcessingToggle value={processing} onChange={setProcessing} disabled={recording || busy} />
         <TranscriberSelect disabled={recording || busy} />
         <LiveTuner settings={settings} />
+        <TodaysPractice />
         <SongLab
           onPracticeProject={setPracticeSeed}
           settings={settings}

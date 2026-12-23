@@ -1,0 +1,152 @@
+{
+ "licence": "LicenseRef-Owned-Meshy",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "skeleton": "52 joints, MakeHuman names",
+ "tool": "sprite_forge/tools/fit_squad52.py",
+ "players": {
+  "gaelic_v0": {
+   "source": "meshy/hero/gaelic/v0",
+   "sock_top_m": 0.455,
+   "triangles": {
+    "body": 20300,
+    "jersey": 7500,
+    "shorts": 4200,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1705476,
+   "sha256": "e1481480dcdf51b3ccd9ce7869c18d042769a9a561ff1bf39096eb0a40fe4231"
+  },
+  "gaelic_v1": {
+   "source": "meshy/hero/gaelic/v1",
+   "sock_top_m": 0.36,
+   "triangles": {
+    "body": 20629,
+    "jersey": 7499,
+    "shorts": 4181,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1793616,
+   "sha256": "73b47095bca82ba85479b099976e0b5247617f2706c57ac74c88c9fdcb32e196"
+  },
+  "gaelic_v2": {
+   "source": "meshy/hero/gaelic/v2",
+   "sock_top_m": 0.42,
+   "triangles": {
+    "body": 20220,
+    "jersey": 7500,
+    "shorts": 4135,
+    "socks": 2398,
+    "boots": 2597
+   },
+   "bytes": 1640600,
+   "sha256": "f1f757c098845c01aa715b9ed264812508bffb7b8297007f0d2c81f73c798f45"
+  },
+  "gaelic_v3": {
+   "source": "meshy/hero/gaelic/v3",
+   "sock_top_m": 0.46,
+   "triangles": {
+    "body": 20149,
+    "jersey": 7499,
+    "shorts": 4156,
+    "socks": 2397,
+    "boots": 2597
+   },
+   "bytes": 1766536,
+   "sha256": "6f90686f4b86affeac085f2a3d9cc334f80dc9f0fcc6fcffa0db541ead6dd773"
+  },
+  "gaelic_v4": {
+   "source": "meshy/hero/gaelic/v4",
+   "sock_top_m": 0.34,
+   "triangles": {
+    "body": 20100,
+    "jersey": 7499,
+    "shorts": 4103,
+    "socks": 2397,
+    "boots": 2599
+   },
+   "bytes": 1698940,
+   "sha256": "a3692d7554a6145edeef81e2ec65dbf2ba1aa8dfacf6ce15ba6282bb4287532d"
+  },
+  "hurling_v0": {
+   "source": "meshy/hero/hurling/v0",
+   "sock_top_m": 0.37,
+   "triangles": {
+    "body": 20514,
+    "jersey": 7499,
+    "shorts": 4113,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1782908,
+   "sha256": "60fc63c6d17653209f8b245967c5c76831763a6c278faf9e1b58335b2410d9f4"
+  },
+  "hurling_v1": {
+   "source": "meshy/hero/hurling/v1",
+   "sock_top_m": 0.45,
+   "triangles": {
+    "body": 20321,
+    "jersey": 7499,
+    "shorts": 4149,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1765892,
+   "sha256": "4e3a314ba03960d7bacda51f8bce2d8c23d929803a9d07701bdec20017436bcf"
+  },
+  "hurling_v2": {
+   "source": "meshy/hero/hurling/v2",
+   "sock_top_m": 0.46,
+   "triangles": {
+    "body": 20190,
+    "jersey": 7500,
+    "shorts": 4170,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1655964,
+   "sha256": "9f443f3d603760db07be340fa63f15c484b48e7905b78b5fcaa07e7717a08ae5"
+  },
+  "hurling_v3": {
+   "source": "meshy/hero/hurling/v3",
+   "sock_top_m": 0.43,
+   "triangles": {
+    "body": 20287,
+    "jersey": 7500,
+    "shorts": 4217,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1766684,
+   "sha256": "93894618796d2f3546dd2c7dca6b96b8d5509e150daf791ad83e68470e0532a0"
+  },
+  "hurling_v4": {
+   "source": "meshy/hero/hurling/v4",
+   "sock_top_m": 0.4,
+   "triangles": {
+    "body": 19890,
+    "jersey": 7500,
+    "shorts": 3986,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1735136,
+   "sha256": "08c23a85060c7b8ba08c870ff48fda40f408b64c2d0ad3bfcd5bdf73fed22999"
+  },
+  "hurling_v5": {
+   "source": "meshy/hero/hurling/v5",
+   "sock_top_m": 0.44,
+   "triangles": {
+    "body": 20363,
+    "jersey": 7500,
+    "shorts": 4094,
+    "socks": 2398,
+    "boots": 2598
+   },
+   "bytes": 1722484,
+   "sha256": "043e59d5b6c02107b6266777b6596aa3c1fa9a844ca6c9bbe11e299561dae7c6"
+  }
+ }
+}
