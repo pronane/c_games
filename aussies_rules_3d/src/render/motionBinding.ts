@@ -417,6 +417,17 @@ export class MotionBinding {
         continue;
       }
       const target = footW.clone().lerp(anchor, side.weight);
+      { // #1045: cap excursion at 45deg from vertical so plant-IK cannot rotate
+        // the leg toward a split when the anchor lies far ahead/behind the hip.
+        const maxHoriz = Math.max(hipW.y - groundY, 0.05);
+        const offX = target.x - hipW.x, offZ = target.z - hipW.z;
+        const horiz = Math.hypot(offX, offZ);
+        if (horiz > maxHoriz && horiz > 1e-4) {
+          const k = maxHoriz / horiz;
+          target.x = hipW.x + offX * k;
+          target.z = hipW.z + offZ * k;
+        }
+      }
       solveLegChainWorld(thigh, calf, foot, target, forward, root);
     }
   }

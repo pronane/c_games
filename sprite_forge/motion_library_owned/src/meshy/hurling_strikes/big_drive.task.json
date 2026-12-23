@@ -1,0 +1,10 @@
+{
+ "id": "01a2a1b5-6d9b-7115-98a2-8c907e6e332c",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "created_at": 1798009352752,
+ "finished_at": 1798009388286,
+ "prompt": "A man tosses a ball up with the left hand, takes one big step forward, and swings a long bat with both hands as hard as he can from behind the right shoulder, striking at knee height with the hands low and arms straight, following through high above the left shoulder.",
+ "duration": 3.0,
+ "mode": "swift"
+}

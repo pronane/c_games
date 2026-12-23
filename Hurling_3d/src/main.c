@@ -699,6 +699,17 @@ static float strideLimit(float speed)
         Clamp((speed - sidecarStrideSpeedMin) / range, 0.0f, 1.0f);
 }
 
+/* #1045: measured per-loop foot travel (m) of the shipped locomotion clips,
+ * FK-measured from the GLB by shared/arena_motion/locomotion_audit.py
+ * (root-relative forward range x steps/loop). 0 = unmeasured (no cap). */
+static float locoCycleDist(int clip)
+{
+    if (clip == C_JOG) return 2.12f;
+    if (clip == C_RUN) return 4.84f;
+    if (clip == C_RUN_BALL) return 4.46f;
+    if (clip == C_SIDESTEP) return 4.84f;
+    return 0.0f;
+}
 static float locomotionRate(const AnimState *s, int clip)
 {
     float prefer;
@@ -709,7 +720,14 @@ static float locomotionRate(const AnimState *s, int clip)
     if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);
     if (s->accel < -2.2f) prefer *= 0.84f;
     if (turning) prefer = fminf(prefer * 1.06f, 2.3f);
-    return Clamp(prefer * clipLen(clip), 0.70f, 1.70f);
+    {   /* #1045: never cycle faster than the clip's authored ground speed:
+         * faster playback is backward skating, not speed (measured by
+         * locomotion_audit.py). The floor keeps slow gait alive. */
+        float cd = locoCycleDist(clip);
+        if (cd > 0.01f && s->speed > 0.05f)
+            prefer = fminf(prefer, fmaxf(s->speed / cd, 0.45f));
+    }
+    return Clamp(prefer * clipLen(clip), .30f, 1.70f);
 }
 
 static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
@@ -768,16 +786,19 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         return;
     }
     if (s->speed > 0.55f) {
-        /* The clips cover about 0.8–1.1 m per cycle. A leg can honestly reach about 2.25 m,
-         * and a same-foot cycle stays under ~2.15/s (about 4.3 steps/s). Faster than that
-         * is a blur, so a 9 m/s sprint still slides; walk and jog can meet the ground. */
+        /* #1045 measured (locomotion_audit.py): authored loop travel jog 2.12 m,
+         * sprint 4.84 m (the clip loops two gait cycles), solo_run 4.46 m.
+         * The sprint clip is genuinely fast, so locomotionRate now caps cadence
+         * at authored ground speed instead of over-cycling it (backward
+         * skating), and stretchLeg caps excursion at 45 deg (no split legs). */
         float authored, prefer, stride, rate;
         int turning = s->turnRate > 2.0f && s->speed > 0.9f && s->speed < 6.2f;
         if (carrying) *clip = C_RUN_BALL;
         else if (turning) *clip = C_SIDESTEP;
         else if (s->speed < 4.6f) *clip = C_JOG;
         else *clip = C_RUN;
-        authored = *clip == C_JOG ? 0.77f : *clip == C_RUN ? 1.12f : *clip == C_RUN_BALL ? 0.90f : 0.58f;
+        authored = locoCycleDist(*clip);
+        if (authored <= 0.01f) authored = 0.58f;   /* unmeasured fallback (legacy value) */
         prefer = Clamp(0.90f + 0.13f * s->speed, 0.90f, 2.15f);
         if (s->accel > 2.2f) prefer = fminf(prefer * 1.08f, 2.3f);   /* short quick steps leaving a stand */
         if (s->accel < -2.2f) prefer *= 0.84f;                        /* longer plant as he stops */
@@ -1138,8 +1159,8 @@ static void cradleBall(AnimState *s, int clip)
     memcpy(saved, s->pose, sizeof(Transform) * (size_t)nb);
     tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);
     chest = s->pose[boneSpine].translation;
-    if (nb < 52) {
-        /* Hurler 18-joint rig: right hand holds the hurley, left hand carries/protects the sliotar near the chest. */
+    if (boneHurley >= 0) {
+        /* Hurler rig: right hand holds the hurley, left hand carries/protects the sliotar near the chest. */
         ball = (Vector3){
             chest.x + Lerp(0.10f, 0.07f, tuck),
             chest.y + Lerp(0.02f, 0.05f, tuck),
@@ -1387,6 +1408,17 @@ static void stretchLeg(AnimState *s, int thigh, int calf, int foot, int toe, flo
     delta = Vector3Subtract(footP, hip);
     delta.z *= scale;                 /* model +Z is the way he runs */
     target = Vector3Add(hip, delta);
+    {   /* #1045: cap horizontal excursion at 45 deg from vertical (hip height
+         * in pose space) so stride stretching cannot rotate the leg toward a
+         * split. The reach clamp below preserves length but not direction,
+         * which is how the near-horizontal legs in the Dec recordings arose. */
+        float hx = target.x - hip.x, hz = target.z - hip.z;
+        float horiz = hypotf(hx, hz), maxHoriz = fmaxf(hip.y, 0.05f);
+        if (horiz > maxHoriz && horiz > 1e-4f) {
+            float k = maxHoriz / horiz;
+            target.x = hip.x + hx * k; target.z = hip.z + hz * k;
+        }
+    }
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, footP);
     reach = (L1 + L2) * GA_LEG_MAX_REACH;
@@ -1627,6 +1659,52 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
     }
 }
 
+/* #1050: a player who catches or hand-passes on the run keeps running. The action clips were
+ * captured standing, so take the legs and hips from the run cycle, at the phase the run left
+ * off, and carry the action's upper body on top. Kicks, solos and the toe-lift need their own
+ * legs and are left alone. Presentation only. */
+static void keepLegsRunning(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), clip, b, n, f0, f1;
+    const GamePlayer *p;
+    const Transform *A, *B;
+    ModelAnimation *anim;
+    Vector3 lift;
+    float w, frame, a;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
+    else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
+    else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
+    else return;
+    w *= am_smoothstep((s->speed - 1.2f) / 1.6f);
+    if (w <= 0.001f) return;
+    clip = s->speed < 4.0f ? C_JOG : C_RUN;
+    s->runPhase += dt * locomotionRate(s, clip);
+    anim = &anims[clipIdx[clip]];
+    n = ANIM_FRAMES(*anim);
+    if (n < 2) return;
+    frame = fmodf(s->runPhase, clipLen(clip)) * ANIM_FPS;
+    f0 = (int)frame;
+    if (f0 < 0) f0 = 0;
+    if (f0 > n - 1) f0 = n - 1;
+    f1 = f0 + 1 < n ? f0 + 1 : f0;
+    a = Clamp(frame - (float)f0, 0.0f, 1.0f);
+    A = ANIM_POSES(*anim)[f0];
+    B = ANIM_POSES(*anim)[f1];
+    lift = Vector3Subtract(Vector3Lerp(s->pose[bonePelvis].translation,
+                                       Vector3Lerp(A[bonePelvis].translation, B[bonePelvis].translation, a), w),
+                           s->pose[bonePelvis].translation);
+    for (b = 0; b < MODEL_BONECOUNT(model); b++) {
+        if (b == bonePelvis || boneUnder(b, boneThighL) || boneUnder(b, boneThighR)) {
+            s->pose[b].translation = Vector3Lerp(s->pose[b].translation,
+                                                 Vector3Lerp(A[b].translation, B[b].translation, a), w);
+            s->pose[b].rotation = QuaternionSlerp(s->pose[b].rotation,
+                                                  QuaternionSlerp(A[b].rotation, B[b].rotation, a), w);
+        } else s->pose[b].translation = Vector3Add(s->pose[b].translation, lift);
+    }
+}
+
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
  * raylib 6 interpolates float frames and blends two clips in UpdateModelAnimationEx.
  * raylib 5.5 has integer frames, so the same blend is done here and uploaded as one pose. */
@@ -1649,6 +1727,33 @@ static void updatePoseBlend(AnimState *s, int clip, float t, float dt)
     if (poseFar) s->blend = 1.0f;
     else if (s->blend < 1.0f) s->blend = fminf(1.0f, s->blend + dt / blendTime);
 }
+/* Collarbones, twist, joint volume, toes and fingers follow the finished pose (shared motion engine, #830). */
+static AMRig playerRig;
+static const char *rigBoneName(const void *ctx, int bone) { (void)ctx; return MODEL_BONES(model)[bone].name; }
+static void initPlayerRig(void)
+{
+    Transform bind[MAX_BONES];
+    int i, nb = MODEL_BONECOUNT(model);
+    for (i = 0; i < nb; i++) bind[i] = bindOf(i);
+    i = am_rig_init(&playerRig, nb, (const float *)bind, (int)(sizeof(Transform)/sizeof(float)), rigBoneName, NULL);
+    TraceLog(LOG_INFO, "GAME: player rig has %d joints, %d driven by the motion engine", nb, i);
+}
+static void driveRigHelpers(AnimState *s)
+{
+    static const float GRIP[5] = { 1.0f, 0.94f, 0.98f, 1.0f, 1.0f };
+    AMRigDrive d;
+    int k, idx = (int)(s - as), official = idx >= 2 * GAME_TEAM_SIZE;
+    float hold = cradleWeight(s), run = Clamp(s->speed / 7.0f, 0.0f, 1.0f);
+    if (playerRig.count <= 0) return;
+    am_rig_drive_default(&d);
+    for (k = 0; k < 5; k++) {
+        float rest = Lerp(d.curl[0][k], 0.42f, run);          /* running hands half close */
+        d.curl[0][k] = Lerp(rest, 0.36f, hold);               /* and open round the sliotar */
+        d.curl[1][k] = official ? rest : GRIP[k];             /* right hand stays shut on the hurley */
+    }
+    am_rig_apply(&playerRig, (float *)s->pose, (int)(sizeof(Transform)/sizeof(float)), &d);
+}
+
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
     int nb = MODEL_BONECOUNT(model);
@@ -1707,6 +1812,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     }
     memcpy(s->pose, scratchPose, sizeof(Transform) * (size_t)nb);
 #endif
+    keepLegsRunning(s, dt);
     balanceTorso(s, clip);
     if (bonePelvis >= 0) {
         float targetY = s->pose[bonePelvis].translation.y;
@@ -1726,6 +1832,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     plantFeet(s, dt);
     weightOntoStance(s);
     coordinateTurn(s);
+    driveRigHelpers(s);
     uploadPose(s, &lm);
     s->poseValid = 1;
     s->poseTime = GetTime();
@@ -1941,7 +2048,7 @@ static Vector3 seatCatchBall(const AnimState *s, const GamePlayer *p, Vector3 ho
     float palm[3], normal[3] = { 0.0f, 0.0f, 1.0f };
     int n;
     if (!s->poseValid || boneHandL < 0) return hold;
-    if (MODEL_BONECOUNT(model) >= 52 && boneHandR >= 0) {
+    if (boneHurley < 0 && MODEL_BONECOUNT(model) >= 52 && boneHandR >= 0) {
         n = gripCollect(s->pose, joints, 10);
         if (n > 0 && boneSpine >= 0) {
             Vector3 chest = s->pose[boneSpine].translation;
@@ -6142,11 +6249,11 @@ static void checkHold(const char *tag)
         fprintf(stderr, "ball is %.3f m from the nearer wrist (%s)\n", fminf(dl, dr), tag);
         exit(2);
     }
-    if (nb >= 52 && s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
+    if (boneHurley < 0 && nb >= 52 && s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
         fprintf(stderr, "standing carry should use both hands (%s: L %.3f R %.3f)\n", tag, dl, dr);
         exit(2);
     }
-    if (nb < 52 && s->speed < 4.0f && dl > 0.22f) {
+    if (boneHurley >= 0 && s->speed < 4.0f && dl > 0.22f) {
         fprintf(stderr, "standing carry left hand did not hold sliotar (%s: L %.3f R %.3f)\n", tag, dl, dr);
         exit(2);
     }
@@ -6560,6 +6667,7 @@ int main(int argc, char **argv)
                 TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
                          matchModelLoaded ? "" : " (database fallback)");
         }
+        initPlayerRig();
         pickFootProbe();
         attachBoneAttributes(&model);
         if (haveLit) for (int m = 0; m < model.materialCount; m++) model.materials[m].shader = gpuSkin ? skinShader : litShader;

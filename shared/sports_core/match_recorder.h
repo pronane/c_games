@@ -418,6 +418,51 @@ extern unsigned char *rlReadScreenPixels(int width, int height);
 #endif
 
 #ifndef _WIN32
+/* #1049 render probe. Before the match starts, draw three known colours and one custom-shader patch,
+ * read them back through the SAME path that feeds ffmpeg, and check them. A red/blue swap in the capture
+ * path stops the recording. A renderer that cannot run the game's shaders still records (its simulation
+ * traces are valid) but its picture is marked unfit for visual review. */
+typedef struct RecRenderProbe { int channelOrderOk, shadersActive; unsigned char red[3], green[3], blue[3], shader[3]; } RecRenderProbe;
+
+static int recProbeNear(const unsigned char *px, int r, int g, int b)
+{
+    return abs((int)px[0] - r) <= 12 && abs((int)px[1] - g) <= 12 && abs((int)px[2] - b) <= 12;
+}
+
+static RecRenderProbe recRunRenderProbe(int w, int h)
+{
+    static const char *fs330 =
+        "#version 330\nout vec4 finalColor;\nvoid main() { finalColor = vec4(1.0, 0.5, 0.0, 1.0); }\n";
+    RecRenderProbe p; memset(&p, 0, sizeof p);
+    unsigned char *buf = (unsigned char *)calloc((size_t)w * (size_t)h, 4u);
+    if (!buf) return p;
+    Shader sh = LoadShaderFromMemory(NULL, fs330);
+    int q = w / 4;
+    BeginDrawing();
+    ClearBackground(BLACK);
+    DrawRectangle(0, 0, q, h, (Color){ 220, 30, 20, 255 });
+    DrawRectangle(q, 0, q, h, (Color){ 30, 210, 40, 255 });
+    DrawRectangle(2 * q, 0, q, h, (Color){ 20, 40, 230, 255 });
+    BeginShaderMode(sh);
+    DrawRectangle(3 * q, 0, w - 3 * q, h, (Color){ 0, 0, 90, 255 });   /* stays dark blue if the shader never runs */
+    EndShaderMode();
+    rlDrawRenderBatchActive();
+    REC_READ_PIXELS(w, h, buf);
+    EndDrawing();
+    {
+        unsigned char *out[4] = { p.red, p.green, p.blue, p.shader };
+        for (int i = 0; i < 4; i++) {
+            const unsigned char *px = buf + ((size_t)(h / 2) * (size_t)w + (size_t)(i * q + q / 2)) * 4u;
+            out[i][0] = px[0]; out[i][1] = px[1]; out[i][2] = px[2];
+        }
+    }
+    p.channelOrderOk = recProbeNear(p.red, 220, 30, 20) && recProbeNear(p.green, 30, 210, 40) && recProbeNear(p.blue, 20, 40, 230);
+    p.shadersActive = recProbeNear(p.shader, 255, 128, 0);
+    UnloadShader(sh);
+    free(buf);
+    return p;
+}
+
 static void recTrimTailSlashes(char *p)
 {
     size_t n = strlen(p);
@@ -848,6 +893,15 @@ static int runMatchRecording(int argc, char **argv, int cliWeather)
 
     if (sw != s_rec.width || sh != s_rec.height)
         snprintf(errMsg, sizeof errMsg, "window size %dx%d does not match --record-width/height %dx%d", sw, sh, s_rec.width, s_rec.height);
+    RecRenderProbe probe; memset(&probe, 0, sizeof probe);
+    if (!errMsg[0]) {
+        probe = recRunRenderProbe(sw, sh);
+        if (!probe.channelOrderOk)
+            snprintf(errMsg, sizeof errMsg, "render probe: captured colours are wrong (red reads %d,%d,%d; blue reads %d,%d,%d), refusing to record",
+                     probe.red[0], probe.red[1], probe.red[2], probe.blue[0], probe.blue[1], probe.blue[2]);
+        else if (!probe.shadersActive)
+            fprintf(stderr, "RECORD_MATCH_WARNING: this renderer does not run the game's shaders; traces are valid but the video is not fit for visual review (#1049)\n");
+    }
     if (!recEnsureParentDir(s_rec.outPath) || !recEnsureParentDir(s_rec.manifestPath) ||
         !recEnsureParentDir(s_rec.tracePath) || !recEnsureParentDir(s_rec.eventPath) || !recEnsureParentDir(s_rec.frameTracePath))
         snprintf(errMsg, sizeof errMsg, "could not create output directory for %s", s_rec.outPath);
@@ -1193,6 +1247,12 @@ static int runMatchRecording(int argc, char **argv, int cliWeather)
         fprintf(mf, "  \"humanReview\": \"pending\",\n  \"humanReviewApproved\": false,\n");
         fprintf(mf, "  \"buildFlags\": "); recJsonStr(mf, buildFlags); fprintf(mf, ",\n");
         fprintf(mf, "  \"renderTier\": \"%s\",\n", gaa_render_tier_id(renderTier));
+        fprintf(mf, "  \"renderProbe\": { \"channelOrderOk\": %s, \"shadersActive\": %s, \"visualReviewEligible\": %s, "
+                    "\"red\": [%d, %d, %d], \"green\": [%d, %d, %d], \"blue\": [%d, %d, %d], \"shader\": [%d, %d, %d] },\n",
+                probe.channelOrderOk ? "true" : "false", probe.shadersActive ? "true" : "false",
+                (probe.channelOrderOk && probe.shadersActive) ? "true" : "false",
+                probe.red[0], probe.red[1], probe.red[2], probe.green[0], probe.green[1], probe.green[2],
+                probe.blue[0], probe.blue[1], probe.blue[2], probe.shader[0], probe.shader[1], probe.shader[2]);
         fprintf(mf, "  \"teams\": ["); recJsonStr(mf, teamName(0)); fprintf(mf, ", "); recJsonStr(mf, teamName(1)); fprintf(mf, "],\n");
         fprintf(mf, "  \"command\": "); recJsonStr(mf, commandStr); fprintf(mf, ",\n  \"argv\": [");
         for (int i = 0; i < argc; i++) { if (i) fprintf(mf, ", "); recJsonStr(mf, argv[i]); }

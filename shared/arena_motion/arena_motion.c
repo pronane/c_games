@@ -885,3 +885,187 @@ int am_build_clip_features(float out[AM_DIMENSIONS], const float foot[8],
     memcpy(out, tmp, sizeof tmp);
     return 1;
 }
+
+/* ---- Rig helpers (#830) ---------------------------------------------------- */
+enum { RIG_HALF, RIG_HALF_AT_BIND, RIG_TWIST, RIG_TOE, RIG_CURL };
+
+static void rq_mul(const float a[4], const float b[4], float o[4])
+{
+    float x = a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1];
+    float y = a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0];
+    float z = a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3];
+    float w = a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2];
+    o[0] = x; o[1] = y; o[2] = z; o[3] = w;
+}
+static void rq_conj(const float a[4], float o[4]) { o[0] = -a[0]; o[1] = -a[1]; o[2] = -a[2]; o[3] = a[3]; }
+static void rq_rot(const float q[4], const float v[3], float o[3])
+{
+    float tx = 2.0f*(q[1]*v[2] - q[2]*v[1]), ty = 2.0f*(q[2]*v[0] - q[0]*v[2]), tz = 2.0f*(q[0]*v[1] - q[1]*v[0]);
+    float x = v[0] + q[3]*tx + q[1]*tz - q[2]*ty;
+    float y = v[1] + q[3]*ty + q[2]*tx - q[0]*tz;
+    float z = v[2] + q[3]*tz + q[0]*ty - q[1]*tx;
+    o[0] = x; o[1] = y; o[2] = z;
+}
+static void rq_norm(float q[4])
+{
+    float n = sqrtf(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]);
+    if (n < 1e-8f) { q[0] = q[1] = q[2] = 0.0f; q[3] = 1.0f; return; }
+    q[0] /= n; q[1] /= n; q[2] /= n; q[3] /= n;
+}
+/* Shortest-arc blend; helper blends never need more than this. */
+static void rq_blend(const float a[4], const float b[4], float t, float o[4])
+{
+    float s = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3] < 0.0f ? -1.0f : 1.0f;
+    int k;
+    for (k = 0; k < 4; k++) o[k] = a[k]*(1.0f - t) + s*b[k]*t;
+    rq_norm(o);
+}
+static void rq_axis(const float axis[3], float rad, float o[4])
+{
+    float s = sinf(rad*0.5f);
+    o[0] = axis[0]*s; o[1] = axis[1]*s; o[2] = axis[2]*s; o[3] = cosf(rad*0.5f);
+}
+static int rig_find(int bones, AMBoneName name, const void *ctx, char side, const char *stem)
+{
+    int i;
+    for (i = 0; i < bones; i++) {
+        const char *n = name(ctx, i);
+        int k = 0;
+        if (!n || n[0] != side || n[1] != '_') continue;
+        while (stem[k] && n[2 + k] == stem[k]) k++;
+        if (!stem[k] && !n[2 + k]) return i;
+    }
+    return -1;
+}
+static int rig_find_plain(int bones, AMBoneName name, const void *ctx, const char *want)
+{
+    int i, k;
+    for (i = 0; i < bones; i++) {
+        const char *n = name(ctx, i);
+        if (!n) continue;
+        for (k = 0; want[k] && n[k] == want[k]; k++) {}
+        if (!want[k] && !n[k]) return i;
+    }
+    return -1;
+}
+static void rig_add(AMRig *rig, int bone, int parent, int source, int kind, float amount, int side, int digit, int segment)
+{
+    AMRigHelper *h;
+    if (bone < 0 || parent < 0 || source < 0 || rig->count >= AM_RIG_MAX_BONES) return;
+    h = &rig->helper[rig->count++];
+    h->bone = bone; h->parent = parent; h->source = source; h->kind = kind;
+    h->amount = amount; h->side = side; h->digit = digit; h->segment = segment;
+}
+
+int am_rig_init(AMRig *rig, int bones, const float *bind, int stride, AMBoneName name, const void *context)
+{
+    int i, k, s, chest, hips;
+    if (!rig || !bind || !name || stride < 7 || bones <= 0 || bones > AM_RIG_MAX_BONES) return -1;
+    rig->count = 0;
+    rig->bones = bones;
+    for (i = 0; i < bones; i++) {
+        for (k = 0; k < 7; k++) rig->bind[i][k] = bind[i*stride + k];
+        rq_norm(&rig->bind[i][3]);
+    }
+    chest = rig_find_plain(bones, name, context, "chest");
+    hips = rig_find_plain(bones, name, context, "hips");
+    for (s = 0; s < 2; s++) {
+        char c = s ? 'R' : 'L', stem[5] = "f0_0";
+        int d, g;
+        int arm = rig_find(bones, name, context, c, "arm"), fore = rig_find(bones, name, context, c, "fore");
+        int hand = rig_find(bones, name, context, c, "hand"), thigh = rig_find(bones, name, context, c, "thigh");
+        int shin = rig_find(bones, name, context, c, "shin"), foot = rig_find(bones, name, context, c, "foot");
+        rig_add(rig, rig_find(bones, name, context, c, "clav"), chest, arm, RIG_HALF_AT_BIND, 0.34f, s, 0, 0);
+        rig_add(rig, rig_find(bones, name, context, c, "elbow"), arm, fore, RIG_HALF, 0.5f, s, 0, 0);
+        rig_add(rig, rig_find(bones, name, context, c, "knee"), thigh, shin, RIG_HALF, 0.5f, s, 0, 0);
+        rig_add(rig, rig_find(bones, name, context, c, "glute"), hips, thigh, RIG_HALF, 0.5f, s, 0, 0);
+        rig_add(rig, rig_find(bones, name, context, c, "arm_tw"), chest, arm, RIG_HALF, 0.68f, s, 0, 0);
+        rig_add(rig, rig_find(bones, name, context, c, "fore_tw"), fore, hand, RIG_TWIST, 0.60f, s, 0, 0);
+        rig_add(rig, rig_find(bones, name, context, c, "toe"), foot, foot, RIG_TOE, 1.0f, s, 0, 0);
+        for (d = 0; d < 5; d++) {
+            int up = hand;
+            for (g = 0; g < 3; g++) {
+                stem[1] = (char)('0' + d); stem[3] = (char)('0' + g);
+                i = rig_find(bones, name, context, c, stem);
+                if (i < 0) break;
+                rig_add(rig, i, up, hand, RIG_CURL, 1.0f, s, d, g);
+                up = i;
+            }
+        }
+    }
+    return rig->count;
+}
+
+void am_rig_drive_default(AMRigDrive *drive)
+{
+    int s, d;
+    if (!drive) return;
+    for (s = 0; s < 2; s++) for (d = 0; d < 5; d++) drive->curl[s][d] = 0.16f + 0.04f*(float)d;
+    drive->ground_y = 0.0f;
+}
+
+void am_rig_apply(const AMRig *rig, float *pose, int stride, const AMRigDrive *drive)
+{
+    /* degrees at curl 1; a closed hand turns about 220 degrees from knuckle to tip */
+    static const float FINGER[3] = { 78.0f, 92.0f, 50.0f }, THUMB[3] = { 24.0f, 38.0f, 40.0f };
+    int i, k;
+    if (!rig || !pose || !drive || stride < 7) return;
+    for (i = 0; i < rig->count; i++) {
+        const AMRigHelper *h = &rig->helper[i];
+        const float *bp = rig->bind[h->parent], *bs = rig->bind[h->source], *bh = rig->bind[h->bone];
+        const float *pp = pose + h->parent*stride, *ps = pose + h->source*stride;
+        float *out = pose + h->bone*stride;
+        float inv[4], dp[4], ds[4], dq[4], off[3], anchor[3];
+        rq_conj(bp + 3, inv); rq_mul(pp + 3, inv, dp); rq_norm(dp);      /* parent's turn away from bind */
+        rq_conj(bs + 3, inv); rq_mul(ps + 3, inv, ds); rq_norm(ds);
+        for (k = 0; k < 3; k++) off[k] = bh[k] - bp[k];
+        rq_rot(dp, off, anchor);
+        for (k = 0; k < 3; k++) anchor[k] += pp[k];                      /* rides on the parent unless told otherwise */
+        for (k = 0; k < 4; k++) dq[k] = dp[k];
+        if (h->kind == RIG_HALF || h->kind == RIG_HALF_AT_BIND) {
+            rq_blend(dp, ds, h->amount, dq);
+            if (h->kind == RIG_HALF) {
+                for (k = 0; k < 3; k++) off[k] = bh[k] - bs[k];
+                rq_rot(dq, off, anchor);
+                for (k = 0; k < 3; k++) anchor[k] += ps[k];
+            }
+        } else if (h->kind == RIG_TWIST) {
+            /* Only the part of the source's turn that is about this limb's own axis. */
+            float rel[4], ax[3], n, d, tw[4], id[4] = { 0, 0, 0, 1 }, part[4];
+            rq_conj(dp, inv); rq_mul(inv, ds, rel);
+            for (k = 0; k < 3; k++) ax[k] = off[k];
+            n = sqrtf(ax[0]*ax[0] + ax[1]*ax[1] + ax[2]*ax[2]);
+            if (n > 1e-5f) {
+                for (k = 0; k < 3; k++) ax[k] /= n;
+                d = rel[0]*ax[0] + rel[1]*ax[1] + rel[2]*ax[2];
+                tw[0] = ax[0]*d; tw[1] = ax[1]*d; tw[2] = ax[2]*d; tw[3] = rel[3];
+                rq_norm(tw);
+                rq_blend(id, tw, h->amount, part);
+                rq_mul(dp, part, dq);
+            }
+        } else if (h->kind == RIG_TOE) {
+            static const float FWD[3] = { 0, 0, 1 }, X[3] = { 1, 0, 0 };
+            float f[3], down, near, bend[4];
+            rq_rot(dp, FWD, f);
+            down = f[1] < 0.0f ? asinf(f[1] < -1.0f ? 1.0f : -f[1]) : 0.0f;
+            near = 1.0f - (anchor[1] - drive->ground_y - 0.07f)/0.10f;
+            near = near < 0.0f ? 0.0f : near > 1.0f ? 1.0f : near;
+            if (down > 0.95f) down = 0.95f;
+            rq_axis(X, -down*near*h->amount, bend);
+            rq_mul(dp, bend, dq);
+        } else if (h->kind == RIG_CURL) {
+            static const float X[3] = { 1, 0, 0 };
+            float c = drive->curl[h->side][h->digit], bend[4], q[4];
+            c = c < 0.0f ? 0.0f : c > 1.2f ? 1.2f : c;
+            rq_axis(X, c*(h->digit ? FINGER : THUMB)[h->segment]*0.01745329f, bend);
+            rq_mul(dp, bh + 3, q);
+            rq_mul(q, bend, out + 3);
+            rq_norm(out + 3);
+            for (k = 0; k < 3; k++) out[k] = anchor[k];
+            continue;
+        }
+        rq_mul(dq, bh + 3, out + 3);
+        rq_norm(out + 3);
+        for (k = 0; k < 3; k++) out[k] = anchor[k];
+    }
+}
