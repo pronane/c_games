@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "f8fa46a240a638c341180e743e05f7bab1a32e7e34e2e10cd9ebd202108ea3d5",
-  "eventTraceSha256": "bf72a9c186e24dbe632149edb38dc516fc3d75f9794285ed749e36685fdcdf19",
+  "simTraceSha256": "1c7642a438779c3037f893028f84ce75f7ad3d2a7028326e2cf5bf8a58edda1b",
+  "eventTraceSha256": "da0d7fef441ba84c7251932e29dfb6ef89847d589407f33488b9590d37450729",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "780cf11a449d25e138335d749fbc9b8eba6977d3",
+    "repoSha": "7a431854333e2de281b24b91e0b827c05ed4db08",
     "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22 and in Chromium 159 with identical hashes",
     "recordedUtc": "2026-12-23",
-    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately."
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions."
   }
 }
