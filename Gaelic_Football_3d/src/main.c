@@ -2922,7 +2922,9 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
         DrawModelEx(model, wp, (Vector3){ 0, 1, 0 }, yaw * RAD2DEG, (Vector3){ 1, 1, 1 }, WHITE);
         resetCharacterShaderUniforms();
     }
-    if (haveLit && dist <= (renderCfg.planar_shadow_dist > 0.0f ? renderCfg.planar_shadow_dist : 40.0f)) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
+    /* A long lens brings a far player near: judge by how big he looks, against the usual 45 degree view. */
+    float seenDist = dist * tanf(cam.fovy * 0.5f * DEG2RAD) / 0.4142f;
+    if (haveLit && seenDist <= (renderCfg.planar_shadow_dist > 0.0f ? renderCfg.planar_shadow_dist : 40.0f)) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, seenDist);
     else DrawCylinder(W(x, 0.01f, z), 0.42f, 0.42f, 0.005f, 12, (Color){ 0, 0, 0, 70 });
 }
 
