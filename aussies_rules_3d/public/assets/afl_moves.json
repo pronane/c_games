@@ -243,6 +243,181 @@
      }
     }
    ]
+  },
+  {
+   "id": "ump_ball_up",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "signalFraction": 0.75,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.0,
+   "about": "field umpire holds the ball, dips and throws it straight up",
+   "source": {
+    "asset": "typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+    "licence": "own work, no capture"
+   }
+  },
+  {
+   "id": "ump_throw_in",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "signalFraction": 0.75,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.6,
+   "about": "boundary umpire, back to the play, throws the ball in over his head",
+   "source": {
+    "asset": "typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+    "licence": "own work, no capture"
+   }
+  },
+  {
+   "id": "ump_goal",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "signalFraction": 0.16,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.2,
+   "about": "goal umpire: a goal, both index fingers out in front",
+   "source": {
+    "asset": "typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+    "licence": "own work, no capture"
+   }
+  },
+  {
+   "id": "ump_behind",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "signalFraction": 0.18,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.9,
+   "about": "goal umpire: a behind, one finger out in front",
+   "source": {
+    "asset": "typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+    "licence": "own work, no capture"
+   }
+  },
+  {
+   "id": "ump_free",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "signalFraction": 0.3,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.4,
+   "about": "field umpire: free kick, arm out the way it goes",
+   "source": {
+    "asset": "typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+    "licence": "own work, no capture"
+   }
+  },
+  {
+   "id": "staff_stand",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "signalFraction": 0,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 4.0,
+   "about": "bench staff, hands on hips",
+   "source": {
+    "asset": "typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+    "licence": "own work, no capture"
+   }
+  },
+  {
+   "id": "staff_shout",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "signalFraction": 0,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 3.2,
+   "about": "coach calling out to his players",
+   "source": {
+    "asset": "typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+    "licence": "own work, no capture"
+   }
   }
  ]
 }
