@@ -23,7 +23,7 @@ Legend:
 - [x] [#1022](https://github.com/pronane/c_games/issues/1022) Add fail-closed three-sport acceptance measurement (PR) — already merged on `main` prior to our work (`4d46e340`). Measurement-only, not visual acceptance.
 
 ### Open human-review & acceptance gates (keep open — do not tick from tooling)
-- [ ] [#708](https://github.com/pronane/c_games/issues/708) Hurling 3D: full-match human acceptance harness + continuous footage gates for AAA claims — **human review pending**. Harness/tests exist and pass (`make test` / locked `test-full-match` hash `68db1d83`), but visual acceptance is human-only. Never set `humanReviewApproved: true`.
+- [ ] [#708](https://github.com/pronane/c_games/issues/708) Hurling 3D: full-match human acceptance harness + continuous footage gates for AAA claims — **human review pending**. Harness/tests exist and pass (`make test` / locked `test-full-match` hash `e645110f`), but visual acceptance is human-only. Never set `humanReviewApproved: true`.
 - [ ] [#698](https://github.com/pronane/c_games/issues/698) Full-match human acceptance harness + continuous footage gates for AAA claims (parent) — **open parent human-review umbrella**. Reproducible clean 60s AI-vs-AI recorders are now on `main` (#1030), so continuous review clips can be produced cleanly; human sign-off remains pending.
 - [ ] [#685](https://github.com/pronane/c_games/issues/685) Aussie rules: deferred human visual acceptance review queue — **open human review queue**. Not cleared by automation.
 
