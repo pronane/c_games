@@ -207,7 +207,10 @@ public sealed partial class MatchEngine
         }
         // #517: with offside runners skipped (above) a cross finds a legal team-mate; FC 25 teams cross
         // ~12-18 times a match against our ~9, so a wide player looks for it a little more often
-        if (best == null || Rng.Next() > (MathF.Abs(goal.X - p.Pos.X) < 18f ? .6f : .3f)) return false;
+        // #758 item 13 (radar footage, 23 Dec): 72% of our crosses flew over 30 m - eFootball wingers get to the edge of the
+        // box first, so a cross from deep (over DeepCrossDepth m out) is the exception
+        float depth = MathF.Abs(goal.X - p.Pos.X);
+        if (best == null || Rng.Next() > (depth < 18f ? .6f : depth < DeepCrossDepth ? .3f : DeepCrossChance)) return false;
         int attack = SideSign(p.Team);
         float zone = bestD < 14f ? Mx.Clamp(best.Pos.Z, -5f, 5f) : Rng.Range(-5f, 5f);
         Vector3 spot = new(goal.X - attack * Rng.Range(6f, 12f), 0, zone);

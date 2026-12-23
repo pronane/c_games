@@ -3563,6 +3563,34 @@ Section("M6 clip manifest provenance/root velocity");
     }
 }
 
+// #758 item 13: a wide player crosses from the edge of the box, rarely from deep (radar footage: 72% of our crosses flew
+// over 30 m; eFootball 27 plays 7% of its ball flights over 30 m)
+{
+    var cross = typeof(MatchEngine).GetMethod("AiCross", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    int Crosses(float depth)
+    {
+        int n = 0;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var e = new MatchEngine(new MatchOptions { Seed = 7580 + seed, TeamSize = 11, Pace = PaceProfile.Fc25, TimeSpeed = 7.5f }); var S = e.State;
+            S.Phase = Phase.Play;
+            var goal = e.GoalPos(0); int sg = MathF.Sign(goal.X);
+            foreach (var q in S.Players) q.Pos = new Vector3(-sg * 40f, 0, q.Pos.Z * .3f);      // everyone out of the way
+            var winger = S.Players.First(q => q.Team == 0 && q.Role == Role.Midfielder);
+            winger.Pos = new Vector3(goal.X - sg * depth, 0, 26f);
+            var striker = S.Players.First(q => q.Team == 0 && q.Role == Role.Forward);
+            striker.Pos = new Vector3(goal.X - sg * 14f, 0, 2f);
+            foreach (var q in S.Players.Where(q => q.Team == 1 && !q.IsKeeper)) q.Pos = new Vector3(goal.X - sg * 6f, 0, q.Pos.Z * .2f);   // a deep line: nobody offside
+            S.Ball.Owner = winger.Index; S.Ball.Pos = winger.Pos;
+            if ((bool)cross.Invoke(e, new object[] { winger })!) n++;
+        }
+        return n;
+    }
+    int crossNear = Crosses(22f), crossDeep = Crosses(32f);
+    Check("#758: a wide player 22 m out crosses (~30% a decision)", crossNear is >= 40 and <= 80, $"{crossNear}/200");
+    Check("#758: from 32 m out a cross is the exception (<= 15% a decision)", crossDeep <= 30 && crossDeep < crossNear / 2, $"{crossDeep}/200");
+}
+
 // #517: Law 11 and blocks
 {
     var e = new MatchEngine(new MatchOptions { Seed = 5170, TimeSpeed = 7.5f }); var S = e.State;

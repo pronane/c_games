@@ -199,3 +199,16 @@ presentation validation, then #1007/#698 proof. This slice lands Stage 1 only.
   here and thresholds deliberately **not** weakened silently.
 - Human visual review still pending everywhere; green tooling is not approval
   of movement or camera quality (#1045/#1046/#1047 remain the next priorities).
+
+## 6. #1045 Stage 2 slice 1 — locomotion measurement + cadence/excursion fixes
+
+Detail: `docs/LOCOMOTION_AUDIT_1045.md`. FK-measured authored gait speeds exposed
+stale runtime constants in both C games and wrong `preferredSpeed` estimates in
+Aussie. Fixed: cadence capped at authored ground speed (backward skating at walk
+speeds eliminated; Hurling slip ≈0 across 1–9 m/s), measured cycle-distance tables,
+45° foot-excursion cap in `stretchLeg`/Aussie plant-IK (near-split fix), AFL
+preferredSpeed corrections with regenerated motion assets. Gaelic sprint slip
+(+4.7 m/s at 9 m/s) is asset-bound — no shipped clip authors above ~2.9 m/s;
+asserted as a visible gap in `test_locomotion_audit.py`, needs Sprite Forge
+sprint-speed clips (#691). Same-seed sim/event hashes identical before/after
+(presentation-only). Human review still pending; #1045 remains open.
