@@ -4986,8 +4986,8 @@ static void drawSpectatorMap(int sw, int sh)
 
 static void drawSpectatorHUD(int sw, int sh)
 {
-    char sa[40], sb[40], hn[16], an[16], clk[24];
-    int bx = 8, by = 8, bw = 248, bh = 46;
+    char sa[40], sb[40], hn[24], an[24], clk[24];
+    int bx = 8, by = 8, bw = 284, bh = 46;
     int mins, sinbins = 0, i, t;
     const char *halfLbl;
     snprintf(sa, sizeof sa, "%d-%02d (%d)", game.team_goals[0], game.team_points[0],
@@ -4996,8 +4996,9 @@ static void drawSpectatorHUD(int sw, int sh)
              game.team_goals[1] * 3 + game.team_points[1]);
     snprintf(hn, sizeof hn, "%s", game_team_name(game.home_team));
     snprintf(an, sizeof an, "%s", game_team_name(game.away_team));
-    if (strlen(hn) > 10) hn[10] = '\0';
-    if (strlen(an) > 10) an[10] = '\0';
+    /* Fit by width, not by a letter count that cut "North Coast" to "North Coas" (#1031). */
+    while (hn[0] && MeasureText(hn, 13) > 124) hn[strlen(hn) - 1] = '\0';
+    while (an[0] && MeasureText(an, 13) > 124) an[strlen(an) - 1] = '\0';
     for (t = 0; t < 2; t++)
         for (i = 0; i < GAME_TEAM_SIZE; i++)
             if (game.players[t][i].off == 1) sinbins++;
@@ -5008,18 +5009,18 @@ static void drawSpectatorHUD(int sw, int sh)
     DrawRectangle(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].primary);
     DrawRectangleLines(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].trim);
     DrawText(hn, bx + 24, by + 4, 13, RAYWHITE);
-    DrawText(sa, bx + 182 - MeasureText(sa, 14), by + 4, 14, RAYWHITE);
+    DrawText(sa, bx + 218 - MeasureText(sa, 14), by + 4, 14, RAYWHITE);
     DrawRectangle(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].primary);
     DrawRectangleLines(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].trim);
     DrawText(an, bx + 24, by + 24, 13, RAYWHITE);
-    DrawText(sb, bx + 182 - MeasureText(sb, 14), by + 24, 14, RAYWHITE);
+    DrawText(sb, bx + 218 - MeasureText(sb, 14), by + 24, 14, RAYWHITE);
 
     mins = gaa_match_minute(gaa_profile_gaelic(), game.half, clockT);
     halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" : game.half == 3 ? "ET1" : "ET2";
     if (game.shootout_active) snprintf(clk, sizeof clk, "SO %d-%d", game.shootout_score[0], game.shootout_score[1]);
     else snprintf(clk, sizeof clk, "%s %02d'", halfLbl, mins);
-    DrawText(clk, bx + 188, by + 6, 12, YELLOW);
-    if (sinbins > 0) DrawText(TextFormat("sin-bin %d", sinbins), bx + 188, by + 33, 9, GOLD);
+    DrawText(clk, bx + 224, by + 6, 12, YELLOW);
+    if (sinbins > 0) DrawText(TextFormat("sin-bin %d", sinbins), bx + 224, by + 33, 9, GOLD);
 
     if (game.wind_enabled) {
         float spd = sqrtf(game.wind_x * game.wind_x + game.wind_z * game.wind_z);
@@ -5564,14 +5565,16 @@ static void drawWorld(float dt)
     drawSky(cam);
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
-    if (game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT) {
+    /* Aiming aids for whoever is playing. A match being watched shows the grass (#1031). */
+    int aids = !spectatorMatchMode();
+    if (aids && game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT) {
         float gx = game.ball_team == 0 ? 0.0f : GAME_PITCH_LENGTH;
         drawArc(gx, GAME_SCORING_ARC, 90.0f, 0.12f, YELLOW);        /* highlight the 40m arc */
         DrawCircle3D(W(game.ball.x, 0.04f, game.ball.z), GAME_KICKOUT_ARC_RADIUS, (Vector3){ 1, 0, 0 }, 90, GOLD);
     }
-    if (game.restart_pending && game.restart_type != GAME_RESTART_KICKOUT)
+    if (aids && game.restart_pending && game.restart_type != GAME_RESTART_KICKOUT)
         DrawCircle3D(W(game.ball.x, 0.04f, game.ball.z), GAME_KICKOUT_ARC_RADIUS, (Vector3){ 1, 0, 0 }, 90, (Color){ 255, 255, 255, 120 });
-    if (game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.3f) {
+    if (aids && game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.3f) {
         float lx, lz;
         landingPoint(&lx, &lz, NULL);
         groundRing(W(lx, 0.05f, lz), 0.35f, 1.15f + 0.25f * (0.5f + 0.5f * sinf((float)GetTime() * 6.0f)), (Color){ 255, 220, 50, 200 });
