@@ -234,7 +234,9 @@ export function makeGrassTexture(): THREE.CanvasTexture {
 
   // ---- markings (white) ----
   g.strokeStyle = 'rgba(255,255,255,0.92)';
-  g.lineWidth = 4.5;
+  // About 0.22 m. A real line is nearer 0.12 m, but one texel here is 0.09 m and
+  // anything thinner breaks up at broadcast distance.
+  g.lineWidth = 2.5;
 
   // boundary (superellipse)
   g.beginPath();
