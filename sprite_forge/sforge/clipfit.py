@@ -92,6 +92,14 @@ def turned(t: Take, yaw):
     return Take(t.fps, t.names, t.rest, (t.P - c) @ R.T, R @ t.G)
 
 
+def mirrored(t: Take):
+    """Left and right swapped, for a take that uses the other hand."""
+    M = np.diag([-1.0, 1.0, 1.0])
+    swap = {"Left": "Right", "Right": "Left"}
+    names = [next((b + n[len(a):] for a, b in swap.items() if n.startswith(a)), n) for n in t.names]
+    return Take(t.fps, names, t.rest @ M, t.P @ M, M @ t.G @ M)
+
+
 def find_loop(t: Take, lo, hi, skip=3):
     """Best stride cycle between lo and hi seconds long. -> (start, end) frames."""
     keys = [k for k in t.names if k in ("LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "LeftShin", "RightShin")]

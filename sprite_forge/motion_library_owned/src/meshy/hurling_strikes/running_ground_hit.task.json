@@ -1,0 +1,10 @@
+{
+ "id": "01a2a1b5-1c01-774d-8291-9b471fa276de",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "created_at": 1798009331597,
+ "finished_at": 1798009336692,
+ "prompt": "A field hockey player runs forward three steps, bends low and hits a ball on the ground with a two-handed swing, hands low near the knees at impact, then keeps running forward.",
+ "duration": 2.5,
+ "mode": "swift"
+}

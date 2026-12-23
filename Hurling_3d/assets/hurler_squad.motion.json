@@ -205,73 +205,83 @@
    "stride_m": 0.6687
   },
   "catch_high": {
+   "cadence_spm": 163.6,
    "duration_s": 1.1,
    "events": [
     {
      "bone": "L_foot",
-     "frame": 11,
+     "frame": 25,
      "kind": "foot_speed_peak",
-     "time_s": 0.3667
+     "time_s": 0.8333
     },
     {
      "bone": "R_foot",
-     "frame": 11,
-     "kind": "foot_speed_peak",
-     "time_s": 0.3667
-    },
-    {
-     "bone": "hurley",
-     "frame": 11,
-     "kind": "hurley_speed_peak",
-     "time_s": 0.3667
-    },
-    {
-     "bone": "L_hand",
-     "frame": 14,
-     "kind": "hand_height_peak",
-     "time_s": 0.4667
-    },
-    {
-     "bone": "L_hand",
      "frame": 13,
-     "kind": "hand_reach_peak",
+     "kind": "foot_speed_peak",
      "time_s": 0.4333
     },
     {
-     "bone": "R_hand",
-     "frame": 14,
+     "bone": "hurley",
+     "frame": 7,
+     "kind": "hurley_speed_peak",
+     "time_s": 0.2333
+    },
+    {
+     "bone": "L_hand",
+     "frame": 18,
      "kind": "hand_height_peak",
-     "time_s": 0.4667
+     "time_s": 0.6
+    },
+    {
+     "bone": "L_hand",
+     "frame": 12,
+     "kind": "hand_reach_peak",
+     "time_s": 0.4
     },
     {
      "bone": "R_hand",
-     "frame": 0,
+     "frame": 12,
+     "kind": "hand_height_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "R_hand",
+     "frame": 11,
      "kind": "hand_reach_peak",
-     "time_s": 0.0
+     "time_s": 0.3667
     },
     {
      "bone": "head",
-     "frame": 9,
+     "frame": 10,
      "kind": "head_reach_peak",
-     "time_s": 0.3
+     "time_s": 0.3333
     }
    ],
    "foot_contacts": {
     "L_foot": [
      [
       0,
-      7
+      6
+     ],
+     [
+      33,
+      33
      ]
     ],
     "R_foot": [
      [
       0,
-      7
+      6
+     ],
+     [
+      27,
+      33
      ]
     ]
    },
    "fps": 30.0,
-   "frames": 34
+   "frames": 34,
+   "stride_m": 0.9566
   },
   "celebrate": {
    "duration_s": 1.6,
@@ -1310,11 +1320,11 @@
    "stride_m": 0.5372
   }
  },
- "content_sha256": "b596c58e4f925925b10c2cdb86baf3fba2edf4084fb2d7972d0af63e1d5bb283",
+ "content_sha256": "318bec689c514ecf98f5ddd6b9d51e8da77f973eebeb3df39882bb479b19ee14",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_squad.glb",
-  "source_sha256": "4bf5526c5b84a4920111ab9980de8e022ab3ed13e4beedee21844cf9eb01e137",
+  "source_sha256": "24d6e7fcb7fa9dbef8541f895f6c6725aabc27e3c9eca15e7c9536f8cae8557c",
   "tool": "sprite_forge motion-sidecar"
  },
  "rig": {

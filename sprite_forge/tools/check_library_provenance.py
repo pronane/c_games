@@ -56,6 +56,9 @@ def catalogues():
         for mv, spec in (d.get("moves") or {}).items():
             if isinstance(spec, dict) and spec.get("prompt"):
                 out.setdefault(mv, []).append((f, spec["prompt"]))
+                pre = d.get("clip_prefix") or ""      # packs that name their clips mz_<pack>_<move>
+                if pre.startswith("mz_"):
+                    out.setdefault(pre[3:] + mv, []).append((f, spec["prompt"]))
     return out
 
 
