@@ -1620,7 +1620,7 @@ public sealed partial class MatchEngine
             if (p.ActionTimer <= 0f) p.Action = "run";
             if (p.PossessionLock <= 0f && p.ActionTimer <= 0f && Rng.Next() < .09f)
             {
-                bool punt = Rng.Next() < KeeperLongShare;   // #758 item 13: eFootball builds out short from the keeper
+                bool punt = Rng.Next() < .35f;
                 int t = FindBestPassTarget(p, false, longPass: punt);
                 if (t < 0) t = FindBestPassTarget(p, false);
                 if (t >= 0) PassTo(p, S.Players[t], punt ? 24f : 15f, false);
@@ -1800,7 +1800,7 @@ public sealed partial class MatchEngine
                     { Shoot(p, Rng.Range(.62f, .9f)); return; }
                     if (Rng.Next() < .14f)
                     {
-                        int t = FindBestPassTarget(p, false, longPass: !throwIn && Rng.Next() < RestartLongShare);
+                        int t = FindBestPassTarget(p, false, longPass: !throwIn && Rng.Next() < .35f);
                         if (t < 0) t = FindBestPassTarget(p, false);
                         if (t >= 0 && (!throwIn || Mx.FlatDist(p.Pos, S.Players[t].Pos) < 25f))
                         { PassTo(p, S.Players[t], throwIn ? 11f : 14f, false); return; }
@@ -2635,13 +2635,7 @@ public sealed partial class MatchEngine
             // A long pass wants a distant, advanced target; a short pass prefers
             // the safe nearby option instead of always hitting the furthest man.
             if (longPass) score += MathF.Min(d, 38f) * .16f + forward * .18f;
-            else if (through)
-            {
-                score += forward * .10f;
-                // #758 item 13 (radar footage, 23 Dec): a slipped ball is into a runner's stride, not a 40 m hit -
-                // Arena played 14% of its ball flights over 30 m, eFootball 27 7%, FC 25 4%
-                if (!hasAim && d > ThroughBallLong) score -= (d - ThroughBallLong) * ThroughBallLongCost;
-            }
+            else if (through) score += forward * .10f;
             else
             {
                 // A genuine SHORT pass keeps the ball with the nearest safe man.
@@ -3822,10 +3816,9 @@ public sealed partial class MatchEngine
     public const float RecoveryWidth = 8f;
 
     public const float ShowRadius = 2.6f, ShowPeriod = 2.8f;
-    /// <summary>#758 item 13: an AI through ball past ThroughBallLong m loses ThroughBallLongCost a metre.</summary>
-    public const float ThroughBallLong = 25f, ThroughBallLongCost = .45f;
-    /// <summary>#758 item 13: share of keeper distributions and dead-ball restarts played long (was .35 each).</summary>
-    public const float KeeperLongShare = .18f, RestartLongShare = .18f;
+    /// <summary>#758 item 13: a wide player more than DeepCrossDepth m from goal crosses with this per-decision chance
+    /// (was the same .3 as from 18-26 m).</summary>
+    public const float DeepCrossDepth = 26f, DeepCrossChance = .08f;
 
     private void MovePlayer(PlayerState p, float dt, PlayerCommand cmd, bool human)
     {
