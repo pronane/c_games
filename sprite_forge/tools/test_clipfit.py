@@ -48,4 +48,11 @@ ok(np.linalg.norm(c1 - c2) < 0.05, "the take's contact pose lands on the game's 
 m = CF.mirrored(jog)
 ok(np.allclose(CF.at(m, "LeftHand"), CF.at(jog, "RightHand") * [-1, 1, 1]) and np.allclose(CF.mirrored(m).G, jog.G), "mirrored swaps hands, twice gives the take back")
 ok(np.allclose(np.linalg.det(m.G), 1), "mirrored turns are still turns")
+Q4, H4 = CF.fit(t, B, 37, 30.0, window=(10, 60), contact=0.6, take_contact=43, snap=1.5)
+v1, v4 = (np.linalg.norm(np.diff(CF.world(q, h, B)[0][:, 13], axis=0), axis=1)[16:20].max() for q, h in ((Q1, H1), (Q4, H4)))
+ok(v4 > v1 * 1.1 and np.allclose(Q4[0], Q1[0], atol=0.05) and np.allclose(Q4[-1], Q1[-1], atol=0.05), "snap: quicker through the hit, same ends")
+Q5, H5 = CF.reach_down(Q1, H1, B, 30.0, 0.6, 0.15, 20)
+P1, P5 = CF.world(Q1, H1, B)[0], CF.world(Q5, H5, B)[0]
+ok(P5[18, 13, 1] < P1[18, 13, 1] - 0.15, "reach_down lowers the striking hand at contact")
+ok(np.abs(P5[:, [10, 16]] - P1[:, [10, 16]]).max() < 0.03 and np.allclose(P5[0], P1[0], atol=0.02), "reach_down keeps the feet and the clip's start")
 print(f"test_clipfit: ALL PASS ({n} checks)")

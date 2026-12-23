@@ -185,11 +185,11 @@
     },
     {
       "path": "assets/hurler_squad.glb",
-      "sha256": "24d6e7fcb7fa9dbef8541f895f6c6725aabc27e3c9eca15e7c9536f8cae8557c",
+      "sha256": "28c06a606361c87641112129cd8abcf6a138c8b5936e8ede013126ed0c05b10d",
       "asset_role": "hurler squad model (generated players) with authored animation data",
       "provenance_status": "generated_in_repo",
-      "source": "Six fictional players generated with Meshy on the project owner's paid plan, stored with prompts, task IDs and licence records in sprite_forge/library_owned/src/meshy/hero/hurling/v0..v5; helmet, faceguard and hurley are built in code. Skeleton and clips are carried over unchanged from tools/gen_hurler_squad.py.",
-      "generation": "python3 tools/build_meshy_squad.py",
+      "source": "Six fictional players generated with Meshy on the project owner's paid plan, stored with prompts, task IDs and licence records in sprite_forge/library_owned/src/meshy/hero/hurling/v0..v5; helmet, faceguard and hurley are built in code. Skeleton and part of the clips come from tools/gen_hurler_squad.py, others from owned Meshy takes. The ground strike, strike from the hand, puck-out, jog, sprint and solo run are fitted from Carnegie Mellon motion capture takes 64_03, 124_07, 35_17 and 102_10 (mocap.cs.cmu.edu; free for research and commercial use). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The takes themselves are not in this repository.",
+      "generation": "python3 tools/build_meshy_squad.py --cmu <cmu-mocap/data>",
       "rights_review": "PENDING - human likeness and rights review required. Source records state LicenseRef-Owned-Meshy, AI-generated, no real likeness.",
       "notes": "AI-generated, not a scan and not photogrammetry. No real player, club, county, sponsor or brand mark was requested in the prompts."
     },

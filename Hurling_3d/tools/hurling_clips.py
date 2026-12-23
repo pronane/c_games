@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import sys
 
@@ -15,14 +16,9 @@ TAKES = os.path.join(SF, "motion_library_owned", "src", "meshy")
 
 
 # game clip -> take, cut (frames, or loop length range in seconds), options.  Only clips that beat the authored ones are here.
-# The Meshy hurling strikes, puck-out and lift are NOT used: in every take the hurley stays above waist height, so it cannot
-# meet the ball ("ground_strike" never gets below 1.3 m).  The golf, hockey and baseball prompts (hurling_strikes) are no better:
-# the bas stays above 0.3 m and is slow when it is low.  The authored strikes do meet it and stay until better takes exist.
+# The Meshy strikes, puck-out and lift are NOT used: the hurley stays too high or moves too slowly to meet the ball.
 CLIPS = {
     "idle": dict(take="hurling_full/ready_stance", loop=(1.2, 1.9), carry=0.0),
-    "jog": dict(take="hurling_full/jog", loop=(0.65, 0.80), carry=1.0),
-    "sprint": dict(take="rugby/sprint", loop=(0.55, 0.66), carry=1.0),
-    "solo_run": dict(take="gaelic/carry", loop=(0.62, 0.72), carry=0.0, keep_arms=True),
     "knocked_down": dict(take="hurling/fall", cut=(20, 62), carry=0.0),
     "get_up": dict(take="aussie_rules/get_up", cut=None, carry=0.0),
     "celebrate": dict(take="hurling/celebrate_point", cut=(6, 58), carry=0.0),
@@ -31,7 +27,49 @@ CLIPS = {
 }
 
 
-def build(bind, only=False, old=None):
+# The strikes and runs are real movement from the Carnegie Mellon motion capture database: golf for the ground strike, baseball
+# for the strike from the hand and the puck-out, straight running for jog, sprint and solo run.  Owner's decision (2026-12-23): the fitted clips ship inside the game file, the takes
+# themselves never enter the repository.  Get them from github.com/una-dinosauria/cmu-mocap (commit 09a07f5).
+CMU_CREDIT = ("The data used in this project was obtained from mocap.cs.cmu.edu. "
+              "The database was created with funding from NSF EIA-0196217.")
+# contact: clip seconds where the game hits the ball; at: the take frame that lands there; cut: seconds of the take either side.
+CMU_CLIPS = {
+    "strike_ground": dict(take="064/64_03", sha="3eb920b3feb3cf1a", yaw=180, contact=0.3, at=292, cut=(0.55, 0.80), reach=(0.16, 22)),
+    "strike_overhead": dict(take="124/124_07", sha="fe848034a77cac57", yaw=0, contact=17 / 30, at=342, cut=(0.80, 0.75)),
+    "puckout": dict(take="124/124_07", sha="fe848034a77cac57", yaw=0, contact=1.2, at=342, cut=(1.30, 0.75)),
+}
+
+
+# ground: metres the runner covers in one loop of the take, flight included.  Keep locoCycleDist in src/main.c the same.
+# The generated Meshy sprint covered 1.5 m, so fast players slid.
+CMU_RUNS = {
+    "jog": dict(take="035/35_17", sha="50c6469efea1edbb", loop=(0.62, 0.90), carry=1.0, ground=2.70),
+    "sprint": dict(take="102/102_10", sha="61575e8de393d7d6", loop=(0.55, 0.80), carry=1.0, ground=3.54),
+    "solo_run": dict(take="102/102_10", sha="61575e8de393d7d6", loop=(0.55, 0.80), carry=0.0, keep_arms=True, ground=3.54),
+}
+
+
+def cmu_take(folder, c):
+    path = os.path.join(folder, c["take"] + ".bvh")
+    if not hashlib.sha256(open(path, "rb").read()).hexdigest().startswith(c["sha"]):
+        raise SystemExit(path + " is not the take these settings were made for")
+    return CF.load_cmu(path, c.get("yaw", 0))
+
+
+def cmu_strikes(folder, bind, old):
+    out = {}
+    for name, c in CMU_CLIPS.items():
+        t = cmu_take(folder, c)
+        n, fps = len(old[name][0]), old[name][2]
+        cut = (max(0, int(c["at"] - c["cut"][0] * t.fps)), min(len(t.P) - 1, int(c["at"] + c["cut"][1] * t.fps)))
+        Q, H = CF.fit_facing(t, bind, n, fps, cut, contact=c["contact"], take_contact=c["at"], travel=0.5, smooth=0.3, snap=1.5)
+        if "reach" in c:
+            Q, H = CF.reach_down(Q, H, bind, fps, c["contact"], *c["reach"])
+        out[name] = (Q, H, fps)
+    return out
+
+
+def build(bind, only=False, old=None, cmu=None, shipped=None):
     """old: clip name -> (Q, hips) of the authored clip, whose length, frame count and stride phase are kept."""
     if only:
         out = {}
@@ -41,14 +79,18 @@ def build(bind, only=False, old=None):
         return out
     out = {}
     arms = [CF.ORDER.index(k) for k in ("L_arm", "L_fore", "L_hand", "R_arm", "R_fore", "R_hand", "hurley")]
-    for name, c in CLIPS.items():
-        t = CF.load_take(os.path.join(TAKES, c["take"] + ".bvh"))
+    for name, c in {**CLIPS, **(CMU_RUNS if cmu else {})}.items():
+        t = cmu_take(cmu, c) if name in CMU_RUNS else CF.load_take(os.path.join(TAKES, c["take"] + ".bvh"))
         if c.get("mirror"):
             t = CF.mirrored(t)
         Q0, H0, fps = old[name]
         n = len(Q0)
         if "loop" in c:
-            Q, H = CF.fit(t, bind, n, fps, window=CF.find_loop(t, *c["loop"]), loop=True, carry=c["carry"], smooth=0.5)
+            a, b = CF.find_loop(t, *c["loop"])
+            Q, H = CF.fit(t, bind, n, fps, window=(a, b), loop=True, carry=c["carry"], smooth=0.5)
+            if "ground" in c:
+                h = CF.at(t, "Hips")
+                assert abs(np.linalg.norm((h[b] - h[a])[[0, 2]]) - c["ground"]) < 0.02, name
             if name != "idle":                                # same foot forward at the same moment as before
                 L, R = CF.ORDER.index("L_foot"), CF.ORDER.index("R_foot")
                 a, b = CF.world(Q0, H0, bind)[0], CF.world(Q, H, bind)[0]
@@ -67,4 +109,5 @@ def build(bind, only=False, old=None):
         if c.get("keep_arms"):
             Q[:, arms] = Q0[:, arms]
         out[name] = (Q, H, fps)
+    out.update(cmu_strikes(cmu, bind, old) if cmu else {k: shipped[k] for k in (*CMU_CLIPS, *CMU_RUNS)})
     return out
