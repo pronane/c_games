@@ -1967,6 +1967,41 @@ static void shape_kickout(GameState *game, float delta_time, const int *chasers)
     }
 }
 
+static float pass_lane(const GameState *game, int team, float ax, float az, float bx, float bz);
+
+/* Where a supporting player should show for the ball.  Each role has a few places it may run to; he takes the one with a clear
+ * line back to the ball and room round it that is not far out of his way.  They used to run to one fixed spot, marked or not,
+ * and the carrier had nobody to give it to more than half the time. */
+enum { SUPPORT_SHORT, SUPPORT_BEHIND, SUPPORT_AHEAD, SUPPORT_ROLES };
+#define SUPPORT_SPOTS 6
+#define SUPPORT_RUNNERS 4
+static void support_spot(const GameState *game, int team, const GamePlayer *carrier, const GamePlayer *runner, int role, float dir,
+                         const float taken[][2], int taken_count, float *out_x, float *out_z)
+{
+    /* metres ahead of the carrier, metres to the side the runner is on: no left or right, home or away preference */
+    static const float SPOTS[SUPPORT_ROLES][SUPPORT_SPOTS][2] = {
+        { { 3, 7 }, { 3, -7 }, { 6, 9 }, { 6, -9 }, { 0, 9 }, { 0, -9 } },
+        { { -6, 5 }, { -6, -5 }, { -8, 0 }, { -5, 9 }, { -5, -9 }, { -11, 0 } },
+        { { 14, 10 }, { 14, -10 }, { 19, 4 }, { 19, -4 }, { 12, 17 }, { 12, -17 } } };
+    float cx = carrier->x + carrier->vel_x * 0.5f, cz = carrier->z + carrier->vel_z * 0.5f, best = -1000000.0f;
+    float hand = runner->z > carrier->z ? 1.0f : runner->z < carrier->z ? -1.0f : carrier->z < GAME_PITCH_WIDTH * 0.5f ? 1.0f : -1.0f;
+    int k;
+    *out_x = cx + dir * SPOTS[role][0][0]; *out_z = cz + hand * SPOTS[role][0][1];
+    for (k = 0; k < SUPPORT_SPOTS; k++) {
+        float x = cx + dir * SPOTS[role][k][0], z = cz + hand * SPOTS[role][k][1], room, lane, way, score;
+        int other;
+        if (x < 3.0f || x > GAME_PITCH_LENGTH - 3.0f || z < 3.0f || z > GAME_PITCH_WIDTH - 3.0f) continue;
+        room = nearest_defender_distance(game, team, x, z);
+        lane = pass_lane(game, team, cx, cz, x, z);
+        way = sqrtf(distance_squared(runner->x, runner->z, x, z));
+        score = 2.0f * fminf(lane, 3.0f) + fminf(room, 7.0f) - 0.35f * way;
+        if (lane > 2.3f && room > 3.4f) score += 4.0f;          /* open: a pass there is on */
+        for (other = 0; other < taken_count; other++)          /* a team-mate is already going there */
+            if (distance_squared(x, z, taken[other][0], taken[other][1]) < 7.0f * 7.0f) score -= 8.0f;
+        if (score > best) { best = score; *out_x = x; *out_z = z; }
+    }
+}
+
 static void update_support_and_marking(GameState *game, float delta_time, const int *chasers)
 {
     int team, player, k;
@@ -1977,7 +2012,8 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
         const GamePlayer *c = &game->players[att][game->ball_player];
         float side = c->z < GAME_PITCH_WIDTH * 0.5f ? 1.0f : -1.0f;
         float dir = goal_x_of(att) > GAME_PITCH_LENGTH * 0.5f ? 1.0f : -1.0f;
-        for (k = 0; k < 2; k++) {
+        float taken_spot[SUPPORT_RUNNERS][2] = { { 0 } };
+        for (k = 0; k < (game->tactical_ai ? SUPPORT_RUNNERS : 2); k++) {
             int best = -1; float bd = 34.0f * 34.0f;
             if (hurling_ai_active()) {
                 /* #831: scorer-ranked support selection (learned/hybrid only;
@@ -1997,6 +2033,10 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                 for (player = 1; player < GAME_TEAM_SIZE; player++) {
                     float d;
                     if (!ai_free(game, att, player, chasers)) continue;
+                    if (game->tactical_ai) {      /* ai_move_to keeps full-backs and full-forwards in their own half: no run they cannot finish */
+                        float up = att == 0 ? c->x : GAME_PITCH_LENGTH - c->x;
+                        if ((player <= 3 && up > 62.0f) || (player >= 12 && up < (k == 1 || k == 3 ? 58.0f : 70.0f))) continue;
+                    }
                     d = distance_squared(game->players[att][player].x, game->players[att][player].z, c->x, c->z);
                     if (d < bd) { bd = d; best = player; }
                 }
@@ -2020,6 +2060,16 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                     hurling_observe_decision(game, &game->players[att][best], "support_deep",
                                              "scorer-ranked deep support", TACTICAL_OWNER_SUPPORT);
                 }
+            } else if (game->tactical_ai) {
+                static const int ROLE[SUPPORT_RUNNERS] = { SUPPORT_SHORT, SUPPORT_AHEAD, SUPPORT_BEHIND, SUPPORT_AHEAD };
+                GamePlayer *runner = &game->players[att][best];
+                float tx, tz;
+                support_spot(game, att, c, runner, ROLE[k], dir, (const float (*)[2])taken_spot, k, &tx, &tz);
+                taken_spot[k][0] = tx; taken_spot[k][1] = tz;
+                ai_move_to(game, runner, att, best, tx, tz, delta_time);
+                hurling_observe_decision(game, runner, ROLE[k] == SUPPORT_AHEAD ? "support_deep" : "support_close",
+                                         ROLE[k] == SUPPORT_AHEAD ? "run ahead into space" : ROLE[k] == SUPPORT_BEHIND ?
+                                         "show behind the ball" : "show short in space", TACTICAL_OWNER_SUPPORT);
             } else if (k == 0) {
                 ai_move_to(game, &game->players[att][best], att, best, c->x + dir * 3.0f, c->z - side * 7.0f, delta_time);
                 hurling_observe_decision(game, &game->players[att][best], "support_close",
