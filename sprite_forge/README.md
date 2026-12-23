@@ -1021,6 +1021,15 @@ ball_contact, footsteps, hit window), and the **soccer** game pack offers ten of
 in a clip with no reason for it (players stood with their hands up at every free kick), and a ball clip with no ball
 at its contact frame.
 
+**`sforge/herofit.py`** puts a generated, auto-rigged hero (Meshy) on a game's own skeleton. It cuts the single mesh into
+skin, jersey, shorts, socks and boots along clean lines, reduces each to a triangle budget with shared borders locked, matches
+limb directions and lengths to the game's bind pose, finds the fingers, adds the helper joints the shared motion engine drives
+(`am_rig_*` in `shared/arena_motion`: collarbones, twist, elbows, knees, hips, toes, fingers), bakes one compact skin texture, and
+shapes a hurling helmet to the player's own head. `Hurling_3d/tools/build_meshy_squad.py` is the first user.
+
+**`sforge/clipfit.py`** puts a Meshy motion take on a game's own joints. It keeps the game's clip length, frame count, ball-contact
+time and stride phase, cuts loops at the best matching stride, and keeps the hurley in the hands.
+
 **`sforge/bindconform.py`** is the fix for Arena's worst animation bug. A mesh sculpted in one rest pose (MakeHuman's
 A-pose arms) but skinned to a skeleton bound in another (arms hanging) carries the difference into every frame of
 every clip: all 71 of Arena's clips had the arms 45-60 deg too far out and up. `conform_to_bind(V, N, J, W, src_heads,
