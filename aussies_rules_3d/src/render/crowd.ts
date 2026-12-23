@@ -3,7 +3,7 @@
  * mesh. A stand holds tens of thousands, and from a broadcast camera a person is
  * a few pixels, so rows of painted heads and shoulders read as a full house where
  * a few thousand separate figures read as scattered dots. One draw call, about
- * 17,000 triangles.
+ * 34,000 triangles.
  */
 import * as THREE from 'three';
 import { FIELD } from '../rules/types';
@@ -72,8 +72,10 @@ export function buildCrowdGeometry(): THREE.BufferGeometry {
         uv.push(u, v0, u, v1);
         if (i < SEGMENTS) {
           const a = base + i * 2;
-          // Faces the field, so the near stand is culled when seen from behind.
+          // Both faces, sharing one normal: from the camera's own side of the ground
+          // the near stand is seen from behind, and should be just as well lit.
           index.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+          index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
         }
       }
     }

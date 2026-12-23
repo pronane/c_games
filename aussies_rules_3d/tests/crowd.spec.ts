@@ -21,18 +21,20 @@ describe('crowd', () => {
     for (let i = 0; i < pos.count; i++) expect(isOutOfBounds(pos.getX(i), pos.getZ(i), 8)).toBe(true);
   });
 
-  it('faces the field', () => {
+  it('is visible from the field and from behind', () => {
     const index = geo.getIndex()!;
-    for (let f = 0; f < index.count; f += 3 * 97) {
+    let inward = 0;
+    for (let f = 0; f < index.count; f += 3) {
       const [a, b, c] = [0, 1, 2].map(k => index.getX(f + k));
       const ux = pos.getX(b) - pos.getX(a), uy = pos.getY(b) - pos.getY(a), uz = pos.getZ(b) - pos.getZ(a);
       const vx = pos.getX(c) - pos.getX(a), vy = pos.getY(c) - pos.getY(a), vz = pos.getZ(c) - pos.getZ(a);
       const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
-      expect(nx * pos.getX(a) + nz * pos.getZ(a)).toBeLessThan(0);
+      if (nx * pos.getX(a) + nz * pos.getZ(a) < 0) inward++;
     }
+    expect(inward).toBe(index.count / 6);
   });
 
-  it('stays cheap: one mesh, under 20,000 triangles', () => {
-    expect(geo.getIndex()!.count / 3).toBeLessThan(20_000);
+  it('stays cheap: one mesh, under 40,000 triangles', () => {
+    expect(geo.getIndex()!.count / 3).toBeLessThan(40_000);
   });
 });
