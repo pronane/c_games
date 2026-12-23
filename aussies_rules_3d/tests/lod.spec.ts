@@ -11,6 +11,7 @@ import {
   collectLodKits,
   LOD_DISTANCES,
   lodLevelOf,
+  lodDistance,
   pickLodLevel,
   pickLodQuality,
   setLodLevel,
@@ -41,7 +42,7 @@ describe('pickLodLevel', () => {
     expect(pickLodLevel(16, d)).toBe(0); // boundary stays on the full mesh
     expect(pickLodLevel(16.1, d)).toBe(1);
     expect(pickLodLevel(36, d)).toBe(1);
-    expect(pickLodLevel(36.1, d)).toBe(2);
+    expect(pickLodLevel(60.1, d)).toBe(2);
     expect(pickLodLevel(200, d)).toBe(2);
   });
 });
@@ -128,5 +129,17 @@ describe('pickLodQuality', () => {
     }
     expect(LOD_DISTANCES.ultra[0]).toBeGreaterThan(LOD_DISTANCES.high[0]);
     expect(LOD_DISTANCES.high[0]).toBeGreaterThan(LOD_DISTANCES.performance[0]);
+  });
+});
+
+describe('lens-aware detail', () => {
+  it('uses the zoom, so a TV shot from 90 m does not get the torn far model', () => {
+    const camera = new THREE.PerspectiveCamera(22, 16 / 9);
+    const player = new THREE.Vector3(0, 0, 90);
+    expect(lodDistance(camera, player)).toBeCloseTo(41.2, 0);
+    expect(pickLodLevel(lodDistance(camera, player), LOD_DISTANCES.high)).toBe(1);
+    camera.fov = 46;
+    expect(lodDistance(camera, player)).toBeCloseTo(90, 6);
+    expect(pickLodLevel(lodDistance(camera, player), LOD_DISTANCES.high)).toBe(2);
   });
 });

@@ -42,6 +42,7 @@ typedef struct TcsVec3 {
 typedef struct TcsCamState {
     TcsVec3 pos, tgt;       /* world metres */
     float fovy;             /* applied vertical FOV degrees (>= fHard fit) */
+    float flightAge; /* seconds since the ball left the striker */
     float softFovy;         /* damped base lens before hard fit guarantee */
     int inited;             /* 1 once initialised; never reset to 0 mid-match */
     int mode;               /* current TcsContext */
@@ -300,6 +301,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     float leadX, leadZ, tx, tz, wA, posX, txW, tyW, tzW, wantFv, fHard, nfv;
     TcsVec3 ctxW, ballW, desTgt, desPos, dP, prevF, newF;
     TcsVec3 ptsFit[2];
+    float follow;
     const float PI_F = 3.14159265358979323846f;
 
     if (dt < 0.0f) dt = 0.0f;
@@ -314,8 +316,13 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     s->mode = mode;
     tcs_mode_params(mode, &yMode, &zMode, &frac, &wCtx);
 
-    ctxW = tcs_context_point(g);
+    /* Stay on the striker for a beat, as a TV operator does, then ease out to where the ball will land.  It used to
+     * zoom out within one frame of the strike, so nobody saw the follow-through. */
+    s->flightAge = (!g->has_ball && (g->ball.in_flight || bh > 2.5f)) ? s->flightAge + dt : 0.0f;
+    follow = tm_clampf((s->flightAge - 0.25f) / 0.90f, 0.0f, 1.0f);
+    follow = (g->has_ball || !s->inited) ? 1.0f : follow * follow * (3.0f - 2.0f * follow);
     ballW = tcs_ball_world(g);
+    ctxW = s->flightAge > 0.0f ? tcs_vlerp(ballW, tcs_context_point(g), follow) : tcs_context_point(g);
     /* Context sim position from context world point (invert W translation). */
     cxS = ctxW.x + GAME_PITCH_LENGTH * 0.5f;
     czS = ctxW.z + GAME_PITCH_WIDTH * 0.5f;
@@ -336,8 +343,11 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         float lx2 = bx, lz2 = bz;
         tm_land_point(bx, bz, bh, g->ball.velocity_x, g->ball.velocity_y, g->ball.velocity_z, &lx2, &lz2);
         if (g->ball.in_flight || bh > 2.5f) {
-            cxS = lx2;
-            czS = lz2;
+            float w = s->flightAge > 0.0f ? follow : 1.0f;
+            cxS = bx + (lx2 - bx) * w;
+            czS = bz + (lz2 - bz) * w;
+            leadX *= w;
+            leadZ *= w;
         }
     }
 
@@ -434,10 +444,11 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
 
     /* Ball point fitted is the exact tcs_ball_world (max(0.15, bh)) so ball NDC always fits. */
     ptsFit[0] = ballW;
-    ptsFit[1] = tcs_context_point(g);
+    ptsFit[1] = ctxW;
     fHard = tcs_fit_fovy(s->pos, s->tgt, ptsFit, 2, 0.72f, 0.68f);
     nfv = s->softFovy > fHard ? s->softFovy : fHard;
     if (nfv > 85.0f) nfv = 85.0f;
+    if (s->fovy > 0.0f && nfv < s->fovy - 40.0f * dt) nfv = s->fovy - 40.0f * dt; /* no snap back in either */
     s->fovy = nfv;
 }
 

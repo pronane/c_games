@@ -10,8 +10,8 @@
   "dive": {
    "clip": "block_hook",
    "contact": "none",
-   "end_s": 1.56,
-   "rate": 1.0,
+   "end_s": 0.8,
+   "rate": 0.5128,
    "start_s": 0.0
   },
   "fall": {
@@ -101,8 +101,8 @@
   "solo": {
    "clip": "solo_run",
    "contact": "none",
-   "end_s": 0.74,
-   "rate": 1.0,
+   "end_s": 0.7,
+   "rate": 0.946,
    "start_s": 0.0
   },
   "tackle": {
@@ -1330,7 +1330,7 @@
    "stride_m": 0.5372
   }
  },
- "content_sha256": "34cc8bef307c08f8026aa2ab0bc288cc26e93921f579ce063377433e5710880e",
+ "content_sha256": "365421dbeda0c9127babcd0e52e47caa302504fd8d6b36bf9bc98a034f2a07d1",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_home.glb",

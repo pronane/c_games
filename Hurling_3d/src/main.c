@@ -71,7 +71,14 @@ static const char *aiModelPath = NULL;
 static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
-#define ANIM_FPS 30.0f
+/* The rate raylib bakes glTF clips at, whatever rate they were authored at.  This was 30, so every action stopped half way
+ * through (a striker never swung) and players ran in slow motion. */
+#if RAYLIB_VERSION_MAJOR >= 6
+#define ANIM_FPS 60.0f
+#else
+#define ANIM_FPS (1000.0f / 17.0f)   /* 5.5 steps 17 ms */
+#endif
+#define SIDECAR_FPS 30.0f        /* frame numbers in the motion sidecar count authored frames */
 #define BALL_R GAME_BALL_REST
 #define MAX_BONES 64
 #define BLEND_TIME 0.15f
@@ -106,10 +113,10 @@ static ActionClip ACTION_CLIPS[GAME_ACT_COUNT] = {
     [GAME_ACT_KICKOUT]     = { C_KICK_OUT, 0.00f, 1.70f, 1.0f, 5 },
     [GAME_ACT_GROUND_KICK] = { C_KICK_PLACE, 0.00f, 0.90f, 1.0f, 5 },
     [GAME_ACT_HANDPASS]    = { C_HAND_PASS, 0.00f, 0.80f, 1.0f, 2 },
-    [GAME_ACT_SOLO]        = { C_SOLO, 0.00f, 0.74f, 1.0f, 0 },
+    [GAME_ACT_SOLO]        = { C_SOLO, 0.00f, 0.70f, 0.946f, 0 },
     [GAME_ACT_PICKUP]      = { C_TOE_LIFT, 0.00f, 1.00f, 1.0f, 0 },
     [GAME_ACT_TACKLE]      = { C_TACKLE_REACH, 0.00f, 0.80f, 1.0f, 0 },
-    [GAME_ACT_DIVE]        = { C_DIVE_SAVE, 0.00f, 1.60f, 1.0f, 0 },
+    [GAME_ACT_DIVE]        = { C_DIVE_SAVE, 0.00f, 0.80f, 0.5f, 0 },
     [GAME_ACT_CATCH]       = { C_CATCH, 0.00f, 1.10f, 1.0f, 0 },
     [GAME_ACT_HOOK]        = { C_HOOK, 0.00f, 0.80f, 1.0f, 0 },
     [GAME_ACT_BLOCK]       = { C_HOOK, 0.00f, 0.80f, 1.0f, 0 },
@@ -375,6 +382,7 @@ static Transform *clipPose(int clip, float t)
 
 static float clipLen(int clip)
 {
+    if (!anims) return 1.0f;            /* no player model: plain stand-ins are drawn */
     int n = ANIM_FRAMES(*animFor(clip));
     if (n <= 1) return 1.0f / ANIM_FPS;
     return (float)(n - 1) / ANIM_FPS;   /* raylib bakes keyframes at ANIM_FPS; the last frame is the clip end */
@@ -469,8 +477,8 @@ static void loadHurlingMotionSidecar(const char *glb)
             gMotionMeta.end[act] > clipLen(clip) + 0.02f ||
             (gMotionMeta.contact_frame[act] >= 0 &&
              (findBone(gMotionMeta.contact_bone[act]) < 0 ||
-              (float)gMotionMeta.contact_frame[act] / ANIM_FPS < gMotionMeta.start[act] ||
-              (float)gMotionMeta.contact_frame[act] / ANIM_FPS >= gMotionMeta.end[act]))) {
+              (float)gMotionMeta.contact_frame[act] / SIDECAR_FPS < gMotionMeta.start[act] ||
+              (float)gMotionMeta.contact_frame[act] / SIDECAR_FPS >= gMotionMeta.end[act]))) {
             TraceLog(LOG_WARNING, "GAME: sidecar contract mismatch at %s (clip/bone/window); using all compiled Hurling defaults", glb);
             memset(&gMotionMeta, 0, sizeof gMotionMeta);
             return;
@@ -504,7 +512,7 @@ static void detectContacts(void)
         int bestBone = ac->contactBy == 5 ? boneHurley : boneFootR;
         int sideRow = sidecar_action_index(a);
         if (sideRow >= 0 && hurlingSidecar.action_contact_frame[sideRow] >= 0 && ac->contactBy) {
-            float authoredT = (float)hurlingSidecar.action_contact_frame[sideRow] / ANIM_FPS;
+            float authoredT = (float)hurlingSidecar.action_contact_frame[sideRow] / SIDECAR_FPS;
             int authoredBone = findBone(hurlingSidecar.action_contact_bone[sideRow]);
             if (authoredBone >= 0 && authoredT >= ac->start && authoredT < ac->end) {
                 actionContactClip[a] = authoredT;
@@ -544,7 +552,7 @@ static void detectContacts(void)
             game_set_action_timing(a, 0.0f, (ac->end - ac->start) / ac->rate);
             continue;
         }
-        actionContactClip[a] = ac->contactBy == 2 ? bestT - 2.0f / ANIM_FPS : bestT;
+        actionContactClip[a] = ac->contactBy == 2 ? bestT - 2.0f / SIDECAR_FPS : bestT;
         actionFoot[a] = bestBone;
         actionContactPos[a] = clipPose(ac->clip, actionContactClip[a])[bestBone].translation;
         game_set_action_timing(a, (actionContactClip[a] - ac->start) / ac->rate,
@@ -699,15 +707,14 @@ static float strideLimit(float speed)
         Clamp((speed - sidecarStrideSpeedMin) / range, 0.0f, 1.0f);
 }
 
-/* #1045: measured per-loop foot travel (m) of the shipped locomotion clips,
- * FK-measured from the GLB by shared/arena_motion/locomotion_audit.py
- * (root-relative forward range x steps/loop). 0 = unmeasured (no cap). */
+/* #1045: ground (m) the runner covered in one loop of the captured take, flight included
+ * (CMU_RUNS in tools/hurling_clips.py; checked by shared/arena_motion/locomotion_audit.py). 0 = unmeasured (no cap). */
 static float locoCycleDist(int clip)
 {
-    if (clip == C_JOG) return 2.12f;
-    if (clip == C_RUN) return 4.84f;
-    if (clip == C_RUN_BALL) return 4.46f;
-    if (clip == C_SIDESTEP) return 4.84f;
+    if (clip == C_JOG) return 2.70f;
+    if (clip == C_RUN) return 3.54f;
+    if (clip == C_RUN_BALL) return 3.54f;
+    if (clip == C_SIDESTEP) return 3.54f;
     return 0.0f;
 }
 static float locomotionRate(const AnimState *s, int clip)
@@ -725,7 +732,7 @@ static float locomotionRate(const AnimState *s, int clip)
          * locomotion_audit.py). The floor keeps slow gait alive. */
         float cd = locoCycleDist(clip);
         if (cd > 0.01f && s->speed > 0.05f)
-            prefer = fminf(prefer, fmaxf(s->speed / cd, 0.45f));
+            prefer = fminf(prefer, fmaxf(s->speed / cd, 0.36f));
     }
     return Clamp(prefer * clipLen(clip), .30f, 1.70f);
 }
@@ -786,9 +793,9 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         return;
     }
     if (s->speed > 0.55f) {
-        /* #1045 measured (locomotion_audit.py): authored loop travel jog 2.12 m,
-         * sprint 4.84 m (the clip loops two gait cycles), solo_run 4.46 m.
-         * The sprint clip is genuinely fast, so locomotionRate now caps cadence
+        /* #1045 ground covered per loop on hurler_squad.glb, the model that plays, flight included
+         * (CMU_RUNS in tools/hurling_clips.py): jog 2.70 m, sprint and solo_run 3.54 m.  Above
+         * about 6 m/s the feet still slide a little.  locomotionRate caps cadence
          * at authored ground speed instead of over-cycling it (backward
          * skating), and stretchLeg caps excursion at 45 deg (no split legs). */
         float authored, prefer, stride, rate;
@@ -1661,8 +1668,15 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
 
 /* #1050: a player who catches or hand-passes on the run keeps running. The action clips were
  * captured standing, so take the legs and hips from the run cycle, at the phase the run left
- * off, and carry the action's upper body on top. Kicks, solos and the toe-lift need their own
- * legs and are left alone. Presentation only. */
+ * off, and carry the action's upper body on top. The legs point the way he is travelling, which
+ * need not be the way he strikes or passes. Presentation only. */
+#define STRIKE_RUN_TURN 0.5f     /* a running striker opens his body half as far as a standing one */
+static float yawOf(float fx, float fz);
+static void turnBone(AnimState *s, int b, Vector3 pivot, Quaternion q)
+{
+    s->pose[b].translation = Vector3Add(pivot, Vector3RotateByQuaternion(Vector3Subtract(s->pose[b].translation, pivot), q));
+    s->pose[b].rotation = QuaternionMultiply(q, s->pose[b].rotation);
+}
 static void keepLegsRunning(AnimState *s, float dt)
 {
     int idx = (int)(s - as), clip, b, n, f0, f1;
@@ -1670,15 +1684,31 @@ static void keepLegsRunning(AnimState *s, float dt)
     const Transform *A, *B;
     ModelAnimation *anim;
     Vector3 lift;
-    float w, frame, a;
-    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0) return;
+    float w, frame, a, legs = 0.0f, open = 0.0f;
+    Quaternion legTurn;
+    if (!anims || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0) return;
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
     if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
     else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
     else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
+    else if (p->action == GAME_ACT_KICK) w = am_smoothstep(p->action_time / 0.12f);
     else return;
     w *= am_smoothstep((s->speed - 1.2f) / 1.6f);
+    if (w > 0.001f) {
+        float way = wrapAngle(yawOf(p->vel_x, p->vel_z) - s->bodyYaw);
+        w *= 1.0f - am_smoothstep((fabsf(way) - 1.4f) / 0.6f);   /* striking back over the shoulder: plant and turn */
+        legs = Clamp(way, -0.9f, 0.9f);
+    }
     if (w <= 0.001f) return;
+    if (p->action == GAME_ACT_KICK) {
+        Vector3 f = Vector3RotateByQuaternion((Vector3){ 0, 0, 1 }, s->pose[bonePelvis].rotation), at = s->pose[bonePelvis].translation;
+        Quaternion q;
+        open = atan2f(f.x, f.z) * STRIKE_RUN_TURN;
+        q = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, -open * w);
+        for (b = 0; b < MODEL_BONECOUNT(model); b++) turnBone(s, b, at, q);
+        legs = Clamp(legs + open * 0.35f, -1.0f, 1.0f);
+    }
+    legTurn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, legs);
     clip = s->speed < 4.0f ? C_JOG : C_RUN;
     s->runPhase += dt * locomotionRate(s, clip);
     anim = &anims[clipIdx[clip]];
@@ -1697,10 +1727,12 @@ static void keepLegsRunning(AnimState *s, float dt)
                            s->pose[bonePelvis].translation);
     for (b = 0; b < MODEL_BONECOUNT(model); b++) {
         if (b == bonePelvis || boneUnder(b, boneThighL) || boneUnder(b, boneThighR)) {
-            s->pose[b].translation = Vector3Lerp(s->pose[b].translation,
-                                                 Vector3Lerp(A[b].translation, B[b].translation, a), w);
+            Vector3 hip = Vector3Lerp(A[bonePelvis].translation, B[bonePelvis].translation, a);
+            Vector3 at = Vector3Lerp(A[b].translation, B[b].translation, a);
+            at = Vector3Add(hip, Vector3RotateByQuaternion(Vector3Subtract(at, hip), legTurn));
+            s->pose[b].translation = Vector3Lerp(s->pose[b].translation, at, w);
             s->pose[b].rotation = QuaternionSlerp(s->pose[b].rotation,
-                                                  QuaternionSlerp(A[b].rotation, B[b].rotation, a), w);
+                QuaternionMultiply(legTurn, QuaternionSlerp(A[b].rotation, B[b].rotation, a)), w);
         } else s->pose[b].translation = Vector3Add(s->pose[b].translation, lift);
     }
 }
