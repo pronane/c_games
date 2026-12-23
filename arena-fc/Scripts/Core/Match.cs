@@ -3816,6 +3816,9 @@ public sealed partial class MatchEngine
     public const float RecoveryWidth = 8f;
 
     public const float ShowRadius = 2.6f, ShowPeriod = 2.8f;
+    /// <summary>#758 item 13: a wide player more than DeepCrossDepth m from goal crosses with this per-decision chance
+    /// (was the same .3 as from 18-26 m).</summary>
+    public const float DeepCrossDepth = 26f, DeepCrossChance = .08f;
 
     private void MovePlayer(PlayerState p, float dt, PlayerCommand cmd, bool human)
     {
