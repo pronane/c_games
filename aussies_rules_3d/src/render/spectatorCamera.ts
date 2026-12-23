@@ -3,11 +3,14 @@
  *
  * Chooses one of five named context states from the live match state and
  * smooth-damps a pose inside a provably safe TV lane:
- *   |pos.x| <= 68, pos.y in [18,42], pos.z in [38,64]
- * Both camera and target stay inside |z| <= 70 < 76 (dugout canopies),
- * |z| < 95 (stands) and |x| < 80, so centre sightlines never cross a canopy,
- * fence or stand. A closed-form lens fit at the FINAL damped pose guarantees
- * the ball and context anchor/contest players project inside NDC |0.72|.
+ *   |pos.x| <= 68, pos.y in [18,34], pos.z in [82,92]
+ * That is the open air above the near lower tier (7 m high at z = 90) and in
+ * front of the upper tier (from z = 105), where a main broadcast camera sits. From
+ * there a sightline to anywhere on the ground passes over the dugout canopies
+ * (|z| 76..81, 3.8 m high). The lens is set by how many metres of ground to show
+ * at the action, so players keep their size on screen from wing to wing. A
+ * closed-form fit at the FINAL damped pose guarantees the ball and context
+ * anchor/contest players project inside NDC |0.78|.
  *
  * Reads MatchState only; never calls MatchSim.update and never writes state.
  * Deterministic: same state sequence + dt sequence => same pose sequence.
@@ -45,9 +48,9 @@ export interface SpectatorCamState {
 
 export function createSpectatorCamState(seed?: { pos: SpectatorVec3; aim: SpectatorVec3; fov: number }): SpectatorCamState {
   return {
-    pos: seed ? { ...seed.pos } : { x: 0, y: 24, z: 48 },
+    pos: seed ? { ...seed.pos } : { x: 0, y: 25, z: 86 },
     aim: seed ? { ...seed.aim } : { x: 0, y: 1, z: 0 },
-    fov: seed ? seed.fov : 38,
+    fov: seed ? seed.fov : 24,
     context: 'broadcast-follow',
     dwell: 0,
     inited: !!seed,
@@ -95,14 +98,18 @@ export function chooseSpectatorContext(state: MatchState): Exclude<SpectatorCont
   return 'broadcast-follow';
 }
 
-interface ModeParams { y: number; fov: number; wAnchor: number }
+/** Camera height, metres of ground across the frame at the action, anchor weight. */
+interface ModeParams { y: number; width: number; wAnchor: number }
 const MODE_PARAMS: Record<SpectatorContextName, ModeParams> = {
-  'tactical-wide': { y: 34, fov: 46, wAnchor: 0.44 },
-  'broadcast-follow': { y: 24, fov: 38, wAnchor: 0.3 },
-  'close-contest': { y: 21, fov: 30, wAnchor: 0.22 },
-  'goal-restart': { y: 25, fov: 36, wAnchor: 0.3 },
-  'replay-cutaway': { y: 26, fov: 40, wAnchor: 0.35 },
+  'tactical-wide': { y: 30, width: 46, wAnchor: 0.44 },
+  'broadcast-follow': { y: 25, width: 36, wAnchor: 0.3 },
+  'close-contest': { y: 23, width: 29, wAnchor: 0.22 },
+  'goal-restart': { y: 25, width: 38, wAnchor: 0.3 },
+  'replay-cutaway': { y: 26, width: 40, wAnchor: 0.35 },
 };
+
+/** The box the camera lives in; see the note at the top. */
+export const SPECTATOR_LANE = { x: 68, yMin: 18, yMax: 34, zMin: 82, zMax: 92 } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -137,7 +144,7 @@ export function fitSpectatorFov(
       Math.abs(dot(v, R)) / (zc * mx * aspect),
     );
   }
-  return clamp((2 * Math.atan(needTan) * 180) / Math.PI, 10, 105);
+  return clamp((2 * Math.atan(needTan) * 180) / Math.PI, 5, 105);
 }
 
 /**
@@ -177,23 +184,29 @@ export function stepSpectatorCamera(
     clamp(b.z * (1 - w) + anchor.z * w + leadZ * 0.5, -68, 68),
     2,
   );
-  const desAim: V3 = { x: tgt2.x, y: clamp(0.9 + b.y * 0.12, 0.9, 3), z: tgt2.z };
+  // Near the camera-side wing, aim a little infield: more ground, less dugout roof.
+  const nearWing = clamp((tgt2.z - 45) / 25, 0, 1);
+  const desAim: V3 = { x: tgt2.x, y: clamp(0.9 + b.y * 0.12, 0.9, 3), z: tgt2.z - 6 * nearWing };
   const desPos: V3 = {
-    x: clamp(tgt2.x * 0.88 + leadX * 0.3, -68, 68),
+    // Pan more than track, as a gantry camera does.
+    x: clamp(tgt2.x * 0.7 + leadX * 0.2, -SPECTATOR_LANE.x, SPECTATOR_LANE.x),
     y: params.y,
-    z: clamp(48 + tgt2.z * 0.35, 38, 64),
+    z: clamp(86 + tgt2.z * 0.06, SPECTATOR_LANE.zMin, SPECTATOR_LANE.zMax),
   };
+  const lensFor = (pos: V3, at: V3) => clamp(
+    (2 * Math.atan(params.width / aspect / 2 / Math.max(1, Math.hypot(pos.x - at.x, pos.y - at.y, pos.z - at.z))) * 180) / Math.PI,
+    9, 60,
+  );
 
   if (!s.inited) {
     s.pos = { ...desPos };
     s.aim = { ...desAim };
-    s.fov = params.fov;
+    s.fov = lensFor(s.pos, s.aim);
     s.inited = true;
     s.dwell = 0;
   } else {
     const aPos = 1 - Math.exp(-3.5 * dt);
     const aAim = 1 - Math.exp(-6 * dt);
-    const aFov = 1 - Math.exp(-2.5 * dt);
     // Speed-capped exponential damp: when the anchor jumps (possession change,
     // predicted landing), the camera pans fast but bounded — never a cut.
     const capped = (from: V3, to: V3, alpha: number, maxSpeed: number): V3 => {
@@ -205,9 +218,9 @@ export function stepSpectatorCamera(
     };
     const np = capped(s.pos, desPos, aPos, 45);
     s.pos = {
-      x: clamp(np.x, -68, 68),
-      y: clamp(np.y, 18, 42),
-      z: clamp(np.z, 38, 64),
+      x: clamp(np.x, -SPECTATOR_LANE.x, SPECTATOR_LANE.x),
+      y: clamp(np.y, SPECTATOR_LANE.yMin, SPECTATOR_LANE.yMax),
+      z: clamp(np.z, SPECTATOR_LANE.zMin, SPECTATOR_LANE.zMax),
     };
     const na = capped(s.aim, desAim, aAim, 140);
     s.aim = {
@@ -215,7 +228,6 @@ export function stepSpectatorCamera(
       y: clamp(na.y, 0.5, 4),
       z: clamp(na.z, -71, 71),
     };
-    s.fov = clamp(s.fov + (params.fov - s.fov) * aFov, 10, 105);
   }
 
   const pts: V3[] = [
@@ -223,7 +235,10 @@ export function stepSpectatorCamera(
     { x: anchor.x, y: 0.5, z: anchor.z },
   ];
   for (const p of contestContext(state).players) pts.push({ x: p.x, y: 1, z: p.z });
-  const fHard = fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.72, 0.68);
-  if (fHard > s.fov) s.fov = fHard;
+  // Ease out early, towards a looser fit, so the hard limit below rarely bites.
+  // Tighten slowly: a lens that hunts in and out is worse than a wide one.
+  const want2 = Math.max(lensFor(s.pos, s.aim), fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.62, 0.6));
+  s.fov += (want2 - s.fov) * (1 - Math.exp(-(want2 > s.fov ? 5 : 1.1) * dt));
+  s.fov = Math.max(s.fov, fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.78, 0.76));
   return s;
 }
