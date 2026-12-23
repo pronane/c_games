@@ -8,6 +8,8 @@
  */
 import * as THREE from 'three';
 import { ownedClip } from '../motion/ownedClips';
+import { RunningLegs, clipPhaseOffsets } from './runningLegs';
+import { wrapPhase } from '../motion/runGait';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   MotionDatabase,
@@ -131,6 +133,11 @@ export function parsePlantIkFlag(search: string): boolean {
     return false;
   }
 }
+/** Speed-driven running legs are on; `?rungait=0` shows the plain clips for comparison. */
+export const RUN_GAIT_ENABLED =
+  typeof window === 'undefined' || !window.location || new URLSearchParams(window.location.search).get('rungait') !== '0';
+/** Clip arms are lined up with the gait once per squad file. */
+const phaseOffsets = new WeakMap<object, Map<string, number>>();
 export const PLANT_IK_ENABLED =
   typeof window !== 'undefined' ? parsePlantIkFlag(window.location.search) : false;
 
@@ -231,6 +238,8 @@ export class MotionBinding {
   private forcedClip: string | null = null;
   private pendingStartPhase: number | null = null;
   private lastSpeed = 0;
+  private readonly legs: RunningLegs | null = null;
+  private offsets: Map<string, number> = new Map();
   private readonly plants: [PlantSide, PlantSide] = [createPlantSide(), createPlantSide()];
   private bones: {
     thigh: [THREE.Object3D, THREE.Object3D];
@@ -250,6 +259,16 @@ export class MotionBinding {
     this.state.phase = initialPhase(playerIndex);
     this.style = gaitStyle(playerIndex);
     this.prevFacing = facing;
+    const root = mixer.getRoot();
+    if (RUN_GAIT_ENABLED && root instanceof THREE.Object3D) {
+      const legs = new RunningLegs(root, playerIndex);
+      if (legs.ready) {
+        this.legs = legs;
+        let offsets = phaseOffsets.get(gltf);
+        if (!offsets) phaseOffsets.set(gltf, offsets = clipPhaseOffsets(root, gltf.animations));
+        this.offsets = offsets;
+      }
+    }
     for (const clip of gltf.animations) {
       const action = mixer.clipAction(clip);
       action.paused = true; // engine owns the clock
@@ -302,15 +321,15 @@ export class MotionBinding {
 
   /** Foot-plant flags for audio/FX; updated every frame. */
   get footPlantedLeft(): boolean {
-    return this.state.footPlantedLeft;
+    return this.legs && this.legs.weight * this.legs.moving > 0.5 ? this.legs.plantedLeft : this.state.footPlantedLeft;
   }
   get footPlantedRight(): boolean {
-    return this.state.footPlantedRight;
+    return this.legs && this.legs.weight * this.legs.moving > 0.5 ? this.legs.plantedRight : this.state.footPlantedRight;
   }
 
   update(
     dt: number,
-    p: { vx: number; vz: number; facing: number },
+    p: { vx: number; vz: number; facing: number; y?: number },
     ballState: BallState,
     intent: PlayerIntent,
     secondsUntilContact = -1
@@ -343,7 +362,7 @@ export class MotionBinding {
       if (windupClip && !this.actions.has(windupClip)) windupClip = null;
     }
     const sprint = speed > 5.4 && ballState === 'None' && (intent === 'move' || intent === 'sprint')
-      ? ownedClip('sprint', this.actions) : null;
+      ? (this.legs ? 'run' : ownedClip('sprint', this.actions)) : null; // the run clip has the better sprinting arms
     const forced = this.forcedClip ?? windupClip ?? (sprint && this.actions.has(sprint) ? sprint : null);
     const startPhase = this.pendingStartPhase;
     this.pendingStartPhase = null;
@@ -365,7 +384,28 @@ export class MotionBinding {
       }
     }
 
+    this.legs?.advance(dt, { vx: localVel.x, vz: localVel.z, share: this.gaitShare(p.y ?? 0) });
     this.applyPose();
+    this.legs?.restore();
+  }
+
+  /** How much of the legs the running gait owns. A jump, a strike, a scoop or a fall has its own
+   * legs; a handball is done on the run, and a kicker runs on after his follow-through. */
+  private gaitShare(height: number): number {
+    if (height > 0.03) return 0;
+    const meta = this.assets.meta.get(this.state.renderClipId);
+    if (!meta) return 0;
+    if (meta.id === 'kick_run' || meta.category === 'Kick' || meta.category === 'Approach') {
+      const contact = effectiveContactFraction(meta);
+      return contact > 0 && (this.state.renderPhase - contact) * meta.duration > 0.26 ? 1 : 0;
+    }
+    return meta.category === 'Locomotion' || meta.category === 'Idle' || meta.category === 'Pass'
+      || meta.category === 'Cut' ? 1 : 0;
+  }
+
+  /** Draw the running legs over the clip. Call after `mixer.update(dt)`. */
+  drawLegs(): void {
+    this.legs?.apply();
   }
 
   /**
@@ -448,7 +488,9 @@ export class MotionBinding {
       const action = this.actions.get(name);
       const meta = this.assets.meta.get(name);
       if (!action || !meta) return;
-      action.time = Math.min(Math.max(phase, 0), 1) * meta.duration;
+      const offset = this.legs && this.legs.weight > 0 && this.legs.moving > 0.02 ? this.offsets.get(name) : undefined;
+      const at = offset === undefined ? phase : wrapPhase(this.legs!.phase + offset);
+      action.time = Math.min(Math.max(at, 0), 1) * meta.duration;
     };
     setTime(cur, st.phase);
     setTime(nxt, st.nextPhase);
