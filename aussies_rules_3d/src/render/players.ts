@@ -62,7 +62,8 @@ export type PlayerAnim =
 export function variantPrefixes(scene: THREE.Object3D): string[] {
   const found = new Set<string>();
   scene.traverse((o) => {
-    const m = /^v\d+_/.exec(o.name ?? '');
+    // Only drawn parts count: a leftover helper node on its own would be an invisible player.
+    const m = (o as THREE.Mesh).isMesh ? /^v\d+_/.exec(o.name ?? '') : null;
     if (m) found.add(m[0]);
   });
   return [...found].sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10));

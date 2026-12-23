@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { loadStadiumGeometry } from './stadiumGeometry';
 import { playerStature, variantPrefixes } from '../src/render/players';
 
 const glb = readFileSync(resolve(__dirname, '../public/assets/afl_player.glb'));
@@ -41,12 +42,23 @@ describe('squad variety', () => {
   it('reads the appearances from the file, whichever squad is loaded', () => {
     const scene = new THREE.Group();
     for (const n of ['pelvis', 'v10_body', 'v2_body', 'v2_jersey_lod1', 'v0_body']) {
-      const o = new THREE.Object3D();
+      const o = n === 'pelvis' ? new THREE.Object3D() : new THREE.Mesh();
       o.name = n;
       scene.add(o);
     }
     expect(variantPrefixes(scene)).toEqual(['v0_', 'v2_', 'v10_']);
   });
+
+  it('gives every appearance in the shipped file a body, so nobody is invisible', async () => {
+    const { scene } = await loadStadiumGeometry('public/assets/afl_player.glb');
+    const prefixes = variantPrefixes(scene);
+    expect(prefixes).toEqual(['v0_', 'v1_', 'v2_', 'v3_', 'v4_']);
+    for (const prefix of prefixes) {
+      const meshes: string[] = [];
+      scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.name.startsWith(prefix)) meshes.push(o.name); });
+      expect(meshes).toHaveLength(15);
+    }
+  }, 60_000);
 
   it('varies height a little and never changes it for the same player', () => {
     for (let id = 0; id < 130; id++) {
