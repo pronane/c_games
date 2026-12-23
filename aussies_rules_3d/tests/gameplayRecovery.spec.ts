@@ -109,6 +109,6 @@ it('keeps the broadcast camera outside the near touchline during a boundary cont
   const rig = new BroadcastCamera(camera);
   for (let i = 0; i < 180; i++) rig.update(1 / 60, sim.state);
   expect(camera.position.z).toBeGreaterThanOrEqual(81); // field half-width 73 + 8m clearance
-  expect(camera.fov).toBeGreaterThanOrEqual(24);
+  expect(camera.fov).toBeGreaterThanOrEqual(20); // the lens sets player size now, not the distance
   expect(camera.fov).toBeLessThanOrEqual(52);
 });
