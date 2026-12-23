@@ -344,6 +344,19 @@ export class MotionBinding {
     }
   }
 
+  /** Play a move by its clip name from `phase` on, for people who are not players. */
+  playMove(clip: string, phase = 0): boolean {
+    if (!this.actions.has(clip) || !this.assets.meta.has(clip)) return false;
+    this.forcedClip = clip;
+    this.pendingStartPhase = Math.max(0, Math.min(0.95, phase));
+    return true;
+  }
+
+  /** The move being played, or null once it is over. */
+  get move(): string | null {
+    return this.forcedClip;
+  }
+
   /** Foot-plant flags for audio/FX; updated every frame. */
   get footPlantedLeft(): boolean {
     return this.legs && this.legs.weight * this.legs.moving > 0.5 ? this.legs.plantedLeft : this.state.footPlantedLeft;

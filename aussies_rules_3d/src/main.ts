@@ -12,6 +12,7 @@ import { ballCloseupPose } from './render/ballCloseup';
 import BALL_RENDER from './render/ballRender.json';
 import { ReleaseVisual } from './render/releaseVisual';
 import { WatchedMatch } from './render/watchedMatch';
+import { Officials } from './render/officials';
 import {
   captureIntent, isPressureFixture, setupPressureFixture, pressureIntent,
   isBallFixture, setupBallPeelFixture,
@@ -170,6 +171,7 @@ class Game {
   private ballReadability!: BallReadability;
   private releaseVisual = new ReleaseVisual();
   private watched = new WatchedMatch();
+  private officials: Officials | null = null;
   private pendingContact: { playerId: number; kind: 'kick' | 'handball' | 'catch' | 'pickup' } | null = null;
   private prevBallY = 0.15;
   /** Who had the ball going into the current tick. */
@@ -589,6 +591,7 @@ class Game {
     }
     this.views = createPlayerViews(this.playerGltf!, this.sim.state, this.teams, this.motionAssets);
     for (const v of this.views.values()) this.world.scene.add(v.root);
+    this.bringOfficials();
 
     this.hud.show();
     this.hud.setHint(
@@ -660,6 +663,7 @@ class Game {
       const b = st.ball;
       syncPlayerViews(views, st, frameDt, false, -1, false, undefined, undefined, host.world.camera, LOD_DISTANCES[host.lodQuality]);
       host.watched.drawBall(host.ballMesh, host.ballReadability, st, views, frameDt);
+      host.officials?.draw(frameDt, host.ballMesh, host.world.camera, LOD_DISTANCES[host.lodQuality]);
       const drawn = host.ballMesh.position;
       host.ballShadow.position.set(drawn.x, 0.022, drawn.z);
       const air = Math.max(0, drawn.y - 0.11);
@@ -720,6 +724,7 @@ class Game {
 
         const views = createPlayerViews(host.playerGltf!, sim.state, teams, host.motionAssets);
         host.demoViews = views;
+        host.bringOfficials();
         for (const v of views.values()) host.world.scene.add(v.root);
 
         host.broadcast.setMode('broadcast');
@@ -771,6 +776,7 @@ class Game {
             host.watched.before(a.sim.state);
             const events = a.sim.update(SPORTS_FIXED_DT, empty);
             host.watched.after(a.sim.state, events, host.demoViews);
+            host.officials?.step(a.sim.state, a.sim.engine.restartIn, events, SPORTS_FIXED_DT);
             a.simTicks++;
             const s = a.sim.state;
             const clockNow = s.clock;
@@ -901,6 +907,14 @@ class Game {
       this.motionAssets
     );
     for (const v of this.demoViews.values()) this.world.scene.add(v.root);
+    this.bringOfficials();
+  }
+
+  /** Umpires and bench staff for the match about to be shown. Fixed captures stay as they were framed. */
+  private bringOfficials(): void {
+    this.officials ??= new Officials(this.world.scene);
+    if (AB_MATCH) this.officials.end();
+    else this.officials.begin(this.playerGltf!, this.motionAssets, this.lodQuality !== 'performance');
   }
 
   /** Run the AI-vs-AI match behind the menu and sweep broadcast cameras over it. */
@@ -913,7 +927,9 @@ class Game {
     this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
     for (let i = 0; i < budget.steps; i++) {
       this.watched.before(sim.state);
-      this.watched.after(sim.state, sim.update(SPORTS_FIXED_DT, empty), this.demoViews);
+      const events = sim.update(SPORTS_FIXED_DT, empty);
+      this.watched.after(sim.state, events, this.demoViews);
+      this.officials?.step(sim.state, sim.engine.restartIn, events, SPORTS_FIXED_DT);
     }
     this.demoTime += dt;
     if (sim.state.phase === 'matchEnd' || this.demoTime > 110) {
@@ -927,6 +943,7 @@ class Game {
     const b = sim.state.ball;
     syncPlayerViews(this.demoViews, sim.state, dt, false, -1, true, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
     this.watched.drawBall(this.ballMesh, this.ballReadability, sim.state, this.demoViews, dt);
+    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality]);
     const drawn = this.ballMesh.position;
     this.ballShadow.position.set(drawn.x, 0.022, drawn.z);
     const air = Math.max(0, drawn.y - 0.11);
@@ -983,6 +1000,7 @@ class Game {
         this.watched.before(sim.state);
         const events = sim.update(SPORTS_FIXED_DT, empty);
         this.watched.after(sim.state, events, this.demoViews);
+        this.officials?.step(sim.state, sim.engine.restartIn, events, SPORTS_FIXED_DT);
         this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, events, SPORTS_FIXED_DT);
         if (this.spectatorCard) this.spectatorCardView = stepSpectatorCard(this.spectatorCard, sim.state, events, SPORTS_FIXED_DT);
       }
@@ -999,6 +1017,7 @@ class Game {
     const b = st.ball;
     syncPlayerViews(this.demoViews, st, dt, false, -1, false, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
     this.watched.drawBall(this.ballMesh, this.ballReadability, sim.state, this.demoViews, dt);
+    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality]);
     const drawn = this.ballMesh.position;
     this.ballShadow.position.set(drawn.x, 0.022, drawn.z);
     const air = Math.max(0, drawn.y - 0.11);
@@ -1450,6 +1469,7 @@ class Game {
         this.captureEvents = this.captureEvents.slice(-128);
       }
       stepEvents.push(...events);
+      this.officials?.step(sim.state, sim.engine.restartIn, events, SPORTS_FIXED_DT);
       this.handleEvents(events);
     }
     if (
@@ -1577,6 +1597,7 @@ class Game {
       const loosePos = this.releaseVisual.isActive ? this.releaseVisual.step(dt, b) : null;
       this.ballReadability.updateTransform(this.ballMesh, b, dt, null, null, loosePos);
     }
+    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality]);
     this.ballShadow.position.set(this.ballMesh.position.x, 0.022, this.ballMesh.position.z);
     const air = Math.max(0, this.ballMesh.position.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);

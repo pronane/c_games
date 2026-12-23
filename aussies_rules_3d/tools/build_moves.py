@@ -24,7 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 REPO = os.path.dirname(ROOT)
 sys.path.insert(0, os.path.join(REPO, "sprite_forge"))
-from sforge import gltfread, motionlib  # noqa: E402
+from sforge import bonemap, gltfread, motionlib, officials, pitchside, retarget as rt, rigrec  # noqa: E402
+from sforge.motions import K, P, STAND, Motion  # noqa: E402
 from sforge.rigrec import strip_root_motion  # noqa: E402
 
 ASSETS = os.path.join(ROOT, "public", "assets")
@@ -50,6 +51,63 @@ MOVES = {
                              about="driven onto his back, sits up and gets to his feet"),
 }
 JOIN = 7
+
+# Umpires and bench staff. Poses are typed in Sprite Forge's own pose channels, the way its officials pack does it:
+# arm = (raise forward, raise sideways, twist) in degrees, elbow = bend.
+ALERT = officials.ALERT
+LOW = dict(arm_L=(34, -10, 0), arm_R=(34, -10, 0), elbow_L=70, elbow_R=70)               # ball in both hands
+DIP = dict(arm_L=(16, -6, 0), arm_R=(16, -6, 0), elbow_L=40, elbow_R=40, hips=(16, 0, 0), leg_L=(34, 6, 0),
+           leg_R=(30, 6, 0), knee_L=52, knee_R=48, neck=(-14, 0, 0))
+POINT = dict(arm_X=(26, 2, 0), elbow_X=66)                                                # forearm level, finger out
+
+
+def both(pose):
+    return {k.replace("_X", s): v for k, v in pose.items() for s in ("_L", "_R")}
+
+
+def right(pose):
+    return {k.replace("_X", "_R"): v for k, v in pose.items()}
+
+
+SIGNALS = {   # id: (keys, seconds, the fraction where it happens, about)
+    "ump_ball_up": (K((0.0, P(ALERT, LOW)), (0.45, P(ALERT, LOW)), (0.62, P(ALERT, DIP)),
+                      (0.75, P(STAND, arm_L=(150, -8, 0), arm_R=(150, -8, 0), elbow_L=12, elbow_R=12, chest=(-4, 0, 0),
+                               neck=(-16, 0, 0))),
+                      (0.88, P(STAND, arm_L=(168, 4, 0), arm_R=(168, 4, 0), elbow_L=4, elbow_R=4, neck=(-20, 0, 0))),
+                      (1.0, P(ALERT))), 2.0, 0.75, "field umpire holds the ball, dips and throws it straight up"),
+    "ump_throw_in": (K((0.0, P(ALERT, LOW)), (0.4, P(ALERT, LOW)), (0.58, P(ALERT, DIP)),
+                       (0.75, P(STAND, arm_L=(170, -6, 0), arm_R=(170, -6, 0), elbow_L=8, elbow_R=8, spine=(-8, 0, 0),
+                                chest=(-10, 0, 0), neck=(-12, 0, 0))),
+                       (0.86, P(STAND, arm_L=(186, 6, 0), arm_R=(186, 6, 0), elbow_L=16, elbow_R=16, spine=(-10, 0, 0),
+                                chest=(-12, 0, 0), neck=(-14, 0, 0))),
+                       (1.0, P(ALERT))), 1.6, 0.75, "boundary umpire, back to the play, throws the ball in over his head"),
+    "ump_goal": (K((0.0, P(ALERT)), (0.16, P(ALERT, both(POINT))), (0.85, P(ALERT, both(POINT))), (1.0, P(ALERT))),
+                 2.2, 0.16, "goal umpire: a goal, both index fingers out in front"),
+    "ump_behind": (K((0.0, P(ALERT)), (0.18, P(ALERT, right(POINT))), (0.85, P(ALERT, right(POINT))), (1.0, P(ALERT))),
+                   1.9, 0.18, "goal umpire: a behind, one finger out in front"),
+    "ump_free": (officials.CLIPS["ref_direct"]["keys"], 1.4, 0.3, "field umpire: free kick, arm out the way it goes"),
+    "staff_stand": (pitchside.CLIPS["staff_stand"]["keys"], 4.0, 0, "bench staff, hands on hips"),
+    "staff_shout": (pitchside.CLIPS["manager_shout"]["keys"], 3.2, 0, "coach calling out to his players"),
+}
+
+
+def signals(rig):
+    """The umpire and staff moves on the squad skeleton: posed on Sprite Forge's mannequin, then fitted."""
+    man = rigrec.from_mannequin(clips=[])
+    man_map, rig_map = bonemap.detect(man), bonemap.detect(rig)
+    out, meta = {}, []
+    for name, (keys, seconds, at, about) in SIGNALS.items():
+        posed = rigrec.motion_clip(man, name, loop=False, duration=seconds, motion=Motion(name, keys=keys))
+        clip, _ = rt.retarget(man, man_map, posed, rig, rig_map, name=name)
+        out[name] = (np.array(clip.R, np.float32), np.array(strip_root_motion(rig, clip), np.float32), clip.fps)
+        meta.append(dict(id=name, category="Conduct", ballState="None", contactFraction=-1, signalFraction=at,
+                         footPlantFrames=[], footPlantSides=[], rootVelocityX=0.0, rootVelocityZ=0.0, preferredSpeed=0.0,
+                         preferredTurnRate=0.0, tags=["dedicated", "library"], boneCount=len(rig.bones), loop=False,
+                         duration=round((clip.frames - 1) / clip.fps, 6), about=about,
+                         source=dict(asset="typed poses in aussies_rules_3d/tools/build_moves.py or sprite_forge/sforge",
+                                     licence="own work, no capture")))
+        print("%-18s %3d frames" % (name, clip.frames))
+    return out, meta
 
 
 def sha(path):
@@ -229,6 +287,9 @@ def main():
     os.makedirs(out, exist_ok=True)
     rig = gltfread.load(PLAYER)
     clips, meta = build(rig)
+    more, more_meta = signals(rig)
+    clips.update(more)
+    meta += more_meta
     glb, js = os.path.join(out, "afl_moves.glb"), os.path.join(out, "afl_moves.json")
     write_glb(glb, rig, clips)
     with open(js, "w", encoding="utf-8") as f:

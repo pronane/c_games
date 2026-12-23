@@ -161,7 +161,7 @@ function tintKits(root: THREE.Object3D, team: TeamId, teams: Teams, number: numb
           ensureJerseyUvs((obj as THREE.Mesh).geometry as THREE.BufferGeometry);
           mat.map = guernseyTexture({
             primary: kit.primary, secondary: kit.secondary,
-            pattern: kit.pattern ?? 'solid', number,
+            pattern: kit.pattern ?? 'solid', number: number > 0 ? number : null,
           });
           mat.color = new THREE.Color(0xffffff);
           mat.roughness = 0.82;
@@ -171,7 +171,7 @@ function tintKits(root: THREE.Object3D, team: TeamId, teams: Teams, number: numb
         const mat = upgradeToPhysical(m);
         mat.map = guernseyAtlasTexture({
           primary: kit.primary, secondary: kit.secondary,
-          pattern: kit.pattern ?? 'solid', number,
+          pattern: kit.pattern ?? 'solid', number: number > 0 ? number : null,
         });
         mat.color = new THREE.Color(0xffffff);
         mat.roughness = 1.0;

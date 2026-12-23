@@ -46,9 +46,10 @@ describe('move library (tools/build_moves.py)', () => {
   it('ships licensed moves, with a measured contact for each one that touches something', () => {
     expect(library.clips.map((c: { id: string }) => c.id)).toEqual(
       ['afl_running_kick', 'afl_overhead_mark', 'afl_leaping_mark', 'afl_wrap_tackle',
-        'afl_tackled_forward', 'afl_tackled_back']);
+        'afl_tackled_forward', 'afl_tackled_back',
+        'ump_ball_up', 'ump_throw_in', 'ump_goal', 'ump_behind', 'ump_free', 'staff_stand', 'staff_shout']);
     for (const c of library.clips) {
-      if (c.category === 'Recovery') expect(c.contactFraction).toBe(-1);
+      if (c.category === 'Recovery' || c.category === 'Conduct') expect(c.contactFraction).toBe(-1);
       else {
         expect(c.contactFraction).toBeGreaterThan(0.2);
         expect(c.contactFraction).toBeLessThan(0.7);
