@@ -59,7 +59,9 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, {
   exposure: number;
 }> = {
   midday: {
-    sunDir: [0.45, 0.68, -0.55], sunIntensity: 2.6, sunColor: 0xfff2dd,
+    // From behind the camera's left shoulder: players are lit on the side we see, and their
+    // shadows fall away to the right.
+    sunDir: [-0.62, 0.72, 0.3], sunIntensity: 2.6, sunColor: 0xfff2dd,
     hemiSky: 0xbcd8f2, hemiGround: 0x2e4d2c, hemiIntensity: 0.85, fillIntensity: 0.55,
     skyTop: 0x2a5aa0, skyHorizon: 0xbcd3e8, skyBottom: 0xd8e2ea,
     fogNear: 320, fogFar: 880, fogColor: 0xbcd3e8, exposure: 1.02,
@@ -83,6 +85,10 @@ export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, {
     fogNear: 260, fogFar: 720, fogColor: 0x6a4a5a, exposure: 1.05,
   },
 };
+
+/** Half the width of ground the sun's shadow map covers, metres. Enough for the picture around the
+ * ball, and small enough (5 cm a texel) that a player's shadow has legs and arms. */
+export const SHADOW_HALF = 44;
 
 export function parseTimeOfDay(v: string | null | undefined): TimeOfDay {
   return v === 'golden' || v === 'overcast' || v === 'dusk' ? v : 'midday';
@@ -156,6 +162,9 @@ function makeSky(scene: THREE.Scene, preset: TimeOfDay = 'midday'): THREE.Shader
 
 // -------------------------------------------------------------------- grass
 
+/** Mown bands: natural olive greens, matched on screen to the owner's Arena FC reference footage. */
+export const TURF = { light: '#44712f', dark: '#3c652a' } as const;
+
 export function makeGrassTexture(): THREE.CanvasTexture {
   const W = 2048;
   const H = 1740;
@@ -177,27 +186,15 @@ export function makeGrassTexture(): THREE.CanvasTexture {
   // base grass with mow stripes along x
   const stripes = 22;
   for (let i = 0; i < stripes; i++) {
-    g.fillStyle = i % 2 === 0 ? '#2f8039' : '#27702e';
+    g.fillStyle = i % 2 === 0 ? TURF.light : TURF.dark;
     g.fillRect((i * W) / stripes, 0, W / stripes + 1, H);
   }
-  // two-tone mow: perpendicular bands across a centre corridor, alternating
-  // brightness — the checkerboard a freshly cut championship oval shows.
-  const corridorHalf = FIELD.centreSquareHalf + 14;
-  const bands = 8;
-  for (let i = 0; i < bands; i++) {
-    const z0 = -corridorHalf + (i * 2 * corridorHalf) / bands;
-    const z1 = -corridorHalf + ((i + 1) * 2 * corridorHalf) / bands;
-    const yTop = Math.min(my(z0), my(z1));
-    const yBot = Math.max(my(z0), my(z1));
-    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
-    g.fillRect(mx(-corridorHalf), yTop, mx(corridorHalf) - mx(-corridorHalf), yBot - yTop);
-  }
-  // subtle noise
-  for (let i = 0; i < 4200; i++) {
+  // One mowing direction only: crossing bands and long flecks read as a pattern laid over the grass.
+  for (let i = 0; i < 9000; i++) {
     const x = Math.random() * W;
     const y = Math.random() * H;
-    g.fillStyle = `rgba(${Math.random() > 0.5 ? '255,255,255' : '0,0,0'},0.03)`;
-    g.fillRect(x, y, 26, 3);
+    g.fillStyle = `rgba(${Math.random() > 0.5 ? '255,255,220' : '0,0,0'},0.018)`;
+    g.fillRect(x, y, 3, 3);
   }
   // wear: high-traffic patches — centre, goal squares, and the corridor between goals.
   // Boot wear desaturates and slightly darkens grass; painted as translucent brown overlays.
@@ -290,15 +287,6 @@ export function makeGrassTexture(): THREE.CanvasTexture {
   g.arc(mx(0), my(0), FIELD.centreCircleRadius * px, 0, Math.PI * 2);
   g.stroke();
 
-  // mow-stripe highlight for the centre square
-  g.fillStyle = 'rgba(255,255,255,0.05)';
-  g.fillRect(
-    mx(-FIELD.centreSquareHalf),
-    my(-FIELD.centreSquareHalf),
-    FIELD.centreSquareHalf * 2 * px,
-    FIELD.centreSquareHalf * 2 * py
-  );
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -374,64 +362,63 @@ function makeScreens(stadium: THREE.Group): World['screens'] {
 
 // -------------------------------------------------------------- led boards
 
-/** Fictional sponsors only — nothing real, nothing trademarked. */
+/** Fictional sponsors only — nothing real, nothing trademarked. Most are shared with Arena FC. */
 const LED_SPONSORS = [
-  'SOUTHERN CROSS TOURS',
-  'YARRA POWER',
-  'KOOKABURRA SAFE',
-  'PUNT & RUN',
-  'MELBOURNE MOTORS',
-  'BIG W CHICKEN',
-  'LAUNCESTON LEADLIGHT',
-  'AUSSIE RULES FM',
-];
-const LED_ROTATE_SECONDS = 3.75;
+  { name: 'VOLTARA ENERGY', back: '#101a33', ink: '#f5d04a' },
+  { name: 'KESTRAVA BANK', back: '#0f5a3c', ink: '#ffffff' },
+  { name: 'LUMIVA MOBILE', back: '#7a5bd0', ink: '#ffffff' },
+  { name: 'QUILLBY BOOKS', back: '#f2f2ee', ink: '#1a1a1a' },
+  { name: 'SPRITE FORGE', back: '#141c3a', ink: '#ffffff' },
+  { name: 'HARROWGUM TOURS', back: '#d8503c', ink: '#ffffff' },
+] as const;
+const LED_ROTATE_SECONDS = 9;
+const LED_ROW_HEIGHT = 128;
 
+/** One canvas row per sponsor, then a row with the live score. */
 export function drawLedBoard(boards: LedBoards): void {
   const g = boards.canvas.getContext('2d')!;
-  const { width: W, height: H } = boards.canvas;
-  // Ribbon background: deep navy with a subtle diagonal sweep so it reads as an
-  // LED panel, not a flat sign.
-  g.fillStyle = '#060b16';
-  g.fillRect(0, 0, W, H);
-  const grad = g.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, 'rgba(46,80,140,0.28)');
-  grad.addColorStop(0.5, 'rgba(10,18,34,0)');
-  grad.addColorStop(1, 'rgba(46,80,140,0.28)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, W, H);
-
-  // Thin amber rails, top and bottom.
-  g.fillStyle = '#ffb43a';
-  g.fillRect(0, 6, W, 4);
-  g.fillRect(0, H - 10, W, 4);
-
-  // Sponsor, left of centre.
-  g.fillStyle = '#ffffff';
-  g.font = 'bold 58px system-ui, sans-serif';
-  g.textAlign = 'left';
-  g.textBaseline = 'middle';
-  g.fillText(LED_SPONSORS[boards.sponsor % LED_SPONSORS.length], 34, H / 2 + 2);
-
-  // Live scorebug, right of centre.
-  const bug = `${boards.home.toUpperCase()} ${boards.homeScore}   ·   ${boards.away.toUpperCase()} ${boards.awayScore}`;
-  g.textAlign = 'right';
-  g.font = 'bold 46px system-ui, sans-serif';
-  g.fillStyle = '#ffd23f';
-  g.fillText(bug, W - 34, H / 2 + 2);
-
+  const W = boards.canvas.width;
+  const row = (index: number, text: string, back: string, ink: string): void => {
+    const y = index * LED_ROW_HEIGHT;
+    g.fillStyle = back;
+    g.fillRect(0, y, W, LED_ROW_HEIGHT);
+    let size = 84;
+    do {
+      g.font = `900 ${size}px system-ui, sans-serif`;
+      size -= 4;
+    } while (g.measureText(text).width > W * 0.88 && size > 30);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = ink;
+    g.fillText(text, W / 2, y + LED_ROW_HEIGHT / 2 + 4);
+  };
+  LED_SPONSORS.forEach((sponsor, i) => row(i, sponsor.name, sponsor.back, sponsor.ink));
+  row(LED_SPONSORS.length, `${boards.home} ${boards.homeScore}  ${boards.away} ${boards.awayScore}`.toUpperCase(), '#060b16', '#ffd23f');
   boards.texture.needsUpdate = true;
+}
+
+/** Point each board at its row; `boards.sponsor` moves them all along by one. */
+function assignLedRows(boards: LedBoards): void {
+  const rows = LED_SPONSORS.length + 1;
+  boards.mesh.children.forEach((child, i) => {
+    // Two boards in a row per sponsor, as at a real ground; every seventh pair shows the score.
+    const r = (Math.floor(i / 2) + boards.sponsor) % rows;
+    const uv = (child as THREE.Mesh).geometry.getAttribute('uv') as THREE.BufferAttribute;
+    // Plane corners: top left, top right, bottom left, bottom right.
+    for (let k = 0; k < 4; k++) uv.setY(k, 1 - (r + (k < 2 ? 0 : 1)) / rows);
+    uv.needsUpdate = true;
+  });
 }
 
 function makeLedBoards(scene: THREE.Scene): LedBoards {
   const SEGS = 72;
-  const OFFSET = 4.6;         // metres beyond the boundary superellipse
-  const HEIGHT = 1.04;        // board height
+  const OFFSET = 2.05;        // metres beyond the boundary: on the field side of the fence, where it can be seen
+  const HEIGHT = 1.0;         // board height
   const Y = HEIGHT / 2 + 0.06;
 
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 128;
+  canvas.width = 1024;
+  canvas.height = LED_ROW_HEIGHT * (LED_SPONSORS.length + 1);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -451,7 +438,7 @@ function makeLedBoards(scene: THREE.Scene): LedBoards {
   };
   drawLedBoard(boards);
 
-  const mat = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const mat = new THREE.MeshBasicMaterial({ map: texture, color: 0xc8c8c8, toneMapped: false });
   const group = boards.mesh;
   for (let i = 0; i < SEGS; i++) {
     const t0 = (i / SEGS) * Math.PI * 2;
@@ -473,6 +460,7 @@ function makeLedBoards(scene: THREE.Scene): LedBoards {
     seg.lookAt(0, Y, 0);
     group.add(seg);
   }
+  assignLedRows(boards);
   scene.add(group);
   return boards;
 }
@@ -515,19 +503,19 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
   const sd = preset.sunDir;
   sun.position.set(sd[0]*180, sd[1]*180, sd[2]*180);
   sun.castShadow = tier !== 'performance';
-  const shSize: 2048|1024|512 = tier === 'ultra' ? 2048 : tier === 'high' ? 1024 : 512;
+  const shSize: 2048|1024|512 = tier === 'performance' ? 512 : 2048;
   sun.shadow.mapSize.set(shSize, shSize);
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 520;
-  const S = 130;
+  const S = SHADOW_HALF;
   sun.shadow.camera.left = -S;
   sun.shadow.camera.right = S;
   sun.shadow.camera.top = S;
   sun.shadow.camera.bottom = -S;
-  sun.shadow.bias = -0.00055;
+  sun.shadow.bias = -0.0004;
   sun.shadow.radius = tier === 'ultra' ? 4 : tier === 'high' ? 2.5 : 1;
   // PCF kernel softness via normalBias for low-angle golden/dusk
-  (sun.shadow as any).normalBias = tod === 'golden' || tod === 'dusk' ? 0.45 : 0.25;
+  (sun.shadow as any).normalBias = tod === 'golden' || tod === 'dusk' ? 0.12 : 0.05;
   scene.add(sun);
   scene.add(sun.target);
 
@@ -604,8 +592,13 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
     update(dt: number, ball: { x: number; y: number; z: number }) {
       // keep the shadow frustum around the action (sun offset follows preset direction)
       const dir = TIME_OF_DAY_PRESETS[world.timeOfDay].sunDir;
-      sun.target.position.set(ball.x, 0, ball.z);
-      sun.position.set(ball.x + dir[0]*120, 150, ball.z + dir[2]*110);
+      // in whole shadow texels, or the shadow edges crawl as the ball moves
+      const texel = (2 * SHADOW_HALF) / sun.shadow.mapSize.x;
+      const tx = Math.round(ball.x / texel) * texel;
+      const tz = Math.round(ball.z / texel) * texel;
+      const reach = 200 / Math.hypot(dir[0], dir[1], dir[2]);
+      sun.target.position.set(tx, 0, tz);
+      sun.position.set(tx + dir[0] * reach, dir[1] * reach, tz + dir[2] * reach);
       // crowd reaction: on its feet and bouncing after a score
       if (crowd && crowdPulse > 0) {
         crowdPulse = Math.max(0, crowdPulse - dt * 0.3);
@@ -618,8 +611,8 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
       led.time += dt;
       if (led.time >= LED_ROTATE_SECONDS) {
         led.time = 0;
-        led.sponsor = (led.sponsor + 1) % LED_SPONSORS.length;
-        drawLedBoard(led);
+        led.sponsor = (led.sponsor + 1) % (LED_SPONSORS.length + 1);
+        assignLedRows(led);
       }
     },
   };
