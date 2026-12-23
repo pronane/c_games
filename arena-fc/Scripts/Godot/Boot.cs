@@ -222,7 +222,10 @@ public partial class Boot : Node3D
             int size = ArgInt("--size", 5); if (size != 7 && size != 11) size = 5;
             // --weather rain|windy|snow|fog for QA of the weather visuals/physics.
             var (wx, wind) = Presentation.WeatherFor(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Value("--weather") ?? "clear"));
-            var mo = new MatchOptions { TeamSize = size, Seed = ArgInt("--seed", 2026), TimeSpeed = 15f, Weather = wx, WindSpeed = wind,
+            // --time-speed N: match-clock rate (default 15x).  #758: review videos use FC 25's 7.5x so the clock reads right
+            float timeSpeed = float.TryParse(Value("--time-speed"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float ts) && ts > 0f && ts <= 60f ? ts : 15f;
+            var mo = new MatchOptions { TeamSize = size, Seed = ArgInt("--seed", 2026), TimeSpeed = timeSpeed, Weather = wx, WindSpeed = wind,
                 Lighting = (Value("--light") ?? "day").ToLowerInvariant() };
             // --pace real: the RealFootball locomotion profile (QA / comparison; the default stays FC 25 pace)
             if (string.Equals(Value("--pace"), "real", StringComparison.OrdinalIgnoreCase)) mo.Pace = PaceProfile.RealFootball;
@@ -242,6 +245,9 @@ public partial class Boot : Node3D
             view.Init(mo, null, () => GetTree().Quit());
             AddChild(view);
             _view = view;
+            // --start-at S: play the first S seconds before the first frame, to film one moment without rendering up to it
+            if (float.TryParse(Value("--start-at"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float startAt) && startAt > 0f) view.SimulateForTest(MathF.Min(startAt, 600f));
             // --officials-shot K: a QA camera that follows official K (0 ref, 1/2 assistants, 3 fourth)
             if (Has("--officials-shot"))
             {

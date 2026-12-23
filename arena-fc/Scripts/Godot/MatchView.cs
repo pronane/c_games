@@ -24,8 +24,6 @@ public partial class MatchView : Node3D
     // QA: --gameplay-report PATH (see GameplayReport)
     private readonly GameplayReport? _gameplay = GameplayReport.PathFromArgs() is string gp ? new GameplayReport(gp) : null;
     private int _blendFrame;
-    private AmbientAction[] _ambientTag = Array.Empty<AmbientAction>();
-    private Emotion[] _faceTag = Array.Empty<Emotion>();
     private bool _photoKeyHeld;
     public MatchEngine Engine = null!;
     public InputHub Input = new();
@@ -35,11 +33,11 @@ public partial class MatchView : Node3D
     /// <summary>Referee, assistants and fourth official (presentation only; not in State.Players).</summary>
     public OfficialsView? Officials;
     public PitchsideView? Pitchside;
-    public MeshInstance3D Ball = null!, BallShadow = null!, Cursor = null!, BallRing = null!, OwnerRing = null!,
+    public MeshInstance3D Ball = null!, BallShadow = null!, Cursor = null!, BallRing = null!,
                           ControlArrow = null!, OwnerArrow = null!, PressureRing = null!;
     /// <summary>Billboarded, always-visible nameplates for the controlled player,
     /// the ball carrier, a loose ball and the nearest opponent.</summary>
-    public Label3D ControlName = null!, OwnerName = null!, BallName = null!, PressureName = null!;
+    public Label3D ControlName = null!, OwnerName = null!;
     /// <summary>When set, the authoritative server drives the sim instead of the local engine.</summary>
     public OnlineMatch? Online;
 
@@ -97,7 +95,46 @@ public partial class MatchView : Node3D
     private static MeshInstance3D Marker(string name, Mesh mesh, StandardMaterial3D mat) => new()
     {
         Name = name, Mesh = mesh, MaterialOverride = mat,
+        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,     // #758: the arrows threw a dark blot on the grass
     };
+
+    /// <summary>#758 (owner, 23 Dec: "the throw in doesn't look great"): where a ball held in the hands is, or null when it
+    /// is not - over a thrower's head (coming forward through the throw), at a keeper's chest.  The simulation keeps its
+    /// own ball at his feet until the release; only the drawing moves.</summary>
+    private Vector3? HeldBall(BallState b, out int by)
+    {
+        by = b.HasPending && b.PendingKind == 1 ? b.PendingFrom : b.Owner;
+        if (by < 0 || by >= Rigs.Length || Rigs[by].Soccer == null) return null;
+        var p = Engine.State.Players[by];
+        var f = new Vector3(p.Facing.X, 0, p.Facing.Z); f = f.LengthSquared() > 1e-4f ? f.Normalized() : Vector3.Back;
+        var at = new Vector3(p.Pos.X, 0, p.Pos.Z);
+        float h = p.Spec.Height > .5f ? p.Spec.Height : 1.8f;
+        bool releasing = b.HasPending && b.PendingKind == 1 && b.PendingFrom == by;
+        if (p.Action == "throw_in" ? releasing : Engine.IsThrowInHold(p) && b.Owner == by)
+        {
+            float t = p.Action == "throw_in" && p.ActionContactAt > 0f
+                ? Mathf.Clamp((p.ActionDuration - p.ActionTimer) / p.ActionContactAt, 0f, 1f) : 0f;
+            // from behind the head, up and over to in front of it
+            float a = Mathf.Lerp(-.55f, .75f, t * t);
+            return at + Vector3.Up * (h * .86f + .40f * Mathf.Cos(a)) + f * (.42f * Mathf.Sin(a));
+        }
+        if (p.IsKeeper && b.Owner == by && !p.MustPlayBall && !releasing) return at + Vector3.Up * (h * .58f) + f * .34f;
+        return null;
+    }
+    private float _holdW; private int _holdBy = -1; private bool _ballWasHeld;
+
+    /// <summary>#758: marker sizes against eFootball 27 at broadcast distance - its arrow is about a quarter of a
+    /// player's height, with the name in small text above it.</summary>
+    public const float ArrowHeight = 2.16f, NameHeight = 2.50f, BallRingHeight = 1.5f;
+    private static readonly Color MarkerYou = new(.25f, .92f, 1f);
+
+    /// <summary>A flat, round ring.  Godot's TorusMesh counts the steps round the circle in Rings and round the tube
+    /// in RingSegments; these markers had the two swapped, so every "circle" was an octagon (the ball's a hexagon).</summary>
+    public static TorusMesh RingMesh(float inner, float outer) =>
+        new() { InnerRadius = inner, OuterRadius = outer, Rings = 48, RingSegments = 6 };
+
+    private static CylinderMesh ArrowMesh() =>
+        new() { TopRadius = 0f, BottomRadius = .19f, Height = .28f, RadialSegments = 16, Rings = 1 };
 
     private static Label3D TrackerLabel(string name, Color color, string text) 
     {
@@ -105,9 +142,9 @@ public partial class MatchView : Node3D
         {
             Name = name,
             Text = text,
-            FontSize = 16,
+            FontSize = 56,
             PixelSize = .004f,
-            OutlineSize = 4,
+            OutlineSize = 12,
             Modulate = color,
             DoubleSided = true,
         };
@@ -195,8 +232,6 @@ public partial class MatchView : Node3D
         }
         _ambient = new AmbientBehaviour[Rigs.Length];
         _face = new FacialExpression[Rigs.Length];
-        _ambientTag = new AmbientAction[Rigs.Length];
-        _faceTag = new Emotion[Rigs.Length];
         for (int i = 0; i < Rigs.Length; i++)
         {
             _ambient[i] = new AmbientBehaviour();
@@ -238,38 +273,31 @@ public partial class MatchView : Node3D
         BallShadow.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         AddChild(BallShadow);
 
-        var green = MarkerMaterial(new Color(.2f, 1f, .55f));
+        var cyan = MarkerMaterial(MarkerYou);
         var amber = MarkerMaterial(new Color(1f, .72f, .18f));
         var yellow = MarkerMaterial(new Color(1f, .95f, .55f));
         var blue = MarkerMaterial(new Color(.35f, .65f, 1f));
         Cursor = Marker("ControlledRing",
-            new TorusMesh { InnerRadius = .72f, OuterRadius = .95f, RingSegments = 32, Rings = 8 }, green);
+            RingMesh(.50f, .56f), cyan);
         AddChild(Cursor);
         BallRing = Marker("BallRing",
-            new TorusMesh { InnerRadius = .28f, OuterRadius = .38f, RingSegments = 24, Rings = 6 }, yellow);
+            RingMesh(.20f, .25f), yellow);
         AddChild(BallRing);
-        OwnerRing = Marker("BallOwnerRing",
-            new TorusMesh { InnerRadius = .90f, OuterRadius = 1.08f, RingSegments = 32, Rings = 8 }, amber);
-        AddChild(OwnerRing);
         PressureRing = Marker("PressureRing",
-            new TorusMesh { InnerRadius = .90f, OuterRadius = 1.06f, RingSegments = 32, Rings = 8 }, blue);
+            RingMesh(.50f, .54f), blue);
         AddChild(PressureRing);
         ControlArrow = Marker("ControlledArrow",
-            new CylinderMesh { TopRadius = 0f, BottomRadius = .24f, Height = .42f, RadialSegments = 8, Rings = 1 }, green);
+            ArrowMesh(), cyan);
         ControlArrow.RotationDegrees = new Vector3(180f, 0f, 0f);
-        ControlArrow.Scale = new Vector3(1.25f, 1.25f, 1.25f);
         AddChild(ControlArrow);
         OwnerArrow = Marker("BallOwnerArrow",
-            new CylinderMesh { TopRadius = 0f, BottomRadius = .24f, Height = .42f, RadialSegments = 8, Rings = 1 }, amber);
+            ArrowMesh(), amber);
         OwnerArrow.RotationDegrees = new Vector3(180f, 0f, 0f);
-        OwnerArrow.Scale = new Vector3(1.25f, 1.25f, 1.25f);
         AddChild(OwnerArrow);
 
-        ControlName = TrackerLabel("ControlledName", new Color(.2f, 1f, .55f), "YOU");
+        ControlName = TrackerLabel("ControlledName", MarkerYou, "YOU");
         OwnerName = TrackerLabel("BallOwnerName", new Color(1f, .72f, .18f), "BALL");
-        BallName = TrackerLabel("BallName", new Color(1f, .95f, .55f), "LOOSE BALL");
-        PressureName = TrackerLabel("PressureName", new Color(.55f, .8f, 1f), "OPP");
-        AddChild(ControlName); AddChild(OwnerName); AddChild(BallName); AddChild(PressureName);
+        AddChild(ControlName); AddChild(OwnerName);
 
         RenderProfile.ApplyViewport(GetViewport());
         Cam = new BroadcastCamera { Name = "BroadcastCamera", Fov = 55, Far = 600f };
@@ -495,34 +523,6 @@ public partial class MatchView : Node3D
             _blend.Weights.Record(new BlendCell { SpeedBand = band, TurnBand = 0, BallState = ball }, clip);
         }
         _blend.Weights.Normalise();
-    }
-
-    /// <summary>Off-ball gesture / emotion tag for a nameplate.</summary>
-    private string MoodTag(int index)
-    {
-        if (index < 0 || index >= _ambientTag.Length) return "";
-        string ambient = _ambientTag[index] switch
-        {
-            AmbientAction.Point => " · POINTING",
-            AmbientAction.Gesture => " · CALLING",
-            AmbientAction.Direct => " · DIRECTING",
-            AmbientAction.LookAround => " · SCANNING",
-            AmbientAction.Stretch => " · STRETCHING",
-            AmbientAction.WalkBack => " · WALKING BACK",
-            _ => "",
-        };
-        string mood = _faceTag[index] switch
-        {
-            Emotion.Happy => " · HAPPY",
-            Emotion.Sad => " · DOWN",
-            Emotion.Angry => " · ANGRY",
-            Emotion.Tired => " · TIRED",
-            Emotion.Focused => " · FOCUSED",
-            Emotion.Surprised => " · SURPRISED",
-            Emotion.Injured => " · HURT",
-            _ => "",
-        };
-        return ambient + mood;
     }
 
     private void PlayEventSounds()
@@ -804,10 +804,18 @@ public partial class MatchView : Node3D
         int owner = b.Owner;
         int ctrl = Engine.State.Controlled;
         bool hasOwner = owner >= 0 && owner < Rigs.Length;
+        var held = HeldBall(b, out int holder);
+        if (held != null && holder != _holdBy) { _holdBy = holder; _holdW = 0f; }
+        _holdW = held != null ? Mathf.Min(1f, _holdW + dt / .12f) : Mathf.Max(0f, _holdW - dt / .15f);
         for (int i = 0; i < Rigs.Length; i++)
         {
             var p = Engine.State.Players[i];
             var rig = Rigs[i];
+            if (rig.Soccer != null)
+            {
+                rig.Soccer.HoldWeight = i == _holdBy ? _holdW : 0f;
+                if (i == holder && held is { } hp) rig.Soccer.HoldPoint = hp;
+            }
             rig.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
             float yaw = MathF.Atan2(p.Facing.X, p.Facing.Z);
             rig.Rotation = new Vector3(0, yaw, 0);
@@ -836,8 +844,6 @@ public partial class MatchView : Node3D
                     q * new Quaternion(new Vector3(1f, 0f, 0f), facePitch * .6f)
                       * new Quaternion(new Vector3(0f, 0f, 1f), faceRoll * .6f));
             }
-            _ambientTag[i] = ambient;
-            _faceTag[i] = _face[i].Current;
             // The world-space role trackers below carry the useful names; hide
             // the rig's own duplicate label to avoid stacked text over key players.
             rig.NameLabel.Visible = false;
@@ -850,8 +856,10 @@ public partial class MatchView : Node3D
         var drawTarget = G(b.Owner >= 0 ? b.CarryPos : b.Pos);
         // ... and a ball a player takes eases onto his carry spot the same way (#758: it jumped there).
         bool touchedNow = _ballWasCarried != (b.Owner >= 0);
-        if (touchedNow)
+        if (held is { } heldAt) drawTarget = heldAt;
+        if (touchedNow || (held != null) != _ballWasHeld)
         {
+            _ballWasHeld = held != null;
             // the touch frame itself: the ball is at the boot that struck / took it (StrikeBlend drew it there), and
             // eases onto the simulation's ball from the next frame
             int who = b.Owner >= 0 ? b.Owner : b.LastTouch;
@@ -861,11 +869,11 @@ public partial class MatchView : Node3D
             _ballDrawOffset = (onBoot ? c : _ballDrawn) - drawTarget;
             _strikeBy = -1; _strikeW = 0f;
         }
-        else _ballDrawOffset *= Mathf.Exp(-30f * dt);
+        else _ballDrawOffset *= Mathf.Exp((held != null || _holdW > 0f ? -14f : -30f) * dt);
         _ballWasCarried = b.Owner >= 0;
         if (_ballDrawOffset.LengthSquared() > 4f) _ballDrawOffset = Vector3.Zero; // a restart: snap
         _ballDrawn = drawTarget + _ballDrawOffset;
-        _ballDrawn = StrikeBlend(b, _ballDrawn);
+        if (held == null) _ballDrawn = StrikeBlend(b, _ballDrawn);
         Ball.Position = _ballDrawn;
         if (BallProbeOn) ProbeBallContact(b);
         if (_gameplay != null)
@@ -907,8 +915,10 @@ public partial class MatchView : Node3D
             _qaPrevSince = b.SinceTouch;
             _qaPrevOwner = b.Owner; _qaPrevDrawn = _ballDrawn;
         }
-        float shadowHeight = Math.Clamp(b.Pos.Y, 0f, 8f);
-        float shadowRadius = (.62f + shadowHeight * .045f) * (BallFactory.VisualRadius / (Mx.BallRadius * 1.6f));   // sized for the real ball
+        // #758: the sun already casts the ball's shadow; this is only the contact shade under it.  It was drawn 40 cm
+        // across each way - a black disc four times the ball's size, next to its real shadow.
+        float shadowHeight = Math.Clamp(_ballDrawn.Y, 0f, 8f);
+        float shadowRadius = (.27f + shadowHeight * .045f) * (BallFactory.VisualRadius / (Mx.BallRadius * 1.6f));   // sized for the real ball
         BallShadow.Position = new Vector3(_ballDrawn.X, .022f, _ballDrawn.Z);
         BallShadow.Scale = new Vector3(shadowRadius, shadowRadius, shadowRadius);
         if (BallShadow.MaterialOverride is StandardMaterial3D shadowMaterial)
@@ -927,46 +937,33 @@ public partial class MatchView : Node3D
         // #758: past ~20 deg a frame the eye (and a broadcast camera) sees a smeared ball, not strobing panels
         if (Ball.MaterialOverride is ShaderMaterial bm) bm.SetShaderParameter("spin_blur", BallSpinBlur(wl, dt));
 
-        // Ball, ball owner, controlled player and nearest opponent each get a
-        // distinct, always-on marker.  The thin single ring was unreadable in
-        // the recording; billboarded nameplates make possession obvious.
-        BallRing.Visible = true;
+        // #758: eFootball's markers - a small arrow and a name over the man you control (or the carrier), nothing
+        // round the ball.  The ring under the ball only shows while it is in the air, where it will read as height.
+        BallRing.Visible = b.Owner < 0 && _ballDrawn.Y > BallRingHeight;
         BallRing.Position = new Vector3(_ballDrawn.X, .05f, _ballDrawn.Z);
         BallRing.RotationDegrees = Vector3.Zero;
-        OwnerRing.Visible = hasOwner && owner != ctrl;
         OwnerArrow.Visible = hasOwner && owner != ctrl;
         if (hasOwner)
         {
             var o = Engine.State.Players[owner];
-            OwnerRing.Position = new Vector3(o.Pos.X, .055f, o.Pos.Z);
-            OwnerRing.RotationDegrees = new Vector3(0, _time * 35f, 0);
-            OwnerArrow.Position = new Vector3(o.Pos.X, 2.35f + MathF.Sin(_time * 5f) * .08f, o.Pos.Z);
-            SetText(OwnerName, (owner == ctrl
-                ? $"YOU · BALL · {o.Spec.DisplayName}"
-                : $"BALL · {o.Spec.DisplayName}") + MoodTag(owner));
-            OwnerName.Modulate = owner == ctrl ? new Color(.2f, 1f, .55f) : new Color(1f, .72f, .18f);
-            OwnerName.Position = new Vector3(o.Pos.X, 2.2f + MathF.Sin(_time * 5f) * .08f, o.Pos.Z);
+            OwnerArrow.Position = new Vector3(o.Pos.X, ArrowHeight, o.Pos.Z);
+            SetText(OwnerName, o.Spec.DisplayName);
+            OwnerName.Modulate = owner == ctrl ? MarkerYou : new Color(1f, .72f, .18f);
+            OwnerName.Position = new Vector3(o.Pos.X, NameHeight, o.Pos.Z);
         }
         OwnerName.Visible = hasOwner;
-        BallName.Visible = !hasOwner;
-        if (BallName.Visible)
-        {
-            SetText(BallName, "LOOSE BALL");
-            BallName.Position = new Vector3(b.Pos.X, 1.05f, b.Pos.Z);
-        }
         if (ctrl >= 0 && ctrl < Rigs.Length)
         {
             var c = Engine.State.Players[ctrl];
             Cursor.Visible = true;
             Cursor.Position = new Vector3(c.Pos.X, .045f, c.Pos.Z);
-            Cursor.RotationDegrees = new Vector3(0, _time * 40f, 0);
             ControlArrow.Visible = true;
-            ControlArrow.Position = new Vector3(c.Pos.X, 2.45f + MathF.Sin(_time * 5f) * .08f, c.Pos.Z);
+            ControlArrow.Position = new Vector3(c.Pos.X, ArrowHeight, c.Pos.Z);
             ControlName.Visible = !hasOwner || owner != ctrl;
             if (ControlName.Visible)
             {
-                SetText(ControlName, $"YOU · {c.Spec.DisplayName}" + MoodTag(ctrl));
-                ControlName.Position = new Vector3(c.Pos.X, 2.2f + MathF.Sin(_time * 5f) * .08f, c.Pos.Z);
+                SetText(ControlName, c.Spec.DisplayName);
+                ControlName.Position = new Vector3(c.Pos.X, NameHeight, c.Pos.Z);
             }
 
             // Mark the nearest pressing opponent only while the controlled
@@ -986,14 +983,10 @@ public partial class MatchView : Node3D
             }
             bool showPressure = teamHasBall && pressure >= 0 && pressure < Rigs.Length && bd < 7f;
             PressureRing.Visible = showPressure;
-            PressureName.Visible = false; // the ring alone is enough for secondary pressure
             if (showPressure)
             {
                 var q = Engine.State.Players[pressure];
                 PressureRing.Position = new Vector3(q.Pos.X, .05f, q.Pos.Z);
-                PressureRing.RotationDegrees = new Vector3(0, _time * -30f, 0);
-                SetText(PressureName, "OPP");
-                PressureName.Position = new Vector3(q.Pos.X, 2.85f, q.Pos.Z);
             }
             if (Engine.Celebrant is int sc and >= 0) CameraOnCelebration(sc, dt);
             else Cam.UpdateCamera(G(b.Pos), new Vector3(c.Pos.X, 0, c.Pos.Z), G(c.Facing), dt, G(b.Owner >= 0 ? b.CarryVel : b.Vel));
@@ -1004,7 +997,6 @@ public partial class MatchView : Node3D
             ControlArrow.Visible = false;
             ControlName.Visible = false;
             PressureRing.Visible = false;
-            PressureName.Visible = false;
             if (Engine.Celebrant is int sc and >= 0) CameraOnCelebration(sc, dt);
             else Cam.UpdateCamera(G(b.Pos), G(b.Pos), new Vector3(1, 0, 0), dt);
         }
@@ -1026,6 +1018,7 @@ public partial class MatchView : Node3D
         int steps = (int)(seconds * 60f);
         for (int i = 0; i < steps; i++)
         {
+            if (_aiVsAi) Engine.State.Controlled = -1;
             Engine.Step(1f / 60f, PlayerCommand.None);
             Sync(1f / 60f);
         }

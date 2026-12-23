@@ -5,8 +5,9 @@
 import type { Difficulty, TeamJob } from './teamPlan';
 import { MatchState, PlayerState, TeamId } from '../rules/types';
 import type { TacticalDecisionObservation, TacticalDecisionObserver } from '../rules/types';
-import { attackGoalX, clampInside, defendGoalX, insideAttackArc } from '../rules/field';
+import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals, insideAttackArc } from '../rules/field';
 import { decideGoalLineDefence } from './goalLine';
+import { MAX_SHOT_METRES, goalChance, goalWindow, kickSpread } from './shot';
 // #831 shared learned tactical scorer (TS port of shared/sports_core/ai_intent_ml.c).
 // Rule mode (default) never consults it — legacy behaviour is bit-identical.
 import { aiMlActive, AiFeatCtx, scoreRegistered } from './ai_intent_ml';
@@ -26,6 +27,8 @@ export interface AiIntent {
   aimZ: number;
   /** 0..1 power. */
   power: number;
+  /** The kick is a shot at goal. */
+  shot?: boolean;
 }
 
 export function emptyIntent(): AiIntent {
@@ -52,6 +55,16 @@ const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: n
   club: { reaction: 0.78, accuracy: 0.84, pressure: 0.8, speed: 0.98 },
   afl: { reaction: 0.95, accuracy: 0.92, pressure: 1.0, speed: 1.0 },
 };
+
+/** Pause over a set shot, a mark or free kick up the ground, and an open-play gather. */
+const SET_SHOT_ROUTINE_S = 3.5;
+const MARK_SETTLE_S = 1.8;
+const GATHER_SETTLE_S = 0.8;
+/** Beyond this a pass is a hopeful bomb. */
+const MAX_PASS_METRES = 52;
+/** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
+const SHOT_CHANCE_TAKE = 0.35;
+const SHOT_CHANCE_OPEN = 0.5;
 
 /** Full-oval, line-structured home slot for each player (team-mirrored). */
 export function homePosition(
@@ -137,7 +150,7 @@ export function homePosition(
     z = Math.max(-12, Math.min(12, ballZ * 0.14));
   }
 
-  return clampInside(x, z, 6);
+  return clampInside(inFrontOfGoals(x), z, 6);
 }
 
 export interface AiContext {
@@ -149,6 +162,8 @@ export interface AiContext {
   carrierId: number | null;
   /** Seconds since the ball became live at the current stoppage. */
   liveTime: number;
+  /** Seconds the carrier has had the ball in hand. */
+  heldTime?: number;
   /** Seeded RNG for deterministic sims. */
   rng: () => number;
   /** Optional #1007 observer; never read by decision logic or RNG. */
@@ -189,15 +204,35 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    if (insideAttackArc(p.x, p.z, p.team) && distGoal < 52) {
-      intent.wantKick = true;
-      intent.power = Math.min(1, 0.55 + distGoal / 70);
-      const spread = (1 - diff.accuracy) * (distGoal / 60);
-      const z = (ctx.rng() - 0.5) * spread * 10;
-      aim(intent, p, goalX, z);
+    const heldTime = ctx.heldTime ?? ctx.liveTime;
+    const standing = s.phase === 'freeKick';
+    const settled = heldTime > (standing ? s.freeKick?.isSetShot ? SET_SHOT_ROUTINE_S : MARK_SETTLE_S : GATHER_SETTLE_S);
+
+    // The oval runs on behind the goal line; nobody can score from back there.
+    const inFront = (goalX - p.x) * dir > 1;
+    // Shoot on the chance of a goal, not merely on being inside 50. A poor angle
+    // or a long shot under pressure is worked to a better spot instead.
+    if (inFront && insideAttackArc(p.x, p.z, p.team) && distGoal < MAX_SHOT_METRES && (!standing || settled)) {
+      const window = goalWindow(p.x, p.z, p.team);
+      const chance = goalChance(window.half, kickSpread(p, ctx.difficulty, { setShot: standing, pressured }));
+      if (chance >= (standing || pressured ? SHOT_CHANCE_TAKE : SHOT_CHANCE_OPEN)) {
+        intent.wantKick = true;
+        intent.power = Math.min(1, 0.55 + distGoal / 70);
+        intent.shot = true;
+        intent.aimX = window.dirX;
+        intent.aimZ = window.dirZ;
+        return observeDecision(ctx, p, intent, {
+          intent: 'shot', reason: 'authoritative set/open-play shot decision', owner: 'carrier',
+          targetStatus: 'observed', target: { x: goalX, z: 0 }, assignmentStatus: 'not_applicable',
+        });
+      }
+    }
+
+    // A mark or free kick is taken from the spot, after a breath.
+    if (standing && !settled) {
       return observeDecision(ctx, p, intent, {
-        intent: 'shot', reason: 'authoritative set/open-play shot decision', owner: 'carrier',
-        targetStatus: 'observed', target: { x: goalX, z }, assignmentStatus: 'not_applicable',
+        intent: 'set_kick_routine', reason: 'authoritative pause before a set kick', owner: 'carrier',
+        targetStatus: 'not_applicable', assignmentStatus: 'not_applicable',
       });
     }
 
@@ -215,12 +250,15 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       }
     }
 
-    if (ctx.liveTime > 1.2 && ctx.rng() < 0.028 + 0.02 * diff.reaction) {
+    // In space he carries it; a man on him hurries the kick.
+    const kickRate = standing ? 1 : (pressured ? 0.028 : 0.011) + 0.006 * diff.reaction;
+    if ((settled || pressured) && ctx.liveTime > 0.45 && ctx.rng() < kickRate) {
       const target = bestKickTarget(p, ctx);
       intent.wantKick = true;
-      intent.power = 0.55 + ctx.rng() * 0.35;
       const fallback = { x: p.x + dir * 40, z: p.z * 0.4 };
-      const destination = target ?? fallback;
+      const destination = target ? leadPoint(p, target.player) : fallback;
+      const reach = Math.hypot(destination.x - p.x, destination.z - p.z);
+      intent.power = kickPowerFor(reach);
       aim(intent, p, destination.x, destination.z);
       return observeDecision(ctx, p, intent, {
         intent: 'kick', reason: 'authoritative timed disposal decision', owner: 'carrier',
@@ -232,9 +270,12 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
 
     // run into open space (auto-bounce handled by the sim)
     const gap = bestRunGap(p, ctx);
-    intent.moveX = gap.x;
-    intent.moveZ = gap.z;
-    intent.sprint = true;
+    // Flat out only with someone after him; otherwise he steadies and looks up.
+    const chased = isPressured(p, ctx, 8);
+    const pace = chased ? 1 : 0.9;
+    intent.moveX = gap.x * pace;
+    intent.moveZ = gap.z * pace;
+    intent.sprint = chased;
     return observeDecision(ctx, p, intent, {
       intent: 'carrier_advance', reason: 'authoritative open-space run direction; no destination recorded',
       owner: 'carrier', targetStatus: 'direction_only', aim: { x: gap.x, z: gap.z },
@@ -250,13 +291,14 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   const mayChase = job ? job.kind === 'contest' : teammatesCloserToBall(p, ctx) < 2;
   const chaseThis =
     mayChase &&
-    ((loose && (distBall < 9 || b.y > 2)) ||
+    ((loose && (distBall < 9 || b.y > 2 || job?.kind === 'contest')) ||
       restingLoose ||
       (ctx.possessingTeam !== null && ctx.possessingTeam !== p.team && distBall < 6.5) ||
       (ctx.carrierId !== null && isNearestChaser(p, ctx)));
 
   if (chaseThis) {
-    const lead = 0.28 * diff.reaction;
+    // Run to where a rolling ball will be when he gets there, not at its tail.
+    const lead = loose && distBall > 6 ? Math.min(1.2, distBall / 9) * diff.reaction : 0.28 * diff.reaction;
     const aerial = loose && b.y > 2 && job?.kind === 'contest';
     intent.moveX = normalize(aerial ? job.x - p.x : toBallX + b.vx * lead);
     intent.moveZ = normalize(aerial ? job.z - p.z : toBallZ + b.vz * lead);
@@ -407,10 +449,10 @@ function teammatesCloserToBall(p: PlayerState, ctx: AiContext): number {
   return n;
 }
 
-function isPressured(p: PlayerState, ctx: AiContext): boolean {
+function isPressured(p: PlayerState, ctx: AiContext, within = 3.2): boolean {
   for (const q of ctx.state.players) {
     if (q.team === p.team || q.onBench) continue;
-    if (Math.hypot(q.x - p.x, q.z - p.z) < 3.2) return true;
+    if (Math.hypot(q.x - p.x, q.z - p.z) < within) return true;
   }
   return false;
 }
@@ -456,6 +498,18 @@ function kickTargetFeatCtx(q: PlayerState, ctx: AiContext): AiFeatCtx {
   };
 }
 
+/** Power that drops a kick at chest height `metres` away (launchKick, shared ball model). */
+export function kickPowerFor(metres: number): number {
+  return Math.max(0.05, Math.min(1, (metres - 9) / 62));
+}
+
+/** Where a receiver will be when a kick from `p` comes down. */
+function leadPoint(p: PlayerState, q: PlayerState): { x: number; z: number } {
+  const flight = 0.56 + 2.45 * kickPowerFor(Math.hypot(q.x - p.x, q.z - p.z));
+  // Leads slow and turn, so trust three quarters of the run.
+  return clampInside(inFrontOfGoals(q.x + q.vx * flight * 0.75, 2), q.z + q.vz * flight * 0.75, 3);
+}
+
 /** Best forward/switch target to kick to: leads, space, support-lane bonus, and scoring value. */
 export function bestKickTarget(
   p: PlayerState,
@@ -475,7 +529,8 @@ export function bestKickTarget(
     const dx = q.x - p.x;
     if (dx * dir < minForward) continue;
     const dist = Math.hypot(dx, q.z - p.z);
-    if (dist < 8 || dist > 64) continue;
+    if (dist < 8 || dist > MAX_PASS_METRES) continue;
+    if ((goalX - q.x) * dir < 2) continue; // standing behind the goals
     let score: number;
     if (scorerActive) {
       const u = scoreRegistered(kickTargetFeatCtx(q, ctx));
@@ -503,7 +558,9 @@ export function bestKickTarget(
       const switchPenalty = dx * dir < 0 && minOpp < 12 ? -8 : 0;
       const pressureWeight = ctx.difficulty === 'afl' ? 0.75 : ctx.difficulty === 'club' ? 0.55 : 0.3;
       score =
-        -dGoal * 0.12 -
+        -dGoal * 0.08 -
+        // A longer kick sprays further and hangs longer for the defence.
+        Math.max(0, dist - 22) * 0.14 -
         pressure * pressureWeight +
         laneBonus +
         switchPenalty +

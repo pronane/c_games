@@ -572,7 +572,8 @@ public partial class BroadcastCamera : Camera3D
 
         var plan = BroadcastPlan.Compute(Mode, Gx(ball), Gx(player), Gx(_heading), Gx(_focus));
         Vector3 target = MxToG(plan.Target), look = MxToG(plan.Look), up = MxToG(plan.Up);
-        if (!_init) { _pos = target; _look = look; _init = true; }
+        // (the lens too: a match opened on a 55 degree view of half the ground and zoomed in over the first second)
+        if (!_init) { _pos = target; _look = look; Fov = plan.Fov; _init = true; }
         // Smooth mode changes too: the old Cycle() snapped to a new position.
         float k = 1f - Mathf.Exp(-dt * (2.0f + 2.5f * urgency));    // and the dolly keeps up with it
         _pos = _pos.Lerp(target, k);

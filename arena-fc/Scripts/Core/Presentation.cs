@@ -88,6 +88,12 @@ public class Presentation
         return "Arena Stadium";
     }
 
+    /// <summary>#758: which events get a caption during a match.  eFootball 27 and FC 25 run no ticker in open play;
+    /// ours named every pass, shot and header for 3-5 s over the pitch.  Goals, cards, fouls, offsides and the
+    /// whistle stay.  Training and the skill games keep every line: there the text is the teaching.</summary>
+    public static bool ShowsCaption(EventKind kind, bool isMatch) =>
+        !isMatch || kind is EventKind.Goal or EventKind.Card or EventKind.Foul or EventKind.Offside or EventKind.Whistle;
+
     /// <summary>Preview weather text → engine weather + wind (9.3).</summary>
     public static (WeatherType type, float wind) WeatherFor(string text) => text switch
     {

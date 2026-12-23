@@ -2,6 +2,7 @@
 import { MatchState, TeamId, scoreString, totalPoints } from '../rules/types';
 import { formatClock, formatInterchange } from '../rules/laws';
 import { FIELD } from '../rules/types';
+import { boundaryCurvePoint } from '../rules/field';
 import { TOUCH_BUTTONS } from '../input/mappings';
 import { ovalMapPoint } from '../render/spectatorContext';
 
@@ -207,10 +208,7 @@ export class Hud {
     g.beginPath();
     for (let i = 0; i <= 72; i++) {
       const tt = (i / 72) * Math.PI * 2;
-      const c = Math.cos(tt);
-      const s = Math.sin(tt);
-      const x = Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * FIELD.boundaryA;
-      const z = Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * FIELD.boundaryB;
+      const { x, z } = boundaryCurvePoint(tt);
       const { px, py } = pt(x, z);
       if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
     }
@@ -324,10 +322,7 @@ export class Hud {
     g.beginPath();
     for (let i = 0; i <= 64; i++) {
       const t = (i / 64) * Math.PI * 2;
-      const c = Math.cos(t);
-      const s = Math.sin(t);
-      const x = Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * FIELD.boundaryA;
-      const z = Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * FIELD.boundaryB;
+      const { x, z } = boundaryCurvePoint(t);
       const px = W / 2 + (x / (FIELD.boundaryA + 4)) * (W / 2 - 6);
       const py = H / 2 + (z / (FIELD.boundaryB + 4)) * (H / 2 - 6);
       if (i === 0) g.moveTo(px, py);

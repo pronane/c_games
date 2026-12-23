@@ -86,3 +86,12 @@ North Coast (the default home county) is now white & red, and the default away c
 is River County (royal & white) so the two kits stay distinct. The county crest for
 county 0 is red on white to match. Run `python3 tools/repaint_kit_template.py --check`
 to verify coverage; it is idempotent.
+
+## Skin textures stored as PNG
+
+The nine `skin_v*` albedo textures were 2048 px JPEG. raylib 6.x is built without JPEG
+support by default, so on those builds every player had plain white skin. They are now
+1536 px indexed PNG, written by `tools/glb_skin_png.py` from the JPEG versions; texels no
+mesh samples (hidden under the kit) are flat colour. Meshes, skin weights, animation clips
+and the other textures are byte-identical to the previous file. Re-run the tool after any
+rebuild with `build_aaa_players.py`, which writes JPEG skins.

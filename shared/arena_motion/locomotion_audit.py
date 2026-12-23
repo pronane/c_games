@@ -254,7 +254,7 @@ def _clamp(x, lo, hi):
     return max(lo, min(hi, x))
 
 
-def c_coverage(speed, role, m, stride_scale_max, honest=False):
+def c_coverage(speed, role, m, stride_scale_max, honest=False, floor=0.45):
     """Mirror desiredClip/locomotionRate/strideLimit/stretchLeg (straight-line)."""
     clip_len = m["duration_s"]
     authored_cycle = m["cycle_distance_m"]
@@ -262,7 +262,7 @@ def c_coverage(speed, role, m, stride_scale_max, honest=False):
     prefer = _clamp(1.05 + 0.16 * speed, 1.05, 2.15) if is_jog else _clamp(0.90 + 0.13 * speed, 0.90, 2.15)
     # #1045 fix: cadence cap at authored ground speed (no backward skating).
     if authored_cycle > 0 and speed > 0.05:
-        prefer = min(prefer, max(speed / authored_cycle, 0.45))
+        prefer = min(prefer, max(speed / authored_cycle, floor))
     rate = _clamp(prefer * clip_len, 0.30, 1.70)
     cycles = rate / clip_len if clip_len > 0 else 0.0
     stride_limit = 1.0 + (stride_scale_max - 1.0) * _clamp((speed - 1.0) / 6.0, 0.0, 1.0)
@@ -298,13 +298,18 @@ GAMES = [
     ("gaelic", "Gaelic_Football_3d/assets/models/gaelic_player.glb", "pelvis", "foot_l", "foot_r",
      "thigh_l", "calf_l",
      {"jog": "jog", "run": "run", "run_ball": "run_ball", "sprint": "mz_sprint", "carry": "mz_carry", "sidestep": "sidestep"}, 1.75),
-    ("hurling", "Hurling_3d/assets/hurler_home.glb", "hips", "L_foot", "R_foot",
+    ("hurling", "Hurling_3d/assets/hurler_squad.glb", "hips", "L_foot", "R_foot",
      "L_thigh", "L_shin",
-     {"jog": "jog", "run": "sprint", "carry": "solo_run"}, 1.75),
+     {"jog": "jog", "run": "sprint", "carry": "solo_run", "run_ball": "solo_run"}, 1.75),
     ("aussie", "aussies_rules_3d/public/assets/afl_player.glb", "pelvis", "foot_l", "foot_r",
      "thigh_l", "calf_l",
      {"jog": "jog", "run": "run"}, 1.75),
 ]
+
+
+# Clips fitted from a captured run: ground covered per loop, measured on the take itself.  Foot range x steps misses the
+# flight phase, which is half of a fast stride.  Same numbers as CMU_RUNS in Hurling_3d/tools/hurling_clips.py.
+CAPTURED_GROUND = {("hurling", "jog"): 2.70, ("hurling", "sprint"): 3.54, ("hurling", "solo_run"): 3.54}
 
 
 def run_audit() -> dict:
@@ -329,17 +334,22 @@ def run_audit() -> dict:
                 continue
             m = measure_clip(glb, clip, root, fl_name, fr_name, leg_len)
             m["role"] = role
+            if (game, clip) in CAPTURED_GROUND:
+                m["foot_range_cycle_m"] = m["cycle_distance_m"]
+                m["cycle_distance_m"] = CAPTURED_GROUND[game, clip]
+                m["authored_speed_mps"] = round(m["cycle_distance_m"] / m["duration_s"], 4)
             measured[role] = m
             entry["clips"][role] = m
         if game in ("gaelic", "hurling"):
+            floor = 0.36 if game == "hurling" else 0.45      # loops/s, as in each game's locomotionRate
             for speed in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0):
                 for carrying in (False, True):
                     role = c_select(speed, carrying, game)
                     m = measured.get(role)
                     if not m or m["authored_speed_mps"] <= 0:
                         continue
-                    entry["coverage"].append({"carrying": carrying, **c_coverage(speed, role, m, scale_max)})
-                    entry["coverage_honest"].append({"carrying": carrying, **c_coverage(speed, role, m, scale_max, honest=True)})
+                    entry["coverage"].append({"carrying": carrying, **c_coverage(speed, role, m, scale_max, floor=floor)})
+                    entry["coverage_honest"].append({"carrying": carrying, **c_coverage(speed, role, m, scale_max, honest=True, floor=floor)})
         report["games"][game] = entry
     return report
 

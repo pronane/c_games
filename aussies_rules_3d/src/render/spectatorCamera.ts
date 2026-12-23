@@ -284,7 +284,9 @@ export function stepSpectatorCamera(
   // Ease out early, towards a looser fit, so the hard limit below rarely bites.
   // Tighten slowly: a lens that hunts in and out is worse than a wide one.
   const want2 = Math.max(lensFor(s.pos, s.aim), fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.62, play.strict ? 0.72 : 0.6));
-  s.fov += (want2 - s.fov) * (1 - Math.exp(-(want2 > s.fov ? 5 : play.strict ? 0.7 : 1.1) * dt));
+  // A small slack before tightening, so the lens rests between moves instead of always creeping.
+  if (want2 > s.fov) s.fov += (want2 - s.fov) * (1 - Math.exp(-5 * dt));
+  else if (want2 < s.fov * 0.965) s.fov += (want2 / 0.965 - s.fov) * (1 - Math.exp(-(play.strict ? 0.7 : 1.1) * dt));
   // Only the ball is a hard limit; the contest is brought in by the easing above.
   s.fov = Math.max(s.fov, fitSpectatorFov(s.pos, s.aim, play.strict ? pts : pts.slice(0, 1), aspect, play.strict ? 0.77 : 0.78, 0.76));
   return s;

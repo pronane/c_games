@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FIELD } from '../rules/types';
+import { boundaryCurvePoint } from '../rules/field';
 
 export interface World {
   renderer: THREE.WebGLRenderer;
@@ -239,11 +240,7 @@ export function makeGrassTexture(): THREE.CanvasTexture {
   // boundary (superellipse)
   g.beginPath();
   for (let i = 0; i <= 256; i++) {
-    const t = (i / 256) * Math.PI * 2;
-    const c = Math.cos(t);
-    const s = Math.sin(t);
-    const x = Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * FIELD.boundaryA;
-    const z = Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * FIELD.boundaryB;
+    const { x, z } = boundaryCurvePoint((i / 256) * Math.PI * 2);
     if (i === 0) g.moveTo(mx(x), my(z));
     else g.lineTo(mx(x), my(z));
   }

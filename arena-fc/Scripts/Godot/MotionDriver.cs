@@ -122,7 +122,11 @@ public sealed class MotionDriver
         PlayerIntent intent = IntentFor(player);
         if (ball.HasPending && ball.PendingFrom == player.Index && ball.PendingReceiver >= 0)
             intent = PlayerIntent.Pass;
-        if (contract != null)
+        // #758 (owner, 23 Dec: "he floats across to the ball without running"): "receive" is where he is going, not what
+        // his body is doing.  It used to play the trap for as long as the pass was on its way: the clip ran out and he
+        // slid along on its last frame.  He runs until the simulation starts his first touch (ActionTimer).
+        bool onHisWay = contract is { Intent: "receive" } && player.ActionTimer <= 0f;
+        if (contract != null && !onHisWay)
             intent = IntentFromContract(contract.Intent, intent);
         bool actionClip = intent is PlayerIntent.Pass or PlayerIntent.ThroughBall or PlayerIntent.Shoot
             or PlayerIntent.Trap or PlayerIntent.Tackle or PlayerIntent.Dive or PlayerIntent.Celebrate or PlayerIntent.Cut;
@@ -151,12 +155,13 @@ public sealed class MotionDriver
             float pendingTtc = Math.Max(0f, player.ActionTimer);
             if (untilContact < 0f || pendingTtc < untilContact) untilContact = pendingTtc;
         }
-        if (contract != null && contract.BallContactTime > 0f)
+        if (contract != null && contract.BallContactTime > 0f && !onHisWay)
         {
             if (untilContact < 0f || contract.BallContactTime < untilContact) untilContact = contract.BallContactTime;
         }
         float speed = Mx.Flat(player.Vel).Length();
-        if (contract != null && contract.DesiredSpeed > 0f) speed = MathF.Max(speed, MathF.Min(contract.DesiredSpeed, contract.SpeedLimit));
+        // (his legs go at the speed he is moving, not the speed he would like: a receiver asks for 7.5 m/s throughout)
+        if (contract != null && contract.DesiredSpeed > 0f && !onHisWay) speed = MathF.Max(speed, MathF.Min(contract.DesiredSpeed, contract.SpeedLimit));
         slot.State.ContractShouldSprint = contract?.ShouldSprint ?? player.Sprinting;
         slot.State.ContractPressing = contract?.Pressing ?? player.Pressing;
         slot.State.ContractRequiresFootPlant = contract?.RequiresFootPlant ?? false;
