@@ -20,7 +20,7 @@ import { contestContext } from './contestContext';
 import { attackGoalX } from '../rules/field';
 import { enforceFraming, SAFE_MARGIN, type FitSubject } from './framing';
 import {
-  createSpectatorCamState, stepSpectatorCamera,
+  createSpectatorCamState, stepSpectatorCamera, SPECTATOR_LANE,
   type SpectatorCamState, type SpectatorPref,
 } from './spectatorCamera';
 
@@ -314,14 +314,16 @@ export class BroadcastCamera {
       const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
       this.spectatorCam = createSpectatorCamState({
         pos: {
-          x: clampN(p.x, -68, 68), y: clampN(p.y, 18, 42), z: clampN(p.z, 38, 64),
+          x: clampN(p.x, -SPECTATOR_LANE.x, SPECTATOR_LANE.x),
+          y: clampN(p.y, SPECTATOR_LANE.yMin, SPECTATOR_LANE.yMax),
+          z: clampN(p.z, SPECTATOR_LANE.zMin, SPECTATOR_LANE.zMax),
         },
         aim: {
           x: clampN(this.renderedAim.x, -83, 83),
           y: clampN(this.renderedAim.y, 0.5, 4),
           z: clampN(this.renderedAim.z, -71, 71),
         },
-        fov: this.camera.fov > 5 ? this.camera.fov : 38,
+        fov: this.camera.fov > 5 ? this.camera.fov : 24,
       });
     }
     const pose = stepSpectatorCamera(this.spectatorCam, state, dt, pref, this.camera.aspect);
