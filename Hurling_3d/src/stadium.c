@@ -129,6 +129,8 @@ static const char *LIT_FS =
 "  if (!gl_FrontFacing) n = -n;\n"
 "  bool isTurf = uMaterialRole == 0 && abs(n.y) > 0.92 && abs(fragPosition.y) < 0.08;\n"
 "  if (isTurf) {\n"
+"    float tl = dot(tex.rgb, vec3(0.30, 0.59, 0.11));\n"   /* natural grass: less neon, a little drier and darker */
+"    tex.rgb = mix(vec3(tl), tex.rgb, 0.80) * vec3(0.94, 0.84, 0.80);\n"
 "    float gx = sin(fragPosition.x*19.0 + cos(fragPosition.z*9.0)*0.7);\n"
 "    float gz = cos(fragPosition.z*21.0 + sin(fragPosition.x*8.0)*0.7);\n"
 "    float blade = uSpecWrap >= 1 ? 0.055 : 0.024;\n"
@@ -242,7 +244,14 @@ static const char *LIT_FS =
 "        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)\n"
 "          s += (sc.z - bias > texture(shadowMap, sc.xy + vec2(x,y)*shadowTexel).r) ? 1.0 : 0.0;\n"
 "        sh = 1.0 - s/9.0;\n"
-"      } else sh = (sc.z - bias > texture(shadowMap, sc.xy).r) ? 0.0 : 1.0;\n"
+"      } else {\n"   /* four samples blended by position: a soft edge instead of stair steps */
+"        vec2 st = sc.xy/shadowTexel - 0.5; vec2 fr = fract(st); vec2 b0 = (floor(st) + 0.5)*shadowTexel;\n"
+"        float s00 = sc.z - bias > texture(shadowMap, b0).r ? 0.0 : 1.0;\n"
+"        float s10 = sc.z - bias > texture(shadowMap, b0 + vec2(shadowTexel, 0.0)).r ? 0.0 : 1.0;\n"
+"        float s01 = sc.z - bias > texture(shadowMap, b0 + vec2(0.0, shadowTexel)).r ? 0.0 : 1.0;\n"
+"        float s11 = sc.z - bias > texture(shadowMap, b0 + vec2(shadowTexel)).r ? 0.0 : 1.0;\n"
+"        sh = mix(mix(s00, s10, fr.x), mix(s01, s11, fr.x), fr.y);\n"
+"      }\n"
 "    }\n"
 "  }\n"
 "  if (usePlayerShadow >= 1 && fragPosition.y < 4.5) {\n"
@@ -443,7 +452,7 @@ static const char *POST_FS =
 "    mapped = clamp(mix(vec3(lm), mapped, sat), 0.0, 1.0);\n"
 "    vec2 vc = uv*2.0 - 1.0;\n"
 "    mapped *= (1.0 - (0.05 + 0.09*uReplayDof)*dot(vc, vc));\n"
-"    c = pow(max(mapped, vec3(0.0)), vec3(1.0/2.2));\n"
+"    c = mapped;   /* the AgX curve already returns display-encoded values; encoding again bleached the picture */\n"
 "  }\n"
 "  finalColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
 "}\n";

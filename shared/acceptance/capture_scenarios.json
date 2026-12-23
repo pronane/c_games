@@ -51,7 +51,7 @@
       "checks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility", "landing-context"],
       "variants": [
         { "durationSeconds": 3, "fps": 10, "context": "pull_request smoke runA (test_match_recording_aussie.mjs)" },
-        { "durationSeconds": 60, "fps": 15, "width": 960, "height": 540, "context": "workflow_dispatch / weekly schedule (lod performance, post off)" }
+        { "durationSeconds": 60, "fps": 15, "width": 960, "height": 540, "context": "workflow_dispatch / weekly schedule (lod high, post on)" }
       ]
     }
   ]

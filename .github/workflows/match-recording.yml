@@ -73,11 +73,11 @@ jobs:
           - game: gaelic
             sport-label: Gaelic Football 3D
             dir: Gaelic_Football_3d
-            bin: gaelic_football_rlsw
+            bin: gaelic_football_gl
           - game: hurling
             sport-label: Hurling 3D
             dir: Hurling_3d
-            bin: hurling_3d_rlsw
+            bin: hurling_3d_gl
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -85,15 +85,19 @@ jobs:
       - name: Install build and encoding dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential ffmpeg git python3
+          # Mesa + Xvfb: record through the game's normal desktop OpenGL path, so the video shows the real
+          # shaders, colours and models (#1049). The rlsw backend cannot run the game's shaders.
+          sudo apt-get install -y build-essential ffmpeg git python3 xvfb \
+            libgl1-mesa-dev libgl1-mesa-dri libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
 
       - name: Capture regression report tool tests (#1007 slice 3)
         run: node shared/acceptance/tests/test_capture_report.mjs
 
-      - name: Build software (PLATFORM_MEMORY / rlsw) recorder
+      - name: Build desktop OpenGL recorder
         run: |
           python3 tools/build_match_recorder_c.py \
             --game "${{ matrix.game }}" \
+            --backend gl \
             --work-dir "${RUNNER_TEMP}/mrec" \
             --ffmpeg ffmpeg
 
@@ -111,7 +115,7 @@ jobs:
           if [ "$EVENT" = "pull_request" ]; then
             args=(--sport "$GAME" --ffmpeg ffmpeg)
             if [ "$GAME" = "gaelic" ]; then args+=(--gaelic-bin "$BIN_PATH"); else args+=(--hurling-bin "$BIN_PATH"); fi
-            python3 tools/test_match_recording_c.py "${args[@]}"
+            xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/test_match_recording_c.py "${args[@]}"
             SECS=3; FPS=10; W=960; H=540; MAX_WALL=1800
           else
             SECS="$DISP_SECS"; FPS="$DISP_FPS"; W=960; H=540; MAX_WALL=5400
@@ -121,7 +125,7 @@ jobs:
           MP4="$OUT_DIR/${GAME}_${SECS}s_${FPS}fps.mp4"
           (
             cd "$GAME_DIR"
-            "$BIN_PATH" \
+            xvfb-run -a -s "-screen 0 1280x720x24" "$BIN_PATH" \
               --record-match "$MP4" \
               --record-seconds "$SECS" \
               --record-fps "$FPS" \
@@ -141,7 +145,7 @@ jobs:
           fi
           node shared/acceptance/capture_report.mjs "${REPORT_ARGS[@]}"
           if [ "$SECS" = "60" ]; then
-          python3 -c "import json,sys; r=json.load(open('$OUT_DIR/${GAME}.capture-report.json')); v={c['id']:c['verdict'] for c in r['checks']}; bad=[k for k in ('pinned-scenario','sim-trace-determinism') if v.get(k)!='pass']; print('STAGE-1 GATE FAIL:', bad) if bad else print('stage-1 gate: pinned-scenario + sim-trace-determinism pass'); sys.exit(1 if bad else 0)"
+          python3 -c "import json,sys; r=json.load(open('$OUT_DIR/${GAME}.capture-report.json')); v={c['id']:c['verdict'] for c in r['checks']}; bad=[k for k in ('pinned-scenario','sim-trace-determinism','visual-review-eligibility') if v.get(k)!='pass']; print('STAGE-1 GATE FAIL:', bad) if bad else print('stage-1 gate: pinned-scenario + sim-trace-determinism + visual-review-eligibility pass'); sys.exit(1 if bad else 0)"
           fi
 
       - name: Upload MP4, manifest, traces, contact sheet and stills (kept even on partial failure)
@@ -222,7 +226,7 @@ jobs:
                 --record-max-wall-seconds 5400 \
                 --seed 20261030 \
                 --record-camera broadcast \
-                --lod performance --post off \
+                --lod high --post on \
                 --chrome "$CHROME_PATH" \
                 --ffmpeg ffmpeg \
                 --record-contact-sheet \

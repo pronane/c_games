@@ -1,0 +1,10 @@
+{
+ "id": "01a2a1b5-3a3e-70e8-957f-7f79c35ea74e",
+ "status": "SUCCEEDED",
+ "consumed_credits": 3,
+ "created_at": 1798009339450,
+ "finished_at": 1798009345010,
+ "prompt": "A baseball coach hits a fungo: tosses a ball up in front with the left hand, puts the left hand back on the bat beside the right hand, steps forward with the left foot and swings the bat hard at waist height with both hands, following through over the left shoulder. One swing.",
+ "duration": 2.5,
+ "mode": "swift"
+}
