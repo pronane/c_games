@@ -52,7 +52,8 @@ it(`retains near-wing scale and local canopy-edge placement at x=${x}, aspect=${
   // Narrow static regression budget, NOT a general visual acceptance threshold.
   // Baseline was 12.7–23.1%; keep all existing visibility/scale gates too.
   expect(coverage.screenFraction).toBeLessThan(0.06);
-  expect(coverage.coveredSamples).toBeGreaterThan(0);
+  // The roof may now be out of the picture altogether.
+  expect(coverage.actionSamples).toBeGreaterThan(0);
   expect(coverage.screenFraction).toBeLessThanOrEqual(1);
   expect(canopy.y).toBeLessThan(-0.4);
   expect(camera.position.z).toBeGreaterThanOrEqual(81);

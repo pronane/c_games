@@ -26,7 +26,7 @@ export const LOCOMOTION_QUERY_INTERVAL = 0.1;
 export type PlayerIntent =
   | 'none' | 'move' | 'sprint' | 'shield'
   | 'pass' | 'through_ball' | 'shoot' | 'trap' | 'cut' | 'tackle' | 'dive'
-  | 'celebrate' | 'sprint_stop';
+  | 'celebrate' | 'sprint_stop' | 'control';
 
 export function selectCategory(intent: PlayerIntent, ball: BallState): string {
   switch (intent) {

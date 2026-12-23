@@ -98,6 +98,12 @@ typedef enum GameStepRing {
     GAME_RING_RED        /* step 4 (last legal step before 5th-step overcarry) */
 } GameStepRing;
 
+/* GAA-1102: how the tackler goes in. */
+typedef enum GameTackleStyle {
+    GAME_TACKLE_HAND = 0,   /* near hand in to knock the ball out */
+    GAME_TACKLE_CHARGE      /* running alongside: fair shoulder to shoulder */
+} GameTackleStyle;
+
 /* Where a tackle comes from, relative to the carrier. */
 typedef enum GameTackleCall {
     GAME_TACKLE_OK = 0,
@@ -199,6 +205,9 @@ typedef struct GamePlayer {
     float release_dx, release_dz, release_speed, release_lift, release_curve;
     int release_event;
     float tackle_cooldown;
+    int tackle_style;       /* GameTackleStyle of the current GAME_ACT_TACKLE */
+    int tackle_due;         /* the swing has not landed: 1 fair approach, 2 going in from behind */
+    float shove_x, shove_z; /* m/s a contest is still pushing him, dying away */
     /* --- v3 discipline --- */
     int yellow, black;      /* cards received */
     int off;                /* 0 on the pitch, 1 sin bin, 2 sent off */
