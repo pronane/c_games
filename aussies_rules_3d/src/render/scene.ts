@@ -234,7 +234,9 @@ export function makeGrassTexture(): THREE.CanvasTexture {
 
   // ---- markings (white) ----
   g.strokeStyle = 'rgba(255,255,255,0.92)';
-  g.lineWidth = 4.5;
+  // About 0.22 m. A real line is nearer 0.12 m, but one texel here is 0.09 m and
+  // anything thinner breaks up at broadcast distance.
+  g.lineWidth = 2.5;
 
   // boundary (superellipse)
   g.beginPath();
@@ -258,9 +260,9 @@ export function makeGrassTexture(): THREE.CanvasTexture {
     g.lineTo(mx(gx), my(FIELD.behindPostHalf + 2));
     g.stroke();
 
-    // goal square (9 m deep, goal-post wide)
+    // goal square (9 m deep, goal-post wide), on the field side of the goal line
     g.strokeRect(
-      mx(side > 0 ? gx : gx - FIELD.goalSquareDepth),
+      mx(side > 0 ? gx - FIELD.goalSquareDepth : gx),
       my(-FIELD.goalPostHalf),
       FIELD.goalSquareDepth * px,
       FIELD.goalPostHalf * 2 * py
