@@ -95,7 +95,33 @@ public partial class MatchView : Node3D
     private static MeshInstance3D Marker(string name, Mesh mesh, StandardMaterial3D mat) => new()
     {
         Name = name, Mesh = mesh, MaterialOverride = mat,
+        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,     // #758: the arrows threw a dark blot on the grass
     };
+
+    /// <summary>#758 (owner, 23 Dec: "the throw in doesn't look great"): where a ball held in the hands is, or null when it
+    /// is not - over a thrower's head (coming forward through the throw), at a keeper's chest.  The simulation keeps its
+    /// own ball at his feet until the release; only the drawing moves.</summary>
+    private Vector3? HeldBall(BallState b, out int by)
+    {
+        by = b.HasPending && b.PendingKind == 1 ? b.PendingFrom : b.Owner;
+        if (by < 0 || by >= Rigs.Length || Rigs[by].Soccer == null) return null;
+        var p = Engine.State.Players[by];
+        var f = new Vector3(p.Facing.X, 0, p.Facing.Z); f = f.LengthSquared() > 1e-4f ? f.Normalized() : Vector3.Back;
+        var at = new Vector3(p.Pos.X, 0, p.Pos.Z);
+        float h = p.Spec.Height > .5f ? p.Spec.Height : 1.8f;
+        bool releasing = b.HasPending && b.PendingKind == 1 && b.PendingFrom == by;
+        if (p.Action == "throw_in" ? releasing : Engine.IsThrowInHold(p) && b.Owner == by)
+        {
+            float t = p.Action == "throw_in" && p.ActionContactAt > 0f
+                ? Mathf.Clamp((p.ActionDuration - p.ActionTimer) / p.ActionContactAt, 0f, 1f) : 0f;
+            // from behind the head, up and over to in front of it
+            float a = Mathf.Lerp(-.55f, .75f, t * t);
+            return at + Vector3.Up * (h * .86f + .40f * Mathf.Cos(a)) + f * (.42f * Mathf.Sin(a));
+        }
+        if (p.IsKeeper && b.Owner == by && !p.MustPlayBall && !releasing) return at + Vector3.Up * (h * .58f) + f * .34f;
+        return null;
+    }
+    private float _holdW; private int _holdBy = -1; private bool _ballWasHeld;
 
     /// <summary>#758: marker sizes against eFootball 27 at broadcast distance - its arrow is about a quarter of a
     /// player's height, with the name in small text above it.</summary>
@@ -778,10 +804,18 @@ public partial class MatchView : Node3D
         int owner = b.Owner;
         int ctrl = Engine.State.Controlled;
         bool hasOwner = owner >= 0 && owner < Rigs.Length;
+        var held = HeldBall(b, out int holder);
+        if (held != null && holder != _holdBy) { _holdBy = holder; _holdW = 0f; }
+        _holdW = held != null ? Mathf.Min(1f, _holdW + dt / .12f) : Mathf.Max(0f, _holdW - dt / .15f);
         for (int i = 0; i < Rigs.Length; i++)
         {
             var p = Engine.State.Players[i];
             var rig = Rigs[i];
+            if (rig.Soccer != null)
+            {
+                rig.Soccer.HoldWeight = i == _holdBy ? _holdW : 0f;
+                if (i == holder && held is { } hp) rig.Soccer.HoldPoint = hp;
+            }
             rig.Position = new Vector3(p.Pos.X, 0, p.Pos.Z);
             float yaw = MathF.Atan2(p.Facing.X, p.Facing.Z);
             rig.Rotation = new Vector3(0, yaw, 0);
@@ -822,8 +856,10 @@ public partial class MatchView : Node3D
         var drawTarget = G(b.Owner >= 0 ? b.CarryPos : b.Pos);
         // ... and a ball a player takes eases onto his carry spot the same way (#758: it jumped there).
         bool touchedNow = _ballWasCarried != (b.Owner >= 0);
-        if (touchedNow)
+        if (held is { } heldAt) drawTarget = heldAt;
+        if (touchedNow || (held != null) != _ballWasHeld)
         {
+            _ballWasHeld = held != null;
             // the touch frame itself: the ball is at the boot that struck / took it (StrikeBlend drew it there), and
             // eases onto the simulation's ball from the next frame
             int who = b.Owner >= 0 ? b.Owner : b.LastTouch;
@@ -833,11 +869,11 @@ public partial class MatchView : Node3D
             _ballDrawOffset = (onBoot ? c : _ballDrawn) - drawTarget;
             _strikeBy = -1; _strikeW = 0f;
         }
-        else _ballDrawOffset *= Mathf.Exp(-30f * dt);
+        else _ballDrawOffset *= Mathf.Exp((held != null || _holdW > 0f ? -14f : -30f) * dt);
         _ballWasCarried = b.Owner >= 0;
         if (_ballDrawOffset.LengthSquared() > 4f) _ballDrawOffset = Vector3.Zero; // a restart: snap
         _ballDrawn = drawTarget + _ballDrawOffset;
-        _ballDrawn = StrikeBlend(b, _ballDrawn);
+        if (held == null) _ballDrawn = StrikeBlend(b, _ballDrawn);
         Ball.Position = _ballDrawn;
         if (BallProbeOn) ProbeBallContact(b);
         if (_gameplay != null)
@@ -879,8 +915,10 @@ public partial class MatchView : Node3D
             _qaPrevSince = b.SinceTouch;
             _qaPrevOwner = b.Owner; _qaPrevDrawn = _ballDrawn;
         }
-        float shadowHeight = Math.Clamp(b.Pos.Y, 0f, 8f);
-        float shadowRadius = (.62f + shadowHeight * .045f) * (BallFactory.VisualRadius / (Mx.BallRadius * 1.6f));   // sized for the real ball
+        // #758: the sun already casts the ball's shadow; this is only the contact shade under it.  It was drawn 40 cm
+        // across each way - a black disc four times the ball's size, next to its real shadow.
+        float shadowHeight = Math.Clamp(_ballDrawn.Y, 0f, 8f);
+        float shadowRadius = (.27f + shadowHeight * .045f) * (BallFactory.VisualRadius / (Mx.BallRadius * 1.6f));   // sized for the real ball
         BallShadow.Position = new Vector3(_ballDrawn.X, .022f, _ballDrawn.Z);
         BallShadow.Scale = new Vector3(shadowRadius, shadowRadius, shadowRadius);
         if (BallShadow.MaterialOverride is StandardMaterial3D shadowMaterial)
@@ -980,6 +1018,7 @@ public partial class MatchView : Node3D
         int steps = (int)(seconds * 60f);
         for (int i = 0; i < steps; i++)
         {
+            if (_aiVsAi) Engine.State.Controlled = -1;
             Engine.Step(1f / 60f, PlayerCommand.None);
             Sync(1f / 60f);
         }

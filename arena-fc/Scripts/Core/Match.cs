@@ -920,7 +920,8 @@ public sealed partial class MatchEngine
             S.PhaseTimer -= dt;
             UpdateVar(dt);                      // VAR reviews at the stoppage
             if (S.Phase == Phase.Goal && !IsSkill && !IsTraining) BallInNet(dt);
-            if (S.PhaseTimer > 0) { AnimateOnly(dt); return; }
+            // #758: a restart waits (up to RestartWait) for its taker to get to the ball
+            if (S.PhaseTimer > 0 || (S.PhaseTimer > -RestartWait && !RestartTakerThere())) { AnimateOnly(dt); return; }
             // Training: a goal or the ball going out just resets the drill.
             if (IsTraining) { SetupDrill(Drill); return; }
             if (IsSkill) { SkillNext(); return; }
@@ -1146,8 +1147,10 @@ public sealed partial class MatchEngine
             bool human = humans.Contains(p.Index);
             // A human who doesn't take a set piece within 8 s has it taken for him;
             // otherwise an idle player stalls the match (opponents must wait 9.15 m off).
-            if (p.MustPlayBall && S.Ball.Owner == p.Index) p.RestartHold += dt; else p.RestartHold = 0f;
+            if ((p.MustPlayBall || p.IsKeeper) && S.Ball.Owner == p.Index) p.RestartHold += dt; else p.RestartHold = 0f;
             if (human && p.MustPlayBall && p.RestartHold > 8f) human = false;
+            // #758: the same for your keeper with it in his hands - nobody may challenge him, so left alone he throws it out
+            if (human && p.IsKeeper && !p.MustPlayBall && p.RestartHold > KeeperHoldMax) human = false;
             // A pad / key press lasts one fixed tick.  It must NOT wait for the
             // 0.08-0.18 s AI decision timer: that used to silently discard most
             // pass / shoot / tackle presses and made the controller look dead.
@@ -1300,6 +1303,7 @@ public sealed partial class MatchEngine
     private void AnimateOnly(float dt)
     {
         if (State.Phase == Phase.Goal && _goalSide >= 0 && !IsSkill && !IsTraining && Options.Mode != 3) { GoalCelebrationStep(dt); return; }
+        if (WalkingRestart) { DeadBallStep(dt); return; }
         foreach (var p in State.Players)
         {
             p.AnimPhase += dt * (p.Action == "run" ? 8f : 2f);
@@ -1312,6 +1316,94 @@ public sealed partial class MatchEngine
                 p.ActionTimer = MathF.Max(0f, p.ActionTimer - dt);
                 if (p.ActionTimer <= 0f) { p.Action = "idle"; p.ActionTimer = 0f; }
             }
+        }
+    }
+
+    /// <summary>#758 (owner, 23 Dec: "the throw in doesn't look great"): the taker used to stand still for a second and
+    /// then appear at the ball, up to 12 m away, in one frame, while everyone else froze.  Now he runs to it and the
+    /// rest jog into their places; the restart waits this long for him at most (s).</summary>
+    public const float RestartWait = 4f;
+    private bool WalkingRestart => State.Phase is Phase.ThrowIn or Phase.Corner or Phase.GoalKick or Phase.FreeKick
+                                   && !IsSkill && !IsTraining && !IsShootout;
+
+    private bool RestartTakerThere()
+    {
+        if (!WalkingRestart) return true;
+        int t = RestartTaker(State.RestartSide, State.Phase, RestartSpot(State.RestartPos, State.Phase));
+        return t < 0 || Mx.FlatDist(State.Players[t].Pos, TakerSpot(State.RestartSide, State.Phase, RestartSpot(State.RestartPos, State.Phase))) < .25f;
+    }
+
+    /// <summary>Where the man taking the current restart stands.</summary>
+    public Vector3 RestartTakerSpot() => TakerSpot(State.RestartSide, State.Phase, RestartSpot(State.RestartPos, State.Phase));
+
+    private static Vector3 RestartSpot(Vector3 pos, Phase phase)
+    {
+        // A throw-in is taken from the touchline itself, not a metre inside it.
+        float zLimit = phase == Phase.ThrowIn ? Mx.HalfWidth - .1f : Mx.HalfWidth - 1f;
+        return new Vector3(Mx.Clamp(pos.X, -Mx.HalfLength + 1f, Mx.HalfLength - 1f), Mx.BallRadius, Mx.Clamp(pos.Z, -zLimit, zLimit));
+    }
+
+    private Vector3 TakerSpot(int side, Phase phase, Vector3 ball) => phase == Phase.ThrowIn
+        ? new Vector3(ball.X, 0, MathF.Sign(ball.Z) * (Mx.HalfWidth + .35f))      // feet behind the line
+        : new Vector3(ball.X - SideSign(side) * .8f, 0, ball.Z);
+
+    /// <summary>Who takes it: the keeper a goal kick (#758: an outfield player used to), otherwise the nearest man.</summary>
+    private int RestartTaker(int side, Phase phase, Vector3 ball)
+    {
+        int gk = side * Options.TeamSize;
+        if (phase == Phase.GoalKick && !IsSkill && !IsTraining && State.Players[gk].IsKeeper && !State.Players[gk].SentOff) return gk;
+        int best = -1; float bd = float.MaxValue;
+        for (int i = 0; i < Options.TeamSize; i++)
+        {
+            var p = State.Players[gk + i];
+            if (p.SentOff || (p.IsKeeper && phase != Phase.Penalty)) continue;
+            float d = Mx.FlatDist2(p.Pos, ball);
+            if (d < bd) { bd = d; best = p.Index; }
+        }
+        return best;
+    }
+
+    private void DeadBallStep(float dt)
+    {
+        var S = State;
+        Vector3 ball = RestartSpot(S.RestartPos, S.Phase);
+        int taker = RestartTaker(S.RestartSide, S.Phase, ball);
+        float keepOff = S.Phase == Phase.ThrowIn ? 3f : 10f;
+        foreach (var p in S.Players)
+        {
+            if (p.Action is "foul" or "fall" or "stumble" && p.ActionTimer > 0f && p.Index != taker)
+            {   // (owner, 14 Dec: his reaction runs out and he stands up)
+                p.ActionTimer = MathF.Max(0f, p.ActionTimer - dt);
+                if (p.ActionTimer <= 0f) { p.Action = "idle"; p.ActionTimer = 0f; }
+                p.Vel *= .9f; p.AnimPhase += dt * 2f;
+                continue;
+            }
+            Vector3 to; float speed, stopAt;
+            if (p.Index == taker) { to = TakerSpot(S.RestartSide, S.Phase, ball); speed = 6.5f; stopAt = .1f; }
+            else if (!IsActive(p)) { p.Vel *= .9f; p.AnimPhase += dt * 2f; continue; }
+            else
+            {
+                to = p.IsKeeper ? OwnGoalPos(p.Team) + new Vector3(SideSign(p.Team) * 2.5f, 0, 0) : FormationPosition(p, SideSign(p.Team), ball);
+                if (p.Team != S.RestartSide && Mx.FlatDist(to, ball) < keepOff) to = OutsideCircle(ball, to, keepOff);
+                speed = Mx.FlatDist(p.Pos, to) > 8f ? 4.2f : 2.2f; stopAt = 1.2f;
+            }
+            Vector3 rel = Mx.Flat(to - p.Pos); float d = rel.Length();
+            float want = d <= stopAt ? 0f : MathF.Min(speed, MathF.Sqrt(2f * 6f * (d - stopAt)) + .15f);
+            p.Vel = Mx.MoveTowards(Mx.Flat(p.Vel), d > 1e-4f ? rel / d * want : Vector3.Zero, 9f * dt);
+            // nobody stands inside a team-mate while he waits
+            foreach (var q in S.Players)
+            {
+                if (q.Index == p.Index || q.SentOff || p.Index == taker) continue;
+                Vector3 gap = Mx.Flat(p.Pos - q.Pos); float g = gap.Length();
+                if (g < .9f) p.Pos += (g > .01f ? gap / g : new Vector3(0, 0, p.Index < q.Index ? -1f : 1f)) * MathF.Min(.9f - g, 1.5f * dt);
+            }
+            p.Pos += p.Vel * dt; p.Pos.Y = 0f;
+            float v = p.Vel.Length();
+            Vector3 face = v > .6f ? p.Vel / v
+                : p.Index == taker && S.Phase == Phase.ThrowIn ? new Vector3(0, 0, -MathF.Sign(ball.Z)) : Mx.FlatDir(p.Pos, ball);
+            if (face.LengthSquared() > .01f) p.Facing = Mx.Norm(Mx.Lerp(p.Facing, face, MathF.Min(1f, dt * 8f)));
+            p.Action = v > .4f ? "run" : "idle"; p.ActionTimer = 0f; p.Sprinting = false; p.Target = to;
+            p.AnimPhase += dt * (v > 1.2f ? 8f : 2f);
         }
     }
 
@@ -1620,14 +1712,20 @@ public sealed partial class MatchEngine
             if (p.ActionTimer <= 0f) p.Action = "run";
             if (p.PossessionLock <= 0f && p.ActionTimer <= 0f && Rng.Next() < .09f)
             {
+                // #758: he looks before he lets it go.  He used to release at random whoever stood in front of him: 72%
+                // of releases had an opponent within 3 m and a quarter of all goals came within 8 s of one.
+                bool late = p.RestartHold > KeeperHoldMax;
                 bool punt = Rng.Next() < .35f;
                 int t = FindBestPassTarget(p, false, longPass: punt);
                 if (t < 0) t = FindBestPassTarget(p, false);
-                if (t >= 0) PassTo(p, S.Players[t], punt ? 24f : 15f, false);
+                // (a ball over 22 m goes over the lane, not along it; and he does not wait more than 2 s for a perfect one)
+                bool laneOk = !LastPassTargetBlocked || (t >= 0 && Mx.FlatDist(p.Pos, S.Players[t].Pos) > 22f) || p.RestartHold > 2f;
+                if (t >= 0 && (late || (laneOk && ReleaseClear(p, S.Players[t].Pos)))) PassTo(p, S.Players[t], punt ? 24f : 15f, false);
+                else if (p.RestartHold > KeeperHoldMax + 1f) GroundClearance(p);     // nobody to find: get rid of it
             }
             return;
         }
-        if (keeper)
+        if (keeper && !(ball.Owner == p.Index && p.MustPlayBall))      // (his own goal kick is a set piece, below)
         {
             float gx = OwnGoalPos(p.Team).X;
             // Phase 2.6: angle-cutting — position on the line from ball to
@@ -1893,6 +1991,22 @@ public sealed partial class MatchEngine
         // Keep challenges coordinated: one defender engages a loose ball; against
         // a carrier, one engages and two stagger across the passing lanes to contain.
         // The cover defenders jockey instead of all diving into the same scrum.
+        // #758: nobody can challenge a keeper with the ball in his hands - they turn away and drop off, as in eFootball
+        // and FC 25, instead of three men crowding him.
+        if (!human && KeeperHasIt(p.Team))
+        {
+            Vector3 k = S.Players[ball.Owner].Pos;
+            Vector3 spot = slotPos;
+            if (Mx.FlatDist(spot, k) < KeeperStandOff || Mx.FlatDist(p.Pos, k) < KeeperStandOff)
+            {
+                Vector3 away = Mx.FlatDir(k, p.Pos) + new Vector3(-attack * .8f, 0, 0);     // out towards his own half
+                spot = p.Pos + Mx.Norm(away) * 6f;
+            }
+            p.Pressing = false;
+            p.Target = spot;
+            if (p.ActionTimer <= 0f) p.Action = "run";
+            return;
+        }
         bool oppOwns = ball.Owner >= 0 && S.Players[ball.Owner].Team != p.Team;
         int chaser1 = PrimaryChaser(p.Team, 0), chaser2 = PrimaryChaser(p.Team, 1);
         int chaser3 = oppOwns ? PrimaryChaser(p.Team, 2) : -1;
@@ -2725,6 +2839,31 @@ public sealed partial class MatchEngine
         return true;
     }
 
+    /// <summary>#758: the longest a keeper waits for a clear throw (s; the Law gives him 8), how much room he wants in
+    /// front of him, and how far opponents back off while he has it in his hands (m).</summary>
+    public const float KeeperHoldMax = 5f, KeeperReleaseRoom = 5f, KeeperStandOff = 9f;
+
+    /// <summary>Nobody from the other side stands within <see cref="KeeperReleaseRoom"/> on the side he is releasing to.</summary>
+    private bool ReleaseClear(PlayerState k, Vector3 to)
+    {
+        Vector3 dir = Mx.FlatDir(k.Pos, to);
+        foreach (var q in State.Players)
+        {
+            if (q.Team == k.Team || q.SentOff) continue;
+            Vector3 rel = Mx.Flat(q.Pos - k.Pos); float d = rel.Length();
+            if (d < 1.5f || (d < KeeperReleaseRoom && Vector3.Dot(rel / d, dir) > .5f)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The other side's keeper has the ball in his hands in open play.</summary>
+    private bool KeeperHasIt(int againstTeam)
+    {
+        int o = State.Ball.Owner;
+        return o >= 0 && State.Players[o].IsKeeper && State.Players[o].Team != againstTeam && !State.Players[o].MustPlayBall
+               && State.Phase == Phase.Play;
+    }
+
     /// <summary>Set by FindBestPassTarget: the chosen lane can be cut out.</summary>
     private bool LastPassTargetBlocked;
 
@@ -3537,7 +3676,7 @@ public sealed partial class MatchEngine
         PassTo(p, best, 20f, false, true, spot);
     }
 
-    private bool IsThrowInHold(PlayerState taker)
+    public bool IsThrowInHold(PlayerState taker)
         // Restart() changes Phase to Play as soon as the taker is placed. Keep
         // identifying the restart from the authoritative out-of-bounds restart
         // position, not Phase or Ball.Pos (the latter is clamped inside the line
@@ -3563,14 +3702,11 @@ public sealed partial class MatchEngine
 
     private void Restart(int side, Vector3 pos, bool penalty)
     {
-        // A throw-in is taken from the touchline itself, not a metre inside it.
-        float zLimit = State.Phase == Phase.ThrowIn ? Mx.HalfWidth - .1f : Mx.HalfWidth - 1f;
-        State.Ball.Pos = Mx.Clamp(pos.X, -Mx.HalfLength + 1f, Mx.HalfLength - 1f) * Vector3.UnitX
-                        + new Vector3(0, Mx.BallRadius, Mx.Clamp(pos.Z, -zLimit, zLimit));
+        State.Ball.Pos = RestartSpot(pos, State.Phase);
         State.Ball.Vel = Vector3.Zero;
         State.Ball.Spin = Vector3.Zero; State.Ball.Roll = Vector3.Zero;
         State.Ball.NoPickup = 0;
-        int best = -1; float bd = float.MaxValue;
+        int best;
         if (penalty && Options.Mode == 3)
         {
             // Shootout: the taker chosen by SetupShootoutKick (rotates through the outfield).
@@ -3578,14 +3714,7 @@ public sealed partial class MatchEngine
         }
         else
         {
-            for (int i = 0; i < Options.TeamSize; i++)
-            {
-                var p = State.Players[side * Options.TeamSize + i];
-                if (p.SentOff) continue;
-                if (p.IsKeeper && !penalty) continue;
-                float d = Mx.FlatDist2(p.Pos, State.Ball.Pos);
-                if (d < bd) { bd = d; best = p.Index; }
-            }
+            best = RestartTaker(side, penalty ? Phase.Penalty : State.Phase, State.Ball.Pos);
             if (best < 0)
             {
                 best = side * Options.TeamSize;
@@ -3604,9 +3733,7 @@ public sealed partial class MatchEngine
         else if (taker.Team == 1 && Options.AwayHuman && State.ControlledAway >= 0) State.ControlledAway = best;
         State.Ball.Owner = best;
         bool throwIn = State.Phase == Phase.ThrowIn;
-        taker.Pos = throwIn
-            ? new Vector3(State.Ball.Pos.X, 0, MathF.Sign(State.Ball.Pos.Z) * (Mx.HalfWidth + .35f)) // feet behind the line
-            : State.Ball.Pos - new Vector3(SideSign(side) * .8f, 0, 0);
+        taker.Pos = TakerSpot(side, State.Phase, State.Ball.Pos);
         taker.Vel = Vector3.Zero;
         taker.Target = taker.Pos;
         taker.PossessionLock = 0;
@@ -4428,11 +4555,18 @@ public sealed partial class MatchEngine
             float miss = Mx.FlatDist(new Vector3(d.Pos.X, 0, d.Pos.Z), new Vector3(b.Pos.X, 0, b.Pos.Z));
             float reach = .55f + .25f * d.Spec.Defending;
             if (miss > reach || Rng.Next() > .55f + .25f * d.Spec.Defending) continue;
+            // #758 (owner, 23 Dec: "tackled without the ball or player being near"): only a ball played towards the goal
+            // line is a cross.  A pass back infield was "blocked" too, and flew off through the passer.
+            if (b.Vel.X * attack < .25f * Mx.Flat(b.Vel).Length()) continue;
             float speed = b.Vel.Length();
             // off the shin: on towards the goal line and out, with a loop on it
             float toLine = MathF.Abs(goal.X - b.Pos.X);
             var dir = Vector3.Normalize(new Vector3(attack * Rng.Range(.6f, 1f), 0, MathF.Sign(from.Pos.Z) * Rng.Range(.05f, .6f)));
-            float v = MathF.Max(speed * Rng.Range(.55f, .9f), 7f + toLine * Rng.Range(.35f, .6f));
+            // it comes off the defender, so never back through the man who hit it
+            Vector3 back = Mx.FlatDir(b.Pos, from.Pos);
+            float towards = Vector3.Dot(dir, back);
+            if (towards > -.1f) dir = Mx.Norm(dir - back * (towards + .1f));
+            float v = MathF.Min(speed * .95f, MathF.Max(speed * Rng.Range(.55f, .9f), 7f + toLine * Rng.Range(.35f, .6f)));
             b.Vel = dir * v + new Vector3(0, Rng.Range(2f, 6f), 0);
             b.Spin = new Vector3(0, Rng.Signed() * 3f, 0);
             b.LastTouch = d.Index; b.LastTouchSide = d.Team; b.LastTouchPos = b.Pos;

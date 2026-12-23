@@ -533,6 +533,8 @@ static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
             state.Phase = phase;
             state.RestartSide = controlled.Team;
             state.RestartPos = controlled.Pos;
+            // (#758: a taker now has to get to the ball; the script presses the button on its first tick, so he is there)
+            if (phase != Phase.Penalty) controlled.Pos = controlled.Target = engine.RestartTakerSpot();
         }
         state.Ball.Owner = controlled.Index;
         state.Ball.Pos = new Vector3(controlled.Pos.X + controlled.Facing.X * .4f, .11f, controlled.Pos.Z + controlled.Facing.Z * .4f);
@@ -610,9 +612,10 @@ static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
         var keeper = state.Players.First(p => p.Team == 0 && p.IsKeeper);
         var receiver = state.Players.Where(p => p.Team == 0 && !p.IsKeeper)
             .OrderBy(p => p.Pos.X).First();
-        float goalX = engine.GoalPos(0).X;
-        float sign = MathF.Sign(goalX);
-        keeper.Pos = new Vector3(goalX - sign * 5f, 0f, 0f);
+        // his own goal (the one the other side attacks): it was the opponents', and an outfielder took the kick for him
+        float goalX = engine.GoalPos(1).X;
+        float sign = -MathF.Sign(goalX);       // up the pitch
+        keeper.Pos = new Vector3(goalX + sign * 5f, 0f, 0f);
         keeper.Target = keeper.Pos;
         keeper.Facing = new Vector3(sign, 0f, 0f);
         keeper.DecisionTimer = 10f;
@@ -625,6 +628,7 @@ static void ConfigureScenario(MatchEngine engine, JsonElement fixture)
         state.Phase = Phase.GoalKick;
         state.RestartSide = 0;
         state.RestartPos = keeper.Pos;
+        keeper.Pos = keeper.Target = engine.RestartTakerSpot();     // (#758: at the ball, ready to take it)
         state.Ball.Owner = keeper.Index;
         state.Ball.Pos = keeper.Pos + keeper.Facing * .4f + new Vector3(0f, .11f, 0f);
         state.Ball.Vel = Vector3.Zero;

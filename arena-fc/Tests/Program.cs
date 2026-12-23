@@ -194,7 +194,8 @@ o.State.Ball.FreeTime = 1f;
 o.State.Ball.LastTouchSide = 0;
 o.Step(1f / 60f, PlayerCommand.None);
 Check("throw-in awarded", o.State.Phase == Phase.ThrowIn, $"phase={o.State.Phase}");
-for (int i = 0; i < 90; i++) o.Step(1f / 60f, PlayerCommand.None);
+// (#758: the taker runs to the ball first: the 1.1 s stoppage plus RestartWait at most)
+for (int i = 0; i < (1.1f + MatchEngine.RestartWait) * 60f + 5; i++) o.Step(1f / 60f, PlayerCommand.None);
 Check("restart returns to play", o.State.Phase == Phase.Play || o.State.Phase == Phase.Kickoff, $"phase={o.State.Phase}");
 
 Section("Half time / full time");
