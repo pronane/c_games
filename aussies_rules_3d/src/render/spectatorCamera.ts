@@ -176,10 +176,8 @@ export interface PlayView {
   /** Where his kick would go: with the ball in hand the picture leans that way. */
   target?: { x: number; z: number } | null;
 }
-/** The same for a player, who has to run to it: the landing spot joins the picture sooner. */
-export const PLAY_DROP_DISTANCE = 24;
 /** Furthest the picture leans towards the man he would kick to, metres. */
-const TARGET_LEAN = 11;
+const TARGET_LEAN = 14;
 /** Beyond this many metres from the ball the off-screen arrow stands in for the controlled player. */
 export const CONTROLLED_REACH = 22;
 
@@ -300,12 +298,13 @@ export function stepSpectatorCamera(
   ];
   // A long kick is followed on the ball, with the picture leading towards the drop. Fitting both
   // ends of a 50 m kick at once turned every player into a speck and then zoomed back in.
-  const contestNear = Math.hypot(b.x - anchor.x, b.z - anchor.z) <= (play.strict ? PLAY_DROP_DISTANCE : FRAMED_DROP_DISTANCE);
+  // A player has to run to it, so for him the landing spot is always in.
+  const contestNear = play.strict || Math.hypot(b.x - anchor.x, b.z - anchor.z) <= FRAMED_DROP_DISTANCE;
   if (contestNear) pts.push({ x: anchor.x, y: 0.5, z: anchor.z });
   // Only the players in the contest itself hold the lens open. Holding it open for anyone within
   // 18 m made every player small and the zoom hunt as men drifted in and out of range.
   if (contestNear) for (const p of contestContext(state).players) {
-    if (Math.hypot(p.x - anchor.x, p.z - anchor.z) <= FRAMED_CONTEST_RADIUS) pts.push({ x: p.x, y: 1, z: p.z });
+    if (play.strict || Math.hypot(p.x - anchor.x, p.z - anchor.z) <= FRAMED_CONTEST_RADIUS) pts.push({ x: p.x, y: 1, z: p.z });
   }
   if (play.strict && b.y < 6) pts.push({ x: b.x, y: 0.15, z: b.z }); // the ground under a high ball
   const mine = play.controlled;

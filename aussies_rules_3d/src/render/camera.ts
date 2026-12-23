@@ -25,7 +25,7 @@ import {
 } from './spectatorCamera';
 
 /** Metres of ground shown when playing, against the same view when watching. */
-const PLAY_WIDEN = 1.05;
+const PLAY_WIDEN = 1.15;
 
 export type CameraMode = 'broadcast' | 'setShot' | 'celebration' | 'menu';
 export type ViewName = 'broadcast' | 'wing' | 'behind' | 'aerial' | 'tactical';
