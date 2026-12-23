@@ -3394,8 +3394,8 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     {   /* an easier side is less accurate; the top level passes where it means to */
         float wild = cpu_tune(game, team)->error - 1.0f;
         if (wild > 0.0f && (hand >= 0 || foot >= 0)) {
-            hand_z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * hand_d * 1.2f);
-            foot_z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * foot_d * 1.2f);
+            hand_z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * hand_d * 0.4f);
+            foot_z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * foot_d * 0.4f);
         }
     }
     if (hand >= 0) {
@@ -3477,7 +3477,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             defender_ahead(game, team, carrier) > 6.0f) &&      /* the way to goal is open: take it on */
           (goal_distance <= 30.0f || t > game->carry_budget + 2.0f ||
            !better_placed_mate(game, team, carrier, goal_distance))))) {
-        int go_for_goal = goal_distance <= (game->tactical_ai ? 22.0f : 22.0f) && goal_offset < (game->tactical_ai ? 9.5f : 8.0f);
+        int go_for_goal = goal_distance <= 22.0f && goal_offset < (game->tactical_ai ? 12.5f : 8.0f);
         float speed = go_for_goal ? 29.0f : (goal_distance > 46.0f ? 29.5f : 26.5f);
         float target_z = GAME_PITCH_WIDTH * 0.5f;
         float lift;
