@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   compareSongTake,
+  compareSongTone,
   createSong,
   deleteSong,
   getSong,
@@ -28,6 +29,7 @@ import {
   type Score,
   type Song,
   type SongPart,
+  type ToneCompareResult,
 } from "./songApi";
 import {
   estimateOffset,
@@ -54,7 +56,9 @@ import type { TabSource } from "./TabLab";
 import type { BarMark } from "./feedback";
 import TakeReport from "./TakeReport";
 import YourSound from "./YourSound";
+import ToneMatch from "./ToneMatch";
 import FollowAlong from "./FollowAlong";
+import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import type { BoardNote } from "./Fretboard";
 import Progress, { TrainerControls } from "./Progress";
 import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progress";
@@ -67,6 +71,10 @@ import {
   resolveInstrument,
   type InstrumentSettings,
 } from "./instruments";
+import { practiceSections, type Grade, type Lesson } from "./arrangement";
+import { buildLessonView, lessonsFor, transcriptionPiece } from "./lessonView";
+import { exportGuitarPro, gpDownloadName } from "./guitarPro";
+import LessonControls from "./LessonControls";
 // alphaTab is large; load it only when someone opens the tab view.
 const Notation = lazy(() => import("./Notation"));
 
@@ -82,7 +90,7 @@ type Props = {
 };
 type Track = { id: string; label: string; verdict: string; isPart: boolean };
 /** A recorded take; `speed` is the playback speed it was played along to. */
-type Take = { buffer: AudioBuffer; start: number; end: number; speed: number; target: string; detail: string };
+type Take = { buffer: AudioBuffer; start: number; end: number; speed: number; target: string; detail: string; recorded?: boolean };
 type TakeCheck = { id: string; label: string; part: string; role: string; comparison: Comparison; start?: number; speed?: number };
 /** What the speakers play: the mixer as set, only the chosen part, or the band without it. */
 type Listen = "mixer" | "only" | "without";
@@ -116,6 +124,11 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     [scorePart, setScorePart] = useState("all"),
     [scoreRole, setScoreRole] = useState("any"),
     [score, setScore] = useState<Score | null>(null),
+    [grade, setGrade] = useState<Grade>("full"),
+    [lessonId, setLessonId] = useState("all"),
+    [lessons, setLessons] = useState<Lesson[]>([]),
+    [viewBytes, setViewBytes] = useState<Uint8Array | null>(null),
+    [gpUrl, setGpUrl] = useState(""),
     [scoreBusy, setScoreBusy] = useState(false),
     [recording, setRecording] = useState(false),
     [take, setTake] = useState<Take | null>(null),
@@ -139,7 +152,11 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     [markAgainst, setMarkAgainst] = useState(""),
     [trainer, setTrainerState] = useState<Trainer>(DEFAULT_TRAINER),
     [trainerStatus, setTrainerStatus] = useState(""),
-    [history, setHistory] = useState<ProgressEntry[]>([]);
+    [history, setHistory] = useState<ProgressEntry[]>([]),
+    [playAlong, setPlayAlong] = useState(false),
+    [playNotes, setPlayNotes] = useState<BoardNote[]>([]);
+  const [toneCompare, setToneCompare] = useState<ToneCompareResult | null>(null),
+    [toneBusy, setToneBusy] = useState(false);
   const ctx = useRef<AudioContext | null>(null),
     current = useRef<AudioBufferSourceNode | null>(null),
     clock = useRef({ context: 0, song: 0, speed: 1, loop: null as null | { start: number; end: number } }),
@@ -219,6 +236,7 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
       setBuffers({});
       setScore(null);
       setTake(null);
+      setToneCompare(null);
       setChecks([]);
       setCheckAt(0);
       // WebM, MP4, M4A and similar: decode the sound here so the engine doesn't need ffmpeg.
@@ -456,6 +474,7 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
       speed: 1,
       target: target.id,
       detail: `Placed at ${Math.floor(start / 60)}:${String(Math.floor(start % 60)).padStart(2, "0")} (bar ${barAt(start)}) by matching its notes to the original.`,
+      recorded: false,
     });
     setMixUrl("");
   }
@@ -528,7 +547,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             ? `Lined up automatically: ${Math.round(reported * 1000)} ms ${latency?.ok ? "measured" : "reported"} device delay + ${Math.round(est.seconds * 1000)} ms from matching your attacks to the original.`
             : `Lined up using the ${Math.round(reported * 1000)} ms delay ${latency?.ok ? "measured on this device" : "your device reports"}. Your take did not match the original closely enough to fine-tune.`) +
           (speed !== 1 ? ` Recorded at ${Math.round(speed * 100)}% speed.` : ""),
+        recorded: true,
       });
+      setToneCompare(null);
     } catch (e) {
       rec.current?.monitor(null);
       setRecording(false);
@@ -572,6 +593,22 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
   /** Your take through your amp and pedals (the take itself is kept dry). */
   async function wetTake(t: Take) {
     return reamp(t.buffer, mySound);
+  }
+
+  async function compareTone() {
+    if (!song || !take) return;
+    setToneBusy(true);
+    setError("");
+    try {
+      // Recorded takes are stored dry; compare the sound you hear through Your sound.
+      const heard = take.recorded ? await wetTake(take) : take.buffer;
+      const wav = encodeWav([heard.getChannelData(0)], heard.sampleRate);
+      setToneCompare(await compareSongTone(song.id, wav));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setToneBusy(false);
+    }
   }
 
   async function bandWithTake(t: Take) {
@@ -747,14 +784,27 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     setScoreBusy(true);
     setError("");
     try {
-      setScore(
-        await requestScore(song.id, {
+      const next = await requestScore(song.id, {
           part: scorePart,
           role: scoreRole,
           tuning: settings.tuning,
           capo: settings.capo,
-        }),
-      );
+        });
+      setScore(next);
+      setGrade("full");
+      setLessonId("all");
+      setViewBytes(null);
+      const piece = transcriptionPiece({
+        title: song.name,
+        notes: next.notes,
+        bars: result?.tempo.bars ?? [],
+        beats: result?.tempo.beats ?? [],
+        bpm: next.tempo.bpm,
+        duration,
+        tuning: profile.openStrings.map((m) => m - settings.capo),
+        capo: settings.capo,
+      });
+      setLessons(lessonsFor(piece, next.chords));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -771,6 +821,92 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
   useEffect(() => () => {
     if (xmlUrl) URL.revokeObjectURL(xmlUrl);
   }, [xmlUrl]);
+  useEffect(() => () => {
+    if (gpUrl) URL.revokeObjectURL(gpUrl);
+  }, [gpUrl]);
+
+  function songPiece(src: Score) {
+    return transcriptionPiece({
+      title: song?.name ?? src.label,
+      notes: src.notes,
+      bars: result?.tempo.bars ?? [],
+      beats: result?.tempo.beats ?? [],
+      bpm: src.tempo.bpm,
+      duration,
+      tuning: profile.openStrings.map((m) => m - settings.capo),
+      capo: settings.capo,
+    });
+  }
+
+  function showSongVersion(nextGrade: Grade, nextLesson: string) {
+    if (!score) return;
+    setGrade(nextGrade);
+    setLessonId(nextLesson);
+    const piece = songPiece(score);
+    const found = lessonsFor(piece, score.chords);
+    setLessons(found);
+    if (nextGrade === "full" && nextLesson === "all") {
+      setViewBytes(null);
+      return;
+    }
+    const view = buildLessonView(piece, nextGrade, nextLesson, { chords: score.chords, title: `${song?.name ?? score.label} · ${nextGrade}` });
+    setViewBytes(view.bytes);
+  }
+
+  const viewNotes = useMemo(() => {
+    if (!score) return [];
+    if (!viewBytes) return score.notes;
+    try {
+      return buildLessonView(songPiece(score), grade, lessonId, { chords: score.chords }).piece.notes;
+    } catch {
+      return score.notes;
+    }
+  }, [score, viewBytes, grade, lessonId, result, duration, settings.capo, settings.tuning]);
+
+  async function downloadGuitarPro() {
+    if (!score || !song) return;
+    try {
+      const tracks = [];
+      const parts = result?.parts?.length ? result.parts : [{ id: score.part, label: score.label }];
+      for (const part of parts) {
+        const scored =
+          part.id === score.part
+            ? score
+            : await requestScore(song.id, { part: part.id, role: "any", tuning: settings.tuning, capo: settings.capo });
+        const piece = transcriptionPiece({
+          title: song.name,
+          notes: scored.notes,
+          bars: result?.tempo.bars ?? [],
+          beats: result?.tempo.beats ?? [],
+          bpm: scored.tempo.bpm,
+          duration,
+          tuning: profile.openStrings.map((m) => m - settings.capo),
+          capo: settings.capo,
+        });
+        const arranged = grade === "full" ? piece : buildLessonView(piece, grade, "all", { chords: scored.chords }).piece;
+        tracks.push({
+          name: part.label,
+          notes: arranged.notes,
+          tuning: piece.tuning,
+          capo: piece.capo,
+        });
+      }
+      const base = songPiece(score);
+      const view = lessonId === "all" ? base : buildLessonView(base, grade, lessonId, { chords: score.chords }).piece;
+      const bytes = exportGuitarPro({
+        title: song.name.replace(/\.[^.]+$/, ""),
+        bpm: score.tempo.bpm,
+        duration: view.duration,
+        bars: view.bars,
+        sections: lessons.map((l) => ({ name: l.name, start: lessonId === "all" ? l.start : 0 })),
+        tracks: tracks.length ? tracks : [{ name: score.label, notes: view.notes, tuning: base.tuning, capo: base.capo }],
+      });
+      if (gpUrl) URL.revokeObjectURL(gpUrl);
+      setGpUrl(URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" })));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
 
   /**
    * Hear the written-out part: the separated audio the app transcribed, the notes as written
@@ -782,21 +918,25 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     stop();
     const c = context();
     await c.resume();
+    const excerpt = !!(viewBytes && lessonId !== "all");
+    const lesson = lessons.find((l) => l.id === lessonId);
+    const playDuration = excerpt ? Math.max(0.1, (lesson?.end ?? duration) - (lesson?.start ?? 0)) : duration;
     const rate = c.sampleRate,
-      from = position >= duration - 0.2 ? 0 : position,
-      frames = Math.max(1, Math.ceil((duration - from) * rate));
+      from = excerpt ? 0 : position >= duration - 0.2 ? 0 : position,
+      audioFrom = excerpt ? (lesson?.start ?? 0) : from,
+      frames = Math.max(1, Math.ceil((playDuration - from) * rate));
     const ids = score.part === "all" ? (parts.length ? parts.map((p) => p.id) : [result.selected_stem]) : [score.part];
     const separated: [Float32Array, Float32Array] = [new Float32Array(frames), new Float32Array(frames)];
     for (const id of ids) {
       const b = buffers[id] ?? buffers[result.selected_stem];
       if (!b) continue;
-      const at = Math.round(from * b.sampleRate);
+      const at = Math.round(audioFrom * b.sampleRate);
       mixInto(separated, Array.from({ length: b.numberOfChannels }, (_, ch) => b.getChannelData(ch).subarray(at, at + frames)), 1);
     }
-    const notes = score.notes
+    const notes = viewNotes
       .filter((n) => n.string != null && n.time + n.duration > from)
       .map((n) => ({ ...n, time: n.time - from }));
-    const written = synthesize(notes, rate, duration - from, 1, 0.3, sound);
+    const written = synthesize(notes, rate, playDuration - from, 1, 0.3, sound);
     const left = which === "written" ? written : separated[0],
       right = which === "part" ? separated[1] : which === "written" ? written : written;
     if (which === "both") {
@@ -818,6 +958,57 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     ((result?.key?.fifths ?? 0) < 0 || settings.tuning.includes("half_step") || settings.tuning.includes("c_sharp") ? flatNames : names)[m % 12] +
     (Math.floor(m / 12) - 1);
   const barAt = (t: number) => Math.max(1, bars.filter((b) => b <= t + 1e-3).length);
+
+  async function openPlayAlong() {
+    stop();
+    setError("");
+    const fromTab = tabParts.find((p) => !/vocal|voice|bass|drum|percussion/i.test(p.name))?.notes ?? [];
+    if (fromTab.length) {
+      setPlayNotes(fromTab);
+      setPlayAlong(true);
+      return;
+    }
+    if (viewNotes.length) {
+      setPlayNotes(viewNotes);
+      setPlayAlong(true);
+      return;
+    }
+    if (!song) return;
+    setScoreBusy(true);
+    try {
+      const written = await requestScore(song.id, {
+        part: scorePart,
+        role: scoreRole,
+        tuning: settings.tuning,
+        capo: settings.capo,
+      });
+      setScore(written);
+      setPlayNotes(written.notes);
+      setPlayAlong(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setScoreBusy(false);
+    }
+  }
+
+  const playSources: PlayAlongAudio[] = [
+    {
+      id: "original",
+      label: "The original",
+      render: async (from, to, sp) => toBuffer(render("mixer", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+    },
+    {
+      id: "guitar",
+      label: "The separated guitar",
+      render: async (from, to, sp) => toBuffer(render("only", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+    },
+    {
+      id: "backing",
+      label: "Backing without guitar",
+      render: async (from, to, sp) => toBuffer(render("without", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+    },
+  ];
 
   return (
     <section className="panel song-lab" aria-labelledby="song-lab-title">
@@ -985,6 +1176,8 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             </div>
           )}
 
+          {song?.instrument !== "piano" && result.tone_match && <ToneMatch match={result.tone_match} />}
+
           <h3 className="section-title">What's in this song</h3>
           {loading && <p className="helper">Loading the separated tracks…</p>}
           <div className="mixer" role="group" aria-label="Instrument mixer">
@@ -1096,6 +1289,13 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             ))}
           </div>
 
+          <div className="play-along-launch">
+            <button className="primary" disabled={loading || recording || preparing || !Object.keys(buffers).length || profile.openStrings.length === 0} onClick={openPlayAlong}>
+              Play-along highway
+            </button>
+            <p className="helper">Full-screen scrolling tab for a TV: six string lanes, fret numbers, live scoring from your mic or amp.</p>
+          </div>
+
           <FollowAlong
             chords={result.chords}
             trainedChords={!!result.provenance?.chords?.startsWith("BTC")}
@@ -1150,9 +1350,17 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
           {score && (
             <div className="score">
               <p className="helper">
-                {score.label} · {score.notes.length} notes · {score.key?.key ?? ""} · {score.tempo.bpm} BPM. Automatic transcription:
+                {score.label} · {viewNotes.length} notes · {score.key?.key ?? ""} · {score.tempo.bpm} BPM. Automatic transcription:
                 check it by ear and against a trusted source before relying on it.
               </p>
+              <LessonControls
+                grade={grade}
+                lessonId={lessonId}
+                lessons={lessons}
+                disabled={recording}
+                onGrade={(g) => showSongVersion(g, lessonId)}
+                onLesson={(id) => showSongVersion(grade, id)}
+              />
               {score.unplayable_notes > 0 && (
                 <p className="notice-strong">
                   {score.unplayable_notes} {score.unplayable_notes === 1 ? "note is" : "notes are"} below the lowest string in{" "}
@@ -1177,9 +1385,11 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
               </div>
               <Suspense fallback={<p className="helper">Loading the notation view…</p>}>
                 <Notation
-                  musicxml={score.musicxml}
+                  musicxml={viewBytes ? undefined : score.musicxml}
+                  bytes={viewBytes ?? undefined}
                   tab={profile.openStrings.length > 0}
                   marks={
+                    !viewBytes &&
                     checks[checkAt] &&
                     checks[checkAt].part === score.part &&
                     checks[checkAt].role === score.role
@@ -1191,19 +1401,50 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
               <a className="download" href={xmlUrl} download={`${song!.name.replace(/\.[^.]+$/, "")} - ${score.label}.musicxml`}>
                 <Download size={14} /> Download MusicXML (opens in MuseScore, Guitar Pro, Sibelius)
               </a>
+              <div className="presets">
+                <button type="button" onClick={() => downloadGuitarPro()}>
+                  Prepare Guitar Pro download
+                </button>
+                {gpUrl && (
+                  <a className="download" href={gpUrl} download={gpDownloadName(song!.name.replace(/\.[^.]+$/, ""))}>
+                    <Download size={14} /> Download as Guitar Pro (opens in Guitar Pro 7/8, TuxGuitar, Songsterr)
+                  </a>
+                )}
+              </div>
               {onPracticeTab && (
                 <div className="presets">
                   <button
                     onClick={() =>
-                      onPracticeTab({ name: `${song!.name.replace(/\.[^.]+$/, "")} - ${score.label}`, musicxml: score.musicxml })
+                      onPracticeTab(
+                        viewBytes
+                          ? { name: `${song!.name.replace(/\.[^.]+$/, "")} - ${score.label} · ${grade}`, bytes: viewBytes }
+                          : { name: `${song!.name.replace(/\.[^.]+$/, "")} - ${score.label}`, musicxml: score.musicxml },
+                      )
                     }
                   >
                     Practise from this tab
                   </button>
                 </div>
               )}
-              {score && onPracticeProject && <button disabled={recording || duration > 600 || !score.notes.length} onClick={() => {
-                stop(); onPracticeProject({ title: song!.name, part: score.label, tuning: settings.tuning, capo: settings.capo, bpm: score.tempo.bpm, duration, notes: score.notes, origin: "transcription" });
+              {score && onPracticeProject && <button disabled={recording || duration > 600 || !viewNotes.length} onClick={() => {
+                stop();
+                const piece = songPiece(score);
+                const chosen = lessonId === "all" ? lessons : lessons.filter((l) => l.id === lessonId);
+                const practiceDuration = viewBytes ? Math.max(...viewNotes.map((n) => n.time + n.duration), 0.1) : duration;
+                onPracticeProject({
+                  title: `${song!.name} · ${grade}`,
+                  part: score.label,
+                  tuning: settings.tuning,
+                  capo: settings.capo,
+                  bpm: score.tempo.bpm,
+                  duration: Math.min(600, practiceDuration),
+                  notes: viewNotes,
+                  origin: "transcription",
+                  sections: practiceSections(
+                    chosen.map((l) => (lessonId === "all" ? l : { ...l, start: 0, end: practiceDuration })),
+                    Math.min(600, practiceDuration),
+                  ),
+                });
               }}>Review → practise → retry this part</button>}
               <p className="helper">
                 Notes look wrong? Download the MusicXML, fix it in MuseScore or Guitar Pro, then load it under "Learn from a tab
@@ -1303,6 +1544,11 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                 </button>
                 <button onClick={exportMix}><Download size={13} /> Make a mix to keep</button>
                 <button onClick={compareTake}>Compare with the original part</button>
+                {song?.instrument !== "piano" && result.tone_match && !result.tone_match.error && (
+                  <button disabled={toneBusy} onClick={compareTone}>
+                    {toneBusy ? "Comparing tone…" : "Compare my tone with the song"}
+                  </button>
+                )}
                 {song?.instrument === "guitar" && tabNames.length > 0 && (
                   <label className="speed">
                     Mark against
@@ -1329,6 +1575,15 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                   </button>
                 )}
               </div>
+              {toneCompare && (
+                <p className="notice-strong" role="status">
+                  {toneCompare.summary}
+                  {take.recorded
+                    ? " Compared using the amp and pedals under Your sound, because the take itself is recorded clean."
+                    : " Compared from the uploaded recording as it is."}
+                  {toneCompare.note ? ` ${toneCompare.note}` : ""}
+                </p>
+              )}
               {checks.length > 1 && (
                 <div className="presets" role="tablist" aria-label="Recent takes">
                   {checks.map((item, i) => (
@@ -1362,6 +1617,50 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
               setHistory([]);
             }}
           />
+          {playAlong && song && (
+            <PlayAlong
+              title={song.name}
+              notes={playNotes}
+              openStrings={profile.openStrings}
+              maxFret={profile.maxFret}
+              duration={
+                viewBytes && lessonId !== "all"
+                  ? Math.max(0.1, (lessons.find((l) => l.id === lessonId)?.end ?? duration) - (lessons.find((l) => l.id === lessonId)?.start ?? 0))
+                  : duration
+              }
+              bars={
+                viewBytes && lessonId !== "all"
+                  ? bars
+                      .filter((t) => {
+                        const lesson = lessons.find((l) => l.id === lessonId);
+                        return lesson ? t >= lesson.start - 1e-6 && t < lesson.end : true;
+                      })
+                      .map((time, i) => ({ number: i + 1, time: time - (lessons.find((l) => l.id === lessonId)?.start ?? 0) }))
+                  : bars.map((time, i) => ({ number: i + 1, time }))
+              }
+              sources={playSources}
+              initialSpeed={speed}
+              initialLoop={loopOn ? { from: fromBar, to: toBar } : null}
+              latency={latency}
+              onLatency={setLatency}
+              midiMin={profile.midi_min}
+              monitorSound={mySound.monitor ? mySound : null}
+              onClose={() => setPlayAlong(false)}
+              onFinished={(summary, playedSpeed, from, to) => {
+                if (!progressKey) return;
+                const next = addEntry(history, {
+                  at: Date.now(),
+                  from,
+                  to,
+                  speed: playedSpeed,
+                  score: summary.percent,
+                  against: playNotes === score?.notes ? "play-along: transcription" : "play-along: tab",
+                });
+                setHistory(next);
+                saveProgress(progressKey, next);
+              }}
+            />
+          )}
           <details className="provenance">
             <summary>How reliable is this?</summary>
             <ul>{result.warnings.map((w) => <li key={w}>{w}</li>)}</ul>

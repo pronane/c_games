@@ -199,6 +199,7 @@ typedef struct GamePlayer {
      * or hand-pass carries on from it instead of stopping him dead. */
     float last_x, last_z;
     float vel_x, vel_z;
+    float run_vx, run_vz;      /* velocity the inertia pass set, before positions round it */
     float stumble_time;     /* rides a tackle: off his stride for this long */
     /* #1007 observation only: excluded from hashes; reads only guard observation writes. */
     TacticalPlayerObservation tactical_observation;
@@ -351,6 +352,9 @@ typedef struct GameState {
     int tactical_shape[2];  /* GameTacticalShape per team */
     float team_possession_time[2];
     float tick_seconds;     /* length of the tick being stepped */
+    int puckout_plan;       /* the keeper's settled choice (0 none yet) and where it goes */
+    float puckout_x, puckout_z;
+    float puckout_mix;      /* 0..1, settled at each puck-out: short, wing or long */
     float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
     float team_tackle_time[2];
     int team_tackle_plan[2];
@@ -418,6 +422,8 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
                                 GaaWeatherMode weather,
                                 float match_clock, float crowd_excite,
                                 GaaRenderSnapshot *out);
+/* Running speed that still lets a player stop on a spot `distance` metres away. */
+float game_arrive_speed(const GameState *game, float speed, float distance);
 uint32_t game_state_hash(const GameState *game);
 
 #endif
