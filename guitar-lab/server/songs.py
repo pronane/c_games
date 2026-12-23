@@ -234,7 +234,11 @@ def run_song(song: Song):
         tracks.mkdir()
         write_track(tracks, 'mix', audio, sr)
         check(song)
-        song.status, song.stage = 'separating', 'Separating every instrument (htdemucs_6s, six stems)'
+        chosen = models.choose_separator(song.policy)
+        song.status, song.stage = 'separating', (
+            'Separating the band, then the guitar with the Mega 53 guitar model' if chosen == 'mega'
+            else 'Separating every instrument (htdemucs_6s, six stems)' if chosen == 'demucs'
+            else 'Separating every instrument (BS-RoFormer SW, six stems)')
         stems, sr_s, provenance = models.run_separator(audio, sr, song.policy)
         check(song)
         song.stage = 'Finding which instruments play'
@@ -242,6 +246,21 @@ def run_song(song: Song):
         found = sa.presence(stems, sr_s, peak)
         for name, y in stems.items():
             write_track(tracks, name, y, sr_s)
+        from .backing import backing_track
+        mix_for_backing = np.asarray(audio, dtype=np.float32)
+        mix_for_backing = np.stack([mix_for_backing, mix_for_backing], 1) if mix_for_backing.ndim == 1 else mix_for_backing
+        if sr != sr_s:
+            import librosa
+            mix_for_backing = librosa.resample(mix_for_backing.T, orig_sr=sr, target_sr=sr_s).T.astype(np.float32)
+        # Song minus the guitar that was actually transcribed. Mega marks a residual;
+        # Demucs and BS-RoFormer SW sum the other stems.
+        if provenance.get('residual'):
+            guitar = stems[resolve_profile(song.instrument)['separation_stem']]
+            n = min(len(mix_for_backing), len(guitar))
+            backing = (mix_for_backing[:n] - guitar[:n]).astype(np.float32)
+        else:
+            backing = backing_track(stems, mix_for_backing)
+        write_track(tracks, 'backing', backing, sr_s)
         profile = resolve_profile(song.instrument)
         stem_name = profile['separation_stem']
         solo = song.instrument != 'piano' and sa.solo_recording(found, stem_name)

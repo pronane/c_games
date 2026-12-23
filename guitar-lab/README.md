@@ -71,6 +71,7 @@ Pick your instrument, then add a song (upload, or a direct https link to an audi
 - **Guitar sound**: clean, crunch or high-gain amp plus chorus, delay and reverb for the app's guitar. The breakdown guesses the song's sound (or you tell it), and the transcription thresholds follow it: distortion hides note starts, so driven guitar is transcribed with lower onset thresholds (measured: high-gain note F1 0.45-0.56 -> 0.58-0.67).
 - **Tab files play with their own instruments**: Guitar Pro / MusicXML files play through a General MIDI sound bank (SONiVOX EAS, Apache-2.0, shipped with alphaTab) with every track, repeats played out, palm mutes, let-ring and bends; mute your track and play along with the rest of the band.
 - **Practice**: loop a bar range, slow to 50–100% without changing pitch (WSOLA in the browser), play along and record with a count-in while the chosen music is muted, optional quiet guide.
+- **Backing track**: the song minus the guitar, downloadable at the current pitch-preserving speed. Other features can load it with `src/backingTrack.ts`.
 - **Your take in the song**: hear the band with your take in place of the part you replaced, download the mix, or send it to the comparison engine.
 - **Feedback**: the comparison now opens with an estimated match score, a score per bar, the top issues ("2 wrong notes in bar 6", "rushed bar 4 (about 120 ms early)") and one next step.
 

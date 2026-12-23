@@ -40,6 +40,7 @@ import {
   type Target,
 } from "./songAudio";
 import { encodeWav, api, type Health } from "./engineApi";
+import { backingDownloadName, backingWav, loadBackingTrack } from "./backingTrack";
 import { synthesize } from "./tabScore";
 import { soundFromEstimate, useGuitarSound } from "./guitarTone";
 import GuitarSoundPicker from "./GuitarSoundPicker";
@@ -280,6 +281,24 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
       setBuffers(decoded);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function downloadBacking() {
+    if (!song) return;
+    setError("");
+    try {
+      const buffer = await loadBackingTrack(song.id, context());
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
+      const blob = backingWav(channels, buffer.sampleRate, speed);
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = backingDownloadName(song.name, speed);
+      link.click();
+      URL.revokeObjectURL(href);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -1220,6 +1239,14 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             {speed !== 1 ? ` at ${Math.round(speed * 100)}% speed` : ""} while we record you. Afterwards your take
             drops into the song in its place.
           </p>
+          <p className="helper">
+            The backing track is the song minus the guitar. Speed uses the control above and keeps pitch.
+          </p>
+          <div className="presets">
+            <button disabled={!song || loading} onClick={() => downloadBacking()}>
+              <Download size={13} /> Download backing track
+            </button>
+          </div>
           <TrainerControls trainer={trainer} onChange={setTrainer} status={trainerStatus} disabled={recording} />
           <YourSound
             sound={mySound}
