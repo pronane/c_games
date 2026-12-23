@@ -23,7 +23,7 @@ Legend:
 - [x] [#1022](https://github.com/pronane/c_games/issues/1022) Add fail-closed three-sport acceptance measurement (PR) — already merged on `main` prior to our work (`4d46e340`). Measurement-only, not visual acceptance.
 
 ### Open human-review & acceptance gates (keep open — do not tick from tooling)
-- [ ] [#708](https://github.com/pronane/c_games/issues/708) Hurling 3D: full-match human acceptance harness + continuous footage gates for AAA claims — **human review pending**. Harness/tests exist and pass (`make test` / locked `test-full-match` hash `6c619b4f`), but visual acceptance is human-only. Never set `humanReviewApproved: true`.
+- [ ] [#708](https://github.com/pronane/c_games/issues/708) Hurling 3D: full-match human acceptance harness + continuous footage gates for AAA claims — **human review pending**. Harness/tests exist and pass (`make test` / locked `test-full-match` hash `4b84fc6e`), but visual acceptance is human-only. Never set `humanReviewApproved: true`.
 - [ ] [#698](https://github.com/pronane/c_games/issues/698) Full-match human acceptance harness + continuous footage gates for AAA claims (parent) — **open parent human-review umbrella**. Reproducible clean 60s AI-vs-AI recorders are now on `main` (#1030), so continuous review clips can be produced cleanly; human sign-off remains pending.
 - [ ] [#685](https://github.com/pronane/c_games/issues/685) Aussie rules: deferred human visual acceptance review queue — **open human review queue**. Not cleared by automation.
 
@@ -199,3 +199,16 @@ presentation validation, then #1007/#698 proof. This slice lands Stage 1 only.
   here and thresholds deliberately **not** weakened silently.
 - Human visual review still pending everywhere; green tooling is not approval
   of movement or camera quality (#1045/#1046/#1047 remain the next priorities).
+
+## 6. #1045 Stage 2 slice 1 — locomotion measurement + cadence/excursion fixes
+
+Detail: `docs/LOCOMOTION_AUDIT_1045.md`. FK-measured authored gait speeds exposed
+stale runtime constants in both C games and wrong `preferredSpeed` estimates in
+Aussie. Fixed: cadence capped at authored ground speed (backward skating at walk
+speeds eliminated; Hurling slip ≈0 across 1–9 m/s), measured cycle-distance tables,
+45° foot-excursion cap in `stretchLeg`/Aussie plant-IK (near-split fix), AFL
+preferredSpeed corrections with regenerated motion assets. Gaelic sprint slip
+(+4.7 m/s at 9 m/s) is asset-bound — no shipped clip authors above ~2.9 m/s;
+asserted as a visible gap in `test_locomotion_audit.py`, needs Sprite Forge
+sprint-speed clips (#691). Same-seed sim/event hashes identical before/after
+(presentation-only). Human review still pending; #1045 remains open.

@@ -1,0 +1,56 @@
+{
+ "pack": "hurling_strikes",
+ "mode": "swift",
+ "clip_prefix": "mz_hurling_strikes_",
+ "notes": "Second attempt at the hurling striking moves (#1047). Meshy does not know what a hurley is, and the first takes kept the hands at chest height, so these prompts describe the nearest movements it does know: golf, hockey and baseball. Takes are fitted to the game by sforge/clipfit.py.",
+ "moves": {
+  "golf_drive": {
+   "duration": 2.5,
+   "loop": false,
+   "prompt": "A man stands side-on and hits a golf ball off the ground with a golf club: both hands together on the grip, arms straight, full backswing over the shoulder, then a fast downswing with the hands low beside the knees at impact, hips turning through, and a high follow-through. One swing.",
+   "mode": "swift"
+  },
+  "slapshot": {
+   "duration": 2.0,
+   "loop": false,
+   "prompt": "An ice hockey player takes a slap shot: both hands on the stick, knees bent, bends forward from the waist, swings the stick back to hip height and then hard down and forward along the ground, hands low in front of the thighs at impact, following through low. One shot.",
+   "mode": "swift"
+  },
+  "running_ground_hit": {
+   "duration": 2.5,
+   "loop": false,
+   "prompt": "A field hockey player runs forward three steps, bends low and hits a ball on the ground with a two-handed swing, hands low near the knees at impact, then keeps running forward.",
+   "mode": "swift"
+  },
+  "fungo_hit": {
+   "duration": 2.5,
+   "loop": false,
+   "prompt": "A baseball coach hits a fungo: tosses a ball up in front with the left hand, puts the left hand back on the bat beside the right hand, steps forward with the left foot and swings the bat hard at waist height with both hands, following through over the left shoulder. One swing.",
+   "mode": "swift"
+  },
+  "big_drive": {
+   "duration": 3.0,
+   "loop": false,
+   "prompt": "A man tosses a ball up with the left hand, takes one big step forward, and swings a long bat with both hands as hard as he can from behind the right shoulder, striking at knee height with the hands low and arms straight, following through high above the left shoulder.",
+   "mode": "swift"
+  },
+  "scoop_up": {
+   "duration": 2.0,
+   "loop": false,
+   "prompt": "A man jogging forward bends down low at the waist and knees, reaches a stick in his right hand to the ground in front of his feet, scoops a ball up off the grass and catches it in his left hand at chest height, then stands up and keeps jogging.",
+   "mode": "swift"
+  },
+  "high_catch": {
+   "duration": 2.0,
+   "loop": false,
+   "prompt": "A basketball player runs two steps, jumps high off one foot and catches a ball far above his head with a fully stretched left arm, right arm raised beside it, then lands on both feet and pulls the ball down to his chest.",
+   "mode": "swift"
+  },
+  "one_hand_slap": {
+   "duration": 2.0,
+   "loop": false,
+   "prompt": "A man standing side-on holds a ball in his open left hand at waist height, then slaps it forward out of the hand with his open right palm in one short quick swing across the body.",
+   "mode": "swift"
+  }
+ }
+}

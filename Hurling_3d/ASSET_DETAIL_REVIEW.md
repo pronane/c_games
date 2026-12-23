@@ -1,5 +1,7 @@
 # Hurling asset detail and pose update
 
+> The notes below describe the earlier code-built figures. Since #830 the squad is built from generated players by `tools/build_meshy_squad.py`; see `ASSET_PROVENANCE.md`.
+
 ## What changed
 
 - Added procedural close-up details to the squad model: helmet ear cups, chin straps and rear vents; boot laces and molded studs; a ridged hurley grip; subtle wood-grain vertex variation; and low-amplitude fabric weave, seam and stitch detail in the kit maps.

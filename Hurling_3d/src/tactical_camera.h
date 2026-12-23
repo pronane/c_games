@@ -235,20 +235,21 @@ static inline const char *tcs_context_label(const GameState *g, int isReplay, in
 
 static inline void tcs_mode_params(int m, float *yOut, float *zOut, float *fracOut, float *wCtxOut)
 {
-    /* Target player screen-height fraction before fHard widening (spec §3 bands:
-     * TW ~7-14% => 0.095; BF ~12-28% => 0.135; CC ~12-28% => 0.175; GR => 0.14). */
+    /* A TV gantry on the front edge of the near stand's roof (roof edge: z 50.5, y 13.5).  The camera used to stand
+     * on the sideline 23 m up, which tipped it to 49 degrees at the median and 75 at worst; players read as helmets
+     * from above.  Fractions are the target player height on screen: TV match footage is about 8 to 12%. */
     switch (m) {
     case TCS_TACTICAL_WIDE:
-        *yOut = 24.6f; *zOut = 38.5f; *fracOut = 0.095f; *wCtxOut = 0.44f; break;
+        *yOut = 18.6f; *zOut = 50.0f; *fracOut = 0.085f; *wCtxOut = 0.44f; break;
     case TCS_CLOSE_CONTEST:
-        *yOut = 22.8f; *zOut = 39.5f; *fracOut = 0.175f; *wCtxOut = 0.24f; break;
+        *yOut = 15.0f; *zOut = 50.0f; *fracOut = 0.150f; *wCtxOut = 0.24f; break;
     case TCS_GOAL_RESTART:
-        *yOut = 23.8f; *zOut = 38.0f; *fracOut = 0.140f; *wCtxOut = 0.30f; break;
+        *yOut = 16.6f; *zOut = 50.0f; *fracOut = 0.120f; *wCtxOut = 0.30f; break;
     case TCS_REPLAY_CUTAWAY:
-        *yOut = 24.5f; *zOut = 38.5f; *fracOut = 0.130f; *wCtxOut = 0.35f; break;
+        *yOut = 16.0f; *zOut = 50.0f; *fracOut = 0.130f; *wCtxOut = 0.35f; break;
     case TCS_BROADCAST_FOLLOW:
     default:
-        *yOut = 23.4f; *zOut = 39.5f; *fracOut = 0.135f; *wCtxOut = 0.30f; break;
+        *yOut = 16.2f; *zOut = 50.0f; *fracOut = 0.115f; *wCtxOut = 0.30f; break;
     }
 }
 
@@ -283,7 +284,7 @@ static inline float tcs_fit_fovy(TcsVec3 pos, TcsVec3 tgt, const TcsVec3 *pts, i
     (void)any;
     {
         float fdeg = 2.0f * atanf(needTan) * (180.0f / PI_F);
-        return tm_clampf(fdeg, 14.0f, 84.0f);
+        return tm_clampf(fdeg, 11.0f, 84.0f);
     }
 }
 
@@ -351,18 +352,24 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     desTgt = tcs_v3(txW, tyW, tzW);
 
     posX = tm_clampf(txW * 0.92f, -48.0f, 48.0f);
-    desPos = tcs_v3(posX, yMode, zMode);
-    /* Hard safe box clamp on desired pose: |x|<=48 (<=56 test), y in [22,26], z in [34,41]. */
+    /* Play under the gantry: slide towards halfway and look along the line instead of straight down. */
+    {
+        float near = tm_clampf((tzW - 2.0f) / 28.0f, 0.0f, 1.0f);
+        posX -= 24.0f * near * near * (3.0f - 2.0f * near) * tanhf(txW / 7.0f);
+    }
+    /* step forward of the roof edge as well, or it comes into the side of the picture */
+    desPos = tcs_v3(posX, yMode, zMode - 5.5f * tm_clampf((tzW - 2.0f) / 28.0f, 0.0f, 1.0f));
+    /* Hard safe box clamp on desired pose: |x|<=48 (<=56 test), y in [14.5,20], z in [44,50.3]. */
     desPos.x = tm_clampf(desPos.x, -48.0f, 48.0f);
-    desPos.y = tm_clampf(desPos.y, 22.0f, 26.0f);
-    desPos.z = tm_clampf(desPos.z, 34.0f, 41.0f);
+    desPos.y = tm_clampf(desPos.y, 14.5f, 20.0f);
+    desPos.z = tm_clampf(desPos.z, 44.0f, 50.3f);
 
     {
         float dist = tcs_vlen(tcs_vsub(desPos, desTgt));
         const float PI_F2 = 3.14159265358979323846f;
         float halfH = 0.925f / frac;
         wantFv = 2.0f * atanf(halfH / (dist > 8.0f ? dist : 8.0f)) * (180.0f / PI_F2);
-        wantFv = tm_clampf(wantFv, 16.0f, 46.0f);
+        wantFv = tm_clampf(wantFv, 11.0f, 46.0f);
     }
 
     if (!s->inited) {
@@ -416,13 +423,13 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         newTgt.y = tm_clampf(newTgt.y, 0.9f, 3.5f);
         /* Hard position box convex clamp (no-op on convex damp except after slerp, still inside box). */
         newPos.x = tm_clampf(newPos.x, -48.0f, 48.0f);
-        newPos.y = tm_clampf(newPos.y, 22.0f, 26.0f);
-        newPos.z = tm_clampf(newPos.z, 34.0f, 41.0f);
+        newPos.y = tm_clampf(newPos.y, 14.5f, 20.0f);
+        newPos.z = tm_clampf(newPos.z, 44.0f, 50.3f);
 
         s->pos = newPos;
         s->tgt = newTgt;
         s->softFovy += (wantFv - s->softFovy) * aFv;
-        s->softFovy = tm_clampf(s->softFovy, 14.0f, 46.0f);
+        s->softFovy = tm_clampf(s->softFovy, 11.0f, 46.0f);
     }
 
     /* Ball point fitted is the exact tcs_ball_world (max(0.15, bh)) so ball NDC always fits. */
