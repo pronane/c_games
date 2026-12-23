@@ -12,6 +12,7 @@
  */
 #include "rlgl.h"
 #include "gaa_render_tier.h"
+#include "painted_crowd.h"
 
 /* ---- dual-tier graphics configuration -------------------------------------- */
 static GaaRenderTier renderTier = GAA_RENDER_TIER_LAPTOP;
@@ -30,7 +31,7 @@ static const char *LIT_VS =
 "#version 330\n"
 "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
 "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\n"
-"uniform float uTime; uniform float uExcite; uniform int uCrowdStride;\n"
+"uniform float uTime;\n"
 "out vec3 fragPosition; out vec2 fragTexCoord; out vec4 fragColor; out vec3 fragNormal; out float fragEmissive;\n"
 "out vec3 fragLocalPos; out vec3 fragLocalNormal;\n"
 "void main(){\n"
@@ -38,18 +39,8 @@ static const char *LIT_VS =
 "  fragEmissive = 0.0;\n"
 "  if (abs(c.a - 253.0/255.0) < 0.002) {            /* floodlight bank */\n"
 "    fragEmissive = 1.0; c.a = 1.0;\n"
-"  } else if (abs(c.a - 254.0/255.0) < 0.002) {     /* crowd figure: bob / jump with excitement */\n"
-"    int cid = int(floor(p.x*2.0 + 512.0)) + int(floor(p.z*2.0 + 512.0));\n"
-"    if (uCrowdStride > 1 && (cid - (cid/uCrowdStride)*uCrowdStride) != 0) {\n"
-"      fragPosition = vec3(0.0); fragTexCoord = vec2(0.0); fragColor = vec4(0.0); fragNormal = vec3(0.0,1.0,0.0);\n"
-"      fragLocalPos = vec3(0.0); fragLocalNormal = vec3(0.0,1.0,0.0);\n"
-"      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n"
-"      return;\n"
-"    }\n"
-    "    float ph = p.x*1.37 + p.z*0.91 + p.y*0.5;\n"
-"    float wave = max(0.0, sin(uTime*2.8 - p.x*0.055 + p.z*0.03));\n"
-"    float b = max(0.0, sin(uTime*(2.0 + uExcite*7.0) + ph*3.0)) + wave*(0.35 + 0.85*uExcite);\n"
-"    p.y += b*(0.015 + 0.28*uExcite); c.a = 1.0;\n"
+"  } else if (abs(c.a - 254.0/255.0) < 0.002) {     /* painted crowd: people move in the fragment shader */\n"
+"    fragEmissive = -1.0; c.a = 1.0;\n"
 "  }\n"
 "  fragLocalPos = p;\n"
 "  fragLocalNormal = normalize(vertexNormal);\n"
@@ -69,7 +60,7 @@ static const char *LIT_FS =
 "uniform mat4 playerLightVP; uniform sampler2D playerShadowMap; uniform int usePlayerShadow; uniform float playerShadowTexel;\n"
 "uniform int uSpecWrap; uniform float uHdrBoost; uniform float uWetness; uniform int uFloodlights;\n"
 "uniform int uMaterialRole; uniform int uPbrTier; uniform int uShirtNum; uniform float uGrassStain;\n"
-"uniform vec3 uKitPrimary; uniform vec3 uKitTrim; uniform float uTime;\n"
+"uniform vec3 uKitPrimary; uniform vec3 uKitTrim; uniform float uTime; uniform float uExcite;\n"
 "uniform sampler2D uNormalMap; uniform sampler2D uRoughAoMap;\n"
 "uniform int uHasNormalMap; uniform int uHasRoughAoMap; uniform int uCountyId;\n"
 "out vec4 finalColor;\n"
@@ -118,7 +109,16 @@ static const char *LIT_FS =
 "  return fill;\n"
 "}\n"
 "void main(){\n"
-"  vec4 tex = texture(texture0, fragTexCoord)*colDiffuse*fragColor;\n"
+"  vec4 tex;\n"
+"  if (fragEmissive < -0.5) {                       /* each person sways, or jumps when it gets exciting */\n"
+"    float band = floor(fragTexCoord.y*8.0), h = fragTexCoord.y*8.0 - band, seat = floor(fragTexCoord.x*32.0);\n"
+"    float ph = fract(sin(seat*12.9898 + floor(fragPosition.y*2.0)*78.233)*43758.5453)*6.2832;\n"
+"    float wave = max(0.0, sin(uTime*2.8 - fragPosition.x*0.055 + fragPosition.z*0.03));\n"
+"    h += (max(0.0, sin(uTime*(1.6 + uExcite*7.0) + ph)) + wave*uExcite)*(0.008 + 0.13*uExcite);\n"
+"    tex = textureGrad(texture0, vec2(fragTexCoord.x, (band + clamp(h, 0.01, 0.99))/8.0), dFdx(fragTexCoord), dFdy(fragTexCoord))*colDiffuse*fragColor;\n"
+"    if (tex.a < 0.45) discard;                     /* between two heads the next row shows */\n"
+"    tex.a = 1.0;\n"
+"  } else tex = texture(texture0, fragTexCoord)*colDiffuse*fragColor;\n"
 "  if (tex.a < 0.02) discard;\n"
 "  if (fragEmissive > 0.5) {\n"
 "    vec3 glow = uFloodlights >= 1 ? vec3(2.1, 2.25, 2.45) * max(uHdrBoost, 1.0) : vec3(0.55, 0.58, 0.64);\n"
@@ -240,18 +240,12 @@ static const char *LIT_FS =
 "    vec4 lp = lightVP*vec4(fragPosition,1.0); vec3 sc = lp.xyz/lp.w*0.5 + 0.5;\n"
 "    if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0) {\n"
 "      float bias = 0.0006 + 0.0012*(1.0 - max(rawNdl, 0.0)); float s = 0.0;\n"
-"      if (useShadow == 2) {\n"
-"        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)\n"
-"          s += (sc.z - bias > texture(shadowMap, sc.xy + vec2(x,y)*shadowTexel).r) ? 1.0 : 0.0;\n"
-"        sh = 1.0 - s/9.0;\n"
-"      } else {\n"   /* four samples blended by position: a soft edge instead of stair steps */
-"        vec2 st = sc.xy/shadowTexel - 0.5; vec2 fr = fract(st); vec2 b0 = (floor(st) + 0.5)*shadowTexel;\n"
-"        float s00 = sc.z - bias > texture(shadowMap, b0).r ? 0.0 : 1.0;\n"
-"        float s10 = sc.z - bias > texture(shadowMap, b0 + vec2(shadowTexel, 0.0)).r ? 0.0 : 1.0;\n"
-"        float s01 = sc.z - bias > texture(shadowMap, b0 + vec2(0.0, shadowTexel)).r ? 0.0 : 1.0;\n"
-"        float s11 = sc.z - bias > texture(shadowMap, b0 + vec2(shadowTexel)).r ? 0.0 : 1.0;\n"
-"        sh = mix(mix(s00, s10, fr.x), mix(s01, s11, fr.x), fr.y);\n"
-"      }\n"
+     /* 4x4 texels weighted by position: a soft edge about half a metre wide, as sun past a roof gives, no stair steps */
+"      vec2 st = sc.xy/shadowTexel - 0.5; vec2 fr = fract(st); vec2 b0 = (floor(st) + 0.5)*shadowTexel;\n"
+"      vec4 wx = vec4(1.0 - fr.x, 1.0, 1.0, fr.x), wy = vec4(1.0 - fr.y, 1.0, 1.0, fr.y);\n"
+"      for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++)\n"
+"        s += (sc.z - bias > texture(shadowMap, b0 + vec2(x - 1, y - 1)*shadowTexel).r) ? wx[x]*wy[y] : 0.0;\n"
+"      sh = 1.0 - s/9.0;\n"
 "    }\n"
 "  }\n"
 "  if (usePlayerShadow >= 1 && fragPosition.y < 4.5) {\n"
@@ -540,7 +534,7 @@ static int gfxQuality = 0;          /* legacy 0 Low, 1 Medium, 2 High (synced wi
 static const char *QUALITY_NAMES[3] = { "Low", "Medium", "High" };
 typedef struct {
     int view, lightVP, shadowMap, useShadow, time, excite;
-    int crowdStride, specWrap, hdrBoost, wetness, floodlights;
+    int specWrap, hdrBoost, wetness, floodlights;
     int lightDir, sunColor, skyColor, groundColor, hazeColor;
     int playerLightVP, playerShadowMap, usePlayerShadow, playerShadowTexel;
     int materialRole, pbrTier, shirtNum, grassStain, kitPrimary, kitTrim, clothFlutter;
@@ -667,15 +661,26 @@ typedef struct { Vector3 p, out; } PathPt;
 /* seat colour schemes */
 enum { SEATS_CROKE, SEATS_COUNTY, SEATS_TERRACE, SEATS_HILL };
 
-static Color crowdColor(unsigned int a, unsigned int b, int scheme)
+/* ---- crowd: one painted strip of people per row, all in one mesh ---------------------------------------------
+ * From a TV camera a person is a few pixels, so rows of painted heads and shoulders read as a full house where separate
+ * box figures read as scattered dots.  The painter is shared (painted_crowd.h). */
+static MB crowdMB;
+static Model crowdModel;
+static Texture2D crowdTex;
+
+/* One row of one straight piece of stand: a0-b0 is the front of the tread. */
+static void crowdStrip(Vector3 a, Vector3 b, Vector3 fwd, float bottom, float height, int band, float u0, float u1)
 {
-    static const Color pal[] = {
-        { 40, 70, 200, 255 }, { 250, 215, 30, 255 }, { 200, 20, 40, 255 }, { 20, 150, 40, 255 },
-        { 235, 235, 235, 255 }, { 35, 35, 45, 255 }, { 110, 170, 230, 255 }, { 70, 70, 80, 255 },
-        { 160, 120, 90, 255 }, { 25, 45, 110, 255 } };
-    float r = rnd01(a, b * 7 + 3);
-    if (scheme == SEATS_HILL) return r < 0.55f ? pal[6] : r < 0.8f ? pal[9] : pal[(int)(r * 97) % 10];
-    return pal[(int)(r * 1000) % 10];
+    Color tag = { 255, 255, 255, 254 };
+    Vector3 n = Vector3Normalize((Vector3){ fwd.x, 1.0f, fwd.z });          /* lit from above as much as from the front */
+    Vector3 q[4] = { a, b, b, a };
+    float v0 = (float)band / CROWD_BANDS, v1 = (float)(band + 1) / CROWD_BANDS;
+    float uv[4][2] = { { u0, v1 }, { u1, v1 }, { u1, v0 }, { u0, v0 } };
+    static const int order[2][6] = { { 0, 1, 2, 0, 2, 3 }, { 0, 2, 1, 0, 3, 2 } };
+    Vector3 along = Vector3Subtract(b, a);
+    int flip = along.x * fwd.z - along.z * fwd.x > 0.0f ? 0 : 1;            /* wind it towards the pitch */
+    q[0].y += bottom; q[1].y += bottom; q[2].y += bottom + height; q[3].y += bottom + height;
+    for (int k = 0; k < 6; k++) { int o = order[flip][k]; mbVert(&crowdMB, q[o], n, uv[o][0], uv[o][1], tag); }
 }
 
 static Color seatColor(int scheme, int row, int seg, int tier)
@@ -688,8 +693,8 @@ static Color seatColor(int scheme, int row, int seg, int tier)
 }
 
 /* Build tiers of rows along a sampled path (front edge, outward normals).
- * Every row is a tread + riser per path segment; spectators are small
- * two-tone figures. 'aisleEvery' segments a grey stair aisle is left. */
+ * Every row is a tread + riser per path segment with a painted strip of
+ * people on it. 'aisleEvery' segments a grey stair aisle is left. */
 static void buildStand(MB *m, const PathPt *path, int np, const Tier *tiers, int nt, int scheme,
                        float fill, int standing, int aisleEvery, unsigned int seed)
 {
@@ -730,29 +735,15 @@ static void buildStand(MB *m, const PathPt *path, int np, const Tier *tiers, int
                            Vector3Negate(o0), (Color){ 60, 80, 110, 255 });
                 }
                 if (aisle) continue;
-                /* spectators */
-                float segLen = Vector3Distance(a0, b0);
-                float spacing = standing ? 0.52f : 0.55f;
-                int nper = (int)(segLen / spacing);
-                for (int k = 0; k < nper; k++) {
-                    unsigned int id = seed * 100003U + (unsigned)(ti * 1000 + r) * 4099U + (unsigned)i * 31U + (unsigned)k;
-                    if (rnd01(id, 11) > fill) continue;
-                    float u = (k + 0.5f + (rnd01(id, 5) - 0.5f) * 0.25f) / nper;
-                    Vector3 base = Vector3Lerp(Vector3Add(a0, Vector3Scale(o0, T->depth * 0.45f)), Vector3Add(b0, Vector3Scale(o1, T->depth * 0.45f)), u);
-                    Vector3 out = Vector3Normalize(Vector3Lerp(o0, o1, u));
-                    Vector3 side = { -out.z, 0, out.x };
-                    float h0 = standing ? 0.55f : 0.08f, h1 = (standing ? 1.38f : 0.68f) + (rnd01(id, 9) - 0.5f) * 0.12f;
-                    float hw = 0.19f;
-                    Color shirt = crowdColor(id, seed, scheme == SEATS_HILL ? SEATS_HILL : scheme), skin = (Color){ 214, 170, 140, 254 };
-                    shirt.a = 254;
-                    Vector3 fwd = Vector3Negate(out);
-                    Vector3 l = Vector3Add(base, Vector3Scale(side, -hw)), rr = Vector3Add(base, Vector3Scale(side, hw));
-                    mbQuad(m, (Vector3){ l.x, base.y + h0, l.z }, (Vector3){ rr.x, base.y + h0, rr.z }, (Vector3){ rr.x, base.y + h1, rr.z }, (Vector3){ l.x, base.y + h1, l.z }, fwd, shirt);
-                    Vector3 lb = Vector3Add(l, Vector3Scale(out, 0.22f)), rbk = Vector3Add(rr, Vector3Scale(out, 0.22f));
-                    mbQuad(m, (Vector3){ l.x, base.y + h1, l.z }, (Vector3){ rr.x, base.y + h1, rr.z }, (Vector3){ rbk.x, base.y + h1, rbk.z }, (Vector3){ lb.x, base.y + h1, lb.z }, (Vector3){ 0, 1, 0 }, shade(shirt, 1.0f));
-                    Vector3 hl = Vector3Add(base, Vector3Scale(side, -0.1f)), hr = Vector3Add(base, Vector3Scale(side, 0.1f));
-                    hl = Vector3Add(hl, Vector3Scale(out, 0.05f)); hr = Vector3Add(hr, Vector3Scale(out, 0.05f));
-                    mbQuad(m, (Vector3){ hl.x, base.y + h1 + 0.02f, hl.z }, (Vector3){ hr.x, base.y + h1 + 0.02f, hr.z }, (Vector3){ hr.x, base.y + h1 + 0.24f, hr.z }, (Vector3){ hl.x, base.y + h1 + 0.24f, hl.z }, fwd, skin);
+                {   /* people: supporters sit in blocks, one block between two aisles */
+                    int block = aisleEvery > 0 ? i / aisleEvery : i / 12;
+                    unsigned int id = seed * 100003U + (unsigned)ti * 4099U + (unsigned)block * 31U;
+                    float lean = rnd01(id, 3), len = Vector3Distance(a0, b0) / (CROWD_SEAT_W * CROWD_SEATS);
+                    int mixed = rnd01(id + (unsigned)r * 977U, 5) > 0.35f + 0.65f * fill;
+                    int band = mixed ? 6 + (r & 1) : (lean < 0.5f ? 0 : 3) + (int)(rnd01(id + (unsigned)r * 53U, 7) * 2.99f);
+                    float u = rnd01(id + (unsigned)r * 311U, 9) + (float)i * len;
+                    crowdStrip(Vector3Add(a0, Vector3Scale(o0, T->depth * 0.45f)), Vector3Add(b0, Vector3Scale(o1, T->depth * 0.45f)),
+                               Vector3Negate(Vector3Normalize(Vector3Add(o0, o1))), standing ? 0.50f : 0.0f, 1.25f, band, u, u + len);
                 }
             }
         }
@@ -1161,6 +1152,16 @@ static void buildStadium(void)
     buildBackdrop(&m);
     addStatic(&m);
     RL_FREE(pp);
+    if (crowdMB.count) {
+        Image im = pc_paint_crowd();
+        TraceLog(LOG_INFO, "GAME: crowd %d vertices, %d rows of people", crowdMB.count, CROWD_BANDS);
+        crowdModel = mbModel(&crowdMB);
+        crowdTex = LoadTextureFromImage(im);
+        UnloadImage(im);
+        GenTextureMipmaps(&crowdTex);
+        SetTextureFilter(crowdTex, TEXTURE_FILTER_ANISOTROPIC_8X);
+        crowdModel.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = crowdTex;
+    }
 }
 
 static void loadShadowMap(void)
@@ -1536,7 +1537,6 @@ static void stadiumInit(void)
             L->useShadow = GetShaderLocation(*sh, "useShadow");
             L->time = GetShaderLocation(*sh, "uTime");
             L->excite = GetShaderLocation(*sh, "uExcite");
-            L->crowdStride = GetShaderLocation(*sh, "uCrowdStride");
             L->specWrap = GetShaderLocation(*sh, "uSpecWrap");
             L->hdrBoost = GetShaderLocation(*sh, "uHdrBoost");
             L->wetness = GetShaderLocation(*sh, "uWetness");
@@ -1652,7 +1652,6 @@ static void lightingBegin(Camera3D c, float time)
         SetShaderValue(sh, L->hdrBoost, &hdrBoost, SHADER_UNIFORM_FLOAT);
         if (L->wetness >= 0) SetShaderValue(sh, L->wetness, &weatherCfg.wetness, SHADER_UNIFORM_FLOAT);
         if (L->floodlights >= 0) SetShaderValue(sh, L->floodlights, &weatherCfg.floodlights, SHADER_UNIFORM_INT);
-        if (L->crowdStride >= 0) SetShaderValue(sh, L->crowdStride, &renderCfg.crowd_stride, SHADER_UNIFORM_INT);
         if (use) {
             SetShaderValueMatrix(sh, L->lightVP, lightVP);
             int slot = SHADOW_SLOT;
@@ -1719,6 +1718,7 @@ static void drawStadium(void)
     DrawModel(pitchModel, (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
     rlDisableBackfaceCulling();      /* thin roofs/boards are seen from both sides */
     for (int i = 0; i < staticCount; i++) DrawModel(staticModels[i], (Vector3){ 0, 0, 0 }, 1.0f, WHITE);
+    if (crowdModel.meshCount > 0) DrawModel(crowdModel, (Vector3){ 0, 0, 0 }, 1.0f, (Color){ 205, 205, 205, 255 });   /* held back: the players are the picture */
     /* fluttering county corner flags & Hill-16 / stand terrace flags */
     {
         CountyColors hc = COUNTY_COLORS[game.home_team];
