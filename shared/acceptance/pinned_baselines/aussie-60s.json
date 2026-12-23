@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "983af24bb1f140ee6e2475707f2328e5b7631cc3f29797e4f9986396f0520328",
-  "eventTraceSha256": "d3a3b0171e2db2d12710bd610f106ced11f6254e3b25f2a2f33406c6c6f7620b",
+  "simTraceSha256": "c667dea2de5fdc4f8380c90ec8c07d7908bdddaa6884f355f32d0c75fcd97dd3",
+  "eventTraceSha256": "de384a2859aa8685ea673d8b0dd68dc4c92869467d8546ab1a500399b1a81884",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "af5809b3fd3a99b876d83b8c9cd58725d61f68ce",
-    "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256); the same script reproduced the previous pinned hashes exactly on main at e3203d8",
-    "recordedUtc": "2026-12-22",
+    "repoSha": "c207959e00b2bad6b7a3270030c8be685e60cf23",
+    "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22 and in Chromium 159 with identical hashes",
+    "recordedUtc": "2026-12-23",
     "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for #1053: AI kicking, defence and tempo changed deliberately, so the trace differs from the first gather on."
   }
 }
