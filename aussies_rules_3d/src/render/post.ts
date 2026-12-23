@@ -8,9 +8,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /**
  * Bloom works on linear light before tone mapping. Sunlit white paint reaches
- * about 1.0 there, so the threshold sits above it: only real light sources glow.
+ * about 1.0 there and the dugout roofs, which are part metal, about twice that.
+ * The floodlights are at 6, so only real light sources pass the threshold.
  */
-export const BLOOM = { threshold: 1.6, strength: { high: 0.2, ultra: 0.32 }, radius: 0.4 } as const;
+export const BLOOM = { threshold: 3, strength: { high: 0.2, ultra: 0.32 }, radius: 0.4 } as const;
 
 const vignetteShader = {
   uniforms: { tDiffuse: { value: null as unknown as THREE.Texture }, amount: { value: 0.35 } },
