@@ -252,6 +252,7 @@ def jersey_uv(V, F, top, hem):
     c = V[F].mean(1)
     zc = np.interp(c[:, 1], *_centre_line(V))
     front = c[:, 2] >= zc
+    half = np.percentile(np.abs(V[:, 0]), 99)
     out_v, out_f, uv = [], np.zeros_like(F), []
     base = 0
     for side, sel in ((1.0, front), (-1.0, ~front)):
@@ -259,8 +260,9 @@ def jersey_uv(V, F, top, hem):
         P = V[u]
         z = (P[:, 2] - np.interp(P[:, 1], *_centre_line(V))) * side
         ang = np.clip(np.arctan2(P[:, 0] * side, np.maximum(z, 0)) / (np.pi / 2), -1, 1)
-        flat = np.sin(ang * np.pi / 2)
-        t = 0.5 + 0.496 * (0.6 * flat + 0.4 * ang)
+        # mostly straight across the body, so stripes hang straight as they do on cut cloth; a little of the wrap angle
+        # keeps the sides from smearing
+        t = 0.5 + 0.496 * (0.85 * np.clip(P[:, 0] * side / half, -1, 1) + 0.15 * ang)
         uv.append(np.stack([(0 if side > 0 else 0.5) + 0.5 * t, np.clip((top - P[:, 1]) / (top - hem), 0.004, 0.996) * 0.5], 1))
         out_v.append(u)
         out_f[sel] = f + base
