@@ -656,6 +656,8 @@ export function syncPlayerViews(
   camera?: THREE.Camera,
   lodDistances: [number, number] = LOD_DISTANCES.high,
   humanKickCharge = 0,
+  /** Seconds since the last simulation tick: bodies are drawn that much further on, so motion is even. */
+  ahead = 0,
 ): void {
   const now = performance.now() / 1000;
   for (const p of state.players) {
@@ -753,7 +755,7 @@ export function syncPlayerViews(
       }
     }
 
-    view.root.position.set(p.x, p.y, p.z);
+    view.root.position.set(p.x + p.vx * ahead, p.y, p.z + p.vz * ahead);
     if (camera && view.lodKits.length) {
       const dist = lodDistance(camera, view.root.position);
       const level = pickLodLevel(dist, lodDistances);

@@ -245,9 +245,9 @@ export class Officials {
   }
 
   /** Once per frame. Draws them, and the ball in the hands of the umpire who has it. */
-  draw(dt: number, ball: THREE.Object3D, camera: THREE.Camera, lod: [number, number]): void {
+  draw(dt: number, ball: THREE.Object3D, camera: THREE.Camera, lod: [number, number], ahead = 0): void {
     if (!this.views.size) return;
-    syncPlayerViews(this.views, this.asState(), dt, false, null, false, undefined, undefined, camera, lod);
+    syncPlayerViews(this.views, this.asState(), dt, false, null, false, undefined, undefined, camera, lod, 0, ahead);
     const o = this.plan.holding;
     this.grip = o ? Math.min(1, this.grip + dt / 0.22) : 0;
     const root = o ? this.views.get(o.body.id)?.root : undefined;
