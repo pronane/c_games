@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   compareSongTake,
+  compareSongTone,
   createSong,
   deleteSong,
   getSong,
@@ -28,6 +29,7 @@ import {
   type Score,
   type Song,
   type SongPart,
+  type ToneCompareResult,
 } from "./songApi";
 import {
   estimateOffset,
@@ -54,6 +56,7 @@ import type { TabSource } from "./TabLab";
 import type { BarMark } from "./feedback";
 import TakeReport from "./TakeReport";
 import YourSound from "./YourSound";
+import ToneMatch from "./ToneMatch";
 import FollowAlong from "./FollowAlong";
 import type { BoardNote } from "./Fretboard";
 import Progress, { TrainerControls } from "./Progress";
@@ -82,7 +85,7 @@ type Props = {
 };
 type Track = { id: string; label: string; verdict: string; isPart: boolean };
 /** A recorded take; `speed` is the playback speed it was played along to. */
-type Take = { buffer: AudioBuffer; start: number; end: number; speed: number; target: string; detail: string };
+type Take = { buffer: AudioBuffer; start: number; end: number; speed: number; target: string; detail: string; recorded?: boolean };
 type TakeCheck = { id: string; label: string; part: string; role: string; comparison: Comparison; start?: number; speed?: number };
 /** What the speakers play: the mixer as set, only the chosen part, or the band without it. */
 type Listen = "mixer" | "only" | "without";
@@ -140,6 +143,8 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     [trainer, setTrainerState] = useState<Trainer>(DEFAULT_TRAINER),
     [trainerStatus, setTrainerStatus] = useState(""),
     [history, setHistory] = useState<ProgressEntry[]>([]);
+  const [toneCompare, setToneCompare] = useState<ToneCompareResult | null>(null),
+    [toneBusy, setToneBusy] = useState(false);
   const ctx = useRef<AudioContext | null>(null),
     current = useRef<AudioBufferSourceNode | null>(null),
     clock = useRef({ context: 0, song: 0, speed: 1, loop: null as null | { start: number; end: number } }),
@@ -219,6 +224,7 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
       setBuffers({});
       setScore(null);
       setTake(null);
+      setToneCompare(null);
       setChecks([]);
       setCheckAt(0);
       // WebM, MP4, M4A and similar: decode the sound here so the engine doesn't need ffmpeg.
@@ -456,6 +462,7 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
       speed: 1,
       target: target.id,
       detail: `Placed at ${Math.floor(start / 60)}:${String(Math.floor(start % 60)).padStart(2, "0")} (bar ${barAt(start)}) by matching its notes to the original.`,
+      recorded: false,
     });
     setMixUrl("");
   }
@@ -528,7 +535,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             ? `Lined up automatically: ${Math.round(reported * 1000)} ms ${latency?.ok ? "measured" : "reported"} device delay + ${Math.round(est.seconds * 1000)} ms from matching your attacks to the original.`
             : `Lined up using the ${Math.round(reported * 1000)} ms delay ${latency?.ok ? "measured on this device" : "your device reports"}. Your take did not match the original closely enough to fine-tune.`) +
           (speed !== 1 ? ` Recorded at ${Math.round(speed * 100)}% speed.` : ""),
+        recorded: true,
       });
+      setToneCompare(null);
     } catch (e) {
       rec.current?.monitor(null);
       setRecording(false);
@@ -572,6 +581,22 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
   /** Your take through your amp and pedals (the take itself is kept dry). */
   async function wetTake(t: Take) {
     return reamp(t.buffer, mySound);
+  }
+
+  async function compareTone() {
+    if (!song || !take) return;
+    setToneBusy(true);
+    setError("");
+    try {
+      // Recorded takes are stored dry; compare the sound you hear through Your sound.
+      const heard = take.recorded ? await wetTake(take) : take.buffer;
+      const wav = encodeWav([heard.getChannelData(0)], heard.sampleRate);
+      setToneCompare(await compareSongTone(song.id, wav));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setToneBusy(false);
+    }
   }
 
   async function bandWithTake(t: Take) {
@@ -985,6 +1010,8 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             </div>
           )}
 
+          {song?.instrument !== "piano" && result.tone_match && <ToneMatch match={result.tone_match} />}
+
           <h3 className="section-title">What's in this song</h3>
           {loading && <p className="helper">Loading the separated tracks…</p>}
           <div className="mixer" role="group" aria-label="Instrument mixer">
@@ -1303,6 +1330,11 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                 </button>
                 <button onClick={exportMix}><Download size={13} /> Make a mix to keep</button>
                 <button onClick={compareTake}>Compare with the original part</button>
+                {song?.instrument !== "piano" && result.tone_match && !result.tone_match.error && (
+                  <button disabled={toneBusy} onClick={compareTone}>
+                    {toneBusy ? "Comparing tone…" : "Compare my tone with the song"}
+                  </button>
+                )}
                 {song?.instrument === "guitar" && tabNames.length > 0 && (
                   <label className="speed">
                     Mark against
@@ -1329,6 +1361,15 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                   </button>
                 )}
               </div>
+              {toneCompare && (
+                <p className="notice-strong" role="status">
+                  {toneCompare.summary}
+                  {take.recorded
+                    ? " Compared using the amp and pedals under Your sound, because the take itself is recorded clean."
+                    : " Compared from the uploaded recording as it is."}
+                  {toneCompare.note ? ` ${toneCompare.note}` : ""}
+                </p>
+              )}
               {checks.length > 1 && (
                 <div className="presets" role="tablist" aria-label="Recent takes">
                   {checks.map((item, i) => (
