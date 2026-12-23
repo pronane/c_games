@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""sforge.squadfit: generated footballers on the 52-joint skeleton, and the stored results.
+
+    python tools/test_squadfit.py
+"""
+import hashlib
+import json
+import os
+import sys
+
+import numpy as np
+
+SF = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, SF)
+from sforge import gltfread as GR  # noqa: E402
+from sforge import squadfit as SQ  # noqa: E402
+
+MESHY = os.path.join(SF, "library_owned", "src", "meshy")
+STORE = os.path.join(MESHY, "fitted", "squad52")
+RIG = os.path.join(STORE, "rig.glb")
+n = 0
+
+
+def ok(cond, label):
+    global n
+    assert cond, label
+    n += 1
+    print("PASS", label)
+
+
+rig = SQ.read_rig(RIG)
+ok(len(rig.names) == 52, "the shared skeleton has 52 joints")
+
+index = json.load(open(os.path.join(STORE, "index.json"), encoding="utf-8"))
+ok(len(index["players"]) == 11 and index["no_real_likeness"] and index["ai_generated_not_scan"], "eleven stored players, provenance flags set")
+for name, row in index["players"].items():
+    path = os.path.join(STORE, name + ".glb")
+    raw = open(path, "rb").read()
+    assert hashlib.sha256(raw).hexdigest() == row["sha256"], name + " differs from index.json"
+    assert os.path.exists(os.path.join(MESHY, row["source"].split("meshy/", 1)[1], "rigged.glb")), name + " has no source"
+    doc, bufs = GR.read(path)[:2]
+    assert [doc["nodes"][j]["name"] for j in doc["skins"][0]["joints"]] == rig.names, name + " has other joints"
+    assert [m["name"] for m in doc["meshes"]] == ["body", "jersey", "shorts", "socks", "boots"], name
+    assert sum(row["triangles"].values()) < 40000, name + " is over budget"
+ok(True, "stored files match the index, their sources exist, joints and budget are right")
+
+p = SQ.fit_player(os.path.join(MESHY, "hero", "gaelic", "v0"), rig, SQ.Fit(sock_top=0.455, texture=512))
+q = p["parts"]
+ok(set(q) == {"body", "jersey", "shorts", "socks", "boots"}, "five parts")
+ok(all(np.allclose(x.W.sum(1), 1, atol=1e-6) for x in q.values()), "weights sum to one")
+j = q["jersey"].V
+ok(all((np.abs(j[:, 0]) > 0.27)[side].any() for side in (j[:, 0] > 0, j[:, 0] < 0)), "the jersey has both sleeves")
+ok(q["shorts"].V[:, 1].max() > j[:, 1].min() + 0.03, "the shorts carry on up under the shirt")
+ok(abs(q["boots"].V[:, 1].min()) < 0.004, "soles on the ground")
+ix = {k: i for i, k in enumerate(rig.names)}
+for s in "lr":
+    tip = rig.heads[f"index_03_{s}"]
+    own = q["body"].V[q["body"].W[:, ix[f"index_03_{s}"]] > 0.6]
+    assert len(own) and np.linalg.norm(own - tip, axis=1).min() < 0.015
+ok(True, "index fingers sit on their joints")
+print(f"{n} checks passed")
