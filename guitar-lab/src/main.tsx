@@ -28,6 +28,9 @@ import type { PracticeSeed } from "./practiceProject";
 import { MEDIA_ACCEPT } from "./audioFiles";
 import TabLab, { type TabSource } from "./TabLab";
 import LiveTuner from "./LiveTuner";
+import CompanionPanel from "./CompanionPanel";
+import PhoneCompanion from "./PhoneCompanion";
+import { registerPwa } from "./pwa";
 import ProcessingToggle, { type Processing } from "./ProcessingToggle";
 import TranscriberSelect from "./TranscriberSelect";
 import type { BarMark } from "./feedback";
@@ -275,6 +278,12 @@ function App() {
         </div>
       </aside>
       <main id="studio">
+        <nav className="mobile-nav" aria-label="Studio sections">
+          <a href="#song-lab">Song</a>
+          <a href="#tab-lesson">Tab</a>
+          <a href="#practice-studio">Practise</a>
+          <a href="#compare">Review</a>
+        </nav>
         <header>
           <span>
             Workspace <ChevronRight size={14} /> Practice studio
@@ -317,6 +326,7 @@ function App() {
         <ProcessingToggle value={processing} onChange={setProcessing} disabled={recording || busy} />
         <TranscriberSelect disabled={recording || busy} />
         <LiveTuner settings={settings} />
+        <CompanionPanel />
         <SongLab
           onPracticeProject={setPracticeSeed}
           settings={settings}
@@ -766,4 +776,8 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).has("listening-review") ? <ListeningReviewer /> : <App />);
+registerPwa();
+const params = new URLSearchParams(window.location.search);
+createRoot(document.getElementById("root")!).render(
+  params.has("listening-review") ? <ListeningReviewer /> : params.has("phone") ? <PhoneCompanion /> : <App />,
+);

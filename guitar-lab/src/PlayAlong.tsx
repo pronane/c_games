@@ -20,6 +20,8 @@ import {
   type ScoreSummary,
 } from "./playAlong";
 import { Recorder } from "./recorder";
+import { useHostAdapter } from "./useHostAdapter";
+import type { CompanionCommand } from "./companion";
 
 export type PlayAlongAudio = {
   id: string;
@@ -325,6 +327,49 @@ export default function PlayAlong({
       ctx.current?.close().catch(() => {});
     },
     [],
+  );
+
+  async function companionCommand(cmd: CompanionCommand) {
+    if (cmd.op === "play" || cmd.op === "phoneRecordStart") {
+      if (screenRef.current === "paused") resume();
+      else if (screenRef.current !== "playing") await startPlay();
+    } else if (cmd.op === "pause") pause();
+    else if (cmd.op === "stop" || cmd.op === "phoneRecordStop") {
+      stopAudio();
+      setScreen("ready");
+    } else if (cmd.op === "setSpeed" && cmd.speed) setSpeed(cmd.speed);
+    else if (cmd.op === "setLoop") {
+      setLoopOn(cmd.on !== false);
+      if (cmd.fromBar) setFromBar(Math.max(1, cmd.fromBar));
+      if (cmd.toBar) setToBar(Math.max(cmd.fromBar ?? fromBar, cmd.toBar));
+    } else if (cmd.op === "selectSection" && cmd.fromBar && cmd.toBar) {
+      setLoopOn(true);
+      setFromBar(cmd.fromBar);
+      setToBar(cmd.toBar);
+    }
+  }
+
+  useHostAdapter(
+    "playalong",
+    {
+      getState: () => ({
+        surface: "playalong",
+        title,
+        playing: screen === "playing",
+        recording: false,
+        speed,
+        loopOn,
+        fromBar,
+        toBar,
+        barCount: bars.length,
+        sections: [],
+        canPlay: highway.length > 0 && !!source,
+        canRecord: true,
+        phoneHint: "The TV shows the highway. Use this phone to start, pause, loop or change speed. The gamepad still works.",
+      }),
+      command: companionCommand,
+    },
+    2,
   );
 
   const menuItems = ["Audio", "Speed", "Loop", "Start", "Back"];

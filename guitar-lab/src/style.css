@@ -2676,3 +2676,182 @@ footer span:first-child {
 .play-along-launch {
   margin: 12px 0;
 }
+
+/* Phone companion, pairing panel, PWA / small-screen studio */
+.mobile-nav {
+  display: none;
+}
+.companion-panel .companion-pair {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.companion-code {
+  font-size: 42px;
+  letter-spacing: 0.18em;
+  font-weight: 800;
+  margin: 0 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.companion-qr {
+  background: #fff;
+  padding: 8px;
+  border: 1px solid #d5ddd0;
+  border-radius: 8px;
+}
+.phone-companion {
+  min-height: 100vh;
+  background: #101814;
+  color: #e9efe9;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+}
+.phone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+.phone-card {
+  background: #1a2822;
+  border: 1px solid #314137;
+  border-radius: 14px;
+  padding: 16px;
+  margin: 0 0 12px;
+}
+.phone-card h1,
+.phone-card h2 {
+  margin: 0 0 8px;
+}
+.phone-card input,
+.phone-card select,
+.phone-card button {
+  min-height: 44px;
+  font-size: 16px;
+}
+.phone-card input[type="text"],
+.phone-card input:not([type]),
+.phone-card input[inputmode],
+#pair-code {
+  width: 100%;
+  letter-spacing: 0.2em;
+  font-size: 28px;
+  text-align: center;
+  margin: 8px 0 12px;
+  padding: 8px;
+}
+.phone-transport {
+  display: grid;
+  gap: 10px;
+}
+.phone-transport .primary,
+.phone-card .primary {
+  width: 100%;
+  justify-content: center;
+}
+.phone-loop,
+.phone-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.phone-sections button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 42%;
+  flex: 1;
+}
+.phone-meter {
+  height: 10px;
+  background: #0b120f;
+  border-radius: 99px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.phone-meter i {
+  display: block;
+  height: 100%;
+  background: #7cff6b;
+}
+.phone-companion .helper,
+.phone-companion .notice-strong {
+  color: #c5d4c8;
+}
+.phone-companion .error {
+  color: #ffb4a8;
+}
+.phone-foot a {
+  color: #d9edbc;
+}
+.phone-companion .primary.recording {
+  background: #9b2f22;
+}
+
+@media (max-width: 760px) {
+  .mobile-nav {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    gap: 6px;
+    padding: 8px 0;
+    background: #f7f8f5;
+    overflow-x: auto;
+  }
+  .mobile-nav a {
+    flex: 1;
+    text-align: center;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #d5ddd0;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .song-lab,
+  .tab-lab,
+  .practice-studio,
+  .companion-panel,
+  .panel {
+    padding: 16px;
+  }
+  .transport,
+  .record-row,
+  .loop,
+  .score-controls,
+  .play-along-actions,
+  .segmented,
+  .presets {
+    flex-wrap: wrap;
+  }
+  .transport button,
+  .record-row button,
+  .song-lab .primary,
+  .tab-lab .primary,
+  .drop,
+  .companion-panel .primary {
+    min-height: 44px;
+  }
+  .transport input[type="range"] {
+    width: 100%;
+  }
+  .score,
+  .tab-scroll,
+  .check-scroller,
+  .notation,
+  .engine .tab-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .companion-code {
+    font-size: 34px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

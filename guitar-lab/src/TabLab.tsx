@@ -29,6 +29,10 @@ import { practiceSections, type Grade, type Lesson } from "./arrangement";
 import { buildLessonView, lessonsFor } from "./lessonView";
 import { exportGuitarPro, gpDownloadName } from "./guitarPro";
 import LessonControls from "./LessonControls";
+import { useHostAdapter } from "./useHostAdapter";
+import { markLesson } from "./companionBus";
+import { decodePhoneTake } from "./phoneTake";
+import type { CompanionCommand, IncomingTake } from "./companion";
 import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import Progress from "./Progress";
 import { addEntry, clearProgress, loadProgress, saveProgress, songKey, type ProgressEntry } from "./progress";
@@ -503,6 +507,81 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
   }
 
   // ---------------------------------------------------------------- export
+  async function acceptPhoneTake(incoming: IncomingTake) {
+    if (!piece) throw Error("Load a tab on the TV before sending a take.");
+    const c = context();
+    await c.resume();
+    const buffer = await decodePhoneTake(c, incoming);
+    const from = loopOn ? range.start : 0;
+    const to = loopOn ? range.end : Math.min(duration, from + buffer.duration);
+    const reference = synthTrack(from, to, speed, 1, false);
+    const est = estimateOffset(reference, buffer.getChannelData(0).subarray(0, reference.length), c.sampleRate, 0.3);
+    const shift = est ? Math.round(est.seconds * c.sampleRate) : 0;
+    const aligned = buffer.getChannelData(0).subarray(Math.max(0, shift));
+    const length = Math.max(1, Math.round(((to - from) / Math.max(0.5, speed)) * c.sampleRate));
+    const final = aligned.subarray(0, Math.min(aligned.length, length));
+    const takeBuffer = c.createBuffer(1, Math.max(1, final.length), c.sampleRate);
+    takeBuffer.getChannelData(0).set(final);
+    setTake({
+      buffer: takeBuffer,
+      from,
+      to,
+      speed,
+      detail:
+        "Recorded on the paired phone and sent to this session." +
+        (est ? ` Lined up by matching attacks (${Math.round(est.seconds * 1000)} ms).` : "") +
+        (speed !== 1 ? ` Played at ${Math.round(speed * 100)}% speed.` : ""),
+    });
+    setMixUrl("");
+  }
+
+  async function companionCommand(cmd: CompanionCommand) {
+    markLesson("tab");
+    if (cmd.op === "play") {
+      if (!playing) await play();
+    } else if (cmd.op === "pause" || cmd.op === "stop" || cmd.op === "phoneRecordStop") stop();
+    else if (cmd.op === "phoneRecordStart") {
+      if (!playing) await play();
+    } else if (cmd.op === "setSpeed" && cmd.speed) setSpeed(cmd.speed);
+    else if (cmd.op === "setLoop") {
+      setLoopOn(cmd.on !== false);
+      if (cmd.fromBar) setFromBar(Math.max(1, cmd.fromBar));
+      if (cmd.toBar) setToBar(Math.max(cmd.fromBar ?? fromBar, cmd.toBar));
+    } else if (cmd.op === "selectSection") {
+      const lesson = lessons.find((l) => l.id === cmd.id);
+      if (lesson) {
+        showVersion(grade, lesson.id);
+        setLoopOn(true);
+        setFromBar(lesson.startBar);
+        setToBar(lesson.endBar);
+      } else if (cmd.fromBar && cmd.toBar) {
+        setLoopOn(true);
+        setFromBar(cmd.fromBar);
+        setToBar(cmd.toBar);
+      }
+    }
+  }
+
+  useHostAdapter("tab", {
+    getState: () => ({
+      surface: "tab",
+      title: piece?.title || source?.name || "",
+      playing,
+      recording,
+      speed,
+      loopOn,
+      fromBar,
+      toBar,
+      barCount: bars.length,
+      sections: lessons.map((l) => ({ id: l.id, label: l.name, fromBar: l.startBar, toBar: l.endBar })),
+      canPlay: !!piece?.notes.length,
+      canRecord: !!piece?.notes.length,
+      phoneHint: piece ? "Play the tab, loop bars or pick a lesson. Record on the phone to check the take here." : "Load a tab or score on the TV first.",
+    }),
+    command: companionCommand,
+    receiveTake: acceptPhoneTake,
+  });
+
   const gpUrl = useMemo(() => {
     if (!score || !piece) return "";
     try {
@@ -554,7 +633,7 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
     : [];
 
   return (
-    <section className="panel song-lab tab-lab" id="tab-lesson" aria-labelledby="tab-lab-title">
+    <section className="panel song-lab tab-lab" id="tab-lesson" aria-labelledby="tab-lab-title" onPointerDown={() => markLesson("tab")}>
       <div className="eyebrow">LEARN FROM A TAB</div>
       <h2 id="tab-lab-title">Learn from a tab or score</h2>
       <p className="panel-desc">

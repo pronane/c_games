@@ -136,6 +136,14 @@ Earlier synthetic checks (FluidSynth instruments): three guitars split into the 
 
 These modes do not change transcription defaults, the decoder, or notation-upload playback.
 
+## Phone companion and home LAN
+
+The studio layout works on a phone browser: upload or paste a song or tab, read notation, play, record a take and review the result. A web app manifest and offline shell make it installable when the page is served over HTTPS.
+
+On the TV/PC, **Phone companion** shows a short pairing code and QR. A phone on the same Wi-Fi can act as a remote (start, stop, loop, speed, sections) while the TV keeps the full-screen play-along highway. The gamepad still works. The phone can also record a take with its microphone and send it to the PC session for the usual check.
+
+The desktop shortcut stays bound to this computer. For a phone, start LAN mode as described in [PHONE_LAN.md](PHONE_LAN.md).
+
 ## Instrument profiles and tuning
 
 Choose guitar, four-string bass or piano before playing. Shared instrument profiles drive pitch limits, stem/method selection, tuning/capo-aware tab, notation and feedback policy. An optional live single-note tuner works through the selected audio input. See [instrument profiles and limitations](INSTRUMENT_PROFILES.md). Bass/piano routing is experimental, not validated instrument-specific coaching.
