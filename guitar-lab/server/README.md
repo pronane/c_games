@@ -74,6 +74,24 @@ without a stated licence: fine for your own use, check before distributing it. K
 `audio-separator` out of environments that also install Music-Source-Separation-Training: its
 requirements downgrade `librosa`, `beartype` and `rotary-embedding-torch`.
 
+### Mega 53 guitar specialist (opt-in)
+
+`FRETWORK_SEPARATOR=mega` keeps Demucs for the other instruments and replaces the guitar stem
+with the MVSep Mega 53 guitar specialist. On the first 60 s of 10 BabySlakh songs, Riley note
+F1 at ±50 ms went from 0.243 to 0.492. CPU time was about 9× Demucs, and one song lost F1, so
+this is not the default. The checkpoint downloads on first use:
+
+```bash
+pip install -r server/requirements-mega.txt
+python -m server.mega_guitar install
+```
+
+The training repository is MIT. The release page does not state a separate weights licence.
+See `benchmarks/regression/RESULTS.md`.
+
+After separation the song also has a `backing` track: the song minus the guitar. Play-along
+code can call `backingTrackUrl`, `loadBackingTrack` and `stretchBacking` in `src/backingTrack.ts`.
+
 ## Instrument profiles
 
 See [INSTRUMENT_PROFILES.md](../INSTRUMENT_PROFILES.md). Multipart jobs now accept `instrument`, `tuning`, `capo` and `notation` (standard guitar by default). Both languages read `shared/instruments.json`; jobs snapshot and validate the resolved profile, use its dedicated stem and transcription bounds, and validate edits against its range/tuning/capo. Bass and piano are experimental; no real-world accuracy claim or piano pedal grading is made. The existing `/guitar` endpoint is retained alongside a generic `/stem` alias.
