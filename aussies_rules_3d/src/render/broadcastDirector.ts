@@ -40,6 +40,9 @@ const FREE_KICK_LABELS: Record<string, string> = {
   standInfringement: '50M PENALTY',
 };
 
+/** How long the set-shot view stays after the ball leaves the boot. */
+const SET_SHOT_LINGER_S = 0.7;
+
 export class BroadcastDirector {
   lowerThird: LowerThirdGraphic | null = null;
   quarterSummary: QuarterSummaryGraphic | null = null;
@@ -224,6 +227,8 @@ export class BroadcastDirector {
 
     if (state.phase === 'freeKick' && state.freeKick?.isSetShot && this.recommendedMode !== 'celebration') {
       this.recommendedMode = 'setShot';
+      // Topped up while he lines it up, so it always runs out once the kick is away.
+      this.modeHold = Math.max(this.modeHold, SET_SHOT_LINGER_S);
     }
     return { queueReplay };
   }
