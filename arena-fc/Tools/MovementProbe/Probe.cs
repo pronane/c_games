@@ -11,6 +11,8 @@ int matches = Arg("--matches", 3), seconds = Arg("--seconds", 300);
 int pi = Array.IndexOf(args, "--pace");
 string pace = pi >= 0 && pi + 1 < args.Length ? args[pi + 1] : "fc25";
 var runs = new List<object>();
+bool why = args.Contains("--why");
+var whyCount = new Dictionary<string, double>();
 for (int m = 0; m < matches; m++)
 {
     var e = new MatchEngine(new MatchOptions
@@ -20,6 +22,7 @@ for (int m = 0; m < matches; m++)
         Pace = pace == "real" ? PaceProfile.RealFootball : PaceProfile.Fc25,
     });
     var frames = new List<object>();
+    int prevOwn = e.State.Ball.Owner; System.Numerics.Vector3 rel = default; string relKind = ""; MatchEvent? lastSeen = null;
     double t = 0, nextSample = 0;
     const float dt = 1f / 60f;
     while (t < seconds)
@@ -27,6 +30,22 @@ for (int m = 0; m < matches; m++)
         e.State.Controlled = -1;             // all 22 AI, as the gameplay benchmark runs (a human slot left idle stands still)
         e.Step(dt, PlayerCommand.None);
         t += dt;
+        if (why)
+        {
+            var ev = e.Events.Count > 0 ? e.Events[^1] : null;
+            if (ev != null && !ReferenceEquals(ev, lastSeen)) { lastSeen = ev; if (ev.Kind != EventKind.Info) relKind = ev.Kind + ": " + System.Text.RegularExpressions.Regex.Replace(ev.Text, "[A-Z][A-Z.'-]+ ?", "").Trim(); }
+            int ownNow = e.State.Ball.Owner;
+            if (prevOwn >= 0 && ownNow < 0) rel = e.State.Ball.Pos;
+            if (prevOwn < 0 && ownNow >= 0 && rel != default)
+            {
+                float dd = Mx.FlatDist(rel, e.State.Ball.Pos);
+                string band = dd > 30f ? ">30" : dd > 15f ? "15-30" : "<15";
+                string key = band + "  " + relKind;
+                whyCount[key] = whyCount.GetValueOrDefault(key) + 1;
+                rel = default;
+            }
+            prevOwn = ownNow;
+        }
         if (t + 1e-6 < nextSample) continue;
         nextSample += .04;
         var pts = e.State.Players.Select(p => new object[]
@@ -44,6 +63,11 @@ for (int m = 0; m < matches; m++)
     runs.Add(new { seed = 61000 + m, frames, passes, shots });
 }
 File.WriteAllText(outPath, JsonSerializer.Serialize(new { pace, hz = 25, runs }));
+if (why)
+{
+    double tot = whyCount.Values.Sum();
+    foreach (var kv in whyCount.OrderByDescending(k => k.Value).Take(30)) Console.WriteLine($"  {kv.Value,5} {kv.Value / tot,6:P1}  {kv.Key}");
+}
 Console.WriteLine($"wrote {outPath}: {matches} x {seconds} s, pace {pace}");
 
 int Arg(string name, int def)

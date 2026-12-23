@@ -438,7 +438,8 @@ def flights(frames, vmin=7.0, dmin=6.0, min_s=.24, gap=.35, vjump=35.0):
                 i += 1
     return {"ball_live_min": round(live / 60, 1), "flights": n,
             "flights_per_min": round(n / max(live / 60, 1e-6), 2),
-            "flight_m_median": round(float(np.median(lens)), 1) if lens else None}
+            "flight_m_median": round(float(np.median(lens)), 1) if lens else None,
+            "flight_lengths": [round(v, 1) for v in lens]}
 
 
 # ---------------------------------------------------------------- Arena via a drawn radar
