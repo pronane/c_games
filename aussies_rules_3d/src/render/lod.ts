@@ -80,10 +80,15 @@ export interface GraphicsProfile {
   shadowMapSize: 2048 | 1024 | 512;
 }
 
-/** Switch distances (metres) per quality tier — mirrors `LOD_PLAN['distances_m']` in Sprite Forge. */
+/**
+ * Switch distances (metres through a 46 degree lens, see `lodDistance`) per tier.
+ * The near ones mirror `LOD_PLAN['distances_m']` in Sprite Forge. The far ones on
+ * ultra and high reach past the broadcast camera, because lod2 tears at the kit
+ * edges and drops the eyes, and players are big enough on TV for that to show.
+ */
 export const LOD_DISTANCES: Record<LodQuality, [number, number]> = {
-  ultra: [22, 48],
-  high: [16, 36],
+  ultra: [22, 80],
+  high: [16, 60],
   performance: [11, 26],
 };
 
@@ -119,6 +124,18 @@ export function resolveGraphicsProfile(value: string | undefined): GraphicsProfi
 /** Normalise a <select> value to a quality tier (anything unexpected → high). */
 export function pickLodQuality(value: string | undefined): LodQuality {
   return value === 'ultra' || value === 'performance' ? value : 'high';
+}
+
+const REFERENCE_HALF_FOV_TAN = Math.tan((46 / 2) * (Math.PI / 180));
+
+/**
+ * Distance at which a 46 degree lens would show the player this size. A TV camera
+ * films from 90 m through a narrow lens, so metres alone say nothing about size.
+ */
+export function lodDistance(camera: THREE.Camera, position: THREE.Vector3): number {
+  const metres = camera.position.distanceTo(position);
+  if (!(camera instanceof THREE.PerspectiveCamera)) return metres;
+  return metres * Math.tan((camera.fov / 2) * (Math.PI / 180)) / REFERENCE_HALF_FOV_TAN;
 }
 
 /** Level for a camera→player distance. */
