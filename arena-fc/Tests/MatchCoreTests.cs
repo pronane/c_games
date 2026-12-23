@@ -44,7 +44,7 @@ for (int i = 0; i < 3600; i++)
         if (pos.State.Commentary.StartsWith("Foul!")) fouls++;
         prevComment = pos.State.Commentary;
     }
-    if (o >= 0)
+    if (o >= 0 && !pos.State.Players[o].IsKeeper)
     {
         var carrier = pos.State.Players[o];
         float nearest = 1e9f;
