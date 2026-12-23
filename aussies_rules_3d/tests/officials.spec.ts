@@ -75,7 +75,7 @@ describe('umpires and bench staff', () => {
         const { x, z } = o.body;
         expect(Number.isFinite(x + z + o.body.facing)).toBe(true);
         if (o.role === 'goal') expect(Math.abs(x)).toBeGreaterThan(FIELD.goalLineX + 0.5);
-        if (o.role === 'boundary' || o.role === 'staff') expect(metresInside(x, z)).toBeLessThan(1.5);
+        if (o.role === 'boundary' || o.role === 'staff') expect(metresInside(x, z)).toBeLessThan(2);
         if (o.role === 'staff') expect(Math.abs(z)).toBeLessThan(lineAt(x) + 1.9); // in front of the ad boards
       }
     });

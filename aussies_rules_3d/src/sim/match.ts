@@ -16,7 +16,7 @@ import { attackGoalX, clampInside, defendGoalX, isOutOfBounds } from '../rules/f
 import { stepLocomotion } from './locomotion';
 import { goalWindow, normalSample, kickSpread } from './shot';
 import { TeamPlan } from './teamPlan';
-import { TackleFalls } from './tackleFall';
+import { CARRIER_DOWN_S, TACKLER_DOWN_S, TackleFalls } from './tackleFall';
 import { TackleProbe } from './tackleProbe';
 import { RulesEngine } from '../rules/engine';
 import { launchHandball, launchKick, stepBall, predictDrop } from './ball';
@@ -52,12 +52,19 @@ const CPU_TACKLE_RANGE = 1.95;
 const CPU_TACKLE_COMMIT_TIME = 0.3;
 const CPU_TACKLE_COOLDOWN = 0.9;
 const HUMAN_TACKLE_RADIUS = 2.15;
+/** Seconds after getting up before a player goes into another tackle. */
+const WINDED_S = 3;
+const SPILL_CHANCE = 0.8;
 /** A kick is still climbing off the boot for this far. */
 const OFF_THE_BOOT_METRES = 6;
 /** A fist reaches further than two hands; bodies are also held ~1.7 m apart. */
 const SPOIL_RADIUS = 2.4;
 /** Chance an evenly matched opponent in the contest spoils a mark. */
-const SPOIL_CHANCE = 0.7;
+const SPOIL_CHANCE = 0.8;
+/** Added to that when the man under the ball is within range of goal. */
+const DEEP_SPOIL = 0.3;
+/** The lowest a kick can be marked, metres. */
+const CHEST_MARK_Y = 1.0;
 // Keep bodies from stacking, but stay below the tackle range (1.55 m) so the
 // contest resolves — and resolve softly so a standing player isn't bulldozed.
 const SEPARATION_RADIUS = 0.85;
@@ -584,7 +591,9 @@ export class MatchSim {
     const groundPickup = b.y < 1.25 && ballSpeed < 9;
     // Nor is a kick caught as it leaves the boot: that is a smother, not a mark.
     // A spoiled ball has to come to ground before anyone can take it cleanly.
-    const markCatch = b.y >= 1.8 && b.y < 2.65 && !b.touched &&
+    // On the chest as well as over the head, as long as it is a kick taken on the full.
+    const chest = b.lastDisposal === 'kick' && !b.bounced && b.y >= CHEST_MARK_Y;
+    const markCatch = (b.y >= 1.8 || chest) && b.y < 2.65 && !b.touched &&
       !(b.lastDisposal === 'kick' && !b.bounced && b.kickDistance < OFF_THE_BOOT_METRES);
     // A handball is meant for the hands: it is taken on the full at any pace.
     const handballReceive = b.lastDisposal === 'handball' && !b.bounced && b.y < 2.2;
@@ -615,7 +624,9 @@ export class MatchSim {
         const d = Math.min(Math.hypot(p.x - b.x, p.z - b.z), Math.hypot(p.x - winner.x, p.z - winner.z));
         if (d < reach) { reach = d; spoiler = p; }
       }
-      if (spoiler && this.rng() < SPOIL_CHANCE + 0.4 * (spoiler.stats.marking - winner.stats.marking)) {
+      // Deep in attack the defence is set and puts a fist to everything it can reach.
+      const deep = Math.abs(attackGoalX(winner.team) - winner.x) < 45 ? DEEP_SPOIL : 0;
+      if (spoiler && this.rng() < SPOIL_CHANCE + deep + 0.4 * (spoiler.stats.marking - winner.stats.marking)) {
         this.spoil(spoiler, b);
         return;
       }
@@ -693,7 +704,7 @@ export class MatchSim {
         this.cpuTackleTimer = 0;
         nearestAi.tackleCooldown = CPU_TACKLE_COOLDOWN;
         // difficulty tunes how clean the attempt is once committed
-        const missChance = this.difficulty === 'afl' ? 0.30 : this.difficulty === 'club' ? 0.42 : 0.55;
+        const missChance = this.difficulty === 'afl' ? 0.2 : this.difficulty === 'club' ? 0.42 : 0.55;
         this.tackleProbe.record('attempt', nearestAi.id, carrier.id, nearestAiDist);
         const roll = this.rng();
         if (roll < missChance) { this.tackleProbe.record('miss', nearestAi.id, carrier.id, nearestAiDist); this.diagnostics.misses++; return; } // committed but brought down nothing — the carrier slips clear
@@ -717,8 +728,9 @@ export class MatchSim {
     // This controller performs standing wraps only: being behind is legal and
     // is not evidence of a push. High/push actions need actual action geometry.
     // The rules engine retains and tests all illegal-contact decisions.
-    // Caught in the act of kicking or handballing: the ball is jolted out and play goes on.
-    const disposing = carrier.disposalWindup != null;
+    // Caught in the act of kicking or handballing: the ball is usually jolted out and play goes on.
+    // Now and then his arms are pinned with it and it is locked in.
+    const disposing = carrier.disposalWindup != null && this.rng() < SPILL_CHANCE;
     const ctx = {
       priorOpportunity: false,
       highContact: false,
@@ -734,6 +746,10 @@ export class MatchSim {
     if (b.mode === 'loose') this.spillBall(b, carrier, vx, vz);
     this.heldInId = s.phase === 'ballUp' ? carrier.id : -1;
     this.falls.start(tackler, carrier);
+    // Winded: someone else makes the next tackle. A human may go again as soon as he is up.
+    for (const [p, down] of [[tackler, TACKLER_DOWN_S], [carrier, CARRIER_DOWN_S]] as const) {
+      if (p.id !== this.controlledId || this.attract) p.tackleCooldown = down + WINDED_S;
+    }
     if (!this.attract && (carrier.id === this.controlledId || tackler.id === this.controlledId)) this.pickControlled(true);
     this.diagnostics.lastTackles.push({ tackler: tackler.id, carrier: carrier.id,
       phase: s.phase, distance: +Math.hypot(tackler.x - carrier.x, tackler.z - carrier.z).toFixed(2),

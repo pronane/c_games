@@ -221,7 +221,9 @@ export class TeamPlan {
                       ? -0.45
                       : 0.08;
             const fatigue = p.stamina * 0.12;
-            const total = pressureScore * 1.4 + roleFit + fatigue;
+            // A man just up from a tackle leaves the next contest to a team-mate.
+            const winded = p.tackleCooldown > 0.6 ? -0.6 : 0;
+            const total = pressureScore * 1.4 + roleFit + fatigue + winded;
             return { p, total, utility: { space: 0, pressure: round2(pressureScore), role: round2(roleFit), fatigue: round2(p.stamina), total: round2(total) } };
           })
           .sort((a, c) => c.total - a.total || a.p.id - c.p.id);
@@ -349,7 +351,7 @@ export class TeamPlan {
         : kickInFlight && this.lastPossessingTeam !== null && this.lastPossessingTeam !== team;
       if (defending) {
         const markRange = difficulty === 'afl' ? 68 : difficulty === 'club' ? 58 : 45;
-        const markCushion = difficulty === 'afl' ? 1.7 : difficulty === 'club' ? 2.1 : 3.0;
+        const markCushion = difficulty === 'afl' ? 2.3 : difficulty === 'club' ? 2.5 : 3.0;
         const available = activePlayers.filter(
           (p) =>
             p.team !== team &&

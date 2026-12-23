@@ -68,7 +68,7 @@ const GATHER_SETTLE_S = 0.8;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
-const SHOT_CHANCE_TAKE = 0.35;
+const SHOT_CHANCE_TAKE = 0.42;
 const SHOT_CHANCE_OPEN = 0.5;
 
 /** Full-oval, line-structured home slot for each player (team-mirrored). */
@@ -253,7 +253,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.05 : ctx.difficulty === 'club' ? 0.038 : 0.025;
+    const handballRate = ctx.difficulty === 'afl' ? 0.12 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
@@ -595,7 +595,7 @@ function bestHandballTarget(p: PlayerState, ctx: AiContext): { x: number; z: num
   for (const q of ctx.state.players) {
     if (q.team !== p.team || q.id === p.id || q.onBench || q.down) continue;
     const d = Math.hypot(q.x - p.x, q.z - p.z);
-    if (d < 2.5 || d > 24) continue;
+    if (d < 4 || d > 24) continue;
     let minOpp = 15;
     for (const o of ctx.state.players) {
       if (o.team === p.team || o.onBench || o.down) continue;
