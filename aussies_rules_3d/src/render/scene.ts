@@ -260,9 +260,9 @@ export function makeGrassTexture(): THREE.CanvasTexture {
     g.lineTo(mx(gx), my(FIELD.behindPostHalf + 2));
     g.stroke();
 
-    // goal square (9 m deep, goal-post wide)
+    // goal square (9 m deep, goal-post wide), on the field side of the goal line
     g.strokeRect(
-      mx(side > 0 ? gx : gx - FIELD.goalSquareDepth),
+      mx(side > 0 ? gx - FIELD.goalSquareDepth : gx),
       my(-FIELD.goalPostHalf),
       FIELD.goalSquareDepth * px,
       FIELD.goalPostHalf * 2 * py
