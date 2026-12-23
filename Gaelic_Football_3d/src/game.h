@@ -311,7 +311,11 @@ typedef struct GameState {
     /* --- 2025/26 rules additions --- */
     int team_two_pointers[2];
     int restart_type;       /* GameRestart while restart_pending */
-    float restart_time;
+    float restart_time;     /* seconds since the taker has had the ball and the area was clear */
+    int restart_walk_team, restart_walk_player;     /* who is on his way to take it (#1052); team -1 = nobody */
+    float restart_walk_facing;                      /* which way he will face, +1 or -1 along the pitch */
+    float restart_wait;     /* seconds since the whistle */
+    int restart_clear;      /* 1 once everyone else is far enough away */
     int kick_clean;         /* ball kicked and untouched since: eligible for 2 pts */
     float kick_origin_x, kick_origin_z;
     int kick_no_two;        /* 45s are worth one point */
@@ -499,6 +503,8 @@ typedef struct GameSpacingTelemetry {
 
 void game_set_wind(GameState *game, float wind_x, float wind_z);
 void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out);
+/* Side taking the pending restart, also while its taker is still on his way to the ball; -1 if none. */
+int game_restart_team(const GameState *game);
 /* Running speed that still lets a player stop on a spot `distance` metres away. */
 float game_arrive_speed(const GameState *game, float speed, float distance);
 uint32_t game_state_hash(const GameState *game);

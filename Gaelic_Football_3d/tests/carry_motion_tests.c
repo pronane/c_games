@@ -215,6 +215,52 @@ static void runners_have_inertia(void)
     check(sudden * 500 < steps, "players change speed and direction gradually");
 }
 
+/* #1052: takers run to the ball, others jog clear, and every restart is taken in bounded time with the
+ * opposition the full distance away. */
+static void nobody_teleports_at_restarts(void)
+{
+    int seed, t, k, jumps = 0, taken[8] = { 0 }, close_in = 0;
+    float longest = 0.0f, waited = 0.0f, total = 0.0f;
+    for (seed = 0; seed < 12; seed++) {
+        static GameState g, was;
+        game_set_teams(&g, 0, 1, 9);
+        g.rng = 1000u + (unsigned)seed;
+        g.tactical_ai = g.ai_support = g.enforce_three_v_three = g.keeper_sweeper = 1;
+        game_start_half(&g, 1);
+        waited = 0.0f;
+        for (t = 0; t < 7200; t++) {
+            was = g;
+            game_update_two(&g, NULL, NULL, DT);
+            if (g.restart_pending) {
+                waited += DT;
+                for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+                    const GamePlayer *a = &was.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+                    const GamePlayer *b = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+                    if (!a->off && !b->off && hypotf(b->x - a->x, b->z - a->z) > 1.0f) jumps++;
+                }
+                continue;
+            }
+            if (!was.restart_pending) continue;
+            taken[was.restart_type]++;
+            total += waited;
+            if (waited > longest) longest = waited;
+            waited = 0.0f;
+            for (k = 0; k < GAME_TEAM_SIZE; k++) {
+                const GamePlayer *b = &was.players[1 - was.ball_team][k];
+                if (was.restart_type != GAME_RESTART_PENALTY && !b->off &&
+                    hypotf(b->x - was.ball.x, b->z - was.ball.z) < GAME_KICKOUT_ARC_RADIUS - 0.5f) close_in++;
+            }
+        }
+    }
+    k = taken[GAME_RESTART_KICKOUT] + taken[GAME_RESTART_FREE] + taken[GAME_RESTART_SIDELINE];
+    printf("restarts: %d taken, mean %.1f s, longest %.1f s; %d jumps over 1 m; %d opponents too close\n",
+           k, total / (float)(k > 0 ? k : 1), longest, jumps, close_in);
+    check(k > 60, "the matches have restarts in them");
+    check(jumps == 0, "nobody jumps to a restart");
+    check(longest < 8.0f, "a restart is taken in bounded time");
+    check(close_in == 0, "opponents are the full distance away when it is taken");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -225,6 +271,7 @@ int main(void)
     catches_on_the_run();
     cpu_only_home_player_can_pick_up();
     runners_have_inertia();
+    nobody_teleports_at_restarts();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }
     printf("carry_motion_tests: all ok\n");
     return 0;

@@ -73,6 +73,7 @@ int game_set_contest_params_from_text(GameState *game, const char *text)
 #define AI_JOG_SPEED 5.8f
 #define RUN_ACCEL 7.0f          /* m/s^2: standing to a sprint in a little over a second */
 #define RUN_BRAKE 10.0f         /* m/s^2: braking, and bending a run */
+#define RESTART_RUN_SPEED 7.5f  /* m/s: getting to a free without hanging about */
 #define RUN_ARRIVE_BRAKE 5.0f   /* m/s^2: easing into a position */
 #define CPU_CARRY_SPEED 7.6f
 #define HANDPASS_SPEED 9.0f     /* m/s off the fist, plus a little with distance */
@@ -285,6 +286,9 @@ static void reset_ball(GameState *game, int team, int player)
     game->last_release_player = -1;
     game->restart_type = GAME_RESTART_NONE;
     game->restart_time = 0.0f;
+    game->restart_walk_team = game->restart_walk_player = -1;
+    game->restart_wait = 0.0f;
+    game->restart_clear = 1;
     game->prev_ball_team = team;
     game->prev_ball_player = player;
     game->penalty_active = 0;
@@ -1115,6 +1119,9 @@ static float lift_for(float distance, float speed, float from_h, float cross_hei
 /* ------------------------------------------------------------------------
  * Restarts: kick-outs, frees, sidelines, 45s, penalties, throw-in
  * ---------------------------------------------------------------------- */
+static float player_speed_now(const GamePlayer *player);
+static int nearest_player_of(const GameState *game, int team, float x, float z, int skip_keeper);
+
 static void clear_radius(GameState *game, int kicker_team, int kicker,
                          float cx, float cz, float radius)
 {
@@ -1179,29 +1186,188 @@ static void enforce_penalty_positions(GameState *game)
     }
 }
 
+/* #1052: nobody appears at a restart. In a watched or CPU-run match the ball is dead on its spot while
+ * the taker runs to it and everyone else moves out of the way at a jog. If something keeps them, the
+ * old instant placement ends the wait, so a restart always happens and the distances always hold. */
+#define RESTART_WAIT_MAX 6.0f
+#define RESTART_WALK_MIN 0.5f       /* closer than this he is already there */
+
+static int staged_restart(const GameState *game)
+{
+    return game->tactical_ai && !game->shootout_active && game->restart_type != GAME_RESTART_THROW_IN;
+}
+
+static int restart_walking(const GameState *game)
+{
+    return game->restart_pending && game->restart_walk_team >= 0;
+}
+
+int game_restart_team(const GameState *game)
+{
+    if (!game->restart_pending) return -1;
+    return restart_walking(game) ? game->restart_walk_team : game->ball_team;
+}
+
+/* Keep a player out of the ring round the ball without a hard shove: inside it he jogs straight out,
+ * near it he runs round instead of through. Returns how far inside he still is. */
+static float keep_out_of_ring(GameState *game, int team, GamePlayer *m, float x, float z, float radius, float jog)
+{
+    float rx = m->last_x - x, rz = m->last_z - z, vx = m->x - m->last_x, vz = m->z - m->last_z;
+    float d = sqrtf(rx * rx + rz * rz), out, round, side, in_most, nx, nz, cx, cz;
+    if (d >= radius + 4.0f || game->tick_seconds <= 0.0f) return 0.0f;
+    if (d < 0.05f) { rx = goal_x_of(team) > x ? -1.0f : 1.0f; rz = 0.0f; d = 1.0f; }
+    else { rx /= d; rz /= d; }
+    out = vx * rx + vz * rz;
+    round = -vx * rz + vz * rx;
+    side = round > 1e-4f ? 1.0f : round < -1e-4f ? -1.0f : gaa_lateral_offset(team, 1.0f) * rx >= 0.0f ? 1.0f : -1.0f;
+    if (d < radius + 0.2f) { if (out < jog) out = jog; }
+    else {
+        in_most = sqrtf(2.0f * 5.0f * (d - radius - 0.2f)) * game->tick_seconds;
+        if (out < -in_most) {       /* spend the rest of the stride going round */
+            float speed = sqrtf(out * out + round * round);
+            out = -in_most;
+            round = side * sqrtf(fmaxf(speed * speed - out * out, 0.0f));
+        }
+    }
+    nx = m->last_x + rx * out - rz * round;
+    nz = m->last_z + rz * out + rx * round;
+    cx = clampf(nx, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+    cz = clampf(nz, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+    if (d < radius && (cx != nx || cz != nz)) {     /* his back to the line: along it, away from the ball */
+        float away = cz != nz ? rx : rz;
+        float step = (fabsf(away) > 0.02f ? (away > 0.0f ? 1.0f : -1.0f) : gaa_lateral_offset(team, 1.0f)) * jog;
+        cx = cz != nz ? clampf(m->last_x + step, 1.0f, GAME_PITCH_LENGTH - 1.0f) : cx;
+        cz = cz != nz ? cz : clampf(m->last_z + step, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+    }
+    m->x = cx;
+    m->z = cz;
+    tactical_observe_physics(&m->tactical_observation, TACTICAL_PHYSICS_RESTART_PLACEMENT);
+    return fmaxf(radius - sqrtf(distance_squared(m->x, m->z, x, z)), 0.0f);
+}
+
+/* Everyone the rules move for this restart, `most` metres this tick. Returns the longest way still to go. */
+static float make_room(GameState *game, int team, int kicker, float x, float z, float most)
+{
+    int holder_team = game->ball_team, holder = game->ball_player, t, p;
+    float left = 0.0f;
+    game->ball_team = team;
+    game->ball_player = kicker;
+    if (game->restart_type == GAME_RESTART_PENALTY) {
+        enforce_penalty_positions(game);
+        for (t = 0; t < 2; t++)
+            for (p = 0; p < GAME_TEAM_SIZE; p++) {
+                GamePlayer *m = &game->players[t][p];
+                float dx = m->x - m->last_x, dz = m->z - m->last_z, d = sqrtf(dx * dx + dz * dz);
+                if (m->off || (t == team && p == kicker) || d <= most) continue;
+                m->x = m->last_x + dx / d * most;
+                m->z = m->last_z + dz / d * most;
+                left = fmaxf(left, d - most);
+            }
+    } else {
+        for (t = 0; t < 2; t++)
+            for (p = 0; p < GAME_TEAM_SIZE; p++) {
+                GamePlayer *m = &game->players[t][p];
+                if (m->off || (t == team && p == kicker)) continue;
+                left = fmaxf(left, keep_out_of_ring(game, t, m, x, z, GAME_KICKOUT_ARC_RADIUS, most));
+            }
+    }
+    game->ball_team = holder_team;
+    game->ball_player = holder;
+    return left;
+}
+
+static void hand_over_restart(GameState *game, int team, int kicker, float x, float z)
+{
+    GamePlayer *member = &game->players[team][kicker];
+    member->x = x;
+    member->z = z;
+    member->facing_x = game->restart_walk_facing;
+    member->facing_z = 0.0f;
+    member->movement = 0.0f;
+    game->restart_walk_team = game->restart_walk_player = -1;
+    game->ball_team = team;
+    game->ball_player = kicker;
+    game->prev_ball_team = team;
+    game->prev_ball_player = kicker;
+    game->ball.height = game->restart_type == GAME_RESTART_PENALTY ? GAME_BALL_REST : 1.05f;
+    if (team == 0 && game->human_team[0]) game_select_player(game, kicker);
+    else if (team == 1 && game->human_team[1]) game->team_selected[1] = kicker;
+    sync_selected_player(game);
+}
+
+/* One tick of getting ready for a restart. */
+static void prepare_restart(GameState *game, float delta_time)
+{
+    int team = game->ball_team, kicker = game->ball_player, late;
+    if (!staged_restart(game)) return;
+    game->restart_wait += delta_time;
+    late = game->restart_wait >= RESTART_WAIT_MAX;
+    if (restart_walking(game)) {
+        GamePlayer *m;
+        float dx, dz, d, step;
+        team = game->restart_walk_team;
+        kicker = game->restart_walk_player;
+        m = &game->players[team][kicker];
+        if (m->off) {       /* carded on the way: the next man takes it */
+            game->restart_walk_player = kicker = nearest_player_of(game, team, game->ball.x, game->ball.z, 1);
+            m = &game->players[team][kicker];
+        }
+        dx = game->ball.x - m->x;
+        dz = game->ball.z - m->z;
+        d = sqrtf(dx * dx + dz * dz);
+        step = fminf(player_speed_now(m) + RUN_ACCEL * delta_time, game_arrive_speed(game, RESTART_RUN_SPEED, d)) * delta_time;
+        if (d <= 0.25f || step >= d || late) hand_over_restart(game, team, kicker, game->ball.x, game->ball.z);
+        else {
+            m->facing_x = dx / d;
+            m->facing_z = dz / d;
+            m->x += m->facing_x * step;
+            m->z += m->facing_z * step;
+            m->movement = clampf(step / (AI_SPEED * delta_time), 0.0f, 1.0f);
+        }
+        tactical_observe_physics(&m->tactical_observation, TACTICAL_PHYSICS_RESTART_PLACEMENT);
+    }
+    if (team < 0 || kicker < 0) return;
+    game->restart_clear = make_room(game, team, kicker, game->ball.x, game->ball.z, AI_JOG_SPEED * delta_time) < 0.2f;
+    if (late && !game->restart_clear) {
+        if (game->restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
+        clear_radius(game, team, kicker, game->ball.x, game->ball.z, GAME_KICKOUT_ARC_RADIUS);
+        game->restart_clear = 1;
+    }
+}
+
 static void place_restart(GameState *game, int team, int kicker, float x,
                           float z, int restart_type)
 {
     GamePlayer *member = &game->players[team][kicker];
     int t, p;
+    int walk = game->tactical_ai && !game->shootout_active && restart_type != GAME_RESTART_THROW_IN;
+    game->restart_wait = 0.0f;
+    game->restart_clear = !walk;
+    game->restart_walk_team = game->restart_walk_player = -1;
+    game->restart_walk_facing = team == 0 ? 1.0f : -1.0f;
     for (t = 0; t < 2; t++)
         for (p = 0; p < GAME_TEAM_SIZE; p++) {
             if (game->players[t][p].off) continue;
             game->players[t][p].action = GAME_ACT_NONE;
             game->players[t][p].jump_time = 0.0f;
         }
-    member->x = x;
-    member->z = z;
-    member->facing_x = team == 0 ? 1.0f : -1.0f;
-    member->facing_z = 0.0f;
-    member->movement = 0.0f;
-    tactical_observe_physics(&member->tactical_observation,
-                             TACTICAL_PHYSICS_RESTART_PLACEMENT);
-    game->ball_team = team;
-    game->ball_player = kicker;
+    if (walk && distance_squared(member->x, member->z, x, z) > RESTART_WALK_MIN * RESTART_WALK_MIN) {
+        game->restart_walk_team = team;
+        game->restart_walk_player = kicker;
+    } else {
+        member->x = x;
+        member->z = z;
+        member->facing_x = team == 0 ? 1.0f : -1.0f;
+        member->facing_z = 0.0f;
+        member->movement = 0.0f;
+        tactical_observe_physics(&member->tactical_observation,
+                                 TACTICAL_PHYSICS_RESTART_PLACEMENT);
+    }
+    game->ball_team = game->restart_walk_team >= 0 ? -1 : team;
+    game->ball_player = game->restart_walk_team >= 0 ? -1 : kicker;
     game->ball.x = x;
     game->ball.z = z;
-    game->ball.height = restart_type == GAME_RESTART_PENALTY ? GAME_BALL_REST : 1.05f;
+    game->ball.height = restart_type == GAME_RESTART_PENALTY || game->restart_walk_team >= 0 ? GAME_BALL_REST : 1.05f;
     game->ball.velocity_x = game->ball.velocity_z = game->ball.velocity_y = 0.0f;
     game->ball.curve = 0.0f;
     game->ball.in_flight = 0;
@@ -1227,8 +1393,10 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     game->last_was_bounce = 0;
     game->prev_ball_team = team;
     game->prev_ball_player = kicker;
-    if (restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
-    clear_radius(game, team, kicker, x, z, GAME_KICKOUT_ARC_RADIUS);
+    if (!walk) {
+        if (restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
+        clear_radius(game, team, kicker, x, z, GAME_KICKOUT_ARC_RADIUS);
+    }
     if (team == 0 && game->human_team[0]) game_select_player(game, kicker);
     else if (team == 1 && game->human_team[1]) game->team_selected[1] = kicker;
     sync_selected_player(game);
@@ -2203,6 +2371,8 @@ static void apply_running_inertia(GameState *game, float delta_time)
             if (m->off || player_busy(m) || human_controls(game, team, player)) continue;
             if (game->ball_team == team && game->ball_player == player) continue;
             if (game->pickup_team == team && game->pickup_player == player) continue;
+            if (restart_walking(game) && game->restart_walk_team == team && game->restart_walk_player == player) continue;
+            if (game->restart_pending && game->restart_type == GAME_RESTART_PENALTY && player == 0) continue;     /* on his line */
             want_x = (m->x - m->last_x) / delta_time;
             want_z = (m->z - m->last_z) / delta_time;
             want = sqrtf(want_x * want_x + want_z * want_z);
@@ -2440,7 +2610,7 @@ static void kickout_record_role(GameState *game, GamePlayer *m,
  * the other side holds a press line.  This planner runs before formation and
  * marks its players handled.  Overlapping waypoints are planned as one explicit
  * composite role, not recorded as independent decisions and then filtered. */
-static void shape_kickout(GameState *game, float delta_time, const int *chasers)
+static void shape_kickout_for(GameState *game, float delta_time, const int *chasers)
 {
     int kicking, i, plan;
     unsigned char receiver_role[GAME_TEAM_SIZE] = { 0 };
@@ -2586,6 +2756,18 @@ static void shape_kickout(GameState *game, float delta_time, const int *chasers)
         set_ai_intent(game, m, GAME_AI_KICKOUT_RECEIVER, "open short kickout pocket");
         ai_handled[kicking][i] = 1;
     }
+}
+
+/* Both sides take up their places while the keeper is still walking up with the ball (#1052). */
+static void shape_kickout(GameState *game, float delta_time, const int *chasers)
+{
+    int walking = restart_walking(game);
+    if (walking) {
+        game->ball_team = game->restart_walk_team;
+        game->ball_player = game->restart_walk_player;
+    }
+    shape_kickout_for(game, delta_time, chasers);
+    if (walking) game->ball_team = game->ball_player = -1;
 }
 
 static void update_support_and_marking(GameState *game, float delta_time, const int *chasers)
@@ -3811,6 +3993,8 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
     int was_in_flight = game->ball.in_flight;
     float flight_dt = release_flight_dt >= 0.0f ? release_flight_dt : delta_time;
 
+    if (restart_walking(game)) return;      /* dead on its spot until he gets there */
+
     if (game->pickup_team >= 0 && game->pickup_player >= 0) {
         GamePlayer *picker =
             &game->players[game->pickup_team][game->pickup_player];
@@ -4908,7 +5092,8 @@ void game_update_two(GameState *game, const GameInput *home_in,
     update_discipline(game, delta_time);
     if (game->auto_subs_enabled && game->half >= 2 && !game->shootout_active)
         game_auto_substitute_tired(game, 1, 0.45f);
-    if (game->restart_pending && game->card_time <= 0.0f) game->restart_time += delta_time;
+    if (game->restart_pending && game->card_time <= 0.0f && !restart_walking(game) && game->restart_clear)
+        game->restart_time += delta_time;
     if (game->restart_pending && game->card_time > 0.0f) {
         home.kick = home.kick_high = home.kick_low = home.kick_long = 0;
         home.solo = home.handpass = 0;
@@ -4977,10 +5162,11 @@ void game_update_two(GameState *game, const GameInput *home_in,
                     keeper->x = gx + dir * next;
                 }
             }
-            enforce_penalty_positions(game);
+            if (!staged_restart(game)) enforce_penalty_positions(game);
         }
-        clear_radius(game, game->ball_team, game->ball_player, game->ball.x,
-                     game->ball.z, GAME_KICKOUT_ARC_RADIUS);
+        if (!staged_restart(game))
+            clear_radius(game, game->ball_team, game->ball_player, game->ball.x,
+                         game->ball.z, GAME_KICKOUT_ARC_RADIUS);
     }
 
     if (game->restart_pending && game->ball_team >= 0 &&
@@ -5015,6 +5201,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     }
 
     update_cpu_players(game, delta_time);
+    if (game->restart_pending) prepare_restart(game, delta_time);
 
     {
         GaaPossessionTick poss;
