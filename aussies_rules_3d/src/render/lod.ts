@@ -106,7 +106,7 @@ export const GRAPHICS_PROFILES: Record<LodQuality, GraphicsProfile> = {
     lodDistances: LOD_DISTANCES.high,
     pixelRatioCap: 1.75,
     shadows: true,
-    shadowMapSize: 1024,
+    shadowMapSize: 2048,
   },
   performance: {
     tier: 'performance',

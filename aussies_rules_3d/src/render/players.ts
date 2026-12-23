@@ -369,7 +369,7 @@ export function createPlayerViews(
 
     // blob contact shadow — cheap, grounds the player at broadcast distance
     const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(1.32, 20),
+      new THREE.CircleGeometry(0.62, 20),
       new THREE.MeshBasicMaterial({
         map: getShadowTexture(),
         transparent: true,
