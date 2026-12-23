@@ -2700,6 +2700,18 @@ static void runGait(AnimState *s, int clip)
     Vector3 shift, chest, pelvis;
     float w = gaitShare(s, clip), leg, ankle, trunk, lean, soloU = 0.0f;
     s->gaitWeight = w;
+    if (idx >= 2 * GAME_TEAM_SIZE && (clip == C_CATCH || (s->prevClip == C_CATCH && s->blend < 1.0f)) && boneSpine1 >= 0 && clipIdx[C_IDLE] >= 0) {
+        /* Officials borrow their raised arms from a leaping catch: keep the feet on the grass. */
+        const Transform *stand = clipPose(C_IDLE, 0.0f);
+        float in = clip != C_CATCH ? 1.0f - am_smoothstep(s->blend) : s->prevClip == C_CATCH ? 1.0f : am_smoothstep(s->blend);
+        Vector3 up = Vector3Scale(Vector3Subtract(stand[boneSpine1].translation, s->pose[boneSpine1].translation), in);
+        for (b = 0; b < nb; b++) {
+            if (boneUnder(b, boneSpine1)) { s->pose[b].translation = Vector3Add(s->pose[b].translation, up); continue; }
+            s->pose[b].translation = Vector3Lerp(s->pose[b].translation, stand[b].translation, in);
+            s->pose[b].rotation = QuaternionSlerp(s->pose[b].rotation, stand[b].rotation, in);
+        }
+        if (clip == C_CATCH) { s->gaitWeight = 0.0f; return; }
+    }
     if (w <= 0.001f || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 ||
         boneFootL < 0 || boneFootR < 0 || boneSpine < 0 || clipIdx[C_IDLE] < 0) { s->gaitWeight = 0.0f; return; }
     flat = clipPose(C_IDLE, 0.0f);
