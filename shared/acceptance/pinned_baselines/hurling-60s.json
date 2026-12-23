@@ -1,0 +1,15 @@
+{
+  "sport": "hurling-3d",
+  "scenarioId": "ai-vs-ai-live-match",
+  "seed": 424242,
+  "cameraPathId": "fixed-broadcast-side",
+  "simTraceSha256": "6e8d40c6d2bb618b2a11581126bd3596c012fc4a0be448027ba41519592137e3",
+  "eventTraceSha256": "3a9c432646b03e30538966213c1d1eab74f52e940723ec4115f264076101bdbb",
+  "durationSeconds": 60,
+  "provenance": {
+    "repoSha": "2e3c9dd14cdbbc22c9ff6560f16f5736c0115d4f",
+    "method": "local rlsw recorder at the pinned seed on the broadcast camera path (5 fps capture; trace hashes are fps/camera/resolution independent)",
+    "recordedUtc": "2026-12-22",
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes."
+  }
+}

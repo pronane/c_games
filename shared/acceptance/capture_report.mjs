@@ -473,8 +473,11 @@ if (registry) {
     });
   } else {
     const dur = m.durationSeconds ?? (Number.isInteger(m.simTicks) ? m.simTicks / 60 : undefined);
+    /* fps is a measured float on some recorders (Aussie actualEncodedFps comes from
+     * ffmpeg's banner), so match the recorder's own contract tolerance (0.05 fps,
+     * record_match.mjs) instead of exact equality. */
     const variant = (registryEntry.variants ?? []).find((v) =>
-      Math.abs((v.durationSeconds ?? -1) - (dur ?? -2)) <= 0.75 && (v.fps ?? fps) === fps);
+      Math.abs((v.durationSeconds ?? -1) - (dur ?? -2)) <= 0.75 && Math.abs((v.fps ?? fps) - fps) <= 0.05);
     if (!variant) {
       checks.push({
         id: 'pinned-scenario', verdict: 'fail', required: true,
