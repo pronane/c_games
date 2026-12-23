@@ -23,8 +23,8 @@ HZ = 25.0
 # Radar layouts, from the owner's clips (1280 px wide): pitch box size in px and centre-circle radius in px.
 # eFootball 27: a dark rectangle with the full pitch markings. FC 25: corner brackets.
 LAYOUTS = {
-    "efootball": dict(half_w=91.75, half_h=55.75, circle_r=15.0),
-    "fc25": dict(half_w=101.25, half_h=53.75, circle_r=18.25),
+    "efootball": dict(half_w=91.75, half_h=55.75, circle_r=15.0, ball_sat=140),
+    "fc25": dict(half_w=101.25, half_h=53.75, circle_r=18.25, ball_sat=110),
 }
 DARK_THR, LITE_THR, RING_THR = 15.0, 35.0, 8.0
 WHITE_S, WHITE_V = 70, 165
@@ -73,7 +73,7 @@ def find_radar(med, layout):
 
 
 # ---------------------------------------------------------------- dots
-def detect(c, bg, bgG, sx, sy, X0, Y0, x0, y0):
+def detect(c, bg, bgG, sx, sy, X0, Y0, x0, y0, ball_sat=140):
     """Dots in one radar crop -> [(x_m, y_m, team, is_ball)]. Team 1 = dark-centred dots, team 0 = white
     discs (eFootball) or white triangles (FC 25)."""
     cv2 = _cv()
@@ -110,6 +110,44 @@ def detect(c, bg, bgG, sx, sy, X0, Y0, x0, y0):
             mx, my = (cx + X0 - x0) * sx, (cy + Y0 - y0) * sy
             if -1 <= mx <= 106 and -1 <= my <= 69:
                 pts.append((mx, my, team, ball))
+    # the human-controlled player: a cyan dot (eFootball) - on the team that is one dot short in this frame
+    cyan = ((hsv[..., 0] >= 80) & (hsv[..., 0] <= 105) & (hsv[..., 1] >= 90) & (hsv[..., 2] >= 140)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(cyan)
+    if n > 1:
+        i = 1 + int(np.argmax(st[1:, 4]))
+        if st[i, 4] >= 4:
+            cx_, cy_ = cen[i]
+            mx, my = (cx_ + X0 - x0) * sx, (cy_ + Y0 - y0) * sy
+            pts = [q for q in pts if np.hypot(q[0] - mx, q[1] - my) > 1.8]    # its own rim read as a white disc
+            short = 0 if sum(1 for q in pts if q[2] == 0) <= sum(1 for q in pts if q[2] == 1) else 1
+            if -1 <= mx <= 106 and -1 <= my <= 69:
+                pts.append((mx, my, short, False))
+    # the ball: a yellow ring (eFootball) or an orange-yellow cross (FC 25) - judged by its own pixels, not a patch median
+    # white discs read yellow-green on the grass (saturation ~60-100); the ball marker is far more saturated
+    yellow = ((hsv[..., 0] >= 14) & (hsv[..., 0] <= 36) & (hsv[..., 1] >= 60) & (hsv[..., 2] >= 130)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(yellow)
+    best = None
+    for k in range(1, n):
+        if st[k, 4] < 3:
+            continue
+        sat = float(np.percentile(hsv[..., 1][lab == k], 90))
+        if sat >= ball_sat and (best is None or sat > best[0]):
+            best = (sat, k)
+    if best is not None:
+        i = best[1]
+        if True:
+            bx, by = cen[i]
+            # eFootball rings the player in possession in yellow: the colour inside the ring is his team (dark centre =
+            # team 1, white = team 0).  FC 25 draws the ball as a cross beside the carrier: no team from the marker.
+            ix, iy = int(round(bx)), int(round(by))
+            inner = -1
+            if yellow[max(0, iy - 1):iy + 2, max(0, ix - 1):ix + 2].sum() == 0:      # hollow: a ring round a dot
+                gi = float(np.median(g[max(0, iy - 1):iy + 2, max(0, ix - 1):ix + 2]))
+                bgi = float(bgG[min(iy, bgG.shape[0] - 1), min(ix, bgG.shape[1] - 1)])
+                inner = 1 if gi < bgi - 15 else 0 if gi > bgi + 40 else -1
+            mx, my = (bx + X0 - x0) * sx, (by + Y0 - y0) * sy
+            if -1 <= mx <= 106 and -1 <= my <= 69:
+                pts.append((mx, my, inner, True))
     return pts
 
 
@@ -144,7 +182,7 @@ def extract(path, layout_name, log=print):
             continue
         same = prev is not None and np.abs(c.astype(np.int16) - prev).mean() < .6
         prev = c.astype(np.int16)
-        frames.append((t, detect(c, bg, bgG, sx, sy, X0, Y0, x0, y0), same, vis))
+        frames.append((t, detect(c, bg, bgG, sx, sy, X0, Y0, x0, y0, L["ball_sat"]), same, vis))
     # how much of the radar's line work is on screen splits into two groups (radar shown / not); the cut-off
     # between them differs per clip (scene behind a see-through radar, compression), so take it from the clip
     vs = np.array([f[3] for f in frames])
@@ -279,6 +317,130 @@ def measure(frames):
     return metrics(ks) if ks else {}
 
 
+# ---------------------------------------------------------------- possession and passing (#746, #738)
+def possession(frames, reach=5.0, margin=1.0, hold=.4, gap=1.0):
+    """EXPERIMENTAL - not yet trusted: on Arena's drawn radar it reads possession spells far shorter than the engine's
+    (the games draw the ball beside the carrier's dot, the drawn radar on it).  Who has the ball, from the radar (#746, #738).  A team controls it in a frame when one of its players is within
+    `reach` m of the ball (radar dots are ~3.4 m across, so a ball touching a dot is 3-5 m from its centre) and the
+    nearest opponent is at least `margin` m further away.  Frames are joined into control runs - the same team, the
+    controlling dot moving < 1.5 m between frames - and runs shorter than `hold` s are dropped as flicker.  A pass is a
+    run handing on to a team-mate's run more than 6 m away; a possession change is a run of the other team.  A radar
+    gap over `gap` s (replay, cut-scene) starts afresh.  -> changes and passes per live minute, spell lengths and the
+    share of spells lost within 3 s (the #746 ping-pong)."""
+    live_s, last_t = 0.0, None
+    runs = []                                      # [team, t0, t1, x0, y0, x1, y1]
+    for t, p, d in frames:
+        if p is None or d:
+            continue
+        broke = last_t is None or t - last_t > gap or t < last_t
+        if not broke:
+            live_s += t - last_t
+        last_t = t
+        balls = [q for q in p if q[3]]
+        if broke:
+            runs.append(None)
+        if not balls:
+            continue
+        bx, by = balls[0][0], balls[0][1]
+        near = sorted((np.hypot(x - bx, y - by), team, x, y) for x, y, team, b in p if not b and team >= 0)
+        if not near or near[0][0] > reach:
+            continue
+        rival = next((q[0] for q in near if q[1] != near[0][1]), 99.0)
+        if rival - near[0][0] < margin:
+            continue
+        _, team, x, y = near[0]
+        r = runs[-1] if runs else None
+        if r is not None and r[0] == team and t - r[2] <= .3 and np.hypot(x - r[5], y - r[6]) < 1.5:
+            r[2], r[5], r[6] = t, x, y
+        else:
+            runs.append([team, t, t, x, y, x, y])
+    # drop flicker, then read the sequence segment by segment (None = radar gap)
+    spells, changes, passes, pass_len = [], 0, 0, []
+    cur_team, spell_start, prev = None, None, None
+    for r in runs + [None]:
+        if r is None:
+            cur_team, spell_start, prev = None, None, None
+            continue
+        if r[2] - r[1] < hold:
+            continue
+        if cur_team is None:
+            cur_team, spell_start = r[0], r[1]
+        elif r[0] != cur_team:
+            spells.append(r[1] - spell_start); changes += 1
+            cur_team, spell_start = r[0], r[1]
+        elif prev is not None and np.hypot(r[3] - prev[5], r[4] - prev[6]) > 6 and r[1] - prev[2] < 4:
+            passes += 1; pass_len.append(float(np.hypot(r[3] - prev[5], r[4] - prev[6])))
+        prev = r
+    mins = max(live_s / 60, 1e-6)
+    sp = np.array(spells)
+    held = sum(r[2] - r[1] for r in runs if r is not None and r[2] - r[1] >= hold)
+    return {"live_min": round(live_s / 60, 1), "possession_changes_per_min": round(changes / mins, 2),
+            "spells": len(spells), "spell_s_median": round(float(np.median(sp)), 2) if spells else None,
+            "spells_under_3s": round(float(np.mean(sp < 3)), 3) if spells else None,
+            "passes_per_min": round(passes / mins, 2), "pass_len_m_median": round(float(np.median(pass_len)), 1) if pass_len else None,
+            "controlled_share": round(held / max(live_s, 1e-6), 3)}
+
+
+def flights(frames, vmin=7.0, dmin=6.0, min_s=.24, gap=.35, vjump=35.0):
+    """Ball flights from the radar: passes, crosses, shots and clearances - the ball moving faster than `vmin` m/s for
+    at least `min_s` s and covering more than `dmin` m.  Needs no reading of who has the ball.  The marker's own
+    jitter is removed first: a sample implying more than `vjump` m/s from the last good one is a jump to another blob,
+    and the path is median-filtered.  Checked on Arena's engine through the drawn radar: 5.2 flights a minute read
+    against 5.15 true, median 13.3 m against 13.1.  -> flights per live minute and their median length."""
+    from scipy.signal import savgol_filter, medfilt
+    segs, cur, last = [], [], None
+    for t, p, d in frames:
+        if p is None:
+            if cur:
+                segs.append(cur)
+            cur, last = [], None
+            continue
+        if d:
+            continue
+        b = [q for q in p if q[3]]
+        if not b:
+            continue
+        x, y = b[0][0], b[0][1]
+        if last is not None and (t - last[0] > gap or t < last[0]):
+            if cur:
+                segs.append(cur)
+            cur, last = [], None
+        if last is not None and np.hypot(x - last[1], y - last[2]) / (t - last[0]) > vjump:
+            continue
+        cur.append((t, x, y))
+        last = (t, x, y)
+    if cur:
+        segs.append(cur)
+    n, live, lens = 0, 0.0, []
+    for sg in segs:
+        a = np.array(sg)
+        if len(a) < 12:
+            continue
+        live += a[-1, 0] - a[0, 0]
+        tg = np.arange(a[0, 0], a[-1, 0], 1 / HZ)
+        if len(tg) < 12:
+            continue
+        x = medfilt(np.interp(tg, a[:, 0], a[:, 1]), 5)
+        y = medfilt(np.interp(tg, a[:, 0], a[:, 2]), 5)
+        sp = np.hypot(savgol_filter(x, 9, 2, deriv=1, delta=1 / HZ), savgol_filter(y, 9, 2, deriv=1, delta=1 / HZ))
+        fast, i = sp > vmin, 0
+        while i < len(fast):
+            if fast[i]:
+                j = i
+                while j < len(fast) and fast[j]:
+                    j += 1
+                dist = float(np.hypot(x[j - 1] - x[i], y[j - 1] - y[i]))
+                if dist > dmin and (j - i) / HZ >= min_s:
+                    n += 1
+                    lens.append(dist)
+                i = j
+            else:
+                i += 1
+    return {"ball_live_min": round(live / 60, 1), "flights": n,
+            "flights_per_min": round(n / max(live / 60, 1e-6), 2),
+            "flight_m_median": round(float(np.median(lens)), 1) if lens else None}
+
+
 # ---------------------------------------------------------------- Arena via a drawn radar
 def draw_radar(frames, W=184, H=112, quality=60):
     """Engine positions drawn as an eFootball-style radar (same px scale, dot styles, blur, JPEG loss)."""
@@ -297,6 +459,9 @@ def draw_radar(frames, W=184, H=112, quality=60):
         im = base.copy()
         for x, y, team, b in pts:
             cx, cy = int(round((x / sx + M) * 16)), int(round((y / sy + M) * 16))
+            if b:
+                cv2.circle(im, (cx, cy), int(2.4 * 16), (40, 210, 235), 2, cv2.LINE_AA, 4)
+                continue
             if team == 0:
                 cv2.circle(im, (cx, cy), int(2.6 * 16), (225, 230, 228), -1, cv2.LINE_AA, 4)
             else:
@@ -309,17 +474,53 @@ def draw_radar(frames, W=184, H=112, quality=60):
 
 
 def measure_arena(probe):
-    truth, radar = [], []
+    truth, radar, radar_frames, owners, true_ball = [], [], [], [], []
     for run in probe["runs"]:
         fr = [(f[0], [tuple(p) for p in f[1]], False) for f in run["frames"]]
-        for i in range(len(fr[0][1])):
-            k = kinematics(dict(t=[f[0] for f in fr], x=[f[1][i][0] for f in fr], y=[f[1][i][1] for f in fr]))
+        players = [(t, [q for q in p if not q[3]], d) for t, p, d in fr]
+        for i in range(len(players[0][1])):
+            k = kinematics(dict(t=[f[0] for f in players], x=[f[1][i][0] for f in players], y=[f[1][i][1] for f in players]))
             if k is not None:
                 # restarts put players back in position in one tick; that is not running
                 keep = k["sp"] < 12
                 truth.append({q: v[keep] for q, v in k.items()})
-        radar += [k for k in (kinematics(t) for t in tracks(draw_radar(fr))) if k is not None]
-    return {"truth": metrics(truth), "via_radar": metrics(radar)}
+        drawn = draw_radar(fr)
+        radar += [k for k in (kinematics(t) for t in tracks(drawn)) if k is not None]
+        radar_frames += drawn + [(0.0, None, False)]
+        true_ball += [(t, [q for q in p if q[3]], d) for t, p, d in fr] + [(0.0, None, False)]
+        owners += [(f[0], f[3] if len(f) > 3 else -1) for f in run["frames"]]
+    out = {"truth": metrics(truth), "via_radar": metrics(radar)}
+    out["flights_via_radar"] = flights(radar_frames)
+    out["flights_truth"] = flights(true_ball)
+    if any(o >= 0 for _, o in owners):
+        out["possession_truth"] = owner_possession(owners)
+        out["possession_via_radar"] = possession(radar_frames)
+    return out
+
+
+def owner_possession(owners, hold=.4):
+    """The engine's own ball owner (team per sample, -1 loose / dead) read with the same rules as possession()."""
+    runs = []
+    for t, team in owners:
+        if team < 0:
+            continue
+        if runs and runs[-1][0] == team and t - runs[-1][2] <= .3:
+            runs[-1][2] = t
+        else:
+            runs.append([team, t, t])
+    spells, changes, cur, start = [], 0, None, None
+    for team, t0, t1 in runs:
+        if t1 - t0 < hold:
+            continue
+        if cur is None:
+            cur, start = team, t0
+        elif team != cur:
+            spells.append(t0 - start); changes += 1; cur, start = team, t0
+    mins = (owners[-1][0] - owners[0][0]) / 60 if owners else 1
+    sp = np.array(spells)
+    return {"possession_changes_per_min": round(changes / max(mins, 1e-6), 2), "spells": len(spells),
+            "spell_s_median": round(float(np.median(sp)), 2) if spells else None,
+            "spells_under_3s": round(float(np.mean(sp < 3)), 3) if spells else None}
 
 
 def main(argv=None):
@@ -338,7 +539,8 @@ def main(argv=None):
         frames, meta = extract(clip, layout)
         shown = sum(1 for f in frames if f[1] is not None)
         meta.update(frames=len(frames), radar_frames=shown, layout=layout)
-        result[clip.rsplit("/", 1)[-1]] = dict(meta=meta, movement=measure(frames))
+        result[clip.rsplit("/", 1)[-1]] = dict(meta=meta, movement=measure(frames), ball=flights(frames),
+                                               possession_experimental=possession(frames))
     json.dump(result, open(a.out, "w"), indent=1)
     for k, v in result.items():
         print(k, json.dumps(v.get("movement", v)))

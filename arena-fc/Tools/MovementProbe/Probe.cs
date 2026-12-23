@@ -24,6 +24,7 @@ for (int m = 0; m < matches; m++)
     const float dt = 1f / 60f;
     while (t < seconds)
     {
+        e.State.Controlled = -1;             // all 22 AI, as the gameplay benchmark runs (a human slot left idle stands still)
         e.Step(dt, PlayerCommand.None);
         t += dt;
         if (t + 1e-6 < nextSample) continue;
@@ -31,10 +32,16 @@ for (int m = 0; m < matches; m++)
         var pts = e.State.Players.Select(p => new object[]
         {
             Math.Round(p.Pos.X + Mx.HalfLength, 3), Math.Round(p.Pos.Z + Mx.HalfWidth, 3), p.Team, false,
-        }).ToArray();
-        frames.Add(new object[] { Math.Round(t, 3), pts, false });
+        }).ToList();
+        // the ball, as the radar draws it, and who really has it (for checking the radar's possession read)
+        pts.Add(new object[] { Math.Round(e.State.Ball.Pos.X + Mx.HalfLength, 3), Math.Round(e.State.Ball.Pos.Z + Mx.HalfWidth, 3), -1, true });
+        int own = e.State.Ball.Owner;
+        int ownerTeam = own >= 0 && e.State.Phase == Phase.Play ? e.State.Players[own].Team : -1;
+        frames.Add(new object[] { Math.Round(t, 3), pts.ToArray(), false, ownerTeam });
     }
-    runs.Add(new { seed = 61000 + m, frames });
+    int passes = e.Events.Count(ev => ev.Kind == EventKind.Pass), shots = e.Events.Count(ev => ev.Kind == EventKind.Shot);
+    Console.WriteLine($"run {m}: {passes} pass events, State.Passes {e.State.Passes[0] + e.State.Passes[1]}, {shots} shots in {seconds} s real ({e.State.Clock / 60f:0.0} match minutes)");
+    runs.Add(new { seed = 61000 + m, frames, passes, shots });
 }
 File.WriteAllText(outPath, JsonSerializer.Serialize(new { pace, hz = 25, runs }));
 Console.WriteLine($"wrote {outPath}: {matches} x {seconds} s, pace {pace}");
