@@ -31,8 +31,8 @@ ok(cy[L == HF.JERSEY].min() > cy[L == HF.SHORTS].mean() and cy[L == HF.BOOTS].ma
 area = lambda f, v: np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1).sum() / 2  # noqa: E731
 ok(abs(area(F, V) / area(h.F, h.V) - 1) < 1e-6, "cutting keeps the surface area")
 
-parts = [HF.reduce_region(st, r, t) for r, t in ((HF.SKIN, 6000), (HF.JERSEY, 3000), (HF.SHORTS, 1500), (HF.SOCKS, 1000), (HF.BOOTS, 850))]
-ok(sum(len(p.F) for p in parts) < 13500, "inside the triangle budget")
+parts = [HF.reduce_region(st, r, t) for r, t in ((HF.SKIN, 15000), (HF.JERSEY, 3000), (HF.SHORTS, 1500), (HF.SOCKS, 1000), (HF.BOOTS, 850))]
+ok(sum(len(p.F) for p in parts) < 22500, "inside the triangle budget")
 
 
 def border(p):
@@ -65,11 +65,27 @@ for S, s in (("Left", "L"), ("Right", "R")):
     off = P[m] - a
     off = off - np.outer(off @ d, d)
     ok(np.linalg.norm(off.mean(0)) < 0.02, f"{S.lower()} forearm lies on the game's forearm bone")
-w = parts[0].W[:, h.bones.index("RightHand")] + parts[0].W[:, h.bones.index("RightHandMiddle4")]
+in_hand = parts[0].W[:, h.bones.index("RightHand")] + parts[0].W[:, h.bones.index("RightHandMiddle4")] > 0.5
 d = bind["R_hand"] - bind["R_fore"]
-Q = HF.close_hand(P, w, bind["R_hand"], d, np.array([1.0, 0, 0.2]))
-reach = lambda X: ((X[w > 0.5] - bind["R_hand"]) @ (d / np.linalg.norm(d))).max()  # noqa: E731
-ok(reach(Q) < reach(P) - 0.03 and np.allclose(Q[w < 0.01], P[w < 0.01]), "the grip hand closes and nothing else moves")
+d /= np.linalg.norm(d)
+Q, n_palm = HF.seat_grip(P, in_hand, bind["R_hand"], d, np.array([1.0, 0, 0.2]))
+ok(np.allclose(Q[~in_hand], P[~in_hand]) and abs(n_palm @ d) < 1e-6, "the grip hand is seated and nothing else moves")
+lab, J = HF.find_fingers(Q, parts[0].F, in_hand, bind["R_hand"], d, n_palm, np.array([0, 0, 1.0]))
+ok(all((lab == i).sum() > 15 for i in range(5)), "five fingers found")
+ln = np.linalg.norm(J[:, 3] - J[:, 0], axis=1)
+ok((ln > 0.038).all() and (ln < 0.135).all(), "finger lengths are human")
+normals = {"R": n_palm, "L": n_palm * [-1, 1, 1]}
+fingers = {"R": J, "L": J * [-1, 1, 1]}
+extra = HF.detail_skeleton(bind, fingers, normals)
+ok(len(extra) == 44 and all(np.allclose(e[3].T @ e[3], np.eye(3), atol=1e-6) for e in extra), "44 helper joints with clean frames")
+main = ["hips", "spine", "chest", "neck", "head"] + [f"{s}_{k}" for s in "LR" for k in ("arm", "fore", "hand", "thigh", "shin", "foot")] + ["hurley"]
+G = np.zeros((len(Q), 18))
+for i, b in enumerate(h.bones):
+    S = "L_" if b.startswith("Left") else "R_"
+    k = {"Arm": "arm", "ForeArm": "fore", "Hand": "hand", "HandMiddle4": "hand", "UpLeg": "thigh", "Leg": "shin", "Foot": "foot", "ToeBase": "foot", "Toe_End": "foot"}.get(b.replace("Left", "").replace("Right", ""))
+    G[:, main.index(S + k if k and (b[:4] == "Left" or b[:5] == "Right") else "head" if "ead" in b else "neck" if b == "Neck" else "hips" if b == "Hips" else "chest")] += parts[0].W[:, i]
+W = HF.detail_weights(Q, G, main + [e[0] for e in extra], bind | {"hips": 0}, fingers, {"R": lab, "L": np.full(len(Q), -1)})
+ok(np.allclose(W.sum(1), 1, atol=1e-6) and W.min() > -1e-9, "helper weights still sum to one")
 
 head = P[P[:, 1] > bind["head"][1]]
 shell, cage, cover = HF.fit_helmet(head, (1, 1, 1), (0.5, 0.5, 0.5))

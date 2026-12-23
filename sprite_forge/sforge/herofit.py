@@ -7,6 +7,7 @@ was made for.  This turns it into what a sport renderer needs, without touching 
     regions = split_regions(hero)                # skin / jersey / shorts / socks / boots, cut on clean lines
     parts   = [reduce_region(hero, r, tris) ...] # quadric decimation, shared borders locked so nothing cracks
     pose    = Conform(hero, bind)                # per-limb rotation + length match to the game's bind pose
+    joints  = detail_skeleton(bind, fingers, n)  # collarbones, twist, elbows, knees, hips, toes and fingers
     skin    = bake_skin(hero, parts, res)        # skin, hair and boots re-baked into one compact texture
 
 Kit parts carry UVs in the shared kit-sheet layout, so the game recolours them per team.  Trim (collar, cuffs, sock
@@ -352,36 +353,177 @@ class Conform:
         return P, Q / np.maximum(np.linalg.norm(Q, axis=1, keepdims=True), 1e-9)
 
 
-def close_hand(V, W_hand, wrist, arm_dir, palm_hint, knuckle=0.080, rho=0.027, turn_deg=25.0):
-    """Curl the fingers of a posed open hand into a fist round a stick that runs through `wrist` along `arm_dir`.
-    The auto-rig has no finger bones, so the grip is built into the mesh."""
+def seat_grip(V, in_hand, wrist, arm_dir, palm_hint, rho=0.027, turn_deg=25.0):
+    """Turn and shift a posed open hand so a stick along `arm_dir` through `wrist` lies in the palm.
+    -> (V, palm normal).  The fingers close at run time, on the finger joints."""
     d = arm_dir / np.linalg.norm(arm_dir)
-    R = V - wrist
-    a = R @ d
-    m = (W_hand > 0.5) & (a > -0.02)
-    pal = R[m & (a > 0.02) & (a < knuckle)]
-    q = pal - pal.mean(0)
-    q = q - np.outer(q @ d, d)
-    n = np.linalg.svd(q, full_matrices=False)[2][1]           # thin direction of the palm (d itself was removed)
-    n = n - d * (n @ d)
-    n /= np.linalg.norm(n)
-    if n @ palm_hint < 0:
-        n = -n
-    c = np.cross(d, n)
-    hh, cc = R @ n, R @ c
-    L = np.clip(a - knuckle, 0, None)
-    phi = np.minimum(L / rho, 3.9)
-    rad = np.clip(rho - hh, 0.010, 0.060)
-    P = V.copy()
-    curl = m & (L > 0)
-    P[curl] = (wrist + d * knuckle + d * (rad * np.sin(phi))[:, None] + n * (rho - rad * np.cos(phi))[:, None] + c * cc[:, None])[curl]
+    n = palm_normal(V, in_hand, wrist, d, palm_hint)
+    a = (V - wrist) @ d
+    m = in_hand & (a > -0.02)
     ang = np.radians(turn_deg) * np.clip(a / 0.05, 0, 1)
     K = np.array([[0, -n[2], n[1]], [n[2], 0, -n[0]], [-n[1], n[0], 0]])
-    X = P - wrist
-    X2 = X + np.sin(ang)[:, None] * (X @ K.T) + (1 - np.cos(ang))[:, None] * (X @ (K @ K).T)
-    blend = np.clip((a + 0.02) / 0.05, 0, 1)[:, None]
-    P[m] = (wrist + X2 - n * rho * blend)[m]                  # the stick lies in the palm, inside the fingers
-    return P
+    X = V - wrist
+    X = X + np.sin(ang)[:, None] * (X @ K.T) + (1 - np.cos(ang))[:, None] * (X @ (K @ K).T)
+    P = V.copy()
+    P[m] = (wrist + X - n * rho * np.clip((a + 0.02) / 0.05, 0, 1)[:, None])[m]
+    return P, n
+
+
+def palm_normal(V, in_hand, wrist, d, hint):
+    R = V - wrist
+    a = R @ d
+    q = R[in_hand & (a > 0.02) & (a < 0.08)]
+    q = q - q.mean(0)
+    q = q - np.outer(q @ d, d)
+    n = np.linalg.svd(q, full_matrices=False)[2][1]
+    n = n - d * (n @ d)
+    n /= np.linalg.norm(n)
+    return n if n @ hint > 0 else -n
+
+
+# ------------------------------------------------------------------ detailed skeleton
+def find_fingers(V, F, in_hand, wrist, arm_dir, normal, thumb_hint):
+    """Tell the five fingers of an open hand apart.  -> (label per vertex: -1 palm, 0 thumb, 1..4 index to little;
+    joints (5, 4, 3): three joints and the tip of each)."""
+    R = V - wrist
+    d = arm_dir / np.linalg.norm(arm_dir)
+    L = np.percentile((R @ d)[in_hand], 99.5)
+    c = np.cross(d, normal)
+    if c @ thumb_hint < 0:
+        c = -c                                                # +c points to the thumb side
+    a, cc = R @ d / L, R @ c
+
+    def blobs(lo):
+        s = in_hand & (a > lo)
+        f = F[s[F].all(1)]
+        if not len(f):
+            return []
+        u, g = _sub(f)
+        k, comp = connected_components(coo_matrix((np.ones(2 * len(g)), (np.r_[g[:, 0], g[:, 1]], np.r_[g[:, 1], g[:, 2]])),
+                                                  (len(u), len(u))), directed=False)
+        return [u[comp == i] for i in range(k) if (comp == i).sum() > 8]
+
+    thumb = None
+    for lo in np.arange(0.36, 0.64, 0.02):
+        bl = blobs(lo)
+        if len(bl) >= 2:
+            t = max(bl, key=lambda x: cc[x].mean())
+            if a[t].max() < 0.86 and len(t) < 0.6 * sum(map(len, bl)):
+                thumb = t
+                break
+    if thumb is None:
+        s = np.nonzero(in_hand & (a > 0.25) & (a < 0.6))[0]
+        thumb = s[cc[s] > np.percentile(cc[s], 92)]
+    rest = np.nonzero(in_hand & (a > 0.60) & ~np.isin(np.arange(len(V)), thumb))[0]
+    best = None
+    for lo in np.arange(0.58, 0.76, 0.02):
+        bl = [x for x in blobs(lo) if not np.isin(x, thumb).any()]
+        if len(bl) == 4:
+            best = bl
+            break
+    if best is None:                                          # fingers touch: share the width out
+        w = np.array([0.27, 0.27, 0.25, 0.21])
+        lo_, hi_ = np.percentile(cc[rest], [1, 99])
+        edges = hi_ - (hi_ - lo_) * np.r_[0, np.cumsum(w)]
+        best = [rest[(cc[rest] <= edges[i]) & (cc[rest] > edges[i + 1])] for i in range(4)]
+        best = [x if len(x) else rest for x in best]
+    best = sorted(best, key=lambda x: -cc[x].mean())
+    seeds = [thumb] + best
+    tree = cKDTree(V[np.concatenate(seeds)])
+    own = np.concatenate([[i] * len(x) for i, x in enumerate(seeds)])
+    lab = np.full(len(V), -1)
+    hv = np.nonzero(in_hand & (a > 0.40))[0]
+    lab[hv] = own[tree.query(V[hv])[1]]
+    th = np.nonzero(in_hand & (a > 0.16) & (cc > cc[thumb].mean() - 0.022) & (a < a[thumb].max() + 0.01))[0]
+    lab[th] = np.where(own[tree.query(V[th])[1]] == 0, 0, lab[th])
+    lab[hv[(lab[hv] > 0) & (a[hv] < 0.44)]] = -1
+    J = np.zeros((5, 4, 3))
+    for i, x in enumerate(seeds):
+        tip = V[x[np.argsort(-(a[x] if i else R[x] @ (d + c)))[:6]]].mean(0)
+        if i:
+            near = x[a[x] < np.percentile(a[x], 35)]
+            q = V[near].mean(0)
+            u = (tip - q) / max(np.linalg.norm(tip - q), 1e-6)
+            base = q - u * max((q - wrist) @ d - 0.47 * L, 0.0)
+            fr = (0, 0.46, 0.76, 1)
+        else:
+            base = wrist + d * 0.16 * L + c * 0.45 * cc[x].mean()
+            fr = (0, 0.42, 0.72, 1)
+        J[i] = [base + (tip - base) * k for k in fr]
+    return lab, J
+
+
+HELPER_STEMS = ("clav", "elbow", "knee", "glute", "arm_tw", "fore_tw", "toe")
+
+
+def detail_skeleton(bind, fingers, normals):
+    """The helper joints the shared motion engine drives (am_rig_*).  -> list of (name, parent, head, 3x3 bind frame)."""
+    out = []
+    I = np.eye(3)
+    for s in "LR":
+        x = 1.0 if s == "L" else -1.0
+        B = {k: bind[f"{s}_{k}"] for k in ("arm", "fore", "hand", "thigh", "shin", "foot")}
+        out += [(s + "_clav", "chest", np.array([0.035 * x, B["arm"][1] + 0.015, 0.0]), I),
+                (s + "_elbow", s + "_arm", B["fore"], I), (s + "_knee", s + "_thigh", B["shin"], I),
+                (s + "_glute", "hips", B["thigh"], I),
+                (s + "_arm_tw", s + "_arm", B["arm"] + 0.25 * (B["fore"] - B["arm"]), I),
+                (s + "_fore_tw", s + "_fore", B["fore"] + 0.72 * (B["hand"] - B["fore"]), I),
+                (s + "_toe", s + "_foot", np.array([B["foot"][0] + 0.012 * x, 0.025, 0.125]), I)]
+        J, n = fingers[s], normals[s]
+        for d in range(5):
+            y = J[d, 3] - J[d, 0]
+            y /= np.linalg.norm(y)
+            to = n if d else n - 0.8 * (J[0, 3] - J[2, 1]) / np.linalg.norm(J[0, 3] - J[2, 1])
+            X = np.cross(y, to)                               # turning about +X carries the finger to the palm
+            X /= np.linalg.norm(X)
+            fr = np.stack([X, y, np.cross(X, y)], 1)
+            for g in range(3):
+                out.append((f"{s}_f{d}_{g}", s + "_hand" if g == 0 else f"{s}_f{d}_{g - 1}", J[d, g], fr))
+    return out
+
+
+def detail_weights(P, G, names, bind, fingers=None, labels=None):
+    """Share main-bone weights G (columns in `names` order, main bones first) with the helper joints."""
+    ix = {k: i for i, k in enumerate(names)}
+    W = np.zeros((len(P), len(names)))
+    W[:, :G.shape[1]] = G
+    ramp = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
+
+    def give(dst, take, srcs):
+        tot = sum(W[:, ix[k]] for k in srcs)
+        amt = np.minimum(take, tot)
+        for k in srcs:
+            W[:, ix[k]] -= amt * W[:, ix[k]] / np.maximum(tot, 1e-9)
+        W[:, ix[dst]] += amt
+
+    for s in "LR":
+        w = lambda k: W[:, ix[f"{s}_{k}"]].copy()  # noqa: E731
+        arm, fore, thigh, shin = w("arm"), w("fore"), w("thigh"), w("shin")
+        give(s + "_knee", 2.8 * thigh * shin, [s + "_thigh", s + "_shin"])
+        give(s + "_elbow", 2.8 * arm * fore, [s + "_arm", s + "_fore"])
+        give(s + "_glute", 2.6 * thigh * W[:, ix["hips"]], [s + "_thigh", "hips"])
+        give(s + "_clav", 2.4 * arm * W[:, ix["chest"]], [s + "_arm", "chest"])
+        a, b, h = bind[s + "_arm"], bind[s + "_fore"], bind[s + "_hand"]
+        u = (P - a) @ (b - a) / ((b - a) @ (b - a))
+        give(s + "_arm_tw", w("arm") * ramp(1 - u / 0.60) * 0.95, [s + "_arm"])
+        u = (P - b) @ (h - b) / ((h - b) @ (h - b))
+        give(s + "_fore_tw", w("fore") * ramp((u - 0.2) / 0.7), [s + "_fore"])
+        give(s + "_toe", w("foot") * ramp((P[:, 2] - 0.085) / 0.07), [s + "_foot"])
+        if fingers is not None:
+            for d in range(5):
+                m = labels[s] == d
+                if not m.any():
+                    continue
+                J = fingers[s][d]
+                y = J[3] - J[0]
+                L = np.linalg.norm(y)
+                t = (P - J[0]) @ y / L
+                have = w("hand")
+                r = 0.007
+                on = [ramp((t - np.linalg.norm(J[g] - J[0]) + r) / (2 * r)) for g in range(3)] + [np.zeros(len(P))]
+                for g in range(3):
+                    give(f"{s}_f{d}_{g}", have * (on[g] - on[g + 1]) * m, [s + "_hand"])
+    return W
 
 
 # ------------------------------------------------------------------ skin bake

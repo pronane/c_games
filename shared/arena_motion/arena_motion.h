@@ -330,4 +330,35 @@ int am_build_clip_features(float out[AM_DIMENSIONS], const float foot[8],
                            const float *yaw_rad, int frame_count,
                            int frame_idx, float fps, int loop,
                            float time_to_contact, int *out_is_authored_planar);
+/* ---- Rig helpers (#830) -----------------------------------------------------
+ * Clips drive a small set of main bones. A detailed player mesh also needs collarbones, twist bones, joint-volume
+ * bones, toes and fingers. These are worked out from the finished main pose every frame, after IK, so they follow any
+ * clip and any runtime correction and no clip has to be authored for them. Presentation only.
+ *
+ * Bones are found by name, with L_ / R_ in front:
+ *   clav       collarbone: follows part of the upper arm's swing
+ *   elbow knee glute  sit on the joint at half its bend, so the mesh keeps its volume
+ *   arm_tw     shoulder cap: about two thirds of the arm's swing and twist, so the shoulder does not balloon
+ *   fore_tw    spreads the wrist's twist along the forearm
+ *   toe        stays flat while the heel lifts
+ *   f0_0..f4_2 fingers (0 = thumb), three joints each; bind-pose local X is the curl axis
+ * Poses are model-space arrays: `stride` floats per bone, translation at 0..2 and quaternion xyzw at 3..6
+ * (raylib's Transform is stride 10). */
+#define AM_RIG_MAX_BONES 64
+typedef struct { int bone, parent, source, kind, side, digit, segment; float amount; } AMRigHelper;
+typedef struct {
+    AMRigHelper helper[AM_RIG_MAX_BONES];
+    int count, bones;
+    float bind[AM_RIG_MAX_BONES][7];
+} AMRig;
+typedef struct {
+    float curl[2][5];      /* left/right, thumb..little: 0 open, 1 closed round a stick */
+    float ground_y;        /* model-space height of the turf */
+} AMRigDrive;
+typedef const char *(*AMBoneName)(const void *context, int bone);
+/* Returns the number of helper bones found (0 is fine: the rig has none), or -1 on bad input. */
+int am_rig_init(AMRig *rig, int bones, const float *bind, int stride, AMBoneName name, const void *context);
+void am_rig_drive_default(AMRigDrive *drive);
+void am_rig_apply(const AMRig *rig, float *pose, int stride, const AMRigDrive *drive);
+
 #endif
