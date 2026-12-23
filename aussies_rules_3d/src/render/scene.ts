@@ -1,3 +1,4 @@
+import { createCrowd } from './crowd';
 import { initialViewport } from './viewport';
 import { createPostStack, type PostStack } from './post';
 /**
@@ -18,7 +19,7 @@ export interface World {
   fill: THREE.DirectionalLight;
   skyMaterial: THREE.ShaderMaterial;
   stadium: THREE.Group;
-  crowd: THREE.InstancedMesh | null;
+  crowd: THREE.Mesh | null;
   screens: { mesh: THREE.Mesh; texture: THREE.CanvasTexture; canvas: HTMLCanvasElement }[];
   led: LedBoards;
   post: PostStack | null;
@@ -339,69 +340,13 @@ function makeGrass(scene: THREE.Scene): THREE.Mesh {
 }
 
 // ------------------------------------------------------------------- crowd
-// Upgraded from BoxGeometry (#673) to capsule impostors — readable at broadcast distance
-// without block artifacts. Enabled by default for ultra/high, perf skips, ?crowd=0 to disable.
-function makeCrowd(scene: THREE.Scene): THREE.InstancedMesh | null {
-  const urlCrowd = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('crowd') : null;
-  if (urlCrowd === '0') return null as unknown as THREE.InstancedMesh;
-  const tierParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lod') : null;
-  if (tierParam === 'performance') return null as unknown as THREE.InstancedMesh;
-  const rows: { x: number; y: number; z: number; ry: number; scale: number }[] = [];
-  const segs = 168;
-
-  const tiers: { start: number; rows: number; depth: number; rise: number; z0: number }[] = [
-    { start: 8.5, rows: 12, depth: 1.72, rise: 0.84, z0: 3.2 },
-    { start: 32, rows: 10, depth: 1.85, rise: 1.04, z0: 31.0 },
-  ];
-
-  for (const tier of tiers) {
-    for (let r = 0; r < tier.rows; r++) {
-      const off = tier.start + r * tier.depth;
-      const y = tier.z0 + r * tier.rise;
-      for (let i = 0; i < segs; i++) {
-        const t = (i / segs) * Math.PI * 2;
-        const c = Math.cos(t);
-        const s = Math.sin(t);
-        const x = Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * (FIELD.boundaryA + 2.2 + off);
-        const z = Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * (FIELD.boundaryB + 2.2 + off);
-        if ((i + r) % 2 === 0 || Math.random() > 0.14) {
-          rows.push({ x, y, z, ry: -t + Math.PI / 2, scale: 0.92 + Math.random() * 0.22 });
-        }
-      }
-    }
-  }
-
-  const geo = new THREE.CapsuleGeometry(0.30, 0.62, 6, 12);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0.0 });
-  const inst = new THREE.InstancedMesh(geo, mat, rows.length);
-  const dummy = new THREE.Object3D();
-  const color = new THREE.Color();
-  const palette = [
-    0x16233d, 0x2b3a5c, 0x6e2c2c, 0x7a6a4f, 0x30435c, 0x22262e,
-    0x8d6e3f, 0x5b2333, 0x24405e, 0x3c4a38, 0x6b6f78, 0x1d2a44,
-    0xf2e9dc, 0xc9c2b8,
-  ];
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    dummy.position.set(row.x, row.y, row.z);
-    dummy.rotation.y = row.ry;
-    dummy.scale.set(1, row.scale, 1);
-    // slight random lean for organic crowd, not rigid boxes
-    dummy.rotation.z = (Math.random() - 0.5) * 0.07;
-    dummy.rotation.x = (Math.random() - 0.5) * 0.04;
-    dummy.updateMatrix();
-    inst.setMatrixAt(i, dummy.matrix);
-    color.setHex(palette[Math.floor(Math.random() * palette.length)]);
-    // occasional hi-vis speck for liveliness
-    if (Math.random() > 0.985) color.lerp(new THREE.Color(0xffd84a), 0.35);
-    inst.setColorAt(i, color);
-  }
-  inst.instanceMatrix.needsUpdate = true;
-  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-  inst.castShadow = false;
-  inst.receiveShadow = false;
-  scene.add(inst);
-  return inst;
+// On by default for ultra/high; the performance tier and ?crowd=0 leave it out.
+function makeCrowd(scene: THREE.Scene): THREE.Mesh | null {
+  const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+  if (params.get('crowd') === '0' || params.get('lod') === 'performance') return null;
+  const crowd = createCrowd();
+  scene.add(crowd);
+  return crowd;
 }
 
 // ------------------------------------------------------------------ screens
@@ -621,7 +566,7 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
   });
   scene.add(stadium);
 
-  const crowd = makeCrowd(scene); // instanced capsules, ?crowd=0 to disable for perf
+  const crowd = makeCrowd(scene); // ?crowd=0 to disable
   const screens = makeScreens(stadium);
   const led = makeLedBoards(scene);
   // post stack gated by tier — created after renderer sizing, disabled for ?post=0 or performance
@@ -645,6 +590,7 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
   }
 
   let crowdPulse = 0;
+  let crowdTime = 0;
   const world: World = {
     renderer,
     scene,
@@ -663,13 +609,13 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
       const dir = TIME_OF_DAY_PRESETS[world.timeOfDay].sunDir;
       sun.target.position.set(ball.x, 0, ball.z);
       sun.position.set(ball.x + dir[0]*120, 150, ball.z + dir[2]*110);
-      // crowd reaction: brief swell on score
+      // crowd reaction: on its feet and bouncing after a score
       if (crowd && crowdPulse > 0) {
-        crowdPulse = Math.max(0, crowdPulse - dt * 0.9);
-        const s = 1 + crowdPulse * 0.06;
-        crowd.scale.set(s, s, s);
+        crowdPulse = Math.max(0, crowdPulse - dt * 0.3);
+        crowdTime += dt;
+        crowd.position.y = Math.min(1, crowdPulse) * (0.12 + 0.1 * Math.abs(Math.sin(crowdTime * 9)));
       } else if (crowd) {
-        crowd.scale.set(1,1,1);
+        crowd.position.y = 0;
       }
       // rotate the LED ribbon sponsor on a fixed cadence
       led.time += dt;
